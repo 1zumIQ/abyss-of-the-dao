@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createTestCapabilityContext } from '../../kernel/testing/capability-context';
+import { gitHistory } from '../../kernel/testing/git-history';
 import status from './status';
 import wait from './wait';
 
@@ -27,8 +28,8 @@ const [v1, v2] = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-82
 
 type Provider = Readonly<{
   versions: readonly Readonly<{ version_id: string; percentage: number }>[];
-  /** Build behind each version; `forbidden` answers 403 for Workers Builds. */
-  builds: Readonly<Record<string, Readonly<{ commit: string; outcome?: string }>>> | 'forbidden';
+  /** Build behind each version, with its trigger's include rules; `forbidden` answers 403 for Workers Builds. */
+  builds: Readonly<Record<string, Readonly<{ commit: string; outcome?: string; watch?: readonly string[] }>>> | 'forbidden';
   recent?: readonly Readonly<{ id: string; commit: string; outcome: string | null; status?: string; createdOn: string; stoppedOn?: string }>[];
   /** When the active deployment was made (default 2026-11-03T10:00:00Z). */
   deployedOn?: string;
@@ -51,6 +52,7 @@ function provider(state: Provider | (() => Provider)) {
       const builds = Object.fromEntries(Object.entries(current.builds).map(([version, build]) => [version, {
         build_uuid: `build-${version.slice(0, 1)}`, status: 'stopped', build_outcome: build.outcome ?? 'success',
         created_on: '2026-11-03T09:00:00Z', build_trigger_metadata: { commit_hash: build.commit, branch: 'dev-cf' },
+        ...(build.watch ? { trigger: { path_includes: build.watch, path_excludes: [] } } : {}),
       }]));
       return respond(200, { builds });
     }
@@ -266,6 +268,41 @@ describe('deploy.wait', () => {
       status: 'failed',
       reason: expect.stringContaining('100% without a source commit'),
       data: { outcome: 'timeout', match: { candidatePercentage: 0, unmappedPercentage: 100 } },
+    });
+  });
+});
+
+describe('deploy.wait without a candidate build', () => {
+  const watch = ['apps/wiki/*', 'packages/*'];
+
+  /** A served commit and a candidate after it in the run's repository. */
+  async function history(repositoryRoot: string, candidateFiles: Readonly<Record<string, string>>) {
+    const repository = gitHistory(repositoryRoot);
+    const served = await repository.commit({ 'apps/wiki/page.ts': 'a' });
+    return { served, candidate: await repository.commit(candidateFiles) };
+  }
+
+  it('passes when the served version already has the candidate\'s watched sources', async () => {
+    const { context: run } = await context();
+    const { served, candidate: commit } = await history(run.repositoryRoot, { 'docs/notes.md': 'b' });
+    provider({ versions: [{ version_id: v1, percentage: 100 }], builds: { [v1]: { commit: served, watch } } });
+    expect(await wait.run({ target: 'preview', worker: 'wiki', commit, traffic: '100', timeout: '30', interval: '1' }, run)).toMatchObject({
+      status: 'passed',
+      data: { outcome: 'unchanged', observations: 1, sources: { unchanged: true, served: [served] } },
+    });
+  });
+
+  it.each([
+    ['changes a watched file', { 'apps/wiki/page.ts': 'b' }, false],
+    ['is missing from the local repository', { 'docs/notes.md': 'b' }, true],
+  ])('keeps waiting for a candidate that %s', async (_case, files, missing) => {
+    const { context: run } = await context();
+    const { served, candidate } = await history(run.repositoryRoot, files);
+    provider({ versions: [{ version_id: v1, percentage: 100 }], builds: { [v1]: { commit: served, watch } } });
+    const commit = missing ? 'c0ffee1234567890c0ffee1234567890c0ffee12' : candidate;
+    expect(await wait.run({ target: 'preview', worker: 'wiki', commit, traffic: '100', timeout: '1', interval: '1' }, run)).toMatchObject({
+      status: 'failed',
+      data: { outcome: 'timeout', sources: { unchanged: false } },
     });
   });
 });

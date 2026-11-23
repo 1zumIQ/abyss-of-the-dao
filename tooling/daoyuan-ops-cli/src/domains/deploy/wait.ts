@@ -7,6 +7,7 @@ import { defineOperation } from '../../kernel/operation';
 import { workerAccount } from './account';
 import { matchCandidate, observeDeployment, readRecentBuilds, type CandidateMatch, type DeploymentObservation, type RecentBuilds } from './active-deployment';
 import { deployWaitContract } from './contract';
+import { compareWatchedSources, type SourceComparison, type WatchPaths } from './watch-paths';
 
 const MAX_TIMEOUT_SECONDS = 3_300;
 /** Build outcomes after which no version built from the candidate will deploy. */
@@ -14,8 +15,13 @@ const FAILED_OUTCOMES = new Set(['fail', 'cancelled', 'terminated']);
 /** How long after a candidate build stops its version may still be linked to it. */
 const SETTLE_MS = 60_000;
 
-type Observed = Readonly<{ observation: DeploymentObservation; recent: RecentBuilds; match: CandidateMatch }>;
-type Outcome = 'active' | 'build-failed' | 'build-skipped' | 'unattributed' | 'replaced' | 'timeout' | 'interrupted';
+/**
+ * Whether the active versions already have the candidate's watched sources,
+ * or why that is unknown; null while a candidate build decides instead.
+ */
+type Sources = Readonly<{ unchanged: true; served: readonly string[] }> | Readonly<{ unchanged: false; reason: string }> | null;
+type Observed = Readonly<{ observation: DeploymentObservation; recent: RecentBuilds; match: CandidateMatch; sources: Sources }>;
+type Outcome = 'active' | 'unchanged' | 'build-failed' | 'build-skipped' | 'unattributed' | 'replaced' | 'timeout' | 'interrupted';
 
 /**
  * The outcome once further observations cannot change it, else null. A
@@ -24,8 +30,9 @@ type Outcome = 'active' | 'build-failed' | 'build-skipped' | 'unattributed' | 'r
  * build may have only uploaded its version, and a partial share may still be
  * rolling out.
  */
-function settled({ observation, match }: Observed, required: number, now: number): Outcome | null {
+function settled({ observation, match, sources }: Observed, required: number, now: number): Outcome | null {
   if (match.candidatePercentage >= required) return 'active';
+  if (sources?.unchanged) return 'unchanged';
   const build = match.candidateBuild;
   if (build?.outcome == null) return null;
   if (FAILED_OUTCOMES.has(build.outcome)) return 'build-failed';
@@ -44,11 +51,14 @@ function describeBuild(match: CandidateMatch): string {
 
 /**
  * Polls the provider until versions built from the candidate serve the
- * required traffic or nothing left to observe can change that: its newest
- * build failed or was skipped, or a deployment made after its build serves
- * none of it. Otherwise it ends at the timeout. Never builds or deploys. Each
- * observation is logged; a wait that does not pass reports the last observed
- * state with `deploy status` for the same Worker as its debug command.
+ * required traffic, or until no build of it is needed: every active version
+ * comes from an ancestor whose watched sources the candidate leaves as they
+ * are. It fails once nothing left to observe can change that: the candidate's
+ * newest build failed or was skipped, or a deployment made after that build
+ * serves none of it. Otherwise it ends at the timeout. Never builds, deploys
+ * or fetches. Each observation is logged; a wait that does not pass reports
+ * the last observed state with `deploy status` for the same Worker as its
+ * debug command.
  */
 export default defineOperation(deployWaitContract, async (input, context) => {
   const { target, commit } = input;
@@ -62,6 +72,28 @@ export default defineOperation(deployWaitContract, async (input, context) => {
   const debug = { operation: 'deploy.status', input: { target, worker: context.subject.name } };
   const started = Date.now();
   let observations = 0;
+  const candidate = commit.toLowerCase();
+  // Each served commit is compared once: neither it nor the candidate changes during the wait.
+  const comparisons = new Map<string, Promise<SourceComparison>>();
+  const compare = (served: string, watchPaths: WatchPaths) => {
+    const key = `${served}\0${JSON.stringify(watchPaths)}`;
+    if (!comparisons.has(key)) comparisons.set(key, compareWatchedSources(context.repositoryRoot, served, candidate, watchPaths, context.signal));
+    return comparisons.get(key)!;
+  };
+  const compareSources = async ({ deployment }: DeploymentObservation, match: CandidateMatch): Promise<Sources> => {
+    if (match.candidateBuild || match.candidatePercentage > 0 || !deployment?.versions.length) return null;
+    const served = new Set<string>();
+    for (const { source } of deployment.versions) {
+      if (!source.available || source.build.commit === null || !source.build.watchPaths) return null;
+      const comparison = await compare(source.build.commit, source.build.watchPaths);
+      if (!comparison.known) return { unchanged: false, reason: comparison.reason };
+      if (comparison.watchedChanges.length) {
+        return { unchanged: false, reason: `${commit} changes ${comparison.watchedChanges.length} watched files since ${source.build.commit}, such as ${comparison.watchedChanges[0]}` };
+      }
+      served.add(source.build.commit);
+    }
+    return { unchanged: true, served: [...served] };
+  };
 
   const observe = async (): Promise<Observed> => {
     const observation = await observeDeployment(workerName, request);
@@ -70,9 +102,11 @@ export default defineOperation(deployWaitContract, async (input, context) => {
     if (!recent.available && recent.forbidden) throw blocked(recent.reason, { missing: ['DAOYUAN_CLOUDFLARE_BUILDS_API_TOKEN'] });
     observations += 1;
     const match = matchCandidate(observation, commit, recent);
+    const sources = await compareSources(observation, match);
     context.log.info(`${workerName}: ${commit} serves ${match.candidatePercentage}% of traffic`
-      + `${match.unmappedPercentage ? `, ${match.unmappedPercentage}% has no source commit` : ''}; ${describeBuild(match)}`);
-    return { observation, recent, match };
+      + `${match.unmappedPercentage ? `, ${match.unmappedPercentage}% has no source commit` : ''}; ${describeBuild(match)}`
+      + (sources ? `; ${sources.unchanged ? `its watched sources match the served ${sources.served.join(', ')}` : sources.reason}` : ''));
+    return { observation, recent, match, sources };
   };
 
   let last = await context.steps.run('observe', observe);
@@ -102,16 +136,19 @@ export default defineOperation(deployWaitContract, async (input, context) => {
     observations,
     waitedMs: Date.now() - started,
     match: last.match,
+    sources: last.sources,
     lastObservation: last.observation,
     recentBuilds: last.recent.available ? last.recent.builds.slice(0, 5) : last.recent,
   };
-  if (outcome === 'active') {
-    context.steps.skip('evaluate', `${last.match.candidatePercentage}% of traffic serves ${commit}`);
+  if (outcome === 'active' || outcome === 'unchanged') {
+    context.steps.skip('evaluate', last.sources?.unchanged
+      ? `${commit} changes no file in the build watch paths of ${last.sources.served.join(', ')}, which ${workerName} serves`
+      : `${last.match.candidatePercentage}% of traffic serves ${commit}`);
     return { status: 'passed', data };
   }
   const build = last.match.candidateBuild;
   const deployment = last.observation.deployment;
-  const reasons: Record<Exclude<Outcome, 'active'>, string> = {
+  const reasons: Record<Exclude<Outcome, 'active' | 'unchanged'>, string> = {
     'build-failed': `Workers Build ${build?.buildId} for ${commit} ended ${build?.outcome}`,
     'build-skipped': `Workers Build ${build?.buildId} skipped ${commit}, so ${workerName} deploys no version built from it`,
     unattributed: `Workers Build ${build?.buildId} for ${commit} succeeded, but deployment ${deployment?.id}, made after it, serves `
@@ -121,7 +158,8 @@ export default defineOperation(deployWaitContract, async (input, context) => {
     timeout: `${commit} serves ${last.match.candidatePercentage}% of ${workerName} traffic after ${Math.round(data.waitedMs / 1_000)} s; required ${required}%`
       + (last.match.otherCommits.length ? ` (active: ${last.match.otherCommits.join(', ')})` : '')
       + (last.match.unmappedPercentage ? ` (${last.match.unmappedPercentage}% without a source commit)` : '')
-      + `; ${describeBuild(last.match)}`,
+      + `; ${describeBuild(last.match)}`
+      + (last.sources && !last.sources.unchanged ? `; ${last.sources.reason}` : ''),
     interrupted: 'The wait was cancelled before the candidate became active',
   };
   const reason = reasons[outcome];
