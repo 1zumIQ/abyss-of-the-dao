@@ -87,8 +87,8 @@ describe('wikiBuiltinReferenceTree', () => {
     ].join('\n'));
     expect(file('v54/lore/0.md')).toContain('category: "物品"');
     expect(file('v54/lore/0.md')).toContain('## Summary\n\n(none)');
-    expect(file('v54/INDEX.md')).toContain('- characters/42.md | 李青 | 剑仙, 东洲, 青云宗');
-    expect(file('v54/INDEX.md')).toContain('## Lore: 物品 (1)\n\n- lore/0.md | 灵石 | 灵石');
+    expect(file('v54/INDEX.md')).toContain('- /workspace/sdk/references/builtin/v54/characters/42.md | 李青 | 剑仙, 东洲, 青云宗');
+    expect(file('v54/INDEX.md')).toContain('## Lore: 物品 (1)\n\n- /workspace/sdk/references/builtin/v54/lore/0.md | 灵石 | 灵石');
     expect(file('INDEX.md')).toContain('- v54: game core 5.4.0, 5.4.2; 2 characters, 1 Lore entries');
   });
 

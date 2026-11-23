@@ -156,18 +156,20 @@ export abstract class WikiSummaryAgent<Env extends Cloudflare.Env & AgentModelEn
   /** The tools a writing turn adds to the SDK's file tools. */
   override getTools() {
     return {
-      [AGENT_COMMAND_TOOL]: this.commandTool(
-        'Runs bash in the run\'s sandbox (default /workspace/sdk), where the Wiki SDK is unpacked with its builtin reference files. '
-          + 'Returns combined output up to 32 KiB; truncated output is incomplete, so read a long file by ranges.',
-      ),
-      [WIKI_SOURCE_READ_TOOL]: tool({
-        description: 'Reads one character or Worldbook entry of this release as its author wrote it, whole or by line range. '
-          + 'A long entry is returned in parts: continue from the line after `endLine` until `totalLines`.',
-        inputSchema: wikiSourceReadInputSchema,
-        execute: (input) => readWikiSourceEntry(input, this.sourceReader),
+      ...(this.usesDocumentReader ? this.documentTools(WIKI_SOURCE_ROOT) : {
+        [AGENT_COMMAND_TOOL]: this.commandTool(
+          'Runs bash in the run\'s sandbox (default /workspace/sdk), where the Wiki SDK is unpacked with its builtin reference files. '
+            + 'Returns combined output up to 32 KiB; truncated output is incomplete, so read a long file by ranges.',
+        ),
+        [WIKI_SOURCE_READ_TOOL]: tool({
+          description: 'Reads one character or Worldbook entry of this release as its author wrote it, whole or by line range. '
+            + 'A long entry is returned in parts: continue from the line after `endLine` until `totalLines`.',
+          inputSchema: wikiSourceReadInputSchema,
+          execute: (input) => readWikiSourceEntry(input, this.sourceReader),
+        }),
       }),
       [WIKI_SOURCE_SEARCH_TOOL]: tool({
-        description: 'Finds entries of this release by name, keys and text, returning their IDs with short excerpts. '
+        description: 'Finds entries of this release by name, keys and text, returning their IDs, readable paths and short excerpts. '
           + 'A result only locates an entry: read it before you use it as evidence.',
         inputSchema: wikiSourceSearchInputSchema,
         execute: (input) => searchWikiSourceEntries(input, this.sourceReader),
@@ -200,7 +202,7 @@ export abstract class WikiSummaryAgent<Env extends Cloudflare.Env & AgentModelEn
   }
 
   protected override toolOffered(name: string): boolean {
-    return wikiSummaryAgentToolOffered(name);
+    return wikiSummaryAgentToolOffered(name, this.usesDocumentReader);
   }
 
   /** The published instructions follow the application's own frame, which no SDK commit can change. */

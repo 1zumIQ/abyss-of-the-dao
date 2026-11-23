@@ -7,7 +7,7 @@ import { publishReviewSdk } from './publish-review-sdk';
 const revision = 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8';
 const prefix = `script-review/references/${revision}/`;
 const descriptor = {
-  contract: 1,
+  contract: 2,
   tavernHelper: { revision: 'e71c990607f6c92127151b1f8dad6c79fa03966e', packageVersion: '4.11.3' },
   network: { allow: ['registry.npmjs.org'] },
 };
@@ -62,8 +62,13 @@ describe('Review SDK publication', () => {
     });
   });
 
+  it('can publish a pinned contract 1 commit for rollback', async () => {
+    const { deps } = dependencies({ 'sdk.json': JSON.stringify({ ...descriptor, contract: 1 }), 'AGENTS.md': '# Earlier SDK' });
+    await expect(publishReviewSdk('preview', 'main', false, deps)).resolves.toMatchObject({ revision, applied: false });
+  });
+
   it.each([
-    ['another contract', { 'sdk.json': JSON.stringify({ ...descriptor, contract: 2 }), 'AGENTS.md': '# Agent' }, 'contract 2'],
+    ['another contract', { 'sdk.json': JSON.stringify({ ...descriptor, contract: 9 }), 'AGENTS.md': '# Agent' }, 'contract 9'],
     ['oversized instructions', { 'sdk.json': JSON.stringify(descriptor), 'AGENTS.md': 'x'.repeat(64 * 1024 + 1) }, 'too large'],
   ])('refuses a commit with %s', async (_case, files, message) => {
     // Operator-facing refusals with no code; the phrase names what the commit lacks.
