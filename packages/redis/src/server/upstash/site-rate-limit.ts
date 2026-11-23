@@ -1,13 +1,12 @@
 import 'server-only';
 
 import { Ratelimit } from '@upstash/ratelimit';
-import { errors } from '@upstash/redis';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { createUpstashRedisRuntime, type UpstashRedisStoreConfig } from './redis-store';
 
 /**
  * Charges one request to the subject's quota. Redis gets at most two attempts
- * of one second each; when neither answers this rejects and callers fail closed.
+ * of one second each; without a valid answer this rejects and callers fail closed.
  */
 export type SiteRequestLimiter = (subject: string) => Promise<
   { allowed: true } | { allowed: false; retryAfterSeconds: number }
@@ -48,7 +47,9 @@ export function createUpstashSiteRateLimiter(
   const { redis, runOperation } = createUpstashRedisRuntime({
     ...config,
     operationDeadlineMs: attemptDeadlineMs,
-    retry: { retries: 0 },
+    // The SDK resends only when fetch rejected before any response, and never
+    // once the attempt deadline has aborted the request.
+    retry: { retries: 1, backoff: () => 0 },
     automaticDeserialization: true,
     enableAutoPipelining: false,
     enableTelemetry: false,
@@ -65,15 +66,17 @@ export function createUpstashSiteRateLimiter(
   });
 
   /**
-   * An attempt without a Redis reply may or may not have counted the request,
-   * so one retry charges it at most twice: the quota errs toward denial, never
-   * toward admission. A Redis reply, an error included, is final.
+   * Redis requests repeat only when no response arrived: the SDK resends after
+   * a rejected fetch, and a second attempt follows an expired attempt deadline.
+   * Either may follow a request Redis already counted, so the quota errs toward
+   * denial. A response is final, whether a Redis error, an undecodable body or
+   * an invalid result.
    */
   const limit = async (subject: string) => {
     try {
       return await runOperation(() => limiter.limit(subject));
     } catch (error) {
-      if (error instanceof errors.UpstashError) throw error;
+      if (!(error instanceof DOMException && error.name === 'TimeoutError')) throw error;
       return runOperation(() => limiter.limit(subject));
     }
   };
