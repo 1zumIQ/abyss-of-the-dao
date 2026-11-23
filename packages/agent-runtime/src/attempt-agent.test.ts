@@ -49,7 +49,7 @@ const manifestSchema = descriptorSchema.extend(agentSdkManifestShape);
 
 const delivery: AttemptAgentDelivery<TestEnv> = {
   telemetryId: 'TestAttemptAgent',
-  model: { agent: 'Test Agent', keySecretPrefix: 'TEST_AGENT_KEY_', gateways: { preview: 'test-gateway' } },
+  model: { agent: 'Test Agent', keySecretPrefix: 'TEST_AGENT_KEY_', gatewayBinding: 'TEST_AI_GATEWAY_ID' },
   sdk: {
     name: 'test SDK',
     definition: {

@@ -1,17 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { agentProviderKey, createAgentModel, type AgentModelAccess } from '@daoyuan/agent-runtime/model';
+import { agentCredentialAvailable, agentProviderKey, createAgentModel, type AgentModelAccess } from '@daoyuan/agent-runtime/model';
 import type { AgentSettings } from '@daoyuan/agent-runtime/settings';
 
 const modelAccess: AgentModelAccess = {
   agent: 'Script Review Agent',
   keySecretPrefix: 'SCRIPT_REVIEW_AGENT_KEY_',
-  gateways: { production: 'gateway', preview: 'gateway-preview', development: 'gateway-local' },
+  gatewayBinding: 'TEST_AI_GATEWAY_ID',
 };
 
 const metadata = { attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37201' };
 const env = {
   DAOYUAN_ENVIRONMENT: 'preview',
+  TEST_AI_GATEWAY_ID: 'gateway-preview',
   SCRIPT_REVIEW_AGENT_KEY_DIRECT: 'sk-test',
   WORKSHOP_DATABASE_URL: 'postgres://secret',
 } as const;
@@ -134,6 +135,31 @@ it('builds an AI Gateway model only with the AI binding', async () => {
   expect(built.providerOptions).toEqual({});
 });
 
+it('declines gateway access when the deployment is missing its route', async () => {
+  const fetch = vi.fn();
+  const unconfigured = { ...env, TEST_AI_GATEWAY_ID: undefined, AI: { fetch } } as never;
+  const configured = settings('ai-gateway');
+  await expect(agentCredentialAvailable(unconfigured, modelAccess, configured.provider)).resolves.toBe(false);
+  await expect(createAgentModel(unconfigured, modelAccess, configured, metadata)).rejects.toThrow('TEST_AI_GATEWAY_ID');
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('requires provider credentials on catalog calls and surfaces a gateway refusal', async () => {
+  const run = vi.fn(async () => { throw new Error('Provider credentials required'); });
+  const configured = settings('ai-gateway');
+  const snapshot = { ...configured, provider: { ...configured.provider, gateway: 'stale-evaluation-route' } };
+  const scopedEnv = { ...env, TEST_AI_GATEWAY_ID: 'new-task-route', AI: { run } } as never;
+  const { model } = await createAgentModel(scopedEnv, modelAccess, snapshot, metadata);
+  await expect((model as Exclude<typeof model, string>).doGenerate({
+    prompt: [{ role: 'user', content: [{ type: 'text', text: 'Hello' }] }],
+  })).rejects.toThrow('Provider credentials required');
+  expect(run).toHaveBeenCalledTimes(1);
+  expect(run).toHaveBeenCalledWith('openai/gpt-5.5', expect.anything(), expect.objectContaining({
+    gateway: expect.objectContaining({ id: 'new-task-route' }),
+    extraHeaders: expect.objectContaining({ 'cf-aig-no-wholesale': 'true' }),
+  }));
+});
+
 it.each([
   ['claude-opus-5-5', { type: 'required' }, 'auto', ['lookup', 'answer']],
   ['claude-sonnet-5-5', { type: 'tool', toolName: 'answer' }, 'auto', ['answer']],
@@ -161,6 +187,7 @@ it.each([
   const [url, request] = fetch.mock.calls[0]!;
   expect(new URL(url).pathname).toBe('/ai-gateway/gateways/gateway-preview/anthropic/v1/messages');
   expect(new Headers(request.headers).has('x-api-key')).toBe(false);
+  expect(new Headers(request.headers).get('cf-aig-no-wholesale')).toBe('true');
   const body = JSON.parse(String(request.body));
   expect(body).toMatchObject({
     model: modelId, tool_choice: { type: nativeChoice }, output_config: { effort: 'medium' },
@@ -278,6 +305,7 @@ it('routes a Gateway OpenAI model through the native Responses endpoint without 
   const [url, request] = fetch.mock.calls[0]!;
   expect(new URL(url).pathname).toBe('/ai-gateway/gateways/gateway-preview/openai/responses');
   expect(new Headers(request.headers).has('authorization')).toBe(false);
+  expect(new Headers(request.headers).get('cf-aig-no-wholesale')).toBe('true');
   expect(JSON.parse(String(request.body))).toMatchObject({
     model: 'gpt-6.2-sol', store: false, reasoning: { effort: 'xhigh' }, tools: [expect.objectContaining({ name: 'lookup' })],
   });

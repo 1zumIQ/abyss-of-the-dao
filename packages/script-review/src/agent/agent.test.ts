@@ -32,7 +32,7 @@ const delivery: ScriptReviewAgentDelivery<TestEnv> = {
   telemetryId: 'TestScriptReviewAgent',
   agentBinding: 'REVIEW_AGENT',
   workflowBinding: 'REVIEW_WORKFLOW',
-  model: { agent: 'Script Review Agent', keySecretPrefix: 'SCRIPT_REVIEW_AGENT_KEY_', gateways: { development: 'review-gateway' } },
+  model: { agent: 'Script Review Agent', keySecretPrefix: 'SCRIPT_REVIEW_AGENT_KEY_', gatewayBinding: 'TEST_AI_GATEWAY_ID' },
   sdk: { name: 'review SDK', definition: scriptReviewSdk, prefix: (revision) => `review-sdk/${revision}/` },
   sdkBucket: (env) => env.REVIEW_SDK,
   sandboxes: (env) => env.SANDBOXES,
