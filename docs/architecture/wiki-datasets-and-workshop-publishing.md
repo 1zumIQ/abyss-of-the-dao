@@ -40,8 +40,7 @@ daoyuan-image v2 source semantics. Build `WikiSummaryAgent` on the same `Think` 
 `ThinkWorkflow` runtime used by Script Review, with one Agent per group of up
 to 64 entries and at most four Agents per run. Reuse its conversation runner, provider configuration and SDK delivery.
 The independent Wiki SDK supplies writing rules, templates, examples and builtin
-reference files. The Agent reads those files with the existing SDK workspace and
-sandbox tools; Workshop source reads retain their frozen release identity. The
+reference files. The Agent reads those files with the path-based document reader; Workshop source reads retain their frozen release identity. The
 Agent and independent SDK are part of the first generation release.
 
 The data flows one way through three layers:
@@ -899,7 +898,7 @@ change with its behavior kept.
 | Providers and streaming | [Agent model adapter](../../packages/agent-runtime/src/model.ts) | Provider/access selection, credential lookup, effort, request policy, stream-delta batching, Anthropic prompt-cache breakpoints and the attempt's [usage record](../../packages/agent-runtime/src/usage.ts); each task names its key secrets, gateways and telemetry identity |
 | Settings | [Settings policy](../../packages/agent-runtime/src/settings.ts) and [settings object](../../apps/workshop/src/platform/providers/cloudflare/agent-settings-object.ts) | Row shapes, parsing, storage and snapshotting; each task has its own object, limits, model and `sdk_revision` |
 | SDK publication and loading | [SDK definition](../../packages/agent-runtime/src/sdk.ts), [publication](../../packages/agent-runtime/src/sdk-publication.ts), [Wrangler publisher](../../apps/workshop/tooling/agent-sdk/wrangler-publication.ts) and [loader](../../packages/agent-runtime/src/published-sdk.ts) | Commit export, trusted-file delivery, manifest-last upload and compatibility checks; each task supplies its repository, object prefix and descriptor |
-| Workspace and reference files | [Workspace](../../packages/agent-runtime/src/workspace.ts) and [sandbox](../../packages/agent-runtime/src/sandbox.ts) contracts, run by the [sandbox adapter](../../apps/workshop/src/platform/providers/cloudflare/script-review-sandbox.ts) | SDK archive checkout, file tools, `run_command` and lifecycle; Wiki adds source operations and `check_summary`, not a builtin retrieval API |
+| Workspace and reference files | [Workspace](../../packages/agent-runtime/src/workspace.ts) and [sandbox](../../packages/agent-runtime/src/sandbox.ts) contracts, run by the [sandbox adapter](../../apps/workshop/src/platform/providers/cloudflare/script-review-sandbox.ts) | SDK archive checkout and lifecycle; Wiki exposes document reads, search and `check_summary` |
 
 Wiki and Script Review select their model and SDK revision independently, and
 each has its own SDK repository, object prefix and tool/output contract. The
@@ -908,8 +907,7 @@ shared pieces move to a new package, `@daoyuan/agent-runtime`, which
 Cloudflare bindings stay in Workshop. Script
 Review keeps JS-X-Ray, webcrack, risk classification and report settlement;
 Wiki keeps source retrieval, writing validation and editorial selection. The
-reference tree is read through the existing sandbox checkout, command tool and
-image.
+reference tree stays in the existing sandbox checkout, behind the Wiki document reader.
 
 ### Tools and context reading
 
@@ -920,25 +918,23 @@ reference corpus is not placed in its prompt.
 
 | Tool | Responsibility |
 | --- | --- |
-| `read_source_entry` | Read the primary or a related entry in the pinned Workshop release, with optional section/range selection |
-| `search_source_entries` | Find related entries by title, keys and text within that release; return exact entry references and excerpts |
-| SDK `read` / `ls` / `find` / `grep` | Read the trusted instructions, templates and reference index using the existing workspace tools |
-| Shared `run_command` | Search and read `references/builtin/` in the unpacked SDK using existing commands such as `rg`, `ls` and `sed`; no builtin-specific tool or runtime KV query |
+| `read` | Read the supplied document path. Follow a non-null `nextOffset` with the same path and that byte offset, including inside a very long line. |
+| `ls`, `find`, `grep` | List workspace directories, find files by glob and search release entries or trusted guides by regex. |
+| `run_command` | Run Bash in the SDK sandbox, including `rg -n -C 2` on reference files under `/workspace/sdk`. |
+| `search_source_entries` | Find entries of the pinned release by title, keys and text. Results include the entry ID, path and excerpts. |
+| `search_sdk` | Search a directory of the pinned SDK, including builtin references. Open a returned path with `read`. |
 | `check_summary` | Run the same application-owned schema and evidence checks as final acceptance and return actionable problems to the Agent |
 
-Search results are discovery aids: the Agent reads the matching entry file before
-using it as evidence. A bounded command excerpt is not the complete file; the SDK
-instructions describe how to continue reading by ranges. The Agent reads the
-primary Workshop entry fully, in sections when needed, then consults references
-as its content requires. Source tools use the existing frozen-source reader;
-file access, command execution and cleanup reuse the Script Review runtime.
+Search results locate evidence. The Agent reads the complete primary entry, then
+opens related entries and references as needed. A writing turn receives only the
+paths and pages it requests. The runtime reads source and trusted files from its
+workspace and SDK files from the pinned checkout.
 
 ### Referencing builtin data
 
 Builtin content ships in the Wiki SDK's `references/builtin/` directory, one
-file per entry, and the Agent reads it with ordinary file search and read
-commands, as Script Review consults references in its SDK checkout. Nothing is
-fetched from Wiki or KV during generation.
+file per entry. Search results and version indexes supply full document paths.
+The reference version is fixed for the run.
 
 ```text
 references/builtin/
