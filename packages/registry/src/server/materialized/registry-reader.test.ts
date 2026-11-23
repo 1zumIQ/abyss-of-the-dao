@@ -220,12 +220,12 @@ describe('materialized Registry SSR reader', () => {
     beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }); });
     afterEach(() => { vi.useRealTimers(); });
 
-    // Yields real event-loop turns, never fake time, until a read is waiting.
-    async function untilOneReadWaits() {
-      for (let turn = 0; turn < 500 && vi.getTimerCount() === 0; turn += 1) {
+    // Yields real event-loop turns, never fake time, until `done` holds.
+    async function until(done: () => boolean) {
+      for (let turn = 0; turn < 500 && !done(); turn += 1) {
         await new Promise((resolve) => { setImmediate(resolve); });
       }
-      expect(vi.getTimerCount()).toBe(1);
+      expect(done()).toBe(true);
     }
 
     async function blockedReader() {
@@ -250,8 +250,9 @@ describe('materialized Registry SSR reader', () => {
       const decodesBefore = indexDecodes.count;
 
       const first = load();
+      await until(() => fetchImmutableBytes.mock.calls.length === 1);
       const second = load();
-      await untilOneReadWaits();
+      await until(() => vi.getTimerCount() === 1);
       expect(fetchImmutableBytes).toHaveBeenCalledOnce();
       fetches[0]!.resolve(chain.indexBytes);
       const firstSnapshot = await first;
@@ -266,8 +267,9 @@ describe('materialized Registry SSR reader', () => {
       const { chain, fetches, fetchImmutableBytes, load } = await blockedReader();
 
       const canceled = load().catch((error: unknown) => error);
+      await until(() => fetchImmutableBytes.mock.calls.length === 1);
       const concurrent = load();
-      await untilOneReadWaits();
+      await until(() => vi.getTimerCount() === 1);
       fetches[0]!.reject(Object.assign(new Error('synthetic canceled request'), { code: 'ETIMEDOUT' }));
       await expect(canceled).resolves.toMatchObject(unavailableRegistryFailure);
       await vi.waitFor(() => expect(fetchImmutableBytes).toHaveBeenCalledTimes(2));
@@ -281,8 +283,9 @@ describe('materialized Registry SSR reader', () => {
       const decodesBefore = indexDecodes.count;
 
       const stranded = load();
+      await until(() => fetchImmutableBytes.mock.calls.length === 1);
       const waiting = load();
-      await untilOneReadWaits();
+      await until(() => vi.getTimerCount() === 1);
       // Well past any lease: the first request's I/O is treated as stranded.
       await vi.advanceTimersByTimeAsync(60_000);
       await vi.waitFor(() => expect(fetchImmutableBytes).toHaveBeenCalledTimes(2));
