@@ -66,7 +66,9 @@
   "version_metadata": { "binding": "CF_VERSION_METADATA" },
   "ratelimits": [
     { "name": "APPLAUSE_WRITE_RATE_LIMITER", "namespace_id": "11001", "simple": { "limit": 24, "period": 10 } },
-    { "name": "APPLAUSE_READ_RATE_LIMITER", "namespace_id": "11002", "simple": { "limit": 60, "period": 10 } }
+    { "name": "APPLAUSE_READ_RATE_LIMITER", "namespace_id": "11002", "simple": { "limit": 60, "period": 10 } },
+    { "name": "SHARE_IMAGE_RATE_LIMITER", "namespace_id": "11004", "simple": { "limit": 60, "period": 10 } },
+    { "name": "SHARE_CREATE_RATE_LIMITER", "namespace_id": "11005", "simple": { "limit": 20, "period": 60 } }
   ],
   "triggers": {
     "crons": ["1 16 * * 1"]
@@ -94,7 +96,9 @@
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
       "ratelimits": [
         { "name": "APPLAUSE_WRITE_RATE_LIMITER", "namespace_id": "12001", "simple": { "limit": 24, "period": 10 } },
-        { "name": "APPLAUSE_READ_RATE_LIMITER", "namespace_id": "12002", "simple": { "limit": 60, "period": 10 } }
+        { "name": "APPLAUSE_READ_RATE_LIMITER", "namespace_id": "12002", "simple": { "limit": 60, "period": 10 } },
+        { "name": "SHARE_IMAGE_RATE_LIMITER", "namespace_id": "12004", "simple": { "limit": 60, "period": 10 } },
+        { "name": "SHARE_CREATE_RATE_LIMITER", "namespace_id": "12005", "simple": { "limit": 20, "period": 60 } }
       ],
       "routes": [
         {

@@ -29,6 +29,7 @@ import {
 } from '#wiki/provider/static-asset-boundary';
 import { serveWorkshopWikiBrowsing } from '@/platform/providers/cloudflare/workshop-wiki-browsing';
 import { checkApplauseIngress } from '@/platform/providers/cloudflare/applause-ingress';
+import { checkShareIngress } from '@/platform/providers/cloudflare/share-ingress';
 import { serveNegotiatedMarkdown } from '@/platform/providers/cloudflare/negotiated-markdown';
 import {
   dispatchWeeklyCronRevalidation,
@@ -119,6 +120,8 @@ const wikiCloudflareHandler = {
     }
     const ingressResponse = await checkApplauseIngress(request, environment);
     if (ingressResponse) return ingressResponse;
+    const shareIngressResponse = await checkShareIngress(request, environment);
+    if (shareIngressResponse) return shareIngressResponse;
     const privateAssetResponse = rejectDirectCatalogSearchAssetRequest(request);
     if (privateAssetResponse) return privateAssetResponse;
     const missingStaticAssetResponse = rejectMissingStaticAssetRequest(request);
