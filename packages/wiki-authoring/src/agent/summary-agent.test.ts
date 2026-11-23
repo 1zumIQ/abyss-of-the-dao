@@ -82,7 +82,7 @@ const delivery: WikiSummaryAgentDelivery<TestEnv> = {
   telemetryId: 'TestWikiSummaryAgent',
   agentBinding: 'WIKI_AGENT',
   workflowBinding: 'WIKI_GENERATION_WORKFLOW',
-  model: { agent: 'WikiSummaryAgent', keySecretPrefix: 'WIKI_AGENT_KEY_', gateways: { development: 'wiki-gateway' } },
+  model: { agent: 'WikiSummaryAgent', keySecretPrefix: 'WIKI_AGENT_KEY_', gatewayBinding: 'TEST_AI_GATEWAY_ID' },
   sdk: { name: 'Wiki SDK', definition: wikiSdk, prefix: (revision) => `wiki-sdk/${revision}/` },
   sdkBucket: (env) => env.WIKI_SDK,
   sandboxes: (env) => env.SANDBOXES,

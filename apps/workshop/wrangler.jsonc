@@ -152,6 +152,8 @@
   // gateway, so it opts in with DAOYUAN_WORKSHOP_SCRIPT_REVIEW_AI=true (vite.config.ts).
   "vars": {
     "DAOYUAN_ENVIRONMENT": "development",
+    "WIKI_AI_GATEWAY_ID": "daoyuan-workshop-local-wiki",
+    "SCRIPT_REVIEW_AI_GATEWAY_ID": "daoyuan-workshop-local-script-review",
     "DAOYUAN_WORKSHOP_ZONE_ENABLED": "true"
   },
   "observability": {
@@ -349,6 +351,8 @@
       },
       "vars": {
         "DAOYUAN_ENVIRONMENT": "production",
+        "WIKI_AI_GATEWAY_ID": "daoyuan-workshop-wiki",
+        "SCRIPT_REVIEW_AI_GATEWAY_ID": "daoyuan-workshop-script-review",
         "DAOYUAN_WORKSHOP_ZONE_ENABLED": "true"
       }
     },
@@ -554,6 +558,8 @@
       },
       "vars": {
         "DAOYUAN_ENVIRONMENT": "preview",
+        "WIKI_AI_GATEWAY_ID": "daoyuan-workshop-preview-wiki",
+        "SCRIPT_REVIEW_AI_GATEWAY_ID": "daoyuan-workshop-preview-script-review",
         "DAOYUAN_WORKSHOP_ZONE_ENABLED": "true"
       }
     }

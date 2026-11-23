@@ -13,10 +13,10 @@ const workshopRoot = fileURLToPath(new URL('../..', import.meta.url));
 
 describe('Wiki publication destination', () => {
   it.each([
-    ['preview', 'daoyuan-workshop-preview', '1f5dcd03a3304b768c5f38e451d0297b', 'daoyuan-workshop-preview-wiki-publication'],
-    ['production', 'daoyuan-workshop', 'efed92786d104ea5baa0d51f0b55c09f', 'daoyuan-workshop-wiki-publication'],
-  ] as const)('reads the %s publication destination from Wrangler', async (target, workerName, namespaceId, workflowName) => {
-    expect(await readWikiPublicationDestination(workshopRoot, target)).toEqual({ workerName, namespaceId, workflowName });
+    ['preview', '1f5dcd03a3304b768c5f38e451d0297b', 'daoyuan-workshop-preview-wiki-publication'],
+    ['production', 'efed92786d104ea5baa0d51f0b55c09f', 'daoyuan-workshop-wiki-publication'],
+  ] as const)('reads the %s publication destination from Wrangler', async (target, namespaceId, workflowName) => {
+    expect(await readWikiPublicationDestination(workshopRoot, target)).toEqual({ namespaceId, workflowName });
   });
 
   const bound = {
@@ -25,7 +25,7 @@ describe('Wiki publication destination', () => {
   };
   it.each([
     ['its own namespace binding', { name: 'production-worker', workflows: bound.workflows }],
-    ['a Worker name', bound],
+    ['its own Workflow binding', { kv_namespaces: bound.kv_namespaces }],
   ])('blocks a target without %s', async (_missing, production) => {
     const root = await mkdtemp(join(tmpdir(), 'wiki-destination-'));
     await writeFile(join(root, 'wrangler.jsonc'), JSON.stringify({
