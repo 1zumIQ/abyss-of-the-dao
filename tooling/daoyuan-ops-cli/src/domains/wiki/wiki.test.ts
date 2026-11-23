@@ -23,7 +23,6 @@ import takedown from './takedown';
 const accountId = 'a'.repeat(32);
 const namespaceId = 'b'.repeat(32);
 const workflowName = 'wiki-publication-test';
-const workerName = 'daoyuan-workshop-test';
 const DAY = 24 * 60 * 60 * 1_000;
 
 const sha256 = (value: string) => createHash('sha256').update(value, 'utf8').digest('hex');
@@ -55,11 +54,9 @@ type Remote = Readonly<{
   starts: unknown[];
   events: string[];
   failStart: boolean;
-  /** The account's AI Gateways by ID, each answering with this HTTP status. */
-  gateways: Map<string, number>;
 }>;
 
-/** The Cloudflare KV, Workflows and AI Gateway REST API over one in-memory namespace and the target's gateways. */
+/** The Cloudflare KV and Workflows REST API over one in-memory namespace. */
 function cloudflare(options: Partial<Pick<Remote, 'failStart'>> = {}): Remote {
   const remote: Remote = {
     kv: new Map(),
@@ -68,7 +65,6 @@ function cloudflare(options: Partial<Pick<Remote, 'failStart'>> = {}): Remote {
     starts: [],
     events: [],
     failStart: options.failStart ?? false,
-    gateways: new Map([[`${workerName}-wiki`, 200], [`${workerName}-script-review`, 200]]),
   };
   const namespace = `/client/v4/accounts/${accountId}/storage/kv/namespaces/${namespaceId}`;
   const envelope = (result: unknown, result_info?: unknown) => Response.json({ success: true, errors: [], result, result_info });
@@ -106,14 +102,6 @@ function cloudflare(options: Partial<Pick<Remote, 'failStart'>> = {}): Remote {
       remote.starts.push((JSON.parse(String(init.body)) as { params: unknown }).params);
       return envelope({ id: `instance-${remote.starts.length}`, status: 'queued' });
     }
-    const gatewayPrefix = `/client/v4/accounts/${accountId}/ai-gateway/gateways/`;
-    if (url.pathname.startsWith(gatewayPrefix) && (init?.method ?? 'GET') === 'GET') {
-      const id = decodeURIComponent(url.pathname.slice(gatewayPrefix.length));
-      const status = remote.gateways.get(id) ?? 404;
-      return status === 200
-        ? envelope({ id, cache_ttl: 0, rate_limiting_limit: 0 })
-        : Response.json({ success: false, errors: [{ code: 7000 + status, message: 'Gateway lookup refused' }] }, { status });
-    }
     throw new Error(`Unexpected request: ${init?.method ?? 'GET'} ${url.pathname}`);
   }));
   return remote;
@@ -145,7 +133,7 @@ function provision(
   const wiki: WikiPublicationProvision = {
     retentionMs: 7 * DAY,
     credentials: () => Promise.resolve({ accountId, apiToken: 'test-token' }),
-    destination: () => Promise.resolve({ workerName, namespaceId, workflowName }),
+    destination: () => Promise.resolve({ namespaceId, workflowName }),
     produce: () => Promise.resolve(produced),
     database: () => Promise.resolve({}),
     readSelections: () => Promise.resolve([...selections].map(([datasetId, manifestRevision]) => ({ datasetId, manifestRevision }))),
@@ -455,49 +443,6 @@ describe('wiki status', () => {
     });
   });
 
-  it('reports both AI Gateways of the target Worker as ready', async () => {
-    cloudflare();
-    const { wiki } = provision([dataset('v55', 'c')]);
-
-    expect(await run(status, wiki, {})).toMatchObject({
-      status: 'passed',
-      data: {
-        gateways: {
-          ready: true,
-          wiki: { id: `${workerName}-wiki`, state: 'ready' },
-          scriptReview: { id: `${workerName}-script-review`, state: 'ready' },
-        },
-      },
-    });
-  });
-
-  it.each([
-    [404, 'missing'],
-    [403, 'unreadable'],
-  ] as const)('reports a Wiki AI Gateway answering HTTP %i as %s and not ready', async (httpStatus, state) => {
-    const remote = cloudflare();
-    remote.gateways.set(`${workerName}-wiki`, httpStatus);
-    const { wiki } = provision([dataset('v55', 'c')]);
-
-    expect(await run(status, wiki, {})).toMatchObject({
-      status: 'passed',
-      data: {
-        gateways: {
-          ready: false,
-          wiki: { id: `${workerName}-wiki`, state },
-          scriptReview: { state: 'ready' },
-        },
-      },
-    });
-  });
-
-  it('fails on a gateway lookup Cloudflare cannot answer', async () => {
-    const remote = cloudflare();
-    remote.gateways.set(`${workerName}-script-review`, 500);
-    const { wiki } = provision([dataset('v55', 'c')]);
-
-    await expect(run(status, wiki, {})).rejects.toMatchObject({ status: 'failed' });
-  });
 });
 
 describe('wiki takedown', () => {

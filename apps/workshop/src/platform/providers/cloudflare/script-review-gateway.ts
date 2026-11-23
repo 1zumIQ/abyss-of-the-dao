@@ -8,18 +8,11 @@ import { scriptReviewAgentSettingsPolicy } from '@daoyuan/script-review/domain/a
 import { scriptReviewSdk } from '@daoyuan/script-review/domain/references';
 import type { ScriptReviewClassifier } from '@daoyuan/script-review/workflow/classifier';
 
-/** Each environment's own AI Gateway for Script Review, so its logs, limits and spend stay apart. */
-const SCRIPT_REVIEW_AI_GATEWAYS = Object.freeze({
-  production: 'daoyuan-workshop-script-review',
-  preview: 'daoyuan-workshop-preview-script-review',
-  development: 'daoyuan-workshop-local-script-review',
-} as const satisfies Record<Cloudflare.Env['DAOYUAN_ENVIRONMENT'], string>);
-
 /** How the Script Review Agent reaches its model: its own key secrets and gateways. */
 export const SCRIPT_REVIEW_AGENT_MODEL_ACCESS = Object.freeze({
   agent: 'Script Review Agent',
   keySecretPrefix: scriptReviewAgentSettingsPolicy.keySecretPrefix,
-  gateways: SCRIPT_REVIEW_AI_GATEWAYS,
+  gatewayBinding: 'SCRIPT_REVIEW_AI_GATEWAY_ID' satisfies keyof Cloudflare.Env,
 }) satisfies AgentModelAccess;
 
 /** The review SDK's published commits in this Worker's private bucket. */
@@ -35,7 +28,7 @@ export const WORKSHOP_SCRIPT_REVIEW_SDK = Object.freeze({
  * classifier is unavailable.
  */
 export function createWorkshopScriptReviewClassifier(
-  env: Readonly<Pick<Cloudflare.Env, 'AI' | 'DAOYUAN_ENVIRONMENT'>>,
+  env: Readonly<Pick<Cloudflare.Env, 'AI' | 'SCRIPT_REVIEW_AI_GATEWAY_ID'>>,
 ): ScriptReviewClassifier {
-  return createScriptReviewGatewayClassifier({ ai: env.AI, gateway: SCRIPT_REVIEW_AI_GATEWAYS[env.DAOYUAN_ENVIRONMENT] });
+  return createScriptReviewGatewayClassifier({ ai: env.AI, gateway: env.SCRIPT_REVIEW_AI_GATEWAY_ID });
 }

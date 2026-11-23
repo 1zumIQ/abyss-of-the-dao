@@ -17,9 +17,10 @@ export function createScriptReviewGatewayClassifier(binding: Readonly<{
 }>): ScriptReviewClassifier {
   return Object.freeze({
     async decide({ model, request, metadata, timeoutMs, retries, signal }) {
-      if (binding.ai === undefined) return { kind: 'unavailable' };
+      if (binding.ai === undefined || !binding.gateway) return { kind: 'unavailable' };
       try {
         const body = await binding.ai.run(model, request, {
+          extraHeaders: { 'cf-aig-no-wholesale': 'true' },
           gateway: {
             id: binding.gateway,
             metadata,
