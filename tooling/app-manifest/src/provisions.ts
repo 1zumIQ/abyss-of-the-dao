@@ -474,7 +474,7 @@ export type WikiBuiltinSelection = Readonly<{ datasetId: string; manifestRevisio
  * from checked-in configuration. The Worker name also names the environment's
  * AI Gateways: `<workerName>-wiki` and `<workerName>-script-review`.
  */
-export type WikiPublicationDestination = Readonly<{ workerName: string; namespaceId: string; workflowName: string }>;
+export type WikiPublicationDestination = Readonly<{ namespaceId: string; workflowName: string }>;
 
 /**
  * A run of the publication Workflow an operator starts: a projection of

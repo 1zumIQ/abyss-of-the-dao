@@ -14,14 +14,12 @@ export type AgentModelAccess = Readonly<{
   agent: string;
   /** Only key secrets under this prefix are read for the task. */
   keySecretPrefix: string;
-  /** Each environment's own AI Gateway of the task, used when a provider row names none. */
-  gateways: Readonly<Record<string, string>>;
+  /** Worker variable holding this task's AI Gateway ID. */
+  gatewayBinding: string;
 }>;
 
 /**
- * The Worker environment a model is reached through: its AI binding, its
- * environment name, which selects the task's gateway, and the key secrets the
- * settings rows name.
+ * The Worker bindings used by the gateway and direct provider transports.
  */
 export type AgentModelEnv = object & Readonly<{ AI?: Ai; DAOYUAN_ENVIRONMENT: string }>;
 type ProviderOptions = Record<string, Record<string, string | boolean>>;
@@ -63,21 +61,24 @@ export async function agentProviderKey(
   return typeof key === 'string' && key !== '' ? key : null;
 }
 
-/**
- * Whether the provider can be reached: its key is set, or the AI binding
- * exists for AI Gateway. For Gateway access this checks only the binding, not
- * that the named gateway exists in the account: a Worker whose gateway was
- * never created passes, and its model calls fail. `daoyuan wiki status
- * --target <t>` reads the environment's Wiki and Script Review gateways and
- * is the readiness gate for them.
- */
+export function agentGatewayId(
+  env: AgentModelEnv,
+  access: Pick<AgentModelAccess, 'gatewayBinding'>,
+  provider: Pick<AgentProvider, 'access'>,
+): string | null {
+  if (!agentAccessThroughGateway(provider.access)) return null;
+  const id: unknown = Reflect.get(env, access.gatewayBinding);
+  return typeof id === 'string' && id.trim() !== '' ? id : null;
+}
+
+/** Checks the local bindings required by the selected transport. The gateway enforces billing on each request. */
 export async function agentCredentialAvailable(
   env: AgentModelEnv,
-  access: Pick<AgentModelAccess, 'keySecretPrefix'>,
+  access: Pick<AgentModelAccess, 'keySecretPrefix' | 'gatewayBinding'>,
   provider: AgentProvider,
 ): Promise<boolean> {
   return agentAccessThroughGateway(provider.access)
-    ? env.AI !== undefined
+    ? env.AI !== undefined && agentGatewayId(env, access, provider) !== null
     : await agentProviderKey(env, access, provider) !== null;
 }
 
@@ -199,20 +200,24 @@ async function createProviderModel(
     case 'ai-gateway-anthropic':
     case 'ai-gateway-openai': {
       if (env.AI === undefined) throw new Error(`The ${access.agent} needs the AI binding for AI Gateway access`);
+      const id = agentGatewayId(env, access, provider);
+      if (id === null) throw new Error(`The ${access.agent} needs the ${access.gatewayBinding} binding for AI Gateway access`);
       const { createAI } = await import('agents/models/ai-sdk');
       const ai = createAI({
         binding: env.AI,
-        id: provider.gateway ?? access.gateways[env.DAOYUAN_ENVIRONMENT],
+        id,
         metadata,
         // Every turn reads its own material; a cached answer is not this attempt's.
         skipCache: true,
       });
+      // Third-party requests with no applicable credentials must fail at the gateway.
+      const headers = { 'cf-aig-no-wholesale': 'true' };
       if (provider.access === 'ai-gateway-anthropic') {
         // The native SDK owns model capabilities; Gateway supplies the key.
         const { createAnthropic } = await import('@ai-sdk/anthropic');
         const anthropic = createAnthropic({ apiKey: 'managed-by-ai-gateway' });
         return {
-          model: ai(anthropic(model)),
+          model: ai(anthropic(model), { headers }),
           providerOptions: effort === null ? {} : { anthropic: { effort } },
         };
       }
@@ -223,7 +228,7 @@ async function createProviderModel(
         const { createOpenAI } = await import('@ai-sdk/openai');
         const openai = createOpenAI({ apiKey: 'managed-by-ai-gateway', baseURL: 'https://api.openai.com' });
         return {
-          model: ai(openai.responses(model)),
+          model: ai(openai.responses(model), { headers }),
           providerOptions: { openai: { store: false, ...(effort === null ? {} : { reasoningEffort: effort, forceReasoning: true }) } },
         };
       }
@@ -231,7 +236,7 @@ async function createProviderModel(
         // Settings require AI Gateway models to name their author, as catalog and Workers AI IDs do.
         model: ai(
           model as `${string}/${string}`,
-          effort === null ? {} : { reasoningEffort: effort as 'low' | 'medium' | 'high' },
+          { headers, ...(effort === null ? {} : { reasoningEffort: effort as 'low' | 'medium' | 'high' }) },
         ),
         providerOptions: {},
       };

@@ -24,7 +24,7 @@ export const wikiPublishContract = defineOperationContract({
 
 export const wikiStatusContract = defineOperationContract({
   id: 'wiki.status',
-  summary: 'Compare produced, selected and published builtin Wiki Datasets and check the AI Gateways (read-only)',
+  summary: 'Compare produced, selected and published builtin Wiki Datasets (read-only)',
   input: z.strictObject({ target: targetSchema }),
   mutating: false,
   runsIn: inProvision('wikiPublication'),
