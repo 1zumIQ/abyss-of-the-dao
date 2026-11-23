@@ -922,7 +922,7 @@ describe('Workshop publication composition', () => {
       outbox_id: completed.cleanupOutboxIds[0],
     }]);
     const reviewSubmission = await inTransaction((transaction) => (
-      createDrizzleWorkshopReviewReadPersistence().readSubmission(
+      createDrizzleWorkshopReviewReadPersistence().readSubmissionAccess(
         transaction,
         ids.submission,
       )
