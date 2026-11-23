@@ -156,11 +156,14 @@ export abstract class WikiSummaryAgent<Env extends Cloudflare.Env & AgentModelEn
   /** The tools a writing turn adds to the SDK's file tools. */
   override getTools() {
     return {
+      [AGENT_COMMAND_TOOL]: this.commandTool(
+        'Runs bash in the run\'s sandbox (default /workspace/sdk), where the Wiki SDK is unpacked with its builtin reference files. '
+          + (this.usesDocumentReader
+            ? 'For regex searches with context, use rg on an absolute SDK path. Use workspace grep on /workspace/source and /workspace/trusted. '
+              + 'Open documents with read(path). Command output is limited to 32 KiB.'
+            : 'Returns combined output up to 32 KiB; truncated output is incomplete, so read a long file by ranges.'),
+      ),
       ...(this.usesDocumentReader ? this.documentTools(WIKI_SOURCE_ROOT) : {
-        [AGENT_COMMAND_TOOL]: this.commandTool(
-          'Runs bash in the run\'s sandbox (default /workspace/sdk), where the Wiki SDK is unpacked with its builtin reference files. '
-            + 'Returns combined output up to 32 KiB; truncated output is incomplete, so read a long file by ranges.',
-        ),
         [WIKI_SOURCE_READ_TOOL]: tool({
           description: 'Reads one character or Worldbook entry of this release as its author wrote it, whole or by line range. '
             + 'A long entry is returned in parts: continue from the line after `endLine` until `totalLines`.',
