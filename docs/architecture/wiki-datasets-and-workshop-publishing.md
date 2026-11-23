@@ -651,8 +651,9 @@ datasets. New detail routes generate on demand. The Wiki catalog
 reader shares each source read within the request's catalog scope, so a
 render's metadata, layouts, page and static params read a value once; nothing
 is shared between requests. Only the generated catalog compiled into a
-deployment decodes each version index once per isolate, since its bytes cannot
-change under that deployment.
+deployment keeps each decoded version index for the isolate, since its bytes
+cannot change under that deployment; a decode in progress belongs to the request
+that started it.
 
 Editors read revisions and history from PostgreSQL, where a save is visible at
 once. The public catalog shows which revision is live: the editor compares the
