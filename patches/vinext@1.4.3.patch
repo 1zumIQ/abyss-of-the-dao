@@ -25,12 +25,12 @@ index 7822f53..49161ba 100644
  	if (typeof value === "string") return true;
 diff --git a/dist/daoyuan-patches.json b/dist/daoyuan-patches.json
 new file mode 100644
-index 0000000..a1c9682
+index 0000000..e42e1b3
 --- /dev/null
 +++ b/dist/daoyuan-patches.json
-@@ -0,0 +1,22 @@
+@@ -0,0 +1,23 @@
 +{
-+  "schemaVersion": 18,
++  "schemaVersion": 19,
 +  "data": {
 +    "package": "vinext",
 +    "packageVersion": "1.4.3",
@@ -47,10 +47,69 @@ index 0000000..a1c9682
 +      "empty-slot-cache-context",
 +      "interception-source-response-vary",
 +      "external-history-restore-url-state",
-+      "contextual-loading-shell-cache-bypass"
++      "contextual-loading-shell-cache-bypass",
++      "request-owned-module-loads"
 +    ]
 +  }
 +}
+diff --git a/dist/entries/app-rsc-entry.js b/dist/entries/app-rsc-entry.js
+index 5eb7517..64fcd0c 100644
+--- a/dist/entries/app-rsc-entry.js
++++ b/dist/entries/app-rsc-entry.js
+@@ -263,14 +263,18 @@ import __pagesClientAssets from "virtual:vinext-pages-client-assets";
+ ${middlewarePath ? `import { applyAppMiddleware as __applyAppMiddleware } from ${JSON.stringify(appMiddlewarePath)};` : ""}
+ ${instrumentationPath ? `import * as _instrumentation from ${JSON.stringify(toSlash(instrumentationPath))};
+ import { ensureInstrumentationRegistered as __ensureInstrumentationRegistered } from ${JSON.stringify(instrumentationRuntimePath)};
+-import { shareIsolatePromise as __shareIsolatePromise } from ${JSON.stringify(isolateSharedPromisePath)};
+-let __applicationInitialization;
++// workerd ties a dynamic import() to the request that starts it, and a
++// canceled request can leave it pending forever. Only a completed
++// initialization is shared: a request that finds none runs its own, whose
++// imports evaluate each module once.
++let __applicationInitialized = false;
+ async function __initializeApplication() {
+   await __ensureInstrumentationRegistered(_instrumentation, ${JSON.stringify(toSlash(instrumentationPath))});
+   ${middlewarePath ? `middlewareModule = await import(${JSON.stringify(toSlash(middlewarePath))});` : ""}
++  __applicationInitialized = true;
+ }
+-export function __ensureInstrumentation(ctx) {
+-  return __applicationInitialization ??= __shareIsolatePromise(__initializeApplication(), ctx);
++export function __ensureInstrumentation() {
++  if (!__applicationInitialized) return __initializeApplication();
+ }` : "export function __ensureInstrumentation() {}"}
+ ${middlewarePath ? instrumentationPath ? "let middlewareModule;" : `import * as middlewareModule from ${JSON.stringify(toSlash(middlewarePath))};` : ""}
+ ${hasPagesDir ? `import { getDraftModeCookieHeader } from "next/headers";
+@@ -537,11 +541,16 @@ async function __loadPrerenderPagesRoutes() {
+   return __gspSsrEntry.pageRoutes;
+ }
+ ` : "export function __ensureHybridPagesApplication() {}";
+-	const applicationInitializationCode = instrumentationPath ? `let __applicationInitialization;
++	const applicationInitializationCode = instrumentationPath ? `// workerd ties a dynamic import() to the request that starts it, and a
++// canceled request can leave it pending forever. Only a completed
++// initialization is shared: a request that finds none runs its own, whose
++// imports evaluate each module once; the first to finish assigns the rest.
++let __applicationInitialized = false;
+ async function __initializeApplication() {
+   await __ensureInstrumentationRegistered(_instrumentation, ${JSON.stringify(toSlash(instrumentationPath))});
+   ${middlewarePath ? `middlewareModule = await import(${JSON.stringify(toSlash(middlewarePath))});` : ""}
+   ${importInitializers.join("\n  ")}
++  if (__applicationInitialized) return;
+   metadataRoutes = [
+ ${metaRouteEntries.join(",\n")}
+   ];
+@@ -550,9 +559,10 @@ ${metaRouteEntries.join(",\n")}
+   rootUnauthorizedModule = ${rootUnauthorizedVar ?? "null"};
+   rootLayouts = [${rootLayoutVars.join(", ")}];
+   __fallbackRenderer = __createFallbackRenderer();
++  __applicationInitialized = true;
+ }
+-export function __ensureInstrumentation(ctx) {
+-  return __applicationInitialization ??= __shareIsolatePromise(__initializeApplication(), ctx);
++export function __ensureInstrumentation() {
++  if (!__applicationInitialized) return __initializeApplication();
+ }` : "export function __ensureInstrumentation() {}";
+ 	return `
+ ${hasAppRouteHandlers ? `// Capture the canonical Request surface before any user module can extend it.
 diff --git a/dist/server/app-browser-entry.js b/dist/server/app-browser-entry.js
 index a2f095b..a9c1c81 100644
 --- a/dist/server/app-browser-entry.js
@@ -306,6 +365,21 @@ index a961f2b..66bded5 100644
  		params: resolveOptimisticNavigationParams({
  			match,
  			rawUrlParts: urlParts.raw,
+diff --git a/dist/server/app-page-request.d.ts b/dist/server/app-page-request.d.ts
+index 1af0e10..333a9ca 100644
+--- a/dist/server/app-page-request.d.ts
++++ b/dist/server/app-page-request.d.ts
+@@ -88,10 +88,7 @@ type AppPageInterceptMatch<TPage = unknown> = {
+   __loadInterceptErrors?: readonly (() => Promise<unknown>)[] | null;
+   __loadState?: {
+     page: TPage;
+-    pageLoading: Promise<TPage> | null;
+     notFound?: unknown;
+-    notFoundLoading?: Promise<unknown> | null;
+-    interceptLayoutsLoading: Promise<readonly unknown[]> | null;
+   };
+   slotId?: string | null;
+   slotKey: string;
 diff --git a/dist/server/app-page-segment-state.js b/dist/server/app-page-segment-state.js
 index 63d6309..b5040b7 100644
 --- a/dist/server/app-page-segment-state.js
@@ -319,6 +393,169 @@ index 63d6309..b5040b7 100644
  	return `${param.name}|${formatSegmentStateParamValue(param, params, segment)}|${param.type}`;
  }
  const SEGMENT_PARAM_TYPES = [
+diff --git a/dist/server/app-route-module-loader.d.ts b/dist/server/app-route-module-loader.d.ts
+index c140bb5..051a8f8 100644
+--- a/dist/server/app-route-module-loader.d.ts
++++ b/dist/server/app-route-module-loader.d.ts
+@@ -16,8 +16,11 @@
+  * parallel-slot modules). It is:
+  *
+  *  - idempotent: once a route is loaded it returns immediately;
+- *  - dedup'd: concurrent calls for the same route share one in-flight promise,
+- *    so a burst of requests to the same route triggers a single import.
++ *  - request-owned while loading: workerd ties a dynamic `import()` to the
++ *    request that starts it, and a canceled request can leave it pending
++ *    forever, so a call never waits on another request's import. Each call
++ *    imports the modules not yet assigned; the module registry evaluates each
++ *    once, and concurrent calls assign the same namespaces.
+  *
+  * Callers must `await` it before any synchronous read of route modules
+  * (segment config, fetch-cache mode, runtime resolution, dispatch branch,
+@@ -53,10 +56,7 @@ type LazyLoadableIntercept = {
+   __loadInterceptErrors?: LazyModuleLoaderArray | null;
+   __loadState?: {
+     page?: unknown;
+-    pageLoading?: Promise<unknown> | null;
+     notFound?: unknown;
+-    notFoundLoading?: Promise<unknown> | null;
+-    interceptLayoutsLoading: Promise<readonly unknown[]> | null;
+   };
+ };
+ type LazyLoadableSlot = {
+@@ -126,8 +126,6 @@ export type LazyLoadableRoute = {
+   __loadUnauthorized?: LazyModuleThunk | null;
+   /** Set once the route's lazy module fields have been resolved. */
+   __loaded?: boolean;
+-  /** In-flight hydration promise, used to dedup concurrent loads. */
+-  __loading?: Promise<unknown> | null;
+ };
+ /** Hydrate an intercepting route's page module onto `intercept.page`. */
+ export declare function loadAppInterceptPage(intercept: LazyLoadableIntercept): Promise<void>;
+diff --git a/dist/server/app-route-module-loader.js b/dist/server/app-route-module-loader.js
+index a453290..4f3ec09 100644
+--- a/dist/server/app-route-module-loader.js
++++ b/dist/server/app-route-module-loader.js
+@@ -1,5 +1,4 @@
+ import { runOutsideRequestScopes } from "../shims/internal/als-registry.js";
+-import { shareIsolatePromise } from "./isolate-shared-promise.js";
+ //#region src/server/app-route-module-loader.ts
+ /**
+ * Lazy route-module hydration for the App Router RSC entry.
+@@ -18,8 +17,11 @@ import { shareIsolatePromise } from "./isolate-shared-promise.js";
+ * parallel-slot modules). It is:
+ *
+ *  - idempotent: once a route is loaded it returns immediately;
+-*  - dedup'd: concurrent calls for the same route share one in-flight promise,
+-*    so a burst of requests to the same route triggers a single import.
++*  - request-owned while loading: workerd ties a dynamic `import()` to the
++*    request that starts it, and a canceled request can leave it pending
++*    forever, so a call never waits on another request's import. Each call
++*    imports the modules not yet assigned; the module registry evaluates each
++*    once, and concurrent calls assign the same namespaces.
+ *
+ * Callers must `await` it before any synchronous read of route modules
+ * (segment config, fetch-cache mode, runtime resolution, dispatch branch,
+@@ -51,44 +53,33 @@ function pushArrayLoads(loads, target, loaders) {
+ 	}
+ }
+ /**
+-* Hydrate one lazily-imported intercept module onto the intercept, dedup'd
+-* through `__loadState` so concurrent navigations share a single import.
++* Hydrate one lazily-imported intercept module onto the intercept. The loaded
++* module is kept in `__loadState`, which every copy of the intercept shares;
++* a load in progress is owned by its request.
+ *
+ * The intercept's page and not-found modules were loaded inline at their call
+ * sites, which meant they missed the isolation every other route module gets.
+ * They are user modules cached for the isolate's lifetime just like the rest,
+ * so they belong on this path.
+ */
+-async function hydrateInterceptModule(intercept, loader, field, loadingField) {
++async function hydrateInterceptModule(intercept, loader, field) {
+ 	const loadState = intercept.__loadState;
+ 	const cached = loadState?.[field];
+ 	if (cached != null) intercept[field] = cached;
+ 	if (!loader || intercept[field] != null) return;
+-	const loading = loadState?.[loadingField] ?? shareIsolatePromise(runOutsideRequestScopes(loader).then((module) => {
+-		intercept[field] = module;
+-		if (loadState) {
+-			loadState[field] = module;
+-			loadState[loadingField] = null;
+-		}
+-		return module;
+-	}).catch((error) => {
+-		if (loadState) loadState[loadingField] = null;
+-		throw error;
+-	}));
+-	if (loadState) loadState[loadingField] = loading;
+-	intercept[field] = await loading;
++	const module = await runOutsideRequestScopes(loader);
++	intercept[field] = module;
++	if (loadState) loadState[field] = module;
+ }
+ /** Hydrate an intercepting route's page module onto `intercept.page`. */
+ function loadAppInterceptPage(intercept) {
+-	return hydrateInterceptModule(intercept, intercept.__pageLoader, "page", "pageLoading");
++	return hydrateInterceptModule(intercept, intercept.__pageLoader, "page");
+ }
+ /** Hydrate an intercepting route's not-found boundary onto `intercept.notFound`. */
+ function loadAppInterceptNotFound(intercept) {
+-	return hydrateInterceptModule(intercept, intercept.__loadNotFound, "notFound", "notFoundLoading");
++	return hydrateInterceptModule(intercept, intercept.__loadNotFound, "notFound");
+ }
+ function loadAppInterceptLayouts(intercept) {
+-	const loadState = intercept.__loadState;
+-	if (loadState?.interceptLayoutsLoading) return loadState.interceptLayoutsLoading;
+ 	const loads = [];
+ 	pushArrayLoads(loads, intercept.interceptLayouts, intercept.__loadInterceptLayouts);
+ 	pushArrayLoads(loads, intercept.interceptLoadings, intercept.__loadInterceptLoadings);
+@@ -97,25 +88,16 @@ function loadAppInterceptLayouts(intercept) {
+ 	pushArrayLoads(loads, intercept.interceptUnauthorizeds, intercept.__loadInterceptUnauthorizeds);
+ 	pushArrayLoads(loads, intercept.interceptErrors, intercept.__loadInterceptErrors);
+ 	if (loads.length === 0) return Promise.resolve(intercept.interceptLayouts ?? []);
+-	const loading = shareIsolatePromise(Promise.all(loads).then(() => {
+-		if (loadState) loadState.interceptLayoutsLoading = null;
+-		return intercept.interceptLayouts ?? [];
+-	}).catch((error) => {
+-		if (loadState) loadState.interceptLayoutsLoading = null;
+-		throw error;
+-	}));
+-	if (loadState) loadState.interceptLayoutsLoading = loading;
+-	return loading;
++	return Promise.all(loads).then(() => intercept.interceptLayouts ?? []);
+ }
+ /**
+ * Resolve a route's lazy modules and assign them onto the route's synchronous
+ * module fields. Returns the same route reference (synchronously when already
+-* loaded, otherwise after the in-flight import resolves). Safe to call on
++* loaded, otherwise after this call's imports resolve). Safe to call on
+ * `null`/`undefined` routes and on eager routes that have no lazy thunks.
+ */
+ function ensureAppRouteModulesLoaded(route) {
+ 	if (!route || route.__loaded) return route;
+-	if (route.__loading) return route.__loading;
+ 	const loadPage = route.__loadPage;
+ 	const loadRouteHandler = route.__loadRouteHandler;
+ 	const loads = [];
+@@ -153,16 +135,10 @@ function ensureAppRouteModulesLoaded(route) {
+ 		route.__loaded = true;
+ 		return route;
+ 	}
+-	const loading = shareIsolatePromise(Promise.all(loads).then(() => {
++	return Promise.all(loads).then(() => {
+ 		route.__loaded = true;
+-		route.__loading = null;
+ 		return route;
+-	}).catch((error) => {
+-		route.__loading = null;
+-		throw error;
+-	}));
+-	route.__loading = loading;
+-	return loading;
++	});
+ }
+ //#endregion
+ export { ensureAppRouteModulesLoaded, loadAppInterceptLayouts, loadAppInterceptNotFound, loadAppInterceptPage };
 diff --git a/dist/server/app-rsc-handler.js b/dist/server/app-rsc-handler.js
 index 1745795..775ea27 100644
 --- a/dist/server/app-rsc-handler.js
@@ -380,6 +617,49 @@ index 1745795..775ea27 100644
  	setFrameworkRequestRoute(patternToNextFormat(route.pattern), isRscRequest);
  	if (options.ensureRouteLoaded) await traceFindPageComponents(route.pattern, () => options.ensureRouteLoaded(route));
  	const resolvedSearchParams = getResolvedSearchParams();
+diff --git a/dist/server/app-rsc-route-matching.d.ts b/dist/server/app-rsc-route-matching.d.ts
+index dc4d22c..e65df73 100644
+--- a/dist/server/app-rsc-route-matching.d.ts
++++ b/dist/server/app-rsc-route-matching.d.ts
+@@ -120,10 +120,7 @@ type AppRscInterceptMatch = AppRscInterceptLookupEntry & {
+ };
+ type AppRscInterceptLoadState = {
+   page: unknown;
+-  pageLoading: Promise<unknown> | null;
+   notFound: unknown;
+-  notFoundLoading: Promise<unknown> | null;
+-  interceptLayoutsLoading: Promise<readonly unknown[]> | null;
+ };
+ type AppRscInterceptLookupEntry = {
+   interceptionId: string | null;
+diff --git a/dist/server/app-rsc-route-matching.js b/dist/server/app-rsc-route-matching.js
+index 7ccf927..0bf4044 100644
+--- a/dist/server/app-rsc-route-matching.js
++++ b/dist/server/app-rsc-route-matching.js
+@@ -253,10 +253,7 @@ function createInterceptLookup(routes) {
+ 					__loadInterceptErrors: intercept.__loadInterceptErrors,
+ 					__loadState: {
+ 						page: intercept.page,
+-						pageLoading: null,
+-						notFound: intercept.notFound,
+-						notFoundLoading: null,
+-						interceptLayoutsLoading: null
++						notFound: intercept.notFound
+ 					},
+ 					params: intercept.params
+ 				});
+@@ -305,10 +302,7 @@ function createInterceptLookup(routes) {
+ 				__loadInterceptErrors: intercept.__loadInterceptErrors,
+ 				__loadState: {
+ 					page: intercept.page,
+-					pageLoading: null,
+-					notFound: intercept.notFound,
+-					notFoundLoading: null,
+-					interceptLayoutsLoading: null
++					notFound: intercept.notFound
+ 				},
+ 				params: intercept.params
+ 			});
 diff --git a/dist/server/cacheability-request.js b/dist/server/cacheability-request.js
 index 23e657f..88df4cb 100644
 --- a/dist/server/cacheability-request.js
