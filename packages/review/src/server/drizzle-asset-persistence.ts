@@ -5,7 +5,10 @@ import {
   sameNormalizedPrivateImageMetadata,
   type NormalizedPrivateImageMetadataV1,
 } from '@daoyuan/domain/assets';
-import { submissionAssetSchemaV1 } from '@daoyuan/domain/submission/content';
+import {
+  submissionAssetSchemaV1,
+  submissionContentSchemaVersionSchema,
+} from '@daoyuan/domain/submission/content';
 import {
   readVerifiedPackageReleaseAssetIdentity,
 } from '@daoyuan/publication/server/release-asset-identity';
@@ -76,6 +79,7 @@ async function readFrozenAssetRow(
   const [row] = await transaction.select({
     packageRecordId: workshopSubmissions.packageRecordId,
     baseReleaseId: workshopPackageVersionWorkflows.baseReleaseId,
+    schemaVersion: sql<unknown>`${workshopValidationRuns.submissionCandidateEnvelope} -> 'schemaVersion'`,
     asset: sql<unknown>`${workshopValidationRuns.submissionCandidateEnvelope} -> 'data' -> 'assets' -> ${assetId}::text`,
     publicationStatus: workshopReleasePublications.status,
     plannedReleaseId: workshopReleasePublications.plannedReleaseId,
@@ -105,10 +109,19 @@ async function readSubmissionAsset(
   const { submissionId } = submission.queueItem;
   const row = await readFrozenAssetRow(transaction, submissionId, assetId);
   if (!row) return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+  // `data.assets` has this layout only in the shipped envelope versions.
+  const version = submissionContentSchemaVersionSchema.safeParse(row.schemaVersion);
+  if (!version.success) {
+    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED', version.error);
+  }
   if (row.asset === null) return reviewPersistenceFailure('SUBMISSION_NOT_FOUND');
   const asset = submissionAssetSchemaV1.safeParse(row.asset);
   if (!asset.success) {
     return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED', asset.error);
+  }
+  // The entry and its source name one image, as publication planning requires.
+  if (asset.data.blobId !== asset.data.source.blobId) {
+    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
   }
   const { packageRecordId } = row;
   const source = asset.data.source;
