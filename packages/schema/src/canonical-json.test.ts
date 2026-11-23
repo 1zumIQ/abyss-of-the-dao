@@ -2,6 +2,7 @@ import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 
 import {
+  canonicalJsonByteLength,
   canonicalJsonEquals,
   canonicalizeJson,
   requireCanonicalJson,
@@ -77,6 +78,38 @@ describe('canonical JSON', () => {
     expect(() => canonicalizeJson(input)).toThrow(
       'Value cannot be represented as canonical JSON',
     );
+  });
+
+  it.each([
+    ['primitives', [null, true, false, 0, -0, '']],
+    ['empty containers', { array: [], object: {} }],
+    ['escaped and control characters', '\n\t\u0000\u001f\u007f"\\'],
+    ['two-, three- and four-byte characters', { 'é雪😀': ['é', '雪', '😀'] }],
+    ['RFC 8785 numbers', [333333333.33333329, 1e+30, 4.5, 2e-3, 1e-27, -1.5]],
+    ['repeated references', (() => {
+      const shared = { value: '道渊' };
+      return { left: shared, right: [shared] };
+    })()],
+  ])('counts the UTF-8 bytes of the canonical serialization of %s', (_label, input) => {
+    expect(canonicalJsonByteLength(input))
+      .toBe(new TextEncoder().encode(canonicalizeJson(input)).byteLength);
+  });
+
+  it('rejects non-JSON input when counting, without invoking accessors', () => {
+    let getterCalled = false;
+    const accessor = Object.defineProperty({}, 'value', {
+      enumerable: true,
+      get() {
+        getterCalled = true;
+        return 1;
+      },
+    });
+
+    expect(() => canonicalJsonByteLength({ value: undefined })).toThrow(
+      'Value cannot be represented as canonical JSON',
+    );
+    expect(() => canonicalJsonByteLength(accessor)).toThrow('accessor properties');
+    expect(getterCalled).toBe(false);
   });
 
   it('rejects cycles while allowing repeated acyclic references', () => {
