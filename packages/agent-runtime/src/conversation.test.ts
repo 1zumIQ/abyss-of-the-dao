@@ -130,6 +130,15 @@ describe('runAgentConversation', () => {
     expect(chat.rounds[2]!.prompt).toContain('without giving an answer');
   });
 
+  it.each([
+    'Model response did not contain a tool call even though tool choice was required.',
+    'Model response did not contain a call to the required tool \'think_final_answer\'.',
+  ])('returns a step whose required tool call the model left out as a message: %s', async (message) => {
+    const chat = conversation([failure('ThinkPromptError', message), { value: 5 }]);
+    await expect(chat.run()).resolves.toBe('accepted 5');
+    expect(chat.rounds[1]!.prompt).toContain('without giving an answer');
+  });
+
   it('surfaces the error once unusable answers use up the returns', async () => {
     const invalid = failure('ThinkPromptValidationError');
     const chat = conversation([invalid]);
