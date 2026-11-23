@@ -25,6 +25,7 @@ import {
   type WorkshopWorkflowStart,
 } from './workflow-start';
 import { wikiGenerationLaneInstanceId } from './workflow-instance-id';
+import { reportPassBudgetEnded, untilPassBudgetEnds } from './scheduled-pass-budget';
 
 type UnsettledWork = WorkshopWorkflowStart & Readonly<{
   pending: boolean;
@@ -38,26 +39,11 @@ type ExecutionOperations<Work> = Readonly<{
   start: (work: Work) => Promise<void>;
 }>;
 
-type ReconciliationFamily = WorkshopWorkflowStart['kind'] | 'wiki_generation';
-
-/** One warning per family the pass budget cut short, so repeated starvation is visible. */
-function reportPassBudgetEnded(family: ReconciliationFamily, pendingItems: number): void {
-  reportWorkshopFailure(new Error('Workshop Workflow reconciliation pass budget ended'), {
-    level: 'warning',
-    boundary: 'scheduled',
-    // Wiki generation reports as publication, the subsystem its other failures use.
-    subsystem: family === 'wiki_generation' ? 'publication' : family,
-    operation: 'reconcile_workflow_budget',
-    retryable: true,
-    errorProjection: {
-      kind: 'ReconciliationBudgetEnded',
-      classification: family,
-      counters: { pendingItems },
-    },
-  });
-}
-
-/** Settles each listed execution in order until the pass budget ends; the next pass takes the rest. */
+/**
+ * Settles each listed execution in order. After the pass budget ends no step
+ * starts and the status read stops waiting; the stopped step rejects with the
+ * budget's reason, and the next pass takes that item and the rest.
+ */
 async function reconcileExecutions<Work extends UnsettledWork>(
   bindings: CloudflareEnv,
   budget: AbortSignal,
@@ -65,25 +51,31 @@ async function reconcileExecutions<Work extends UnsettledWork>(
   { settleBeforeStatus, settleTerminal, start }: ExecutionOperations<Work>,
 ): Promise<void> {
   for (const [index, work] of workItems.entries()) {
-    if (budget.aborted) {
-      reportPassBudgetEnded(work.kind, workItems.length - index);
-      return;
-    }
     const instanceId = workshopWorkflowInstanceId(work);
     try {
+      budget.throwIfAborted();
       if (await settleBeforeStatus?.(work)) continue;
       // get() can throw for an absent instance. A pending business execution
       // can redrive the same ID; a failed status read never settles an outcome.
-      const status = await readWorkshopWorkflowStatus(work.kind, instanceId, bindings).catch((error: unknown) => {
+      const status = await untilPassBudgetEnds(
+        budget,
+        () => readWorkshopWorkflowStatus(work.kind, instanceId, bindings),
+      ).catch((error: unknown) => {
         if (!work.pending) throw error;
         return 'unknown';
       });
+      // Neither a settlement nor a start begins after the budget.
+      budget.throwIfAborted();
       if (status === 'complete' || status === 'errored' || status === 'terminated') {
         await settleTerminal(work);
       } else if (status === 'unknown' && work.pending) {
         await start(work);
       }
     } catch (error) {
+      if (budget.aborted && error === budget.reason) {
+        reportPassBudgetEnded(work.kind, workItems.length - index);
+        return;
+      }
       reportWorkshopFailure(error, {
         boundary: 'scheduled',
         subsystem: work.kind,
@@ -100,7 +92,7 @@ const WIKI_LANES_PER_RECONCILIATION = 50;
 
 /**
  * Redrive committed starts and settle terminal instances with no business
- * result. Each family fails alone; none starts an execution after `budget`.
+ * result. Each family fails alone; none starts a step after `budget`.
  */
 export async function reconcileWorkshopWorkflows(
   workerEnv: CloudflareEnv,
@@ -176,10 +168,10 @@ export async function reconcileWorkshopWorkflows(
         (database) => readUnsettledWikiGenerationLanes(database, { startedBefore, limit: WIKI_LANES_PER_RECONCILIATION }),
         envConfig,
       ),
-      readStatus: async (lane) => {
+      readStatus: (lane) => untilPassBudgetEnds(budget, async () => {
         const instance = await workerEnv.WORKSHOP_WIKI_GENERATION_WORKFLOW.get(wikiGenerationLaneInstanceId(lane));
         return (await instance.status()).status;
-      },
+      }),
       failPending: (input) => withWorkshopDb((database) => failPendingWikiGenerationLane(database, input), envConfig),
       report: (error, lane) => reportWorkshopFailure(error, {
         boundary: 'scheduled',
