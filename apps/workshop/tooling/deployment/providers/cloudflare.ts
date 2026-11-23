@@ -1,5 +1,5 @@
 import { constants } from 'node:fs';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import {
   access,
   mkdtemp,
@@ -56,6 +56,7 @@ import {
   type WorkshopRegistryDeploymentHook,
 } from '../registry-metadata-hook';
 import { withoutBuildCacheCredentials, workersBuildCache } from '@daoyuan/workers-builds/cache';
+import { captureWranglerOutput } from '@daoyuan/workers-builds/wrangler-output';
 
 const generatedQueueProducerSchema = z.looseObject({
   binding: z.string().min(1),
@@ -877,12 +878,7 @@ export async function publishCloudflareWorkersBuildArtifact(
     join(context.projectRoot, '.sentry-sourcemaps'),
     sentryConfiguration,
   );
-  // Workers Builds consumes this output too; retain its configured destination.
-  const inheritedOutput = context.environment.WRANGLER_OUTPUT_FILE_PATH;
-  const inheritedDirectory = context.environment.WRANGLER_OUTPUT_FILE_DIRECTORY;
-  const outputPath = resolve(context.projectRoot, inheritedOutput || join(
-    inheritedDirectory || tmpdir(), `wrangler-output-${randomUUID()}.json`,
-  ));
+  const output = await captureWranglerOutput(context.environment, context.projectRoot);
   try {
     await runCloudflareDeploymentWithRegistryHook(
       action === 'deploy',
@@ -901,13 +897,13 @@ export async function publishCloudflareWorkersBuildArtifact(
             CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
             CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
             WRANGLER_LOG_PATH: join(tmpdir(), 'daoyuan-wrangler-logs'),
-            ...(action === 'deploy' ? { WRANGLER_OUTPUT_FILE_PATH: outputPath } : {}),
+            ...(action === 'deploy' ? output.environment : {}),
           }),
         },
       ),
       async () => {
         try {
-          const version = parseCloudflareDeployedVersion(await readFile(outputPath, 'utf8'));
+          const version = parseCloudflareDeployedVersion(await output.read());
           await recordSentryRelease(sentryConfiguration, version, target, { commit: build.commit });
           if (build.browserEnabled) {
             // A compilation cache hit reuses BUILD_ID, so the release may already name the commit that compiled it.
@@ -922,7 +918,7 @@ export async function publishCloudflareWorkersBuildArtifact(
       },
     );
   } finally {
-    if (!inheritedOutput && !inheritedDirectory) await rm(outputPath, { force: true });
+    await output.dispose();
   }
 }
 
