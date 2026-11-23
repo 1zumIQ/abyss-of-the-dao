@@ -67,8 +67,9 @@ export function createMaterializedOpeningDirectoryReader(options: Readonly<{
   now?: () => number;
 }>): MaterializedOpeningDirectoryReader {
   const now = options.now ?? Date.now;
+  // Isolate scope holds only settled, verified directories; each request reads
+  // and verifies with its own I/O, so a canceled request cannot strand another.
   const verifiedDirectories = new Map<string, VerifiedOpeningDirectoryV1>();
-  const inFlight = new Map<string, Promise<VerifiedOpeningDirectoryV1>>();
 
   function assertFresh(snapshot: MaterializedRegistrySnapshot): void {
     try {
@@ -102,34 +103,27 @@ export function createMaterializedOpeningDirectoryReader(options: Readonly<{
 
     let directory = verifiedDirectories.get(locator.sha256);
     if (!directory) {
-      let pending = inFlight.get(locator.sha256);
-      if (!pending) {
-        const identity = locator;
-        pending = (async () => {
-          let bytes: Uint8Array;
-          try {
-            bytes = await options.fetchBytes(directoryUrl, {
-              cache: 'force-cache', expectedByteLength: identity.byteLength,
-            });
-          } catch (cause) {
-            throw new MaterializedOpeningDirectoryReadError('unavailable', { cause });
-          }
-          try {
-            return await verifyOpeningDirectoryCanonicalBytes(bytes, identity);
-          } catch (error) {
-            throw new MaterializedOpeningDirectoryReadError(
-              error instanceof UnsupportedRegistryWireSchemaVersionError
-                ? 'incompatible' : 'invalid-directory',
-              { cause: error },
-            );
-          }
-        })();
-        inFlight.set(locator.sha256, pending);
-        void pending.finally(() => {
-          if (inFlight.get(identity.sha256) === pending) inFlight.delete(identity.sha256);
-        }).catch(() => undefined);
+      let bytes: Uint8Array;
+      try {
+        bytes = await options.fetchBytes(directoryUrl, {
+          cache: 'force-cache', expectedByteLength: locator.byteLength,
+        });
+      } catch (cause) {
+        throw new MaterializedOpeningDirectoryReadError('unavailable', { cause });
       }
-      directory = await pending;
+      // A concurrent request may have verified this directory meanwhile.
+      directory = verifiedDirectories.get(locator.sha256);
+      if (!directory) {
+        try {
+          directory = await verifyOpeningDirectoryCanonicalBytes(bytes, locator);
+        } catch (error) {
+          throw new MaterializedOpeningDirectoryReadError(
+            error instanceof UnsupportedRegistryWireSchemaVersionError
+              ? 'incompatible' : 'invalid-directory',
+            { cause: error },
+          );
+        }
+      }
     }
     if (directory.identity.byteLength !== locator.byteLength) {
       throw new MaterializedOpeningDirectoryReadError('invalid-directory');
