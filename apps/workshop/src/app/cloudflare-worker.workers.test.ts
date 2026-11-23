@@ -60,6 +60,7 @@ import worker, {
   WorkshopValidationWorkflow,
 } from '@/app/cloudflare-worker';
 import { registryMetadataQueueMessageCodec } from '@daoyuan/registry/domain/metadata-queue-message';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { revalidateWorkshopConsumerCache } from '@/platform/registry/consumer-cache';
 import { createWorkshopAccessPolicy } from '@daoyuan/workshop-governance/access/server';
 import { createWorkshopAccessProxy } from '@/platform/access/proxy';
@@ -321,6 +322,37 @@ it('routes ten-minute recovery separately from two-hour maintenance', async () =
   } as ScheduledController, environment, context);
   expect(mocks.scheduledMaintenance).toHaveBeenCalledOnce();
   expect(mocks.recoverWorkflows).toHaveBeenCalledOnce();
+});
+
+it.each([
+  { outlasted: false, runs: 2, warnings: [] },
+  { outlasted: true, runs: 0, warnings: [2] },
+])('starts the scheduled Wiki runs only within the two-hour pass budget (outlasted: $outlasted)', async ({
+  outlasted, runs, warnings,
+}) => {
+  if (worker.scheduled === undefined) throw new Error('Worker schedule unavailable');
+  const budget = new AbortController();
+  vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(budget.signal);
+  mocks.scheduledMaintenance.mockImplementationOnce(async () => {
+    if (outlasted) budget.abort();
+    return undefined;
+  });
+  const report = vi.mocked(reportWorkshopFailure);
+  report.mockClear();
+  const create = vi.fn(async () => ({}));
+
+  await worker.scheduled({
+    cron: '10 */2 * * *',
+    scheduledTime: Date.parse('2026-09-25T04:10:00Z'),
+  } as ScheduledController, {
+    DAOYUAN_ENVIRONMENT: 'preview',
+    WIKI_DATASETS: {},
+    WIKI_CATALOG_POINTER: {},
+    WIKI_PUBLICATION_WORKFLOW: { create },
+  } as unknown as CloudflareEnv, { waitUntil() {} } as unknown as ExecutionContext);
+
+  expect(create).toHaveBeenCalledTimes(runs);
+  expect(report.mock.calls.map(([, context]) => context.errorProjection?.counters?.pendingItems)).toEqual(warnings);
 });
 
 it.each([

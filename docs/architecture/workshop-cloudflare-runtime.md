@@ -38,10 +38,13 @@ capability owns its listing, settlement and start. PostgreSQL changes the
 result only if the execution is still current. Validation's three-minute
 deadline is a rule of the validation run: Validation settles a run past it
 before Workshop reads its Workflow status. Each scheduled pass, this one and
-the two-hour maintenance, starts no work after five minutes and warns about
-work it listed but left; the next pass continues from PostgreSQL. Starts
-resolve the derived instance and settlement checks the current execution, so
-two passes that meet stay correct.
+the two-hour maintenance with its Wiki publication and retention starts,
+starts no step after five minutes and stops waiting for a Workflows status
+read then. It warns about work it listed but left, and the next pass
+continues from PostgreSQL. A step already started finishes: a database
+operation within the client timeouts below, a Workflows, Agent or Queue call
+when it returns. Starts resolve the derived instance and settlement checks
+the current execution, so two passes that meet stay correct.
 
 Approval, manual retry, and scheduled redrive use the same Publication start
 operation. Approval addresses the initial attempt; retry and redrive name the
