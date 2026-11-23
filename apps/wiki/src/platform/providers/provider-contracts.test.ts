@@ -295,9 +295,9 @@ describe('Wiki provider leaf contracts', () => {
     expect(canonicalDocument).toBeNull();
   });
 
-  it('proxies enabled scripts GET requests to the configured origin', async () => {
+  it('proxies enabled scripts GET requests to the loopback development origin', async () => {
     vi.stubEnv('DAOYUAN_SCRIPTS_ZONE_ENABLED', 'true');
-    vi.stubEnv('SCRIPTS_ZONE_ORIGIN', 'https://scripts.example');
+    vi.stubEnv('SCRIPTS_ZONE_ORIGIN', 'http://127.0.0.1:3002');
     const fetchMock = vi.fn(async (_input: Request) => new Response('widget-source', {
       status: 200,
       headers: {
@@ -326,7 +326,7 @@ describe('Wiki provider leaf contracts', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const forwarded = fetchMock.mock.calls[0]?.[0];
-    expect(forwarded?.url).toBe('https://scripts.example/scripts/widget/v1.js?revision=abc');
+    expect(forwarded?.url).toBe('http://127.0.0.1:3002/scripts/widget/v1.js?revision=abc');
     expect(forwarded?.method).toBe('GET');
     expect(forwarded?.redirect).toBe('manual');
     expect(forwarded?.headers.get('X-Fixture')).toBe('present');
@@ -345,7 +345,7 @@ describe('Wiki provider leaf contracts', () => {
 
   it('proxies scripts HEAD requests without a request body', async () => {
     vi.stubEnv('DAOYUAN_SCRIPTS_ZONE_ENABLED', 'true');
-    vi.stubEnv('SCRIPTS_ZONE_ORIGIN', 'https://scripts.example');
+    vi.stubEnv('SCRIPTS_ZONE_ORIGIN', 'http://localhost:3002');
     const fetchMock = vi.fn(async (_input: Request) => (
       new Response(null, { status: 204 })
     ));
@@ -366,7 +366,7 @@ describe('Wiki provider leaf contracts', () => {
 
   it('does not proxy scripts requests that are not read-only', async () => {
     vi.stubEnv('DAOYUAN_SCRIPTS_ZONE_ENABLED', 'true');
-    vi.stubEnv('SCRIPTS_ZONE_ORIGIN', 'https://scripts.example');
+    vi.stubEnv('SCRIPTS_ZONE_ORIGIN', 'http://localhost:3002');
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
 
@@ -382,39 +382,23 @@ describe('Wiki provider leaf contracts', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('allows the scripts zone origin only as a bare HTTPS or loopback origin', async () => {
-    vi.stubEnv('DAOYUAN_SCRIPTS_ZONE_ENABLED', 'true');
-    vi.stubEnv('SCRIPTS_ZONE_ORIGIN', 'http://127.0.0.1:3002');
-    const fetchMock = vi.fn(async (_input: Request) => new Response(null, { status: 204 }));
-    vi.stubGlobal('fetch', fetchMock);
-
-    const response = await handleCloudflareZoneRequest(
-      new NextRequest('https://wiki.example/scripts-static/fixture.png'),
-    );
-
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const forwarded = fetchMock.mock.calls[0]?.[0];
-    expect(forwarded?.url).toBe('http://127.0.0.1:3002/scripts-static/fixture.png');
-    expect(response.status).toBe(204);
-  });
-
-  it('keeps scripts zone requests closed when the proxy is disabled or misconfigured', async () => {
+  it.each([
+    ['disabled', 'false', 'http://127.0.0.1:3002'],
+    ['missing', 'true', ''],
+    ['not a URL', 'true', 'not-a-url'],
+    ['deployed HTTPS', 'true', 'https://scripts.example'],
+    ['non-loopback HTTP', 'true', 'http://scripts.example'],
+    ['path-bearing', 'true', 'http://127.0.0.1:3002/fixtures'],
+    ['credential-bearing', 'true', 'http://user:pw@127.0.0.1:3002'],
+  ] as const)('keeps scripts zone paths closed for a %s origin', async (_case, enabled, origin) => {
+    vi.stubEnv('DAOYUAN_SCRIPTS_ZONE_ENABLED', enabled);
+    vi.stubEnv('SCRIPTS_ZONE_ORIGIN', origin);
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
-    const cases = [
-      ['false', 'https://scripts.example'],
-      ['true', ''],
-      ['true', 'not-a-url'],
-      ['true', 'http://scripts.example'],
-      ['true', 'https://scripts.example/fixtures'],
-      ['true', 'https://user:pw@scripts.example'],
-    ] as const;
 
-    for (const [enabled, origin] of cases) {
-      vi.stubEnv('DAOYUAN_SCRIPTS_ZONE_ENABLED', enabled);
-      vi.stubEnv('SCRIPTS_ZONE_ORIGIN', origin);
+    for (const path of ['/scripts/widget/v1.js', '/scripts-static/widget.js']) {
       const response = await handleCloudflareZoneRequest(
-        new NextRequest('https://wiki.example/scripts/widget/v1.js'),
+        new NextRequest(`https://wiki.example${path}`),
       );
       expect(response.status).toBe(404);
       expect(response.headers.get('Cache-Control')).toBe('no-store');
@@ -424,7 +408,7 @@ describe('Wiki provider leaf contracts', () => {
 
   it('answers 502 without caching when the scripts upstream fetch fails', async () => {
     vi.stubEnv('DAOYUAN_SCRIPTS_ZONE_ENABLED', 'true');
-    vi.stubEnv('SCRIPTS_ZONE_ORIGIN', 'https://scripts.example');
+    vi.stubEnv('SCRIPTS_ZONE_ORIGIN', 'http://localhost:3002');
     vi.stubGlobal('fetch', vi.fn(async () => {
       throw new TypeError('fetch failed');
     }));

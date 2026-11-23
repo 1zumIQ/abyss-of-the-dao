@@ -94,6 +94,8 @@ The initial Cloudflare-only-Wiki decision returned `404` for Workshop/Scripts ro
 
 The 2026-07-30 amendment allows an optional anonymous Scripts proxy: only exact `DAOYUAN_SCRIPTS_ZONE_ENABLED=true` plus valid bare `SCRIPTS_ZONE_ORIGIN` enables GET/HEAD of `/scripts/**` and `/scripts-static/**`; forward no body. Other methods and disabled/missing/invalid configuration fail closed `404`. Scripts remains Vercel-only under this decision. `/workshop/**` and `/workshop-static/**` remain `404` in this Wiki migration stage. Later Workshop routing has its own ADR.
 
+The 2026-11-22 amendment limits that proxy to loopback HTTP origins, matching the Workshop's loopback-only composition. The deployed Scripts upstreams were gone: the Production hostname had no DNS record and the Preview one answered Vercel `DEPLOYMENT_NOT_FOUND`, so every main-origin Scripts path returned 530 or a cached upstream 404. No published loader, controller, term index or release manifest references main-origin Scripts paths; they load from the Scripts CDN. Deployed Wikis now answer `/scripts/**` and `/scripts-static/**` with the fail-closed `404`, and the Wiki deployment input no longer accepts the Scripts variables.
+
 ### 14. Keep legacy migration inactive and preserve Vercel deployment
 
 During the initial intermediate-domain stage, new `preview.cf`/`cf` domains did not take over/redirect existing domains. Final domains were subsequently amended as recorded above. Legacy origins were empty; do not activate cross-site preference/session/Cookie migration or alter Vercel canonical configuration implicitly.
