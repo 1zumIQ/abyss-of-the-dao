@@ -22,6 +22,7 @@ import type {
   WorkshopDatabaseExecutor,
   WorkshopDatabaseTransaction,
 } from '@daoyuan/database/workshop/contract';
+import { createWorkshopCleanupOutboxReconciler } from '@daoyuan/database/workshop/cleanup-outbox/reconciliation';
 import type { WorkshopScriptReviewReportCleanupCollaborators } from './drizzle-persistence';
 import { createWorkshopScheduledMaintenance } from './scheduled-maintenance';
 
@@ -43,10 +44,11 @@ const runWorkshopScheduledMaintenance = createWorkshopScheduledMaintenance({
 function runScheduled(
   scheduledAt: number,
   environment: 'development' | 'preview' | 'production',
+  budget = new AbortController().signal,
 ) {
   return runWorkshopScheduledMaintenance(scheduledAt, environment, {
     sendRegistryReconciliation: mocks.registry,
-  });
+  }, budget);
 }
 
 describe('Workshop scheduled maintenance', () => {
@@ -96,6 +98,55 @@ describe('Workshop scheduled maintenance', () => {
         operation: 'reconcile_asset_gc_outbox',
       }),
     );
+  });
+
+  it('reads no overdue evidence once the pass budget ends during reconciliation', async () => {
+    const budget = new AbortController();
+    mocks.reconcile.mockImplementation(async (topic: string) => {
+      // Publication cleanup outlasts the pass.
+      if (topic === 'publication_cleanup') budget.abort();
+      return { topic };
+    });
+    mocks.registry.mockResolvedValue(undefined);
+    mocks.overdueUpload.mockResolvedValue({
+      uploadIntentId: '019b1022-8a8e-7a86-96e8-3d458ac37303', plannedAt: '2000-01-01T00:00:00.000Z',
+    });
+
+    const result = await runScheduled(Date.parse('2030-01-01T02:00:00.000Z'), 'preview', budget.signal);
+
+    expect(result.cleanup.publication_cleanup.status).toBe('fulfilled');
+    expect(mocks.overdueUpload).not.toHaveBeenCalled();
+    expect(mocks.report).not.toHaveBeenCalled();
+  });
+
+  it('starts no Outbox handoff or database read after the pass budget ends', async () => {
+    let databaseOperations = 0;
+    const openDatabase: WorkshopDatabaseExecutor = async (operation) => {
+      databaseOperations += 1;
+      return operation(database);
+    };
+    const send = vi.fn(async () => undefined);
+    const delivery = { withDatabase: openDatabase, reportFailure: mocks.report };
+    const runBudgeted = createWorkshopScheduledMaintenance({
+      ...delivery,
+      reconcileOutbox: createWorkshopCleanupOutboxReconciler({
+        ...delivery,
+        sendMessage: send,
+        projectFailure: () => ({ kind: 'QueueFailure' }),
+      }),
+      decodePublicationFailure: () => ({ data: { safeMessage: 'Publication failure' } }),
+      scriptReviewReportReaders,
+    });
+    mocks.registry.mockResolvedValue(undefined);
+    const budget = new AbortController();
+    budget.abort();
+
+    const result = await runBudgeted(0, 'production', { sendRegistryReconciliation: mocks.registry }, budget.signal);
+
+    expect(Object.values(result.cleanup).map(lane => lane.status)).toEqual(Array(4).fill('fulfilled'));
+    expect(databaseOperations).toBe(0);
+    expect(send).not.toHaveBeenCalled();
+    expect(mocks.report).not.toHaveBeenCalled();
   });
 
   it('reports domain overdue evidence without creating recovery work', async () => {

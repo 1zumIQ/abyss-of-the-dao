@@ -353,17 +353,19 @@ it.each([
   expect(reported()).toEqual([operation]);
 });
 
+const unlimited = new AbortController().signal;
+
 it('starts a publish and a retention run on schedule only where the namespace is bound', async () => {
   const create = vi.fn(async () => ({ id: 'instance' }));
   const workflow = { create } as unknown as CloudflareEnv['WIKI_PUBLICATION_WORKFLOW'];
 
-  await startScheduledWikiPublication({ WIKI_PUBLICATION_WORKFLOW: workflow });
+  await startScheduledWikiPublication({ WIKI_PUBLICATION_WORKFLOW: workflow }, unlimited);
   expect(create).not.toHaveBeenCalled();
 
   await startScheduledWikiPublication({
     WIKI_PUBLICATION_WORKFLOW: workflow,
     ...createNamespace().environment,
-  });
+  }, unlimited);
   expect(create.mock.calls).toEqual([[{ params: scheduledPublish }], [{ params: retain }]]);
 });
 
@@ -376,7 +378,7 @@ it('reports a scheduled start that fails and still starts the other run', async 
   await startScheduledWikiPublication({
     WIKI_PUBLICATION_WORKFLOW: workflow,
     ...createNamespace().environment,
-  });
+  }, unlimited);
 
   expect(create.mock.calls).toEqual([[{ params: scheduledPublish }], [{ params: retain }]]);
   expect(reported()).toEqual(['start_wiki_publication']);
