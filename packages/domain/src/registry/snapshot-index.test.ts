@@ -15,6 +15,8 @@ import {
   registryIndexWireSchemaV5,
 } from './snapshot-index';
 import { verifyRegistryIndexCanonicalBytes } from './snapshot-verification';
+import { cardManifestCodec } from '@daoyuan/domain/card-manifest';
+import { V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE } from '@daoyuan/domain/card-manifest/testing/v52-partial-manifest';
 
 type ZodIssueLeaf = z.core.$ZodIssue & { path: PropertyKey[] };
 
@@ -126,6 +128,22 @@ const scriptlessFrozenIndexV3 = {
 };
 
 describe('Registry Index compact wire', () => {
+  it('rejects a current Index whose card manifest is invalid only once expanded', () => {
+    const index = decodeRegistryIndexWire(frozenIndexV3);
+    const wire = encodeRegistryIndexWireAt(6, {
+      ...index,
+      cardManifests: [cardManifestCodec.decode(V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE).data],
+    });
+    expect(decodeRegistryIndexWire(wire).cardManifests).toHaveLength(1);
+    const [manifest] = wire.cardManifests;
+    if (!manifest) throw new Error('Expected a card manifest');
+    // Each compact component is well formed; only the expanded manifest has a duplicate ID.
+    const duplicated = { ...manifest, components: [...manifest.components, manifest.components[1]!] };
+
+    expect(zodIssuesThrownBy(() => decodeRegistryIndexWire({ ...wire, cardManifests: [duplicated] })))
+      .toContainEqual(zodIssue(['cardManifests', 0, 'components', manifest.components.length, 'id'], 'custom'));
+  });
+
   it('retains frozen V3 identity and reconstructs its full catalog from the compact wire', async () => {
     const historical = await identifyRegistryIndex(frozenIndexV3);
     const index = decodeRegistryIndexWire(frozenIndexV3);

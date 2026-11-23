@@ -201,8 +201,10 @@ export function createMaterializedRegistryReader(
   const cacheLimits = resolveVerifiedSnapshotCacheLimits(
     options.verifiedSnapshotCache,
   );
+  // Isolate scope holds only settled, verified generations. In-flight reads
+  // stay with the request that started them, so a canceled request cannot
+  // strand another one.
   const verifiedSnapshots = new Map<string, VerifiedSnapshotCacheEntry>();
-  const inflightSnapshots = new Map<string, Promise<MaterializedRegistrySnapshot>>();
   let cachedCanonicalByteLength = 0;
 
   const readCachedSnapshot = (
@@ -253,6 +255,38 @@ export function createMaterializedRegistryReader(
     });
   }
 
+  /**
+   * Reads and verifies one generation's Index with this request's own I/O. A
+   * concurrent request may settle the same generation first; its snapshot is
+   * then reused, so each generation has one snapshot object per isolate.
+   */
+  async function verifySnapshot(
+    descriptorIdentity: string,
+    descriptorBytes: Uint8Array,
+    descriptor: RegistrySnapshotDescriptorWireV1,
+    indexUrl: string,
+  ): Promise<MaterializedRegistrySnapshot> {
+    const indexBytes = await runFailurePhase(
+      'registry_index_read',
+      () => fetchImmutableBytes(indexUrl, Object.freeze({ cache: 'force-cache' })),
+    );
+    const settledDuringRead = readCachedSnapshot(descriptorIdentity);
+    if (settledDuringRead) return settledDuringRead;
+    const verifiedIndex = await runFailurePhase(
+      'registry_index_verify',
+      () => verifyRegistryIndexBytesAgainstDescriptorV1(descriptor, indexBytes),
+    );
+    const settledDuringVerification = readCachedSnapshot(descriptorIdentity);
+    if (settledDuringVerification) return settledDuringVerification;
+    const snapshot = Object.freeze({ descriptor, index: verifiedIndex.current });
+    cacheVerifiedSnapshot(descriptorIdentity, Object.freeze({
+      canonicalByteLength: verifiedIndex.identity.byteLength,
+      descriptorBytes,
+      snapshot,
+    }));
+    return snapshot;
+  }
+
   async function readCurrent(): Promise<AuthenticatedRegistryCurrent> {
     let observedDescriptor: RegistrySnapshotDescriptorWireV1 | undefined;
     try {
@@ -294,31 +328,13 @@ export function createMaterializedRegistryReader(
         indexSha256: descriptor.indexSha256,
         hasVerifiedIndex: verifiedSnapshots.has(descriptorIdentity),
         async loadSnapshot() {
-          const cached = readCachedSnapshot(descriptorIdentity);
-          if (cached) return cached;
-          let pending = inflightSnapshots.get(descriptorIdentity);
-          if (!pending) {
-            pending = (async () => {
-              const indexBytes = await runFailurePhase(
-                'registry_index_read',
-                () => fetchImmutableBytes(indexUrl, Object.freeze({ cache: 'force-cache' })),
-              );
-              const verifiedIndex = await runFailurePhase(
-                'registry_index_verify',
-                () => verifyRegistryIndexBytesAgainstDescriptorV1(descriptor, indexBytes),
-              );
-              const snapshot = Object.freeze({ descriptor, index: verifiedIndex.current });
-              cacheVerifiedSnapshot(descriptorIdentity, Object.freeze({
-                canonicalByteLength: verifiedIndex.identity.byteLength,
-                descriptorBytes: verifiedDescriptor.identity.bytes,
-                snapshot,
-              }));
-              return snapshot;
-            })().finally(() => { inflightSnapshots.delete(descriptorIdentity); });
-            inflightSnapshots.set(descriptorIdentity, pending);
-          }
           try {
-            return await pending;
+            return readCachedSnapshot(descriptorIdentity) ?? await verifySnapshot(
+              descriptorIdentity,
+              verifiedDescriptor.identity.bytes,
+              descriptor,
+              indexUrl,
+            );
           } catch (error) {
             throw readError(error, descriptor);
           }

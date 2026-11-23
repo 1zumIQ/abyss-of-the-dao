@@ -183,7 +183,7 @@ describe('materialized interactive opening directory', () => {
     await expect(source.runtime.fetchOpeningDirectoryBytes(`${origin}/${source.locator.pathname}`, { cache: 'force-cache', expectedByteLength: source.locator.byteLength + 1 })).rejects.toMatchObject({ code: 'WORKSHOP_REGISTRY_OBJECT_INVALID' });
   });
 
-  it('shares concurrent directory verification and keeps at most two directory hashes', async () => {
+  it('keeps at most two verified directory hashes', async () => {
     const sources = await Promise.all(['甲', '乙', '丙'].map(name => fixture(name)));
     const snapshots = await Promise.all(sources.map(source => source.runtime.loadSnapshot()));
     let selected = 0;
@@ -193,11 +193,29 @@ describe('materialized interactive opening directory', () => {
       return source.directory.identity.bytes;
     });
     const read = createMaterializedOpeningDirectoryReader({ loadSnapshot: async () => snapshots[selected], fetchBytes });
-    await Promise.all([read(), read()]);
+    await read();
+    await read();
     expect(fetchBytes).toHaveBeenCalledTimes(1);
     selected = 1; await read();
     selected = 2; await read();
     selected = 0; await read();
     expect(fetchBytes).toHaveBeenCalledTimes(4);
+  });
+
+  it('does not fail a concurrent read when another read of the same directory fails', async () => {
+    const source = await fixture();
+    const snapshot = await source.runtime.loadSnapshot();
+    let failFirst = true;
+    const fetchBytes = vi.fn(async () => {
+      if (failFirst) {
+        failFirst = false;
+        throw Object.assign(new Error('synthetic canceled request'), { code: 'ETIMEDOUT' });
+      }
+      return source.directory.identity.bytes;
+    });
+    const read = createMaterializedOpeningDirectoryReader({ loadSnapshot: async () => snapshot, fetchBytes });
+    const [failed, succeeded] = await Promise.allSettled([read(), read()]);
+    expect(failed).toMatchObject({ status: 'rejected', reason: { code: 'unavailable' } });
+    expect(succeeded).toEqual({ status: 'fulfilled', value: source.directory.identity.canonicalJson });
   });
 });

@@ -195,31 +195,50 @@ describe('materialized Registry SSR reader', () => {
     expect(fetchIndex).toHaveBeenCalledOnce();
   });
 
-  it('singleflights concurrent immutable reads after independently checking current', async () => {
+  it('reuses the generation a concurrent read settled while this read fetched it', async () => {
     const chain = await createSignedChain();
-    let releaseFetch!: (bytes: Uint8Array) => void;
-    const blockedFetch = new Promise<Uint8Array>((resolve) => {
-      releaseFetch = resolve;
-    });
-    const readCurrentPointer = chainPointerReader(chain);
-    const fetchImmutableBytes = vi.fn<MaterializedRegistryByteFetcher>(
-      async () => blockedFetch,
-    );
+    const releases: Array<(bytes: Uint8Array) => void> = [];
+    const fetchImmutableBytes = vi.fn<MaterializedRegistryByteFetcher>(() => (
+      new Promise<Uint8Array>((resolve) => { releases.push(resolve); })
+    ));
     const load = createMaterializedRegistryReader({
-      readCurrentPointer,
+      readCurrentPointer: chainPointerReader(chain),
       fetchImmutableBytes,
       builtInTrustRoot: trustRoot(chain.rawPublicKey),
     });
 
     const first = load();
-    await vi.waitFor(() => expect(fetchImmutableBytes).toHaveBeenCalledOnce());
     const second = load();
-    await vi.waitFor(() => expect(readCurrentPointer).toHaveBeenCalledTimes(2));
-    expect(fetchImmutableBytes).toHaveBeenCalledOnce();
+    // Each read fetches with its own request's I/O.
+    await vi.waitFor(() => expect(fetchImmutableBytes).toHaveBeenCalledTimes(2));
+    releases[0]!(chain.indexBytes);
+    const firstSnapshot = await first;
+    releases[1]!(chain.indexBytes);
+    await expect(second).resolves.toBe(firstSnapshot);
+  });
 
-    releaseFetch(chain.indexBytes);
-    const [firstSnapshot, secondSnapshot] = await Promise.all([first, second]);
-    expect(secondSnapshot).toBe(firstSnapshot);
+  it('does not fail a concurrent read of the same generation when another read fails', async () => {
+    const chain = await createSignedChain();
+    const releases: Array<Readonly<{
+      resolve: (bytes: Uint8Array) => void;
+      reject: (error: Error) => void;
+    }>> = [];
+    const fetchImmutableBytes = vi.fn<MaterializedRegistryByteFetcher>(() => (
+      new Promise<Uint8Array>((resolve, reject) => { releases.push({ resolve, reject }); })
+    ));
+    const load = createMaterializedRegistryReader({
+      readCurrentPointer: chainPointerReader(chain),
+      fetchImmutableBytes,
+      builtInTrustRoot: trustRoot(chain.rawPublicKey),
+    });
+
+    const canceled = load().catch((error: unknown) => error);
+    const concurrent = load();
+    await vi.waitFor(() => expect(fetchImmutableBytes).toHaveBeenCalledTimes(2));
+    releases[0]!.reject(Object.assign(new Error('synthetic canceled request'), { code: 'ETIMEDOUT' }));
+    await expect(canceled).resolves.toMatchObject(unavailableRegistryFailure);
+    releases[1]!.resolve(chain.indexBytes);
+    await expect(concurrent).resolves.toMatchObject({ descriptor: { generation: '42' } });
   });
 
   it.each(['generation', 'indexSha256', 'signature'] as const)(
@@ -290,7 +309,7 @@ describe('materialized Registry SSR reader', () => {
     await expect(load()).resolves.toBe(first);
   });
 
-  it('does not retain a rejected singleflight and retries the same identity', async () => {
+  it('does not retain a failed read and retries the same identity', async () => {
     const chain = await createSignedChain();
     let available = false;
     const readCurrentPointer = chainPointerReader(chain);
