@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import { AttemptAgent, type AttemptAgentDelivery } from '@daoyuan/agent-runtime/attempt-agent';
@@ -14,6 +14,10 @@ vi.mock('@daoyuan/agent-runtime/model', () => ({ createAgentModel: mocks.model }
 
 beforeEach(() => {
   vi.clearAllMocks();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 const attemptId = '019b1022-8a8e-7a86-96e8-3d458ac37201';
@@ -68,7 +72,7 @@ const delivery: AttemptAgentDelivery<TestEnv> = {
 
 /** The smallest task: it prepares a turn from an SDK commit and offers only reading and its sandbox. */
 class TestAttemptAgent extends AttemptAgent<TestEnv> {
-  protected override readonly task = { storagePrefix: 'test', work: 'task' };
+  protected override readonly task = { storagePrefix: 'test', work: 'task', answerNow: 'Answer with what you have.' };
   protected override readonly delivery = delivery;
 
   async prepare(): Promise<boolean> {
@@ -180,6 +184,38 @@ it('runs a turn with the fixed settings, the published instructions and only the
     reason: 'The Test Agent cannot use write',
   });
   expect(agent.beforeToolCall({ toolName: 'run_command' } as never)).toBeUndefined();
+});
+
+const stepMessages = [{ role: 'user', content: 'Do the task.' }];
+const answerNow = {
+  toolChoice: { type: 'tool', toolName: 'think_final_answer' },
+  messages: [...stepMessages, { role: 'user', content: 'Answer with what you have.' }],
+};
+
+it('answers on the last step of its budget and tells that step why', async () => {
+  const { agent, submissions } = attemptAgent();
+  mocks.model.mockResolvedValue({ model: {}, providerOptions: {} });
+  submissions.push({ status: 'running', createdAt: Date.now() });
+  await agent.prepare();
+  await agent.beforeTurn({ tools: {} } as never);
+
+  expect(agent.beforeStep({ stepNumber: 118, messages: stepMessages } as never)).toBeUndefined();
+  expect(agent.beforeStep({ stepNumber: 119, messages: stepMessages } as never)).toEqual(answerNow);
+});
+
+it.each([
+  ['before its answer reserve', 7, undefined],
+  ['once only its answer reserve of the wait is left', 8, answerNow],
+])('answers by its Workflow\'s wait: a step %s', async (_, minutesSinceSubmission, expected) => {
+  vi.useFakeTimers({ now: new Date('2026-11-22T12:00:00Z') });
+  const { agent, submissions } = attemptAgent();
+  mocks.model.mockResolvedValue({ model: {}, providerOptions: {} });
+  // The 10-minute wait began when the Workflow submitted the turn, before this possibly recovered turn started.
+  submissions.push({ status: 'running', createdAt: Date.now() - minutesSinceSubmission * 60_000 });
+  await agent.prepare();
+  await agent.beforeTurn({ tools: {} } as never);
+
+  expect(agent.beforeStep({ stepNumber: 3, messages: stepMessages } as never)).toEqual(expected);
 });
 
 it('records messages and tool content for session replay', () => {
