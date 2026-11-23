@@ -22,6 +22,7 @@ it('asks the gateway to retry the request as the call says, never from its cache
     body: { model: 'gpt-6-luna', answers: [] },
   });
   expect(run).toHaveBeenCalledExactlyOnceWith(call.model, call.request, {
+    extraHeaders: { 'cf-aig-no-wholesale': 'true' },
     gateway: {
       id: 'review-gateway',
       metadata: call.metadata,
