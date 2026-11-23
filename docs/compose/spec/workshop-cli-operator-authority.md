@@ -363,7 +363,8 @@ Used by CD and agents to coordinate, verify, and recover Cloudflare Workers Buil
   daoyuan deploy status --target preview|production [--worker wiki|workshop|notifications|check-ip]
 
   # Wait until versions built from COMMIT_SHA serve the required share of each Worker's
-  # traffic (read-only; never builds or deploys)
+  # traffic, or the Worker already serves COMMIT_SHA's watched sources (read-only;
+  # never builds, deploys or fetches)
   daoyuan deploy wait --target preview|production --commit COMMIT_SHA \
     [--worker <name>] [--traffic 100] [--timeout 600] [--interval 15]
   ```
@@ -385,9 +386,17 @@ Used by CD and agents to coordinate, verify, and recover Cloudflare Workers Buil
   (`GET …/builds/workers/<tag>/builds`) are reported beside the active versions, so a
   newer successful but inactive build is visible as `latestBuild.active: false`.
 
-  `deploy wait` succeeds only when the candidate's versions carry at least `--traffic`
-  percent. It logs each observation and fails as soon as no further observation
-  can change the result:
+  `deploy wait` succeeds when the candidate's versions carry at least `--traffic`
+  percent (`active`). It also succeeds with `unchanged` when no build of the
+  candidate exists and every active version comes from a build whose commit the
+  candidate descends from, with no file changed since in that build trigger's
+  watch paths. The Worker then already serves the sources its Workers Build
+  would build from the candidate. Watch paths are applied as Cloudflare does: excludes first, `*` matching any
+  characters including `/`, and empty includes matching every path. The
+  comparison reads only the local repository and never fetches. A commit
+  missing from it, or a candidate that does not descend from the served commit,
+  keeps the wait open and says why in each logged observation. The wait fails as
+  soon as no further observation can change the result:
 
   | `data.outcome` | When |
   | --- | --- |
@@ -406,8 +415,9 @@ Used by CD and agents to coordinate, verify, and recover Cloudflare Workers Buil
   once) and names the candidate's build state, or reports that no build of it is
   among the newest 20. A cancelled wait is `interrupted`. A failed wait reports
   `data.outcome`, the match (`candidatePercentage`, `unmappedPercentage`,
-  `otherCommits`, `candidateBuild`) and the last observation, also written to the
-  run directory, with `deploy status` for that Worker as its `debugCommand`. Without
+  `otherCommits`, `candidateBuild`), the watched-source comparison (`sources`) and
+  the last observation, also written to the run directory, with `deploy status`
+  for that Worker as its `debugCommand`. Without
   `--worker`, Workers are observed one after another; Check IP exists only in
   Production. Scripts CDN manifests and published Workshop packages have their own
   delivery identities and are read by their owners (`scripts release`,
