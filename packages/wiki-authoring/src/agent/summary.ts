@@ -25,18 +25,16 @@ import { wikiEntryDocumentPath, WIKI_SOURCE_READ_TOOL, WIKI_SOURCE_ROOT, WIKI_SO
 
 export const WIKI_SUMMARY_CHECK_TOOL = 'check_summary';
 
-const LEGACY_TOOLS: ReadonlySet<string> = new Set([
+const SHARED_TOOLS: ReadonlySet<string> = new Set([
   ...AGENT_WORKSPACE_READ_TOOLS,
   AGENT_COMMAND_TOOL,
-  WIKI_SOURCE_READ_TOOL,
   WIKI_SOURCE_SEARCH_TOOL,
   WIKI_SUMMARY_CHECK_TOOL,
 ]);
 
 /** Whether a writing turn offers and may run a tool. */
 export function wikiSummaryAgentToolOffered(name: string, unifiedRead: boolean): boolean {
-  if (!unifiedRead) return LEGACY_TOOLS.has(name);
-  return name === 'read' || name === WIKI_SOURCE_SEARCH_TOOL || name === 'search_sdk' || name === WIKI_SUMMARY_CHECK_TOOL;
+  return SHARED_TOOLS.has(name) || name === (unifiedRead ? 'search_sdk' : WIKI_SOURCE_READ_TOOL);
 }
 
 /**
