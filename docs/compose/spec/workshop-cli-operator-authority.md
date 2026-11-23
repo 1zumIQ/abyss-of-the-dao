@@ -386,11 +386,27 @@ Used by CD and agents to coordinate, verify, and recover Cloudflare Workers Buil
   newer successful but inactive build is visible as `latestBuild.active: false`.
 
   `deploy wait` succeeds only when the candidate's versions carry at least `--traffic`
-  percent. It stops early when the candidate's newest build ended `fail`, `cancelled`
-  or `terminated`, and otherwise fails at `--timeout` (at most 3300 seconds per
-  Worker; `0` observes once). A failed wait reports `data.outcome`
-  (`build-failed|timeout|interrupted`), the match (`candidatePercentage`,
-  `unmappedPercentage`, `otherCommits`) and the last observation, also written to the
+  percent. It logs each observation and fails as soon as no further observation
+  can change the result:
+
+  | `data.outcome` | When |
+  | --- | --- |
+  | `build-failed` | The candidate's newest build ended `fail`, `cancelled` or `terminated` |
+  | `build-skipped` | Workers Builds skipped the candidate, so the Worker deploys no version built from it |
+  | `unattributed` | The candidate's build succeeded, but a deployment made after it serves the candidate nothing and some of its traffic comes from versions without a build record |
+  | `replaced` | The same, but every version of that deployment is linked to another commit |
+
+  `unattributed` and `replaced` apply only after the build has been stopped for a
+  minute, which gives Builds time to link its version. A deployment older than the
+  build leaves the wait open, because the build may have only uploaded its version
+  for a later promotion. So does a candidate that already serves part of the
+  traffic, because a gradual rollout may still raise its share. A refused Builds
+  token is `blocked`, since no version could ever be attributed. Otherwise the wait
+  fails at `--timeout` (`timeout`, at most 3300 seconds per Worker; `0` observes
+  once) and names the candidate's build state, or reports that no build of it is
+  among the newest 20. A cancelled wait is `interrupted`. A failed wait reports
+  `data.outcome`, the match (`candidatePercentage`, `unmappedPercentage`,
+  `otherCommits`, `candidateBuild`) and the last observation, also written to the
   run directory, with `deploy status` for that Worker as its `debugCommand`. Without
   `--worker`, Workers are observed one after another; Check IP exists only in
   Production. Scripts CDN manifests and published Workshop packages have their own

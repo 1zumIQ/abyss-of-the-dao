@@ -29,7 +29,9 @@ type Provider = Readonly<{
   versions: readonly Readonly<{ version_id: string; percentage: number }>[];
   /** Build behind each version; `forbidden` answers 403 for Workers Builds. */
   builds: Readonly<Record<string, Readonly<{ commit: string; outcome?: string }>>> | 'forbidden';
-  recent?: readonly Readonly<{ id: string; commit: string; outcome: string | null; status?: string; createdOn: string }>[];
+  recent?: readonly Readonly<{ id: string; commit: string; outcome: string | null; status?: string; createdOn: string; stoppedOn?: string }>[];
+  /** When the active deployment was made (default 2026-11-03T10:00:00Z). */
+  deployedOn?: string;
 }>;
 
 function provider(state: Provider | (() => Provider)) {
@@ -42,7 +44,7 @@ function provider(state: Provider | (() => Provider)) {
       path.startsWith('/builds/') ? 'Bearer builds-token-value' : 'Bearer account-token-value',
     );
     if (path === '/workers/scripts/daoyuan-wiki-preview/deployments') {
-      return respond(200, { deployments: [{ id: 'dep-active', created_on: '2026-11-03T10:00:00Z', source: 'wrangler', strategy: 'percentage', versions: current.versions }] });
+      return respond(200, { deployments: [{ id: 'dep-active', created_on: current.deployedOn ?? '2026-11-03T10:00:00Z', source: 'wrangler', strategy: 'percentage', versions: current.versions }] });
     }
     if (path === '/builds/builds') {
       if (current.builds === 'forbidden') return respond(403, null);
@@ -57,7 +59,7 @@ function provider(state: Provider | (() => Provider)) {
       if (current.builds === 'forbidden') return respond(403, null);
       return respond(200, (current.recent ?? []).map((build) => ({
         build_uuid: build.id, status: build.status ?? 'stopped', build_outcome: build.outcome, created_on: build.createdOn,
-        build_trigger_metadata: { commit_hash: build.commit },
+        stopped_on: build.stoppedOn ?? null, build_trigger_metadata: { commit_hash: build.commit },
       })));
     }
     return respond(404, null);
@@ -186,20 +188,79 @@ describe('deploy.wait', () => {
     expect(debug.evaluate).toEqual({ operation: 'deploy.status', input: { target: 'preview', worker: 'wiki' } });
   });
 
-  it('stops at a failed candidate build with the last observed state', async () => {
+  it.each([
+    ['fail', 'build-failed'],
+    ['skipped', 'build-skipped'],
+  ])('stops at a candidate build that ended %s with the last observed state', async (buildOutcome, outcome) => {
     provider({ versions: [{ version_id: v1, percentage: 100 }], builds: { [v1]: { commit: older } }, recent: [
-      { id: 'build-bad', commit: candidate, outcome: 'fail', createdOn: '2026-11-03T11:00:00Z' },
+      { id: 'build-ended', commit: candidate, outcome: buildOutcome, createdOn: '2026-11-03T11:00:00Z', stoppedOn: '2026-11-03T11:01:00Z' },
     ] });
     const { context: run } = await context();
     expect(await wait.run(input, run)).toMatchObject({
       status: 'failed',
-      reason: expect.stringContaining('build-bad'),
-      data: { outcome: 'build-failed', observations: 1, lastObservation: { deployment: { id: 'dep-active' } } },
+      reason: expect.stringContaining('build-ended'),
+      data: { outcome, observations: 1, lastObservation: { deployment: { id: 'dep-active' } } },
+    });
+  });
+
+  it('stops when a deployment made after the candidate build serves no linked version', async () => {
+    provider({ versions: [{ version_id: v1, percentage: 100 }], builds: {}, recent: [
+      { id: 'build-ok', commit: candidate, outcome: 'success', createdOn: '2026-11-03T09:00:00Z', stoppedOn: '2026-11-03T09:05:00Z' },
+    ] });
+    const { context: run } = await context();
+    expect(await wait.run(input, run)).toMatchObject({
+      status: 'failed',
+      data: { outcome: 'unattributed', observations: 1, match: { candidatePercentage: 0, unmappedPercentage: 100 } },
+    });
+  });
+
+  it('stops when a deployment made after the candidate build serves another commit', async () => {
+    provider({ versions: [{ version_id: v1, percentage: 100 }], builds: { [v1]: { commit: older } }, recent: [
+      { id: 'build-later', commit: older, outcome: 'success', createdOn: '2026-11-03T09:30:00Z', stoppedOn: '2026-11-03T09:35:00Z' },
+      { id: 'build-ok', commit: candidate, outcome: 'success', createdOn: '2026-11-03T09:00:00Z', stoppedOn: '2026-11-03T09:05:00Z' },
+    ] });
+    const { context: run } = await context();
+    expect(await wait.run(input, run)).toMatchObject({
+      status: 'failed',
+      data: { outcome: 'replaced', observations: 1, match: { otherCommits: [older] } },
+    });
+  });
+
+  it('keeps waiting for a version a just-finished build has not linked yet, logging each observation', async () => {
+    const stoppedOn = new Date().toISOString();
+    let calls = 0;
+    provider(() => {
+      calls += 1;
+      return {
+        versions: [{ version_id: v1, percentage: 100 }],
+        builds: calls < 3 ? {} : { [v1]: { commit: candidate } },
+        recent: [{ id: 'build-ok', commit: candidate, outcome: 'success', createdOn: '2026-11-03T09:00:00Z', stoppedOn }],
+      };
+    });
+    const { context: run, logs } = await context();
+    expect(await wait.run(input, run)).toMatchObject({ status: 'passed', data: { outcome: 'active', observations: 2 } });
+    expect(logs).toHaveLength(2);
+  }, 30_000);
+
+  it('keeps waiting while a candidate build has only uploaded its version', async () => {
+    provider({ versions: [{ version_id: v1, percentage: 100 }], builds: { [v1]: { commit: older } }, recent: [
+      { id: 'build-ok', commit: candidate, outcome: 'success', createdOn: '2026-11-03T11:00:00Z', stoppedOn: '2026-11-03T11:05:00Z' },
+    ] });
+    const { context: run } = await context();
+    expect(await wait.run({ ...input, timeout: '1' }, run)).toMatchObject({ status: 'failed', data: { outcome: 'timeout' } });
+  });
+
+  it('blocks when the Builds token is refused instead of waiting', async () => {
+    provider({ versions: [{ version_id: v1, percentage: 100 }], builds: 'forbidden' });
+    const { context: run } = await context();
+    await expect(wait.run(input, run)).rejects.toMatchObject({
+      status: 'blocked',
+      missing: ['DAOYUAN_CLOUDFLARE_BUILDS_API_TOKEN'],
     });
   });
 
   it('times out on unmapped traffic without inferring the commit', async () => {
-    provider({ versions: [{ version_id: v1, percentage: 100 }], builds: 'forbidden' });
+    provider({ versions: [{ version_id: v1, percentage: 100 }], builds: {} });
     const { context: run } = await context();
     expect(await wait.run({ ...input, timeout: '1' }, run)).toMatchObject({
       status: 'failed',
