@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -382,6 +382,43 @@ describe('Cloudflare Workshop deployment input', () => {
           { version: workerRelease, target: 'preview', metadata: { commit } },
           { version: browserRelease, target: 'preview', metadata: { commit, keepExistingCommits: true } },
         ]);
+    } finally {
+      await rm(projectRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('leaves the Workers Builds output directory to Wrangler so the build owns the deployed version', async () => {
+    const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-builds-output-'));
+    const outputDirectory = join(projectRoot, 'workers-builds-output');
+    const environment = browserBuildEnvironment();
+    const workerRelease = 'd51e044f-7f1b-496b-b8a6-1de6ec5fe930';
+    const outputFile = 'wrangler-output-2026-11-23_06-09-31_205-3d4e5f.json';
+    vi.mocked(recordSentryRelease).mockReset();
+    try {
+      await writePreviewDeploymentFixture(projectRoot, environment);
+      await writeFile(join(projectRoot, 'dist/server/BUILD_ID'), 'd370be14-67a4-43a4-bc0c-f5e253e4c4ac');
+      await writeSentryBuildMetadata(projectRoot, 'a'.repeat(40), false);
+      const outputPaths: (string | undefined)[] = [];
+      await publishCloudflareWorkersBuildArtifact({
+        projectRoot, monorepoRoot: projectRoot, environment: {
+          ...environment,
+          NODE_ENV: 'test',
+          DAOYUAN_ENVIRONMENT: 'preview',
+          DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+          WRANGLER_OUTPUT_FILE_DIRECTORY: outputDirectory,
+        },
+        runCommand: async (_command, _args, options) => {
+          outputPaths.push(options.environment.WRANGLER_OUTPUT_FILE_PATH);
+          // Wrangler names its own file in the inherited directory.
+          await mkdir(options.environment.WRANGLER_OUTPUT_FILE_DIRECTORY!, { recursive: true });
+          await writeFile(join(options.environment.WRANGLER_OUTPUT_FILE_DIRECTORY!, outputFile), JSON.stringify({ type: 'deploy', version_id: workerRelease }));
+        },
+      }, 'preview', 'deploy');
+
+      expect(outputPaths).toEqual([undefined]);
+      expect(vi.mocked(recordSentryRelease).mock.calls.map(([, version]) => version)).toEqual([workerRelease]);
+      // Workers Builds reads the file after the deploy command exits.
+      expect(await readdir(outputDirectory)).toEqual([outputFile]);
     } finally {
       await rm(projectRoot, { recursive: true, force: true });
     }

@@ -8,7 +8,8 @@
     "./cache": "./src/cache.ts",
     "./environment": "./src/environment.ts",
     "./wrangler-source": "./src/wrangler-source.ts",
-    "./worker-classes": "./src/worker-classes.ts"
+    "./worker-classes": "./src/worker-classes.ts",
+    "./wrangler-output": "./src/wrangler-output.ts"
   },
   "scripts": {
     "test:unit": "vitest run --config vitest.config.ts",
