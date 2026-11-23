@@ -39,9 +39,16 @@ import {
   inspectNormalizedWebp,
   inspectWebpChunks,
   isAnimatedPng,
+  requireByteLimit,
   requireRasterInfo,
   sha256,
 } from './image-primitives';
+
+// Hosted Images caps EXIF and XMP at 64 KB each, so the metadata strip removes
+// at most those two chunks with their headers and pad bytes. A provider read
+// may exceed an output's persisted cap by that much; the cap itself applies to
+// the stripped bytes.
+const HOSTED_METADATA_ALLOWANCE = 2 * (8 + 64 * 1024 + 1);
 
 type ImageDimensions = Readonly<{ width: number; height: number }>;
 
@@ -189,7 +196,7 @@ async function transform(
   try {
     transformed = await boundedBytes(
       output.image(),
-      maximumSize,
+      maximumSize + HOSTED_METADATA_ALLOWANCE,
       phases.outputValidation,
     );
   } catch (error) {
@@ -203,7 +210,11 @@ async function transform(
   // Under its default `metadata=copyright` mode hosted Images still writes EXIF
   // and XMP chunks for a source that carries them, and the binding has no
   // option to turn that off, so the adapter completes the metadata removal.
-  return stripWorkshopWebpMetadata(transformed);
+  return requireByteLimit(
+    stripWorkshopWebpMetadata(transformed),
+    maximumSize,
+    phases.outputValidation,
+  );
 }
 
 export async function normalizeWorkshopImage(
