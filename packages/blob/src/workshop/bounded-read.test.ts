@@ -107,13 +107,27 @@ describe('bounded Workshop Blob reads', () => {
     expect(pulls).toBe(2);
   });
 
-  it('returns bytes that later chunk writes cannot change', async () => {
-    const chunk = Uint8Array.from([1, 2]);
-    const result = await readWorkshopBlobWithinLimit(blobRead([chunk], 2), 2);
-    chunk.fill(9);
+  it.each([-1, 1.5, Number.NaN])(
+    'rejects declared size %s before reading the stream',
+    async (declaredSize) => {
+      let pulls = 0;
+      const blob = {
+        ...blobRead([], declaredSize),
+        stream: new ReadableStream<Uint8Array>({
+          pull(controller) {
+            pulls += 1;
+            controller.enqueue(Uint8Array.from([1]));
+          },
+        }, { highWaterMark: 0 }),
+      };
 
-    expect([...result]).toEqual([1, 2]);
-  });
+      await expect(readWorkshopBlobWithinLimit(blob, 10)).rejects.toMatchObject({
+        name: WorkshopBlobReadIntegrityError.name,
+        bytesRead: 0,
+      });
+      expect(pulls).toBe(0);
+    },
+  );
 
   it('rejects truncated bytes instead of trusting Blob metadata', async () => {
     await expect(readWorkshopBlobWithinLimit(
