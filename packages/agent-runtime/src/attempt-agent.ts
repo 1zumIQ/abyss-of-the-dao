@@ -306,16 +306,20 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
    * Makes the step answer once the turn's steps or time run out. Think forces
    * the answer on the last step only, and a turn the Workflow stopped waiting
    * for loses all its work; either way the step is told why, so an answer cut
-   * short says what it could not finish instead of reading as complete. Only
-   * the tool choice changes, not the offered tools, which lead the cached
-   * prompt; the notice follows the conversation.
+   * short says what it could not finish instead of reading as complete.
+   *
+   * The step offers only the final-answer tool and requires a tool call. Think
+   * names the tool instead, which not every OpenAI-compatible relay honors:
+   * Preview's `magpie` group answered such a step without calling it, and the
+   * AI SDK failed the turn. Every structured step already requires a call.
    */
   override beforeStep(step: PrepareStepContext): StepOverride | undefined {
     const budget = this.turnBudget;
     if (budget === undefined) return undefined;
     if (step.stepNumber < budget.maxSteps - 1 && Date.now() < budget.answerDueAt) return undefined;
     return {
-      toolChoice: { type: 'tool', toolName: FINAL_ANSWER_TOOL },
+      activeTools: [FINAL_ANSWER_TOOL],
+      toolChoice: 'required',
       messages: [...step.messages, { role: 'user', content: this.task.answerNow }],
     };
   }

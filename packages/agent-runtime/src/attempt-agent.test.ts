@@ -188,7 +188,8 @@ it('runs a turn with the fixed settings, the published instructions and only the
 
 const stepMessages = [{ role: 'user', content: 'Do the task.' }];
 const answerNow = {
-  toolChoice: { type: 'tool', toolName: 'think_final_answer' },
+  activeTools: ['think_final_answer'],
+  toolChoice: 'required',
   messages: [...stepMessages, { role: 'user', content: 'Answer with what you have.' }],
 };
 
