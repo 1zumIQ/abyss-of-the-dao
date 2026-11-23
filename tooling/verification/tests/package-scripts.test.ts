@@ -992,11 +992,14 @@ describe('monorepo operational safety', () => {
       'verify:vercel:optional',
       'pnpm test:e2e:capabilities',
       'pnpm test:e2e:tavern-transport',
+      'pnpm test:e2e:character-creator',
     ]) {
       expect(verify).toContain(required);
     }
     expect(rootPackage.scripts?.['test:e2e:tavern-transport'])
       .toBe('turbo run test:e2e:transport --filter=@daoyuan/tavern-runtime --output-logs=new-only');
+    expect(rootPackage.scripts?.['test:e2e:character-creator'])
+      .toBe('turbo run test:character-creator-artifact --filter=@daoyuan/scripts --output-logs=new-only');
     // One Turbo run replays the cached stages together; isolated browser and database suites overlap.
     expect(verify.split(/\s+/u)).toEqual(expect.arrayContaining([
       'test:auth-cookie-flow',
