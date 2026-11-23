@@ -1,7 +1,10 @@
 # ADR: Justify package boundaries with measured invalidation
 
-> Status: Accepted. Implementation follows the
-> [change-surface refactor plan](../todos/change-surface-refactor-plan.md).
+> Status: Accepted and implemented. The change-surface refactor plan that
+> ordered the work was deleted once its last phase closed, as its header
+> required. Its final revision is `docs/todos/change-surface-refactor-plan.md`
+> at commit `d86aa5a82`; each step's commit also records its replayed
+> before/after numbers in its body.
 >
 > Date: 2026-11-13
 >
