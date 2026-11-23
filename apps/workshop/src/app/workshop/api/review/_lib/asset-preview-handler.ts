@@ -19,7 +19,7 @@ import {
   createDrizzleWorkshopReviewReadPersistence,
 } from '@daoyuan/review/server/drizzle-read-persistence';
 import {
-  readReviewSubmission,
+  readReviewSubmissionAccess,
   requireVisibleReviewAccess,
   unwrapReviewPersistence,
 } from '@daoyuan/review/server/review-access';
@@ -69,7 +69,9 @@ export async function workshopReviewAssetPreviewHttpHandler(
     const prepared = await workshopReadOnlyRequestIdentity.withReadOnlyActor(
       request,
       async (actor, transaction) => {
-        const submission = await readReviewSubmission(
+        // Visibility and the one frozen image entry; the submission's
+        // content, snapshot and report are never loaded for a preview.
+        const submission = await readReviewSubmissionAccess(
           readPersistence,
           transaction,
           command.data.submissionId,

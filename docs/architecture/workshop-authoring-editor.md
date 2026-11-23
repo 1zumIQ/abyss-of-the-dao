@@ -40,8 +40,10 @@ Exact-run reuse, revision checks and editable snapshot storage budgets still app
 The retired admission-window table remains in the shipped schema but is no longer
 read or updated by validation. Apply `20261105093428_expand_validation_throughput`
 before deploying this behavior to remove the SQL active-run cap as well. No global
-circuit breaker is introduced. Publication runs up to 8 asset steps concurrently
-per Workflow. Its immutable image writes stream and hash readback against the
+circuit breaker is introduced. Publication runs up to 4 asset steps concurrently
+per Workflow: each step buffers one normalized image of at most 8 MiB, so a
+batch holds at most 32 MiB in the isolate it shares with other Workflow steps,
+Queue deliveries and pages. Its immutable image writes stream and hash readback against the
 frozen source bytes, and provider decode verification drains output without
 retaining another image buffer. Attempt fencing and serialized Registry commit
 remain unchanged.
