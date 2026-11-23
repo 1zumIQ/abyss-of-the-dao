@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { createEnvelopeSchema, createVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 import { useLocalStorageState } from "./useLocalStorage";
@@ -13,6 +13,14 @@ const stringCodec = createVersionedEnvelopeCodec({
   ]),
   migrate: (persisted) => persisted.data,
 });
+
+/** What a browser does in this tab when another tab stores a value. */
+function storeFromAnotherTab(key: string, newValue: string | null) {
+  const oldValue = window.localStorage.getItem(key);
+  if (newValue === null) window.localStorage.removeItem(key);
+  else window.localStorage.setItem(key, newValue);
+  window.dispatchEvent(new StorageEvent('storage', { key, oldValue, newValue, storageArea: window.localStorage }));
+}
 
 function LocalStorageProbe({ renderValues }: { renderValues: string[] }) {
   const [value] = useLocalStorageState('hydration-test-key', 'initial', stringCodec);
@@ -42,5 +50,26 @@ describe('useLocalStorageState', () => {
         data: 'stored',
       });
     });
+  });
+
+  it('adopts a value another tab stored after hydration', async () => {
+    const theirs = JSON.stringify({ schemaVersion: 1, data: 'theirs' });
+    const { result } = renderHook(() => useLocalStorageState('hydration-test-key', 'initial', stringCodec));
+    await waitFor(() => expect(result.current[2]).toBe(true));
+
+    act(() => storeFromAnotherTab('hydration-test-key', theirs));
+
+    await waitFor(() => expect(result.current[0]).toBe('theirs'));
+    expect(window.localStorage.getItem('hydration-test-key')).toBe(theirs);
+  });
+
+  it('keeps its value when another tab removes the key', async () => {
+    window.localStorage.setItem('hydration-test-key', JSON.stringify({ schemaVersion: 1, data: 'mine' }));
+    const { result } = renderHook(() => useLocalStorageState('hydration-test-key', 'initial', stringCodec));
+    await waitFor(() => expect(result.current[0]).toBe('mine'));
+
+    act(() => storeFromAnotherTab('hydration-test-key', null));
+
+    expect(result.current[0]).toBe('mine');
   });
 });
