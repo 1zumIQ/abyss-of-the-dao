@@ -22,6 +22,26 @@ import {
   type MaterializedRegistryCurrentPointerReader,
 } from './registry-reader';
 
+// Counts whole-Index decodes: the CPU-heavy step a generation pays at most once per isolate.
+const indexDecodes = vi.hoisted(() => ({ count: 0 }));
+vi.mock('@daoyuan/domain/registry/snapshot', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@daoyuan/domain/registry/snapshot')>();
+  return {
+    ...original,
+    authenticateRegistryIndexBytesAgainstDescriptorV1: async (
+      ...input: Parameters<typeof original.authenticateRegistryIndexBytesAgainstDescriptorV1>
+    ) => {
+      const authenticated = await original.authenticateRegistryIndexBytesAgainstDescriptorV1(...input);
+      return {
+        decode() {
+          indexDecodes.count += 1;
+          return authenticated.decode();
+        },
+      };
+    },
+  };
+});
+
 const contentBaseUrl = 'https://workshop-content.example/';
 const keyId = 'workshop-preview-reader-v1';
 const utf8Encoder = new TextEncoder();
@@ -215,6 +235,30 @@ describe('materialized Registry SSR reader', () => {
     const firstSnapshot = await first;
     releases[1]!(chain.indexBytes);
     await expect(second).resolves.toBe(firstSnapshot);
+  });
+
+  it('decodes a generation once when concurrent reads finish fetching it together', async () => {
+    const chain = await createSignedChain();
+    const releases: Array<(bytes: Uint8Array) => void> = [];
+    const fetchImmutableBytes = vi.fn<MaterializedRegistryByteFetcher>(() => (
+      new Promise<Uint8Array>((resolve) => { releases.push(resolve); })
+    ));
+    const load = createMaterializedRegistryReader({
+      readCurrentPointer: chainPointerReader(chain),
+      fetchImmutableBytes,
+      builtInTrustRoot: trustRoot(chain.rawPublicKey),
+    });
+
+    const first = load();
+    const second = load();
+    await vi.waitFor(() => expect(fetchImmutableBytes).toHaveBeenCalledTimes(2));
+    const decodesBefore = indexDecodes.count;
+    // Both bytes arrive before either read has verified them.
+    for (const release of releases) release(chain.indexBytes);
+    const [firstSnapshot, secondSnapshot] = await Promise.all([first, second]);
+
+    expect(secondSnapshot).toBe(firstSnapshot);
+    expect(indexDecodes.count - decodesBefore).toBe(1);
   });
 
   it('does not fail a concurrent read of the same generation when another read fails', async () => {

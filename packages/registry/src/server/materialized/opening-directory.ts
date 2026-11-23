@@ -7,7 +7,7 @@ import {
 } from '@daoyuan/domain/registry/snapshot';
 import { registryContentBaseUrlSchema } from '@daoyuan/domain/registry/authority';
 import {
-  verifyOpeningDirectoryCanonicalBytes,
+  authenticateOpeningDirectoryCanonicalBytes,
   selectOpeningDirectoryReleases,
   type VerifiedOpeningDirectoryV1,
 } from '@daoyuan/domain/registry/opening-directory';
@@ -111,18 +111,17 @@ export function createMaterializedOpeningDirectoryReader(options: Readonly<{
       } catch (cause) {
         throw new MaterializedOpeningDirectoryReadError('unavailable', { cause });
       }
-      // A concurrent request may have verified this directory meanwhile.
-      directory = verifiedDirectories.get(locator.sha256);
-      if (!directory) {
-        try {
-          directory = await verifyOpeningDirectoryCanonicalBytes(bytes, locator);
-        } catch (error) {
-          throw new MaterializedOpeningDirectoryReadError(
-            error instanceof UnsupportedRegistryWireSchemaVersionError
-              ? 'incompatible' : 'invalid-directory',
-            { cause: error },
-          );
-        }
+      try {
+        const authenticated = await authenticateOpeningDirectoryCanonicalBytes(bytes, locator);
+        // The digest was the last await: reuse a directory another request
+        // settled meanwhile, or decode and cache it below in one synchronous run.
+        directory = verifiedDirectories.get(locator.sha256) ?? authenticated.decode();
+      } catch (error) {
+        throw new MaterializedOpeningDirectoryReadError(
+          error instanceof UnsupportedRegistryWireSchemaVersionError
+            ? 'incompatible' : 'invalid-directory',
+          { cause: error },
+        );
       }
     }
     if (directory.identity.byteLength !== locator.byteLength) {
