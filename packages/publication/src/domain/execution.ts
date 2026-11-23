@@ -2,6 +2,7 @@ import {
   createSingleVersionEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
+import { WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES } from '@daoyuan/domain/normalized-image';
 
 import {
   publicationExecutionFenceSchemaV1,
@@ -110,7 +111,18 @@ export const publicationWorkflowAssetResultSchema = z.strictObject({
     .safe(),
 });
 
-export const PUBLICATION_ASSET_WORK_CONCURRENCY = 8;
+/**
+ * The normalized-image bytes one publication's asset steps may hold at once.
+ * Each `publish asset` step buffers its one source image for hashing,
+ * provider decode and upload, in an isolate it shares with other Workflow
+ * steps, Queue deliveries and pages.
+ */
+const PUBLICATION_ASSET_WORK_BYTE_BUDGET = 32 * 1024 * 1024;
+
+/** Asset steps run in batches this wide, so a batch stays within the budget. */
+export const PUBLICATION_ASSET_WORK_CONCURRENCY = Math.floor(
+  PUBLICATION_ASSET_WORK_BYTE_BUDGET / WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+);
 
 export const publicationWorkflowAssetWorkResultSchema = z.strictObject({
   objectIds: z.array(publicationObjectIdSchema)
