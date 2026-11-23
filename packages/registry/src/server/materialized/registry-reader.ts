@@ -6,7 +6,7 @@ import {
   RegistrySnapshotSignatureVerificationError,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
-  verifyRegistryIndexBytesAgainstDescriptorV1,
+  authenticateRegistryIndexBytesAgainstDescriptorV1,
 } from '@daoyuan/domain/registry/snapshot';
 import {
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
@@ -256,9 +256,11 @@ export function createMaterializedRegistryReader(
   }
 
   /**
-   * Reads and verifies one generation's Index with this request's own I/O. A
-   * concurrent request may settle the same generation first; its snapshot is
-   * then reused, so each generation has one snapshot object per isolate.
+   * Reads and verifies one generation's Index with this request's own I/O.
+   * The SHA-256 digest is the last await: the settled cache is checked after
+   * it, and the synchronous decode caches its snapshot in the same run. So
+   * while the generation fits the cache, concurrent reads decode it at most
+   * once per isolate and share one snapshot object.
    */
   async function verifySnapshot(
     descriptorIdentity: string,
@@ -270,21 +272,22 @@ export function createMaterializedRegistryReader(
       'registry_index_read',
       () => fetchImmutableBytes(indexUrl, Object.freeze({ cache: 'force-cache' })),
     );
-    const settledDuringRead = readCachedSnapshot(descriptorIdentity);
-    if (settledDuringRead) return settledDuringRead;
-    const verifiedIndex = await runFailurePhase(
-      'registry_index_verify',
-      () => verifyRegistryIndexBytesAgainstDescriptorV1(descriptor, indexBytes),
-    );
-    const settledDuringVerification = readCachedSnapshot(descriptorIdentity);
-    if (settledDuringVerification) return settledDuringVerification;
-    const snapshot = Object.freeze({ descriptor, index: verifiedIndex.current });
-    cacheVerifiedSnapshot(descriptorIdentity, Object.freeze({
-      canonicalByteLength: verifiedIndex.identity.byteLength,
-      descriptorBytes,
-      snapshot,
-    }));
-    return snapshot;
+    return runFailurePhase('registry_index_verify', async () => {
+      const authenticated = await authenticateRegistryIndexBytesAgainstDescriptorV1(
+        descriptor,
+        indexBytes,
+      );
+      const settled = readCachedSnapshot(descriptorIdentity);
+      if (settled) return settled;
+      const verifiedIndex = authenticated.decode();
+      const snapshot = Object.freeze({ descriptor, index: verifiedIndex.current });
+      cacheVerifiedSnapshot(descriptorIdentity, Object.freeze({
+        canonicalByteLength: verifiedIndex.identity.byteLength,
+        descriptorBytes,
+        snapshot,
+      }));
+      return snapshot;
+    });
   }
 
   async function readCurrent(): Promise<AuthenticatedRegistryCurrent> {
