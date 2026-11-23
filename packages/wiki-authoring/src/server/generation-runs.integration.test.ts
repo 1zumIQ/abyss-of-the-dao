@@ -274,6 +274,24 @@ describe('the Wiki generation run record', () => {
       .toEqual({ packageId: 'dlc:daoyuan.pack', status: 'partial', rewrite: false, entryIds: [entries[1], entries[2]].sort() });
   });
 
+  it('records the selection a stopped lane committed instead of failing it', async () => {
+    const started = await start();
+    // The lane wrote the first entry and stopped before recording it.
+    const revisionId = await select(started.runId, entries[0]!);
+
+    await testDatabase.execute((database) => failPendingWikiGenerationLane(database, {
+      runId: started.runId, lane: 0, reason: 'interrupted',
+    }));
+
+    const record = await run(started.runId);
+    // Lane 1 still holds a pending entry, so the run keeps running.
+    expect(record?.run).toMatchObject({ status: 'running', written: 1, failed: 1 });
+    expect(record?.entries).toEqual(expect.arrayContaining([
+      expect.objectContaining({ entryId: entries[0], outcome: 'selected', revisionId, reason: null }),
+      expect.objectContaining({ entryId: entries[1], outcome: 'failed', reason: 'interrupted', revisionId: null }),
+    ]));
+  });
+
   it('records the entries a run keeps because their content is unchanged', async () => {
     const started = await start({ lanes: [[entries[0]!]], skipped: [{ entryId: entries[1]!, reason: 'unchanged_source' }] });
     expect((await run(started.runId))?.entries).toEqual(expect.arrayContaining([
