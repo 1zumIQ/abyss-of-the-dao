@@ -106,8 +106,11 @@ function laneAgent(bucket = memorySdkBucket(sdkPrefix, sdkObjects), sandbox = fa
   return { agent, ...memoryAttemptAgentState(agent, lane), sandbox, namespace, clearMessages };
 }
 
-async function preparedAgent(bucket = memorySdkBucket(sdkPrefix, sdkObjects), sandbox = fakeAgentSandbox()) {
-  const subject = laneAgent(bucket, sandbox);
+async function preparedAgent(contract = 2) {
+  const bucket = memorySdkBucket(sdkPrefix, {
+    ...sdkObjects, 'MANIFEST.json': JSON.stringify({ ...manifest, data: { ...manifest.data, contract } }),
+  });
+  const subject = laneAgent(bucket);
   subject.stored.set('wiki-summary:settings', settings);
   await subject.agent.prepareGeneration({ files, context });
   await subject.agent.beginGroup([CHARACTER, LORE]);
@@ -198,6 +201,28 @@ it('reads and searches the release\'s source from the workspace', async () => {
   });
 });
 
+it('opens a search result by path and resumes inside a single long Unicode line', async () => {
+  const { agent, files: workspace } = await preparedAgent(3);
+  const search = await execute(agent, 'search_source_entries', { query: '李青' }) as { results: { path: string }[] };
+  const path = search.results[0]!.path;
+  const source = '源文🌊'.repeat(3500);
+  workspace.set(path, source);
+  let offset = 0;
+  const pages: string[] = [];
+  while (true) {
+    const page = await execute(agent, 'read', { path, offset }) as { nextOffset: number | null; text: string };
+    pages.push(page.text);
+    if (page.nextOffset === null) break;
+    expect(page.nextOffset).toBeGreaterThan(offset);
+    offset = page.nextOffset;
+  }
+  expect(pages.length).toBeGreaterThan(1);
+  expect(pages.join('')).toBe(source);
+  await expect(execute(agent, 'read', { path: '/workspace/trusted/guides/writing.md' })).resolves.toMatchObject({
+    text: '# Guide', nextOffset: null,
+  });
+});
+
 it('checks the draft documents it is given for the entries still to write, and selects nothing', async () => {
   const { agent } = await preparedAgent();
   const character = {
@@ -226,22 +251,30 @@ it('checks the draft documents it is given for the entries still to write, and s
   });
 });
 
-it('enforces tool permissions and records provider usage', async () => {
-  const { agent } = await preparedAgent();
+it.each([2, 3])('keeps workspace search and sandbox commands available under SDK contract %i', async (contract) => {
+  const { agent, sandbox } = await preparedAgent(contract);
   mocks.model.mockResolvedValue({ model: {}, providerOptions: {} });
-  const offered = ['read', 'ls', 'find', 'grep', 'run_command', 'read_source_entry', 'search_source_entries', 'check_summary'];
-  const blocked = ['write', 'edit', 'delete', 'bash', 'fetch'];
+  const workspaceTools = ['read', 'ls', 'find', 'grep', 'write', 'edit', 'delete'];
+  const offered = ['read', 'ls', 'find', 'grep', 'run_command', 'search_source_entries', 'check_summary',
+    contract === 2 ? 'read_source_entry' : 'search_sdk'];
   const turn = await agent.beforeTurn({
-    tools: Object.fromEntries([...offered, ...blocked].map((name) => [name, {}])),
+    tools: { ...Object.fromEntries(workspaceTools.map((name) => [name, {}])), ...agent.getTools() },
   } as never);
-  expect(turn.activeTools).toEqual(offered);
+  expect(new Set(turn.activeTools)).toEqual(new Set(offered));
   expect(turn.system).toContain('You are the Workshop WikiSummaryAgent');
   expect(turn.system).toContain('# Writing rules');
   expect(turn.maxSteps).toBe(200);
-  for (const toolName of blocked) {
+  for (const toolName of ['write', 'edit', 'delete', 'bash', 'fetch', contract === 2 ? 'search_sdk' : 'read_source_entry']) {
     expect(agent.beforeToolCall({ toolName } as never)).toMatchObject({ action: 'block' });
   }
+  const command = { command: 'rg -n 焚天阁 /workspace/sdk/references/builtin' };
+  expect(agent.beforeToolCall({ toolName: 'run_command' } as never)).toBeUndefined();
+  await execute(agent, 'run_command', command);
+  expect(sandbox.runCommand).toHaveBeenCalledWith(command);
+});
 
+it('records provider usage', async () => {
+  const { agent } = await preparedAgent();
   await expect(agent.readUsage()).resolves.toMatchObject({ inputTokens: 0, outputTokens: 0, modelSteps: 0 });
   agent.onStepEnd({
     usage: { inputTokens: 1_200, inputTokenDetails: { cacheReadTokens: 1_000, cacheWriteTokens: 150 }, outputTokens: 300 },

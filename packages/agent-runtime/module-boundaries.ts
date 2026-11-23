@@ -15,6 +15,9 @@ export default {
     skip: (key) => key.startsWith('./testing/'),
     grouping: 'file',
   },
+  privateAreas: [
+    { id: 'agent-runtime.documents', sourceRoot: 'packages/agent-runtime/src/documents.ts', runtimeKind: 'server' },
+  ],
   testSupportEntries: [
     {
       id: 'agent-runtime.test.agents-sdk',
@@ -33,7 +36,9 @@ export default {
     },
   ],
   allowedEdges: {
+    'agent-runtime.documents': ['agent-runtime.sandbox', 'agent-runtime.workspace'],
     'agent-runtime.attempt-agent': [
+      'agent-runtime.documents',
       'agent-runtime.model',
       'agent-runtime.model-retry',
       'agent-runtime.published-sdk',

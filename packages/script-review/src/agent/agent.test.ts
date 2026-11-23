@@ -214,6 +214,32 @@ it('runs the gate checks on a draft of the answer', async () => {
   });
 });
 
+it('reads scratch and reference paths while original reads and citations stay on the submission', async () => {
+  const { agent, sandbox } = preparedAgent({ REVIEW_SDK: memorySdkBucket(sdkPrefix, {
+    ...sdkObjects, 'MANIFEST.json': JSON.stringify({ ...manifest, data: { ...manifest.data, contract: 2 } }),
+  }) });
+  const relative = `scripts/${checkedEntryId}/source.txt`;
+  await agent.prepareReview({ settings, answerContext, classifies: false, files: [{ path: relative, content: 'first\noriginal\n' }] });
+  const reference = '/workspace/sdk/reference/host.ts';
+  sandbox.searchSdkDocuments.mockResolvedValue([reference]);
+  sandbox.readDocumentBytes.mockImplementation(async ({ path }) => ({
+    offset: 0, bytes: new TextEncoder().encode(path === reference ? 'reference' : 'formatted copy'),
+  }));
+  const tools = agent.getTools();
+  const execute = (name: keyof typeof tools, input: unknown) => (tools[name]!.execute as (input: unknown) => Promise<unknown>)(input);
+  const found = await execute('search_sdk', { query: 'host', directory: '/workspace/sdk/reference' }) as { paths: string[] };
+  await expect(execute('read', { path: found.paths[0] })).resolves.toMatchObject({ text: 'reference' });
+  await expect(execute('read', { path: '/workspace/scratch/view.js' })).resolves.toMatchObject({ text: 'formatted copy' });
+  await expect(execute('read', { path: '/workspace/review/' + relative, startLine: 2, limit: 1 })).resolves.toMatchObject({ text: 'original\n' });
+  await expect(execute('read', { path: '/workspace/review/missing' })).resolves.toMatchObject({ found: false });
+  const answer = {
+    overview: 'Reviewed.', scripts: [{ entryId: checkedEntryId, summary: 'Reviewed the original.' }],
+    comments: [{ title: 'Original text', riskLevel: 'low', entryId: checkedEntryId, view: { kind: 'original' },
+      location: { startLine: 2, startColumn: 1, endLine: 2, endColumn: 9 }, explanation: 'Original evidence.', evidence: 'demonstrated' }],
+  };
+  await expect(execute('check_review_answer', { answer })).resolves.toEqual({ ok: true, citedCode: ['original'] });
+});
+
 it('offers a review turn only its tools, with the prepared model, budget and instructions', async () => {
   const { agent } = preparedAgent();
   const model = { modelId: 'openai/gpt-5.5' };
