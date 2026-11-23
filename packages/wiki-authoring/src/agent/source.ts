@@ -104,6 +104,11 @@ export function wikiGenerationSource(document: ReleaseDocument): WikiGenerationS
   };
 }
 
+/** A canonical, directly readable path for a target or search result. */
+export function wikiEntryDocumentPath(entryId: string): string {
+  return `${WIKI_SOURCE_ROOT}/${entryPath(entryId)}`;
+}
+
 /** What the source index records of an entry; its text is its own file. */
 const sourceIndexEntrySchema = z.object({
   entryId: z.string().regex(WORKSHOP_UUID_PATTERN),
@@ -124,8 +129,8 @@ function linesOf(text: string): string[] {
 
 /** The run's source as workspace files under the source root. */
 export function wikiSourceMaterials(source: WikiGenerationSource): readonly AgentWorkspaceFile[] {
-  const index: WikiSourceIndexEntry[] = source.entries.map(({ entryId, kind, name, keys, text }) => ({
-    entryId, kind, name, keys: [...keys], lines: linesOf(text).length,
+  const index = source.entries.map(({ entryId, kind, name, keys, text }) => ({
+    entryId, path: wikiEntryDocumentPath(entryId), kind, name, keys: [...keys], lines: linesOf(text).length,
   }));
   return [
     {
@@ -244,6 +249,7 @@ export type WikiSourceSearchResult = Readonly<{
     kind: WikiEntryKind;
     name: string;
     keys: readonly string[];
+    path: string;
     /** Where the words occur: the name and keys identify an entry, the text only mentions. */
     matched: readonly ('name' | 'keys' | 'text')[];
     excerpts: readonly Readonly<{ line: number; text: string }>[];
@@ -286,6 +292,7 @@ export async function searchWikiSourceEntries(
     }
     matches.push({
       entryId: entry.entryId,
+      path: wikiEntryDocumentPath(entry.entryId),
       kind: entry.kind,
       name: entry.name,
       keys: entry.keys,

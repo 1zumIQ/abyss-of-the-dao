@@ -15,6 +15,10 @@ import { agentSdkHostAllowed } from '@daoyuan/agent-runtime/sdk';
 export const AGENT_SANDBOX_SDK_ROOT = '/workspace/sdk';
 /** The tool that runs a command in the Agent's sandbox. */
 export const AGENT_COMMAND_TOOL = 'run_command';
+export const AGENT_DOCUMENT_PAGE_BYTES = 16 * 1024;
+/** Auxiliary analysis artifacts can be read, but never supply immutable report citations. */
+export const AGENT_ANALYSIS_ROOTS = ['/workspace/downloads', '/workspace/scratch'] as const;
+export type AgentDocumentRequest = Readonly<{ root: string; path: string; offset: number; startLine?: number }>;
 
 const SANDBOX_COMMAND_MAX_LENGTH = 16 * 1024;
 const SANDBOX_COMMAND_MAX_SECONDS = 300;
@@ -55,6 +59,8 @@ export type AgentSandbox = Readonly<{
   writeMaterial(path: string, content: string): Promise<void>;
   /** Runs the SDK's own setup, which installs its tools. */
   bootstrapCheckout(): Promise<void>;
+  readDocumentBytes(input: AgentDocumentRequest): Promise<{ offset: number; bytes: Uint8Array } | null>;
+  searchSdkDocuments(directory: string, query: string): Promise<string[]>;
   runCommand(command: AgentSandboxCommand): Promise<AgentSandboxCommandResult>;
   /** Destroys the container. */
   release(): Promise<void>;

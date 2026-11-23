@@ -5,7 +5,7 @@ import { z } from 'zod';
 
 import { AttemptAgent, type AttemptAgentDelivery } from '@daoyuan/agent-runtime/attempt-agent';
 import type { AgentModelEnv } from '@daoyuan/agent-runtime/model';
-import { AGENT_COMMAND_TOOL } from '@daoyuan/agent-runtime/sandbox';
+import { AGENT_ANALYSIS_ROOTS, AGENT_COMMAND_TOOL } from '@daoyuan/agent-runtime/sandbox';
 import { agentWorkspaceRelativePath } from '@daoyuan/agent-runtime/workspace';
 import { SCRIPT_REVIEW_AGENT_MAX_PROMPT_TIMEOUT_MINUTES } from '@daoyuan/script-review/domain/agent-settings';
 import { scriptReviewWorkflowInputCodec, scriptReviewWorkflowRunId } from '@daoyuan/script-review/domain/attempt';
@@ -139,8 +139,10 @@ export abstract class ScriptReviewAgent<Env extends Cloudflare.Env & AgentModelE
   /** The tools a review turn adds to the SDK's file tools. */
   override getTools() {
     return {
+      ...(this.usesDocumentReader ? this.documentTools(SCRIPT_REVIEW_MATERIALS_ROOT, AGENT_ANALYSIS_ROOTS) : {}),
       [AGENT_COMMAND_TOOL]: this.commandTool(
-        'Runs bash in the attempt sandbox (default /workspace/sdk), separate from the read-only review workspace. '
+        'Executes analysis in the sandbox (default /workspace/sdk) on mutable copies. '
+          + (this.usesDocumentReader ? 'Use read(path) for documents, references and analysis output. Save scratch files under /workspace/scratch. ' : '')
           + 'Returns combined output up to 32 KiB; truncated output is incomplete. Sandbox changes cannot alter cited originals.',
       ),
       // The Workflow's answer checks, offered so a draft can pass them before it is given.
@@ -207,6 +209,7 @@ export abstract class ScriptReviewAgent<Env extends Cloudflare.Env & AgentModelE
   }
 
   protected override toolOffered(name: string): boolean {
+    if (name === 'search_sdk') return this.usesDocumentReader;
     return scriptReviewAgentToolOffered(name, this.classifies());
   }
 

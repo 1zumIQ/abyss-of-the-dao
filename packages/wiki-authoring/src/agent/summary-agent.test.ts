@@ -198,6 +198,34 @@ it('reads and searches the release\'s source from the workspace', async () => {
   });
 });
 
+it('opens a search result by path and resumes inside a single long Unicode line', async () => {
+  const bucket = memorySdkBucket(sdkPrefix, {
+    ...sdkObjects, 'MANIFEST.json': JSON.stringify({ ...manifest, data: { ...manifest.data, contract: 3 } }),
+  });
+  const { agent, files: workspace } = await preparedAgent(bucket);
+  const search = await execute(agent, 'search_source_entries', { query: '李青' }) as { results: { path: string }[] };
+  const path = search.results[0]!.path;
+  const source = '源文🌊'.repeat(3500);
+  workspace.set(path, source);
+  let offset = 0;
+  const pages: string[] = [];
+  while (true) {
+    const page = await execute(agent, 'read', { path, offset }) as { nextOffset: number | null; text: string };
+    pages.push(page.text);
+    if (page.nextOffset === null) break;
+    expect(page.nextOffset).toBeGreaterThan(offset);
+    offset = page.nextOffset;
+  }
+  expect(pages.length).toBeGreaterThan(1);
+  expect(pages.join('')).toBe(source);
+  await expect(execute(agent, 'read', { path: '/workspace/trusted/guides/writing.md' })).resolves.toMatchObject({
+    text: '# Guide', nextOffset: null,
+  });
+  for (const toolName of ['run_command', 'read_source_entry', 'ls', 'grep', 'find']) {
+    expect(agent.beforeToolCall({ toolName } as never)).toMatchObject({ action: 'block' });
+  }
+});
+
 it('checks the draft documents it is given for the entries still to write, and selects nothing', async () => {
   const { agent } = await preparedAgent();
   const character = {
