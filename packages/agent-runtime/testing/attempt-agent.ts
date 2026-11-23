@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 
-import type { AgentSandboxCommandResult } from '@daoyuan/agent-runtime/sandbox';
+import type { AgentSandbox, AgentSandboxCommandResult } from '@daoyuan/agent-runtime/sandbox';
 
 /** A Think submission as `listSubmissions` reports it, with only what attempt Agents read. */
 type MemorySubmission = { status: 'pending' | 'running' | 'completed'; createdAt: number };
@@ -70,6 +70,8 @@ export function fakeAgentSandbox(started = true) {
     startCheckout: vi.fn(async () => started),
     writeMaterial: vi.fn(async () => undefined),
     bootstrapCheckout: vi.fn(async () => undefined),
+    readDocumentBytes: vi.fn<AgentSandbox['readDocumentBytes']>(async () => null),
+    searchSdkDocuments: vi.fn<AgentSandbox['searchSdkDocuments']>(async () => []),
     runCommand: vi.fn(async (): Promise<AgentSandboxCommandResult> => (
       { kind: 'exited', exitCode: 0, output: 'done', truncated: false }
     )),

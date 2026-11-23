@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { AGENT_SANDBOX_SDK_ROOT } from '@daoyuan/agent-runtime/sandbox';
+
 import semver from 'semver';
 import { z } from 'zod';
 
@@ -153,7 +155,7 @@ function renderReference(version: string, document: WikiEntryDocument): string {
 
 /** One line of a version's index: the file, the title and what tells same-name entries apart. */
 function indexLine(version: string, document: WikiEntryDocument): string {
-  const path = referencePath(version, document.kind, numberOf(document)).slice(version.length + 1);
+  const path = [AGENT_SANDBOX_SDK_ROOT, WIKI_SDK_REFERENCE_ROOT, referencePath(version, document.kind, numberOf(document))].join('/');
   const detail = document.kind === 'character'
     ? [...document.aliases, ...WIKI_CHARACTER_FACET_FIELDS.flatMap((field) => document.facets[field] ?? [])]
     : document.keywords;

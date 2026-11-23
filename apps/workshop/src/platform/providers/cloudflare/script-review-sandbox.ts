@@ -3,7 +3,10 @@ import 'server-only';
 import { DurableObject, WorkerEntrypoint } from 'cloudflare:workers';
 
 import {
+  AGENT_ANALYSIS_ROOTS,
+  AGENT_DOCUMENT_PAGE_BYTES,
   AGENT_SANDBOX_SDK_ROOT,
+  type AgentDocumentRequest,
   agentSandboxCommandLimits,
   agentSandboxOutboundAllowed,
   type AgentSandboxCommand,
@@ -50,7 +53,7 @@ for attempt in $(seq 1 20); do [ -s ${INTERCEPT_CA} ] && break; sleep 0.5; done
 [ -s ${INTERCEPT_CA} ]
 cp ${INTERCEPT_CA} /usr/local/share/ca-certificates/cloudflare-containers.crt
 update-ca-certificates
-mkdir -p ${AGENT_SANDBOX_SDK_ROOT} ${SCRIPT_REVIEW_MATERIALS_ROOT} /workspace/home
+mkdir -p ${AGENT_SANDBOX_SDK_ROOT} ${SCRIPT_REVIEW_MATERIALS_ROOT} ${AGENT_ANALYSIS_ROOTS.join(' ')} /workspace/home
 chown -R ${RUNNER_USER} /workspace
 `;
 /** Everything an Agent's command sees of its environment; no binding or secret reaches it. */
@@ -284,13 +287,59 @@ export class WorkshopScriptReviewSandbox extends DurableObject<CloudflareEnv> {
     });
   }
 
+  /** Fixed read-only operations. All caller data is passed as argv, never interpreted as shell code. */
+  private async documentOperation(script: string, root: string, path: string, ...args: string[]): Promise<string | null> {
+    const allowedRoots: readonly string[] = [AGENT_SANDBOX_SDK_ROOT, ...AGENT_ANALYSIS_ROOTS];
+    if (!allowedRoots.includes(root)) return null;
+    const resolve = 'file=$(realpath -e -- "$2") || exit 44\n'
+      + 'case "$file" in "$1"|"$1"/*) ;; *) exit 44 ;; esac\n';
+    const result = await runProcess(await this.runningAgentContainer(),
+      ['bash', '-c', resolve + script, 'document', root, path, ...args], {
+        cwd: '/', env: COMMAND_ENV, user: RUNNER_USER, timeoutMs: SETUP_TIMEOUT_MS,
+      });
+    if (result.kind === 'exited' && result.exitCode === 44) return null;
+    if (result.kind !== 'exited' || result.exitCode !== 0 || result.truncated) {
+      throw new Error('Sandbox document operation failed');
+    }
+    return result.output;
+  }
+
+  async readDocumentBytes({ root, path, offset, startLine }: AgentDocumentRequest): Promise<{ offset: number; bytes: Uint8Array } | null> {
+    if (!Number.isSafeInteger(offset) || offset < 0
+      || (startLine !== undefined && (!Number.isSafeInteger(startLine) || startLine < 1))) {
+      throw new RangeError('Invalid document position');
+    }
+    const output = await this.documentOperation(
+      'set -eo pipefail\n[ -f "$file" ] || exit 44\n'
+        + 'start=$3\nif [ -n "$4" ]; then start=$(head -n "$4" -- "$file" | wc -c); fi\n'
+        + 'printf "%s\\n" "$start"\ndd if="$file" iflag=skip_bytes,count_bytes skip="$start" count="$5" status=none | base64 -w0',
+      root, path, String(offset), startLine === undefined ? '' : String(startLine - 1), String(AGENT_DOCUMENT_PAGE_BYTES + 1),
+    );
+    if (output === null) return null;
+    const split = output.indexOf('\n');
+    return {
+      offset: Number(output.slice(0, split)),
+      bytes: Uint8Array.from(atob(output.slice(split + 1)), (char) => char.charCodeAt(0)),
+    };
+  }
+
+  async searchSdkDocuments(directory: string, query: string): Promise<string[]> {
+    const output = await this.documentOperation(
+      '[ -d "$file" ] || exit 44\n'
+        + 'rg --null --files-with-matches --fixed-strings --ignore-case --sort path -e "$3" -- "$file" | head -z -n 30\n'
+        + 'case ${PIPESTATUS[0]} in 0|1|141) exit 0 ;; *) exit 1 ;; esac',
+      AGENT_SANDBOX_SDK_ROOT, directory, query,
+    );
+    return output?.split('\0').filter(Boolean) ?? [];
+  }
+
   /** Runs one of the Agent's commands. A stopped container stays stopped: its files are gone. */
   async runCommand(command: AgentSandboxCommand): Promise<AgentSandboxCommandResult> {
     const container = this.ctx.container;
     if (!container?.running) {
       return {
         kind: 'stopped',
-        message: 'Your sandbox stopped and its files are gone. It will not come back: continue with read, ls, find and grep.',
+        message: 'The sandbox has stopped. Its scratch files will not come back. The immutable Agent workspace is still readable.',
       };
     }
     // This object can restart while its container runs, which clears the timeout.

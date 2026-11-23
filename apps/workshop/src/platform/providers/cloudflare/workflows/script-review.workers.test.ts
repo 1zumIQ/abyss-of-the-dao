@@ -157,9 +157,9 @@ it('reviews with the operator settings, this Worker\'s credentials and the publi
   const sdkRevision = 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8';
   await expect(runtime.settings.readSdkManifest(sdkRevision)).resolves.toEqual(manifest.data);
   expect(bucket.get).toHaveBeenCalledExactlyOnceWith(`script-review/references/${sdkRevision}/MANIFEST.json`);
-  // Another commit's manifest, another contract or none leaves the SDK unavailable.
+  // Another commit's manifest, an unsupported contract or none leaves the SDK unavailable.
   await expect(runtime.settings.readSdkManifest('f'.repeat(40))).resolves.toBeNull();
-  manifest.data.contract = 2;
+  manifest.data.contract = 9;
   await expect(runtime.settings.readSdkManifest(sdkRevision)).resolves.toBeNull();
   bucket.get.mockResolvedValueOnce(null as never);
   await expect(runtime.settings.readSdkManifest(sdkRevision)).resolves.toBeNull();
