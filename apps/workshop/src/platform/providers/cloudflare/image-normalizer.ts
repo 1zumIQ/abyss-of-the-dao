@@ -200,9 +200,9 @@ async function transform(
       'Image provider could not stream transformed bytes',
     );
   }
-  // Hosted Images keeps the source's EXIF copyright tag by default
-  // (`metadata=copyright`), and the binding has no option to turn that off,
-  // so the adapter itself completes the profile's metadata removal.
+  // Under its default `metadata=copyright` mode hosted Images still writes EXIF
+  // and XMP chunks for a source that carries them, and the binding has no
+  // option to turn that off, so the adapter completes the metadata removal.
   return stripWorkshopWebpMetadata(transformed);
 }
 
