@@ -178,6 +178,21 @@ type VerifiedRegistryCanonicalJsonInput = Readonly<{
   identity: RegistryCanonicalIdentity;
 }>;
 
+/**
+ * Wire bytes whose length and SHA-256 are already checked. `decode` performs
+ * every remaining check synchronously: a caller that shares settled results can
+ * look them up after the only await and before any decode work starts.
+ */
+export type AuthenticatedRegistryWireBytes<Verified> = Readonly<{
+  decode(): Verified;
+}>;
+
+type AuthenticatedRegistryWireIdentity = Readonly<{
+  lineage: RegistryWireLineage;
+  stableBytes: Uint8Array;
+  sha256: string;
+}>;
+
 class DuplicateRegistryJsonObjectKeyError extends SyntaxError {}
 
 function assertUniqueRegistryJsonObjectKeys(
@@ -275,9 +290,9 @@ function assertExpectedRegistryCanonicalIdentity(
   }
 }
 
-async function verifyRegistryCanonicalJsonInput(
+async function authenticateRegistryWireIdentity(
   options: RegistryCanonicalWireBytesVerificationBaseOptions,
-): Promise<VerifiedRegistryCanonicalJsonInput> {
+): Promise<AuthenticatedRegistryWireIdentity> {
   const {
     lineage,
     bytes,
@@ -312,7 +327,12 @@ async function verifyRegistryCanonicalJsonInput(
       'sha256-mismatch',
     );
   }
+  return Object.freeze({ lineage, stableBytes, sha256 });
+}
 
+function decodeRegistryCanonicalJsonInput(
+  { lineage, stableBytes, sha256 }: AuthenticatedRegistryWireIdentity,
+): VerifiedRegistryCanonicalJsonInput {
   let text: string;
   try {
     text = utf8Decoder.decode(stableBytes);
@@ -373,34 +393,59 @@ async function verifyRegistryCanonicalJsonInput(
  * Validates the received representation before any Zod clone can erase wire
  * evidence, then decodes a lineage whose raw wire is already the current model.
  */
+export async function authenticateRegistryCanonicalWireBytes<Output>(
+  options: RegistryCanonicalWireBytesVerificationOptions<Output>,
+): Promise<AuthenticatedRegistryWireBytes<VerifiedRegistryCanonicalWireBytes<Output>>> {
+  const authenticated = await authenticateRegistryWireIdentity(options);
+  return Object.freeze({
+    decode() {
+      const verified = decodeRegistryCanonicalJsonInput(authenticated);
+      const wire = deepFreezeRegistryWire(decodeCurrentRegistryWire(
+        options.lineage,
+        options.currentSchemaVersion,
+        options.schema,
+        verified.input,
+      ));
+      return Object.freeze({ wire, identity: verified.identity });
+    },
+  });
+}
+
 export async function verifyRegistryCanonicalWireBytes<Output>(
   options: RegistryCanonicalWireBytesVerificationOptions<Output>,
 ): Promise<VerifiedRegistryCanonicalWireBytes<Output>> {
-  const verified = await verifyRegistryCanonicalJsonInput(options);
-  const wire = deepFreezeRegistryWire(decodeCurrentRegistryWire(
-    options.lineage,
-    options.currentSchemaVersion,
-    options.schema,
-    verified.input,
-  ));
-  return Object.freeze({ wire, identity: verified.identity });
+  return (await authenticateRegistryCanonicalWireBytes(options)).decode();
 }
 
 /**
  * Keeps immutable raw identity separate from the current in-memory model for a
  * lineage that supports historical wire versions.
  */
+export async function authenticateRegistryVersionedCanonicalWireBytes<
+  Version extends number,
+  Current,
+>(
+  options: RegistryVersionedCanonicalWireBytesVerificationOptions<Version, Current>,
+): Promise<AuthenticatedRegistryWireBytes<VerifiedRegistryVersionedCanonicalWireBytes<Version, Current>>> {
+  const authenticated = await authenticateRegistryWireIdentity(options);
+  return Object.freeze({
+    decode() {
+      const verified = decodeRegistryCanonicalJsonInput(authenticated);
+      const decoded = options.decode(verified.input);
+      return Object.freeze({
+        sourceSchemaVersion: decoded.sourceSchemaVersion,
+        current: deepFreezeRegistryWire(decoded.current),
+        identity: verified.identity,
+      });
+    },
+  });
+}
+
 export async function verifyRegistryVersionedCanonicalWireBytes<
   Version extends number,
   Current,
 >(
   options: RegistryVersionedCanonicalWireBytesVerificationOptions<Version, Current>,
 ): Promise<VerifiedRegistryVersionedCanonicalWireBytes<Version, Current>> {
-  const verified = await verifyRegistryCanonicalJsonInput(options);
-  const decoded = options.decode(verified.input);
-  return Object.freeze({
-    sourceSchemaVersion: decoded.sourceSchemaVersion,
-    current: deepFreezeRegistryWire(decoded.current),
-    identity: verified.identity,
-  });
+  return (await authenticateRegistryVersionedCanonicalWireBytes(options)).decode();
 }

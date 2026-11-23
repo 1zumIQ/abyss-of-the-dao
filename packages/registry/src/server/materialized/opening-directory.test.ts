@@ -15,6 +15,26 @@ import { createWorkshopMaterializedRegistryRuntime } from './read-runtime';
 import { createMaterializedOpeningDirectoryReader } from './opening-directory';
 import type { WorkshopBlobReadStorePort } from '@daoyuan/blob/workshop';
 
+// Counts directory decodes: each directory is decoded at most once per isolate.
+const directoryDecodes = vi.hoisted(() => ({ count: 0 }));
+vi.mock('@daoyuan/domain/registry/opening-directory', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@daoyuan/domain/registry/opening-directory')>();
+  return {
+    ...original,
+    authenticateOpeningDirectoryCanonicalBytes: async (
+      ...input: Parameters<typeof original.authenticateOpeningDirectoryCanonicalBytes>
+    ) => {
+      const authenticated = await original.authenticateOpeningDirectoryCanonicalBytes(...input);
+      return {
+        decode() {
+          directoryDecodes.count += 1;
+          return authenticated.decode();
+        },
+      };
+    },
+  };
+});
+
 const origin = 'https://opening-content.example';
 const keyId = 'opening-preview';
 const packageId = 'dlc:daoyuan.opening_fixture';
@@ -200,6 +220,22 @@ describe('materialized interactive opening directory', () => {
     selected = 2; await read();
     selected = 0; await read();
     expect(fetchBytes).toHaveBeenCalledTimes(4);
+  });
+
+  it('decodes a directory once when concurrent reads finish fetching it together', async () => {
+    const source = await fixture();
+    const snapshot = await source.runtime.loadSnapshot();
+    const releases: Array<(bytes: Uint8Array) => void> = [];
+    const fetchBytes = vi.fn(() => new Promise<Uint8Array>((resolve) => { releases.push(resolve); }));
+    const read = createMaterializedOpeningDirectoryReader({ loadSnapshot: async () => snapshot, fetchBytes });
+
+    const reads = Promise.all([read(), read()]);
+    await vi.waitFor(() => expect(fetchBytes).toHaveBeenCalledTimes(2));
+    const decodesBefore = directoryDecodes.count;
+    for (const release of releases) release(source.directory.identity.bytes);
+
+    await expect(reads).resolves.toEqual([source.directory.identity.canonicalJson, source.directory.identity.canonicalJson]);
+    expect(directoryDecodes.count - decodesBefore).toBe(1);
   });
 
   it('does not fail a concurrent read when another read of the same directory fails', async () => {
