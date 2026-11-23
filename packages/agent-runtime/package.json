@@ -37,7 +37,9 @@
     "@cloudflare/workers-types": "catalog:",
     "@daoyuan/config": "workspace:*",
     "@types/node": "catalog:",
+    "esbuild": "catalog:",
     "eslint": "catalog:",
+    "miniflare": "catalog:",
     "tsrs": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

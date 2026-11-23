@@ -255,6 +255,7 @@ patchedDependencies:
   zod@4.4.3: patches/zod@4.4.3.patch
   picomatch@2.3.2: patches/picomatch@2.3.2.patch
   picomatch@4.0.7: patches/picomatch@4.0.7.patch
+  '@cloudflare/think@0.22.0': patches/@cloudflare__think@0.22.0.patch
 
 auditConfig:
   # braces has no patched release. Its only callers are Vite/ESLint build

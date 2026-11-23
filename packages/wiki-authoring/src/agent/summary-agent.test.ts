@@ -4,6 +4,7 @@ import { fakeAgentSandbox, memoryAttemptAgentState, memorySdkBucket } from '@dao
 
 import { wikiGenerationWorkflowInputCodec } from './generation';
 import { wikiSdk } from './sdk';
+import { wikiAgentSettingsPolicy } from './settings';
 import { wikiSourceMaterials } from './source';
 import { WikiSummaryAgent, type WikiSummaryAgentDelivery } from './summary-agent';
 
@@ -251,6 +252,12 @@ it('enforces tool permissions and records provider usage', async () => {
     inputTokens: 2_000, cacheReadTokens: 1_000, cacheWriteTokens: 150, outputTokens: 300, reasoningTokens: 0,
     peakInputTokens: 1_200, modelSteps: 2, models: ['claude-opus-5-5'],
   });
+});
+
+it('recovers a turn its object lost for as long as a lane Workflow may wait for it', () => {
+  // Think reads the window from the Agent's class; a turn older than it is ended as interrupted.
+  const { submissionRecoveryStaleMs } = WikiSummaryAgent as unknown as { submissionRecoveryStaleMs: number };
+  expect(submissionRecoveryStaleMs).toBeGreaterThanOrEqual(wikiAgentSettingsPolicy.maxPromptTimeoutMinutes * 60_000);
 });
 
 it('keeps counting on a usage record an earlier version wrote for the lane', async () => {
