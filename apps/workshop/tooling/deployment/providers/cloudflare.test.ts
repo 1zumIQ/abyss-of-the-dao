@@ -71,6 +71,11 @@ describe('Cloudflare release identity', () => {
   });
 });
 
+const previewGatewayVars = {
+  WIKI_AI_GATEWAY_ID: 'daoyuan-workshop-preview-wiki',
+  SCRIPT_REVIEW_AI_GATEWAY_ID: 'daoyuan-workshop-preview-script-review',
+} as const;
+
 function browserBuildEnvironment() {
   return {
     DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY: JSON.stringify({
@@ -297,7 +302,7 @@ describe('Cloudflare Workshop deployment input', () => {
       const buildContext = {
         projectRoot, monorepoRoot: projectRoot,
         environment: {
-          ...environment, NODE_ENV: 'production', WORKERS_CI: '1', DAOYUAN_SENTRY_SOURCE_MAPS: 'true',
+          ...environment, ...previewGatewayVars, NODE_ENV: 'production', WORKERS_CI: '1', DAOYUAN_SENTRY_SOURCE_MAPS: 'true',
           DAOYUAN_ENVIRONMENT: 'preview', DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
           TURBO_API: 'https://cache.test', TURBO_TEAM: 'workshop-preview-test',
           WORKERS_BUILD_CACHE_TOKEN: 'test-token', TURBO_REMOTE_CACHE_SIGNATURE_KEY: 'a'.repeat(64),
@@ -364,6 +369,7 @@ describe('Cloudflare Workshop deployment input', () => {
         projectRoot, monorepoRoot: projectRoot, environment: {
           ...environment,
           NODE_ENV: 'test',
+          ...previewGatewayVars,
           DAOYUAN_ENVIRONMENT: 'preview',
           DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
         },
@@ -403,6 +409,7 @@ describe('Cloudflare Workshop deployment input', () => {
         projectRoot, monorepoRoot: projectRoot, environment: {
           ...environment,
           NODE_ENV: 'test',
+          ...previewGatewayVars,
           DAOYUAN_ENVIRONMENT: 'preview',
           DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
           WRANGLER_OUTPUT_FILE_DIRECTORY: outputDirectory,
@@ -427,6 +434,7 @@ describe('Cloudflare Workshop deployment input', () => {
   it.each([previewWorkerName, 'another-worker'])('only promotes uploads for the selected Preview Worker (%s)', async (uploadedWorker) => {
     const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-manual-preview-'));
     const environment = {
+      ...previewGatewayVars,
       ...deploymentEnvironment('preview'),
       NODE_ENV: 'test' as const,
       DAOYUAN_ENVIRONMENT: 'preview' as const,
@@ -819,6 +827,8 @@ describe('Cloudflare Workshop deployment input', () => {
     });
     try {
       const environment = await cloudflareWorkersBuildEnvironment(projectRoot, {
+        WIKI_AI_GATEWAY_ID: 'daoyuan-workshop-wiki',
+        SCRIPT_REVIEW_AI_GATEWAY_ID: 'daoyuan-workshop-script-review',
         NODE_ENV: 'production',
         DAOYUAN_ENVIRONMENT: 'production',
         DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',

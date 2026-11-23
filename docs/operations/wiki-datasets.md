@@ -305,17 +305,18 @@ the target has all of:
    object (Cloudflare's Durable Object data studio), the `agent` row naming
    the provider, the model and the published commit as `sdk_revision`.
 3. The provider's key secret (`WIKI_AGENT_KEY_*`), or the environment's Wiki
-   AI Gateway. For Gateway access, first create the environment's Wiki AI
-   Gateway (`<worker>-wiki`, where `<worker>` is the environment's Workshop
-   Worker name in `apps/workshop/wrangler.jsonc`) with Unified Billing and the
-   settings of its `<worker>-script-review` gateway. The Worker checks only
-   its AI binding, not that the gateway exists: `wiki status --target <t>`
-   reads both gateways and reports `gateways.ready` false while either is
-   `missing` or `unreadable` to the token. Use `ai-gateway` with a Gateway catalog model ID, or
-   `ai-gateway-anthropic` with an official Anthropic model ID such as
-   `claude-opus-5-5`. The latter uses Anthropic's native protocol and the key
-   registered on the Gateway. Changing to another Claude model only changes
-   the `agent.model` row.
+   AI Gateway. Set the environment's Worker variable `WIKI_AI_GATEWAY_ID` to the
+   gateway to use. Configure the active third-party provider's credential on that
+   gateway. Native Anthropic uses `ai-gateway-anthropic` and an official model ID,
+   such as `claude-opus-5-5`. `ai-gateway` accepts catalog and Workers AI models.
+
+Preview evaluations use the Wiki generation entry point and the same routing as
+ordinary generation. Each third-party gateway request sets `cf-aig-no-wholesale: true`.
+Missing credentials cause the request to fail. Workers AI models have their own billing.
+The admin Agent settings endpoint reports the effective gateway for gateway access.
+Older provider rows and in-flight snapshots can contain a `gateway` field. The
+runtime selects the gateway from the Worker variable. Renaming it requires updating
+that variable in the target deployment. [Cloudflare billing and credential rules](https://developers.cloudflare.com/ai-gateway/features/unified-billing/#prevent-unified-billing-fallback-for-byok-third-party-providers)
 
 Before rolling back to a Workshop Worker that predates `ai-gateway-anthropic`,
 select a provider row and model ID supported by that Worker.

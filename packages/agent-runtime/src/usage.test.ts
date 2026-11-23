@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { createAgentModel } from '@daoyuan/agent-runtime/model';
 import { addAgentModelStep, NO_AGENT_MODEL_USAGE, readAgentModelUsage } from '@daoyuan/agent-runtime/usage';
 
-const access = { agent: 'Wiki Summary Agent', keySecretPrefix: 'WIKI_AGENT_KEY_', gateways: { preview: 'wiki-preview' } };
+const access = { agent: 'Wiki Summary Agent', keySecretPrefix: 'WIKI_AGENT_KEY_', gatewayBinding: 'TEST_AI_GATEWAY_ID' };
 
 it('keeps the cache writes a Gateway catalog reply carries only in its raw usage', async () => {
   // A synthetic Chat Completions reply: 3,000 input tokens, of which 2,000 read from and 900 written to the cache.
@@ -17,7 +17,7 @@ it('keeps the cache writes a Gateway catalog reply carries only in its raw usage
     },
   }));
   const { model } = await createAgentModel(
-    { DAOYUAN_ENVIRONMENT: 'preview', AI: { run } } as never,
+    { DAOYUAN_ENVIRONMENT: 'preview', TEST_AI_GATEWAY_ID: 'wiki-preview', AI: { run } } as never,
     access,
     {
       provider: { id: 'catalog', access: 'ai-gateway', baseUrl: null, apiKeySecret: null, gateway: null },

@@ -3,7 +3,6 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { fakeAgentSandbox, memoryAttemptAgentState, memorySdkBucket } from '@daoyuan/agent-runtime/testing/attempt-agent';
 import { wikiGenerationWorkflowInputCodec } from '@daoyuan/wiki-authoring/agent/generation';
 
-import { expectedAgentGateways } from '../../../../tooling/testing/agent-gateways';
 import { WorkshopWikiSummaryAgent } from './wiki-summary-agent';
 
 const mocks = vi.hoisted(() => ({ model: vi.fn(), report: vi.fn() }));
@@ -88,7 +87,7 @@ it('reaches its model with the Wiki key secrets and gateways, and names itself i
     {
       agent: 'WikiSummaryAgent',
       keySecretPrefix: 'WIKI_AGENT_KEY_',
-      gateways: await expectedAgentGateways('wiki'),
+      gatewayBinding: 'WIKI_AI_GATEWAY_ID',
     },
     settings,
     { attemptId: lane },

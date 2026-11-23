@@ -4,7 +4,6 @@ import { fakeAgentSandbox, memoryAttemptAgentState, memorySdkBucket } from '@dao
 import { scriptReviewWorkflowInputCodec } from '@daoyuan/script-review/domain/attempt';
 import { SCRIPT_REVIEW_RISK_QUESTIONS } from '@daoyuan/script-review/workflow/classifier';
 
-import { expectedAgentGateways } from '../../../../tooling/testing/agent-gateways';
 import { WorkshopScriptReviewAgent } from './script-review-agent';
 
 const mocks = vi.hoisted(() => ({ model: vi.fn(), report: vi.fn() }));
@@ -49,6 +48,7 @@ function workerAgent(env: object = {}) {
   const namespace = { getByName: vi.fn(() => sandbox) };
   const agent = new WorkshopScriptReviewAgent({} as never, {
     DAOYUAN_ENVIRONMENT: 'preview',
+    SCRIPT_REVIEW_AI_GATEWAY_ID: 'review-team-gateway',
     WORKSHOP_PRIVATE_OBJECTS: memorySdkBucket(sdkPrefix, {
       'MANIFEST.json': JSON.stringify(manifest),
       'AGENTS.md': '# Published instructions',
@@ -91,7 +91,7 @@ it('reaches its model with Script Review\'s key secrets and gateways, and names 
     {
       agent: 'Script Review Agent',
       keySecretPrefix: 'SCRIPT_REVIEW_AGENT_KEY_',
-      gateways: await expectedAgentGateways('script-review'),
+      gatewayBinding: 'SCRIPT_REVIEW_AI_GATEWAY_ID',
     },
     settings,
     { attemptId },
@@ -116,7 +116,8 @@ it('classifies through this environment\'s Script Review AI Gateway', async () =
     entryId, view: { kind: 'original' }, startLine: 1, endLine: 1,
   })).resolves.toMatchObject({ ok: true });
   expect(run).toHaveBeenCalledExactlyOnceWith('openai/decisions', expect.anything(), {
-    gateway: expect.objectContaining({ id: 'daoyuan-workshop-preview-script-review' }),
+    extraHeaders: { 'cf-aig-no-wholesale': 'true' },
+    gateway: expect.objectContaining({ id: 'review-team-gateway' }),
   });
 });
 

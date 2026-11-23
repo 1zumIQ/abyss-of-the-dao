@@ -111,20 +111,14 @@ it('classifies through the environment\'s own AI Gateway', async () => {
     timeoutMs: 60_000,
   } as unknown as Parameters<ScriptReviewRuntime['classifier']['decide']>[0];
 
-  for (const [environment, gateway] of [
-    ['preview', 'daoyuan-workshop-preview-script-review'],
-    ['production', 'daoyuan-workshop-script-review'],
-  ] as const) {
-    ai.run.mockClear();
-    mocks.runtime.mockClear();
-    await createWorkflow({ AI: ai, DAOYUAN_ENVIRONMENT: environment })
-      .run(event, createStep() as unknown as ThinkWorkflowStep);
-    const runtime = mocks.runtime.mock.calls[0]![0] as ScriptReviewRuntime;
-    await expect(runtime.classifier.decide(call)).resolves.toEqual({ kind: 'answered', body });
-    expect(ai.run).toHaveBeenCalledExactlyOnceWith('openai/decisions', call.request, {
-      gateway: { id: gateway, metadata: call.metadata, requestTimeoutMs: 60_000, skipCache: true },
-    });
-  }
+  await createWorkflow({ AI: ai, SCRIPT_REVIEW_AI_GATEWAY_ID: 'review-team-gateway' })
+    .run(event, createStep() as unknown as ThinkWorkflowStep);
+  const runtime = mocks.runtime.mock.calls[0]![0] as ScriptReviewRuntime;
+  await expect(runtime.classifier.decide(call)).resolves.toEqual({ kind: 'answered', body });
+  expect(ai.run).toHaveBeenCalledExactlyOnceWith('openai/decisions', call.request, {
+    gateway: { id: 'review-team-gateway', metadata: call.metadata, requestTimeoutMs: 60_000, skipCache: true },
+    extraHeaders: { 'cf-aig-no-wholesale': 'true' },
+  });
 });
 
 it('reviews with the operator settings, this Worker\'s credentials and the published review SDK', async () => {
