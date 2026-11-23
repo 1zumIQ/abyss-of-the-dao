@@ -15,6 +15,7 @@ import {
 } from '@daoyuan/domain/registry/authority';
 import {
   cardManifestDataSchemaV1,
+  type CardManifestDataV1,
 } from '@daoyuan/domain/card-manifest';
 import { assertStrictJson } from '@daoyuan/schema/canonical-json';
 import {
@@ -421,12 +422,14 @@ const registryReleaseContentShapeV6 = {
   ...registryReleaseContentShapeV5,
   thumbnail: registryReleaseThumbnailLocatorSchemaV2.nullable(),
 };
-export const registryAvailablePackageReleaseSchemaV6 = z.union([
+// Tagged unions select their one possible option by its literal instead of
+// parsing a whole release or package once per rejected option.
+export const registryAvailablePackageReleaseSchemaV6 = z.discriminatedUnion('availability', [
   registryAvailableReleaseSchemaV1.extend(registryReleaseContentShapeV6),
   registryYankedReleaseSchemaV1.extend(registryReleaseContentShapeV6),
 ]);
 const availablePackageShapeV6 = { ...availablePackageShapeV1, releases: z.array(registryAvailablePackageReleaseSchemaV6).min(1).max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE) };
-export const registryAvailablePackageSchemaV6 = z.union([
+export const registryAvailablePackageSchemaV6 = z.discriminatedUnion('type', [
   z.strictObject({ ...availablePackageShapeV6, packageId: dlcPackageSchemaV1.shape.id, type: z.literal('dlc'), publisher: z.null() })
     .superRefine((value, ctx) => addAvailablePackageIssues(value, ctx, true)),
   z.strictObject({ ...availablePackageShapeV6, packageId: modPackageSchemaV1.shape.id, type: z.literal('mod'), publisher: registryPublisherSummarySchemaV2 })
@@ -435,12 +438,17 @@ export const registryAvailablePackageSchemaV6 = z.union([
       if (!isWorkshopPackageIdOfPublisher(value.packageId, value.publisher.publisherId)) ctx.addIssue({code: 'custom', path: ['publisher', 'publisherId'], message: 'MOD publisher must match its public package ID'});
     }),
 ]);
-export const registryPackageSchemaV6 = z.union([registryAvailablePackageSchemaV6, registryWithdrawnPackageSchemaV2]);
-/** Expanded in-memory form of the current compact Index v6. */
-const registryIndexCurrentObjectSchema = z.strictObject({
+export const registryPackageSchemaV6 = z.discriminatedUnion('availability', [registryAvailablePackageSchemaV6, registryWithdrawnPackageSchemaV2]);
+/**
+ * Catalog validation of the expanded in-memory form of a decoded compact Index
+ * v6. Its card manifests are not parsed again: the compact schema already
+ * validated each expanded manifest with the owning CardManifest schema, and the
+ * expansion is deterministic.
+ */
+const registryIndexExpandedCatalogSchemaV6 = z.strictObject({
   ...registryIndexObjectSchemaV3.shape,
   schemaVersion: z.literal(RegistryIndexSchemaVersion),
-  cardManifests: z.array(cardManifestDataSchemaV1).max(REGISTRY_INDEX_MAX_CARD_MANIFESTS),
+  cardManifests: z.array(z.custom<CardManifestDataV1>()).max(REGISTRY_INDEX_MAX_CARD_MANIFESTS),
   packages: z.array(registryPackageSchemaV6).max(REGISTRY_INDEX_MAX_PACKAGES),
 }).superRefine(addRegistryIndexIssues);
 export type RegistryAvailablePackageReleaseV5 = z.infer<typeof registryAvailablePackageReleaseSchemaV5>;
@@ -450,7 +458,7 @@ export type RegistryAvailablePackageReleaseV6 = z.infer<typeof registryAvailable
 export type RegistryAvailablePackageV6 = z.infer<typeof registryAvailablePackageSchemaV6>;
 export type RegistryPackageV6 = z.infer<typeof registryPackageSchemaV6>;
 type RegistryIndexExpandedObjectV5 = z.infer<typeof registryIndexExpandedObjectSchemaV5>;
-type RegistryIndexCurrentObject = z.infer<typeof registryIndexCurrentObjectSchema>;
+type RegistryIndexCurrentObject = z.infer<typeof registryIndexExpandedCatalogSchemaV6>;
 
 /** Zero counts of the current kinds a release does not count. */
 function currentEntryCounts(counts: Readonly<Record<string, number>>) {
@@ -826,11 +834,14 @@ const registryReleaseCompactSchemaV6 = registryReleaseSchemaV4
     thumbnail: registryThumbnailCompactSchemaV6.nullable().optional(),
   })
   .superRefine(addCompactReleaseCountIssues);
+// The options are mutually exclusive, so their order changes only diagnostics.
+// MOD packages are most of the catalog: trying their option first parses each
+// one once.
 const registryPackageCompactSchemaV6 = z.union([
-  registryPackageSchemaV4.options[0].extend({
+  registryPackageSchemaV4.options[1].extend({
     releases: z.array(registryReleaseCompactSchemaV6).min(1).max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE),
   }),
-  registryPackageSchemaV4.options[1].extend({
+  registryPackageSchemaV4.options[0].extend({
     releases: z.array(registryReleaseCompactSchemaV6).min(1).max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE),
   }),
   registryPackageSchemaV4.options[2],
@@ -886,7 +897,7 @@ function expandRegistryIndexV6(index: z.infer<typeof registryIndexCompactSchemaV
 }
 
 const registryIndexObjectSchemaV6 = registryIndexCompactSchemaV6.superRefine((index, context) => {
-  const expanded = registryIndexCurrentObjectSchema.safeParse(expandRegistryIndexV6(index));
+  const expanded = registryIndexExpandedCatalogSchemaV6.safeParse(expandRegistryIndexV6(index));
   if (!expanded.success) {
     context.addIssue({ code: 'custom', message: 'Compact Registry Index must describe a valid Registry catalog' });
   }

@@ -323,12 +323,14 @@ async function verifyRegistryCanonicalJsonInput(
       { cause: error },
     );
   }
-  assertUniqueRegistryJsonObjectKeys(text, lineage);
-
+  // Text equal to its own canonical form has no duplicate object key: the
+  // canonical form keeps one member per key. The key scan therefore runs only
+  // to classify a rejected text, which it does exactly as when it ran first.
   let input: unknown;
   try {
     input = JSON.parse(text) as unknown;
   } catch (error) {
+    assertUniqueRegistryJsonObjectKeys(text, lineage);
     throw new RegistryCanonicalWireBytesVerificationError(
       lineage,
       'invalid-json',
@@ -339,6 +341,7 @@ async function verifyRegistryCanonicalJsonInput(
   try {
     canonicalJson = requireCanonicalJson(input);
   } catch (error) {
+    assertUniqueRegistryJsonObjectKeys(text, lineage);
     throw new RegistryCanonicalWireBytesVerificationError(
       lineage,
       'non-canonical-json',
@@ -346,6 +349,7 @@ async function verifyRegistryCanonicalJsonInput(
     );
   }
   if (canonicalJson !== text) {
+    assertUniqueRegistryJsonObjectKeys(text, lineage);
     throw new RegistryCanonicalWireBytesVerificationError(
       lineage,
       'non-canonical-json',
