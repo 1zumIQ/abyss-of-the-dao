@@ -1,7 +1,7 @@
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { encodeBase64Url } from '@daoyuan/schema/base64';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   RegistryIndexSchemaVersion,
@@ -215,74 +215,84 @@ describe('materialized Registry SSR reader', () => {
     expect(fetchIndex).toHaveBeenCalledOnce();
   });
 
-  it('reuses the generation a concurrent read settled while this read fetched it', async () => {
-    const chain = await createSignedChain();
-    const releases: Array<(bytes: Uint8Array) => void> = [];
-    const fetchImmutableBytes = vi.fn<MaterializedRegistryByteFetcher>(() => (
-      new Promise<Uint8Array>((resolve) => { releases.push(resolve); })
-    ));
-    const load = createMaterializedRegistryReader({
-      readCurrentPointer: chainPointerReader(chain),
-      fetchImmutableBytes,
-      builtInTrustRoot: trustRoot(chain.rawPublicKey),
+  describe('concurrent cold reads of one generation', () => {
+    // A pending timer is a read waiting for another read's lease.
+    beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    // Yields real event-loop turns, never fake time, until a read is waiting.
+    async function untilOneReadWaits() {
+      for (let turn = 0; turn < 500 && vi.getTimerCount() === 0; turn += 1) {
+        await new Promise((resolve) => { setImmediate(resolve); });
+      }
+      expect(vi.getTimerCount()).toBe(1);
+    }
+
+    async function blockedReader() {
+      const chain = await createSignedChain();
+      const fetches: Array<Readonly<{
+        resolve: (bytes: Uint8Array) => void;
+        reject: (error: Error) => void;
+      }>> = [];
+      const fetchImmutableBytes = vi.fn<MaterializedRegistryByteFetcher>(() => (
+        new Promise<Uint8Array>((resolve, reject) => { fetches.push({ resolve, reject }); })
+      ));
+      const load = createMaterializedRegistryReader({
+        readCurrentPointer: chainPointerReader(chain),
+        fetchImmutableBytes,
+        builtInTrustRoot: trustRoot(chain.rawPublicKey),
+      });
+      return { chain, fetches, fetchImmutableBytes, load };
+    }
+
+    it('wait for the reading request instead of fetching the Index again', async () => {
+      const { chain, fetches, fetchImmutableBytes, load } = await blockedReader();
+      const decodesBefore = indexDecodes.count;
+
+      const first = load();
+      const second = load();
+      await untilOneReadWaits();
+      expect(fetchImmutableBytes).toHaveBeenCalledOnce();
+      fetches[0]!.resolve(chain.indexBytes);
+      const firstSnapshot = await first;
+      await vi.advanceTimersByTimeAsync(100);
+
+      await expect(second).resolves.toBe(firstSnapshot);
+      expect(fetchImmutableBytes).toHaveBeenCalledOnce();
+      expect(indexDecodes.count - decodesBefore).toBe(1);
     });
 
-    const first = load();
-    const second = load();
-    // Each read fetches with its own request's I/O.
-    await vi.waitFor(() => expect(fetchImmutableBytes).toHaveBeenCalledTimes(2));
-    releases[0]!(chain.indexBytes);
-    const firstSnapshot = await first;
-    releases[1]!(chain.indexBytes);
-    await expect(second).resolves.toBe(firstSnapshot);
-  });
+    it('take over at once when the reading request fails', async () => {
+      const { chain, fetches, fetchImmutableBytes, load } = await blockedReader();
 
-  it('decodes a generation once when concurrent reads finish fetching it together', async () => {
-    const chain = await createSignedChain();
-    const releases: Array<(bytes: Uint8Array) => void> = [];
-    const fetchImmutableBytes = vi.fn<MaterializedRegistryByteFetcher>(() => (
-      new Promise<Uint8Array>((resolve) => { releases.push(resolve); })
-    ));
-    const load = createMaterializedRegistryReader({
-      readCurrentPointer: chainPointerReader(chain),
-      fetchImmutableBytes,
-      builtInTrustRoot: trustRoot(chain.rawPublicKey),
+      const canceled = load().catch((error: unknown) => error);
+      const concurrent = load();
+      await untilOneReadWaits();
+      fetches[0]!.reject(Object.assign(new Error('synthetic canceled request'), { code: 'ETIMEDOUT' }));
+      await expect(canceled).resolves.toMatchObject(unavailableRegistryFailure);
+      await vi.waitFor(() => expect(fetchImmutableBytes).toHaveBeenCalledTimes(2));
+      fetches[1]!.resolve(chain.indexBytes);
+
+      await expect(concurrent).resolves.toMatchObject({ descriptor: { generation: '42' } });
     });
 
-    const first = load();
-    const second = load();
-    await vi.waitFor(() => expect(fetchImmutableBytes).toHaveBeenCalledTimes(2));
-    const decodesBefore = indexDecodes.count;
-    // Both bytes arrive before either read has verified them.
-    for (const release of releases) release(chain.indexBytes);
-    const [firstSnapshot, secondSnapshot] = await Promise.all([first, second]);
+    it('take over a reading request that never settles and still decode the generation once', async () => {
+      const { chain, fetches, fetchImmutableBytes, load } = await blockedReader();
+      const decodesBefore = indexDecodes.count;
 
-    expect(secondSnapshot).toBe(firstSnapshot);
-    expect(indexDecodes.count - decodesBefore).toBe(1);
-  });
+      const stranded = load();
+      const waiting = load();
+      await untilOneReadWaits();
+      // Well past any lease: the first request's I/O is treated as stranded.
+      await vi.advanceTimersByTimeAsync(60_000);
+      await vi.waitFor(() => expect(fetchImmutableBytes).toHaveBeenCalledTimes(2));
+      // Both bytes then arrive before either read has verified them.
+      for (const fetch of fetches) fetch.resolve(chain.indexBytes);
+      const [strandedSnapshot, waitingSnapshot] = await Promise.all([stranded, waiting]);
 
-  it('does not fail a concurrent read of the same generation when another read fails', async () => {
-    const chain = await createSignedChain();
-    const releases: Array<Readonly<{
-      resolve: (bytes: Uint8Array) => void;
-      reject: (error: Error) => void;
-    }>> = [];
-    const fetchImmutableBytes = vi.fn<MaterializedRegistryByteFetcher>(() => (
-      new Promise<Uint8Array>((resolve, reject) => { releases.push({ resolve, reject }); })
-    ));
-    const load = createMaterializedRegistryReader({
-      readCurrentPointer: chainPointerReader(chain),
-      fetchImmutableBytes,
-      builtInTrustRoot: trustRoot(chain.rawPublicKey),
+      expect(waitingSnapshot).toBe(strandedSnapshot);
+      expect(indexDecodes.count - decodesBefore).toBe(1);
     });
-
-    const canceled = load().catch((error: unknown) => error);
-    const concurrent = load();
-    await vi.waitFor(() => expect(fetchImmutableBytes).toHaveBeenCalledTimes(2));
-    releases[0]!.reject(Object.assign(new Error('synthetic canceled request'), { code: 'ETIMEDOUT' }));
-    await expect(canceled).resolves.toMatchObject(unavailableRegistryFailure);
-    releases[1]!.resolve(chain.indexBytes);
-    await expect(concurrent).resolves.toMatchObject({ descriptor: { generation: '42' } });
   });
 
   it.each(['generation', 'indexSha256', 'signature'] as const)(
