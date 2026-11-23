@@ -225,9 +225,12 @@ describe('materialized interactive opening directory', () => {
   describe('concurrent cold reads of one directory', () => {
     afterEach(() => { vi.useRealTimers(); });
 
-    // Yields real event-loop turns, never fake time, until `done` holds.
+    // Yields real event-loop turns, never fake time, until `done` holds. Reads
+    // verify with real WebCrypto off the event loop, so the bound is wall time:
+    // a loaded runner can spend any number of turns before the digest returns.
     async function until(done: () => boolean) {
-      for (let turn = 0; turn < 500 && !done(); turn += 1) {
+      const deadline = performance.now() + 10_000;
+      while (!done() && performance.now() < deadline) {
         await new Promise((resolve) => { setImmediate(resolve); });
       }
       expect(done()).toBe(true);
