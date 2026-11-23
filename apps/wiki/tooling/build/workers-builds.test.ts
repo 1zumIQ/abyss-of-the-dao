@@ -1,9 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { readSentryBuildMetadata } from '@daoyuan/cli/sentry';
+import { captureWranglerOutput } from '@daoyuan/workers-builds/wrangler-output';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -17,7 +18,6 @@ import {
   wikiWorkersBuildCheckArguments,
   wikiWorkersBuildEnvironment,
   wikiWorkersDeployArguments,
-  wikiWranglerOutputFile,
 } from './workers-builds';
 
 const BUILD_INPUT = Object.freeze({
@@ -186,63 +186,71 @@ const DEPLOY_OUTPUT = [
   JSON.stringify({ type: 'deploy', version: 1, version_id: VERSION }),
 ].join('\n');
 
-function recordPublication(output = DEPLOY_OUTPUT, browserEnabled = false) {
+/** Writes `output` where Wrangler would: the inherited file, else a file it names in the inherited directory. */
+async function writeAsWrangler(environment: Readonly<Record<string, string | undefined>>, output: string) {
+  if (environment.WRANGLER_OUTPUT_FILE_PATH) await writeFile(environment.WRANGLER_OUTPUT_FILE_PATH, output);
+  else if (environment.WRANGLER_OUTPUT_FILE_DIRECTORY) {
+    await writeFile(join(environment.WRANGLER_OUTPUT_FILE_DIRECTORY, 'wrangler-output-2026-11-23_05-56-40_796-3d4e5f.json'), output);
+  }
+}
+
+function recordPublication(output = DEPLOY_OUTPUT, browserEnabled = false, environment: Readonly<Record<string, string>> = {}) {
   const calls: unknown[][] = [];
   const steps = {
     readSentryConfiguration: async () => SENTRY,
     uploadSourceMaps: async () => { calls.push(['upload source maps']); },
     readBuildMetadata: async () => ({ browserRelease: BROWSER_RELEASE, browserEnabled, commit: COMMIT }),
-    runWrangler: async (outputPath: string | undefined) => { calls.push(['wrangler', outputPath]); },
-    readWranglerOutput: async () => output,
+    captureWranglerOutput: () => captureWranglerOutput(environment, tmpdir()),
+    runWrangler: async (outputEnvironment: Readonly<Record<string, string>>) => {
+      calls.push(['wrangler', outputEnvironment]);
+      await writeAsWrangler({ ...environment, ...outputEnvironment }, output);
+    },
     recordRelease: async (_configuration: unknown, version: string, commit: string | null, keepExistingCommits?: boolean) => {
       calls.push(['record release', version, commit, ...(keepExistingCommits ? [true] : [])]);
     },
-    removeWranglerOutput: async (path: string) => { calls.push(['remove output', path]); },
   };
   return { calls, steps };
 }
 
 describe('Wiki Sentry release registration', () => {
   const server = parseWikiWorkersBuildInput({ ...BUILD_INPUT, DAOYUAN_ENVIRONMENT: 'production', DAOYUAN_WIKI_SENTRY_ENABLED: 'true' });
-  const output = { path: '/tmp/wrangler-output.json', temporary: true };
 
   it('uploads source maps before deploying, then registers both exact producer versions', async () => {
     const { calls, steps } = recordPublication(DEPLOY_OUTPUT, true);
 
-    await publishWikiWorkersBuild('deploy', server, steps, output);
+    await publishWikiWorkersBuild('deploy', server, steps);
 
     expect(calls).toEqual([
       ['upload source maps'],
-      ['wrangler', output.path],
+      ['wrangler', { WRANGLER_OUTPUT_FILE_PATH: expect.any(String) }],
       ['record release', VERSION, COMMIT],
       ['record release', BROWSER_RELEASE, COMMIT, true],
-      ['remove output', output.path],
     ]);
   });
 
   it('records a browser-only deployment, but not uploads or disabled reporters', async () => {
     const upload = recordPublication();
-    await publishWikiWorkersBuild('upload', server, upload.steps, output);
-    expect(upload.calls).toEqual([['upload source maps'], ['wrangler', undefined]]);
+    await publishWikiWorkersBuild('upload', server, upload.steps);
+    expect(upload.calls).toEqual([['upload source maps'], ['wrangler', {}]]);
 
     const browserOnly = recordPublication(DEPLOY_OUTPUT, true);
     await publishWikiWorkersBuild('deploy', parseWikiWorkersBuildInput({
       ...BUILD_INPUT,
       NEXT_PUBLIC_DAOYUAN_WIKI_SENTRY_ENABLED: 'true',
       NEXT_PUBLIC_SENTRY_DSN: 'https://public_key@sentry.example/42',
-    }), browserOnly.steps, output);
-    expect(browserOnly.calls).toEqual([['upload source maps'], ['wrangler', undefined], ['record release', BROWSER_RELEASE, COMMIT, true]]);
+    }), browserOnly.steps);
+    expect(browserOnly.calls).toEqual([['upload source maps'], ['wrangler', {}], ['record release', BROWSER_RELEASE, COMMIT, true]]);
 
     const disabled = recordPublication();
-    await publishWikiWorkersBuild('deploy', parseWikiWorkersBuildInput(BUILD_INPUT), disabled.steps, output);
-    expect(disabled.calls).toEqual([['wrangler', undefined]]);
+    await publishWikiWorkersBuild('deploy', parseWikiWorkersBuildInput(BUILD_INPUT), disabled.steps);
+    expect(disabled.calls).toEqual([['wrangler', {}]]);
   });
 
   it('never records releases after a failed publication and identifies post-publication browser tracking failures', async () => {
     const failedDeploy = recordPublication(DEPLOY_OUTPUT, true);
     const deploymentFailure = new Error('deployment rejected');
     failedDeploy.steps.runWrangler = async () => { throw deploymentFailure; };
-    await expect(publishWikiWorkersBuild('deploy', server, failedDeploy.steps, output)).rejects.toBe(deploymentFailure);
+    await expect(publishWikiWorkersBuild('deploy', server, failedDeploy.steps)).rejects.toBe(deploymentFailure);
     expect(failedDeploy.calls.some(([operation]) => operation === 'record release')).toBe(false);
 
     const failedTracking = recordPublication(DEPLOY_OUTPUT, true);
@@ -251,21 +259,23 @@ describe('Wiki Sentry release registration', () => {
       if (version === BROWSER_RELEASE) throw trackingFailure;
     };
     // The operator message names the browser release to reconcile.
-    await expect(publishWikiWorkersBuild('deploy', server, failedTracking.steps, output))
+    await expect(publishWikiWorkersBuild('deploy', server, failedTracking.steps))
       .rejects.toMatchObject({ cause: trackingFailure, message: expect.stringContaining(BROWSER_RELEASE) });
   });
 
-  it('keeps an output destination supplied by Workers Builds', async () => {
-    const { calls, steps } = recordPublication();
-    const inherited = wikiWranglerOutputFile({ WRANGLER_OUTPUT_FILE_PATH: '/builds/output.json' });
+  it('leaves the Workers Builds output directory to Wrangler so the build owns the deployed version', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'wiki-workers-builds-output-'));
+    try {
+      const { calls, steps } = recordPublication(DEPLOY_OUTPUT, false, { WRANGLER_OUTPUT_FILE_DIRECTORY: directory });
 
-    await publishWikiWorkersBuild('deploy', server, steps, inherited);
+      await publishWikiWorkersBuild('deploy', server, steps);
 
-    expect(inherited).toEqual({ path: '/builds/output.json', temporary: false });
-    expect(calls).not.toContainEqual(['remove output', '/builds/output.json']);
-    expect(wikiWranglerOutputFile({ WRANGLER_OUTPUT_FILE_DIRECTORY: '/builds' }))
-      .toMatchObject({ path: expect.stringMatching(/^\/builds\/wrangler-output-.+\.json$/u), temporary: false });
-    expect(wikiWranglerOutputFile({})).toMatchObject({ temporary: true });
+      expect(calls).toEqual([['upload source maps'], ['wrangler', {}], ['record release', VERSION, COMMIT]]);
+      // Workers Builds reads the file after the deploy command exits.
+      expect(await readdir(directory)).toEqual(['wrangler-output-2026-11-23_05-56-40_796-3d4e5f.json']);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 
   it('reports a failed registration as a completed deployment without a rollback', async () => {
