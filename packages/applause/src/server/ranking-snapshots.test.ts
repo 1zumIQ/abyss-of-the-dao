@@ -163,11 +163,30 @@ describe('ApplauseRankingSnapshotService', () => {
     expect(weekly.periods).toEqual({ week: getBeijingPeriods(new Date(nowMs)).week });
   });
 
-  it('singleflights concurrent weekly misses and ignores cache failures', async () => {
-    let resolveWeeks!: (value: Map<number, number>) => void;
-    const pendingWeeks = new Promise<Map<number, number>>((resolve) => { resolveWeeks = resolve; });
-    const readPeriodRankings = vi.fn(async () => pendingWeeks);
-    const repository = createRepository({ readPeriodRankings });
+  it.each([
+    ['weekly', (service: ApplauseRankingSnapshotService) => service.readWeekly(new Date(AS_OF_MS))],
+    ['full', (service: ApplauseRankingSnapshotService) => service.readFull(new Date(AS_OF_MS))],
+  ])('completes a %s read while an earlier caller\'s read never settles', async (_kind, read) => {
+    // The earlier caller's request ended, so its Redis call never returns.
+    const stranded = new Promise<never>(() => {});
+    const readPeriodRankings = vi.fn<ApplauseRepository['readPeriodRankings']>()
+      .mockReturnValueOnce(stranded)
+      .mockImplementation(async (ids) => currentWeeks(ids));
+    const readRankings = vi.fn<ApplauseRepository['readRankings']>()
+      .mockReturnValueOnce(stranded)
+      .mockImplementation(async (ids) => new Map(ids.map((id, index) => [id, counts(index)])));
+    const service = new ApplauseRankingSnapshotService(
+      createRepository({ readPeriodRankings, readRankings }),
+      emptySnapshotCache(),
+      IMMEDIATE_BACKGROUND_TASKS,
+    );
+
+    void read(service);
+    await expect(read(service)).resolves.toMatchObject({ asOf: AS_OF });
+  });
+
+  it('reads Redis when the Runtime Cache fails', async () => {
+    const repository = createRepository();
     const failingCache = {
       getWeekly: async () => { throw new Error('cache read failed'); },
       setWeekly: async () => { throw new Error('cache write failed'); },
@@ -180,14 +199,8 @@ describe('ApplauseRankingSnapshotService', () => {
       IMMEDIATE_BACKGROUND_TASKS,
     );
 
-    const first = service.readWeekly(new Date(AS_OF_MS));
-    const second = service.readWeekly(new Date(AS_OF_MS));
-    resolveWeeks(currentWeeks(ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => characterId)));
-    await expect(Promise.all([first, second])).resolves.toEqual([
-      expect.objectContaining({ asOf: AS_OF }),
-      expect.objectContaining({ asOf: AS_OF }),
-    ]);
-    expect(readPeriodRankings).toHaveBeenCalledTimes(1);
+    await expect(service.readWeekly(new Date(AS_OF_MS))).resolves.toMatchObject({ asOf: AS_OF });
+    expect(repository.readPeriodRankings).toHaveBeenCalledTimes(1);
   });
 
   it('returns before best-effort full-cache writes without writing a weekly projection', async () => {
