@@ -919,6 +919,8 @@ reference corpus is not placed in its prompt.
 | Tool | Responsibility |
 | --- | --- |
 | `read` | Read the supplied document path. Follow a non-null `nextOffset` with the same path and that byte offset, including inside a very long line. |
+| `ls`, `find`, `grep` | List workspace directories, find files by glob and search release entries or trusted guides by regex. |
+| `run_command` | Run Bash in the SDK sandbox, including `rg -n -C 2` on reference files under `/workspace/sdk`. |
 | `search_source_entries` | Find entries of the pinned release by title, keys and text. Results include the entry ID, path and excerpts. |
 | `search_sdk` | Search a directory of the pinned SDK, including builtin references. Open a returned path with `read`. |
 | `check_summary` | Run the same application-owned schema and evidence checks as final acceptance and return actionable problems to the Agent |
