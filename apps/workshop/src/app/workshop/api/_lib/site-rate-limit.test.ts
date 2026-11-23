@@ -3,6 +3,9 @@ import { derivePseudonymousConsumerSubject } from '@daoyuan/auth/server/dpop-con
 import { parseAuthSessionRuntimeConfigSchema } from '@daoyuan/auth/session/config';
 import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
 import { ENVIRONMENT } from '@daoyuan/auth/testing/dpop-consumer-request';
+import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import { enrichWorkshopFailureContext } from '@daoyuan/workshop-observability/server/failure-phase';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const ports = vi.hoisted(() => ({
@@ -171,5 +174,103 @@ describe('Workshop business API site quota', () => {
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(ports.admit).toHaveBeenCalledExactlyOnceWith(subject, process.env);
     expect(ports.database).not.toHaveBeenCalled();
+  });
+});
+
+describe('Workshop business API site quota on a slow or failing Redis', () => {
+  const redisToken = 'quota-redis-token';
+  // Each entry point names the port its business work reaches after admission.
+  const entryPoints = [
+    ['read', ports.readProfile, async () => dashboard(new Request(origin + dashboardPath, {
+      headers: { Cookie: await cookieHeader() },
+    }))],
+    ['mutation', ports.database, async () => saveDraftBasic(new Request(origin + draftPath, {
+      method: 'PUT',
+      headers: { Origin: origin, Cookie: await cookieHeader(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        schemaVersion: 1,
+        data: { expectedRevision: 3, version: '1.1.0', displayName: 'Snow', summary: 'Summary', tags: [] },
+      }),
+    }), { params: Promise.resolve({ draftId }) })],
+  ] as const;
+
+  /** Upstash REST answers per HTTP attempt; a reply admits the first request of a window. */
+  function stubUpstash(...attempts: Array<'reply' | 'network failure' | 'no reply'>) {
+    const fetch = vi.fn((_url: unknown, init: RequestInit) => {
+      const attempt = attempts.shift() ?? 'reply';
+      if (attempt === 'reply') return Promise.resolve(Response.json({ result: [1, 120] }));
+      if (attempt === 'network failure') return Promise.reject(new TypeError('network failure'));
+      return new Promise<never>((_, reject) => {
+        init.signal!.addEventListener('abort', () => reject(init.signal!.reason), { once: true });
+      });
+    });
+    vi.stubGlobal('fetch', fetch);
+    return fetch;
+  }
+
+  const failures: NonNullable<ReturnType<typeof createSanitizedWorkshopFailure>>[] = [];
+
+  beforeEach(async () => {
+    vi.stubEnv('KV_REST_API_URL', 'https://workshop-quota.example');
+    vi.stubEnv('KV_REST_API_TOKEN', redisToken);
+    const provider = await vi.importActual<typeof import('@/platform/providers/site-rate-limit')>(
+      '@/platform/providers/site-rate-limit',
+    );
+    ports.admit.mockImplementation(provider.admitWorkshopSiteRequest);
+    failures.length = 0;
+    installWorkshopFailureReporter((error, context) => {
+      const failure = createSanitizedWorkshopFailure(
+        error, 'cloudflare-worker', enrichWorkshopFailureContext(error, context), 'production',
+      );
+      if (failure) failures.push(failure);
+      return failure;
+    });
+  });
+
+  afterEach(() => {
+    installWorkshopFailureReporter(() => undefined);
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it.each(entryPoints)('admits the %s after one dropped Redis attempt', async (_kind, business, send) => {
+    const fetch = stubUpstash('network failure', 'reply');
+
+    await send();
+
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(business).toHaveBeenCalled();
+    expect(failures).not.toContainEqual(expect.objectContaining({ operation: 'admit_site_request' }));
+  });
+
+  it.each(entryPoints)('fails the %s closed with an actionable 503 when Redis never replies', async (_kind, business, send) => {
+    // Vitest's timers do not drive AbortSignal.timeout, so the deadline uses a faked one.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((milliseconds) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new DOMException('Deadline exceeded', 'TimeoutError')), milliseconds);
+      return controller.signal;
+    });
+    const fetch = stubUpstash('no reply', 'no reply');
+
+    const pending = send();
+    for (const attempt of [1, 2]) {
+      await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(attempt));
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+    const response = await pending;
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get('retry-after')).toBe('5');
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    const body = await response.text();
+    expect(JSON.parse(body)).toEqual({ schemaVersion: 1, data: expect.objectContaining({ code: 'SERVICE_UNAVAILABLE' }) });
+    expect(body).not.toMatch(new RegExp(`${redisToken}|workshop-quota|TimeoutError|site_rate_limit`, 'u'));
+    expect(failures).toMatchObject([{
+      operation: 'admit_site_request',
+      error: { phase: 'site_rate_limit', classification: 'network_timeout' },
+    }]);
+    expect(business).not.toHaveBeenCalled();
   });
 });
