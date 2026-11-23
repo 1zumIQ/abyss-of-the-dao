@@ -95,12 +95,12 @@ it('reports a family whose scan loses its connection while the others reconcile'
   }));
 });
 
-it('starts no execution after the pass budget ends and reports what it left', async () => {
+it('settles nothing whose status read the pass budget outlasted and reports it with the rest', async () => {
   const budget = new AbortController();
   const listed = [publicationAt(1), publicationAt(2), publicationAt(3)];
   mocks.publicationList.mockResolvedValueOnce(listed);
   const get = vi.fn(async () => {
-    // The first status read is slow enough to outlast the pass.
+    // The first status read answers only after the pass budget ended.
     budget.abort();
     return { status: async () => ({ status: 'errored' }) };
   });
@@ -111,12 +111,40 @@ it('starts no execution after the pass budget ends and reports what it left', as
   } as unknown as CloudflareEnv, budget.signal);
 
   expect(get).toHaveBeenCalledOnce();
-  expect(mocks.publicationSettle).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(listed[0]));
+  expect(mocks.publicationSettle).not.toHaveBeenCalled();
   expect(mocks.report).toHaveBeenCalledExactlyOnceWith(expect.any(Error), expect.objectContaining({
     level: 'warning',
     subsystem: 'publication',
     operation: 'reconcile_workflow_budget',
-    errorProjection: expect.objectContaining({ counters: { pendingItems: 2 } }),
+    errorProjection: expect.objectContaining({ counters: { pendingItems: 3 } }),
+  }));
+});
+
+it('stops waiting for a status read that outlasts the pass budget and starts nothing after it', async () => {
+  const budget = new AbortController();
+  mocks.validationList.mockResolvedValueOnce([{
+    validationRunId: '019b1022-8a8e-7a86-96e8-3d458ac37106',
+    status: 'queued',
+    deadlineAt: new Date('2099-01-01'),
+  }]);
+  const create = vi.fn(async () => undefined);
+  const get = vi.fn(() => {
+    // The status read never answers; the pass budget ends while it waits.
+    setTimeout(() => budget.abort(), 1);
+    return new Promise<never>(() => {});
+  });
+
+  await reconcileWorkshopWorkflows({
+    DAOYUAN_ENVIRONMENT: 'preview',
+    WORKSHOP_VALIDATION_WORKFLOW: { get, create },
+  } as unknown as CloudflareEnv, budget.signal);
+
+  expect(create).not.toHaveBeenCalled();
+  expect(mocks.validationPending).not.toHaveBeenCalled();
+  expect(mocks.report).toHaveBeenCalledExactlyOnceWith(expect.any(Error), expect.objectContaining({
+    subsystem: 'validation',
+    operation: 'reconcile_workflow_budget',
+    errorProjection: expect.objectContaining({ counters: { pendingItems: 1 } }),
   }));
 });
 

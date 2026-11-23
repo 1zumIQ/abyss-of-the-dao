@@ -414,23 +414,30 @@ describe('reconcileWikiGenerationLanes', () => {
     ]);
   });
 
-  it('finishes the lane in progress, then reports the lanes the ended pass budget left', async () => {
+  it.each<[string, (budget: AbortSignal) => string]>([
+    ['answers after it', () => 'errored'],
+    // The App stops waiting for the read at the budget.
+    ['rejects with its reason', (budget) => { throw budget.reason; }],
+  ])('settles no lane once the pass budget ends during its status read, which %s', async (_case, answer) => {
     const budget = new AbortController();
     const checked: number[] = [];
+    // Either answer would otherwise settle these lanes.
+    const longAgo = NOW - WIKI_GENERATION_ABSENT_AFTER_MS - 1;
     const { runtime, failed } = reconciliation(
-      [lane(0, NOW - 3_600_000), lane(1, NOW - 3_600_000), lane(2, NOW - 3_600_000)],
+      [lane(0, longAgo), lane(1, longAgo), lane(2, longAgo)],
       async (number) => {
         checked.push(number);
-        // The first status read is slow enough to outlast the pass.
+        // The first status read outlasts the pass.
         budget.abort();
-        return 'errored';
+        return answer(budget.signal);
       },
       budget,
     );
     await reconcileWikiGenerationLanes(runtime);
     expect(checked).toEqual([0]);
-    expect(failed).toEqual([{ runId: RUN, lane: 0, reason: 'interrupted' }]);
-    expect(runtime.reportBudgetEnded).toHaveBeenCalledExactlyOnceWith(2);
+    expect(failed).toEqual([]);
+    expect(runtime.report).not.toHaveBeenCalled();
+    expect(runtime.reportBudgetEnded).toHaveBeenCalledExactlyOnceWith(3);
   });
 
   it('leaves a recently started lane to settle itself', async () => {
