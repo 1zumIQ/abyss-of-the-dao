@@ -42,6 +42,8 @@ import {
   type AgentWorkspaceFile,
 } from '@daoyuan/agent-runtime/workspace';
 
+import { agentDocumentTools } from './documents';
+
 /** Long enough for the release call to return to the Workflow before the Agent aborts. */
 const RELEASE_DESTROY_DELAY_SECONDS = 5;
 /** What the provider reported the attempt's model requests spent, kept beside the task's own storage keys. */
@@ -205,7 +207,17 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
     );
     await this.workspace.fs.rm(AGENT_TRUSTED_ROOT, { recursive: true, force: true });
     await Promise.all(files.map(({ path, content }) => this.writeWorkspaceFile(`${AGENT_TRUSTED_ROOT}/${path}`, content)));
+    this.ctx.storage.kv.put(this.storageKey('sdk-contract'), manifest.contract);
     return manifest;
+  }
+
+  /** Older prepared attempts have no contract marker and keep their original tool set. */
+  protected get usesDocumentReader(): boolean {
+    return this.ctx.storage.kv.get<number>(this.storageKey('sdk-contract')) === this.delivery.sdk.definition.contract;
+  }
+
+  protected documentTools(materialRoot: string, auxiliaryRoots: readonly string[] = []) {
+    return agentDocumentTools(materialRoot, auxiliaryRoots, (path) => this.readWorkspaceFile(path), () => this.sandbox());
   }
 
   /** Fixes the settings every later turn of the attempt uses. */
