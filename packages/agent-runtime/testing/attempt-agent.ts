@@ -2,14 +2,19 @@ import { vi } from 'vitest';
 
 import type { AgentSandboxCommandResult } from '@daoyuan/agent-runtime/sandbox';
 
+/** A Think submission as `listSubmissions` reports it, with only what attempt Agents read. */
+type MemorySubmission = { status: 'pending' | 'running' | 'completed'; createdAt: number };
+
 /**
  * Gives an attempt Agent the state the Agents SDK gives it: Think's workspace
- * file system and the object's storage, whose asynchronous and synchronous KV
- * APIs share one store, as they do in a SQLite-backed object, and its name.
+ * file system, the object's storage, whose asynchronous and synchronous KV
+ * APIs share one store, as they do in a SQLite-backed object, its name and its
+ * submissions, which a test adds as its Workflow would.
  */
 export function memoryAttemptAgentState(agent: object, name: string) {
   const files = new Map<string, string>();
   const stored = new Map<string, unknown>();
+  const submissions: MemorySubmission[] = [];
   const fs = {
     rm: vi.fn(async (path: string) => {
       files.delete(path);
@@ -39,7 +44,12 @@ export function memoryAttemptAgentState(agent: object, name: string) {
     },
   });
   Object.defineProperty(agent, 'name', { value: name });
-  return { files, stored, fs };
+  Object.defineProperty(agent, 'listSubmissions', {
+    value: async ({ status, limit }: { status?: MemorySubmission['status']; limit?: number } = {}) => (
+      submissions.filter((submission) => status === undefined || submission.status === status).slice(0, limit)
+    ),
+  });
+  return { files, stored, fs, submissions };
 }
 
 /** A private bucket holding the objects of one published SDK commit under `prefix`. */

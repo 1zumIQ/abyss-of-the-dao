@@ -18,6 +18,7 @@ import {
 } from './generation';
 import { parseWikiReferenceIndex } from './references';
 import { WIKI_SDK_REFERENCE_INDEX } from './sdk';
+import { WIKI_AGENT_MAX_PROMPT_TIMEOUT_MINUTES } from './settings';
 import {
   readWikiSourceEntry,
   searchWikiSourceEntries,
@@ -42,7 +43,12 @@ import {
 const CONTEXT_KEY = 'context';
 /** The entries the current turn writes: the group, narrowed by each correction. */
 const GROUP_KEY = 'group';
-const WIKI_SUMMARY_AGENT_TASK = Object.freeze({ storagePrefix: 'wiki-summary', work: 'generation' });
+const WIKI_SUMMARY_AGENT_TASK = Object.freeze({
+  storagePrefix: 'wiki-summary',
+  work: 'generation',
+  answerNow: 'The turn\'s step or time budget is spent, so no other tool can run. Give your final answer now with '
+    + 'the documents you finished; the entries you did not finish are asked for again.',
+});
 
 /** What the App configures for the WikiSummaryAgent, beyond what every attempt Agent needs. */
 export type WikiSummaryAgentDelivery<Env> = AttemptAgentDelivery<Env> & Readonly<{
@@ -64,6 +70,9 @@ export type WikiSummaryAgentDelivery<Env> = AttemptAgentDelivery<Env> & Readonly
  * App's class supplies its bindings and model access.
  */
 export abstract class WikiSummaryAgent<Env extends Cloudflare.Env & AgentModelEnv> extends AttemptAgent<Env> {
+  /** A writing turn waits at most this long, so a turn the object lost within it is recovered, not ended. */
+  protected static override submissionRecoveryStaleMs = WIKI_AGENT_MAX_PROMPT_TIMEOUT_MINUTES * 60_000;
+
   protected override readonly task = WIKI_SUMMARY_AGENT_TASK;
 
   protected abstract override readonly delivery: WikiSummaryAgentDelivery<Env>;
