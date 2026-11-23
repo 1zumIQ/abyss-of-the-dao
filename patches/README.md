@@ -1,5 +1,30 @@
 # Dependency patches
 
+## Think submission turns
+
+`@cloudflare/think@0.22.0` runs each submitted turn, such as a Workflow's
+`step.prompt()`, from its `_cfRunSubmission` queue job, which awaited the whole
+turn. The alarm that dispatched the job therefore stayed open for the turn's
+length and bore all of its CPU and wall time. Every failed Production Script
+Review of November 18 to 22 ended that way: five alarms passed the Worker's
+60-second CPU limit and three the 15-minute alarm limit, and the Agents SDK
+warned that the job had been dispatching for over 30 seconds
+([#691](https://github.com/1zumIQ/abyss-of-the-dao/issues/691)).
+
+The patch hands the turn off as Think's own recovery continuations do, through
+the SDK's `dispatchChatRecoveryToHandoff`. The job returns once the turn's chat
+Task is durably accepted, and the turn runs on as tracked alarm work under its
+own keepAlive. Each 30-second heartbeat alarm is then a short invocation of its
+own. A failure before the handoff stays the job's. After it, a reset is
+recovered from the durable chat Task on the next wake, as before.
+`packages/agent-runtime/src/think-submission.workerd.test.ts` runs the installed
+Think in workerd. It checks that the alarm that starts a turn ends while the
+turn runs, and that a turn whose object resets after the handoff still
+completes. Upstream tracks the defect in
+[cloudflare/agents#2699](https://github.com/cloudflare/agents/issues/2699);
+Think's `main` still awaits the turn. Remove the patch when a Think release
+returns from the job before the turn ends and that test passes without it.
+
 ## Base UI Toast resize measurement
 
 `@base-ui/react@1.9.0` schedules Toast resize measurements through its existing
