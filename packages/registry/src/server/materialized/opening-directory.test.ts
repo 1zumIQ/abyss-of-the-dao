@@ -1,5 +1,5 @@
 import { generateKeyPairSync, sign } from 'node:crypto';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { buildOpeningDirectory } from '@daoyuan/domain/opening/directory-projection';
@@ -222,20 +222,57 @@ describe('materialized interactive opening directory', () => {
     expect(fetchBytes).toHaveBeenCalledTimes(4);
   });
 
-  it('decodes a directory once when concurrent reads finish fetching it together', async () => {
-    const source = await fixture();
-    const snapshot = await source.runtime.loadSnapshot();
-    const releases: Array<(bytes: Uint8Array) => void> = [];
-    const fetchBytes = vi.fn(() => new Promise<Uint8Array>((resolve) => { releases.push(resolve); }));
-    const read = createMaterializedOpeningDirectoryReader({ loadSnapshot: async () => snapshot, fetchBytes });
+  describe('concurrent cold reads of one directory', () => {
+    afterEach(() => { vi.useRealTimers(); });
 
-    const reads = Promise.all([read(), read()]);
-    await vi.waitFor(() => expect(fetchBytes).toHaveBeenCalledTimes(2));
-    const decodesBefore = directoryDecodes.count;
-    for (const release of releases) release(source.directory.identity.bytes);
+    // Yields real event-loop turns, never fake time, until a read is waiting.
+    async function untilOneReadWaits() {
+      for (let turn = 0; turn < 500 && vi.getTimerCount() === 0; turn += 1) {
+        await new Promise((resolve) => { setImmediate(resolve); });
+      }
+      expect(vi.getTimerCount()).toBe(1);
+    }
 
-    await expect(reads).resolves.toEqual([source.directory.identity.canonicalJson, source.directory.identity.canonicalJson]);
-    expect(directoryDecodes.count - decodesBefore).toBe(1);
+    async function blockedReader() {
+      const source = await fixture();
+      const snapshot = await source.runtime.loadSnapshot();
+      // A pending timer is a read waiting for another read's lease.
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+      const releases: Array<(bytes: Uint8Array) => void> = [];
+      const fetchBytes = vi.fn(() => new Promise<Uint8Array>((resolve) => { releases.push(resolve); }));
+      const read = createMaterializedOpeningDirectoryReader({ loadSnapshot: async () => snapshot, fetchBytes });
+      return { source, releases, fetchBytes, read };
+    }
+
+    it('fetch the directory once', async () => {
+      const { source, releases, fetchBytes, read } = await blockedReader();
+      const decodesBefore = directoryDecodes.count;
+
+      const reads = Promise.all([read(), read()]);
+      await untilOneReadWaits();
+      expect(fetchBytes).toHaveBeenCalledOnce();
+      releases[0]!(source.directory.identity.bytes);
+      await vi.advanceTimersByTimeAsync(100);
+
+      await expect(reads).resolves.toEqual([source.directory.identity.canonicalJson, source.directory.identity.canonicalJson]);
+      expect(fetchBytes).toHaveBeenCalledOnce();
+      expect(directoryDecodes.count - decodesBefore).toBe(1);
+    });
+
+    it('take over a read that never settles and still decode the directory once', async () => {
+      const { source, releases, fetchBytes, read } = await blockedReader();
+      const decodesBefore = directoryDecodes.count;
+
+      const reads = Promise.all([read(), read()]);
+      await untilOneReadWaits();
+      // Well past any lease: the first request's I/O is treated as stranded.
+      await vi.advanceTimersByTimeAsync(60_000);
+      await vi.waitFor(() => expect(fetchBytes).toHaveBeenCalledTimes(2));
+      for (const release of releases) release(source.directory.identity.bytes);
+
+      await expect(reads).resolves.toEqual([source.directory.identity.canonicalJson, source.directory.identity.canonicalJson]);
+      expect(directoryDecodes.count - decodesBefore).toBe(1);
+    });
   });
 
   it('does not fail a concurrent read when another read of the same directory fails', async () => {
