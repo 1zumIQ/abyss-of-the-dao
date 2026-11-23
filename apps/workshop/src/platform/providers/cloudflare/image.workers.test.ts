@@ -49,28 +49,33 @@ function losslessWebpFixture(width: number, height: number): Buffer {
   return fixture;
 }
 
+function riffChunk(fourCC: string, payload: Buffer): Buffer {
+  const chunk = Buffer.alloc(8 + payload.byteLength + (payload.byteLength % 2));
+  chunk.write(fourCC, 0, 'ascii');
+  chunk.writeUInt32LE(payload.byteLength, 4);
+  payload.copy(chunk, 8);
+  return chunk;
+}
+
 /**
- * `normalizedWebp` in the extended layout, optionally with the EXIF chunk that
- * hosted Images keeps for a source's copyright tag under its default
- * `metadata=copyright` mode.
+ * `normalizedWebp` in the extended layout, optionally with the trailing EXIF
+ * and XMP chunks that hosted Images writes, under its default
+ * `metadata=copyright` mode, for a JPEG source carrying both.
  */
-function extendedNormalizedWebp(exifCopyright: boolean): Buffer {
-  const vp8x = Buffer.alloc(18);
-  vp8x.write('VP8X', 0, 'ascii');
-  vp8x.writeUInt32LE(10, 4);
-  vp8x[8] = exifCopyright ? 0x08 : 0;
-  vp8x.writeUIntLE(8 - 1, 12, 3);
-  vp8x.writeUIntLE(10 - 1, 15, 3);
-  // An even-length TIFF stub keeps the chunk free of a RIFF pad byte.
-  const exifPayload = Buffer.from('II*\0\x01\0\x98\x82copyright!', 'latin1');
-  const exif = Buffer.alloc(8 + exifPayload.byteLength);
-  exif.write('EXIF', 0, 'ascii');
-  exif.writeUInt32LE(exifPayload.byteLength, 4);
-  exifPayload.copy(exif, 8);
+function extendedNormalizedWebp(hostedMetadata: boolean): Buffer {
+  const vp8x = Buffer.alloc(10);
+  vp8x[0] = hostedMetadata ? 0x08 | 0x04 : 0;
+  vp8x.writeUIntLE(8 - 1, 4, 3);
+  vp8x.writeUIntLE(10 - 1, 7, 3);
   const body = Buffer.concat([
-    vp8x,
+    riffChunk('VP8X', vp8x),
     normalizedWebp.subarray(12),
-    ...(exifCopyright ? [exif] : []),
+    ...(hostedMetadata
+      ? [
+        riffChunk('EXIF', Buffer.from('II*\0\x08\0\0\0\x01\0\x98\x82', 'latin1')),
+        riffChunk('XMP ', Buffer.from('<x:xmpmeta xmlns:x="adobe:ns:meta/"/>')),
+      ]
+      : []),
   ]);
   const header = Buffer.alloc(12);
   header.write('RIFF', 0, 'ascii');
@@ -481,9 +486,9 @@ describe('Cloudflare image normalization', () => {
     });
   });
 
-  it('removes the EXIF copyright chunk that hosted Images keeps from the source', async () => {
-    const withCopyright = extendedNormalizedWebp(true);
-    const provider = imagesBinding([withCopyright, withCopyright]);
+  it('removes the EXIF and XMP chunks that hosted Images keeps from the source', async () => {
+    const withMetadata = extendedNormalizedWebp(true);
+    const provider = imagesBinding([withMetadata, withMetadata]);
     Object.assign(env, { IMAGES: provider.binding });
 
     const normalized = await normalizeWorkshopImage({
