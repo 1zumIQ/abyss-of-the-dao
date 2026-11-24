@@ -1,0 +1,30 @@
+{
+  "name": "@daoyuan/data-operations",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {},
+  "scripts": {
+    "typecheck": "tsrs -p tsconfig.json --noEmit",
+    "lint": "node ../../tooling/verification/lint.mjs src daoyuan.config.ts vitest.config.ts --max-warnings=0",
+    "test:unit": "vitest run --config vitest.config.ts"
+  },
+  "dependencies": {
+    "@daoyuan/app-manifest": "workspace:*",
+    "@daoyuan/card-data": "workspace:*",
+    "@daoyuan/cli": "workspace:*",
+    "@daoyuan/content": "workspace:*",
+    "@daoyuan/data": "workspace:*",
+    "semver": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@daoyuan/config": "workspace:*",
+    "@types/node": "catalog:",
+    "@types/semver": "catalog:",
+    "eslint": "catalog:",
+    "tsrs": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

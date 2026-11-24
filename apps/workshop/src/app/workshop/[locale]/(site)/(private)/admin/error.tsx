@@ -4,7 +4,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/app/workshop/_lib/application-messages';
 
 
-import { AdministrationPage } from '@daoyuan/workshop-governance/administration/ui/admin-page';
+import { AdministrationPage } from '@daoyuan/workshop-administration/ui/admin-page';
 import { RouteError } from '@daoyuan/workshop-client/shell/RouteError';
 
 /** A render failure replaces only the page's content; the rail and page head stay, so the other pages remain one click away. */

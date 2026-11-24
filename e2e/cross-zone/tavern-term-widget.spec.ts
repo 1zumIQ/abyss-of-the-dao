@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import sharp from 'sharp';
 import { modalMessages } from '@daoyuan/modal/messages';
-import { resolveEmbedFrameCopy } from '@daoyuan/ui/embed/frame-copy';
+import { resolveEmbedFrameCopy } from '@daoyuan/embed/host/frame-copy';
 import { termWidget as widget, workshopAccess as access } from '../fixtures/app-copy';
 import { copy } from '../fixtures/copy';
 

@@ -8,7 +8,7 @@ import {
   wikiQueueResponseSchema,
   wikiRunResponseSchema,
   wikiRunsResponseSchema,
-} from '@daoyuan/workshop-governance/administration/domain';
+} from '@daoyuan/workshop-administration/domain';
 
 const runs = vi.hoisted(() => ({
   countUnresolvedWikiGenerationFailures: vi.fn(),

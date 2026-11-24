@@ -10,7 +10,7 @@ Contract history follows the capability that owns the bytes, regardless of its
 current directory. Auth owns issuance/grant/session stores and codecs; Notifications
 owns notification SQL/RPC/socket behavior and codecs; Wiki owns its complete
 browsing and preference features, including storage codecs and historical migration
-readers. Modal owns common iframe protocols; Search owns search formats while
+readers. Embed owns common iframe protocols; Search owns search formats while
 Content/Data integration preserves project-specific admission. App names in rollout
 ordering identify deployed producers and readers; moving source ownership does not
 change the lifetime of their stored or in-flight bytes.
@@ -353,6 +353,7 @@ Each workspace lists the lineages its codecs own under "Wire lineages" in the RE
 - [`@daoyuan/sharing`](../../packages/sharing/README.md#wire-lineages)
 - [`@daoyuan/tavern-runtime`](../../packages/tavern-runtime/README.md#wire-lineages)
 - [`@daoyuan/wiki-authoring`](../../packages/wiki-authoring/README.md#wire-lineages)
+- [`@daoyuan/workshop-administration`](../../packages/workshop-administration/README.md#wire-lineages)
 - [`@daoyuan/workshop-governance`](../../packages/workshop-governance/README.md#wire-lineages)
 
 ## 4. Frozen publication replay and opening lifecycle

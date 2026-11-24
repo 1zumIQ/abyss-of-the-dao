@@ -9,7 +9,7 @@ import {
   type ListWorkshopPublicationCleanupQueryV1,
   type ListWorkshopScriptReviewReportCleanupQueryV1,
   type ListWorkshopUploadCleanupQueryV1,
-} from '@daoyuan/workshop-governance/administration/domain';
+} from '@daoyuan/workshop-administration/domain';
 
 type SearchParams = Readonly<Record<string, string | string[] | undefined>>;
 

@@ -44,12 +44,14 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | `packages/previewer` | Workshop local configuration preview: models, Worker runtime, graph UI, the Rust/WASM resolver, and the preview session, panel and Tavern client; Workshop composes auth, Registry bytes and the configured Worker |
 | `packages/publication` | Workshop release publication lifecycle: models, publication repositories, fenced artifact and asset execution, manual retry, recovery, cleanup and Workflow steps; Workshop binds the signing keys, Blob and image verification |
 | `packages/editor` | Workshop content authoring: the draft change model and contracts, authoring read models, queries, commands and Draft repositories, the dashboard, create and editor workbench, local entry checks and reusable editor components; Workshop binds the validation catalog |
-| `packages/modal` | Shared content-detail frame, media, portrait controls, mobile cover and iframe protocol/lifecycle; concrete routes, data and authorization remain with their owners |
+| `packages/modal` | Shared content-detail frame, media, portrait controls, mobile cover and the iframe frame host, status view and lifecycle bridge over Embed's protocol; concrete routes, data and authorization remain with their owners |
+| `packages/embed` | React-free iframe message and theme protocol and business-free host-embedding mechanisms; depends on Schema alone |
+| `packages/term-popover` | Term popover element, its host mounting and the term-linking Markdown section shared by the Wiki and the Term Widget; Content keeps the term models and matching |
 | `packages/search` | Query/matching/ranking, index build and restoration, search document formats, resource validation, provider cache and fallback; Data supplies game-content projections and admission |
 | `packages/ui`, `packages/config` | Shared design tokens, UI primitives and engineering configuration; see the [design system](./docs/architecture/design-system.md) |
 | `packages/i18n` | Shared English/Chinese locale and message primitives |
 | `packages/ip-badge` | IP badge request interpretation, address normalization, SVG construction and failure diagnostics; Check IP binds its route |
-| `packages/workshop-observability` | Workshop failure contract, sanitization, consented browser failure channel, route failure reporting and server failure logging; Workshop binds the Sentry SDK |
+| `packages/workshop-observability` | Workshop failure contract, sanitization, consented browser failure channel and server failure logging; Workshop binds the Sentry SDK, and Workshop Client holds the route error screen's reporting hook |
 | `packages/wiki-observability` | Wiki server failure logging and request-error records, consented browser failure channel, route failure reporting and Sentry event sanitizer; Wiki binds the Sentry SDK |
 | `packages/monitoring` | Neutral server health/readiness responses and Bearer semantics, browser-safe Sentry destination policy and request-lifetime facts, and shared operation tracing and failure-phase diagnostics; Apps supply the environment reader |
 | `packages/http` | Delivery-neutral request mechanisms: bounded bodies, strict JSON bodies, origin parsing and browser-write attestation over the origins a delivery trusts |
@@ -57,8 +59,9 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | `apps/notification-worker` | Notification Worker at `/api/notifications*`: registers the Durable Objects and administration entrypoint; no SSR |
 | `packages/notifications` | Notification contracts, Worker backend, notification center UI and notification management (HTTP adapter, page, form and client); Wiki and Workshop mount the center |
 | `packages/database` | Workshop PostgreSQL schema, migration history, executor/transaction mechanisms, cleanup outbox, lineage tooling and the PGlite test harness; Workshop binds the connection and operator commands |
-| `packages/workshop-client` | Workshop scoped data plane, browser JSON contract, auth/embed coordination and shell views receiving App navigation, search and notification slots |
-| `packages/workshop-governance` | Workshop identity/RBAC, access policy and gate views, moderation and administration; Workshop composes Registry, Assets and Publication operations |
+| `packages/workshop-client` | Workshop scoped data plane, browser JSON contract, auth/embed coordination, route failure reporting, the access gate's state views and shell views receiving App navigation, search and notification slots |
+| `packages/workshop-governance` | Workshop identity/RBAC, access policy and moderation, which other capabilities authorize against; it renders nothing |
+| `packages/workshop-administration` | Workshop administration console: management frame and views, contracts, routes and administration server operations over Governance's policy; Workshop composes Registry, Assets and Publication operations |
 | `packages/validation` | Workshop validation snapshots, rules, report settlement and trusted catalog acquisition; Workshop binds the Workflow |
 | `packages/cloudflare-waf` | Shared Cloudflare WAF fingerprinting, rule planning, client and phase synchronization |
 | `packages/agent-runtime` | Agent pieces shared by Script Review and Wiki summaries: the conversation runner with answer correction and turn restart, model retry, the settings policy, the Agent SDK definition and publication, and the workspace and sandbox contracts; Workshop binds Cloudflare |
@@ -496,7 +499,12 @@ kernel, every command contract and every command's one implementation live in
 declares what the commands act on in its `daoyuan.config.ts`, written against
 the App manifest contract `@daoyuan/app-manifest` (`tooling/app-manifest`), and
 keeps the libraries the declaration points to. Apps depend on the manifest,
-never on the CLI, which loads their declarations from disk. Agents and CD run it as
+never on the CLI, which loads their declarations from disk. Packages hold no
+declaration and depend on neither: `tooling/data-operations` declares the
+`daoyuan version` and `daoyuan assets images` bindings for `@daoyuan/data` and
+`@daoyuan/card-data` and reaches both through their package entries. The CLI
+discovers declarations at the root of `apps/*` and `tooling/*` workspaces only.
+Agents and CD run it as
 `pnpm -s daoyuan <command>` (without `-s`, pnpm appends a line to stdout on
 failure); each run prints one JSON envelope and keeps its log under
 `.daoyuan/runs/<id>/`:

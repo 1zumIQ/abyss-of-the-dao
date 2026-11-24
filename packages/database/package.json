@@ -47,7 +47,6 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@daoyuan/auth": "workspace:*",
     "@daoyuan/config": "workspace:*",
     "@electric-sql/pglite": "catalog:",
     "@types/node": "catalog:",

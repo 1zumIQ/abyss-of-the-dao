@@ -1,4 +1,4 @@
-import { loadModuleBoundaryConfig } from './workspaces.ts';
+import { loadGraphSourceRoots, loadModuleBoundaryConfig } from './workspaces.ts';
 
 export type ModuleRuntimeKind =
   | 'browser-safe'
@@ -126,3 +126,6 @@ export type ModuleBoundaryConfig = {
  * import paths and source roots.
  */
 export const moduleBoundaryConfig: ModuleBoundaryConfig = await loadModuleBoundaryConfig();
+
+/** The production and App tooling roots the graph validator walks, from the workspaces themselves. */
+export const moduleBoundarySourceRoots = await loadGraphSourceRoots();

@@ -67,7 +67,7 @@ export const workshopShell = catalog({
   'workshoptavernconnectionlabel.connected': 'Connected',
 });
 
-/** packages/workshop-governance/src/access/ui/messages.ts */
+/** packages/workshop-client/src/access-gate/messages.ts */
 export const workshopAccess = catalog({
   entrySignInTitle: 'Sign in to view entries',
   signIn: 'Sign in with Discord',

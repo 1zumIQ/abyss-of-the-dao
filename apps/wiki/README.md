@@ -11,9 +11,12 @@ responsibility. All cross-feature Wiki search HTTP/provider/hooks/UI stay togeth
 in `shared/search`; engine behavior remains in `@daoyuan/search`.
 
 Auth, Applause, Sharing, Publishing,
-Notifications and Wiki Observability retain their capability boundaries. Search
+Notifications and Wiki Observability retain their capability boundaries. Auth
+supplies the client provider and its dialog state; the sign-in prompt and the
+account settings dialog rendered from that state are Wiki code in
+`src/app/composition`, beside the composition that mounts them. Search
 owns shared search formats and execution; Modal owns shared detail presentation
-and iframe protocols/lifecycle. Packages never depend on Wiki source.
+and the iframe frame host and lifecycle bridge; Embed owns the iframe protocol. Packages never depend on Wiki source.
 
 Wiki also owns configured routes, Worker/DO registration, environment/provider/
 origin/Cookie bindings, deployment tooling and runtime composition. The
