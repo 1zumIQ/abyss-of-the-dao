@@ -41,6 +41,7 @@ export default {
       'workshop-observability.failure',
     ],
   },
+  additionalSourceRoots: ['packages/database/tooling'],
   srcTopLevelRoots: ['packages/database/src'],
   strictSourceRoots: ['packages/database/src'],
 } satisfies WorkspaceBoundaries;

@@ -5,8 +5,8 @@ import {
   waitForHostState,
   type HostOperationScope,
 } from '@daoyuan/tavern-runtime/host-operations';
-import { findAccessibleParentWindow, isTavernChatWindow } from '@daoyuan/ui/embed/parent-window';
-import { injectWindowModule } from '@daoyuan/ui/embed/window-module';
+import { findAccessibleParentWindow, isTavernChatWindow } from '@daoyuan/embed/host/parent-window';
+import { injectWindowModule } from '@daoyuan/embed/host/window-module';
 import {
   installTavernBridge,
   type TavernBridge,

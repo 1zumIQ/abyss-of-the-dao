@@ -20,7 +20,7 @@ import {
   WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
   workshopTavernReportingMessageCodec,
 } from '@daoyuan/domain/tavern/reporting';
-import type { EmbedTheme } from '@daoyuan/modal/embed/protocol/theme';
+import type { EmbedTheme } from '@daoyuan/embed/protocol/theme';
 
 import {
   cancelGlobalTimeout,

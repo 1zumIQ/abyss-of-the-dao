@@ -7,7 +7,7 @@ import {
   type DaoyuanWorkshopRuntime,
 } from '../runtime/contracts';
 import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index';
-import { injectWindowModule } from '@daoyuan/ui/embed/window-module';
+import { injectWindowModule } from '@daoyuan/embed/host/window-module';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
 import { resolveWorkshopTavernCharacterRefresh } from './character-refresh';
 
@@ -17,8 +17,8 @@ import {
   runWorkshopTavernBootstrap,
 } from './bootstrap';
 
-vi.mock('@daoyuan/ui/embed/window-module', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@daoyuan/ui/embed/window-module')>(),
+vi.mock('@daoyuan/embed/host/window-module', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/embed/host/window-module')>(),
   injectWindowModule: vi.fn(async () => undefined),
 }));
 

@@ -8,7 +8,7 @@ import {
 } from '@daoyuan/script-review/domain/transport';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
-import { requirePrimaryAdministrationSession } from '@daoyuan/workshop-governance/administration/server/access-policy';
+import { requirePrimaryAdministrationSession } from '@daoyuan/workshop-administration/server/access-policy';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { createWorkshopRegistryBackedRequestIdentity } from '@/app/workshop/_lib/request-identity-runtime';
 import { rejectWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';

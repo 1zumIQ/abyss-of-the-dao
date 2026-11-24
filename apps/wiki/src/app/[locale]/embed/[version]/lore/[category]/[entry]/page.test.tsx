@@ -2,7 +2,7 @@ import { translate } from '@daoyuan/i18n/core';
 import {
   createEmbedRouteChangeMessage,
   encodeDaoyuanEmbedMessage,
-} from '@daoyuan/modal/embed/protocol/messages';
+} from '@daoyuan/embed/protocol/messages';
 import { render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 

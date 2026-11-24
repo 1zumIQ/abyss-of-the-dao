@@ -7,7 +7,6 @@
     "./browser-reporter": "./src/failure/browser-reporter.ts",
     "./failure": "./src/failure/index.ts",
     "./failure/contract": "./src/failure/contract.ts",
-    "./route-failure-reporting": "./src/route-failure-reporting/index.ts",
     "./server": "./src/server/index.ts",
     "./server/failure-phase": "./src/server/failure-phase.ts",
     "./server/reporter": "./src/server/reporter.ts",
@@ -20,11 +19,9 @@
   },
   "dependencies": {
     "@daoyuan/monitoring": "workspace:*",
-    "@daoyuan/ui": "workspace:*",
     "@logtape/logtape": "catalog:",
     "@logtape/sentry": "catalog:",
     "@sentry/core": "catalog:",
-    "react": "catalog:",
     "server-only": "catalog:",
     "uuid": "catalog:",
     "zod": "catalog:"
@@ -32,7 +29,6 @@
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
     "@types/node": "catalog:",
-    "@types/react": "catalog:",
     "eslint": "catalog:",
     "tsrs": "catalog:",
     "typescript": "catalog:",

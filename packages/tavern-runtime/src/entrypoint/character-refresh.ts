@@ -1,6 +1,6 @@
 import { connectTavernFrame } from '../host-operations/tavern-frame';
 import { WorkshopBootstrapError } from './bootstrap-error';
-import { injectWindowModule } from '@daoyuan/ui/embed/window-module';
+import { injectWindowModule } from '@daoyuan/embed/host/window-module';
 import { v4 as uuidv4 } from 'uuid';
 
 export type WorkshopTavernCharacterRefresh = (avatar: string) => unknown;

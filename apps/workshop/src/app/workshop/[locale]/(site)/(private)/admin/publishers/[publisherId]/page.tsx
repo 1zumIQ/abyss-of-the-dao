@@ -1,7 +1,7 @@
 import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
 import { notFound } from 'next/navigation';
 
-import { PublisherDetailData } from '@daoyuan/workshop-governance/administration/ui/data/PublisherDetailData';
+import { PublisherDetailData } from '@daoyuan/workshop-administration/ui/data/PublisherDetailData';
 import { parsePublisherAdministrationDetailQueries } from '../../_lib/query';
 
 export default async function PublisherAdministrationDetailPage({

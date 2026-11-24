@@ -1,4 +1,4 @@
-import type { EmbedCapability } from '@daoyuan/ui/embed/capabilities';
+import type { EmbedCapability } from '@daoyuan/embed/host/capabilities';
 
 /**
  * Engine features the Tavern Workshop host uses without a fallback: owner-realm

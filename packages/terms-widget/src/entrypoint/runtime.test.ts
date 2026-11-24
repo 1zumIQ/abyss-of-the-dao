@@ -12,11 +12,11 @@ import {
   createEmbedErrorMessage,
   createEmbedFocusRequestMessage,
   encodeDaoyuanEmbedMessage,
-} from '@daoyuan/modal/embed/protocol/messages';
+} from '@daoyuan/embed/protocol/messages';
 import { createWorkshopEntryIndexV1 } from '@daoyuan/domain/entry-index';
 import { decodeExternalAuthHostCapability } from '@daoyuan/auth/contracts';
 import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index';
-import { resolveEmbedFrameCopy } from '@daoyuan/ui/embed/frame-copy';
+import { resolveEmbedFrameCopy } from '@daoyuan/embed/host/frame-copy';
 import { termWidgetText } from '../messages';
 
 // Host chrome copy comes from its catalogs, so a copy edit does not fail these tests.

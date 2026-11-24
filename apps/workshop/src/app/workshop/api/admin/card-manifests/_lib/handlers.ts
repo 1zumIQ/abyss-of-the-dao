@@ -3,15 +3,15 @@ import 'server-only';
 import {
   cardManifestAdministrationResponseCodec,
   type CardManifestAdministrationViewV1,
-} from '@daoyuan/workshop-governance/administration/domain';
+} from '@daoyuan/workshop-administration/domain';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import {
   readCardManifestAdministrationView,
-} from '@daoyuan/workshop-governance/administration/server/card-manifest';
+} from '@daoyuan/workshop-administration/server/card-manifest';
 import {
   requireCardManifestAdministrationAccess,
-} from '@daoyuan/workshop-governance/administration/server/access-policy';
+} from '@daoyuan/workshop-administration/server/access-policy';
 import {
   createWorkshopRegistryBackedRequestIdentity,
 } from '@/app/workshop/_lib/request-identity-runtime';

@@ -52,7 +52,7 @@ import {
   createImageProfileFingerprint,
   type ImageAssetManifest,
   type ImageAssetManifestEntry,
-} from '../images/image-manifest';
+} from '@daoyuan/data/image-manifest';
 import {
   applySourceImageOverrides,
   appendSourceImageHistory,

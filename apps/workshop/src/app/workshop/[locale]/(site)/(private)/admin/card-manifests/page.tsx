@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 
-import { CardManifestData } from '@daoyuan/workshop-governance/administration/ui/data/CardManifestData';
+import { CardManifestData } from '@daoyuan/workshop-administration/ui/data/CardManifestData';
 import { parseCardManifestCoreVersion } from '../_lib/query';
 
 export default async function CardManifestAdministrationPage({

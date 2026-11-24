@@ -4,7 +4,7 @@ Current ownership of this package; [project structure](../../docs/architecture/p
 
 ## Owned capability
 
-game-version authority and card identity, character/lore/fortune/terms models and permanent character identities, image and Wiki Modal asset contracts, content-specific version and entity/index admission semantics, the Wiki Dataset KV contract (key layout, catalog, manifest and entry document), the Workshop ID grammar, including the package type list, the package local name and its creation cap, and how a package ID composes, splits and names its type, and the published release-object pathnames, all shared by Workshop and Wiki; the zone URL space of the main origin and the paths of the Workshop pages other zones request
+game-version authority and card identity, character/lore/fortune models, the term models, index, matching sources and Markdown text extraction, and permanent character identities, image and Wiki Modal asset contracts, content-specific version and entity/index admission semantics, the Wiki Dataset KV contract (key layout, catalog, manifest and entry document), the Workshop ID grammar, including the package type list, the package local name and its creation cap, and how a package ID composes, splits and names its type, and the published release-object pathnames, all shared by Workshop and Wiki; the zone URL space of the main origin and the paths of the Workshop pages other zones request. It renders nothing: the term popover that presents these terms is `@daoyuan/term-popover`, so Content depends on no UI or Modal workspace
 
 ## Explicit entry examples
 

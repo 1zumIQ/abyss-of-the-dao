@@ -9,10 +9,10 @@ import {
 import {
   packageGovernanceRoute,
   wikiPackageAdministrationRoute,
-} from '@daoyuan/workshop-governance/administration/routes';
+} from '@daoyuan/workshop-administration/routes';
 import {
   requireWikiContentAdministrationAccess,
-} from '@daoyuan/workshop-governance/administration/server/access-policy';
+} from '@daoyuan/workshop-administration/server/access-policy';
 import {
   findWorkshopPackageRecordId,
 } from '@daoyuan/workshop-governance/moderation/server/release-governance';
