@@ -382,6 +382,26 @@ test('embed linked history returns to the previous modal document', async ({ pag
   await expect(page.getByRole('main', { name: `${TARGET_NAME} detail page` })).toHaveCount(0);
 });
 
+test('opening linked Lore keeps the full reading width beside its back control', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const entry = page.getByRole('dialog', { name: '修炼突破判定', exact: true });
+  const paragraph = entry.getByRole('paragraph').filter({ hasText: '正在尝试突破' });
+  const keyword = entry.getByRole('listitem').filter({ hasText: /^突破$/u });
+
+  await page.goto('/embed/v55/lore/其它底层机制/223-修炼突破判定');
+  const directParagraph = (await paragraph.boundingBox())!;
+  const directKeyword = (await keyword.boundingBox())!;
+
+  await page.goto('/embed/v55/lore/宗门体系/36-玄天界关键人物');
+  await page.getByRole('link', { name: '闭关', exact: true }).click();
+  await expect(entry.getByRole('button', { name: wikiModal('returnToPreviousItem'), exact: true })).toBeVisible();
+
+  const linkedParagraph = (await paragraph.boundingBox())!;
+  expect(linkedParagraph.x).toBeCloseTo(directParagraph.x, 0);
+  expect(linkedParagraph.width).toBeCloseTo(directParagraph.width, 0);
+  expect((await keyword.boundingBox())!.x).toBeCloseTo(directKeyword.x, 0);
+});
+
 test('desktop lore route and embed surfaces keep body scrolling actionable', async ({ page }) => {
   await page.goto(BACKGROUND_PATH, { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: "Search characters" }).click();

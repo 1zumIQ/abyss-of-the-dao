@@ -14,12 +14,6 @@ const bugs = {
     applies: () => !process.env.PLAYWRIGHT_BASE_URL,
     reason: "Product bug: /workshop/configurations throws \"virtual:vinext-react-canary does not provide an export named 'startTransition'\" under pnpm dev",
   },
-  // The redesigned facts panel wraps a long alias list onto a second line, but
-  // the optimistic shell reserves one line, so the summary grows on handoff.
-  optimisticFactsAliasRow: {
-    applies: () => true,
-    reason: 'Product bug: the optimistic modal reserves a one-line alias row; a wrapping alias list makes the real summary taller on handoff',
-  },
 } as const;
 
 export function expectKnownProductBug(bug: keyof typeof bugs): void {

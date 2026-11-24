@@ -60,7 +60,7 @@ function WorkshopEntryHeaderMeta({
     worldbook.extensions.exclude_recursion === true &&
     worldbook.extensions.prevent_recursion === true;
   return (
-    <div className="c-pub-entry-modal__badges">
+    <>
       <Badge variant={entryEnabledBadgeVariant(worldbook.enabled)}>
         {worldbook.enabled ? t("enable") : t("deactivate")}
       </Badge>
@@ -73,7 +73,7 @@ function WorkshopEntryHeaderMeta({
       <Badge variant={entryRecursionBadgeVariant(isRecursionSafe)}>
         {isRecursionSafe ? t("recursion_disabled") : t("enable_recursive_activation")}
       </Badge>
-    </div>
+    </>
   );
 }
 
