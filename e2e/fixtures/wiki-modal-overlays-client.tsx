@@ -8,6 +8,11 @@ import { ToastProvider, useToast } from '@daoyuan/ui/toast';
 // Real Share surface; share creation is local and makes no network request.
 import { SharingClientProvider } from '@daoyuan/sharing/client';
 import { ShareButton } from '@daoyuan/sharing/ui';
+// Real popularity Popover and store; the spec answers its ranking reads.
+import { ApplauseCoreBoundary } from '@daoyuan/applause/client/core-boundary';
+import { ApplauseProvider, useApplauseCharacterConsumer } from '@daoyuan/applause/client/provider';
+import { ApplauseStatsPopover } from '@daoyuan/applause/ui';
+import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry';
 
 // Current v54 ambiguity: Lore 175 mentions 东极青木域, which is both Lore 89 and a 苏琉璃 term.
 const characterLink = {
@@ -59,6 +64,15 @@ function Fixture() {
   </main>;
 }
 
+const popularityCharacter = ACTIVE_APPLAUSE_CHARACTERS[0]!;
+
+function PopularityFixture() {
+  useApplauseCharacterConsumer(popularityCharacter.characterId);
+  return <main style={{ padding: '1rem' }}>
+    <ApplauseStatsPopover character={{ id: popularityCharacter.characterId, name: popularityCharacter.name }} />
+  </main>;
+}
+
 function SharingFixture() {
   const { showToast } = useToast();
   return <SharingClientProvider dependencies={{
@@ -73,8 +87,16 @@ function SharingFixture() {
 
 createRoot(document.getElementById('root')!).render(
   <LocaleProvider initialLocale="en">
-    <ToastProvider>
-      <SharingFixture />
-    </ToastProvider>
+    {new URLSearchParams(location.search).has('popularity') ? (
+      <ApplauseProvider enableLifecycle={false}>
+        <ApplauseCoreBoundary>
+          <PopularityFixture />
+        </ApplauseCoreBoundary>
+      </ApplauseProvider>
+    ) : (
+      <ToastProvider>
+        <SharingFixture />
+      </ToastProvider>
+    )}
   </LocaleProvider>,
 );
