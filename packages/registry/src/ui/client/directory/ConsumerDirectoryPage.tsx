@@ -40,11 +40,13 @@ function DirectoryTitle({ lead, count }: Readonly<{ lead: string; count?: number
   const t = useTranslations(registryMessages);
   return <div className="c-directory-title">
     <span className="c-directory-title__mark" aria-hidden="true"><Boxes /></span>
-    <h1>{t("public_directory")}</h1>
-    <p className="c-directory-title__meta">
-      {lead}
-      {count === undefined ? null : <> · <b>{count}</b> {t(count === 1 ? "work_count_one" : "work_count_other")}</>}
-    </p>
+    <div className="c-directory-title__copy">
+      <h1>{t("public_directory")}</h1>
+      <p className="c-directory-title__meta">
+        {lead}
+        {count === undefined ? null : <> · <b>{count}</b> {t(count === 1 ? "work_count_one" : "work_count_other")}</>}
+      </p>
+    </div>
   </div>;
 }
 
