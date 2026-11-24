@@ -258,8 +258,9 @@ export async function settleWikiGenerationEntries(
 }
 
 /**
- * Fails every entry a lane left pending: the lane could not run, or stopped
- * before it settled them.
+ * Settles every entry a lane left pending: the lane could not run, or stopped
+ * before it settled them. An entry whose revision the lane already committed
+ * is recorded as selected, since its document is written; the rest fail.
  */
 export async function failPendingWikiGenerationLane(
   database: WorkshopDatabase,
@@ -267,16 +268,42 @@ export async function failPendingWikiGenerationLane(
 ): Promise<void> {
   await database.transaction(async (transaction) => {
     if (!(await lockRunningRun(transaction, input.runId))) return;
-    const rows = await transaction
+    const lanePending = and(
+      eq(wikiGenerationRunEntries.runId, input.runId),
+      eq(wikiGenerationRunEntries.lane, input.lane),
+      eq(wikiGenerationRunEntries.outcome, 'pending'),
+    );
+    const pending = await transaction
+      .select({ entryId: wikiGenerationRunEntries.entryId })
+      .from(wikiGenerationRunEntries)
+      .where(lanePending);
+    // A selection commits in its own transaction before the lane records it.
+    const operations = pending.map(({ entryId }) => ({
+      entryId,
+      revisionId: wikiGenerationOperationId(input.runId, entryId),
+    }));
+    const committed = operations.length === 0 ? [] : await transaction
+      .select({ revisionId: wikiEntryRevisions.revisionId })
+      .from(wikiEntryRevisions)
+      .where(inArray(wikiEntryRevisions.revisionId, operations.map(({ revisionId }) => revisionId)));
+    const committedIds = new Set(committed.map(({ revisionId }) => revisionId));
+    const settled: SettledOutcome[] = [];
+    for (const { entryId, revisionId } of operations) {
+      if (!committedIds.has(revisionId)) continue;
+      const columns = settlementColumns({ entryId, status: 'selected', revisionId });
+      const [row] = await transaction
+        .update(wikiGenerationRunEntries)
+        .set(columns)
+        .where(and(lanePending, eq(wikiGenerationRunEntries.entryId, entryId)))
+        .returning({ outcome: wikiGenerationRunEntries.outcome });
+      if (row !== undefined) settled.push(columns.outcome);
+    }
+    const failed = await transaction
       .update(wikiGenerationRunEntries)
       .set({ outcome: 'failed', reason: input.reason })
-      .where(and(
-        eq(wikiGenerationRunEntries.runId, input.runId),
-        eq(wikiGenerationRunEntries.lane, input.lane),
-        eq(wikiGenerationRunEntries.outcome, 'pending'),
-      ))
+      .where(lanePending)
       .returning({ entryId: wikiGenerationRunEntries.entryId });
-    await applySettled(transaction, input.runId, rows.map(() => 'failed' as const));
+    await applySettled(transaction, input.runId, [...settled, ...failed.map(() => 'failed' as const)]);
   });
 }
 
