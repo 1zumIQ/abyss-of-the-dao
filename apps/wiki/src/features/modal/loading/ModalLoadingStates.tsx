@@ -28,16 +28,20 @@ const portraitLoadingSkeleton = (
 export function CharacterModalLoadingState({
   image: imageProp,
   label: providedLabel,
+  name: nameProp,
   onCancel,
 }: {
   image?: ModalOpeningImage;
   label?: string;
+  /** The character's name when known: the title placeholder then wraps and sizes as the loaded title does. */
+  name?: string;
   onCancel?: () => void;
 } = {}) {
   const { ProgressiveImage } = useImageComponents();
   const t = useTranslations(messages);
   const label = providedLabel ?? t('characterDetails');
   const opening = useRouteModalOpeningState();
+  const name = nameProp ?? opening?.targetName;
   const image = imageProp ?? opening?.image;
   const portrait = image?.portrait;
   const imageSize = hasWikiPortraitDimensions(portrait)
@@ -124,7 +128,13 @@ export function CharacterModalLoadingState({
               <div className="c-character-modal__header">
                 <div className="c-character-modal__title-stack">
                   <div className="c-character-modal__title-row">
-                    <LoadingSkeleton className="c-skeleton--modal-title" />
+                    {name ? (
+                      <h2 className="c-character-modal__title-placeholder" aria-hidden="true">
+                        <span className="c-skeleton">{name}</span>
+                      </h2>
+                    ) : (
+                      <LoadingSkeleton className="c-skeleton--modal-title" />
+                    )}
                     <LoadingSkeleton className="c-character-gender-symbol c-skeleton--gender" />
                     <LoadingSkeleton className="c-skeleton--version-tag" />
                   </div>

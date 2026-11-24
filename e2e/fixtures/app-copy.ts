@@ -48,6 +48,9 @@ export const wikiFortune = catalog({
 /** apps/wiki/src/features/modal/messages.ts */
 export const wikiModal = catalog({
   returnToPreviousItem: 'Back',
+  detailVersion: 'Detail version',
+  openInWiki: 'Open in Daoyuan WIKI',
+  share: 'Share',
 });
 
 /** apps/wiki/src/app/composition/route-messages.ts, Chinese */
