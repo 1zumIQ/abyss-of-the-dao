@@ -53,6 +53,17 @@ export const wikiModal = catalog({
   share: 'Share',
 });
 
+/** packages/applause/src/ui/messages.ts */
+export const applausePopularity = catalog({
+  viewCharacterPopularity: 'View {p0} popularity, this week: {p1}',
+  characterPopularity: '{p0} popularity',
+  today: 'Today',
+  thisWeek: 'This week',
+  thisMonth: 'This month',
+  thisYear: 'This year',
+  allTime: 'All time',
+});
+
 /** apps/wiki/src/app/composition/route-messages.ts, Chinese */
 export const wikiRouteZh = catalog({
   siteDescription: '浏览《道渊》各版本的人物、立绘与世界设定，支持搜索、筛选和分享。',
