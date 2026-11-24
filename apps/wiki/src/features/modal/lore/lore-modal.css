@@ -107,8 +107,10 @@
   border-color: color-mix(in srgb, var(--gold) 45%, transparent);
   background: transparent;
   color: var(--gold-bright);
+  /* The font shorthand would reset the token's line height; keep it equal to the keywords'. */
   font: inherit;
   font-size: 0.8125rem;
+  line-height: 1.25;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
