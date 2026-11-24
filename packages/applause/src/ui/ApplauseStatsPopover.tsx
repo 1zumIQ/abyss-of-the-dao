@@ -359,7 +359,7 @@ export function ApplauseStatsPopover({
             })}
             <div className="c-applause-stats-popover__row c-applause-stats-popover__row--total">
               <dt>
-                <span className="c-applause-stats-popover__label">{LABELS.total}</span>
+                <span className="c-applause-stats-popover__label">{t(LABELS.total)}</span>
                 <span
                   className="c-applause-stats-popover__rank-logo-slot"
                   data-applause-rank-logo-slot={totalVisual.state}

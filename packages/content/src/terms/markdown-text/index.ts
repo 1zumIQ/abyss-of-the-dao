@@ -16,9 +16,8 @@ export function normalizeMarkdown(text: string): string {
   if (!text) return text;
 
   let normalized = text.replace(/[\u00A0\u3000]/g, ' ');
-  const lines = normalized.split('\n');
   let minIndent = Infinity;
-  for (const line of lines) {
+  for (const line of normalized.split('\n')) {
     if (line.trim().length === 0) continue;
     const match = line.match(/^([ \t]*)/);
     if (match) {
@@ -35,7 +34,20 @@ export function normalizeMarkdown(text: string): string {
   }
 
   normalized = normalized.replace(/\*\*([^\n*]*[^\s\n*]+[^\n*]*)\*\*([\u4e00-\u9fa5a-zA-Z0-9])/g, '**$1** $2');
-  return normalized;
+
+  // Some catalog lists use a zero-width space on an otherwise blank line.
+  // Normalize those lines only in prose so code samples keep their contents.
+  if (!normalized.includes('\u200b')) return normalized;
+  const lines = normalized.split('\n');
+  const spacerLine = /^[ \t]*\u200b[ \t\u200b]*\r?$/u;
+  if (!lines.some((line) => spacerLine.test(line))) return normalized;
+  visit(catalogMarkdown.parse(normalized), 'text', ({ value, position }) => {
+    if (!position || !value.includes('\u200b')) return;
+    for (let index = position.start.line - 1; index < position.end.line; index++) {
+      if (spacerLine.test(lines[index]!)) lines[index] = '';
+    }
+  });
+  return lines.join('\n');
 }
 
 function unwrapDefault<Value>(value: unknown): Value {
@@ -50,10 +62,11 @@ function unwrapDefault<Value>(value: unknown): Value {
 
 const remarkParse = unwrapDefault<typeof remarkParseModule.default>(remarkParseModule.default ?? remarkParseModule);
 const remarkGfm = unwrapDefault<typeof remarkGfmModule.default>(remarkGfmModule.default ?? remarkGfmModule);
+const catalogMarkdown = unified().use(remarkParse).use(remarkGfm);
 
 /** The body's texts the section's term matcher reads, parsed as the section parses its normalized Markdown. */
 function linkableBodyText(body: string): string {
-  const tree = unified().use(remarkParse).use(remarkGfm).parse(normalizeMarkdown(body)) as Root;
+  const tree = catalogMarkdown.parse(normalizeMarkdown(body)) as Root;
   const texts: string[] = [];
   // The matcher reads every text but one whose parent is a link.
   visit(tree, 'text', (node, _index, parent) => {
