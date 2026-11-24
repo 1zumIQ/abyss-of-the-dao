@@ -1,14 +1,5 @@
-/* ── Lore entry modal (ModalLoreLayout) ────────────────────────────────────────
- * One control bar sits over the artwork: back on the left, close on the right,
- * same size, same inset, same line. It never enters the reading flow. Below the
- * artwork, the header is one row: title and badges on the left, the read toggle
- * on the right. Keywords are one compact set; the entry number is gone.
- *
- * The dialog is the shared ModalFrame (`.c-modal-frame__dialog`); its controls
- * row is the bar and its close button one of the bar's controls. The Wiki and
- * the Workshop's Lore preview share this layout; hosts add their own keyword
- * set, summary and loading skeleton.
- */
+/* Shared Wiki and Workshop Lore reader. Only the title shares space with actions.
+   The metadata, keywords and body use the full reading column. */
 .c-lore {
   --lore-inset: 1rem;
   --lore-control: 2.25rem;
@@ -36,18 +27,25 @@
   z-index: 4;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: normal;
+  gap: 0.5rem;
   pointer-events: none;
 }
 
-/* Further bar actions (a Workshop entry's source, an embed's Wiki link) sit at the end, before close. */
-.c-lore__bar > :first-child {
+.c-lore__lead {
   margin-inline-end: auto;
 }
 
-.c-lore__bar > :not(:first-child, :last-child) {
-  margin-inline-end: 0.5rem;
+/* Without artwork the bar holds the title in normal flow above the scrolling reader. */
+.c-lore--text > .c-lore__bar {
+  position: relative;
+  inset: auto;
+  flex: none;
+  padding: var(--lore-inset);
+  pointer-events: auto;
+}
+
+.c-lore__bar > .c-lore__title:first-child {
+  margin-inline-start: calc(var(--lore-pad) - var(--lore-inset));
 }
 
 .c-lore__bar > * {
@@ -56,6 +54,7 @@
 
 .c-lore .c-lore__control {
   display: grid;
+  flex: none;
   place-items: center;
   justify-content: normal;
   inline-size: var(--lore-control);
@@ -104,14 +103,14 @@
 .c-lore__media {
   position: relative;
   flex: 0 0 auto;
-  block-size: var(--lore-media);
+  block-size: min(var(--lore-media), 50dvh);
   overflow: hidden;
   border-block-end: 0.0625rem solid var(--line);
   background: var(--panel);
 }
 
 .c-lore.is-collapsed .c-lore__media {
-  block-size: var(--lore-media-collapsed);
+  block-size: min(var(--lore-media-collapsed), 30dvh);
 }
 
 .c-lore__media > .c-modal-media {
@@ -169,7 +168,7 @@
   display: flex;
   align-items: center;
   gap: 1rem;
-  padding-block: 1.5rem 1.25rem;
+  padding-block: 1.25rem 0.75rem;
   background: var(--modal-canvas, var(--panel-strong));
 }
 
@@ -181,32 +180,36 @@
   box-shadow: 0 0.0625rem 0 var(--line);
 }
 
-.c-lore__title-row {
-  display: flex;
-  flex: 1 1 auto;
-  align-items: center;
-  gap: 0.5rem;
-  min-inline-size: 0;
-}
-
 .c-lore__title {
-  margin: 0 0.25rem 0 0;
-  overflow: hidden;
+  flex: 1;
+  min-inline-size: 0;
+  margin: 0;
+  max-block-size: 2lh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
   color: var(--text);
   font-family: var(--font-serif);
   font-size: 1.75rem;
   font-weight: 700;
   line-height: 1.2;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.c-lore__badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.5rem;
+  margin-block-end: 0.75rem;
 }
 
 .c-lore__badge {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
-  block-size: 1.375rem;
-  padding-inline: 0.5rem;
+  max-inline-size: 100%;
+  min-block-size: 1.375rem;
+  padding: 0.125rem 0.5rem;
+  overflow-wrap: anywhere;
   border: 0.0625rem solid var(--line-strong);
   border-radius: var(--radius-full, 999px);
   color: var(--text-muted);
@@ -266,43 +269,16 @@
   display: none;
 }
 
-.c-lore.is-collapsed .c-lore__body {
-  display: block;
-  margin-block-start: 1.75rem;
-  padding-block-start: 1.75rem;
-  border-block-start: 0.0625rem solid var(--line);
-  animation: c-lore-rise 520ms var(--ease-out) both;
-}
-
-/*
- * A text-only entry has no artwork to hold the bar: its header sits on the
- * bar's axis, between back and close, and stays pinned; the body is open from
- * the start. With a back button the title, keywords and body share one left
- * edge after it.
- */
-.c-lore--text .c-lore__header {
-  min-block-size: calc(var(--lore-inset) * 2 + var(--lore-control));
-  padding-block: var(--lore-inset);
-  padding-inline-end: calc(var(--lore-inset) + var(--lore-control) + 1rem - var(--lore-pad));
-}
-
-.c-lore--text:has(> .c-lore__bar > .c-lore__control:nth-child(3)) .c-lore__header {
-  padding-inline-end: calc(var(--lore-inset) + 2 * var(--lore-control) + 0.5rem + 1rem - var(--lore-pad));
-}
-
-.c-lore--text:has(> .c-lore__bar > .c-lore__control:nth-child(4)) .c-lore__header {
-  padding-inline-end: calc(var(--lore-inset) + 3 * var(--lore-control) + 1rem + 1rem - var(--lore-pad));
-}
-
-.c-lore--text:has(> .c-lore__bar > .c-lore__back) > .c-lore__content {
-  padding-inline-start: max(var(--lore-pad), calc(var(--lore-inset) + var(--lore-control) + 1rem));
-}
-
+.c-lore.is-collapsed .c-lore__body,
 .c-lore--text .c-lore__body {
   display: block;
-  margin-block-start: 1.75rem;
-  padding-block-start: 1.75rem;
+  margin-block-start: 1.25rem;
+  padding-block-start: 1.25rem;
   border-block-start: 0.0625rem solid var(--line);
+}
+
+.c-lore.is-collapsed .c-lore__body {
+  animation: c-lore-rise 520ms var(--ease-out) both;
 }
 
 /* Entrance: the backdrop fades in while the dialog rises and settles. */
@@ -361,7 +337,7 @@
 
   .c-lore__header {
     gap: 0.75rem;
-    padding-block: 1.125rem 1rem;
+    padding-block: 0.875rem 0.625rem;
   }
 
   .c-lore__title {
@@ -386,8 +362,8 @@
 
   .c-lore.is-collapsed .c-lore__body,
   .c-lore--text .c-lore__body {
-    margin-block-start: 1.25rem;
-    padding-block-start: 1.25rem;
+    margin-block-start: 0.875rem;
+    padding-block-start: 0.875rem;
   }
 
 }

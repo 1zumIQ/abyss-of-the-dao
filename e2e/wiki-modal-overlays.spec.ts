@@ -9,8 +9,10 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => { await fixture?.close(); });
 
-async function openModal(page: Page) {
-  await page.goto(fixture.origin);
+async function openModal(page: Page, characterName?: string) {
+  const url = new URL(fixture.origin);
+  if (characterName) url.searchParams.set('characterName', characterName);
+  await page.goto(url.href);
   const modal = page.getByRole('dialog', { name: '蓬莱仙岛', exact: true });
   await expect(modal).toBeVisible();
   return modal;
@@ -120,6 +122,26 @@ test('Share inside the detail modal owns Escape and keyboard focus', async ({ pa
 
   await page.keyboard.press('Escape');
   await expect(page.getByRole('status'), 'Escape without Share closes the detail').toHaveText('Detail closed');
+});
+
+test('the share link and close control stay reachable on a short screen', async ({ page }) => {
+  await page.setViewportSize({ width: 667, height: 375 });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: undefined });
+    document.execCommand = () => false;
+  });
+  const modal = await openModal(page, '苏琉璃'.repeat(66));
+  await modal.getByRole('button', { name: 'Share', exact: true }).click();
+  const share = page.getByRole('dialog', { name: /苏琉璃/u });
+  await share.getByRole('button', { name: /Discord/u }).click();
+  const link = share.getByRole('textbox', { name: /link/iu });
+  await link.click();
+  await expect(share).toBeInViewport({ ratio: 1 });
+  await expect(link).toBeFocused();
+  const close = share.getByRole('button', { name: 'Close', exact: true });
+  await expect(close).toBeInViewport({ ratio: 1 });
+  await close.click();
+  await expect(share).toBeHidden();
 });
 
 test('toast controls stay keyboard reachable inside the detail modal', async ({ page }) => {
