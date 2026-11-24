@@ -24,6 +24,7 @@ const loreLink = {
     entry: { id: 89, category: '秘境' as const, title: '东极青木域' },
   },
 };
+const shareCharacterName = new URLSearchParams(location.search).get('characterName') ?? '苏琉璃';
 
 function Fixture() {
   const [open, setOpen] = useState(true);
@@ -36,7 +37,7 @@ function Fixture() {
       ariaLabel="蓬莱仙岛"
       onRequestClose={() => { setOpen(false); setStatus('Detail closed'); }}
       controls={<>
-        <ShareButton characterName="苏琉璃" version="v54" portrait="female" />
+        <ShareButton characterName={shareCharacterName} version="v54" portrait="female" />
         <button type="button">Favorite</button>
       </>}
     >

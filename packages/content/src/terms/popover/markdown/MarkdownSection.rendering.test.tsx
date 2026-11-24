@@ -12,6 +12,19 @@ function SelectChinese() {
 }
 
 describe('MarkdownSection rendering', () => {
+  it('renders zero-width spacer lines between list items as blank Markdown lines', () => {
+    render(
+      <MarkdownSection
+        value={'1. 灵\u200b根\n\u200b\n2. 突破\n\n```text\n甲\n\u200b\n乙\n```'}
+        characterNames={[]}
+        excludeNames={[]}
+      />,
+    );
+
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent?.trim())).toEqual(['灵\u200b根', '突破']);
+    expect(screen.getByRole('code').textContent).toBe('甲\n\u200b\n乙\n');
+  });
+
   it('closes a term popover before its parent modal and restores the term link focus', () => {
     const onClose = vi.fn();
     const view = render(

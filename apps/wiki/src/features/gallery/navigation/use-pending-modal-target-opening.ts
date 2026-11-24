@@ -98,6 +98,7 @@ export function useGalleryPendingModalTargetOpening({
         ? { portrait: pendingTargetAsset }
         : undefined,
       targetName: targetKind === 'lore' ? loreTitle : characterName,
+      facts: targetCharacter,
     });
   }, [characterSequenceEntries, characters, consumePendingTarget, getGalleryModalRouteScope, openRouteModal, resolveGalleryRoute, source]);
 }
