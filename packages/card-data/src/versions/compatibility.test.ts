@@ -3,9 +3,10 @@ import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
-import { catalogDataCardSourcePath } from '@daoyuan/data/paths';
+import { catalogDataCardSourcePath, monorepoRoot } from '@daoyuan/data/paths';
 
 import { checkCardCompatibility, reviewDigest } from './compatibility';
+import { cardVersions } from './provision';
 
 const sourceSchema = z.looseObject({
   data: z.looseObject({
@@ -35,13 +36,18 @@ function statuses(checks: ReturnType<typeof checkCardCompatibility>) {
 }
 
 describe('checkCardCompatibility', () => {
-  it('uses reviewed target bindings for new entries and rotated identities', () => {
-    const checks = checkCardCompatibility({
+  it('uses a supplied card’s name to find reviewed target bindings', async () => {
+    const { to, checks } = await cardVersions.checkCompatibility({
       from: '5.5.4',
-      fromSource: readSource('5.5.4'),
-      to: '5.5.5',
-      toSource: readSource('5.5.5'),
+      to: { cardPath: catalogDataCardSourcePath('5.5.5') },
+    }, {
+      workspaceRoot: monorepoRoot,
+      repositoryRoot: monorepoRoot,
+      environment: {},
+      log: () => undefined,
+      signal: new AbortController().signal,
     });
+    expect(to).toBe('5.5.5');
     expect(statuses(checks)).toMatchObject({
       'source-coverage': 'passed',
       'inherited-identities': 'passed',
