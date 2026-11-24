@@ -64,12 +64,12 @@ describe('maximum development port offset', () => {
   it('keeps every derived inspector port within the TCP port range', () => {
     expect(maximumOffset).toBeGreaterThan(0);
     expect(
-      developmentInspectorPort('workshop', {
+      developmentInspectorPort('notifications', {
         DAOYUAN_DEV_PORT_OFFSET: String(maximumOffset),
       }),
     ).toBeLessThanOrEqual(65_535);
     expect(() =>
-      developmentInspectorPort('workshop', {
+      developmentInspectorPort('notifications', {
         DAOYUAN_DEV_PORT_OFFSET: String(maximumOffset + 1),
       }),
     ).toThrow(INVALID_OFFSET_MESSAGE);
@@ -99,12 +99,16 @@ describe('developmentInspectorPort', () => {
   it('returns the base inspector port at offset zero', () => {
     expect(developmentInspectorPort('wiki', {})).toBe(9231);
     expect(developmentInspectorPort('workshop', {})).toBe(9232);
+    expect(developmentInspectorPort('check-ip', {})).toBe(9233);
+    expect(developmentInspectorPort('notifications', {})).toBe(9234);
   });
 
   it('shifts inspector ports by the configured offset', () => {
     const environment = { DAOYUAN_DEV_PORT_OFFSET: '1000' };
     expect(developmentInspectorPort('wiki', environment)).toBe(10_231);
     expect(developmentInspectorPort('workshop', environment)).toBe(10_232);
+    expect(developmentInspectorPort('check-ip', environment)).toBe(10_233);
+    expect(developmentInspectorPort('notifications', environment)).toBe(10_234);
   });
 });
 
