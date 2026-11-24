@@ -918,8 +918,9 @@
   box-shadow: 0 0 0 0.125rem color-mix(in srgb, var(--gold-bright) 22%, transparent);
 }
 
-/* Directory title: mark, page heading and a one-line count, leading the list head row. On phones the
- * mobile top bar carries the title, so it only renders from the tablet breakpoint up. */
+/* Directory title: mark, page heading and a one-line count, leading the list head row; the count wraps under the
+ * heading when the main column is too narrow for both. On phones the mobile top bar carries the title, so it only
+ * renders from the tablet breakpoint up. */
 .c-directory-title {
   display: none;
 }
@@ -1145,6 +1146,18 @@
     height: 1.125rem;
   }
 
+  /* Heading and count share one line while it fits and wrap, count under heading, rather than run past the column.
+   * The column gap holds the 0.75rem + rule + 0.75rem separator; a count that starts a line leaves its rule outside
+   * the copy, which clips it. */
+  .c-directory-title__copy {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.125rem calc(1.5rem + 0.0625rem);
+    overflow-x: clip;
+  }
+
   .c-directory-title h1 {
     margin: 0;
     font-family: var(--font-family-serif);
@@ -1152,16 +1165,21 @@
     font-weight: 700;
     letter-spacing: 0.02em;
     line-height: 1.2;
-    white-space: nowrap;
   }
 
   .c-directory-title__meta {
+    position: relative;
     margin: 0;
-    padding-inline-start: 0.75rem;
-    border-inline-start: 0.0625rem solid var(--line-strong);
     color: var(--text-muted);
     font-size: 0.8125rem;
-    white-space: nowrap;
+  }
+
+  .c-directory-title__meta::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: calc(-0.75rem - 0.0625rem);
+    border-inline-start: 0.0625rem solid var(--line-strong);
   }
 
   .c-directory-title__meta b {
