@@ -1,5 +1,4 @@
 import { expect, test, type Locator } from '@playwright/test';
-import { expectKnownProductBug } from './fixtures/known-product-bugs';
 
 type ModalMetrics = {
   modalTop: number;
@@ -90,9 +89,13 @@ function expectMetricParity(realMetrics: ModalMetrics, loadingMetrics: ModalMetr
   expectNearEqual(realMetrics.contentBottomGap, loadingMetrics.contentBottomGap, 'contentBottomGap');
 }
 
-test('optimistic modal shell preserves real modal frame and summary metrics on mobile', async ({ page }) => {
-  expectKnownProductBug('optimisticFactsAliasRow');
-  await page.setViewportSize({ width: 414, height: 896 });
+// A phone, and an upright tablet just inside the desktop layout, whose title row wraps its chips under the name.
+for (const { device, viewport } of [
+  { device: 'mobile', viewport: { width: 414, height: 896 } },
+  { device: 'an upright tablet', viewport: { width: 800, height: 1280 } },
+]) test(`optimistic modal shell preserves real modal frame and summary metrics on ${device}`, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize(viewport);
 
   const targetName = '龙傲飞';
   const targetPath = `/v51/characters/${encodeURIComponent(targetName)}`;

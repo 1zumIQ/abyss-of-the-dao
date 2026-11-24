@@ -3,10 +3,12 @@ import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared
 
 import { createFixtureAppRouter } from '@daoyuan/config/testing/fixture-app-router';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
+import { workshopModalAssetCodecV4 } from '@daoyuan/domain/modal-asset';
 import { LocaleProvider, useLocale } from '@daoyuan/i18n/react';
 import type { ConsumerExactReleaseV1 } from '@daoyuan/registry/domain/public-index-query';
 import type { ConsumerReleaseContentV1 } from '@daoyuan/registry/domain/release-document-presentation';
 import { Button } from '@daoyuan/ui/button';
+import { createWorkshopModalTestDocument } from '../../../testing/modal-asset-fixture';
 
 import { ReleaseView } from '../../../src/ui/client/release/ReleaseView';
 import { WorkshopConsumerRegistryContext, type WorkshopConsumerRegistryContextValue } from '../../../src/ui/client/session/WorkshopConsumerRegistryContext';
@@ -27,20 +29,25 @@ const release: ConsumerExactReleaseV1 = {
   tags: [],
   publishedAt: '2026-10-22T12:00:00.000Z',
   availability: 'available',
-  contentCounts: { worldbook: 0, character: 1, regex: 0, script: 0, styles: 0, assets: 1, openingPresets: 0 },
+  contentCounts: { worldbook: 1, character: 1, regex: 0, script: 0, styles: 0, assets: 1, openingPresets: 0 },
   relationCounts: { dependencies: 0, conflicts: 0 },
   relations: { dependencies: [], conflicts: [], totalCount: 0, truncated: false },
   artifact: { sha256: 'a'.repeat(64), byteLength: 3277, mediaType: DYMOD_ARTIFACT_MEDIA_TYPE },
 };
 
+const entryId = 'entry_018f0000-0000-7000-8000-000000000002';
+const displayName = '铸魂之材 · 工匠遗留的一箱手制器具';
 const content: ConsumerReleaseContentV1 = {
   packageId,
   version: release.version,
   availability: 'available',
   readme: { preview: null, totalByteLength: 0, truncated: false, allowedImageUrls: [] },
   entries: {
-    items: [{ entryId: 'entry_018f0000-0000-7000-8000-000000000001', kind: 'character', ordinal: 0, defaultEnabled: true, label: '小鲸鱼' }],
-    totalCount: 1,
+    items: [
+      { entryId: 'entry_018f0000-0000-7000-8000-000000000001', kind: 'character', ordinal: 0, defaultEnabled: true, label: '小鲸鱼' },
+      { entryId, kind: 'worldbook', ordinal: 1, defaultEnabled: true, label: displayName },
+    ],
+    totalCount: 2,
     truncated: false,
   },
   assets: {
@@ -52,14 +59,25 @@ const content: ConsumerReleaseContentV1 = {
   relations: release.relations,
 };
 
-const unavailable = async (): Promise<never> => { throw new Error('This layout fixture does not implement Registry mutations or detail queries.'); };
+const unavailable = async (): Promise<never> => { throw new Error('Unsupported Registry operation in the layout fixture.'); };
 const registry: WorkshopConsumerRegistryContextValue = {
   status: 'ready',
   failureReason: null,
   registrySnapshotSource: 'current',
   readOnly: true,
   consumerRegistry: { query: unavailable },
-  releaseContent: { open: async () => content, query: unavailable, matchesEntries: async () => true },
+  releaseContent: {
+    open: async () => content,
+    matchesEntries: async () => true,
+    query: async (packageId, version, view) => {
+      if (view.kind !== 'entry-detail' || view.entryId !== entryId) return unavailable();
+      const asset = workshopModalAssetCodecV4.encode({
+        type: 'workshop', packageId, version, entryId, entryType: 'worldbook',
+        document: { ...createWorkshopModalTestDocument(), displayName, images: [] },
+      });
+      return { kind: 'entry-detail', projection: { presentation: 'modal', packageId, version, entryId, asset, allowedImageUrls: [] } };
+    },
+  },
   retry: async () => true,
   copyPinnedBytesForPreview: unavailable,
 };

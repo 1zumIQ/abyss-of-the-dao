@@ -9,6 +9,7 @@
 }
 
 .c-dialog__content {
+  --dialog-close-size: 2.25rem;
   position: fixed;
   top: 50%;
   left: 50%;
@@ -42,10 +43,10 @@
 .c-dialog__close {
   position: absolute;
   top: 1rem;
-  right: 1rem;
+  inset-inline-end: 1rem;
   display: grid;
-  width: 2.25rem;
-  height: 2.25rem;
+  width: var(--dialog-close-size);
+  height: var(--dialog-close-size);
   place-items: center;
   appearance: none;
   border: 0.0625rem solid transparent;
@@ -78,6 +79,11 @@
   font-size: 1.45rem;
   font-weight: 600;
   letter-spacing: 0.02em;
+}
+
+/* A bare title shares the first row with the default close button. */
+.c-dialog__content > .c-dialog__title:has(~ .c-dialog__close) {
+  margin-inline-end: var(--dialog-close-size);
 }
 
 @keyframes c-dialog-overlay-in {

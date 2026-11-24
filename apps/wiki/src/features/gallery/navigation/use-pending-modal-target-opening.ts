@@ -73,8 +73,10 @@ export function useGalleryPendingModalTargetOpening({
     const modalRouteScope = getGalleryModalRouteScope();
     const targetRoute = resolveGalleryRoute(pendingTarget);
     const { kind: targetKind, characterName, loreTitle } = pendingModalTargetFromPath(pendingTarget);
+    // A name outranks another character's alias, so the opening shell shows the target's own portrait and facts.
     const targetCharacter = characterName
-      ? characters.find((character) => character.name === characterName || character.aliases.includes(characterName))
+      ? characters.find((character) => character.name === characterName)
+        ?? characters.find((character) => character.aliases.includes(characterName))
       : undefined;
     const pendingTargetPortrait = portraitVariantFromPath(pendingTarget);
     const pendingTargetAsset = modalOpeningPortraitAsset(targetCharacter, pendingTargetPortrait);
@@ -98,6 +100,7 @@ export function useGalleryPendingModalTargetOpening({
         ? { portrait: pendingTargetAsset }
         : undefined,
       targetName: targetKind === 'lore' ? loreTitle : characterName,
+      facts: targetCharacter,
     });
   }, [characterSequenceEntries, characters, consumePendingTarget, getGalleryModalRouteScope, openRouteModal, resolveGalleryRoute, source]);
 }

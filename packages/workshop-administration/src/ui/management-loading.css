@@ -27,6 +27,22 @@
   width: 11.25rem;
 }
 
+/* Phones draw the loaded list's toolbar: the top bar carries the search, and the filters keep one row that runs to
+   the screen edges, clipped there instead of widening the content. */
+@media (max-width: 40rem) {
+  .c-admin-skel__toolbar {
+    min-width: 0;
+    gap: var(--space-2);
+    margin-inline: calc(-1 * var(--space-4));
+    padding-inline: var(--space-4);
+    overflow-x: clip;
+  }
+
+  .c-admin-skel__search {
+    display: none;
+  }
+}
+
 /* The table's rows as the States board draws them: a cover, two lines of text, the status pill. */
 .c-admin-skel__table {
   display: grid;

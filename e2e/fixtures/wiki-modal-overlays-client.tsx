@@ -8,6 +8,11 @@ import { ToastProvider, useToast } from '@daoyuan/ui/toast';
 // Real Share surface; share creation is local and makes no network request.
 import { SharingClientProvider } from '@daoyuan/sharing/client';
 import { ShareButton } from '@daoyuan/sharing/ui';
+// Real popularity Popover and store; the spec answers its ranking reads.
+import { ApplauseCoreBoundary } from '@daoyuan/applause/client/core-boundary';
+import { ApplauseProvider, useApplauseCharacterConsumer } from '@daoyuan/applause/client/provider';
+import { ApplauseStatsPopover } from '@daoyuan/applause/ui';
+import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry';
 
 // Current v54 ambiguity: Lore 175 mentions 东极青木域, which is both Lore 89 and a 苏琉璃 term.
 const characterLink = {
@@ -24,6 +29,7 @@ const loreLink = {
     entry: { id: 89, category: '秘境' as const, title: '东极青木域' },
   },
 };
+const shareCharacterName = new URLSearchParams(location.search).get('characterName') ?? '苏琉璃';
 
 function Fixture() {
   const [open, setOpen] = useState(true);
@@ -36,7 +42,7 @@ function Fixture() {
       ariaLabel="蓬莱仙岛"
       onRequestClose={() => { setOpen(false); setStatus('Detail closed'); }}
       controls={<>
-        <ShareButton characterName="苏琉璃" version="v54" portrait="female" />
+        <ShareButton characterName={shareCharacterName} version="v54" portrait="female" />
         <button type="button">Favorite</button>
       </>}
     >
@@ -58,6 +64,15 @@ function Fixture() {
   </main>;
 }
 
+const popularityCharacter = ACTIVE_APPLAUSE_CHARACTERS[0]!;
+
+function PopularityFixture() {
+  useApplauseCharacterConsumer(popularityCharacter.characterId);
+  return <main style={{ padding: '1rem' }}>
+    <ApplauseStatsPopover character={{ id: popularityCharacter.characterId, name: popularityCharacter.name }} />
+  </main>;
+}
+
 function SharingFixture() {
   const { showToast } = useToast();
   return <SharingClientProvider dependencies={{
@@ -72,8 +87,16 @@ function SharingFixture() {
 
 createRoot(document.getElementById('root')!).render(
   <LocaleProvider initialLocale="en">
-    <ToastProvider>
-      <SharingFixture />
-    </ToastProvider>
+    {new URLSearchParams(location.search).has('popularity') ? (
+      <ApplauseProvider enableLifecycle={false}>
+        <ApplauseCoreBoundary>
+          <PopularityFixture />
+        </ApplauseCoreBoundary>
+      </ApplauseProvider>
+    ) : (
+      <ToastProvider>
+        <SharingFixture />
+      </ToastProvider>
+    )}
   </LocaleProvider>,
 );
