@@ -1,4 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { getBeijingPeriods } from '@daoyuan/applause/domain';
+import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry';
+import { applausePopularity as popularity } from './fixtures/app-copy';
 import { startWikiModalOverlaysServer } from './fixtures/wiki-modal-overlays-server';
 
 let fixture: Awaited<ReturnType<typeof startWikiModalOverlaysServer>>;
@@ -158,4 +161,39 @@ test('toast controls stay keyboard reachable inside the detail modal', async ({ 
   await page.keyboard.press('Enter');
   await expect(page.getByRole('status')).toHaveText('Undo restored');
   await expect(modal).toBeVisible();
+});
+
+test('popularity rows fit each period name beside its rank badge', async ({ page }) => {
+  const { name } = ACTIVE_APPLAUSE_CHARACTERS[0]!;
+  const now = new Date();
+  const counts = { day: 12, week: 80, month: 320, year: 2400, total: 5600 };
+  const none = { day: 0, week: 0, month: 0, year: 0, total: 0 };
+  await page.route(/\/api\/v1\/characters\/applause\/rankings(\/weekly)?$/u, (route) => {
+    const weekly = route.request().url().endsWith('/weekly');
+    const periods = getBeijingPeriods(now);
+    return route.fulfill({ json: {
+      schemaVersion: 3,
+      data: {
+        asOf: now.toISOString(),
+        timezone: 'Asia/Shanghai',
+        periods: weekly ? { week: periods.week } : periods,
+        characters: ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }, index) => {
+          const own = index === 0 ? counts : none;
+          return weekly ? { characterId, week: own.week } : { characterId, counts: own };
+        }),
+      },
+    } });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${fixture.origin}/?popularity`);
+  await page.getByRole('button', { name: popularity('viewCharacterPopularity', { p0: name, p1: '' }) }).click();
+  const stats = page.getByRole('dialog', { name: popularity('characterPopularity', { p0: name }) });
+  await expect(stats.getByText('5,600', { exact: true })).toBeVisible();
+
+  for (const period of ['today', 'thisWeek', 'thisMonth', 'thisYear', 'allTime'] as const) {
+    const label = stats.getByText(popularity(period), { exact: true });
+    await expect(label).toBeVisible();
+    const overflow = await label.evaluate((element) => element.scrollWidth - element.clientWidth);
+    expect(overflow, `${period} fits its column instead of running under the rank badge`).toBeLessThanOrEqual(0);
+  }
 });

@@ -28,6 +28,16 @@
   height: calc(var(--modal-header-title-size, 1.55rem) * 1.15);
 }
 
+/* A known name is drawn in the skeleton's tone inside the title's own heading box, so the title row sizes and
+   wraps exactly as the loaded one does. */
+.c-character-modal__title-placeholder {
+  color: transparent;
+}
+
+.c-character-modal__title-placeholder > .c-skeleton {
+  display: inline;
+}
+
 /* The gender symbol's ring with the skeleton's own tone inside, not the symbol's lighter fill. */
 .c-skeleton.c-skeleton--gender {
   width: var(--modal-header-chip-height, 1.5rem);

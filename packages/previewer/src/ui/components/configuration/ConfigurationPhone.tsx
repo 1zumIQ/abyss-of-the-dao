@@ -289,7 +289,9 @@ export function ConfigurationPhone({
           {sheet === 'category' ? (
             <DrawerTitle className="sr-only">{t('rail.title')}</DrawerTitle>
           ) : null}
-          {content}
+          {/* Under the grip, the content scrolls as one when a short screen squeezes it. Each sheet gets its own
+              scroller, so a category opened from a scrolled Browse starts at its top. */}
+          {open ? <div key={sheet} className={styles.phoneSheet__content}>{content}</div> : null}
         </DrawerContent>
       </Drawer>
     </div>

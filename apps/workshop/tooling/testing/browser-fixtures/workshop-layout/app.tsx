@@ -9,6 +9,7 @@ import { translate, type Locale } from '@daoyuan/i18n/core';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { MobileShell } from '@daoyuan/ui/mobile-shell';
 import { AdministrationPage } from '@daoyuan/workshop-governance/administration/ui/admin-page';
+import { ManagementLoading } from '@daoyuan/workshop-governance/administration/ui/management-loading';
 import { ReviewDiffCompact, type ReviewDiffCompactProps } from '@daoyuan/review/ui/client/ReviewDiffCompact';
 import { ReviewStaleData } from '@daoyuan/review/ui/client/review-data-failure';
 import { PublicationOperations } from '@daoyuan/review/ui/publication-operations';
@@ -192,7 +193,7 @@ function Diffs() {
   );
 }
 
-/** Both management pages wrap loaded content in the shared stale-data boundary. */
+/** Both management pages wrap loaded content in the shared stale-data boundary; `works-loading` shows the list skeleton. */
 function ManagementPages() {
   return (
     <Shell>
@@ -210,6 +211,10 @@ function ManagementPages() {
             />
           </ReviewStaleData>
         </ReviewPage>
+      ) : view === 'works-loading' ? (
+        <AdministrationPage lead="Unlist or restore published MODs and DLC." section="packages" title="Works">
+          <ManagementLoading description="Loading published works and their listing status." title="Loading works" />
+        </AdministrationPage>
       ) : (
         <AdministrationPage lead="Unlist or restore published MODs and DLC." section="packages" title="Works">
           <StaleData error={null} onRetry={() => undefined}>
@@ -241,6 +246,7 @@ const views: Readonly<Record<string, () => ReactNode>> = {
     </Shell>
   ),
   works: ManagementPages,
+  'works-loading': ManagementPages,
 };
 const View = views[view] ?? Publications;
 

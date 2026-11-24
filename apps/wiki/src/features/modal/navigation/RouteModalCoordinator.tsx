@@ -35,7 +35,7 @@ type OpeningRouteModal = {
   targetName?: string;
 };
 
-export type RouteModalOpeningState = Pick<OpeningRouteModal, 'targetKind' | 'image' | 'facts'> & {
+export type RouteModalOpeningState = Pick<OpeningRouteModal, 'targetKind' | 'image' | 'facts' | 'targetName'> & {
   label: string;
   onCancel: () => void;
 };
@@ -386,6 +386,7 @@ export function useRouteModalOpeningState(): RouteModalOpeningState | null {
         label: routeModalOpeningLabel(opening.targetKind, locale, opening.targetName),
         image: opening.image,
         facts: opening.facts,
+        targetName: opening.targetName,
         onCancel: cancelRouteModalOpen,
       }
       : null
