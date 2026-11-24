@@ -237,6 +237,16 @@ for (const { width, header } of [{ width: 390, header: 'top bar' }, { width: 128
   }
 }
 
+// The loaded phone list hides its search, which the top bar carries, and keeps its filters in one row clipped at the
+// screen edges; its loading skeleton draws the same toolbar.
+test('the list loading skeleton stays within a phone screen', async ({ page }) => {
+  await open(page, 360, '/works-loading');
+  const loading = page.getByRole('status', { name: 'Loading works', exact: true });
+  await expect(loading).toBeVisible();
+  await expectContainedHorizontally(loading, await viewport(page));
+  await expectNoPageScroll(page);
+});
+
 test('review type filter options respond across the whole track on a phone', async ({ page }) => {
   await open(page, 320, '/review-desk');
   const filters = page.getByRole('group', { name: review('reviewqueue.type'), exact: true });
