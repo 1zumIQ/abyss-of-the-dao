@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import { failed } from '@daoyuan/cli/operation';
 import { VERSION_DEFINITIONS } from '@daoyuan/content/versioning/cards';
+import { extractDaoYuanCoreVersion } from '@daoyuan/content/versioning/core-version';
 import { readReferencedCardSource } from '@daoyuan/data/card-file';
 import { validateCatalogVersions } from '@daoyuan/data/catalog-version-validation';
 import { assertVersionDefinitionsValid } from '@daoyuan/data/version-definitions';
@@ -79,7 +80,9 @@ export const cardVersions = {
   async checkCompatibility({ from, to }, context) {
     const fromSource = readSource({ coreVersion: from }, context.repositoryRoot);
     const toSource = readSource(to, context.repositoryRoot);
-    const target = to.coreVersion ?? toSource.label;
+    const detected = extractDaoYuanCoreVersion(toSource.formalName ?? '');
+    const target = to.coreVersion ?? (detected.success ? detected.coreVersion : undefined);
+    if (target === undefined) throw failed('The supplied card name does not identify an exact DaoYuan version');
     const checks = checkCardCompatibility({ from, fromSource: fromSource.source, to: target, toSource: toSource.source });
     return { from, to: target, checks, reviewDigest: reviewDigest(checks) };
   },
