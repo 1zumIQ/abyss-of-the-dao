@@ -38,6 +38,22 @@ async function viewport(page: Page) {
 
 test.use({ isMobile: false, hasTouch: false });
 
+test('a wrapped dialog title stays clear of the close button on a narrow screen', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(`${server.origin}/dialog`);
+  const dialog = page.getByRole('dialog');
+  const close = await bounds(dialog.getByRole('button', { name: ui('close') }));
+  const overlapsClose = await dialog.getByRole('heading').evaluate((heading, button) => {
+    const range = document.createRange();
+    range.selectNodeContents(heading);
+    return [...range.getClientRects()].some((line) =>
+      line.bottom > button.y && line.top < button.y + button.height &&
+      line.right > button.x && line.left < button.x + button.width);
+  }, close);
+  expect(overlapsClose).toBe(false);
+});
+
 test('select arrow stays centered when adjacent content makes its grid row taller', async ({ page }) => {
   await page.goto(`${server.origin}/native-select`);
   const select = page.getByRole('combobox', { name: 'Entry type' });

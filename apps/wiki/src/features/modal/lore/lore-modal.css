@@ -65,16 +65,20 @@
 
 .c-lore__key,
 .c-lore__keys-more {
-  display: inline-flex;
-  align-items: center;
-  block-size: var(--lore-key-height);
-  padding-inline: 0.625rem;
+  min-block-size: var(--lore-key-height);
+  padding: 0.1875rem 0.625rem;
   border: 0.0625rem solid color-mix(in srgb, var(--text) 12%, transparent);
   border-radius: 0.375rem;
   color: var(--text);
   font-size: 0.8125rem;
-  line-height: 1;
-  white-space: nowrap;
+  line-height: 1.25;
+}
+
+.c-lore__key {
+  display: block;
+  align-content: center;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
 }
 
 .c-lore__key.is-primary {
@@ -97,12 +101,15 @@
 }
 
 .c-lore__keys-more {
+  display: inline-flex;
+  align-items: center;
   border-style: dashed;
   border-color: color-mix(in srgb, var(--gold) 45%, transparent);
   background: transparent;
   color: var(--gold-bright);
   font: inherit;
   font-size: 0.8125rem;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
   transition:
@@ -152,7 +159,7 @@
 .c-lore__sk--media { inline-size: 100%; block-size: 100%; border-radius: 0; }
 .c-lore__sk--title { inline-size: 7rem; block-size: 2rem; }
 .c-lore__sk--badge { inline-size: 2.5rem; block-size: 1.375rem; border-radius: 999px; }
-.c-lore__sk--toggle { inline-size: 6.5rem; block-size: 2.25rem; border-radius: 999px; }
+.c-lore__sk--toggle { margin-inline-start: auto; inline-size: 6.5rem; block-size: 2.25rem; border-radius: 999px; }
 .c-lore__sk--label { inline-size: 3.5rem; block-size: 1rem; margin-inline-end: 0.5rem; }
 .c-lore__sk--key { inline-size: 3.5rem; block-size: 1.625rem; border-radius: 0.375rem; }
 .c-lore__sk--key-wide { inline-size: 5.5rem; }

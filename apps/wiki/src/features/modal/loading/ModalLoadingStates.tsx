@@ -14,6 +14,7 @@ import {
 } from '@/shared/character/portrait';
 import { useImageComponents } from '@daoyuan/ui/image/components';
 import { LoadingSkeleton } from '@/shared/shell/LoadingSkeleton';
+import { InfoGrid } from '@/shared/character/InfoGrid';
 
 const modalLoadingFactCells = Array.from({ length: 4 }, (_, index) => index);
 const modalLoadingSections = Array.from({ length: 3 }, (_, index) => index);
@@ -133,19 +134,25 @@ export function CharacterModalLoadingState({
                 </div>
               </div>
 
-              <div className="c-facts c-facts--loading" aria-hidden="true">
-                <div className="c-facts__aliases">
-                  <LoadingSkeleton className="c-skeleton--facts-label" />
-                  <LoadingSkeleton className="c-skeleton--facts-token" />
-                  <LoadingSkeleton className="c-skeleton--facts-token c-skeleton--facts-token-wide" />
+              {opening?.facts ? (
+                <div inert>
+                  <InfoGrid character={opening.facts} />
                 </div>
-                {modalLoadingFactCells.map((index) => (
-                  <div key={index} className={index === 3 ? 'c-facts__cell c-facts__gender' : 'c-facts__cell'}>
+              ) : (
+                <div className="c-facts c-facts--loading" aria-hidden="true">
+                  <div className="c-facts__aliases">
                     <LoadingSkeleton className="c-skeleton--facts-label" />
-                    <LoadingSkeleton className="c-skeleton--facts-value" />
+                    <LoadingSkeleton className="c-skeleton--facts-token" />
+                    <LoadingSkeleton className="c-skeleton--facts-token c-skeleton--facts-token-wide" />
                   </div>
-                ))}
-              </div>
+                  {modalLoadingFactCells.map((index) => (
+                    <div key={index} className={index === 3 ? 'c-facts__cell c-facts__gender' : 'c-facts__cell'}>
+                      <LoadingSkeleton className="c-skeleton--facts-label" />
+                      <LoadingSkeleton className="c-skeleton--facts-value" />
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <section className="c-character-modal__markdown-section c-character-modal__markdown-section--loading c-modal-portrait__loading-body" aria-hidden="true">
@@ -204,7 +211,7 @@ export function LoreModalLoadingState({
           aria-busy="true"
         >
           <div className="c-lore__bar">
-            <span />
+            <span className="c-lore__lead" />
             {onCancel ? (
               <button
                 type="button"
@@ -224,13 +231,13 @@ export function LoreModalLoadingState({
           </div>
           <div className="c-lore__content">
             <header className="c-lore__header">
-              <div className="c-lore__title-row">
-                <LoadingSkeleton className="c-lore__sk c-lore__sk--title" />
-                <LoadingSkeleton className="c-lore__sk c-lore__sk--badge" />
-                <LoadingSkeleton className="c-lore__sk c-lore__sk--badge" />
-              </div>
+              <LoadingSkeleton className="c-lore__sk c-lore__sk--title" />
               <LoadingSkeleton className="c-lore__sk c-lore__sk--toggle" />
             </header>
+            <div className="c-lore__badges">
+              <LoadingSkeleton className="c-lore__sk c-lore__sk--badge" />
+              <LoadingSkeleton className="c-lore__sk c-lore__sk--badge" />
+            </div>
             <div className="c-lore__keys">
               <LoadingSkeleton className="c-lore__sk c-lore__sk--label" />
               <LoadingSkeleton className="c-lore__sk c-lore__sk--key" />
