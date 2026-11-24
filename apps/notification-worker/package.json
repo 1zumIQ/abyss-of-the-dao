@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "pnpm dev:cloudflare",
-    "dev:cloudflare": "wrangler dev --env preview --local --ip 127.0.0.1 --port ${DAOYUAN_NOTIFICATIONS_PORT:-3004} --env-file ../wiki/.env.local --var DAOYUAN_ENVIRONMENT:development --var DAOYUAN_AUTH_ORIGIN:${DAOYUAN_AUTH_ORIGIN:-http://127.0.0.1:3000}",
+    "dev:cloudflare": "wrangler dev --env preview --local --ip 127.0.0.1 --port ${DAOYUAN_NOTIFICATIONS_PORT:-3004} --inspector-port $((9234 + ${DAOYUAN_DEV_PORT_OFFSET:-0})) --env-file ../wiki/.env.local --var DAOYUAN_ENVIRONMENT:development --var DAOYUAN_AUTH_ORIGIN:${DAOYUAN_AUTH_ORIGIN:-http://127.0.0.1:3000}",
     "cf:deploy:preview": "tsx tooling/build/run-wrangler.ts preview deploy",
     "cf:deploy:production": "tsx tooling/build/run-wrangler.ts production deploy",
     "cloudflare-builds:prepare": "tsx tooling/build/workers-builds.ts prepare",
