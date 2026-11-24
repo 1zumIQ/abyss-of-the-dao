@@ -19,10 +19,11 @@
     "@daoyuan/auth": "workspace:*",
     "@daoyuan/content": "workspace:*",
     "@daoyuan/domain": "workspace:*",
+    "@daoyuan/embed": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
-    "@daoyuan/modal": "workspace:*",
     "@daoyuan/monitoring": "workspace:*",
     "@daoyuan/tavern-runtime": "workspace:*",
+    "@daoyuan/term-popover": "workspace:*",
     "@daoyuan/ui": "workspace:*",
     "zod": "catalog:"
   },

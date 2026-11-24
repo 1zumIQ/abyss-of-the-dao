@@ -726,7 +726,7 @@ describe('monorepo operational safety', () => {
       inputs: expect.arrayContaining([
         '$TURBO_ROOT$/pnpm-lock.yaml',
         '$TURBO_ROOT$/tsconfig.json',
-        '$TURBO_ROOT$/src/**',
+        '$TURBO_ROOT$/*/src/**',
         '$TURBO_ROOT$/apps/*/package.json',
         '$TURBO_ROOT$/packages/*/package.json',
         '$TURBO_ROOT$/tooling/*/package.json',
@@ -748,6 +748,7 @@ describe('monorepo operational safety', () => {
         '!$TURBO_ROOT$/**/__tests__/**',
         '!$TURBO_ROOT$/**/*.test.{ts,tsx,mts,cts,js,jsx,mjs,cjs}',
         '!$TURBO_ROOT$/**/*.spec.{ts,tsx,mts,cts,js,jsx,mjs,cjs}',
+        '!$TURBO_ROOT$/*/src/**/.*/**',
         '!$TURBO_ROOT$/apps/*/src/**/.*/**',
       ]),
     });
@@ -819,7 +820,7 @@ describe('monorepo operational safety', () => {
       ['.agents/hooks/prevent.cjs', '.github/workflows/check.yml', '.gitignore'].map((file) => resolve(root, file)),
     ));
     expect([...hashedFiles(graph, '@daoyuan/ops-cli#test:unit')]).toEqual(expect.arrayContaining(
-      ['apps/wiki/wrangler.jsonc', 'packages/data/daoyuan.config.ts'].map((file) => resolve(root, file)),
+      ['apps/wiki/wrangler.jsonc', 'tooling/data-operations/daoyuan.config.ts'].map((file) => resolve(root, file)),
     ));
     // A change to a workspace selects it and its dependents, as `...[<base>]` does.
     const skippedBy = (file: string, workspace: string) => skippedInput([file], graph, new Set(

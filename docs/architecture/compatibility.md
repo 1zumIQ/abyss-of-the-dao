@@ -44,7 +44,7 @@ no fully accepted whole-site browser minimum is recorded.
 
 ## Startup capability checks
 
-[`@daoyuan/ui/embed/capabilities`][embed-capabilities] is the one probe for
+[`@daoyuan/embed/host/capabilities`][embed-capabilities] is the one probe for
 engine features and their public API names. A surface declares the features it
 uses without a fallback, checks them with `listMissingEmbedCapabilities()` when
 it starts, and names the missing ones in its notice and diagnostics. A feature
@@ -128,10 +128,10 @@ Runtime pins and exact historical-reader ranges remain with their owners:
 [crypto-p256]: ../../packages/crypto/src/p256.ts
 [crypto-ed25519-keys]: ../../packages/crypto/src/ed25519-keys.ts
 [crypto-test-boundary]: ../../packages/crypto/testing/native-subtle.ts
-[abort-signal]: ../../packages/ui/src/embed/abort-signal.ts
+[abort-signal]: ../../packages/embed/src/host/abort-signal.ts
 [release-document-fetch]: ../../packages/previewer/src/workshop/client/release-document-fetch.ts
-[embed-capabilities]: ../../packages/ui/src/embed/capabilities.ts
-[random-id]: ../../packages/ui/src/embed/random-id.ts
+[embed-capabilities]: ../../packages/embed/src/host/capabilities.ts
+[random-id]: ../../packages/embed/src/host/random-id.ts
 [tavern-requirements]: ../../packages/tavern-runtime/src/runtime/browser-requirements.ts
 [preview-requirements]: ../../packages/previewer/src/workshop/session/load-session.ts
 [term-requirements]: ../../packages/terms-widget/src/entrypoint/browser-requirements.ts

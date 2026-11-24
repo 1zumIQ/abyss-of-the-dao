@@ -45,9 +45,10 @@ diagnostic IDs and scope tags remain compatible as their implementations move.
 Workshop capacity checks belong to their capability owners, and failures with a
 server digest remain reported by the server.
 The route error screen in `@daoyuan/ui/route-error` reports through a
-`RouteFailureReporting` interface, which each app implements once in its
-observability layer (Workshop `route-failure-reporting.ts`, Wiki
-`route-failure.ts`); the screen offers the upload switch
+`RouteFailureReporting` interface, which each app implements once: Workshop in
+Workshop Client (`shell/route-failure-reporting.ts`, over Workshop
+Observability's reporters) and Wiki in its observability layer
+(`route-failure.ts`); the screen offers the upload switch
 only when that implementation can upload. Client code asks the observability
 layer whether browser reporting is available (`isWorkshopBrowserReportingAvailable`,
 `isWikiBrowserReportingAvailable`) instead of reading the public variables

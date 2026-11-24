@@ -19,7 +19,6 @@ import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updat
 import {
   ApplauseButton, ApplauseControl, type ApplauseTriggerRenderState, } from './ApplauseButton';
 import { ApplauseProvider } from '@daoyuan/applause/client/provider';
-import { ToastProvider, useToast } from '@daoyuan/ui/toast';
 import type { ApplauseGestureController } from './useApplauseLongPress';
 
 function feedback(): HTMLElement | null {
@@ -127,21 +126,19 @@ function ToggleMount({ children }: { children: ReactNode }) {
   );
 }
 
-function ToastBoundApplauseProvider({
+/** Renders each notice the provider raises, as the Wiki's toast does. */
+function NoticeBoundApplauseProvider({
   children,
   store,
 }: {
   children: ReactNode;
   store: ApplauseStore;
 }) {
-  const { showToast } = useToast();
+  const [notice, setNotice] = useState<ReactNode>(null);
   return (
-    <ApplauseProvider
-      store={store}
-      enableLifecycle={false}
-      onNotice={(message) => showToast({ message })}
-    >
+    <ApplauseProvider store={store} enableLifecycle={false} onNotice={setNotice}>
       {children}
+      {notice}
     </ApplauseProvider>
   );
 }
@@ -597,11 +594,9 @@ describe('ApplauseButton', () => {
       },
     };
     render(
-      <ToastProvider>
-        <ToastBoundApplauseProvider store={authenticatedStore(env)}>
-          <ApplauseButton character={{ id: 2, name: '林若悠' }} />
-        </ToastBoundApplauseProvider>
-      </ToastProvider>,
+      <NoticeBoundApplauseProvider store={authenticatedStore(env)}>
+        <ApplauseButton character={{ id: 2, name: '林若悠' }} />
+      </NoticeBoundApplauseProvider>,
     );
     fireEvent.click(screen.getByRole('button', { name: "Applaud 林若悠" }));
     const idleTimer = [...timers.entries()].find(([, timer]) => timer.delayMs === 1000);

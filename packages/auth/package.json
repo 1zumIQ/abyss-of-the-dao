@@ -19,9 +19,7 @@
     "./wiki/dpop-consumer": "./src/wiki/dpop-consumer/index.ts",
     "./wiki/embed-session": "./src/wiki/embed-session/index.ts",
     "./wiki/external-embed": "./src/wiki/external-embed/index.ts",
-    "./wiki/session": "./src/wiki/session/index.ts",
-    "./wiki/ui": "./src/wiki/ui/index.ts",
-    "./wiki/ui/auth.css": "./src/wiki/ui/auth.css"
+    "./wiki/session": "./src/wiki/session/index.ts"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
@@ -30,15 +28,14 @@
   },
   "dependencies": {
     "@daoyuan/crypto": "workspace:*",
+    "@daoyuan/embed": "workspace:*",
     "@daoyuan/http": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
     "@daoyuan/monitoring": "workspace:*",
     "@daoyuan/redis": "workspace:*",
     "@daoyuan/schema": "workspace:*",
-    "@daoyuan/ui": "workspace:*",
     "cookie": "catalog:",
     "jose": "catalog:",
-    "lucide-react": "catalog:",
     "react": "catalog:",
     "server-only": "catalog:",
     "uuid": "catalog:",

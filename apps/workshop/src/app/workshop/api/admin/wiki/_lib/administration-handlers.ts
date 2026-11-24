@@ -45,7 +45,7 @@ import {
   type WikiBulkResult,
   type WikiQueueQuery,
   type WikiRunView,
-} from '@daoyuan/workshop-governance/administration/domain';
+} from '@daoyuan/workshop-administration/domain';
 import { mapAndReportWorkshopHttpFailure, reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import type { WorkshopBrowserMutationGuardResult } from '@/app/workshop/api/_lib/browser-mutation';

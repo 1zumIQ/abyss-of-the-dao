@@ -30,12 +30,13 @@ Internal workspace locations, import paths, module/chunk identities, build hashe
 apps/        wiki, workshop, scripts, check-ip, notification-worker
 packages/    agent-runtime, applause, assets, auth, blob, cache, card-data,
              character-creator, cloudflare-waf, config, content, crypto, data, database,
-             domain, editor, http, i18n, ip-badge, modal, monitoring, notifications,
+             domain, editor, embed, http, i18n, ip-badge, modal, monitoring, notifications,
              previewer, publication, publishing, redis, registry, review, rule-engine,
-             rules, schema, script-review, search, sharing, tavern-runtime, terms-widget,
-             ui, validation, webmcp, wiki-authoring, wiki-observability, workshop-client,
-             workshop-governance, workshop-observability
-tooling/     app-manifest, build-analysis, cli, daoyuan-ops-cli, dev, response-store, verification, workers-builds; codex contains non-workspace worktree setup scripts (Codex and Claude); turbo-cache holds the remote cache Worker's deployment overrides
+             rules, schema, script-review, search, sharing, tavern-runtime, term-popover,
+             terms-widget, ui, validation, webmcp, wiki-authoring, wiki-observability,
+             workshop-administration, workshop-client, workshop-governance,
+             workshop-observability
+tooling/     app-manifest, build-analysis, cli, daoyuan-ops-cli, data-operations, dev, response-store, verification, workers-builds; codex contains non-workspace worktree setup scripts (Codex and Claude); turbo-cache holds the remote cache Worker's deployment overrides
 e2e/         non-deployed browser acceptance, android, auth, cross-zone, fixtures
 artifacts/   ignored local build artifacts
 assets/ docs/ patches/ third-party/
@@ -137,8 +138,9 @@ use the shared `/modal/{targetVersion}/**` transport while showing canonical det
 URLs. Canonical `(.)` routes remain available for native intercepted navigation.
 `src/features/modal` owns Wiki modal state, source mapping, content composition,
 portrait prefetch and background/history behavior. `@daoyuan/modal` owns shared
-frame/media/portrait/cover mechanics, focus/scroll/close lifecycle and iframe
-protocol/bridge; its protocol entry remains React-free. Wiki and Workshop keep
+frame/media/portrait/cover mechanics, focus/scroll/close lifecycle and the iframe
+frame host, status view and lifecycle bridge; the iframe message and theme
+protocol they speak belongs to `@daoyuan/embed/protocol/*`, which stays React-free. Wiki and Workshop keep
 concrete routes, data, authorization and page actions; Terms Widget keeps scanning
 and host mounting. UI remains neutral, and Wiki binds router/cache resources and
 the configured image adapter (`platform/image/client`).
@@ -214,22 +216,30 @@ Capability extraction status:
   data plane (`/data`), the browser JSON response contract (`/server/browser-json`),
   browser session history and timers, the typed public-page route builder
   (`/navigation`), Workshop auth/embed coordination, the shell frame, header, mobile
-  shell, account/error/confirmation views, the mutation command state and client
-  request IDs that feature forms share, and Tavern controls (`/shell/*`). The shell
+  shell, account/error/confirmation views, the route error screen's failure
+  reporting (`/shell/route-failure-reporting`, over Workshop Observability's
+  reporters), the mutation command state and client request IDs that feature
+  forms share, and Tavern controls (`/shell/*`), and the production access gate's
+  state views (`/access-gate`). The shell
   renders an injected navigation model and search, notification and menu slots; the
   App's `(site)/_components` composition derives the navigation from Workshop's
   routes and binds Registry's directory search and the Notifications center. Feature
   query keys and invalidations live with their features.
-- Governance is complete. `@daoyuan/workshop-governance` owns identity and
-  profiles, RBAC and request identity (`/identity/*`), the production access policy
-  and gate views (`/access/*`), package and release moderation (`/moderation/*`)
-  and administration views, routes, card-manifest and cleanup administration
-  (`/administration/*`). Moderation writes through its own Registry availability
-  port and cleanup administration receives the Assets private-image transition,
-  the Publication failure decoder and Script Review's report cleanup overdue and
-  lock reads, so Governance stays below the capabilities it manages. Cleanup's scheduled lane orchestration and overdue-resource evidence
-  also belong to Governance; Workshop supplies Outbox reconciliation and the
-  Registry wakeup. Workshop composes those operations (`api/admin/**/_lib`), binds the
+- Governance is complete, in two workspaces. `@daoyuan/workshop-governance`
+  owns the policy the other capabilities authorize against: identity and
+  profiles, RBAC and request identity (`/identity/*`), the production access
+  policy (`/access/server`) and package and release moderation
+  (`/moderation/*`). It renders nothing and depends on no UI workspace.
+  `@daoyuan/workshop-administration` owns the administration console over that
+  policy: the management frame and views (`/ui/*`), their contracts and routes
+  (`/domain`, `/routes`), and the administration access policy, navigation,
+  card-manifest and cleanup administration (`/server/*`). Moderation writes
+  through its own Registry availability port and cleanup administration receives
+  the Assets private-image transition, the Publication failure decoder and
+  Script Review's report cleanup overdue and lock reads, so both stay below the
+  capabilities they manage. Cleanup's scheduled lane orchestration and
+  overdue-resource evidence belong to Administration; Workshop supplies Outbox
+  reconciliation and the Registry wakeup. Workshop composes those operations (`api/admin/**/_lib`), binds the
   access flag provider and keeps the proxy route classification in
   `platform/access`. Integration suites that exercise Registry, Assets or Publication together
   remain in the App to verify their configured composition.
@@ -354,7 +364,7 @@ Capability extraction status:
   frame, sign-in, failure presentation, session and reporting). Its lists draw
   the shared `c-admin-*` list and tab classes, whose stylesheets the host loads,
   since the Wiki's closure reaches Notifications and must not reach Workshop
-  governance; the Review desk uses the components themselves.
+  Administration; the Review desk uses the components themselves.
 - Workshop has no `modules/*` directory: every business capability lives in its
   package, and `src/platform` holds only configured bindings.
 
@@ -364,7 +374,7 @@ server/browser separation and all [shipped contracts](./schema-evolution.md).
 
 ### 4.3 Scripts
 
-`apps/scripts` owns `/scripts/**`, `/scripts/api/**`, `/scripts-static/**`, `assetPrefix=/scripts-static`, configured build entrypoints (`src/entrypoints`, which bind build-time origins, release and build identity), esbuild/Vite assembly, fixture delivery and composed-artifact/performance checks, and R2/CDN release/promotion/purge. `@daoyuan/tavern-runtime` owns the Tavern host/controller, bootstrap and the public `DaoyuanWorkshopAPI` (`open`, `getEntry`, `getImages`); `@daoyuan/terms-widget` owns the Term Widget; `@daoyuan/character-creator` owns the Vue character creator; `@daoyuan/applause/widget` owns the Applause Widget elements, gestures and embed lifecycle. Character Creator's behavior E2E lives in `packages/character-creator/e2e`; Tavern Runtime's native install/restore E2E lives in `packages/tavern-runtime/e2e`. These suites consume built artifacts and isolated fixture manifests, without importing App build or fixture code. Scripts retains the build CLI, fixture startup/seeding and the Character Creator authentication-return composition suite, which verifies Auth, the Workshop consumer bridge and the compiled artifact together. Each package owns its own message catalog. Host locale detection belongs to `@daoyuan/i18n/browser`, neutral host-embedding mechanisms to `@daoyuan/ui/embed/*`, the host-theme observer to `@daoyuan/modal/embed/protocol/host-theme`, and the constrained external Auth host bridge to `@daoyuan/auth/external-auth-host`.
+`apps/scripts` owns `/scripts/**`, `/scripts/api/**`, `/scripts-static/**`, `assetPrefix=/scripts-static`, configured build entrypoints (`src/entrypoints`, which bind build-time origins, release and build identity), esbuild/Vite assembly, fixture delivery and composed-artifact/performance checks, and R2/CDN release/promotion/purge. `@daoyuan/tavern-runtime` owns the Tavern host/controller, bootstrap and the public `DaoyuanWorkshopAPI` (`open`, `getEntry`, `getImages`); `@daoyuan/terms-widget` owns the Term Widget; `@daoyuan/character-creator` owns the Vue character creator; `@daoyuan/applause/widget` owns the Applause Widget elements, gestures and embed lifecycle. Character Creator's behavior E2E lives in `packages/character-creator/e2e`; Tavern Runtime's native install/restore E2E lives in `packages/tavern-runtime/e2e`. These suites consume built artifacts and isolated fixture manifests, without importing App build or fixture code. Scripts retains the build CLI, fixture startup/seeding and the Character Creator authentication-return composition suite, which verifies Auth, the Workshop consumer bridge and the compiled artifact together. Each package owns its own message catalog. Host locale detection belongs to `@daoyuan/i18n/browser`, neutral host-embedding mechanisms to `@daoyuan/embed/host/*`, the host-theme observer to `@daoyuan/embed/protocol/host-theme`, and the constrained external Auth host bridge to `@daoyuan/auth/external-auth-host`.
 
 `DAOYUAN_SCRIPTS_ZONE_ENABLED` must equal `true`; disabled business/static/function paths return 404. Enabled fixture assets are anonymous, read-only, no-store, and noindex. Builds/deployments never publish CDN assets.
 
@@ -421,6 +431,8 @@ Packages may serve a single app under the capability rule above. Each package's 
 - [config](../../packages/config/README.md)
 - [ui](../../packages/ui/README.md)
 - [modal](../../packages/modal/README.md)
+- [embed](../../packages/embed/README.md)
+- [term-popover](../../packages/term-popover/README.md)
 - [i18n](../../packages/i18n/README.md)
 - [agent-runtime](../../packages/agent-runtime/README.md)
 - [script-review](../../packages/script-review/README.md)
@@ -455,6 +467,8 @@ Packages may serve a single app under the capability rule above. Each package's 
 - [cloudflare-waf](../../packages/cloudflare-waf/README.md)
 - [ip-badge](../../packages/ip-badge/README.md)
 - [workshop-observability](../../packages/workshop-observability/README.md)
+- [workshop-governance](../../packages/workshop-governance/README.md)
+- [workshop-administration](../../packages/workshop-administration/README.md)
 
 These READMEs record implemented exports, not a completion checklist. `packages/*/package.json` and boundary policy own the complete current export lists. No root barrel substitutes for those explicit entries.
 
@@ -478,7 +492,7 @@ The shared Workshop entry-index protocol contains only current controlled/enable
 
 ## 7. Auth
 
-Wiki remains the deployed issuance authority for OAuth, PKCE, primary/embed Cookie, grants, external/DPoP attempts and token minting. Auth owns the complete implementation and repositories: `@daoyuan/auth/wiki/*` holds the runtime config schemas, session Cookies and tokens, Discord OAuth (state, PKCE, exchange, start/callback orchestration and the callback pages), the DPoP consumer, embed session and external embed attempts with their Redis repositories, and the Auth client and dialogs. `platform/auth` binds the Wiki's Redis store opener for each repository's operation deadline, the provider no-store headers, the route wrapper with browser-write attestation and the environment-backed config readers. `@daoyuan/auth/browser` is one shared typed coordinator with pure policy, narrow adapters, exhaustive failure presentation, and a public facade; it has no React/Next/UI, provider secrets, Redis, app source, Workshop identity/RBAC, or server-only closure.
+Wiki remains the deployed issuance authority for OAuth, PKCE, primary/embed Cookie, grants, external/DPoP attempts and token minting. Auth owns the complete implementation and repositories: `@daoyuan/auth/wiki/*` holds the runtime config schemas, session Cookies and tokens, Discord OAuth (state, PKCE, exchange, start/callback orchestration and the callback pages), the DPoP consumer, embed session and external embed attempts with their Redis repositories, and the Auth client. The Wiki App owns its sign-in dialog, so Auth depends on no UI workspace. `platform/auth` binds the Wiki's Redis store opener for each repository's operation deadline, the provider no-store headers, the route wrapper with browser-write attestation and the environment-backed config readers. `@daoyuan/auth/browser` is one shared typed coordinator with pure policy, narrow adapters, exhaustive failure presentation, and a public facade; it has no React/Next/UI, provider secrets, Redis, app source, Workshop identity/RBAC, or server-only closure.
 
 Session config decodes an explicitly supplied environment. Server exports verify current session/JWE and registered policy/token/proof with narrow replay/clock ports. Unknown versions fail closed. Old legal/session claims require reauthentication through Wiki Cookie lifecycle rather than retained secrets.
 
@@ -486,7 +500,7 @@ Primary valid Cookie wins over valid embed even for different subjects; fallback
 
 Workshop embeds share the main-site browser origin. Login resumes through the facade without replacing the document; host capability is bound to exact frame/source/origin and revoked on session/recovery/uninstall. Capability request recovers delayed subscriptions only with an updated host; historical announcements/readers remain. [Discord Auth](./discord-auth-spec.md), [DPoP](./auth-dpop-v2.md), and [schema evolution](./schema-evolution.md) own the detailed matrix.
 
-Workshop Governance owns Workshop identity/RBAC, including its repositories and management views; the App binds request verification and configured identity resources. Profiles have a nullable, unique text `discord_account_id`; server-side lookup prefers the verified Discord ID, then falls back to the existing lookup HMAC. New profiles write both identifiers, and existing identity maintenance/write transactions fill a missing Discord ID from the verified session; ordinary reads remain read-only. Successful new Mod/DLC submissions therefore have a bound author ID, while historical queued tasks continue without requiring one. Profile and public publisher IDs are unchanged. Lookup rotation stages new retained key across all old-active instances before switching active; rollback retains both until lazy migration completes. Lookup and publisher HMAC active keys must not rotate in one rolling deployment. Session secret, lookup keys, publisher HMAC, and signing seeds are four independent 32-byte categories with constant-time cross-category non-reuse checks. Ed25519 retains at most seven retry-only private seeds; remove one only after its frozen publications terminate, while public keys remain.
+Workshop Governance owns Workshop identity/RBAC, including its repositories, and Workshop Administration its management views; the App binds request verification and configured identity resources. Profiles have a nullable, unique text `discord_account_id`; server-side lookup prefers the verified Discord ID, then falls back to the existing lookup HMAC. New profiles write both identifiers, and existing identity maintenance/write transactions fill a missing Discord ID from the verified session; ordinary reads remain read-only. Successful new Mod/DLC submissions therefore have a bound author ID, while historical queued tasks continue without requiring one. Profile and public publisher IDs are unchanged. Lookup rotation stages new retained key across all old-active instances before switching active; rollback retains both until lazy migration completes. Lookup and publisher HMAC active keys must not rotate in one rolling deployment. Session secret, lookup keys, publisher HMAC, and signing seeds are four independent 32-byte categories with constant-time cross-category non-reuse checks. Ed25519 retains at most seven retry-only private seeds; remove one only after its frozen publications terminate, while public keys remain.
 
 Bootstrap/grant commands target existing persistent `publisherId`, default to dry-run, and require `--apply` for one role/history/audit transaction. Operator grants record `grantSource=operator` and no actor/grantor. The legacy bootstrap environment variable belongs only to that CLI, never request allowlists.
 

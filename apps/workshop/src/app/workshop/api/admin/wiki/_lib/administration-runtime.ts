@@ -2,7 +2,7 @@ import 'server-only';
 
 import {
   requireWikiContentAdministrationAccess,
-} from '@daoyuan/workshop-governance/administration/server/access-policy';
+} from '@daoyuan/workshop-administration/server/access-policy';
 
 import { createWorkshopRegistryBackedRequestIdentity } from '@/app/workshop/_lib/request-identity-runtime';
 import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';

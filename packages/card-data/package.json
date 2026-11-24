@@ -8,7 +8,9 @@
     "./character-pools": "./src/manifests/character-pools.ts",
     "./opening": "./src/opening/index.ts",
     "./opening/build": "./src/opening/build/index.ts",
-    "./opening/contracts": "./src/opening/source-contract.ts"
+    "./opening/contracts": "./src/opening/source-contract.ts",
+    "./version-compatibility": "./src/versions/compatibility.ts",
+    "./version-artifacts": "./src/versions/generate-version-data.ts"
   },
   "scripts": {
     "build": "pnpm validate:version-artifacts",
@@ -20,7 +22,6 @@
     "test:unit": "vitest run"
   },
   "dependencies": {
-    "@daoyuan/cli": "workspace:*",
     "@daoyuan/content": "workspace:*",
     "@daoyuan/data": "workspace:*",
     "@daoyuan/domain": "workspace:*",
@@ -30,7 +31,6 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@daoyuan/app-manifest": "workspace:*",
     "@daoyuan/config": "workspace:*",
     "@types/ejs": "catalog:",
     "@types/node": "catalog:",

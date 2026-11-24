@@ -12,7 +12,7 @@ import { LoreEntryPage } from '@/features/lore/LoreEntryPage';
 import { builtinLoreSource } from '@/features/lore/lore-source';
 import { StandaloneCharacterPage } from '@/app/[locale]/[version]/characters/[name]/_components/StandaloneCharacterPage';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
-import { navigateDocumentHref } from '@daoyuan/content/terms/popover';
+import { navigateDocumentHref } from '@daoyuan/term-popover/element';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
@@ -93,9 +93,9 @@ vi.mock('next/navigation', async () => { const { createNextNavigationMock } = aw
   useSearchParams: () => mockUseSearchParams(),
 }); });
 
-vi.mock('@daoyuan/content/terms/popover', async () => {
-  const actual = await vi.importActual<typeof import('@daoyuan/content/terms/popover')>(
-    '@daoyuan/content/terms/popover',
+vi.mock('@daoyuan/term-popover/element', async () => {
+  const actual = await vi.importActual<typeof import('@daoyuan/term-popover/element')>(
+    '@daoyuan/term-popover/element',
   );
   return {
     ...actual,

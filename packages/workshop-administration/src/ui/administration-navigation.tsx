@@ -1,0 +1,439 @@
+'use client';
+import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from './navigation-messages';
+import { messages as sharedMessages } from './shared-messages';
+
+
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  Bell,
+  BookOpen,
+  Check,
+  Hammer,
+  Package,
+  ScrollText,
+  ShieldCheck,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
+import type { Route } from 'next';
+import { useRouter } from 'next/navigation';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
+
+import './administration-navigation.css';
+import { AdministrationCrumbs, type AdministrationCrumb } from './administration-detail';
+
+import {
+  MobileShellChrome,
+  MobileShellTopBarBack,
+  type MobileShellMenuRegistration,
+  type MobileShellMenuItem,
+  type MobileShellSearchRegistration,
+} from '@daoyuan/ui/mobile-shell';
+
+import {
+  WORKSHOP_ADMINISTRATION_NAVIGATION_COUNT_LIMIT,
+  type WorkshopAdministrationNavigationViewV1,
+} from '@daoyuan/workshop-administration/domain';
+import {
+  cardManifestAdministrationRoute,
+  cleanupAdministrationRoute,
+  packageGovernanceRoute,
+  publisherAdministrationListRoute,
+  wikiAdministrationRoute,
+} from '@daoyuan/workshop-administration/routes';
+import { LandingPageIntro } from '@daoyuan/workshop-client/shell/LandingPageIntro';
+import {
+  NavigationLink,
+} from '@daoyuan/workshop-client/shell/NavigationLink';
+import { ReturnLink } from '@daoyuan/workshop-client/shell/ReturnLink';
+import {
+  useEmbedMode,
+  type EmbedMode,
+} from '@daoyuan/workshop-client/shell/use-embed-mode';
+
+export type AdministrationSection =
+  | 'card-manifests'
+  | 'cleanup'
+  | 'packages'
+  | 'notifications'
+  | 'publishers'
+  | 'wiki';
+
+export type ManagementNavigationSection = 'review' | AdministrationSection;
+
+const workshopReviewPath = '/workshop/review' as Route;
+
+type ManagementNavigationDestination = Readonly<{
+  section: ManagementNavigationSection;
+  label: string;
+  href: Route;
+  icon: LucideIcon;
+  /** The queue count the rail shows beside it, once the navigation read has one above zero. */
+  count?: ManagementNavigationCount;
+}>;
+
+type ManagementNavigationCount = Readonly<{
+  /** The number shown, "99+" past the read's limit. */
+  shown: string;
+  /** The count in words, for assistive technology. */
+  label: string;
+}>;
+
+const ManagementNavigationAccessContext = createContext<
+  WorkshopAdministrationNavigationViewV1 | undefined
+>(undefined);
+
+/**
+ * Hands the frame the viewer's navigation read. Without one, while it loads or after it failed, the
+ * rail shows every destination, as it did before the read existed.
+ */
+export function ManagementNavigationAccessProvider({
+  children,
+  value,
+}: Readonly<{ children: ReactNode; value: WorkshopAdministrationNavigationViewV1 | undefined }>) {
+  return (
+    <ManagementNavigationAccessContext.Provider value={value}>
+      {children}
+    </ManagementNavigationAccessContext.Provider>
+  );
+}
+
+/** The viewer's navigation read, or undefined while it is unknown. */
+export function useManagementNavigationAccess(): WorkshopAdministrationNavigationViewV1 | undefined {
+  return useContext(ManagementNavigationAccessContext);
+}
+
+type ManagementNavigationGroup = Readonly<{
+  key: 'moderation' | 'content' | 'accounts' | 'operations';
+  label: string;
+  destinations: readonly ManagementNavigationDestination[];
+}>;
+
+/** The section of the page being shown, for the states inside it that name the page. */
+const ManagementSectionContext = createContext<ManagementNavigationSection | undefined>(undefined);
+
+/** Sections a reviewer's capabilities open; every other one is for administrators. */
+const reviewerSections: ReadonlySet<ManagementNavigationSection> = new Set(['review', 'packages', 'wiki']);
+
+/**
+ * The destination the current page belongs to, by its rail label, and who it is for. A refusal
+ * names it ("Publishers is for administrators"); undefined outside a sectioned page.
+ */
+export function useManagementPageDestination(): Readonly<{
+  label: string;
+  audience: 'administrators' | 'reviewers';
+}> | undefined {
+  const { locale } = useLocale();
+  const section = useContext(ManagementSectionContext);
+  return useMemo(() => {
+    if (section === undefined) return undefined;
+    const destination = getManagementNavigationGroups(locale)
+      .flatMap((group) => group.destinations)
+      .find((candidate) => candidate.section === section);
+    return destination && {
+      label: destination.label,
+      audience: reviewerSections.has(section) ? 'reviewers' : 'administrators',
+    };
+  }, [locale, section]);
+}
+
+/** Shared navigation source for administration and review, grouped by job. The desktop rail and the mobile menu use the same groups. */
+function getManagementNavigationGroups(locale: Locale = DEFAULT_LOCALE): readonly ManagementNavigationGroup[] {
+  const copy = (key: keyof typeof messages.en) => translate(messages, locale, key);
+  return [
+    { key: 'moderation', label: copy("managementNavigationGroups.moderation"), destinations: [
+      { section: 'review', label: copy("managementNavigationDestinations.reviewDesk"), href: workshopReviewPath, icon: ShieldCheck },
+    ] },
+    { key: 'content', label: copy("managementNavigationGroups.content"), destinations: [
+      { section: 'packages', label: copy("managementNavigationDestinations.works"), href: packageGovernanceRoute(), icon: Package },
+      { section: 'wiki', label: copy("managementNavigationDestinations.wiki"), href: wikiAdministrationRoute(), icon: BookOpen },
+      { section: 'card-manifests', label: copy("managementNavigationDestinations.cardManifests"), href: cardManifestAdministrationRoute(), icon: ScrollText },
+    ] },
+    { key: 'accounts', label: copy("managementNavigationGroups.accounts"), destinations: [
+      { section: 'publishers', label: translate(sharedMessages, locale, "managementNavigationDestinations.publishers"), href: publisherAdministrationListRoute(), icon: Users },
+    ] },
+    { key: 'operations', label: copy("managementNavigationGroups.operations"), destinations: [
+      { section: 'cleanup', label: copy("managementNavigationDestinations.cleanupIssues"), href: cleanupAdministrationRoute(), icon: Hammer },
+      { section: 'notifications', label: copy("managementNavigationDestinations.notifications"), href: '/workshop/admin/notifications' as Route, icon: Bell },
+    ] },
+  ];
+}
+
+function navigationCount(
+  count: number | null,
+  words: (shown: string) => string,
+  locale: Locale,
+): ManagementNavigationCount | undefined {
+  if (count === null || count === 0) return undefined;
+  const shown = count >= WORKSHOP_ADMINISTRATION_NAVIGATION_COUNT_LIMIT
+    ? translate(messages, locale, "managementNavigationCounts.overflow")
+    : String(count);
+  return { shown, label: words(shown) };
+}
+
+/**
+ * The groups the viewer may open: a destination their account cannot open is left out, a group
+ * left empty goes with it, and the queues carry their counts. Without a read every destination shows.
+ */
+function useManagementNavigationGroups(): readonly ManagementNavigationGroup[] {
+  const { locale } = useLocale();
+  const navigation = useManagementNavigationAccess();
+  return useMemo(() => {
+    const groups = getManagementNavigationGroups(locale);
+    if (!navigation) return groups;
+    const open = new Set<string>(navigation.destinations);
+    const counts: Partial<Record<ManagementNavigationSection, ManagementNavigationCount>> = {
+      review: navigationCount(
+        navigation.counts.pendingReviews,
+        (count) => translate(messages, locale, "managementNavigationCounts.waiting", { count }),
+        locale,
+      ),
+      wiki: navigationCount(
+        navigation.counts.failedWikiRuns,
+        (count) => translate(messages, locale, "managementNavigationCounts.failedRuns", { count }),
+        locale,
+      ),
+      cleanup: navigationCount(
+        navigation.counts.stalledCleanup,
+        (count) => translate(messages, locale, "managementNavigationCounts.stalled", { count }),
+        locale,
+      ),
+    };
+    return groups.map((group) => ({
+      ...group,
+      destinations: group.destinations
+        .filter((destination) => open.has(destination.section))
+        .map((destination) => {
+          const count = counts[destination.section];
+          return count ? { ...destination, count } : destination;
+        }),
+    })).filter((group) => group.destinations.length > 0);
+  }, [locale, navigation]);
+}
+
+function NavigationCount({ count }: Readonly<{ count: ManagementNavigationCount }>) {
+  return (
+    <span className="c-admin-nav__count" data-tone="attention">
+      <span aria-hidden="true">{count.shown}</span>
+      <span className="sr-only">{count.label}</span>
+    </span>
+  );
+}
+
+function opensAdministrationInNewWindow(
+  href: Route,
+  embedMode: EmbedMode,
+): boolean {
+  return embedMode === 'embed' && href.startsWith('/workshop/admin');
+}
+
+/** Register management destinations in the mobile top bar and mark the current section. Embedded Tavern administration links open in a new window, matching the main navigation. */
+function useManagementNavigationMenu(
+  section: ManagementNavigationSection | undefined,
+): MobileShellMenuRegistration {
+  const translateCopy = useTranslations(messages);
+  const router = useRouter();
+  const embedMode = useEmbedMode();
+  const groups = useManagementNavigationGroups();
+
+  const items = useMemo<readonly MobileShellMenuItem[]>(
+    () => groups.flatMap((group): MobileShellMenuItem[] => [
+      { kind: 'label', key: group.key, label: group.label },
+      ...group.destinations.map((destination): MobileShellMenuItem => ({
+        kind: 'action',
+        key: destination.section,
+        // The phone menu names destinations without icons; the current one reads gold, with its check.
+        label: section === destination.section
+          ? <span className="c-admin-nav__menu-current">{destination.label}</span>
+          : destination.label,
+        ariaLabel: destination.count ? `${destination.label} ${destination.count.label}` : undefined,
+        trailing: destination.count || section === destination.section ? <>
+          {destination.count ? <NavigationCount count={destination.count} /> : null}
+          {section === destination.section ? <Check aria-hidden="true" /> : null}
+        </> : undefined,
+        onSelect: () => {
+          if (opensAdministrationInNewWindow(destination.href, embedMode)) {
+            window.open(destination.href, '_blank', 'noopener,noreferrer');
+          } else {
+            router.push(destination.href);
+          }
+        },
+      })),
+    ]),
+    [embedMode, groups, router, section],
+  );
+
+  const label = translateCopy("usemanagementnavigationmenu.administrationNavigationAndSettings");
+  // The ⋯ button takes the menu's own name, as the boards give it.
+  return { label, triggerLabel: () => label, items, variant: 'administration' };
+}
+
+/** Desktop rail: destinations grouped by job; the current one carries aria-current. */
+function AdministrationNavigation({
+  section,
+}: Readonly<{ section?: ManagementNavigationSection }>) {
+  const translateCopy = useTranslations(messages);
+  const embedMode = useEmbedMode();
+  const groups = useManagementNavigationGroups();
+
+  return (
+    <nav aria-label={translateCopy("administrationtabs.administrationNavigation")} className="c-admin-nav">
+      {groups.map((group) => (
+        <div key={group.key} className="c-admin-nav__group" role="group" aria-labelledby={`admin-nav-${group.key}`}>
+          <p className="c-admin-nav__label" id={`admin-nav-${group.key}`}>{group.label}</p>
+          {group.destinations.map((destination) => {
+            const openInNewWindow = opensAdministrationInNewWindow(destination.href, embedMode);
+            const Icon = destination.icon;
+            return (
+              <NavigationLink
+                key={destination.section}
+                aria-current={section === destination.section ? 'page' : undefined}
+                className="c-admin-nav__item"
+                href={destination.href}
+                {...(openInNewWindow
+                  ? { target: '_blank', rel: 'noopener noreferrer' }
+                  : {})}
+              >
+                <Icon aria-hidden="true" />
+                <span>{destination.label}</span>
+                {/* The space keeps the count a word of its own in the link's name. A page that opens
+                    in a new window shows only that mark; its queue is counted where it opens. */}
+                {destination.count && !openInNewWindow ? <> <NavigationCount count={destination.count} /></> : null}
+                {openInNewWindow ? <>
+                  <ArrowUpRight aria-hidden="true" className="c-admin-nav__external" />
+                  <span className="sr-only">{translateCopy("administrationtabs.opensInANewWindow")}</span>
+                </> : null}
+              </NavigationLink>
+            );
+          })}
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+/**
+ * What an entity head puts in the phone top bar in place of the management destinations: a way
+ * back to its list in the lead, and its own ⋯ menu of the head's actions.
+ */
+export type ManagementEntityChromeRegistration = Readonly<{
+  back: Readonly<{ href: Route; label: string }>;
+  menu: MobileShellMenuRegistration;
+}>;
+
+const ManagementEntityChromeContext = createContext<
+  ((chrome: ManagementEntityChromeRegistration | undefined) => void) | undefined
+>(undefined);
+
+/**
+ * Hands the page frame an entity head's phone top bar while the head is shown. Pass a memoized
+ * menu; the frame keeps the destinations menu until a head registers one.
+ */
+export function ManagementEntityChrome({
+  back,
+  menu,
+}: ManagementEntityChromeRegistration) {
+  const register = useContext(ManagementEntityChromeContext);
+  const { href, label } = back;
+  useEffect(() => {
+    if (!register) return undefined;
+    register({ back: { href, label }, menu });
+    return () => register(undefined);
+  }, [href, label, menu, register]);
+  return null;
+}
+
+/** Page frame shared by review and administration: the rail beside one header and section rhythm. On mobile the top bar carries the title, the destinations and the page's search. */
+export function ManagementPage({
+  title,
+  lead,
+  section,
+  search,
+  busy = false,
+  entityHead = false,
+  actions,
+  crumbs,
+  children,
+}: Readonly<{
+  title: string;
+  lead: string;
+  section?: ManagementNavigationSection;
+  /** The list's search; phones show it in the top bar instead of the toolbar. */
+  search?: MobileShellSearchRegistration;
+  busy?: boolean;
+  /**
+   * The children open with the entity's own head and its heading, so the page head is left out
+   * and only the phone top bar carries the title. The head may give that bar a back link and its
+   * own menu through ManagementEntityChrome.
+   */
+  entityHead?: boolean;
+  /** The page's own actions, at the end of the page head (a primary action, a version picker). */
+  actions?: ReactNode;
+  /** The lists above this page, outermost first, shown over the title. */
+  crumbs?: readonly AdministrationCrumb[];
+  children?: ReactNode;
+}>) {
+  const mobileMenu = useManagementNavigationMenu(section);
+  const [entityChrome, setEntityChrome] = useState<ManagementEntityChromeRegistration>();
+
+  return (
+    <div className="c-admin-layout">
+      <div className="c-admin-layout__nav">
+        <AdministrationNavigation section={section} />
+      </div>
+      <div
+        aria-busy={busy || undefined}
+        className="c-admin-layout__main l-page"
+        data-head={entityHead ? 'entity' : 'page'}
+      >
+        {entityHead ? (
+          <>
+            <MobileShellChrome menu={entityChrome?.menu ?? mobileMenu} search={search} title={title} />
+            {entityChrome ? (
+              <MobileShellTopBarBack>
+                <ReturnLink
+                  aria-label={entityChrome.back.label}
+                  className="c-back-button"
+                  href={entityChrome.back.href}
+                >
+                  <ArrowLeft aria-hidden="true" />
+                </ReturnLink>
+              </MobileShellTopBarBack>
+            ) : null}
+          </>
+        ) : (
+          <>
+            {crumbs && crumbs.length > 0 ? (
+              <div className="c-admin-layout__crumbs">
+                <AdministrationCrumbs crumbs={crumbs} current={title} />
+              </div>
+            ) : null}
+            <LandingPageIntro
+              actions={actions}
+              title={title}
+              description={lead}
+              mobileHidden
+              mobileMenu={mobileMenu}
+              mobileSearch={search}
+            />
+          </>
+        )}
+        <ManagementSectionContext.Provider value={section}>
+          <ManagementEntityChromeContext.Provider value={setEntityChrome}>
+            {children}
+          </ManagementEntityChromeContext.Provider>
+        </ManagementSectionContext.Provider>
+      </div>
+    </div>
+  );
+}

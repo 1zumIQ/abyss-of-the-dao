@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import {
   workshopModerationPackageRecordIdSchema,
 } from '@daoyuan/workshop-governance/moderation/domain';
-import { PackageReleasesData } from '@daoyuan/workshop-governance/administration/ui/data/PackageReleasesData';
+import { PackageReleasesData } from '@daoyuan/workshop-administration/ui/data/PackageReleasesData';
 import {
   parsePackageReleaseGovernancePageQuery,
 } from '../../_lib/package-release-governance-query';

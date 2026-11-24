@@ -7,7 +7,7 @@ import {
   encodeExternalAuthOpenRequest,
 } from '@daoyuan/auth/contracts';
 import { getApplauseCharacterById } from '@daoyuan/content/character/registry';
-import { getHostThemeObserver } from '@daoyuan/modal/embed/protocol/host-theme';
+import { getHostThemeObserver } from '@daoyuan/embed/protocol/host-theme';
 import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,

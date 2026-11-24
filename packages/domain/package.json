@@ -90,7 +90,7 @@
     "@dagrejs/graphlib": "catalog:",
     "@daoyuan/content": "workspace:*",
     "@daoyuan/crypto": "workspace:*",
-    "@daoyuan/modal": "workspace:*",
+    "@daoyuan/embed": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@noble/hashes": "catalog:",
     "@zip.js/zip.js": "catalog:",

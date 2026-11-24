@@ -5,7 +5,7 @@ import {
   WORKSHOP_SCRIPT_REVIEW_REPORT_CLEANUP_REPROCESS_EVENT_TYPE,
   WorkshopCleanupAdministrationError,
   scriptReviewReportCleanupReprocessAuditCodec,
-} from '@daoyuan/workshop-governance/administration/domain';
+} from '@daoyuan/workshop-administration/domain';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import { publicationFailureCodec } from '@daoyuan/publication/domain/shared';
 import type { WorkshopDatabase, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -33,7 +33,7 @@ import { workshopCleanupAdministrationCollaborators } from '@/app/workshop/_lib/
 import {
   countStalledCleanupIssues,
   createDrizzleCleanupAdministrationPersistence,
-} from '@daoyuan/workshop-governance/administration/server/cleanup/drizzle-persistence';
+} from '@daoyuan/workshop-administration/server/cleanup/drizzle-persistence';
 
 const ids = Object.freeze({
   profile: '019b1022-8a8e-7a86-96e8-3d458ac39701',

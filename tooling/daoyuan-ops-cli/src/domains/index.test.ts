@@ -40,7 +40,7 @@ describe('registered operations', () => {
   );
 
   it.each(operations.filter(({ contract }) => contract.runsIn.kind === 'provision'))(
-    '$name has exactly one App providing it',
+    '$name has exactly one declaration providing it',
     ({ contract }) => {
       const { provision } = contract.runsIn as Extract<typeof contract.runsIn, { kind: 'provision' }>;
       expect(declarations.filter(({ declaration }) => declaration.provides?.[provision])).toHaveLength(1);
@@ -88,14 +88,16 @@ describe('one implementation per capability', () => {
   });
 });
 
-describe('App declarations', () => {
-  it('exist for every App, and only where a library needs its workspace, and pass their schema', async () => {
+describe('declarations', () => {
+  it('exist for every App and for the data packages\' bindings, and pass their schema', async () => {
     const apps = readdirSync(join(repositoryRoot, 'apps'), { withFileTypes: true })
       .filter((entry) => entry.isDirectory() && existsSync(join(repositoryRoot, 'apps', entry.name, 'package.json')))
       .map((entry) => `apps/${entry.name}`)
       .sort();
     const declared = declarationPaths(repositoryRoot);
     expect(declared.filter((workspace) => workspace.startsWith('apps/'))).toEqual(apps);
+    // The data packages depend on neither the manifest nor the CLI; their bindings declare for them.
+    expect(declared.filter((workspace) => !workspace.startsWith('apps/'))).toEqual(['tooling/data-operations']);
     // loadDeclarations validated each one against the schema above.
     expect(declarations.map(({ workspace }) => workspace)).toEqual(declared);
   });
