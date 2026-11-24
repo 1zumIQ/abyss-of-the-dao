@@ -279,4 +279,27 @@
   :global(.c-workshop-main):has(.viewport[data-layout="phone"]) {
     overflow: hidden;
   }
+
+  /* The skeleton takes the phone page's frame: one full-bleed panel from the top bar down, no inspector. */
+  .projections {
+    position: fixed;
+    z-index: 1;
+    inset-inline: 0;
+    inset-block: calc(var(--mobile-shell-topbar-size, 4rem) + var(--mobile-shell-safe-area-top, 0rem)) 0;
+    display: flex;
+  }
+
+  .mainColumn {
+    display: flex;
+    flex: 1 1 auto;
+  }
+
+  .inspectorColumn {
+    display: none;
+  }
+
+  .loadingPanel {
+    min-block-size: 0;
+    border-radius: 0;
+  }
 }

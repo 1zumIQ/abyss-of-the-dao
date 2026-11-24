@@ -21,7 +21,23 @@ vi.mock('next/navigation', async () => {
 const portrait = { url: '/portraits/lin.webp', width: 720, height: 1080 };
 const femalePortrait = { url: '/portraits/lin-female.webp', width: 720, height: 1080 };
 
+const namesakePortrait = { url: '/portraits/su.webp', width: 720, height: 1080 };
+
 const characters: GalleryCharacter[] = [{
+  // Listed first, and one of its aliases is the next character's name.
+  id: 2,
+  entryId: 'wiki:2',
+  name: '苏琉璃',
+  aliases: ['林若悠'],
+  affiliation: '玉灵宫',
+  affiliations: ['玉灵宫'],
+  gender: '女',
+  world: '玄天界',
+  realm: '筑基初期',
+  realmTier: '筑基期',
+  cardSummary: '测试身份',
+  portrait: namesakePortrait,
+}, {
   id: 1,
   entryId: 'wiki:1',
   name: '林若悠',
@@ -92,6 +108,13 @@ describe('useGalleryPendingModalTargetOpening', () => {
       '/modal/v51/characters/%E8%8B%A5%E6%82%A0?portrait=female#share',
       MODAL_ROUTE_NAVIGATION_OPTIONS,
     );
+  });
+
+  it('opens a pending character by its own name before another character with that alias', () => {
+    renderPendingOpening('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0#share');
+
+    expect(screen.getByRole('status', { name: 'opening label' })).toHaveTextContent('林若悠');
+    expect(screen.getByRole('status', { name: 'opening portrait' })).toHaveTextContent(portrait.url);
   });
 
   it('opens a pending lore entry with the title after the entry id', () => {
