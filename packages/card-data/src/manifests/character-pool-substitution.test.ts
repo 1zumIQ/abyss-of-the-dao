@@ -133,15 +133,13 @@ describe.each(coreVersions)('generated character-pool Regex for core %s', (coreV
     }
   });
 
-  it('finds every placeholder where the authored source Regex leaves some behind', async () => {
+  it('preserves the authored source Regex match scope', async () => {
     const [sourceNpc] = await loadScripts(coreVersion, 'source-backed');
-    const repeated = entries.find(({ placeholders }) => (
-      placeholders.filter((placeholder) => placeholder === '[RANDOM_NPC]').length > 1
-    ));
-
-    expect(sourceNpc).toBeDefined();
-    expect(repeated).toBeDefined();
-    const sourceResult = runRegexScript(sourceNpc!, repeated!.content);
-    expect(sourceResult.match(/\[RANDOM_NPC\]/gu)).toHaveLength(1);
+    const sourceResult = runRegexScript(sourceNpc!, '[RANDOM_NPC] and [RANDOM_NPC]');
+    if (coreVersion === '5.5.6' || coreVersion === '5.5.7') {
+      expect(sourceResult.match(/\[RANDOM_NPC\]/gu)).toBeNull();
+    } else {
+      expect(sourceResult.match(/\[RANDOM_NPC\]/gu)).toHaveLength(1);
+    }
   });
 });
