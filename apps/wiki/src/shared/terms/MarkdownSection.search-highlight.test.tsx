@@ -14,6 +14,7 @@ function TestSharedHighlight({
 }
 
 const baseProps = {
+  sourceKind: 'builtin' as const,
   characterNames: [],
   excludeNames: [],
 };

@@ -4,14 +4,12 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@daoyuan/registry/messages';
 
 import { memo, useMemo, type ComponentProps } from 'react';
-import {
-  Markdown,
-  type MarkdownComponents,
-} from '@daoyuan/ui/markdown';
+import { prepareTemplateMarkdown } from '@daoyuan/content/template-markdown';
+import type { MarkdownComponents } from '@daoyuan/ui/markdown';
+import { TemplateMarkdown } from '@daoyuan/ui/template-markdown';
 import type { PluggableList } from 'unified';
 
 import { MAX_SAFE_MARKDOWN_AST_NODES } from '@daoyuan/registry/domain/contracts';
-import { prepareTemplateMarkdown, TemplateCodeBlock } from './template-markdown';
 
 function isExternalLink(href: string | undefined): boolean {
   return /^(?:https?:)?\/\//iu.test(href ?? '');
@@ -258,25 +256,22 @@ export const SafeMarkdown = memo(function SafeMarkdown({
       allowedImageUrls.filter(isCanonicalHttpsObjectUrl),
     );
     return {
-      pre: TemplateCodeBlock,
       a: SafeLink,
       img: createSafeImage(allowedImageUrlSet, hiddenImageLabel),
     };
   }, [allowedImageUrls, hiddenImageLabel]);
-  const template = useMemo(() => prepareTemplateMarkdown(source), [source]);
   const remarkPlugins = useMemo<PluggableList>(() => [
-    ...template.remarkPlugins,
     ...(fragmentIdPrefix === undefined ? [] : [createRemarkFragmentIds(fragmentIdPrefix)]),
     remarkLimitMarkdownNodes,
-  ], [fragmentIdPrefix, template.remarkPlugins]);
+  ], [fragmentIdPrefix]);
 
   return (
-    <Markdown
+    <TemplateMarkdown
+      prepareSource={prepareTemplateMarkdown}
       className={className}
       components={components}
       remarkPlugins={remarkPlugins}
-      skipHtml
-      source={template.source}
+      source={source}
     />
   );
 });

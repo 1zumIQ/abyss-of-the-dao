@@ -53,7 +53,7 @@
 
   /* The top bar h1 owns the mobile title; hide the duplicate card title. */
   .c-page-header,
-  .c-lore-page__reader .c-character-detail__hero,
+  .c-lore-page__reader .c-character-detail__title-stack,
   .c-fortune-page .c-character-detail__hero,
   .c-changelog-page .c-character-detail__hero,
   .c-rankings-page .c-character-detail__hero {
