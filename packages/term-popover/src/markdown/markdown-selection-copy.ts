@@ -399,7 +399,7 @@ function serializeInline(children: readonly PhrasingContent[]): string {
       case 'text':
         return child.value;
       case 'inlineCode':
-        return wrapInlineCode(child.value);
+        return child.data?.daoyuanTemplateSource ? child.value : wrapInlineCode(child.value);
       case 'break':
         return '\n';
       case 'strong':
@@ -441,6 +441,7 @@ function serializeBlock(node: SerializableBlockContent, index = 0): string {
     case 'heading':
       return `${'#'.repeat(node.depth)} ${serializeInline(node.children)}`;
     case 'code': {
+      if (node.data?.daoyuanTemplateSource) return node.value;
       const fence = fenceFor(node.value);
       const info = [node.lang, node.meta].filter(Boolean).join(' ');
       return `${fence}${info}\n${node.value}\n${fence}`;

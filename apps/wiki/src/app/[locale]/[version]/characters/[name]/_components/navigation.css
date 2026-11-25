@@ -1,6 +1,6 @@
 .c-character-detail__bottom-nav {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
   margin-top: 3rem;
   padding-top: 1.5rem;
@@ -49,6 +49,8 @@
 }
 
 .c-character-detail__bottom-nav-name {
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
   font-size: 1.0625rem;
   font-family: var(--font-serif);
   font-weight: 600;
