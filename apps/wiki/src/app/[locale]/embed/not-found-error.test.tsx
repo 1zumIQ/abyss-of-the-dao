@@ -5,7 +5,7 @@ import {
   createEmbedRouteChangeMessage,
   encodeDaoyuanEmbedMessage,
   type IframeToParentEmbedMessage,
-} from '@daoyuan/modal/embed/protocol/messages';
+} from '@daoyuan/embed/protocol/messages';
 import { modalMessages } from '@daoyuan/modal/messages';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';

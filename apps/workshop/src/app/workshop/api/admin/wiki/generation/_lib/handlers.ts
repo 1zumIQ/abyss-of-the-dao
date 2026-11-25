@@ -6,7 +6,7 @@ import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/bro
 import {
   wikiGenerationCommandSchema,
   wikiGenerationResponseSchema,
-} from '@daoyuan/workshop-governance/administration/domain';
+} from '@daoyuan/workshop-administration/domain';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import type { WorkshopBrowserMutationGuardResult } from '@/app/workshop/api/_lib/browser-mutation';

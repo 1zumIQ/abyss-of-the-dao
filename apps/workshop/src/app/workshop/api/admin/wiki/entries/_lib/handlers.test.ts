@@ -9,7 +9,7 @@ import {
   wikiEntryEditorResponseSchema,
   wikiEntryRevisionMutationResponseSchema,
   wikiPackageEntriesResponseSchema,
-} from '@daoyuan/workshop-governance/administration/domain';
+} from '@daoyuan/workshop-administration/domain';
 import {
   WIKI_ENTRY_TEXT_LIMITS,
   type WikiEntryContent,

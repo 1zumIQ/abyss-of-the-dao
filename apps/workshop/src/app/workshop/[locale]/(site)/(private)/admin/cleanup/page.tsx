@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 
-import { CleanupData } from '@daoyuan/workshop-governance/administration/ui/data/CleanupData';
+import { CleanupData } from '@daoyuan/workshop-administration/ui/data/CleanupData';
 
 import { parseCleanupAdministrationQueries } from '../_lib/cleanup-query';
 

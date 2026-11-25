@@ -2,13 +2,13 @@
 
 import { useEffect, useEffectEvent, useMemo, useRef } from 'react';
 
-import { resolveHostTheme } from '@daoyuan/modal/embed/protocol/host-theme';
+import { resolveHostTheme } from '@daoyuan/embed/protocol/host-theme';
 import {
   createEmbedFocusRequestMessage,
   decodeIframeToParentEmbedMessage,
   encodeDaoyuanEmbedMessage,
-} from '@daoyuan/modal/embed/protocol/messages';
-import { withEmbedThemeQuery } from '@daoyuan/modal/embed/protocol/theme';
+} from '@daoyuan/embed/protocol/messages';
+import { withEmbedThemeQuery } from '@daoyuan/embed/protocol/theme';
 
 /**
  * The terms widget frame's sandbox and permissions, less its local network

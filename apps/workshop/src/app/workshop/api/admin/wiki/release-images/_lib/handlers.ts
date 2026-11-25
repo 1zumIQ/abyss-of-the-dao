@@ -16,7 +16,7 @@ import { prepareWikiReleaseImages } from '@daoyuan/wiki-authoring/server/release
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import {
   requireWikiContentAdministrationAccess,
-} from '@daoyuan/workshop-governance/administration/server/access-policy';
+} from '@daoyuan/workshop-administration/server/access-policy';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import { createWorkshopRegistryBackedRequestIdentity } from '@/app/workshop/_lib/request-identity-runtime';

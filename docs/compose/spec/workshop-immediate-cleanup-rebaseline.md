@@ -1,6 +1,6 @@
 # Workshop bounded uploads and immediate cleanup
 
-Target source owner: `@daoyuan/assets` owns the complete upload, normalization, quota, private-object repository and expiry/GC lifecycle, including UI and tests. Editor coordinates Draft attachment through explicit Assets operations in one Database transaction. Publication owns release cleanup; Workshop Governance owns administrative recovery. App routes and configured Queue/Cron/provider bindings invoke package operations. These [target boundaries](../../architecture/capability-package-boundaries.md) do not alter the shipped state machine or claim completed extraction.
+Target source owner: `@daoyuan/assets` owns the complete upload, normalization, quota, private-object repository and expiry/GC lifecycle, including UI and tests. Editor coordinates Draft attachment through explicit Assets operations in one Database transaction. Publication owns release cleanup; Workshop Administration owns administrative recovery. App routes and configured Queue/Cron/provider bindings invoke package operations. These [target boundaries](../../architecture/capability-package-boundaries.md) do not alter the shipped state machine or claim completed extraction.
 
 ## Upload lifecycle
 

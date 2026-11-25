@@ -5,7 +5,7 @@ import type {
   TermWidgetRuntimeLoadMode,
 } from '../loader-core';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
-import { listMissingEmbedCapabilities, readEmbedCapabilities } from '@daoyuan/ui/embed/capabilities';
+import { listMissingEmbedCapabilities, readEmbedCapabilities } from '@daoyuan/embed/host/capabilities';
 import { TERM_WIDGET_REQUIRED_CAPABILITIES } from '../browser-requirements';
 
 type PreviewDiagnosticSeverity = 'loading' | 'success' | 'warning' | 'error';

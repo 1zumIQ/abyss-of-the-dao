@@ -3,7 +3,7 @@ import {
   wikiRunsQuerySchema,
   type WikiQueueQuery,
   type WikiRunsQuery,
-} from '@daoyuan/workshop-governance/administration/domain';
+} from '@daoyuan/workshop-administration/domain';
 
 type SearchParams = Readonly<Record<string, string | string[] | undefined>>;
 

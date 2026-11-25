@@ -12,7 +12,7 @@ import {
 } from '@daoyuan/workshop-governance/moderation/domain';
 import {
   workshopAdministrationAccessHttpErrorCode,
-} from '@daoyuan/workshop-governance/administration/server/http-access-error';
+} from '@daoyuan/workshop-administration/server/http-access-error';
 import {
   WORKSHOP_ADMIN_API_NO_STORE_HEADERS,
   hasNoQueryParameters,

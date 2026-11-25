@@ -1,10 +1,10 @@
 import {
   findAccessibleParentWindow,
   isTavernChatWindow,
-} from '@daoyuan/ui/embed/parent-window';
+} from '@daoyuan/embed/host/parent-window';
 import {
   injectWindowModule,
-} from '@daoyuan/ui/embed/window-module';
+} from '@daoyuan/embed/host/window-module';
 import {
   normalizeHttpOrigin,
 } from '@daoyuan/auth/external-auth-host';
