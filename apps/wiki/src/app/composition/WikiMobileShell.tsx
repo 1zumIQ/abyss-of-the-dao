@@ -11,10 +11,10 @@ import type { Route } from 'next';
 import { usePathname } from 'next/navigation';
 import { useMemo, type ReactNode } from 'react';
 
-import { loreIndexPath } from '@daoyuan/content/lore/routes';
-import { normalizeVersionKey, versionPath } from '@daoyuan/content/versioning';
+import { catalogListPath } from '@/shared/routing/catalog-list-path';
+import { normalizeVersionKey } from '@daoyuan/content/versioning';
 import type { VersionKey } from '@daoyuan/content/versioning';
-import { workshopListPath, workshopRouteKindOfPath } from '@daoyuan/content/wiki-dataset/routes';
+import { workshopRouteKindOfPath } from '@daoyuan/content/wiki-dataset/routes';
 import { ZONE_PATHS } from '@daoyuan/content/zones';
 import {
   MobileShell,
@@ -85,19 +85,20 @@ export function WikiMobileShell({ children }: { children?: ReactNode }) {
     return normalizeVersionKey(firstSegment) ?? defaultVersion;
   }, [wikiPathname, defaultVersion]);
 
+  const catalogVersion = inWorkshop ? null : version;
   const tabs = useMemo<readonly MobileShellTab[]>(() => [
     {
       key: 'characters',
       label: t('characters'),
       icon: Users,
-      href: inWorkshop ? workshopListPath('character') : versionPath(version),
+      href: catalogListPath('character', catalogVersion),
       active: section === 'character' && !onRankings,
     },
     {
       key: 'lore',
       label: t('lore'),
       icon: BookOpen,
-      href: inWorkshop ? workshopListPath('lore') : loreIndexPath(version),
+      href: catalogListPath('lore', catalogVersion),
       active: section === 'lore',
     },
     {
@@ -122,7 +123,7 @@ export function WikiMobileShell({ children }: { children?: ReactNode }) {
       href: ZONE_PATHS.workshop.basePath,
       external: true,
     },
-  ], [inWorkshop, onRankings, section, version, t]);
+  ], [catalogVersion, onRankings, section, version, t]);
 
   const menuFooterItems = useMemo<readonly MobileShellMenuItem[]>(() => [
     notificationMenuItem,

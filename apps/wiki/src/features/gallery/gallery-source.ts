@@ -1,8 +1,8 @@
 import type { Route } from 'next';
 import { characterPath } from '@daoyuan/content/character/routes';
-import { loreIndexPath } from '@daoyuan/content/lore/routes';
-import { versionPath, type VersionKey } from '@daoyuan/content/versioning';
-import { workshopEntryPath, workshopListPath } from '@daoyuan/content/wiki-dataset/routes';
+import { catalogListPath } from '@/shared/routing/catalog-list-path';
+import type { VersionKey } from '@daoyuan/content/versioning';
+import { workshopEntryPath } from '@daoyuan/content/wiki-dataset/routes';
 import { WORKSHOP_SEARCH_SOURCE } from '@daoyuan/content/workshop-search';
 import type { CatalogSearchIdentity } from '@/shared/search/search-source';
 import type { GalleryCharacter, GallerySource } from '@/features/gallery/gallery';
@@ -32,12 +32,7 @@ export function gallerySourceVersion(source: GallerySource): VersionKey | null {
 
 /** The gallery's own path, which a modal opened from it returns to. */
 export function gallerySourcePath(source: GallerySource): Route {
-  return (source.kind === 'builtin' ? versionPath(source.version) : workshopListPath('character')) as Route;
-}
-
-/** The Lore list beside the gallery: its version's, or Workshop Lore. */
-export function galleryLorePath(source: GallerySource): Route {
-  return (source.kind === 'builtin' ? loreIndexPath(source.version) : workshopListPath('lore')) as Route;
+  return catalogListPath('character', gallerySourceVersion(source));
 }
 
 /** One key per gallery, for its grid measurements and its cards' view-transition names. */

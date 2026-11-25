@@ -342,6 +342,7 @@ export function CharacterDetailContent({
           aria-hidden={isBodyHidden || undefined}
         >
           <MarkdownSection
+            sourceKind={entry.kind}
             value={view.body}
             characterNames={NO_CHARACTER_NAMES}
             excludeNames={currentExcludeNames}

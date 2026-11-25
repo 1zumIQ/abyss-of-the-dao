@@ -245,9 +245,6 @@ export const registryMessages = defineMessages({
     the_directory_status_cannot_be_verified_retry_later_refreshing_the_pag: "Couldn't load the directory. Try again later.",
     using_the_last_successfully_loaded_content: "Showing previously loaded content",
     "directory_updates_cannot_be_checked_right_now_the_last_successfully_lo": "Couldn't update the directory. Try again later.",
-    ejs_template_code: "EJS template code",
-    tavern_template_directives: "Tavern template directives",
-    actual_results_depend_on_tavern: "Results may differ in Tavern",
   },
   zh: {
     registryVerificationUnsupportedTitle: "浏览器无法验证内容",
@@ -493,8 +490,5 @@ export const registryMessages = defineMessages({
     the_directory_status_cannot_be_verified_retry_later_refreshing_the_pag: "目录加载失败，请稍后重试。",
     using_the_last_successfully_loaded_content: "显示之前加载的内容",
     "directory_updates_cannot_be_checked_right_now_the_last_successfully_lo": "目录更新失败，请稍后重试。",
-    ejs_template_code: "EJS 模板代码",
-    tavern_template_directives: "酒馆模板指令",
-    actual_results_depend_on_tavern: "实际效果以酒馆为准",
   },
 });

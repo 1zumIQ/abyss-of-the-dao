@@ -51,6 +51,7 @@
     "./live-grid-reflow.css": "./src/styles/live-grid-reflow.css",
     "./loading-icon": "./src/components/loading-icon.tsx",
     "./markdown": "./src/components/markdown.tsx",
+    "./template-markdown": "./src/components/template-markdown.tsx",
     "./markdown-view-tabs": "./src/components/markdown-view-tabs.tsx",
     "./markdown.css": "./src/styles/markdown.css",
     "./messages": "./src/components/ui-messages.ts",

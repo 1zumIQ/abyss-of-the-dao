@@ -1,15 +1,29 @@
 .c-character-detail__meta-badges {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
+  max-inline-size: 100%;
   margin-bottom: 0.75rem;
 }
 
-/* Badges beside the title: they sit on the title line's right edge instead of adding a row above it. */
+.c-character-detail__meta-badges [data-slot="badge"] {
+  display: block;
+  max-inline-size: 100%;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* A row of properties moves below the heading when the two no longer fit. */
+.c-character-detail__hero:has(> .c-character-detail__hero-badges) {
+  flex-wrap: wrap;
+}
+
 .c-character-detail__hero-badges {
   flex: none;
   align-self: flex-start;
   align-items: center;
-  height: var(--detail-title-line-height, auto);
+  min-height: var(--detail-title-line-height, auto);
   margin-bottom: 0;
 }
 
@@ -117,6 +131,7 @@
 .c-character-detail__reader-panel {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   min-width: 0;
   min-height: min(46rem, calc(100dvh - 5rem));
