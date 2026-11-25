@@ -59,6 +59,7 @@
   justify-content: space-between;
   gap: 0.75rem;
   font-weight: 650;
+  overflow-wrap: anywhere;
 }
 
 .c-lore-directory__home-link:hover,
@@ -86,14 +87,6 @@
 
 .c-lore-directory__entries summary {
   cursor: pointer;
-  list-style: none;
-}
-
-.c-lore-directory__entries summary::-webkit-details-marker {
-  display: none;
-}
-
-.c-lore-directory__entries summary {
   color: var(--text-muted);
   font-size: 0.75rem;
   padding: 0.25rem 0.75rem;
@@ -118,7 +111,7 @@
 }
 
 .c-lore-directory__entry-link:hover,
-.c-lore-directory__entry-link[aria-current="page"] {
+.c-lore-directory__entry-link[aria-current] {
   border-left-color: var(--gold);
   background: color-mix(in srgb, var(--gold-bright) 6.5%, transparent);
   color: var(--gold-bright);
@@ -241,35 +234,6 @@
   .c-lore-entry-card {
     padding: 0.75rem;
   }
-}
-
-/* Lore directory navigation inside the collapsible menu. */
-.c-lore-mobile-menu .c-lore-directory__nav {
-  gap: 0.75rem;
-}
-
-/* Entry disclosure rows use a larger touch target and disclosure arrows. */
-.c-lore-mobile-menu .c-lore-directory__entries summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.5rem 0.25rem;
-}
-
-.c-lore-mobile-menu .c-lore-directory__entries summary::after {
-  content: "";
-  flex: none;
-  width: 0.4375rem;
-  height: 0.4375rem;
-  border-right: 0.125rem solid currentColor;
-  border-bottom: 0.125rem solid currentColor;
-  transform: rotate(45deg);
-  transition: transform 0.2s ease;
-}
-
-.c-lore-mobile-menu .c-lore-directory__entries[open] summary::after {
-  transform: rotate(-135deg);
 }
 
 /* ── Lore entry facts ─────────────────────────────────────────────────────── */

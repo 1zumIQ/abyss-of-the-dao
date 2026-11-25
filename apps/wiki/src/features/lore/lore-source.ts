@@ -102,11 +102,17 @@ export type LoreListGroup<Entry extends LoreListEntry = LoreListEntry> = Readonl
   entries: readonly Entry[];
 }>;
 
+/** The Lore pages' Workshop source and its entries by category. */
+export type WorkshopLoreList = Readonly<{
+  source: WorkshopLoreSource;
+  groups: readonly LoreListGroup<WorkshopLoreEntry>[];
+}>;
+
 /**
  * Where the reader is in a list: a builtin route's category and entry, the
  * Workshop list's category, or a Workshop entry route's entry and its category.
  */
-type LoreLocation = Readonly<{ category?: string; entryId?: LoreListEntry['id'] }>;
+export type LoreLocation = Readonly<{ category?: string; entryId?: LoreListEntry['id']; entryTitle?: string }>;
 
 /** The query parameter of the Workshop list's category. */
 const WORKSHOP_LORE_CATEGORY_PARAM = 'category';
@@ -277,13 +283,14 @@ export function useWorkshopLoreSource(source: WorkshopLoreSource): WorkshopLoreS
  * Workshop entry route's from its entry in `groups`, the Workshop list's from
  * `?category=` when one of `groups` is that category.
  */
-export function useLoreLocation(source: LoreSource, groups: readonly LoreListGroup[]): LoreLocation {
+export function useLoreLocation(source: LoreSource, groups: readonly LoreListGroup[], entryTitle?: string): LoreLocation {
   const pathname = publicPathname(usePathname() ?? '');
   const locationSearch = useCatalogLocationSearch();
   if (source.kind === 'builtin') return currentLoreRoute(pathname);
   const entryId = workshopLoreEntryIdOf(pathname);
   if (entryId !== null) {
-    return { category: groups.find((group) => group.entries.some((entry) => entry.id === entryId))?.category, entryId };
+    const category = groups.find((group) => group.entries.some((entry) => entry.id === entryId))?.category;
+    return { category, entryId, entryTitle };
   }
   const linked = new URLSearchParams(locationSearch).get(WORKSHOP_LORE_CATEGORY_PARAM);
   const category = groups.find((group) => group.category === linked)?.category;
@@ -302,14 +309,8 @@ function currentLoreRoute(pathname: string): LoreLocation {
   return {
     category,
     entryId: entry?.id,
+    entryTitle: entry?.title,
   };
-}
-
-/** Whether a public pathname is an entry route of the source: a builtin Lore entry route, or a Workshop entry route. */
-export function isLoreEntryRoute(source: LoreSource, pathname: string): boolean {
-  if (source.kind === 'workshop') return workshopLoreEntryIdOf(pathname) !== null;
-  const segments = pathname.split('/').filter(Boolean);
-  return segments[1] === 'lore' && Boolean(segments[3]);
 }
 
 /**
