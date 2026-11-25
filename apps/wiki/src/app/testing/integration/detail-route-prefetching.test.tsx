@@ -151,6 +151,7 @@ describe('MarkdownSection detail route prefetching', () => {
   it('prioritizes character links over lore links when the same term matches both', () => {
     render(
       <MarkdownSection
+        sourceKind="builtin"
         value="相关：境界"
         characterNames={[]}
         excludeNames={[]}
@@ -200,6 +201,7 @@ describe('MarkdownSection detail route prefetching', () => {
     };
     render(
       <MarkdownSection
+        sourceKind="builtin"
         value="相关：东极青木域"
         characterNames={[]}
         excludeNames={[]}
@@ -234,6 +236,7 @@ describe('MarkdownSection detail route prefetching', () => {
   it('renders lore links with the lore detail href', () => {
     render(
       <MarkdownSection
+        sourceKind="builtin"
         value="设定：境界"
         characterNames={[]}
         excludeNames={[]}
@@ -253,6 +256,7 @@ describe('MarkdownSection detail route prefetching', () => {
   it('preserves canonical generated links in standalone document mode', () => {
     render(
       <MarkdownSection
+        sourceKind="builtin"
         value="相关人物：乔梦玉。设定：境界"
         characterNames={[]}
         excludeNames={[]}
@@ -309,6 +313,7 @@ describe('MarkdownSection detail route prefetching', () => {
 
     render(
       <MarkdownSection
+        sourceKind="builtin"
         value="相关：东极青木域"
         characterNames={[]}
         excludeNames={[]}
@@ -356,6 +361,7 @@ describe('MarkdownSection detail route prefetching', () => {
 
     const view = render(
       <MarkdownSection
+        sourceKind="builtin"
         value="相关：东极青木域"
         characterNames={[]}
         excludeNames={[]}
@@ -507,6 +513,7 @@ const loreEntries: LoreIndexEntry[] = [
 
 const unfilteredDirectoryProps = {
   source: builtinLoreSource('v51'),
+  currentRoute: { category: '境界体系', entryId: 10, entryTitle: '境界' },
   query: '',
   onQueryChange: () => {},
   normalizedQuery: '',

@@ -11,17 +11,10 @@ export function workshopListTitle(locale: Locale, kind: WikiEntryKind): string {
   return translate(messages, locale, kind === 'character' ? 'workshopCharacters' : 'workshopLore');
 }
 
-/**
- * Breadcrumbs below the Wiki root: the Workshop list of the kind, then the
- * entry where the page is one. The last crumb is the page and no link.
- */
-export function workshopBreadcrumbs(
-  locale: Locale,
-  kind: WikiEntryKind,
-  entryTitle?: string,
-): readonly WorkshopBreadcrumb[] {
-  const list = workshopListTitle(locale, kind);
-  return entryTitle === undefined
-    ? [{ label: list }]
-    : [{ label: list, href: workshopListPath(kind) }, { label: entryTitle }];
+/** A standalone Workshop character links back to the Workshop gallery. */
+export function workshopCharacterBreadcrumbs(locale: Locale, title: string): readonly WorkshopBreadcrumb[] {
+  return [
+    { label: workshopListTitle(locale, 'character'), href: workshopListPath('character') },
+    { label: title },
+  ];
 }

@@ -59,6 +59,12 @@ describe('version term link sources in a rendered body', () => {
     expect(renderedTermLinks(body, narrowed)).toEqual(expected);
   });
 
+  it('retains a linked term between a template containing a backtick and an authored code span', () => {
+    const value = '<%= "`" %> 青云步 `x`';
+    const narrowed = versionTermLinkSourcesInBody('v52', value, sources);
+    expect(renderedTermLinks(value, narrowed).map((link) => link.text)).toEqual(['青云步']);
+  });
+
   it('keeps every alternative of an ambiguous term', () => {
     const value = '远赴东极青木域';
     const narrowed = versionTermLinkSourcesInBody('v52', value, sources);
