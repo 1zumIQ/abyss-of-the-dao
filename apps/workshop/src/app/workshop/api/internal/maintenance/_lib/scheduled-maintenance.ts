@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { createWorkshopScheduledMaintenance } from '@daoyuan/workshop-governance/administration/server/cleanup/scheduled-maintenance';
+import { createWorkshopScheduledMaintenance } from '@daoyuan/workshop-administration/server/cleanup/scheduled-maintenance';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { workshopCleanupAdministrationCollaborators } from '@/app/workshop/_lib/cleanup-administration-runtime';
 import { reconcileWorkshopCleanupOutbox } from '@/platform/cleanup/reconciliation';

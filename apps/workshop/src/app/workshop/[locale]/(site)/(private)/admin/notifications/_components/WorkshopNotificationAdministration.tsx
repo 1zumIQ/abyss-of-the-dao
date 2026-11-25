@@ -11,12 +11,12 @@ import {
   type NotificationAdministrationFailureFacts,
   type NotificationAdministrationHost,
 } from '@daoyuan/notifications/administration/ui';
-import { AdministrationPage } from '@daoyuan/workshop-governance/administration/ui/admin-page';
-import { AdministrationDataFailure, AdministrationStaleData } from '@daoyuan/workshop-governance/administration/ui/data/AdministrationDataState';
-import { publisherAdministrationDetailRoute } from '@daoyuan/workshop-governance/administration/routes';
-import { ManagementLoading } from '@daoyuan/workshop-governance/administration/ui/management-loading';
+import { AdministrationPage } from '@daoyuan/workshop-administration/ui/admin-page';
+import { AdministrationDataFailure, AdministrationStaleData } from '@daoyuan/workshop-administration/ui/data/AdministrationDataState';
+import { publisherAdministrationDetailRoute } from '@daoyuan/workshop-administration/routes';
+import { ManagementLoading } from '@daoyuan/workshop-administration/ui/management-loading';
 // The notification lists draw the shared administration list classes; the frame brings the tabs'.
-import '@daoyuan/workshop-governance/administration/ui/administration-list.css';
+import '@daoyuan/workshop-administration/ui/administration-list.css';
 import { workshopMutationFailureFactsDetails } from '@daoyuan/workshop-client/shell/client-http';
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';

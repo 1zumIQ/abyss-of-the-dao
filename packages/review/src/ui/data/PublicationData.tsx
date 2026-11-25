@@ -13,7 +13,7 @@ import { PublicationRetry } from '@daoyuan/review/ui/client/publication-retry';
 import {
   ReviewStaleData,
 } from '@daoyuan/review/ui/client/review-data-failure';
-import { ManagementLoading } from '@daoyuan/workshop-governance/administration/ui/management-loading';
+import { ManagementLoading } from '@daoyuan/workshop-administration/ui/management-loading';
 
 import { useReviewPublication } from './hooks';
 import { ReviewFrameFailure, reviewDeskCrumbs } from './review-frame';

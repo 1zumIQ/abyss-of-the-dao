@@ -42,7 +42,7 @@ import {
   type WikiEntryPublishedState,
   type WikiEntryRevisionCommand,
   type WikiEntryRevisionView,
-} from '@daoyuan/workshop-governance/administration/domain';
+} from '@daoyuan/workshop-administration/domain';
 import type { WikiEntryContent } from '@daoyuan/content/wiki-dataset/entry-content';
 import {
   workshopModerationPackageRecordIdSchema,
@@ -55,7 +55,7 @@ import { mapAndReportWorkshopHttpFailure, reportWorkshopFailure } from '@daoyuan
 
 import {
   requireWikiContentAdministrationAccess,
-} from '@daoyuan/workshop-governance/administration/server/access-policy';
+} from '@daoyuan/workshop-administration/server/access-policy';
 
 import { createWorkshopRegistryBackedRequestIdentity } from '@/app/workshop/_lib/request-identity-runtime';
 import {

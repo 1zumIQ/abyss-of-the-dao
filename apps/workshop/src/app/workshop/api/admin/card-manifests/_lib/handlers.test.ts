@@ -5,8 +5,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   cardManifestAdministrationResponseCodec,
-} from '@daoyuan/workshop-governance/administration/domain';
-import { readCardManifestAdministrationView } from '@daoyuan/workshop-governance/administration/server/card-manifest';
+} from '@daoyuan/workshop-administration/domain';
+import { readCardManifestAdministrationView } from '@daoyuan/workshop-administration/server/card-manifest';
 import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
 
 import { createWorkshopCardManifestAdminHttpHandlers } from './handlers';

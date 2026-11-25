@@ -1,5 +1,5 @@
-import { DAOYUAN_EMBED_MESSAGE_SOURCE } from '@daoyuan/modal/embed/protocol/messages';
-import type { EmbedFrameFallbackReason } from '@daoyuan/ui/embed/frame-copy';
+import { DAOYUAN_EMBED_MESSAGE_SOURCE } from '@daoyuan/embed/protocol/messages';
+import type { EmbedFrameFallbackReason } from '@daoyuan/embed/host/frame-copy';
 import { z } from 'zod';
 import type { EmbedFrameFailureReason } from './embed-frame-state';
 

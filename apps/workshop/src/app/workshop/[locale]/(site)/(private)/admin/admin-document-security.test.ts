@@ -22,7 +22,7 @@ vi.mock('@/app/workshop/_lib/request-identity-runtime', () => ({
   }),
 }));
 
-vi.mock('@daoyuan/workshop-governance/administration/server/card-manifest', () => ({
+vi.mock('@daoyuan/workshop-administration/server/card-manifest', () => ({
   readCardManifestAdministrationView: cardManifestRuntime.readView,
 }));
 

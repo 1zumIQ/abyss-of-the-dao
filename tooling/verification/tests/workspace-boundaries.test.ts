@@ -7,6 +7,7 @@ import { buildWorkspaceGraph } from '../change-surface/invalidation.ts';
 import type { ModuleBoundaryConfig } from '../module-boundaries/config.ts';
 import {
   listWorkspaceDirs,
+  loadGraphSourceRoots,
   loadModuleBoundaryConfig,
   loadScopedModuleBoundaryConfig,
   workspaceBoundaryFile,
@@ -83,6 +84,20 @@ describe('workspace boundary registries', async () => {
     },
   );
 
+  it('hashes every root the graph validator walks in its Turbo task', async () => {
+    const { production, tooling } = await loadGraphSourceRoots(repoRoot);
+    const { tasks } = JSON.parse(readFileSync(path.join(repoRoot, 'tooling/verification/turbo.json'), 'utf8')) as {
+      tasks: Record<string, { inputs: readonly string[] }>;
+    };
+    const globs = tasks['validate:module-boundaries']!.inputs
+      .filter((input) => input.startsWith('$TURBO_ROOT$/'))
+      .map((input) => input.slice('$TURBO_ROOT$/'.length));
+    // A walked root that the task does not hash would replay a stale verdict.
+    const unhashed = [...production, ...tooling]
+      .filter((root) => !globs.some((glob) => path.posix.matchesGlob(`${root}/module.ts`, glob)));
+    expect(unhashed).toEqual([]);
+  });
+
   it('holds the Tavern Runtime host-operations entry to its kernel without zod', () => {
     expect(full.entryClosures).toContainEqual({
       entryId: 'tavern-runtime.host-operations',
@@ -107,6 +122,47 @@ const WIKI_EXCLUDED_WORKSPACES = [
   '@daoyuan/script-review',
 ] as const;
 
+/**
+ * Presentation workspaces, which most design changes edit. A workspace that
+ * holds only models, rules, data, persistence or server operations stays
+ * outside their dependents, so a view change never reruns its tasks.
+ */
+const PRESENTATION_WORKSPACES = [
+  '@daoyuan/ui',
+  '@daoyuan/modal',
+  '@daoyuan/term-popover',
+  '@daoyuan/workshop-client',
+  '@daoyuan/workshop-administration',
+] as const;
+
+const PRESENTATION_FREE_WORKSPACES = [
+  '@daoyuan/assets',
+  '@daoyuan/auth',
+  '@daoyuan/blob',
+  '@daoyuan/card-data',
+  '@daoyuan/content',
+  '@daoyuan/data',
+  '@daoyuan/database',
+  '@daoyuan/domain',
+  '@daoyuan/embed',
+  '@daoyuan/publication',
+  '@daoyuan/publishing',
+  '@daoyuan/rules',
+  '@daoyuan/search',
+  '@daoyuan/tavern-runtime',
+  '@daoyuan/validation',
+  '@daoyuan/wiki-authoring',
+  '@daoyuan/workshop-governance',
+  '@daoyuan/workshop-observability',
+] as const;
+
+/** Operator tooling: the App manifest contract, the CLI SDK and the CLI. */
+const OPERATOR_TOOLING_WORKSPACES = [
+  '@daoyuan/app-manifest',
+  '@daoyuan/cli',
+  '@daoyuan/ops-cli',
+] as const;
+
 describe('workspace dependency closures', () => {
   const manifests = listWorkspaceDirs(repoRoot).map((dir) => ({
     dir,
@@ -115,21 +171,24 @@ describe('workspace dependency closures', () => {
   }));
   // Only the dependency edges matter here, not which files are transit inputs.
   const graph = buildWorkspaceGraph({ rootTurbo: '{}', workspaces: manifests, files: [] });
+  const dirsByName = new Map(manifests.map(({ dir, manifest }) => [
+    (JSON.parse(manifest) as { name?: string }).name,
+    dir,
+  ]));
+  const dirOf = (name: string): string => {
+    const dir = dirsByName.get(name);
+    expect(dir, `${name} is not a workspace`).toBeDefined();
+    return dir!;
+  };
 
-  it('keeps Domain, Rules, Card Data, Publication and Script Review out of the Wiki closure', () => {
-    const dirsByName = new Map(manifests.map(({ dir, manifest }) => [
-      (JSON.parse(manifest) as { name?: string }).name,
-      dir,
-    ]));
-    const excludedDirs = WIKI_EXCLUDED_WORKSPACES.map((name) => {
-      const dir = dirsByName.get(name);
-      expect(dir, `${name} is not a workspace`).toBeDefined();
-      return dir!;
-    });
-
-    // Breadth first, so each reached workspace keeps a shortest path from the Wiki.
-    const paths = new Map([['apps/wiki', ['apps/wiki']]]);
-    const pending = ['apps/wiki'];
+  /**
+   * The dependency paths from `start` to each excluded workspace it reaches,
+   * over every package.json dependency kind. Breadth first, so each path is a
+   * shortest one.
+   */
+  const pathsToExcluded = (start: string, excluded: readonly string[]): string[] => {
+    const paths = new Map([[start, [start]]]);
+    const pending = [start];
     for (const dir of pending) {
       for (const dependency of [...graph.dependencies.get(dir)!].sort()) {
         if (paths.has(dependency)) continue;
@@ -137,8 +196,29 @@ describe('workspace dependency closures', () => {
         pending.push(dependency);
       }
     }
-    const reached = excludedDirs.flatMap((dir) => paths.get(dir)?.join(' -> ') ?? []);
-    expect(reached, 'Wiki reaches excluded workspaces through these dependency paths').toEqual([]);
+    return excluded.flatMap((name) => paths.get(dirOf(name))?.join(' -> ') ?? []);
+  };
+
+  it('keeps Domain, Rules, Card Data, Publication and Script Review out of the Wiki closure', () => {
+    expect(
+      pathsToExcluded('apps/wiki', WIKI_EXCLUDED_WORKSPACES),
+      'Wiki reaches excluded workspaces through these dependency paths',
+    ).toEqual([]);
+  });
+
+  it.each(PRESENTATION_FREE_WORKSPACES)('keeps presentation workspaces out of the %s closure', (name) => {
+    expect(
+      pathsToExcluded(dirOf(name), PRESENTATION_WORKSPACES),
+      `${name} reaches presentation workspaces through these dependency paths`,
+    ).toEqual([]);
+  });
+
+  it('keeps operator tooling out of every package closure', () => {
+    const reached = manifests
+      .map(({ dir }) => dir)
+      .filter((dir) => dir.startsWith('packages/'))
+      .flatMap((dir) => pathsToExcluded(dir, OPERATOR_TOOLING_WORKSPACES));
+    expect(reached, 'packages reach operator tooling through these dependency paths').toEqual([]);
   });
 
   it('gives Verification no dependents, so its changes rerun no App or E2E suite', () => {
@@ -193,6 +273,31 @@ describe('workspace boundary ownership', () => {
     }`);
     await expect(loadModuleBoundaryConfig(fixtureRoot)).rejects.toThrow(
       'packages/a/module-boundaries.ts entry closure a.kernel is not a public entry.',
+    );
+  });
+
+  it('walks each workspace\'s src, registered top-level roots and additional roots', async () => {
+    writeWorkspace('packages/a', "{ srcTopLevelRoots: ['packages/a/src/features', 'packages/a/generated'] }");
+    writeWorkspace('packages/b', "{ additionalSourceRoots: ['packages/b/tooling'] }");
+    mkdirSync(path.join(fixtureRoot!, 'packages/b/tooling'));
+    // A root inside another root is walked with it; a root needs no directory unless it is additional.
+    await expect(loadGraphSourceRoots(fixtureRoot)).resolves.toEqual({
+      production: ['packages/a/src', 'packages/a/generated', 'packages/b/src', 'packages/b/tooling'],
+      tooling: [],
+    });
+  });
+
+  it('rejects an additional source root outside its workspace', async () => {
+    writeWorkspace('packages/a', "{ additionalSourceRoots: ['packages/b/tooling'] }");
+    await expect(loadGraphSourceRoots(fixtureRoot)).rejects.toThrow(
+      'packages/a/module-boundaries.ts additional source root packages/b/tooling is outside the workspace.',
+    );
+  });
+
+  it('rejects an additional source root that does not exist', async () => {
+    writeWorkspace('packages/a', "{ additionalSourceRoots: ['packages/a/tooling'] }");
+    await expect(loadGraphSourceRoots(fixtureRoot)).rejects.toThrow(
+      'packages/a/module-boundaries.ts additional source root packages/a/tooling does not exist.',
     );
   });
 
