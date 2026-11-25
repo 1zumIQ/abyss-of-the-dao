@@ -22,7 +22,6 @@ export default {
     'redis.server': ['monitoring.failure-phase', 'redis.config'],
   },
   entryFamilies: {
-    'ui-entry-family': ['redis.config'],
     'schema-entry-family': ['redis.config'],
   },
   srcTopLevelRoots: ['packages/redis/src'],

@@ -1,4 +1,4 @@
-import type { EmbedCapability } from '@daoyuan/ui/embed/capabilities';
+import type { EmbedCapability } from '@daoyuan/embed/host/capabilities';
 
 /**
  * Engine features the Term Widget needs without a fallback. The runtime skips

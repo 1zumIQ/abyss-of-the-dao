@@ -6,7 +6,7 @@ import {
   withHostReadDeadline,
   type HostOperationScope,
 } from '@daoyuan/tavern-runtime/host-operations';
-import { findAccessibleParentWindow, isTavernChatWindow } from '@daoyuan/ui/embed/parent-window';
+import { findAccessibleParentWindow, isTavernChatWindow } from '@daoyuan/embed/host/parent-window';
 import {
   loadTermWidget,
   type TermWidgetLoaderEvent,

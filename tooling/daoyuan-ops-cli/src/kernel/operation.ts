@@ -6,9 +6,9 @@ import type { Provisions, ProvisionName } from '@daoyuan/app-manifest/provisions
 
 /**
  * Where a capability runs. `cli` runs in this workspace; `provision` in the
- * one App that provides it; `each` once per declared target, each in its
- * App's workspace. An `each` contract's input key named after the facet
- * narrows the run to one target; without it every target runs.
+ * one workspace whose declaration provides it; `each` once per declared
+ * target, each in its App's workspace. An `each` contract's input key named
+ * after the facet narrows the run to one target; without it every target runs.
  */
 export type Placement =
   | Readonly<{ kind: 'cli'; conditions?: readonly string[] }>

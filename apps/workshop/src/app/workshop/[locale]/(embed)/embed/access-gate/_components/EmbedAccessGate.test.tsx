@@ -8,7 +8,7 @@ import {
   createEmbedReadyMessage,
   createEmbedRouteChangeMessage,
   encodeDaoyuanEmbedMessage,
-} from '@daoyuan/modal/embed/protocol/messages';
+} from '@daoyuan/embed/protocol/messages';
 
 import { EmbedAccessGate } from './EmbedAccessGate';
 import WorkshopEmbedAccessGatePage from '../[state]/page';
@@ -18,8 +18,8 @@ vi.mock('@daoyuan/workshop-client/shell/useWorkshopBrowserAuth', async (importOr
   WorkshopBrowserAuthProvider: ({ children }: { children: ReactNode }) => children,
 }));
 
-vi.mock('@daoyuan/workshop-governance/access/ui', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@daoyuan/workshop-governance/access/ui')>(),
+vi.mock('@daoyuan/workshop-client/access-gate', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/workshop-client/access-gate')>(),
   AccessGateRefreshBridge: () => null,
 }));
 

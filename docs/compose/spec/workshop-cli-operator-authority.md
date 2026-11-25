@@ -157,7 +157,7 @@ declaration points to. No command picks its code by App.
 | L1 Capabilities | `@daoyuan/ops-cli` `src/domains/<domain>/` | `contract.ts` (each command's id, flags, summary, `mutating`, deadline and where it runs), `commands.ts` (paths bound to contracts), and the one implementation of each command at `src/domains/<command path>.ts`. | Import an App statically; branch on an App name. |
 | L1 App manifest | `@daoyuan/app-manifest` (`tooling/app-manifest`): `/declaration` and `/provisions` | `defineApp`, the declaration schema, and the provision interfaces Apps implement. | Import the CLI, the kernel or a capability. |
 | L2 Operation SDK | `@daoyuan/cli/operation` | Operation context (logger, step recorder, artifact writer, deadline signal, environment), result and outcome errors (`blocked`, `failed`) that App libraries may throw. Contracts and `defineOperation` are the kernel's (`src/kernel/operation.ts`). | Depend on the CLI package. |
-| L2 App declarations | Each App: `apps/<app>/daoyuan.config.ts`; also `packages/data/daoyuan.config.ts` | Data the capabilities act on (Worker names per target, WAF rulesets, optional steps, import conditions) and lazy references to the App libraries that implement provisions. | Contain command logic, declare flags, read argv or env files. |
+| L2 App declarations | Each App: `apps/<app>/daoyuan.config.ts`; also `tooling/data-operations/daoyuan.config.ts` for the data packages | Data the capabilities act on (Worker names per target, WAF rulesets, optional steps, import conditions) and lazy references to the App libraries that implement provisions. | Contain command logic, declare flags, read argv or env files. |
 | L3 Targets and credentials | `@daoyuan/cli/target`, `@daoyuan/cli/credentials` | Target names, App origins, environment file locations, provider credential sources and scrubbed child environments. | Validate domain meaning (owners keep their own configuration schemas). |
 | L4 Libraries and providers | App libraries (`apps/<app>/tooling/<domain>/`), packages (`@daoyuan/cloudflare-waf`, `@daoyuan/workers-builds`, `@daoyuan/data`, `@daoyuan/response-store-tooling`, `@daoyuan/cli/sentry`, `pg`) | Domain logic and provider I/O with an injected output sink, returning plain values. | Know about argv, envelopes, steps or exit codes. |
 
@@ -1465,8 +1465,9 @@ nothing else in provider behavior changes.
   fake provisions.
 - `packages/data/src/ops` and `tooling/response-store/src/ops` are deleted. The
   Response Store logic becomes the package's `./cloudflare`, `./plan` and
-  `./retention` exports; the image logic becomes the data package's `images`
-  provision (`src/images/provision.ts`).
+  `./retention` exports; the image logic becomes the `images` provision, which
+  `tooling/data-operations` declares over the data package's entries
+  (`src/catalog-images.ts`).
 - Each provision lives in the App library it wraps, as `tooling/<domain>/provision.ts`
   or `tooling/build/provision.ts`.
 - In the CLI, `src/domains/<domain>/` holds `contract.ts`, `commands.ts` and the
@@ -1531,6 +1532,11 @@ list still guards against the old scripts returning.
    with `react-server` conditions, and `assets images` run there. The kernel
    discovers declarations in `apps/*` and `packages/*`; every App must have
    one, and a package has one only when its library needs its own workspace.
+   Superseded on 2026-11-24 by the
+   [presentation and operator edges ADR](../../decisions/2026-11-24-presentation-and-operator-edges.md):
+   packages never depend on operator tooling, so `tooling/data-operations`
+   declares the data packages' provisions and the kernel discovers declarations
+   in `apps/*` and `tooling/*`.
 3. **Fan-out duration.** The skill names the Worker it changed. `deploy check`
    without `--worker` remains available for a full pass.
 4. **Rollback provider change.** Approved: one `wrangler rollback --name` for

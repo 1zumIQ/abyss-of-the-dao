@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { WikiGenerationStart } from '@daoyuan/wiki-authoring/agent/generation';
 import { wikiAgentSettingsViewCodec } from '@daoyuan/wiki-authoring/agent/settings';
-import { wikiGenerationResponseSchema } from '@daoyuan/workshop-governance/administration/domain';
+import { wikiGenerationResponseSchema } from '@daoyuan/workshop-administration/domain';
 import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
 
 import {

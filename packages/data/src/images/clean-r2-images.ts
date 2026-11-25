@@ -4,7 +4,7 @@ import { promisify } from 'node:util';
 import { z } from 'zod';
 
 import { catalogDataPackageRoot, catalogDataPath } from '@daoyuan/data/paths';
-import type { ImageAssetManifest } from './image-manifest';
+import type { ImageAssetManifest } from '@daoyuan/data/image-manifest';
 
 const execFileAsync = promisify(execFile);
 

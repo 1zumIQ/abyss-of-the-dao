@@ -1,7 +1,7 @@
 'use client';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
-import { createEmbedRandomId } from '@daoyuan/ui/embed/random-id';
+import { createEmbedRandomId } from '@daoyuan/embed/host/random-id';
 import { MessageSquarePlus } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 

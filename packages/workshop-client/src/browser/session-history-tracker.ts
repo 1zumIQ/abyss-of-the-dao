@@ -1,4 +1,4 @@
-import { createEmbedRandomId } from '@daoyuan/ui/embed/random-id';
+import { createEmbedRandomId } from '@daoyuan/embed/host/random-id';
 
 import {
   sessionHistoryMarker,
