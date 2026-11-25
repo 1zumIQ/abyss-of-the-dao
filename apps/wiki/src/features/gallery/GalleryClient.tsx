@@ -51,7 +51,8 @@ import type { VersionKey } from '@daoyuan/content/versioning';
 import { versionPath } from '@daoyuan/content/versioning';
 import { ZONE_PATHS } from '@daoyuan/content/zones';
 import type { GalleryData, GalleryOrderMode, GalleryPackage, GallerySource } from '@/features/gallery/gallery';
-import { galleryLorePath, gallerySourcePath, gallerySourceVersion } from '@/features/gallery/gallery-source';
+import { catalogListPath } from '@/shared/routing/catalog-list-path';
+import { gallerySourcePath, gallerySourceVersion } from '@/features/gallery/gallery-source';
 import { useUserPreferences } from '@/features/preferences/UserPreferencesProvider';
 import { useModalInteractionActions, useModalInteractionSelector, type ModalInteractionState } from '@/features/modal/navigation/ModalInteractionProvider';
 import { useRouteModalStatus, type RouteModalStatus } from '@/features/modal/navigation/RouteModalCoordinator';
@@ -432,7 +433,7 @@ function GalleryClientContent({
           <TopbarMenu label={t('characterList')}>
             <nav aria-label={t('wikiMainNavigation')}>
               <WikiMainNavigationLink href={galleryPath} aria-current="page"><Users aria-hidden="true" />{t('characterList')}</WikiMainNavigationLink>
-              <WikiMainNavigationLink href={galleryLorePath(source)}><BookOpen aria-hidden="true" />{t('lore')}</WikiMainNavigationLink>
+              <WikiMainNavigationLink href={catalogListPath('lore', version)}><BookOpen aria-hidden="true" />{t('lore')}</WikiMainNavigationLink>
               {version === null ? null : (
                 <WikiMainNavigationLink href={fortuneIndexPath(version)}><Sparkles aria-hidden="true" />{t('fortuneLibrary')}</WikiMainNavigationLink>
               )}

@@ -25,6 +25,38 @@ describe('MarkdownSection rendering', () => {
     expect(screen.getByRole('code').textContent).toBe('甲\n\u200b\n乙\n');
   });
 
+  it('folds Tavern controls while preserving their source and linking terms only in prose', () => {
+    const directive = '@@if getvar("绯红府邸") === "**原文**标点　不变"';
+    render(
+      <MarkdownSection
+        value={`${directive}\n# 藏身阁\n\n位于绯红府邸。`}
+        characterNames={[]}
+        excludeNames={[]}
+        loreLinks={[{ terms: ['绯红府邸'], href: '/lore/manor' }]}
+      />,
+    );
+
+    const disclosure = screen.getByRole('group');
+    expect(disclosure).toHaveProperty('open', false);
+    expect(within(disclosure).getByText(directive, { normalizer: (text) => text.trim() }))
+      .toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '藏身阁' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '绯红府邸' })).toHaveAttribute('href', '/lore/manor');
+  });
+
+  it('keeps typography inside authored fenced and inline code exactly as written', () => {
+    const example = '<%= "**功法**名称　原文" %>';
+    render(
+      <MarkdownSection
+        value={[`\`\`\`ejs\n${example}\n\`\`\``, `文中的 \`${example}\``].join('\n\n')}
+        characterNames={[]}
+        excludeNames={[]}
+      />,
+    );
+
+    expect(screen.getAllByRole('code').map((code) => code.textContent?.trim())).toEqual([example, example]);
+  });
+
   it('closes a term popover before its parent modal and restores the term link focus', () => {
     const onClose = vi.fn();
     const view = render(

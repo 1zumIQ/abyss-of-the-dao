@@ -30,6 +30,7 @@ describe('LoreMobileControls', () => {
       <MobileShell tabs={[]} title="设定集" linkComponent={TestLink}>
         <LoreMobileControls
           source={builtinLoreSource('v52')}
+          currentRoute={{ category: '境界体系' }}
           query="境界"
           onQueryChange={onQueryChange}
           filteredGroups={[{

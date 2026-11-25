@@ -4,6 +4,9 @@ export const uiMessages = defineMessages({
   en: {
     close: 'Close',
     copy: 'Copy',
+    ejsTemplateCode: 'EJS template code',
+    tavernTemplateDirectives: 'Tavern template directives',
+    tavernTemplateHint: 'Results may differ in Tavern',
     copied: 'Copied',
     notifications: 'Notifications',
     error: 'error',
@@ -38,6 +41,9 @@ export const uiMessages = defineMessages({
   zh: {
     close: '关闭',
     copy: '复制',
+    ejsTemplateCode: 'EJS 模板代码',
+    tavernTemplateDirectives: '酒馆模板指令',
+    tavernTemplateHint: '实际效果以酒馆为准',
     copied: '已复制',
     notifications: '通知',
     error: '错误',

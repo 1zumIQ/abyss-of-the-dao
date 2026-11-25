@@ -210,6 +210,7 @@ function LoreModalShellContent({
       ) : undefined}
     >
       <MarkdownSection
+        sourceKind={source.kind}
         value={entry.body}
         characterNames={NO_NAMES}
         excludeNames={NO_NAMES}

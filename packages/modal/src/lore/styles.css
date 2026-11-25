@@ -181,12 +181,15 @@
 }
 
 .c-lore__title {
+  display: -webkit-box;
   flex: 1;
   min-inline-size: 0;
   margin: 0;
-  max-block-size: 2lh;
-  overflow-y: auto;
+  overflow: clip;
   overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   color: var(--text);
   font-family: var(--font-serif);
   font-size: 1.75rem;

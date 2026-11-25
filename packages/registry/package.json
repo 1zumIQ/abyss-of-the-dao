@@ -95,7 +95,6 @@
     "./ui/client/session/WorkshopConsumerRegistryProvider": "./src/ui/client/session/WorkshopConsumerRegistryProvider.tsx",
     "./ui/client/workshop-modal-images": "./src/ui/client/workshop-modal-images.tsx",
     "./ui/registry.css": "./src/ui/registry.css",
-    "./ui/template-markdown": "./src/ui/template-markdown.tsx",
     "./ui/workshop-embed.css": "./src/ui/workshop-embed.css",
     "./ui/workshop-modal.css": "./src/ui/workshop-modal.css"
   },
@@ -140,7 +139,6 @@
     "server-only": "catalog:",
     "swr": "catalog:",
     "unified": "catalog:",
-    "unist-util-visit": "catalog:",
     "uuid": "catalog:",
     "zod": "catalog:"
   },

@@ -5,10 +5,10 @@ import type { Locale } from '@daoyuan/i18n/core';
 import { markdownMessages } from './messages';
 import { type ClipboardEvent, type ComponentPropsWithoutRef, type ComponentType, type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react';
 import {
-  Markdown,
   defaultMarkdownUrlTransform,
   type MarkdownComponents,
 } from '@daoyuan/ui/markdown';
+import { TemplateMarkdown } from '@daoyuan/ui/template-markdown';
 import * as remarkBreaksModule from 'remark-breaks';
 import type { Root } from 'mdast';
 import type { Plugin, PluggableList } from 'unified';
@@ -38,7 +38,8 @@ import {
 } from '@daoyuan/term-popover/element';
 import { useOptionalModalFrameOverlayRegistrar } from '@daoyuan/modal/frame/overlay';
 import { resolveTermCandidates } from '@daoyuan/content/terms/domain';
-import { normalizeMarkdown } from '@daoyuan/content/terms/markdown-text';
+import { prepareTemplateMarkdown } from '@daoyuan/content/template-markdown';
+import { prepareCatalogMarkdown } from '@daoyuan/content/terms/markdown-text';
 import { markdownLinkMap, markdownTermMatching } from './markdown-term-matching';
 
 export type MarkdownLinkComponentProps = Omit<ComponentPropsWithoutRef<'a'>, 'href'> & {
@@ -53,6 +54,7 @@ type SharedFragmentHighlightProps = {
 };
 
 export interface MarkdownSectionProps {
+  sourceKind?: keyof typeof bodyFormats;
   value: string;
   characterNames: readonly string[];
   excludeNames: ReadonlySet<string> | readonly string[];
@@ -108,6 +110,11 @@ function unwrapDefault<T>(value: unknown): T {
 const remarkBreaks = unwrapDefault<Plugin<[], Root>>(
   remarkBreaksModule.default ?? remarkBreaksModule,
 );
+
+const bodyFormats = {
+  builtin: { prepareSource: prepareCatalogMarkdown, skipHtml: false, remarkPlugins: [remarkBreaks] },
+  workshop: { prepareSource: prepareTemplateMarkdown, remarkPlugins: [] },
+};
 
 type MarkdownAnchorProps = ComponentPropsWithoutRef<'a'> & {
   node?: unknown;
@@ -255,6 +262,7 @@ function useTermPopoverModalOverlay(owner: TermPopoverOwner | null) {
 }
 
 export function MarkdownSection({
+  sourceKind = 'builtin',
   value,
   characterNames,
   excludeNames,
@@ -284,7 +292,6 @@ export function MarkdownSection({
   const sectionRef = useRef<HTMLElement>(null);
   const termPopoverOwner = useTermPopoverOwner(locale);
   const termPopoverOverlay = useTermPopoverModalOverlay(termPopoverOwner);
-  const normalized = useMemo(() => normalizeMarkdown(value), [value]);
   const markdownCopyState = useMemo(() => createMarkdownSelectionCopyState(), []);
   const characterLinkByTerm = markdownLinkMap(characterLinks);
   const loreLinkByTerm = markdownLinkMap(loreLinks);
@@ -303,7 +310,7 @@ export function MarkdownSection({
   }), [characterLinks, characterNames, excludeLoreTerms, excludeNames, linkCharacters, locale, loreLinks]);
   const shareHighlightCandidates = useMemo(() => normalizeShareHighlightCandidates(sharedFragment), [sharedFragment]);
   const remarkPlugins = useMemo(() => {
-    const plugins: PluggableList = [remarkBreaks];
+    const plugins: PluggableList = [...bodyFormats[sourceKind].remarkPlugins];
     if (shareHighlightCandidates.length > 0) {
       plugins.push(remarkShareHighlight(shareHighlightCandidates));
     }
@@ -315,7 +322,7 @@ export function MarkdownSection({
     }
     plugins.push(markdownCopyState.plugin);
     return plugins;
-  }, [markdownCopyState, markdownTermMatcher, searchQuery, shareHighlightCandidates]);
+  }, [markdownCopyState, markdownTermMatcher, searchQuery, shareHighlightCandidates, sourceKind]);
 
   const activateTermCandidate = useCallback((candidate: MarkdownTermCandidate, term: string) => {
     if (candidate.linkKind === 'character') {
@@ -666,11 +673,11 @@ export function MarkdownSection({
       onMouseUp={() => window.setTimeout(updateFragmentSelection, 0)}
       onKeyUp={updateFragmentSelection}
     >
-      <Markdown
+      <TemplateMarkdown
+        {...bodyFormats[sourceKind]}
         components={components}
         remarkPlugins={remarkPlugins}
-        skipHtml={false}
-        source={normalized}
+        source={value}
         urlTransform={characterUrlTransform}
       />
     </section>

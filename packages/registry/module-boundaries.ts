@@ -146,6 +146,7 @@ export default {
       'workshop-client.shell',
     ],
     'registry.ui': [
+      'content.template-markdown',
       'content.workshop-identity',
       'domain.dymod',
       'domain.opening',
@@ -155,6 +156,7 @@ export default {
       'ui.badge',
       'ui.intent-prefetch-link',
       'ui.markdown',
+      'ui.template-markdown',
     ],
     'registry.server': [
       'blob.workshop',

@@ -3296,9 +3296,6 @@ importers:
       unified:
         specifier: 'catalog:'
         version: 11.0.5
-      unist-util-visit:
-        specifier: 'catalog:'
-        version: 5.1.0
       uuid:
         specifier: 'catalog:'
         version: 14.0.1

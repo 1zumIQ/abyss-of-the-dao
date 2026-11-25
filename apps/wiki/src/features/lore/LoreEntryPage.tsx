@@ -10,8 +10,7 @@ import { LoreEntryBottomNavigation } from '@/features/lore/LoreSearchNavigation'
 import { MarkdownSection } from '@/shared/terms/MarkdownSection';
 import { WorkshopInfoButton } from '@/shared/workshop/WorkshopInfoButton';
 import { WorkshopReleaseSelect } from '@/shared/workshop/WorkshopReleaseSelect';
-import { useWorkshopEntryRelease, type WorkshopReleaseChoice } from '@/shared/workshop/useWorkshopEntryRelease';
-import type { WorkshopEntryView } from '@/shared/workshop/workshop-entry';
+import type { WorkshopReleaseChoice } from '@/shared/workshop/useWorkshopEntryRelease';
 import { LoreEntryFacts } from './LoreEntryFacts';
 import { LorePageSeparator } from "./LorePageSeparator";
 import { useLoreShellNavigation } from './lore-shell-navigation';
@@ -25,45 +24,29 @@ import {
 import { SearchHighlightedText } from '@/shared/search/SearchHighlight';
 
 type LoreEntryPageProps = {
-  source: LoreEntrySource;
   /** A builtin entry's version: the entries and characters its body links. */
   entries?: readonly LoreIndexEntry[];
   characterLinks?: readonly CharacterLinkEntry[];
   /** The entry's neighbours in its category of its list. */
   previousEntry?: LoreListEntry | null;
   nextEntry?: LoreListEntry | null;
-};
-
-export function LoreEntryPage(props: LoreEntryPageProps) {
-  return props.source.kind === 'workshop'
-    ? <WorkshopLoreEntryPage {...props} workshop={props.source.workshop} />
-    : <LoreEntryPageContent {...props} />;
-}
-
-/** The page over the release of a Workshop Lore entry that its release switch shows. */
-function WorkshopLoreEntryPage({
-  workshop,
-  ...props
-}: LoreEntryPageProps & { workshop: WorkshopEntryView<'lore'> }) {
-  const { view, release } = useWorkshopEntryRelease(workshop);
-  return <LoreEntryPageContent {...props} source={{ kind: 'workshop', workshop: view }} workshopRelease={release} />;
-}
+} & (
+  | { source: Extract<LoreEntrySource, { kind: 'builtin' }>; workshopRelease?: never }
+  | { source: Extract<LoreEntrySource, { kind: 'workshop' }>; workshopRelease: WorkshopReleaseChoice | null }
+);
 
 const NO_ENTRIES: readonly LoreIndexEntry[] = [];
 const NO_CHARACTER_LINKS: readonly CharacterLinkEntry[] = [];
 const NO_NAMES: readonly string[] = [];
 
-function LoreEntryPageContent({
+export function LoreEntryPage({
   source,
   entries = NO_ENTRIES,
   characterLinks = NO_CHARACTER_LINKS,
   previousEntry = null,
   nextEntry = null,
   workshopRelease,
-}: LoreEntryPageProps & {
-  /** The release switch of a Workshop entry, which stands for its source badge. */
-  workshopRelease?: WorkshopReleaseChoice | null;
-}) {
+}: LoreEntryPageProps) {
   const t = useTranslations(messages);
   const navigateTermHref = useLoreShellNavigation();
   const sourceLabel = useLoreSourceLabel(source);
@@ -105,6 +88,7 @@ function LoreEntryPageContent({
       <LorePageSeparator />
 
       <MarkdownSection
+        sourceKind={source.kind}
         value={view.body}
         characterNames={NO_NAMES}
         excludeNames={NO_NAMES}

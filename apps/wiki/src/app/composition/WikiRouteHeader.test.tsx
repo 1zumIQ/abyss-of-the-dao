@@ -43,10 +43,14 @@ describe('WikiRouteHeader leading slot and rankings view', () => {
     expect(within(topbar()).queryByRole('link', { name: 'Rankings' })).not.toBeInTheDocument();
   });
 
-  it('fills the leading slot of a Workshop entry with Home', () => {
-    mockUsePathname.mockReturnValue('/workshop/entries/sample');
-    render(<WikiRouteHeader section="workshop" breadcrumbs={[{ label: 'Workshop' }]} />);
-    expect(within(topbar()).getByRole('link', { name: 'Back to WIKI home' })).toBeInTheDocument();
+  it('keeps the character and lore menu links inside the current Workshop catalog', () => {
+    mockUsePathname.mockReturnValue('/characters/workshop/01a04d3f-43fe-73fc-bd69-390b062cee25');
+    render(<WikiRouteHeader section="character" breadcrumbs={[{ label: 'Workshop characters' }, { label: '林若悠' }]} />);
+    const header = within(topbar());
+    expect(header.getByRole('link', { name: 'Back to WIKI home' })).toBeInTheDocument();
+    fireEvent.click(header.getByRole('button', { name: /Switch section/ }));
+    expect(screen.getByRole('link', { name: 'Characters', current: 'page' })).toHaveAttribute('href', '/characters/workshop');
+    expect(screen.getByRole('link', { name: 'Lore' })).toHaveAttribute('href', '/lore/workshop');
   });
 
   it('leaves the leading slot to the sidebar toggle where a directory has one', () => {

@@ -1,16 +1,17 @@
-'use client';
-
-import { useTranslations } from '@daoyuan/i18n/react';
-import { registryMessages } from '@daoyuan/registry/messages';
-
 import type { Root } from 'mdast';
-import type { ComponentProps } from 'react';
 import remarkParse from 'remark-parse';
-import { unified } from 'unified';
+import { unified, type PluggableList } from 'unified';
 import { visit } from 'unist-util-visit';
-import type { MarkdownRemarkPlugins } from '@daoyuan/ui/markdown';
 
-import './template-markdown.css';
+declare module 'mdast' {
+  /** The Markdown delimiters for a display-only template node are synthetic. */
+  interface CodeData {
+    daoyuanTemplateSource?: true;
+  }
+  interface InlineCodeData {
+    daoyuanTemplateSource?: true;
+  }
+}
 
 const parser = unified().use(remarkParse);
 
@@ -18,7 +19,7 @@ const parser = unified().use(remarkParse);
  * Only the display source changes; template JavaScript is never evaluated. */
 export function prepareTemplateMarkdown(source: string): {
   source: string;
-  remarkPlugins: MarkdownRemarkPlugins;
+  remarkPlugins: PluggableList;
 } {
   if (!source.includes('<%') && !source.includes('@@')) return { source, remarkPlugins: [] };
   const codeRanges: { start: number; end: number }[] = [];
@@ -76,6 +77,9 @@ export function prepareTemplateMarkdown(source: string): {
         if (node.url.includes(prefix)) dynamicDefinitions.add(node.identifier);
       });
       visit(tree, (node) => {
+        if ((node.type === 'code' || node.type === 'inlineCode') && node.value.includes(prefix)) {
+          (node.data ??= {}).daoyuanTemplateSource = true;
+        }
         if ('value' in node && typeof node.value === 'string') node.value = restore(node.value);
         if (node.type === 'image' || node.type === 'imageReference') node.alt = node.alt ? restore(node.alt) : node.alt;
         if (node.type === 'image' || node.type === 'link' || node.type === 'definition') {
@@ -93,22 +97,4 @@ export function prepareTemplateMarkdown(source: string): {
     };
   }
   return { source: result + source.slice(cursor), remarkPlugins: [restoreTemplateCode] };
-}
-
-export function TemplateCodeBlock({ children, node, ...props }: ComponentProps<'pre'> & {
-  node?: { children: { type: string; properties?: { className?: unknown } }[] };
-}) {
-  const t = useTranslations(registryMessages);
-  const classes = node?.children.find((child) => child.type === 'element')?.properties?.className;
-  const label = Array.isArray(classes) && classes.includes('language-ejs-template') ? t("ejs_template_code")
-    : Array.isArray(classes) && classes.includes('language-tavern-template') ? t("tavern_template_directives") : null;
-  const code = <pre {...props}>{children}</pre>;
-  return label ? (
-    <details className="c-template-markdown">
-      <summary className="c-template-markdown__summary">
-        <span>{label}</span><span className="c-template-markdown__hint">{t("actual_results_depend_on_tavern")}</span>
-      </summary>
-      {code}
-    </details>
-  ) : code;
 }

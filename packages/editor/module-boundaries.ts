@@ -67,6 +67,7 @@ export default {
       'editor.domain',
     ],
     'editor.authoring.ui': [
+      'content.template-markdown',
       'domain.entry-content.resource',
       'publishing.agent-knowledge-client',
       'publishing.agent-knowledge-contracts',
@@ -125,6 +126,7 @@ export default {
       'ui.live-grid-reflow',
       'ui.loading-icon',
       'ui.markdown',
+      'ui.template-markdown',
       'ui.mobile-shell',
       'ui.native-select',
       'ui.notice',

@@ -37,12 +37,14 @@ export default {
   privateAreas: [
     { id: 'ui.text-code-editor-messages', sourceRoot: 'packages/ui/src/components/text-code-editor/messages.ts', runtimeKind: 'browser-safe' },
     { id: 'ui.text-code-editor-styles', sourceRoot: 'packages/ui/src/components/text-code-editor/text-code-editor.module.css', runtimeKind: 'browser-safe' },
+    { id: 'ui.template-markdown-styles', sourceRoot: 'packages/ui/src/components/template-markdown.module.css', runtimeKind: 'browser-safe' },
     { id: 'ui.help-hint-styles', sourceRoot: 'packages/ui/src/components/help-hint.module.css', runtimeKind: 'browser-safe' },
     { id: 'ui.select-control-styles', sourceRoot: 'packages/ui/src/lib/select-control-styles.ts', runtimeKind: 'browser-safe' },
   ],
   allowedEdges: {
     'ui.filter-sheet': ['ui.cn', 'ui.drawer'],
     'ui.tabs': ['ui.cn'],
+    'ui.template-markdown': ['i18n.react', 'ui.markdown', 'ui.messages', 'ui.template-markdown-styles'],
     'ui.markdown-view-tabs': ['i18n.core', 'i18n.react'],
     'ui.text-code-editor': ['i18n.react', 'ui.text-code-editor-messages', 'ui.text-code-editor-styles'],
     'ui.text-code-editor-css': ['ui.text-code-editor'],

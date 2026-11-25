@@ -3,37 +3,45 @@ import * as remarkGfmModule from 'remark-gfm';
 import * as remarkParseModule from 'remark-parse';
 import { unified } from 'unified';
 import { visit } from 'unist-util-visit';
+import { prepareTemplateMarkdown } from '@daoyuan/content/template-markdown';
 import { characterPath } from '@daoyuan/content/character/routes';
 import { loreEntryPath } from '@daoyuan/content/lore/routes';
 import type { CharacterTermLinkSource, LoreTermLinkSource } from '@daoyuan/content/terms/domain';
 import type { VersionKey } from '@daoyuan/content/versioning';
 
-/**
- * The Markdown a catalog body renders: spaces and indentation normalized, and
- * bold text set apart from the word after it.
- */
-export function normalizeMarkdown(text: string): string {
-  if (!text) return text;
-
-  let normalized = text.replace(/[\u00A0\u3000]/g, ' ');
+function dedentCatalogBody(text: string): string {
   let minIndent = Infinity;
-  for (const line of normalized.split('\n')) {
-    if (line.trim().length === 0) continue;
-    const match = line.match(/^([ \t]*)/);
-    if (match) {
-      const indentLength = match[1].length;
-      if (indentLength < minIndent) {
-        minIndent = indentLength;
-      }
-    }
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue;
+    const indent = line.match(/^[ \t\u00a0\u3000]*/u)![0].length;
+    if (indent === 0) return text;
+    minIndent = Math.min(minIndent, indent);
   }
+  return Number.isFinite(minIndent)
+    ? text.replace(new RegExp(`^[ \\t\\u00a0\\u3000]{${minIndent}}`, 'gm'), '')
+    : text;
+}
 
-  if (minIndent > 0 && minIndent !== Infinity) {
-    const indentRegex = new RegExp(`^[ \\t]{${minIndent}}`, 'gm');
-    normalized = normalized.replace(indentRegex, '');
+function normalizeTypography(text: string): string {
+  return text
+    .replace(/[\u00a0\u3000]/gu, ' ')
+    .replace(/\*\*([^\n*]*[^\s\n*]+[^\n*]*)\*\*([\u4e00-\u9fa5a-zA-Z0-9])/g, '**$1** $2');
+}
+
+function normalizeCatalogProse(text: string): string {
+  let normalized = normalizeTypography(text);
+  if (normalized !== text) {
+    const parts: string[] = [];
+    let cursor = 0;
+    visit(catalogMarkdown.parse(text), ['code', 'inlineCode'], ({ position }) => {
+      const start = position?.start.offset;
+      const end = position?.end.offset;
+      if (start === undefined || end === undefined) return;
+      parts.push(normalizeTypography(text.slice(cursor, start)), text.slice(start, end));
+      cursor = end;
+    });
+    if (parts.length) normalized = parts.join('') + normalizeTypography(text.slice(cursor));
   }
-
-  normalized = normalized.replace(/\*\*([^\n*]*[^\s\n*]+[^\n*]*)\*\*([\u4e00-\u9fa5a-zA-Z0-9])/g, '**$1** $2');
 
   // Some catalog lists use a zero-width space on an otherwise blank line.
   // Normalize those lines only in prose so code samples keep their contents.
@@ -48,6 +56,15 @@ export function normalizeMarkdown(text: string): string {
     }
   });
   return lines.join('\n');
+}
+
+/**
+ * Share the same prepared body between the renderer and its server-side term prefilter.
+ * Normalize catalog prose after protecting authored template expressions from typography changes.
+ */
+export function prepareCatalogMarkdown(body: string) {
+  const template = prepareTemplateMarkdown(dedentCatalogBody(body));
+  return { ...template, source: normalizeCatalogProse(template.source) };
 }
 
 function unwrapDefault<Value>(value: unknown): Value {
@@ -66,7 +83,11 @@ const catalogMarkdown = unified().use(remarkParse).use(remarkGfm);
 
 /** The body's texts the section's term matcher reads, parsed as the section parses its normalized Markdown. */
 function linkableBodyText(body: string): string {
-  const tree = catalogMarkdown.parse(normalizeMarkdown(body)) as Root;
+  const template = prepareCatalogMarkdown(body);
+  const parsed = catalogMarkdown.parse(template.source);
+  const tree = template.remarkPlugins.length
+    ? catalogMarkdown().use(template.remarkPlugins).runSync(parsed) as Root
+    : parsed;
   const texts: string[] = [];
   // The matcher reads every text but one whose parent is a link.
   visit(tree, 'text', (node, _index, parent) => {

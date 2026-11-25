@@ -3,10 +3,9 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '../../messages';
 
 
-import {
-  Markdown,
-  type MarkdownComponents,
-} from '@daoyuan/ui/markdown';
+import { prepareTemplateMarkdown } from '@daoyuan/content/template-markdown';
+import type { MarkdownComponents } from '@daoyuan/ui/markdown';
+import { TemplateMarkdown } from '@daoyuan/ui/template-markdown';
 import type { ComponentProps } from 'react';
 import { memo, useDeferredValue, useMemo } from 'react';
 import { isSafeWorkshopMarkdownExternalLink } from '@daoyuan/domain/dymod/markdown-link-policy';
@@ -18,7 +17,6 @@ import {
 } from '@daoyuan/domain/mod-content';
 
 import { draftAssetPreviewPath } from '../../api/asset-preview';
-import { prepareTemplateMarkdown, TemplateCodeBlock } from '@daoyuan/registry/ui/template-markdown';
 
 function SafeLink({ href, children, ...props }: ComponentProps<'a'>) {
   const opensNewContext = href?.startsWith('https://') || href?.startsWith('http://');
@@ -61,9 +59,7 @@ const MarkdownPreviewContent = memo(function MarkdownPreviewContent({
     () => new Map(assets.map((asset) => [asset.path, asset])),
     [assets],
   );
-  const template = useMemo(() => prepareTemplateMarkdown(value), [value]);
   const components = useMemo<MarkdownComponents>(() => ({
-    pre: TemplateCodeBlock,
     a: ({ href, children, ...props }) => {
       if (href && isSafeWorkshopMarkdownExternalLink(href)) {
         return <SafeLink {...props} href={href}>{children}</SafeLink>;
@@ -127,13 +123,12 @@ const MarkdownPreviewContent = memo(function MarkdownPreviewContent({
       <p className={emptyClassName}>{emptyMessage}</p>
     </div>
   ) : (
-    <Markdown
+    <TemplateMarkdown
+      prepareSource={prepareTemplateMarkdown}
       className={className}
       components={components}
       label={label}
-      skipHtml
-      source={template.source}
-      remarkPlugins={template.remarkPlugins}
+      source={value}
     />
   );
 });

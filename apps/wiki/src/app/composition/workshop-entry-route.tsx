@@ -7,13 +7,12 @@ import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import { workshopEntryPath } from '@daoyuan/content/wiki-dataset/routes';
 import { EmbedModalBridge } from '@daoyuan/modal/embed/ui/modal-bridge';
 import { StandaloneCharacterPage } from '@/app/[locale]/[version]/characters/[name]/_components/StandaloneCharacterPage';
-import { LoreEntryPage } from '@/features/lore/LoreEntryPage';
-import { WorkshopLoreCatalog } from '@/features/lore/WorkshopLoreCatalog';
+import { WorkshopLoreEntryPage } from '@/features/lore/WorkshopLoreEntryPage';
 import { CharacterModalShell } from '@/features/modal/character/CharacterModalShell';
 import { LoreModalShell } from '@/features/modal/lore/LoreModalShell';
 import type { ModalSurfaceName } from '@/features/modal/modal-surface';
 import { ModalSearchHighlightProvider } from '@/features/modal/ModalSearchHighlightProvider';
-import { workshopBreadcrumbs } from '@/features/workshop-dataset/breadcrumbs';
+import { workshopCharacterBreadcrumbs } from '@/features/workshop-dataset/breadcrumbs';
 import { workshopEntryMetadata } from '@/features/workshop-dataset/metadata';
 import {
   workshopCharacterNeighbours,
@@ -66,7 +65,7 @@ export async function WorkshopEntryRoute({
     ]);
     const view = workshopEntryView(entry);
     return (
-      <WikiRouteHeader section="workshop" breadcrumbs={workshopBreadcrumbs(locale, kind, view.document.title)}>
+      <WikiRouteHeader section="character" breadcrumbs={workshopCharacterBreadcrumbs(locale, view.document.title)}>
         <StandaloneCharacterPage
           entry={{ kind: 'workshop', workshop: view }}
           neighbours={workshopCharacterNeighbours(index, view.document.id)}
@@ -84,11 +83,9 @@ export async function WorkshopEntryRoute({
   const list = workshopLoreList(index);
   const { previous, next } = workshopLoreNeighbours(list, view.document.id);
   return (
-    <LoreRouteFrame breadcrumbs={workshopBreadcrumbs(locale, kind, view.document.title)}>
+    <LoreRouteFrame>
       <CatalogSearchSessionProvider session={searchSession}>
-        <WorkshopLoreCatalog source={list.source} groups={list.groups}>
-          <LoreEntryPage source={{ kind: 'workshop', workshop: view }} previousEntry={previous} nextEntry={next} />
-        </WorkshopLoreCatalog>
+        <WorkshopLoreEntryPage {...list} workshop={view} previousEntry={previous} nextEntry={next} />
       </CatalogSearchSessionProvider>
     </LoreRouteFrame>
   );

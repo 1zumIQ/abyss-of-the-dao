@@ -19,7 +19,7 @@ import type { VersionKey } from '@daoyuan/content/versioning';
 import { decodeCharacterRouteName } from '@daoyuan/content/character/routes';
 import { ZONE_PATHS } from '@daoyuan/content/zones';
 import { fortuneIndexPath } from '@/features/fortune/routes';
-import { decodeLorePathSegment, loreIndexPath } from '@daoyuan/content/lore/routes';
+import { catalogListPath } from '@/shared/routing/catalog-list-path';
 import { Breadcrumb } from '@daoyuan/ui/breadcrumb';
 import { ThemeToggle } from '@daoyuan/ui/theme';
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
@@ -38,25 +38,8 @@ type WikiRouteHeaderProps = {
   children?: ReactNode;
 } & (
   | { version: VersionKey; section: WikiRouteSection; breadcrumbs?: never }
-  | {
-    /**
-     * The Lore pages, also outside builtin versions on the Workshop Lore
-     * list: the main navigation then opens the reader's default version.
-     */
-    version?: VersionKey;
-    section: 'lore';
-    breadcrumbs?: never;
-  }
-  | {
-    /**
-     * A page outside builtin versions, a Workshop list or entry: the main
-     * navigation opens the reader's default version and the page names its
-     * own breadcrumbs.
-     */
-    version?: never;
-    section: 'workshop';
-    breadcrumbs: readonly BreadcrumbEntry[];
-  }
+  | { version?: VersionKey; section: 'lore'; breadcrumbs?: never }
+  | { version?: never; section: 'character'; breadcrumbs: readonly BreadcrumbEntry[] }
 );
 
 type RankingsSearchMode = (typeof GALLERY_SEARCH_MODES)[number]['value'];
@@ -80,10 +63,12 @@ export function WikiRouteHeader({ version: routeVersion, section, breadcrumbs: p
   const pathname = publicPathname(usePathname() ?? '');
   const [collapsed, setCollapsed] = useSidebarState(false);
   const hasSidebar = section === 'lore' || section === 'fortune';
-  const galleryHref = versionPath(version);
-  const breadcrumbs = section === 'workshop'
-    ? pageBreadcrumbs ?? []
-    : buildBreadcrumbs(version, section, pathname, t);
+  const catalogVersion = routeVersion === undefined ? null : version;
+  const galleryHref = catalogListPath('character', catalogVersion);
+  const breadcrumbs = pageBreadcrumbs ?? [
+    { label: t('characters'), href: galleryHref },
+    { label: currentCharacterName(pathname) || VERSION_LABELS[version] },
+  ];
   const mainNavigationItems = [
     {
       icon: Users,
@@ -95,7 +80,7 @@ export function WikiRouteHeader({ version: routeVersion, section, breadcrumbs: p
       icon: BookOpen,
       section: 'lore',
       label: t('lore'),
-      href: loreIndexPath(version),
+      href: catalogListPath('lore', catalogVersion),
     },
     {
       icon: Sparkles,
@@ -131,7 +116,7 @@ export function WikiRouteHeader({ version: routeVersion, section, breadcrumbs: p
 
   return (
     <div className={`c-wiki-route-shell${collapsed ? ' c-wiki-route-shell--sidebar-collapsed' : ''}`}>
-    <header className={section === 'character' || section === 'workshop' ? 'c-header' : 'c-header c-header--catalog'}>
+    <header className={section === 'character' ? 'c-header' : 'c-header c-header--catalog'}>
 
       <Topbar>
         {hasSidebar ? <button type="button" className="c-topbar__icon" aria-label={collapsed ? t('expandDirectory') : t('collapseDirectory')}
@@ -145,7 +130,7 @@ export function WikiRouteHeader({ version: routeVersion, section, breadcrumbs: p
           </WikiMainNavigationLink>
         ) : hasSidebar ? null : (
           // No back link and no sidebar to collapse: the leading slot holds Home, the character catalog.
-          <WikiMainNavigationLink href={galleryHref} className="c-back-button c-topbar__home"
+          <WikiMainNavigationLink href={versionPath(version)} className="c-back-button c-topbar__home"
             aria-label={t('backToWikiHome')} title={t('backToWikiHome')}>
             <House aria-hidden="true" />
           </WikiMainNavigationLink>
@@ -188,7 +173,7 @@ export function WikiRouteHeader({ version: routeVersion, section, breadcrumbs: p
           <a href={ZONE_PATHS.workshop.basePath} className="c-topbar__exit" aria-label={g('daoyuanWorkshop')}><Store aria-hidden="true" /><span>{t('workshop')}</span><ArrowUpRight aria-hidden="true" /></a>
         </div>
       </Topbar>
-      {!hasSidebar && section !== 'changelog' && section !== 'rankings' ? <div className="c-header__row c-header__row--breadcrumbs">
+      {section === 'character' ? <div className="c-header__row c-header__row--breadcrumbs">
         <div className="c-header__container">
           <Breadcrumb>
             <BreadcrumbList>
@@ -225,62 +210,8 @@ function BreadcrumbSegment({ item }: { item: BreadcrumbEntry }) {
   );
 }
 
-function buildBreadcrumbs(version: VersionKey, section: WikiRouteSection, pathname: string, t: ReturnType<typeof useTranslations<keyof typeof chromeMessages.en>>): BreadcrumbEntry[] {
-  if (section === 'changelog' || section === 'rankings') {
-    return [{ label: t(section) }];
-  }
-
-  if (section === 'character') {
-    const name = currentCharacterName(pathname);
-    return [
-      { label: t('characters'), href: versionPath(version) },
-      { label: name || VERSION_LABELS[version] },
-    ];
-  }
-
-  if (section === 'fortune') {
-    return [{ label: t('fortunes') }];
-  }
-
-  const loreRoute = currentLoreRoute(pathname);
-  if (!loreRoute.category) {
-    return [{ label: t('lore') }];
-  }
-
-  const categoryHref = `/${version}/lore/${encodeURIComponent(loreRoute.category)}`;
-  if (!loreRoute.entryTitle) {
-    return [
-      { label: t('lore'), href: loreIndexPath(version) },
-      { label: loreRoute.category },
-    ];
-  }
-
-  return [
-    { label: t('lore'), href: loreIndexPath(version) },
-    { label: loreRoute.category, href: categoryHref },
-    { label: loreRoute.entryTitle },
-  ];
-}
-
 function currentCharacterName(pathname: string): string {
   const segments = pathname.split('/').filter(Boolean);
   const rawName = segments[1] === 'characters' ? segments[2] : '';
   return rawName ? decodeCharacterRouteName(rawName) : '';
-}
-
-function currentLoreRoute(pathname: string): { category?: string; entryTitle?: string } {
-  const segments = pathname.split('/').filter(Boolean);
-  if (segments[1] !== 'lore') return {};
-
-  const rawCategory = segments[2];
-  if (!rawCategory) return {};
-
-  const category = decodeLorePathSegment(rawCategory);
-  const rawEntry = segments[3];
-  if (!rawEntry) return { category };
-
-  const entrySlug = decodeLorePathSegment(rawEntry);
-  const separatorIndex = entrySlug.indexOf('-');
-  const entryTitle = separatorIndex > 0 ? entrySlug.slice(separatorIndex + 1) : entrySlug;
-  return { category, entryTitle };
 }

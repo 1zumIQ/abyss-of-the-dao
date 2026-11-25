@@ -1,6 +1,5 @@
 'use client';
 
-import { publicPathname } from '@daoyuan/i18n/routing';
 import { messages } from "./messages";
 import { useTranslations } from '@daoyuan/i18n/react';
 
@@ -11,7 +10,6 @@ import {
   type MouseEvent,
   type ReactNode,
 } from 'react';
-import { usePathname } from 'next/navigation';
 import { Button } from '@daoyuan/ui/button';
 import { groupRankedLoreEntries } from '@/features/lore/lore-filtering';
 import { LORE_SEARCH_QUERY_PARAM, readLoreSearchQuery, withLoreSearchQuery } from '@daoyuan/content/lore/routes';
@@ -33,10 +31,10 @@ import { rankCatalogSearchItems } from '@daoyuan/search/ranking';
 import { CatalogSearchProgressStatus } from '@/shared/search/CatalogSearchControls';
 import { replaceCatalogSearchQuery, SearchHighlightProvider, useCatalogLocationSearch } from '@/shared/search/SearchHighlight';
 import {
-  isLoreEntryRoute,
   isLoreShellPath,
   listedLoreGroups,
   loreEntrySearchKey,
+  useLoreLocation,
   useLoreSearchAvailable,
   useOpenWorkshopLoreHref,
   type LoreListGroup,
@@ -47,6 +45,7 @@ type LoreCatalogShellProps = {
   source: LoreSource;
   /** Every entry of the source, which its search index holds; a Workshop package narrows what is shown. */
   groups: readonly LoreListGroup[];
+  entryTitle?: string;
   children: ReactNode;
 };
 
@@ -55,10 +54,10 @@ type LoreSearchState = 'idle' | 'loading' | 'error' | 'ready';
 export function LoreCatalogShell({
   source,
   groups,
+  entryTitle,
   children,
 }: LoreCatalogShellProps) {
   const t = useTranslations(messages);
-  const pathname = publicPathname(usePathname() ?? '');
   const locationSearch = useCatalogLocationSearch();
   const searchAvailable = useLoreSearchAvailable(source);
   const query = useMemo(
@@ -72,15 +71,13 @@ export function LoreCatalogShell({
   const deferredQuery = useDeferredValue(query);
   const normalizedQuery = normalizeSearchQuery(deferredQuery);
   const isSearching = Boolean(normalizedQuery);
-  const isEntryRoute = useMemo(
-    () => isLoreEntryRoute(source, pathname),
-    [pathname, source],
-  );
   const indexedEntries = useMemo(
     () => groups.flatMap((group) => group.entries),
     [groups],
   );
   const listedGroups = useMemo(() => listedLoreGroups(source, groups), [groups, source]);
+  const currentRoute = useLoreLocation(source, listedGroups, entryTitle);
+  const isEntryRoute = currentRoute.entryId !== undefined;
   const baseEntries = useMemo(
     () => listedGroups.flatMap((group) => group.entries),
     [listedGroups],
@@ -142,6 +139,7 @@ export function LoreCatalogShell({
       <article className="c-character-detail__shell c-lore-page__shell" onClickCapture={handleLoreLinkClick}>
         <LoreDirectory
           source={source}
+          currentRoute={currentRoute}
           query={query}
           onQueryChange={setQuery}
           onSearchIntent={searchIndex.preload}
@@ -196,6 +194,7 @@ export function LoreCatalogShell({
             ) : children}
             <LoreMobileControls
               source={source}
+              currentRoute={currentRoute}
               query={query}
               onQueryChange={setQuery}
               onSearchIntent={searchIndex.preload}

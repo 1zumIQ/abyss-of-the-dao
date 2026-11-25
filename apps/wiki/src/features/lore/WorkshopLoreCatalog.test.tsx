@@ -1,15 +1,17 @@
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 import { messages as workshopMessages } from '@/shared/workshop/messages';
 import { CatalogSearchSessionProvider } from '@/shared/search/CatalogSearchSessionProvider';
 import type { CatalogSearchSession } from '@/shared/search/search-session';
-import { MOD_PACKAGE_ID, TEMPLATE_PACKAGE_ID, workshopEntryUuid } from '@/shared/testing/workshop-datasets';
+import { MOD_PACKAGE_ID, TEMPLATE_PACKAGE_ID, workshopEntryUuid, workshopLore } from '@/shared/testing/workshop-datasets';
 import type { LoreListGroup, WorkshopLoreEntry, WorkshopLoreSource } from './lore-source';
 import { messages } from './messages';
 import { WorkshopLoreCatalog } from './WorkshopLoreCatalog';
+import { WorkshopLoreEntryPage } from './WorkshopLoreEntryPage';
 
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) => translate(messages, 'en', key, parameters);
 
@@ -45,6 +47,10 @@ const city: WorkshopLoreEntry = { id: `workshop:${workshopEntryUuid(3)}`, packag
 const sect: WorkshopLoreEntry = { id: `workshop:${workshopEntryUuid(2)}`, packageId: TEMPLATE_PACKAGE_ID, category: 'Factions', title: 'Sky Sect', keys: [] };
 const guild: WorkshopLoreEntry = { id: `workshop:${workshopEntryUuid(8)}`, packageId: MOD_PACKAGE_ID, category: 'Factions', title: 'Merchant Guild', keys: [] };
 const source: WorkshopLoreSource = { kind: 'workshop', packages: [TEMPLATE, SKY] };
+const workshop = {
+  packageId: TEMPLATE_PACKAGE_ID, packageTitle: TEMPLATE.title, packageEntries: [], releases: ['1.2.0', '1.1.0'],
+  document: workshopLore({ index: 2, title: sect.title, category: sect.category, body: 'The sect floats.' }),
+};
 const groups: LoreListGroup<WorkshopLoreEntry>[] = [
   { category: 'Places / Cities', count: 1, entries: [city] },
   { category: 'Factions', count: 2, entries: [sect, guild] },
@@ -63,12 +69,14 @@ function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
 function renderCatalog(
   list: Readonly<{ source: WorkshopLoreSource; groups: LoreListGroup<WorkshopLoreEntry>[] }> = { source, groups },
   session: CatalogSearchSession | null = null,
-  entry?: ReactNode,
+  entry?: typeof workshop,
 ) {
   return render(
     <CatalogSearchSessionProvider session={session}>
       <MobileShell tabs={[]} title="Wiki" linkComponent={TestLink}>
-        <WorkshopLoreCatalog source={list.source} groups={list.groups}>{entry}</WorkshopLoreCatalog>
+        {entry
+          ? <WorkshopLoreEntryPage {...list} workshop={entry} />
+          : <WorkshopLoreCatalog {...list} />}
       </MobileShell>
     </CatalogSearchSessionProvider>,
   );
@@ -162,7 +170,7 @@ describe('Workshop Lore on the builtin Lore pages', () => {
 
     expect(categoryCards()).toEqual([['Factions', 1]]);
     const packages = within(directory()).getByRole('region', { name: t('package') });
-    expect(within(packages).getByRole('link', { name: 'Sky City' })).toHaveAttribute('aria-current', 'page');
+    expect(within(packages).getByRole('link', { name: 'Sky City', current: true })).toBeInTheDocument();
     // A category link keeps the package.
     expect(within(reader()).getByRole('link', { name: 'Factions' }))
       .toHaveAttribute('href', `/lore/workshop?package=${encodeURIComponent(MOD_PACKAGE_ID)}&category=Factions`);
@@ -230,7 +238,7 @@ describe('a Workshop Lore entry page', () => {
   });
 
   it('renders the entry beside the Workshop Lore directory, the entry and its category marked current', () => {
-    renderCatalog(undefined, null, <p>The sect floats.</p>);
+    renderCatalog(undefined, null, workshop);
 
     expect(within(reader()).getByText('The sect floats.')).toBeInTheDocument();
     expect(within(reader()).queryByRole('heading', { level: 1, name: t('lore') })).not.toBeInTheDocument();
@@ -240,10 +248,36 @@ describe('a Workshop Lore entry page', () => {
     expect(category).toHaveAttribute('open');
     expect(within(directory()).getByRole('link', { name: /^Factions/u })).not.toHaveAttribute('aria-current');
     expect(within(directory()).getByRole('link', { name: 'Merchant Guild' })).not.toHaveAttribute('aria-current');
+    const packages = within(directory()).getByRole('region', { name: t('package') });
+    expect(within(packages).getByRole('group')).not.toHaveAttribute('open');
+    fireEvent.click(within(packages).getByText(t('package')));
+    expect(within(packages).getByRole('link', { name: t('allPackages'), current: true })).toBeInTheDocument();
+  });
+
+  it('keeps the open entry as the mobile title when the directory search shows a different entry', async () => {
+    searchMocks.search.mockResolvedValue(searchHits(`lore:${guild.id}`));
+    renderCatalog(undefined, searchSession, workshop);
+
+    fireEvent.change(screen.getAllByRole('searchbox', { name: t('searchLore') })[0]!, { target: { value: 'Merchant' } });
+    await waitFor(() => expect(within(directory()).queryByRole('link', { name: sect.title })).not.toBeInTheDocument());
+    expect(within(screen.getByRole('banner')).getByRole('heading', { level: 1, name: sect.title })).toBeInTheDocument();
+    expect(within(directory()).getByRole('link', { name: t('loreOverview') })).not.toHaveAttribute('aria-current');
+  });
+
+  it('shows the selected edition in both the mobile title and the reader', async () => {
+    const user = userEvent.setup();
+    const earlier = workshopLore({ index: 2, title: 'Old Sect', body: 'A grounded sect.', version: '1.1.0' });
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ document: earlier }));
+    renderCatalog(undefined, null, workshop);
+
+    await user.click(within(reader()).getByRole('button', { name: translate(workshopMessages, 'en', 'packageRelease') }));
+    await user.click(await screen.findByRole('menuitemradio', { name: '1.1.0' }));
+    expect(await within(reader()).findByText(earlier.body)).toBeInTheDocument();
+    expect(within(screen.getByRole('banner')).getByRole('heading', { name: earlier.title })).toBeInTheDocument();
   });
 
   it('opens the list\'s category from the directory as a route change, not in place', () => {
-    renderCatalog(undefined, null, <p>The sect floats.</p>);
+    renderCatalog(undefined, null, workshop);
 
     fireEvent.click(within(directory()).getByRole('link', { name: /^Places \/ Cities/u }));
     expect(router.push).toHaveBeenCalledWith('/lore/workshop?category=Places+%2F+Cities');
