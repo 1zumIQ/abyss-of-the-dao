@@ -72,6 +72,14 @@ function ImportProbe() {
   );
 }
 
+/** What a browser does in this tab when another tab stores a value. */
+function storeFromAnotherTab(key: string, newValue: string | null) {
+  const oldValue = window.localStorage.getItem(key);
+  if (newValue === null) window.localStorage.removeItem(key);
+  else window.localStorage.setItem(key, newValue);
+  window.dispatchEvent(new StorageEvent('storage', { key, oldValue, newValue, storageArea: window.localStorage }));
+}
+
 describe('UserPreferencesProvider', () => {
   beforeEach(() => {
     window.localStorage.clear();
@@ -478,6 +486,65 @@ describe('UserPreferencesProvider', () => {
         .toBe(encodeFavoriteListPreference(['wiki:2', 'wiki:251', 'wiki:139']));
     });
     expect(result.current.favoriteStorage.issue).toBeNull();
+  });
+
+  it('keeps a favorite another tab added when this tab changes its own', async () => {
+    window.localStorage.setItem(FAVORITES_STORAGE_KEY, encodeFavoriteListPreference(['wiki:2']));
+    const { result } = renderHook(useUserPreferences, {
+      wrapper: ({ children }) => (
+        <UserPreferencesProvider initialVersion="v51">{children}</UserPreferencesProvider>
+      ),
+    });
+    await waitFor(() => expect(result.current.favoriteList).toEqual(['wiki:2']));
+
+    act(() => storeFromAnotherTab(FAVORITES_STORAGE_KEY, encodeFavoriteListPreference(['wiki:2', 'wiki:139'])));
+    await waitFor(() => expect(result.current.favoriteList).toEqual(['wiki:2', 'wiki:139']));
+    act(() => result.current.toggleFavorite('wiki:251'));
+
+    await waitFor(() => expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY))
+      .toBe(encodeFavoriteListPreference(['wiki:2', 'wiki:139', 'wiki:251'])));
+  });
+
+  it('reports favorites a newer tab stores while this tab is open', async () => {
+    window.localStorage.setItem(FAVORITES_STORAGE_KEY, encodeFavoriteListPreference(['wiki:2']));
+    const { result } = renderHook(useUserPreferences, {
+      wrapper: ({ children }) => (
+        <UserPreferencesProvider initialVersion="v51">{children}</UserPreferencesProvider>
+      ),
+    });
+    await waitFor(() => expect(result.current.favoriteList).toEqual(['wiki:2']));
+    const newerRaw = JSON.stringify({ schemaVersion: 3, data: { ids: ['wiki:2', 'wiki:139'] } });
+
+    act(() => storeFromAnotherTab(FAVORITES_STORAGE_KEY, newerRaw));
+
+    await waitFor(() => expect(result.current.favoriteStorage.issue).toMatchObject({
+      kind: 'unreadable',
+      reason: 'future-version',
+      schemaVersion: 3,
+    }));
+    act(() => result.current.toggleFavorite('wiki:251'));
+    expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(newerRaw);
+  });
+
+  it('merges an import into favorites another tab stored', async () => {
+    window.localStorage.setItem(FAVORITES_STORAGE_KEY, encodeFavoriteListPreference(['wiki:2']));
+    const { result } = renderHook(useUserPreferences, {
+      wrapper: ({ children }) => (
+        <UserPreferencesProvider initialVersion="v51">{children}</UserPreferencesProvider>
+      ),
+    });
+    await waitFor(() => expect(result.current.favoriteList).toEqual(['wiki:2']));
+    // Another tab's write this tab has not heard of yet.
+    window.localStorage.setItem(FAVORITES_STORAGE_KEY, encodeFavoriteListPreference(['wiki:2', 'wiki:139']));
+
+    let imported: ReturnType<typeof result.current.mergeImportedPreferences> | undefined;
+    await act(async () => {
+      imported = result.current.mergeImportedPreferences({ favorites: ['wiki:251'] });
+    });
+
+    expect(imported).toMatchObject({ ok: true, favoriteCount: 1 });
+    expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY))
+      .toBe(encodeFavoriteListPreference(['wiki:251', 'wiki:2', 'wiki:139']));
   });
 
   it('refuses an import over favorites a newer tab wrote after hydration', async () => {

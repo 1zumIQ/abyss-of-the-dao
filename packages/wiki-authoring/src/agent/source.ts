@@ -8,6 +8,7 @@ import { WORKSHOP_RELEASE_ENTRY_ID_PREFIX, WORKSHOP_UUID_PATTERN } from '@daoyua
 import { DAOYUAN_CORE_COMPONENT_ID } from '@daoyuan/domain/card-manifest';
 import { isWorkshopEntityEntry, workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
+import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 
 /**
  * The frozen source of a generation run: the character and Worldbook entries
@@ -53,22 +54,41 @@ export type WikiGenerationSource = Readonly<{
   entries: readonly WikiSourceEntry[];
 }>;
 
+/**
+ * One entry of a release as a run reads it; null for an entry without a Wiki
+ * document or outside the release's `entry_` keys.
+ */
+export function wikiSourceEntry(document: ReleaseDocument, releaseEntryId: string): WikiSourceEntry | null {
+  const entry = document.entries[releaseEntryId];
+  if (entry === undefined || !isWorkshopEntityEntry(entry)) return null;
+  if (!releaseEntryId.startsWith(WORKSHOP_RELEASE_ENTRY_ID_PREFIX)) return null;
+  return {
+    entryId: releaseEntryId.slice(WORKSHOP_RELEASE_ENTRY_ID_PREFIX.length),
+    kind: workshopEntryWikiKind(entry.type),
+    name: entry.content.displayName,
+    keys: entry.content.worldbook.keys,
+    text: entry.content.worldbook.content,
+  };
+}
+
+/**
+ * The SHA-256 of what the Agent reads of one entry when it writes its
+ * document: kind, name, Worldbook keys and text. Images and other entry
+ * fields do not enter it, so two releases whose entry differs only there
+ * give the same hash, and an Agent document written from one still
+ * describes the other. Stored with the Agent revisions it was written from.
+ */
+export function wikiSourceMaterialHash(entry: WikiSourceEntry): string {
+  return canonicalJsonSha256({ kind: entry.kind, name: entry.name, keys: entry.keys, text: entry.text });
+}
+
 /** What a run reads of a release: its package facts and every entry that has a Wiki document. */
 export function wikiGenerationSource(document: ReleaseDocument): WikiGenerationSource {
   const ordered = new Set([...document.ordering.worldbookOrder, ...Object.keys(document.entries)]);
   const entries: WikiSourceEntry[] = [];
   for (const releaseEntryId of ordered) {
-    const entry = document.entries[releaseEntryId];
-    if (entry === undefined || !isWorkshopEntityEntry(entry)) continue;
-    if (!releaseEntryId.startsWith(WORKSHOP_RELEASE_ENTRY_ID_PREFIX)) continue;
-    const kind = workshopEntryWikiKind(entry.type);
-    entries.push({
-      entryId: releaseEntryId.slice(WORKSHOP_RELEASE_ENTRY_ID_PREFIX.length),
-      kind,
-      name: entry.content.displayName,
-      keys: entry.content.worldbook.keys,
-      text: entry.content.worldbook.content,
-    });
+    const entry = wikiSourceEntry(document, releaseEntryId);
+    if (entry !== null) entries.push(entry);
   }
   return {
     package: {
@@ -82,6 +102,11 @@ export function wikiGenerationSource(document: ReleaseDocument): WikiGenerationS
     coreRange: document.dependencies[DAOYUAN_CORE_COMPONENT_ID] ?? null,
     entries,
   };
+}
+
+/** A canonical, directly readable path for a target or search result. */
+export function wikiEntryDocumentPath(entryId: string): string {
+  return `${WIKI_SOURCE_ROOT}/${entryPath(entryId)}`;
 }
 
 /** What the source index records of an entry; its text is its own file. */
@@ -104,8 +129,8 @@ function linesOf(text: string): string[] {
 
 /** The run's source as workspace files under the source root. */
 export function wikiSourceMaterials(source: WikiGenerationSource): readonly AgentWorkspaceFile[] {
-  const index: WikiSourceIndexEntry[] = source.entries.map(({ entryId, kind, name, keys, text }) => ({
-    entryId, kind, name, keys: [...keys], lines: linesOf(text).length,
+  const index = source.entries.map(({ entryId, kind, name, keys, text }) => ({
+    entryId, path: wikiEntryDocumentPath(entryId), kind, name, keys: [...keys], lines: linesOf(text).length,
   }));
   return [
     {
@@ -224,6 +249,7 @@ export type WikiSourceSearchResult = Readonly<{
     kind: WikiEntryKind;
     name: string;
     keys: readonly string[];
+    path: string;
     /** Where the words occur: the name and keys identify an entry, the text only mentions. */
     matched: readonly ('name' | 'keys' | 'text')[];
     excerpts: readonly Readonly<{ line: number; text: string }>[];
@@ -266,6 +292,7 @@ export async function searchWikiSourceEntries(
     }
     matches.push({
       entryId: entry.entryId,
+      path: wikiEntryDocumentPath(entry.entryId),
       kind: entry.kind,
       name: entry.name,
       keys: entry.keys,

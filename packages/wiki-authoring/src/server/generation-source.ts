@@ -19,10 +19,13 @@ import {
 import {
   automaticWikiSelectionRefusal,
   highestRelease,
+  readLockedWikiHeads,
   readWikiYankedAgentSources,
-  wikiEntryMember,
+  wikiEntryContentEquals,
+  wikiEntryGenerationSource,
   type WikiAutomaticSelectionRefusal,
 } from './release-source';
+import { wikiReleaseEntryInProgress } from './generation-runs';
 
 /**
  * What a generation run reads of PostgreSQL before it starts: which releases
@@ -50,6 +53,11 @@ export type WikiGenerationRelease = Readonly<{
     refusal: WikiAutomaticSelectionRefusal | null;
     /** Whether the entry's head was written from this release, which only a rewrite replaces. */
     headFromRelease: boolean;
+    /**
+     * Whether another run still writes this release entry when planning
+     * reads it. Recording a run is what refuses such an entry.
+     */
+    inProgress: boolean;
   }>[];
 }>;
 
@@ -67,10 +75,64 @@ export type WikiGenerationTargets = Readonly<{
 
 const SNAPSHOT = { isolationLevel: 'repeatable read', accessMode: 'read only' } as const;
 
-export function readWikiGenerationTargets(
+/** How often planning reads again when a head it kept as unchanged moved meanwhile. */
+const CONFIRMATION_ATTEMPTS = 3;
+
+type Snapshot = Readonly<{
+  targets: WikiGenerationTargets;
+  /** The head each `unchanged_source` refusal was decided against. */
+  unchanged: ReadonlyMap<string, string | null>;
+}>;
+
+/**
+ * The generation targets of a package, with every `unchanged_source`
+ * refusal confirmed against the committed head.
+ *
+ * Planning starts only after a release commits, and reads one snapshot. A
+ * selection of an older release's result can commit after that snapshot
+ * while having read the release list before the new release committed: the
+ * snapshot then keeps an old head as unchanged while the selection replaces
+ * it with a document of different content. To close that, each kept head is
+ * read again under `FOR SHARE` at READ COMMITTED (`readLockedWikiHeads`).
+ * A selection holds its head `FOR UPDATE` from before it reads the release
+ * list until it commits, so the two serialize:
+ *
+ * - The selection locked first. The share lock waits for its commit and
+ *   finds a different head, and planning reads again: the new head's
+ *   content differs from the release, so the entry is planned.
+ * - The share lock came first. The selection locks after it, so it reads a
+ *   release list that holds the new release and supersedes its result as
+ *   `changed_source` (`selectGeneratedWikiEntryRevision`).
+ *
+ * A head that keeps moving after a few reads is planned anyway; the
+ * selection recheck discards a redundant result.
+ */
+export async function readWikiGenerationTargets(
   database: WorkshopDatabase,
   packageId: string,
 ): Promise<WikiGenerationTargets | null> {
+  for (let attempt = 1; ; attempt += 1) {
+    const snapshot = await readSnapshot(database, packageId);
+    if (snapshot === null) return null;
+    const locked = await readLockedWikiHeads(database, [...snapshot.unchanged.keys()]);
+    const moved = new Set([...snapshot.unchanged]
+      .filter(([entryId, headRevisionId]) => (locked.get(entryId) ?? null) !== headRevisionId)
+      .map(([entryId]) => entryId));
+    if (moved.size === 0) return snapshot.targets;
+    if (attempt < CONFIRMATION_ATTEMPTS) continue;
+    return {
+      ...snapshot.targets,
+      releases: snapshot.targets.releases.map((release) => ({
+        ...release,
+        entries: release.entries.map((entry) => (
+          moved.has(entry.entryId) ? { ...entry, refusal: null } : entry
+        )),
+      })),
+    };
+  }
+}
+
+function readSnapshot(database: WorkshopDatabase, packageId: string): Promise<Snapshot | null> {
   return database.transaction(async (transaction) => {
     const [found] = await transaction
       .select({ packageRecordId: workshopPackages.packageRecordId, deletedAt: workshopPackages.deletedAt })
@@ -91,7 +153,7 @@ export function readWikiGenerationTargets(
       ));
     const latest = highestRelease(available);
     const withdrawn = found.deletedAt !== null;
-    if (latest === null) return { packageId, withdrawn, releases: [] };
+    if (latest === null) return { targets: { packageId, withdrawn, releases: [] }, unchanged: new Map() };
 
     // Every Wiki-capable entry of the package's available releases, each with its head.
     const headSource = alias(workshopPackageReleases, 'wiki_head_source');
@@ -100,11 +162,18 @@ export function readWikiGenerationTargets(
         releaseId: workshopPackageReleaseEntries.releaseId,
         entryId: workshopPackageReleaseEntries.entryId,
         kind: workshopPackageReleaseEntries.kind,
+        headRevisionId: wikiEntries.headRevisionId,
         visibility: wikiEntryRevisions.visibility,
         contentAuthor: wikiEntryRevisions.contentAuthor,
         sourceReleaseId: wikiEntryRevisions.sourceReleaseId,
         sourceVersion: headSource.version,
         sourceYankedAt: headSource.yankedAt,
+        inProgress: wikiReleaseEntryInProgress(transaction),
+        sourceContentEqual: wikiEntryContentEquals(
+          workshopPackageReleaseEntries.entryId,
+          workshopPackageReleaseEntries.releaseId,
+          wikiEntryRevisions.sourceReleaseId,
+        ),
       })
       .from(workshopPackageReleaseEntries)
       .leftJoin(wikiEntries, eq(wikiEntries.entryId, workshopPackageReleaseEntries.entryId))
@@ -126,13 +195,15 @@ export function readWikiGenerationTargets(
     /** The release a fallback entry is written from: the highest available one that holds it. */
     const fallbackSource = new Map<string, string>();
     for (const entryId of omitted) {
-      if (!wikiEntryMember(latest, false, yankedAgentSources.get(entryId) ?? [])) continue;
-      const source = highestRelease(rows
-        .filter((row) => row.entryId === entryId)
-        .map(({ releaseId }) => versions.get(releaseId)!));
+      const source = wikiEntryGenerationSource(
+        latest,
+        rows.filter((row) => row.entryId === entryId).map(({ releaseId }) => versions.get(releaseId)!),
+        yankedAgentSources.get(entryId) ?? [],
+      );
       if (source !== null) fallbackSource.set(entryId, source.releaseId);
     }
 
+    const unchanged = new Map<string, string | null>();
     const plan = (release: (typeof available)[number], fallback: boolean): WikiGenerationRelease => ({
       releaseId: release.releaseId,
       version: release.version,
@@ -150,23 +221,24 @@ export function readWikiGenerationTargets(
               contentAuthor: row.contentAuthor,
               sourceVersion: row.sourceVersion,
               sourceAvailable: row.sourceYankedAt === null,
+              sourceContentEqual: row.sourceContentEqual,
             };
+          const refusal = automaticWikiSelectionRefusal(head, release.version);
+          if (refusal === 'unchanged_source') unchanged.set(row.entryId, row.headRevisionId);
           return {
             entryId: row.entryId,
             kind,
-            refusal: automaticWikiSelectionRefusal(head, release.version),
+            refusal,
             headFromRelease: row.sourceReleaseId === release.releaseId,
+            inProgress: row.inProgress,
           };
         }),
     });
     const fallbacks = available
       .filter(({ releaseId }) => [...fallbackSource.values()].includes(releaseId))
       .sort((left, right) => semver.rcompare(left.version, right.version));
-    return {
-      packageId,
-      withdrawn,
-      releases: [plan(latest, false), ...fallbacks.map((release) => plan(release, true))],
-    };
+    const releases = [plan(latest, false), ...fallbacks.map((release) => plan(release, true))];
+    return { targets: { packageId, withdrawn, releases }, unchanged };
   }, SNAPSHOT);
 }
 

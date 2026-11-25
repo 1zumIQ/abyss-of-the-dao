@@ -616,4 +616,67 @@ test.describe('phone', () => {
     await expectFlatAndStill(page);
     await shot(page, 'phone-empty');
   });
+
+  // A phone on its side keeps the phone page, with little room left between the top bar and the dock.
+  test.describe('on its side', () => {
+    test.use({ viewport: { width: 568, height: 320 } });
+
+    /** Scrolled to, the target shows whole, above the dock, with nothing drawn over it. */
+    async function expectInReach(page: Page, target: Locator) {
+      await target.scrollIntoViewIfNeeded();
+      await expect(target).toBeInViewport({ ratio: 1 });
+      expectAbove(await bounds(target), await bounds(dock(page)));
+      expect(await covered(target)).toBeNull();
+    }
+
+    test('the legend ends above the dock and scrolls to its last line', async ({ page }) => {
+      await page.goto(`${fixture.origin}/?page=1&layout=phone&mode=file`);
+      await page.getByRole('button', { name: moreMenu }).click();
+      await page.getByRole('menuitem', { name: new RegExp(escape(workbench('map.legend')), 'u') }).click();
+      const legend = page.getByRole('dialog', { name: workbench('map.legend') });
+      await expect(legend).toBeVisible();
+      expectAbove(await bounds(legend), await bounds(dock(page)));
+      await expectInReach(page, legend.getByRole('listitem').last());
+    });
+
+    test('Checks scrolls past its tabs and actions to the last check', async ({ page }) => {
+      await page.goto(`${fixture.origin}/?page=1&layout=phone&mode=tavern&step=loaded`);
+      await page.getByRole('button', { name: openChecks }).click();
+      const sheet = page.getByRole('dialog', { name: workbench('phone.sheet.checks') });
+      await expect(sheet).toBeVisible();
+      await expectInReach(page, sheet.getByRole('heading', { name: graph('character_scripts_are_turned_off') }));
+    });
+
+    test('an item’s half sheet scrolls to its last relation', async ({ page }) => {
+      await page.goto(`${fixture.origin}/?page=1&layout=phone&mode=file`);
+      await page.getByRole('button', { name: phoneSearch }).click();
+      await expect(page.getByRole('searchbox', { name: searchName })).toBeFocused();
+      await page.keyboard.type(query);
+      await page.getByRole('listbox', { name: workbench('search.results') })
+        .getByRole('option', { name: new RegExp(escape(qingyun), 'u') }).first().click();
+      const sheet = sheetFor(page, qingyun);
+      await expect(sheet.getByRole('switch').first()).toBeAttached();
+      await expectInReach(page, sheet.getByRole('definition').last().getByRole('button').last());
+    });
+
+    test('a category opened from a scrolled Browse starts at its way back', async ({ page }) => {
+      await page.goto(`${fixture.origin}/?page=1&layout=phone&mode=file`);
+      await page.getByRole('button', { name: browseName }).click();
+      const browse = sheetFor(page, browseName);
+      const tile = browse.getByRole('button', { name: startingWith(`${modCategory}, `) });
+      await tile.hover();
+      await page.mouse.wheel(0, 200);
+      await tile.click();
+      await expect(browse.getByRole('list', { name: modCategory })).toBeAttached();
+      await expect(browse.getByRole('button', { name: browseName })).toBeInViewport({ ratio: 1 });
+    });
+
+    test('a category keeps room for its list under the filters', async ({ page }) => {
+      await page.goto(`${fixture.origin}/?page=1&layout=phone&mode=file`);
+      await page.getByRole('button', { name: browseName }).click();
+      const browse = sheetFor(page, browseName);
+      await browse.getByRole('button', { name: startingWith(`${modCategory}, `) }).click();
+      await expectInReach(page, browse.getByRole('list', { name: modCategory }).getByRole('listitem').first());
+    });
+  });
 });

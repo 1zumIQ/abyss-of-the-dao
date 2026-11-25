@@ -1,3 +1,4 @@
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
 import { describe, expect, it } from 'vitest';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
@@ -93,11 +94,11 @@ describe('submission content persistence codec', () => {
     const taggedV1 = { schemaVersion: 3, data: { ...v2.data, contentVersion: 1 } };
     const decoded = legacySubmissionContentCodecV3.decode(taggedV1);
 
-    expect(decoded.data.contentVersion).toBe(2);
+    expect(decoded.data.contentVersion).toBe(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION);
     expect(decoded.data.ordering.scriptOrder).toEqual([]);
     const scriptInV1 = JSON.parse(JSON.stringify(taggedV1).replace('"entries":{', `"entries":{"${scriptEntryId}":${scriptEntryJson},`)) as typeof taggedV1;
     expect(legacySubmissionContentCodecV3.safeDecode(scriptInV1).success).toBe(false);
-    expect(legacySubmissionContentCodecV3.safeDecode({ schemaVersion: 3, data: { ...taggedV1.data, contentVersion: 3 } }).success)
+    expect(legacySubmissionContentCodecV3.safeDecode({ schemaVersion: 3, data: { ...taggedV1.data, contentVersion: 4 } }).success)
       .toBe(false);
   });
 
@@ -121,7 +122,7 @@ describe('submission content v4 references', () => {
     const v2 = JSON.parse(frozenSubmissionContentV2) as { data: Record<string, unknown> & { ordering: object } };
     const content = {
       ...v2.data,
-      contentVersion: 2,
+      contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
       entries: {
         [entryId]: {
           type: 'regex', name: '示例正则', enabled: true, localId: regexId,

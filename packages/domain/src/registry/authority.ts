@@ -1,8 +1,6 @@
 import { canonicalBase64UrlBytesSchema } from '@daoyuan/schema/base64';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonByteLength, canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
-
-const registryUtf8Encoder = new TextEncoder();
 
 export const RegistrySnapshotDescriptorSchemaVersion = 1 as const;
 export const REGISTRY_SNAPSHOT_SIGNATURE_CONTEXT =
@@ -145,9 +143,11 @@ export function createRegistryLosslessCanonicalWireSchema<Output>(
   options: Readonly<{ maxCanonicalByteLength?: number }> = {},
 ) {
   return z.unknown().transform((input, context): Output => {
-    let sourceCanonicalJson: string;
+    // Counting the canonical bytes also proves the strict JSON data model, and
+    // equality below compares trees: neither builds the serialization.
+    let sourceCanonicalByteLength: number;
     try {
-      sourceCanonicalJson = requireCanonicalJson(input);
+      sourceCanonicalByteLength = canonicalJsonByteLength(input);
     } catch (error) {
       context.addIssue({
         code: 'custom',
@@ -164,7 +164,7 @@ export function createRegistryLosslessCanonicalWireSchema<Output>(
       }
       return z.NEVER;
     }
-    if (requireCanonicalJson(parsed.data) !== sourceCanonicalJson) {
+    if (!canonicalJsonEquals(parsed.data, input)) {
       context.addIssue({
         code: 'custom',
         message: 'Registry wire decoding must preserve every JSON member',
@@ -174,8 +174,7 @@ export function createRegistryLosslessCanonicalWireSchema<Output>(
     const maxCanonicalByteLength = options.maxCanonicalByteLength;
     if (
       maxCanonicalByteLength !== undefined
-      && registryUtf8Encoder.encode(sourceCanonicalJson).byteLength
-        > maxCanonicalByteLength
+      && sourceCanonicalByteLength > maxCanonicalByteLength
     ) {
       context.addIssue({
         code: 'custom',

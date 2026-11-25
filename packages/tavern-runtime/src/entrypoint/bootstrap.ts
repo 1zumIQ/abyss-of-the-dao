@@ -2,14 +2,14 @@ import { WorkshopBootstrapError } from './bootstrap-error';
 import {
   findAccessibleParentWindow,
   isTavernChatWindow,
-} from '@daoyuan/ui/embed/parent-window';
+} from '@daoyuan/embed/host/parent-window';
 import {
   injectWindowModule,
-} from '@daoyuan/ui/embed/window-module';
+} from '@daoyuan/embed/host/window-module';
 import {
   listMissingEmbedCapabilities,
   readEmbedCapabilities,
-} from '@daoyuan/ui/embed/capabilities';
+} from '@daoyuan/embed/host/capabilities';
 import { WORKSHOP_TAVERN_REQUIRED_CAPABILITIES } from '../runtime/browser-requirements';
 import {
   WORKSHOP_TAVERN_BRIDGE_KEY,

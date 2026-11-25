@@ -27,19 +27,19 @@ import {
 import {
   createEmbedFrameDiagnostics,
   EMBED_FRAME_DIAGNOSTICS_STYLES,
-} from '@daoyuan/ui/embed/frame-diagnostics';
+} from '@daoyuan/embed/host/frame-diagnostics';
 import {
   getHostThemeObserver,
   type HostThemeObserver,
-} from '@daoyuan/modal/embed/protocol/host-theme';
+} from '@daoyuan/embed/protocol/host-theme';
 import {
   listMissingEmbedCapabilities,
   readEmbedCapabilities,
-} from '@daoyuan/ui/embed/capabilities';
+} from '@daoyuan/embed/host/capabilities';
 import { TERM_WIDGET_REQUIRED_CAPABILITIES } from './browser-requirements';
 import {
   resolveEmbedFrameCopy,
-} from '@daoyuan/ui/embed/frame-copy';
+} from '@daoyuan/embed/host/frame-copy';
 import {
   DEFAULT_AUTO_INSTALL_SCAN_RULES,
   compileScanRules,
@@ -50,7 +50,7 @@ import {
   mountTermPopover,
   removeMountedTermPopovers,
   type TermPopoverRecord,
-} from '@daoyuan/content/terms/popover';
+} from '@daoyuan/term-popover/element';
 import {
   type TermIndex,
   type TermRecord,
@@ -64,8 +64,8 @@ import {
   createEmbedFocusRequestMessage,
   decodeIframeToParentEmbedMessage,
   encodeDaoyuanEmbedMessage,
-} from '@daoyuan/modal/embed/protocol/messages';
-import { withEmbedThemeQuery, type EmbedTheme } from '@daoyuan/modal/embed/protocol/theme';
+} from '@daoyuan/embed/protocol/messages';
+import { withEmbedThemeQuery, type EmbedTheme } from '@daoyuan/embed/protocol/theme';
 import {
   attachWorkshopEntrySource,
   type WorkshopTermOverlay,
@@ -98,7 +98,7 @@ import {
 } from '@daoyuan/auth/external-auth-host';
 import {
   IFRAME_LOCAL_NETWORK_PERMISSIONS,
-} from '@daoyuan/ui/embed/iframe-permissions';
+} from '@daoyuan/embed/host/iframe-permissions';
 
 export type InstallOptions = {
   root?: Document | DocumentFragment | Element;

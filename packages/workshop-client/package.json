@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./access-gate": "./src/access-gate/index.ts",
     "./browser/history-entry-state": "./src/browser/history-entry-state.ts",
     "./browser/return-navigation": "./src/browser/return-navigation.ts",
     "./browser/session-history": "./src/browser/session-history.ts",
@@ -39,6 +40,7 @@
     "./shell/WorkshopShell": "./src/shell/WorkshopShell.tsx",
     "./shell/client-http": "./src/shell/client-http.ts",
     "./shell/navigation": "./src/shell/navigation.ts",
+    "./shell/route-failure-reporting": "./src/shell/route-failure-reporting.ts",
     "./shell/roving-focus": "./src/shell/roving-focus.ts",
     "./shell/use-cursor-pages": "./src/shell/use-cursor-pages.tsx",
     "./shell/use-embed-mode": "./src/shell/use-embed-mode.ts",
@@ -56,6 +58,7 @@
   },
   "dependencies": {
     "@daoyuan/auth": "workspace:*",
+    "@daoyuan/embed": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
     "@daoyuan/monitoring": "workspace:*",
     "@daoyuan/ui": "workspace:*",

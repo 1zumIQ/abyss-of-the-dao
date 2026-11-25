@@ -1,9 +1,8 @@
-import { workshopDymodWorldbookEntitySchemaV1 } from '@daoyuan/domain/dymod/contracts';
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, workshopEntryContentSchemaAt } from '@daoyuan/domain/entry-content';
 import {
   workshopEntryDefaultEnabled,
   workshopEntryLocalId,
 } from '@daoyuan/domain/entry-content/facts';
-import { worldbookEntitySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
 import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/kinds';
 import { prepareWorkshopDymodTavernProjection } from '@daoyuan/rules/tavern-projection';
 
@@ -18,18 +17,19 @@ export const ENTRY_RECURSION_ACTIVATION_FINDING_CODE = 'entry_recursion_activati
 export function entityRulesKind(
   kind: WorkshopEntityEntryKind,
 ): RulesEntryKind<WorkshopEntityEntryKind> {
+  const released = workshopEntryContentSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, 'released', kind);
   return {
-    parseContent: (content) => worldbookEntitySchemaV1.safeParse(content),
+    parseContent: (content) => released.safeParse(content),
     tavernProjections(entry) {
-      const parsed = worldbookEntitySchemaV1.safeParse(entry.content);
+      const parsed = released.safeParse(entry.content);
       return parsed.success ? [{
         input: prepareWorkshopDymodTavernProjection({ kind, content: parsed.data.worldbook }),
         scope: ['content', 'worldbook'],
       }] : [];
     },
     signedDocument: {
-      parse(document) {
-        const parsed = workshopDymodWorldbookEntitySchemaV1.safeParse(document);
+      parse(document, version) {
+        const parsed = workshopEntryContentSchemaAt(version, 'published', kind).safeParse(document);
         if (!parsed.success) return { success: false, issues: parsed.error.issues };
         const entry = { type: kind, content: parsed.data };
         return {

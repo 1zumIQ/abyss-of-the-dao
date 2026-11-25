@@ -50,7 +50,7 @@ export const deployStatusContract = defineOperationContract({
 
 export const deployWaitContract = defineOperationContract({
   id: 'deploy.wait',
-  summary: 'Wait until versions built from a commit serve the required traffic share of each declared Worker (read-only)',
+  summary: 'Wait until versions built from a commit serve the required traffic share of each declared Worker, or it already serves the commit\'s watched sources (read-only)',
   input: z.strictObject({
     target: targetSchema,
     worker: worker.optional().describe('Worker to wait for (default: every Worker in the target)'),

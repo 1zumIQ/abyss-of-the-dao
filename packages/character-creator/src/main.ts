@@ -36,7 +36,7 @@ export async function bootstrapCharacterCreator(
   async function mountCurrentChat(): Promise<void> {
     // The session observes chat changes and draft conflicts from creation, and
     // keeps any that startup maintenance waited through for the UI.
-    const host = createCharacterCreatorHost(frameWindow);
+    const host = await createCharacterCreatorHost(frameWindow);
     await host.maintainCompletedOpening();
     if (disposed) { host.dispose(); return; }
     if (!host.isCurrent()) { host.dispose(); return mountCurrentChat(); }

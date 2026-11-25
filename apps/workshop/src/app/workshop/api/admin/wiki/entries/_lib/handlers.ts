@@ -17,6 +17,7 @@ import {
   type WikiEntryHistoryItem,
 } from '@daoyuan/wiki-authoring/server/entry-editor';
 import {
+  acceptGeneratedWikiSummary,
   restoreWikiEntryRevision,
   saveWikiEntryRevision,
   setWikiEntryVisibility,
@@ -41,7 +42,7 @@ import {
   type WikiEntryPublishedState,
   type WikiEntryRevisionCommand,
   type WikiEntryRevisionView,
-} from '@daoyuan/workshop-governance/administration/domain';
+} from '@daoyuan/workshop-administration/domain';
 import type { WikiEntryContent } from '@daoyuan/content/wiki-dataset/entry-content';
 import {
   workshopModerationPackageRecordIdSchema,
@@ -54,7 +55,7 @@ import { mapAndReportWorkshopHttpFailure, reportWorkshopFailure } from '@daoyuan
 
 import {
   requireWikiContentAdministrationAccess,
-} from '@daoyuan/workshop-governance/administration/server/access-policy';
+} from '@daoyuan/workshop-administration/server/access-policy';
 
 import { createWorkshopRegistryBackedRequestIdentity } from '@/app/workshop/_lib/request-identity-runtime';
 import {
@@ -264,6 +265,11 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
   ): Promise<WikiRevisionOutcome | 'source_unavailable'> {
     const operation = { operationId: command.operationId, entryId, base: command.base, actorProfileId };
     const { action } = command;
+    if (action.type === 'accept_generated_summary') {
+      return database((connection) => acceptGeneratedWikiSummary(connection, {
+        entryId, base: command.base, actorProfileId, runId: action.runId,
+      }));
+    }
     if (action.type === 'restore') {
       return database((connection) => restoreWikiEntryRevision(connection, {
         ...operation, revisionId: action.revisionId,
@@ -320,7 +326,7 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
                 title: entry.head.title,
                 visibility: entry.head.visibility,
                 contentAuthor: entry.head.contentAuthor,
-                sourceCurrent: entry.head.sourceReleaseId === listing.release?.releaseId,
+                sourceCurrent: entry.head.sourceCurrent,
               },
             })),
           },

@@ -27,7 +27,9 @@ import {
 import {
   rejectMissingStaticAssetRequest,
 } from '#wiki/provider/static-asset-boundary';
+import { serveWorkshopWikiBrowsing } from '@/platform/providers/cloudflare/workshop-wiki-browsing';
 import { checkApplauseIngress } from '@/platform/providers/cloudflare/applause-ingress';
+import { checkShareIngress } from '@/platform/providers/cloudflare/share-ingress';
 import { serveNegotiatedMarkdown } from '@/platform/providers/cloudflare/negotiated-markdown';
 import {
   dispatchWeeklyCronRevalidation,
@@ -118,6 +120,8 @@ const wikiCloudflareHandler = {
     }
     const ingressResponse = await checkApplauseIngress(request, environment);
     if (ingressResponse) return ingressResponse;
+    const shareIngressResponse = await checkShareIngress(request, environment);
+    if (shareIngressResponse) return shareIngressResponse;
     const privateAssetResponse = rejectDirectCatalogSearchAssetRequest(request);
     if (privateAssetResponse) return privateAssetResponse;
     const missingStaticAssetResponse = rejectMissingStaticAssetRequest(request);
@@ -146,11 +150,13 @@ const wikiCloudflareHandler = {
     // Request-error reports state the response progress and downstream cancellation.
     // Each framework request pins one published catalog for its whole render,
     // and unusable published bytes answer an uncached, retryable 503.
-    return runObservedRequest(async () => serveCatalogRequest(request, async () => {
-      const dispatch = (routed: Request) => handler.fetch(routed, environment, context);
-      return await serveNegotiatedMarkdown(request, dispatch)
-        ?? dispatch(normalizeModalRscRequest(request));
-    }));
+    return runObservedRequest(() => serveWorkshopWikiBrowsing(request, environment.WIKI_FLAGS, (admitted) =>
+      serveCatalogRequest(admitted, async () => {
+        const dispatch = (routed: Request) => handler.fetch(routed, environment, context);
+        return await serveNegotiatedMarkdown(admitted, dispatch)
+          ?? dispatch(normalizeModalRscRequest(admitted));
+      }),
+    ));
   },
 
   async scheduled(controller, environment, context) {

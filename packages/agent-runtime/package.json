@@ -13,6 +13,7 @@
     "./sdk": "./src/sdk.ts",
     "./sdk-publication": "./src/sdk-publication.ts",
     "./settings": "./src/settings.ts",
+    "./usage": "./src/usage.ts",
     "./workspace": "./src/workspace.ts",
     "./testing/agents-sdk": "./testing/agents-sdk.ts",
     "./testing/cloudflare-workflows": "./testing/cloudflare-workflows.ts",
@@ -36,7 +37,9 @@
     "@cloudflare/workers-types": "catalog:",
     "@daoyuan/config": "workspace:*",
     "@types/node": "catalog:",
+    "esbuild": "catalog:",
     "eslint": "catalog:",
+    "miniflare": "catalog:",
     "tsrs": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

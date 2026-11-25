@@ -4,6 +4,7 @@ import { fakeAgentSandbox, memoryAttemptAgentState, memorySdkBucket } from '@dao
 
 import { wikiGenerationWorkflowInputCodec } from './generation';
 import { wikiSdk } from './sdk';
+import { wikiAgentSettingsPolicy } from './settings';
 import { wikiSourceMaterials } from './source';
 import { WikiSummaryAgent, type WikiSummaryAgentDelivery } from './summary-agent';
 
@@ -81,7 +82,7 @@ const delivery: WikiSummaryAgentDelivery<TestEnv> = {
   telemetryId: 'TestWikiSummaryAgent',
   agentBinding: 'WIKI_AGENT',
   workflowBinding: 'WIKI_GENERATION_WORKFLOW',
-  model: { agent: 'WikiSummaryAgent', keySecretPrefix: 'WIKI_AGENT_KEY_', gateways: { development: 'wiki-gateway' } },
+  model: { agent: 'WikiSummaryAgent', keySecretPrefix: 'WIKI_AGENT_KEY_', gatewayBinding: 'TEST_AI_GATEWAY_ID' },
   sdk: { name: 'Wiki SDK', definition: wikiSdk, prefix: (revision) => `wiki-sdk/${revision}/` },
   sdkBucket: (env) => env.WIKI_SDK,
   sandboxes: (env) => env.SANDBOXES,
@@ -105,8 +106,11 @@ function laneAgent(bucket = memorySdkBucket(sdkPrefix, sdkObjects), sandbox = fa
   return { agent, ...memoryAttemptAgentState(agent, lane), sandbox, namespace, clearMessages };
 }
 
-async function preparedAgent(bucket = memorySdkBucket(sdkPrefix, sdkObjects), sandbox = fakeAgentSandbox()) {
-  const subject = laneAgent(bucket, sandbox);
+async function preparedAgent(contract = 2) {
+  const bucket = memorySdkBucket(sdkPrefix, {
+    ...sdkObjects, 'MANIFEST.json': JSON.stringify({ ...manifest, data: { ...manifest.data, contract } }),
+  });
+  const subject = laneAgent(bucket);
   subject.stored.set('wiki-summary:settings', settings);
   await subject.agent.prepareGeneration({ files, context });
   await subject.agent.beginGroup([CHARACTER, LORE]);
@@ -197,41 +201,103 @@ it('reads and searches the release\'s source from the workspace', async () => {
   });
 });
 
-it('checks a draft for the current group with the gate\'s checks and selects nothing', async () => {
+it('opens a search result by path and resumes inside a single long Unicode line', async () => {
+  const { agent, files: workspace } = await preparedAgent(3);
+  const search = await execute(agent, 'search_source_entries', { query: '李青' }) as { results: { path: string }[] };
+  const path = search.results[0]!.path;
+  const source = '源文🌊'.repeat(3500);
+  workspace.set(path, source);
+  let offset = 0;
+  const pages: string[] = [];
+  while (true) {
+    const page = await execute(agent, 'read', { path, offset }) as { nextOffset: number | null; text: string };
+    pages.push(page.text);
+    if (page.nextOffset === null) break;
+    expect(page.nextOffset).toBeGreaterThan(offset);
+    offset = page.nextOffset;
+  }
+  expect(pages.length).toBeGreaterThan(1);
+  expect(pages.join('')).toBe(source);
+  await expect(execute(agent, 'read', { path: '/workspace/trusted/guides/writing.md' })).resolves.toMatchObject({
+    text: '# Guide', nextOffset: null,
+  });
+});
+
+it('checks the draft documents it is given for the entries still to write, and selects nothing', async () => {
   const { agent } = await preparedAgent();
   const character = {
     entryId: CHARACTER, kind: 'character', title: '李青', aliases: [], keywords: [], summary: '剑修。',
     citations: [{ kind: 'builtin', ref: 'v54/characters/42.md' }],
   };
+  // One document checks on its own; the rest of the group is what the answer still needs.
   await expect(execute(agent, 'check_summary', { answer: { entries: [character] } })).resolves.toEqual({
-    passed: false,
+    passed: true,
     accepted: [CHARACTER],
-    problems: [`${LORE} (青云宗): no document was given for this entry`],
+    problems: [],
+    remaining: [LORE],
   });
   await expect(execute(agent, 'check_summary', {
     answer: { entries: [{ ...character, citations: [{ kind: 'builtin', ref: 'v54/characters/8.md' }] }] },
-  })).resolves.toMatchObject({ passed: false, accepted: [] });
+  })).resolves.toMatchObject({ passed: false, accepted: [], remaining: [CHARACTER, LORE] });
   await expect(execute(agent, 'check_summary', { answer: { entries: 'none' } })).resolves.toMatchObject({ passed: false });
+
+  // A correction narrows the check to the entries it still writes.
+  await agent.narrowGroup([LORE]);
+  await expect(execute(agent, 'check_summary', { answer: { entries: [character] } })).resolves.toEqual({
+    passed: false,
+    accepted: [],
+    problems: [`${CHARACTER} (李青): not an entry you are writing now; leave it out`],
+    remaining: [LORE],
+  });
 });
 
-it('enforces tool permissions and records provider usage', async () => {
-  const { agent } = await preparedAgent();
+it.each([2, 3])('keeps workspace search and sandbox commands available under SDK contract %i', async (contract) => {
+  const { agent, sandbox } = await preparedAgent(contract);
   mocks.model.mockResolvedValue({ model: {}, providerOptions: {} });
-  const offered = ['read', 'ls', 'find', 'grep', 'run_command', 'read_source_entry', 'search_source_entries', 'check_summary'];
-  const blocked = ['write', 'edit', 'delete', 'bash', 'fetch'];
+  const workspaceTools = ['read', 'ls', 'find', 'grep', 'write', 'edit', 'delete'];
+  const offered = ['read', 'ls', 'find', 'grep', 'run_command', 'search_source_entries', 'check_summary',
+    contract === 2 ? 'read_source_entry' : 'search_sdk'];
   const turn = await agent.beforeTurn({
-    tools: Object.fromEntries([...offered, ...blocked].map((name) => [name, {}])),
+    tools: { ...Object.fromEntries(workspaceTools.map((name) => [name, {}])), ...agent.getTools() },
   } as never);
-  expect(turn.activeTools).toEqual(offered);
+  expect(new Set(turn.activeTools)).toEqual(new Set(offered));
   expect(turn.system).toContain('You are the Workshop WikiSummaryAgent');
   expect(turn.system).toContain('# Writing rules');
   expect(turn.maxSteps).toBe(200);
-  for (const toolName of blocked) {
+  for (const toolName of ['write', 'edit', 'delete', 'bash', 'fetch', contract === 2 ? 'search_sdk' : 'read_source_entry']) {
     expect(agent.beforeToolCall({ toolName } as never)).toMatchObject({ action: 'block' });
   }
+  const command = { command: 'rg -n 焚天阁 /workspace/sdk/references/builtin' };
+  expect(agent.beforeToolCall({ toolName: 'run_command' } as never)).toBeUndefined();
+  await execute(agent, 'run_command', command);
+  expect(sandbox.runCommand).toHaveBeenCalledWith(command);
+});
 
-  await expect(agent.readUsage()).resolves.toEqual({ inputTokens: 0, outputTokens: 0, modelSteps: 0 });
-  agent.onStepFinish({ usage: { inputTokens: 1_200, outputTokens: 300 } } as never);
-  agent.onStepFinish({ usage: { inputTokens: 800, outputTokens: undefined } } as never);
-  await expect(agent.readUsage()).resolves.toEqual({ inputTokens: 2_000, outputTokens: 300, modelSteps: 2 });
+it('records provider usage', async () => {
+  const { agent } = await preparedAgent();
+  await expect(agent.readUsage()).resolves.toMatchObject({ inputTokens: 0, outputTokens: 0, modelSteps: 0 });
+  agent.onStepEnd({
+    usage: { inputTokens: 1_200, inputTokenDetails: { cacheReadTokens: 1_000, cacheWriteTokens: 150 }, outputTokens: 300 },
+    response: { modelId: 'claude-opus-5-5' },
+  } as never);
+  agent.onStepEnd({ usage: { inputTokens: 800, inputTokenDetails: {}, outputTokens: undefined, outputTokenDetails: {} } } as never);
+  await expect(agent.readUsage()).resolves.toEqual({
+    inputTokens: 2_000, cacheReadTokens: 1_000, cacheWriteTokens: 150, outputTokens: 300, reasoningTokens: 0,
+    peakInputTokens: 1_200, modelSteps: 2, models: ['claude-opus-5-5'],
+  });
+});
+
+it('recovers a turn its object lost for as long as a lane Workflow may wait for it', () => {
+  // Think reads the window from the Agent's class; a turn older than it is ended as interrupted.
+  const { submissionRecoveryStaleMs } = WikiSummaryAgent as unknown as { submissionRecoveryStaleMs: number };
+  expect(submissionRecoveryStaleMs).toBeGreaterThanOrEqual(wikiAgentSettingsPolicy.maxPromptTimeoutMinutes * 60_000);
+});
+
+it('keeps counting on a usage record an earlier version wrote for the lane', async () => {
+  const { agent, stored } = await preparedAgent();
+  stored.set('wiki-summary:usage', { inputTokens: 2_000, outputTokens: 300, modelSteps: 2 });
+  agent.onStepEnd({ usage: { inputTokens: 500, inputTokenDetails: { cacheReadTokens: 400 }, outputTokens: 50 } } as never);
+  await expect(agent.readUsage()).resolves.toMatchObject({
+    inputTokens: 2_500, cacheReadTokens: 400, outputTokens: 350, peakInputTokens: 500, modelSteps: 3,
+  });
 });

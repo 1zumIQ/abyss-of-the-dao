@@ -115,13 +115,12 @@ export function useModalVerticalCover({
   const onModeChangeRef = useRef(onModeChange);
   onModeChangeRef.current = onModeChange;
 
-  const mobileViewportMatches = useSyncExternalStore(
+  const isMobileViewport = useSyncExternalStore(
     subscribeToModalVerticalCoverViewport,
     isModalVerticalCoverViewport,
     getModalVerticalCoverServerSnapshot,
   );
-  const isMobileViewport = enabled && mobileViewportMatches;
-  const isCoverViewport = enabled && (mobileViewportMatches || desktopEnabled);
+  const isCoverViewport = enabled && (isMobileViewport || desktopEnabled);
 
   const updatePhase = useCallback((nextPhase: ModalVerticalCoverPhase) => {
     phaseRef.current = nextPhase;

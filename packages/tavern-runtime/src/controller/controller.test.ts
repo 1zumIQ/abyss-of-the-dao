@@ -3747,6 +3747,39 @@ describe('Workshop Tavern controller', () => {
     expect(managedComponentSelection(harness.adapter).revision).toBe(installed.revision + 1);
   });
 
+  it('reloads character eligibility after a legacy install, an opt-out upgrade and a downgrade', async () => {
+    const harness = createHarness();
+    const initial = await capture(harness);
+    await apply(harness, characterPlan(initial.snapshotId), 'install-legacy-character');
+    const reload = async () => (await readWorkshopTavernRuntimeContent(harness.adapter)).entities;
+    const [legacy] = await reload();
+    expect(legacy).toMatchObject({ entryId, kind: 'character' });
+    expect(legacy).not.toHaveProperty('injection');
+
+    const installed = await capture(harness);
+    const upgrade = plan(installed.snapshotId, {
+      entryKind: 'character', version: '2.0.0',
+      sha256: upgradedArtifactSha256, documentSha256: upgradedReleaseDocumentSha256,
+    });
+    const target = upgrade.target.packages[0]!;
+    target.contentVersion = 3;
+    const injection = { beautyRankings: false };
+    registerSignedEntry(target.release, entryId, {
+      entryId, kind: 'character', defaultEnabled: true,
+      content: { displayName: '林雪', worldbook: signedWorldbook(), images: [], injection },
+    });
+    await apply(harness, upgrade, 'upgrade-character-pools', [artifactTransfer(upgrade)]);
+    expect(await reload()).toMatchObject([{ uid: legacy!.uid, version: '2.0.0', injection }]);
+    const ledger = harness.adapter.state.worldbooks.flatMap((book) => book.entries)
+      .find((entry) => entry.name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME);
+    expect(ledger?.extra?.[WORKSHOP_TAVERN_EXTRA_KEY]).toMatchObject({ schemaVersion: 4 });
+
+    const updated = await capture(harness);
+    const downgrade = characterPlan(updated.snapshotId);
+    await apply(harness, downgrade, 'restore-legacy-character', [artifactTransfer(downgrade)]);
+    expect(await reload()).toEqual([legacy]);
+  });
+
   it.each(['invalid', 'future', 'different-revision'] as const)('keeps installed entities readable with %s component preferences while rejecting writes', async (condition) => {
     const adapter = new FakeAdapter();
     const harness = createHarness(adapter);

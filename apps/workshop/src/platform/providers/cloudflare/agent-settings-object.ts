@@ -2,7 +2,7 @@ import 'server-only';
 
 import { DurableObject } from 'cloudflare:workers';
 
-import { agentCredentialAvailable, type AgentModelAccess } from '@daoyuan/agent-runtime/model';
+import { agentCredentialAvailable, agentGatewayId, type AgentModelAccess } from '@daoyuan/agent-runtime/model';
 import type { AgentProvider, AgentSettingsPolicy, AgentSettingsRows, AgentSettingsView } from '@daoyuan/agent-runtime/settings';
 
 /** The one settings object of a task, which operators open by this name in the Cloudflare dashboard. */
@@ -83,5 +83,7 @@ export async function readAgentSettingsView(
   const result = task.policy.decode(await readAgentSettingsRows(task.namespace));
   const keyConfigured = result.kind === 'configured'
     && await agentCredentialAvailable(env, task.model, result.settings.provider);
-  return task.policy.view(result, (_provider: AgentProvider) => keyConfigured);
+  const view = task.policy.view(result, (_provider: AgentProvider) => keyConfigured);
+  if (view.status === 'configured') view.provider.gateway = agentGatewayId(env, task.model, view.provider);
+  return view;
 }

@@ -5,7 +5,7 @@ import {
   REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
 } from '@daoyuan/domain/registry/snapshot';
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
-import { anyAbortSignal } from '@daoyuan/ui/embed/abort-signal';
+import { anyAbortSignal } from '@daoyuan/embed/host/abort-signal';
 
 import {
   WorkshopPreviewReleaseDocumentReadError,

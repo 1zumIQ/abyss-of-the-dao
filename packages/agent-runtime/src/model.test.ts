@@ -1,17 +1,18 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { agentProviderKey, createAgentModel, type AgentModelAccess } from '@daoyuan/agent-runtime/model';
+import { agentCredentialAvailable, agentProviderKey, createAgentModel, type AgentModelAccess } from '@daoyuan/agent-runtime/model';
 import type { AgentSettings } from '@daoyuan/agent-runtime/settings';
 
 const modelAccess: AgentModelAccess = {
   agent: 'Script Review Agent',
   keySecretPrefix: 'SCRIPT_REVIEW_AGENT_KEY_',
-  gateways: { production: 'gateway', preview: 'gateway-preview', development: 'gateway-local' },
+  gatewayBinding: 'TEST_AI_GATEWAY_ID',
 };
 
 const metadata = { attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37201' };
 const env = {
   DAOYUAN_ENVIRONMENT: 'preview',
+  TEST_AI_GATEWAY_ID: 'gateway-preview',
   SCRIPT_REVIEW_AGENT_KEY_DIRECT: 'sk-test',
   WORKSHOP_DATABASE_URL: 'postgres://secret',
 } as const;
@@ -25,7 +26,7 @@ function settings(
       id: 'direct',
       access,
       baseUrl: access === 'openai-compatible' ? 'https://api.compatible.example/v1' : null,
-      apiKeySecret: access === 'ai-gateway' ? null : 'SCRIPT_REVIEW_AGENT_KEY_DIRECT',
+      apiKeySecret: access.startsWith('ai-gateway') ? null : 'SCRIPT_REVIEW_AGENT_KEY_DIRECT',
       gateway: null,
     },
     model: access === 'ai-gateway' ? 'openai/gpt-5.5' : 'reviewer-model',
@@ -134,6 +135,67 @@ it('builds an AI Gateway model only with the AI binding', async () => {
   expect(built.providerOptions).toEqual({});
 });
 
+it('declines gateway access when the deployment is missing its route', async () => {
+  const fetch = vi.fn();
+  const unconfigured = { ...env, TEST_AI_GATEWAY_ID: undefined, AI: { fetch } } as never;
+  const configured = settings('ai-gateway');
+  await expect(agentCredentialAvailable(unconfigured, modelAccess, configured.provider)).resolves.toBe(false);
+  await expect(createAgentModel(unconfigured, modelAccess, configured, metadata)).rejects.toThrow('TEST_AI_GATEWAY_ID');
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('requires provider credentials on catalog calls and surfaces a gateway refusal', async () => {
+  const run = vi.fn(async () => { throw new Error('Provider credentials required'); });
+  const configured = settings('ai-gateway');
+  const snapshot = { ...configured, provider: { ...configured.provider, gateway: 'stale-evaluation-route' } };
+  const scopedEnv = { ...env, TEST_AI_GATEWAY_ID: 'new-task-route', AI: { run } } as never;
+  const { model } = await createAgentModel(scopedEnv, modelAccess, snapshot, metadata);
+  await expect((model as Exclude<typeof model, string>).doGenerate({
+    prompt: [{ role: 'user', content: [{ type: 'text', text: 'Hello' }] }],
+  })).rejects.toThrow('Provider credentials required');
+  expect(run).toHaveBeenCalledTimes(1);
+  expect(run).toHaveBeenCalledWith('openai/gpt-5.5', expect.anything(), expect.objectContaining({
+    gateway: expect.objectContaining({ id: 'new-task-route' }),
+    extraHeaders: expect.objectContaining({ 'cf-aig-no-wholesale': 'true' }),
+  }));
+});
+
+it.each([
+  ['claude-opus-5-5', { type: 'required' }, 'auto', ['lookup', 'answer']],
+  ['claude-sonnet-5-5', { type: 'tool', toolName: 'answer' }, 'auto', ['answer']],
+  ['claude-haiku-5-5', { type: 'required' }, 'any', ['lookup', 'answer']],
+] as const)('routes %s through native Anthropic BYOK', async (modelId, toolChoice, nativeChoice, offered) => {
+  const fetch = vi.fn(async (_url: string, _init: RequestInit) => Response.json({
+    id: 'msg_test', type: 'message', role: 'assistant', model: modelId,
+    content: [{ type: 'text', text: 'Done' }],
+    stop_reason: 'end_turn', stop_sequence: null,
+    usage: { input_tokens: 1, output_tokens: 1 },
+  }));
+  const { model, providerOptions } = await createAgentModel(
+    { ...env, AI: { fetch } } as never,
+    modelAccess,
+    settings('ai-gateway-anthropic', { model: modelId, effort: 'medium' }),
+    metadata,
+  );
+  await (model as Exclude<typeof model, string>).doGenerate({
+    prompt: [{ role: 'user', content: [{ type: 'text', text: 'Summarize' }] }],
+    tools: ['lookup', 'answer'].map((name) => ({ type: 'function', name, inputSchema: { type: 'object' } })),
+    toolChoice,
+    providerOptions,
+  });
+  expect(fetch).toHaveBeenCalledTimes(1);
+  const [url, request] = fetch.mock.calls[0]!;
+  expect(new URL(url).pathname).toBe('/ai-gateway/gateways/gateway-preview/anthropic/v1/messages');
+  expect(new Headers(request.headers).has('x-api-key')).toBe(false);
+  expect(new Headers(request.headers).get('cf-aig-no-wholesale')).toBe('true');
+  const body = JSON.parse(String(request.body));
+  expect(body).toMatchObject({
+    model: modelId, tool_choice: { type: nativeChoice }, output_config: { effort: 'medium' },
+    tools: offered.map((name) => expect.objectContaining({ name })),
+  });
+  expect(body.thinking?.type ?? 'adaptive').toBe('adaptive');
+});
+
 it('reads only key secrets under the Agent prefix, and only when they are set', async () => {
   const direct = settings('anthropic').provider;
   await expect(agentProviderKey(env, modelAccess, direct)).resolves.toBe('sk-test');
@@ -167,4 +229,84 @@ it('reads another task\'s key secrets only under that task\'s prefix', async () 
     .resolves.toBe('sk-wiki');
   await expect(createAgentModel(env as never, wiki, settings('anthropic'), metadata))
     .rejects.toThrow('The Wiki Summary Agent key secret of provider direct is not set');
+});
+
+describe('Anthropic prompt caching', () => {
+  const reply = Response.json({
+    id: 'msg_test', type: 'message', role: 'assistant', model: 'claude-opus-5-5',
+    content: [{ type: 'text', text: 'Done' }],
+    stop_reason: 'end_turn', stop_sequence: null,
+    usage: { input_tokens: 1, output_tokens: 1 },
+  });
+  // A turn's later step: the system prompt, the task, the model's tool call and its result.
+  const call = {
+    prompt: [
+      { role: 'system', content: 'Frame and instructions' },
+      { role: 'user', content: [{ type: 'text', text: 'Summarize these entries' }] },
+      { role: 'assistant', content: [{ type: 'tool-call', toolCallId: 'call', toolName: 'lookup', input: { id: 1 } }] },
+      { role: 'tool', content: [{ type: 'tool-result', toolCallId: 'call', toolName: 'lookup', output: { type: 'text', value: 'Entry 1' } }] },
+    ],
+    tools: ['lookup', 'answer'].map((name) => ({ type: 'function', name, inputSchema: { type: 'object' } })),
+  };
+
+  function cacheControls(value: unknown): number {
+    if (Array.isArray(value)) return value.reduce((sum: number, item) => sum + cacheControls(item), 0);
+    if (typeof value !== 'object' || value === null) return 0;
+    return Object.entries(value).reduce((sum, [key, item]) => sum + (key === 'cache_control' ? 1 : cacheControls(item)), 0);
+  }
+
+  it.each([
+    ['anthropic', (fetch: unknown) => {
+      vi.stubGlobal('fetch', fetch);
+      return env;
+    }],
+    ['ai-gateway-anthropic', (fetch: unknown) => ({ ...env, AI: { fetch } })],
+  ] as const)('marks the tools, the system prompt and the latest message on the %s wire', async (access, environment) => {
+    const fetch = vi.fn(async (_url: string, _init: RequestInit) => reply.clone());
+    const { model, providerOptions } = await createAgentModel(
+      environment(fetch) as never, modelAccess, settings(access, { model: 'claude-opus-5-5' }), metadata,
+    );
+    await (model as Exclude<typeof model, string>).doGenerate({ ...call, providerOptions } as never);
+    const body = JSON.parse(String(fetch.mock.calls[0]![1].body));
+    const ephemeral = { type: 'ephemeral' };
+    expect(body.tools.map(({ cache_control: control }: { cache_control?: unknown }) => control)).toEqual([undefined, ephemeral]);
+    expect(body.system.at(-1).cache_control).toEqual(ephemeral);
+    expect(body.messages.at(-1).content.at(-1).cache_control).toEqual(ephemeral);
+    // Three of Anthropic's four breakpoints; the earlier messages carry none.
+    expect(cacheControls(body)).toBe(3);
+  });
+
+  it('leaves other transports unmarked', async () => {
+    const fetch = vi.fn(async (_url: string, _init: RequestInit) => serverEvents(responsesStream(['ok'])));
+    vi.stubGlobal('fetch', fetch);
+    const { model } = await createAgentModel(env as never, modelAccess, settings('openai-responses'), metadata);
+    const { stream } = await (model as Exclude<typeof model, string>).doStream(call as never);
+    for await (const _part of stream as unknown as AsyncIterable<unknown>) { /* drain */ }
+    expect(cacheControls(JSON.parse(String(fetch.mock.calls[0]![1].body)))).toBe(0);
+  });
+});
+
+it('routes a Gateway OpenAI model through the native Responses endpoint without storing it', async () => {
+  const fetch = vi.fn(async (_url: string, _init: RequestInit) => serverEvents(responsesStream(['ok'])));
+  const { model, providerOptions } = await createAgentModel(
+    { ...env, AI: { fetch } } as never,
+    modelAccess,
+    settings('ai-gateway-openai', { model: 'gpt-6.2-sol', effort: 'xhigh' }),
+    metadata,
+  );
+  expect(providerOptions).toEqual({ openai: { store: false, reasoningEffort: 'xhigh', forceReasoning: true } });
+  const { stream } = await (model as Exclude<typeof model, string>).doStream({
+    prompt: [{ role: 'user', content: [{ type: 'text', text: 'Summarize' }] }],
+    tools: [{ type: 'function', name: 'lookup', inputSchema: { type: 'object' } }],
+    providerOptions,
+  } as never);
+  for await (const _part of stream as unknown as AsyncIterable<unknown>) { /* drain */ }
+  expect(fetch).toHaveBeenCalledOnce();
+  const [url, request] = fetch.mock.calls[0]!;
+  expect(new URL(url).pathname).toBe('/ai-gateway/gateways/gateway-preview/openai/responses');
+  expect(new Headers(request.headers).has('authorization')).toBe(false);
+  expect(new Headers(request.headers).get('cf-aig-no-wholesale')).toBe('true');
+  expect(JSON.parse(String(request.body))).toMatchObject({
+    model: 'gpt-6.2-sol', store: false, reasoning: { effort: 'xhigh' }, tools: [expect.objectContaining({ name: 'lookup' })],
+  });
 });

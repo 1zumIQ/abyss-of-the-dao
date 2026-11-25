@@ -115,6 +115,7 @@
     "@daoyuan/crypto": "workspace:*",
     "@daoyuan/database": "workspace:*",
     "@daoyuan/domain": "workspace:*",
+    "@daoyuan/embed": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
     "@daoyuan/modal": "workspace:*",
     "@daoyuan/monitoring": "workspace:*",

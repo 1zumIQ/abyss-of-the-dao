@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import type { ThinkWorkflowStep } from '@cloudflare/think/workflows';
 import { z } from 'zod';
 
+import { NO_AGENT_MODEL_USAGE } from '@daoyuan/agent-runtime/usage';
 import type { ScriptReviewAgentRuntime } from '@daoyuan/script-review/workflow/agent-stage';
 import type { ScriptReviewStepPolicy, ScriptReviewWorkflowStep } from '@daoyuan/script-review/workflow/analysis';
 import { SCRIPT_REVIEW_MODELS } from '@daoyuan/script-review/workflow/classifier';
@@ -74,6 +75,7 @@ function createRuntime() {
     readDerivedView: vi.fn(async () => 'deobfuscated()'),
     prepareReview: vi.fn(async () => true),
     clearMessages: vi.fn(async () => undefined),
+    readModelUsage: vi.fn(async () => NO_AGENT_MODEL_USAGE),
     releaseReview: vi.fn(async () => undefined),
   };
   const settings = {
@@ -97,7 +99,13 @@ it('hands the durable input, its run ID and the Workflow step to the analysis co
   const outcome = { attemptId, status: 'failed' };
   const output = z.object({ reviewed: z.boolean() });
   mocks.analyse.mockImplementation(async (_run: unknown, step: ScriptReviewWorkflowStep) => {
-    await expect(step.do('start analysis', policy, async () => 'started')).resolves.toBe('started');
+    // The second step must be able to run before the first one has finished.
+    let finishFirst!: (value: string) => void;
+    const pending = new Promise<string>((resolve) => { finishFirst = resolve; });
+    const first = step.do('first', policy, () => pending);
+    await expect(step.do('second', policy, async () => 'second result')).resolves.toBe('second result');
+    finishFirst('first result');
+    await expect(first).resolves.toBe('first result');
     await expect(step.prompt('review', { prompt: 'Review the scripts', output, timeout: '30 minutes' }))
       .resolves.toEqual({ reviewed: true });
     return outcome;
@@ -107,7 +115,7 @@ it('hands the durable input, its run ID and the Workflow step to the analysis co
   await expect(createScriptReviewAgentAnalysis(createRuntime().runtime)(run, step as unknown as ThinkWorkflowStep))
     .resolves.toBe(outcome);
   expect(mocks.analyse).toHaveBeenCalledExactlyOnceWith(run, expect.anything());
-  expect(step.do).toHaveBeenCalledExactlyOnceWith('start analysis', policy, expect.any(Function));
+  expect(step.do.mock.calls.map(([name, config]) => [name, config])).toEqual([['first', policy], ['second', policy]]);
   expect(step.prompt).toHaveBeenCalledExactlyOnceWith('review', { prompt: 'Review the scripts', output, timeout: '30 minutes' });
 });
 

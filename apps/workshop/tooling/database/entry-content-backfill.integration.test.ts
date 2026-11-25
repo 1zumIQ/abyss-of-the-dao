@@ -13,7 +13,7 @@ import {
 import { WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES } from '@daoyuan/domain/assets';
 import { materializeWorkshopEntries, WORKSHOP_ENTRY_CONTENT_MAX_BYTES } from '@daoyuan/domain/entry-content/resource';
 import { authoringDraftEnvelopeSchemaV3, legacyAuthoringDraftCodecV3 } from '@daoyuan/domain/mod-content/draft';
-import { legacySubmissionContentCodecV3 } from '@daoyuan/domain/submission/content';
+import { legacySubmissionContentCodecV3, submissionContentEnvelopeSchemaV3 } from '@daoyuan/domain/submission/content';
 import { reconstructLegacyEntryContentRecord } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import { materializeSubmissionContent } from '@daoyuan/domain/submission/materialize';
 import { packageReleaseAuthoringSnapshotCodec } from '@daoyuan/domain/submission/published-authoring-snapshot';
@@ -73,7 +73,7 @@ const draftSlice = {
 };
 
 // A shipped v3 release authoring snapshot holding Regex and script bodies.
-const releasedContent = legacySubmissionContentCodecV3.encode({
+const releasedContent = submissionContentEnvelopeSchemaV3.parse({ schemaVersion: 3, data: {
   contentVersion: 2,
   package: { type: 'mod', id: packageId, name: `${publisherId}.snow`, version: '1.0.0', displayName: '示例 MOD', publisherId },
   summary: '一个用于夹具的最小 MOD', tags: ['story'], dependencies: { 'daoyuan.core': '^1.0.0' }, conflicts: {},
@@ -83,7 +83,7 @@ const releasedContent = legacySubmissionContentCodecV3.encode({
   },
   ordering: { worldbookOrder: [], regexOrder: [regexEntryId], scriptOrder: [scriptEntryId], styleOrder: [], openingPresetOrder: [] },
   openingPresets: {}, readme: null, styles: {}, assets: {},
-} as never);
+} });
 const releaseSnapshot = {
   schemaVersion: 3,
   data: {

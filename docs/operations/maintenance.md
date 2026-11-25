@@ -19,6 +19,10 @@ Every step is a `daoyuan version` command (run `pnpm -s daoyuan schema version <
 for flags). Each prints one JSON envelope; large diffs, provenance and reports are
 run artifacts under `.daoyuan/runs/<id>/`. Mutating steps are dry runs without
 `--apply`, and `--apply` writes only local files.
+The commands, like `daoyuan assets images`, reach `@daoyuan/data` and
+`@daoyuan/card-data` through the bindings in
+[`tooling/data-operations`](../../tooling/data-operations/README.md); the logic
+stays in the two packages, which depend on neither the App manifest nor the CLI.
 Use these commands for extraction and comparison; do not overwrite an existing
 exact card source or hand-edit generated Manifests, loaders or pools.
 

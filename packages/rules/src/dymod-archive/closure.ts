@@ -524,7 +524,7 @@ export function assertDymodArchiveClosure(
       entryDocuments[indexedEntry.entryId] = decodeCanonicalEntryJson(
         declared.path,
         bytes,
-        dymodEntryDocumentSchema(indexedEntry.index.type),
+        dymodEntryDocumentSchema(indexedEntry.index.type, 'contentVersion' in manifest.payload ? manifest.payload.contentVersion : 1),
       );
     } else {
       textFiles.set(declared.path, assertTextContent(declared.path, bytes));

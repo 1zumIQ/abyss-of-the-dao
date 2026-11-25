@@ -18,7 +18,7 @@ import { ShareLandingInteractionInitializer } from '@/features/modal/share-landi
 import {
   createEmbedCloseMessage,
   encodeDaoyuanEmbedMessage,
-} from '@daoyuan/modal/embed/protocol/messages';
+} from '@daoyuan/embed/protocol/messages';
 import { EMBED_MODAL_ROUTE_ADAPTER } from '../modal-surface';
 import type { LoreTermLinkSource } from '@daoyuan/content/terms/domain';
 import { resolveRootSlotModalRoute } from '@/features/modal/navigation/source-resolvers';

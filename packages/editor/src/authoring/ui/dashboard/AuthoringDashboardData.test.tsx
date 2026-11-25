@@ -131,7 +131,9 @@ function mount(
   initial: AuthoringDashboardInitialState,
   url: Readonly<{ searchParams?: string; onUrlUpdate?: OnUrlUpdateFunction }> = {},
 ) {
-  return render(<NuqsTestingAdapter hasMemory searchParams={url.searchParams} onUrlUpdate={url.onUrlUpdate}>
+  // The adapter's default reset runs on every render and can abort a pending
+  // URL update while notifying the mounted dashboard.
+  return render(<NuqsTestingAdapter hasMemory resetUrlUpdateQueueOnMount={false} searchParams={url.searchParams} onUrlUpdate={url.onUrlUpdate}>
     <WorkshopBrowserAuthProvider createFacade={signedInFacade}>
       <WorkshopDataProvider>
         <AuthoringDashboardData initial={initial} />
@@ -162,8 +164,8 @@ describe('Dashboard query changes with the real SWR cache', () => {
     expect(server.reads).toEqual([]);
   });
 
-  it('hides the previous ownership rows and pauses creation while another scope loads', async () => {
-    server.hold('others');
+  it('hides the previous ownership rows and pauses creation until the new scope loads', async () => {
+    const release = server.hold('others');
     mount(ssrMine);
     await screen.findByRole('heading', { name: 'My SSR MOD' });
 
@@ -171,20 +173,15 @@ describe('Dashboard query changes with the real SWR cache', () => {
 
     expect(screen.queryByRole('heading', { name: 'My SSR MOD' })).not.toBeInTheDocument();
     expect(newWork()).toBeDisabled();
-  });
 
-  it('shows the other authors’ page once it loads', async () => {
-    mount(ssrMine);
-    await screen.findByRole('heading', { name: 'My SSR MOD' });
-
-    switchTo('authoringdashboard.otherAuthors');
-
+    await release();
     expect(await screen.findByRole('heading', { name: 'Other author MOD' })).toBeInTheDocument();
     await waitFor(() => expect(newWork()).toBeEnabled());
   });
 
   it('returns from other authors to a fresh page of the author’s own works', async () => {
     mount(ssrMine);
+    await screen.findByRole('heading', { name: 'My SSR MOD' });
     switchTo('authoringdashboard.otherAuthors');
     await screen.findByRole('heading', { name: 'Other author MOD' });
 

@@ -1,4 +1,4 @@
-import { AccessGateState } from '@daoyuan/workshop-governance/access/ui';
+import { AccessGateState } from '@daoyuan/workshop-client/access-gate';
 import { resolveWorkshopPublicSiteOrigin } from '@daoyuan/schema/workshop-runtime-environment';
 
 export default async function WorkshopAccessGatePreparingPage({ searchParams }: {

@@ -4,7 +4,7 @@ import {
   readTavernBridge,
   type TavernBridge,
 } from './tavern-window-bridge';
-import { injectWindowModule } from '@daoyuan/ui/embed/window-module';
+import { injectWindowModule } from '@daoyuan/embed/host/window-module';
 import {
   runtimeModuleUrlFor,
   termIndexUrlFor,

@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 
-import { PackagesData } from '@daoyuan/workshop-governance/administration/ui/data/PackagesData';
+import { PackagesData } from '@daoyuan/workshop-administration/ui/data/PackagesData';
 import { parsePackageGovernancePageQuery } from '../_lib/package-governance-query';
 
 export default async function WorkshopPackageGovernancePage({

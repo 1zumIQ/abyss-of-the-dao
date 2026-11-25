@@ -23,7 +23,10 @@ function failure(name: string, message = 'failed', cause?: unknown) {
 /** A step that gives each round the next result, repeating the last. */
 function conversation(
   results: readonly unknown[],
-  gate: (answer: { value: number }) => AgentAnswerVerdict<string> = ({ value }) => ({ accepted: `accepted ${value}` }),
+  gate: (answer: { value: number }, previous: string | undefined) => AgentAnswerVerdict<string> = ({ value }) => (
+    { accepted: `accepted ${value}` }
+  ),
+  options: Readonly<{ answerReturns?: number; restartPrompt?: (previous: string) => string }> = {},
 ) {
   const rounds: { name: string; prompt: string }[] = [];
   const events: string[] = [];
@@ -49,8 +52,9 @@ function conversation(
       prompt: 'Review it',
       output,
       timeoutMinutes: 10,
-      gate: async (answer) => gate(answer),
+      gate: async (answer, previous) => gate(answer, previous),
       clearConversation,
+      ...options,
     }),
   };
 }
@@ -77,6 +81,46 @@ describe('runAgentConversation', () => {
     expect(chat.rounds).toHaveLength(3);
   });
 
+  it('asks only for what a partial verdict names, and gives the gate what the last return kept', async () => {
+    const seen: (string | undefined)[] = [];
+    const invalid = failure('ThinkPromptValidationError', 'invalid', { issues: [{ path: ['value'], message: 'Too small' }] });
+    const chat = conversation([{ value: 1 }, invalid, { value: 2 }], ({ value }, previous) => {
+      seen.push(previous);
+      return value === 1
+        ? { returned: ['Part b is missing.'], failure: 'kept a', request: 'Give part b only.' }
+        : { accepted: `${previous} and b` };
+    }, { answerReturns: 3 });
+    await expect(chat.run()).resolves.toBe('kept a and b');
+    expect(seen).toEqual([undefined, 'kept a']);
+    expect(chat.rounds[1]!.prompt).toContain('Give part b only.');
+    expect(chat.rounds[1]!.prompt).not.toContain('complete answer');
+    // A schema failure of the correction still asks for the correction, not the whole answer.
+    expect(chat.rounds[2]!.prompt).toContain('- value: Too small');
+    expect(chat.rounds[2]!.prompt).toContain('Give part b only.');
+  });
+
+  it('bounds the returns as the task sets, and the problem lines of one return', async () => {
+    const problems = Array.from({ length: 130 }, (_, index) => `Problem ${index + 1}.`);
+    const chat = conversation([{ value: 1 }], () => ({ returned: problems, failure: 'rejected' }), { answerReturns: 4 });
+    await expect(chat.run()).resolves.toBe('rejected');
+    expect(chat.rounds).toHaveLength(5);
+    const message = chat.rounds[1]!.prompt;
+    expect(message).toContain('- Problem 100.');
+    expect(message).not.toContain('Problem 101.');
+    expect(message).toContain('30 more problems');
+  });
+
+  it('restarts a cleared conversation from the correction once an answer was returned', async () => {
+    const chat = conversation(
+      [{ value: 1 }, failure('ThinkPromptError', UNRECOVERED), { value: 2 }],
+      ({ value }) => (value === 1 ? { returned: ['Part b is missing.'], failure: 'kept a' } : { accepted: 'done' }),
+      { restartPrompt: (previous) => `Write what ${previous} lacks` },
+    );
+    await expect(chat.run()).resolves.toBe('done');
+    expect(chat.events).toEqual(['review', 'review round 2', 'clear', 'review round 3']);
+    expect(chat.rounds[2]!.prompt).toBe('Write what kept a lacks');
+  });
+
   it('returns a schema failure and a turn without an answer as messages', async () => {
     const invalid = failure('ThinkPromptValidationError', 'invalid', { issues: [{ path: ['value'], message: 'Too small' }] });
     const noAnswer = failure('ThinkPromptError', 'Model ended the turn without calling the think_final_answer tool');
@@ -84,6 +128,15 @@ describe('runAgentConversation', () => {
     await expect(chat.run()).resolves.toBe('accepted 3');
     expect(chat.rounds[1]!.prompt).toContain('- value: Too small');
     expect(chat.rounds[2]!.prompt).toContain('without giving an answer');
+  });
+
+  it.each([
+    'Model response did not contain a tool call even though tool choice was required.',
+    'Model response did not contain a call to the required tool \'think_final_answer\'.',
+  ])('returns a step whose required tool call the model left out as a message: %s', async (message) => {
+    const chat = conversation([failure('ThinkPromptError', message), { value: 5 }]);
+    await expect(chat.run()).resolves.toBe('accepted 5');
+    expect(chat.rounds[1]!.prompt).toContain('without giving an answer');
   });
 
   it('surfaces the error once unusable answers use up the returns', async () => {

@@ -13,6 +13,11 @@
 > This replaces the universal packages-first/App-exception rule, while retaining
 > the specific shared and independent capability boundaries below.
 >
+> Amended: 2026-11-24 by [presentation and operator edges](./2026-11-24-presentation-and-operator-edges.md).
+> The iframe message and theme protocol and the business-free host-embedding
+> mechanisms belong to `@daoyuan/embed`, not Modal and UI as stated below, and
+> the administration console belongs to `@daoyuan/workshop-administration`.
+>
 > Implementation status: See [project structure](../architecture/project-structure.md)
 > for the current inventory. Target names do not establish feature delivery.
 >

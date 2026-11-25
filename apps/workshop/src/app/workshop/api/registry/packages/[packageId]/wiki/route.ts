@@ -1,4 +1,7 @@
+import { readWikiContentEquivalentVersions } from '@daoyuan/wiki-authoring/server/publication-source';
+
 import { readWikiPackagePublication } from '#workshop/provider/wiki-publication';
+import { withWorkshopDb } from '@/platform/database';
 
 import { createWorkshopRegistryHeadHandler } from '../../../_lib/head';
 import { createWikiPackagePublicationHttpHandler } from './_lib/handler';
@@ -13,6 +16,11 @@ type WikiPackagePublicationRouteContext = Readonly<{
 const getWikiPackagePublication = createWikiPackagePublicationHttpHandler({
   environment: process.env,
   readPublished: readWikiPackagePublication,
+  readContentVersions: (sources) => (
+    sources.length === 0 ? Promise.resolve(new Map()) : withWorkshopDb((database) => (
+      readWikiContentEquivalentVersions(database, sources)
+    ))
+  ),
 });
 
 export function GET(

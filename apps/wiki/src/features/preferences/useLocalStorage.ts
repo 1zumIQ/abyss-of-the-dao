@@ -114,6 +114,29 @@ export function useLocalStorageState<T>(
     };
   }, [codec, key, preserveUnreadable]);
 
+  // Another tab's write arrives as a `storage` event; this tab's own writes do not.
+  useEffect(() => {
+    if (hydratedKey !== key) return;
+    const adopt = (event: StorageEvent) => {
+      // A removed key keeps this tab's value: a later change writes it back.
+      if (event.storageArea !== window.localStorage || event.key !== key || event.newValue === null) return;
+      const raw = event.newValue;
+      const parsed = codec.safeDecodeJson(raw);
+      if (parsed.success) {
+        const next = parsed.data.data;
+        // The same stored value keeps its identity, so consumers do not rerender.
+        setValue((current) => (codec.encodeJson(current) === codec.encodeJson(next) ? current : next));
+        setIssue(null);
+        setPreservedKey(null);
+      } else if (preserveUnreadable) {
+        setIssue(classifyUnreadable(raw, codec.schemaVersion));
+        setPreservedKey(key);
+      }
+    };
+    window.addEventListener('storage', adopt);
+    return () => window.removeEventListener('storage', adopt);
+  }, [codec, hydratedKey, key, preserveUnreadable]);
+
   useEffect(() => {
     if (hydratedKey !== key || preservedKey === key) return;
 

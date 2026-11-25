@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import semver from 'semver';
 
 import type { WorkshopDatabase, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -18,6 +18,7 @@ import { wikiSelectionFingerprint, type WikiPublicationSelections } from '../pub
 import {
   highestRelease,
   readWikiYankedAgentSources,
+  wikiEntryContentEquals,
   wikiEntryMember,
   wikiEntryPublic,
 } from './release-source';
@@ -187,4 +188,37 @@ export function readWikiPublicationSelections(database: WorkshopDatabase): Promi
       })),
     };
   }, selectionSnapshot);
+}
+
+/**
+ * For each published Workshop document, by the release and entry it was
+ * written from, the versions of every release that holds the same content of
+ * the entry, its own included and in no order. The Workshop release page
+ * embeds the document for those releases. One read; nothing for an empty
+ * list.
+ */
+export async function readWikiContentEquivalentVersions(
+  database: WorkshopDatabase,
+  sources: readonly Readonly<{ entryId: string; releaseId: string }>[],
+): Promise<ReadonlyMap<string, readonly string[]>> {
+  const versions = new Map<string, string[]>();
+  if (sources.length === 0) return versions;
+  const sourceRelease = sql`(case ${workshopPackageReleaseEntries.entryId} ${sql.join(
+    sources.map(({ entryId, releaseId }) => sql`when ${entryId}::uuid then ${releaseId}::uuid`),
+    sql` `,
+  )} end)`;
+  const rows = await database
+    .select({ entryId: workshopPackageReleaseEntries.entryId, version: workshopPackageReleases.version })
+    .from(workshopPackageReleaseEntries)
+    .innerJoin(workshopPackageReleases, eq(workshopPackageReleases.releaseId, workshopPackageReleaseEntries.releaseId))
+    .where(and(
+      inArray(workshopPackageReleaseEntries.entryId, sources.map(({ entryId }) => entryId)),
+      wikiEntryContentEquals(workshopPackageReleaseEntries.entryId, workshopPackageReleaseEntries.releaseId, sourceRelease),
+    ));
+  for (const { entryId, version } of rows) {
+    const list = versions.get(entryId) ?? [];
+    list.push(version);
+    versions.set(entryId, list);
+  }
+  return versions;
 }

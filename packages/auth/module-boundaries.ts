@@ -4,11 +4,11 @@ export default {
   packageEntries: {
     idPrefix: 'shared-auth',
     // Wiki's issuer and consumer mechanisms run on the server, except its
-    // runtime configuration schemas (browser-safe) and its auth client and
-    // dialogs (client code).
+    // runtime configuration schemas (browser-safe) and its auth client
+    // (client code).
     runtimeKind: (key) => {
       const subpath = key.slice(2);
-      if (subpath === 'wiki/client' || subpath.startsWith('wiki/ui')) return 'client';
+      if (subpath === 'wiki/client') return 'client';
       if (subpath.startsWith('wiki/') && subpath !== 'wiki/config') return 'server';
       return subpath.startsWith('server/') || subpath.endsWith('/server') ? 'server' : 'browser-safe';
     },
@@ -29,7 +29,7 @@ export default {
   ],
   allowedEdges: {
     'shared-auth.consumer-subject-config': ['schema.base64', 'schema.runtime-environment', 'shared-auth.session-config'],
-    'shared-auth.external-auth-host': ['shared-auth.contracts', 'ui.embed-parent-window'],
+    'shared-auth.external-auth-host': ['shared-auth.contracts', 'embed.host'],
     'shared-auth.browser': ['crypto.ed25519', 'crypto.ed25519-keys', 'crypto.errors', 'crypto.native', 'crypto.p256', 'crypto.sha256', 'monitoring.request-lifetime', 'shared-auth.contracts'],
     'shared-auth.session-server': ['shared-auth.contracts', 'shared-auth.session-config'],
     'shared-auth.principal-server': ['shared-auth.contracts', 'shared-auth.session-config', 'shared-auth.session-server'],
@@ -54,13 +54,6 @@ export default {
       'schema.versioned-envelope',
       'shared-auth.contracts',
       'shared-auth.session-config',
-    ],
-    'shared-auth.wiki-ui': [
-      'i18n.core',
-      'i18n.react',
-      'shared-auth.contracts',
-      'ui.feedback',
-      'ui.legal-consent',
     ],
     'shared-auth.wiki-embed-session': [
       'http.request-body',

@@ -2,13 +2,9 @@ import type { WorkspaceBoundaries } from '../../tooling/verification/module-boun
 
 export default {
   packageEntries: {
-    runtimeKind: (key) => key.startsWith('./embed/protocol/')
-      || key === './escape' || key === './layout' || key === './messages'
+    runtimeKind: (key) => key === './escape' || key === './layout' || key === './messages'
       ? 'browser-safe' : 'client',
     toId: (key) => `modal.${key.slice(2).replaceAll('/', '.')}`,
-    idMap: {
-      './embed/protocol/messages': 'modal.embed.protocol',
-    },
     skip: (key) => key.endsWith('.css'),
     grouping: 'directory',
   },
@@ -17,11 +13,10 @@ export default {
     { id: 'modal.cover-motion', sourceRoot: 'packages/modal/src/vertical-cover/cover-motion.ts', runtimeKind: 'browser-safe' },
   ],
   allowedEdges: {
-    'modal.embed.protocol': ['schema.versioned-envelope'],
-    'modal.embed.ui.frame-host': ['modal.embed.protocol'],
-    'modal.embed.ui.modal-bridge': ['modal.embed.protocol'],
+    'modal.embed.ui.frame-host': ['embed.protocol'],
+    'modal.embed.ui.modal-bridge': ['embed.protocol'],
     'modal.embed.ui.status': ['modal.embed.ui.modal-bridge', 'modal.frame', 'ui.state-panel'],
-    'modal.embed.ui.theme-bootstrap': ['modal.embed.protocol'],
+    'modal.embed.ui.theme-bootstrap': ['embed.protocol'],
     'modal.entry': ['modal.layout', 'modal.frame', 'modal.media', 'modal.vertical-cover', 'modal.messages'],
     'modal.frame': ['modal.escape', 'modal.messages'],
     'modal.lore': ['modal.frame', 'modal.messages', 'modal.cover-motion'],

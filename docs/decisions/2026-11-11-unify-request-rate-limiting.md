@@ -13,6 +13,17 @@
 > Update [capability ownership](../architecture/capability-package-boundaries.md)
 > when the runtime moves. This proposal does not supersede the surviving
 > authorization, replay, wire, or storage contracts in those documents.
+>
+> Admission amendment, 2026-11-22 ([#695](https://github.com/1zumIQ/abyss-of-the-dao/issues/695)):
+> the site quota repeats a Redis request only when no response arrived,
+> replacing "do not retry uncertain mutations" for this limiter. Each attempt
+> has a one-second deadline covering EVALSHA and its NOSCRIPT fallback, and an
+> expired deadline starts one second attempt, so admission still waits at most
+> two seconds for Redis. Within an attempt the SDK resends once when fetch
+> rejects before any response. A repeated request may follow one Redis already
+> counted, so the quota errs toward denial, never toward admission. Any response
+> is final: a Redis error, an undecodable body and an invalid result all fail
+> closed, and an unanswered check still returns 503 on every route.
 
 ## Context
 
@@ -330,3 +341,18 @@ day/week arguments. Live full rankings still request the dimensions they use.
   and provider replication or cold-script effects. Monthly/yearly field
   narrowing reduces bytes, not HMGET command count. Compare actual Upstash
   usage after rollout with the same topology and a comparable traffic window.
+
+## Amendment (2026-11-23): the share surface joins the network limiter
+
+The Worker-entry limiter also covers the Wiki's anonymous share surface, which
+does paid work for any caller: `GET`/`HEAD /api/og` renders an image for every
+distinct query, and the share Server Action stores a 30-day Redis record.
+`SHARE_IMAGE_RATE_LIMITER` allows 60 requests per 10 seconds per client
+address on `/api/og`, and `SHARE_CREATE_RATE_LIMITER` allows 20 per 60 seconds
+on `POST` requests that carry a Server Action header (`x-rsc-action` or
+`next-action`); creating a share is the Wiki's only action. A rejected request
+gets a plain-text 429 with the policy's window as `Retry-After`, no shared
+caching and no HEAD body; a missing or failing binding answers 503. The
+bindings use their own namespaces per environment
+(`apps/wiki/wrangler.jsonc`). Everything else in this decision is unchanged:
+other anonymous reads and page delivery stay unmetered.

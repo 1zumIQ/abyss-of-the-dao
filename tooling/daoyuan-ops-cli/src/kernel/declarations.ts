@@ -7,23 +7,28 @@ import { appDeclarationSchema } from '@daoyuan/app-manifest/declaration';
 import type { OperationContract } from './operation';
 
 /**
- * Declarations, `apps/<app>/daoyuan.config.ts` and the few packages whose
- * libraries need their own workspace, discovered at run time: the CLI never
- * imports an App statically. Their `load` references stay
- * unevaluated in the supervisor; only the worker inside the App's workspace
- * calls them.
+ * Declarations, discovered at run time: `apps/<app>/daoyuan.config.ts`, and
+ * `tooling/<workspace>/daoyuan.config.ts` for the tooling workspaces that
+ * bind package libraries, such as `tooling/data-operations` for the data
+ * packages. Packages hold none: they depend on neither the App manifest nor
+ * the CLI. Only a workspace's own root is read, so the fixture declarations
+ * nested in this CLI's tests are never discovered. The CLI never imports a
+ * declaring workspace statically. `load` references stay unevaluated in the
+ * supervisor; only the worker inside the declaring workspace calls them.
  */
 const DECLARATION_FILE = 'daoyuan.config.ts';
+/** Workspace parents whose direct children may declare. */
+const DECLARING_PARENTS = ['apps', 'tooling'] as const;
 export const CLI_WORKSPACE = 'tooling/daoyuan-ops-cli';
 
 export type LoadedDeclaration = Readonly<{
-  /** Repository-relative workspace, such as `apps/<app>`. */
+  /** Repository-relative workspace, such as `apps/<app>` or `tooling/data-operations`. */
   workspace: string;
   declaration: AppDeclaration;
 }>;
 
 export function declarationPaths(repositoryRoot: string): readonly string[] {
-  return ['apps', 'packages'].flatMap((parent) => readdirSync(join(repositoryRoot, parent), { withFileTypes: true })
+  return DECLARING_PARENTS.flatMap((parent) => readdirSync(join(repositoryRoot, parent), { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && existsSync(join(repositoryRoot, parent, entry.name, DECLARATION_FILE)))
     .map((entry) => `${parent}/${entry.name}`)
     .sort());
@@ -45,7 +50,7 @@ export async function loadDeclarations(repositoryRoot: string): Promise<readonly
   })));
 }
 
-/** How the worker finds its subject again inside the App's workspace. */
+/** How the worker finds its subject again inside the declaring workspace. */
 export type SubjectReference =
   | Readonly<{ kind: 'cli' }>
   | Readonly<{ kind: 'provision'; workspace: string; provision: string }>

@@ -48,13 +48,20 @@ function repository() {
   return { root, git, commit, localFork, remoteFork };
 }
 
-function task(taskId: string, directory: string, inputs: readonly string[], dependencies: readonly string[] = []): DryRunTask {
+function task(
+  taskId: string,
+  directory: string,
+  inputs: readonly string[],
+  dependencies: readonly string[] = [],
+  declared: readonly string[] = [],
+): DryRunTask {
   return {
     taskId,
     directory,
     command: 'run',
     dependencies,
     inputs: Object.fromEntries(inputs.map((input) => [input, 'hash'])),
+    resolvedTaskDefinition: { inputs: declared },
   };
 }
 
@@ -127,6 +134,25 @@ describe('affected gate scope', () => {
     ];
     expect(skippedInput(['tooling/verification/lint.mjs'], tasks, new Set(['@daoyuan/verification#lint'])))
       .toBe('tooling/verification/lint.mjs is in the cache key of @daoyuan/wiki#lint, which the filter skips');
+  });
+
+  // Turbo no longer lists a deleted file among a task's inputs; the glob that matched it remains.
+  const cli = (inputs: readonly string[]) => task('@daoyuan/ops-cli#test:unit', 'tooling/daoyuan-ops-cli', inputs, [], [
+    '../../apps/*/daoyuan.config.ts',
+    '../../packages/config/testing/**',
+    '!../../packages/config/testing/browser-fixture.ts',
+  ]);
+
+  it('runs every workspace when a deleted file matches a skipped task\'s input outside its workspace', () => {
+    const tasks = [cli(['src/main.ts']), task('@daoyuan/wiki#test:unit', 'apps/wiki', ['src/page.ts'])];
+    expect(skippedInput(['apps/wiki/daoyuan.config.ts'], tasks, new Set(['@daoyuan/wiki#test:unit'])))
+      .toBe('apps/wiki/daoyuan.config.ts is in the cache key of @daoyuan/ops-cli#test:unit, which the filter skips');
+  });
+
+  it('keeps the filter when the deleted file is excluded from that input', () => {
+    const tasks = [cli(['src/main.ts']), task('@daoyuan/config#test:unit', 'packages/config', ['testing/vitest-config.ts'])];
+    expect(skippedInput(['packages/config/testing/browser-fixture.ts'], tasks, new Set(['@daoyuan/config#test:unit'])))
+      .toBeNull();
   });
 
   it('follows the cache key through the tasks a skipped task depends on', () => {

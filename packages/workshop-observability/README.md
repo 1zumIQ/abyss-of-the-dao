@@ -4,8 +4,8 @@ Current ownership of this package; [project structure](../../docs/architecture/p
 
 ## Owned capability
 
-Workshop failure contract and subsystems, sanitization and fingerprints, failure IDs and copyable details, the consented browser failure channel and route-error reporting, HTTP failure correlation, server failure classification, LogTape reporting and the request reporter; Workshop keeps the Sentry SDK bootstrap and loader
+Workshop failure contract and subsystems, sanitization and fingerprints, failure IDs and copyable details, the consented browser failure channel, HTTP failure correlation, server failure classification, LogTape reporting and the request reporter; Workshop keeps the Sentry SDK bootstrap and loader, and Workshop Client holds the route error screen's reporting hook, so this package depends on no UI workspace
 
 ## Explicit entry examples
 
-`/failure`, `/support`, `/browser-reporter`, `/route-failure-reporting`, `/server`, `/server/reporter`, `/server/failure-phase`
+`/failure`, `/support`, `/browser-reporter`, `/server`, `/server/reporter`, `/server/failure-phase`

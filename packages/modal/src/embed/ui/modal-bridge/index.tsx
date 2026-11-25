@@ -10,7 +10,7 @@ import {
   decodeParentToIframeEmbedMessage,
   encodeDaoyuanEmbedMessage,
   type IframeToParentEmbedMessage,
-} from '@daoyuan/modal/embed/protocol/messages';
+} from '@daoyuan/embed/protocol/messages';
 
 export type EmbedModalBridgeProps = {
   canonicalPath: string;

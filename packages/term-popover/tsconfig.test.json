@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "../../node_modules/.tmp/term-popover-tsconfig.test.tsbuildinfo",
+    "types": ["node", "@testing-library/jest-dom/vitest"]
+  },
+  "include": ["vitest.config.ts", "src/**/*.test.ts", "src/**/*.test.tsx"],
+  "exclude": []
+}

@@ -290,7 +290,12 @@ export class WorkshopTavernController {
   #activeApplyActionId: string | null = null;
   #activeApplyMutating = false;
   #pendingSessionInvalidation: SessionInvalidationReason | null = null;
-  readonly #outcomes = new Map<string, ApplyOutcome>();
+  /**
+   * The latest mutation's terminal, replayed when its action ID is sent again.
+   * A later mutation replaces it: the frame prepares another apply only after
+   * it received this one, and the host keeps the terminal until it is acknowledged.
+   */
+  #lastOutcome: Readonly<{ actionId: string; outcome: ApplyOutcome }> | null = null;
   /** Running business actions; ending one releases its pending host reads. */
   readonly #actionScopes = new Set<HostOperationScope>();
 
@@ -568,8 +573,16 @@ export class WorkshopTavernController {
    * persistence until another apply outcome replaces it.
    */
   #previewFreshness(): WorkshopTavernReadFreshness {
-    const outcome = [...this.#outcomes.values()].at(-1);
+    const outcome = this.#lastOutcome?.outcome;
     return outcome?.kind === 'failure' && outcome.code === 'stale' ? 'durable' : 'session';
+  }
+
+  #recordOutcome(actionId: string, outcome: ApplyOutcome): void {
+    this.#lastOutcome = { actionId, outcome };
+  }
+
+  #outcomeOf(actionId: string): ApplyOutcome | undefined {
+    return this.#lastOutcome?.actionId === actionId ? this.#lastOutcome.outcome : undefined;
   }
 
   /** One capture's reads belong to `scope`; ending it closes them. */
@@ -1004,7 +1017,7 @@ export class WorkshopTavernController {
     emit: Emit,
     actionEpoch: number,
   ): Promise<void> {
-    const prior = this.#outcomes.get(message.actionId);
+    const prior = this.#outcomeOf(message.actionId);
     if (prior) {
       this.#replayOutcome(emit, message.actionId, prior);
       return;
@@ -1055,7 +1068,7 @@ export class WorkshopTavernController {
             persistence: applyPersistenceEvidence(writes, false),
           }),
         };
-        this.#outcomes.set(message.actionId, outcome);
+        this.#recordOutcome(message.actionId, outcome);
         this.#emitFailure(
           emit,
           message.actionId,
@@ -1084,7 +1097,7 @@ export class WorkshopTavernController {
             persistence: applyPersistenceEvidence(writes, false),
           }),
         };
-        this.#outcomes.set(message.actionId, outcome);
+        this.#recordOutcome(message.actionId, outcome);
         this.#emitFailure(
           emit,
           message.actionId,
@@ -1226,7 +1239,7 @@ export class WorkshopTavernController {
         snapshotId: finalCapture.snapshot.snapshotId,
         snapshotBytes,
       };
-      this.#outcomes.set(message.actionId, outcome);
+      this.#recordOutcome(message.actionId, outcome);
       // Publish from the state we just verified, before the terminal can
       // release the runtime's mutation latch. Projection failure is separate
       // from the successful persistence operation.
@@ -1333,7 +1346,7 @@ export class WorkshopTavernController {
       // The same facts the Tavern runtime reported, so the page agrees with it.
       evidence: wireFailureEvidence({ error, ledger, persistence, verification }),
     };
-    this.#outcomes.set(input.actionId, outcome);
+    this.#recordOutcome(input.actionId, outcome);
     this.#replayOutcome(input.emit, input.actionId, outcome);
   }
 
@@ -1519,7 +1532,7 @@ export class WorkshopTavernController {
     emit: Emit,
     actionEpoch: number,
   ): Promise<void> {
-    const prior = this.#outcomes.get(message.actionId);
+    const prior = this.#outcomeOf(message.actionId);
     if (prior) {
       this.#replayOutcome(emit, message.actionId, prior);
       return;
@@ -1544,7 +1557,7 @@ export class WorkshopTavernController {
     const writer = createApplyWriter(() => this.#isActionCurrent(actionEpoch));
     let failureDiagnostic: WorkshopTavernFailureDiagnostic = { stage: 'apply-preflight', field: 'inspection' };
     const finish = (outcome: ApplyOutcome) => {
-      this.#outcomes.set(message.actionId, outcome);
+      this.#recordOutcome(message.actionId, outcome);
       this.#replayOutcome(emit, message.actionId, outcome);
     };
     try {

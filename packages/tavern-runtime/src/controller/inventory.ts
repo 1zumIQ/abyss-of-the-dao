@@ -644,6 +644,7 @@ function projectRuntimeContent(
       worldbookName: worldbook!.name,
       uid: entry.uid,
       images: inventory.images,
+      ...(inventory.kind === 'character' && inventory.injection !== undefined && { injection: inventory.injection }),
     }));
   }
   entities.sort((left, right) => (

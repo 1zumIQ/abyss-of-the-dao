@@ -37,14 +37,19 @@
   gap: 0.5rem;
 }
 
-/* Reserve absolute close chrome only when it shares the header's vertical track. */
+/* Keep the title clear of controls on the same track. Embedded desktop entries
+   have a source link alongside close; on mobile the link wraps with the title. */
+.c-workshop-modal:has(> .c-modal-frame__controls > .c-workshop-modal__detail-action) {
+  --workshop-modal-header-clearance: 5.375rem;
+}
+
 .c-workshop-modal:not(.c-modal-entry--media) .c-workshop-modal__header {
-  padding-inline-end: 2.75rem;
+  padding-inline-end: var(--workshop-modal-header-clearance, 2.75rem);
 }
 
 @media (min-width: 45.001rem) {
   .c-workshop-modal.c-modal-entry--media:not(.c-modal-entry--media-top) .c-workshop-modal__header {
-    padding-inline-end: 2.75rem;
+    padding-inline-end: var(--workshop-modal-header-clearance, 2.75rem);
   }
 }
 

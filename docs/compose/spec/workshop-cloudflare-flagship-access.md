@@ -1,6 +1,6 @@
 # Workshop Flagship access
 
-Target source owner: `@daoyuan/workshop-governance` owns the complete admission policy, operations, presentation and tests. App Proxy/page/route adapters bind environment and Flagship configuration and apply the package result; provider resources remain deployment authority. This [package target](../../architecture/capability-package-boundaries.md) does not establish source moves or current remote state. The access architecture remains authoritative for current environment-specific configuration; the migration configuration below is historical context.
+Target source owner: `@daoyuan/workshop-governance` owns the complete admission policy, operations and their tests; `@daoyuan/workshop-client` owns the gate's state views. App Proxy/page/route adapters bind environment and Flagship configuration and apply the package result; provider resources remain deployment authority. This [package target](../../architecture/capability-package-boundaries.md) does not establish source moves or current remote state. The access architecture remains authoritative for current environment-specific configuration; the migration configuration below is historical context.
 
 ## Policy
 

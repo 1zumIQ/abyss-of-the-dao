@@ -2,8 +2,8 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "tsBuildInfoFile": "../../node_modules/.tmp/content-tsconfig.test.tsbuildinfo",
-    "types": ["node", "@testing-library/jest-dom/vitest"]
+    "types": ["node"]
   },
-  "include": ["vitest.config.ts", "src/**/*.test.ts", "src/**/*.test.tsx"],
+  "include": ["vitest.config.ts", "src/**/*.test.ts"],
   "exclude": []
 }

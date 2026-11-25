@@ -2,7 +2,7 @@
   "schemaVersion": 3,
   "data": {
     "sourceVersion": "v55",
-    "generatedAt": "2026-11-10T12:00:00.000Z",
+    "generatedAt": "2026-11-24T12:00:25.000Z",
     "stats": {
       "sourceEntries": 351,
       "characterCount": 197,
@@ -1284,7 +1284,9 @@
       {
         "id": 268,
         "name": "小D",
-        "aliases": [],
+        "aliases": [
+          "广寒宫护宗神兽"
+        ],
         "realmTier": "合体期"
       },
       {
@@ -1619,8 +1621,7 @@
         "id": 340,
         "name": "艾瑟莉雅",
         "aliases": [
-          "七彩次元珠",
-          "艾瑟莉雅"
+          "七彩次元珠"
         ],
         "realmTier": "未知"
       },

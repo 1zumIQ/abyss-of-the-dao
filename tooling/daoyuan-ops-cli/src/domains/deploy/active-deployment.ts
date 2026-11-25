@@ -2,6 +2,8 @@ import { blocked, failed } from '@daoyuan/cli/operation';
 import type { CloudflareAccountCredentials } from '@daoyuan/cli/target';
 import { z } from 'zod';
 
+import type { WatchPaths } from './watch-paths';
+
 /**
  * Read-only views of what a Worker actually serves: its active deployment
  * (the provider's authoritative traffic split) and, per version, the
@@ -32,6 +34,11 @@ const buildSchema = z.looseObject({
   status: z.string().nullish(),
   build_outcome: z.string().nullish(),
   created_on: z.string().nullish(),
+  stopped_on: z.string().nullish(),
+  trigger: z.looseObject({
+    path_includes: z.array(z.string()).nullish(),
+    path_excludes: z.array(z.string()).nullish(),
+  }).nullish(),
   build_trigger_metadata: z.looseObject({
     commit_hash: z.string().nullish(),
     branch: z.string().nullish(),
@@ -47,6 +54,9 @@ export type BuildRecord = Readonly<{
   commit: string | null;
   branch: string | null;
   createdOn: string | null;
+  stoppedOn: string | null;
+  /** The watch paths of the trigger that ran the build. */
+  watchPaths: WatchPaths | null;
 }>;
 
 /** Where a version's source commit comes from, or why it is unknown. */
@@ -108,6 +118,10 @@ function buildRecord(build: z.infer<typeof buildSchema>): BuildRecord {
     commit: build.build_trigger_metadata?.commit_hash ?? null,
     branch: build.build_trigger_metadata?.branch ?? null,
     createdOn: build.created_on ?? null,
+    stoppedOn: build.stopped_on ?? null,
+    watchPaths: build.trigger
+      ? { includes: build.trigger.path_includes ?? [], excludes: build.trigger.path_excludes ?? [] }
+      : null,
   };
 }
 
@@ -129,7 +143,8 @@ async function readBuildAssociations(versionIds: readonly string[], request: Req
     const build = builds[id];
     return [id, build
       ? { available: true, build: buildRecord(build) }
-      : { available: false, reason: 'No Workers Builds record produced this version (uploaded outside Workers Builds)' }];
+      // A Workers Build that does not leave Wrangler's output file where Builds reads it records no version either.
+      : { available: false, reason: 'No Workers Builds record links this version to a build' }];
   }));
 }
 
@@ -172,7 +187,8 @@ const buildListSchema = z.array(buildSchema);
 
 export type RecentBuilds =
   | Readonly<{ available: true; builds: readonly BuildRecord[] }>
-  | Readonly<{ available: false; reason: string }>;
+  /** `forbidden` when the Builds token is refused, which no retry changes. */
+  | Readonly<{ available: false; reason: string; forbidden: boolean }>;
 
 /**
  * The Worker's most recent Workers Builds, newest first, for telling a
@@ -181,7 +197,7 @@ export type RecentBuilds =
 export async function readRecentBuilds(worker: string, request: Request): Promise<RecentBuilds> {
   try {
     const tag = scriptsSchema.parse(await get('/workers/scripts', request)).find((script) => script.id === worker)?.tag;
-    if (!tag) return { available: false, reason: `Cloudflare lists no script tag for ${worker}` };
+    if (!tag) return { available: false, reason: `Cloudflare lists no script tag for ${worker}`, forbidden: false };
     const builds = buildListSchema.parse(await get(`/builds/workers/${encodeURIComponent(tag)}/builds?per_page=20`, request));
     return {
       available: true,
@@ -189,11 +205,13 @@ export async function readRecentBuilds(worker: string, request: Request): Promis
     };
   } catch (error) {
     if (!(error instanceof CloudflareRequestError)) throw error;
+    const forbidden = error.httpStatus === 401 || error.httpStatus === 403;
     return {
       available: false,
-      reason: error.httpStatus === 401 || error.httpStatus === 403
+      reason: forbidden
         ? 'DAOYUAN_CLOUDFLARE_BUILDS_API_TOKEN cannot read Workers Builds; use a user-scoped token with Workers Builds read permission'
         : `Workers Builds could not be read: ${error.message}`,
+      forbidden,
     };
   }
 }
@@ -210,13 +228,11 @@ export type CandidateMatch = Readonly<{
   unmappedPercentage: number;
   /** Builds of other commits serving traffic. */
   otherCommits: readonly string[];
-  /** A candidate build that failed; waiting cannot succeed without a new build. */
-  failedBuild: BuildRecord | null;
+  /** The candidate's newest Workers Build among the recent builds, if any. */
+  candidateBuild: BuildRecord | null;
 }>;
 
-const FAILED_OUTCOMES = new Set(['fail', 'cancelled', 'terminated']);
-
-/** How much of the observed traffic the candidate serves, and whether its newest build failed. */
+/** How much of the observed traffic the candidate serves, and its newest build. */
 export function matchCandidate(observation: DeploymentObservation, candidate: string, recent?: RecentBuilds): CandidateMatch {
   const versions = observation.deployment?.versions ?? [];
   let candidatePercentage = 0;
@@ -227,7 +243,6 @@ export function matchCandidate(observation: DeploymentObservation, candidate: st
     else if (sameCommit(version.source.build.commit, candidate)) candidatePercentage += version.percentage;
     else otherCommits.add(version.source.build.commit);
   }
-  const newest = recent?.available ? recent.builds.find((build) => sameCommit(build.commit, candidate)) : undefined;
-  const failedBuild = newest && newest.outcome !== null && FAILED_OUTCOMES.has(newest.outcome) ? newest : null;
-  return { candidatePercentage, unmappedPercentage, otherCommits: [...otherCommits], failedBuild };
+  const candidateBuild = recent?.available ? recent.builds.find((build) => sameCommit(build.commit, candidate)) ?? null : null;
+  return { candidatePercentage, unmappedPercentage, otherCommits: [...otherCommits], candidateBuild };
 }

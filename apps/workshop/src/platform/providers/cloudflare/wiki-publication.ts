@@ -16,6 +16,8 @@ import {
 import type { WorkshopFailureContext } from '@daoyuan/workshop-observability/failure/contract';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
+import { reportPassBudgetEnded } from './scheduled-pass-budget';
+
 type WikiPublicationBindings = Readonly<{
   WIKI_DATASETS?: KVNamespace;
   WIKI_CATALOG_POINTER?: unknown;
@@ -116,16 +118,28 @@ export function requestWikiPublication(
   );
 }
 
+const SCHEDULED_WIKI_PUBLICATION_RUNS = Object.freeze([
+  { task: 'publish', origin: 'scheduled' },
+  { task: 'retain' },
+] as const satisfies readonly WikiPublicationWorkflowInput[]);
+
 /**
  * The scheduled reconciliation: a publish run repairs a request that went
  * missing after its selection committed, and a retention run removes expired
- * keys. Environments without the namespace have nothing to reconcile.
+ * keys. Environments without the namespace have nothing to reconcile. No run
+ * starts after `budget`; the next two-hour pass starts both.
  */
 export async function startScheduledWikiPublication(
   environment: WikiPublicationBindings,
+  budget: AbortSignal,
 ): Promise<void> {
-  await startWikiPublicationRun(environment, { task: 'publish', origin: 'scheduled' }, { boundary: 'scheduled' });
-  await startWikiPublicationRun(environment, { task: 'retain' }, { boundary: 'scheduled' });
+  for (const [index, input] of SCHEDULED_WIKI_PUBLICATION_RUNS.entries()) {
+    if (budget.aborted) {
+      reportPassBudgetEnded('wiki_publication', SCHEDULED_WIKI_PUBLICATION_RUNS.length - index);
+      return;
+    }
+    await startWikiPublicationRun(environment, input, { boundary: 'scheduled' });
+  }
 }
 
 /**

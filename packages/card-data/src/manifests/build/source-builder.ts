@@ -23,7 +23,6 @@ import {
 import {
   workshopTavernRegexSchemaV1,
   workshopTavernObservableHashPayloadV1,
-  type WorkshopTavernObservableEntryV1,
 } from '@daoyuan/domain/tavern';
 import { z } from 'zod';
 
@@ -164,35 +163,27 @@ type SourceBackedRegexPlanEntry = Extract<
 >;
 
 function parseLegacyCharacterPool(replaceString: string): readonly string[] {
-  let body: string;
-  let separator: string;
+  let names: string[];
   if (replaceString.startsWith('{{random::') && replaceString.endsWith('}}')) {
-    body = replaceString.slice('{{random::'.length, -2);
-    separator = '::';
+    names = replaceString.slice('{{random::'.length, -2).split('::');
   } else if (replaceString.startsWith('{{random:') && replaceString.endsWith('}}')) {
-    body = replaceString.slice('{{random:'.length, -2);
-    separator = ',';
+    names = replaceString.slice('{{random:'.length, -2).split(',');
   } else {
-    throw new CardManifestSourceMappingError(
-      'Character pool Regex must use a supported exact Tavern random expression',
-    );
+    // The authored Prompt Template starts with a literal name array. Read that
+    // array as data and leave the template's selection and host calls alone.
+    const literalNames = /^<%= \(\(\) => \{\s*const names = \[(\s*'[^'\\\r\n]+'(?:\s*,\s*'[^'\\\r\n]+')*)\s*\];/u
+      .exec(replaceString)?.[1];
+    if (literalNames === undefined || !replaceString.endsWith('})() %>')) {
+      throw new CardManifestSourceMappingError(
+        'Character pool Regex must use a Tavern random macro or a Prompt Template with a literal name array',
+      );
+    }
+    names = Array.from(literalNames.matchAll(/'([^']+)'/gu), ([, name]) => name!);
   }
 
-  const names = body.split(separator);
-  if (
-    names.length === 0
-    || names.some((name) => name.length === 0 || name !== name.trim())
-  ) {
+  if (names.some((name) => name.length === 0 || name !== name.trim())) {
     throw new CardManifestSourceMappingError(
       'Character pool Regex contains an empty or non-canonical name',
-    );
-  }
-  const rebuilt = separator === '::'
-    ? `{{random::${names.join('::')}}}`
-    : `{{random:${names.join(',')}}}`;
-  if (rebuilt !== replaceString) {
-    throw new CardManifestSourceMappingError(
-      'Character pool Regex cannot be parsed losslessly',
     );
   }
   return Object.freeze(names);
@@ -262,10 +253,10 @@ export function buildWorkshopCharacterPoolArtifacts(
         );
       }
       const normalizedSource = workshopDymodRegexEntrySchemaV1.parse(sourceRegex);
-      const placeholderMatch = /^\\\[([A-Z_]+)\\\](?:\/g)?$/u.exec(
-        normalizedSource.findRegex,
-      );
-      if (!placeholderMatch || placeholderMatch[1] !== placeholder) {
+      const generatedFindRegex = workshopCharacterPoolFindRegex(placeholder);
+      // Historical cards also carry bare patterns, some with a literal /g suffix.
+      if (![generatedFindRegex, generatedFindRegex.slice(1), generatedFindRegex.slice(1, -2)]
+        .includes(normalizedSource.findRegex)) {
         throw new CardManifestSourceMappingError(
           `${sourceEntryId} does not target the reviewed ${placeholder} placeholder`,
         );
@@ -293,7 +284,7 @@ export function buildWorkshopCharacterPoolArtifacts(
         derivedFromEntryId: sourceEntryId,
         tavernRegex: {
           ...tavernRegex,
-          findRegex: workshopCharacterPoolFindRegex(placeholder),
+          findRegex: generatedFindRegex,
           replaceString: workshopCharacterPoolReplaceString(coreVersion, slotIndex),
         },
       });
@@ -366,7 +357,7 @@ export class CardManifestSourceCoverageError extends Error {
 function computeCardSourceRecordHash(
   sourceRecord: Readonly<Record<string, unknown>>,
 ): string {
-  let canonicalRecord: string | undefined;
+  let canonicalRecord: string;
   try {
     canonicalRecord = canonicalizeJson(sourceRecord);
   } catch (error) {
@@ -375,19 +366,7 @@ function computeCardSourceRecordHash(
       { cause: error },
     );
   }
-  if (canonicalRecord === undefined) {
-    throw new CardManifestSourceMappingError(
-      'Source entry cannot be represented as RFC 8785 JCS JSON',
-    );
-  }
   return `sha256:${createHash('sha256').update(canonicalRecord, 'utf8').digest('hex')}`;
-}
-
-function computeTavernObservableHash(
-  entry: WorkshopTavernObservableEntryV1,
-): string {
-  const canonical = canonicalizeJson(workshopTavernObservableHashPayloadV1(entry));
-  return `sha256:${createHash('sha256').update(canonical, 'utf8').digest('hex')}`;
 }
 
 function computeSourceTavernObservableHash(
@@ -395,11 +374,11 @@ function computeSourceTavernObservableHash(
   sourceRecord: Readonly<Record<string, unknown>>,
 ): string {
   try {
-    return computeTavernObservableHash(
-      sourceType === 'worldbook'
-        ? projectWorkshopDymodWorldbookObservableV1(sourceRecord)
-        : projectWorkshopDymodRegexObservableV1(sourceRecord),
-    );
+    const entry = sourceType === 'worldbook'
+      ? projectWorkshopDymodWorldbookObservableV1(sourceRecord)
+      : projectWorkshopDymodRegexObservableV1(sourceRecord);
+    const canonical = canonicalizeJson(workshopTavernObservableHashPayloadV1(entry));
+    return `sha256:${createHash('sha256').update(canonical, 'utf8').digest('hex')}`;
   } catch (error) {
     throw new CardManifestSourceMappingError(
       `Source ${sourceType} entry cannot be projected to Tavern observable content`,

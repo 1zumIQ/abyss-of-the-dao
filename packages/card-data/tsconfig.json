@@ -4,6 +4,6 @@
     "lib": ["ES2022", "DOM"],
     "tsBuildInfoFile": "../../node_modules/.tmp/card-data-tsconfig.tsbuildinfo"
   },
-  "include": ["daoyuan.config.ts", "src"],
+  "include": ["src"],
   "exclude": ["src/**/*.test.ts"]
 }

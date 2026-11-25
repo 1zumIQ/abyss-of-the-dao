@@ -1,7 +1,7 @@
 import {
   wikiPackageEntriesFilterSchema,
   type WikiPackageEntriesFilter,
-} from '@daoyuan/workshop-governance/administration/domain';
+} from '@daoyuan/workshop-administration/domain';
 
 type SearchParams = Readonly<Record<string, string | string[] | undefined>>;
 

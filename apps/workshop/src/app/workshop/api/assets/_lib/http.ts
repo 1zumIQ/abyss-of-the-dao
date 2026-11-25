@@ -2,9 +2,11 @@ import 'server-only';
 
 import {
   isAuthenticWorkshopImageError,
+  isAuthenticWorkshopWebpProfileError,
   workshopImageErrorCodeSchema,
   workshopImageFailurePhaseSchema,
   workshopImageProviderFailureReasonSchema,
+  workshopWebpProfileViolationSchema,
   type WorkshopImageErrorCode,
 } from '@daoyuan/domain/assets';
 import {
@@ -136,6 +138,22 @@ function parseAssetProjection(value: unknown): SanitizedWorkshopError {
   return parsed.success ? Object.freeze(parsed.data) : unknownAssetFailure;
 }
 
+/** The broken WebP invariant and its chunk inventory, when a profile check failed. */
+function projectWebpProfileCause(error: object): SanitizedWorkshopError | undefined {
+  const cause = Reflect.getOwnPropertyDescriptor(error, 'cause');
+  if (cause === undefined || !('value' in cause)) return undefined;
+  if (!isAuthenticWorkshopWebpProfileError(cause.value)) return undefined;
+  const violation = workshopWebpProfileViolationSchema.safeParse(cause.value.violation);
+  if (!violation.success) return undefined;
+  const counters: Record<string, number> = {};
+  for (const chunk of cause.value.chunks) counters[chunk] = (counters[chunk] ?? 0) + 1;
+  return {
+    kind: 'WorkshopWebpProfileError',
+    reason: violation.data,
+    ...(Object.keys(counters).length === 0 ? {} : { counters }),
+  };
+}
+
 function projectKnownWorkshopAssetFailure(error: unknown): ProjectedAssetFailure {
   try {
     if (isAuthenticWorkshopImageError(error)) {
@@ -143,6 +161,7 @@ function projectKnownWorkshopAssetFailure(error: unknown): ProjectedAssetFailure
       if (!parsedCode.success) throw new Error('Invalid image error projection');
       const parsedPhase = workshopImageFailurePhaseSchema.safeParse(error.phase);
       const parsedReason = workshopImageProviderFailureReasonSchema.safeParse(error.reason);
+      const profileCause = projectWebpProfileCause(error);
       return Object.freeze({
         code: parsedCode.data,
         status: imageErrors[parsedCode.data].status,
@@ -151,6 +170,7 @@ function projectKnownWorkshopAssetFailure(error: unknown): ProjectedAssetFailure
           code: parsedCode.data,
           ...(parsedPhase.success ? { phase: parsedPhase.data } : {}),
           ...(parsedReason.success ? { reason: parsedReason.data } : {}),
+          ...(profileCause === undefined ? {} : { cause: profileCause }),
         }),
       });
     }

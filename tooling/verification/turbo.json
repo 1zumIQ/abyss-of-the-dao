@@ -2,9 +2,6 @@
   "$schema": "https://turborepo.com/schema.json",
   "extends": ["//"],
   "tasks": {
-    "transit": {
-      "inputs": ["$TURBO_EXTENDS$", "!module-boundaries/cli.ts"]
-    },
     "typecheck": {
       "inputs": [
         "$TURBO_EXTENDS$",
@@ -132,7 +129,7 @@
         "!$TURBO_ROOT$/apps/scripts/public/scripts/character-creator/**",
         "!$TURBO_ROOT$/apps/wiki/public/_daoyuan/catalog-modal/**",
         "!$TURBO_ROOT$/apps/wiki/public/_daoyuan/catalog-search/**",
-        "!$TURBO_ROOT$/apps/workshop/.tmp/**",
+        "!$TURBO_ROOT$/apps/{wiki,workshop}/.tmp/**",
         "!$TURBO_ROOT$/packages/previewer/solver/target/**",
         "!$TURBO_ROOT$/apps/workshop/src/app/.well-known/workflow/**",
         "!$TURBO_ROOT$/tooling/codex/**"
@@ -183,7 +180,7 @@
         "!$TURBO_ROOT$/apps/scripts/public/scripts/character-creator/**",
         "!$TURBO_ROOT$/apps/wiki/public/_daoyuan/catalog-modal/**",
         "!$TURBO_ROOT$/apps/wiki/public/_daoyuan/catalog-search/**",
-        "!$TURBO_ROOT$/apps/workshop/.tmp/**",
+        "!$TURBO_ROOT$/apps/{wiki,workshop}/.tmp/**",
         "!$TURBO_ROOT$/packages/previewer/solver/target/**",
         "!$TURBO_ROOT$/tooling/codex/**"
       ]
@@ -231,7 +228,7 @@
         "!$TURBO_ROOT$/apps/scripts/public/scripts/character-creator/**",
         "!$TURBO_ROOT$/apps/wiki/public/_daoyuan/catalog-modal/**",
         "!$TURBO_ROOT$/apps/wiki/public/_daoyuan/catalog-search/**",
-        "!$TURBO_ROOT$/apps/workshop/.tmp/**",
+        "!$TURBO_ROOT$/apps/{wiki,workshop}/.tmp/**",
         "!$TURBO_ROOT$/packages/previewer/solver/target/**",
         "!$TURBO_ROOT$/apps/workshop/src/app/.well-known/workflow/**",
         "!$TURBO_ROOT$/tooling/codex/**"
@@ -242,7 +239,7 @@
       "inputs": [
         "$TURBO_ROOT$/pnpm-lock.yaml",
         "$TURBO_ROOT$/tsconfig.json",
-        "$TURBO_ROOT$/src/**",
+        "$TURBO_ROOT$/*/src/**",
         "$TURBO_ROOT$/apps/*/package.json",
         "$TURBO_ROOT$/packages/*/package.json",
         "$TURBO_ROOT$/tooling/*/package.json",
@@ -267,6 +264,7 @@
         "!$TURBO_ROOT$/**/__tests__/**",
         "!$TURBO_ROOT$/**/*.test.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
         "!$TURBO_ROOT$/**/*.spec.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
+        "!$TURBO_ROOT$/*/src/**/.*/**",
         "!$TURBO_ROOT$/apps/*/src/**/.*/**",
         "!$TURBO_ROOT$/packages/*/src/**/.*/**",
         "!$TURBO_ROOT$/tooling/*/src/**/.*/**",

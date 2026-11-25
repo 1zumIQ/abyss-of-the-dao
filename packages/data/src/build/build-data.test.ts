@@ -9,7 +9,7 @@ import {
   createImageProfileFingerprint,
   type ImageAssetManifest,
   type ImageAssetManifestEntry,
-} from '../images/image-manifest';
+} from '@daoyuan/data/image-manifest';
 import type { SourceImageDomains, SourceImageMap } from '../images/portrait-sources';
 import {
   applyImageAssetManifest,

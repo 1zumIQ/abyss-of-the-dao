@@ -24,11 +24,13 @@ import {
 } from '../../../../../tooling/testing/cloudflare-workflow-step-harness';
 
 const mocks = vi.hoisted(() => ({
+  readFingerprint: vi.fn<() => Promise<string>>(),
   readSelections: vi.fn<() => Promise<WikiPublicationSelections>>(),
 }));
 
 // The real source opens PostgreSQL through Hyperdrive.
 vi.mock('@/platform/wiki/publication-source', () => ({
+  readWorkshopWikiPublicationFingerprint: mocks.readFingerprint,
   readWorkshopWikiPublicationSelections: mocks.readSelections,
 }));
 
@@ -145,6 +147,8 @@ function captureFailureReports(): () => unknown[] {
 
 beforeEach(() => {
   mocks.readSelections.mockReset();
+  // A fingerprint no catalog has, unless a test says otherwise: the run reads the documents.
+  mocks.readFingerprint.mockReset().mockResolvedValue('unpublished');
 });
 
 afterEach(() => {
@@ -167,6 +171,18 @@ it('publishes current selections and moves the pointer in one step', async () =>
 
   const repeated = run(publish, environment);
   await expect(repeated.result).resolves.toMatchObject({ status: 'unchanged', writes: 0 });
+});
+
+it('reads no selected document when the served catalog already has the fingerprint', async () => {
+  const { environment } = createNamespace();
+  mocks.readSelections.mockResolvedValue(selections('first'));
+  const first = await run(publish, environment).result;
+  if (first.task !== 'publish') throw new Error('Expected a publish run');
+  mocks.readSelections.mockClear();
+  mocks.readFingerprint.mockResolvedValue(first.fingerprint);
+
+  await expect(run(publish, environment).result).resolves.toMatchObject({ status: 'unchanged', writes: 0 });
+  expect(mocks.readSelections).not.toHaveBeenCalled();
 });
 
 it('advances the Wiki pointer from the catalog it replaced, then writes the operator copy', async () => {
@@ -337,17 +353,19 @@ it.each([
   expect(reported()).toEqual([operation]);
 });
 
+const unlimited = new AbortController().signal;
+
 it('starts a publish and a retention run on schedule only where the namespace is bound', async () => {
   const create = vi.fn(async () => ({ id: 'instance' }));
   const workflow = { create } as unknown as CloudflareEnv['WIKI_PUBLICATION_WORKFLOW'];
 
-  await startScheduledWikiPublication({ WIKI_PUBLICATION_WORKFLOW: workflow });
+  await startScheduledWikiPublication({ WIKI_PUBLICATION_WORKFLOW: workflow }, unlimited);
   expect(create).not.toHaveBeenCalled();
 
   await startScheduledWikiPublication({
     WIKI_PUBLICATION_WORKFLOW: workflow,
     ...createNamespace().environment,
-  });
+  }, unlimited);
   expect(create.mock.calls).toEqual([[{ params: scheduledPublish }], [{ params: retain }]]);
 });
 
@@ -360,7 +378,7 @@ it('reports a scheduled start that fails and still starts the other run', async 
   await startScheduledWikiPublication({
     WIKI_PUBLICATION_WORKFLOW: workflow,
     ...createNamespace().environment,
-  });
+  }, unlimited);
 
   expect(create.mock.calls).toEqual([[{ params: scheduledPublish }], [{ params: retain }]]);
   expect(reported()).toEqual(['start_wiki_publication']);

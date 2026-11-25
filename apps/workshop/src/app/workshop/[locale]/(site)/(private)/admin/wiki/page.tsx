@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 
-import { WikiQueueData } from '@daoyuan/workshop-governance/administration/ui/wiki/WikiQueueData';
+import { WikiQueueData } from '@daoyuan/workshop-administration/ui/wiki/WikiQueueData';
 import { parseWikiQueuePageQuery } from '../_lib/wiki-query';
 
 export default async function WorkshopWikiQueuePage({

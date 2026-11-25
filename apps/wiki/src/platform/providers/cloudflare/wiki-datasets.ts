@@ -47,22 +47,24 @@ type WorkersEnvironment = Readonly<{
   WIKI_CATALOG_POINTER?: CatalogPointerNamespace;
 }>;
 
-let workersRuntime: Promise<Readonly<{ env: WorkersEnvironment }>> | undefined;
+let workersEnvironment: WorkersEnvironment | undefined;
 
 async function binding<Name extends keyof WorkersEnvironment>(
   name: Name,
   key: string,
 ): Promise<NonNullable<WorkersEnvironment[Name]>> {
-  let environment: WorkersEnvironment;
-  try {
-    // Vinext executes its prerender server with Node's ESM loader. Keep the
-    // Cloudflare-only scheme out of the eagerly loaded graph. One settled
-    // import keeps the reads of one tick in the same tick.
-    workersRuntime ??= import('cloudflare:workers') as Promise<Readonly<{ env: WorkersEnvironment }>>;
-    ({ env: environment } = await workersRuntime);
-  } catch (error) {
-    workersRuntime = undefined;
-    throw new WikiDatasetUnavailableError('Wiki Datasets need the Workers runtime', { key, cause: error });
+  let environment = workersEnvironment;
+  if (environment === undefined) {
+    try {
+      // Vinext executes its prerender server with Node's ESM loader. Keep the
+      // Cloudflare-only scheme out of the eagerly loaded graph. Only the
+      // imported environment is kept: a pending import belongs to the request
+      // that started it, so later reads never wait on it.
+      ({ env: environment } = await (import('cloudflare:workers') as Promise<Readonly<{ env: WorkersEnvironment }>>));
+    } catch (error) {
+      throw new WikiDatasetUnavailableError('Wiki Datasets need the Workers runtime', { key, cause: error });
+    }
+    workersEnvironment = environment;
   }
   const value = environment[name];
   // A missing binding is never a reason to read the deployment's assets instead.

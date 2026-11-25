@@ -1,3 +1,4 @@
+import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import { digestSha256 } from '@daoyuan/crypto/sha256';
 import { getApplauseCharacterById } from '@daoyuan/content/character/registry';
 import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
@@ -48,6 +49,7 @@ export type WorkshopRuntimeEntity = Readonly<{
   entryId: string;
   kind: WorkshopEntityEntryKind;
   displayName: string;
+  injection?: Partial<Record<typeof WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[number]['pool'], boolean>>;
   primaryKeys: readonly string[];
   worldbookName: string;
   uid: number;
@@ -78,7 +80,7 @@ export type WorkshopContentRuntime = Readonly<{
    * each name, followed by an authored primary key of its entry when the name
    * is not one of them (the pool says 侯小妹, the entry's key is 候小妹).
    */
-  scanTerms(names: readonly string[]): readonly string[];
+  scanTerms(names: readonly string[], slotIndexes: readonly number[], coreVersion: string): readonly string[];
   characterEntries(names: readonly string[]): readonly WorkshopCharacterEntry[];
   clear(): void;
 }>;
@@ -182,19 +184,25 @@ function createImageIndex(
   return Object.freeze(index) as ImageIndexV2;
 }
 
+const poolSlots = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members;
+
+function eligibleForSlot(entry: WorkshopRuntimeEntity, slot: number): boolean {
+  return entry.injection?.[poolSlots[slot]!.pool] !== false;
+}
+
 function candidateSlots(
   pools: WorkshopLegacyCharacterPools,
-  installed: readonly string[],
+  installed: readonly WorkshopRuntimeEntity[],
   enabledBuiltins: ReadonlySet<string>,
 ): readonly (readonly string[])[] {
-  return Object.freeze(pools.map((pool) => normalizedDisplayNames([
+  return Object.freeze(pools.map((pool, slot) => normalizedDisplayNames([
     ...pool.filter((name) => (
       // 5.2 shipped this pair as one literal choice; both entries must be enabled.
       name === '柳青螭,顾清清'
         ? enabledBuiltins.has('柳青螭') && enabledBuiltins.has('顾清清')
         : enabledBuiltins.has(name)
     )),
-    ...installed,
+    ...installed.filter((entry) => eligibleForSlot(entry, slot)).map((entry) => entry.displayName),
   ])));
 }
 
@@ -214,8 +222,7 @@ function activatingKey(name: string, keys: readonly string[]): readonly string[]
   return literal.length === 0 || literal.includes(name) ? [] : [literal[0]!];
 }
 
-function keysByDisplayName(
-  runtimeEntities: readonly WorkshopRuntimeEntity[],
+function builtinKeysByDisplayName(
   enabledBuiltinEntryUids: readonly number[],
   builtinPrimaryKeys: ReadonlyMap<number, readonly string[]>,
 ): ReadonlyMap<string, readonly string[]> {
@@ -229,9 +236,6 @@ function keysByDisplayName(
   for (const uid of enabledBuiltinEntryUids) {
     const character = getApplauseCharacterById(uid);
     if (character) add(character.name, builtinPrimaryKeys.get(uid) ?? []);
-  }
-  for (const entity of runtimeEntities) {
-    if (entity.kind === 'character') add(entity.displayName, entity.primaryKeys);
   }
   return keys;
 }
@@ -275,8 +279,7 @@ function uniqueLegacySelection(
   string,
 ] | null {
   if (candidatesBySlot.length !== 8) return null;
-  const uniqueCandidates = new Set(candidatesBySlot.flat());
-  if (uniqueCandidates.size < 8) return null;
+  if (candidatesBySlot.every((candidates) => candidates.length === 0)) return null;
   const view = new DataView(
     seedBytes.buffer,
     seedBytes.byteOffset,
@@ -305,11 +308,12 @@ function uniqueLegacySelection(
     return false;
   };
 
+  // A failed augmenting path leaves earlier matches intact. Other slots
+  // can still be filled with distinct names from their own candidate pools.
   for (const slot of slotOrder) {
-    if (!assign(slot, new Set())) return null;
+    assign(slot, new Set());
   }
-  if (selectedBySlot.some((candidate) => candidate === undefined)) return null;
-  return Object.freeze(selectedBySlot) as readonly [
+  return Object.freeze(selectedBySlot.map((name, slot) => name ?? `[${poolSlots[slot]!.slot}]`)) as readonly [
     string,
     string,
     string,
@@ -384,7 +388,7 @@ function imageSnapshot(
 export function createWorkshopContentRuntime(): WorkshopContentRuntime {
   let installed: readonly WorkshopRuntimeEntity[] = [];
   let enabledBuiltins: ReadonlySet<string> = new Set();
-  let authoredKeys: ReadonlyMap<string, readonly string[]> = new Map();
+  let builtinScanKeys: ReadonlyMap<string, readonly string[]> = new Map();
   const slotsByCore = new Map<string, readonly (readonly string[])[]>();
   let entryRevision = 0;
   let entryCache: Readonly<{
@@ -408,7 +412,7 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
     if (!slots) {
       const pools = getWorkshopLegacyCharacterPools(seed.coreVersion);
       if (!pools) return null;
-      slots = candidateSlots(pools, installed.map(({ displayName }) => displayName), enabledBuiltins);
+      slots = candidateSlots(pools, installed, enabledBuiltins);
       slotsByCore.set(seed.coreVersion, slots);
     }
     const canonicalSeed = {
@@ -473,10 +477,10 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
   const replaceCandidates = (
     nextInstalled: readonly WorkshopRuntimeEntity[],
     nextBuiltinUids: readonly number[],
-    nextAuthoredKeys: ReadonlyMap<string, readonly string[]>,
+    nextBuiltinScanKeys: ReadonlyMap<string, readonly string[]>,
   ): void => {
     installed = nextInstalled;
-    authoredKeys = nextAuthoredKeys;
+    builtinScanKeys = nextBuiltinScanKeys;
     enabledBuiltins = new Set(nextBuiltinUids.flatMap((uid) => {
       const character = getApplauseCharacterById(uid);
       return character ? [character.name] : [];
@@ -488,14 +492,21 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
 
   return Object.freeze({
     characters,
-    scanTerms(names: readonly string[]): readonly string[] {
-      return Object.freeze([...new Set(names.flatMap((name) => [
-        name,
-        ...(authoredKeys.get(name) ?? []),
-      ]))]);
+    scanTerms(names, slotIndexes, coreVersion) {
+      const builtinPools = getWorkshopLegacyCharacterPools(coreVersion);
+      return [...new Set(slotIndexes.flatMap((slot) => {
+        const name = names[slot]!;
+        if (name === `[${poolSlots[slot]!.slot}]`) return [];
+        const builtinKeys = builtinPools?.[slot]?.includes(name) ? builtinScanKeys.get(name) : undefined;
+        const modKeys = installed.filter((entry) => entry.displayName === name && eligibleForSlot(entry, slot))
+          .flatMap((entry) => activatingKey(name, entry.primaryKeys));
+        return [name, ...(builtinKeys ?? []), ...modKeys];
+      }))];
     },
     characterEntries(names: readonly string[]): readonly WorkshopCharacterEntry[] {
-      return installed.filter((entry) => names.includes(entry.displayName));
+      return installed.filter((entry) => names.some((name, slot) => (
+        name === entry.displayName && eligibleForSlot(entry, slot)
+      )));
     },
     replaceContent(
       runtimeEntities: readonly WorkshopRuntimeEntity[],
@@ -503,8 +514,7 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
       nextBuiltinUids: readonly number[],
       nextBuiltinKeys: ReadonlyMap<number, readonly string[]> = new Map(),
     ): WorkshopContentSnapshot {
-      replaceCandidates(runtimeEntities.filter(({ kind }) => kind === 'character'), nextBuiltinUids, keysByDisplayName(
-        runtimeEntities,
+      replaceCandidates(runtimeEntities.filter(({ kind }) => kind === 'character'), nextBuiltinUids, builtinKeysByDisplayName(
         nextBuiltinUids,
         nextBuiltinKeys,
       ));

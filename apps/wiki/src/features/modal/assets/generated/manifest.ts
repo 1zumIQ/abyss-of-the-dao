@@ -2596,6 +2596,12 @@ export const modalAssetsManifest = {
         "v55"
       ]
     },
+    "广寒宫护宗神兽": {
+      "canonicalName": "小D",
+      "versionsWithCharacter": [
+        "v55"
+      ]
+    },
     "广慧": {
       "canonicalName": "广慧",
       "versionsWithCharacter": [
@@ -15726,6 +15732,7 @@ export const modalAssetsManifest = {
         "广寒宫之主": "瑶汐",
         "广寒宫圣女": "林雪",
         "广寒宫执法长老": "苏沐雪",
+        "广寒宫护宗神兽": "小D",
         "庚金剑冢守护者": "霜甄",
         "怨魂不失理智": "幽梦",
         "怨魂交响曲": "幽梦",
@@ -16268,10 +16275,10 @@ export const modalAssetsManifest = {
         },
         "小D": {
           "identity": {
-            "revision": "sha256:e9b8d9d857ec57f5bb639e4c434a2c0130238521ed38ada1e58635a2f6fd22fc",
+            "revision": "sha256:ee5b7c6000fe5d67c6efdb7530b1cd552a0f7b15c4b501485cb677c55cf7a82f",
             "sourceVersion": "v55"
           },
-          "pathname": "/_daoyuan/catalog-modal/v55/characters/268.e9b8d9d857ec57f5bb639e4c434a2c0130238521ed38ada1e58635a2f6fd22fc.json"
+          "pathname": "/_daoyuan/catalog-modal/v55/characters/268.ee5b7c6000fe5d67c6efdb7530b1cd552a0f7b15c4b501485cb677c55cf7a82f.json"
         },
         "小显示": {
           "identity": {
@@ -16296,17 +16303,17 @@ export const modalAssetsManifest = {
         },
         "岚德": {
           "identity": {
-            "revision": "sha256:1443df6d8e8bf1392d7a6f1d9f71a4359282f0d4ca04f4f549e0e059d354ecad",
+            "revision": "sha256:2132dc8c6c042f4e473d9281a5b1fdf57c8efa7afccee4d5c6ebb23841b4e35a",
             "sourceVersion": "v55"
           },
-          "pathname": "/_daoyuan/catalog-modal/v55/characters/339.1443df6d8e8bf1392d7a6f1d9f71a4359282f0d4ca04f4f549e0e059d354ecad.json"
+          "pathname": "/_daoyuan/catalog-modal/v55/characters/339.2132dc8c6c042f4e473d9281a5b1fdf57c8efa7afccee4d5c6ebb23841b4e35a.json"
         },
         "岚清影": {
           "identity": {
-            "revision": "sha256:e2fca338205a4fb0cbee14fc3555eb5d3b5584f9035218754180a9b9938e4c0e",
+            "revision": "sha256:8d58571a9d2ada581664dcc8d31f7ee406b7c0c9778a461febef50f5d9f9e256",
             "sourceVersion": "v55"
           },
-          "pathname": "/_daoyuan/catalog-modal/v55/characters/338.e2fca338205a4fb0cbee14fc3555eb5d3b5584f9035218754180a9b9938e4c0e.json"
+          "pathname": "/_daoyuan/catalog-modal/v55/characters/338.8d58571a9d2ada581664dcc8d31f7ee406b7c0c9778a461febef50f5d9f9e256.json"
         },
         "希夷": {
           "identity": {
@@ -16926,10 +16933,10 @@ export const modalAssetsManifest = {
         },
         "艾瑟莉雅": {
           "identity": {
-            "revision": "sha256:2fa1db449c296d478f1964a0ff3134855a73da5f24891137843d12f74d515033",
+            "revision": "sha256:c7106c7e1e36f87edb27224673f565a45cb06a1e42d431dab62a4f9451a73f25",
             "sourceVersion": "v55"
           },
-          "pathname": "/_daoyuan/catalog-modal/v55/characters/340.2fa1db449c296d478f1964a0ff3134855a73da5f24891137843d12f74d515033.json"
+          "pathname": "/_daoyuan/catalog-modal/v55/characters/340.c7106c7e1e36f87edb27224673f565a45cb06a1e42d431dab62a4f9451a73f25.json"
         },
         "苏千媚": {
           "identity": {
@@ -17319,10 +17326,10 @@ export const modalAssetsManifest = {
       },
       "linksAsset": {
         "identity": {
-          "revision": "sha256:f4c49f6b783de33e42ffb32a8267d0a5c691e285b27c92ec1b3e1409c00f9f39",
+          "revision": "sha256:0e299017be8c302b23fb744b6957153e292cea5f5f74bcbf9108689cb5b2f096",
           "sourceVersion": "v55"
         },
-        "pathname": "/_daoyuan/catalog-modal/v55/links.f4c49f6b783de33e42ffb32a8267d0a5c691e285b27c92ec1b3e1409c00f9f39.json"
+        "pathname": "/_daoyuan/catalog-modal/v55/links.0e299017be8c302b23fb744b6957153e292cea5f5f74bcbf9108689cb5b2f096.json"
       }
     }
   }

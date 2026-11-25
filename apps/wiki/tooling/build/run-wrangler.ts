@@ -56,8 +56,6 @@ const deploymentInputSchema = z.strictObject({
   NEXT_PUBLIC_CANONICAL_ORIGIN: bareHttpsOriginSchema,
   NEXT_PUBLIC_LEGACY_ORIGINS: z.literal(''),
   APPLAUSE_ALLOWED_ORIGINS: z.literal(''),
-  DAOYUAN_SCRIPTS_ZONE_ENABLED: z.literal('true').optional(),
-  SCRIPTS_ZONE_ORIGIN: bareHttpsOriginSchema.optional(),
   DAOYUAN_ASSET_ORIGIN: bareHttpsOriginSchema,
   DAOYUAN_FONT_ORIGIN: bareHttpsOriginSchema,
   DAOYUAN_ENABLE_AGENT_FRIENDLY: z.literal('true'),
@@ -118,9 +116,9 @@ export function parseDeploymentInput(
 ): DeploymentInput {
   const parsed = deploymentInputSchema.safeParse(value);
   if (!parsed.success) {
-    throw new Error(formatInvalidVariables(
-      [...new Set(parsed.error.issues.map((issue) => String(issue.path[0] ?? 'input')))],
-    ));
+    throw new Error(formatInvalidVariables([...new Set(parsed.error.issues.flatMap((issue) => (
+      issue.code === 'unrecognized_keys' ? issue.keys : [String(issue.path[0] ?? 'input')]
+    )))]));
   }
 
   const input = parsed.data;
@@ -133,12 +131,6 @@ export function parseDeploymentInput(
   }
   if (target === 'production' && !input.DAOYUAN_PRODUCTION_READINESS_SECRET) {
     invalidVariables.push('DAOYUAN_PRODUCTION_READINESS_SECRET');
-  }
-  if (input.DAOYUAN_SCRIPTS_ZONE_ENABLED === 'true' && !input.SCRIPTS_ZONE_ORIGIN) {
-    invalidVariables.push('SCRIPTS_ZONE_ORIGIN');
-  }
-  if (!input.DAOYUAN_SCRIPTS_ZONE_ENABLED && input.SCRIPTS_ZONE_ORIGIN) {
-    invalidVariables.push('SCRIPTS_ZONE_ORIGIN');
   }
   if (
     input.DAOYUAN_WIKI_SENTRY_ENABLED === 'true'

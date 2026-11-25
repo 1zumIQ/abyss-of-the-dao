@@ -258,6 +258,13 @@ export const publishedWorldbookEntitySchemaV1 = z.strictObject({
   images: z.array(imageSchemaV2),
 });
 
+/** An absent switch retains the original opt-in behavior for that pool. */
+export const characterInjectionSchema = z.strictObject({
+  beautyRankings: z.boolean().optional(),
+  automaticEncounters: z.boolean().optional(),
+});
+export const characterEntrySchemaV3 = characterEntrySchemaV1.extend({ injection: characterInjectionSchema.optional() });
+
 export type WorldbookEntityV1 = z.infer<typeof worldbookEntitySchemaV1>;
 export type TimedEffectV1 = z.infer<typeof timedEffectSchemaV1>;
 export type WorldbookTriggerV1 = z.infer<typeof worldbookTriggerSchemaV1>;

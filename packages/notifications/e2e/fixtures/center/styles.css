@@ -5,6 +5,7 @@
 @import "@daoyuan/ui/drawer.css";
 @import "@daoyuan/ui/markdown.css";
 @import "@daoyuan/notifications/notification-center.css";
+@import "../../../src/administration/ui/administration-list.css";
 @import "../../../src/administration/ui/notification-form.css";
 @source "../../../src/**/*.{ts,tsx}";
 @source "../../../../ui/src/**/*.{ts,tsx}";

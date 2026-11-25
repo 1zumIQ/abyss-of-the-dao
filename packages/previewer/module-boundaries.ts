@@ -165,7 +165,7 @@ export default {
       'workshop-client.shell',
     ],
     'previewer.workshop.client': [
-      'modal.embed.protocol',
+      'embed.protocol',
       'crypto.errors',
       'crypto.sha256',
       'domain.dymod',
@@ -179,7 +179,7 @@ export default {
       'workshop-client.browser',
       'workshop-client.data',
       'workshop-observability.failure',
-      'ui.embed-abort-signal',
+      'embed.host',
     ],
     'previewer.workshop.session': [
       'domain.registry',
@@ -194,7 +194,7 @@ export default {
       'previewer.workshop.client',
       'ui.button',
       'ui.diagnostics',
-      'ui.embed-capabilities',
+      'embed.host',
       'ui.loading-icon',
       'ui.notice',
       'ui.popover',

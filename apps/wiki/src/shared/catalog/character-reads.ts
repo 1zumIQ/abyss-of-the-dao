@@ -14,10 +14,7 @@ import type {
   CharacterNavigationEntry,
 } from '@daoyuan/content/character/domain';
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
-import {
-  decodeCharacterRouteName,
-  type CharacterRouteParams,
-} from '@daoyuan/content/character/routes';
+import { decodeCharacterRouteName } from '@daoyuan/content/character/routes';
 import { projectManagedImagesToAssetOrigin } from './image-origin';
 import { requireWikiCatalogVersion } from './version';
 
@@ -38,10 +35,6 @@ export type CharacterVersionAvailability = {
 export type CharacterRouteContext = CharacterRouteResolution & {
   versionsWithCharacter: VersionKey[];
   charactersForNavigation: CharacterNavigationEntry[];
-};
-
-type CharacterRouteParamOptions = {
-  includeAliases?: boolean;
 };
 
 function toNavigationEntry(entry: CharacterNavigationEntry): CharacterNavigationEntry {
@@ -181,25 +174,6 @@ export function createCharacterReads(
     };
   }
 
-  async function getAllCharacterRouteParams(
-    options: CharacterRouteParamOptions = {},
-  ): Promise<CharacterRouteParams[]> {
-    const params: CharacterRouteParams[] = [];
-
-    for (const { version, index } of await loadPublishedIndexes()) {
-      for (const character of index.characters) {
-        params.push({ version, name: character.name });
-        if (options.includeAliases) {
-          for (const alias of character.aliases) {
-            params.push({ version, name: alias });
-          }
-        }
-      }
-    }
-
-    return params;
-  }
-
   async function getCharacterVersionAvailability(
     nameValue: string,
   ): Promise<CharacterVersionAvailability | null> {
@@ -240,7 +214,6 @@ export function createCharacterReads(
     getCharacterNavigationEntries,
     resolveCharacterRouteName,
     getCharacterRouteContext,
-    getAllCharacterRouteParams,
     getCharacterVersionAvailability,
     getAllKnownCharacterLinks,
   });

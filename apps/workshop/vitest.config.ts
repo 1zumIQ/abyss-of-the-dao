@@ -32,7 +32,9 @@ export default defineDaoyuanVitestConfig({
     ],
   },
   ssr: {
-    noExternal: ['next-intl', 'nuqs'],
+    // The Response Store adapter loads vinext's request and response stages,
+    // which cache tests replace; Wiki inlines it for the same reason.
+    noExternal: ['next-intl', 'nuqs', '@vinext/cloudflare'],
   },
   test: {
     environment: 'node',

@@ -382,6 +382,47 @@ test('embed linked history returns to the previous modal document', async ({ pag
   await expect(page.getByRole('main', { name: `${TARGET_NAME} detail page` })).toHaveCount(0);
 });
 
+test('opening linked Lore keeps the full reading width beside its back control', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const entry = page.getByRole('dialog', { name: '修炼突破判定', exact: true });
+  const paragraph = entry.getByRole('paragraph').filter({ hasText: '正在尝试突破' });
+  const keyword = entry.getByRole('listitem').filter({ hasText: /^突破$/u });
+
+  await page.goto('/embed/v55/lore/其它底层机制/223-修炼突破判定');
+  const directParagraph = (await paragraph.boundingBox())!;
+  const directKeyword = (await keyword.boundingBox())!;
+
+  await page.goto('/embed/v55/lore/宗门体系/36-玄天界关键人物');
+  await page.getByRole('link', { name: '闭关', exact: true }).click();
+  await expect(entry.getByRole('button', { name: wikiModal('returnToPreviousItem'), exact: true })).toBeVisible();
+
+  const linkedParagraph = (await paragraph.boundingBox())!;
+  expect(linkedParagraph.x).toBeCloseTo(directParagraph.x, 0);
+  expect(linkedParagraph.width).toBeCloseTo(directParagraph.width, 0);
+  expect((await keyword.boundingBox())!.x).toBeCloseTo(directKeyword.x, 0);
+});
+
+test('an upright tablet keeps the embed title whole and its version clear of the controls', async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.goto(EMBED_SOURCE_PATH);
+  const dialog = page.getByRole('dialog', { name: EMBED_SOURCE_NAME, exact: true });
+  const title = dialog.getByRole('heading', { name: EMBED_SOURCE_NAME, exact: true });
+  await expect(title).toBeVisible();
+  const clipped = await title.evaluate((heading) => heading.scrollWidth - heading.clientWidth);
+  expect(clipped, 'the whole name shows').toBeLessThanOrEqual(0);
+
+  const version = (await dialog.getByRole('button', { name: wikiModal('detailVersion'), exact: true }).boundingBox())!;
+  for (const control of [
+    dialog.getByRole('link', { name: wikiModal('openInWiki'), exact: true }),
+    dialog.getByRole('button', { name: wikiModal('share'), exact: true }),
+  ]) {
+    const box = (await control.boundingBox())!;
+    const overlaps = box.x < version.x + version.width && version.x < box.x + box.width
+      && box.y < version.y + version.height && version.y < box.y + box.height;
+    expect(overlaps, 'the version menu stays clear of the header controls').toBe(false);
+  }
+});
+
 test('desktop lore route and embed surfaces keep body scrolling actionable', async ({ page }) => {
   await page.goto(BACKGROUND_PATH, { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: "Search characters" }).click();

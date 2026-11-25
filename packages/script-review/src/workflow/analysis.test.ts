@@ -104,14 +104,15 @@ function succeedingStages(risk = 0): ScriptReviewStages {
       outcome: 'succeeded',
       output: { comments: [comment('js-x-ray', derivedView)] },
     }),
-    classify: async ({ scriptEntryIds }) => ({
+    // One step per script, as the classification stage asks the classifier.
+    classify: async ({ scriptEntryIds }, step) => ({
       outcome: 'succeeded',
       output: {
         questionSetId: 'script-review-risk-v1',
-        scripts: scriptEntryIds.map((entryId) => ({
+        scripts: await Promise.all(scriptEntryIds.map((entryId, index) => step.do(String(index), async () => ({
           entryId,
           risks: [{ questionId: 'remote_code', probability: risk }],
-        })),
+        })))),
       },
     }),
     configureAgent: async () => configuredAgent,
@@ -371,7 +372,6 @@ describe('Script Review analysis core', () => {
       'snapshot agent settings',
       'scan original source',
       'deobfuscate source',
-      'classify risk',
       'save report',
       'settle analysis',
     ]);
@@ -811,6 +811,24 @@ describe('Script Review analysis core', () => {
     expect(analysis.agent.releases).toBe(1);
   });
 
+  it('records the upstream models that answered beside the configured alias', async () => {
+    const stages = succeedingStages(0);
+    const analysis = harness({
+      stages: {
+        ...stages,
+        reviewWithAgent: async (input, step) => {
+          const reviewed = await stages.reviewWithAgent!(input, step);
+          return reviewed.outcome === 'succeeded'
+            ? { ...reviewed, output: { ...reviewed.output, resolvedModels: ['deepseek-v4.1-flash'] } }
+            : reviewed;
+        },
+      },
+    });
+    await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'completed' });
+    expect(analysis.report().configuration.models)
+      .toContainEqual({ role: 'agent', id: agentModelId, resolvedIds: ['deepseek-v4.1-flash'] });
+  });
+
   it('fails the Agent stage without running it when the Agent is unavailable', async () => {
     const unconfigured = {
       code: 'SCRIPT_REVIEW_AGENT_UNCONFIGURED',
@@ -937,26 +955,43 @@ describe('Script Review analysis core', () => {
     expect(analysis.report().configuration).toMatchObject({ models: [], references: [] });
   });
 
-  it('retries a thrown classification error like any stage', async () => {
+  it('retries a classification step that throws, under the stage policy', async () => {
     const stages = succeedingStages(0);
-    let failuresLeft = 2;
+    let tries = 0;
     const analysis = harness({
       stages: {
         ...stages,
-        classify: async (input) => {
-          if (failuresLeft > 0) {
-            failuresLeft -= 1;
-            throw new Error('The risk classifier response is malformed');
-          }
-          return stages.classify(input);
+        classify: async (input, step) => {
+          await step.do('0', async () => {
+            tries += 1;
+            if (tries < 3) throw new Error('The risk classifier response is malformed');
+          });
+          return stages.classify(input, step);
         },
       },
     });
 
     await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'completed' });
 
-    expect(analysis.runs('classify')).toBe(3);
+    expect(tries).toBe(3);
+    expect(analysis.steps).toContain('classify risk 0');
     expect(analysis.report().stages.classification.outcome).toBe('succeeded');
+  });
+
+  it('fails the classification stage when its step exhausts the stage retries', async () => {
+    const analysis = harness({
+      stages: {
+        ...succeedingStages(0),
+        classify: async (_input, step) => step.do('0', async () => {
+          throw new Error('The risk classifier response is malformed');
+        }),
+      },
+    });
+
+    await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'failed' });
+    expect(analysis.settlement()).toMatchObject({
+      failure: { code: 'SCRIPT_REVIEW_CLASSIFICATION_FAILED', stage: 'classification' },
+    });
   });
 
   it('caps the prompt timeout the Agent stage asks for', async () => {

@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { notFound } from 'next/navigation';
 
-import { AdministrationNavigationData } from '@daoyuan/workshop-governance/administration/ui/data/AdministrationNavigationData';
+import { AdministrationNavigationData } from '@daoyuan/workshop-administration/ui/data/AdministrationNavigationData';
 
 export const dynamic = 'force-dynamic';
 export const fetchCache = 'force-no-store';

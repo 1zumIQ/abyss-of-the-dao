@@ -54,8 +54,6 @@ export default {
     'ui.notice': ['i18n.react', 'ui.button', 'ui.cn', 'ui.messages'],
     'ui.refresh-action-button': ['ui.button', 'ui.loading-icon'],
     'ui.section-head': ['ui.cn'],
-    'ui.embed-frame-diagnostics': ['ui.embed-frame-copy'],
-    'ui.embed-random-id': ['ui.embed-capabilities'],
     'ui.native-select': ['ui.select-control-styles'],
     'ui.select': ['ui.select-control-styles'],
     'ui.topbar': ['ui.popover', 'ui.cn', 'ui.grid-reflow', 'ui.messages'],

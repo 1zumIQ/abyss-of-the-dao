@@ -7,7 +7,8 @@ import {
   wikiBulkResponseSchema,
   wikiQueueResponseSchema,
   wikiRunResponseSchema,
-} from '@daoyuan/workshop-governance/administration/domain';
+  wikiRunsResponseSchema,
+} from '@daoyuan/workshop-administration/domain';
 
 const runs = vi.hoisted(() => ({
   countUnresolvedWikiGenerationFailures: vi.fn(),
@@ -16,6 +17,7 @@ const runs = vi.hoisted(() => ({
   readWikiGenerationRunFailures: vi.fn(),
 }));
 const queue = vi.hoisted(() => ({
+  countWikiQueues: vi.fn(),
   listWikiQueue: vi.fn(),
   markWikiRevisionsReviewed: vi.fn(),
   readWikiQueueEntries: vi.fn(),
@@ -163,7 +165,7 @@ describe('the Wiki bulk actions', () => {
       status: 'ready', packageId: 'dlc:daoyuan.pack', model: 'm', sdkRevision: 'a'.repeat(40),
       runs: [{
         release: { releaseId: RELEASE, version: '0.9.4' }, fallback: false, entries: 1,
-        kept: { human: 0, hidden: 0, newer_source: 0 }, runId: null,
+        kept: { human: 0, hidden: 0, newer_source: 0, unchanged_source: 0, in_progress: 0 }, runId: null,
         lanes: [{ lane: 0, groups: 1, entries: 1, workflowRunId: null }],
       }],
     };
@@ -181,17 +183,30 @@ describe('the Wiki bulk actions', () => {
       overflow: false,
       works: [{
         packageId: 'dlc:daoyuan.pack', title: 'Pack', status: 'ready', reason: null, entries: 1,
-        kept: { human: 0, hidden: 0, newer_source: 0 }, lanes: 1, runIds: [],
+        kept: { human: 0, hidden: 0, newer_source: 0, unchanged_source: 0, in_progress: 0 }, lanes: 1, runIds: [],
       }],
     });
     expect(subject.dependencies.startGeneration).toHaveBeenCalledWith({
-      packageId: 'dlc:daoyuan.pack', entryIds: [A], rewrite: true, apply: false,
+      packageId: 'dlc:daoyuan.pack', entryIds: [A], review: true, apply: false,
       origin: { trigger: 'manual', actorProfileId: ACTOR, retryOfRunId: null },
     });
   });
 });
 
 describe('the generation runs', () => {
+  it('lists a page of runs with every queue\'s count', async () => {
+    runs.listWikiGenerationRuns.mockResolvedValue({ items: [runRow], total: 1, nextCursor: null });
+    queue.countWikiQueues.mockResolvedValue({ unreviewed: 4, missing: 1, outdated: 0, hidden: 0, all: 5 });
+    const response = await handlers().http.listRuns(get('/workshop/api/admin/wiki/runs'));
+    expect(response.status).toBe(200);
+    expect(wikiRunsResponseSchema.parse(await response.json()).data).toMatchObject({
+      items: [{ runId: RUN, status: 'partial' }],
+      total: 1,
+      counts: { unreviewed: 4, missing: 1, outdated: 0, hidden: 0, all: 5 },
+      failedRuns: 2,
+    });
+  });
+
   it('opens a run to its outcomes, naming entries without a page from the release', async () => {
     runs.readWikiGenerationRun.mockResolvedValue({
       run: runRow,
@@ -205,18 +220,18 @@ describe('the generation runs', () => {
   });
 
   it('retries a finished run\'s failures as the actor, and refuses a running one', async () => {
-    runs.readWikiGenerationRunFailures.mockResolvedValue({ packageId: 'dlc:daoyuan.pack', status: 'partial', entryIds: [A, B] });
+    runs.readWikiGenerationRunFailures.mockResolvedValue({ packageId: 'dlc:daoyuan.pack', status: 'partial', entryIds: [A, B], rewrite: true });
     const subject = handlers({
       startGeneration: vi.fn(async () => ({ status: 'unavailable', reason: 'disabled', problems: [] }) as const),
     });
     const retried = await subject.http.retryRun(post(`/workshop/api/admin/wiki/runs/${RUN}/retry`, {}), Promise.resolve({ runId: RUN }));
     expect(retried.status).toBe(200);
     expect(subject.dependencies.startGeneration).toHaveBeenCalledWith({
-      packageId: 'dlc:daoyuan.pack', entryIds: [A, B], apply: true,
+      packageId: 'dlc:daoyuan.pack', entryIds: [A, B], apply: true, review: true,
       origin: { trigger: 'manual', actorProfileId: ACTOR, retryOfRunId: RUN },
     });
 
-    runs.readWikiGenerationRunFailures.mockResolvedValue({ packageId: 'dlc:daoyuan.pack', status: 'running', entryIds: [A] });
+    runs.readWikiGenerationRunFailures.mockResolvedValue({ packageId: 'dlc:daoyuan.pack', status: 'running', entryIds: [A], rewrite: false });
     const running = await subject.http.retryRun(post(`/workshop/api/admin/wiki/runs/${RUN}/retry`, {}), Promise.resolve({ runId: RUN }));
     expect(running.status).toBe(409);
     expect(await running.json()).toMatchObject({ data: { code: WIKI_RUN_NOT_RETRYABLE_CODE } });

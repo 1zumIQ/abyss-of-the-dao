@@ -1,6 +1,6 @@
 import { requireWorkshopZone } from '@/app/workshop/_lib/private-page-loader';
 import { createPrivateWorkshopPageRequest, workshopPageRequestIdentity } from '@/app/workshop/_lib/private-page-request';
-import { requireNotificationAdministrationAccess } from '@daoyuan/workshop-governance/administration/server/access-policy';
+import { requireNotificationAdministrationAccess } from '@daoyuan/workshop-administration/server/access-policy';
 import { isAuthenticWorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
 
 import { WorkshopNotificationAdministration } from './_components/WorkshopNotificationAdministration';

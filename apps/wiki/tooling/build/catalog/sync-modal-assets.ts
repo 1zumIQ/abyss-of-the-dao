@@ -23,9 +23,9 @@ const retiredModalDescriptorRoots = [
   path.join(monorepoRoot, 'apps/wiki/public/_daoyuan/modal-descriptor'),
   path.join(monorepoRoot, 'apps/wiki/dist/client/_daoyuan/modal-descriptor'),
 ] as const;
-const modalAssetsManifestTarget = path.join(
-  monorepoRoot,
-  'apps/wiki/src/features/modal/assets/generated/manifest.ts',
+const modalAssetsManifestTarget = path.resolve(
+  monorepoRoot, 'apps/wiki',
+  process.env.DAOYUAN_WIKI_FIXTURE_MANIFEST ?? 'src/features/modal/assets/generated/manifest.ts',
 );
 
 function targetPathForAsset(

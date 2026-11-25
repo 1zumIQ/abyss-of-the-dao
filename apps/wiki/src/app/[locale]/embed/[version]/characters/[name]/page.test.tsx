@@ -3,7 +3,7 @@ import {
   createEmbedRouteChangeMessage,
   encodeDaoyuanEmbedMessage,
   type IframeToParentEmbedMessage,
-} from '@daoyuan/modal/embed/protocol/messages';
+} from '@daoyuan/embed/protocol/messages';
 import { modalMessages } from '@daoyuan/modal/messages';
 import { translate } from '@daoyuan/i18n/core';
 import { render, screen, within } from '@testing-library/react';

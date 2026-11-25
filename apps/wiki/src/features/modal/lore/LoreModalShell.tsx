@@ -162,7 +162,7 @@ function LoreModalShellContent({
       leadingControl={modalNavigationDepth > 0 ? (
         <button
           type="button"
-          className={`${MODAL_LORE_CONTROL_CLASS_NAME} c-lore__back`}
+          className={MODAL_LORE_CONTROL_CLASS_NAME}
           aria-label={tModal('returnToPreviousItem')}
           title={tModal('returnToPreviousItem')}
           onClick={goBackToPreviousModalTarget}

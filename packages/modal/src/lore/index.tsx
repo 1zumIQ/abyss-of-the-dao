@@ -37,7 +37,7 @@ export type ModalLoreLayoutProps = Readonly<{
   /** The dialog's accessible name: the entry's title. */
   ariaLabel: string;
   title: ReactNode;
-  /** Badges after the title: version or source, category, host metadata. */
+  /** Wrapping metadata below the title: version or source, category, host state. */
   badges?: ReactNode;
   /** Changing it returns the entry to its cover. */
   resetKey: string;
@@ -55,10 +55,8 @@ export type ModalLoreLayoutProps = Readonly<{
 }>;
 
 /**
- * The Lore entry Modal, shared by the Wiki and the Workshop's Lore preview. One control bar sits over the
- * artwork, back on the left and close on the right; under the artwork the header is one row, title and
- * badges on the left and the read toggle on the right; reading collapses the artwork to a strip and shows
- * the body under a hairline. `lore/styles.css` owns its geometry and motion.
+ * The Wiki and Workshop share this reader. The title sits beside the navigation controls on a text
+ * entry, or beside the read toggle beneath its artwork. Metadata scrolls with the entry in either case.
  */
 export function ModalLoreLayout({
   ariaLabel,
@@ -101,6 +99,7 @@ export function ModalLoreLayout({
   }, [reading, resetKey]);
   const bodyHidden = hasArtwork && !reading;
   const toggleLabel = reading ? t('hideEntry') : t('readEntry');
+  const heading = <h2 className="c-lore__title" title={ariaLabel}>{title}</h2>;
   const className = ['c-lore', !hasArtwork && 'c-lore--text', reading && 'is-collapsed']
     .filter(Boolean).join(' ');
 
@@ -122,19 +121,16 @@ export function ModalLoreLayout({
       )}
       controls={(
         <>
-          {leadingControl ?? <span />}
+          {hasArtwork ? <span className="c-lore__lead">{leadingControl}</span> : <>{leadingControl}{heading}</>}
           {actions}
         </>
       )}
     >
       {media ? <div className="c-lore__media">{media({ isMobileViewport })}</div> : null}
       <div ref={contentRef} className="c-lore__content c-scroll-region">
-        <header className="c-lore__header">
-          <div className="c-lore__title-row">
-            <h2 className="c-lore__title">{title}</h2>
-            {badges}
-          </div>
-          {hasArtwork ? (
+        {hasArtwork ? (
+          <header className="c-lore__header">
+            {heading}
             <button
               type="button"
               className="c-lore__toggle"
@@ -148,8 +144,9 @@ export function ModalLoreLayout({
                 <path d="m6 9 6 6 6-6" />
               </svg>
             </button>
-          ) : null}
-        </header>
+          </header>
+        ) : null}
+        {badges ? <div className="c-lore__badges">{badges}</div> : null}
         {keywords}
         {summary}
         <div className="c-lore__body" aria-hidden={hasArtwork ? bodyHidden : undefined} inert={bodyHidden || undefined}>

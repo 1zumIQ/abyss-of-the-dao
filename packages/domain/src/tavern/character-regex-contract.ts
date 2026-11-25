@@ -14,41 +14,49 @@ export const WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT = Object.freeze({
   members: Object.freeze([
     Object.freeze({
       slot: 'RANDOM_NPC',
+      pool: 'automaticEncounters',
       sourceEntryId: 'daoyuan.regex.玄天界低阶随机npc注入',
       generatedEntryId: 'daoyuan.regex.玄天界低阶随机npc注入.workshop',
     }),
     Object.freeze({
       slot: 'RANDOM_NPC_HIGH',
+      pool: 'automaticEncounters',
       sourceEntryId: 'daoyuan.regex.玄天界高阶随机npc注入',
       generatedEntryId: 'daoyuan.regex.玄天界高阶随机npc注入.workshop',
     }),
     Object.freeze({
       slot: 'RANDOM_FAIRY_LOW',
+      pool: 'automaticEncounters',
       sourceEntryId: 'daoyuan.regex.仙界低阶随机npc注入',
       generatedEntryId: 'daoyuan.regex.仙界低阶随机npc注入.workshop',
     }),
     Object.freeze({
       slot: 'RANDOM_FAIRY_HIGH',
+      pool: 'automaticEncounters',
       sourceEntryId: 'daoyuan.regex.仙界高阶随机npc注入',
       generatedEntryId: 'daoyuan.regex.仙界高阶随机npc注入.workshop',
     }),
     Object.freeze({
       slot: 'RANDOM_BEAUTY',
+      pool: 'beautyRankings',
       sourceEntryId: 'daoyuan.regex.玄天界绝色榜人物注入1',
       generatedEntryId: 'daoyuan.regex.玄天界绝色榜人物注入1.workshop',
     }),
     Object.freeze({
       slot: 'RANDOM_JUESE',
+      pool: 'beautyRankings',
       sourceEntryId: 'daoyuan.regex.玄天界绝色榜人物注入2',
       generatedEntryId: 'daoyuan.regex.玄天界绝色榜人物注入2.workshop',
     }),
     Object.freeze({
       slot: 'RANDOM_XUAN',
+      pool: 'beautyRankings',
       sourceEntryId: 'daoyuan.regex.仙界绝色榜人物注入1',
       generatedEntryId: 'daoyuan.regex.仙界绝色榜人物注入1.workshop',
     }),
     Object.freeze({
       slot: 'RANDOM_XIAN',
+      pool: 'beautyRankings',
       sourceEntryId: 'daoyuan.regex.仙界绝色榜人物注入2',
       generatedEntryId: 'daoyuan.regex.仙界绝色榜人物注入2.workshop',
     }),

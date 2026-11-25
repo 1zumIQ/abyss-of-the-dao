@@ -94,6 +94,18 @@ export async function readReviewSubmission<Transaction>(
   );
 }
 
+/** Finds a live submission's visibility facts without reading its content. */
+export async function readReviewSubmissionAccess<Transaction>(
+  persistence: Pick<WorkshopReviewReadPersistence<Transaction>, 'readSubmissionAccess'>,
+  transaction: Transaction,
+  rawSubmissionId: unknown,
+): Promise<ReviewSubmissionAccessRead> {
+  const submissionId = reviewSubmissionIdSchema.parse(rawSubmissionId);
+  return unwrapReviewPersistence(
+    await persistence.readSubmissionAccess(transaction, submissionId),
+  );
+}
+
 export function canReadSubmissionDiff(
   actor: WorkshopActor,
   submission: ReviewSubmissionRead,

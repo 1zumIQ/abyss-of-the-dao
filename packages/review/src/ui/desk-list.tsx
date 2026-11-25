@@ -4,9 +4,9 @@ import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import type { Route } from 'next';
 
 import { reviewDeskViewPath, type ReviewDeskView } from '@daoyuan/review/ui/routes';
-import { AdministrationDetailTabs } from '@daoyuan/workshop-governance/administration/ui/administration-detail';
-import { AdministrationFilter } from '@daoyuan/workshop-governance/administration/ui/administration-list';
-import { useManagementNavigationAccess } from '@daoyuan/workshop-governance/administration/ui/administration-navigation';
+import { AdministrationDetailTabs } from '@daoyuan/workshop-administration/ui/administration-detail';
+import { AdministrationFilter } from '@daoyuan/workshop-administration/ui/administration-list';
+import { useManagementNavigationAccess } from '@daoyuan/workshop-administration/ui/administration-navigation';
 
 import { messages } from './messages';
 

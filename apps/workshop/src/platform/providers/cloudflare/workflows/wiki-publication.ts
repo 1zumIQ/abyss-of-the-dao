@@ -24,7 +24,10 @@ import {
   workshopCloudflareWorkflowSentryOptions,
 } from '@/platform/providers/cloudflare/observability-server';
 import { wikiPublishedDatasets } from '@/platform/providers/cloudflare/wiki-publication';
-import { readWorkshopWikiPublicationSelections } from '@/platform/wiki/publication-source';
+import {
+  readWorkshopWikiPublicationFingerprint,
+  readWorkshopWikiPublicationSelections,
+} from '@/platform/wiki/publication-source';
 
 // KV limits one key to one write per second; a retry must outwait it.
 const RETRIES = Object.freeze({
@@ -96,6 +99,7 @@ class WikiPublicationWorkflowBase extends WorkflowEntrypoint<CloudflareEnv, unkn
         try {
           return await runWikiPublicationTask(input, {
             ...published,
+            readFingerprint: readWorkshopWikiPublicationFingerprint,
             readSelections: readWorkshopWikiPublicationSelections,
           });
         } catch (error) {

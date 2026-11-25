@@ -14,7 +14,7 @@ const ScriptReviewSdkManifestSchemaVersion = 1 as const;
  * tools and answer schema, and the sandbox. A publication of another contract is
  * unavailable here, so an SDK commit can require a matching Workshop change.
  */
-const SCRIPT_REVIEW_SDK_CONTRACT = 1;
+const SCRIPT_REVIEW_SDK_CONTRACT = 2;
 
 /** The repository's `sdk.json`: the shared fields and the Tavern Helper revision its references pin. */
 const scriptReviewSdkDescriptorSchema = z.object({
@@ -39,6 +39,7 @@ export type ScriptReviewSdkManifestV1 = z.infer<typeof manifestDataSchemaV1>;
 /** The review SDK as the shared publication and loading mechanics take it. */
 export const scriptReviewSdk = Object.freeze({
   contract: SCRIPT_REVIEW_SDK_CONTRACT,
+  previousContracts: [1],
   descriptorSchema: scriptReviewSdkDescriptorSchema,
   manifestCodec: scriptReviewSdkManifestCodec,
 }) satisfies AgentSdkDefinition<z.infer<typeof scriptReviewSdkDescriptorSchema>, ScriptReviewSdkManifestV1>;

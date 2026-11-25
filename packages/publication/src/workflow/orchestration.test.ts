@@ -98,20 +98,23 @@ it('records a classified failure as its own step before failing safely', async (
 });
 
 it('bounds concurrent object writes before handing off to Registry', async () => {
-  const objectIds = Array.from({ length: PUBLICATION_ASSET_WORK_CONCURRENCY + 1 }, (_, i) => (
+  const objectIds = Array.from({ length: 2 * PUBLICATION_ASSET_WORK_CONCURRENCY + 1 }, (_, i) => (
     `019b1022-8a8e-7a86-96e8-3d458ac3${String(i).padStart(4, '0')}`
   ));
   const { operations, workflow } = steps(objectIds);
-  const releases: Array<() => void> = [];
+  const inFlight: Array<() => void> = [];
   operations.publish_asset.mockImplementation(() => new Promise(resolve => {
-    releases.push(() => resolve(assetDone));
+    inFlight.push(() => resolve(assetDone));
   }));
   const run = runReleasePublicationWorkflow(publicationWorkflowInputCodec.encode(input), workflow);
-  await vi.waitFor(() => expect(releases).toHaveLength(PUBLICATION_ASSET_WORK_CONCURRENCY));
-  expect(workflow.handoffToRegistryQueue).not.toHaveBeenCalled();
-  for (const release of releases) release();
-  await vi.waitFor(() => expect(releases).toHaveLength(objectIds.length));
-  releases.at(-1)!();
+  for (let settled = 0; settled < objectIds.length;) {
+    const batch = Math.min(PUBLICATION_ASSET_WORK_CONCURRENCY, objectIds.length - settled);
+    await vi.waitFor(() => expect(operations.publish_asset).toHaveBeenCalledTimes(settled + batch));
+    expect(inFlight).toHaveLength(batch);
+    expect(workflow.handoffToRegistryQueue).not.toHaveBeenCalled();
+    for (const release of inFlight.splice(0)) release();
+    settled += batch;
+  }
   await run;
   expect(workflow.handoffToRegistryQueue).toHaveBeenCalledExactlyOnceWith(
     'send publication to Registry Queue', requestId,

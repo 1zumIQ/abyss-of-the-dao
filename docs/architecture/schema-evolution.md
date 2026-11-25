@@ -10,7 +10,7 @@ Contract history follows the capability that owns the bytes, regardless of its
 current directory. Auth owns issuance/grant/session stores and codecs; Notifications
 owns notification SQL/RPC/socket behavior and codecs; Wiki owns its complete
 browsing and preference features, including storage codecs and historical migration
-readers. Modal owns common iframe protocols; Search owns search formats while
+readers. Embed owns common iframe protocols; Search owns search formats while
 Content/Data integration preserves project-specific admission. App names in rollout
 ordering identify deployed producers and readers; moving source ownership does not
 change the lifetime of their stored or in-flight bytes.
@@ -243,8 +243,8 @@ entry indexes, ledgers, artifacts and persisted schemas are unchanged.
 
 Workshop entry content (Worldbook, Character, Regex and script entries) has one
 frozen, versioned owner, the entry-content contract (EC) in
-`@daoyuan/domain/entry-content`. EC reader range: versions 1–2 (1 is the shipped
-vocabulary, 2 adds `script`). A new kind or a field change in one kind is a new
+`@daoyuan/domain/entry-content`. EC reader range: versions 1–3 (1 is the shipped
+vocabulary, 2 adds `script`, 3 adds optional per-Character injection switches). A new kind or a field change in one kind is a new
 EC version; no carrier lineage changes for it. Shipped-kind facts are immutable
 in this in-band-tag model: changing one would alter how older tags are read and
 requires an explicit per-version fact design. See the
@@ -291,7 +291,7 @@ projection. Raising a floor follows reader retirement.
 | Frame command / apply plan | v1 when every package is EC 1 and the plan upgrades no Card Regex in place | Scripts runtimes released before script support and in-place character-pool upgrades |
 | Registry Index | compact v4 when every available release is EC 1 and v5 otherwise, each only while every thumbnail is release-keyed (frozen-plan replay tries v3, v2, v4, v5, v6 exactly) | Same; v5 for Scripts runtimes released before package-shared images |
 | `.dymod` Manifest and ReleaseDocument | v2 when the release is EC 1 (the content compiler profiles v3 and v4 record it); from profile v4, v2 or v3 only when the release publishes no image | Same, through the Index and installation |
-| Package Installation Ledger | v2 when the inventory has no script | An earlier Scripts runtime after a rollback |
+| Package Installation Ledger | v2 for a legacy entity/Regex inventory, v3 with scripts, v4 with Character injection metadata | An earlier Scripts runtime after a rollback |
 | DPoP IndexedDB state | v2 when the state has no Ed25519 fallback key | A cached page or rollback build that reads only v2 and would erase any other record |
 
 Host messages and the host snapshot register nothing: snapshot v6 and host
@@ -353,6 +353,7 @@ Each workspace lists the lineages its codecs own under "Wire lineages" in the RE
 - [`@daoyuan/sharing`](../../packages/sharing/README.md#wire-lineages)
 - [`@daoyuan/tavern-runtime`](../../packages/tavern-runtime/README.md#wire-lineages)
 - [`@daoyuan/wiki-authoring`](../../packages/wiki-authoring/README.md#wire-lineages)
+- [`@daoyuan/workshop-administration`](../../packages/workshop-administration/README.md#wire-lineages)
 - [`@daoyuan/workshop-governance`](../../packages/workshop-governance/README.md#wire-lineages)
 
 ## 4. Frozen publication replay and opening lifecycle

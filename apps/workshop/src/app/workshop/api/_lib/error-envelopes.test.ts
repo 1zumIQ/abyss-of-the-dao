@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { WorkshopCleanupAdministrationError } from '@daoyuan/workshop-governance/administration/domain';
+import { WorkshopCleanupAdministrationError } from '@daoyuan/workshop-administration/domain';
 import { WorkshopImageError } from '@daoyuan/domain/assets';
 import { WorkshopAuthoringError } from '@daoyuan/editor/domain/contracts';
 import {

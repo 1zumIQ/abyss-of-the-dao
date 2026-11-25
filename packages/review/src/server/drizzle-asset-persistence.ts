@@ -6,19 +6,26 @@ import {
   type NormalizedPrivateImageMetadataV1,
 } from '@daoyuan/domain/assets';
 import {
+  submissionAssetSchemaV1,
+  submissionContentSchemaVersionSchema,
+} from '@daoyuan/domain/submission/content';
+import {
   readVerifiedPackageReleaseAssetIdentity,
 } from '@daoyuan/publication/server/release-asset-identity';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
+  workshopPackageVersionWorkflows,
   workshopPrivateImageObjects,
   workshopReleasePublications,
   workshopSubmissionPrivateImageReferences,
+  workshopSubmissions,
+  workshopValidationRuns,
 } from '@daoyuan/database/workshop/schema';
 import {
   asServerOwnedPathname,
   isAuthenticPrivateImageBlobPathname,
 } from '@daoyuan/blob/workshop';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 
 import {
   reviewPersistenceFailure,
@@ -27,8 +34,8 @@ import {
 import type {
   ReviewAssetStorageSource,
   ReviewPersistenceResult,
+  ReviewSubmissionAccessRead,
   ReviewSubmissionAssetRead,
-  ReviewSubmissionRead,
   WorkshopReviewAssetPersistence,
 } from './persistence';
 import { projectReviewReleaseAssetStorageSource } from './release-asset-source';
@@ -59,19 +66,67 @@ async function readReleaseAssetSource(
   return source ? projectReviewReleaseAssetStorageSource(source) : null;
 }
 
+/**
+ * One image's entry of the frozen submission content and the rows that say
+ * where its bytes live. The content, snapshot and report envelopes stay in
+ * the database: the entry alone binds the preview to its frozen image.
+ */
+async function readFrozenAssetRow(
+  transaction: WorkshopDatabaseTransaction,
+  submissionId: string,
+  assetId: string,
+) {
+  const [row] = await transaction.select({
+    packageRecordId: workshopSubmissions.packageRecordId,
+    baseReleaseId: workshopPackageVersionWorkflows.baseReleaseId,
+    schemaVersion: sql<unknown>`${workshopValidationRuns.submissionCandidateEnvelope} -> 'schemaVersion'`,
+    asset: sql<unknown>`${workshopValidationRuns.submissionCandidateEnvelope} -> 'data' -> 'assets' -> ${assetId}::text`,
+    publicationStatus: workshopReleasePublications.status,
+    plannedReleaseId: workshopReleasePublications.plannedReleaseId,
+  }).from(workshopSubmissions).innerJoin(
+    workshopValidationRuns,
+    eq(workshopValidationRuns.validationRunId, workshopSubmissions.validationRunId),
+  ).innerJoin(
+    workshopPackageVersionWorkflows,
+    and(
+      eq(workshopPackageVersionWorkflows.workItemId, workshopSubmissions.workItemId),
+      eq(workshopPackageVersionWorkflows.packageRecordId, workshopSubmissions.packageRecordId),
+    ),
+  ).leftJoin(
+    workshopReleasePublications,
+    eq(workshopReleasePublications.submissionId, workshopSubmissions.submissionId),
+  ).where(eq(workshopSubmissions.submissionId, submissionId));
+  return row;
+}
+
 async function readSubmissionAsset(
   transaction: WorkshopDatabaseTransaction,
-  submission: ReviewSubmissionRead,
+  submission: ReviewSubmissionAccessRead,
   assetId: string,
 ): Promise<ReviewPersistenceResult<ReviewSubmissionAssetRead>> {
-  // Authorization and immutable content verification belong to the caller's
-  // read in this transaction. Only storage binding remains to be resolved here.
-  const { submissionId, packageRecordId } = submission.queueItem;
-  const asset = submission.content.assets[assetId];
-  if (!asset) return reviewPersistenceFailure('SUBMISSION_NOT_FOUND');
-  const source = asset.source;
+  // The caller's access read found this live submission visible in this
+  // transaction; only the image's frozen identity and its storage remain.
+  const { submissionId } = submission.queueItem;
+  const row = await readFrozenAssetRow(transaction, submissionId, assetId);
+  if (!row) return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+  // `data.assets` has this layout only in the shipped envelope versions.
+  const version = submissionContentSchemaVersionSchema.safeParse(row.schemaVersion);
+  if (!version.success) {
+    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED', version.error);
+  }
+  if (row.asset === null) return reviewPersistenceFailure('SUBMISSION_NOT_FOUND');
+  const asset = submissionAssetSchemaV1.safeParse(row.asset);
+  if (!asset.success) {
+    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED', asset.error);
+  }
+  // The entry and its source name one image, as publication planning requires.
+  if (asset.data.blobId !== asset.data.source.blobId) {
+    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+  }
+  const { packageRecordId } = row;
+  const source = asset.data.source;
   if (source.kind === 'inherited_release') {
-    if (source.assetId !== assetId || submission.baseReleaseId !== source.releaseId) {
+    if (source.assetId !== assetId || row.baseReleaseId !== source.releaseId) {
       return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
     }
     const storageSource = await readReleaseAssetSource(transaction, {
@@ -90,27 +145,14 @@ async function readSubmissionAsset(
     }));
   }
 
-  if (
-    submission.decision?.outcome === 'approved'
-    && submission.decision.releasePublication.status === 'succeeded'
-  ) {
-    const [publication] = await transaction.select({
-      releasePublicationId: workshopReleasePublications.releasePublicationId,
-      plannedReleaseId: workshopReleasePublications.plannedReleaseId,
-      status: workshopReleasePublications.status,
-    }).from(workshopReleasePublications).where(eq(
-      workshopReleasePublications.submissionId,
-      submissionId,
-    ));
-    if (
-      !publication?.plannedReleaseId
-      || publication.status !== 'succeeded'
-      || publication.releasePublicationId
-        !== submission.decision.releasePublication.releasePublicationId
-    ) return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+  // A succeeded publication released the draft image into its release.
+  if (row.publicationStatus === 'succeeded') {
+    if (row.plannedReleaseId === null) {
+      return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+    }
     const storageSource = await readReleaseAssetSource(transaction, {
       packageRecordId,
-      releaseId: publication.plannedReleaseId,
+      releaseId: row.plannedReleaseId,
       assetId,
       frozen: source,
     });

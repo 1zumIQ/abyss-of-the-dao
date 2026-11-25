@@ -7,7 +7,7 @@ import {
 } from '@daoyuan/domain/registry/snapshot';
 import { registryContentBaseUrlSchema } from '@daoyuan/domain/registry/authority';
 import {
-  verifyOpeningDirectoryCanonicalBytes,
+  authenticateOpeningDirectoryCanonicalBytes,
   selectOpeningDirectoryReleases,
   type VerifiedOpeningDirectoryV1,
 } from '@daoyuan/domain/registry/opening-directory';
@@ -15,6 +15,8 @@ import type {
   MaterializedRegistryReader,
   MaterializedRegistrySnapshot,
 } from './registry-reader';
+
+import { createColdReadLeases } from './cold-read-lease';
 
 export type MaterializedOpeningDirectoryByteFetcher = (
   url: string,
@@ -67,8 +69,20 @@ export function createMaterializedOpeningDirectoryReader(options: Readonly<{
   now?: () => number;
 }>): MaterializedOpeningDirectoryReader {
   const now = options.now ?? Date.now;
+  // Isolate scope holds only settled values: verified directories and the
+  // leases of directories being read cold. Each request reads and verifies with
+  // its own I/O, so a canceled request cannot strand another.
   const verifiedDirectories = new Map<string, VerifiedOpeningDirectoryV1>();
-  const inFlight = new Map<string, Promise<VerifiedOpeningDirectoryV1>>();
+  const coldReads = createColdReadLeases();
+
+  function remember(sha256: string, directory: VerifiedOpeningDirectoryV1): void {
+    verifiedDirectories.delete(sha256);
+    verifiedDirectories.set(sha256, directory);
+    if (verifiedDirectories.size > 2) {
+      const oldest = verifiedDirectories.keys().next().value;
+      if (oldest !== undefined) verifiedDirectories.delete(oldest);
+    }
+  }
 
   function assertFresh(snapshot: MaterializedRegistrySnapshot): void {
     try {
@@ -100,48 +114,40 @@ export function createMaterializedOpeningDirectoryReader(options: Readonly<{
       throw new MaterializedOpeningDirectoryReadError('invalid-directory', { cause });
     }
 
-    let directory = verifiedDirectories.get(locator.sha256);
-    if (!directory) {
-      let pending = inFlight.get(locator.sha256);
-      if (!pending) {
-        const identity = locator;
-        pending = (async () => {
-          let bytes: Uint8Array;
-          try {
-            bytes = await options.fetchBytes(directoryUrl, {
-              cache: 'force-cache', expectedByteLength: identity.byteLength,
-            });
-          } catch (cause) {
-            throw new MaterializedOpeningDirectoryReadError('unavailable', { cause });
-          }
-          try {
-            return await verifyOpeningDirectoryCanonicalBytes(bytes, identity);
-          } catch (error) {
-            throw new MaterializedOpeningDirectoryReadError(
-              error instanceof UnsupportedRegistryWireSchemaVersionError
-                ? 'incompatible' : 'invalid-directory',
-              { cause: error },
-            );
-          }
-        })();
-        inFlight.set(locator.sha256, pending);
-        void pending.finally(() => {
-          if (inFlight.get(identity.sha256) === pending) inFlight.delete(identity.sha256);
-        }).catch(() => undefined);
+    const { sha256 } = locator;
+    const directory = await coldReads.read(sha256, () => verifiedDirectories.get(sha256), async () => {
+      let bytes: Uint8Array;
+      try {
+        bytes = await options.fetchBytes(directoryUrl, {
+          cache: 'force-cache', expectedByteLength: locator.byteLength,
+        });
+      } catch (cause) {
+        throw new MaterializedOpeningDirectoryReadError('unavailable', { cause });
       }
-      directory = await pending;
-    }
+      try {
+        const authenticated = await authenticateOpeningDirectoryCanonicalBytes(bytes, locator);
+        // The digest was the last await: reuse a directory another request
+        // settled meanwhile, or decode and remember it in one synchronous run.
+        const settled = verifiedDirectories.get(sha256);
+        if (settled) return settled;
+        const verified = authenticated.decode();
+        remember(sha256, verified);
+        return verified;
+      } catch (error) {
+        throw new MaterializedOpeningDirectoryReadError(
+          error instanceof UnsupportedRegistryWireSchemaVersionError
+            ? 'incompatible' : 'invalid-directory',
+          { cause: error },
+        );
+      }
+    });
+    // Every read, cached or not, checks the directory against its own snapshot.
     if (directory.identity.byteLength !== locator.byteLength) {
       throw new MaterializedOpeningDirectoryReadError('invalid-directory');
     }
     assertCurrentDirectorySources(snapshot, directory);
     assertFresh(snapshot);
-    verifiedDirectories.delete(locator.sha256);
-    verifiedDirectories.set(locator.sha256, directory);
-    if (verifiedDirectories.size > 2) {
-      const oldest = verifiedDirectories.keys().next().value;
-      if (oldest !== undefined) verifiedDirectories.delete(oldest);
-    }
+    remember(sha256, directory);
     return directory.identity.canonicalJson;
   };
 }

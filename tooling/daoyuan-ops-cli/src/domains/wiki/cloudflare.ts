@@ -3,10 +3,10 @@ import type { CloudflareAccountCredentials } from '@daoyuan/cli/target';
 import { z } from 'zod';
 
 /**
- * The Workers KV and Workflows REST calls the `wiki` commands make: listing,
- * reading and bulk-writing one Dataset namespace, and starting one instance
- * of the publication Workflow. Errors name the call and Cloudflare's
- * messages, never the token.
+ * The Workers KV and Workflows REST calls the `wiki` commands
+ * make: listing, reading and bulk-writing one Dataset namespace, starting one
+ * instance of the publication Workflow.
+ * Errors name the call and Cloudflare's messages, never the token.
  */
 const API_BASE_URL = 'https://api.cloudflare.com/client/v4';
 const REQUEST_TIMEOUT_MS = 120_000;

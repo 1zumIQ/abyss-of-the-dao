@@ -41,17 +41,20 @@ export type WikiReleaseImagePreparation = Readonly<{
 }>;
 
 /**
- * Completes the images of every character and Worldbook entry of one release
+ * Completes the images of the character and Worldbook entries of one release
  * and prepares the OG derivatives they name. This is the step that runs before
  * a Wiki document carrying these images is selected or a view starts reading
  * them: old releases get their derivatives here, on use, and later calls reuse
- * them.
+ * them. `entryIds` narrows it to the entries a caller writes, so their images
+ * alone are read and counted.
  */
 export async function prepareWikiReleaseImages(input: Readonly<{
   contentBaseUrl: string;
   document: ReleaseDocument;
   publicStore: Pick<WorkshopBlobStorePort<'public'>, 'head' | 'get' | 'put'>;
   derive: ReleaseImageOgDeriver;
+  /** Only these entries, by their release key (`entry_<uuid>`); every entity entry by default. */
+  entryIds?: ReadonlySet<string>;
   /** False only reports which derivatives exist; nothing is derived or written. */
   apply?: boolean;
   limit?: number;
@@ -60,7 +63,7 @@ export async function prepareWikiReleaseImages(input: Readonly<{
   const assets = new Map<string, ReleaseManagedImageAsset>();
   const entries: WikiReleaseEntryImages[] = [];
   for (const [entryId, entry] of Object.entries(input.document.entries)) {
-    if (!isWorkshopEntityEntry(entry)) continue;
+    if (!isWorkshopEntityEntry(entry) || input.entryIds?.has(entryId) === false) continue;
     const projection = projectReleaseManagedImages(input.contentBaseUrl, input.document, entry.content.images);
     for (const asset of projection.assets) assets.set(asset.pathname, asset);
     entries.push({

@@ -17,7 +17,7 @@ import {
   createEmbedErrorMessage,
   encodeDaoyuanEmbedMessage,
   type DaoyuanEmbedMessage,
-} from '@daoyuan/modal/embed/protocol/messages';
+} from '@daoyuan/embed/protocol/messages';
 import { modalMessages } from '@daoyuan/modal/messages';
 import type { ConsumerRegistryActions } from '@daoyuan/registry/action-slots';
 import {

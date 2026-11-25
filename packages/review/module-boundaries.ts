@@ -76,7 +76,7 @@ export default {
       'ui.refresh-action-button',
       'workshop-client.shell',
       'workshop-client.static-ui',
-      'workshop-governance.administration.ui',
+      'workshop-administration.ui',
     ],
     'review.ui.data': [
       'content.workshop-identity',
@@ -98,7 +98,7 @@ export default {
       'ui.state-panel',
       'workshop-client.data',
       'workshop-client.shell',
-      'workshop-governance.administration.ui',
+      'workshop-administration.ui',
     ],
     'review.server': [
       'content.workshop-identity',
@@ -158,7 +158,7 @@ export default {
       'rules.findings',
       'ui.badge',
       'ui.button',
-      'ui.embed-random-id',
+      'embed.host',
       'ui.field',
       'ui.input',
       'ui.loading-icon',

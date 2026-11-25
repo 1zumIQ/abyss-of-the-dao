@@ -79,7 +79,7 @@ function connect(
   const preparation = connectCharacterPoolPreparation(
     host,
     select as Parameters<typeof connectCharacterPoolPreparation>[1],
-    scanTerms,
+    (names, slots) => scanTerms(slots.map((slot) => names[slot]!)),
     report,
     characterEntries,
   );

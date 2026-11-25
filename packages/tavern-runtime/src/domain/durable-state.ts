@@ -3,6 +3,7 @@ import {
   workshopTavernCapturedInstallationSummarySchemaV2,
   workshopTavernInstallationSummarySchemaV1,
   workshopTavernInstallationSummarySchemaV2,
+  workshopTavernInstallationSummarySchemaV3,
   workshopTavernWorldbookEntrySchemaV2,
   type WorkshopTavernCapturedInstallationSummaryV2,
   type WorkshopTavernCapturedComponentSelectionV1,
@@ -92,6 +93,12 @@ const workshopTavernInstallationLedgerDataSchemaV2 =
     packages: workshopTavernInstallationSummarySchemaV2.shape.packages,
   });
 
+const workshopTavernInstallationLedgerDataSchemaV4 =
+  workshopTavernInstallationLedgerDataSchemaV1.extend({
+    packages: workshopTavernInstallationSummarySchemaV3.shape.packages,
+  });
+const ledgerEnvelopeV3 = createEnvelopeSchema(3, workshopTavernInstallationLedgerDataSchemaV2);
+
 export const workshopTavernCharacterBindingCodec =
   createCurrentVersionedEnvelopeCodec({
     schemaVersion: 1,
@@ -103,25 +110,25 @@ const workshopTavernInstallationLedgerEnvelopeSchemaV2 = createEnvelopeSchema(
   workshopTavernInstallationLedgerDataSchemaV1,
 );
 
-/**
- * Writes Ledger v2 down-level whenever it represents the inventory exactly,
- * so a Scripts runtime released before script support still manages a
- * scriptless installation after a rollback. Only an inventory recording a
- * script needs v3, which that runtime rejects instead of misreading.
- */
+/** Write the lowest exact Ledger version that retains scripts and character switches. */
 export const workshopTavernInstallationLedgerCodec =
   createVersionedEnvelopeCodec({
-    schemaVersion: 3,
-    dataSchema: workshopTavernInstallationLedgerDataSchemaV2,
+    schemaVersion: 4,
+    dataSchema: workshopTavernInstallationLedgerDataSchemaV4,
     persistedSchema: z.discriminatedUnion('schemaVersion', [
       createEnvelopeSchema(1, workshopTavernInstallationLedgerDataSchemaV1),
       workshopTavernInstallationLedgerEnvelopeSchemaV2,
-      createEnvelopeSchema(3, workshopTavernInstallationLedgerDataSchemaV2),
+      ledgerEnvelopeV3,
+      createEnvelopeSchema(4, workshopTavernInstallationLedgerDataSchemaV4),
     ]),
     migrate: (persisted) => persisted.data,
     downlevel: [{
       schemaVersion: 2,
       envelopeSchema: workshopTavernInstallationLedgerEnvelopeSchemaV2,
+      lower: (data) => data,
+    }, {
+      schemaVersion: 3,
+      envelopeSchema: ledgerEnvelopeV3,
       lower: (data) => data,
     }],
   });
@@ -146,7 +153,7 @@ export type WorkshopTavernCharacterBindingV1 = z.infer<
   typeof characterBindingSchemaV1
 >;
 export type WorkshopTavernInstallationLedger =
-  z.infer<typeof workshopTavernInstallationLedgerDataSchemaV2>;
+  z.infer<typeof workshopTavernInstallationLedgerDataSchemaV4>;
 export type WorkshopTavernComponentSelection =
   WorkshopTavernCapturedComponentSelectionV1;
 
@@ -222,7 +229,7 @@ export function createWorkshopTavernControlEntry(
       characterBindingSchemaV1.parse(data),
     )
     : workshopTavernInstallationLedgerCodec.encode(
-      workshopTavernInstallationLedgerDataSchemaV2.parse(data),
+      workshopTavernInstallationLedgerDataSchemaV4.parse(data),
     );
   const entry = workshopTavernWorldbookEntrySchemaV2.parse({
     uid: z.number().int().nonnegative().safe().parse(uid),
@@ -276,7 +283,7 @@ export function createWorkshopTavernControlEntry(
     if (kind !== 'ledger') {
       throw new TypeError('Only the ledger control can carry component selection');
     }
-    const ledger = workshopTavernInstallationLedgerDataSchemaV2.parse(data);
+    const ledger = workshopTavernInstallationLedgerDataSchemaV4.parse(data);
     const selection = workshopTavernCapturedComponentSelectionSchemaV1.parse(
       componentSelection,
     );
@@ -399,6 +406,12 @@ export function toWorkshopTavernInstallationSummary(
     revision: ledger.revision,
     registry: ledger.registry,
     planHash: ledger.planHash,
-    packages: ledger.packages,
+    // The page's snapshot only needs locators and presentation metadata.
+    packages: ledger.packages.map((pkg) => ({
+      ...pkg,
+      entries: pkg.entries.map((entry) => entry.kind === 'character'
+        ? { entryId: entry.entryId, kind: entry.kind, displayName: entry.displayName, images: entry.images }
+        : entry),
+    })),
   });
 }

@@ -496,6 +496,7 @@
 }
 
 .c-modal-entry:not(.c-modal-entry--media) .c-modal-entry__content {
+  flex: 0 1 auto;
   padding-block-start: clamp(1.25rem, 3vw, 2rem);
 }
 
@@ -658,25 +659,14 @@
 }
 
 .c-modal-entry:not(.c-modal-entry--media) {
-  --modal-desktop-height: min(calc(100vh - 3rem), 44rem);
-  --modal-desktop-height: min(calc(100dvh - 3rem), 44rem);
-  flex-direction: column;
-  width: min(56rem, calc(100vw - 3rem));
-  min-width: min(36rem, calc(100vw - 3rem));
-  height: var(--modal-desktop-height);
-  max-height: var(--modal-desktop-height);
-  min-height: min(28rem, var(--modal-desktop-height));
+  block-size: auto;
+  max-block-size: min(44rem, var(--modal-frame-available-block-size));
 }
 
 @media (max-width: 45rem) {
   .c-modal-entry:not(.c-modal-entry--media) {
-    --modal-mobile-width: min(calc(100vw - 1.25rem), 23.75rem);
-    width: var(--modal-mobile-width);
-    min-width: var(--modal-mobile-width);
-    max-width: var(--modal-mobile-width);
-    height: min(88dvh, 42rem);
-    max-height: min(94dvh, var(--modal-frame-available-block-size));
-    min-height: min(64dvh, 32rem);
+    inline-size: min(100%, 23.75rem);
+    max-block-size: min(94dvh, var(--modal-frame-available-block-size));
   }
 }
 
@@ -794,8 +784,7 @@
     /* Keep the Wiki width envelope independent of content wrapping. The 13rem
        reference only sizes this envelope; it does not reserve summary space. */
     --modal-mobile-height-budget-width: calc((var(--modal-mobile-height-budget) - 13rem - var(--modal-mobile-modal-border-width) - var(--modal-mobile-media-border-width)) * 0.667 + var(--modal-mobile-modal-border-width));
-    --modal-mobile-width-max: min(var(--modal-mobile-width-viewport), var(--modal-mobile-height-budget-width));
-    --modal-mobile-width: var(--modal-mobile-width-max);
+    --modal-mobile-width: min(var(--modal-mobile-width-viewport), var(--modal-mobile-height-budget-width));
     --modal-mobile-media-content-width: calc(var(--modal-mobile-width) - var(--modal-mobile-modal-border-width));
     /* Oversized summaries scroll beside the same compact cover used for reading. */
     --modal-mobile-media-height-cap: max(
@@ -884,6 +873,14 @@
   }
 
 }
+
+@media (max-width: 45rem) and (orientation: landscape) {
+  .c-modal-portrait {
+    /* The cover height is already capped; keep the full reading width when the phone rotates. */
+    --modal-mobile-width: var(--modal-mobile-width-viewport);
+  }
+}
+
 /* Route motion may override transform during a swipe. */
 .c-modal-portrait {
   transition: transform 0.24s cubic-bezier(0.4, 0, 0.2, 1),

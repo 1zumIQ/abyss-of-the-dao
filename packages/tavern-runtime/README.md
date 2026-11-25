@@ -16,7 +16,7 @@ Writer and reader rules, down-level emission and the index of every workspace's 
 
 | Boundary | Writer | Historical/current-only policy and owner |
 | --- | --- | --- |
-| Package Installation Ledger | v3, down-level v2 while the inventory has no script ([§2.4](../../docs/architecture/schema-evolution.md#24-entry-content-tag-and-down-level-emission)) | Read shipped v1/v2/v3; v3 inventories may record `{ kind: 'script', scriptId }`, the only ownership evidence for a native script. No writes on read, next explicit apply migrates in-place; old Scripts rejects v3, so a Scripts rollback leaves script installations frozen and scriptless installations working |
+| Package Installation Ledger | v4, down-level v2 or v3 when exactly representable | Read v1–v4. V3 adds managed script IDs. V4 records optional Character injection switches. Missing switches default to enabled independently, including for old installations. Reloading reads the original ledger. |
 | CardComponent selection sidecar | independent strict v1 | Same ledger transaction installationId/revision/planHash; missing key bootstraps, empty selection valid. Canonical sort/dedupe after bounds/ID validation. Actual switches and current component identity determine reconciliation |
 | Entry extra identity | extra.daoyuanWorkshopEntry v1 | Full package/version/artifact hash/entry/kind; absent metadata permits shipped five-part name reader, invalid/future/conflicting metadata never falls back |
 

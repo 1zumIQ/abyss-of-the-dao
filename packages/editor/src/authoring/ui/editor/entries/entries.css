@@ -610,7 +610,12 @@
   font-size: var(--text-xs);
 }
 
-/* Make the entry's primary enabled state easy to find. */
+.c-entries-switches {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-2);
+}
+
 .c-entries-enable {
   padding: var(--space-3) var(--space-4);
   border: 0.0625rem solid var(--line);
@@ -618,7 +623,7 @@
   background: var(--panel-soft);
 }
 
-.c-entries-enable:has([role="switch"][aria-checked="true"]) {
+.c-entries-enable:has([role="switch"][aria-checked="true"]:enabled) {
   border-color: var(--line-gold);
   background: var(--gold-softer);
 }

@@ -30,10 +30,10 @@ const manyPortraits = [
 const document = createWorkshopModalTestDocument();
 const asset = workshopModalAssetCodecV4.encode({
   type: 'workshop', ...workshopModalTestIds,
-  entryType: kind === 'character' || kind === 'missing' ? 'character' : 'worldbook',
+  entryType: kind === 'text' || kind === 'lore' ? 'worldbook' : 'character',
   document: {
     ...document, displayName: name,
-    images: kind === 'text' ? [] : kind === 'lore'
+    images: kind === 'text' || kind === 'plain-character' ? [] : kind === 'lore'
       ? [image(1672, 941, 1), image(1672, 941, 2)]
       : params.has('variants')
         ? [image(1000, 1500, 1), { ...image(1000, 1500, 3), theme: 'female' }, { ...image(1000, 1500, 4), theme: 'special' }]
@@ -42,7 +42,7 @@ const asset = workshopModalAssetCodecV4.encode({
         : [image(1000, 1500, 1), image(941, params.has('elongated') ? 3000 : 1672, 2)],
     worldbook: {
       ...document.worldbook,
-      content: '## 正文起点\n\n这是可阅读的词条内容。\n\n'
+      content: params.has('short') ? '这是可阅读的词条内容。' : '## 正文起点\n\n这是可阅读的词条内容。\n\n'
         + Array.from({ length: 35 }, (_, index) => `第 ${index + 1} 段：沿山路前行，记录山川和人物的故事。`).join('\n\n'),
     },
   },
@@ -52,6 +52,7 @@ function Fixture() {
   const [open, setOpen] = useState(true);
   const content = open ? <WorkshopEntryModalContent
     asset={asset}
+    detailHref={kind === 'plain-character' ? '/release' : undefined}
     onRequestClose={() => setOpen(false)}
     renderSummaryMeta={params.has('metadata') ? () => (
       <dl aria-label="Character profile">

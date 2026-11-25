@@ -45,7 +45,7 @@ The complete authentication, cookie, privacy, and fallback contract lives in [`d
 
 ## Diagnostic Fixture
 
-`/scripts/fixture.html` is an intentionally deployed, no-store automation surface. It stays available in production-shaped builds so the same public loader, embed routes, and failure states can be verified together. Search indexing is disabled with `X-Robots-Tag`.
+`/scripts/fixture.html` is a no-store automation surface of the enabled Scripts zone, which local development serves behind the Wiki at `http://127.0.0.1:3000/scripts/fixture.html`. It stays available in production-shaped builds so the same public loader, embed routes, and failure states can be verified together. Search indexing is disabled with `X-Robots-Tag`.
 
 The fixed `/api/fixture/status/403` and `/api/fixture/status/503` endpoints exist only to exercise documents that load without sending the embed ready handshake. They are no-store, no-index, same-origin frame constrained, and accept no arbitrary status values. The fixture declares a 2.5-second ready timeout for these manual hard-failure controls; normal widget embeds retain the 12-second default.
 
@@ -60,10 +60,10 @@ Every Term Widget loader built for the `preview` channel includes the Preview di
 - The diagnostic button starts on the right. Its button and panel stay below the known configuration-assistant layers, and diagnostic events do not bubble into that helper's document-level close handler.
 - Diagnostics read the visible page locally and fetch only the public term-index. Chat text is not uploaded; copying the report is an explicit local user action.
 
-Use the stable Preview deployment for Tavern testing:
+Use the Preview channel on the Scripts CDN for Tavern testing:
 
 ```js
-await import('https://preview.example.com/scripts/preview/latest/daoyuan-term-widget.min.js');
+await import('https://cdn.daoyuan.mayuworld.com/scripts/preview/latest/daoyuan-term-widget.min.js');
 ```
 
 The Scripts fixture can exercise the same channel with `/scripts/fixture.html?widget-channel=preview`.

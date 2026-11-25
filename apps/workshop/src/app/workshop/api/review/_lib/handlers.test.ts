@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
   openSubmissionEntry: vi.fn(),
   getDiff: vi.fn(),
   submitDecision: vi.fn(),
-  readSubmission: vi.fn(),
+  readSubmissionAccess: vi.fn(),
   readSubmissionAsset: vi.fn(),
   openPreview: vi.fn(),
   renewPresence: vi.fn(),
@@ -62,7 +62,7 @@ vi.mock('@/platform/review/read-runtime', () => ({
 
 vi.mock('@daoyuan/review/server/drizzle-read-persistence', () => ({
   createDrizzleWorkshopReviewReadPersistence: () => ({
-    readSubmission: mocks.readSubmission,
+    readSubmissionAccess: mocks.readSubmissionAccess,
   }),
 }));
 
@@ -482,7 +482,7 @@ describe('Workshop review request transaction boundaries', () => {
   });
 
   it('conceals DLC asset previews from a MOD-only reviewer before reading storage', async () => {
-    mocks.readSubmission.mockResolvedValue({
+    mocks.readSubmissionAccess.mockResolvedValue({
       ok: true,
       value: { queueItem: { submissionId: ids.submissionId, packageType: 'dlc' } },
     });
@@ -503,7 +503,7 @@ describe('Workshop review request transaction boundaries', () => {
     const chunk = new Uint8Array(64 * 1024).fill(7);
     let pullCount = 0;
     const cancel = vi.fn();
-    mocks.readSubmission.mockImplementation(async () => {
+    mocks.readSubmissionAccess.mockImplementation(async () => {
       expect(transaction.active).toBe(true);
       return {
         ok: true,
@@ -543,7 +543,7 @@ describe('Workshop review request transaction boundaries', () => {
     );
 
     expect(response.status).toBe(200);
-    expect(mocks.readSubmission).toHaveBeenCalledOnce();
+    expect(mocks.readSubmissionAccess).toHaveBeenCalledOnce();
     expectPrivateResponse(response);
     expect(response.headers.get('content-type')).toBe('image/webp');
     expect(response.headers.get('content-length')).toBe(String(byteLength));

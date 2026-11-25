@@ -41,34 +41,20 @@ function requireValidAsOf(asOf: Date): ApplausePeriods {
   return getBeijingPeriods(asOf);
 }
 
-function fullFlightKey(periods: ApplausePeriods): string {
-  return `full:${periods.day}:${periods.week}:${periods.month}:${periods.year}`;
-}
-
+/**
+ * Reads ranking snapshots through the Runtime Cache, falling back to Redis.
+ *
+ * One service lives for the isolate, so it holds no pending read: the cache
+ * and Redis calls are I/O of the request that makes them, and a request whose
+ * client went away abandons that I/O. Each read therefore performs its own,
+ * and the Runtime Cache, not this object, is what concurrent readers share.
+ */
 export class ApplauseRankingSnapshotService implements ApplauseRankingSnapshots {
-  private readonly weeklyFlights = new Map<string, Promise<ApplauseWeeklySnapshot>>();
-  private readonly fullFlights = new Map<string, Promise<ApplauseRankingResponse>>();
-
   constructor(
     private readonly repository: RankingRepository,
     private readonly cache: ApplauseRankingSnapshotCache,
     private readonly backgroundTasks: ApplauseBackgroundTaskScheduler,
   ) {}
-
-  private singleflight<T>(
-    flights: Map<string, Promise<T>>,
-    key: string,
-    load: () => Promise<T>,
-  ): Promise<T> {
-    const existing = flights.get(key);
-    if (existing) return existing;
-
-    const request = load().finally(() => {
-      if (flights.get(key) === request) flights.delete(key);
-    });
-    flights.set(key, request);
-    return request;
-  }
 
   private async getWeeklyCache(weekId: string, closed: boolean): Promise<ApplauseWeeklySnapshot | undefined> {
     try {
@@ -100,54 +86,49 @@ export class ApplauseRankingSnapshotService implements ApplauseRankingSnapshots 
     }
   }
 
-  readWeekly(asOf: Date, closedWeekId?: string): Promise<ApplauseWeeklySnapshot> {
+  async readWeekly(asOf: Date, closedWeekId?: string): Promise<ApplauseWeeklySnapshot> {
     const periods = requireValidAsOf(asOf);
     const weekId = closedWeekId ?? periods.week;
     if (closedWeekId !== undefined) {
       const end = getApplausePeriodEndMs('week', closedWeekId);
       if (end === null || end > asOf.getTime()) throw new Error('Invalid closed applause week');
     }
-    const flightKey = closedWeekId === undefined ? weekId : `closed:${weekId}`;
-    return this.singleflight(this.weeklyFlights, flightKey, async () => {
-      const weekly = await this.getWeeklyCache(weekId, closedWeekId !== undefined);
-      if (weekly) return weekly;
+    const weekly = await this.getWeeklyCache(weekId, closedWeekId !== undefined);
+    if (weekly) return weekly;
 
-      const weeks = await this.repository.readPeriodRankings(ACTIVE_CHARACTER_IDS, 'week', weekId);
-      const snapshot: ApplauseWeeklySnapshot = {
-        schemaVersion: APPLAUSE_SCHEMA_VERSION,
-        asOf: asOf.toISOString(),
-        timezone: 'Asia/Shanghai',
-        periods: { week: weekId },
-        characters: ACTIVE_CHARACTER_IDS.map((characterId) => ({
-          characterId,
-          week: requireSnapshotValue(weeks, characterId),
-        })),
-      };
-      this.scheduleCacheWrite(() => this.cache.setWeekly(snapshot));
-      return snapshot;
-    });
+    const weeks = await this.repository.readPeriodRankings(ACTIVE_CHARACTER_IDS, 'week', weekId);
+    const snapshot: ApplauseWeeklySnapshot = {
+      schemaVersion: APPLAUSE_SCHEMA_VERSION,
+      asOf: asOf.toISOString(),
+      timezone: 'Asia/Shanghai',
+      periods: { week: weekId },
+      characters: ACTIVE_CHARACTER_IDS.map((characterId) => ({
+        characterId,
+        week: requireSnapshotValue(weeks, characterId),
+      })),
+    };
+    this.scheduleCacheWrite(() => this.cache.setWeekly(snapshot));
+    return snapshot;
   }
 
-  readFull(asOf: Date): Promise<ApplauseRankingResponse> {
+  async readFull(asOf: Date): Promise<ApplauseRankingResponse> {
     const periods = requireValidAsOf(asOf);
-    return this.singleflight(this.fullFlights, fullFlightKey(periods), async () => {
-      const cached = await this.getFullCache(periods);
-      if (cached) return cached;
+    const cached = await this.getFullCache(periods);
+    if (cached) return cached;
 
-      const rankings = await this.repository.readRankings(ACTIVE_CHARACTER_IDS, periods);
-      const snapshot: ApplauseRankingResponse = {
-        schemaVersion: APPLAUSE_SCHEMA_VERSION,
-        asOf: asOf.toISOString(),
-        timezone: 'Asia/Shanghai',
-        periods,
-        characters: ACTIVE_CHARACTER_IDS.map((characterId) => ({
-          characterId,
-          counts: requireSnapshotValue<ApplauseCounts>(rankings, characterId),
-        })),
-      };
-      this.scheduleCacheWrite(() => this.cache.setFull(snapshot));
-      return snapshot;
-    });
+    const rankings = await this.repository.readRankings(ACTIVE_CHARACTER_IDS, periods);
+    const snapshot: ApplauseRankingResponse = {
+      schemaVersion: APPLAUSE_SCHEMA_VERSION,
+      asOf: asOf.toISOString(),
+      timezone: 'Asia/Shanghai',
+      periods,
+      characters: ACTIVE_CHARACTER_IDS.map((characterId) => ({
+        characterId,
+        counts: requireSnapshotValue<ApplauseCounts>(rankings, characterId),
+      })),
+    };
+    this.scheduleCacheWrite(() => this.cache.setFull(snapshot));
+    return snapshot;
   }
 }
 

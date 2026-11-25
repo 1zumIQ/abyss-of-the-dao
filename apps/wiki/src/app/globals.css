@@ -40,7 +40,7 @@
 @import "../shared/search/search-highlight.css";
 @import "@daoyuan/sharing/ui/styles.css";
 @import "../shared/character/detail-content.css";
-@import "@daoyuan/content/terms/popover/markdown.css";
+@import "@daoyuan/term-popover/markdown.css";
 @import "../features/modal/back-navigation.css";
 @import "../shared/styles/layout.css";
 @import "./[locale]/[version]/characters/[name]/_components/character-detail.css";
@@ -65,7 +65,7 @@
 @import "@daoyuan/ui/state-panel.css";
 @import "@daoyuan/ui/diagnostics.css";
 @import "@daoyuan/modal/embed/ui/status.css";
-@import "@daoyuan/auth/wiki/ui/auth.css";
+@import "./composition/auth-dialogs.css";
 @import "@daoyuan/ui/mobile-shell.css";
 @import "./composition/wiki-mobile-shell.css";
 @import "./composition/catalog-route-loading.css";

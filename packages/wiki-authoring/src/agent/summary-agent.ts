@@ -3,8 +3,6 @@ import 'server-only';
 import { tool } from 'ai';
 import { z } from 'zod';
 
-import type { StepContext } from '@cloudflare/think';
-
 import { AttemptAgent, type AttemptAgentDelivery } from '@daoyuan/agent-runtime/attempt-agent';
 import type { AgentModelEnv } from '@daoyuan/agent-runtime/model';
 import { readAgentSdkManifest } from '@daoyuan/agent-runtime/published-sdk';
@@ -20,6 +18,7 @@ import {
 } from './generation';
 import { parseWikiReferenceIndex } from './references';
 import { WIKI_SDK_REFERENCE_INDEX } from './sdk';
+import { WIKI_AGENT_MAX_PROMPT_TIMEOUT_MINUTES } from './settings';
 import {
   readWikiSourceEntry,
   searchWikiSourceEntries,
@@ -42,14 +41,14 @@ import {
 
 /** What the lane's answers are checked against, fixed when the lane is prepared. */
 const CONTEXT_KEY = 'context';
-/** The entries the current turn writes. */
+/** The entries the current turn writes: the group, narrowed by each correction. */
 const GROUP_KEY = 'group';
-/** What the provider reported the lane's turns spent, counted through the synchronous API. */
-const USAGE_KEY = 'usage';
-
-const NO_USAGE: WikiGenerationUsage = Object.freeze({ inputTokens: 0, outputTokens: 0, modelSteps: 0 });
-
-const WIKI_SUMMARY_AGENT_TASK = Object.freeze({ storagePrefix: 'wiki-summary', work: 'generation' });
+const WIKI_SUMMARY_AGENT_TASK = Object.freeze({
+  storagePrefix: 'wiki-summary',
+  work: 'generation',
+  answerNow: 'The turn\'s step or time budget is spent, so no other tool can run. Give your final answer now with '
+    + 'the documents you finished; the entries you did not finish are asked for again.',
+});
 
 /** What the App configures for the WikiSummaryAgent, beyond what every attempt Agent needs. */
 export type WikiSummaryAgentDelivery<Env> = AttemptAgentDelivery<Env> & Readonly<{
@@ -71,6 +70,9 @@ export type WikiSummaryAgentDelivery<Env> = AttemptAgentDelivery<Env> & Readonly
  * App's class supplies its bindings and model access.
  */
 export abstract class WikiSummaryAgent<Env extends Cloudflare.Env & AgentModelEnv> extends AttemptAgent<Env> {
+  /** A writing turn waits at most this long, so a turn the object lost within it is recovered, not ended. */
+  protected static override submissionRecoveryStaleMs = WIKI_AGENT_MAX_PROMPT_TIMEOUT_MINUTES * 60_000;
+
   protected override readonly task = WIKI_SUMMARY_AGENT_TASK;
 
   protected abstract override readonly delivery: WikiSummaryAgentDelivery<Env>;
@@ -136,8 +138,14 @@ export abstract class WikiSummaryAgent<Env extends Cloudflare.Env & AgentModelEn
     await this.prepareSandbox(manifest, async () => undefined);
   }
 
+  /** Names the entries a correction still writes; the conversation keeps what it read. */
+  async narrowGroup(entryIds: readonly string[]): Promise<void> {
+    this.ctx.storage.kv.put(this.storageKey(GROUP_KEY), [...entryIds]);
+  }
+
+  /** What the lane's turns spent; the attempt Agent counts every step under `wiki-summary:usage`. */
   async readUsage(): Promise<WikiGenerationUsage> {
-    return this.ctx.storage.kv.get<WikiGenerationUsage>(this.storageKey(USAGE_KEY)) ?? NO_USAGE;
+    return this.readModelUsage();
   }
 
   /** Releases the lane's Agent, its workspace and its sandbox once its groups are settled. */
@@ -145,40 +153,38 @@ export abstract class WikiSummaryAgent<Env extends Cloudflare.Env & AgentModelEn
     await this.releaseAttempt();
   }
 
-  override onStepFinish(step: StepContext): void {
-    const { kv } = this.ctx.storage;
-    const used = kv.get<WikiGenerationUsage>(this.storageKey(USAGE_KEY)) ?? NO_USAGE;
-    kv.put(this.storageKey(USAGE_KEY), {
-      inputTokens: used.inputTokens + (step.usage.inputTokens ?? 0),
-      outputTokens: used.outputTokens + (step.usage.outputTokens ?? 0),
-      modelSteps: used.modelSteps + 1,
-    } satisfies WikiGenerationUsage);
-  }
-
   /** The tools a writing turn adds to the SDK's file tools. */
   override getTools() {
     return {
       [AGENT_COMMAND_TOOL]: this.commandTool(
         'Runs bash in the run\'s sandbox (default /workspace/sdk), where the Wiki SDK is unpacked with its builtin reference files. '
-          + 'Returns combined output up to 32 KiB; truncated output is incomplete, so read a long file by ranges.',
+          + (this.usesDocumentReader
+            ? 'For regex searches with context, use rg on an absolute SDK path. Use workspace grep on /workspace/source and /workspace/trusted. '
+              + 'Open documents with read(path). Command output is limited to 32 KiB.'
+            : 'Returns combined output up to 32 KiB; truncated output is incomplete, so read a long file by ranges.'),
       ),
-      [WIKI_SOURCE_READ_TOOL]: tool({
-        description: 'Reads one character or Worldbook entry of this release as its author wrote it, whole or by line range. '
-          + 'A long entry is returned in parts: continue from the line after `endLine` until `totalLines`.',
-        inputSchema: wikiSourceReadInputSchema,
-        execute: (input) => readWikiSourceEntry(input, this.sourceReader),
+      ...(this.usesDocumentReader ? this.documentTools(WIKI_SOURCE_ROOT) : {
+        [WIKI_SOURCE_READ_TOOL]: tool({
+          description: 'Reads one character or Worldbook entry of this release as its author wrote it, whole or by line range. '
+            + 'A long entry is returned in parts: continue from the line after `endLine` until `totalLines`.',
+          inputSchema: wikiSourceReadInputSchema,
+          execute: (input) => readWikiSourceEntry(input, this.sourceReader),
+        }),
       }),
       [WIKI_SOURCE_SEARCH_TOOL]: tool({
-        description: 'Finds entries of this release by name, keys and text, returning their IDs with short excerpts. '
+        description: 'Finds entries of this release by name, keys and text, returning their IDs, readable paths and short excerpts. '
           + 'A result only locates an entry: read it before you use it as evidence.',
         inputSchema: wikiSourceSearchInputSchema,
         execute: (input) => searchWikiSourceEntries(input, this.sourceReader),
       }),
       // The gate's own checks, offered so a draft can pass them before it is given.
       [WIKI_SUMMARY_CHECK_TOOL]: tool({
-        description: 'Checks a complete draft answer for the current group against the output schema, the text limits and its citations, '
-          + 'returning the problems of each entry. It does not judge whether the writing is faithful or good.',
-        inputSchema: z.object({ answer: z.record(z.string(), z.unknown()).describe('The complete draft answer') }),
+        description: 'Checks draft documents for entries you are writing against the output schema, the text limits and their citations, '
+          + 'returning the problems of each and the entries still without an acceptable document. Give only the documents to check, '
+          + 'each once it is final, not your whole draft again. It does not judge whether the writing is faithful or good.',
+        inputSchema: z.object({
+          answer: z.record(z.string(), z.unknown()).describe('Draft documents in the answer\'s shape, { entries: [...] }, for some or all of the entries'),
+        }),
         execute: ({ answer }) => this.checkDraft(answer),
       }),
     };
@@ -199,7 +205,7 @@ export abstract class WikiSummaryAgent<Env extends Cloudflare.Env & AgentModelEn
   }
 
   protected override toolOffered(name: string): boolean {
-    return wikiSummaryAgentToolOffered(name);
+    return wikiSummaryAgentToolOffered(name, this.usesDocumentReader);
   }
 
   /** The published instructions follow the application's own frame, which no SDK commit can change. */

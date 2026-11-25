@@ -33,7 +33,7 @@ import { ReviewWorkspace } from '@daoyuan/review/ui/client/review-workspace';
 import {
   ReviewInlineDataState,
 } from '@daoyuan/review/ui/client/inline-data-state';
-import { ManagementLoading } from '@daoyuan/workshop-governance/administration/ui/management-loading';
+import { ManagementLoading } from '@daoyuan/workshop-administration/ui/management-loading';
 import {
   NavigationLink,
 } from '@daoyuan/workshop-client/shell/NavigationLink';

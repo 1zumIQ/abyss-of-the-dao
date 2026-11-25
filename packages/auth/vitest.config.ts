@@ -1,6 +1,6 @@
 import { defineDaoyuanVitestConfig } from '@daoyuan/config/testing/vitest-config';
 
-// Browser-facing UI and the OAuth callback page require a DOM.
+// The Auth client provider and the OAuth callback page require a DOM.
 const browserTests = [
   'src/wiki/client/AuthProvider.test.tsx',
   'src/wiki/discord-oauth/callback-response.test.ts',

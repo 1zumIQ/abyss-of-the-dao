@@ -38,10 +38,9 @@ Use `{ datasetId, id }` for content references, with `wiki:<id>` and
 and APIs. Share the complete managed-image presentation type while retaining
 daoyuan-image v2 source semantics. Build `WikiSummaryAgent` on the same `Think` /
 `ThinkWorkflow` runtime used by Script Review, with one Agent per group of up
-to twelve entries and at most four Agents per run. Reuse its conversation runner, provider configuration and SDK delivery.
+to 64 entries and at most four Agents per run. Reuse its conversation runner, provider configuration and SDK delivery.
 The independent Wiki SDK supplies writing rules, templates, examples and builtin
-reference files. The Agent reads those files with the existing SDK workspace and
-sandbox tools; Workshop source reads retain their frozen release identity. The
+reference files. The Agent reads those files with the path-based document reader; Workshop source reads retain their frozen release identity. The
 Agent and independent SDK are part of the first generation release.
 
 The data flows one way through three layers:
@@ -219,9 +218,9 @@ the editor request handler, the generation step or the builtin CLI. The
 transaction inserts the editorial revision with its document and conditionally
 selects its head, or conditionally replaces a builtin Dataset's manifest
 reference. The caller learns success or conflict from that transaction. Only
-successful selections enter permanent history. A unique operation ID makes a
-retried request or a retried Workflow step return the revision it already
-committed; a new intentional action uses a new ID. An identical builtin selection
+successful selections enter editorial history. While a revision is retained,
+its operation ID lets a retried request or Workflow step return what it
+already committed. A new intentional action uses a new ID. An identical builtin selection
 is a no-op and a changed expected reference is a conflict.
 
 After commit the caller starts the publication Workflow. If that start fails, the
@@ -336,6 +335,17 @@ and a 3.5 MB native index, built in 0.9 s of CPU on a laptop; the format's
 is published without Workshop search: the lists keep their filters, show no
 search box, and the run reports it.
 
+The boolean `workshop-wiki-browsing` controls public access to both Workshop
+lists and their entries. Wiki's `WIKI_FLAGS` binding uses the environment's
+Workshop Flagship app. Its default variation is `off` (false) and its
+unconditional rule serves `on` (true) when enabled. The Worker checks before
+serving HTML, RSC, embeds, Markdown, search resources and release editions.
+A closed or unavailable flag returns an uncached 404. The two public sitemaps
+then serve their builtin-only copies. Clients check
+`HEAD /api/v1/workshop-wiki/visibility` before showing a Wiki entry point.
+A 204 reveals it. Workshop package pages otherwise use their raw entry previews.
+Generation and publication have their own controls.
+
 Both lists are the Wiki's own pages with another source, not separate
 pages: `/characters/workshop` renders the builtin gallery (topbar, filter
 panel, virtual grid, cards, search modes) and `/lore/workshop` the builtin
@@ -398,8 +408,9 @@ asset. Once the Workshop gallery exists they converge on one:
   existing embed protocol, and no longer render that entry themselves.
 
 Workshop keeps a raw preview only where no public Wiki document can exist:
-an entry kind the Wiki does not publish, a release that is not the one the
-document was written against, a hidden or not yet generated entry, and the
+an entry kind the Wiki does not publish, a release whose entry content differs
+from the release the document was written against, a hidden or not yet
+generated entry, and the
 authoring and review surfaces, which must show exactly what a release
 contains. That preview is the reduced remainder, not a second presentation
 of the same content. The Workshop modal asset contract is retired when no
@@ -564,8 +575,10 @@ keys. See [KV consistency](https://developers.cloudflare.com/kv/concepts/how-kv-
 
 Public catalog pages, their embeds and Modal transport, builtin Markdown, and
 the Workshop entry edition API use a one-year revalidation interval
-(`revalidate = 31_536_000`). Both sitemaps use the one-hour discovery policy
-and participate in catalog invalidation. Fortune descriptions are immutable
+(`revalidate = 31_536_000`). The Worker selects the sitemap for the current browsing flag before reading
+the Response Store. Both variants use the discovery policy internally.
+Public responses require a fresh flag check. A builtin catalog change
+refreshes both variants, and a Workshop change refreshes the full sitemaps. Fortune descriptions are immutable
 only when the URL's revision matches the current projection.
 The applause rankings pages use the same lifetime; the weekly cron refreshes
 them and the Gallery as before. Freshness comes from the pointer:
@@ -637,8 +650,9 @@ datasets. New detail routes generate on demand. The Wiki catalog
 reader shares each source read within the request's catalog scope, so a
 render's metadata, layouts, page and static params read a value once; nothing
 is shared between requests. Only the generated catalog compiled into a
-deployment decodes each version index once per isolate, since its bytes cannot
-change under that deployment.
+deployment keeps each decoded version index for the isolate, since its bytes
+cannot change under that deployment; a decode in progress belongs to the request
+that started it.
 
 Editors read revisions and history from PostgreSQL, where a save is visible at
 once. The public catalog shows which revision is live: the editor compares the
@@ -785,8 +799,9 @@ script execution. One entry produces one Wiki document in the first version.
    reading, searching, comparison, drafting and structured answer.
 3. Apply the final application-owned output gate. Resolve accepted evidence
    references and attach identity, the exact released entry text as the body, and managed images.
-4. Select the result in one SQL transaction under the automatic rule below, then
-   start publication. No normal human approval gate precedes publication.
+4. For automatic generation, select the result in one SQL transaction under
+   the automatic rule below and start publication. For explicit regeneration,
+   retain the checked result on the run for editorial review.
 
 Workflow parameters carry references and configuration; results carry the
 accepted answers. PostgreSQL stores the final editorial document. Think holds
@@ -798,8 +813,10 @@ lifecycle.
 
 A run does not start an Agent or a sandbox per entry: a package can hold
 hundreds of entries and dozens of characters. A run's entries are split, in
-release order, into groups of at most twelve (m = 12), and at most four
-Agents (n = 4) work on one run at a time. Each Agent is one `Think`
+release order, into as few groups as hold them at no more than 64 entries
+(m = 64), of sizes that differ by one at most, and at most four
+Agents (n = 4) work on one run at a time. A release of up to 64 entries stays
+with one Agent in one conversation. Each Agent is one `Think`
 instance with one conversation and one sandbox checkout of the SDK; it takes
 the next group, writes it, and takes another until none is left. A package
 has one run for its highest available release. A yank fallback that writes
@@ -810,7 +827,7 @@ existing provider rate limits and retry policy.
 
 Acceptance stays per entry. An Agent answers a group as a list of structured
 entries; the gate accepts or refuses each one, and each accepted entry is
-selected in its own transaction and published as it arrives. One refused or
+selected for automatic publication or recorded as a proposal. One refused or
 failed entry does not hold back the others in its group, a failed group does
 not roll back another, and Workshop release success remains independent. A
 later run writes the entries that have no head from that release.
@@ -830,7 +847,7 @@ writes and its written, skipped and failed counters, status and times.
 `workshop_wiki_generation_run_entries` holds one outcome per entry it
 considered: `skipped` with the automatic rule's reason for an entry the plan
 kept, otherwise `pending` until its lane settles it as `selected` (with the
-revision), `superseded` (with the rule's reason), `refused` (with the gate's
+revision), `proposed` (with the checked Wiki document), `superseded` (with the rule's reason), `refused` (with the gate's
 problems) or `failed` (with the reason).
 
 The start records the run and its entries before the first lane starts, and a
@@ -840,9 +857,10 @@ stops fails what it left pending. Settling locks the run row first, updates
 only pending entries, adds what it settled to the counters and finishes the
 run once nothing is pending: `succeeded` without failures, `failed` when
 nothing was written, else `partial`. A replayed step changes nothing it
-settled. Own-row guards keep runs and outcomes as retained history: a run's
-identity is immutable, its counters only grow and it finishes once; an
-outcome settles once. A lane whose Workflow ends without reaching its own
+settled. Own-row guards keep run identities immutable, counters monotonic
+and outcomes single-settlement during ordinary execution. Maintainers can
+prune finished runs and their outcomes through the database CLI. A lane
+whose Workflow ends without reaching its own
 failure handling leaves its entries pending and the run running.
 
 ### WikiSummaryAgent responsibilities
@@ -877,10 +895,10 @@ change with its behavior kept.
 | --- | --- | --- |
 | Agent/Workflow execution | [Attempt Agent](../../packages/agent-runtime/src/attempt-agent.ts), extended by the [Script Review Agent](../../packages/script-review/src/agent/agent.ts) and the [WikiSummaryAgent](../../packages/wiki-authoring/src/agent/summary-agent.ts), whose Workshop classes ([Script Review](../../apps/workshop/src/platform/providers/cloudflare/script-review-agent.ts), [Wiki](../../apps/workshop/src/platform/providers/cloudflare/wiki-summary-agent.ts)) supply bindings, model access, telemetry name and failure reporting | Attempt identity, `runWorkflow`, turn hooks, structured `step.prompt()`, recovery and delayed cleanup; each task supplies its preparation and tools |
 | Answer correction and turn restart | [`runAgentConversation`](../../packages/agent-runtime/src/conversation.ts) | One runner owns issue feedback, round names/idempotency, correction allowance and the restart of a turn Think could not continue; each task supplies its answer schema and gate |
-| Providers and streaming | [Agent model adapter](../../packages/agent-runtime/src/model.ts) | Provider/access selection, credential lookup, effort, request policy and stream-delta batching; each task names its key secrets, gateways and telemetry identity |
+| Providers and streaming | [Agent model adapter](../../packages/agent-runtime/src/model.ts) | Provider/access selection, credential lookup, effort, request policy, stream-delta batching, Anthropic prompt-cache breakpoints and the attempt's [usage record](../../packages/agent-runtime/src/usage.ts); each task names its key secrets, gateways and telemetry identity |
 | Settings | [Settings policy](../../packages/agent-runtime/src/settings.ts) and [settings object](../../apps/workshop/src/platform/providers/cloudflare/agent-settings-object.ts) | Row shapes, parsing, storage and snapshotting; each task has its own object, limits, model and `sdk_revision` |
 | SDK publication and loading | [SDK definition](../../packages/agent-runtime/src/sdk.ts), [publication](../../packages/agent-runtime/src/sdk-publication.ts), [Wrangler publisher](../../apps/workshop/tooling/agent-sdk/wrangler-publication.ts) and [loader](../../packages/agent-runtime/src/published-sdk.ts) | Commit export, trusted-file delivery, manifest-last upload and compatibility checks; each task supplies its repository, object prefix and descriptor |
-| Workspace and reference files | [Workspace](../../packages/agent-runtime/src/workspace.ts) and [sandbox](../../packages/agent-runtime/src/sandbox.ts) contracts, run by the [sandbox adapter](../../apps/workshop/src/platform/providers/cloudflare/script-review-sandbox.ts) | SDK archive checkout, file tools, `run_command` and lifecycle; Wiki adds source operations and `check_summary`, not a builtin retrieval API |
+| Workspace and reference files | [Workspace](../../packages/agent-runtime/src/workspace.ts) and [sandbox](../../packages/agent-runtime/src/sandbox.ts) contracts, run by the [sandbox adapter](../../apps/workshop/src/platform/providers/cloudflare/script-review-sandbox.ts) | SDK archive checkout and lifecycle; Wiki exposes document reads, search and `check_summary` |
 
 Wiki and Script Review select their model and SDK revision independently, and
 each has its own SDK repository, object prefix and tool/output contract. The
@@ -889,8 +907,7 @@ shared pieces move to a new package, `@daoyuan/agent-runtime`, which
 Cloudflare bindings stay in Workshop. Script
 Review keeps JS-X-Ray, webcrack, risk classification and report settlement;
 Wiki keeps source retrieval, writing validation and editorial selection. The
-reference tree is read through the existing sandbox checkout, command tool and
-image.
+reference tree stays in the existing sandbox checkout, behind the Wiki document reader.
 
 ### Tools and context reading
 
@@ -901,25 +918,23 @@ reference corpus is not placed in its prompt.
 
 | Tool | Responsibility |
 | --- | --- |
-| `read_source_entry` | Read the primary or a related entry in the pinned Workshop release, with optional section/range selection |
-| `search_source_entries` | Find related entries by title, keys and text within that release; return exact entry references and excerpts |
-| SDK `read` / `ls` / `find` / `grep` | Read the trusted instructions, templates and reference index using the existing workspace tools |
-| Shared `run_command` | Search and read `references/builtin/` in the unpacked SDK using existing commands such as `rg`, `ls` and `sed`; no builtin-specific tool or runtime KV query |
+| `read` | Read the supplied document path. Follow a non-null `nextOffset` with the same path and that byte offset, including inside a very long line. |
+| `ls`, `find`, `grep` | List workspace directories, find files by glob and search release entries or trusted guides by regex. |
+| `run_command` | Run Bash in the SDK sandbox, including `rg -n -C 2` on reference files under `/workspace/sdk`. |
+| `search_source_entries` | Find entries of the pinned release by title, keys and text. Results include the entry ID, path and excerpts. |
+| `search_sdk` | Search a directory of the pinned SDK, including builtin references. Open a returned path with `read`. |
 | `check_summary` | Run the same application-owned schema and evidence checks as final acceptance and return actionable problems to the Agent |
 
-Search results are discovery aids: the Agent reads the matching entry file before
-using it as evidence. A bounded command excerpt is not the complete file; the SDK
-instructions describe how to continue reading by ranges. The Agent reads the
-primary Workshop entry fully, in sections when needed, then consults references
-as its content requires. Source tools use the existing frozen-source reader;
-file access, command execution and cleanup reuse the Script Review runtime.
+Search results locate evidence. The Agent reads the complete primary entry, then
+opens related entries and references as needed. A writing turn receives only the
+paths and pages it requests. The runtime reads source and trusted files from its
+workspace and SDK files from the pinned checkout.
 
 ### Referencing builtin data
 
 Builtin content ships in the Wiki SDK's `references/builtin/` directory, one
-file per entry, and the Agent reads it with ordinary file search and read
-commands, as Script Review consults references in its SDK checkout. Nothing is
-fetched from Wiki or KV during generation.
+file per entry. Search results and version indexes supply full document paths.
+The reference version is fixed for the run.
 
 ```text
 references/builtin/
@@ -971,12 +986,18 @@ revision in Workshop's Agent settings fixes which files a run reads.
    search/read SDK reference files, collect evidence and draft the structured
    answer through the existing Think tool loop and `step.prompt()`. For a large
    source, synthesize section notes into one complete answer.
-3. The Agent can call `check_summary` while drafting. Every final answer passes
-   the same gate again.
+3. The Agent can call `check_summary` while drafting, on any of the documents
+   it is writing, so it checks each document once rather than its whole draft
+   again. Every final answer passes the same gate again.
 4. Supply the Wiki gate to the shared `runAgentConversation`, which returns
-   problems to the same conversation under its existing correction allowance
-   and failure policy. Exhaustion fails the entry without selecting partial
-   output.
+   problems to the same conversation under the Wiki's correction allowance of
+   three returns. The gate selects each passing entry at once and keeps it;
+   a correction asks for only the entries still missing or refused, with their
+   problems, and the draft check narrows to them. When the allowance ends, a
+   refused entry stays `refused` with its problems and an entry never answered
+   fails as `unanswered`, without selecting partial output. A turn that
+   reaches its step limit must answer with what it has, which the next
+   correction completes.
 5. Return accepted output to the Workflow for composition and SQL selection,
    then release the Agent, workspace and sandbox through the shared cleanup.
    Retrying publication never reruns the Agent.
@@ -1016,7 +1037,7 @@ Script Review, under Wiki's own settings identity. A run uses the revision
 selected when it starts. A missing or incompatible publication fails
 preparation.
 
-## Revisions, editing and permanent provenance
+## Revisions, editing and provenance
 
 Use the existing database for content, selections and history. The tables
 carry the `workshop_` prefix because Workshop's catalog verification, ownership
@@ -1039,6 +1060,12 @@ references are publication inputs; KV's current catalog is the public read
 version. Builtin references let a later publication reconstruct the complete
 catalog without reading KV.
 
+The database maintenance CLI can prune named historical revisions. It
+keeps the selected head, old edition selection and yank fallback inputs
+intact. A retained run preserves its outcome when its result's revision
+link is cleared. A proposal whose approval revision was pruned remains
+applied.
+
 Use ordinary keys, necessary foreign keys/uniqueness and one conditional head
 update. Validate document JSON at its Zod boundary. Do not duplicate snapshot
 hashes, package metadata, source bodies, task counters or JSON format checks
@@ -1048,14 +1075,16 @@ across SQL columns.
 | --- | --- |
 | First generation | Select the successful revision as `listed` and publish if source-eligible |
 | New source release, current content is `listed` and Agent-authored | Automatically generate and publish the update |
+| New source release keeps the entry's content, current content is `listed` and Agent-authored | Keep the revision; plan no generation |
 | Human save | Select a new human revision; preserve source references and visibility |
 | New source release, current content is human-authored | Keep the correction and show that the source has advanced |
 | Selected source release yanked, current content is `listed` and Agent-authored | Apply the yank fallback in the visibility rule below |
-| Explicit regenerate-and-replace | Generate against the selected source, or the highest available release containing the entry when that source is unavailable; preserve current visibility |
+| Explicit regeneration | Prepare a proposal from the run's released source, including for a human-authored head |
+| Accept generated summary | Select an editorial revision against the head reviewed by the editor, preserving the rest of an existing document and its visibility |
 | Restore historical content | Select a new human revision with that content and its original sources; preserve current visibility |
 | Unpublish / republish | Select a revision with `hidden` / `listed` visibility; preserve content authorship and record the actor |
 
-Human saves, restoration, visibility changes and explicit regeneration require
+Human saves, restoration, visibility changes and acceptance of a generated summary require
 their original base to match; otherwise report conflict in the response and
 retain the caller's input for a deliberate retry. Each operation locks the
 entry's head row, so the replay check, the base check and the head update see
@@ -1066,18 +1095,46 @@ replace only the text.
 
 Automatic selection is one predicate inside the conditional head update. The
 result's source release must still be available, and the head must be empty, or
-`listed` and Agent-authored with a source release that is older than the
-result's or no longer available. It needs no base revision and no history walk.
-R3 therefore follows R2 in either completion order, and a result from R2
-replaces R3 once R3 is yanked. A human correction or a hidden entry is left
-alone, and an equal or newer available source makes the result superseded. A
-superseded result is discarded; it is not a permanent editorial revision.
+`listed` and Agent-authored with a source release that is no longer available,
+or older than the result's and holding a different content of the entry. It
+needs no base revision and no history walk. R3 therefore follows R2 in either
+completion order, and a result from R2 replaces R3 once R3 is yanked. A human
+correction or a hidden entry is left alone, an equal or newer available source
+makes the result superseded, and so does an older available source with the
+same entry content (`unchanged_source`). A superseded result is discarded.
 Successful selection records the replaced head as parent in the same transaction.
 
-An operator's run may ask to rewrite. It then also replaces a listed
-Agent-authored head written from the result's own release, which the rule
-otherwise keeps as an equal source; a human correction, a hidden entry and a
-newer source still stand.
+Entry content is compared by `workshop_package_release_entries.content_hash`,
+the SHA-256 of the canonical released entry file, which package metadata and
+the README do not enter. One SQL predicate,
+[`wikiEntryContentEquals`](../../packages/wiki-authoring/src/server/release-source.ts),
+compares an entry in two releases with two primary-key lookups, for
+planning, selection, the Outdated queue and the Workshop embed. A release that
+leaves an entry's content unchanged therefore plans no Agent work for it: the
+head keeps its revision, its original source citation and its review state,
+and stays out of the Outdated queue and on the release page's embed. The head
+is compared, not the previous release, so a release that keeps the content of
+an intervening release whose generation failed still regenerates the entry.
+Explicit regeneration ignores `unchanged_source` and keeps its own rules.
+
+Selection also rechecks the entry's current generation source, the release
+planning would write from now with the same highest-available and yank
+fallback rule, after it locks the head. A result whose entry content differs
+from that release's is superseded as `changed_source`: with R1 = A selected,
+R2 = B generating and R3 = A released, R3 keeps the R1 page and the late R2
+result is discarded. Planning reads one snapshot after the release commits,
+then confirms each head it keeps as unchanged under `FOR SHARE` at READ
+COMMITTED, and reads again if one moved. A selection holds its head
+`FOR UPDATE` from before it reads the release list until it commits, so
+either the confirmation waits for it and plans the moved entry, or the
+selection locks afterwards, sees R3 and is superseded.
+
+An operator's explicit regeneration prepares a proposal for each eligible
+entry, including an equal-source Agent head or a human head. The proposal
+does not change the current revision. Generation runs show the proposed and
+current summaries together. Accepting a proposal uses the same base check as
+an editor save. The new editorial revision keeps an existing document's
+body, other fields and visibility, and pins the approved result to the run.
 
 Marking an Agent revision reviewed records when and by whom on that revision.
 It is the one change a revision accepts after its insert, it is made once,

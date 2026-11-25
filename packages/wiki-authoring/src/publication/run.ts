@@ -1,8 +1,12 @@
 import 'server-only';
 
-import { WikiPublicationSourceError, type WikiPublicationSelections } from './projection';
+import { WikiPublicationSourceError } from './projection';
 import type { WikiCatalogPointerPort } from './pointer';
-import { publishWikiCatalog, type WikiPublicationResult } from './publish';
+import {
+  publishWikiCatalog,
+  type WikiPublicationResult,
+  type WikiPublicationSelectionReaders,
+} from './publish';
 import { retainWikiDatasets, type WikiRetentionResult } from './retention';
 import type { WikiDatasetStore } from './store';
 import { takeDownWikiEntry, WikiTakedownRefusedError, type WikiTakedownResult } from './takedown';
@@ -26,21 +30,19 @@ export type WikiPublicationRun =
  */
 export async function runWikiPublicationTask(
   input: WikiPublicationWorkflowInput,
-  dependencies: Readonly<{
+  dependencies: WikiPublicationSelectionReaders & Readonly<{
     store: WikiDatasetStore;
     pointer: WikiCatalogPointerPort;
-    /** Reads one consistent snapshot; its transaction ends before any store I/O. */
-    readSelections: () => Promise<WikiPublicationSelections>;
   }>,
 ): Promise<WikiPublicationRun> {
-  const { store, pointer, readSelections } = dependencies;
+  const { store, pointer, readFingerprint, readSelections } = dependencies;
   switch (input.task) {
     case 'publish':
-      return { task: 'publish', ...await publishWikiCatalog({ store, pointer, readSelections }) };
+      return { task: 'publish', ...await publishWikiCatalog({ store, pointer, readFingerprint, readSelections }) };
     case 'retain':
       return { task: 'retain', ...await retainWikiDatasets({ store, pointer }) };
     case 'takedown':
-      await publishWikiCatalog({ store, pointer, readSelections });
+      await publishWikiCatalog({ store, pointer, readFingerprint, readSelections });
       return { task: 'takedown', ...await takeDownWikiEntry({ store, pointer, entry: input.entry }) };
   }
 }

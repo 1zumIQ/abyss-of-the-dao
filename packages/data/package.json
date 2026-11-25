@@ -7,6 +7,10 @@
     "./server": "./src/server/index.ts",
     "./image-normalizer": "./src/images/image-normalizer.ts",
     "./image-normalizer-profile": "./src/images/image-normalizer-profile.ts",
+    "./image-manifest": "./src/images/image-manifest.ts",
+    "./image-sync": "./src/images/sync-r2-images.ts",
+    "./image-cleanup": "./src/images/clean-r2-images.ts",
+    "./image-index-snapshot": "./src/images/image-index-snapshot.ts",
     "./artifacts": "./src/artifacts.ts",
     "./search-metadata": "./generated/catalog/search-revisions.ts",
     "./paths": "./src/paths.ts",
@@ -14,10 +18,13 @@
     "./term-summaries/generate": "./src/term-summaries/generate.ts",
     "./source-json": "./src/source/source-json.ts",
     "./card-file": "./src/source/card-file.ts",
+    "./source-diff": "./src/source/source-diff.ts",
     "./catalog-sources": "./src/build/catalog-sources.ts",
     "./extraction-config": "./src/build/extraction-config.ts",
+    "./catalog-build": "./src/build/build-data.ts",
     "./version-definitions": "./src/versions/validate-version-definitions.ts",
     "./catalog-version-validation": "./src/versions/validate-catalog-versions.ts",
+    "./version-registration": "./src/maintenance/register-version.ts",
     "./testing/staged-definitions": "./src/versions/testing/staged-definitions.ts",
     "./server/catalog": "./src/server/catalog.ts",
     "./search": "./src/search.ts",
@@ -36,7 +43,6 @@
     "test:provider": "DAOYUAN_TEST_OPENAI_PROVIDER=1 vitest run src/term-summaries/generate.provider.test.ts"
   },
   "dependencies": {
-    "@daoyuan/cli": "workspace:*",
     "@daoyuan/content": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
     "@daoyuan/schema": "workspace:*",
@@ -52,7 +58,6 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@daoyuan/app-manifest": "workspace:*",
     "@daoyuan/config": "workspace:*",
     "@types/cli-progress": "catalog:",
     "@types/node": "catalog:",

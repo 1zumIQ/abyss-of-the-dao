@@ -17,6 +17,7 @@ import {
   type WikiGenerationRunRow,
 } from '@daoyuan/wiki-authoring/server/generation-runs';
 import {
+  countWikiQueues,
   listWikiQueue,
   markWikiRevisionsReviewed,
   readWikiQueueEntries,
@@ -44,7 +45,7 @@ import {
   type WikiBulkResult,
   type WikiQueueQuery,
   type WikiRunView,
-} from '@daoyuan/workshop-governance/administration/domain';
+} from '@daoyuan/workshop-administration/domain';
 import { mapAndReportWorkshopHttpFailure, reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import type { WorkshopBrowserMutationGuardResult } from '@/app/workshop/api/_lib/browser-mutation';
@@ -260,11 +261,11 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
       const outcome = await dependencies.startGeneration({
         packageId,
         entryIds: work.entryIds,
-        rewrite: true,
+        review: true,
         origin: { trigger: 'manual', actorProfileId, retryOfRunId: null },
         apply,
       });
-      const empty = { human: 0, hidden: 0, newer_source: 0 };
+      const empty = { human: 0, hidden: 0, newer_source: 0, unchanged_source: 0, in_progress: 0 };
       if (outcome.status !== 'ready') {
         results.push({
           packageId, title: work.title, status: outcome.status, reason: outcome.status === 'unavailable' ? outcome.reason : null,
@@ -404,10 +405,9 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
       return guard(request, 'list_wiki_generation_runs', 'GET', async () => {
         const query = parseWikiRunsQuery(request);
         if (query === null) return workshopPublisherAdminHttpError('INVALID_REQUEST');
-        const empty = { queue: 'all', search: '', packageRecordId: null, kind: 'all', model: null } as const;
-        const [runs, queue, failed] = await Promise.all([
+        const [runs, counts, failed] = await Promise.all([
           database((connection) => listWikiGenerationRuns(connection, { ...query, limit: WIKI_ADMINISTRATION_PAGE_SIZE })),
-          database((connection) => listWikiQueue(connection, { ...empty, cursor: null, limit: 0 })),
+          database((connection) => countWikiQueues(connection)),
           failedRuns(),
         ]);
         return workshopBrowserJsonResponse(wikiRunsResponseSchema, {
@@ -415,7 +415,7 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
           data: {
             items: runs.items.map(runView),
             total: runs.total,
-            counts: queue.counts,
+            counts,
             failedRuns: failed,
             nextCursor: runs.nextCursor,
           },
@@ -444,6 +444,7 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
               outcome: entry.outcome,
               reason: entry.reason,
               problems: entry.problems,
+              ...(entry.proposal === undefined ? {} : { proposal: entry.proposal }),
             })),
           },
         }, { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS });
@@ -466,6 +467,7 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
         const outcome = await dependencies.startGeneration({
           packageId: failures.packageId,
           entryIds: failures.entryIds,
+          review: failures.rewrite,
           origin: { trigger: 'manual', actorProfileId, retryOfRunId: parameters.runId },
           apply: true,
         });

@@ -6,15 +6,21 @@ import type { RegistryIndex } from '@daoyuan/domain/registry/snapshot';
 import {
   OPENING_DIRECTORY_MAX_CANONICAL_BYTES,
   registryOpeningDirectoryLocatorSchemaV1,
+  authenticateRegistryCanonicalWireBytes,
   encodeRegistryCanonicalJson,
-  verifyRegistryCanonicalWireBytes,
+  type AuthenticatedRegistryWireBytes,
   type VerifiedRegistryCanonicalWireBytes,
 } from '@daoyuan/domain/registry/snapshot';
 
 export type VerifiedOpeningDirectoryV1 = VerifiedRegistryCanonicalWireBytes<OpeningDirectoryV1>;
 
-export function verifyOpeningDirectoryCanonicalBytes(bytes: Uint8Array, expectedIdentity?: Readonly<{sha256: string; byteLength: number}>): Promise<VerifiedOpeningDirectoryV1> {
-  return verifyRegistryCanonicalWireBytes({ lineage: 'opening-directory', currentSchemaVersion: 1, schema: openingDirectorySchemaV1, bytes, expectedIdentity, maxCanonicalByteLength: OPENING_DIRECTORY_MAX_CANONICAL_BYTES });
+/** Checks the length and SHA-256 now; the synchronous `decode` verifies the rest. */
+export function authenticateOpeningDirectoryCanonicalBytes(bytes: Uint8Array, expectedIdentity?: Readonly<{sha256: string; byteLength: number}>): Promise<AuthenticatedRegistryWireBytes<VerifiedOpeningDirectoryV1>> {
+  return authenticateRegistryCanonicalWireBytes({ lineage: 'opening-directory', currentSchemaVersion: 1, schema: openingDirectorySchemaV1, bytes, expectedIdentity, maxCanonicalByteLength: OPENING_DIRECTORY_MAX_CANONICAL_BYTES });
+}
+
+export async function verifyOpeningDirectoryCanonicalBytes(bytes: Uint8Array, expectedIdentity?: Readonly<{sha256: string; byteLength: number}>): Promise<VerifiedOpeningDirectoryV1> {
+  return (await authenticateOpeningDirectoryCanonicalBytes(bytes, expectedIdentity)).decode();
 }
 
 export async function identifyOpeningDirectory(input: unknown): Promise<VerifiedOpeningDirectoryV1> {

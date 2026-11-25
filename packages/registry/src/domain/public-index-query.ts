@@ -1061,17 +1061,18 @@ function selectedTargetGraphNodes(
   }));
 }
 
-function knownCoreDependencyPath(
-  targetId: string,
-  manifests: readonly MaterializedCardManifest[],
-  packageCandidates: readonly MaterializedPackageTargetCandidate[],
-): readonly Readonly<{
+type KnownCoreDependencyPath = readonly Readonly<{
   declaredById: string;
   targetId: string;
   range: string;
-}>[] | null {
-  for (const manifest of manifests) {
-    const nodes = selectedTargetGraphNodes(manifest, packageCandidates);
+}>[];
+
+/** Searches each card manifest's target graph, newest core first. */
+function knownCoreDependencyPath(
+  targetId: string,
+  manifestGraphs: readonly (readonly SelectedResolutionNode[])[],
+): KnownCoreDependencyPath | null {
+  for (const nodes of manifestGraphs) {
     if (!nodes.some(({ id }) => id === targetId)) continue;
     const path = findSelectedDependencyPathToCore(nodes, targetId);
     if (path === null) continue;
@@ -1120,6 +1121,55 @@ export function createPublicIndexQuery(
       return latestRelease === null ? [] : [{ package: workshopPackage, latestRelease }];
     }).sort(compareDirectoryCandidates);
     return directoryCandidates;
+  };
+  // Resolver targets and each target's known-core dependency path are pure
+  // functions of this generation: derive them once, not on every read.
+  let targetState: Readonly<{
+    candidates: readonly MaterializedTargetCandidate[];
+    manifestGraphs: readonly (readonly SelectedResolutionNode[])[];
+    paths: Map<string, KnownCoreDependencyPath | null>;
+  }> | undefined;
+  const getTargetState = () => {
+    if (targetState === undefined) {
+      const packageCandidates = getDirectoryCandidates().map((candidate) => {
+        const availableVersions = candidate.package.releases
+          .filter((release): release is AvailableIndexRelease => (
+            release.availability === registryReleaseAvailabilitySchemaV1.enum.available
+          ))
+          .map(({ version }) => version);
+        return Object.freeze({
+          kind: 'package' as const,
+          targetId: candidate.package.packageId,
+          workshopPackage: candidate.package,
+          latestRelease: candidate.latestRelease,
+          availableVersions: availableVersions.slice(0, MAX_REGISTRY_TARGET_AVAILABLE_VERSIONS),
+          availableVersionsTruncated: availableVersions.length > MAX_REGISTRY_TARGET_AVAILABLE_VERSIONS,
+        });
+      });
+      const candidates: MaterializedTargetCandidate[] = [
+        ...componentTargetCandidates(index.cardManifests),
+        ...packageCandidates,
+      ];
+      candidates.sort((left, right) => compareBinaryText(left.targetId, right.targetId));
+      const manifests = [...index.cardManifests].sort((left, right) => (
+        semver.rcompare(left.coreVersion, right.coreVersion)
+      ));
+      targetState = Object.freeze({
+        candidates,
+        manifestGraphs: manifests.map((manifest) => selectedTargetGraphNodes(manifest, packageCandidates)),
+        paths: new Map(),
+      });
+    }
+    return targetState;
+  };
+  const getKnownCoreDependencyPath = (targetId: string) => {
+    const { manifestGraphs, paths } = getTargetState();
+    let path = paths.get(targetId);
+    if (path === undefined) {
+      path = knownCoreDependencyPath(targetId, manifestGraphs);
+      paths.set(targetId, path);
+    }
+    return path;
   };
   // This provider is scoped to this already verified, pinned Registry Index
   // closure. Replacing the Registry generation replaces the entire query and
@@ -1379,40 +1429,17 @@ export function createPublicIndexQuery(
 
     async listTargets(query) {
       const input = registryTargetsQueryCodec.decode(query).data;
-      const packageTargetCandidates = getDirectoryCandidates().map((candidate) => {
-        const availableVersions = candidate.package.releases
-          .filter((release): release is AvailableIndexRelease => (
-            release.availability === registryReleaseAvailabilitySchemaV1.enum.available
-          ))
-          .map(({ version }) => version);
-        return Object.freeze({
-          kind: 'package' as const,
-          targetId: candidate.package.packageId,
-          workshopPackage: candidate.package,
-          latestRelease: candidate.latestRelease,
-          availableVersions: availableVersions.slice(0, MAX_REGISTRY_TARGET_AVAILABLE_VERSIONS),
-          availableVersionsTruncated: availableVersions.length > MAX_REGISTRY_TARGET_AVAILABLE_VERSIONS,
-        });
-      });
-      const targetCandidates: MaterializedTargetCandidate[] = [
-        ...componentTargetCandidates(index.cardManifests),
-        ...packageTargetCandidates,
-      ];
-      targetCandidates.sort((left, right) => compareBinaryText(left.targetId, right.targetId));
       const cursorScope = { query: input.query };
       const after = input.cursor === null
         ? null
         : await decodeRegistryTargetsCursor(input.cursor, cursorScope);
-      const manifests = [...index.cardManifests].sort((left, right) => (
-        semver.rcompare(left.coreVersion, right.coreVersion)
-      ));
-      const selected: { candidate: MaterializedTargetCandidate; path: NonNullable<ReturnType<typeof knownCoreDependencyPath>> }[] = [];
-      for (const candidate of targetCandidates) {
+      const selected: { candidate: MaterializedTargetCandidate; path: KnownCoreDependencyPath }[] = [];
+      for (const candidate of getTargetState().candidates) {
         if (
           (after !== null && compareBinaryText(candidate.targetId, after.targetId) <= 0)
           || !targetCandidateMatchesQuery(candidate, input.query)
         ) continue;
-        const path = knownCoreDependencyPath(candidate.targetId, manifests, packageTargetCandidates);
+        const path = getKnownCoreDependencyPath(candidate.targetId);
         if (path === null) continue;
         selected.push({ candidate, path });
         if (selected.length > input.limit) break;

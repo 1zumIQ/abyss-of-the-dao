@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import {
   workshopModerationPackageRecordIdSchema,
 } from '@daoyuan/workshop-governance/moderation/domain';
-import { PackageWikiEntriesData } from '@daoyuan/workshop-governance/administration/ui/wiki/PackageWikiEntriesData';
+import { PackageWikiEntriesData } from '@daoyuan/workshop-administration/ui/wiki/PackageWikiEntriesData';
 import { parsePackageWikiPageQuery } from '../../../_lib/package-wiki-query';
 
 export default async function WorkshopPackageWikiEntriesPage({

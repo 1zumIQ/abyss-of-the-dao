@@ -66,22 +66,27 @@ this runbook retains the current build/release commands and compatibility eviden
   eligibility still checks the initial message, active swipe, completion evidence
   and chat baseline. Uninitialized MVU is a separate failure; the entire MVU no
   longer has to equal the original template.
-- The draft writer emits v4; readers retain v1–v4 under the same localStorage
-  key. New pending writes freeze canonical setup text, setting entries and
-  validated `mvu.statData`/`mvu.skipped`, then freeze the first reply when it is
-  available. A returned story stays in the current session if its draft save
-  fails; Continue opening retries persistence before appending that same story,
-  without calling the model again. Refreshing before a failed save succeeds can
-  still lose that session-only result. Retries never recalculate frozen results.
+- The editable draft still writes v4 to the same localStorage key and reads
+  v1–v4. An autosave failure warns and leaves opening available. The opening
+  writes one recovery record per chat to the Tavern owner's IndexedDB. Its
+  transaction must commit before any Tavern writes. Confirmed completion
+  deletes the record without creating another draft copy.
+  The checkpoint freezes canonical setup text, setting entries and validated
+  `mvu.statData`/`mvu.skipped`, then freezes the first reply before appending
+  it. If saving the returned story fails, Continue opening retries persistence
+  using the story in memory. Refreshing at that point can lose the session-only
+  result. Retries reuse the frozen results.
   Historical v1/v2 pending
   values normalize to `mvu: null` and retain the old initialization/eligibility
   algorithm and original pending JSON where required. V3 pending retains its
-  frozen MVU result and single-message delivery. Old creators cannot read v4: update them and preserve
-  the draft instead of clearing it or rolling back without the matching reader.
-  Storage failures keep the browser, parse or schema exception as `cause`. A
-  write the browser accepted but did not read back unchanged is `unconfirmed`,
-  not unsaved. A retry confirms an already-stored identical candidate; a different
-  value remains a conflict instead of being overwritten.
+  frozen MVU result and single-message delivery. Resuming a legacy attempt
+  checkpoints it in IndexedDB first. Completion clears the legacy pending value
+  before deleting the IndexedDB record. An older Regex cannot resume an
+  IndexedDB checkpoint. Keep the updated creator installed until opening finishes.
+  Storage failures keep the browser, parse or schema exception as `cause`.
+  A localStorage draft write without matching readback is `unconfirmed`.
+  IndexedDB uses transaction completion and compares the previously loaded
+  checkpoint before updating or deleting it.
   Every action failure shows its known chat or draft outcome and offers copyable
   English diagnostics (operation, stable reason, outcome, core version, build
   identity, trace, host evidence and cause chain). Host failures and unexpected

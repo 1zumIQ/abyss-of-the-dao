@@ -100,6 +100,10 @@ export const openingChatDraftCodec = createVersionedEnvelopeCodec({
     return { ...stored.data, pending: { ...pending, layout: 'single-message', mvu: null, settingEntries: [{ comment: '开局设定', content: settingText }] } };
   },
 });
+export const openingRecoveryCodec = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: 1,
+  dataSchema: z.object({ step: openingChatDraftSchema.shape.step, pending: openingPendingSchema }),
+});
 export const OPENING_OWNERSHIP_KEY = 'daoyuanOpening';
 const openingOwnershipSchema = z.object({
   attemptId: z.uuid(), avatar: z.string().min(1), chatId: z.string().min(1),

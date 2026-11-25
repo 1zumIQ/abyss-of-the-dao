@@ -1,11 +1,18 @@
 import { createRoot } from 'react-dom/client';
+import { Dialog, DialogContent, DialogTitle } from '@daoyuan/ui/dialog';
 import { HelpHint } from '@daoyuan/ui/help-hint';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
 
 const selectFixture = window.location.pathname === '/native-select';
 
 createRoot(document.getElementById('root')!).render(
-  <main style={{ maxWidth: '58rem', marginInline: 'auto', padding: '1rem' }}>
+  window.location.pathname === '/dialog' ? (
+    <Dialog defaultOpen>
+      <DialogContent aria-describedby={undefined}>
+        <DialogTitle>Retract every message of this send?</DialogTitle>
+      </DialogContent>
+    </Dialog>
+  ) : <main style={{ maxWidth: '58rem', marginInline: 'auto', padding: '1rem' }}>
     {selectFixture ? (
       <div style={{ display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', gap: '0.5rem', width: '18rem' }}>
         <NativeSelect aria-label="Entry type" defaultValue="script">

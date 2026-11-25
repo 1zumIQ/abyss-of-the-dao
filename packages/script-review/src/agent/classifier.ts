@@ -2,7 +2,7 @@ import 'server-only';
 
 import { NonRetryableError } from 'cloudflare:workflows';
 
-import type { ScriptReviewClassifier } from '@daoyuan/script-review/workflow/classifier';
+import { scriptReviewDecisionsUsage, type ScriptReviewClassifier } from '@daoyuan/script-review/workflow/classifier';
 
 /**
  * Script Review's risk classifier through an AI Gateway, which supplies the
@@ -16,10 +16,11 @@ export function createScriptReviewGatewayClassifier(binding: Readonly<{
   gateway: string;
 }>): ScriptReviewClassifier {
   return Object.freeze({
-    async decide({ model, request, metadata, timeoutMs, retries }) {
-      if (binding.ai === undefined) return { kind: 'unavailable' };
+    async decide({ model, request, metadata, timeoutMs, retries, signal }) {
+      if (binding.ai === undefined || !binding.gateway) return { kind: 'unavailable' };
       try {
         const body = await binding.ai.run(model, request, {
+          extraHeaders: { 'cf-aig-no-wholesale': 'true' },
           gateway: {
             id: binding.gateway,
             metadata,
@@ -28,7 +29,16 @@ export function createScriptReviewGatewayClassifier(binding: Readonly<{
             // Every attempt classifies afresh; a cached answer is not this attempt's evidence.
             skipCache: true,
           },
+          // The gateway's final attempt ignores `requestTimeoutMs`, so only the caller's signal bounds it.
+          ...(signal === undefined ? {} : { signal }),
         });
+        // One line per call with its counters, so its cost, cache writes included, can be computed.
+        console.info(JSON.stringify({
+          event: 'script_review.classifier_call',
+          ...metadata,
+          model,
+          usage: scriptReviewDecisionsUsage(body),
+        }));
         return { kind: 'answered', body };
       } catch (error) {
         // The gateway already retried the request, so the Workflow step does not.

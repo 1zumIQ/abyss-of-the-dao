@@ -66,8 +66,13 @@ version ID during that operation.
 Release tracking and the Registry Queue handoff run independently after
 Wrangler succeeds. The command waits for both and reports either or both
 failures, so a failed handoff cannot skip Sentry release registration.
-The publisher preserves the output file or directory supplied by Workers Builds
-so Cloudflare can still consume its deployment receipt and URLs.
+Under Workers Builds the publisher leaves Wrangler's output destination alone
+and reads back only what Wrangler wrote there. Cloudflare links the deployed
+version to its build from the file Wrangler names itself in
+`WRANGLER_OUTPUT_FILE_DIRECTORY`. A file the publisher names, even in that
+directory, leaves the version without a build, so `daoyuan deploy status` and
+`deploy wait` cannot map it to its commit. Only a deploy outside Workers Builds
+gets a temporary output file.
 
 Preparation retains the actual `dist/server/BUILD_ID`, browser-reporter enablement
 and source revision in `.sentry-sourcemaps/release.json`. Publication verifies

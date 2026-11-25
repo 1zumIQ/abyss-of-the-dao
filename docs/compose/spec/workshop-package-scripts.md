@@ -310,7 +310,7 @@ external services or other resources outside its managed entry.
 | Review | Human decision/access orchestration, review queries and UI, decision/audit repositories and the atomic approval/Publication-start transaction. |
 | Publication | Complete human-approved release lifecycle, frozen plan, execution, repositories and status UI; uses Domain construction and Rules verification without owning AI analysis. |
 | Registry / Assets | Complete Registry acquisition/publication/storage/presentation and upload/asset/quota/cleanup capabilities respectively. |
-| Workshop Governance / Workshop Client | Identity/access/moderation/administration and shared client-data/Auth/embed/shell integration respectively. |
+| Workshop Governance / Workshop Administration / Workshop Client | Identity/access/moderation policy, the administration console, and shared client-data/Auth/embed/shell integration with the access gate's state views respectively. |
 | Database | One schema, append-only migration lineage and shared transaction/fencing mechanisms for capability repositories. |
 | Apps | Page/route adapters, configured Worker/Workflow/Queue entrypoints, environment/provider binding and deployment. Scripts also owns final artifact/CDN delivery. No business orchestrator or repository remains in App glue. |
 

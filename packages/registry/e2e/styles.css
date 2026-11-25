@@ -9,6 +9,8 @@
 @import "@daoyuan/ui/markdown.css";
 @import "@daoyuan/ui/skeleton.css";
 @import "@daoyuan/ui/reveal.css";
+@import "@daoyuan/modal/styles.css";
+@import "@daoyuan/modal/lore.css";
 @import "@daoyuan/ui/dialog.css";
 @import "@daoyuan/ui/drawer.css";
 @import "@daoyuan/ui/toast.css";

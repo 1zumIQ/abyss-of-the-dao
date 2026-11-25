@@ -9,6 +9,13 @@ type PageProps = {
   searchParams?: Promise<RootSearchParams>;
 };
 
+/**
+ * The landing redirect depends on each visitor's saved version, so it is never
+ * stored. As a force-dynamic page it bypasses the shared Response Store before
+ * lookup; the version pages it opens keep their shared cache.
+ */
+export const dynamic = 'force-dynamic';
+
 function serializeSearchParams(searchParams: RootSearchParams | undefined): string {
   const params = new URLSearchParams();
 
@@ -26,7 +33,7 @@ function serializeSearchParams(searchParams: RootSearchParams | undefined): stri
 
 export default async function Page({ searchParams }: PageProps = {}) {
   const resolvedSearchParams = searchParams ? await searchParams : undefined;
-  
+
   const cookieStore = await cookies();
   const preferredVersion = cookieStore.get('default-version')?.value;
   const version = await wikiPublishedVersions.landing(preferredVersion);

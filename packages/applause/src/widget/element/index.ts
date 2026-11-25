@@ -3,7 +3,7 @@ import {
   type ApplauseEmbedAnchor,
   type ApplauseEmbedMessage,
 } from '@daoyuan/applause/protocol';
-import { createEmbedRandomId } from '@daoyuan/ui/embed/random-id';
+import { createEmbedRandomId } from '@daoyuan/embed/host/random-id';
 import { normalizeHttpOrigin } from '@daoyuan/auth/external-auth-host';
 import {
   DEFAULT_APPLAUSE_APP_ORIGIN,

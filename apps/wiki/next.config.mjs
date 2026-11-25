@@ -112,7 +112,7 @@ const assetRemotePatterns = readAssetRemotePatterns(
 // Cloudflare composes the Workshop zone only in loopback development: the
 // production worker never sees /workshop (edge route patterns route it to
 // the Workshop worker), so a non-loopback origin is never registered. The
-// Scripts zone keeps its CF proxy.ts mechanism, not rewrites.
+// Scripts zone composes the same way through its CF zone proxy, not rewrites.
 function readCloudflareZoneOrigin({ enabledVariable, originVariable }) {
   if (process.env[enabledVariable] !== 'true') return undefined;
   return parseBareZoneOrigin(process.env[originVariable]?.trim(), false);
@@ -250,6 +250,9 @@ const nextConfig = {
   },
   ...(platformProvider === 'vercel' ? {
     webpack(config) {
+      if (process.env.DAOYUAN_WIKI_FIXTURE_MANIFEST) {
+        config.resolve.alias['@/features/modal/assets/generated/manifest'] = resolve(projectRoot, process.env.DAOYUAN_WIKI_FIXTURE_MANIFEST);
+      }
       config.module.rules.push({
         test: /\.png$/i,
         resourceQuery: /inline/,
@@ -284,6 +287,9 @@ const nextConfig = {
         },
       },
       resolveAlias: {
+        ...(process.env.DAOYUAN_WIKI_FIXTURE_MANIFEST ? {
+          '@/features/modal/assets/generated/manifest': process.env.DAOYUAN_WIKI_FIXTURE_MANIFEST,
+        } : {}),
         'tw-animate-css': './node_modules/tw-animate-css/dist/tw-animate.css',
       },
       root: monorepoRoot,

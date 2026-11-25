@@ -5,7 +5,8 @@ import { createHash } from 'node:crypto';
 import { wikiEntryDocumentCodec, type WikiCharacterExtras, type WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
 import type { WikiCharacterFacets } from '@daoyuan/content/wiki-dataset/character-facets';
 
-import type { WikiSelectedEntry, WikiSelectedRevision } from '../projection';
+import { wikiSelectionFingerprint, type WikiPublicationSelections, type WikiSelectedEntry, type WikiSelectedRevision } from '../projection';
+import type { WikiPublicationSelectionReaders } from '../publish';
 
 const testReleaseId = '0198c0de-0000-7000-8000-0000000000aa';
 
@@ -71,4 +72,12 @@ export function selectedEdition(index: number, version: string, body: string): W
 /** Twelve hex digits that differ with the text. */
 function sha(text: string): string {
   return createHash('sha256').update(text).digest('hex').slice(0, 12);
+}
+
+/** Both selection readers over fixed selections. */
+export function selectionReaders(selections: WikiPublicationSelections): WikiPublicationSelectionReaders {
+  return {
+    readFingerprint: async () => wikiSelectionFingerprint(selections),
+    readSelections: async () => selections,
+  };
 }

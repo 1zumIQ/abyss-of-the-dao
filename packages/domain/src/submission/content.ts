@@ -65,7 +65,20 @@ export const MAX_SUBMISSION_REVIEW_QUEUE_SUMMARY_BYTES = 1_024;
 /** Shipped SubmissionContent v1/v2 entries: entry-content 1, never scripts. */
 const submissionEntrySchemaV1 = workshopEntryUnion(1, 'released');
 
-const submissionAssetSchemaV1 = z.strictObject({
+/**
+ * The shipped SubmissionContent envelope versions. Each keeps its
+ * `data.assets` members in `submissionAssetSchemaV1`, so a narrow reader that
+ * checks the envelope's version can decode a single member on its own.
+ */
+export const submissionContentSchemaVersionSchema = z.union([
+  z.literal(1),
+  z.literal(2),
+  z.literal(3),
+  z.literal(SubmissionContentSchemaVersion),
+]);
+
+/** One frozen asset entry, the same in every shipped SubmissionContent version. */
+export const submissionAssetSchemaV1 = z.strictObject({
   label: displayLabelSchema,
   path: assetPathSchemaV1,
   blobId: blobIdSchema,

@@ -103,8 +103,30 @@
   background: var(--modal-canvas, var(--panel));
 }
 
+/* The desktop controls sit over the header's end: close and favorite always, share for a versioned
+   character, Workshop info for a Workshop character and the Wiki link on the embed surface. The title
+   row keeps clear of however many there are, by one control gap. */
+.c-character-modal {
+  --modal-header-control-count: 2;
+}
+
+.c-character-modal:has(> .c-character-modal__absolute-controls > :nth-child(3)) {
+  --modal-header-control-count: 3;
+}
+
+.c-character-modal:has(> .c-character-modal__absolute-controls > :nth-child(4)) {
+  --modal-header-control-count: 4;
+}
+
+.c-character-modal:has(> .c-character-modal__absolute-controls > :nth-child(5)) {
+  --modal-header-control-count: 5;
+}
+
 .c-character-modal:not(.c-character-modal--state) .c-character-modal__header {
-  padding-right: 7rem;
+  padding-right: calc(
+    var(--modal-header-controls-offset) - var(--modal-content-padding)
+    + var(--modal-header-control-count) * (var(--modal-header-control-size) + var(--modal-header-inline-gap))
+  );
 }
 
 .c-character-modal__title-stack {
@@ -133,6 +155,19 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Beside four or five desktop controls a narrow dialog, such as one on an upright tablet, leaves the
+   title row little room: its chips move under the title instead of squeezing the name to a sliver. The
+   title's line keeps the control track's height, so it stays level with the controls. */
+@media (min-width: 45.001rem) {
+  .c-character-modal__title-row {
+    flex-wrap: wrap;
+  }
+
+  .c-character-modal__title-row h2 {
+    line-height: var(--modal-header-track-height, 2.125rem);
+  }
 }
 
 /* Title-row chips (gender + version) share one height and center on the track. */

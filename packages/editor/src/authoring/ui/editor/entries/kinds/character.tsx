@@ -1,4 +1,5 @@
 'use client';
+import { characterRequiresPoolInjection } from '@daoyuan/domain/entry-content/facts';
 import { translate } from '@daoyuan/i18n/core';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
@@ -36,7 +37,6 @@ export const characterEntryForm: EditorEntryForm<'character'> = {
   Fields: function CharacterEntryFields(props) {
     return <EntityFields {...props} character />;
   },
-  // An enabled character requires the character-pool injection component.
-  showsDependencyNotice: (entry) => entry.content.worldbook.enabled,
+  showsDependencyNotice: (entry) => characterRequiresPoolInjection(entry.content),
   fieldId: (entry, idPrefix, path) => entityFieldId(idPrefix, path, entry.content),
 };

@@ -113,6 +113,7 @@ export function entityTavernRuntimeKind(): TavernRuntimeEntryKind<WorkshopEntity
         kind: signed.kind,
         displayName: signed.content.displayName,
         images: signed.content.images,
+        ...(signed.kind === 'character' && signed.content.injection !== undefined && { injection: signed.content.injection }),
       };
     },
     target(context, { pkg, packageDisplayName, entry, identity, sourceKey, sourceInventoryEntry, signed }) {
@@ -148,6 +149,9 @@ export function entityTavernRuntimeKind(): TavernRuntimeEntryKind<WorkshopEntity
           ...image,
           tags: [...image.tags],
         }));
+      const injection = signed === undefined
+        ? (reusableMetadata?.kind === 'character' ? reusableMetadata.injection : undefined)
+        : (signed.kind === 'character' ? signed.content.injection : undefined);
       const uid = current?.uid ?? nextFreeUid(usedUids);
       const entryIdentity = workshopTavernEntryIdentityCodec.encode({
         ...identity,
@@ -206,6 +210,7 @@ export function entityTavernRuntimeKind(): TavernRuntimeEntryKind<WorkshopEntity
         kind: entry.kind,
         displayName,
         images,
+        ...(injection !== undefined && { injection }),
       };
     },
   };

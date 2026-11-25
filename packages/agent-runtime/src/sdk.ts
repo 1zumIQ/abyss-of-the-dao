@@ -73,6 +73,8 @@ export type AgentSdkDefinition<
   Manifest extends Descriptor & AgentSdkManifest = Descriptor & AgentSdkManifest,
 > = Readonly<{
   contract: number;
+  /** Older published contracts this runtime can still execute. */
+  previousContracts?: readonly number[];
   descriptorSchema: z.ZodType<Descriptor>;
   manifestCodec: Readonly<{
     encode(data: Manifest): unknown;
@@ -82,9 +84,14 @@ export type AgentSdkDefinition<
   }>;
 }>;
 
+/** Both publication planning and execution of a pinned commit use the runtime's supported contracts. */
+export function supportsAgentSdkContract(sdk: Readonly<{ contract: number; previousContracts?: readonly number[] }>, contract: number): boolean {
+  return sdk.contract === contract || sdk.previousContracts?.includes(contract) === true;
+}
+
 /**
  * The manifest of a complete publication of `revision` under this Worker's
- * contract, or `null` when the stored value is unreadable, names another
+ * supported contracts, or `null` when the stored value is unreadable, names another
  * commit or needs another contract.
  */
 export function compatibleAgentSdkManifest<
@@ -94,7 +101,7 @@ export function compatibleAgentSdkManifest<
   const decoded = sdk.manifestCodec.safeDecode(value);
   return decoded.success
     && decoded.data.data.revision === revision
-    && decoded.data.data.contract === sdk.contract
+    && supportsAgentSdkContract(sdk, decoded.data.data.contract)
     ? decoded.data.data
     : null;
 }

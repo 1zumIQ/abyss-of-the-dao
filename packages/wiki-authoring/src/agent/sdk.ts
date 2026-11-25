@@ -16,7 +16,7 @@ import { z } from 'zod';
  * schema, the gate and the sandbox; the contract number names that set, so a
  * commit can require a matching Worker.
  */
-const WIKI_SDK_CONTRACT = 2;
+const WIKI_SDK_CONTRACT = 3;
 
 /** Where the SDK keeps the builtin reference tree, in the repository and in the sandbox checkout. */
 export const WIKI_SDK_REFERENCE_ROOT = 'references/builtin';
@@ -64,6 +64,7 @@ export type WikiSdkManifestV1 = z.infer<typeof manifestDataSchemaV1>;
 /** The Wiki SDK as the shared publication and loading mechanics take it. */
 export const wikiSdk = Object.freeze({
   contract: WIKI_SDK_CONTRACT,
+  previousContracts: [2],
   descriptorSchema: wikiSdkDescriptorSchema,
   manifestCodec: wikiSdkManifestCodec,
 }) satisfies AgentSdkDefinition<z.infer<typeof wikiSdkDescriptorSchema>, WikiSdkManifestV1>;

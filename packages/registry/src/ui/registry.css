@@ -1027,6 +1027,8 @@ a.c-pub-byline:hover strong {
 .c-pub-chip {
   display: inline-flex;
   align-items: baseline;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
   gap: var(--space-1);
   padding: var(--space-1) var(--space-3);
   border: 0.0625rem solid var(--line);
@@ -1050,6 +1052,7 @@ a.c-pub-byline:hover strong {
 .c-pub-chip-row {
   display: inline-flex;
   flex-wrap: wrap;
+  max-inline-size: 100%;
   gap: var(--space-1);
 }
 

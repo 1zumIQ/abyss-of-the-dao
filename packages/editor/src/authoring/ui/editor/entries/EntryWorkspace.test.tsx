@@ -621,6 +621,24 @@ describe('EntryWorkspace character dependency notice', () => {
     expect(dependencyLink()).not.toBeInTheDocument();
   });
 
+  it('keeps pool choices independent when the parent entry is toggled', async () => {
+    const user = userEvent.setup();
+    renderWorkspace({ initialEntry: characterEntryReadModel(entryB, '雪', 1) });
+    const rankings = screen.getByRole('switch', { name: t('worldbookfields.beautyRankings') });
+    const encounters = screen.getByRole('switch', { name: t('worldbookfields.automaticEncounters') });
+    const enabled = screen.getByRole('switch', { name: t('worldbookfields.enableEntry') });
+    expect(rankings).toBeChecked();
+    expect(encounters).toBeChecked();
+    await user.click(rankings);
+    await user.click(enabled);
+    expect(encounters).toBeDisabled();
+    await user.click(enabled);
+    expect(rankings).not.toBeChecked();
+    expect(encounters).toBeChecked();
+    await user.click(encounters);
+    expect(dependencyLink()).not.toBeInTheDocument();
+  });
+
   it('does not apply editable-draft dependency advice to a read-only character', () => {
     renderWorkspace({ editable: false, initialEntry: characterEntryReadModel(entryB, '雪', 1) });
     expect(dependencyLink()).not.toBeInTheDocument();
@@ -1511,7 +1529,7 @@ describe('EntryEditor single character', () => {
   const content = () => screen.getByRole('textbox', { name: t('worldbookfields.injectedContent') });
   const addImage = () => screen.getByRole('button', { name: t('entryimageseditor.addEntryImage') });
 
-  it('saves name, primary keywords and Markdown through the existing draft save', async () => {
+  it('saves character details and encounter eligibility through the quick editor', async () => {
     const user = userEvent.setup();
     renderSingleCharacter();
 
@@ -1522,6 +1540,7 @@ describe('EntryEditor single character', () => {
     await user.type(primaryKeywords(), '旅人{Enter}');
     await user.click(content());
     await user.paste('她是一位远行的旅人。');
+    await user.click(screen.getByRole('switch', { name: t('worldbookfields.automaticEncounters') }));
     await user.click(screen.getByRole('button', { name: '保存角色' }));
 
     await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
@@ -1531,6 +1550,7 @@ describe('EntryEditor single character', () => {
         type: 'character',
         content: expect.objectContaining({
           displayName: '白露',
+          injection: { automaticEncounters: false },
           worldbook: expect.objectContaining({
             keys: expect.arrayContaining(['白露', '旅人']),
             content: '她是一位远行的旅人。',

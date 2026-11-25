@@ -1,6 +1,6 @@
 # Upload reservation presentation
 
-Under the [target package boundaries](../../architecture/capability-package-boundaries.md), Assets owns quota/read-model and upload lifecycle implementation and repositories; Editor composes author-facing quota presentation, and Workshop Governance owns administrative views. The App binds pages/routes and configured providers. These source moves are not claimed as implemented.
+Under the [target package boundaries](../../architecture/capability-package-boundaries.md), Assets owns quota/read-model and upload lifecycle implementation and repositories; Editor composes author-facing quota presentation, and Workshop Administration owns administrative views. The App binds pages/routes and configured providers. These source moves are not claimed as implemented.
 
 The supported upload flow is the [server-owned bounded upload](./workshop-immediate-cleanup-rebaseline.md). Browser presigned grants, provider callbacks, Raw reconciliation and their former endpoints are retired; they are not current compatibility or recovery paths.
 

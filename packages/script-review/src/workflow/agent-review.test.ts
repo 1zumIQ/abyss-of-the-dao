@@ -84,7 +84,7 @@ describe('Script Review Agent policy', () => {
     // The authored content is stored byte for byte, so cited lines match the report's.
     expect(byPath.get(`scripts/${scriptB}/source.txt`)).toBe(injection.content);
     const index = byPath.get('INDEX.md')!;
-    expect(index).toContain(`derived view \`webcrack\`: \`derived/${scriptA}/webcrack.js\``);
+    expect(index).toContain(`derived view \`webcrack\`: \`/workspace/review/derived/${scriptA}/webcrack.js\``);
     expect(index).toContain('No classifier hints');
     expect(JSON.parse(byPath.get('evidence/stages.json')!)).toEqual(stages);
     expect(JSON.parse(byPath.get(`scripts/${scriptB}/entry.json`)!)).toEqual({

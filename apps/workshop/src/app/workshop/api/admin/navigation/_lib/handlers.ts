@@ -3,11 +3,11 @@ import 'server-only';
 import {
   workshopAdministrationNavigationResponseCodec,
   type WorkshopAdministrationNavigationViewV1,
-} from '@daoyuan/workshop-governance/administration/domain';
+} from '@daoyuan/workshop-administration/domain';
 import {
   createDrizzleWorkshopAdministrationNavigationReaders,
   createWorkshopAdministrationNavigationRead,
-} from '@daoyuan/workshop-governance/administration/server/navigation';
+} from '@daoyuan/workshop-administration/server/navigation';
 import { countWaitingReviewSubmissions } from '@daoyuan/review/server/waiting-submissions';
 import { countUnresolvedWikiGenerationFailures } from '@daoyuan/wiki-authoring/server/generation-runs';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';

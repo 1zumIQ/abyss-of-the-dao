@@ -9,6 +9,8 @@ const DEVELOPMENT_PORTS = Object.freeze({
 const DEVELOPMENT_INSPECTOR_PORTS = Object.freeze({
   wiki: 9231,
   workshop: 9232,
+  'check-ip': 9233,
+  notifications: 9234,
 });
 
 export type DevelopmentZone = keyof typeof DEVELOPMENT_PORTS;

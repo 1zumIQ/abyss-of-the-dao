@@ -8,7 +8,7 @@ const seams = vi.hoisted(() => ({
   mountView: vi.fn(),
 }));
 
-vi.mock('@daoyuan/ui/embed/parent-window', () => ({
+vi.mock('@daoyuan/embed/host/parent-window', () => ({
   findAccessibleParentWindow: seams.findParent,
   isTavernChatWindow: () => true,
 }));

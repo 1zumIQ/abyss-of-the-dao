@@ -103,7 +103,9 @@ export function entityPreviewerKind(
     fields: contentFields(fieldPrefix, worldbookControlledKeys, worldbookFieldLabels),
     signedMarker: (definition) => ({ kind: definition.type, content: definition.content }),
     reusesLedgerMetadata: (entry, definition) => (
-      entry.displayName === definition.content.displayName
+      // Snapshot v6 has no character switches to compare with signed values.
+      !(definition.type === 'character' && definition.content.injection !== undefined)
+      && entry.displayName === definition.content.displayName
       && canonicalJsonEquals(entry.images, definition.content.images)
     ),
   };

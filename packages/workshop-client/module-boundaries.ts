@@ -2,10 +2,10 @@ import type { WorkspaceBoundaries } from '../../tooling/verification/module-boun
 
 export default {
   packageEntries: {
-    // The data plane and shell are client code; route builders, browser
-    // helpers and static intros are browser-safe; JSON response encoding runs
-    // on the server.
-    runtimeKind: (key, target) => key === './data' || target.includes('/src/shell/') ? 'client'
+    // The data plane, shell and access gate are client code; route builders,
+    // browser helpers and static intros are browser-safe; JSON response
+    // encoding runs on the server.
+    runtimeKind: (key, target) => key === './data' || key === './access-gate' || target.includes('/src/shell/') ? 'client'
       : key.startsWith('./server/') ? 'server'
         : 'browser-safe',
     toId: 'capability-directory',
@@ -53,9 +53,9 @@ export default {
       'workshop-client.data',
       'workshop-client.static-ui',
       'workshop-observability.failure',
-      'workshop-observability.route-failure-reporting',
     ],
-    'workshop-client.browser': ['ui.embed-random-id'],
+    'workshop-client.access-gate': ['i18n.core', 'i18n.react', 'ui.button', 'ui.state-panel', 'workshop-client.shell'],
+    'workshop-client.browser': ['embed.host'],
     'workshop-client.data': ['monitoring.request-lifetime', 'workshop-observability.failure'],
     'workshop-client.server.browser-json': ['monitoring.failure-phase'],
   },

@@ -435,4 +435,3 @@ export type RejectedRevisionReadModelV1 = z.infer<typeof rejectedRevisionReadMod
 export type WorkshopReviewErrorCode = z.infer<typeof workshopReviewErrorCodeSchema>;
 
 export type ReviewQueueLaneV1 = z.infer<typeof reviewQueueLaneSchemaV1>;
-export type ReviewQueueRowV1 = z.infer<typeof reviewQueueRowSchemaV1>;

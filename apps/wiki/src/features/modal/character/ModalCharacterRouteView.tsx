@@ -103,6 +103,7 @@ function ModalCharacterAssetPendingState({
     return (
       <CharacterModalLoadingState
         label={name}
+        name={name}
         onCancel={closeModal}
       />
     );

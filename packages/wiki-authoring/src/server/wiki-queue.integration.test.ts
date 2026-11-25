@@ -8,10 +8,10 @@ import {
 
 import {
   saveWikiEntryRevision,
-  selectGeneratedWikiEntryRevision,
   setWikiEntryVisibility,
 } from '@daoyuan/wiki-authoring/server/entry-revisions';
 import {
+  countWikiQueues,
   listWikiQueue,
   markWikiRevisionsReviewed,
   readWikiQueueEntries,
@@ -19,7 +19,7 @@ import {
   type WikiQueueFilter,
 } from '@daoyuan/wiki-authoring/server/wiki-queue';
 
-import { wikiSourceFixtures, type WikiSourceFixtures } from './testing/source-fixtures';
+import { generateWikiFixture, wikiSourceFixtures, type WikiSourceFixtures } from './testing/source-fixtures';
 
 type WikiTestDatabase = Awaited<ReturnType<typeof createWorkshopPGliteTestDatabase>>;
 
@@ -43,10 +43,10 @@ function lore(title: string) {
 }
 
 async function generate(entryId: string, releaseId: string, title: string): Promise<string> {
-  const outcome = await testDatabase.execute((database) => selectGeneratedWikiEntryRevision(database, {
-    operationId: randomUUID(), entryId, releaseId, content: lore(title), images: [], related: [],
-    model: MODEL, writingRuleRevision: 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8', actorProfileId: null,
-  }));
+  const outcome = await testDatabase.execute((database) => generateWikiFixture(database, {
+    runId: randomUUID(), entryId, releaseId, content: lore(title), images: [], related: [],
+    model: MODEL, writingRuleRevision: 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8', sourceMaterialHash: 'a'.repeat(64), actorProfileId: null,
+  }, editor));
   if (outcome.status !== 'selected') throw new Error(`Expected a selection, got ${outcome.status}`);
   return outcome.revision.revisionId;
 }
@@ -69,11 +69,15 @@ beforeEach(async () => {
       Array.from({ length: 5 }, () => fixtures.insertEntry(packageRecordId)),
     ) as [string, string, string, string, string];
     r19 = await fixtures.insertRelease(packageRecordId, '1.9.0', [outdated]);
-    r110 = await fixtures.insertRelease(packageRecordId, '1.10.0', [agent, missing, human, hidden, outdated]);
     // A withdrawn work's entries are in no queue.
     const withdrawn = await fixtures.insertPackage('gone', { withdrawn: true });
     await fixtures.insertRelease(withdrawn, '1.0.0', [await fixtures.insertEntry(withdrawn)]);
   });
+  // Written while 1.9.0 was the highest release; 1.10.0 changes the entry.
+  await generate(outdated, r19, 'Old page');
+  r110 = await withReplicaFixtureWrites(testDatabase.database, () => (
+    fixtures.insertRelease(packageRecordId, '1.10.0', [agent, missing, human, hidden, outdated])
+  ));
   await generate(agent, r110, 'Agent page');
   const humanHead = await generate(human, r110, 'Draft');
   await testDatabase.execute((database) => saveWikiEntryRevision(database, {
@@ -83,7 +87,6 @@ beforeEach(async () => {
   await testDatabase.execute((database) => setWikiEntryVisibility(database, {
     operationId: randomUUID(), entryId: hidden, base: hiddenHead, actorProfileId: editor, visibility: 'hidden',
   }));
-  await generate(outdated, r19, 'Old page');
 });
 
 afterEach(async () => {
@@ -111,6 +114,23 @@ describe('the Wiki queues', () => {
       entryId: outdated, head: { sourceVersion: '1.9.0', sourceCurrent: false, title: 'Old page' },
     }]);
     expect((await list({ queue: 'hidden' })).items.map(({ entryId }) => entryId)).toEqual([hidden]);
+  });
+
+  it('counts every queue of the listed works without a page or filters', async () => {
+    expect(await testDatabase.execute((database) => countWikiQueues(database))).toEqual({ unreviewed: 2, missing: 1, outdated: 1, hidden: 1, all: 5 });
+  });
+
+  it('leaves pages of entries a newer release keeps unchanged out of Outdated, with their own source', async () => {
+    await withReplicaFixtureWrites(testDatabase.database, () => fixtures.insertRelease(
+      packageRecordId,
+      '1.11.0',
+      [agent, missing, human, hidden, outdated],
+      { contentHashes: Object.fromEntries([agent, human, hidden, outdated].map((id) => [id, `hash-${r110}-${id}`])) },
+    ));
+    expect((await list({ queue: 'outdated' })).items.map(({ entryId }) => entryId)).toEqual([outdated]);
+    expect((await list({ search: 'Agent page' })).items).toMatchObject([{
+      entryId: agent, version: '1.11.0', head: { sourceVersion: '1.10.0', sourceCurrent: true },
+    }]);
   });
 
   it('searches titles and entry IDs, filters by work, kind and model, and pages by cursor', async () => {

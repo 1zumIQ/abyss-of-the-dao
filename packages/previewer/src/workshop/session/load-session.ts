@@ -5,7 +5,7 @@ import {
   readEmbedCapabilities,
   type EmbedCapabilities,
   type EmbedCapability,
-} from '@daoyuan/ui/embed/capabilities';
+} from '@daoyuan/embed/host/capabilities';
 import {
   WorkshopPreviewBootstrapError,
 } from '@daoyuan/previewer/workshop/client/errors';

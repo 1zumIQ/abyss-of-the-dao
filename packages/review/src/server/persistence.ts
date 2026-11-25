@@ -200,10 +200,14 @@ export interface WorkshopReviewReadPersistence<Transaction> {
 }
 
 export interface WorkshopReviewAssetPersistence<Transaction> {
-  /** Uses the already verified submission read in the same transaction. */
+  /**
+   * Resolves one image of a submission the caller found visible in the same
+   * transaction. Reads only that image's frozen entry and the rows that locate
+   * its bytes, never the submission's content, snapshot or report.
+   */
   readSubmissionAsset(
     transaction: Transaction,
-    submission: ReviewSubmissionRead,
+    submission: ReviewSubmissionAccessRead,
     assetId: string,
   ): Promise<ReviewPersistenceResult<ReviewSubmissionAssetRead>>;
 }

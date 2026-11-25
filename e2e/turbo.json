@@ -103,6 +103,52 @@
         "$TURBO_ROOT$/tsconfig.json"
       ],
       "outputs": []
+    },
+    "test:wiki-apps": {
+      "dependsOn": [
+        "^transit",
+        "^stylesheets",
+        "@daoyuan/dev-tooling#transit",
+        "@daoyuan/check-ip#transit",
+        "@daoyuan/check-ip#stylesheets",
+        "@daoyuan/notification-worker#transit",
+        "@daoyuan/notification-worker#stylesheets",
+        "@daoyuan/scripts#transit",
+        "@daoyuan/scripts#stylesheets",
+        "@daoyuan/wiki#transit",
+        "@daoyuan/wiki#stylesheets",
+        "@daoyuan/workshop#transit",
+        "@daoyuan/workshop#stylesheets"
+      ],
+      "env": [
+        "CI",
+        "NODE_ENV"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/.claude/**",
+        "!**/AGENTS.md",
+        "!**/CLAUDE.md",
+        "!**/README.md",
+        "!knip.workspace.ts",
+        "!module-boundaries.ts",
+        "!turbo.json",
+        "!android/**",
+        "!**/*.acceptance.ts",
+        "!**/*.playwright.config.ts",
+        "$TURBO_ROOT$/apps/*/.env",
+        "$TURBO_ROOT$/apps/*/.env.local",
+        "$TURBO_ROOT$/apps/*/.env.development*",
+        "$TURBO_ROOT$/apps/*/.env.preview*",
+        "$TURBO_ROOT$/apps/*/.env.cloudflare.preview",
+        "$TURBO_ROOT$/apps/workshop/.env.cloudflare.development",
+        "$TURBO_ROOT$/apps/*/.dev.vars*",
+        "$TURBO_ROOT$/patches/**",
+        "$TURBO_ROOT$/playwright.config.ts",
+        "$TURBO_ROOT$/tsconfig.json",
+        "$TURBO_ROOT$/turbo.json"
+      ],
+      "outputs": []
     }
   }
 }

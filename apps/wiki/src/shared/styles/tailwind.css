@@ -1,7 +1,6 @@
 @source "../../";
 @source "../../../../../packages/applause/src";
-@source "../../../../../packages/auth/src";
-@source "../../../../../packages/content/src";
+@source "../../../../../packages/term-popover/src";
 @source "../../../../../packages/modal/src";
 @source "../../../../../packages/notifications/src";
 @source "../../../../../packages/sharing/src";
@@ -12,10 +11,8 @@
 @source not "../../**/{__tests__,__fixtures__}/**";
 @source not "../../../../../packages/applause/src/**/*.{test,spec}.*";
 @source not "../../../../../packages/applause/src/**/{__tests__,__fixtures__}/**";
-@source not "../../../../../packages/auth/src/**/*.{test,spec}.*";
-@source not "../../../../../packages/auth/src/**/{__tests__,__fixtures__}/**";
-@source not "../../../../../packages/content/src/**/*.{test,spec}.*";
-@source not "../../../../../packages/content/src/**/{__tests__,__fixtures__}/**";
+@source not "../../../../../packages/term-popover/src/**/*.{test,spec}.*";
+@source not "../../../../../packages/term-popover/src/**/{__tests__,__fixtures__}/**";
 @source not "../../../../../packages/modal/src/**/*.{test,spec}.*";
 @source not "../../../../../packages/modal/src/**/{__tests__,__fixtures__}/**";
 @source not "../../../../../packages/notifications/src/**/*.{test,spec}.*";

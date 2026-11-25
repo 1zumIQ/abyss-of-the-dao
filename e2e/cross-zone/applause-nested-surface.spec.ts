@@ -109,10 +109,11 @@ test('local-mode status frames share a Tavern-owned full-viewport applause surfa
 });
 
 async function buildApplauseBundle(): Promise<string> {
+  const root = path.resolve(import.meta.dirname, '../..');
   const result = await build({
-    absWorkingDir: process.cwd(),
+    absWorkingDir: root,
     bundle: true,
-    entryPoints: [path.join(process.cwd(), 'apps/scripts/src/entrypoints/applause-widget.ts')],
+    entryPoints: [path.join(root, 'apps/scripts/src/entrypoints/applause-widget.ts')],
     format: 'esm',
     minify: false,
     sourcemap: false,

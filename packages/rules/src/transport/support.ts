@@ -523,9 +523,9 @@ export function decodeArchiveContents(
     const bytes = files.get(declared.path)!;
     const indexed = entryByPath.get(declared.path);
     if (indexed) {
-      entryDocuments.set(indexed.entryId, decodeCanonicalJson(
+      entryDocuments.set(indexed.entryId, decodeCanonicalJson<unknown>(
         bytes,
-        workshopDymodEntrySchema(indexed.entry.type),
+        workshopDymodEntrySchema(indexed.entry.type, 'contentVersion' in manifest.payload ? manifest.payload.contentVersion : 1),
       ));
     } else {
       textDocuments.set(declared.path, decodeUtf8(bytes));

@@ -128,7 +128,7 @@ describe('Script Review risk classifier contract', () => {
     expect(JSON.parse(rest[0]!.text.replace(/^[^\n]*\n/u, ''))[0].location).toEqual(original.location);
   });
 
-  it('returns the answers in question order, ignoring usage', () => {
+  it('returns the answers in question order with the prompt-cache counters', () => {
     const answers = [...response([0, 0.02, 0.03, 1, 0.05, 0]).answers].reverse();
 
     expect(decodeScriptReviewDecisions({ ...response([]), answers })).toEqual({
@@ -141,7 +141,19 @@ describe('Script Review risk classifier contract', () => {
         { questionId: 'interference', probability: 0.05 },
         { questionId: 'reviewer_manipulation', probability: 0 },
       ],
+      usage: { inputTokens: 1248, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0 },
     });
+  });
+
+  it('keeps the cache writes a response reports, and decodes a response without readable usage', () => {
+    // Shaped like a Production BYOK response with a large write and no read.
+    const usage = { input_tokens: 191_682, input_tokens_details: { cache_write_tokens: 190_589, cached_tokens: 0 }, output_tokens: 6 };
+    expect(decodeScriptReviewDecisions(response([0, 0, 0, 0, 0, 0], { usage }))).toMatchObject({
+      kind: 'answered',
+      usage: { inputTokens: 191_682, cacheReadTokens: 0, cacheWriteTokens: 190_589, outputTokens: 6 },
+    });
+    expect(decodeScriptReviewDecisions(response([0, 0, 0, 0, 0, 0], { usage: 'none' }))).toMatchObject({ kind: 'answered', usage: null });
+    expect(decodeScriptReviewDecisions(response([0, 0, 0, 0, 0, 0], { usage: undefined }))).toMatchObject({ kind: 'answered', usage: null });
   });
 
   it('reports a refusal and another model instead of reading them as risks', () => {
@@ -150,7 +162,10 @@ describe('Script Review risk classifier contract', () => {
       index === 2 ? { name: 'data_tampering', type: 'refusal' } : answer
     )) };
 
-    expect(decodeScriptReviewDecisions(refused)).toEqual({ kind: 'refused' });
+    expect(decodeScriptReviewDecisions(refused)).toEqual({
+      kind: 'refused',
+      usage: { inputTokens: 1248, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0 },
+    });
     expect(decodeScriptReviewDecisions(response([0, 0, 0, 0, 0, 0], { model: 'gpt-6-sol' }))).toEqual({
       kind: 'model_mismatch',
     });

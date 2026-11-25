@@ -14,7 +14,7 @@ import { publishWikiSdk } from './publish-wiki-sdk';
 
 const revision = 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8';
 const prefix = `wiki/sdk/${revision}/`;
-const descriptor = { contract: 2, network: { allow: [] } };
+const descriptor = { contract: 3, network: { allow: [] } };
 const trusted = ['guides/writing.md', 'references/builtin/index.json', 'AGENTS.md', 'references/builtin/INDEX.md'];
 
 function dependencies(listed: readonly string[] = trusted) {
@@ -114,7 +114,7 @@ describe('exportWikiBuiltinReferences', () => {
       .rejects.toMatchObject({ cause: { code: 'ENOENT' } });
     await writeFile(join(directory, 'sdk.json'), JSON.stringify({ ...descriptor, contract: 9 }));
     // Operator-facing refusal with no code; it names the contract the checkout must have.
-    await expect(exportWikiBuiltinReferences(directory, [dataset('v55', [character])])).rejects.toThrow('contract 2');
+    await expect(exportWikiBuiltinReferences(directory, [dataset('v55', [character])])).rejects.toThrow('contract 3');
     expect(await readdir(directory)).toEqual(['sdk.json']);
   });
 });

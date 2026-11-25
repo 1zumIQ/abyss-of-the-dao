@@ -366,7 +366,9 @@ function compileEntryContent(
       },
     );
     projection.referencedAssetIds.forEach((assetId) => referencedAssetIds.add(assetId));
-    return projection.content;
+    return 'injection' in entry.content && entry.content.injection !== undefined
+      ? { ...projection.content, injection: entry.content.injection }
+      : projection.content;
   } catch (error) {
     if (error instanceof DymodContentCompilerError) throw error;
     throw new DymodContentCompilerError('ASSET_CLOSURE_INVALID', { cause: error });

@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": [
+      "node",
+      "@testing-library/jest-dom/vitest"
+    ],
+    "tsBuildInfoFile": "../../node_modules/.tmp/workshop-administration-tsconfig.test.tsbuildinfo"
+  },
+  "include": [
+    "vitest.config.ts",
+    "vitest.setup.ts",
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx"
+  ],
+  "exclude": []
+}

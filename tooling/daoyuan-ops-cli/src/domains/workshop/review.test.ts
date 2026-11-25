@@ -120,7 +120,7 @@ describe('generic Workshop review commands', () => {
       .rejects.toThrow('not confirmed by readback');
   });
 
-  it.each(['nested', 'flat'] as const)('follows cursors and preserves the CLI output for %s queue rows', async (queueShape) => {
+  it('follows cursors and reports the submission of each desk row', async () => {
     const nextCursor = { submissionId: id, submittedAt: queueSubmission.submittedAt };
     const encodedCursor = Buffer.from(JSON.stringify(nextCursor)).toString('base64url');
     const cursors: (string | null)[] = [];
@@ -137,14 +137,12 @@ describe('generic Workshop review commands', () => {
         data: {
           allowedPackageTypes: ['mod'],
           nextCursor: cursor === null ? nextCursor : null,
-          ...(queueShape === 'flat' ? { items: [submission] } : {
-            lanes: { waiting: 2, overdue: 0, stale: 0, scripts: 0 },
-            items: [{
-              submission, publisher: { publisherId, displayName: 'Sample Studio', username: 'sample' },
-              baseVersion: null, checks: { warningCount: 0, infoCount: 0, staleReasons: [] },
-              contents: { imageCount: 0, scriptCount: 0, regexCount: 0 }, reviewers: [],
-            }],
-          }),
+          lanes: { waiting: 2, overdue: 0, stale: 0, scripts: 0 },
+          items: [{
+            submission, publisher: { publisherId, displayName: 'Sample Studio', username: 'sample' },
+            baseVersion: null, checks: { warningCount: 0, infoCount: 0, staleReasons: [] },
+            contents: { imageCount: 0, scriptCount: 0, regexCount: 0 }, reviewers: [],
+          }],
         },
       });
     });

@@ -154,8 +154,8 @@ describe('the Agent\'s turn', () => {
     const prompt = wikiGroupPrompt([CHARACTER, LORE], context);
     expect(prompt).toContain(`${CHARACTER} | character | 李青`);
     expect(prompt).toContain(`${LORE} | lore | 青云宗`);
-    expect(prompt).toContain('/workspace/sdk/references/builtin/v54');
-    expect(prompt).toContain('/workspace/trusted/references/builtin/INDEX.md');
+    expect(prompt).toContain('/workspace/sdk/references/builtin/v54/INDEX.md');
+    expect(prompt).toContain(`/workspace/source/entries/${CHARACTER}.md`);
   });
 });
 
@@ -179,7 +179,7 @@ describe('the source tools', () => {
     ]);
     expect(files.get('PACKAGE.md')).toContain('- Game core: ^5.4.0');
     expect(JSON.parse(files.get('entries.json')!)[0]).toEqual({
-      entryId: CHARACTER, kind: 'character', name: '李青', keys: ['李青', '剑仙'], lines: 3,
+      entryId: CHARACTER, path: `/workspace/source/entries/${CHARACTER}.md`, kind: 'character', name: '李青', keys: ['李青', '剑仙'], lines: 3,
     });
   });
 

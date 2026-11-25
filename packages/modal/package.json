@@ -4,9 +4,6 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./embed/protocol/host-theme": "./src/embed/protocol/host-theme.ts",
-    "./embed/protocol/messages": "./src/embed/protocol/embed-messages.ts",
-    "./embed/protocol/theme": "./src/embed/protocol/embed-theme.ts",
     "./embed/ui/frame-host": "./src/embed/ui/frame-host/index.tsx",
     "./embed/ui/frame-host.css": "./src/embed/ui/frame-host/frame-host.css",
     "./embed/ui/modal-bridge": "./src/embed/ui/modal-bridge/index.tsx",
@@ -36,12 +33,11 @@
     "test:unit": "vitest run"
   },
   "dependencies": {
+    "@daoyuan/embed": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
-    "@daoyuan/schema": "workspace:*",
     "@daoyuan/ui": "workspace:*",
     "react": "catalog:",
-    "react-dom": "catalog:",
-    "zod": "catalog:"
+    "react-dom": "catalog:"
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",

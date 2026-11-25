@@ -71,12 +71,10 @@ export default {
       'i18n.browser',
       'i18n.core',
       'shared-auth.external-auth-host',
-      'ui.embed-parent-window',
-      'ui.embed-random-id',
-      'ui.embed-window-module',
+      'embed.host',
       'applause.domain',
       'applause.protocol',
-      'modal.embed.protocol',
+      'embed.protocol',
     ],
     'applause.application': ['applause.domain'],
     'applause.server.redis.scripts': ['applause.domain'],
@@ -99,7 +97,6 @@ export default {
     ],
   },
   entryFamilies: {
-    'ui-entry-family': ['applause.application', 'applause.domain', 'applause.protocol', 'applause.widget'],
     'schema-entry-family': [
       'applause.application',
       'applause.domain',

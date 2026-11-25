@@ -2,7 +2,7 @@
 
 import { memo } from 'react';
 import type { Route } from 'next';
-import { MarkdownSection as CatalogMarkdownSection, type MarkdownLinkComponentProps, type MarkdownSectionProps, } from '@daoyuan/content/terms/popover/markdown';
+import { MarkdownSection as CatalogMarkdownSection, type MarkdownLinkComponentProps, type MarkdownSectionProps, } from '@daoyuan/term-popover/markdown';
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 import { useSearchHighlightQuery } from '@/shared/search/SearchHighlight';
 
@@ -23,4 +23,4 @@ export const MarkdownSection = memo(function MarkdownSection(props: MarkdownSect
 });
 
 export type { MarkdownSectionProps };
-export type { MarkdownTermLink } from '@daoyuan/content/terms/popover/markdown';
+export type { MarkdownTermLink } from '@daoyuan/term-popover/markdown';

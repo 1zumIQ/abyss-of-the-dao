@@ -33,6 +33,9 @@ function assertMaximumSize(maximumSizeInBytes: number): void {
 
 /**
  * Buffers a Blob only after enforcing both declared and streamed byte limits.
+ * Each chunk is copied once into one buffer of the declared size, so a read
+ * never holds more than that size plus the chunk in hand; a stream that runs
+ * past it fails at the chunk that does.
  * Cancellation is provider cleanup: it is started eagerly but never awaited,
  * so a stalled cancel algorithm cannot delay the caller's limit failure.
  */
@@ -41,31 +44,41 @@ export async function readWorkshopBlobWithinLimit(
   maximumSizeInBytes: number,
 ): Promise<Buffer> {
   assertMaximumSize(maximumSizeInBytes);
-  if (blob.metadata.size > maximumSizeInBytes) {
+  const declaredSize = blob.metadata.size;
+  if (declaredSize > maximumSizeInBytes) {
     void blob.stream.cancel().catch(() => undefined);
-    throw new WorkshopBlobReadLimitError(maximumSizeInBytes, blob.metadata.size, 0);
+    throw new WorkshopBlobReadLimitError(maximumSizeInBytes, declaredSize, 0);
+  }
+  if (!Number.isSafeInteger(declaredSize) || declaredSize < 0) {
+    void blob.stream.cancel().catch(() => undefined);
+    throw new WorkshopBlobReadIntegrityError(declaredSize, 0);
   }
 
   const reader = blob.stream.getReader();
-  const chunks: Buffer[] = [];
+  const bytes = Buffer.alloc(declaredSize);
   let byteLength = 0;
   try {
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
-      byteLength += value.byteLength;
-      if (byteLength > maximumSizeInBytes) {
+      const nextByteLength = byteLength + value.byteLength;
+      if (nextByteLength > maximumSizeInBytes) {
         void reader.cancel().catch(() => undefined);
-        throw new WorkshopBlobReadLimitError(maximumSizeInBytes, blob.metadata.size, byteLength);
+        throw new WorkshopBlobReadLimitError(maximumSizeInBytes, declaredSize, nextByteLength);
       }
-      chunks.push(Buffer.from(value));
+      if (nextByteLength > declaredSize) {
+        void reader.cancel().catch(() => undefined);
+        throw new WorkshopBlobReadIntegrityError(declaredSize, nextByteLength);
+      }
+      bytes.set(value, byteLength);
+      byteLength = nextByteLength;
     }
   } finally {
     reader.releaseLock();
   }
 
-  if (byteLength !== blob.metadata.size) {
-    throw new WorkshopBlobReadIntegrityError(blob.metadata.size, byteLength);
+  if (byteLength !== declaredSize) {
+    throw new WorkshopBlobReadIntegrityError(declaredSize, byteLength);
   }
-  return Buffer.concat(chunks, byteLength);
+  return bytes;
 }

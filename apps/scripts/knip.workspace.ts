@@ -5,7 +5,7 @@ export default {
     'src/entrypoints/*.ts',
     'tooling/build/zod-global-shim.ts',
     'e2e/**/*.{config,spec}.ts',
-    'e2e/character-creator/{seed,serve}-fixture.ts',
+    'e2e/character-creator/{seed-fixture,serve-fixture,run-artifact-acceptance}.ts',
   ],
   // Publishing tooling runs `pnpm exec wrangler` as a subprocess.
   ignoreDependencies: ['wrangler'],

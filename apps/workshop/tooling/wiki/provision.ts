@@ -4,7 +4,6 @@ import { resolve } from 'node:path';
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser';
 import { z } from 'zod';
 
-import { safeFailureCode } from '@daoyuan/cli/failure';
 import { blocked, failed } from '@daoyuan/cli/operation';
 import type { Target } from '@daoyuan/cli/target';
 import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
@@ -21,8 +20,7 @@ import {
 import { readWikiPublicationFingerprint } from '@daoyuan/wiki-authoring/server/publication-source';
 import { withWorkshopDb } from '@/platform/database';
 
-import { WORKSHOP_FAILURE_CODE, workshopDatabaseEnvironment } from '../database/provision';
-import { assertWorkshopAdministratorTarget } from '../environment/workshop-command-environment';
+import { workshopWritableDatabaseEnvironment } from '../database/provision';
 import { workshopCloudflareCredentials } from '../storage/provision';
 import { exportWikiBuiltinReferences } from './export-references';
 import { publishWikiSdkWithWrangler } from './publish-wiki-sdk';
@@ -36,8 +34,8 @@ const wranglerSchema = z.looseObject({
 });
 
 /**
- * The target's Dataset namespace and publication Workflow, as
- * `apps/workshop/wrangler.jsonc` binds them for that environment.
+ * The target's Dataset namespace and publication Workflow,
+ * as `apps/workshop/wrangler.jsonc` names and binds them for that environment.
  */
 export async function readWikiPublicationDestination(
   workspaceRoot: string,
@@ -78,14 +76,7 @@ export const workshopWikiPublication = {
   destination: (target, context) => readWikiPublicationDestination(context.workspaceRoot, target),
   produce: () => produceBuiltinWikiDatasets(),
   async database(target, context) {
-    const environment = await workshopDatabaseEnvironment(target, `wiki:publication:${target}`, context);
-    try {
-      // Selection writes; confirm the connection reaches this target's read-write database first.
-      await assertWorkshopAdministratorTarget(target, environment);
-    } catch (error) {
-      throw failed(`Workshop ${target} database target check failed: ${
-        safeFailureCode(error, WORKSHOP_FAILURE_CODE, 'WORKSHOP_DATABASE_TARGET_CHECK_FAILED')}`);
-    }
+    const environment = await workshopWritableDatabaseEnvironment(target, `wiki:publication:${target}`, context);
     return { environment } satisfies WikiDatabase;
   },
   readSelections: (database) => onDatabase(database, readWikiBuiltinSelections),

@@ -5,7 +5,6 @@ import { publicPathname } from '@daoyuan/i18n/routing';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { chromeMessages } from './chrome-messages';
 
-import { DialogContent, DialogTitle, Dialog } from '@daoyuan/ui/dialog';
 import dynamic from 'next/dynamic';
 import {
   useCallback,
@@ -25,10 +24,6 @@ import {
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
 } from '@daoyuan/auth/contracts';
 import {
-  AuthPromptDialog,
-  type AuthDialogPrimitives,
-} from '@daoyuan/auth/wiki/ui';
-import {
   APPLAUSE_AUTH_REQUIRED_EVENT,
   APPLAUSE_SURFACE_DISMISS_EVENT,
   type ApplauseAuthRequiredDetail,
@@ -38,6 +33,7 @@ import { ApplauseAuthorizationProvider } from '@daoyuan/applause/client/ui-depen
 import type { ApplauseAuthorizationBinding } from '@daoyuan/applause/client/store-contract';
 import { useToast } from '@daoyuan/ui/toast';
 import { reportWikiAuthFailure } from './auth-failure-reporting';
+import { AuthPromptDialog } from './AuthPromptDialog';
 import { WikiNotificationProvider } from './WikiNotificationProvider';
 
 const CatalogAccountSettingsDialog = dynamic(() => (
@@ -45,12 +41,6 @@ const CatalogAccountSettingsDialog = dynamic(() => (
     module.CatalogAccountSettingsDialog
   ))
 ));
-
-const AUTH_DIALOG_PRIMITIVES = {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-} satisfies AuthDialogPrimitives;
 
 function ApplauseAuthRequiredBridge() {
   const { expireSession } = useAuth();
@@ -139,7 +129,6 @@ function CatalogAuthDialogs({ isEmbed, settings, prompt }: AuthDialogsRenderProp
         <CatalogAccountSettingsDialog settings={settings} />
       ) : null}
       <AuthPromptDialog
-        primitives={AUTH_DIALOG_PRIMITIVES}
         {...prompt}
         title={prompt.state.reason === 'expired' ? t('expiredLogin')
           : prompt.consumerPolicyId === WIKI_APPLAUSE_CONSUMER_POLICY_ID ? t('signInToApplaud')

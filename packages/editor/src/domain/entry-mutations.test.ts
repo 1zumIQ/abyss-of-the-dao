@@ -96,7 +96,7 @@ describe('Draft entry mutation contracts', () => {
       schemaVersion: 2,
       data: { draftId, expectedRevision: 0, contentVersion: 2, type: 'script', label: '状态栏' },
     }).success).toBe(true);
-    for (const contentVersion of [undefined, 1, 3]) {
+    for (const contentVersion of [undefined, 1, 4]) {
       expect(createDraftEntryCommandSchema.safeParse({
         schemaVersion: 2,
         data: { draftId, expectedRevision: 0, contentVersion, type: 'script', label: '状态栏' },

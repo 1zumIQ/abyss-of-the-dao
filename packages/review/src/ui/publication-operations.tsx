@@ -24,7 +24,7 @@ import {
   AdministrationIdentity,
   AdministrationList,
   AdministrationStackRow,
-} from '@daoyuan/workshop-governance/administration/ui/administration-list';
+} from '@daoyuan/workshop-administration/ui/administration-list';
 import { getPublicationStatusPresentation } from './display/PublicationFailureNotice';
 import { formatAbsoluteTime, formatMonthDay } from './display/format';
 

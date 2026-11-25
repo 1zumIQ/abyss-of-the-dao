@@ -74,8 +74,8 @@ export function RecipientPicker({ value, disabled, onChange }: Readonly<{
         const name = recipient.displayName ?? recipient.discordId;
         return <span key={recipient.discordId} className="c-notification-recipients__person" title={recipient.username ? `@${recipient.username}` : undefined}>
           <AdministrationPersonCover name={name} size="xs" toneKey={recipient.publisherId ?? recipient.discordId} />
-          {name}
-          <button aria-label={copy('removeRecipient', { name })} disabled={disabled} type="button" onClick={() => onChange(value.filter((item) => item.discordId !== recipient.discordId))}>
+          <span className="c-notification-recipients__name">{name}</span>
+          <button aria-label={copy('removeRecipient', { name })} className="c-notification-recipients__remove" disabled={disabled} type="button" onClick={() => onChange(value.filter((item) => item.discordId !== recipient.discordId))}>
             <X aria-hidden="true" />
           </button>
         </span>;

@@ -156,6 +156,7 @@ export function useGalleryModalOpening({
         resolveRoute: resolveGalleryRoute,
       },
       openingImage: portrait ? { portrait, handoff: imageHandoff } : undefined,
+      facts: source.kind === 'builtin' ? character : undefined,
       targetName: character.name,
     });
   }, [openRouteModal, resolveGalleryRoute]);

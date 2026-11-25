@@ -529,11 +529,12 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
         derived_scan: reportStage(recordOf(derived.derivedScan)),
       };
 
+      const classifyStep: Pick<AgentConversationStep, 'do'> = {
+        do: (name, callback) => step.do(`classify risk ${name}`, POLICIES.stage, traced('classification', callback)),
+      };
       const classified = await attemptStage(
         'classification',
-        () => step.do('classify risk', POLICIES.stage, traced('classification', () => (
-          stages.classify({ ...stageInput, evidence, stages: toolStages })
-        ))),
+        () => stages.classify({ ...stageInput, evidence, stages: toolStages }, classifyStep),
         (output) => buildScriptReviewClassification(output, scriptEntryIds),
       );
       const classification = classified.outcome === 'succeeded' ? classified.output : null;
@@ -596,6 +597,7 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
             : null,
         );
       const agentReview = review.outcome === 'succeeded' ? review.output : null;
+      const resolvedIds = agentReview?.resolvedModels ?? [];
       return {
         stages: { ...preAgent, agent_review: recordOf(review) },
         classification,
@@ -604,7 +606,11 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
           : { kind: 'not_run', reason: review.outcome === 'failed' ? review.failure.safeMessage : 'Agent review did not run' },
         agentConfiguration: agentConfiguration.kind === 'configured'
           ? {
-            models: [{ role: 'agent', id: agentModelId(agentConfiguration.settings) }],
+            models: [{
+              role: 'agent',
+              id: agentModelId(agentConfiguration.settings),
+              ...(resolvedIds.length > 0 ? { resolvedIds: resolvedIds.slice(0, 8) } : {}),
+            }],
             references: agentConfiguration.references,
           }
           : NO_AGENT_CONFIGURATION,

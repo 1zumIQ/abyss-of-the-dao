@@ -504,6 +504,7 @@ function AdvancedSettingsGroup({ children, description, extension, fields, title
 export interface WorldbookFieldsProps {
   assets?: readonly WorkshopAuthoringAssetDescriptorV1[];
   character?: boolean;
+  injectionSwitches?: ReactNode;
   content: WorldbookDraft;
   variant?: WorkshopAuthoringMode;
   disabled: boolean;
@@ -521,6 +522,7 @@ export const WorldbookFields = forwardRef<
 >(function WorldbookFields({
   assets = [],
   character = false,
+  injectionSwitches,
   variant = 'full',
   content,
   disabled,
@@ -619,10 +621,23 @@ export const WorldbookFields = forwardRef<
           />
         )}
       </Field>
+      {(variant === 'full' || injectionSwitches) && (
+        <div className="c-entries-switches">
+          {variant === 'full' && (
+            <div className="c-entries-enable">
+              <SettingsToggleRow
+                id={`${idPrefix}-enabled`}
+                label={translateCopy("worldbookfields.enableEntry")}
+                checked={content.enabled}
+                disabled={disabled}
+                onCheckedChange={(enabled) => onChange({ ...content, enabled })}
+              />
+            </div>
+          )}
+          {injectionSwitches}
+        </div>
+      )}
       {variant === 'full' ? <>
-      <div className="c-entries-enable">
-        <SettingsToggleRow id={`${idPrefix}-enabled`} label={translateCopy("worldbookfields.enableEntry")} checked={content.enabled} disabled={disabled} onCheckedChange={(enabled) => onChange({ ...content, enabled })} />
-      </div>
       <div className="c-entries-fields__grid c-entries-fields__grid--compact">
         <BooleanField
           name={`${idPrefix}-constant`}

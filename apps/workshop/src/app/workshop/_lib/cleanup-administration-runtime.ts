@@ -3,7 +3,7 @@ import 'server-only';
 import type {
   WorkshopCleanupAdministrationCollaborators,
   WorkshopScriptReviewReportCleanupCollaborators,
-} from '@daoyuan/workshop-governance/administration/server/cleanup/drizzle-persistence';
+} from '@daoyuan/workshop-administration/server/cleanup/drizzle-persistence';
 import {
   transitionDisposablePrivateImageToPendingDelete,
 } from '@daoyuan/assets/server/private-image-gc-transition';

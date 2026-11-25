@@ -5,7 +5,7 @@ import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { workshopModalAssetCodecV4 } from '@daoyuan/domain/modal-asset';
-import { decodeIframeToParentEmbedMessage } from '@daoyuan/modal/embed/protocol/messages';
+import { decodeIframeToParentEmbedMessage } from '@daoyuan/embed/protocol/messages';
 import { modalMessages } from '@daoyuan/modal/messages';
 import { registryMessages } from '@daoyuan/registry/messages';
 

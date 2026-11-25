@@ -1398,6 +1398,57 @@
             }
           },
           {
+            "name": "岚清影",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "炼虚期圆满",
+            "realmTier": "炼虚期",
+            "affiliation": "散修",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B2%9A%E6%B8%85%E5%BD%B1.image.d56bf77ffd.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAACwAQCdASoHAAoAAkA4JQBOgB6F4t4AAP6F2Z3vbHGVHm2V6IXRWKQKbUPVVWKf00aJ4cCEp8ijg2o3hAAYEz9yJTxNRtM7XoAAAA=="
+            }
+          },
+          {
+            "name": "岚德",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "男",
+            "realm": "炼气三层",
+            "realmTier": "炼气期",
+            "affiliation": "散修",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B2%9A%E5%BE%B7.image.1d5263c889.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAAAQAgCdASoHAAoAAkA4JYwC7AEfbi3czlqoAP78A3snug0ipjnV4PXErrra7PrE4f45dAyVZAQvvbOFKyh/jOHoAAA="
+            }
+          },
+          {
+            "name": "艾瑟莉雅",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "无常规修士境界",
+            "realmTier": "未知",
+            "affiliation": "散修",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%89%BE%E7%91%9F%E8%8E%89%E9%9B%85.image.ea0bee09b9.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAAAQAgCdASoHAAoAAkA4JYwCw7D0TFtleUhAAP7xvLPH5bfdnSW03qi+BP2oGPFz5COzzFOVoqwyVpCA019GeVRLN3OMRFPVStajhcIvAAA="
+            }
+          },
+          {
             "name": "残无心",
             "settings": [],
             "textUpdatedFields": [

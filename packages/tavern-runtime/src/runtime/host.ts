@@ -15,7 +15,7 @@ import {
 import {
   withEmbedThemeQuery,
   type EmbedTheme,
-} from '@daoyuan/modal/embed/protocol/theme';
+} from '@daoyuan/embed/protocol/theme';
 import { createSillyTavernWorkshopAdapter } from '../adapters';
 import { projectWorkshopTavernRuntimeContent } from '../controller/inventory';
 import {
@@ -28,26 +28,26 @@ import { createWorkshopTransportArtifactVerifier } from './artifact-verifier';
 import {
   EMBED_FRAME_DIAGNOSTICS_STYLES,
   createEmbedFrameDiagnostics,
-} from '@daoyuan/ui/embed/frame-diagnostics';
+} from '@daoyuan/embed/host/frame-diagnostics';
 import {
   getHostThemeObserver,
-} from '@daoyuan/modal/embed/protocol/host-theme';
+} from '@daoyuan/embed/protocol/host-theme';
 import {
   listMissingEmbedCapabilities,
   readEmbedCapabilities,
   type EmbedCapabilities,
-} from '@daoyuan/ui/embed/capabilities';
+} from '@daoyuan/embed/host/capabilities';
 import { WORKSHOP_TAVERN_REQUIRED_CAPABILITIES } from './browser-requirements';
 import {
   resolveEmbedFrameCopy,
-} from '@daoyuan/ui/embed/frame-copy';
+} from '@daoyuan/embed/host/frame-copy';
 import {
   createExternalAuthHostBridge,
   type ExternalAuthHostBridge,
 } from '@daoyuan/auth/external-auth-host';
 import {
   IFRAME_LOCAL_NETWORK_PERMISSIONS,
-} from '@daoyuan/ui/embed/iframe-permissions';
+} from '@daoyuan/embed/host/iframe-permissions';
 import {
   WORKSHOP_TAVERN_BRIDGE_KEY,
   WORKSHOP_TAVERN_RUNTIME_KEY,
@@ -941,7 +941,7 @@ function activateBridge(state: HostState, bridge: unknown): void {
         state,
         () => state.contentRuntime.characters.randLegacy(seed),
       ),
-      (names) => state.contentRuntime.scanTerms(names),
+      state.contentRuntime.scanTerms,
       (error) => failHostOperation('character pool preparation', error),
       (names) => state.contentRuntime.characterEntries(names),
     );

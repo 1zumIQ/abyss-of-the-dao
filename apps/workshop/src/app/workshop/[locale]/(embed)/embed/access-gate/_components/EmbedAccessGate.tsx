@@ -9,7 +9,7 @@ import { OpeningDirectoryBridge } from '@daoyuan/registry/ui/client/OpeningDirec
 import {
   AccessGateRefreshBridge,
   workshopAccessMessages as messages,
-} from '@daoyuan/workshop-governance/access/ui';
+} from '@daoyuan/workshop-client/access-gate';
 import {
   LoginAction,
 } from '@daoyuan/workshop-client/shell/LoginAction';

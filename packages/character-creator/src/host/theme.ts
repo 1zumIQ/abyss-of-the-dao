@@ -1,4 +1,4 @@
-import { getHostThemeObserver, resolveHostTheme } from '@daoyuan/modal/embed/protocol/host-theme';
+import { getHostThemeObserver, resolveHostTheme } from '@daoyuan/embed/protocol/host-theme';
 
 /** Reuse the same Tavern theme source as the Wiki and Workshop embeds. */
 export function connectCharacterCreatorTheme(doc: Document): () => void {

@@ -3,7 +3,6 @@ import { defineDaoyuanVitestConfig } from '@daoyuan/config/testing/vitest-config
 
 const browserTests = [
   'src/**/*.test.tsx',
-  'src/embed/protocol/host-theme.test.ts',
 ];
 
 export default defineDaoyuanVitestConfig({

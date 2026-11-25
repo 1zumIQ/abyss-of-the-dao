@@ -19,7 +19,8 @@
     "lint": "node ../../tooling/verification/lint.mjs src tooling e2e vitest.config.ts next.config.mjs --max-warnings=0",
     "test:unit": "vitest run --config vitest.config.ts",
     "build:character-creator": "tsx tooling/build/build-character-creator.ts",
-    "test:e2e:character-creator:auth": "playwright test -c e2e/character-creator/playwright.config.ts"
+    "test:e2e:character-creator:auth": "playwright test -c e2e/character-creator/playwright.config.ts",
+    "test:character-creator-artifact": "tsx e2e/character-creator/run-artifact-acceptance.ts"
   },
   "dependencies": {
     "@daoyuan/applause": "workspace:*",

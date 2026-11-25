@@ -404,21 +404,28 @@
   border-color: var(--line-gold);
 }
 
+/* A long name wraps and the chip grows with it, so the name never runs under the remove button. */
 .c-notification-recipients__person {
   display: inline-flex;
   min-width: 0;
   max-width: 100%;
-  height: 1.75rem;
+  min-height: 1.75rem;
   align-items: center;
   gap: 0.375rem;
-  padding-inline: var(--space-1);
+  padding: 0.125rem var(--space-1);
   border-radius: var(--radius-full);
   background: var(--panel-raised);
   font-size: var(--text-sm);
 }
 
-.c-notification-recipients__person button {
+.c-notification-recipients__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.c-notification-recipients__remove {
   display: inline-grid;
+  flex: none;
   width: 1.25rem;
   height: 1.25rem;
   place-items: center;
@@ -430,7 +437,7 @@
   cursor: pointer;
 }
 
-.c-notification-recipients__person svg {
+.c-notification-recipients__remove svg {
   width: 0.75rem;
   height: 0.75rem;
 }

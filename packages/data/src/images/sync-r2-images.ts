@@ -48,7 +48,7 @@ import {
   type ImageAssetUsage,
   type ImageAssetVariant,
   type ImageAssetVariantRecord,
-} from './image-manifest';
+} from '@daoyuan/data/image-manifest';
 import {
   isManagedImageProviderUrl,
   resolveImageProviderSource,

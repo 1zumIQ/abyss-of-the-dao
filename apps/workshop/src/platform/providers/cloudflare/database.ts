@@ -17,6 +17,20 @@ import {
 
 type WorkshopPgClientFactory = (config: ClientConfig) => Client;
 
+/**
+ * Hyperdrive answers the client handshake itself, opens an origin connection
+ * within 15 seconds and terminates a statement after 60 seconds (Hyperdrive
+ * limits), so those are the connection and statement bounds. A call still
+ * unanswered past them has lost its Worker egress socket without a close: the
+ * client fails it rather than wait for the runtime to sever the socket.
+ * A failed query's rollback waits once more, so one operation on a dead socket
+ * fails within twice the query timeout.
+ */
+const HYPERDRIVE_CLIENT_TIMEOUTS = Object.freeze({
+  connectionTimeoutMillis: 15_000,
+  query_timeout: 75_000,
+});
+
 function resolveHyperdriveConnectionString(
   binding: Hyperdrive | undefined,
 ): string | null {
@@ -53,7 +67,7 @@ export function createCloudflareWorkshopDatabaseSessionFactory(
       );
     }
 
-    const client = createClient({ connectionString });
+    const client = createClient({ connectionString, ...HYPERDRIVE_CLIENT_TIMEOUTS });
     await client.connect();
     return Object.freeze({
       db: drizzle(client, { schema }),

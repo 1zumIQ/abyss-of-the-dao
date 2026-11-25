@@ -10,6 +10,10 @@ original inputs including base-card source exports, deterministic content genera
 
 `/server`, `/server/catalog`, `/dataset-reader`, `/wiki-datasets`, `/search`, `/testing/search-assets`, `/artifacts`, `/paths`, `/image-normalizer`, `/source-json`, `/version-definitions`
 
+## Operator bindings
+
+This package depends on neither the App manifest (`tooling/app-manifest`) nor the CLI kit (`tooling/cli`), and holds no `daoyuan.config.ts`. [`tooling/data-operations`](../../tooling/data-operations/README.md) declares the `images` and `catalogVersions` provisions behind `daoyuan assets images` and `daoyuan version`, and reaches the libraries here through build entries: `/catalog-build`, `/image-manifest`, `/image-sync`, `/image-cleanup`, `/image-index-snapshot`, `/source-diff`, `/card-file`, `/extraction-config`, `/term-summaries`, `/term-summaries/generate` and `/version-registration`. These libraries resolve their own files from `/paths` and run `wrangler` in this package's directory, whatever the caller's working directory.
+
 ## Wire lineages
 
 Writer and reader rules, down-level emission and the index of every workspace's lineages are in [schema evolution](../../docs/architecture/schema-evolution.md#3-registered-wire-lineages).

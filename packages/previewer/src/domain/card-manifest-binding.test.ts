@@ -41,6 +41,7 @@ const encoder = new TextEncoder();
 const regexId = '01890d57-02d8-4cc1-98a1-123456789abc';
 const worldbookHash = 'sha256:23be90b81f53a40e9e604a42ad70bb0bed647bd2e864dd6abfffa9142350d5e5';
 const regexHash = 'sha256:e271e5de7dcde5af5b06c32aab2bb82725777cda8f69e59f2e61ece2f7ad6ae6';
+const publishedWorldbookText = 'Café\n  第二行';
 
 function encode(value: unknown): Uint8Array {
   return encoder.encode(JSON.stringify(value));
@@ -294,12 +295,12 @@ async function bindTavernSnapshotFixture(
   const manifest = createManifest();
   const manifestWithObservableHashes = {
     ...manifest,
-    entries: await Promise.all(manifest.entries.map(async (entry, index) => ({
+    entries: await Promise.all(manifest.entries.map(async (entry) => ({
       ...entry,
       sourceBinding: {
         ...entry.sourceBinding,
         tavernObservableHash: await observableHash(
-          index === 0
+          entry.kind === 'worldbook'
             ? projectWorkshopTavernWorldbookObservableV1(publishedWorldbook)
             : projectWorkshopTavernRegexObservableV1(fixture.regex),
         ),
@@ -926,11 +927,26 @@ describe('V1 exact local CardManifest binding', () => {
   });
 
   it.each([
-    // Persisted boolean true and Workshop's numeric write-back read the same.
-    [1, 'official', 'exact', []],
+    ['Café\r\n  第二行', 'exact'],
+    ['Café\r  第二行', 'exact'],
+    ['Cafe\u0301\n  第二行', 'exact'],
+    ['Café\r\n第二行', 'modified'],
+  ] as const)('binds Tavern Worldbook text %j as %s', async (content, status) => {
+    const fixture = createTavernSnapshotFixture({ content });
+    const result = await bindTavernSnapshotFixture(fixture, {
+      ...fixture.worldbook,
+      content: publishedWorldbookText,
+    });
+
+    expect(result.entries.find(({ kind }) => kind === 'worldbook')?.status).toBe(status);
+  });
+
+  it.each([
+    // The snapshot represents a first-level delay as 1.
+    [1, publishedWorldbookText, 'exact', []],
     // Tavern Helper's read/write conversion turns boolean true into no delay.
-    [null, 'official', 'modified', ['CARD_MANIFEST_ENTRY_RECURSION_DELAY_CLEARED']],
-    [2, 'official', 'modified', ['CARD_MANIFEST_ENTRY_CONTENT_MODIFIED']],
+    [null, publishedWorldbookText, 'modified', ['CARD_MANIFEST_ENTRY_RECURSION_DELAY_CLEARED']],
+    [2, 'Café\r\n  第二行', 'modified', ['CARD_MANIFEST_ENTRY_CONTENT_MODIFIED']],
     [null, 'edited', 'modified', ['CARD_MANIFEST_ENTRY_CONTENT_MODIFIED']],
   ] as const)('binds observed recursion delay %j with %j text to a built-in delay of 1 as %s', async (
     recursionDelayUntil,
@@ -938,21 +954,23 @@ describe('V1 exact local CardManifest binding', () => {
     status,
     codes,
   ) => {
-    const published = createTavernSnapshotFixture({ recursionDelayUntil: 1 });
-    const result = await bindTavernSnapshotFixture(
-      createTavernSnapshotFixture({ recursionDelayUntil, content }),
-      published.worldbook,
-    );
+    const fixture = createTavernSnapshotFixture({ recursionDelayUntil, content });
+    const result = await bindTavernSnapshotFixture(fixture, {
+      ...fixture.worldbook,
+      content: publishedWorldbookText,
+      recursion: { ...fixture.worldbook.recursion, delayUntil: 1 },
+    });
 
     expect(result.entries[0]).toMatchObject({ status, sourceIndex: 0 });
     expect(result.entries[0]?.diagnostics.map(({ code }) => code)).toEqual(codes);
   });
 
   it('does not attribute a cleared delay to Tavern Helper when the built-in had none', async () => {
-    const result = await bindTavernSnapshotFixture(
-      createTavernSnapshotFixture({ recursionDelayUntil: null, content: 'edited' }),
-      createTavernSnapshotFixture({ recursionDelayUntil: null }).worldbook,
-    );
+    const fixture = createTavernSnapshotFixture({ content: 'edited' });
+    const result = await bindTavernSnapshotFixture(fixture, {
+      ...fixture.worldbook,
+      content: publishedWorldbookText,
+    });
 
     expect(result.entries[0]?.diagnostics.map(({ code }) => code))
       .toEqual(['CARD_MANIFEST_ENTRY_CONTENT_MODIFIED']);

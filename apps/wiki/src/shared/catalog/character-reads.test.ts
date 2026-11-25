@@ -1,12 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import { createCatalogReader } from './reader';
 import { generatedCatalogSource } from '@daoyuan/data/server';
 import type { CatalogSource } from '@daoyuan/data/server/catalog';
 
 const {
   findDatasetCharacterByName,
-  getAllCharacterRouteParams,
   getAllKnownCharacterLinks,
   getCharacterNavigationEntries,
   getCharacterRouteContext,
@@ -59,20 +57,6 @@ describe('character query', () => {
     await expect(resolveCharacterRouteName('v51', '不存在的人物')).resolves.toBeNull();
   });
 
-  it('generates canonical static params from published versions only', async () => {
-    const params = await getAllCharacterRouteParams();
-    const keys = params.map((item) => `${item.version}:${item.name}`);
-
-    expect(new Set(params.map((item) => item.version))).toEqual(new Set(PUBLISHED_VERSION_KEYS));
-    expect(params).toContainEqual({ version: 'v51', name: '林若悠' });
-    expect(params).not.toContainEqual({ version: 'v51', name: '玉灵宫圣女' });
-    expect(new Set(keys).size).toBe(keys.length);
-    await expect(getAllCharacterRouteParams({ includeAliases: true })).resolves.toContainEqual({
-      version: 'v51',
-      name: '玉灵宫圣女',
-    });
-  });
-
   it('exposes character-owned navigation and published availability projections', async () => {
     const navigation = await getCharacterNavigationEntries('v51');
     expect(navigation).toContainEqual(expect.objectContaining({ name: '林若悠' }));
@@ -97,8 +81,6 @@ describe('character query', () => {
       publishedVersions: async () => ['v51', 'v53'],
     });
 
-    const params = await reader.getAllCharacterRouteParams();
-    expect(new Set(params.map((item) => item.version))).toEqual(new Set(['v51', 'v53']));
     await expect(reader.getCharacterVersionAvailability('林若悠')).resolves.toMatchObject({
       versions: ['v51', 'v53'],
     });

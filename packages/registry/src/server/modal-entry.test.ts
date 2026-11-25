@@ -76,7 +76,10 @@ describe('Workshop modal entry projection', () => {
   });
 
   it('reads one fixed snapshot and encodes only the exact character entry', async () => {
-    const harness = dependencies({ type: 'character', defaultEnabled: true, content: document });
+    const harness = dependencies({
+      type: 'character', defaultEnabled: true,
+      content: { ...document, injection: { beautyRankings: false } },
+    });
     const result = await loadWorkshopModalEntryWithDependencies({
       packageId: 'dlc%3Adaoyuan.cloud_guest',
       version: '1.2.0',

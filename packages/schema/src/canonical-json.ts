@@ -176,6 +176,11 @@ function assertStrictJsonValue(
   traversal.complete.add(input);
 }
 
+/** Throws, as `canonicalizeJson` does, unless the value is strict JSON. */
+export function assertStrictJson(input: unknown): void {
+  assertStrictJsonValue(input);
+}
+
 const canonicalize = resolveCanonicalize(canonicalizePackage);
 
 /** RFC 8785 with strict JSON and I-JSON Unicode validation at the input boundary. */
@@ -193,12 +198,86 @@ export function requireCanonicalJson(input: unknown): string {
   return canonicalizeJson(input);
 }
 
+function utf8ByteLength(text: string): number {
+  let byteLength = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    const unit = text.charCodeAt(index);
+    if (unit < 0x80) byteLength += 1;
+    else if (unit < 0x800) byteLength += 2;
+    else if (unit >= 0xd800 && unit <= 0xdbff) {
+      // Strict JSON strings are well formed, so a high surrogate starts a pair.
+      byteLength += 4;
+      index += 1;
+    } else byteLength += 3;
+  }
+  return byteLength;
+}
+
+function serializedByteLength(input: unknown): number {
+  // RFC 8785 serializes primitives and member names as JSON.stringify does.
+  if (input === null || typeof input !== 'object') {
+    return utf8ByteLength(JSON.stringify(input));
+  }
+  if (Array.isArray(input)) {
+    let byteLength = input.length === 0 ? 2 : input.length + 1;
+    for (const item of input) byteLength += serializedByteLength(item);
+    return byteLength;
+  }
+  const record = input as Readonly<Record<string, unknown>>;
+  const keys = Object.keys(record);
+  let byteLength = keys.length === 0 ? 2 : keys.length + 1;
+  for (const key of keys) {
+    byteLength += utf8ByteLength(JSON.stringify(key)) + 1 + serializedByteLength(record[key]);
+  }
+  return byteLength;
+}
+
 /**
- * Compares two values by their RFC 8785 serialization. A value that is not
- * strict JSON throws, as in `canonicalizeJson`, instead of reading as a
- * mismatch: a caller that skips a write on equality would otherwise treat
- * malformed state as a change to apply.
+ * The UTF-8 byte length of the value's RFC 8785 serialization, counted without
+ * building it. A value that is not strict JSON throws, as in `canonicalizeJson`.
+ */
+export function canonicalJsonByteLength(input: unknown): number {
+  assertStrictJsonValue(input);
+  return serializedByteLength(input);
+}
+
+function sameStrictJsonValue(left: unknown, right: unknown): boolean {
+  // RFC 8785 serializes equal finite numbers, including -0 and 0, identically.
+  if (left === right) return true;
+  if (
+    typeof left !== 'object' || left === null
+    || typeof right !== 'object' || right === null
+    || Array.isArray(left) !== Array.isArray(right)
+  ) {
+    return false;
+  }
+  if (Array.isArray(left)) {
+    const items = right as readonly unknown[];
+    if (left.length !== items.length) return false;
+    for (let index = 0; index < left.length; index += 1) {
+      if (!sameStrictJsonValue(left[index], items[index])) return false;
+    }
+    return true;
+  }
+  const leftRecord = left as Readonly<Record<string, unknown>>;
+  const rightRecord = right as Readonly<Record<string, unknown>>;
+  const keys = Object.keys(leftRecord);
+  if (keys.length !== Object.keys(rightRecord).length) return false;
+  for (const key of keys) {
+    if (!Object.hasOwn(rightRecord, key)
+      || !sameStrictJsonValue(leftRecord[key], rightRecord[key])) return false;
+  }
+  return true;
+}
+
+/**
+ * Compares two values by their RFC 8785 serialization, without building it.
+ * A value that is not strict JSON throws, as in `canonicalizeJson`, instead of
+ * reading as a mismatch: a caller that skips a write on equality would
+ * otherwise treat malformed state as a change to apply.
  */
 export function canonicalJsonEquals(left: unknown, right: unknown): boolean {
-  return canonicalizeJson(left) === canonicalizeJson(right);
+  assertStrictJsonValue(left);
+  assertStrictJsonValue(right);
+  return sameStrictJsonValue(left, right);
 }

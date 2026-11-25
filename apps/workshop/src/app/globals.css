@@ -34,13 +34,11 @@
 @import "@daoyuan/registry/ui/workshop-embed.css";
 
 @source "../**/*.{ts,tsx}";
-@source "../../../../packages/auth/src/**/*.{ts,tsx}";
-@source "../../../../packages/content/src/**/*.{ts,tsx}";
 @source "../../../../packages/modal/src/**/*.{ts,tsx}";
 @source "../../../../packages/notifications/src/**/*.{ts,tsx}";
 @source "../../../../packages/ui/src/**/*.{ts,tsx}";
 @source "../../../../packages/workshop-client/src/**/*.{ts,tsx}";
-@source "../../../../packages/workshop-governance/src/**/*.{ts,tsx}";
+@source "../../../../packages/workshop-administration/src/**/*.{ts,tsx}";
 @source "../../../../packages/registry/src/**/*.{ts,tsx}";
 @source "../../../../packages/review/src/**/*.{ts,tsx}";
 @source "../../../../packages/editor/src/**/*.{ts,tsx}";
@@ -49,10 +47,6 @@
 /* Test-only markup does not contribute production CSS. */
 @source not "../**/*.{test,spec}.*";
 @source not "../**/{__tests__,__fixtures__}/**";
-@source not "../../../../packages/auth/src/**/*.{test,spec}.*";
-@source not "../../../../packages/auth/src/**/{__tests__,__fixtures__}/**";
-@source not "../../../../packages/content/src/**/*.{test,spec}.*";
-@source not "../../../../packages/content/src/**/{__tests__,__fixtures__}/**";
 @source not "../../../../packages/modal/src/**/*.{test,spec}.*";
 @source not "../../../../packages/modal/src/**/{__tests__,__fixtures__}/**";
 @source not "../../../../packages/notifications/src/**/*.{test,spec}.*";
@@ -61,8 +55,8 @@
 @source not "../../../../packages/ui/src/**/{__tests__,__fixtures__}/**";
 @source not "../../../../packages/workshop-client/src/**/*.{test,spec}.*";
 @source not "../../../../packages/workshop-client/src/**/{__tests__,__fixtures__}/**";
-@source not "../../../../packages/workshop-governance/src/**/*.{test,spec}.*";
-@source not "../../../../packages/workshop-governance/src/**/{__tests__,__fixtures__}/**";
+@source not "../../../../packages/workshop-administration/src/**/*.{test,spec}.*";
+@source not "../../../../packages/workshop-administration/src/**/{__tests__,__fixtures__}/**";
 @source not "../../../../packages/registry/src/**/*.{test,spec}.*";
 @source not "../../../../packages/registry/src/**/{__tests__,__fixtures__}/**";
 @source not "../../../../packages/review/src/**/*.{test,spec}.*";

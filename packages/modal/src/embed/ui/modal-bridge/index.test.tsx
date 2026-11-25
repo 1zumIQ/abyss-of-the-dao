@@ -10,7 +10,7 @@ import {
   createEmbedReadyMessage,
   createEmbedRouteChangeMessage,
   encodeDaoyuanEmbedMessage,
-} from '@daoyuan/modal/embed/protocol/messages';
+} from '@daoyuan/embed/protocol/messages';
 import {
   EmbedModalBridge,
   postEmbedError,

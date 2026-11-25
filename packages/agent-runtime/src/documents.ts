@@ -1,0 +1,88 @@
+import 'server-only';
+
+import { tool } from 'ai';
+import { z } from 'zod';
+
+import {
+  AGENT_DOCUMENT_PAGE_BYTES,
+  AGENT_SANDBOX_SDK_ROOT,
+  type AgentSandbox,
+} from '@daoyuan/agent-runtime/sandbox';
+import { AGENT_TRUSTED_ROOT } from '@daoyuan/agent-runtime/workspace';
+
+const pathSchema = z.string().min(1).max(1024);
+const readInput = z.object({
+  path: pathSchema.describe('Absolute document path from the prompt, an index, a search result or an analysis tool'),
+  offset: z.number().int().nonnegative().optional().describe('Copy nextOffset to continue a previous page'),
+  startLine: z.number().int().positive().optional().describe('Jump to a 1-based line instead of continuing by byte offset'),
+  limit: z.number().int().positive().optional().describe('Maximum number of lines to return'),
+}).refine(input => input.offset === undefined || input.startLine === undefined, {
+  message: 'Use either offset or startLine',
+});
+const searchInput = z.object({
+  query: z.string().trim().min(1).max(200).refine((value) => !value.includes('\0')).describe('Literal text to find, ignoring case'),
+  directory: pathSchema.describe('Absolute directory inside the published SDK to search'),
+});
+
+function inside(path: string, root: string): boolean {
+  return path.startsWith(root + '/') && path.slice(root.length + 1).split('/').every(
+    (part) => part !== '' && part !== '.' && part !== '..' && !/[\u0000\r\n]/u.test(part),
+  );
+}
+
+function afterLines(bytes: Uint8Array, count: number): number {
+  let position = 0;
+  for (let line = 0; line < count; line++) {
+    const next = bytes.indexOf(10, position);
+    if (next < 0) return bytes.length;
+    position = next + 1;
+  }
+  return position;
+}
+
+/** Read immutable documents at their original paths, even if the sandbox holds modified copies. */
+export function agentDocumentTools(
+  materialRoot: string,
+  auxiliaryRoots: readonly string[],
+  workspaceRead: (path: string) => Promise<string | null>,
+  sandbox: () => Pick<AgentSandbox, 'readDocumentBytes' | 'searchSdkDocuments'>,
+) {
+  return {
+    read: tool({
+      description: 'Read any document by its path. For a complete file, continue at nextOffset until it is null.',
+      inputSchema: readInput,
+      execute: async ({ path, offset = 0, startLine, limit }) => {
+        let bytes: Uint8Array;
+        if (inside(path, materialRoot) || inside(path, AGENT_TRUSTED_ROOT)) {
+          const text = await workspaceRead(path);
+          if (text === null) return { found: false, path };
+          const file = new TextEncoder().encode(text);
+          if (startLine !== undefined) offset = afterLines(file, startLine - 1);
+          bytes = file.subarray(offset, offset + AGENT_DOCUMENT_PAGE_BYTES + 1);
+        } else {
+          const root = [AGENT_SANDBOX_SDK_ROOT, ...auxiliaryRoots].find((dir) => inside(path, dir));
+          if (!root) return { found: false, path };
+          const page = await sandbox().readDocumentBytes({ root, path, offset, startLine });
+          if (page === null) return { found: false, path };
+          offset = page.offset;
+          bytes = page.bytes;
+        }
+
+        // Look one byte past the page to distinguish EOF and keep UTF-8 scalars intact.
+        let end = Math.min(bytes.length, AGENT_DOCUMENT_PAGE_BYTES);
+        if (limit !== undefined) end = Math.min(end, afterLines(bytes, limit));
+        while (end < bytes.length && end > 0 && (bytes[end]! & 0xc0) === 0x80) end--;
+        const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes.subarray(0, end));
+        return { found: true, path, text, nextOffset: end < bytes.length ? offset + end : null };
+      },
+    }),
+    search_sdk: tool({
+      description: 'Find SDK documents containing literal text. Open a returned path with read.',
+      inputSchema: searchInput,
+      execute: async ({ directory, query }) => {
+        if (directory !== AGENT_SANDBOX_SDK_ROOT && !inside(directory, AGENT_SANDBOX_SDK_ROOT)) return { paths: [] };
+        return { paths: await sandbox().searchSdkDocuments(directory, query) };
+      },
+    }),
+  };
+}

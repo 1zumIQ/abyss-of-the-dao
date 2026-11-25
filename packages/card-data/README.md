@@ -9,3 +9,7 @@ CardManifest data, character pools and opening data derived from Data's base-car
 ## Explicit entry examples
 
 `/manifests`, `/character-pools`, `/opening`, `/opening/build`
+
+## Operator bindings
+
+This package depends on neither the App manifest (`tooling/app-manifest`) nor the CLI kit (`tooling/cli`), and holds no `daoyuan.config.ts`. [`tooling/data-operations`](../../tooling/data-operations/README.md) declares the `cardVersions` provision behind `daoyuan version compatibility check`, `generate` and `validate`, and reaches the libraries here through the build entries `/version-compatibility` and `/version-artifacts`, beside the loaders above.

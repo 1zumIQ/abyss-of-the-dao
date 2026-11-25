@@ -149,8 +149,6 @@ export function UserPreferencesProvider({
       return migrationFailure('migration_favorites_unreadable', migrationDiagnostics.unreadable);
     }
 
-    const nextFavoriteList = mergeImportedFavoriteLists(preferences.favorites, favoriteList);
-    const nextFavoriteListRaw = encodeFavoriteListPreference(nextFavoriteList);
     let previousFavoriteListRaw: string | null;
     let previousVersionRaw: string | null;
     let previousDefaultVersionCookie: string | undefined;
@@ -167,6 +165,15 @@ export function UserPreferencesProvider({
     if (unreadableStoredValue(previousFavoriteListRaw, favoriteListStorageCodec) !== null) {
       return migrationFailure('migration_favorites_unreadable', migrationDiagnostics.unreadable);
     }
+    // Favorites another tab stored may not have reached this tab yet; keep them.
+    const stored = previousFavoriteListRaw === null
+      ? null
+      : favoriteListStorageCodec.safeDecodeJson(previousFavoriteListRaw);
+    const nextFavoriteList = mergeImportedFavoriteLists(
+      preferences.favorites,
+      mergeImportedFavoriteLists(favoriteList, stored?.success ? stored.data.data : []),
+    );
+    const nextFavoriteListRaw = encodeFavoriteListPreference(nextFavoriteList);
 
     try {
       window.localStorage.setItem(FAVORITES_STORAGE_KEY, nextFavoriteListRaw);

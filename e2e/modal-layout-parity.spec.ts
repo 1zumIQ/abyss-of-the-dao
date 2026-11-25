@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import sharp from 'sharp';
 import { modalMessages } from '@daoyuan/modal/messages';
+import { registryMessages } from '@daoyuan/registry/messages';
 import { translate } from '@daoyuan/i18n/core';
 import { startModalLayoutServer } from './fixtures/modal-layout-server';
 import { nextFrames, waitForSettledPage } from './fixtures/settle';
@@ -298,6 +299,41 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 390, height: 720 }
     });
   }
 }
+
+test('a short character entry without artwork fits its content and keeps its source action clear', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const name = '铸魂之材与工匠';
+  await page.goto(`${fixture.origin}/?${new URLSearchParams({ name, kind: 'plain-character', short: '1' })}`);
+  const dialog = page.getByRole('dialog', { name, exact: true });
+  const paragraph = dialog.getByText('这是可阅读的词条内容。', { exact: true });
+  const detail = dialog.getByRole('link', {
+    name: translate(registryMessages, 'en', 'view_this_version_in_workshop_opens_in_a_new_window'),
+  });
+  await expect(paragraph).toBeInViewport();
+  const frame = (await dialog.boundingBox())!;
+  const body = (await paragraph.boundingBox())!;
+  const title = (await dialog.getByRole('heading', { name }).boundingBox())!;
+  const link = (await detail.boundingBox())!;
+  const spaceBelow = frame.y + frame.height - body.y - body.height;
+  expect(spaceBelow).toBeLessThanOrEqual(body.y - frame.y);
+  expect(title.x + title.width <= link.x || title.y + title.height <= link.y).toBe(true);
+  await detail.click({ trial: true });
+});
+
+test('rotating a phone shortens the portrait cover and preserves the reading width', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  const name = '云海访客';
+  const dialog = await openWorkshop(page, name);
+  const portrait = await geometry(dialog, name);
+
+  await page.setViewportSize({ width: 667, height: 375 });
+  const landscape = await geometry(dialog, name);
+  expect(landscape.frame.width).toBeGreaterThanOrEqual(portrait.frame.width);
+  expect(landscape.media.height).toBeLessThan(portrait.media.height);
+
+  await dialog.getByRole('button', { name: translate(registryMessages, 'en', 'expand_entry_content') }).click();
+  await expect(dialog.getByRole('heading', { name: '正文起点' })).toBeInViewport({ ratio: 1 });
+});
 
 test('mobile summary grows with long title and metadata without reserving empty rows', async ({ page }) => {
   const viewport = { width: 390, height: 844 };

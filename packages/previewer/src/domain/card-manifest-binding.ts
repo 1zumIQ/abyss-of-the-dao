@@ -358,11 +358,10 @@ async function computeLocalIdentityHash(
  */
 async function isOnlyRecursionDelayCleared(
   identity: LocalEntryContentIdentityV1,
-  expectedContentHash: SourceContentHash | undefined,
+  expectedContentHash: SourceContentHash,
 ): Promise<boolean> {
   if (
-    expectedContentHash === undefined
-    || identity.kind !== 'tavern-observable'
+    identity.kind !== 'tavern-observable'
     || identity.value.kind !== 'worldbook'
     || identity.value.content.recursion.delayUntil !== null
   ) {
@@ -434,53 +433,33 @@ async function bindManagedEntry(
     });
   }
 
-  if (
-    located.candidate.contentIdentity.kind === 'tavern-observable'
-    && definition.sourceBinding.tavernObservableHash === undefined
-  ) {
-    const diagnostics: LocalCardManifestBindingDiagnostic[] = [
-      diagnostic('CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING', located.locatorEvidence),
-    ];
-    if (located.candidate.enabled === null) {
-      diagnostics.push(diagnostic('CARD_MANIFEST_ENTRY_ENABLED_INVALID', located.locatorEvidence));
-    }
-    return Object.freeze({
-      entryId: definition.entryId,
-      kind: definition.kind,
-      status: 'unverified',
-      sourceIndex: located.candidate.sourceIndex,
-      enabled: located.candidate.enabled,
-      diagnostics: Object.freeze(diagnostics),
-    });
-  }
-
-  const localContentHash = await computeLocalIdentityHash(
-    located.candidate.contentIdentity,
-  );
-  const expectedContentHash = located.candidate.contentIdentity.kind === 'source-record'
+  const { contentIdentity, enabled, sourceIndex } = located.candidate;
+  const expectedContentHash = contentIdentity.kind === 'source-record'
     ? definition.sourceBinding.contentHash
     : definition.sourceBinding.tavernObservableHash;
-  const status = localContentHash === expectedContentHash
-    ? 'exact' as const
-    : 'modified' as const;
   const diagnostics: LocalCardManifestBindingDiagnostic[] = [];
-  if (status === 'modified') {
+  let status: LocalManagedEntryLocatedBindingV1['status'] = 'exact';
+  if (expectedContentHash === undefined) {
+    status = 'unverified';
+    diagnostics.push(diagnostic('CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING', located.locatorEvidence));
+  } else if (await computeLocalIdentityHash(contentIdentity) !== expectedContentHash) {
+    status = 'modified';
     diagnostics.push(diagnostic(
-      await isOnlyRecursionDelayCleared(located.candidate.contentIdentity, expectedContentHash)
+      await isOnlyRecursionDelayCleared(contentIdentity, expectedContentHash)
         ? 'CARD_MANIFEST_ENTRY_RECURSION_DELAY_CLEARED'
         : 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED',
       located.locatorEvidence,
     ));
   }
-  if (located.candidate.enabled === null) {
+  if (enabled === null) {
     diagnostics.push(diagnostic('CARD_MANIFEST_ENTRY_ENABLED_INVALID', located.locatorEvidence));
   }
   return Object.freeze({
     entryId: definition.entryId,
     kind: definition.kind,
     status,
-    sourceIndex: located.candidate.sourceIndex,
-    enabled: located.candidate.enabled,
+    sourceIndex,
+    enabled,
     diagnostics: Object.freeze(diagnostics),
   });
 }

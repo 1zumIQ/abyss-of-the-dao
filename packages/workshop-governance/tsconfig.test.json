@@ -1,18 +1,12 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "types": [
-      "node",
-      "@testing-library/jest-dom/vitest"
-    ],
+    "types": ["node"],
     "tsBuildInfoFile": "../../node_modules/.tmp/workshop-governance-tsconfig.test.tsbuildinfo"
   },
   "include": [
     "vitest.config.ts",
-    "vitest.setup.ts",
-    "src/**/*.test.ts",
-    "src/**/*.test.tsx",
-    "src/**/__fixtures__/*.ts"
+    "src/**/*.test.ts"
   ],
   "exclude": []
 }

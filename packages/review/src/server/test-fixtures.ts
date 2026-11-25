@@ -82,7 +82,7 @@ export function validWorldbook() {
 
 export function createReviewTestDraft(): AuthoringDraftData {
   return authoringDraftDataSchema.parse({
-    contentVersion: 2,
+    contentVersion: authoringDraftDataSchema.shape.contentVersion.value,
     version: '1.0.0',
     displayName: 'Snow',
     summary: 'A small Workshop test package.',

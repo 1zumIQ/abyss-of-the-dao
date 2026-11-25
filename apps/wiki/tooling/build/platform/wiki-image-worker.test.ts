@@ -66,6 +66,12 @@ describe('Wiki image worker runtime', () => {
             APPLAUSE_READ_RATE_LIMITER: {
               type: 'rate-limit', namespace: '2', simple: { limit: 1, period: 10 },
             },
+            SHARE_IMAGE_RATE_LIMITER: {
+              type: 'rate-limit', namespace: '3', simple: { limit: 1, period: 10 },
+            },
+            SHARE_CREATE_RATE_LIMITER: {
+              type: 'rate-limit', namespace: '4', simple: { limit: 1, period: 60 },
+            },
           },
           exports: { WikiImageBinding: { type: 'worker' } },
         },
@@ -121,6 +127,35 @@ describe('Wiki image worker runtime', () => {
       ['/rankings', 'POST'],
       ['', 'GET'],
     ] as const) expect((await request(suffix, method)).status).toBe(202);
+  });
+
+  it('meters share images and share creation before the framework', async () => {
+    const request = (
+      path: string,
+      method: string,
+      ip = '192.0.2.20',
+      extra: Record<string, string> = {},
+    ) => runtime.dispatchFetch(
+      `https://wiki.example${path}`,
+      { method, headers: { 'CF-Connecting-IP': ip, ...extra } },
+    );
+    expect((await request('/api/og?name=a&version=v51', 'GET')).status).toBe(202);
+    const head = await request('/api/og/?expired=1', 'HEAD');
+    expect(head.status).toBe(429);
+    expect(head.headers.get('retry-after')).toBe('10');
+    expect(await head.text()).toBe('');
+    expect(head.headers.get('cache-control')).toBe('no-store');
+    expect(head.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
+    expect((await request('/api/og?name=a&version=v51', 'GET', '192.0.2.21')).status).toBe(202);
+    expect((await request('/v53', 'POST', '192.0.2.20', { 'x-rsc-action': 'share' })).status).toBe(202);
+    const create = await request('/v53', 'POST', '192.0.2.20', { 'next-action': 'share' });
+    expect(create.status).toBe(429);
+    expect(create.headers.get('retry-after')).toBe('60');
+    for (const [path, method, extra] of [
+      ['/v53', 'POST', {}],
+      ['/api/og/extra', 'GET', {}],
+      ['/v53', 'GET', { 'x-rsc-action': 'share' }],
+    ] as const) expect((await request(path, method, '192.0.2.20', extra)).status).toBe(202);
   });
 
   it('keeps gateway checks outside the cached image and Response Store entrypoints', () => {

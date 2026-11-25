@@ -6,8 +6,10 @@ import {
   type AgentAnswerVerdict,
 } from '@daoyuan/agent-runtime/conversation';
 import type { AgentProvider, AgentSettingsRows } from '@daoyuan/agent-runtime/settings';
+import type { AgentModelUsage } from '@daoyuan/agent-runtime/usage';
 import { scriptReviewAgentSettingsPolicy } from '@daoyuan/script-review/domain/agent-settings';
 import type { ScriptReviewSdkManifestV1 } from '@daoyuan/script-review/domain/references';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import {
   scriptReviewAgentAnswerSchema,
   scriptReviewAgentLocationProblemLines,
@@ -51,6 +53,8 @@ export type ScriptReviewAgentRuntime = Readonly<{
   prepare(input: ScriptReviewAgentPreparation): Promise<boolean>;
   /** Clears a failed turn's conversation, keeping the materials and settings. */
   clearTurn(): Promise<void>;
+  /** What the attempt Agent's model requests spent, with the upstream models that answered. */
+  readModelUsage(): Promise<AgentModelUsage>;
 }>;
 
 const FAILURES = {
@@ -199,7 +203,7 @@ export function createScriptReviewAgentStage<Transaction>(
       if (prepared === 'sandbox_unavailable') return FAILURES.sandboxUnavailable;
 
       try {
-        return await runAgentConversation(step, {
+        const reviewed = await runAgentConversation(step, {
           name: 'review',
           prompt: scriptReviewAgentPrompt(input.attemptId),
           output: scriptReviewAgentAnswerSchema(answerContext),
@@ -207,6 +211,25 @@ export function createScriptReviewAgentStage<Transaction>(
           gate: (answer) => gateAnswer(input, answer),
           clearConversation: () => runtime.clearTurn(),
         });
+        if (reviewed.outcome !== 'succeeded') return reviewed;
+        // The settings name an alias at most; the report also records the
+        // models that answered. They annotate an accepted review, so a failed
+        // read keeps the review without them rather than failing the stage.
+        const usage = await step.do('read model usage', async () => runtime.readModelUsage())
+          .catch((error: unknown) => {
+            reportWorkshopFailure(error, {
+              level: 'warning',
+              boundary: 'workflow',
+              subsystem: 'script_review',
+              operation: 'run_script_review_analysis',
+              actionId: input.attemptId,
+              workItemId: input.submissionId,
+              errorProjection: { kind: 'ScriptReviewAnalysisError', phase: 'model_usage' },
+            });
+            return null;
+          });
+        if (usage === null) return reviewed;
+        return { ...reviewed, output: { ...reviewed.output, resolvedModels: [...usage.models] } };
       } catch (error) {
         if (agentPromptTimedOut(error)) return FAILURES.timeout;
         throw error;

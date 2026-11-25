@@ -34,6 +34,8 @@ import type {
 import type { CatalogSearchSession } from '@/shared/search/search-session';
 import { catalogSearchPolicyOf, type CatalogSearchSource } from '@/shared/search/search-source';
 
+import { catalogRequestLoads } from './request-scope';
+
 const utf8 = new TextEncoder();
 
 /**
@@ -83,37 +85,33 @@ function catalogWorkshopSearch(catalog: PinnedWikiCatalog): PublishedSearch | nu
 
 type VerifiedSearchManifest = Readonly<{ manifest: CatalogSearchManifest; resource: CatalogSearchResource }>;
 
-const searchManifests = new WeakMap<object, Promise<VerifiedSearchManifest | null>>();
+const searchManifests = new WeakMap<object, VerifiedSearchManifest | null>();
 
 /**
- * A search manifest, read, hashed and decoded once per pinned owner under its
- * source's admission, and verified as every search provider verifies one: its
- * search revision is the one its own descriptor hashes to. Null when no
- * manifest is published.
+ * A search manifest, read, hashed and decoded under its source's admission,
+ * and verified as every search provider verifies one: its search revision is
+ * the one its own descriptor hashes to. Null when no manifest is published.
+ * Pinned owners outlive requests, so they keep only a verified result; a read
+ * in progress is shared within its own request.
  */
-function publishedSearchManifest(search: PublishedSearch): Promise<VerifiedSearchManifest | null> {
-  let loaded = searchManifests.get(search.owner);
-  if (loaded === undefined) {
-    loaded = (async () => {
-      const text = await search.manifest();
-      if (text === null) return null;
-      try {
-        return await decodeCatalogSearchManifestResource(
-          search.source,
-          null,
-          utf8.encode(text),
-          catalogSearchPolicyOf(search.source),
-        );
-      } catch (error) {
-        throw unusable(search, `Search manifest is not a verified ${search.source} manifest`, error);
-      }
-    })();
-    searchManifests.set(search.owner, loaded);
-    loaded.catch(() => {
-      if (searchManifests.get(search.owner) === loaded) searchManifests.delete(search.owner);
-    });
-  }
-  return loaded;
+async function publishedSearchManifest(search: PublishedSearch): Promise<VerifiedSearchManifest | null> {
+  if (searchManifests.has(search.owner)) return searchManifests.get(search.owner) ?? null;
+  const verified = await catalogRequestLoads(`search-manifest:${search.key}`, async () => {
+    const text = await search.manifest();
+    if (text === null) return null;
+    try {
+      return await decodeCatalogSearchManifestResource(
+        search.source,
+        null,
+        utf8.encode(text),
+        catalogSearchPolicyOf(search.source),
+      );
+    } catch (error) {
+      throw unusable(search, `Search manifest is not a verified ${search.source} manifest`, error);
+    }
+  });
+  searchManifests.set(search.owner, verified);
+  return verified;
 }
 
 /** The verified manifest of a search that must be published. */

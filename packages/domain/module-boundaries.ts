@@ -166,7 +166,7 @@ export default {
     ],
     'domain.opening': ['domain.dymod', 'schema.text', 'schema.versioned-envelope', 'domain.mod-content'],
     'domain.tavern': [
-      'modal.embed.protocol',
+      'embed.protocol',
       'content.images',
       'content.versioning',
       'content.workshop-identity',

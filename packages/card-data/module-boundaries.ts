@@ -1,12 +1,18 @@
+import type { ModuleRuntimeKind } from '../../tooling/verification/module-boundaries/config.ts';
 import type { WorkspaceBoundaries } from '../../tooling/verification/module-boundaries/workspaces.ts';
+
+const cardDataKinds: Readonly<Record<string, ModuleRuntimeKind>> = {
+  './opening/build': 'build',
+  './version-compatibility': 'build',
+  './version-artifacts': 'build',
+};
 
 export default {
   packageEntries: {
-    runtimeKind: (key) => key === './opening/build' ? 'build' : 'browser-safe',
+    runtimeKind: (key) => cardDataKinds[key] ?? 'browser-safe',
     grouping: 'file',
   },
   privateAreas: [
-    { id: 'card-data.versions.build', sourceRoot: 'packages/card-data/src/versions', runtimeKind: 'build' },
     { id: 'card-data.manifests.build', sourceRoot: 'packages/card-data/src/manifests/build', runtimeKind: 'build' },
   ],
   allowedEdges: {
@@ -22,26 +28,18 @@ export default {
       'data.paths',
     ],
     'card-data.opening': ['rules.opening', 'domain.opening', 'card-data.opening-contracts', 'content.versioning'],
-    'card-data.versions.build': [
+    // Compatibility evidence and artifact generation behind `daoyuan version`.
+    'card-data.version-compatibility': [
       'card-data.manifests.build',
       'card-data.opening-build',
-      'data.version-definitions',
-      // The cardVersions provision behind `daoyuan version` checks and validation.
       'content.versioning',
-      'data.card-file',
-      'data.catalog-version-validation',
-      'card-data.manifests',
-      'card-data.character-pools',
-      'card-data.opening',
-      'cli.operation',
-      'app-manifest.provisions',
       'domain.card-manifest',
     ],
+    'card-data.version-artifacts': ['card-data.manifests.build', 'card-data.opening-build', 'data.version-definitions'],
     'card-data.opening-contracts': ['content.versioning'],
     'card-data.opening-build': ['data.source-json', 'card-data.opening-contracts', 'data.paths', 'content.versioning'],
   },
   entryFamilies: {
-    'ui-entry-family': ['card-data.manifests', 'card-data.character-pools'],
     'schema-entry-family': ['card-data.manifests', 'card-data.character-pools', 'card-data.manifests.build'],
   },
   srcTopLevelRoots: ['packages/card-data/src'],

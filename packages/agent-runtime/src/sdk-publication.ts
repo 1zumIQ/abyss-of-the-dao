@@ -4,6 +4,7 @@ import {
   AGENT_SDK_INSTRUCTIONS,
   AGENT_SDK_MANIFEST,
   agentSdkInstructionsTooLarge,
+  supportsAgentSdkContract,
   type AgentSdkDefinition,
   type AgentSdkDescriptor,
   type AgentSdkManifest,
@@ -65,7 +66,7 @@ export async function publishAgentSdk<
   const descriptor = sdk.descriptorSchema.parse(
     JSON.parse(await dependencies.readFileAtCommit(revision, AGENT_SDK_DESCRIPTOR)),
   );
-  if (descriptor.contract !== sdk.contract) {
+  if (!supportsAgentSdkContract(sdk, descriptor.contract)) {
     throw new Error(`Commit ${revision} needs Workshop contract ${descriptor.contract}; this Workshop provides ${sdk.contract}`);
   }
   if (agentSdkInstructionsTooLarge(await dependencies.readFileAtCommit(revision, AGENT_SDK_INSTRUCTIONS))) {

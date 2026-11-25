@@ -2545,11 +2545,16 @@
   white-space: nowrap;
 }
 
+/* The legend ends above the dock and tab bar, or a half sheet, and scrolls when a short screen leaves less room. */
 .map[data-variant="phone"] .legend {
   z-index: 7;
   inset-block: 0.625rem auto;
   inset-inline: 0.75rem;
   inline-size: auto;
+  max-block-size: calc(100% - 0.625rem - var(--phone-map-foot, 0rem));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 
 /*
@@ -2605,6 +2610,14 @@
 .phoneSheet__grip:focus-visible {
   outline: 0.125rem solid var(--ring);
   outline-offset: -0.125rem;
+}
+
+/* The head, tools and body under the grip. */
+.phoneSheet__content {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  flex-direction: column;
 }
 
 .phoneSheet__head {
@@ -2740,6 +2753,48 @@
 
 .phoneSheet__body > .placeholder {
   padding: 1.5rem 1rem;
+}
+
+/*
+ * A short screen, such as a phone on its side, leaves too little room between the top bar and the dock for a
+ * sheet's head and tools and its body. A full sheet then reaches over the find row and an item's half sheet up to
+ * it; the content under the grip scrolls as one so the body is never squeezed out, and a category's windowed list
+ * keeps the content's clear height.
+ */
+@media (max-height: 36rem) {
+  .phone[data-sheet="item"] {
+    --phone-map-foot: calc(
+      100dvh - var(--mobile-shell-topbar-size, 4rem) - var(--mobile-shell-safe-area-top, 0rem) - 3.25rem
+    );
+  }
+
+  .phoneSheet {
+    block-size: calc(100dvh - var(--mobile-shell-topbar-size, 4rem) - var(--mobile-shell-safe-area-top, 0rem));
+  }
+
+  .phoneSheet[data-size="half"] {
+    block-size: calc(
+      100dvh - var(--mobile-shell-topbar-size, 4rem) - var(--mobile-shell-safe-area-top, 0rem) - 3.25rem
+    );
+  }
+
+  .phoneSheet__content {
+    container-type: size;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+
+  .phoneSheet__body,
+  .phoneSheet__body[data-fill="true"] {
+    flex: none;
+    overflow: visible;
+  }
+
+  .phoneSheet__body .sheet[data-variant="sheet"] .sheet__list {
+    flex: none;
+    block-size: 100cqb;
+  }
 }
 
 /*

@@ -108,11 +108,11 @@ async function openSaveDialog() {
   flush();
   saveDialog.value = true;
 }
-function reloadDraft() {
+async function reloadDraft() {
   presetPage.value = null;
   accessExpanded.value = false;
-  reload();
-  void goToStep(step.value);
+  await reload();
+  await goToStep(step.value);
 }
 function selectPreset(preset: Parameters<typeof applyPreset>[0]) {
   if (applyPreset(preset)) void closePresets();
@@ -279,7 +279,7 @@ function switchOpening(kind: 'fixed' | 'generated') {
           :failure="globalError"
         />
         <button
-          v-if="needsDraftReload(globalError) && !externalChange"
+          v-if="((blockingError && host.target) || needsDraftReload(globalError)) && !externalChange"
           type="button"
           class="cc-button"
           @click="reloadDraft"

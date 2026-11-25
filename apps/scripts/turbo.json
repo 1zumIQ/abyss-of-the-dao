@@ -68,6 +68,29 @@
         ".sentry-sourcemaps/**"
       ]
     },
+    "test:character-creator-artifact": {
+      "dependsOn": [
+        "^build"
+      ],
+      "env": [
+        "CI",
+        "NODE_ENV"
+      ],
+      "inputs": [
+        "package.json",
+        "tsconfig.json",
+        "src/**",
+        "!src/**/*.test.*",
+        "tooling/build/build-character-creator.ts",
+        "tooling/build/zod-global-shim.ts",
+        "e2e/character-creator/run-artifact-acceptance.ts",
+        "e2e/streaming/static-server.ts",
+        "$TURBO_ROOT$/packages/character-creator/package.json",
+        "$TURBO_ROOT$/packages/character-creator/e2e/*.ts",
+        "$TURBO_ROOT$/packages/character-creator/e2e/scenario.json"
+      ],
+      "outputs": []
+    },
     "test:unit": {
       "inputs": [
         "$TURBO_EXTENDS$",

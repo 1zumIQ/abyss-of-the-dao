@@ -3,6 +3,7 @@
 import { defineMessages } from '@daoyuan/i18n/core';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Trophy } from 'lucide-react';
+import type { Route } from 'next';
 
 import { WikiMainNavigationLink } from './WikiMainNavigationLink';
 
@@ -18,10 +19,13 @@ const messages = defineMessages({
  * a board keeps its own shareable URL; the on state is `aria-current`, since a
  * link cannot be `aria-pressed`.
  */
-export function RankingsToggle({ href, current }: { href: string; current: boolean }) {
+export function RankingsToggle<RouteType extends string = string>({
+  href,
+  current,
+}: { href: Route<RouteType>; current: boolean }) {
   const t = useTranslations(messages);
   return (
-    <WikiMainNavigationLink
+    <WikiMainNavigationLink<RouteType>
       href={href}
       className="c-topbar__icon c-rankings-toggle"
       aria-label={t('rankings')}

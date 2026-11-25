@@ -12,7 +12,7 @@ import {
   type WikiPublicationWorkflowInput,
 } from '@daoyuan/wiki-authoring/publication';
 import { createMemoryWikiDatasetStore } from './testing/memory-store';
-import { selectedEntry } from './testing/selections';
+import { selectedEntry, selectionReaders } from './testing/selections';
 
 const first = selectedEntry(1);
 const second = selectedEntry(2);
@@ -22,7 +22,7 @@ const takedown: WikiPublicationWorkflowInput = {
 };
 
 function selecting(...entries: WikiPublicationSelections['entries']) {
-  return () => Promise.resolve({ builtin: [], entries });
+  return selectionReaders({ builtin: [], entries });
 }
 
 describe('runWikiPublicationTask', () => {
@@ -30,12 +30,12 @@ describe('runWikiPublicationTask', () => {
     const store = createMemoryWikiDatasetStore();
     const published = await runWikiPublicationTask(
       { task: 'publish', origin: 'editor' },
-      { store, pointer: store.pointer, readSelections: selecting(first, second) },
+      { store, pointer: store.pointer, ...selecting(first, second) },
     );
     expect(published).toMatchObject({ task: 'publish', status: 'published' });
 
     // The entry was unpublished since, and no run has projected that yet.
-    const run = await runWikiPublicationTask(takedown, { store, pointer: store.pointer, readSelections: selecting(second) });
+    const run = await runWikiPublicationTask(takedown, { store, pointer: store.pointer, ...selecting(second) });
 
     expect(run).toMatchObject({ task: 'takedown', status: 'taken_down', catalogs: 1, remaining: 0 });
     expect([...store.values.values()].some(({ value }) => value.includes(first.entryId))).toBe(false);
@@ -43,7 +43,7 @@ describe('runWikiPublicationTask', () => {
 
   it('refuses a takedown of an entry the selections still publish, for good', async () => {
     const store = createMemoryWikiDatasetStore();
-    const failure = await runWikiPublicationTask(takedown, { store, pointer: store.pointer, readSelections: selecting(first) })
+    const failure = await runWikiPublicationTask(takedown, { store, pointer: store.pointer, ...selecting(first) })
       .catch((error: unknown) => error);
 
     expect(failure).toBeInstanceOf(WikiTakedownRefusedError);
@@ -57,6 +57,7 @@ describe('runWikiPublicationTask', () => {
     const run = await runWikiPublicationTask({ task: 'retain' }, {
       store,
       pointer: store.pointer,
+      readFingerprint: () => Promise.reject(new Error('retention reads no selection')),
       readSelections: () => Promise.reject(new Error('retention reads no selection')),
     });
     expect(run).toEqual({ task: 'retain', status: 'no_catalog', scanned: 0, deleted: 0, remaining: 0 });

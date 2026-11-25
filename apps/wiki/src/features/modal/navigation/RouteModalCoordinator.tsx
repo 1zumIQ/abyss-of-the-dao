@@ -13,6 +13,7 @@ import { primeModalPageScrollLock } from '@daoyuan/modal/frame';
 import { afterNextPaint } from '@daoyuan/modal/frame/after-next-paint';
 import type { WikiPortraitSource } from '@/shared/character/portrait';
 import type { DecodedImageHandoff } from '@/shared/character/portrait';
+import type { InfoGridCharacter } from '@/shared/character/InfoGrid';
 import { prefetchFullModalRoute } from "./prefetch";
 
 type RouteModalSource = 'gallery' | 'changelog' | 'rankings' | 'share';
@@ -30,10 +31,11 @@ type OpeningRouteModal = {
   displayPath?: import('next').Route;
   backgroundPath: import('next').Route;
   image?: ModalOpeningImage;
+  facts?: InfoGridCharacter;
   targetName?: string;
 };
 
-export type RouteModalOpeningState = Pick<OpeningRouteModal, 'targetKind' | 'image'> & {
+export type RouteModalOpeningState = Pick<OpeningRouteModal, 'targetKind' | 'image' | 'facts' | 'targetName'> & {
   label: string;
   onCancel: () => void;
 };
@@ -54,6 +56,7 @@ type OpenRouteModalInput = {
   navigate?: RouteModalNavigationMode;
   targetKind?: RouteModalTarget['kind'];
   openingImage?: ModalOpeningImage;
+  facts?: InfoGridCharacter;
   targetName?: string;
 };
 
@@ -212,6 +215,7 @@ export function RouteModalCoordinatorStateProvider({
       displayPath: input.targetRoute.displayPath,
       backgroundPath: input.backgroundPath,
       image: input.openingImage,
+      facts: input.facts,
       targetName: input.targetName,
     };
 
@@ -381,6 +385,8 @@ export function useRouteModalOpeningState(): RouteModalOpeningState | null {
         targetKind: opening.targetKind,
         label: routeModalOpeningLabel(opening.targetKind, locale, opening.targetName),
         image: opening.image,
+        facts: opening.facts,
+        targetName: opening.targetName,
         onCancel: cancelRouteModalOpen,
       }
       : null

@@ -11,10 +11,18 @@ export const SCRIPT_REVIEW_AGENT_MAX_PROMPT_TIMEOUT_MINUTES = 30;
  * and stored rows, decoded by the shared settings mechanics. The provider,
  * model, effort, budget and SDK commit are fixed for each attempt when its
  * analysis starts.
+ *
+ * Both budgets end a turn with an answer, so the defaults agree. Production
+ * review steps at `xhigh` took 3 to 40 seconds, about three a minute with their
+ * tools. A 30-minute wait keeps its last fifth for the answer, leaving about
+ * 24 minutes of work, roughly 70 steps; 80 steps keeps the step budget the
+ * usual bound and the wait the bound for slow steps. The earlier 20 minutes
+ * could not hold 120 such steps: the eight failed Production reviews of
+ * November 18 to 22 were all still working after 15 minutes (#691).
  */
 export const scriptReviewAgentSettingsPolicy = createAgentSettingsPolicy({
   keySecretPrefix: 'SCRIPT_REVIEW_AGENT_KEY_',
-  defaults: { maxSteps: 120, promptTimeoutMinutes: 20 },
+  defaults: { maxSteps: 80, promptTimeoutMinutes: SCRIPT_REVIEW_AGENT_MAX_PROMPT_TIMEOUT_MINUTES },
   maxSteps: 200,
   maxPromptTimeoutMinutes: SCRIPT_REVIEW_AGENT_MAX_PROMPT_TIMEOUT_MINUTES,
 });

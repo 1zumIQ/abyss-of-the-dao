@@ -225,7 +225,7 @@ export function validateManifestSemanticsV1(
 
     const kind = rulesEntryKind(index.type);
     entryIdsByOrdering.get(workshopEntryOrderingKey(index.type))?.push(entryId);
-    const document = kind.signedDocument.parse(rawDocument);
+    const document = kind.signedDocument.parse(rawDocument, 'contentVersion' in payload ? payload.contentVersion : 1);
     if (!document.success) {
       for (const issue of document.issues) {
         addIssue(

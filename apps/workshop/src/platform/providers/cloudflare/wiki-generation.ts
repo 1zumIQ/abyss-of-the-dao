@@ -26,7 +26,7 @@ import { evaluateWorkshopWikiGenerationFlag } from './access-flag';
 import { readAgentSettingsRows, readAgentSettingsView } from './agent-settings-object';
 import { WIKI_AGENT_MODEL_ACCESS, WORKSHOP_WIKI_SDK } from './wiki-agent-gateway';
 import { requestWikiPublication } from './wiki-publication';
-import { cloudflareWorkflowInstanceId } from './workflow-instance-id';
+import { wikiGenerationLaneInstanceId } from './workflow-instance-id';
 
 /**
  * Plans, and with `apply` starts, the generation runs of a package: one
@@ -49,11 +49,20 @@ export function startWorkshopWikiGeneration(request: WikiGenerationRequest): Pro
       return env.WORKSHOP_WIKI_SUMMARY_AGENT.getByName(lane).startGeneration(
         input,
         settings,
-        cloudflareWorkflowInstanceId('wiki-generation', lane),
+        wikiGenerationLaneInstanceId(input),
       );
     },
+    reportLaneFailure: (error, lane) => reportWorkshopFailure(error, {
+      level: 'warning',
+      boundary: 'maintenance',
+      subsystem: 'publication',
+      operation: 'start_wiki_generation_lane',
+      executionId: wikiGenerationLaneInstanceId(lane),
+      retryable: true,
+    }),
   });
 }
+
 
 /**
  * The WikiSummaryAgent settings as administrators see them: the decoded rows,

@@ -7,10 +7,17 @@ import { NotificationListView } from '../../../src/ui/notification-views';
 import NotificationSurface from '../../../src/ui/notification-surface';
 import type { NotificationsClient } from '../../../src/ui/use-notifications';
 import { NotificationPreview } from '../../../src/administration/ui/notification-preview';
+import { NotificationAdministrationHostProvider } from '../../../src/administration/ui/host';
+import type { NotificationAdministrationHost } from '../../../src/administration/ui/host-contract';
+import { RecipientPicker, type PickedRecipient } from '../../../src/administration/ui/recipient-picker';
 
 const query = new URLSearchParams(window.location.search);
 const mode = query.get('mode') ?? 'list';
 const longList = query.has('long');
+// A title without a break opportunity, as a pasted link is.
+const unbrokenTitle = query.has('unbroken')
+  ? 'https://workshop.example/announcements/illustration-pipeline-maintenance-window-and-asset-storage-migration'
+  : null;
 const imageWidth = Number(query.get('imageWidth') ?? 400);
 const imageHeight = Number(query.get('imageHeight') ?? 300);
 
@@ -25,6 +32,7 @@ const summary = (title: string, index: number, activePoll = false): Notification
   currentStage: 1, unread: true, participatedPolls: 0, publishedAt: Date.now(), closesAt: activePoll ? Date.now() + 86_400_000 : null,
 });
 const items = [
+  ...(unbrokenTitle ? [summary(unbrokenTitle, 99)] : []),
   summary('Service update', 0),
   summary('Workshop maintenance: save your work before the scheduled service interruption tonight', 1),
   summary('Choose the next illustration', 2, true),
@@ -58,10 +66,42 @@ const client: NotificationsClient = {
   dismiss: async () => undefined, restore: async () => undefined,
 };
 
+// Picked recipients whose display names are long: CJK text, an unbroken ASCII name and a short name.
+const recipients: readonly PickedRecipient[] = [
+  { discordId: '100000000000000001', publisherId: 'artisan', displayName: '铸魂之材工匠遗留的一箱手制器具与旧日星图残卷的守护者', username: 'artisan' },
+  { discordId: '100000000000000002', publisherId: 'lantern', displayName: 'MidnightLanternKeeperOfTheEasternArchiveReadingRoom', username: 'lantern' },
+  { discordId: '100000000000000003', publisherId: 'mei', displayName: 'Mei', username: 'mei' },
+];
+const unused = () => null;
+// The picker reads only the administration client; the page frame is the delivery's.
+const administrationHost: NotificationAdministrationHost = {
+  apiPath: '/api/admin/notifications', Frame: unused, Loading: unused, Drawer: unused, DataFailure: unused,
+  StaleData: unused, FailureDetails: unused, useSessionKey: () => null,
+  describeFailure: () => ({}), readFailureId: () => null, reportFailure: () => undefined,
+};
+
 function Fixture() {
   const itemButtons = useRef(new Map<string, HTMLButtonElement>());
-  const [detailId, setDetailId] = useState<string | null>(detail.id);
+  // The desktop list opens as the bell's popover and the drawer-list mode opens the drawer on its list.
+  const [detailId, setDetailId] = useState<string | null>(mode === 'popover' || mode === 'drawer-list' ? null : detail.id);
   const [open, setOpen] = useState(true);
+  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
+  const [picked, setPicked] = useState(recipients);
+  if (mode === 'recipients') {
+    return <main style={{ width: 'min(24rem,calc(100vw - 2rem))', margin: '2rem auto' }}>
+      <NotificationAdministrationHostProvider host={administrationHost}>
+        <RecipientPicker value={picked} disabled={false} onChange={setPicked} />
+      </NotificationAdministrationHostProvider>
+    </main>;
+  }
+  if (mode === 'popover') {
+    // A pinned top bar holds the anchor at its end, as the sticky site headers hold the bell.
+    return <header style={{ position: 'fixed', insetInline: 0, top: 0, display: 'flex', justifyContent: 'flex-end', padding: '0.75rem 1rem' }}>
+      <button ref={setAnchor} type="button">Bell</button>
+      {anchor ? <NotificationSurface client={client} open={open} surface="desktop" anchor={anchor} detailId={detailId}
+        onDetailChange={setDetailId} onOpenChange={setOpen} onCloseAutoFocus={(event) => event.preventDefault()} /> : null}
+    </header>;
+  }
   if (mode === 'authoring-preview') {
     const images = ['portrait', 'landscape'].map((shape) => ({
       src: `https://images.example/${shape}.svg`, alt: `${shape} example`,
@@ -74,7 +114,7 @@ function Fixture() {
     </main>;
   }
   if (mode !== 'list') {
-    return <NotificationSurface client={client} open={open} surface={mode === 'drawer' ? 'mobile' : 'desktop'}
+    return <NotificationSurface client={client} open={open} surface={mode === 'drawer' || mode === 'drawer-list' ? 'mobile' : 'desktop'}
       anchor={null} detailId={detailId} onDetailChange={setDetailId} onOpenChange={setOpen}
       onCloseAutoFocus={(event) => event.preventDefault()} />;
   }

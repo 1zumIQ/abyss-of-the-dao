@@ -126,8 +126,13 @@ Rules remains the deterministic judgment owner. Configured Workflow entrypoints
 invoke Validation operations; no runner, report repository or recovery orchestrator
 remains in the App. Ruleset version
 changes only for semantic changes; preserve Snapshot/ExecutionReport/HTTP/Workflow/
-database history. Rules owns semantic/scenario test coverage, Rule Engine owns
-generic execution coverage, and consumers own their integration behavior.
+database history. Validation reuses eligible runs by snapshot ID and ruleset version and marks
+them `ruleset_changed` when the stored and active ruleset versions differ, so any change to a member rule's version, the membership,
+order or a severity takes a new ruleset version, also between Production releases
+because Preview keeps runs too. The submission ruleset test records each merged
+version's rule list and fails when the active version runs a different one.
+Rules owns semantic/scenario test coverage, Rule Engine owns generic execution
+coverage, and consumers own their integration behavior.
 
 Validation attempt exhaustion or forced Workflow settlement before the aggregate deadline produces `rule_execution_failed`; only an observed rule or aggregate deadline produces `rule_execution_timed_out`. Terminalizing a retryable runner report preserves its failure code, message and rule identity. Execution/settlement exceptions are reported through the existing safe reporter before durable serialization, retaining the deepest phase and correlating `actionId` with the validation run. Historical V1 reports remain readable and immutable; these classifications apply to new reports without changing their wire shape, rule semantics or retry budgets.
 

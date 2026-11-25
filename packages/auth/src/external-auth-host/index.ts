@@ -11,7 +11,7 @@ import {
   type ExternalAuthNavigator,
 } from '@daoyuan/auth/contracts';
 
-import { findAccessibleParentWindow } from '@daoyuan/ui/embed/parent-window';
+import { findAccessibleParentWindow } from '@daoyuan/embed/host/parent-window';
 
 export type ExternalAuthHostBridge = {
   announce(): void;

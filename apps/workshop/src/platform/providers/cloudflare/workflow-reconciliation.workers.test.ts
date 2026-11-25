@@ -1,3 +1,4 @@
+import { DrizzleQueryError } from 'drizzle-orm';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import type { UnsettledPublicationWorkflow } from '@daoyuan/publication/server/workflow-reconciliation';
@@ -22,7 +23,12 @@ const mocks = vi.hoisted(() => ({
   ),
   scriptReviewSettle: vi.fn<(run: ScriptReviewUnsettledRun) => Promise<boolean>>(async () => true),
   releaseReview: vi.fn(async () => undefined),
+  wikiLanes: vi.fn<() => Promise<readonly { runId: string; lane: number; startedAt: Date }[]>>(async () => []),
+  wikiFailPending: vi.fn(async () => undefined),
+  report: vi.fn(),
 }));
+
+vi.mock('@daoyuan/workshop-observability/server/reporter', () => ({ reportWorkshopFailure: mocks.report }));
 
 vi.mock('agents', () => ({ getAgentByName: async () => ({ releaseReview: mocks.releaseReview }) }));
 
@@ -48,8 +54,98 @@ vi.mock('@daoyuan/script-review/server/execution-recovery', () => ({
   }),
 }));
 
+vi.mock('@daoyuan/wiki-authoring/server/generation-runs', () => ({
+  readUnsettledWikiGenerationLanes: mocks.wikiLanes,
+  failPendingWikiGenerationLane: mocks.wikiFailPending,
+}));
+vi.mock('@/platform/database', () => ({
+  withWorkshopDb: async (operation: (database: unknown) => unknown) => operation({}),
+}));
+
+const unlimited = new AbortController().signal;
+
 beforeEach(() => {
   vi.clearAllMocks();
+});
+
+const publicationAt = (index: number) => ({
+  releasePublicationId: `019b1022-8a8e-7a86-96e8-3d458ac3740${index}`,
+  attemptId: `019b1022-8a8e-7a86-96e8-3d458ac3750${index}`,
+  attemptStatus: 'running',
+}) satisfies UnsettledPublicationWorkflow;
+
+it('reports a family whose scan loses its connection while the others reconcile', async () => {
+  const severed = new DrizzleQueryError('rollback', [], new Error('Connection terminated unexpectedly'));
+  mocks.publicationList.mockRejectedValueOnce(severed);
+  mocks.validationList.mockResolvedValueOnce([{
+    validationRunId: '019b1022-8a8e-7a86-96e8-3d458ac37105',
+    status: 'running',
+    deadlineAt: new Date('2099-01-01'),
+  }]);
+  const get = vi.fn(async () => ({ status: async () => ({ status: 'errored' }) }));
+
+  await reconcileWorkshopWorkflows({
+    DAOYUAN_ENVIRONMENT: 'preview',
+    WORKSHOP_VALIDATION_WORKFLOW: { get },
+  } as unknown as CloudflareEnv, unlimited);
+
+  expect(mocks.validationSettle).toHaveBeenCalledOnce();
+  expect(mocks.report).toHaveBeenCalledExactlyOnceWith(severed, expect.objectContaining({
+    subsystem: 'publication', operation: 'list_unsettled_workflow_executions',
+  }));
+});
+
+it('settles nothing whose status read the pass budget outlasted and reports it with the rest', async () => {
+  const budget = new AbortController();
+  const listed = [publicationAt(1), publicationAt(2), publicationAt(3)];
+  mocks.publicationList.mockResolvedValueOnce(listed);
+  const get = vi.fn(async () => {
+    // The first status read answers only after the pass budget ended.
+    budget.abort();
+    return { status: async () => ({ status: 'errored' }) };
+  });
+
+  await reconcileWorkshopWorkflows({
+    DAOYUAN_ENVIRONMENT: 'preview',
+    WORKSHOP_PUBLICATION_WORKFLOW: { get },
+  } as unknown as CloudflareEnv, budget.signal);
+
+  expect(get).toHaveBeenCalledOnce();
+  expect(mocks.publicationSettle).not.toHaveBeenCalled();
+  expect(mocks.report).toHaveBeenCalledExactlyOnceWith(expect.any(Error), expect.objectContaining({
+    level: 'warning',
+    subsystem: 'publication',
+    operation: 'reconcile_workflow_budget',
+    errorProjection: expect.objectContaining({ counters: { pendingItems: 3 } }),
+  }));
+});
+
+it('stops waiting for a status read that outlasts the pass budget and starts nothing after it', async () => {
+  const budget = new AbortController();
+  mocks.validationList.mockResolvedValueOnce([{
+    validationRunId: '019b1022-8a8e-7a86-96e8-3d458ac37106',
+    status: 'queued',
+    deadlineAt: new Date('2099-01-01'),
+  }]);
+  const create = vi.fn(async () => undefined);
+  const get = vi.fn(() => {
+    // The status read never answers; the pass budget ends while it waits.
+    setTimeout(() => budget.abort(), 1);
+    return new Promise<never>(() => {});
+  });
+
+  await reconcileWorkshopWorkflows({
+    DAOYUAN_ENVIRONMENT: 'preview',
+    WORKSHOP_VALIDATION_WORKFLOW: { get, create },
+  } as unknown as CloudflareEnv, budget.signal);
+
+  expect(create).not.toHaveBeenCalled();
+  expect(mocks.validationPending).not.toHaveBeenCalled();
+  expect(mocks.report).toHaveBeenCalledExactlyOnceWith(expect.any(Error), expect.objectContaining({
+    subsystem: 'validation',
+    operation: 'reconcile_workflow_budget',
+    errorProjection: expect.objectContaining({ counters: { pendingItems: 1 } }),
+  }));
 });
 
 it('starts an unsent committed validation only while it is still pending', async () => {
@@ -69,14 +165,14 @@ it('starts an unsent committed validation only while it is still pending', async
   } as unknown as CloudflareEnv;
 
   mocks.validationList.mockResolvedValueOnce([candidate]);
-  await reconcileWorkshopWorkflows(bindings);
+  await reconcileWorkshopWorkflows(bindings, unlimited);
   expect(create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
     id: `validation-${validationRunId}`,
   }));
 
   mocks.validationList.mockResolvedValueOnce([candidate]);
   mocks.validationPending.mockResolvedValueOnce(false);
-  await reconcileWorkshopWorkflows(bindings);
+  await reconcileWorkshopWorkflows(bindings, unlimited);
   expect(create).toHaveBeenCalledTimes(1);
   expect(mocks.validationSettle).not.toHaveBeenCalled();
 });
@@ -93,7 +189,7 @@ it('reads no Workflow status for a validation run its deadline settled', async (
   await reconcileWorkshopWorkflows({
     DAOYUAN_ENVIRONMENT: 'preview',
     WORKSHOP_VALIDATION_WORKFLOW: { get },
-  } as unknown as CloudflareEnv);
+  } as unknown as CloudflareEnv, unlimited);
   expect(mocks.validationSettleExpired).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(expired));
   expect(get).not.toHaveBeenCalled();
   expect(mocks.validationSettle).not.toHaveBeenCalled();
@@ -113,7 +209,7 @@ it('settles an errored publication but leaves a running Workflow alone', async (
   await reconcileWorkshopWorkflows({
     DAOYUAN_ENVIRONMENT: 'preview',
     WORKSHOP_PUBLICATION_WORKFLOW: { get },
-  } as unknown as CloudflareEnv);
+  } as unknown as CloudflareEnv, unlimited);
   expect(mocks.publicationSettle).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(unsettled));
 });
 
@@ -132,7 +228,7 @@ it('settles a running Script Review attempt past its deadline even when its inst
   await reconcileWorkshopWorkflows({
     DAOYUAN_ENVIRONMENT: 'preview',
     WORKSHOP_SCRIPT_REVIEW_WORKFLOW: { get },
-  } as unknown as CloudflareEnv);
+  } as unknown as CloudflareEnv, unlimited);
 
   expect(mocks.scriptReviewSettleExpired).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(expired));
   expect(mocks.releaseReview).toHaveBeenCalledOnce();
@@ -154,9 +250,23 @@ it('releases no Script Review Agent for a run that settled before its deadline d
   await reconcileWorkshopWorkflows({
     DAOYUAN_ENVIRONMENT: 'preview',
     WORKSHOP_SCRIPT_REVIEW_WORKFLOW: { get },
-  } as unknown as CloudflareEnv);
+  } as unknown as CloudflareEnv, unlimited);
 
   expect(mocks.releaseReview).not.toHaveBeenCalled();
   expect(get).not.toHaveBeenCalled();
   expect(mocks.scriptReviewSettle).not.toHaveBeenCalled();
+});
+
+it('fails the pending entries of a Wiki generation lane whose Workflow ended', async () => {
+  const runId = '019b1022-8a8e-7a86-96e8-3d458ac37301';
+  mocks.wikiLanes.mockResolvedValueOnce([{ runId, lane: 1, startedAt: new Date('2020-01-01') }]);
+  const get = vi.fn(async () => ({ status: async () => ({ status: 'terminated' }) }));
+
+  await reconcileWorkshopWorkflows({
+    DAOYUAN_ENVIRONMENT: 'preview',
+    WORKSHOP_WIKI_GENERATION_WORKFLOW: { get },
+  } as unknown as CloudflareEnv, unlimited);
+
+  expect(get).toHaveBeenCalledExactlyOnceWith(`wiki-generation-${runId}-1`);
+  expect(mocks.wikiFailPending).toHaveBeenCalledExactlyOnceWith({}, { runId, lane: 1, reason: 'interrupted' });
 });

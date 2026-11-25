@@ -1,0 +1,37 @@
+{
+  "name": "@daoyuan/embed",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./host/abort-signal": "./src/host/abort-signal.ts",
+    "./host/capabilities": "./src/host/capabilities.ts",
+    "./host/frame-copy": "./src/host/frame-copy.ts",
+    "./host/frame-diagnostics": "./src/host/frame-diagnostics.ts",
+    "./host/iframe-permissions": "./src/host/iframe-permissions.ts",
+    "./host/parent-window": "./src/host/parent-window.ts",
+    "./host/random-id": "./src/host/random-id.ts",
+    "./host/window-module": "./src/host/window-module.ts",
+    "./protocol/host-theme": "./src/protocol/host-theme.ts",
+    "./protocol/messages": "./src/protocol/embed-messages.ts",
+    "./protocol/theme": "./src/protocol/embed-theme.ts"
+  },
+  "scripts": {
+    "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
+    "lint": "node ../../tooling/verification/lint.mjs src vitest.config.ts --max-warnings=0",
+    "test:unit": "vitest run"
+  },
+  "dependencies": {
+    "@daoyuan/schema": "workspace:*",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@daoyuan/config": "workspace:*",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "jsdom": "catalog:",
+    "tsrs": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

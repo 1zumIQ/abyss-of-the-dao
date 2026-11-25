@@ -8,9 +8,7 @@ import {
   type ImportEdge,
   type ImportGraph,
 } from '@daoyuan/build-analysis/import-graph';
-import {
-  moduleBoundaryProductionSourceRoots,
-} from '../module-boundaries/cli';
+import { moduleBoundarySourceRoots } from '../module-boundaries/config';
 
 const repositoryRoot = fileURLToPath(new URL('../../../', import.meta.url));
 
@@ -597,7 +595,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     entryFiles: ['apps/workshop/src/platform/cleanup/publisher.ts'],
     forbiddenFiles: [
       'packages/database/src/workshop/cleanup-outbox/reconciliation.ts',
-      'packages/workshop-governance/src/administration/server/cleanup/',
+      'packages/workshop-administration/src/server/cleanup/',
       'packages/assets/src/server/',
       'packages/publication/src/server/',
       'packages/script-review/src/server/',
@@ -684,11 +682,11 @@ beforeAll(() => {
   graph = buildImportGraph({
     projectRoot: repositoryRoot,
     tsconfigPath: 'tsconfig.json',
-    sourceRoots: moduleBoundaryProductionSourceRoots,
+    sourceRoots: moduleBoundarySourceRoots.production,
   });
 }, 120_000);
 
-describe('shared Search and Modal ownership', () => {
+describe('shared Search and Embed ownership', () => {
   it('keeps all Search imports independent of content, data, and App implementations', () => {
     const violations = [...graph.nodes.values()]
       .filter(({ file }) => projectRelativePath(graph, file).startsWith('packages/search/src/'))
@@ -703,20 +701,21 @@ describe('shared Search and Modal ownership', () => {
     expect(violations).toEqual([]);
   });
 
-  it('keeps the iframe protocol independent of React, UI, framework, and host lifecycle', () => {
+  it('keeps the Embed leaf independent of React, UI, Modal, framework, and host lifecycle', () => {
     const entries = [...graph.nodes.keys()]
       .map((file) => projectRelativePath(graph, file))
-      .filter((file) => file.startsWith('packages/modal/src/embed/protocol/'));
-    expect(entries.length).toBeGreaterThan(0);
-    // A protocol entry must stay independent even through deferred imports.
+      .filter((file) => file.startsWith('packages/embed/src/'));
+    expect(entries.some((file) => file.startsWith('packages/embed/src/protocol/'))).toBe(true);
+    expect(entries.some((file) => file.startsWith('packages/embed/src/host/'))).toBe(true);
+    // The iframe protocol and the host mechanisms must stay independent even through deferred imports.
     const files = new Set(entries.flatMap((entry) => runtimeFiles(graph, entry)));
     const forbiddenImports = [...files]
       .flatMap((file) => graph.nodes.get(file)?.imports ?? [])
-      .filter(({ specifier }) => /^(?:react(?:-dom)?(?:\/|$)|next(?:\/|$)|@daoyuan\/(?:ui|terms-widget)(?:\/|$))/u.test(specifier))
+      .filter(({ specifier }) => /^(?:react(?:-dom)?(?:\/|$)|next(?:\/|$)|@daoyuan\/(?:ui|modal|terms-widget)(?:\/|$))/u.test(specifier))
       .map(({ from, specifier }) => `${projectRelativePath(graph, from)} -> ${specifier}`);
     const forbiddenFiles = [...files]
       .map((file) => projectRelativePath(graph, file))
-      .filter((file) => /^(?:apps\/|packages\/(?:ui|terms-widget)\/|packages\/modal\/src\/(?:frame|media|entry|embed\/ui)\/)/u.test(file));
+      .filter((file) => /^(?:apps\/|packages\/(?:ui|modal|terms-widget)\/)/u.test(file));
     expect(forbiddenImports).toEqual([]);
     expect(forbiddenFiles).toEqual([]);
   });
@@ -1020,7 +1019,7 @@ const loreIndexRouteEntries = [
 ] as const;
 
 const markdownRuntimePackages = new Set([
-  '@daoyuan/content/terms/popover/markdown',
+  '@daoyuan/term-popover/markdown',
   'react-markdown',
 ]);
 

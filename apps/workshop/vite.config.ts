@@ -259,6 +259,15 @@ export default defineConfig(({ command }) => ({
   // Development modules and HMR must stay inside the Workshop zone too.
   // assetPrefix only names built assets; Vite's source URLs use base instead.
   base: command === 'serve' ? WORKSHOP_DEVELOPMENT_ASSET_BASE : '/',
+  server: {
+    watch: {
+      // The development launcher writes .dev.vars just before Vite starts and
+      // removes it on exit. The watcher can report that write after startup,
+      // and the Cloudflare plugin restarts the server on a .dev.vars change,
+      // racing its own first Worker request and failing the start.
+      ignored: [fileURLToPath(new URL('./.dev.vars', import.meta.url))],
+    },
+  },
   worker: {
     plugins: () => [enforceCloudflareBundleBoundaries()],
   },
