@@ -12,6 +12,7 @@ export default {
   allowedEdges: {
     'term-popover.element': ['content.wiki-dataset', 'embed.protocol', 'modal.escape'],
     'term-popover.markdown': [
+      'content.template-markdown',
       'content.terms.domain',
       'content.terms.markdown-text',
       'content.wiki-dataset',
@@ -19,6 +20,7 @@ export default {
       'search.query',
       'term-popover.element',
       'ui.markdown',
+      'ui.template-markdown',
     ],
   },
   entryFamilies: {

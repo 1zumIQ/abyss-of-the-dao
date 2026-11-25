@@ -160,6 +160,20 @@ describe('MarkdownSection source copy', () => {
     expect(copyFromMarkdownSection().clipboard.get('text/plain')).toBe('```ts\nconst a = 1;\n```');
   });
 
+  it('copies template syntax verbatim while keeping authored code fences', () => {
+    const directive = '@@if getvar("地点")';
+    const example = '<%= example %>';
+    const source = [directive, '', '地点 <%= name %>', '', '```ejs-template', example, '```'].join('\n');
+    render(<MarkdownSection value={source} characterNames={[]} excludeNames={[]} />);
+    for (const disclosure of screen.getAllByRole<HTMLDetailsElement>('group')) disclosure.open = true;
+
+    selectRange({
+      startText: directive, startOffset: 0,
+      endText: example, endOffset: example.length,
+    });
+    expect(copyFromMarkdownSection().clipboard.get('text/plain')).toBe(source);
+  });
+
   it('does not copy generated term links as explicit markdown links', () => {
     render(
       <MarkdownSection

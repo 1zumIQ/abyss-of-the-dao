@@ -36,6 +36,7 @@ export default {
       'content.wiki-dataset',
     ],
     'content.terms.markdown-text': [
+      'content.template-markdown',
       'content.versioning',
       'content.character.routes',
       'content.lore.routes',

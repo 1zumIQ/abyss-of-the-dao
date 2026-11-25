@@ -10,7 +10,7 @@ import type {
 } from '@daoyuan/content/wiki-dataset';
 import { builtinWikiEntryNumber, type WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import { workshopEntryPath } from '@daoyuan/content/wiki-dataset/routes';
-import type { LoreListGroup, WorkshopLoreEntry, WorkshopLoreSource } from '@/features/lore/lore-source';
+import type { WorkshopLoreEntry, WorkshopLoreList } from '@/features/lore/lore-source';
 import type { CharacterNeighbour } from '@/features/modal/character/character-entry';
 import type { WorkshopCitedEntry, WorkshopEntry } from '@/platform/catalog';
 import { listNeighbours, type ListNeighbours } from '@/shared/catalog/list-neighbours';
@@ -23,12 +23,6 @@ import type { WorkshopEntryCitationLink, WorkshopEntryView } from '@/shared/work
  * Dataset's manifest. The Workshop characters are the gallery's own
  * projection.
  */
-
-/** The Lore pages' Workshop source and its entries by category. */
-type WorkshopLoreList = Readonly<{
-  source: WorkshopLoreSource;
-  groups: readonly LoreListGroup<WorkshopLoreEntry>[];
-}>;
 
 /**
  * The Lore list of the catalog's Lore index, by category in the order of

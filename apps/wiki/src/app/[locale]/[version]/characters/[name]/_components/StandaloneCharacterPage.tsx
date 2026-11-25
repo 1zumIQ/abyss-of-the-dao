@@ -308,6 +308,7 @@ function StandaloneCharacterPageContent({
               <div className="c-character-detail__separator-line" />
             </div>
             <MarkdownSection
+              sourceKind={entry.kind}
               value={view.body}
               characterNames={NO_CHARACTER_NAMES}
               excludeNames={excludedNames}
