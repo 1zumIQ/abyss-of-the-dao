@@ -1,6 +1,9 @@
 // @vitest-environment node
 
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { TestNotificationProvider } from '@daoyuan/notifications/testing/notification-owner';
 
 import { wikiDatasetKeys } from '@daoyuan/content/wiki-dataset';
 import { WikiDatasetUnavailableError } from '@daoyuan/data/dataset-reader';
@@ -301,11 +304,11 @@ describe('Workshop list pages', () => {
       .resolves.toEqual({});
   });
 
-  it('head an entry page with its list and the entry', async () => {
-    const page = await WorkshopLorePage({ params: Promise.resolve({ locale: 'en', entryId: workshopEntryUuid(2) }) }) as {
-      props: { breadcrumbs: unknown };
-    };
-    expect(page.props.breadcrumbs).toEqual([{ label: 'Workshop lore', href: '/lore/workshop' }, { label: 'Sky Sect' }]);
+  it('serve a directory toggle with the standalone Workshop lore entry', async () => {
+    const page = await WorkshopLorePage({ params: Promise.resolve({ locale: 'en', entryId: workshopEntryUuid(2) }) });
+    const html = renderToStaticMarkup(createElement(TestNotificationProvider, null, page));
+    expect(html).toContain('aria-controls="lore-directory"');
+    expect(html).toContain('id="lore-directory"');
   });
 
   it('hand an entry page its package\'s other entries, its neighbours and the Workshop Lore directory', async () => {
@@ -324,19 +327,15 @@ describe('Workshop list pages', () => {
         { id: city.id, packageId: TEMPLATE_PACKAGE_ID, category: 'Places / Factions', title: 'Cloud City', keys: ['The City'] },
       ],
     }]);
-    const entryPage = catalog.props.children!;
-    expect(entryPage.props).toMatchObject({
+    expect(catalog.props).toMatchObject({
       previousEntry: null,
       nextEntry: { id: city.id, title: 'Cloud City' },
-      source: {
-        kind: 'workshop',
-        workshop: {
-          packageEntries: [
-            { id: lin.id, kind: 'character', title: 'Lin', aliases: [] },
-            { id: su.id, kind: 'character', title: 'Su', aliases: ['Little Su'] },
-            { id: city.id, kind: 'lore', title: 'Cloud City', aliases: ['The City'], category: 'Places / Factions' },
-          ],
-        },
+      workshop: {
+        packageEntries: [
+          { id: lin.id, kind: 'character', title: 'Lin', aliases: [] },
+          { id: su.id, kind: 'character', title: 'Su', aliases: ['Little Su'] },
+          { id: city.id, kind: 'lore', title: 'Cloud City', aliases: ['The City'], category: 'Places / Factions' },
+        ],
       },
     });
 

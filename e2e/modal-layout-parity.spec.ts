@@ -87,6 +87,24 @@ async function expectPortraitPreviewPaint(dialog: Locator, visible: boolean) {
   ))).toBe(visible);
 }
 
+test('a long Lore title stays still while the entry scrolls on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  const name = '沿北境雪岭远行的访客与江海诸国历年往来记事'.repeat(4);
+  const dialog = await openWorkshop(page, name, 'text');
+  const title = dialog.getByRole('heading', { name, exact: true });
+  const titleScroll = await title.evaluate((heading) => {
+    heading.scrollTop = heading.scrollHeight;
+    return heading.scrollTop;
+  });
+  expect(titleScroll).toBe(0);
+
+  const lastParagraph = dialog.getByText('第 35 段：沿山路前行，记录山川和人物的故事。', { exact: true });
+  await lastParagraph.scrollIntoViewIfNeeded();
+  await expect(lastParagraph).toBeInViewport({ ratio: 1 });
+  await dialog.getByRole('button', { name: translate(modalMessages, 'en', 'closeDetails') }).click();
+  await expect(dialog).toBeHidden();
+});
+
 test('the Lore frame resizes continuously when reading opens or closes', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const dialog = await openWorkshop(page, 'Lore frame motion', 'lore');
