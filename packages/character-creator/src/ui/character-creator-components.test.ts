@@ -1,7 +1,7 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { changeCreatorLocale } from '../i18n';
 import { createApp, nextTick, type Component } from 'vue';
-import { fireEvent, within } from '@testing-library/react';
+import { fireEvent, waitFor, within } from '@testing-library/react';
 import type { OpeningDirectoryV1 } from '@daoyuan/domain/opening/directory';
 import PresetGallery from './PresetGallery.vue';
 import AtomicPicker from './AtomicPicker.vue';
@@ -107,7 +107,7 @@ function renderCreator(draft?: OpeningDraft, presets = directory, hostOverrides:
   return render(CharacterCreatorApp, { options: {
     workshopOrigin: 'https://workshop.example',
     host: {
-      target: null, initialDraft: draft ? { values: draft, step: 0, pending: null } : null, initialError: null,
+      target: null, initialDraft: draft ? { values: draft, step: 0, pending: null } : null, initialError: null, initialSaveError: null,
       pending: () => null, subscribe: () => () => undefined, maintainCompletedOpening: async () => {}, legacyPresets: () => ({ presets: [], warning: null }),
       ...hostOverrides,
     },
@@ -183,7 +183,7 @@ describe('character creator secondary preset pages', () => {
     const view = render(CharacterCreatorApp, { options: {
       workshopOrigin: 'https://workshop.example',
       host: {
-        target: null, initialDraft: null, initialError: null,
+        target: null, initialDraft: null, initialError: null, initialSaveError: null,
         pending: () => null, subscribe: () => () => undefined, maintainCompletedOpening: async () => {}, legacyPresets: () => ({ presets: [], warning: null }),
       },
       directoryClient: {
@@ -299,7 +299,7 @@ describe('character creator secondary preset pages', () => {
     replacement.protagonist.name = '重新载入的人物';
     const view = renderCreator(draft, directory, {
       subscribe: (listener) => { notify = listener; return () => undefined; },
-      reloadDraft: () => ({ values: replacement, step: 0, pending: null }),
+      reloadDraft: async () => ({ values: replacement, step: 0, pending: null }),
     });
     await clickAndRender(view.getByRole('button', { name: /03\s*道侣/u }));
     await clickAndRender(view.getByRole('button', { name: '编辑旧同行' }));
@@ -308,7 +308,7 @@ describe('character creator secondary preset pages', () => {
     await nextTick();
     await clickAndRender(view.getByRole('button', { name: '重新载入草稿' }));
     expect(view.queryByRole('heading', { name: '种族预设' })).toBeNull();
-    expect(view.getByRole('heading', { name: '人物与模式' })).toBe(document.activeElement);
+    await waitFor(() => expect(view.getByRole('heading', { name: '人物与模式' })).toBe(document.activeElement));
     expect((view.getByRole('textbox', { name: '姓名' }) as HTMLInputElement).value).toBe('重新载入的人物');
   });
 
@@ -342,11 +342,11 @@ describe('character creator failure diagnostics', () => {
     const failure = creatorFailureOf(new OpeningStorageError('unconfirmed', 'The browser did not confirm that the draft was saved. Export a backup before retrying.'),
       'The draft is not saved. Export a backup.', { operation: 'save-draft', outcome: 'draft-unconfirmed' });
     const restored = createOpeningDraft(); restored.protagonist.name = '已保存';
-    const reloadDraft = vi.fn(() => ({ values: restored, step: 0, pending: null }));
+    const reloadDraft = vi.fn(async () => ({ values: restored, step: 0, pending: null }));
     const view = renderCreator(undefined, directory, { initialError: failure, reloadDraft });
     await clickAndRender(view.getByRole('button', { name: 'Reload draft' }));
     expect(reloadDraft).toHaveBeenCalledOnce();
-    expect(view.queryByRole('button', { name: 'Reload draft' })).toBeNull();
+    await waitFor(() => expect(view.queryByRole('button', { name: 'Reload draft' })).toBeNull());
     expect((view.getByRole('textbox', { name: /^Name/ }) as HTMLInputElement).value).toBe('已保存');
   });
   it('keeps the diagnostics selectable when copying is blocked', async () => {

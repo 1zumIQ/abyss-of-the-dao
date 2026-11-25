@@ -30,7 +30,7 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
   const selectedCompanion = ref<number | undefined>(draft.value.companions.length ? 0 : undefined);
   const directory = shallowRef(directoryClient.getSnapshot());
   const saved = ref(Boolean(host.initialDraft));
-  const saveError = ref<CreatorFeedback | null>(host.initialError);
+  const saveError = ref<CreatorFeedback | null>(host.initialSaveError ?? host.initialError);
   const blockingError = ref<CreatorFeedback | null>(host.initialError);
   const status = ref<CreatorFeedback | null>(null);
   const busy = ref(false);
@@ -129,7 +129,6 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
       if (issues.value.length) { status.value = { key: 'Complete the missing details in the overview first.' }; return; }
     }
     flush();
-    if (saveError.value) { status.value = saveError.value; return; }
     busy.value = true;
     try {
       if (action === 'start') await host.start(draft.value, step.value);
@@ -143,9 +142,12 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
       status.value = failure(error, `${action}-opening`, recovery ? 'opening-pending' : 'chat-unchanged');
     } finally { pending.value = host.pending(); busy.value = false; }
   }
-  function reload() {
+  async function reload() {
+    if (busy.value || targetChanged.value) return;
+    busy.value = true;
     try {
-      const restored = host.reloadDraft();
+      const restored = await host.reloadDraft();
+      if (targetChanged.value) return;
       draft.value = restored?.values ?? createOpeningDraft();
       step.value = restored?.step ?? 0;
       pending.value = host.pending();
@@ -153,6 +155,7 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
       externalChange.value = false; blockingError.value = null; saveError.value = null;
       saved.value = Boolean(restored); status.value = { key: 'This chat’s draft was reloaded.' };
     } catch (error) { reportError(error, 'reload-draft'); }
+    finally { busy.value = false; }
   }
   function reset() {
     try {

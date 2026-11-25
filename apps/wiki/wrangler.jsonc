@@ -24,7 +24,9 @@
     "run_worker_first": [
       "/_daoyuan/catalog-search*",
       "/_daoyuan/modal-descriptor*",
-      "/applause-character-registry.json"
+      "/applause-character-registry.json",
+      "/sitemap.xml",
+      "/sitemap.md"
     ]
   },
   "images": {
@@ -51,6 +53,10 @@
   "r2_buckets": [
     { "binding": "CACHE_BODIES", "bucket_name": "daoyuan-wiki-response-cache" }
   ],
+  "flagship": [{ "binding": "WIKI_FLAGS", "app_id": "162451b6-2231-48d6-aab1-6e7a9d833586" }],
+  "kv_namespaces": [
+    { "binding": "WIKI_DATASETS", "id": "efed92786d104ea5baa0d51f0b55c09f" }
+  ],
   "durable_objects": {
     "bindings": [
       { "name": "CACHE_METADATA", "class_name": "CacheMetadata" },
@@ -60,7 +66,9 @@
   "version_metadata": { "binding": "CF_VERSION_METADATA" },
   "ratelimits": [
     { "name": "APPLAUSE_WRITE_RATE_LIMITER", "namespace_id": "11001", "simple": { "limit": 24, "period": 10 } },
-    { "name": "APPLAUSE_READ_RATE_LIMITER", "namespace_id": "11002", "simple": { "limit": 60, "period": 10 } }
+    { "name": "APPLAUSE_READ_RATE_LIMITER", "namespace_id": "11002", "simple": { "limit": 60, "period": 10 } },
+    { "name": "SHARE_IMAGE_RATE_LIMITER", "namespace_id": "11004", "simple": { "limit": 60, "period": 10 } },
+    { "name": "SHARE_CREATE_RATE_LIMITER", "namespace_id": "11005", "simple": { "limit": 20, "period": 60 } }
   ],
   "triggers": {
     "crons": ["1 16 * * 1"]
@@ -88,7 +96,9 @@
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
       "ratelimits": [
         { "name": "APPLAUSE_WRITE_RATE_LIMITER", "namespace_id": "12001", "simple": { "limit": 24, "period": 10 } },
-        { "name": "APPLAUSE_READ_RATE_LIMITER", "namespace_id": "12002", "simple": { "limit": 60, "period": 10 } }
+        { "name": "APPLAUSE_READ_RATE_LIMITER", "namespace_id": "12002", "simple": { "limit": 60, "period": 10 } },
+        { "name": "SHARE_IMAGE_RATE_LIMITER", "namespace_id": "12004", "simple": { "limit": 60, "period": 10 } },
+        { "name": "SHARE_CREATE_RATE_LIMITER", "namespace_id": "12005", "simple": { "limit": 20, "period": 60 } }
       ],
       "routes": [
         {
@@ -102,10 +112,10 @@
       "r2_buckets": [
         { "binding": "CACHE_BODIES", "bucket_name": "daoyuan-wiki-preview-response-cache" }
       ],
+      "flagship": [{ "binding": "WIKI_FLAGS", "app_id": "8e5d3f69-8436-4373-8fe5-d87c714ee576" }],
       // daoyuan-wiki-preview-datasets: written by the Preview Workshop. Local
       // development runs this environment, so it simulates the namespace
-      // locally. The top level is Production, which has no namespace yet: a
-      // top-level binding without an ID would be provisioned on deploy.
+      // locally. Production binds its own namespace at the top level.
       "kv_namespaces": [
         { "binding": "WIKI_DATASETS", "id": "1f5dcd03a3304b768c5f38e451d0297b" }
       ],

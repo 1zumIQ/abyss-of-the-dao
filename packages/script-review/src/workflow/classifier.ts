@@ -202,9 +202,64 @@ const decisionsResponseSchema = decisionsModelSchema.extend({
   ])),
 });
 
+/**
+ * The token counters of one Decisions response, kept so its cost can be
+ * computed: Decisions caches shared input implicitly and bills cache writes,
+ * which the Gateway's own cost field has been seen to leave out.
+ * `inputTokens` includes the cached reads and writes.
+ */
+export type ScriptReviewClassifierUsage = Readonly<{
+  inputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  outputTokens: number;
+}>;
+
+const tokenCountSchema = z.number().int().nonnegative();
+const tokenDetailsSchema = z.object({
+  cached_tokens: tokenCountSchema.optional(),
+  cache_read_tokens: tokenCountSchema.optional(),
+  cache_write_tokens: tokenCountSchema.optional(),
+  cache_creation_tokens: tokenCountSchema.optional(),
+}).optional();
+// Responses spells the counters `input_tokens`; Chat Completions spells them `prompt_tokens`.
+const decisionsUsageSchema = z.object({
+  usage: z.object({
+    input_tokens: tokenCountSchema.optional(),
+    prompt_tokens: tokenCountSchema.optional(),
+    input_tokens_details: tokenDetailsSchema,
+    prompt_tokens_details: tokenDetailsSchema,
+    output_tokens: tokenCountSchema.optional(),
+    completion_tokens: tokenCountSchema.optional(),
+  }),
+});
+
+/**
+ * The counters a Decisions response reports, or `null` when it reports none.
+ * Usage is telemetry, so a response whose usage is malformed still decodes.
+ */
+export function scriptReviewDecisionsUsage(body: unknown): ScriptReviewClassifierUsage | null {
+  const parsed = decisionsUsageSchema.safeParse(body);
+  if (!parsed.success) return null;
+  const { usage } = parsed.data;
+  const inputTokens = usage.input_tokens ?? usage.prompt_tokens;
+  if (inputTokens === undefined) return null;
+  const details = usage.input_tokens_details ?? usage.prompt_tokens_details ?? {};
+  return {
+    inputTokens,
+    cacheReadTokens: details.cached_tokens ?? details.cache_read_tokens ?? 0,
+    cacheWriteTokens: details.cache_write_tokens ?? details.cache_creation_tokens ?? 0,
+    outputTokens: usage.output_tokens ?? usage.completion_tokens ?? 0,
+  };
+}
+
 export type ScriptReviewDecisionsAnswer =
-  | Readonly<{ kind: 'answered'; risks: readonly Readonly<{ questionId: string; probability: number }>[] }>
-  | Readonly<{ kind: 'refused' }>
+  | Readonly<{
+    kind: 'answered';
+    risks: readonly Readonly<{ questionId: string; probability: number }>[];
+    usage: ScriptReviewClassifierUsage | null;
+  }>
+  | Readonly<{ kind: 'refused'; usage: ScriptReviewClassifierUsage | null }>
   | Readonly<{ kind: 'model_mismatch' }>;
 
 /**
@@ -219,7 +274,8 @@ export function decodeScriptReviewDecisions(body: unknown): ScriptReviewDecision
   const parsed = decisionsResponseSchema.safeParse(body);
   if (!parsed.success) throw new Error('The risk classifier response is malformed', { cause: parsed.error });
   const { answers } = parsed.data;
-  if (answers.some(({ type }) => type === 'refusal')) return { kind: 'refused' };
+  const usage = scriptReviewDecisionsUsage(body);
+  if (answers.some(({ type }) => type === 'refusal')) return { kind: 'refused', usage };
   const probabilities = new Map<string, number>();
   for (const answer of answers) {
     if (answer.type !== 'predicate' || answer.name === null || !QUESTION_NAMES.has(answer.name)
@@ -232,6 +288,7 @@ export function decodeScriptReviewDecisions(body: unknown): ScriptReviewDecision
   return {
     kind: 'answered',
     risks: SCRIPT_REVIEW_RISK_QUESTIONS.map(({ name }) => ({ questionId: name, probability: probabilities.get(name)! })),
+    usage,
   };
 }
 
@@ -254,13 +311,15 @@ export type ScriptReviewClassifier = Readonly<{
     metadata: Readonly<{ attemptId: string; entryId: string; questionSetId: string }>;
     timeoutMs: number;
     retries: typeof AGENT_MODEL_REQUEST_RETRY;
+    /** Aborts the call, the gateway's retries included, at the caller's deadline. */
+    signal?: AbortSignal;
   }>): Promise<ScriptReviewClassifierResult>;
 }>;
 
 /** Calls and decodes the classifier under the same policy for the stage and the Agent's tool. */
 export async function classifyScriptReviewRequest(
   classifier: ScriptReviewClassifier,
-  input: Readonly<{ attemptId: string; entryId: string; request: ScriptReviewDecisionsRequest }>,
+  input: Readonly<{ attemptId: string; entryId: string; request: ScriptReviewDecisionsRequest; signal?: AbortSignal }>,
 ): Promise<ScriptReviewDecisionsAnswer | Readonly<{ kind: 'unavailable' }>> {
   const result = await classifier.decide({
     model: SCRIPT_REVIEW_CLASSIFIER_MODEL,
@@ -268,6 +327,7 @@ export async function classifyScriptReviewRequest(
     metadata: { attemptId: input.attemptId, entryId: input.entryId, questionSetId: SCRIPT_REVIEW_QUESTION_SET_ID },
     timeoutMs: SCRIPT_REVIEW_CLASSIFIER_REQUEST_MS,
     retries: AGENT_MODEL_REQUEST_RETRY,
+    ...(input.signal === undefined ? {} : { signal: input.signal }),
   });
   return result.kind === 'unavailable' ? result : decodeScriptReviewDecisions(result.body);
 }

@@ -44,7 +44,7 @@ no fully accepted whole-site browser minimum is recorded.
 
 ## Startup capability checks
 
-[`@daoyuan/ui/embed/capabilities`][embed-capabilities] is the one probe for
+[`@daoyuan/embed/host/capabilities`][embed-capabilities] is the one probe for
 engine features and their public API names. A surface declares the features it
 uses without a fallback, checks them with `listMissingEmbedCapabilities()` when
 it starts, and names the missing ones in its notice and diagnostics. A feature
@@ -67,7 +67,7 @@ HTTP Tavern host does not have. Code that can run in that frame uses
 | --- | --- |
 | [Workshop host][tavern-spec] | Declared SillyTavern range **≥1.17.0**; bootstrap checks Helper/native APIs. Metadata round trips and prompt isolation are required before writes. Incompatible parent-owned runtimes require a full Tavern-page reload. |
 | [Creator libraries and cards][creator-release] | Helper provides **Vue 3.x ≥3.5** and **Zod v4**. Exact cards: **5.2.0 / 5.3.0 / 5.4.0 / 5.4.2**, original starting world and supported initial single-character chat. |
-| [Creator persistence / HTTP][creator-release] | Pending state must persist in owner-window localStorage before host writes. LAN HTTP uses the shared [SHA-256][crypto-sha256] fallback; DPoP uses [its Ed25519 fallback][dpop-spec]. |
+| [Creator persistence / HTTP][creator-release] | Opening recovery must commit in the Tavern owner's IndexedDB before host writes. Editable drafts use best-effort localStorage. LAN HTTP uses the shared [SHA-256][crypto-sha256] fallback; DPoP uses [its Ed25519 fallback][dpop-spec]. |
 | [Iframe login][auth-spec] | Requires appropriate iframe/CSP permissions and bound source/origin. Cookie usability is probed in the actual partition; Storage Access denial can select another permitted auth path. |
 | [DPoP][dpop-spec] | Registered applause/artifact-download consumers only, after an explicit Cookie miss. Uses [native P-256 WebCrypto][crypto-p256] where available, otherwise a JavaScript-managed [Ed25519 key][crypto-ed25519-keys] with weaker protection. Requires secure randomness and durable IndexedDB; no memory credential fallback or full Workshop session. |
 | [Tauri external auth][external-auth-host] | Requires ABI **≥1**, `invoke.safeInvoke` and a verified frame-bound bridge. No universal TauriTavern release-version minimum is established. |
@@ -128,10 +128,10 @@ Runtime pins and exact historical-reader ranges remain with their owners:
 [crypto-p256]: ../../packages/crypto/src/p256.ts
 [crypto-ed25519-keys]: ../../packages/crypto/src/ed25519-keys.ts
 [crypto-test-boundary]: ../../packages/crypto/testing/native-subtle.ts
-[abort-signal]: ../../packages/ui/src/embed/abort-signal.ts
+[abort-signal]: ../../packages/embed/src/host/abort-signal.ts
 [release-document-fetch]: ../../packages/previewer/src/workshop/client/release-document-fetch.ts
-[embed-capabilities]: ../../packages/ui/src/embed/capabilities.ts
-[random-id]: ../../packages/ui/src/embed/random-id.ts
+[embed-capabilities]: ../../packages/embed/src/host/capabilities.ts
+[random-id]: ../../packages/embed/src/host/random-id.ts
 [tavern-requirements]: ../../packages/tavern-runtime/src/runtime/browser-requirements.ts
 [preview-requirements]: ../../packages/previewer/src/workshop/session/load-session.ts
 [term-requirements]: ../../packages/terms-widget/src/entrypoint/browser-requirements.ts

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { catalogAssetOrigin } from './fixtures/catalog-asset-origin-address';
 import { nextFrames, waitForSettledPage } from './fixtures/settle';
 
 type Box = NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>;
@@ -196,7 +197,7 @@ for (const viewport of [MOBILE_VIEWPORT, { width: 1_280, height: 900 }]) {
 
     let releaseOriginals!: () => void;
     const originalsReleased = new Promise<void>((resolve) => { releaseOriginals = resolve; });
-    await page.route('https://cdn.daoyuan.mayuworld.com/**', async (route) => {
+    await page.route(`${catalogAssetOrigin}/**`, async (route) => {
       await originalsReleased;
       await route.continue();
     });
@@ -389,7 +390,9 @@ test('vertical portrait controls stay usable after collapse and touch drag', asy
   const dialog = await openTargetModal(page);
   const portraitGroup = dialog.getByRole('group', { name: 'Switch portrait' });
   const portraits = portraitGroup.getByRole('button', { name: /^portrait \d+$/ });
-  expect(await portraits.count()).toBeGreaterThan(4);
+  // The named dialog is visible from its optimistic surface on; the portrait
+  // controls arrive with the loaded dialog.
+  await expect.poll(() => portraits.count()).toBeGreaterThan(4);
   const thirdPortrait = portraits.nth(2);
   const lastPortrait = portraits.last();
 

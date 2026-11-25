@@ -254,32 +254,6 @@ describe('Cloudflare Wrangler command boundary', () => {
     expect(args).not.toContain('--secrets-file');
   });
 
-  it('materializes the enabled scripts zone pair into plaintext Worker vars', () => {
-    const input = parseDeploymentInput('preview', {
-      ...deploymentInput('preview'),
-      DAOYUAN_SCRIPTS_ZONE_ENABLED: 'true',
-      SCRIPTS_ZONE_ORIGIN: 'https://scripts.example',
-    }, TARGET_ORIGINS.preview);
-    expect(input.SCRIPTS_ZONE_ORIGIN).toBe('https://scripts.example');
-
-    const config = materializeWranglerConfig('preview', {
-      name: 'daoyuan-wiki-preview',
-      main: 'index.js',
-      assets: {
-        binding: 'ASSETS',
-        directory: '../client',
-      },
-      routes: [{
-        pattern: 'preview.example.com',
-        custom_domain: true,
-      }],
-    }, input, '/tmp/wiki/dist/server');
-    expect(config.vars).toMatchObject({
-      DAOYUAN_SCRIPTS_ZONE_ENABLED: 'true',
-      SCRIPTS_ZONE_ORIGIN: 'https://scripts.example',
-    });
-  });
-
   it('materializes the Sentry reporter variables and rejects an enabled reporter without a valid DSN', () => {
     const input = parseDeploymentInput('preview', {
       ...deploymentInput('preview'),
@@ -310,25 +284,15 @@ describe('Cloudflare Wrangler command boundary', () => {
     }, TARGET_ORIGINS.preview)).toThrow('NEXT_PUBLIC_SENTRY_DSN');
   });
 
-  it('rejects a partial or insecure scripts zone configuration', () => {
-    expect(() => parseDeploymentInput('preview', {
-      ...deploymentInput('preview'),
+  it('names each variable the deployment input does not accept', () => {
+    const input = {
+      ...deploymentInput('production'),
       DAOYUAN_SCRIPTS_ZONE_ENABLED: 'true',
-    }, TARGET_ORIGINS.preview)).toThrow('SCRIPTS_ZONE_ORIGIN');
-    expect(() => parseDeploymentInput('preview', {
-      ...deploymentInput('preview'),
       SCRIPTS_ZONE_ORIGIN: 'https://scripts.example',
-    }, TARGET_ORIGINS.preview)).toThrow('SCRIPTS_ZONE_ORIGIN');
-    expect(() => parseDeploymentInput('preview', {
-      ...deploymentInput('preview'),
-      DAOYUAN_SCRIPTS_ZONE_ENABLED: 'true',
-      SCRIPTS_ZONE_ORIGIN: 'http://scripts.example',
-    }, TARGET_ORIGINS.preview)).toThrow('SCRIPTS_ZONE_ORIGIN');
-    expect(() => parseDeploymentInput('preview', {
-      ...deploymentInput('preview'),
-      DAOYUAN_SCRIPTS_ZONE_ENABLED: 'true',
-      SCRIPTS_ZONE_ORIGIN: 'https://scripts.example/fixtures',
-    }, TARGET_ORIGINS.preview)).toThrow('SCRIPTS_ZONE_ORIGIN');
+    };
+
+    expect(() => parseDeploymentInput('production', input, TARGET_ORIGINS.production))
+      .toThrow(/^- DAOYUAN_SCRIPTS_ZONE_ENABLED\n- SCRIPTS_ZONE_ORIGIN$/mu);
   });
 
   it('checks a candidate version through a dry-run upload', () => {

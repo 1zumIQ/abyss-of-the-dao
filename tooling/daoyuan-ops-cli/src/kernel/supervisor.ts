@@ -41,7 +41,7 @@ export type CliOptions = Readonly<{
   environment: Readonly<Record<string, string | undefined>>;
   stdin: NodeJS.ReadableStream & { isTTY?: boolean };
   now?: () => Date;
-  /** App declarations; each App's `daoyuan.config.ts` is read when absent. */
+  /** Declarations; every declaring workspace's `daoyuan.config.ts` is read when absent. */
   declarations?: readonly LoadedDeclaration[];
   /** Absolute implementation module of a contract; tests point fixtures elsewhere. */
   moduleOf?: (contract: OperationContract) => string;

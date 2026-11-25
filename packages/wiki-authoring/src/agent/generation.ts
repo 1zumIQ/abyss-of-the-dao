@@ -1,7 +1,5 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
-
 import { z } from 'zod';
 
 import {
@@ -17,34 +15,50 @@ import {
   type AgentSettings,
   type AgentSettingsRows,
 } from '@daoyuan/agent-runtime/settings';
+import { readAgentModelUsage, type AgentModelUsage } from '@daoyuan/agent-runtime/usage';
 import type { AgentWorkspaceFile } from '@daoyuan/agent-runtime/workspace';
 import type { ManagedImage } from '@daoyuan/content/images';
-import type { WikiEntryCitation } from '@daoyuan/content/wiki-dataset';
-import type { WikiEntryContent } from '@daoyuan/content/wiki-dataset/entry-content';
 import {
   WORKSHOP_RELEASE_ENTRY_ID_PREFIX,
   WORKSHOP_UUID_PATTERN,
 } from '@daoyuan/content/workshop-identity';
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
-import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
-import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
+import { createEnvelopeSchema, createVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 
-import type { WikiGeneratedRevisionOutcome, WikiRevisionRejection } from '../server/entry-revisions';
+import { wikiGenerationOperationId } from '../generation-operation-id';
+import type {
+  WikiGeneratedProposalInput,
+  WikiGeneratedRevisionInput,
+  WikiGeneratedRevisionOutcome,
+  WikiImageRefreshInput,
+  WikiImageRefreshOutcome,
+  WikiRevisionRejection,
+} from '../server/entry-revisions';
 import type {
   WikiGenerationEntrySettlement,
   WikiGenerationRunOrigin,
   WikiGenerationRunRecord,
+  WikiGenerationRunRecording,
+  WikiGenerationSkipReason,
+  WikiGenerationUnsettledLane,
 } from '../server/generation-runs';
 import type { WikiGenerationTargets } from '../server/generation-source';
-import type { WikiAutomaticSelectionRefusal } from '../server/release-source';
+import type { WikiGeneratedResultSupersession } from '../server/release-source';
 import { wikiReferenceVersionFor, type WikiReferenceIndex } from './references';
 import type { WikiSdkManifestV1 } from './sdk';
 import { WIKI_AGENT_MAX_PROMPT_TIMEOUT_MINUTES, wikiAgentSettingsPolicy } from './settings';
-import { wikiGenerationSource, wikiSourceMaterials, type WikiGenerationSource } from './source';
+import {
+  wikiGenerationSource,
+  wikiSourceEntry,
+  wikiSourceMaterialHash,
+  wikiSourceMaterials,
+  type WikiGenerationSource,
+} from './source';
 import {
   checkWikiGroupAnswer,
   wikiGroupAnswerSchema,
   wikiGroupProblemLines,
+  wikiGroupCorrectionRequest,
   wikiGroupPrompt,
   type WikiGroupAnswer,
   type WikiSummaryContext,
@@ -63,21 +77,28 @@ import {
  * summarization and automatic publication".
  */
 
-/** The most entries one Agent writes in one conversation (the design's m). */
-export const WIKI_GENERATION_GROUP_SIZE = 12;
+/**
+ * The most entries one Agent writes in one conversation (the design's m). A
+ * release of up to this many entries stays with one Agent on one lane.
+ */
+export const WIKI_GENERATION_GROUP_SIZE = 64;
 /** The most Agents that work on one package at a time (the design's n). */
 export const WIKI_GENERATION_MAX_AGENTS = 4;
 
 /**
- * Deals a run's entries to its lanes: groups of at most
- * `WIKI_GENERATION_GROUP_SIZE` in release order, group `i` to lane
- * `i mod lanes`. The allocation is fixed when the run starts, so the lanes
- * need no coordinator.
+ * Deals a run's entries to its lanes: as few groups as hold them at
+ * `WIKI_GENERATION_GROUP_SIZE` at most, in release order and of sizes that
+ * differ by one at most, so no lane waits on a far larger group than another;
+ * group `i` goes to lane `i mod lanes`. The allocation is fixed when the run
+ * starts, so the lanes need no coordinator.
  */
 export function allocateWikiGenerationLanes(entryIds: readonly string[]): string[][][] {
+  const count = Math.ceil(entryIds.length / WIKI_GENERATION_GROUP_SIZE);
   const groups: string[][] = [];
-  for (let start = 0; start < entryIds.length; start += WIKI_GENERATION_GROUP_SIZE) {
-    groups.push(entryIds.slice(start, start + WIKI_GENERATION_GROUP_SIZE));
+  for (let position = 0, start = 0; position < count; position += 1) {
+    const size = Math.floor(entryIds.length / count) + (position < entryIds.length % count ? 1 : 0);
+    groups.push(entryIds.slice(start, start + size));
+    start += size;
   }
   const lanes: string[][][] = Array.from({ length: Math.min(WIKI_GENERATION_MAX_AGENTS, groups.length) }, () => []);
   for (const [position, group] of groups.entries()) lanes[position % lanes.length]!.push(group);
@@ -91,37 +112,46 @@ const uuidSchema = z.string().regex(WORKSHOP_UUID_PATTERN);
  * The settings the run fixed are held by the lane's Agent. A queued instance
  * outlives a deployment, so this is a persisted lineage.
  */
-export const wikiGenerationWorkflowInputCodec = createSingleVersionEnvelopeCodec({
-  schemaVersion: 1,
-  dataSchema: z.object({
-    runId: uuidSchema,
-    lane: z.number().int().min(0).max(WIKI_GENERATION_MAX_AGENTS - 1),
-    packageId: packageIdSchemaV1,
-    releaseId: uuidSchema,
-    version: z.string().min(1),
-    /** The operator who started the run; null for an automatic one. */
-    actorProfileId: uuidSchema.nullable(),
-    groups: z.array(z.array(uuidSchema).min(1).max(WIKI_GENERATION_GROUP_SIZE)).min(1),
-    /** Whether the run may replace Agent pages written from its own release; absent before it existed. */
-    rewrite: z.boolean().default(false),
-  }),
+const workflowInputV1 = z.object({
+  runId: uuidSchema,
+  lane: z.number().int().min(0).max(WIKI_GENERATION_MAX_AGENTS - 1),
+  packageId: packageIdSchemaV1,
+  releaseId: uuidSchema,
+  version: z.string().min(1),
+  /** The operator who started the run; null for an automatic one. */
+  actorProfileId: uuidSchema.nullable(),
+  // V1's shipped bound, independent of the current group size.
+  groups: z.array(z.array(uuidSchema).min(1).max(12)).min(1),
+  /** Whether a v1 lane may replace Agent pages written from its own release. */
+  rewrite: z.boolean().default(false),
 });
-
-export type WikiGenerationWorkflowInput = ReturnType<typeof wikiGenerationWorkflowInputCodec.encode>['data'];
+/** V2: groups of up to `WIKI_GENERATION_GROUP_SIZE`, and review generation. */
+const workflowInput = workflowInputV1.extend({
+  groups: z.array(z.array(uuidSchema).min(1).max(WIKI_GENERATION_GROUP_SIZE)).min(1),
+  review: z.literal(true).optional(),
+});
+const workflowEnvelopeV1 = createEnvelopeSchema(1, workflowInputV1);
 
 /**
- * The revision ID of an entry's result in a run. It is derived, so a replayed
- * check step finds the revision an earlier attempt committed, and a new run
- * is a new operation.
+ * The writer emits v1 whenever it round-trips, as for an automatic lane whose
+ * groups stay within twelve; review generation or a larger group needs v2.
  */
-export function wikiGenerationOperationId(runId: string, entryId: string): string {
-  const bytes = createHash('sha256').update(`wiki-generation:${runId}:${entryId}`).digest().subarray(0, 16);
-  // A version 8 (custom) UUID of the RFC 9562 variant.
-  bytes[6] = (bytes[6]! & 0x0f) | 0x80;
-  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
-  const hex = bytes.toString('hex');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-}
+export const wikiGenerationWorkflowInputCodec = createVersionedEnvelopeCodec({
+  schemaVersion: 2,
+  dataSchema: workflowInput,
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
+    workflowEnvelopeV1,
+    createEnvelopeSchema(2, workflowInput),
+  ]),
+  migrate: ({ data }): z.output<typeof workflowInput> => data,
+  downlevel: [{
+    schemaVersion: 1,
+    envelopeSchema: workflowEnvelopeV1,
+    lower: ({ review: _review, ...data }) => data,
+  }],
+});
+
+export type WikiGenerationWorkflowInput = z.output<typeof workflowInput>;
 
 // --- Starting a run ---
 
@@ -129,12 +159,8 @@ export type WikiGenerationRequest = Readonly<{
   packageId: string;
   /** Only these entries of the release; by default every entry the automatic rule would write. */
   entryIds?: readonly string[];
-  /**
-   * Also rewrite listed Agent pages that were written from the run's own
-   * release, which the automatic rule otherwise keeps. Human and hidden pages
-   * are kept whatever the request says.
-   */
-  rewrite?: boolean;
+  /** Write proposals instead of selecting revisions. Only a manual run may do this. */
+  review?: boolean;
   /** Who or what asks: an operator, or the Registry event an automatic run follows. */
   origin: WikiGenerationRunOrigin;
   /** False only plans: it reports what a run would write and starts nothing. */
@@ -157,10 +183,17 @@ export type WikiGenerationRunPlan = Readonly<{
   fallback: boolean;
   /** Entries the run writes. */
   entries: number;
-  /** Entries of the release it leaves alone, by the automatic rule's reason. */
-  kept: Readonly<Record<WikiAutomaticSelectionRefusal, number>>;
+  /**
+   * Entries of the release it leaves alone, by the automatic rule's reason
+   * or because another running run already writes them.
+   */
+  kept: Readonly<Record<WikiGenerationSkipReason, number>>;
   /** Null when nothing was started: a plan, or a release with nothing to write. */
   runId: string | null;
+  /**
+   * `workflowRunId` is null in a plan, and in a recorded run for a lane
+   * whose Workflow did not start; that lane's entries are recorded failed.
+   */
   lanes: readonly Readonly<{ lane: number; groups: number; entries: number; workflowRunId: string | null }>[];
 }>;
 
@@ -188,20 +221,34 @@ export type WikiGenerationStartRuntime = Readonly<{
   readSdkManifest(revision: string): Promise<WikiSdkManifestV1 | null>;
   readTargets(packageId: string): Promise<WikiGenerationTargets | null>;
   newRunId(): string;
-  /** Records a run and its entries; called before its first lane starts. */
-  recordRun(record: WikiGenerationRunRecord): Promise<void>;
+  /**
+   * Records a run and its entries; called before its first lane starts.
+   * `busy` when another running run still writes some of them: nothing is
+   * recorded.
+   */
+  recordRun(record: WikiGenerationRunRecord): Promise<WikiGenerationRunRecording>;
   /** Fails the entries of a lane whose Workflow did not start. */
   failLane(input: Readonly<{ runId: string; lane: number; reason: string }>): Promise<void>;
-  /** Hands a lane's Agent the run's settings and starts its Workflow; returns the Workflow run ID. */
+  /**
+   * Hands a lane's Agent the run's settings and starts its Workflow under the
+   * lane's stable instance ID, so a repeated start finds the same Workflow;
+   * returns the Workflow run ID.
+   */
   startLane(input: WikiGenerationWorkflowInput, settings: AgentSettings): Promise<string>;
+  /** Reports a lane that could not start, or whose entries could not be failed. */
+  reportLaneFailure(error: unknown, lane: Readonly<{ runId: string; lane: number }>): void;
 }>;
+
+/** How often a start asks for a lane's Workflow before it records the lane as not started. */
+const LANE_START_ATTEMPTS = 3;
 
 /**
  * Plans, and with `apply` starts, the generation runs of a package: one for
  * its highest available release and one for each older release a yank
  * fallback writes from. It fixes the model and the SDK commit for all of them
  * and writes only the entries the automatic rule would select a result for,
- * so a rerun costs nothing for entries that already have a current document.
+ * so a rerun, or a release that leaves an entry's content unchanged, costs
+ * nothing for entries that already have a current document.
  * The allocation's Agent limit holds per run.
  */
 export async function startWikiGeneration(
@@ -222,69 +269,111 @@ export async function startWikiGeneration(
   const targets = await runtime.readTargets(request.packageId);
   if (targets === null) return { status: 'not_found' };
   const wanted = request.entryIds === undefined ? null : new Set(request.entryIds);
-  const rewrite = request.rewrite === true;
+  const review = request.origin.trigger === 'manual' && request.review === true;
   const actorProfileId = request.origin.trigger === 'manual' ? request.origin.actorProfileId : null;
+  /**
+   * Starts one recorded lane. A lane that still does not start is recorded
+   * failed, so its run settles once the other lanes finish, and the start
+   * goes on with the rest: earlier lanes may already be writing.
+   */
+  const startLane = async (input: WikiGenerationWorkflowInput) => {
+    const { runId, lane } = input;
+    let failure: unknown;
+    for (let attempt = 1; attempt <= LANE_START_ATTEMPTS; attempt += 1) {
+      try {
+        return await runtime.startLane(input, settings);
+      } catch (error) {
+        failure = error;
+      }
+    }
+    runtime.reportLaneFailure(failure, { runId, lane });
+    try {
+      await runtime.failLane({ runId, lane, reason: 'not_started' });
+    } catch (error) {
+      // The scheduled reconciliation fails the lane's entries later.
+      runtime.reportLaneFailure(error, { runId, lane });
+    }
+    return null;
+  };
+
   const runs: WikiGenerationRunPlan[] = [];
   for (const release of targets.withdrawn ? [] : targets.releases) {
     const candidates = release.entries.filter(({ entryId }) => wanted === null || wanted.has(entryId));
-    // A rewrite lets go of listed Agent pages its own release wrote; every other refusal stands.
-    const refusalOf = (entry: (typeof candidates)[number]) => (
-      rewrite && entry.refusal === 'newer_source' && entry.headFromRelease ? null : entry.refusal
-    );
-    const kept = { human: 0, hidden: 0, newer_source: 0 };
-    const skipped: { entryId: string; reason: WikiAutomaticSelectionRefusal }[] = [];
-    for (const entry of candidates) {
-      const refusal = refusalOf(entry);
-      if (refusal === null) continue;
-      kept[refusal] += 1;
-      skipped.push({ entryId: entry.entryId, reason: refusal });
-    }
-    const allocation = allocateWikiGenerationLanes(
-      candidates.filter((entry) => refusalOf(entry) === null).map(({ entryId }) => entryId),
-    );
-    const runId = request.apply && allocation.length > 0 ? runtime.newRunId() : null;
-    if (runId !== null) {
-      await runtime.recordRun({
-        runId,
-        releaseId: release.releaseId,
-        origin: request.origin,
-        scope: wanted === null ? 'release' : 'entries',
-        rewrite,
-        fallback: release.fallback,
-        model: agentModelId(settings),
-        sdkRevision: settings.sdkRevision,
-        lanes: allocation.map((groups) => groups.flat()),
-        skipped,
-      });
-    }
-    const lanes: WikiGenerationRunPlan['lanes'][number][] = [];
-    for (const [lane, groups] of allocation.entries()) {
-      let workflowRunId: string | null = null;
-      if (runId !== null) {
-        try {
-          workflowRunId = await runtime.startLane({
-            runId,
-            lane,
-            packageId: targets.packageId,
-            releaseId: release.releaseId,
-            version: release.version,
-            actorProfileId,
-            groups,
-            rewrite,
-          }, settings);
-        } catch (error) {
-          // The recorded run must not wait on a lane that never started.
-          await runtime.failLane({ runId, lane, reason: 'not_started' });
-          throw error;
+    const claimedSincePlanning = new Set<string>();
+    // A proposed summary can be reviewed even when the head is an editor's revision or the
+    // entry's content is unchanged since the head's release.
+    const refusalOf = (entry: (typeof candidates)[number]): WikiGenerationSkipReason | null => {
+      if (entry.inProgress || claimedSincePlanning.has(entry.entryId)) return 'in_progress';
+      return review && (entry.refusal === 'human' || entry.refusal === 'unchanged_source'
+        || entry.refusal === 'newer_source' && entry.headFromRelease)
+        ? null : entry.refusal;
+    };
+    const plan = () => {
+      const kept: Record<WikiGenerationSkipReason, number> = {
+        human: 0, hidden: 0, newer_source: 0, unchanged_source: 0, in_progress: 0,
+      };
+      const skipped: { entryId: string; reason: WikiGenerationSkipReason }[] = [];
+      const toWrite: string[] = [];
+      for (const entry of candidates) {
+        const reason = refusalOf(entry);
+        if (reason === null) {
+          toWrite.push(entry.entryId);
+        } else {
+          kept[reason] += 1;
+          skipped.push({ entryId: entry.entryId, reason });
         }
       }
+      return { kept, skipped, allocation: allocateWikiGenerationLanes(toWrite) };
+    };
+
+    let planned = plan();
+    let runId: string | null = null;
+    if (request.apply && planned.allocation.length > 0) {
+      const newRunId = runtime.newRunId();
+      // Each busy answer names entries of the plan, which the next plan leaves
+      // out, so this ends once a plan records or has nothing left to write.
+      while (planned.allocation.length > 0) {
+        const recording = await runtime.recordRun({
+          runId: newRunId,
+          releaseId: release.releaseId,
+          origin: request.origin,
+          scope: wanted === null ? 'release' : 'entries',
+          rewrite: review,
+          fallback: release.fallback,
+          model: agentModelId(settings),
+          sdkRevision: settings.sdkRevision,
+          lanes: planned.allocation.map((groups) => groups.flat()),
+          skipped: planned.skipped,
+        });
+        if (recording.status === 'recorded') {
+          runId = newRunId;
+          break;
+        }
+        for (const entryId of recording.entryIds) claimedSincePlanning.add(entryId);
+        planned = plan();
+      }
+    }
+
+    const lanes: WikiGenerationRunPlan['lanes'][number][] = [];
+    for (const [lane, groups] of planned.allocation.entries()) {
+      const workflowRunId = runId === null ? null : await startLane({
+        runId,
+        lane,
+        packageId: targets.packageId,
+        releaseId: release.releaseId,
+        version: release.version,
+        actorProfileId,
+        groups,
+        rewrite: false,
+        ...(review ? { review: true as const } : {}),
+      });
       lanes.push({ lane, groups: groups.length, entries: groups.flat().length, workflowRunId });
     }
     runs.push({
       release: { releaseId: release.releaseId, version: release.version },
       fallback: release.fallback,
-      entries: allocation.flat(2).length,
-      kept,
+      entries: planned.allocation.flat(2).length,
+      kept: planned.kept,
       runId,
       lanes,
     });
@@ -296,6 +385,71 @@ export async function startWikiGeneration(
     sdkRevision: settings.sdkRevision,
     runs,
   };
+}
+
+// --- Reconciling lanes ---
+
+/** How long after its start a run's lanes are left to settle their own entries. */
+export const WIKI_GENERATION_RECONCILE_AFTER_MS = 30 * 60 * 1000;
+/**
+ * How long after its start a lane whose Workflow cannot be read is taken
+ * as one that never started. A status read can fail for a live instance,
+ * so this waits far past any lane's run.
+ */
+export const WIKI_GENERATION_ABSENT_AFTER_MS = 2 * 24 * 60 * 60 * 1000;
+
+/** The App's side of lane reconciliation: the run record and the lanes' Workflows. */
+export type WikiGenerationReconciliationRuntime = Readonly<{
+  /** Lanes with pending entries of runs started before the instant. */
+  listUnsettled(startedBefore: Date): Promise<readonly (WikiGenerationUnsettledLane & Readonly<{ startedAt: Date }>)[]>;
+  /**
+   * The lane Workflow's status; throws when it cannot be read, as for an
+   * instance that does not exist, and with the budget's reason once it ends.
+   */
+  readStatus(lane: WikiGenerationUnsettledLane): Promise<string>;
+  failPending(input: Readonly<{ runId: string; lane: number; reason: string }>): Promise<void>;
+  report(error: unknown, lane: WikiGenerationUnsettledLane): void;
+  now(): number;
+  /** Ends the pass: no lane step starts after it aborts, and the next pass takes the rest. */
+  budget: AbortSignal;
+  /** Reports, once, the lanes the ended budget left unchecked. */
+  reportBudgetEnded(pendingLanes: number): void;
+}>;
+
+const TERMINAL_WORKFLOW_STATUSES: ReadonlySet<string> = new Set(['complete', 'errored', 'terminated']);
+
+/**
+ * Fails the entries that lanes left pending and will never settle, so their
+ * runs finish and can be retried: a lane whose Workflow ended without
+ * recording them is `interrupted`, and one whose Workflow never started is
+ * `not_started`. A running or waiting lane is left alone.
+ */
+export async function reconcileWikiGenerationLanes(runtime: WikiGenerationReconciliationRuntime): Promise<void> {
+  const now = runtime.now();
+  const lanes = await runtime.listUnsettled(new Date(now - WIKI_GENERATION_RECONCILE_AFTER_MS));
+  const { budget } = runtime;
+  for (const [index, lane] of lanes.entries()) {
+    try {
+      budget.throwIfAborted();
+      let reason: 'interrupted' | 'not_started' | null;
+      try {
+        reason = TERMINAL_WORKFLOW_STATUSES.has(await runtime.readStatus(lane)) ? 'interrupted' : null;
+      } catch (error) {
+        if (now - lane.startedAt.getTime() < WIKI_GENERATION_ABSENT_AFTER_MS) throw error;
+        reason = 'not_started';
+      }
+      // No settlement begins after the budget.
+      budget.throwIfAborted();
+      if (reason !== null) await runtime.failPending({ runId: lane.runId, lane: lane.lane, reason });
+    } catch (error) {
+      // The step the budget stopped rejects with its reason; that lane and the rest wait for the next pass.
+      if (budget.aborted && error === budget.reason) {
+        runtime.reportBudgetEnded(lanes.length - index);
+        return;
+      }
+      runtime.report(error, { runId: lane.runId, lane: lane.lane });
+    }
+  }
 }
 
 // --- Running a lane ---
@@ -322,7 +476,7 @@ export type WikiSummaryAgentPreparation = Readonly<{
 }>;
 
 /** What the Agent spent over the lane, as its provider reported it. */
-export type WikiGenerationUsage = Readonly<{ inputTokens: number; outputTokens: number; modelSteps: number }>;
+export type WikiGenerationUsage = AgentModelUsage;
 
 type ReleaseIdentity = Readonly<{ packageId: string; version: string }>;
 
@@ -339,10 +493,10 @@ export type WikiGenerationLaneRuntime = Readonly<{
   /** The reference index of a published SDK commit; null when that commit is unavailable. */
   readReferenceIndex(sdkRevision: string): Promise<WikiReferenceIndex | null>;
   /**
-   * Prepares one batch of the release's entry images. `images` is complete at
+   * Prepares one batch of these entries' images. `images` is complete at
    * `pending` zero, by entry ID; null when the Registry offers no such release.
    */
-  prepareImages(release: ReleaseIdentity): Promise<Readonly<{
+  prepareImages(release: ReleaseIdentity, entryIds: readonly string[]): Promise<Readonly<{
     pending: number;
     created: number;
     images: Readonly<Record<string, readonly ManagedImage[]>>;
@@ -351,22 +505,25 @@ export type WikiGenerationLaneRuntime = Readonly<{
   prepareAgent(input: WikiSummaryAgentPreparation): Promise<boolean>;
   /** Clears the conversation and names the entries the next turn writes. */
   beginGroup(entryIds: readonly string[]): Promise<void>;
+  /** Names the entries a correction still writes, keeping the conversation. */
+  narrowGroup(entryIds: readonly string[]): Promise<void>;
   /** Clears a failed turn's conversation, keeping the workspace and settings. */
   clearTurn(): Promise<void>;
   readCommitted(operationIds: readonly string[]): Promise<readonly string[]>;
-  select(input: Readonly<{
-    operationId: string;
-    entryId: string;
-    releaseId: string;
-    content: WikiEntryContent;
-    images: readonly ManagedImage[];
-    related: readonly WikiEntryCitation[];
-    model: string;
-    writingRuleRevision: string;
-    actorProfileId: string | null;
-    /** Whether the result may replace a listed Agent page written from the same release. */
-    rewrite: boolean;
-  }>): Promise<WikiGeneratedRevisionOutcome>;
+  /**
+   * Carries an entry's Agent head to this release when the Agent would read
+   * the entry the same; `unwritten` when it needs a conversation.
+   */
+  refreshImages(input: WikiImageRefreshInput): Promise<
+    | { status: 'selected'; revision: { revisionId: string } }
+    | Exclude<WikiImageRefreshOutcome, { status: 'selected' }>
+  >;
+  select(input: WikiGeneratedRevisionInput): Promise<
+    | { status: 'selected'; revision: { revisionId: string } }
+    | Exclude<WikiGeneratedRevisionOutcome, { status: 'selected' }>
+  >;
+  readProposed(runId: string, entryIds: readonly string[]): Promise<readonly string[]>;
+  propose(input: WikiGeneratedProposalInput): Promise<boolean>;
   /** Starts one publication run. A failed start loses nothing, so it never throws. */
   startPublication(): Promise<void>;
   readUsage(): Promise<WikiGenerationUsage>;
@@ -381,8 +538,9 @@ export type WikiGenerationLaneRuntime = Readonly<{
 
 export type WikiGenerationEntryOutcome = Readonly<{ entryId: string } & (
   | { status: 'selected'; revisionId: string }
-  /** The automatic rule kept the head; the result was discarded. */
-  | { status: 'superseded'; reason: WikiAutomaticSelectionRefusal }
+  | { status: 'proposed' }
+  /** The automatic rule kept the head, or the entry changed since; the result was discarded. */
+  | { status: 'superseded'; reason: WikiGeneratedResultSupersession }
   /** The answer never passed the check. */
   | { status: 'refused'; problems: readonly string[] }
   | {
@@ -392,6 +550,8 @@ export type WikiGenerationEntryOutcome = Readonly<{ entryId: string } & (
       | 'not_found'
       /** The group's turn ran out of time, gave no usable answer or lost its provider. */
       | 'timeout' | 'unusable_answer' | 'provider'
+      /** The conversation's answers and corrections ended without a document for it. */
+      | 'unanswered'
       /** An earlier group lost its provider, so the lane stopped. */
       | 'not_run';
   }
@@ -433,6 +593,31 @@ const POLICIES = {
 const IMAGE_PREPARATION_ROUNDS = 40;
 /** What one entry may send back to the Agent, so one broken document cannot crowd out the rest. */
 const RETURNED_PROBLEMS_PER_ENTRY = 8;
+/**
+ * How many times a group's answer may go back for correction. A correction
+ * asks only for the entries still missing or refused, so it costs far less
+ * than the first answer, and a large group's first answer is likelier to
+ * leave some entries out: a turn that reaches its step limit must answer with
+ * what it has.
+ */
+const WIKI_ANSWER_RETURNS = 3;
+
+/** Whether an entry's outcome is still open to a correction. */
+function outstanding(outcome: WikiGenerationEntryOutcome): boolean {
+  return outcome.status === 'refused' || (outcome.status === 'failed' && outcome.reason === 'unanswered');
+}
+
+function selectionOutcome(
+  entryId: string,
+  result: Awaited<ReturnType<WikiGenerationLaneRuntime['select']>>,
+): WikiGenerationEntryOutcome {
+  switch (result.status) {
+    case 'selected': return { entryId, status: 'selected', revisionId: result.revision.revisionId };
+    case 'superseded': return { entryId, status: 'superseded', reason: result.reason };
+    case 'not_found': return { entryId, status: 'failed', reason: 'not_found' };
+    case 'rejected': return { entryId, status: 'failed', reason: result.reason };
+  }
+}
 
 function promptTimeout(minutes: number): AgentDuration {
   const bounded = Math.min(Math.max(Math.trunc(minutes) || 1, 1), WIKI_AGENT_MAX_PROMPT_TIMEOUT_MINUTES);
@@ -467,86 +652,133 @@ export async function runWikiGenerationLane(
   const release = { packageId: input.packageId, version: input.version };
   const laneEntryIds = input.groups.flat();
 
+  async function completedOutcomes(group: readonly string[], checkpoint?: string): Promise<WikiGenerationEntryOutcome[]> {
+    // Existing automatic lanes checkpoint revision IDs at the settle step, so keep those bytes.
+    const read = (query: () => Promise<readonly string[]>) => checkpoint === undefined
+      ? query()
+      : step.do(checkpoint, POLICIES.persistence, async () => [...await query()]);
+    if (input.review) {
+      const proposed = await read(() => runtime.readProposed(input.runId, group));
+      return proposed.map((entryId) => ({ entryId, status: 'proposed' }));
+    }
+    const entries = group.map((entryId) => ({ entryId, revisionId: wikiGenerationOperationId(input.runId, entryId) }));
+    const committed = new Set(await read(() => runtime.readCommitted(entries.map(({ revisionId }) => revisionId))));
+    return entries.filter(({ revisionId }) => committed.has(revisionId))
+      .map((entry) => ({ ...entry, status: 'selected' }));
+  }
+
   /** Which of a group's operations committed, for a group whose conversation ended in an error. */
   async function settleFailedGroup(
     label: string,
     group: readonly string[],
     reason: 'timeout' | 'unusable_answer' | 'provider',
   ): Promise<WikiGenerationEntryOutcome[]> {
-    const committed = new Set(await step.do(`${label}: settle`, POLICIES.persistence, async () => (
-      [...await runtime.readCommitted(group.map((entryId) => wikiGenerationOperationId(input.runId, entryId)))]
-    )));
-    return group.map((entryId) => {
-      const revisionId = wikiGenerationOperationId(input.runId, entryId);
-      return committed.has(revisionId)
-        ? { entryId, status: 'selected', revisionId }
-        : { entryId, status: 'failed', reason };
-    });
+    const completed = await completedOutcomes(group, `${label}: settle`);
+    const byEntry = new Map(completed.map((outcome) => [outcome.entryId, outcome]));
+    return group.map((entryId) => byEntry.get(entryId) ?? { entryId, status: 'failed', reason });
   }
 
+  /**
+   * Checks a round's answer against the entries still to write: the whole
+   * group in the first round, then the ones the last return left missing or
+   * refused. What passes is selected at once, in its own transaction; what an
+   * earlier round settled stays. The rest go back as a correction for only
+   * those entries, and the Agent's draft check narrows to them.
+   */
   async function gateGroup(
     answer: WikiGroupAnswer,
     group: readonly string[],
+    previous: readonly WikiGenerationEntryOutcome[] | undefined,
     prepared: Prepared,
     images: Readonly<Record<string, readonly ManagedImage[]>>,
   ): Promise<AgentAnswerVerdict<WikiGenerationEntryOutcome[]>> {
     const index = await runtime.readReferenceIndex(prepared.sdkRevision);
     if (index === null) throw new Error(`The Wiki SDK commit ${prepared.sdkRevision} is no longer available`);
-    const committed = new Set(await runtime.readCommitted(
-      group.map((entryId) => wikiGenerationOperationId(input.runId, entryId)),
-    ));
-    const check = checkWikiGroupAnswer(answer, group, prepared.context, index);
+    const before = new Map((previous ?? []).map((outcome) => [outcome.entryId, outcome]));
+    const settled = new Map([...before].filter(([, outcome]) => !outstanding(outcome)));
+    // A replayed gate finds what its interrupted run already committed.
+    for (const outcome of await completedOutcomes(group)) settled.set(outcome.entryId, outcome);
+    const targets = group.filter((entryId) => !settled.has(entryId));
+    const check = checkWikiGroupAnswer(answer, targets, prepared.context, index);
     let releaseDocument: ReturnType<WikiGenerationLaneRuntime['loadRelease']> | undefined;
     const outcomes: WikiGenerationEntryOutcome[] = [];
     const returned = new Map<string, readonly string[]>();
     for (const entryId of group) {
-      const operationId = wikiGenerationOperationId(input.runId, entryId);
+      const previousOutcome = settled.get(entryId);
       const accepted = check.accepted.get(entryId);
-      if (committed.has(operationId)) {
-        // An earlier round selected it; whatever this answer says of it changes nothing.
-        outcomes.push({ entryId, status: 'selected', revisionId: operationId });
+      if (previousOutcome !== undefined) {
+        outcomes.push(previousOutcome);
+      } else if (check.missing.has(entryId)) {
+        // An entry refused before and left out now keeps its refusal.
+        const refused = before.get(entryId);
+        const kept = refused?.status === 'refused' ? refused : { entryId, status: 'failed', reason: 'unanswered' } as const;
+        returned.set(entryId, kept.status === 'refused' ? kept.problems : []);
+        outcomes.push(kept);
       } else if (accepted === undefined) {
         const problems = (check.refused.get(entryId) ?? []).slice(0, RETURNED_PROBLEMS_PER_ENTRY);
         returned.set(entryId, problems);
         outcomes.push({ entryId, status: 'refused', problems });
       } else {
         const document = await (releaseDocument ??= runtime.loadRelease(release));
-        const source = document?.entries[`${WORKSHOP_RELEASE_ENTRY_ID_PREFIX}${entryId}`];
-        if (source === undefined || !isWorkshopEntityEntry(source)) {
+        const source = document === null ? null : wikiSourceEntry(document, `${WORKSHOP_RELEASE_ENTRY_ID_PREFIX}${entryId}`);
+        if (source === null) {
           outcomes.push({ entryId, status: 'failed', reason: 'not_found' });
           continue;
         }
-        const outcome = await runtime.select({
-          operationId,
+        const documentInput = {
           entryId,
           releaseId: input.releaseId,
-          content: { ...accepted.content, body: source.content.worldbook.content },
+          content: { ...accepted.content, body: source.text },
           images: images[entryId] ?? [],
           related: accepted.related,
+        };
+        if (input.review) {
+          const proposed = await runtime.propose({ ...documentInput, runId: input.runId, version: input.version });
+          outcomes.push(proposed ? { entryId, status: 'proposed' } : { entryId, status: 'failed', reason: 'document_invalid' });
+          continue;
+        }
+        const outcome = await runtime.select({
+          ...documentInput,
+          runId: input.runId,
           model: prepared.model,
           writingRuleRevision: prepared.sdkRevision,
+          sourceMaterialHash: wikiSourceMaterialHash(source),
           actorProfileId: input.actorProfileId,
           rewrite: input.rewrite,
         });
-        outcomes.push(outcome.status === 'selected'
-          ? { entryId, status: 'selected', revisionId: outcome.revision.revisionId }
-          : outcome.status === 'superseded'
-            ? { entryId, status: 'superseded', reason: outcome.reason }
-            : { entryId, status: 'failed', reason: outcome.status === 'not_found' ? 'not_found' : outcome.reason });
+        outcomes.push(selectionOutcome(entryId, outcome));
       }
     }
-    return returned.size === 0
-      ? { accepted: outcomes }
-      : { returned: wikiGroupProblemLines(returned, prepared.context), failure: outcomes };
+    if (returned.size === 0) return { accepted: outcomes };
+    const remaining = [...returned.keys()];
+    await runtime.narrowGroup(remaining);
+    const unanswered = outcomes.filter((outcome) => outcome.status === 'failed' && outcome.reason === 'unanswered').length;
+    return {
+      returned: [
+        ...wikiGroupProblemLines(new Map([...returned].filter(([, problems]) => problems.length > 0)), prepared.context),
+        ...(unanswered > 0 ? [`${unanswered} of these entries have no document yet`] : []),
+      ],
+      failure: outcomes,
+      request: wikiGroupCorrectionRequest(remaining, check.missing, prepared.context),
+    };
   }
 
-  /** Records what some of the lane's entries came to, as soon as they are known. */
-  async function record(label: string, outcomes: readonly WikiGenerationEntryOutcome[]): Promise<void> {
-    if (outcomes.length === 0) return;
+  const entries: WikiGenerationEntryOutcome[] = [];
+  /** Proposals are already recorded. Settle the other outcomes, then publish any selected revisions. */
+  async function recordOutcomes(label: string, outcomes: readonly WikiGenerationEntryOutcome[]): Promise<void> {
+    entries.push(...outcomes);
+    const unsettled = outcomes.filter((outcome) => outcome.status !== 'proposed');
+    if (unsettled.length === 0) return;
     await step.do(`${label}: record`, POLICIES.persistence, async () => {
-      await runtime.settle(input.runId, outcomes);
+      await runtime.settle(input.runId, unsettled);
       return null;
     });
+    if (!input.review && unsettled.some(({ status }) => status === 'selected')) {
+      await step.do(`${label}: publish`, POLICIES.persistence, async () => {
+        await runtime.startPublication();
+        return null;
+      });
+    }
   }
 
   try {
@@ -588,7 +820,7 @@ export async function runWikiGenerationLane(
     let images: Readonly<Record<string, readonly ManagedImage[]>> | null = null;
     for (let round = 1; images === null; round += 1) {
       const batch = await step.do(`prepare images ${round}`, POLICIES.stage, async () => {
-        const preparation = await runtime.prepareImages(release);
+        const preparation = await runtime.prepareImages(release, laneEntryIds);
         if (preparation === null) throw new Error(`Release ${input.version} of ${input.packageId} is not available`);
         return {
           pending: preparation.pending,
@@ -607,14 +839,37 @@ export async function runWikiGenerationLane(
     }
     const laneImages = images;
 
-    const entries: WikiGenerationEntryOutcome[] = [];
+    // An entry whose head the Agent wrote from the same material only takes this release's images.
+    const refreshed = input.review ? [] : await step.do('refresh images', POLICIES.persistence, async () => {
+      const document = await runtime.loadRelease(release);
+      if (document === null) return [];
+      const outcomes: WikiGenerationEntryOutcome[] = [];
+      for (const entryId of laneEntryIds) {
+        const source = wikiSourceEntry(document, `${WORKSHOP_RELEASE_ENTRY_ID_PREFIX}${entryId}`);
+        if (source === null) continue;
+        const outcome = await runtime.refreshImages({
+          runId: input.runId,
+          entryId,
+          releaseId: input.releaseId,
+          sourceMaterialHash: wikiSourceMaterialHash(source),
+          images: laneImages[entryId] ?? [],
+        });
+        if (outcome.status === 'unwritten') continue;
+        outcomes.push(selectionOutcome(entryId, outcome));
+      }
+      return outcomes;
+    });
+    await recordOutcomes('refresh images', refreshed);
+    const settledByRefresh = new Set(refreshed.map(({ entryId }) => entryId));
+
     let providerLost = false;
-    for (const [position, group] of input.groups.entries()) {
+    for (const [position, planned] of input.groups.entries()) {
+      const group = planned.filter((entryId) => !settledByRefresh.has(entryId));
+      if (group.length === 0) continue;
       const label = `group ${position + 1}`;
       if (providerLost) {
         const notRun = group.map((entryId) => ({ entryId, status: 'failed', reason: 'not_run' } as const));
-        entries.push(...notRun);
-        await record(label, notRun);
+        await recordOutcomes(label, notRun);
         continue;
       }
       await step.do(`${label}: begin`, POLICIES.persistence, async () => {
@@ -635,7 +890,13 @@ export async function runWikiGenerationLane(
           prompt: wikiGroupPrompt(group, prepared.context),
           output: wikiGroupAnswerSchema,
           timeoutMinutes: prepared.promptTimeoutMinutes,
-          gate: (answer) => gateGroup(answer, group, prepared, laneImages),
+          answerReturns: WIKI_ANSWER_RETURNS,
+          gate: (answer, previous) => gateGroup(answer, group, previous, prepared, laneImages),
+          // A restarted conversation lost its reading, so it starts again with the full instructions.
+          restartPrompt: (previous) => wikiGroupPrompt(
+            previous.filter(outstanding).map(({ entryId }) => entryId),
+            prepared.context,
+          ),
           clearConversation: () => runtime.clearTurn(),
         });
       } catch (error) {
@@ -645,13 +906,7 @@ export async function runWikiGenerationLane(
         // A provider that failed a turn past its retries will fail the next group the same way.
         providerLost = failure === 'provider';
       }
-      entries.push(...outcomes);
-      await record(label, outcomes);
-      // One run publishes whatever the group selected; with nothing new it changes nothing.
-      await step.do(`${label}: publish`, POLICIES.persistence, async () => {
-        await runtime.startPublication();
-        return null;
-      });
+      await recordOutcomes(label, outcomes);
     }
 
     const finished = await step.do('read usage', POLICIES.persistence, async () => (
@@ -663,7 +918,8 @@ export async function runWikiGenerationLane(
       model: prepared.model,
       sdkRevision: prepared.sdkRevision,
       entries,
-      usage: finished.usage,
+      // A step recorded by an earlier version replays its narrower usage.
+      usage: readAgentModelUsage(finished.usage),
       startedAt: prepared.startedAt,
       finishedAt: finished.finishedAt,
     };

@@ -102,14 +102,26 @@ const fixtures: LintFixture[] = [
     code: "import { AuthClientComposition } from '@/app/composition/AuthClientComposition';\nimport { getBeijingPeriods } from '@daoyuan/applause/domain';\nvoid AuthClientComposition;\nvoid getBeijingPeriods;\n",
   },
   {
-    name: 'same-package unregistered build internals',
+    name: 'same-package build internals from another directory',
+    file: 'packages/data/src/build/fixture.test.ts',
+    code: "import type { SourceImageEntry } from '../images/portrait-sources';\nvoid (null as unknown as SourceImageEntry);\n",
+  },
+  {
+    name: 'same-package build entry by relative path from another directory',
+    rejected: true,
     file: 'packages/data/src/build/fixture.test.ts',
     code: "import type { ImageAssetManifest } from '../images/image-manifest';\nvoid (null as unknown as ImageAssetManifest);\n",
   },
   {
-    name: 'external unowned package import',
+    name: 'external package build internals',
     rejected: true,
-    file: 'tooling/verification/tests/fixtures/unowned-package.test.ts',
+    file: 'tooling/verification/tests/fixtures/build-internals.test.ts',
+    code: "import type { SourceImageEntry } from '@daoyuan/data/src/images/portrait-sources';\nvoid (null as unknown as SourceImageEntry);\n",
+  },
+  {
+    name: 'external deep import of a package build entry',
+    rejected: true,
+    file: 'tooling/verification/tests/fixtures/deep-build-entry.test.ts',
     code: "import type { ImageAssetManifest } from '@daoyuan/data/src/images/image-manifest';\nvoid (null as unknown as ImageAssetManifest);\n",
   },
   {

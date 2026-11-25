@@ -51,6 +51,13 @@ export type DatabasePurpose = 'preflight' | 'migrate' | 'verify-remote';
 
 export type MigrationJournal = Readonly<{ entryCount: number; waterline: Readonly<{ hash: string }> | null }>;
 
+export interface WikiHistoryProvision {
+  prune(
+    request: Readonly<{ target: Target; runIds: readonly string[]; revisionIds: readonly string[]; apply: boolean }>,
+    context: ProvisionContext,
+  ): Promise<Readonly<Record<string, unknown>> & Readonly<{ applied: boolean; blockers: readonly unknown[] }>>;
+}
+
 /** The App database the `db` commands address. */
 export interface DatabaseProvision {
   /** Resolves the connection for one target; blocks on missing or invalid configuration. */
@@ -462,7 +469,11 @@ export type WikiBuiltinDataset = Readonly<{
 /** The manifest a builtin Dataset has selected in the target database. */
 export type WikiBuiltinSelection = Readonly<{ datasetId: string; manifestRevision: string }>;
 
-/** A target's Wiki Dataset namespace and publication Workflow, from checked-in configuration. */
+/**
+ * A target's Workshop Worker, Wiki Dataset namespace and publication Workflow,
+ * from checked-in configuration. The Worker name also names the environment's
+ * AI Gateways: `<workerName>-wiki` and `<workerName>-script-review`.
+ */
 export type WikiPublicationDestination = Readonly<{ namespaceId: string; workflowName: string }>;
 
 /**
@@ -477,7 +488,7 @@ export type WikiOperatorRun =
 export interface WikiPublicationProvision extends StorageCredentials {
   /** How long retention keeps a key no retained catalog reaches, counted from its write time. */
   readonly retentionMs: number;
-  /** Blocks when the target binds no Dataset namespace or publication Workflow. */
+  /** Blocks when the target names no Worker or binds no Dataset namespace or publication Workflow. */
   destination(target: Target, context: ProvisionContext): Promise<WikiPublicationDestination>;
   /** Every builtin Dataset of this checkout; the same checkout yields the same bytes. */
   produce(context: ProvisionContext): Promise<readonly WikiBuiltinDataset[]>;
@@ -531,6 +542,7 @@ export type Provisions = Readonly<{
   cardVersions: CardVersionsProvision;
   workshopAuthoring: WorkshopAuthoringProvision;
   wikiPublication: WikiPublicationProvision;
+  wikiHistory: WikiHistoryProvision;
 }>;
 
 export type ProvisionName = keyof Provisions;
@@ -552,6 +564,7 @@ const provisionNameSet = {
   cardVersions: true,
   workshopAuthoring: true,
   wikiPublication: true,
+  wikiHistory: true,
 } as const satisfies Record<ProvisionName, true>;
 
 export const PROVISION_NAMES = Object.keys(provisionNameSet) as readonly ProvisionName[];

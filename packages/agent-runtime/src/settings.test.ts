@@ -24,6 +24,27 @@ const taskB = createAgentSettingsPolicy({
 });
 
 describe('createAgentSettingsPolicy', () => {
+  it.each([
+    ['claude-sonnet-5-5', { kind: 'configured' }],
+    ['anthropic/claude-sonnet-5.5', { kind: 'invalid', problems: ['agent.model'] }],
+  ])('expects a vendor model ID for native Anthropic Gateway access: %s', (model, expected) => {
+    const native = { ...provider, access: 'ai-gateway-anthropic', api_key_secret: null, gateway: 'wiki' };
+    expect(taskA.decode(rows({ agent: { ...agent, model, effort: 'medium' }, providers: [native] })))
+      .toMatchObject(expected);
+  });
+
+  it.each([
+    ['gpt-6.2-sol', 'xhigh', { kind: 'configured' }],
+    ['openai/gpt-6.2-sol', 'xhigh', { kind: 'invalid', problems: ['agent.model'] }],
+    ['gpt-6.2-sol', 'turbo', { kind: 'invalid', problems: ['agent.effort'] }],
+  ])('expects a vendor model ID and an OpenAI effort for native OpenAI Gateway access: %s %s', (model, effort, expected) => {
+    const native = { ...provider, access: 'ai-gateway-openai', api_key_secret: null, gateway: null };
+    expect(taskA.decode(rows({ agent: { ...agent, model, effort }, providers: [native] }))).toMatchObject(expected);
+    // Like every Gateway access, it takes no key and no base URL.
+    expect(taskA.decode(rows({ agent: { ...agent, model, effort }, providers: [{ ...native, api_key_secret: 'TASK_A_KEY_DIRECT' }] })))
+      .toMatchObject({ kind: 'invalid', problems: ['providers.direct.api_key_secret'] });
+  });
+
   it('decodes rows under its own limits and key secret prefix', () => {
     const decoded = taskA.decode(rows());
     expect(decoded).toMatchObject({

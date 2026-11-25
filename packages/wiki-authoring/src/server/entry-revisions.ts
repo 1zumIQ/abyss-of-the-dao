@@ -20,14 +20,20 @@ import { workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';
 import {
   wikiEntries,
   wikiEntryRevisions,
+  wikiGenerationRunEntries,
+  wikiGenerationRuns,
   workshopPackageEntryIdentities,
   workshopPackageReleaseEntries,
   workshopPackageReleases,
 } from '@daoyuan/database/workshop/schema';
 
+import { wikiGenerationOperationId } from '../generation-operation-id';
+import { settleWikiGenerationEntries } from './generation-runs';
 import {
   automaticWikiSelectionRefusal,
-  type WikiAutomaticSelectionRefusal,
+  readWikiEntryGenerationSource,
+  wikiEntryContentEquals,
+  type WikiGeneratedResultSupersession,
 } from './release-source';
 
 /**
@@ -39,7 +45,7 @@ import {
  * rule. The caller learns the outcome from the transaction and starts
  * publication after a selection.
  * See docs/architecture/wiki-datasets-and-workshop-publishing.md, "Selection"
- * and "Revisions, editing and permanent provenance".
+ * and "Revisions, editing and provenance".
  */
 
 type WikiEntryText = Readonly<{
@@ -121,7 +127,7 @@ export type WikiRevisionOperation = Readonly<{
  */
 export type WikiGeneratedRevisionOutcome =
   | Extract<WikiRevisionOutcome, Readonly<{ status: 'selected' | 'not_found' | 'rejected' }>>
-  | Readonly<{ status: 'superseded'; reason: WikiAutomaticSelectionRefusal }>;
+  | Readonly<{ status: 'superseded'; reason: WikiGeneratedResultSupersession }>;
 
 /** A generated selection states no base: the automatic rule decides against whatever head it finds. */
 const ANY_HEAD = Symbol('any head');
@@ -141,7 +147,7 @@ export type WikiEntryInitialSource = Readonly<{
 }>;
 
 type Transaction = Parameters<Parameters<WorkshopDatabase['transaction']>[0]>[0];
-type HeadRow = WikiEntryRevision & Readonly<{ document: unknown }>;
+type HeadRow = WikiEntryRevision & Readonly<{ document: unknown; sourceMaterialHash: string | null }>;
 type NewRevision = Readonly<{
   sourceReleaseId: string;
   document: unknown;
@@ -149,11 +155,14 @@ type NewRevision = Readonly<{
   contentAuthorProfileId: string | null;
   contentModel: string | null;
   contentWritingRuleRevision: string | null;
+  /** What the Agent read of the entry, for Agent content; human content records none. */
+  sourceMaterialHash?: string | null;
   visibility: 'listed' | 'hidden';
   /** Why an editor hid the entry; only a hide records one. */
   visibilityReason?: string | null;
 }>;
-type Unselected = Exclude<WikiRevisionOutcome | WikiGeneratedRevisionOutcome, { status: 'selected' }>;
+type Unselected = Exclude<WikiRevisionOutcome | WikiImageRefreshOutcome, { status: 'selected' }>;
+type BuildRevision = (head: HeadRow | null, transaction: Transaction) => Promise<NewRevision>;
 
 /** Rolls the transaction back and carries the outcome to the caller. */
 class Unselectable extends Error {
@@ -222,10 +231,10 @@ function encodeDocument(document: unknown): unknown {
  * one entry are serial: the replay check, the base check and the head update
  * see the same head.
  */
-async function selectRevision<Outcome extends WikiRevisionOutcome | WikiGeneratedRevisionOutcome = WikiRevisionOutcome>(
+async function selectRevision<Outcome extends WikiRevisionOutcome | WikiImageRefreshOutcome = WikiRevisionOutcome>(
   database: WorkshopDatabase,
   operation: Selection,
-  build: (head: HeadRow | null, transaction: Transaction) => Promise<NewRevision>,
+  builder: BuildRevision | { prepare(transaction: Transaction): Promise<BuildRevision> },
 ): Promise<Outcome> {
   try {
     return await database.transaction(async (transaction) => {
@@ -243,6 +252,7 @@ async function selectRevision<Outcome extends WikiRevisionOutcome | WikiGenerate
         .for('update');
       if (entry === undefined) throw new Error('A Wiki entry row disappeared inside its transaction');
 
+      const build = typeof builder === 'function' ? builder : await builder.prepare(transaction);
       const [committed] = await transaction
         .select(wikiEntryRevisionColumns)
         .from(wikiEntryRevisions)
@@ -256,7 +266,11 @@ async function selectRevision<Outcome extends WikiRevisionOutcome | WikiGenerate
       }
 
       const [head] = entry.headRevisionId === null ? [] : await transaction
-        .select({ ...wikiEntryRevisionColumns, document: wikiEntryRevisions.document })
+        .select({
+          ...wikiEntryRevisionColumns,
+          document: wikiEntryRevisions.document,
+          sourceMaterialHash: wikiEntryRevisions.sourceMaterialHash,
+        })
         .from(wikiEntryRevisions)
         .where(eq(wikiEntryRevisions.revisionId, entry.headRevisionId));
       const next = await build(head ?? null, transaction);
@@ -422,77 +436,267 @@ export function setWikiEntryVisibility(
       contentAuthorProfileId: head.contentAuthorProfileId,
       contentModel: head.contentModel,
       contentWritingRuleRevision: head.contentWritingRuleRevision,
+      sourceMaterialHash: head.sourceMaterialHash,
       visibility: input.visibility,
       visibilityReason: input.visibility === 'hidden' ? input.reason ?? null : null,
     });
   });
 }
 
+type GeneratedWikiDocumentInput = Readonly<{
+  entryId: string;
+  releaseId: string;
+  content: WikiEntryContent;
+  images: readonly ManagedImage[];
+  related: readonly WikiEntryCitation[];
+}>;
+
+export type WikiGeneratedRevisionInput = GeneratedWikiDocumentInput & Readonly<{
+  runId: string;
+  model: string;
+  writingRuleRevision: string;
+  /** `wikiSourceMaterialHash` of the entry in the release the document was written from. */
+  sourceMaterialHash: string;
+  actorProfileId: string | null;
+  /** An in-flight v1 Workflow can still finish a previously authorized rewrite. */
+  rewrite?: boolean;
+}>;
+
+export type WikiGeneratedProposalInput = GeneratedWikiDocumentInput & Readonly<{ runId: string; version: string }>;
+
+function generatedDocument(input: GeneratedWikiDocumentInput, version: string): unknown {
+  return encodeDocument({
+    ...documentText(input.content),
+    id: workshopWikiEntryId(input.entryId),
+    images: input.images,
+    sources: [
+      { kind: 'workshop', releaseId: input.releaseId, entryId: input.entryId, version },
+      ...input.related,
+    ],
+  });
+}
+
+/** Persist a checked result with its run. An editor may select it later. */
+export async function recordGeneratedWikiProposal(
+  database: WorkshopDatabase,
+  input: WikiGeneratedProposalInput,
+): Promise<boolean> {
+  try {
+    const proposal = generatedDocument(input, input.version);
+    await settleWikiGenerationEntries(database, input.runId, [{ entryId: input.entryId, status: 'proposed', proposal }]);
+    return true;
+  } catch (error) {
+    if (error instanceof Unselectable) return false;
+    throw error;
+  }
+}
+
+/** Apply the immutable proposal once, and only against the head the editor reviewed. */
+export function acceptGeneratedWikiSummary(
+  database: WorkshopDatabase,
+  input: Omit<WikiRevisionOperation, 'operationId'> & { runId: string },
+): Promise<WikiRevisionOutcome> {
+  const operationId = wikiGenerationOperationId(input.runId, input.entryId);
+  return selectRevision(database, { ...input, operationId }, {
+    async prepare(transaction) {
+      // A removed proposal stays unavailable even if its published revision still exists.
+      const [candidate] = await transaction.select({
+        proposal: wikiGenerationRunEntries.proposal,
+        releaseId: wikiGenerationRuns.releaseId,
+      })
+        .from(wikiGenerationRunEntries)
+        .innerJoin(wikiGenerationRuns, eq(wikiGenerationRuns.runId, wikiGenerationRunEntries.runId))
+        .where(and(
+          eq(wikiGenerationRunEntries.runId, input.runId),
+          eq(wikiGenerationRunEntries.entryId, input.entryId),
+          eq(wikiGenerationRunEntries.outcome, 'proposed'),
+          eq(wikiGenerationRunEntries.acceptedRevisionPruned, false),
+        ))
+        .for('share', { of: wikiGenerationRuns });
+      if (candidate === undefined) throw new Unselectable({ status: 'not_found' });
+
+      return async (head) => {
+        const proposal = decodeDocument(operationId, candidate.proposal);
+        const source = await initialSource(transaction, input.entryId, candidate.releaseId);
+        const current = head === null ? null : decodeDocument(head.revisionId, head.document);
+        if (source.kind !== proposal.kind || current !== null && current.kind !== proposal.kind) reject('kind_mismatch');
+        return {
+          ...humanContent(input.actorProfileId),
+          sourceReleaseId: head?.sourceReleaseId ?? candidate.releaseId,
+          visibility: head?.visibility ?? 'listed',
+          document: current === null ? candidate.proposal : encodeDocument({ ...current, summary: proposal.summary }),
+        };
+      };
+    },
+  });
+}
+
+/** Whether `releaseId` and `otherReleaseId` hold the entry with the same content. */
+async function sameContent(
+  transaction: Transaction,
+  entryId: string,
+  releaseId: string,
+  otherReleaseId: string,
+): Promise<boolean> {
+  const [row] = await transaction
+    .select({
+      equal: wikiEntryContentEquals(
+        sql`${entryId}::uuid`,
+        sql`${releaseId}::uuid`,
+        sql`${otherReleaseId}::uuid`,
+      ),
+    })
+    .from(workshopPackageEntryIdentities)
+    .where(eq(workshopPackageEntryIdentities.entryId, entryId));
+  return row?.equal === true;
+}
+
+/**
+ * Admits a generated result for an entry under the automatic rule, inside the
+ * selection's transaction after the head lock: the run must still hold the
+ * entry pending, the source release must be available and hold the entry, the
+ * head must be one `automaticWikiSelectionRefusal` lets go, and the release
+ * must still be the one generation writes from, or hold the same content.
+ * Returns the release's version.
+ */
+async function admitGeneratedResult(
+  transaction: Transaction,
+  input: Readonly<{ runId: string; entryId: string; releaseId: string; rewrite?: boolean }>,
+  head: HeadRow | null,
+  kind: WikiEntryKind,
+): Promise<string> {
+  // A delayed or replayed lane can only create a revision for an unsettled result.
+  const [pending] = await transaction.select({ runId: wikiGenerationRuns.runId })
+    .from(wikiGenerationRuns)
+    .innerJoin(wikiGenerationRunEntries, eq(wikiGenerationRunEntries.runId, wikiGenerationRuns.runId))
+    .where(and(
+      eq(wikiGenerationRuns.runId, input.runId),
+      eq(wikiGenerationRuns.status, 'running'),
+      eq(wikiGenerationRunEntries.entryId, input.entryId),
+      eq(wikiGenerationRunEntries.outcome, 'pending'),
+    ))
+    .for('share', { of: wikiGenerationRuns });
+  if (pending === undefined) throw new Unselectable({ status: 'not_found' });
+  const source = await initialSource(transaction, input.entryId, input.releaseId);
+  if (source.kind !== kind) reject('kind_mismatch');
+  if (head !== null) {
+    const [headSource] = await transaction
+      .select({ version: workshopPackageReleases.version, yankedAt: workshopPackageReleases.yankedAt })
+      .from(workshopPackageReleases)
+      .where(eq(workshopPackageReleases.releaseId, head.sourceReleaseId));
+    if (headSource === undefined) throw new Error(`Wiki revision ${head.revisionId} names a missing release`);
+    const refusal = automaticWikiSelectionRefusal({
+      visibility: head.visibility,
+      contentAuthor: head.contentAuthor,
+      sourceVersion: headSource.version,
+      sourceAvailable: headSource.yankedAt === null,
+      sourceContentEqual: await sameContent(transaction, input.entryId, head.sourceReleaseId, input.releaseId),
+    }, source.version);
+    // A historical rewrite still replaces a same-release head, and an unchanged older one as before.
+    const rewritten = input.rewrite === true && (refusal === 'unchanged_source'
+      || refusal === 'newer_source' && head.sourceReleaseId === input.releaseId);
+    if (refusal !== null && !rewritten) throw new Unselectable({ status: 'superseded', reason: refusal });
+  }
+  // Read after the head lock: see readWikiGenerationTargets for the race with a release publication.
+  const target = await readWikiEntryGenerationSource(transaction, input.entryId);
+  if (target !== null && target.releaseId !== input.releaseId
+    && !await sameContent(transaction, input.entryId, input.releaseId, target.releaseId)) {
+    throw new Unselectable({ status: 'superseded', reason: 'changed_source' });
+  }
+  return source.version;
+}
+
 /**
  * Selects a generated document under the automatic rule: the source release
- * must still be available and hold the entry, and the head must be one
- * `automaticWikiSelectionRefusal` lets go. The document is listed, carries the
- * release's prepared images and names the entries it cites after its own
- * source. A replay of the operation finds the revision it committed.
+ * must still be available and hold the entry, its content must be the
+ * entry's content in the release generation writes from now
+ * (`readWikiEntryGenerationSource`, read after the head lock), and the head
+ * must be one `automaticWikiSelectionRefusal` lets go. So with v1.0 = A
+ * selected, a late v1.1 = B result is discarded once v1.2 = A is released,
+ * and a result equal to a still-eligible head is discarded as redundant.
+ * The document is listed, carries the release's prepared images and names
+ * the entries it cites after its own source. A replay of the operation finds
+ * the revision it committed.
  */
 export function selectGeneratedWikiEntryRevision(
   database: WorkshopDatabase,
-  input: Readonly<{
-    operationId: string;
-    entryId: string;
-    releaseId: string;
-    content: WikiEntryContent;
-    images: readonly ManagedImage[];
-    /** Entries the document cites as evidence. */
-    related: readonly WikiEntryCitation[];
-    /** The Agent model identity and the Wiki SDK commit that wrote the content. */
-    model: string;
-    writingRuleRevision: string;
-    /** The operator who started the run; null for an automatic one. */
-    actorProfileId: string | null;
-    /**
-     * Whether the result may replace a listed Agent head that was written from
-     * this same release, which the automatic rule otherwise keeps.
-     */
-    rewrite?: boolean;
-  }>,
+  input: WikiGeneratedRevisionInput,
 ): Promise<WikiGeneratedRevisionOutcome> {
   const { content } = input;
-  return selectRevision<WikiGeneratedRevisionOutcome>(database, { ...input, base: ANY_HEAD }, async (head, transaction) => {
-    const source = await initialSource(transaction, input.entryId, input.releaseId);
-    if (source.kind !== content.kind) reject('kind_mismatch');
-    if (head !== null) {
-      const [headSource] = await transaction
-        .select({ version: workshopPackageReleases.version, yankedAt: workshopPackageReleases.yankedAt })
-        .from(workshopPackageReleases)
-        .where(eq(workshopPackageReleases.releaseId, head.sourceReleaseId));
-      if (headSource === undefined) throw new Error(`Wiki revision ${head.revisionId} names a missing release`);
-      const refusal = automaticWikiSelectionRefusal({
-        visibility: head.visibility,
-        contentAuthor: head.contentAuthor,
-        sourceVersion: headSource.version,
-        sourceAvailable: headSource.yankedAt === null,
-      }, source.version);
-      const rewritten = input.rewrite === true && refusal === 'newer_source'
-        && head.sourceReleaseId === input.releaseId;
-      if (refusal !== null && !rewritten) throw new Unselectable({ status: 'superseded', reason: refusal });
-    }
+  const operationId = wikiGenerationOperationId(input.runId, input.entryId);
+  return selectRevision<WikiGeneratedRevisionOutcome>(database, { ...input, operationId, base: ANY_HEAD }, async (head, transaction) => {
+    const version = await admitGeneratedResult(transaction, input, head, content.kind);
     return {
       contentAuthor: 'agent',
       contentAuthorProfileId: null,
       contentModel: input.model,
       contentWritingRuleRevision: input.writingRuleRevision,
+      sourceMaterialHash: input.sourceMaterialHash,
       sourceReleaseId: input.releaseId,
       visibility: 'listed',
-      document: encodeDocument({
-        ...documentText(content),
-        id: workshopWikiEntryId(input.entryId),
-        images: input.images,
-        sources: [
-          { kind: 'workshop', releaseId: input.releaseId, entryId: input.entryId, version: source.version },
-          ...input.related,
-        ],
-      }),
+      document: generatedDocument(input, version),
     };
   });
+}
+
+export type WikiImageRefreshInput = Readonly<{
+  runId: string;
+  entryId: string;
+  releaseId: string;
+  /** `wikiSourceMaterialHash` of the entry in this release. */
+  sourceMaterialHash: string;
+  /** The release's prepared images of the entry. */
+  images: readonly ManagedImage[];
+}>;
+
+/**
+ * What refreshing an entry's images came to: `unwritten` when its head is
+ * not Agent content written from the same material, so the entry needs a
+ * conversation; otherwise what selecting a generated document comes to.
+ */
+export type WikiImageRefreshOutcome = WikiGeneratedRevisionOutcome | Readonly<{ status: 'unwritten' }>;
+
+/**
+ * Carries an Agent head to a release whose entry the Agent would read the
+ * same, without a model: the head's writing, model and writing rule, with
+ * this release's images and source. It applies the automatic rule exactly as
+ * a generated result would and takes the same operation ID, so a replay
+ * finds the revision it committed and a later conversation for the entry is
+ * not written twice.
+ */
+export function refreshGeneratedWikiEntryImages(
+  database: WorkshopDatabase,
+  input: WikiImageRefreshInput,
+): Promise<WikiImageRefreshOutcome> {
+  const operationId = wikiGenerationOperationId(input.runId, input.entryId);
+  return selectRevision<WikiImageRefreshOutcome>(
+    database,
+    { ...input, operationId, base: ANY_HEAD, actorProfileId: null },
+    async (head, transaction) => {
+      if (head === null || head.contentAuthor !== 'agent' || head.contentModel === null
+        || head.contentWritingRuleRevision === null || head.sourceMaterialHash !== input.sourceMaterialHash) {
+        throw new Unselectable({ status: 'unwritten' });
+      }
+      const current = decodeDocument(head.revisionId, head.document);
+      const version = await admitGeneratedResult(transaction, input, head, current.kind);
+      const own = (source: (typeof current.sources)[number]) => source.kind === 'workshop' && source.entryId === input.entryId;
+      return {
+        contentAuthor: 'agent',
+        contentAuthorProfileId: null,
+        contentModel: head.contentModel,
+        contentWritingRuleRevision: head.contentWritingRuleRevision,
+        sourceMaterialHash: input.sourceMaterialHash,
+        sourceReleaseId: input.releaseId,
+        visibility: 'listed',
+        document: encodeDocument({
+          ...current,
+          images: input.images,
+          sources: [
+            { kind: 'workshop', releaseId: input.releaseId, entryId: input.entryId, version },
+            ...current.sources.filter((source) => !own(source)),
+          ],
+        }),
+      };
+    },
+  );
 }

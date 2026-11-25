@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -71,7 +71,12 @@ describe('Cloudflare release identity', () => {
   });
 });
 
-function browserBuildEnvironment(): Record<string, string> {
+const previewGatewayVars = {
+  WIKI_AI_GATEWAY_ID: 'daoyuan-workshop-preview-wiki',
+  SCRIPT_REVIEW_AI_GATEWAY_ID: 'daoyuan-workshop-preview-script-review',
+} as const;
+
+function browserBuildEnvironment() {
   return {
     DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY: JSON.stringify({
       schemaVersion: 1,
@@ -245,6 +250,30 @@ async function writeDevelopmentArtifactFixture(
   }));
 }
 
+const previewWorkerName = 'daoyuan-workshop-preview';
+
+async function writePreviewDeploymentFixture(
+  projectRoot: string,
+  environment: Readonly<Record<string, string>>,
+): Promise<void> {
+  const queues = { producers: [], consumers: [] };
+  await writeDevelopmentArtifactFixture(projectRoot, true);
+  await writeBrowserBuildFixture(projectRoot, environment, '/workshop-static/_next/static/workers/0a1b2c3d-fixture.js');
+  await writeFile(join(projectRoot, 'wrangler.jsonc'), JSON.stringify({
+    name: 'daoyuan-workshop-local',
+    env: { preview: { name: previewWorkerName, queues }, production: { name: 'daoyuan-workshop', queues } },
+  }));
+  await writeFile(join(projectRoot, 'dist/server/wrangler.json'), JSON.stringify({
+    name: previewWorkerName, keep_vars: true, main: 'index.js',
+    assets: { directory: '../client' }, images: { binding: 'IMAGES' }, queues,
+    containers: [sandboxContainer(previewWorkerName)], ai: { binding: 'AI' },
+    vars: { DAOYUAN_ENVIRONMENT: 'preview', DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
+    flagship: [{ binding: 'WORKSHOP_ACCESS_FLAGS', app_id: resolveCloudflareFlagshipAppId('preview', {}) }],
+  }));
+  await writeWorkshopDeploymentManifest(join(projectRoot, 'dist/workshop-deployment.json'), 'cloudflare', 'preview',
+    cloudflareBrowserBuildConfigurationSha256(environment));
+}
+
 // Deployment guards throw plain errors whose message is the operator's only signal of
 // which check refused the artifact or input (no code field), so these tests pin the
 // phrase naming that check, or the variable name the message reports.
@@ -252,18 +281,8 @@ describe('Cloudflare Workshop deployment input', () => {
   it('validates cached compilation and records the current commit outside the cached task', async () => {
     const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-cached-compilation-'));
     const environment = browserBuildEnvironment();
-    const queues = { producers: [], consumers: [] };
     try {
-      await writeDevelopmentArtifactFixture(projectRoot, true);
-      await writeBrowserBuildFixture(projectRoot, environment, '/workshop-static/_next/static/workers/0a1b2c3d-fixture.js');
-      await writeFile(join(projectRoot, 'wrangler.jsonc'), JSON.stringify({ name: 'daoyuan-workshop-local', env: { preview: { name: 'daoyuan-workshop-preview', queues }, production: { name: 'daoyuan-workshop', queues } } }));
-      await writeFile(join(projectRoot, 'dist/server/wrangler.json'), JSON.stringify({
-        name: 'daoyuan-workshop-preview', keep_vars: true, main: 'index.js',
-        assets: { directory: '../client' }, images: { binding: 'IMAGES' }, queues,
-        containers: [sandboxContainer('daoyuan-workshop-preview')], ai: { binding: 'AI' },
-        vars: { DAOYUAN_ENVIRONMENT: 'preview', DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
-        flagship: [{ binding: 'WORKSHOP_ACCESS_FLAGS', app_id: resolveCloudflareFlagshipAppId('preview', {}) }],
-      }));
+      await writePreviewDeploymentFixture(projectRoot, environment);
       for (const output of ['client', 'server']) {
         await writeFile(join(projectRoot, `dist/${output}/index.js`), 'export default {};\n//# sourceMappingURL=index.js.map\n');
         await writeFile(join(projectRoot, `dist/${output}/index.js.map`), JSON.stringify({
@@ -283,7 +302,7 @@ describe('Cloudflare Workshop deployment input', () => {
       const buildContext = {
         projectRoot, monorepoRoot: projectRoot,
         environment: {
-          ...environment, NODE_ENV: 'production', WORKERS_CI: '1', DAOYUAN_SENTRY_SOURCE_MAPS: 'true',
+          ...environment, ...previewGatewayVars, NODE_ENV: 'production', WORKERS_CI: '1', DAOYUAN_SENTRY_SOURCE_MAPS: 'true',
           DAOYUAN_ENVIRONMENT: 'preview', DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
           TURBO_API: 'https://cache.test', TURBO_TEAM: 'workshop-preview-test',
           WORKERS_BUILD_CACHE_TOKEN: 'test-token', TURBO_REMOTE_CACHE_SIGNATURE_KEY: 'a'.repeat(64),
@@ -341,28 +360,16 @@ describe('Cloudflare Workshop deployment input', () => {
     const workerRelease = 'd51e044f-7f1b-496b-b8a6-1de6ec5fe930';
     vi.mocked(recordSentryRelease).mockClear();
     try {
-      await writeDevelopmentArtifactFixture(projectRoot, true);
-      await writeBrowserBuildFixture(projectRoot, environment, '/workshop-static/_next/static/workers/0a1b2c3d-fixture.js');
-      const queues = { producers: [], consumers: [] };
-      await writeFile(join(projectRoot, 'wrangler.jsonc'), JSON.stringify({ name: 'daoyuan-workshop-local', env: { preview: { name: 'daoyuan-workshop-preview', queues }, production: { name: 'daoyuan-workshop', queues } } }));
-      await writeFile(join(projectRoot, 'dist/server/wrangler.json'), JSON.stringify({
-        name: 'daoyuan-workshop-preview', keep_vars: true, main: 'index.js',
-        assets: { directory: '../client' }, images: { binding: 'IMAGES' }, queues,
-        containers: [sandboxContainer('daoyuan-workshop-preview')],
-        ai: { binding: 'AI' },
-        vars: { DAOYUAN_ENVIRONMENT: 'preview', DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
-        flagship: [{ binding: 'WORKSHOP_ACCESS_FLAGS', app_id: resolveCloudflareFlagshipAppId('preview', {}) }],
-      }));
+      await writePreviewDeploymentFixture(projectRoot, environment);
       await writeFile(join(projectRoot, 'dist/server/BUILD_ID'), browserRelease);
       await writeSentryBuildMetadata(projectRoot, commit, true);
-      await writeWorkshopDeploymentManifest(join(projectRoot, 'dist/workshop-deployment.json'), 'cloudflare', 'preview',
-        cloudflareBrowserBuildConfigurationSha256(environment));
       let published = false;
       vi.mocked(recordSentryRelease).mockImplementation(async () => { expect(published).toBe(true); });
       const context: WorkshopDeploymentContext = {
         projectRoot, monorepoRoot: projectRoot, environment: {
           ...environment,
           NODE_ENV: 'test',
+          ...previewGatewayVars,
           DAOYUAN_ENVIRONMENT: 'preview',
           DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
         },
@@ -381,6 +388,84 @@ describe('Cloudflare Workshop deployment input', () => {
           { version: workerRelease, target: 'preview', metadata: { commit } },
           { version: browserRelease, target: 'preview', metadata: { commit, keepExistingCommits: true } },
         ]);
+    } finally {
+      await rm(projectRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('leaves the Workers Builds output directory to Wrangler so the build owns the deployed version', async () => {
+    const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-builds-output-'));
+    const outputDirectory = join(projectRoot, 'workers-builds-output');
+    const environment = browserBuildEnvironment();
+    const workerRelease = 'd51e044f-7f1b-496b-b8a6-1de6ec5fe930';
+    const outputFile = 'wrangler-output-2026-11-23_06-09-31_205-3d4e5f.json';
+    vi.mocked(recordSentryRelease).mockReset();
+    try {
+      await writePreviewDeploymentFixture(projectRoot, environment);
+      await writeFile(join(projectRoot, 'dist/server/BUILD_ID'), 'd370be14-67a4-43a4-bc0c-f5e253e4c4ac');
+      await writeSentryBuildMetadata(projectRoot, 'a'.repeat(40), false);
+      const outputPaths: (string | undefined)[] = [];
+      await publishCloudflareWorkersBuildArtifact({
+        projectRoot, monorepoRoot: projectRoot, environment: {
+          ...environment,
+          NODE_ENV: 'test',
+          ...previewGatewayVars,
+          DAOYUAN_ENVIRONMENT: 'preview',
+          DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+          WRANGLER_OUTPUT_FILE_DIRECTORY: outputDirectory,
+        },
+        runCommand: async (_command, _args, options) => {
+          outputPaths.push(options.environment.WRANGLER_OUTPUT_FILE_PATH);
+          // Wrangler names its own file in the inherited directory.
+          await mkdir(options.environment.WRANGLER_OUTPUT_FILE_DIRECTORY!, { recursive: true });
+          await writeFile(join(options.environment.WRANGLER_OUTPUT_FILE_DIRECTORY!, outputFile), JSON.stringify({ type: 'deploy', version_id: workerRelease }));
+        },
+      }, 'preview', 'deploy');
+
+      expect(outputPaths).toEqual([undefined]);
+      expect(vi.mocked(recordSentryRelease).mock.calls.map(([, version]) => version)).toEqual([workerRelease]);
+      // Workers Builds reads the file after the deploy command exits.
+      expect(await readdir(outputDirectory)).toEqual([outputFile]);
+    } finally {
+      await rm(projectRoot, { recursive: true, force: true });
+    }
+  });
+
+  it.each([previewWorkerName, 'another-worker'])('only promotes uploads for the selected Preview Worker (%s)', async (uploadedWorker) => {
+    const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-manual-preview-'));
+    const environment = {
+      ...previewGatewayVars,
+      ...deploymentEnvironment('preview'),
+      NODE_ENV: 'test' as const,
+      DAOYUAN_ENVIRONMENT: 'preview' as const,
+      DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' as const,
+      DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY: browserBuildEnvironment().DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY,
+    };
+    const version = 'd51e044f-7f1b-496b-b8a6-1de6ec5fe930';
+    const writes: string[][] = [];
+    try {
+      await writePreviewDeploymentFixture(projectRoot, environment);
+      const deployment = cloudflareDeploymentProvider.publish({
+        projectRoot, monorepoRoot: projectRoot, environment,
+        runCommand: async (_command, args, options) => {
+          if (args[0] === 'whoami') return;
+          writes.push(args.slice(0, args.indexOf('--config')));
+          if (args[0] === 'versions' && args[1] === 'upload') {
+            await writeFile(options.environment.WRANGLER_OUTPUT_FILE_PATH!, [
+              JSON.stringify({ type: 'wrangler-session', version: 1 }),
+              JSON.stringify({ type: 'version-upload', worker_name: uploadedWorker, version_id: version }),
+            ].join('\n'));
+          }
+        },
+      }, 'preview', { dryRun: false });
+
+      if (uploadedWorker === previewWorkerName) {
+        await deployment;
+        expect(writes).toEqual([['versions', 'upload'], ['versions', 'deploy', `${version}@100%`, '--yes'], ['triggers', 'deploy']]);
+      } else {
+        await expect(deployment).rejects.toThrow('does not identify an uploaded version');
+        expect(writes).toEqual([['versions', 'upload']]);
+      }
     } finally {
       await rm(projectRoot, { recursive: true, force: true });
     }
@@ -742,6 +827,8 @@ describe('Cloudflare Workshop deployment input', () => {
     });
     try {
       const environment = await cloudflareWorkersBuildEnvironment(projectRoot, {
+        WIKI_AI_GATEWAY_ID: 'daoyuan-workshop-wiki',
+        SCRIPT_REVIEW_AI_GATEWAY_ID: 'daoyuan-workshop-script-review',
         NODE_ENV: 'production',
         DAOYUAN_ENVIRONMENT: 'production',
         DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',

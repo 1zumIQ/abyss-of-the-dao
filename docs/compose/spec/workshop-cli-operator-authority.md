@@ -157,7 +157,7 @@ declaration points to. No command picks its code by App.
 | L1 Capabilities | `@daoyuan/ops-cli` `src/domains/<domain>/` | `contract.ts` (each command's id, flags, summary, `mutating`, deadline and where it runs), `commands.ts` (paths bound to contracts), and the one implementation of each command at `src/domains/<command path>.ts`. | Import an App statically; branch on an App name. |
 | L1 App manifest | `@daoyuan/app-manifest` (`tooling/app-manifest`): `/declaration` and `/provisions` | `defineApp`, the declaration schema, and the provision interfaces Apps implement. | Import the CLI, the kernel or a capability. |
 | L2 Operation SDK | `@daoyuan/cli/operation` | Operation context (logger, step recorder, artifact writer, deadline signal, environment), result and outcome errors (`blocked`, `failed`) that App libraries may throw. Contracts and `defineOperation` are the kernel's (`src/kernel/operation.ts`). | Depend on the CLI package. |
-| L2 App declarations | Each App: `apps/<app>/daoyuan.config.ts`; also `packages/data/daoyuan.config.ts` | Data the capabilities act on (Worker names per target, WAF rulesets, optional steps, import conditions) and lazy references to the App libraries that implement provisions. | Contain command logic, declare flags, read argv or env files. |
+| L2 App declarations | Each App: `apps/<app>/daoyuan.config.ts`; also `tooling/data-operations/daoyuan.config.ts` for the data packages | Data the capabilities act on (Worker names per target, WAF rulesets, optional steps, import conditions) and lazy references to the App libraries that implement provisions. | Contain command logic, declare flags, read argv or env files. |
 | L3 Targets and credentials | `@daoyuan/cli/target`, `@daoyuan/cli/credentials` | Target names, App origins, environment file locations, provider credential sources and scrubbed child environments. | Validate domain meaning (owners keep their own configuration schemas). |
 | L4 Libraries and providers | App libraries (`apps/<app>/tooling/<domain>/`), packages (`@daoyuan/cloudflare-waf`, `@daoyuan/workers-builds`, `@daoyuan/data`, `@daoyuan/response-store-tooling`, `@daoyuan/cli/sentry`, `pg`) | Domain logic and provider I/O with an injected output sink, returning plain values. | Know about argv, envelopes, steps or exit codes. |
 
@@ -363,7 +363,8 @@ Used by CD and agents to coordinate, verify, and recover Cloudflare Workers Buil
   daoyuan deploy status --target preview|production [--worker wiki|workshop|notifications|check-ip]
 
   # Wait until versions built from COMMIT_SHA serve the required share of each Worker's
-  # traffic (read-only; never builds or deploys)
+  # traffic, or the Worker already serves COMMIT_SHA's watched sources (read-only;
+  # never builds, deploys or fetches)
   daoyuan deploy wait --target preview|production --commit COMMIT_SHA \
     [--worker <name>] [--traffic 100] [--timeout 600] [--interval 15]
   ```
@@ -385,13 +386,38 @@ Used by CD and agents to coordinate, verify, and recover Cloudflare Workers Buil
   (`GET …/builds/workers/<tag>/builds`) are reported beside the active versions, so a
   newer successful but inactive build is visible as `latestBuild.active: false`.
 
-  `deploy wait` succeeds only when the candidate's versions carry at least `--traffic`
-  percent. It stops early when the candidate's newest build ended `fail`, `cancelled`
-  or `terminated`, and otherwise fails at `--timeout` (at most 3300 seconds per
-  Worker; `0` observes once). A failed wait reports `data.outcome`
-  (`build-failed|timeout|interrupted`), the match (`candidatePercentage`,
-  `unmappedPercentage`, `otherCommits`) and the last observation, also written to the
-  run directory, with `deploy status` for that Worker as its `debugCommand`. Without
+  `deploy wait` succeeds when the candidate's versions carry at least `--traffic`
+  percent (`active`). It also succeeds with `unchanged` when no build of the
+  candidate exists and every active version comes from a build whose commit the
+  candidate descends from, with no file changed since in that build trigger's
+  watch paths. The Worker then already serves the sources its Workers Build
+  would build from the candidate. Watch paths are applied as Cloudflare does: excludes first, `*` matching any
+  characters including `/`, and empty includes matching every path. The
+  comparison reads only the local repository and never fetches. A commit
+  missing from it, or a candidate that does not descend from the served commit,
+  keeps the wait open and says why in each logged observation. The wait fails as
+  soon as no further observation can change the result:
+
+  | `data.outcome` | When |
+  | --- | --- |
+  | `build-failed` | The candidate's newest build ended `fail`, `cancelled` or `terminated` |
+  | `build-skipped` | Workers Builds skipped the candidate, so the Worker deploys no version built from it |
+  | `unattributed` | The candidate's build succeeded, but a deployment made after it serves the candidate nothing and some of its traffic comes from versions without a build record |
+  | `replaced` | The same, but every version of that deployment is linked to another commit |
+
+  `unattributed` and `replaced` apply only after the build has been stopped for a
+  minute, which gives Builds time to link its version. A deployment older than the
+  build leaves the wait open, because the build may have only uploaded its version
+  for a later promotion. So does a candidate that already serves part of the
+  traffic, because a gradual rollout may still raise its share. A refused Builds
+  token is `blocked`, since no version could ever be attributed. Otherwise the wait
+  fails at `--timeout` (`timeout`, at most 3300 seconds per Worker; `0` observes
+  once) and names the candidate's build state, or reports that no build of it is
+  among the newest 20. A cancelled wait is `interrupted`. A failed wait reports
+  `data.outcome`, the match (`candidatePercentage`, `unmappedPercentage`,
+  `otherCommits`, `candidateBuild`), the watched-source comparison (`sources`) and
+  the last observation, also written to the run directory, with `deploy status`
+  for that Worker as its `debugCommand`. Without
   `--worker`, Workers are observed one after another; Check IP exists only in
   Production. Scripts CDN manifests and published Workshop packages have their own
   delivery identities and are read by their owners (`scripts release`,
@@ -1439,8 +1465,9 @@ nothing else in provider behavior changes.
   fake provisions.
 - `packages/data/src/ops` and `tooling/response-store/src/ops` are deleted. The
   Response Store logic becomes the package's `./cloudflare`, `./plan` and
-  `./retention` exports; the image logic becomes the data package's `images`
-  provision (`src/images/provision.ts`).
+  `./retention` exports; the image logic becomes the `images` provision, which
+  `tooling/data-operations` declares over the data package's entries
+  (`src/catalog-images.ts`).
 - Each provision lives in the App library it wraps, as `tooling/<domain>/provision.ts`
   or `tooling/build/provision.ts`.
 - In the CLI, `src/domains/<domain>/` holds `contract.ts`, `commands.ts` and the
@@ -1505,6 +1532,11 @@ list still guards against the old scripts returning.
    with `react-server` conditions, and `assets images` run there. The kernel
    discovers declarations in `apps/*` and `packages/*`; every App must have
    one, and a package has one only when its library needs its own workspace.
+   Superseded on 2026-11-24 by the
+   [presentation and operator edges ADR](../../decisions/2026-11-24-presentation-and-operator-edges.md):
+   packages never depend on operator tooling, so `tooling/data-operations`
+   declares the data packages' provisions and the kernel discovers declarations
+   in `apps/*` and `tooling/*`.
 3. **Fan-out duration.** The skill names the Worker it changed. `deploy check`
    without `--worker` remains available for a full pass.
 4. **Rollback provider change.** Approved: one `wrangler rollback --name` for

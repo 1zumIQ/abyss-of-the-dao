@@ -1,3 +1,4 @@
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -70,7 +71,7 @@ describe('bounded review diff transport', () => {
     });
 
     expect(reviewDiffDataTransportSchemaV2.parse(transport)).toEqual(transport);
-    expect(transport.contentVersion).toBe(2);
+    expect(transport.contentVersion).toBe(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION);
     expect(transport.packageChanges).toEqual([{
       kind: 'changed',
       pointer: '/displayName',

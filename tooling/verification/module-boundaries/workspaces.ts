@@ -76,6 +76,12 @@ export type WorkspaceBoundaries = {
   strictSourceRoots?: readonly string[];
   retiredSourceRoots?: readonly string[];
   /**
+   * Source roots the graph validator walks besides `src` and the
+   * `srcTopLevelRoots`, such as build tooling whose top level is not held to
+   * registered areas.
+   */
+  additionalSourceRoots?: readonly string[];
+  /**
    * Roots whose immediate child directories are independently owned business
    * modules. Runtime imports between those children must be acyclic.
    */
@@ -159,6 +165,46 @@ export function workspaceDirsAmong(workspaceManifest: string, files: readonly st
       pattern.endsWith('/*') ? path.posix.dirname(dir) === pattern.slice(0, -2) : dir === pattern
     )))
     .sort();
+}
+
+/**
+ * The roots the graph validator walks, so that adding a workspace or a root
+ * under `src` registers nothing outside that workspace; a root outside `src`
+ * also needs a glob in the `validate:module-boundaries` inputs, which the
+ * workspace boundary test checks. Production roots are every
+ * workspace's `src`, the `srcTopLevelRoots` its registry names and its
+ * `additionalSourceRoots`; tooling roots are each App's `tooling`, whose
+ * imports of App sources are checked apart.
+ */
+export async function loadGraphSourceRoots(
+  repoRoot = defaultRepoRoot,
+): Promise<{ production: readonly string[]; tooling: readonly string[] }> {
+  const dirs = listWorkspaceDirs(repoRoot);
+  const registered = new Map((await loadWorkspaces(repoRoot, dirs)).map(({ dir, boundaries }) => [
+    dir,
+    [
+      ...boundaries.srcTopLevelRoots ?? [],
+      ...(boundaries.additionalSourceRoots ?? []).map((root) => {
+        if (!root.startsWith(`${dir}/`)) {
+          throw new Error(`${dir}/${workspaceBoundaryFile} additional source root ${root} is outside the workspace.`);
+        }
+        if (!existsSync(path.join(repoRoot, root))) {
+          throw new Error(`${dir}/${workspaceBoundaryFile} additional source root ${root} does not exist.`);
+        }
+        return root;
+      }),
+    ],
+  ]));
+  const has = (dir: string, child: string) => existsSync(path.join(repoRoot, dir, child));
+  const roots = [...new Set(dirs.flatMap((dir) => [
+    ...(has(dir, 'src') ? [`${dir}/src`] : []),
+    ...registered.get(dir) ?? [],
+  ]))];
+  return {
+    // A registered root inside another root is walked with it.
+    production: roots.filter((root) => !roots.some((other) => root.startsWith(`${other}/`))),
+    tooling: dirs.filter((dir) => dir.startsWith('apps/') && has(dir, 'tooling')).map((dir) => `${dir}/tooling`),
+  };
 }
 
 /** The registry of every workspace, for the graph validator and reports. */

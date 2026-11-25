@@ -4,7 +4,7 @@ import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   type WorkshopTavernFailureDiagnostic,
 } from '@daoyuan/domain/tavern';
-import { readEmbedCapabilities } from '@daoyuan/ui/embed/capabilities';
+import { readEmbedCapabilities } from '@daoyuan/embed/host/capabilities';
 import type * as SentryBrowser from '@sentry/browser';
 
 import { readTavernVersions } from '../host-operations/tavern-frame';

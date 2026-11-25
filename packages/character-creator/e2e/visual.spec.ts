@@ -118,7 +118,7 @@ test('main form keeps step edits and selects only the current atomic field', asy
 
   await raceTrigger.click();
   await page.getByRole('searchbox', { name: '搜索种族', exact: true }).fill('没有这种族');
-  await expect(page.getByText(/没有匹配的选项/u)).toBeVisible();
+  await expect(page.getByText(/无匹配项/u)).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(raceTrigger).toBeFocused();
   await expect(profile.getByLabel('种族', { exact: true })).toHaveValue('人族');
@@ -201,7 +201,7 @@ test('gallery search stays local and returns to the actual creator form', async 
   await expect(page.getByRole('heading', { name: '青丘来客', exact: true })).toHaveCount(0);
   await assertNoHorizontalOverflow(page, 'filtered gallery');
   await search.fill('没有匹配的仙缘名称');
-  await expect(page.getByText(/没有匹配的预设/u)).toBeVisible();
+  await expect(page.getByText(/无匹配预设/u)).toBeVisible();
   await search.fill('');
   await page.getByRole('button', { name: '局部组合', exact: true }).click();
   await expect(page.getByText(/暂无局部组合预设/u)).toBeVisible();

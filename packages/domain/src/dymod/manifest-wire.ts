@@ -1,10 +1,12 @@
-import { workshopDymodManifestPayloadSourceSchemaV3, workshopDymodManifestPayloadSourceSchemaV4, workshopDymodManifestPayloadSchemaV2, workshopDymodManifestPayloadSchemaV3, workshopDymodManifestPayloadSchemaV4 } from '@daoyuan/domain/dymod/contracts';
+import { workshopDymodEntrySchema, workshopDymodManifestPayloadSourceSchemaV3, workshopDymodManifestPayloadSourceSchemaV4, workshopDymodManifestPayloadSchemaV2, workshopDymodManifestPayloadSchemaV3, workshopDymodManifestPayloadSchemaV4 } from '@daoyuan/domain/dymod/contracts';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   lowerWorkshopEntryOrdering,
   normalizeWorkshopEntryOrdering,
   workshopEntryContentSchemaAt,
+  WORKSHOP_ENTRY_CONTENT_VERSIONS,
   workshopEntryKindsAt,
+  type WorkshopEntryContentVersion,
   type WorkshopEntryKindAt,
 } from '@daoyuan/domain/entry-content';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
@@ -98,18 +100,18 @@ export type DymodEntryDocumentV1 = z.output<ReturnType<
   typeof workshopEntryContentSchemaAt<typeof CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, 'published', CurrentEntryKind>
 >>;
 
-const entryDocumentSchemas = new Map(
-  workshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION).map((kind) => [
-    kind,
-    withDymodCryptographicJsonPrecondition<DymodEntryDocumentV1>(
-      workshopEntryContentSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, 'published', kind),
-    ),
-  ] as const),
-);
+const entryDocumentSchemas = new Map(WORKSHOP_ENTRY_CONTENT_VERSIONS.map((version) => [
+  version,
+  new Map(workshopEntryKindsAt(version).map((kind) => [
+    kind, withDymodCryptographicJsonPrecondition<DymodEntryDocumentV1>(workshopDymodEntrySchema(kind, version)),
+  ])),
+]));
 
-/** The signed entry document of one kind: its current published body. */
-export function dymodEntryDocumentSchema(kind: CurrentEntryKind) {
-  return entryDocumentSchemas.get(kind)!;
+export function dymodEntryDocumentSchema(
+  kind: CurrentEntryKind,
+  version: WorkshopEntryContentVersion = CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+): z.ZodType<DymodEntryDocumentV1> {
+  return entryDocumentSchemas.get(version)?.get(kind) ?? z.never();
 }
 
 /**

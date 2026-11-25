@@ -41,7 +41,7 @@ the target's Workshop as the operator (`DAOYUAN_WORKSHOP_OPERATOR_TOKEN` or
 | `storage wiki-sdk publish --target <t> --commit <sha> [--apply]` | Publishes a Wiki SDK commit to the private bucket |
 
 A target whose Wrangler environment binds no namespace ID blocks `publish`,
-`status` and `takedown`. Production does until its namespace exists.
+`status` and `takedown`.
 
 ## Publication
 
@@ -211,12 +211,39 @@ A takedown does not reach:
 Sessions pinned to a deleted catalog resolve the current one again, once, as
 they do after retention.
 
+## Workshop Wiki history
+
+After the retention migration and matching Workshop Worker are deployed,
+use the Workshop database maintenance connection to preview removal of
+specific runs, revisions or both. Repeat each selector for additional IDs.
+
+```bash
+pnpm -s daoyuan db wiki-history prune --target <preview|production> \
+  --run <run-uuid> --revision <revision-uuid>
+```
+
+Review the named records, their affected entries, cleared references and
+blockers in the plan. Repeat the command with `--apply` to recheck and
+execute the operation in one transaction. A blocker leaves the entire
+batch untouched. The JSON receipt lists the removed IDs and references
+updated. A missing ID is reported as already absent and can be retried
+without affecting other records.
+
+A run selector removes the entire run and its entry results, including
+stored proposals. Its Wiki revisions stay unless selected separately.
+The plan lists retained parent runs that could count as unresolved again
+after a retry is removed. Revision deletion keeps the current head,
+published editions and yank fallback inputs intact. It can make a retained
+run's result revision unavailable while preserving the original outcome.
+The command deletes PostgreSQL history and leaves published KV data under
+its usual publication and retention workflow.
+
 ## Source switch
 
 `DAOYUAN_WIKI_DATASET_SOURCE` on the Wiki Worker selects `kv` or `assets`
-(the default: the catalog compiled into the deployment). Preview reads `kv`.
-Production and local development read `assets`. The switch exists for one
-Production release and is removed, with the asset loaders, after it.
+(the default: the catalog compiled into the deployment). Preview and
+Production read `kv`. Local development defaults to `assets`. Retire the
+switch and the asset loaders after the first Production release using KV.
 
 Set or remove the variable on the Worker (dashboard: Settings, Variables and
 Secrets), not in `wrangler.jsonc`, which local development also runs. Through
@@ -278,7 +305,21 @@ the target has all of:
    object (Cloudflare's Durable Object data studio), the `agent` row naming
    the provider, the model and the published commit as `sdk_revision`.
 3. The provider's key secret (`WIKI_AGENT_KEY_*`), or the environment's Wiki
-   AI Gateway for `ai-gateway` access.
+   AI Gateway. Set the environment's Worker variable `WIKI_AI_GATEWAY_ID` to the
+   gateway to use. Configure the active third-party provider's credential on that
+   gateway. Native Anthropic uses `ai-gateway-anthropic` and an official model ID,
+   such as `claude-opus-5-5`. `ai-gateway` accepts catalog and Workers AI models.
+
+Preview evaluations use the Wiki generation entry point and the same routing as
+ordinary generation. Each third-party gateway request sets `cf-aig-no-wholesale: true`.
+Missing credentials cause the request to fail. Workers AI models have their own billing.
+The admin Agent settings endpoint reports the effective gateway for gateway access.
+Older provider rows and in-flight snapshots can contain a `gateway` field. The
+runtime selects the gateway from the Worker variable. Renaming it requires updating
+that variable in the target deployment. [Cloudflare billing and credential rules](https://developers.cloudflare.com/ai-gateway/features/unified-billing/#prevent-unified-billing-fallback-for-byok-third-party-providers)
+
+Before rolling back to a Workshop Worker that predates `ai-gateway-anthropic`,
+select a provider row and model ID supported by that Worker.
 
 ```bash
 pnpm -s daoyuan storage wiki-sdk publish --target preview --commit <commit>          # Plan the upload
@@ -295,13 +336,25 @@ or one run per release: the package's highest available release, and each
 older release a yank fallback writes from. A run writes only the entries the
 automatic rule would select a result for (no document yet, or an Agent-written
 one whose source is older or yanked); `kept` counts the rest by reason
-(`human`, `hidden`, `newer_source`). Accepted documents are selected and
+(`human`, `hidden`, `newer_source`, `unchanged_source`, and `in_progress` for an
+entry another running run is already writing). An Agent-written entry whose
+kind, name, Worldbook keys and text are unchanged since its document, so that
+only its images or other fields differ, takes the new release's images and
+source without a model call. Accepted documents are selected and
 published as they arrive, so a rerun after a partial failure writes only what
 is still missing. With the flag on, a release publication, a yank, a
 withdrawal and their restorations start the same runs automatically.
 Selecting another SDK commit or model changes later runs only and needs no
 deployment; publications are never replaced, so moving back means naming the
 earlier commit.
+
+For a fresh summary of an existing page, select the entry in the Wiki
+administration queue and choose **Regenerate**. The run can generate a
+proposal for a human-authored page. Open it under **Generation runs** to
+compare the current and generated summaries. **Use generated summary**
+saves a new editorial revision and requests publication. It changes only
+the summary of an existing page. If the head changed after the comparison
+loaded, reload and review it again before confirming.
 
 For the SDK's writing evaluation, use the Preview generation command above
 with the package and entries bound to each case. Check the planned release

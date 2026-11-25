@@ -2,7 +2,6 @@
   "extends": "@daoyuan/config/tsconfig/base.json",
   "compilerOptions": {
     "lib": ["ES2022", "DOM"],
-    "jsx": "react-jsx",
     "tsBuildInfoFile": "../../node_modules/.tmp/workshop-observability-tsconfig.tsbuildinfo"
   },
   "include": ["src"],

@@ -535,6 +535,16 @@ describe('ScriptReviewReportPanel cards', () => {
     expect(within(factOf(panel, message('details.models'))).getAllByRole('listitem').map(({ textContent }) => textContent)).toEqual(['gpt-6-luna', 'review-model']);
   });
 
+  it('names the upstream models a relay alias resolved to', () => {
+    const report = completedScriptReviewReport();
+    const models = report.configuration.models.map((model) => (
+      model.role === 'agent' ? { ...model, resolvedIds: ['deepseek-v4.1-flash'] } : model
+    ));
+    const { panel, message } = renderPanel('en', { status: 'completed' }, present({ ...report, configuration: { ...report.configuration, models } }));
+    expect(within(factOf(panel, message('details.models'))).getAllByRole('listitem').map(({ textContent }) => textContent))
+      .toEqual(['gpt-6-luna', 'review-model → deepseek-v4.1-flash']);
+  });
+
   it('lists every check in dependency order with its outcome', () => {
     const { section, message } = renderPanel('en', { status: 'completed' }, present(partialScriptReviewReport()));
     const checks = section(message('checks.heading'));

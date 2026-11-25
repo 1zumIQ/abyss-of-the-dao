@@ -10,7 +10,7 @@ import {
   createEmbedRouteChangeMessage,
   encodeDaoyuanEmbedMessage,
   type DaoyuanEmbedMessage,
-} from '@daoyuan/modal/embed/protocol/messages';
+} from '@daoyuan/embed/protocol/messages';
 
 import { EmbedFrameHost } from './index';
 

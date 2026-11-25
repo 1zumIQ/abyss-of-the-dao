@@ -3,7 +3,7 @@
 import {
   EMBED_THEMES,
   EMBED_THEME_QUERY_KEY,
-} from '@daoyuan/modal/embed/protocol/theme';
+} from '@daoyuan/embed/protocol/theme';
 
 /** Apply the host theme from query parameters before the iframe's first paint. The consuming app supplies storageKey so the shared embed protocol does not depend on a specific UI implementation. */
 export function EmbedThemeBootstrap({ storageKey }: { storageKey: string }) {

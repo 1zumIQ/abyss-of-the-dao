@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { updateDraftEntryCommandSchema } from '@daoyuan/editor/domain/entry-mutations';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -106,19 +107,19 @@ describe('quick character creation persistence', () => {
     });
     const [entryId, entry] = Object.entries(source!.draft.entries)[0]!;
     if (entry.type !== 'character') throw new Error('Expected character');
-    await transaction((tx) => updateWorkshopDraftEntry(actor, tx, {
-      schemaVersion: 1,
+    await transaction((tx) => updateWorkshopDraftEntry(actor, tx, updateDraftEntryCommandSchema.parse({
+      schemaVersion: 3,
       data: {
-        draftId: created.draftId, entryId, expectedRevision: 0,
+        draftId: created.draftId, entryId, expectedRevision: 0, contentVersion: 3,
         entry: { ...entry, content: {
-          ...entry.content, worldbook: { ...entry.content.worldbook, content: '已编辑的角色正文' },
+          ...entry.content, injection: { beautyRankings: false }, worldbook: { ...entry.content.worldbook, content: '已编辑的角色正文' },
         } },
       },
-    }));
+    })));
     const usageBefore = await transaction((tx) => tx.select().from(workshopProfileUsage));
     await expect(create()).resolves.toEqual(created);
     const reread = await transaction((tx) => readCurrentDraftSource(tx, created.draftId));
-    expect(reread?.draft.entries[entryId]).toMatchObject({ content: { worldbook: { content: '已编辑的角色正文' } } });
+    expect(reread?.draft.entries[entryId]).toMatchObject({ content: { injection: { beautyRankings: false }, worldbook: { content: '已编辑的角色正文' } } });
     expect(await transaction((tx) => tx.select().from(workshopProfileUsage))).toEqual(usageBefore);
     const packages = await transaction((tx) => tx.select().from(workshopPackages));
     expect(packages).toHaveLength(1);

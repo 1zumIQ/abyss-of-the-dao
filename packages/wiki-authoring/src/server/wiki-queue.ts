@@ -2,7 +2,7 @@ import 'server-only';
 
 import { createHash } from 'node:crypto';
 
-import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, lt, not, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
@@ -16,6 +16,8 @@ import {
   workshopPackages,
   workshopPublisherProfiles,
 } from '@daoyuan/database/workshop/schema';
+
+import { wikiEntryContentEquals } from './release-source';
 
 /**
  * The Wiki queues: the character and Worldbook entries of every listed
@@ -73,15 +75,20 @@ export type WikiQueueWork = Readonly<{
   publisherDisplayName: string | null;
   version: string;
   entries: number;
-  /** Entries without a page, and listed pages written for an older release, before any filter. */
+  /**
+   * Entries without a page, and listed pages whose source release holds another
+   * content of the entry than this release, before any filter.
+   */
   missing: number;
   outdated: number;
 }>;
 
+export type WikiQueueCounts = Readonly<Record<WikiQueue, number>>;
+
 export type WikiQueuePage = Readonly<{
   items: readonly WikiQueueRow[];
   total: number;
-  counts: Readonly<Record<WikiQueue, number>>;
+  counts: WikiQueueCounts;
   works: readonly WikiQueueWork[];
   models: readonly string[];
   nextCursor: WikiQueueCursor | null;
@@ -129,6 +136,12 @@ function queueUniverse(transaction: Transaction) {
       contentModel: head.contentModel,
       reviewedAt: head.reviewedAt,
       sourceReleaseId: head.sourceReleaseId,
+      // Whether the head's source holds the entry's content of the latest release.
+      sourceCurrent: sql<boolean>`${wikiEntryContentEquals(
+        workshopPackageReleaseEntries.entryId,
+        latest.releaseId,
+        head.sourceReleaseId,
+      )}`.as('source_current'),
       writtenAt: head.createdAt,
       sourceVersion: sql<string | null>`${source.version}`.as('source_version'),
       sortAt: sql<Date>`date_trunc('milliseconds', coalesce(${head.createdAt}, ${latest.publishedAt}))`
@@ -160,7 +173,7 @@ function queuePredicate(universe: Universe, queue: WikiQueue): SQL | undefined {
     case 'missing':
       return isNull(universe.headRevisionId);
     case 'outdated':
-      return and(eq(universe.visibility, 'listed'), ne(universe.sourceReleaseId, universe.releaseId));
+      return and(eq(universe.visibility, 'listed'), not(universe.sourceCurrent));
     case 'hidden':
       return eq(universe.visibility, 'hidden');
     case 'all':
@@ -188,6 +201,29 @@ function filterPredicates(universe: Universe, filter: Omit<WikiQueueFilter, 'que
   return conditions;
 }
 
+/** How many entries of the universe a queue holds; `all` counts every one. */
+function queueTally(universe: Universe, queue: WikiQueue) {
+  const predicate = queuePredicate(universe, queue);
+  return (predicate === undefined
+    ? sql<number>`count(*)::integer`
+    : sql<number>`(count(*) filter (where ${predicate}))::integer`).mapWith(Number);
+}
+
+/** Every queue's count under these filters, in one statement. */
+async function readQueueCounts(transaction: Transaction, universe: Universe, filters: readonly SQL[]): Promise<WikiQueueCounts> {
+  const [counts] = await transaction.with(universe)
+    .select({
+      unreviewed: queueTally(universe, 'unreviewed'),
+      missing: queueTally(universe, 'missing'),
+      outdated: queueTally(universe, 'outdated'),
+      hidden: queueTally(universe, 'hidden'),
+      all: queueTally(universe, 'all'),
+    })
+    .from(universe)
+    .where(and(...filters));
+  return counts ?? { unreviewed: 0, missing: 0, outdated: 0, hidden: 0, all: 0 };
+}
+
 function queueRow(row: Readonly<{
   entryId: string;
   kind: (typeof WORKSHOP_WIKI_DOCUMENTED_ENTRY_KINDS)[number] | string;
@@ -203,6 +239,7 @@ function queueRow(row: Readonly<{
   contentModel: string | null;
   reviewedAt: Date | null;
   sourceReleaseId: string | null;
+  sourceCurrent: boolean;
   writtenAt: Date | null;
   sourceVersion: string | null;
   sortAt: Date;
@@ -219,7 +256,7 @@ function queueRow(row: Readonly<{
       contentAuthor: row.contentAuthor,
       model: row.contentModel,
       sourceVersion: row.sourceVersion,
-      sourceCurrent: row.sourceReleaseId === row.releaseId,
+      sourceCurrent: row.sourceCurrent,
       writtenAt: row.writtenAt,
       reviewedAt: row.reviewedAt,
     };
@@ -252,22 +289,7 @@ export function listWikiQueue(
       .where(and(...filters, queuePredicate(universe, query.queue), ...cursor))
       .orderBy(desc(universe.sortAt), desc(universe.entryId))
       .limit(query.limit + 1);
-    const tally = (queue: WikiQueue) => {
-      const predicate = queuePredicate(universe, queue);
-      return (predicate === undefined
-        ? sql<number>`count(*)::integer`
-        : sql<number>`(count(*) filter (where ${predicate}))::integer`).mapWith(Number);
-    };
-    const [counts] = await transaction.with(universe)
-      .select({
-        unreviewed: tally('unreviewed'),
-        missing: tally('missing'),
-        outdated: tally('outdated'),
-        hidden: tally('hidden'),
-        all: tally('all'),
-      })
-      .from(universe)
-      .where(and(...filters));
+    const counts = await readQueueCounts(transaction, universe, filters);
     const works = await transaction.with(universe)
       .select({
         packageRecordId: universe.packageRecordId,
@@ -276,8 +298,8 @@ export function listWikiQueue(
         publisherDisplayName: workshopPublisherProfiles.lastKnownDisplayName,
         version: universe.version,
         entries: count(),
-        missing: tally('missing'),
-        outdated: tally('outdated'),
+        missing: queueTally(universe, 'missing'),
+        outdated: queueTally(universe, 'outdated'),
       })
       .from(universe)
       .innerJoin(workshopPackages, eq(workshopPackages.packageRecordId, universe.packageRecordId))
@@ -299,16 +321,22 @@ export function listWikiQueue(
       .limit(MODEL_OPTIONS_LIMIT);
     const items = rows.slice(0, query.limit).map(queueRow);
     const last = rows.length > query.limit ? items.at(-1) : undefined;
-    const totals = counts ?? { unreviewed: 0, missing: 0, outdated: 0, hidden: 0, all: 0 };
     return {
       items,
-      total: totals[query.queue],
-      counts: totals,
+      total: counts[query.queue],
+      counts,
       works,
       models: models.flatMap(({ model }) => (model === null ? [] : [model])),
       nextCursor: last === undefined ? null : { sortAt: last.sortAt.toISOString(), entryId: last.entryId },
     };
   }, SNAPSHOT);
+}
+
+/** Every queue's count over all queued entries, without the rows or filter options of a page. */
+export function countWikiQueues(database: WorkshopDatabase): Promise<WikiQueueCounts> {
+  return database.transaction((transaction) => (
+    readQueueCounts(transaction, queueUniverse(transaction), [])
+  ), SNAPSHOT);
 }
 
 /** What a bulk action may change: unreviewed Agent pages for a review mark, listed pages for a hide. */

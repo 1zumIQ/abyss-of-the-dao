@@ -38,7 +38,7 @@ export const wikiBuiltinDatasets = pgTable('workshop_wiki_builtin_datasets', {
 });
 
 /**
- * Permanent editorial history. The revision ID is the operation ID of the
+ * Editorial history retained until operator pruning. The revision ID is the operation ID of the
  * selection that committed it, so a retried request finds its own revision.
  * The document is validated by the Wiki entry document codec, not by SQL.
  */
@@ -61,6 +61,13 @@ export const wikiEntryRevisions = pgTable(
     /** Model and writing-rule revision of Agent content; null for human content. */
     contentModel: text('content_model'),
     contentWritingRuleRevision: text('content_writing_rule_revision'),
+    /**
+     * SHA-256 of what the Agent read of the entry when it wrote the content
+     * (`wikiSourceMaterialHash`): a later release with the same hash needs no
+     * new writing. Null for human content and for Agent content written
+     * before it was recorded.
+     */
+    sourceMaterialHash: text('source_material_hash'),
     /** Who performed this operation; null for an automatic run. */
     actorProfileId: uuid('actor_profile_id')
       .references(() => workshopPublisherProfiles.profileId, { onDelete: 'restrict' }),
@@ -99,6 +106,12 @@ export const wikiEntryRevisions = pgTable(
         and ${table.contentAuthorProfileId} is not null
         and ${table.contentModel} is null
         and ${table.contentWritingRuleRevision} is null
+      )`,
+    ),
+    check(
+      'workshop_wiki_entry_revisions_source_material_hash_shape',
+      sql`${table.sourceMaterialHash} is null or (
+        ${table.contentAuthor} = 'agent' and ${table.sourceMaterialHash} ~ '^[0-9a-f]{64}$'
       )`,
     ),
     check(
@@ -156,7 +169,7 @@ export const wikiGenerationRunStatus = pgEnum(
 
 export const wikiGenerationEntryOutcome = pgEnum(
   'workshop_wiki_generation_entry_outcome',
-  ['pending', 'skipped', 'selected', 'superseded', 'refused', 'failed'],
+  ['pending', 'skipped', 'selected', 'superseded', 'refused', 'failed', 'proposed'],
 );
 
 /**
@@ -264,6 +277,10 @@ export const wikiGenerationRunEntries = pgTable(
     problems: text('problems'),
     /** The revision a selected entry committed. */
     revisionId: uuid('revision_id'),
+    /** The generated Wiki document awaiting an administrator's approval. */
+    proposal: jsonb('proposal').$type<unknown>(),
+    /** Preserves approval when maintenance removes the revision that applied it. */
+    acceptedRevisionPruned: boolean('accepted_revision_pruned').notNull().default(false),
     settledAt: timestamp('settled_at', { withTimezone: true, mode: 'date' }),
   },
   (table) => [
@@ -279,11 +296,16 @@ export const wikiGenerationRunEntries = pgTable(
       sql`(${table.lane} is null) = (${table.outcome} = 'skipped')
         and (${table.lane} is null or ${table.lane} between 0 and 3)
         and (${table.settledAt} is null) = (${table.outcome} = 'pending')
-        and (${table.revisionId} is not null) = (${table.outcome} = 'selected')
+        and (${table.revisionId} is null or ${table.outcome} = 'selected')
         and (${table.reason} is not null) = (${table.outcome} in ('skipped', 'superseded', 'failed'))
         and (${table.problems} is null or ${table.outcome} = 'refused')
         and (${table.reason} is null or char_length(${table.reason}) between 1 and 64)
         and (${table.problems} is null or char_length(${table.problems}) between 1 and 8000)`,
+    ),
+    check(
+      'workshop_wiki_generation_run_entries_proposal_shape',
+      sql`(${table.proposal} is not null) = (${table.outcome}::text = 'proposed')
+        and (not ${table.acceptedRevisionPruned} or ${table.outcome}::text = 'proposed')`,
     ),
   ],
 );

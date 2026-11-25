@@ -9,7 +9,7 @@ import {
   wikiEntryEditorResponseSchema,
   wikiEntryRevisionMutationResponseSchema,
   wikiPackageEntriesResponseSchema,
-} from '@daoyuan/workshop-governance/administration/domain';
+} from '@daoyuan/workshop-administration/domain';
 import {
   WIKI_ENTRY_TEXT_LIMITS,
   type WikiEntryContent,
@@ -23,6 +23,7 @@ const editor = vi.hoisted(() => ({
   readWikiPackageEntries: vi.fn(),
 }));
 const revisions = vi.hoisted(() => ({
+  acceptGeneratedWikiSummary: vi.fn(),
   restoreWikiEntryRevision: vi.fn(),
   saveWikiEntryRevision: vi.fn(),
   setWikiEntryVisibility: vi.fn(),
@@ -178,6 +179,20 @@ beforeEach(() => {
 });
 
 describe('Wiki entry revision selection', () => {
+  it('approves the named run against the reviewed head, then requests publication', async () => {
+    const subject = handlers();
+    const runId = '018f0000-0000-7000-8000-0000000000f1';
+    revisions.acceptGeneratedWikiSummary.mockResolvedValueOnce({
+      status: 'selected', revision: { ...revision, revisionId: operationId },
+    });
+    const command = { operationId, base: headId, action: { type: 'accept_generated_summary', runId } };
+    expect((await subject.http.selectRevision(post(command), entryParams)).status).toBe(200);
+    expect(revisions.acceptGeneratedWikiSummary).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+      entryId, runId, base: headId, actorProfileId: actor,
+    });
+    expect(subject.requestPublication).toHaveBeenCalledOnce();
+  });
+
   it('writes a first revision against the prepared images of its source release', async () => {
     editor.readWikiEntryEditorState.mockResolvedValue(state({ head: null, public: false }));
     const subject = handlers({
@@ -390,7 +405,7 @@ describe('Wiki entry editor reads', () => {
         kind: 'lore',
         head: {
           revisionId: headId, title: 'Sect', visibility: 'listed', contentAuthor: 'human',
-          sourceReleaseId: '018f0000-0000-7000-8000-0000000000ab',
+          sourceReleaseId: '018f0000-0000-7000-8000-0000000000ab', sourceCurrent: false,
         },
       }],
     });

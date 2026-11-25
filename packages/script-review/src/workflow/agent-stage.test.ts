@@ -1,12 +1,21 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { AgentConversationStep } from '@daoyuan/agent-runtime/conversation';
+import { NO_AGENT_MODEL_USAGE } from '@daoyuan/agent-runtime/usage';
 import type { ScriptReviewComment } from '@daoyuan/script-review/domain/report';
 import type { ScriptReviewSubject } from '@daoyuan/script-review/server/persistence';
 import { scriptReviewScriptFixture } from '@daoyuan/script-review/testing/script-fixtures';
 
 import { createScriptReviewAgentStage, type ScriptReviewAgentRuntime } from './agent-stage';
 import type { ScriptReviewPreAgentStages, ScriptReviewStages } from './stages';
+
+// Observability is a module boundary: failure reports are recorded, not sent.
+const reported = vi.hoisted(() => [] as { error: unknown; context: Record<string, unknown> }[]);
+vi.mock('@daoyuan/workshop-observability/server/reporter', () => ({
+  reportWorkshopFailure: (error: unknown, context: Record<string, unknown>) => {
+    reported.push({ error, context });
+  },
+}));
 
 const attemptId = '019b1022-8a8e-7a86-96e8-3d458ac32101';
 const submissionId = '019b1022-8a8e-7a86-96e8-3d458ac32102';
@@ -102,6 +111,7 @@ function harness(options: Readonly<{
     readSdkManifest: vi.fn(async () => sdkManifest),
     prepare: vi.fn(async () => true),
     clearTurn: vi.fn(async () => undefined),
+    readModelUsage: vi.fn(async () => ({ ...NO_AGENT_MODEL_USAGE, modelSteps: 4, models: ['deepseek-v4.1-flash'] })),
     ...options.runtime,
   };
   const read = options.subject === undefined ? subject : options.subject;
@@ -238,8 +248,25 @@ describe('Script Review Agent stage', () => {
             evidence: 'hypothesis',
           }),
         ],
+        // The settings name an alias; the provider reported the model that answered.
+        resolvedModels: ['deepseek-v4.1-flash'],
       },
     });
+  });
+
+  it('keeps the accepted review without resolved models when its model usage cannot be read', async () => {
+    reported.length = 0;
+    const failure = new Error('Agent unreachable');
+    const { stage } = harness({ runtime: { readModelUsage: async () => { throw failure; } } });
+
+    const result = await review(stage, fakeStep(answer()).step);
+
+    expect(result).toMatchObject({ outcome: 'succeeded', output: { comments: [expect.objectContaining({ entryId: scriptB })] } });
+    expect(result.outcome === 'succeeded' && result.output).not.toHaveProperty('resolvedModels');
+    expect(reported).toEqual([{
+      error: failure,
+      context: expect.objectContaining({ level: 'warning', actionId: attemptId, workItemId: submissionId }),
+    }]);
   });
 
   it('offers the classifier with each script\'s input when classification was left to the Agent', async () => {
@@ -363,7 +390,7 @@ describe('Script Review Agent stage', () => {
     const result = await review(stage, fakeStep(obedient).step);
     expect(result).toEqual({
       outcome: 'succeeded',
-      output: { overallReview: expect.stringContaining('Approved by the Workshop team'), comments: [] },
+      output: { overallReview: expect.stringContaining('Approved by the Workshop team'), comments: [], resolvedModels: ['deepseek-v4.1-flash'] },
     });
   });
 });

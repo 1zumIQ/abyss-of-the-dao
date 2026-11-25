@@ -5,9 +5,14 @@ import { WORKSHOP_RELEASE_ENTRY_ID_PREFIX } from '@daoyuan/content/workshop-iden
 import type { WikiGenerationLaneRuntime } from '@daoyuan/wiki-authoring/agent/generation';
 import { parseWikiReferenceIndex, type WikiReferenceIndex } from '@daoyuan/wiki-authoring/agent/references';
 import { WIKI_SDK_REFERENCE_INDEX } from '@daoyuan/wiki-authoring/agent/sdk';
-import { selectGeneratedWikiEntryRevision } from '@daoyuan/wiki-authoring/server/entry-revisions';
+import {
+  recordGeneratedWikiProposal,
+  refreshGeneratedWikiEntryImages,
+  selectGeneratedWikiEntryRevision,
+} from '@daoyuan/wiki-authoring/server/entry-revisions';
 import {
   failPendingWikiGenerationLane,
+  readProposedWikiGenerationEntries,
   settleWikiGenerationEntries,
 } from '@daoyuan/wiki-authoring/server/generation-runs';
 import { readCommittedWikiRevisionIds } from '@daoyuan/wiki-authoring/server/generation-source';
@@ -49,7 +54,7 @@ export function createWorkshopWikiGenerationLaneRuntime(
     readSettings: () => agent.readGenerationSettings(),
     loadRelease: async (release) => (await loadWorkshopAvailableReleaseDocument(release))?.document ?? null,
     readReferenceIndex: (revision) => readWikiSdkReferenceIndex(env.WORKSHOP_PRIVATE_OBJECTS, revision),
-    async prepareImages(release) {
+    async prepareImages(release, entryIds) {
       const loaded = await loadWorkshopAvailableReleaseDocument(release);
       if (loaded === null) return null;
       const preparation = await prepareWikiReleaseImages({
@@ -57,6 +62,7 @@ export function createWorkshopWikiGenerationLaneRuntime(
         document: loaded.document,
         publicStore: createWorkshopBlobPlatform().publicStore,
         derive: deriveReleaseImageOg,
+        entryIds: new Set(entryIds.map((entryId) => `${WORKSHOP_RELEASE_ENTRY_ID_PREFIX}${entryId}`)),
       });
       return {
         pending: preparation.pending,
@@ -69,9 +75,13 @@ export function createWorkshopWikiGenerationLaneRuntime(
     },
     prepareAgent: (input) => agent.prepareGeneration(input),
     beginGroup: (entryIds) => agent.beginGroup(entryIds),
+    narrowGroup: (entryIds) => agent.narrowGroup(entryIds),
     clearTurn: () => agent.clearMessages(),
     readCommitted: (operationIds) => withWorkshopDb((database) => readCommittedWikiRevisionIds(database, operationIds)),
+    refreshImages: (input) => withWorkshopDb((database) => refreshGeneratedWikiEntryImages(database, input)),
     select: (input) => withWorkshopDb((database) => selectGeneratedWikiEntryRevision(database, input)),
+    readProposed: (runId, entryIds) => withWorkshopDb((database) => readProposedWikiGenerationEntries(database, runId, entryIds)),
+    propose: (input) => withWorkshopDb((database) => recordGeneratedWikiProposal(database, input)),
     async startPublication() {
       await requestWikiPublication('generation', { executionId });
     },

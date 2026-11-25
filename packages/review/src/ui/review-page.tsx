@@ -4,7 +4,7 @@ import '@daoyuan/registry/ui/registry.css';
 
 import type { ComponentProps, ReactNode } from 'react';
 
-import { ManagementPage } from '@daoyuan/workshop-governance/administration/ui/administration-navigation';
+import { ManagementPage } from '@daoyuan/workshop-administration/ui/administration-navigation';
 
 /** The lists above a review page, outermost first, as the shared frame draws them over the title. */
 export type ReviewPageCrumbs = ComponentProps<typeof ManagementPage>['crumbs'];

@@ -48,7 +48,7 @@ import type { CatalogTermLink, LoreTermLinkSource } from '@daoyuan/content/terms
 import {
   DAO_TERM_POPOVER_OPEN_EVENT,
   removeMountedTermPopovers,
-} from '@daoyuan/content/terms/popover';
+} from '@daoyuan/term-popover/element';
 import {
   modalCharacterSequencePath,
   resolveModalCharacterSequence,

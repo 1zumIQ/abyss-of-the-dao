@@ -17,6 +17,7 @@
     "./server/entry-revisions": "./src/server/entry-revisions.ts",
     "./server/generation-runs": "./src/server/generation-runs.ts",
     "./server/generation-source": "./src/server/generation-source.ts",
+    "./server/history": "./src/server/history.ts",
     "./server/publication-source": "./src/server/publication-source.ts",
     "./server/release-images": "./src/server/release-images.ts",
     "./server/wiki-queue": "./src/server/wiki-queue.ts"
@@ -27,7 +28,6 @@
     "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
-    "@cloudflare/think": "catalog:",
     "@daoyuan/agent-runtime": "workspace:*",
     "@daoyuan/assets": "workspace:*",
     "@daoyuan/blob": "workspace:*",

@@ -77,6 +77,15 @@ export {
   WorkshopWikiGenerationWorkflow,
 } from '@/platform/providers/cloudflare/workflows/wiki-generation';
 
+/**
+ * A scheduled pass starts no step after this budget and stops waiting for a
+ * Workflows status read at it; the next pass picks up the rest. A step already
+ * started finishes. The database client bounds a started database operation,
+ * so a pass ends before the next ten-minute pass and inside the 15-minute Cron
+ * limit unless a started Workflows, Agent or Queue call itself hangs.
+ */
+const SCHEDULED_PASS_BUDGET_MS = 5 * 60 * 1_000;
+
 const workshopCloudflareHandler = {
   async fetch(request, workerEnv, context) {
     const ingressResponse = await checkArtifactIngress(request, workerEnv);
@@ -91,8 +100,9 @@ const workshopCloudflareHandler = {
 
   async scheduled(controller, workerEnv, _context) {
     registerWorkshopObservability();
+    const budget = AbortSignal.timeout(SCHEDULED_PASS_BUDGET_MS);
     if (controller.cron === '*/10 * * * *') {
-      await reconcileWorkshopWorkflows(workerEnv);
+      await reconcileWorkshopWorkflows(workerEnv, budget);
       return;
     }
     if (controller.cron !== '10 */2 * * *') {
@@ -108,8 +118,9 @@ const workshopCloudflareHandler = {
           })
         ),
       },
+      budget,
     );
-    await startScheduledWikiPublication(workerEnv);
+    await startScheduledWikiPublication(workerEnv, budget);
   },
 
   async queue(batch, workerEnv, context) {

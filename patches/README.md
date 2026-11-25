@@ -1,5 +1,30 @@
 # Dependency patches
 
+## Think submission turns
+
+`@cloudflare/think@0.22.0` runs each submitted turn, such as a Workflow's
+`step.prompt()`, from its `_cfRunSubmission` queue job, which awaited the whole
+turn. The alarm that dispatched the job therefore stayed open for the turn's
+length and bore all of its CPU and wall time. Every failed Production Script
+Review of November 18 to 22 ended that way: five alarms passed the Worker's
+60-second CPU limit and three the 15-minute alarm limit, and the Agents SDK
+warned that the job had been dispatching for over 30 seconds
+([#691](https://github.com/1zumIQ/abyss-of-the-dao/issues/691)).
+
+The patch hands the turn off as Think's own recovery continuations do, through
+the SDK's `dispatchChatRecoveryToHandoff`. The job returns once the turn's chat
+Task is durably accepted, and the turn runs on as tracked alarm work under its
+own keepAlive. Each 30-second heartbeat alarm is then a short invocation of its
+own. A failure before the handoff stays the job's. After it, a reset is
+recovered from the durable chat Task on the next wake, as before.
+`packages/agent-runtime/src/think-submission.workerd.test.ts` runs the installed
+Think in workerd. It checks that the alarm that starts a turn ends while the
+turn runs, and that a turn whose object resets after the handoff still
+completes. Upstream tracks the defect in
+[cloudflare/agents#2699](https://github.com/cloudflare/agents/issues/2699);
+Think's `main` still awaits the turn. Remove the patch when a Think release
+returns from the job before the turn ends and that test passes without it.
+
 ## Base UI Toast resize measurement
 
 `@base-ui/react@1.9.0` schedules Toast resize measurements through its existing
@@ -17,7 +42,7 @@ The [design and regression tracking document](../docs/development/vinext-patch-r
 records each capability's original problem, Git provenance, retained boundaries,
 cross-capability interactions, regression owners, and dated verification limits.
 
-`vinext@1.4.3` carries twelve repository-owned capabilities:
+`vinext@1.4.3` carries fourteen repository-owned capabilities:
 
 - Exit only active request scopes: HMR leaves inactive module-local AsyncLocalStorage instances in
   vinext’s global registry; nesting exits for every historical instance overflows the call stack.
@@ -57,10 +82,24 @@ cross-capability interactions, regression owners, and dated verification limits.
   `useSearchParams()` readers mounted with stale values: the Workshop directory returned in its
   default sort for one render and lost its scroll position. Router-owned entries keep upstream's
   snapshot path.
+- Bypass the shared response stage for a loading-shell prefetch of a route without a main-tree
+  loading boundary, and keep that response uncached. Upstream keeps such a request's router-state
+  headers, so admission can never store it, yet looked it up on every prefetch: the Workshop
+  directory, prefetched from Configurations, read one empty Response Store key per hover
+  ([#677](https://github.com/1zumIQ/abyss-of-the-dao/issues/677)). Canonical loading shells, full
+  navigation payloads and HTML keep their shared cache.
+- Share only completed module loads across requests: route and intercept modules, and App
+  initialization. workerd ties a dynamic `import()` to the request that starts it; in Production
+  a canceled creator left the isolate's shared load pending despite `waitUntil()`, and every later
+  request awaiting it failed ([#692](https://github.com/1zumIQ/abyss-of-the-dao/issues/692)). A
+  request that finds a load incomplete runs its own imports.
 
 Wiki also relies on unpatched vinext behaviour that an upgrade must re-verify: `cacheLife()`
 outside a "use cache" scope keeps a render out of the response cache (the Wiki Datasets
-section of the [Wiki runtime](../docs/architecture/wiki-cloudflare-runtime.md) names the check).
+section of the [Wiki runtime](../docs/architecture/wiki-cloudflare-runtime.md) names the check),
+and a `force-dynamic` page bypasses the shared response stage before its lookup, which keeps the
+landing redirect off the Response Store ([#676](https://github.com/1zumIQ/abyss-of-the-dao/issues/676);
+`apps/wiki/src/app/[locale]/landing-cache.test.ts` runs the installed request stage and adapter).
 
 Response caching and optimistic loading have separate eligibility rules. A loading-shell template
 needs a real `LoadingBoundary` marker, the response's route identity and fresh resolved-target
@@ -136,7 +175,7 @@ authored length separately from the empty body stored for HEAD.
 The capability manifest is current-only installation metadata: pnpm atomically installs
 its package bytes, patch, and manifest from the lockfile. It is not shipped as application
 storage or consumed from historical browser/Worker versions; mismatches require reinstalling.
-Schema 17 identifies this release's twelve capabilities; it does not version the framework's
+Schema 19 identifies this release's fourteen capabilities; it does not version the framework's
 browser wire format or an application storage schema.
 
 See the [Wiki cache plane](../docs/architecture/wiki-cloudflare-runtime.md#6-cache-plane)

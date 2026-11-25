@@ -7,7 +7,7 @@ import type {
   WorkshopPreviewSession,
 } from '@daoyuan/previewer/workshop/client/session';
 
-import type { EmbedCapabilities } from '@daoyuan/ui/embed/capabilities';
+import type { EmbedCapabilities } from '@daoyuan/embed/host/capabilities';
 
 import { loadBrowserWorkshopPreviewSession } from './load-session';
 

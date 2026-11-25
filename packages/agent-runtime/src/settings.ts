@@ -10,22 +10,29 @@ import { agentSdkRevisionSchema } from '@daoyuan/agent-runtime/sdk';
  * shared, so every task's settings are edited and validated the same way.
  */
 
-/** How an Agent reaches its model: three direct provider APIs or Cloudflare AI Gateway. */
+/** How an Agent reaches its model: directly, through the Gateway catalog, or through a native Gateway endpoint. */
 export const agentAccessSchema = z.enum([
   'openai-compatible',
   'openai-responses',
   'anthropic',
   'ai-gateway',
+  'ai-gateway-anthropic',
+  'ai-gateway-openai',
 ]);
 
 export type AgentAccess = z.infer<typeof agentAccessSchema>;
 
+const ANTHROPIC_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+const OPENAI_EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
+
 /** Reasoning effort each access method's provider options accept. */
 const EFFORTS = Object.freeze({
-  'openai-compatible': ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
-  'openai-responses': ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
-  anthropic: ['low', 'medium', 'high', 'xhigh', 'max'],
+  'openai-compatible': OPENAI_EFFORTS,
+  'openai-responses': OPENAI_EFFORTS,
+  anthropic: ANTHROPIC_EFFORTS,
   'ai-gateway': ['low', 'medium', 'high'],
+  'ai-gateway-anthropic': ANTHROPIC_EFFORTS,
+  'ai-gateway-openai': OPENAI_EFFORTS,
 } as const satisfies Record<AgentAccess, readonly string[]>);
 
 const slugSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/u);
@@ -43,7 +50,7 @@ export type AgentProvider = Readonly<{
   baseUrl: string | null;
   /** The Worker secret holding the key; `null` for AI Gateway. */
   apiKeySecret: string | null;
-  /** `null`: the environment's own gateway of the task. */
+  /** Kept for historical settings snapshots. Gateway requests use the task's deployment binding. */
   gateway: string | null;
 }>;
 
@@ -116,16 +123,14 @@ export function createAgentSettingsPolicy(options: AgentSettingsPolicyOptions) {
     access: agentAccessSchema,
     base_url: baseUrlSchema.nullable(),
     api_key_secret: secretNameSchema.nullable(),
-    gateway: slugSchema.nullable(),
   }).superRefine((row, context) => {
     const issue = (column: string, message: string) => context.addIssue({ code: 'custom', path: [column], message });
-    if (row.access === 'ai-gateway') {
+    if (row.access === 'ai-gateway' || row.access === 'ai-gateway-anthropic' || row.access === 'ai-gateway-openai') {
       // AI Gateway holds the provider credentials and has no base URL of its own.
       if (row.base_url !== null) issue('base_url', 'AI Gateway access has no base URL');
       if (row.api_key_secret !== null) issue('api_key_secret', 'AI Gateway access needs no key');
       return;
     }
-    if (row.gateway !== null) issue('gateway', 'Only AI Gateway access names a gateway');
     if (row.api_key_secret === null) issue('api_key_secret', 'Direct provider access needs a key secret');
     if (row.access === 'openai-compatible' && row.base_url === null) {
       issue('base_url', 'OpenAI-compatible access needs a base URL');
@@ -153,7 +158,7 @@ export function createAgentSettingsPolicy(options: AgentSettingsPolicyOptions) {
         apiKeySecret: secretNameSchema.nullable(),
         /** Whether the named secret is set; its value is never shown. */
         keyConfigured: z.boolean(),
-        gateway: slugSchema.nullable(),
+        gateway: z.string().min(1).max(64).nullable(),
       }),
       model: modelSchema,
       modelId: z.string().min(1).max(200),
@@ -188,6 +193,11 @@ export function createAgentSettingsPolicy(options: AgentSettingsPolicyOptions) {
     if (provider.data.access === 'ai-gateway' && !agent.data.model.includes('/')) {
       return { kind: 'invalid', problems: ['agent.model'] };
     }
+    // The native endpoints take vendor model IDs, without a Gateway catalog prefix.
+    if ((provider.data.access === 'ai-gateway-anthropic' || provider.data.access === 'ai-gateway-openai')
+      && agent.data.model.includes('/')) {
+      return { kind: 'invalid', problems: ['agent.model'] };
+    }
     return {
       kind: 'configured',
       settings: {
@@ -196,7 +206,7 @@ export function createAgentSettingsPolicy(options: AgentSettingsPolicyOptions) {
           access: provider.data.access,
           baseUrl: provider.data.base_url,
           apiKeySecret: provider.data.api_key_secret,
-          gateway: provider.data.gateway,
+          gateway: null,
         },
         model: agent.data.model,
         effort,

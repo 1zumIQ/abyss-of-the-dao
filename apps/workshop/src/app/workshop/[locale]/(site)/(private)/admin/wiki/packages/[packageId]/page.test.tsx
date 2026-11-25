@@ -7,7 +7,7 @@ const runtime = vi.hoisted(() => ({
   find: vi.fn<(actor: unknown, transaction: unknown, packageId: string) => Promise<string | null>>(),
 }));
 
-vi.mock('@daoyuan/workshop-governance/administration/server/access-policy', () => ({
+vi.mock('@daoyuan/workshop-administration/server/access-policy', () => ({
   requireWikiContentAdministrationAccess: runtime.requireAccess,
 }));
 vi.mock('@daoyuan/workshop-governance/moderation/server/release-governance', () => ({

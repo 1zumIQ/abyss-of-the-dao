@@ -48,6 +48,20 @@ export const wikiFortune = catalog({
 /** apps/wiki/src/features/modal/messages.ts */
 export const wikiModal = catalog({
   returnToPreviousItem: 'Back',
+  detailVersion: 'Detail version',
+  openInWiki: 'Open in Daoyuan WIKI',
+  share: 'Share',
+});
+
+/** packages/applause/src/ui/messages.ts */
+export const applausePopularity = catalog({
+  viewCharacterPopularity: 'View {p0} popularity, this week: {p1}',
+  characterPopularity: '{p0} popularity',
+  today: 'Today',
+  thisWeek: 'This week',
+  thisMonth: 'This month',
+  thisYear: 'This year',
+  allTime: 'All time',
 });
 
 /** apps/wiki/src/app/composition/route-messages.ts, Chinese */
@@ -67,7 +81,7 @@ export const workshopShell = catalog({
   'workshoptavernconnectionlabel.connected': 'Connected',
 });
 
-/** packages/workshop-governance/src/access/ui/messages.ts */
+/** packages/workshop-client/src/access-gate/messages.ts */
 export const workshopAccess = catalog({
   entrySignInTitle: 'Sign in to view entries',
   signIn: 'Sign in with Discord',

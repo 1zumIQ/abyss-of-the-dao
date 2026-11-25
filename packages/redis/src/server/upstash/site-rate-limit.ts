@@ -4,12 +4,18 @@ import { Ratelimit } from '@upstash/ratelimit';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { createUpstashRedisRuntime, type UpstashRedisStoreConfig } from './redis-store';
 
+/**
+ * Charges one request to the subject's quota. Redis gets at most two attempts
+ * of one second each; without a valid answer this rejects and callers fail closed.
+ */
 export type SiteRequestLimiter = (subject: string) => Promise<
   { allowed: true } | { allowed: false; retryAfterSeconds: number }
 >;
 
 const requestsPerMinute = 120;
 const maximumCachedDenials = 1_024;
+/** Bounds every command of one attempt, including the SDK's NOSCRIPT fallback. */
+const attemptDeadlineMs = 1_000;
 
 class DenialCache extends Map<string, number> {
   override set(key: string, reset: number): this {
@@ -40,8 +46,10 @@ export function createUpstashSiteRateLimiter(
 
   const { redis, runOperation } = createUpstashRedisRuntime({
     ...config,
-    operationDeadlineMs: 2_000,
-    retry: { retries: 0 },
+    operationDeadlineMs: attemptDeadlineMs,
+    // The SDK resends only when fetch rejected before any response, and never
+    // once the attempt deadline has aborted the request.
+    retry: { retries: 1, backoff: () => 0 },
     automaticDeserialization: true,
     enableAutoPipelining: false,
     enableTelemetry: false,
@@ -57,11 +65,27 @@ export function createUpstashSiteRateLimiter(
     ephemeralCache: new DenialCache(),
   });
 
+  /**
+   * Redis requests repeat only when no response arrived: the SDK resends after
+   * a rejected fetch, and a second attempt follows an expired attempt deadline.
+   * Either may follow a request Redis already counted, so the quota errs toward
+   * denial. A response is final, whether a Redis error, an undecodable body or
+   * an invalid result.
+   */
+  const limit = async (subject: string) => {
+    try {
+      return await runOperation(() => limiter.limit(subject));
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === 'TimeoutError')) throw error;
+      return runOperation(() => limiter.limit(subject));
+    }
+  };
+
   const admit: SiteRequestLimiter = async (subject) => {
     if (!/^[a-f0-9]{64}$/u.test(subject)) {
       throw new TypeError('Invalid site rate-limit subject');
     }
-    const result = await runFailurePhase('site_rate_limit', () => runOperation(() => limiter.limit(subject)));
+    const result = await runFailurePhase('site_rate_limit', () => limit(subject));
     if (
       result.reason === 'timeout'
       || typeof result.success !== 'boolean'

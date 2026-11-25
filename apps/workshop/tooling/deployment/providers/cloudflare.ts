@@ -1,5 +1,5 @@
 import { constants } from 'node:fs';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import {
   access,
   mkdtemp,
@@ -56,6 +56,7 @@ import {
   type WorkshopRegistryDeploymentHook,
 } from '../registry-metadata-hook';
 import { withoutBuildCacheCredentials, workersBuildCache } from '@daoyuan/workers-builds/cache';
+import { captureWranglerOutput } from '@daoyuan/workers-builds/wrangler-output';
 
 const generatedQueueProducerSchema = z.looseObject({
   binding: z.string().min(1),
@@ -353,6 +354,20 @@ export function cloudflareDirectDeployArguments(
     workshopCloudflareDatabaseCompatibilityTag,
     ...(dryRun ? ['--dry-run'] : []),
   ];
+}
+
+const wranglerVersionUploadSchema = z.object({
+  type: z.literal('version-upload'),
+  worker_name: z.string(),
+  version_id: z.uuid(),
+});
+
+function uploadedPreviewVersion(output: string, workerName: string): string {
+  for (const line of output.trim().split('\n').reverse()) {
+    const result = wranglerVersionUploadSchema.safeParse(JSON.parse(line) as unknown);
+    if (result.success && result.data.worker_name === workerName) return result.data.version_id;
+  }
+  throw new Error(`Wrangler output does not identify an uploaded version for ${workerName}`);
 }
 
 function assertArtifactPath(
@@ -790,6 +805,9 @@ async function publishCloudflareArtifact(
 
   const environment = wranglerEnvironment(context, input);
   const wrangler = resolve(context.projectRoot, 'node_modules/.bin/wrangler');
+  const runWrangler = (args: readonly string[], env = environment) => (
+    context.runCommand(wrangler, args, { cwd: context.projectRoot, environment: env })
+  );
   try {
     await runCloudflareDeploymentWithRegistryHook(
       !dryRun,
@@ -800,21 +818,28 @@ async function publishCloudflareArtifact(
       }),
       async () => {
         if (!dryRun) {
-          await context.runCommand(
-            wrangler,
-            ['whoami', '--json', '--account', input.accountId],
-            { cwd: context.projectRoot, environment },
-          );
+          await runWrangler(['whoami', '--json', '--account', input.accountId]);
         }
-        await context.runCommand(
-          wrangler,
-          cloudflareDirectDeployArguments(
-            context.projectRoot,
-            configPath,
-            dryRun,
-          ),
-          { cwd: context.projectRoot, environment },
+        if (target === 'production') {
+          await runWrangler(cloudflareDirectDeployArguments(context.projectRoot, configPath, dryRun));
+          return;
+        }
+
+        const configArgs = ['--config', configPath, '--cwd', context.projectRoot];
+        const dryRunArgs = dryRun ? ['--dry-run'] : [];
+        const uploadOutput = join(temporaryDirectory, 'version-upload.jsonl');
+        await runWrangler(
+          ['versions', 'upload', ...configArgs, '--tag', workshopCloudflareDatabaseCompatibilityTag, ...dryRunArgs],
+          { ...environment, WRANGLER_OUTPUT_FILE_PATH: uploadOutput },
         );
+
+        if (!dryRun) {
+          const version = uploadedPreviewVersion(await readFile(uploadOutput, 'utf8'), generatedConfig.name);
+          console.log(`Uploaded Workshop Preview version ${version}. Promoting to 100% traffic.`);
+          await runWrangler(['versions', 'deploy', `${version}@100%`, '--yes', ...configArgs]);
+          console.log(`Workshop Preview version ${version} promoted. Applying triggers.`);
+        }
+        await runWrangler(['triggers', 'deploy', ...configArgs, ...dryRunArgs]);
       },
     );
   } finally {
@@ -853,12 +878,7 @@ export async function publishCloudflareWorkersBuildArtifact(
     join(context.projectRoot, '.sentry-sourcemaps'),
     sentryConfiguration,
   );
-  // Workers Builds consumes this output too; retain its configured destination.
-  const inheritedOutput = context.environment.WRANGLER_OUTPUT_FILE_PATH;
-  const inheritedDirectory = context.environment.WRANGLER_OUTPUT_FILE_DIRECTORY;
-  const outputPath = resolve(context.projectRoot, inheritedOutput || join(
-    inheritedDirectory || tmpdir(), `wrangler-output-${randomUUID()}.json`,
-  ));
+  const output = await captureWranglerOutput(context.environment, context.projectRoot);
   try {
     await runCloudflareDeploymentWithRegistryHook(
       action === 'deploy',
@@ -877,13 +897,13 @@ export async function publishCloudflareWorkersBuildArtifact(
             CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
             CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
             WRANGLER_LOG_PATH: join(tmpdir(), 'daoyuan-wrangler-logs'),
-            ...(action === 'deploy' ? { WRANGLER_OUTPUT_FILE_PATH: outputPath } : {}),
+            ...(action === 'deploy' ? output.environment : {}),
           }),
         },
       ),
       async () => {
         try {
-          const version = parseCloudflareDeployedVersion(await readFile(outputPath, 'utf8'));
+          const version = parseCloudflareDeployedVersion(await output.read());
           await recordSentryRelease(sentryConfiguration, version, target, { commit: build.commit });
           if (build.browserEnabled) {
             // A compilation cache hit reuses BUILD_ID, so the release may already name the commit that compiled it.
@@ -898,7 +918,7 @@ export async function publishCloudflareWorkersBuildArtifact(
       },
     );
   } finally {
-    if (!inheritedOutput && !inheritedDirectory) await rm(outputPath, { force: true });
+    await output.dispose();
   }
 }
 

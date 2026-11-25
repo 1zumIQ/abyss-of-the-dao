@@ -2,6 +2,36 @@ import 'server-only';
 
 import { randomUUID } from 'node:crypto';
 
+import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
+
+import { selectGeneratedWikiEntryRevision, type WikiGeneratedRevisionInput } from '../entry-revisions';
+import { recordWikiGenerationRun, settleWikiGenerationEntries, type WikiGenerationEntrySettlement } from '../generation-runs';
+
+/** Drive a fixture through the same run, selection and settlement boundary as a generation lane. */
+export async function generateWikiFixture(
+  database: WorkshopDatabase,
+  input: WikiGeneratedRevisionInput,
+  operator: string,
+) {
+  const { runId, entryId, releaseId, model, writingRuleRevision, rewrite } = input;
+  await recordWikiGenerationRun(database, {
+    runId, releaseId, origin: { trigger: 'manual', actorProfileId: operator, retryOfRunId: null },
+    scope: 'entries', rewrite: rewrite ?? false, fallback: false, model, sdkRevision: writingRuleRevision,
+    lanes: [[entryId]], skipped: [],
+  });
+  const outcome = await selectGeneratedWikiEntryRevision(database, input);
+  let result: WikiGenerationEntrySettlement;
+  if (outcome.status === 'selected') {
+    result = { entryId, status: 'selected', revisionId: outcome.revision.revisionId };
+  } else if (outcome.status === 'superseded') {
+    result = { entryId, ...outcome };
+  } else {
+    result = { entryId, status: 'failed', reason: outcome.status === 'rejected' ? outcome.reason : 'not_found' };
+  }
+  await settleWikiGenerationEntries(database, runId, [result]);
+  return outcome;
+}
+
 /** The raw query surface of the PGlite test database these fixtures write through. */
 type FixtureDatabase = Readonly<{
   database: Readonly<{
@@ -53,7 +83,15 @@ export function wikiSourceFixtures(testDatabase: FixtureDatabase) {
     packageRecordId: string,
     version: string,
     entryIds: readonly string[],
-    options: { yanked?: boolean; kind?: 'worldbook' | 'character' | 'regex' } = {},
+    options: {
+      yanked?: boolean;
+      kind?: 'worldbook' | 'character' | 'regex';
+      /**
+       * Each entry's content hash by entry ID. An entry without one gets a hash
+       * of its own, so by default every release changes every entry.
+       */
+      contentHashes?: Readonly<Record<string, string>>;
+    } = {},
   ): Promise<string> {
     const releaseId = randomUUID();
     await query(`
@@ -80,10 +118,11 @@ export function wikiSourceFixtures(testDatabase: FixtureDatabase) {
         insert into workshop_package_release_entries (
           release_id, package_record_id, entry_id, kind, order_group, ordinal,
           archive_path, default_enabled, content_hash, byte_length
-        ) values ($1, $2, $3, $4, $5, $6, $7, true, 'hash', 1)
+        ) values ($1, $2, $3, $4, $5, $6, $7, true, $8, 1)
       `, [
         releaseId, packageRecordId, entryId, kind, kind === 'regex' ? 'regex' : 'worldbook',
         ordinal, `${directory}/entry_${entryId}.json`,
+        options.contentHashes?.[entryId] ?? `hash-${releaseId}-${entryId}`,
       ]);
     }
     return releaseId;

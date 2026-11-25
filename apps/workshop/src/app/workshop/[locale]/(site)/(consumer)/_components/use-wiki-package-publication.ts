@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import useSWR from 'swr';
 import { z } from 'zod';
 
+import { useWorkshopWikiVisibility } from '@daoyuan/content/wiki-dataset/visibility';
 import { workshopEntryEmbedPath } from '@daoyuan/content/wiki-dataset/routes';
 import { WORKSHOP_RELEASE_ENTRY_ID_PREFIX, WORKSHOP_WIKI_ID_PREFIX } from '@daoyuan/content/workshop-identity';
 import type { ConsumerEntryEmbedResolver } from '@daoyuan/registry/action-slots';
@@ -32,25 +33,28 @@ async function readWikiPackagePublication(packageId: string): Promise<WikiPackag
  * which callers treat as not published. Read after load so the stored
  * package page never carries it.
  */
-export function useWikiPackagePublication(packageId: string, enabled = true): WikiPackagePublication | null {
+export function useWikiPackagePublication(packageId: string): WikiPackagePublication | null {
+  const independent = useEmbedMode() === 'independent';
+  const visible = useWorkshopWikiVisibility(independent);
   const state = useSWR(
-    enabled ? ['workshop-data', 'wiki', 'package-publication', packageId] as const : null,
+    visible ? ['workshop-data', 'wiki', 'package-publication', packageId] as const : null,
     () => readWikiPackagePublication(packageId),
   );
-  return state.error === undefined ? state.data ?? null : null;
+  return visible && state.error === undefined ? state.data ?? null : null;
 }
 
 /**
  * Registry's resolver for one release: the Wiki embed of each entry whose
- * public document was written against exactly this release version. Only on
- * the independent site: inside a Tavern frame a Wiki link would navigate that
- * frame, so the Tavern keeps Registry's own preview.
+ * public document was written against a release with the same content of the
+ * entry as this one. An entry whose content differs keeps Registry's raw
+ * preview. Only on the independent site: inside a Tavern frame a Wiki link
+ * would navigate that frame, so the Tavern keeps Registry's own preview.
  */
 export function useWikiEntryEmbed(packageId: string, version: string): ConsumerEntryEmbedResolver {
-  const publication = useWikiPackagePublication(packageId, useEmbedMode() === 'independent');
+  const publication = useWikiPackagePublication(packageId);
   return useMemo(() => {
     const embeds = new Map((publication?.entries ?? [])
-      .filter((entry) => entry.version === version)
+      .filter((entry) => (entry.contentVersions ?? [entry.version]).includes(version))
       .map(({ entryId, kind }) => [
         `${WORKSHOP_RELEASE_ENTRY_ID_PREFIX}${entryId}`,
         workshopEntryEmbedPath(kind, `${WORKSHOP_WIKI_ID_PREFIX}${entryId}`),

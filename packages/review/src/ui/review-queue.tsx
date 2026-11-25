@@ -26,7 +26,7 @@ import {
   AdministrationList,
   AdministrationStackRow,
   AdministrationToolbar,
-} from '@daoyuan/workshop-governance/administration/ui/administration-list';
+} from '@daoyuan/workshop-administration/ui/administration-list';
 import { DeskTypeFilter } from './desk-list';
 import { formatAbsoluteTime, formatWaitingDuration } from './display/format';
 

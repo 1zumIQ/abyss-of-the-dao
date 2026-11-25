@@ -6,7 +6,7 @@ import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/bro
 import {
   wikiGenerationCommandSchema,
   wikiGenerationResponseSchema,
-} from '@daoyuan/workshop-governance/administration/domain';
+} from '@daoyuan/workshop-administration/domain';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import type { WorkshopBrowserMutationGuardResult } from '@/app/workshop/api/_lib/browser-mutation';
@@ -62,8 +62,10 @@ export function createWikiGenerationHttpHandlers(dependencies: WikiGenerationHan
         }
         const command = await parseWorkshopJson(request, wikiGenerationCommandSchema);
         if (!command.ok) return workshopPublisherAdminHttpError(command.code, command.status);
+        const { rewrite, ...input } = command.value.data;
         const outcome = await dependencies.start({
-          ...command.value.data,
+          ...input,
+          ...(rewrite === true ? { review: true } : {}),
           origin: { trigger: 'manual', actorProfileId, retryOfRunId: null },
         });
         if (outcome.status === 'not_found') return workshopPublisherAdminHttpError('NOT_FOUND');

@@ -66,6 +66,11 @@ alike.
   browser suites. A suite outside every gate rots; wire it in or delete it.
 - Fixture pages mount the same shell production mounts, so phone controls that
   live in the shell's dock exist in the fixture too.
+- No test waits on the network. The Wiki suite's development server
+  projects catalog images through `e2e/fixtures/catalog-asset-origin.ts`,
+  which answers each image with a
+  stand-in of its catalog size; a spec that holds or inspects image requests
+  matches `catalogAssetOrigin`, never a CDN host.
 - Geometry: assert containment (`child.right <= container.right`), no overflow
   (`scrollWidth <= clientWidth`, no page scroll) and alignment between two
   elements. Never assert against literal viewport pixels.

@@ -10,10 +10,12 @@ import { wikiSourceFixtures, type WikiSourceFixtures } from './testing/source-fi
 type WikiTestDatabase = Awaited<ReturnType<typeof createWorkshopPGliteTestDatabase>>;
 
 import {
+  readWikiContentEquivalentVersions,
   readWikiPublicationFingerprint,
   readWikiPublicationSelections,
 } from '@daoyuan/wiki-authoring/server/publication-source';
 import { wikiSelectionFingerprint } from '../publication/projection';
+import { pruneWikiHistory } from './history';
 
 let testDatabase: WikiTestDatabase;
 let fixtures: WikiSourceFixtures;
@@ -134,13 +136,13 @@ describe('readWikiPublicationSelections', () => {
       await revise(entryId, first);
       const firstEdition = await revise(entryId, first);
       await revise(entryId, unpublished);
-      await revise(entryId, unpublished, 'hidden');
+      const hidden = await revise(entryId, unpublished, 'hidden');
       const secondEdition = await revise(entryId, second);
       await revise(entryId, current);
       // The head trails 3.0.0: its editor restored the text of 2.0.0.
       await revise(entryId, newer);
       const head = await revise(entryId, current);
-      return { head, first, second, firstEdition, secondEdition };
+      return { head, first, second, firstEdition, secondEdition, hidden };
     });
 
     const selections = await read();
@@ -151,6 +153,14 @@ describe('readWikiPublicationSelections', () => {
         { revisionId: selected.firstEdition, sourceReleaseId: selected.first, document: { revisionId: selected.firstEdition } },
       ],
     }]);
+    expect(await testDatabase.execute((database) => pruneWikiHistory(database, {
+      runIds: [], revisionIds: [selected.hidden, selected.secondEdition], apply: true,
+    }))).toMatchObject({
+      applied: false, blockers: expect.arrayContaining([
+        { kind: 'published_edition', id: selected.hidden },
+        { kind: 'published_edition', id: selected.secondEdition },
+      ]),
+    });
     // A fingerprint-only caller must work without SELECT access to revision documents.
     await testDatabase.database.exec(`
       create role fingerprint_reader;
@@ -173,5 +183,26 @@ describe('readWikiPublicationSelections', () => {
     });
 
     expect(await read()).toEqual({ builtin: [], entries: [] });
+  });
+
+  it('names, for each published source, every release that holds the same content of its entry', async () => {
+    const { same, changed, source } = await withReplicaFixtureWrites(testDatabase.database, async () => {
+      const packageRecordId = await insertPackage('pack');
+      const [same, changed] = [await insertEntry(packageRecordId), await insertEntry(packageRecordId)];
+      const source = await insertRelease(packageRecordId, '1.0.0', [same, changed]);
+      await insertRelease(packageRecordId, '1.1.0', [same, changed], {
+        contentHashes: { [same]: `hash-${source}-${same}` },
+      });
+      // A release that drops an entry holds no content of it.
+      await insertRelease(packageRecordId, '1.2.0', [changed]);
+      return { same, changed, source };
+    });
+
+    const versions = await testDatabase.execute((database) => readWikiContentEquivalentVersions(database, [
+      { entryId: same, releaseId: source },
+      { entryId: changed, releaseId: source },
+    ]));
+    expect(new Set(versions.get(same))).toEqual(new Set(['1.0.0', '1.1.0']));
+    expect(versions.get(changed)).toEqual(['1.0.0']);
   });
 });

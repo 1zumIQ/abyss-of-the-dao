@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 
-import type { useWorkshopRouteFailureReporting as useReporting } from '@daoyuan/workshop-observability/route-failure-reporting';
+import type { useWorkshopRouteFailureReporting as useReporting } from '@daoyuan/workshop-client/shell/route-failure-reporting';
 import { formatWorkshopFailureDetails } from '@daoyuan/workshop-observability/support';
 
 export const fixtureFailureId = 'f17e2026-1020-4000-8000-000000000001';

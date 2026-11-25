@@ -31,7 +31,6 @@ export default defineOperation(wikiStatusContract, async ({ target }, context) =
   const credentials = await context.steps.run('resolve-credentials', () => wiki.credentials(target, provision));
   const client = createWikiCloudflareClient({ credentials, namespaceId: destination.namespaceId, signal: context.signal });
   const published = await context.steps.run('read-published-catalog', () => readPublishedCatalog(client));
-
   const producedById = new Map(produced.map(({ datasetId, manifestRevision }) => [datasetId, manifestRevision]));
   const selectedById = new Map(selections.map(({ datasetId, manifestRevision }) => [datasetId, manifestRevision]));
   const ids = [...new Set([...producedById.keys(), ...selectedById.keys(), ...published?.builtin.keys() ?? []])].sort();

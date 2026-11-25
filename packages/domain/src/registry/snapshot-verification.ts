@@ -15,8 +15,10 @@ import {
 } from './authority';
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import {
+  authenticateRegistryVersionedCanonicalWireBytes,
   verifyRegistryCanonicalWireBytes,
   verifyRegistryVersionedCanonicalWireBytes,
+  type AuthenticatedRegistryWireBytes,
   type VerifiedRegistryCanonicalWireBytes,
   type VerifiedRegistryVersionedCanonicalWireBytes,
 } from './snapshot-codec';
@@ -74,18 +76,32 @@ export async function decodeRegistrySnapshotDescriptorCanonicalBytesV1(
 }
 
 /**
- * Binds raw canonical Index bytes to the already decoded descriptor identity.
+ * Binds raw canonical Index bytes to the already decoded descriptor identity:
+ * the length and SHA-256 now, everything else in the synchronous `decode`.
  * Signature trust and freshness are deliberately separate caller-owned gates.
  */
+export async function authenticateRegistryIndexBytesAgainstDescriptorV1(
+  descriptorInput: unknown,
+  bytes: Uint8Array,
+): Promise<AuthenticatedRegistryWireBytes<VerifiedRegistryIndex>> {
+  const descriptor = decodeRegistrySnapshotDescriptorWire(descriptorInput);
+  return authenticateRegistryVersionedCanonicalWireBytes({
+    lineage: 'registry-index',
+    decode: decodeRegistryIndexVersionedWire,
+    bytes,
+    maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+    expectedIdentity: {
+      byteLength: descriptor.indexByteLength,
+      sha256: descriptor.indexSha256,
+    },
+  });
+}
+
 export async function verifyRegistryIndexBytesAgainstDescriptorV1(
   descriptorInput: unknown,
   bytes: Uint8Array,
 ): Promise<VerifiedRegistryIndex> {
-  const descriptor = decodeRegistrySnapshotDescriptorWire(descriptorInput);
-  return verifyRegistryIndexCanonicalBytes(bytes, {
-    byteLength: descriptor.indexByteLength,
-    sha256: descriptor.indexSha256,
-  });
+  return (await authenticateRegistryIndexBytesAgainstDescriptorV1(descriptorInput, bytes)).decode();
 }
 
 export async function verifyRegistryIndexCanonicalBytes(

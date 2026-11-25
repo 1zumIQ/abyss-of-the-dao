@@ -1,5 +1,5 @@
 import { generateKeyPairSync, sign } from 'node:crypto';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { buildOpeningDirectory } from '@daoyuan/domain/opening/directory-projection';
@@ -14,6 +14,26 @@ import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry
 import { createWorkshopMaterializedRegistryRuntime } from './read-runtime';
 import { createMaterializedOpeningDirectoryReader } from './opening-directory';
 import type { WorkshopBlobReadStorePort } from '@daoyuan/blob/workshop';
+
+// Counts directory decodes: each directory is decoded at most once per isolate.
+const directoryDecodes = vi.hoisted(() => ({ count: 0 }));
+vi.mock('@daoyuan/domain/registry/opening-directory', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@daoyuan/domain/registry/opening-directory')>();
+  return {
+    ...original,
+    authenticateOpeningDirectoryCanonicalBytes: async (
+      ...input: Parameters<typeof original.authenticateOpeningDirectoryCanonicalBytes>
+    ) => {
+      const authenticated = await original.authenticateOpeningDirectoryCanonicalBytes(...input);
+      return {
+        decode() {
+          directoryDecodes.count += 1;
+          return authenticated.decode();
+        },
+      };
+    },
+  };
+});
 
 const origin = 'https://opening-content.example';
 const keyId = 'opening-preview';
@@ -183,7 +203,7 @@ describe('materialized interactive opening directory', () => {
     await expect(source.runtime.fetchOpeningDirectoryBytes(`${origin}/${source.locator.pathname}`, { cache: 'force-cache', expectedByteLength: source.locator.byteLength + 1 })).rejects.toMatchObject({ code: 'WORKSHOP_REGISTRY_OBJECT_INVALID' });
   });
 
-  it('shares concurrent directory verification and keeps at most two directory hashes', async () => {
+  it('keeps at most two verified directory hashes', async () => {
     const sources = await Promise.all(['甲', '乙', '丙'].map(name => fixture(name)));
     const snapshots = await Promise.all(sources.map(source => source.runtime.loadSnapshot()));
     let selected = 0;
@@ -193,11 +213,91 @@ describe('materialized interactive opening directory', () => {
       return source.directory.identity.bytes;
     });
     const read = createMaterializedOpeningDirectoryReader({ loadSnapshot: async () => snapshots[selected], fetchBytes });
-    await Promise.all([read(), read()]);
+    await read();
+    await read();
     expect(fetchBytes).toHaveBeenCalledTimes(1);
     selected = 1; await read();
     selected = 2; await read();
     selected = 0; await read();
     expect(fetchBytes).toHaveBeenCalledTimes(4);
+  });
+
+  describe('concurrent cold reads of one directory', () => {
+    afterEach(() => { vi.useRealTimers(); });
+
+    // Yields real event-loop turns, never fake time, until `done` holds. Reads
+    // verify with real WebCrypto off the event loop, so the bound is wall time:
+    // a loaded runner can spend any number of turns before the digest returns.
+    async function until(done: () => boolean) {
+      const deadline = performance.now() + 10_000;
+      while (!done() && performance.now() < deadline) {
+        await new Promise((resolve) => { setImmediate(resolve); });
+      }
+      expect(done()).toBe(true);
+    }
+
+    async function blockedReader() {
+      const source = await fixture();
+      const snapshot = await source.runtime.loadSnapshot();
+      // A pending timer is a read waiting for another read's lease.
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+      const releases: Array<(bytes: Uint8Array) => void> = [];
+      const fetchBytes = vi.fn(() => new Promise<Uint8Array>((resolve) => { releases.push(resolve); }));
+      const read = createMaterializedOpeningDirectoryReader({ loadSnapshot: async () => snapshot, fetchBytes });
+      return { source, releases, fetchBytes, read };
+    }
+
+    it('fetch the directory once', async () => {
+      const { source, releases, fetchBytes, read } = await blockedReader();
+      const decodesBefore = directoryDecodes.count;
+
+      const first = read();
+      await until(() => fetchBytes.mock.calls.length === 1);
+      const second = read();
+      await until(() => vi.getTimerCount() === 1);
+      expect(fetchBytes).toHaveBeenCalledOnce();
+      releases[0]!(source.directory.identity.bytes);
+      await expect(first).resolves.toBe(source.directory.identity.canonicalJson);
+      // The waiting read wakes on its next poll and finds the settled directory.
+      await vi.advanceTimersByTimeAsync(100);
+
+      await expect(second).resolves.toBe(source.directory.identity.canonicalJson);
+      expect(fetchBytes).toHaveBeenCalledOnce();
+      expect(directoryDecodes.count - decodesBefore).toBe(1);
+    });
+
+    it('take over a read that never settles and still decode the directory once', async () => {
+      const { source, releases, fetchBytes, read } = await blockedReader();
+      const decodesBefore = directoryDecodes.count;
+
+      const stranded = read();
+      await until(() => fetchBytes.mock.calls.length === 1);
+      const waiting = read();
+      await until(() => vi.getTimerCount() === 1);
+      // Well past any lease: the first request's I/O is treated as stranded.
+      await vi.advanceTimersByTimeAsync(60_000);
+      await vi.waitFor(() => expect(fetchBytes).toHaveBeenCalledTimes(2));
+      for (const release of releases) release(source.directory.identity.bytes);
+
+      await expect(Promise.all([stranded, waiting])).resolves.toEqual([source.directory.identity.canonicalJson, source.directory.identity.canonicalJson]);
+      expect(directoryDecodes.count - decodesBefore).toBe(1);
+    });
+  });
+
+  it('does not fail a concurrent read when another read of the same directory fails', async () => {
+    const source = await fixture();
+    const snapshot = await source.runtime.loadSnapshot();
+    let failFirst = true;
+    const fetchBytes = vi.fn(async () => {
+      if (failFirst) {
+        failFirst = false;
+        throw Object.assign(new Error('synthetic canceled request'), { code: 'ETIMEDOUT' });
+      }
+      return source.directory.identity.bytes;
+    });
+    const read = createMaterializedOpeningDirectoryReader({ loadSnapshot: async () => snapshot, fetchBytes });
+    const [failed, succeeded] = await Promise.allSettled([read(), read()]);
+    expect(failed).toMatchObject({ status: 'rejected', reason: { code: 'unavailable' } });
+    expect(succeeded).toEqual({ status: 'fulfilled', value: source.directory.identity.canonicalJson });
   });
 });

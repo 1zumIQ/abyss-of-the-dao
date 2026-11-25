@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WorkshopImageError } from '@daoyuan/domain/assets';
+import { WorkshopImageError, WorkshopWebpProfileError } from '@daoyuan/domain/assets';
 import { WorkshopBlobProtocolError } from '@daoyuan/blob/workshop/server/errors';
 
 import {
@@ -79,6 +79,29 @@ describe('Workshop asset HTTP compatibility', () => {
     expect(invalidPhase.errorProjection).toEqual({
       kind: 'WorkshopImageError',
       code: 'NORMALIZATION_FAILED',
+    });
+  });
+
+  it('projects the broken WebP invariant and its chunk inventory into structured logs', () => {
+    const outcome = projectWorkshopAssetError(new WorkshopImageError(
+      'NORMALIZATION_FAILED',
+      'private provider detail',
+      {
+        cause: new WorkshopWebpProfileError('metadata', ['VP8X', 'ICCP', 'VP8L']),
+        phase: 'main_output_validation',
+      },
+    ));
+
+    expect(outcome.status).toBe(422);
+    expect(outcome.errorProjection).toEqual({
+      kind: 'WorkshopImageError',
+      code: 'NORMALIZATION_FAILED',
+      phase: 'main_output_validation',
+      cause: {
+        kind: 'WorkshopWebpProfileError',
+        reason: 'metadata',
+        counters: { VP8X: 1, ICCP: 1, VP8L: 1 },
+      },
     });
   });
 

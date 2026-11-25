@@ -4,62 +4,20 @@ const root = 'packages/workshop-governance/src';
 
 export default {
   packageEntries: {
-    // Contracts and route builders are browser-safe; access gates and
-    // administration views are client code; repositories and operations run
-    // on the server.
-    runtimeKind: (_key, target) => /\/(?:domain|routes)\//u.test(target) ? 'browser-safe'
-      : /\/ui\//u.test(target) ? 'client'
-        : 'server',
+    // Contracts are browser-safe; policies, repositories and operations run
+    // on the server. The package renders nothing.
+    runtimeKind: (_key, target) => /\/domain\//u.test(target) ? 'browser-safe' : 'server',
     toId: 'capability-directory',
-    // The administration data client is test support, which only unit tests may import.
-    skip: (key) => key === './administration/ui/data/client',
     grouping: 'directory',
     areaRoots: [
       `${root}/access/server`,
-      `${root}/access/ui`,
-      `${root}/administration/domain`,
-      `${root}/administration/routes`,
-      `${root}/administration/server`,
-      `${root}/administration/ui`,
       `${root}/identity/domain`,
       `${root}/identity/server`,
       `${root}/moderation/domain`,
       `${root}/moderation/server`,
     ],
   },
-  testSupportEntries: [
-    {
-      id: 'workshop-governance.test.administration-data-client',
-      entryFile: `${root}/administration/ui/data/client.ts`,
-      importPath: '@daoyuan/workshop-governance/administration/ui/data/client',
-    },
-  ],
   allowedEdges: {
-    'workshop-governance.administration.ui': [
-      'content.wiki-dataset',
-      'content.workshop-identity',
-      'i18n.core',
-      'i18n.react',
-      'ui.app-entrance',
-      'ui.badge',
-      'ui.button',
-      'ui.clipboard',
-      'ui.dialog',
-      'ui.dropdown-menu',
-      'ui.field',
-      'ui.input',
-      'ui.mobile-shell',
-      'ui.native-select',
-      'ui.textarea',
-      'workshop-client.data',
-      'workshop-client.navigation',
-      'workshop-client.shell',
-      'workshop-client.static-ui',
-      'workshop-governance.administration.domain',
-      'workshop-governance.administration.routes',
-      'workshop-governance.identity.domain',
-      'workshop-governance.moderation.domain',
-    ],
     'workshop-governance.moderation.server': [
       'content.workshop-identity',
       'database.workshop.contract',
@@ -93,25 +51,6 @@ export default {
       'shared-auth.session-server',
       'workshop-governance.identity.domain',
     ],
-    'workshop-governance.administration.routes': [
-      'domain.mod-content',
-      'workshop-governance.administration.domain',
-      'workshop-governance.moderation.domain',
-    ],
-    'workshop-governance.administration.server': [
-      'card-data.manifests',
-      'content.versioning',
-      'content.workshop-identity',
-      'database.workshop.cleanup-outbox',
-      'database.workshop.contract',
-      'database.workshop.schema',
-      'monitoring.tracing',
-      'schema.workshop-runtime-environment',
-      'workshop-governance.administration.domain',
-      'workshop-governance.identity.domain',
-      'workshop-governance.identity.server',
-      'workshop-observability.failure',
-    ],
     'workshop-governance.moderation.domain': [
       'content.workshop-identity',
       'domain.mod-content',
@@ -126,24 +65,6 @@ export default {
       'schema.text',
       'schema.versioned-envelope',
       'shared-auth.contracts',
-    ],
-    'workshop-governance.administration.domain': [
-      'domain.entry-content',
-      'content.versioning',
-      'content.wiki-dataset',
-      'content.workshop-identity',
-      'domain.card-manifest',
-      'domain.mod-content',
-      'schema.versioned-envelope',
-      'workshop-governance.identity.domain',
-      'workshop-governance.moderation.domain',
-    ],
-    'workshop-governance.access.ui': [
-      'i18n.core',
-      'i18n.react',
-      'ui.button',
-      'ui.state-panel',
-      'workshop-client.shell',
     ],
   },
   srcTopLevelRoots: [root],

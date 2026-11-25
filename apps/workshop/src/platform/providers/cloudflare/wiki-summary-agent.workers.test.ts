@@ -87,11 +87,7 @@ it('reaches its model with the Wiki key secrets and gateways, and names itself i
     {
       agent: 'WikiSummaryAgent',
       keySecretPrefix: 'WIKI_AGENT_KEY_',
-      gateways: {
-        production: 'daoyuan-workshop-wiki',
-        preview: 'daoyuan-workshop-preview-wiki',
-        development: 'daoyuan-workshop-local-wiki',
-      },
+      gatewayBinding: 'WIKI_AI_GATEWAY_ID',
     },
     settings,
     { attemptId: lane },

@@ -111,20 +111,14 @@ it('classifies through the environment\'s own AI Gateway', async () => {
     timeoutMs: 60_000,
   } as unknown as Parameters<ScriptReviewRuntime['classifier']['decide']>[0];
 
-  for (const [environment, gateway] of [
-    ['preview', 'daoyuan-workshop-preview-script-review'],
-    ['production', 'daoyuan-workshop-script-review'],
-  ] as const) {
-    ai.run.mockClear();
-    mocks.runtime.mockClear();
-    await createWorkflow({ AI: ai, DAOYUAN_ENVIRONMENT: environment })
-      .run(event, createStep() as unknown as ThinkWorkflowStep);
-    const runtime = mocks.runtime.mock.calls[0]![0] as ScriptReviewRuntime;
-    await expect(runtime.classifier.decide(call)).resolves.toEqual({ kind: 'answered', body });
-    expect(ai.run).toHaveBeenCalledExactlyOnceWith('openai/decisions', call.request, {
-      gateway: { id: gateway, metadata: call.metadata, requestTimeoutMs: 60_000, skipCache: true },
-    });
-  }
+  await createWorkflow({ AI: ai, SCRIPT_REVIEW_AI_GATEWAY_ID: 'review-team-gateway' })
+    .run(event, createStep() as unknown as ThinkWorkflowStep);
+  const runtime = mocks.runtime.mock.calls[0]![0] as ScriptReviewRuntime;
+  await expect(runtime.classifier.decide(call)).resolves.toEqual({ kind: 'answered', body });
+  expect(ai.run).toHaveBeenCalledExactlyOnceWith('openai/decisions', call.request, {
+    gateway: { id: 'review-team-gateway', metadata: call.metadata, requestTimeoutMs: 60_000, skipCache: true },
+    extraHeaders: { 'cf-aig-no-wholesale': 'true' },
+  });
 });
 
 it('reviews with the operator settings, this Worker\'s credentials and the published review SDK', async () => {
@@ -157,9 +151,9 @@ it('reviews with the operator settings, this Worker\'s credentials and the publi
   const sdkRevision = 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8';
   await expect(runtime.settings.readSdkManifest(sdkRevision)).resolves.toEqual(manifest.data);
   expect(bucket.get).toHaveBeenCalledExactlyOnceWith(`script-review/references/${sdkRevision}/MANIFEST.json`);
-  // Another commit's manifest, another contract or none leaves the SDK unavailable.
+  // Another commit's manifest, an unsupported contract or none leaves the SDK unavailable.
   await expect(runtime.settings.readSdkManifest('f'.repeat(40))).resolves.toBeNull();
-  manifest.data.contract = 2;
+  manifest.data.contract = 9;
   await expect(runtime.settings.readSdkManifest(sdkRevision)).resolves.toBeNull();
   bucket.get.mockResolvedValueOnce(null as never);
   await expect(runtime.settings.readSdkManifest(sdkRevision)).resolves.toBeNull();

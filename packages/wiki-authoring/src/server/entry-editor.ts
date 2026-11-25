@@ -20,6 +20,7 @@ import { wikiEntryRevisionColumns, type WikiEntryRevision } from './entry-revisi
 import {
   highestRelease,
   readWikiYankedAgentSources,
+  wikiEntryContentEquals,
   wikiEntryMember,
   wikiEntryPublic,
 } from './release-source';
@@ -79,6 +80,8 @@ export type WikiPackageEntries = Readonly<{
       visibility: 'listed' | 'hidden';
       contentAuthor: 'agent' | 'human';
       sourceReleaseId: string;
+      /** Whether the head's source release holds the same content of the entry as `release`. */
+      sourceCurrent: boolean;
     }> | null;
   }>[];
 }>;
@@ -262,6 +265,11 @@ export function readWikiPackageEntries(
         visibility: wikiEntryRevisions.visibility,
         contentAuthor: wikiEntryRevisions.contentAuthor,
         sourceReleaseId: wikiEntryRevisions.sourceReleaseId,
+        sourceCurrent: wikiEntryContentEquals(
+          workshopPackageReleaseEntries.entryId,
+          workshopPackageReleaseEntries.releaseId,
+          wikiEntryRevisions.sourceReleaseId,
+        ),
       })
       .from(workshopPackageReleaseEntries)
       .leftJoin(wikiEntries, eq(wikiEntries.entryId, workshopPackageReleaseEntries.entryId))
@@ -290,6 +298,7 @@ export function readWikiPackageEntries(
               visibility: row.visibility,
               contentAuthor: row.contentAuthor,
               sourceReleaseId: row.sourceReleaseId,
+              sourceCurrent: row.sourceCurrent,
             },
         };
       }),

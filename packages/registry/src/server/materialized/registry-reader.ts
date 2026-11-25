@@ -6,7 +6,7 @@ import {
   RegistrySnapshotSignatureVerificationError,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
-  verifyRegistryIndexBytesAgainstDescriptorV1,
+  authenticateRegistryIndexBytesAgainstDescriptorV1,
 } from '@daoyuan/domain/registry/snapshot';
 import {
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
@@ -19,6 +19,8 @@ import type {
   RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
 import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
+
+import { createColdReadLeases } from './cold-read-lease';
 
 type MaterializedRegistryFetchOptions = Readonly<{
   cache: 'no-store' | 'force-cache';
@@ -201,8 +203,11 @@ export function createMaterializedRegistryReader(
   const cacheLimits = resolveVerifiedSnapshotCacheLimits(
     options.verifiedSnapshotCache,
   );
+  // Isolate scope holds only settled values: verified generations, and the
+  // leases of generations being read cold. In-flight reads stay with the
+  // request that started them, so a canceled request cannot strand another.
   const verifiedSnapshots = new Map<string, VerifiedSnapshotCacheEntry>();
-  const inflightSnapshots = new Map<string, Promise<MaterializedRegistrySnapshot>>();
+  const coldReads = createColdReadLeases();
   let cachedCanonicalByteLength = 0;
 
   const readCachedSnapshot = (
@@ -253,6 +258,60 @@ export function createMaterializedRegistryReader(
     });
   }
 
+  /**
+   * Concurrent cold reads of one generation share a lease, so only one fetches
+   * the Index at a time. Without a cache there is no settled snapshot to wait for.
+   */
+  function loadVerifiedSnapshot(
+    descriptorIdentity: string,
+    descriptorBytes: Uint8Array,
+    descriptor: RegistrySnapshotDescriptorWireV1,
+    indexUrl: string,
+  ): Promise<MaterializedRegistrySnapshot> {
+    const verify = () => verifySnapshot(descriptorIdentity, descriptorBytes, descriptor, indexUrl);
+    if (cacheLimits === null) return verify();
+    return coldReads.read(
+      descriptorIdentity,
+      () => readCachedSnapshot(descriptorIdentity) ?? undefined,
+      verify,
+    );
+  }
+
+  /**
+   * Reads and verifies one generation's Index with this request's own I/O.
+   * The SHA-256 digest is the last await: the settled cache is checked after
+   * it, and the synchronous decode caches its snapshot in the same run. A read
+   * that overlaps another after a lease expired therefore still decodes the
+   * generation at most once per isolate and shares one snapshot object.
+   */
+  async function verifySnapshot(
+    descriptorIdentity: string,
+    descriptorBytes: Uint8Array,
+    descriptor: RegistrySnapshotDescriptorWireV1,
+    indexUrl: string,
+  ): Promise<MaterializedRegistrySnapshot> {
+    const indexBytes = await runFailurePhase(
+      'registry_index_read',
+      () => fetchImmutableBytes(indexUrl, Object.freeze({ cache: 'force-cache' })),
+    );
+    return runFailurePhase('registry_index_verify', async () => {
+      const authenticated = await authenticateRegistryIndexBytesAgainstDescriptorV1(
+        descriptor,
+        indexBytes,
+      );
+      const settled = readCachedSnapshot(descriptorIdentity);
+      if (settled) return settled;
+      const verifiedIndex = authenticated.decode();
+      const snapshot = Object.freeze({ descriptor, index: verifiedIndex.current });
+      cacheVerifiedSnapshot(descriptorIdentity, Object.freeze({
+        canonicalByteLength: verifiedIndex.identity.byteLength,
+        descriptorBytes,
+        snapshot,
+      }));
+      return snapshot;
+    });
+  }
+
   async function readCurrent(): Promise<AuthenticatedRegistryCurrent> {
     let observedDescriptor: RegistrySnapshotDescriptorWireV1 | undefined;
     try {
@@ -294,31 +353,13 @@ export function createMaterializedRegistryReader(
         indexSha256: descriptor.indexSha256,
         hasVerifiedIndex: verifiedSnapshots.has(descriptorIdentity),
         async loadSnapshot() {
-          const cached = readCachedSnapshot(descriptorIdentity);
-          if (cached) return cached;
-          let pending = inflightSnapshots.get(descriptorIdentity);
-          if (!pending) {
-            pending = (async () => {
-              const indexBytes = await runFailurePhase(
-                'registry_index_read',
-                () => fetchImmutableBytes(indexUrl, Object.freeze({ cache: 'force-cache' })),
-              );
-              const verifiedIndex = await runFailurePhase(
-                'registry_index_verify',
-                () => verifyRegistryIndexBytesAgainstDescriptorV1(descriptor, indexBytes),
-              );
-              const snapshot = Object.freeze({ descriptor, index: verifiedIndex.current });
-              cacheVerifiedSnapshot(descriptorIdentity, Object.freeze({
-                canonicalByteLength: verifiedIndex.identity.byteLength,
-                descriptorBytes: verifiedDescriptor.identity.bytes,
-                snapshot,
-              }));
-              return snapshot;
-            })().finally(() => { inflightSnapshots.delete(descriptorIdentity); });
-            inflightSnapshots.set(descriptorIdentity, pending);
-          }
           try {
-            return await pending;
+            return await loadVerifiedSnapshot(
+              descriptorIdentity,
+              verifiedDescriptor.identity.bytes,
+              descriptor,
+              indexUrl,
+            );
           } catch (error) {
             throw readError(error, descriptor);
           }

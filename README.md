@@ -44,12 +44,14 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | `packages/previewer` | Workshop local configuration preview: models, Worker runtime, graph UI, the Rust/WASM resolver, and the preview session, panel and Tavern client; Workshop composes auth, Registry bytes and the configured Worker |
 | `packages/publication` | Workshop release publication lifecycle: models, publication repositories, fenced artifact and asset execution, manual retry, recovery, cleanup and Workflow steps; Workshop binds the signing keys, Blob and image verification |
 | `packages/editor` | Workshop content authoring: the draft change model and contracts, authoring read models, queries, commands and Draft repositories, the dashboard, create and editor workbench, local entry checks and reusable editor components; Workshop binds the validation catalog |
-| `packages/modal` | Shared content-detail frame, media, portrait controls, mobile cover and iframe protocol/lifecycle; concrete routes, data and authorization remain with their owners |
+| `packages/modal` | Shared content-detail frame, media, portrait controls, mobile cover and the iframe frame host, status view and lifecycle bridge over Embed's protocol; concrete routes, data and authorization remain with their owners |
+| `packages/embed` | React-free iframe message and theme protocol and business-free host-embedding mechanisms; depends on Schema alone |
+| `packages/term-popover` | Term popover element, its host mounting and the term-linking Markdown section shared by the Wiki and the Term Widget; Content keeps the term models and matching |
 | `packages/search` | Query/matching/ranking, index build and restoration, search document formats, resource validation, provider cache and fallback; Data supplies game-content projections and admission |
 | `packages/ui`, `packages/config` | Shared design tokens, UI primitives and engineering configuration; see the [design system](./docs/architecture/design-system.md) |
 | `packages/i18n` | Shared English/Chinese locale and message primitives |
 | `packages/ip-badge` | IP badge request interpretation, address normalization, SVG construction and failure diagnostics; Check IP binds its route |
-| `packages/workshop-observability` | Workshop failure contract, sanitization, consented browser failure channel, route failure reporting and server failure logging; Workshop binds the Sentry SDK |
+| `packages/workshop-observability` | Workshop failure contract, sanitization, consented browser failure channel and server failure logging; Workshop binds the Sentry SDK, and Workshop Client holds the route error screen's reporting hook |
 | `packages/wiki-observability` | Wiki server failure logging and request-error records, consented browser failure channel, route failure reporting and Sentry event sanitizer; Wiki binds the Sentry SDK |
 | `packages/monitoring` | Neutral server health/readiness responses and Bearer semantics, browser-safe Sentry destination policy and request-lifetime facts, and shared operation tracing and failure-phase diagnostics; Apps supply the environment reader |
 | `packages/http` | Delivery-neutral request mechanisms: bounded bodies, strict JSON bodies, origin parsing and browser-write attestation over the origins a delivery trusts |
@@ -57,8 +59,9 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | `apps/notification-worker` | Notification Worker at `/api/notifications*`: registers the Durable Objects and administration entrypoint; no SSR |
 | `packages/notifications` | Notification contracts, Worker backend, notification center UI and notification management (HTTP adapter, page, form and client); Wiki and Workshop mount the center |
 | `packages/database` | Workshop PostgreSQL schema, migration history, executor/transaction mechanisms, cleanup outbox, lineage tooling and the PGlite test harness; Workshop binds the connection and operator commands |
-| `packages/workshop-client` | Workshop scoped data plane, browser JSON contract, auth/embed coordination and shell views receiving App navigation, search and notification slots |
-| `packages/workshop-governance` | Workshop identity/RBAC, access policy and gate views, moderation and administration; Workshop composes Registry, Assets and Publication operations |
+| `packages/workshop-client` | Workshop scoped data plane, browser JSON contract, auth/embed coordination, route failure reporting, the access gate's state views and shell views receiving App navigation, search and notification slots |
+| `packages/workshop-governance` | Workshop identity/RBAC, access policy and moderation, which other capabilities authorize against; it renders nothing |
+| `packages/workshop-administration` | Workshop administration console: management frame and views, contracts, routes and administration server operations over Governance's policy; Workshop composes Registry, Assets and Publication operations |
 | `packages/validation` | Workshop validation snapshots, rules, report settlement and trusted catalog acquisition; Workshop binds the Workflow |
 | `packages/cloudflare-waf` | Shared Cloudflare WAF fingerprinting, rule planning, client and phase synchronization |
 | `packages/agent-runtime` | Agent pieces shared by Script Review and Wiki summaries: the conversation runner with answer correction and turn restart, model retry, the settings policy, the Agent SDK definition and publication, and the workspace and sandbox contracts; Workshop binds Cloudflare |
@@ -149,12 +152,15 @@ Secrets belong to the owning provider or ignored local files.
 | Workshop `PUBLIC_SITE_ORIGIN` | `https://preview.example.com` | `https://daoyuan.mayuworld.com` |
 | Historical Vercel `WORKSHOP_ZONE_ORIGIN` | `https://preview.workshop.example.com` | `https://workshop.daoyuan.mayuworld.com` |
 | Scripts public/canonical | `https://preview.example.com` | `https://daoyuan.mayuworld.com` |
-| Wiki/Scripts asset upstream | `https://preview.scripts.example.com` | `https://scripts.daoyuan.mayuworld.com` |
+| Historical Vercel Scripts asset upstream | `https://preview.scripts.example.com` | `https://scripts.daoyuan.mayuworld.com` |
+| Scripts CDN | `https://cdn.daoyuan.mayuworld.com/scripts/preview/` | `https://cdn.daoyuan.mayuworld.com/scripts/prod/` |
 
 Cloudflare Production ingress routes `/workshop*` directly to Workshop. Wiki has
 no Production `WORKSHOP_ZONE_ORIGIN`; that variable is for loopback composition
-and historical Vercel. Enable/configure `SCRIPTS_ZONE_ORIGIN` only when proxying
-Scripts. Each deployed Workshop/Scripts unit enables its own flag.
+and historical Vercel. Wiki on Cloudflare composes Scripts the same way: only a
+loopback `SCRIPTS_ZONE_ORIGIN` in local development, so deployed Wikis serve no
+Scripts paths and published scripts load from the Scripts CDN. Each deployed
+Workshop/Scripts unit enables its own flag.
 
 ## Builds and validation
 
@@ -260,10 +266,23 @@ It is one Turbo run: Wiki's `test:built-cache` depends on
 clears `apps/wiki/dist`, because a cache hit restores files without removing
 others and `pnpm build` writes the default-target Worker there.
 The pre-push gate runs this without an opt-in flag.
+`pnpm test:e2e:wiki-apps` runs the Wiki suite in `e2e/`, Playwright's
+`chromium-mobile` project, as E2E's cached `test:wiki-apps` task against every
+zone the development launcher starts. It hashes those zones' sources and
+stylesheets, the launcher, `e2e/` and `playwright.config.ts`, so an unchanged
+branch replays it from cache. Arguments after the command reach Playwright.
+The task always starts its own servers; to test another server, run
+`pnpm test:e2e:apps --project=chromium-mobile` with `PLAYWRIGHT_BASE_URL`.
+The local suite includes development environment files in its cache key. Its Wiki
+generates and serves the fixture's modal manifest from the ignored `apps/wiki/.tmp/` directory.
 Root `pnpm test:e2e` runs those suites plus App acceptance and cross-zone flows;
 `pnpm test:e2e:apps` runs just the latter with normal Playwright filters.
-Passing file selectors or CLI options to `pnpm test:e2e` keeps that focused App run. Character Creator
-and Tavern Runtime artifact suites keep their explicit build/fixture setup.
+Passing file selectors or CLI options to `pnpm test:e2e` keeps that focused App run.
+`pnpm test:e2e:character-creator` builds the creator into a temporary
+directory and runs its HTTP and visual suites as Scripts' cached
+`test:character-creator-artifact` task; the pre-push gate runs it.
+Character Creator's native opening suite and Tavern Runtime's install
+suites keep their explicit Tavern fixture setup.
 
 Write tests by [these rules](./docs/development/writing-tests.md): find
 elements by role and catalog text, assert outcomes rather than wiring, one
@@ -306,6 +325,7 @@ commands through the worktree slot when one is configured (below).
 | Database schema or migrations | `pnpm --filter @daoyuan/database test:unit`, `pnpm --filter @daoyuan/database db:check` and `pnpm --filter @daoyuan/database db:verify-current-lineage`; read [schema evolution](./docs/architecture/schema-evolution.md) first |
 | Persisted or cross-process JSON/API contracts | The focused tests of every reader and writer; read [schema evolution](./docs/architecture/schema-evolution.md) first and update the lineage row under "Wire lineages" in the owning workspace's `README.md` ([index](./docs/architecture/schema-evolution.md#3-registered-wire-lineages)) |
 | UI in a package with capability browser suites | Add `pnpm test:e2e:capabilities` |
+| Character Creator source or its Scripts build | Add `pnpm test:e2e:character-creator` |
 | Workshop review, administration or shell UI | Add `pnpm test:e2e:workshop-composition` |
 | Wiki pages, modals or cross-zone routing | Add `pnpm test:e2e:wiki-apps` (starts every zone; free ports 3000–3004 first) |
 | Tavern host transport | Add `pnpm test:e2e:tavern-transport` |
@@ -330,7 +350,9 @@ tasks read every workspace and replay from cache unless their inputs changed.
 It runs every workspace instead, and prints why, when a changed file lies
 outside all workspaces, such as `.oxlintrc.json`, or is in the cache key of a
 task the filter would skip, such as `tooling/verification/lint.mjs`, which
-every workspace's `lint` hashes; unaffected tasks still replay from cache.
+every workspace's `lint` hashes. A deleted file counts when a task's declared
+inputs outside its workspace match it, such as `apps/wiki/daoyuan.config.ts`
+for the CLI's unit tests. Unaffected tasks still replay from cache.
 GitHub runs `pnpm check` for pull requests to `dev-cf`.
 The default gate runs full checks, database/schema verification, Cloudflare
 builds and artifact constraints, the capability browser suites, the Tavern
@@ -421,8 +443,7 @@ After the required checks and explicit release authorization, select the
 affected application and target. Check a deployment first with
 `pnpm -s daoyuan deploy check --target <preview|production> --worker <worker>`, which
 builds the bundle and dry-runs its deploy (every Worker in the target without
-`--worker`). Direct deploy writes have no CLI
-command yet and keep the package scripts:
+`--worker`). Manual deploys use the package scripts:
 
 | Application | Dry run | Preview deploy | Production deploy |
 | --- | --- | --- | --- |
@@ -430,6 +451,15 @@ command yet and keep the package scripts:
 | Workshop | `daoyuan deploy check --worker workshop` | `pnpm workshop:deploy:cloudflare:preview` | `pnpm workshop:deploy:cloudflare:production` |
 | Check IP | `daoyuan deploy check --target production --worker check-ip` | No Preview environment | `pnpm deploy:check-ip` |
 | Notifications | `daoyuan deploy check --worker notifications` | `pnpm deploy:notifications:preview` | `pnpm deploy:notifications:production` |
+
+The Workshop Preview script builds the Worker and uploads its version with
+`wrangler versions upload`. It then runs `wrangler versions deploy` with the
+returned version ID at 100% traffic, applies the configured triggers, and
+enqueues Registry metadata reconciliation. The Preview dry run checks upload
+packaging and trigger configuration. Apply any pending legacy Durable Object
+migrations separately before using version upload. If the manual deploy fails
+during or after promotion, read back active traffic before retrying. Trigger or
+Registry errors can occur after the uploaded version has started serving.
 
 A successful Workers Build alone does not prove a version serves traffic. Read the
 active deployment back with
@@ -469,7 +499,12 @@ kernel, every command contract and every command's one implementation live in
 declares what the commands act on in its `daoyuan.config.ts`, written against
 the App manifest contract `@daoyuan/app-manifest` (`tooling/app-manifest`), and
 keeps the libraries the declaration points to. Apps depend on the manifest,
-never on the CLI, which loads their declarations from disk. Agents and CD run it as
+never on the CLI, which loads their declarations from disk. Packages hold no
+declaration and depend on neither: `tooling/data-operations` declares the
+`daoyuan version` and `daoyuan assets images` bindings for `@daoyuan/data` and
+`@daoyuan/card-data` and reaches both through their package entries. The CLI
+discovers declarations at the root of `apps/*` and `tooling/*` workspaces only.
+Agents and CD run it as
 `pnpm -s daoyuan <command>` (without `-s`, pnpm appends a line to stdout on
 failure); each run prints one JSON envelope and keeps its log under
 `.daoyuan/runs/<id>/`:

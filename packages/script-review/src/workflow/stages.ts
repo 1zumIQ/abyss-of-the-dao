@@ -99,6 +99,8 @@ export type ScriptReviewPreAgentStages = Readonly<Omit<ScriptReviewReportDataV1[
 export type ScriptReviewAgentReview = Readonly<{
   overallReview: string;
   comments: readonly ScriptReviewComment[];
+  /** The upstream models that answered, as the provider reported them; absent from a review recorded before. */
+  resolvedModels?: readonly string[];
 }>;
 
 /**
@@ -142,6 +144,12 @@ export type ScriptReviewStages = Readonly<{
       evidence: ScriptReviewEvidence;
       stages: Pick<ScriptReviewPreAgentStages, ScriptReviewToolStage>;
     }>,
+    /**
+     * Durable steps the stage names, one per classifier request, so a retry
+     * or replay never asks again for a script that was answered. The core
+     * bounds their retries and timeout.
+     */
+    step: Pick<AgentConversationStep, 'do'>,
   ): Promise<ScriptReviewOptionalStageResult<ScriptReviewClassificationOutput>>;
   /** Snapshots the Agent's settings once per attempt, after the precheck. */
   configureAgent(input: ScriptReviewStageInput): Promise<ScriptReviewAgentConfiguration>;

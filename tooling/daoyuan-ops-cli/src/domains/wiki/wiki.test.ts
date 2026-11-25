@@ -58,7 +58,14 @@ type Remote = Readonly<{
 
 /** The Cloudflare KV and Workflows REST API over one in-memory namespace. */
 function cloudflare(options: Partial<Pick<Remote, 'failStart'>> = {}): Remote {
-  const remote: Remote = { kv: new Map(), stale: new Map(), bulk: [], starts: [], events: [], failStart: options.failStart ?? false };
+  const remote: Remote = {
+    kv: new Map(),
+    stale: new Map(),
+    bulk: [],
+    starts: [],
+    events: [],
+    failStart: options.failStart ?? false,
+  };
   const namespace = `/client/v4/accounts/${accountId}/storage/kv/namespaces/${namespaceId}`;
   const envelope = (result: unknown, result_info?: unknown) => Response.json({ success: true, errors: [], result, result_info });
   vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
@@ -435,6 +442,7 @@ describe('wiki status', () => {
       data: { inSync: true, publication: { selected: 'd'.repeat(64), pending: true } },
     });
   });
+
 });
 
 describe('wiki takedown', () => {

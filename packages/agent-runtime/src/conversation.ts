@@ -4,8 +4,15 @@ import type { z } from 'zod';
 
 import { AGENT_TURN_UNRECOVERED_MESSAGE } from '@daoyuan/agent-runtime/model-retry';
 
-/** How many times one conversation may send an answer back before its failure stands. */
+/** How many times one conversation may send an answer back before its failure stands, unless its task sets another bound. */
 const AGENT_ANSWER_RETURNS = 2;
+/**
+ * The most problem lines one return carries. A large answer can fail in many
+ * places; the rest are summarized, and the gate's next check reports them again.
+ */
+const AGENT_RETURNED_PROBLEM_LINES = 100;
+/** What a return asks for unless the gate names a narrower correction. */
+const COMPLETE_ANSWER_REQUEST = 'Correct these and give your complete answer again.';
 
 /**
  * The durable steps a gated conversation needs, which the task's Workflow
@@ -19,17 +26,25 @@ export type AgentConversationStep = Readonly<{
   ): Promise<z.infer<Schema>>;
 }>;
 
-/** A gate's decision: the conversation's result, or problems to send back, with the result if they stay unsolved. */
+/**
+ * A gate's decision: the conversation's result, or problems to send back, with
+ * the result if they stay unsolved. A gate that keeps the parts of an answer
+ * that passed names in `request` what the next answer gives instead of the
+ * complete answer, such as only the parts still missing or refused.
+ */
 export type AgentAnswerVerdict<Result> =
   | Readonly<{ accepted: Result }>
-  | Readonly<{ returned: readonly string[]; failure: Result }>;
+  | Readonly<{ returned: readonly string[]; failure: Result; request?: string }>;
 
 /** The message that returns problems to the Agent, which starts its next round. */
-function agentAnswerReturnMessage(problems: readonly string[]): string {
+function agentAnswerReturnMessage(problems: readonly string[], request: string): string {
+  const shown = problems.slice(0, AGENT_RETURNED_PROBLEM_LINES);
+  const more = problems.length - shown.length;
   return [
     'Your answer was not accepted:',
-    ...problems.map((problem) => `- ${problem}`),
-    'Correct these and give your complete answer again.',
+    ...shown.map((problem) => `- ${problem}`),
+    ...(more > 0 ? [`- …and ${more} more problems of the same answer`] : []),
+    request,
   ].join('\n');
 }
 
@@ -45,8 +60,13 @@ function unusableAnswerProblems(error: unknown): readonly string[] | null {
     const { issues } = (error.cause ?? {}) as Partial<Pick<z.ZodError, 'issues'>>;
     return issues === undefined ? ['The answer does not match the required schema.'] : agentAnswerIssueLines(issues);
   }
-  // The SDK's message is all this failure carries.
-  if (error.name === 'ThinkPromptError' && error.message.startsWith('Model ended the turn without calling')) {
+  // The SDKs' messages are all these failures carry: Think's for a turn that
+  // called no final-answer tool, the AI SDK's for a step whose tool choice the
+  // model ignored.
+  if (error.name === 'ThinkPromptError' && (
+    error.message.startsWith('Model ended the turn without calling')
+    || error.message.startsWith('Model response did not contain a')
+  )) {
     return ['You ended the turn without giving an answer through the final answer tool.'];
   }
   return null;
@@ -88,6 +108,11 @@ export function agentConversationFailure(error: unknown): 'unusable_answer' | 'p
  *
  * Any other error, such as a request the AI SDK already retried or a turn that
  * ran out of time, reaches the caller.
+ *
+ * The gate sees the result the last return would have stood with, read back
+ * from its durable step, so a gate that keeps what passed can check only the
+ * rest. The output schema stays the same every round: the final-answer tool is
+ * part of the cached prompt prefix, so it must not change between rounds.
  */
 export async function runAgentConversation<Schema extends z.ZodObject, Result>(
   step: AgentConversationStep,
@@ -96,12 +121,19 @@ export async function runAgentConversation<Schema extends z.ZodObject, Result>(
     prompt: string;
     output: Schema;
     timeoutMinutes: number;
-    gate(answer: z.infer<Schema>): Promise<AgentAnswerVerdict<Result>>;
+    /** How many times an answer may be sent back; two by default. */
+    answerReturns?: number;
+    gate(answer: z.infer<Schema>, previous: Result | undefined): Promise<AgentAnswerVerdict<Result>>;
+    /** The first message of a restarted conversation once an answer was sent back; `prompt` by default. */
+    restartPrompt?(previous: Result): string;
     clearConversation(): Promise<void>;
   }>,
 ): Promise<Result> {
   const { name, prompt, output, timeoutMinutes, gate, clearConversation } = options;
+  const answerReturns = options.answerReturns ?? AGENT_ANSWER_RETURNS;
   let message = prompt;
+  let request = COMPLETE_ANSWER_REQUEST;
+  let previous: Result | undefined;
   let returns = 0;
   let restarted = false;
   for (let round = 1; ; round += 1) {
@@ -113,21 +145,23 @@ export async function runAgentConversation<Schema extends z.ZodObject, Result>(
     } catch (error) {
       const problems = unusableAnswerProblems(error);
       if (problems !== null) {
-        if (returns >= AGENT_ANSWER_RETURNS) throw error;
+        if (returns >= answerReturns) throw error;
         returns += 1;
-        message = agentAnswerReturnMessage(problems);
+        message = agentAnswerReturnMessage(problems, request);
       } else {
         if (!turnUnrecovered(error) || restarted) throw error;
         restarted = true;
         await step.do('clear conversation', clearConversation);
-        message = prompt;
+        message = previous === undefined || options.restartPrompt === undefined ? prompt : options.restartPrompt(previous);
       }
       continue;
     }
-    const verdict = await step.do(`check answer ${round}`, () => gate(answer));
+    const verdict = await step.do(`check answer ${round}`, () => gate(answer, previous));
     if ('accepted' in verdict) return verdict.accepted;
-    if (returns >= AGENT_ANSWER_RETURNS) return verdict.failure;
+    if (returns >= answerReturns) return verdict.failure;
     returns += 1;
-    message = agentAnswerReturnMessage(verdict.returned);
+    previous = verdict.failure;
+    request = verdict.request ?? COMPLETE_ANSWER_REQUEST;
+    message = agentAnswerReturnMessage(verdict.returned, request);
   }
 }

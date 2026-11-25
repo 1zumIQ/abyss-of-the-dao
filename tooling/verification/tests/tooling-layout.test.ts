@@ -11,8 +11,14 @@ const root = resolve(import.meta.dirname, '../../..');
 /** Kinds every App's tooling may hold besides its domain libraries; commands live in the CLI. */
 const TOOLING_KINDS = ['build', 'testing'] as const;
 
-/** Each App's declaration of what the CLI's capabilities act on. */
+/** A workspace's declaration of what the CLI's capabilities act on. */
 const DECLARATION = 'daoyuan.config.ts';
+
+/**
+ * Tooling workspaces that declare for packages, which depend on neither the
+ * manifest nor the CLI. Adding one is a layout decision, not a side effect.
+ */
+const PACKAGE_BINDINGS = ['tooling/data-operations'] as const;
 
 /** The contract a declaration is written against. */
 const MANIFEST = '@daoyuan/app-manifest/declaration';
@@ -135,11 +141,16 @@ describe('Capabilities', () => {
     ))).toEqual([]);
   });
 
-  it('limits package declarations to the App manifest and their own sources', () => {
-    const declarations = workspaces().filter((workspace) => workspace.startsWith('packages/'))
-      .map((workspace) => `${workspace}/${DECLARATION}`)
-      .filter((file) => existsSync(join(root, file)));
-    expect(violations(declarations, (file, specifier, target) => (
+  it('keeps declarations out of packages', () => {
+    expect(workspaces().filter((workspace) => workspace.startsWith('packages/'))
+      .filter((workspace) => existsSync(join(root, workspace, DECLARATION)))).toEqual([]);
+  });
+
+  it('limits the declarations of package bindings to the App manifest and their own sources', () => {
+    const declaring = workspaces().filter((workspace) => workspace.startsWith('tooling/'))
+      .filter((workspace) => existsSync(join(root, workspace, DECLARATION)));
+    expect(declaring.sort()).toEqual([...PACKAGE_BINDINGS]);
+    expect(violations(declaring.map((workspace) => `${workspace}/${DECLARATION}`), (file, specifier, target) => (
       target !== null ? target.startsWith(`${dirname(file)}/src/`) : specifier === MANIFEST
     ))).toEqual([]);
   });
@@ -149,7 +160,7 @@ describe('Capabilities', () => {
     expect(violations(files, (file, _specifier, target) => (
       !target || !target.endsWith(`/${DECLARATION.replace(/\.ts$/u, '')}`) || isTestPath(file)
     ))).toEqual([]);
-  });
+  }, 120_000);
 });
 
 describe('Tooling imports', () => {
@@ -179,7 +190,7 @@ describe('Tooling imports', () => {
         ? !target.startsWith('tooling/daoyuan-ops-cli/')
         : specifier !== '@daoyuan/ops-cli' && !specifier.startsWith('@daoyuan/ops-cli/')
     ))).toEqual([]);
-  });
+  }, 120_000);
 
   it('keeps Apps out of the CLI', () => {
     const appPackages = new Set(appsWithTooling().map((app) => (
