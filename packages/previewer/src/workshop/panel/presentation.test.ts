@@ -80,7 +80,7 @@ describe('Workshop preview session statistics', () => {
   it('identifies every statistic independently of the active locale', () => {
     const state = previewState({ status: 'no-verdict', verdict: null, reason: 'check-incomplete' });
 
-    const ids = (locale: Locale) => workshopPreviewHeaderStats(state.card, state.projection.packages, translator(locale)).map(({ id }) => id);
+    const ids = (locale: Locale) => workshopPreviewHeaderStats(state.card, state.projection.packages, state.projection.diff.summary.changedNodes, translator(locale)).map(({ id }) => id);
 
     expect(ids('en')).toEqual([
       'character-card', 'core', 'installed', 'adjustments', 'locked', 'remove',

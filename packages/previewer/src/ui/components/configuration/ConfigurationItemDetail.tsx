@@ -360,7 +360,7 @@ export function ConfigurationItemDetail({
                 () => installedVersion === null
                   ? Promise.resolve(false)
                   : applyPackageContentAction(node.ownerId, installedVersion, { kind: 'restore-package-original' }),
-                explorerT('all_content_restored'),
+                explorerT('readable_modified_content_restored'),
               );
             }}
             size="sm"

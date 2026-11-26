@@ -2,20 +2,16 @@ import {
   boundedWorkshopTavernEvidenceId,
   workshopTavernApplyEvidenceOmissionV1,
   workshopTavernApplyPlanFailureEvidenceSchemaV1,
-  type LocalPreviewTavernApplyRejectionV1,
 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
-import type { LocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
+import type { createLocalPreviewProjectionV1, LocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
 import type { WorkshopPreviewWorkerFailureReporter } from './failure-reporter';
 
 import {
   createWorkshopTavernApplyPlanDraft,
   createWorkshopTavernApplyPlanResponse,
-  preflightWorkshopTavernApplySourceV1,
   workshopTavernApplyPlanRejectionV1,
   WorkshopTavernApplyPlanFailure,
-  type WorkshopTavernApplySourceInputV1,
 } from './tavern-apply-plan';
-import { workshopTavernUnavailableInputEvidence } from './tavern-apply-evidence';
 import { projectWorkshopWorkerException } from './worker-exception';
 import type {
   WorkshopTavernApplyWorkerRequest,
@@ -25,6 +21,7 @@ import type {
 type PlanInput = Parameters<typeof createWorkshopTavernApplyPlanDraft>[0];
 type ProposalPlanInput = Extract<PlanInput, { mode: 'proposal' }>;
 type PlanDraft = ReturnType<typeof createWorkshopTavernApplyPlanDraft>;
+type PreflightRejection = ReturnType<NonNullable<Parameters<typeof createLocalPreviewProjectionV1>[0]['preflightTavernApplyPlan']>>;
 
 /** The Worker state a Tavern apply plan is built from, read at request time. */
 type WorkshopTavernApplyRequestState = Readonly<{
@@ -226,65 +223,14 @@ function proposalPlanDependencies(input: ProposalPlanInput): readonly unknown[] 
  */
 export class WorkshopTavernApplyPreflight {
   readonly #reportFailure: WorkshopPreviewWorkerFailureReporter;
-  #sourceReadinessMemo: Readonly<{
-    input: WorkshopTavernApplySourceInputV1;
-    rejection: LocalPreviewTavernApplyRejectionV1 | null;
-  }> | null = null;
   #planMemo: Readonly<{
     dependencies: readonly unknown[];
     draft: PlanDraft | null;
-    rejection: LocalPreviewTavernApplyRejectionV1 | null;
+    rejection: PreflightRejection;
   }> | null = null;
 
   constructor(reportFailure: WorkshopPreviewWorkerFailureReporter) {
     this.#reportFailure = reportFailure;
-  }
-
-  source(
-    state: WorkshopTavernApplyPreflightState,
-  ): LocalPreviewTavernApplyRejectionV1 | null {
-    const { registry, snapshot, recognition } = state;
-    if (
-      registry === null
-      || snapshot?.format !== 'workshop-tavern-snapshot'
-      || recognition === null
-    ) {
-      this.#sourceReadinessMemo = null;
-      const evidence = workshopTavernUnavailableInputEvidence(
-        snapshot?.format === 'workshop-tavern-snapshot' ? snapshot : null,
-        [
-          ...(registry === null ? ['registry-snapshot' as const] : []),
-          ...(snapshot?.format === 'workshop-tavern-snapshot' ? [] : ['tavern-snapshot' as const]),
-          ...(recognition === null ? ['installation-recognition' as const] : []),
-        ],
-      );
-      return Object.freeze({
-        reason: 'source-evidence-unavailable',
-        packageId: null,
-        entryId: null,
-        ...(evidence === undefined ? {} : { evidence }),
-      });
-    }
-    const index = registry.index.current;
-    const evidenceClosure = state.evidenceClosure;
-    const previous = this.#sourceReadinessMemo;
-    if (
-      previous?.input.index === index
-      && previous.input.snapshot === snapshot
-      && previous.input.recognition === recognition
-      && previous.input.evidenceClosure === evidenceClosure
-    ) {
-      return previous.rejection;
-    }
-    const input: WorkshopTavernApplySourceInputV1 = {
-      index,
-      snapshot,
-      recognition,
-      evidenceClosure,
-    };
-    const rejection = preflightWorkshopTavernApplySourceV1(input);
-    this.#sourceReadinessMemo = { input, rejection };
-    return rejection;
   }
 
   /**
@@ -293,7 +239,7 @@ export class WorkshopTavernApplyPreflight {
    */
   plan(
     state: WorkshopTavernApplyPreflightState,
-  ): LocalPreviewTavernApplyRejectionV1 | null {
+  ): PreflightRejection {
     const input = proposalPlanInput(state);
     if (input === null) {
       this.#planMemo = null;
@@ -312,7 +258,12 @@ export class WorkshopTavernApplyPreflight {
           operation: 'worker apply plan preflight',
         });
       }
-      const rejection = workshopTavernApplyPlanRejectionV1(error);
+      const rejection = {
+        code: error instanceof WorkshopTavernApplyPlanFailure && error.sourceFailure
+          ? 'TAVERN_APPLY_SOURCE_UNVERIFIED' as const
+          : 'TAVERN_APPLY_PLAN_INVALID' as const,
+        rejection: workshopTavernApplyPlanRejectionV1(error),
+      };
       this.#planMemo = { dependencies, draft: null, rejection };
       return rejection;
     }
@@ -339,7 +290,6 @@ export class WorkshopTavernApplyPreflight {
   }
 
   clear(): void {
-    this.#sourceReadinessMemo = null;
     this.#planMemo = null;
   }
 }

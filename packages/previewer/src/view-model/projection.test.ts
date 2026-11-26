@@ -202,7 +202,7 @@ describe('local preview projection historical diagnostics', () => {
         proposalState: createLocalPreviewProposalStateV1(actual),
         closure: null, packageContent: new Map(), packageIntents: new Map(),
         sessionRevision: 1, checking: false, readOnly: false,
-        tavernInstallationPackageIds: null, tavernSourcePlanRejection: null,
+        tavernInstallationPackageIds: null,
         missingActualReason: 'pending-card-context',
       });
       expect(projection.capabilities).toEqual({ repair: false, tavernApply: null });
@@ -223,9 +223,15 @@ describe('local preview projection historical diagnostics', () => {
     const projection = createLocalPreviewProjectionV1({
       registryIndex: characterIndex(), actual,
       proposalState: createLocalPreviewProposalStateV1(actual),
-      closure: null, packageContent: new Map(), packageIntents: new Map(),
+      closure: {
+        status: 'complete',
+        registryIndexIdentity: { sha256: 'a'.repeat(64), byteLength: 1 },
+        releases: [], withdrawn: [],
+        usage: { releases: 0, releaseDocumentBytes: 0, entries: 0 },
+      },
+      packageContent: new Map(), packageIntents: new Map(),
       sessionRevision: 1, checking: false, readOnly: false,
-      tavernInstallationPackageIds: [], tavernSourcePlanRejection: null,
+      tavernInstallationPackageIds: [],
       missingActualReason: 'pending-card-context',
     });
     const item = projection.overlay.items.find(({ code }) => code === 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS')!;
@@ -253,7 +259,7 @@ describe('local preview projection historical diagnostics', () => {
       proposalState: createLocalPreviewProposalStateV1(actual),
       closure: null, packageContent: new Map(), packageIntents: new Map(),
       sessionRevision: 1, checking: false, readOnly: false,
-      tavernInstallationPackageIds: [], tavernSourcePlanRejection: null,
+      tavernInstallationPackageIds: [],
       missingActualReason: 'pending-card-context',
     });
 
@@ -280,7 +286,6 @@ describe('local preview projection historical diagnostics', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
-      tavernSourcePlanRejection: { reason: 'source-evidence-unavailable', packageId: null, entryId: null },
       missingActualReason: 'pending-card-context',
     });
 
@@ -310,7 +315,6 @@ describe('local preview projection historical diagnostics', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
-      tavernSourcePlanRejection: { reason: 'source-evidence-unavailable', packageId: null, entryId: null },
       missingActualReason: 'pending-card-context',
     });
 
@@ -378,7 +382,6 @@ describe('local preview projection historical diagnostics', () => {
       checking: false,
       readOnly: true,
       tavernInstallationPackageIds: null,
-      tavernSourcePlanRejection: { reason: 'source-evidence-unavailable', packageId: null, entryId: null },
       missingActualReason: 'pending-card-context',
     });
 
@@ -446,7 +449,6 @@ describe('local preview projection historical diagnostics', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
-      tavernSourcePlanRejection: { reason: 'source-evidence-unavailable', packageId: null, entryId: null },
       missingActualReason: 'pending-card-context',
     });
     const missingDependency = projection.graph.unresolvedRelations.find((relation) => (
@@ -544,7 +546,6 @@ describe('local preview projection historical diagnostics', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
-      tavernSourcePlanRejection: { reason: 'source-evidence-unavailable', packageId: null, entryId: null },
       missingActualReason: 'pending-card-context',
     });
     const conflictEdge = projection.graph.edges.find((edge) => (
@@ -586,7 +587,6 @@ describe('local preview projection historical diagnostics', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
-      tavernSourcePlanRejection: { reason: 'source-evidence-unavailable', packageId: null, entryId: null },
       missingActualReason: 'pending-card-context',
     });
 
@@ -642,7 +642,6 @@ describe('local preview projection historical diagnostics', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
-      tavernSourcePlanRejection: { reason: 'source-evidence-unavailable', packageId: null, entryId: null },
       missingActualReason: 'pending-card-context',
     });
 
@@ -661,7 +660,6 @@ describe('local preview projection historical diagnostics', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
-      tavernSourcePlanRejection: { reason: 'source-evidence-unavailable', packageId: null, entryId: null },
       missingActualReason: 'pending-card-context',
     });
     const coreRelation = projection.graph.unresolvedRelations.find(
@@ -735,7 +733,6 @@ describe('local preview projection historical diagnostics', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: [],
-      tavernSourcePlanRejection: { reason: 'source-evidence-unavailable', packageId: null, entryId: null },
       missingActualReason: 'pending-card-context',
     });
 
@@ -746,136 +743,109 @@ describe('local preview projection historical diagnostics', () => {
     expect(projection.capabilities.tavernApply).toBeNull();
   });
 
-  it('blocks the verdict when hydrated Tavern source evidence cannot be planned', () => {
-    const actual = characterActual();
-    const hydrated = {
-      status: 'complete',
-      registryIndexIdentity: { sha256: 'a'.repeat(64), byteLength: 1 },
-      releases: [],
-      withdrawn: [],
-      usage: { releases: 0, entries: 0, releaseDocumentBytes: 0 },
-    } as unknown as Parameters<typeof createLocalPreviewProjectionV1>[0]['closure'];
-    const project = (
-      tavernInstallationPackageIds: readonly string[] | null,
-      tavernSourcePlanReady: boolean,
-      closure = hydrated,
-    ) => createLocalPreviewProjectionV1({
-      registryIndex: characterIndex(),
-      actual,
-      proposalState: createLocalPreviewProposalStateV1(actual),
-      closure,
+  it('checks the target after an installed release absent from the Registry is removed', () => {
+    const missingRelease = { code: 'PACKAGE_RELEASE_NOT_IN_SNAPSHOT', effect: 'no-verdict' } as const;
+    const actual = {
+      ...characterActual(),
+      closureStatus: 'incomplete' as const,
+      packages: [{ ...actualPackage(SOURCE_ID), diagnostics: [missingRelease] }],
+      diagnostics: [missingRelease],
+    };
+    const baseline = createLocalPreviewProposalStateV1(actual);
+    const projection = createLocalPreviewProjectionV1({
+      registryIndex: characterIndex(), actual,
+      proposalState: {
+        ...baseline,
+        packages: [],
+        resolution: { status: 'resolved', diagnosticCodes: [], incompleteReason: null },
+      },
+      closure: {
+        status: 'complete',
+        registryIndexIdentity: { sha256: 'a'.repeat(64), byteLength: 1 },
+        releases: [], withdrawn: [],
+        usage: { releases: 0, releaseDocumentBytes: 0, entries: 0 },
+      },
       packageContent: new Map(),
-      packageIntents: new Map(),
-      sessionRevision: 1,
-      checking: false,
-      readOnly: false,
-      tavernInstallationPackageIds,
-      tavernSourcePlanRejection: tavernSourcePlanReady ? null : sourceRejection,
+      packageIntents: new Map([[SOURCE_ID, { operation: 'remove', version: null }]]),
+      sessionRevision: 1, checking: false, readOnly: false,
+      tavernInstallationPackageIds: [SOURCE_ID],
+      preflightTavernApplyPlan: () => null,
       missingActualReason: 'pending-card-context',
     });
-    const sourceRejection = {
-      reason: 'unmanaged-source-evidence-missing',
-      packageId: SOURCE_ID,
-      entryId: null,
-    } as const;
 
-    const code = 'TAVERN_APPLY_SOURCE_UNVERIFIED';
-    const withheld = project([], false);
-    expect(withheld.graph.verdict).toMatchObject({
-      status: 'verdict',
-      verdict: 'invalid',
-    });
-    expect(withheld.graph.verdict.diagnosticCodes).toContain(code);
-    expect(withheld.overlay.state).toBe('blocked');
-    expect(withheld.overlay.items).toContainEqual(expect.objectContaining({
-      code,
-      severity: 'blocked',
-      nodeIds: [],
-      details: [{
-        kind: 'tavern-apply-rejection',
-        ...sourceRejection,
-        code: 'WORKSHOP_TAVERN_APPLY_PLAN_UNMANAGED_SOURCE_EVIDENCE_MISSING',
-      }],
-    }));
-    expect(withheld.capabilities).toEqual({ repair: false, tavernApply: null });
-
-    const ready = project([], true);
-    expect(ready.graph.verdict.verdict).toBe('valid-with-warnings');
-    expect(ready.graph.verdict.diagnosticCodes).not.toContain(code);
-    expect(ready.capabilities.tavernApply).toEqual({ mode: 'source-target' });
-    // Ordinary files never apply, and unhydrated evidence has not been preflighted.
-    for (const unplanned of [project(null, false), project([], false, null)]) {
-      expect(unplanned.graph.verdict.verdict).toBe('valid-with-warnings');
-      expect(unplanned.graph.verdict.diagnosticCodes).not.toContain(code);
-      expect(unplanned.capabilities.tavernApply).toBeNull();
-    }
+    expect(projection.capabilities.tavernApply).toEqual({ mode: 'source-target' });
+    expect(projection.graph.verdict.diagnosticCodes).not.toContain(missingRelease.code);
   });
 
-  it('blocks the verdict when the complete Tavern apply plan is rejected', () => {
-    const actual = characterActual();
+  describe('Tavern save preflight', () => {
     const closure = {
       status: 'complete',
       registryIndexIdentity: { sha256: 'a'.repeat(64), byteLength: 1 },
       releases: [],
       withdrawn: [],
-      usage: { releases: 0, entries: 0, releaseDocumentBytes: 0 },
-    } as unknown as Parameters<typeof createLocalPreviewProjectionV1>[0]['closure'];
-    const rejection = {
-      reason: 'preserved-regex-id-mismatch',
-      packageId: SOURCE_ID,
-      entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789aba',
+      usage: { releases: 0, releaseDocumentBytes: 0, entries: 0 },
     } as const;
-    const preflight = () => rejection;
-    const project = (
-      tavernSourcePlanReady: boolean,
-      preflightTavernApplyPlan: () => typeof rejection | null = preflight,
-    ) => createLocalPreviewProjectionV1({
-      registryIndex: characterIndex(),
-      actual,
-      proposalState: createLocalPreviewProposalStateV1(actual),
-      closure,
-      packageContent: new Map(),
-      packageIntents: new Map(),
-      sessionRevision: 1,
-      checking: false,
-      readOnly: false,
-      tavernInstallationPackageIds: [],
-      tavernSourcePlanRejection: tavernSourcePlanReady
-        ? null
-        : { reason: 'source-entry-inventory-incomplete', packageId: SOURCE_ID, entryId: null },
-      preflightTavernApplyPlan,
-      missingActualReason: 'pending-card-context',
+
+    function project(overrides: Partial<Parameters<typeof createLocalPreviewProjectionV1>[0]> = {}) {
+      const actual = characterActual();
+      return createLocalPreviewProjectionV1({
+        registryIndex: characterIndex(),
+        actual,
+        proposalState: createLocalPreviewProposalStateV1(actual),
+        closure,
+        packageContent: new Map(),
+        packageIntents: new Map(),
+        sessionRevision: 1,
+        checking: false,
+        readOnly: false,
+        tavernInstallationPackageIds: [],
+        preflightTavernApplyPlan: () => null,
+        missingActualReason: 'pending-card-context',
+        ...overrides,
+      });
+    }
+
+    it.each([
+      {
+        code: 'TAVERN_APPLY_SOURCE_UNVERIFIED',
+        reason: 'unmanaged-source-evidence-missing',
+        entryId: null,
+        errorCode: 'WORKSHOP_TAVERN_APPLY_PLAN_UNMANAGED_SOURCE_EVIDENCE_MISSING',
+      },
+      {
+        code: 'TAVERN_APPLY_PLAN_INVALID',
+        reason: 'preserved-regex-id-mismatch',
+        entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789aba',
+        errorCode: 'WORKSHOP_TAVERN_APPLY_PLAN_PRESERVED_REGEX_ID_MISMATCH',
+      },
+    ] as const)('blocks saving and reports $code with its affected content', ({ code, reason, entryId, errorCode }) => {
+      const rejection = { reason, packageId: SOURCE_ID, entryId };
+      const projection = project({ preflightTavernApplyPlan: () => ({ code, rejection }) });
+
+      expect(projection.capabilities.tavernApply).toBeNull();
+      expect(projection.graph.verdict).toMatchObject({ status: 'verdict', verdict: 'invalid' });
+      expect(projection.overlay.items).toContainEqual(expect.objectContaining({
+        code,
+        severity: 'blocked',
+        nodeIds: [],
+        details: [{ kind: 'tavern-apply-rejection', ...rejection, code: errorCode }],
+      }));
     });
 
-    const rejected = project(true);
-    expect(rejected.graph.verdict).toMatchObject({
-      status: 'verdict',
-      verdict: 'invalid',
+    it('admits a verified Tavern plan', () => {
+      expect(project().capabilities.tavernApply).toEqual({ mode: 'source-target' });
     });
-    expect(rejected.graph.verdict.diagnosticCodes).toContain('TAVERN_APPLY_PLAN_INVALID');
-    expect(rejected.overlay.state).toBe('blocked');
-    expect(rejected.overlay.items).toContainEqual(expect.objectContaining({
-      code: 'TAVERN_APPLY_PLAN_INVALID',
-      severity: 'blocked',
-      details: [{
-        kind: 'tavern-apply-rejection',
-        ...rejection,
-        code: 'WORKSHOP_TAVERN_APPLY_PLAN_PRESERVED_REGEX_ID_MISMATCH',
-      }],
-    }));
-    expect(rejected.capabilities.tavernApply).toBeNull();
 
-    const planned = project(true, () => null);
-    expect(planned.graph.verdict.verdict).toBe('valid-with-warnings');
-    expect(planned.graph.verdict.diagnosticCodes).not.toContain('TAVERN_APPLY_PLAN_INVALID');
-    expect(planned.capabilities.tavernApply).toEqual({ mode: 'source-target' });
-
-    // An unready source already blocks, and reports only its own finding.
-    const unverified = project(false);
-    expect(unverified.graph.verdict.diagnosticCodes).toEqual(
-      expect.arrayContaining(['TAVERN_APPLY_SOURCE_UNVERIFIED']),
-    );
-    expect(unverified.graph.verdict.diagnosticCodes).not.toContain('TAVERN_APPLY_PLAN_INVALID');
+    it.each([
+      ['a file import', { tavernInstallationPackageIds: null }],
+      ['a Tavern snapshot before hydration', { closure: null }],
+    ] as const)('does not advertise saving for %s', (_label, overrides) => {
+      const projection = project({
+        ...overrides,
+        preflightTavernApplyPlan: () => { throw new Error('Cannot build a plan without Tavern input and evidence'); },
+      });
+      expect(projection.capabilities.tavernApply).toBeNull();
+    });
   });
 
   it('exposes removal-only apply only for ledger-backed unsupported removes', () => {
@@ -924,7 +894,6 @@ describe('local preview projection historical diagnostics', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds,
-      tavernSourcePlanRejection: { reason: 'source-evidence-unavailable', packageId: null, entryId: null },
       missingActualReason: 'pending-card-context',
     });
 
@@ -1033,7 +1002,6 @@ describe('local preview projection closure counters', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
-      tavernSourcePlanRejection: null,
       missingActualReason: 'pending-card-context',
     } as const;
     const usage = { releases: 12, entries: 345, releaseDocumentBytes: 6_789 };

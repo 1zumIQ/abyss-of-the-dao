@@ -972,9 +972,6 @@ export class WorkshopPreviewWorkerRuntime {
       packageIntents: this.#packageIntentCoordinator.current,
       latestRevision: this.#latestRevision,
       readOnly: this.#readOnly,
-      preflightTavernApplySource: () => (
-        this.#tavernApplyPreflight.source(tavernApply)
-      ),
       preflightTavernApplyPlan: () => (
         this.#tavernApplyPreflight.plan(tavernApply)
       ),
