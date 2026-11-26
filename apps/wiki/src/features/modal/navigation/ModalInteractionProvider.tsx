@@ -7,7 +7,7 @@ import type { ShareLandingPayload } from '@daoyuan/sharing/domain';
 import type { ModalCharacterSequenceEntry } from '@/features/modal/navigation/character-sequence';
 import type { ModalRouteResolver } from '@/features/modal/navigation/route-types';
 
-export type ModalInteractionVariant = 'gallery' | 'changelog' | 'rankings';
+type ModalInteractionVariant = 'gallery' | 'changelog' | 'rankings';
 type ModalCloseStrategy = 'history-first' | 'replace';
 
 export type ModalInteractionState = {

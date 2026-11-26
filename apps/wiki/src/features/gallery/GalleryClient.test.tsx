@@ -25,6 +25,7 @@ import type { AlternatePortraitVariant, PortraitPreferences } from '@/features/p
 
 const replaceMock = vi.hoisted(() => vi.fn());
 const pushMock = vi.hoisted(() => vi.fn());
+const routerSearchParams = vi.hoisted(() => vi.fn(() => new URLSearchParams(window.location.search)));
 const prefetchMock = vi.hoisted(() => vi.fn());
 const pendingMainNavigationHref = vi.hoisted(() => ({
   current: undefined as string | undefined,
@@ -46,7 +47,7 @@ const gallerySearchStateOverride = vi.hoisted(() => {
 vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation'); return createNextNavigationMock({
   useRouter: () => ({ replace: replaceMock, push: pushMock, prefetch: prefetchMock }),
   usePathname: () => window.location.pathname,
-  useSearchParams: () => new URLSearchParams(window.location.search),
+  useSearchParams: routerSearchParams,
 }); });
 
 vi.mock('@daoyuan/auth/wiki/client', () => ({
@@ -451,6 +452,7 @@ describe('GalleryClient', () => {
   beforeEach(() => {
     replaceMock.mockClear();
     pushMock.mockClear();
+    routerSearchParams.mockReset();
     prefetchMock.mockClear();
     pendingMainNavigationHref.current = undefined;
     gallerySearchStateOverride.current = null;
@@ -645,7 +647,11 @@ describe('GalleryClient', () => {
       expect(sortButton("Weekly rankings")).toHaveAttribute('aria-pressed', 'true');
     });
 
+    // A cold route transition can expose an empty query while the pathname still names the Gallery.
+    pushMock.mockImplementationOnce(() => routerSearchParams.mockReturnValue(new URLSearchParams()));
     await user.click(screen.getByRole('button', { name: '林若悠' }));
+    expect(sortButton('Weekly rankings')).toHaveAttribute('aria-pressed', 'true');
+    expect(characterNames()).toEqual(['林若悠', '韩立', '乔梦玉']);
     expect(pushMock).toHaveBeenCalledWith(
       '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
       { scroll: false },
