@@ -520,34 +520,6 @@ export function isWorkshopTavernLedgerPackageInventoryExactV1(
 }
 
 /**
- * Proves that every recognized physical release and entry is covered by one
- * exact current Ledger package identity. Ledger packages with no physical
- * identity are intentionally allowed so verified recovery can restore them.
- */
-export function isWorkshopTavernRecognizedInventoryCoveredByLedgerV1(
-  snapshot: LocalSnapshotV1,
-  recognition: InstalledPackageRecognitionV1,
-): boolean {
-  const installedPackages = snapshot.tavern?.installation?.packages;
-  if (installedPackages === undefined || installedPackages === null) {
-    return false;
-  }
-  const installedByPackageId = new Map(installedPackages.map((installed) => (
-    [installed.packageId, installed] as const
-  )));
-  if (installedByPackageId.size !== installedPackages.length) return false;
-  return recognition.releases.every((recognized) => {
-    const installed = installedByPackageId.get(recognized.packageId);
-    return installed !== undefined
-      && isRecognizedReleaseCoveredByLedgerPackage(
-        snapshot,
-        installed,
-        recognized,
-      );
-  });
-}
-
-/**
  * Recovers exact installed PackageRelease identities from a bounded local
  * snapshot against one already verified and session-fixed Registry Index.
  * Tavern managed identities are checked against their captured Ledger before
