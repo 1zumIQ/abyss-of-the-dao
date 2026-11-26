@@ -14,7 +14,7 @@ import {
   type GalleryPackage,
   type GallerySource,
 } from '@/features/gallery/gallery';
-import { galleryFilterOptions, gallerySearchIdentity, gallerySourcePath } from '@/features/gallery/gallery-source';
+import { galleryFilterOptions, gallerySearchIdentity } from '@/features/gallery/gallery-source';
 import { useCatalogSearchSession } from '@/shared/search/CatalogSearchSessionProvider';
 import {
   everyOptionSelected,
@@ -29,7 +29,6 @@ import {
 import { normalizeSearchQuery } from '@daoyuan/search/query';
 import { WORKSHOP_LIST_PACKAGE_PARAM } from '@daoyuan/content/wiki-dataset/routes';
 import { buildGalleryFilterBackgroundSearch, GALLERY_FILTER_RESET, galleryFilterSearchParams, GALLERY_SEARCH_MODE_VALUES, mergeGalleryFilterSearch, type GalleryFilterValues } from '@/features/gallery/navigation/gallery-filter-search-params';
-import type { ModalInteractionVariant } from '@/features/modal/navigation/ModalInteractionProvider';
 import { useGallerySearchIndex } from "./use-gallery-search-index";
 import { rankCatalogSearchItems } from '@daoyuan/search/ranking';
 import { useTranslations } from '@daoyuan/i18n/react';
@@ -40,10 +39,8 @@ type UseGalleryFiltersInput = {
   /** The packages the package filter offers; fewer than two offer no filter. */
   packages: readonly GalleryPackage[];
   favoriteIds: Set<WikiEntryId>;
-  pathname: string;
   source: GallerySource;
-  modalVariant: ModalInteractionVariant;
-  modalBackgroundSearch?: string;
+  preservedBackgroundSearch?: string;
   onResetModalBackgroundFilters?: (remainingSearch?: string) => void;
 };
 
@@ -104,10 +101,8 @@ export function useGalleryFilters({
   characters,
   packages,
   favoriteIds,
-  pathname,
   source,
-  modalVariant,
-  modalBackgroundSearch,
+  preservedBackgroundSearch,
   onResetModalBackgroundFilters,
 }: UseGalleryFiltersInput) {
   const [filters, setFilters] = useQueryStates(galleryFilterSearchParams, {
@@ -138,10 +133,6 @@ export function useGalleryFilters({
     });
   }, [packageIds, setFilters]);
 
-  // Off the Gallery URL, an open Gallery modal keeps the filters it was opened with.
-  const preservedBackgroundSearch = modalVariant === 'gallery' && pathname !== gallerySourcePath(source)
-    ? modalBackgroundSearch
-    : undefined;
   const effectiveFilters = useMemo<GalleryFilterValues>(() => (
     preservedBackgroundSearch
       ? mergeGalleryFilterSearch(filters, new URLSearchParams(preservedBackgroundSearch))
