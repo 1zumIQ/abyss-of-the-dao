@@ -3,8 +3,11 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { rankCatalogSearchItems } from '@daoyuan/search/ranking';
 import { TestNotificationProvider } from '@daoyuan/notifications/testing/notification-owner';
 
+import { getWikiCatalogSearchProvider, resetWikiCatalogSearchProvider } from '@/shared/search/search-provider';
+import type { CatalogSearchSession } from '@/shared/search/search-session';
 import { wikiDatasetKeys } from '@daoyuan/content/wiki-dataset';
 import { WikiDatasetUnavailableError } from '@daoyuan/data/dataset-reader';
 import { createMemoryWikiDatasetStore, type MemoryWikiDatasetStore } from '@daoyuan/data/testing/wiki-dataset-store';
@@ -191,7 +194,7 @@ async function renderedLoreList() {
   };
   const provider = frame.props.children.props;
   return {
-    session: provider.session as { sourceVersion: string; searchRevision: string; token: string } | null,
+    session: provider.session as CatalogSearchSession | null,
     list: provider.children.props,
   };
 }
@@ -201,7 +204,7 @@ const listParams = { params: Promise.resolve({ locale: 'en' }) };
 /** The gallery data and search session the Workshop gallery's server render hands its client. */
 async function renderedGallery() {
   const provider = await WorkshopGallery() as {
-    props: { session: { sourceVersion: string; searchRevision: string; token: string } | null; children: { props: { initialData: unknown } } };
+    props: { session: CatalogSearchSession | null; children: { props: { initialData: unknown } } };
   };
   return { session: provider.props.session, data: provider.props.children.props.initialData };
 }
@@ -406,6 +409,82 @@ describe('Workshop search', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('Cache-Control')).toBe('public, max-age=31536000, immutable, no-transform');
     expect(await response.text()).toBe(search.manifest);
+  });
+
+  it('hands only the searchable kind a session when one document exceeds the shard budget', async () => {
+    const dataset = { ...template, documents: [
+      lin, workshopLore({ index: 3, title: 'Archive', category: 'Lore', summary: '文'.repeat(230_000) }),
+    ] };
+    const built = await buildFixtureWorkshopSearch([dataset]);
+    publishWorkshopDatasets(harness.store!, [dataset], { search: built });
+    await expect(renderedLoreList()).resolves.toMatchObject({ session: null });
+    await expect(renderedGallery()).resolves.toMatchObject({ session: { searchRevision: built.searchRevision } });
+  });
+
+  it.each([
+    { firstIndex: 200, firstFallback: 200, secondIndex: 200, outcome: 'orama' },
+    { firstIndex: 503, firstFallback: 200, secondIndex: 200, outcome: 'substring' },
+    { firstIndex: 503, firstFallback: 503, secondIndex: 200, outcome: 'provider-failed' },
+    { firstIndex: 503, firstFallback: 503, secondIndex: 410, outcome: 'stale-resource' },
+  ] as const)('reports $outcome for a search across both character shards', async ({ firstIndex, firstFallback, secondIndex, outcome }) => {
+    // Each summary fits alone. Together they exceed the document budget.
+    const summary = `first${' '.repeat(330 * 1024)}last`;
+    const documents = [1, 2].map((index) => workshopCharacter({
+      index, title: `Healer ${index}`, summary, aliases: ['共同称号'],
+    }));
+    const dataset = { ...template, documents };
+    const built = await buildFixtureWorkshopSearch([dataset]);
+    const token = publishWorkshopDatasets(harness.store!, [dataset], { search: built });
+    const session = (await renderedGallery()).session!;
+    const shards = built.artifacts.filter(({ scope, kind }) => scope.startsWith('characters-') && kind === 'orama');
+    expect(shards).toHaveLength(2);
+    const statuses = new Map([
+      [`${shards[0]!.scope}.orama.${token}.json`, firstIndex],
+      [`${shards[0]!.scope}.legacy.${token}.json`, firstFallback],
+      [`${shards[1]!.scope}.orama.${token}.json`, secondIndex],
+    ]);
+    const paths: string[] = [];
+    vi.stubGlobal('fetch', async (input: string) => {
+      const url = new URL(input, SITE);
+      paths.push(url.pathname);
+      const resource = url.pathname.split('/').at(-1)!;
+      const status = statuses.get(resource) ?? 200;
+      if (status !== 200) return new Response(null, { status });
+      return getWorkshopSearchResource(new Request(url), { params: Promise.resolve({ resource }) });
+    });
+    const identity = { sourceVersion: session.sourceVersion, scope: 'characters' } as const;
+    const keys = documents.map(({ id }) => `character:${id}`);
+    try {
+      const result = await getWikiCatalogSearchProvider(identity, session, keys).search('共同称号', new AbortController().signal);
+      if (result.status === 'success') {
+        expect(result.provider).toBe(outcome);
+        // Equal-tier hits follow the gallery's order, even with one degraded shard.
+        for (const order of [keys, [...keys].reverse()]) {
+          expect(rankCatalogSearchItems(order, result.hits, (key) => key)).toEqual(order);
+        }
+        if (outcome === 'substring') {
+          expect(new Set(result.hits.map((hit) => hit.provider))).toEqual(new Set(['orama', 'substring']));
+        }
+      } else {
+        expect(result.reason).toBe(outcome);
+      }
+      if (outcome === 'orama') {
+        // The published leaves replace the old unsuffixed URL for this catalog.
+        const root = await getWorkshopSearchResource(new Request(SITE), {
+          params: Promise.resolve({ resource: `characters.orama.${token}.json` }),
+        });
+        expect(root.status).toBe(404);
+      }
+      for (const [resource, status] of statuses) {
+        if (status !== 200) expect(paths).toContain(`/api/v1/workshop-search/${resource}`);
+      }
+      for (const path of paths) {
+        expect(path).toMatch(/^\/api\/v1\/workshop-search\/(?:manifest|characters-)/u);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+      resetWikiCatalogSearchProvider(identity, session);
+    }
   });
 
   it('hands no session for a catalog published without Workshop search, whose resources answer 404', async () => {

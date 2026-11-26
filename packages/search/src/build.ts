@@ -7,12 +7,13 @@ import {
   CATALOG_SEARCH_MANIFEST_SCHEMA_VERSION,
   catalogSearchRevisionDescriptorSchema,
   searchDocumentsCodec,
+  searchShardName,
   searchManifestCodec,
   type CatalogSearchDocument,
   type CatalogSearchManifest,
   type CatalogSearchScopeDescriptor,
 } from '@daoyuan/search/contracts';
-import { hashSearchResourceBytes, type SearchArtifactPolicy } from '@daoyuan/search/resource';
+import { hashSearchResourceBytes, searchShardBits, type SearchArtifactPolicy } from '@daoyuan/search/resource';
 
 export type CatalogSearchPayload = Readonly<{ bytes: string; sha256: `sha256:${string}` }>;
 
@@ -60,18 +61,10 @@ function assertPayloadBudget(
 }
 
 /** Throws `SearchArtifactBudgetError` when a scope holds more documents than the format admits. */
-export function assertSearchScopeDocumentLimit(scope: string, documents: readonly CatalogSearchDocument[]): void {
+function assertSearchScopeDocumentLimit(scope: string, documents: readonly CatalogSearchDocument[]): void {
   if (documents.length > CATALOG_SEARCH_LIMITS.documentsPerScope) {
     throw new SearchArtifactBudgetError(`${scope} exceeds the Catalog search document limit`);
   }
-}
-
-/**
- * The `documentSetHash` a scope descriptor carries for its canonical
- * documents, so a producer can tell an unchanged scope without building it.
- */
-export function hashSearchDocumentSet(documents: readonly CatalogSearchDocument[]): Promise<`sha256:${string}`> {
-  return sha256(canonicalizeJson(documents));
 }
 
 export async function buildSearchScopeArtifacts(
@@ -85,11 +78,12 @@ export async function buildSearchScopeArtifacts(
   legacy: CatalogSearchPayload;
 }>> {
   assertSearchScopeDocumentLimit(scope, documents);
-  const documentSetHash = await hashSearchDocumentSet(documents);
+  const canonicalDocuments = canonicalizeJson(documents);
+  const documentSetHash = await sha256(canonicalDocuments);
   // The document set is checked first: an oversized one fails before its index is built.
   const encodedDocuments = searchDocumentsCodec.encode({
     sourceVersion,
-    scope,
+    scope: policy.documentScope?.(scope) ?? scope,
     documentSetHash,
     documents: [...documents],
   });
@@ -100,6 +94,8 @@ export async function buildSearchScopeArtifacts(
   const rawSnapshot = z.json().parse(
     JSON.parse(await buildOramaSnapshot(documents)) as unknown,
   );
+  const orama = await payload(rawSnapshot);
+  assertPayloadBudget(`${scope}.orama.json`, orama, CATALOG_SEARCH_LIMITS.oramaBytes);
   const expectedKeys = new Set(documents.map(({ key }) => key));
   const restored = await restoreOramaSnapshot({
     snapshot: rawSnapshot,
@@ -112,11 +108,9 @@ export async function buildSearchScopeArtifacts(
   });
   // Readers rely on this proof: the snapshot bytes restore to exactly the
   // admitted documents, so a reader that binds the bytes needs no per-document decode.
-  if (canonicalizeJson(restored.documents) !== canonicalizeJson(documents)) {
+  if (canonicalizeJson(restored.documents) !== canonicalDocuments) {
     throw new TypeError(`${scope} Orama snapshot changed the canonical documents`);
   }
-  const orama = await payload(rawSnapshot);
-  assertPayloadBudget(`${scope}.orama.json`, orama, CATALOG_SEARCH_LIMITS.oramaBytes);
 
   return Object.freeze({
     descriptor: {
@@ -151,11 +145,66 @@ export async function buildSearchManifest({
   });
   const searchRevision = await sha256(canonicalizeJson(descriptor));
   // The timestamp remains in the served manifest, outside its content-addressed revision.
-  const encoded = searchManifestCodec.encode({ ...descriptor.data, generatedAt, searchRevision });
+  const encoded = (policy.encodeManifest ?? searchManifestCodec.encode)({ ...descriptor.data, generatedAt, searchRevision });
   const admitted = policy.manifest.safeDecode(encoded);
   if (!admitted.success) throw admitted.error;
   const manifest = admitted.data;
-  const manifestPayload = await payload(manifest, true);
+  const manifestPayload = await payload(encoded, true);
   assertPayloadBudget('manifest.json', manifestPayload, CATALOG_SEARCH_LIMITS.manifestBytes);
   return Object.freeze({ manifest, manifestPayload, searchRevision });
+}
+
+type SearchShard = Readonly<{
+  name: string;
+  descriptor: CatalogSearchScopeDescriptor;
+  payloads?: Readonly<Record<'orama' | 'legacy', CatalogSearchPayload>>;
+}>;
+
+/** Split only a leaf that exceeds the document budget or an actual artifact limit. */
+export async function buildSearchShards({
+  sourceVersion, scope, documents, documentBytes, maxDepth, previous, policy,
+}: Readonly<{
+  sourceVersion: string;
+  scope: string;
+  documents: readonly CatalogSearchDocument[];
+  documentBytes: number;
+  maxDepth: number;
+  previous: Readonly<Record<string, CatalogSearchScopeDescriptor>>;
+  policy: SearchArtifactPolicy;
+}>): Promise<SearchShard[]> {
+  // Account for brackets and separators without serializing an oversized parent array.
+  const sizes = new Map(documents.map((document) => [document, utf8.encode(canonicalizeJson(document)).byteLength]));
+  const bits = new Map<string, string>();
+  async function visit(prefix: string, items: readonly CatalogSearchDocument[]): Promise<SearchShard[]> {
+    const name = searchShardName(scope, prefix);
+    try {
+      assertSearchScopeDocumentLimit(name, items);
+      const bytes = items.reduce((sum, doc) => sum + sizes.get(doc)!, 2 + Math.max(items.length - 1, 0));
+      if (bytes > documentBytes) {
+        throw new SearchArtifactBudgetError(`Search documents are ${bytes} bytes, exceeding ${documentBytes}`);
+      }
+      const saved = previous[name];
+      if (saved && saved.documentSetHash === await sha256(canonicalizeJson(items))) {
+        return [{ name, descriptor: saved }];
+      }
+      const { descriptor, orama, legacy } = await buildSearchScopeArtifacts(sourceVersion, name, items, policy);
+      return [{ name, descriptor, payloads: { orama, legacy } }];
+    } catch (error) {
+      if (!(error instanceof SearchArtifactBudgetError)) throw error;
+      if (items.length <= 1 || prefix.length >= maxDepth) {
+        throw new SearchArtifactBudgetError(`${items[0]?.key} at prefix "${prefix}": ${error.message}`, { cause: error });
+      }
+    }
+    const left: CatalogSearchDocument[] = [];
+    const right: CatalogSearchDocument[] = [];
+    for (const document of items) {
+      const path = bits.get(document.key) ?? await searchShardBits(document.key, maxDepth);
+      bits.set(document.key, path);
+      (path[prefix.length] === '0' ? left : right).push(document);
+    }
+    const leaves = left.length ? await visit(prefix + '0', left) : [];
+    if (right.length) leaves.push(...await visit(prefix + '1', right));
+    return leaves;
+  }
+  return visit('', documents);
 }
