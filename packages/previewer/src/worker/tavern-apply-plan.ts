@@ -39,7 +39,6 @@ import { ledgerRegexEntry, previewerEntryKind, previewerEntrySource } from '../d
 import {
   installedEntrySourceKindV1,
   isWorkshopTavernLedgerPackageInventoryExactV1,
-  isWorkshopTavernRecognizedInventoryCoveredByLedgerV1,
   type InstalledPackageRecognitionV1,
   type InstalledPackageReleaseRecognitionV1,
 } from '@daoyuan/previewer/domain/installed-package-recognition';
@@ -98,10 +97,10 @@ type TavernPlanBaseInput = Readonly<{
   evidenceClosure: HydratedReleaseDocumentClosureV1 | null;
 }>;
 
-export type WorkshopTavernApplySourceInputV1 = Pick<
+type WorkshopTavernApplySourceInputV1 = Pick<
   TavernPlanBaseInput,
   'index' | 'snapshot' | 'recognition' | 'evidenceClosure'
->;
+> & Readonly<{ mode: 'proposal' | 'remove-packages' }>;
 
 type TavernProposalPlanInput = TavernPlanBaseInput & Readonly<{
   mode: 'proposal';
@@ -168,6 +167,7 @@ type PrimaryWorldbookChange = Readonly<{
 export class WorkshopTavernApplyPlanFailure extends Error {
   readonly subject: WorkshopTavernApplyPlanFailureSubjectV1 | null;
   readonly evidence: WorkshopTavernApplyPlanFailureEvidenceV1 | null;
+  sourceFailure = false;
 
   constructor(
     readonly reason: WorkshopTavernApplyPlanFailureReasonV1,
@@ -224,12 +224,16 @@ export function workshopTavernApplyPlanRejectionV1(
 function withPlanFailureReason<Result>(
   reason: WorkshopTavernApplyPlanFailureReasonV1,
   create: () => Result,
+  phase?: 'source',
 ): Result {
   try {
     return create();
   } catch (error) {
-    if (error instanceof WorkshopTavernApplyPlanFailure) throw error;
-    throw new WorkshopTavernApplyPlanFailure(reason, { cause: error });
+    const failure = error instanceof WorkshopTavernApplyPlanFailure
+      ? error
+      : new WorkshopTavernApplyPlanFailure(reason, { cause: error });
+    if (phase === 'source') failure.sourceFailure = true;
+    throw failure;
   }
 }
 
@@ -1033,14 +1037,17 @@ function sourceEntryEnabled(
   return projection.enabled;
 }
 
-function createSourcePackages(
+export function createSourcePackages(
   input: WorkshopTavernApplySourceInputV1,
   evidenceKeys: Set<string>,
 ): readonly WorkshopTavernPlanSourcePackageV2[] {
+  if (input.evidenceClosure === null && input.mode === 'proposal') {
+    const evidence = workshopTavernUnavailableInputEvidence(input.snapshot, ['release-evidence-closure']);
+    throw new WorkshopTavernApplyPlanFailure('source-evidence-unavailable', evidence === undefined ? undefined : { evidence });
+  }
   const installation = input.snapshot.tavern?.installation;
   const installedByPackageId = installedPackageLookup(input.snapshot);
 
-  let hasWithdrawnSource = false;
   for (const installed of installation?.packages ?? []) {
     const registryPackage = input.index.packages.find(
       ({ packageId }) => packageId === installed.packageId,
@@ -1051,7 +1058,6 @@ function createSourcePackages(
         && release.artifact.sha256 === installed.artifactSha256
       ));
     if (!withdrawn) continue;
-    hasWithdrawnSource = true;
     if (!isWorkshopTavernLedgerPackageInventoryExactV1(
       input.snapshot,
       installed,
@@ -1080,20 +1086,6 @@ function createSourcePackages(
       );
     }
   }
-  if (
-    hasWithdrawnSource
-    && !isWorkshopTavernRecognizedInventoryCoveredByLedgerV1(
-      input.snapshot,
-      input.recognition,
-    )
-  ) {
-    throw new WorkshopTavernApplyPlanFailure('withdrawn-source-not-ledger-covered', {
-      cause: new TypeError(
-        'Workshop Tavern withdrawn source inventory is not Ledger-covered',
-      ),
-    });
-  }
-
   const documents = hydratedReleaseLookup(input.evidenceClosure);
   const packages: WorkshopTavernPlanSourcePackageV2[] = [];
   let observations: LocalPreviewTavernObservationsV1 | undefined;
@@ -1287,37 +1279,6 @@ function createSourcePackages(
     } as WorkshopTavernPlanSourcePackageV2);
   }
   return Object.freeze(packages);
-}
-
-/**
- * Runs the source-package checks before advertising an apply capability.
- * The logical plan also validates source packages when it builds the draft.
- * Null means the source packages can be planned; otherwise the rejected check.
- */
-export function preflightWorkshopTavernApplySourceV1(
-  input: WorkshopTavernApplySourceInputV1,
-): LocalPreviewTavernApplyRejectionV1 | null {
-  if (input.evidenceClosure === null) {
-    const evidence = workshopTavernUnavailableInputEvidence(input.snapshot, [
-      'release-evidence-closure',
-    ]);
-    return Object.freeze({
-      reason: 'source-evidence-unavailable',
-      packageId: null,
-      entryId: null,
-      ...(evidence === undefined ? {} : { evidence }),
-    });
-  }
-  try {
-    createSourcePackages(input, new Set());
-    return null;
-  } catch (error) {
-    return workshopTavernApplyPlanRejectionV1(
-      error instanceof WorkshopTavernApplyPlanFailure
-        ? error
-        : new WorkshopTavernApplyPlanFailure('package-plan-invalid', { cause: error }),
-    );
-  }
 }
 
 type TargetPackageInput = Pick<LocalPreviewProposedPackageV1,
@@ -1796,8 +1757,9 @@ export function createWorkshopTavernApplyPlanDraft(
   );
   const evidenceKeys = new Set<string>();
   const sourcePackages = withPlanFailureReason(
-    'package-plan-invalid',
+    'plan-contract-invalid',
     () => createSourcePackages(input, evidenceKeys),
+    'source',
   );
   const targetPackages = withPlanFailureReason(
     'package-plan-invalid',

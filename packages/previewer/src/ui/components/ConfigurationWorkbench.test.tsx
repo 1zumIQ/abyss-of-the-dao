@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
 import { localPreviewGraphMessages } from '@daoyuan/previewer/ui/graph-messages';
 import { localPreviewWorkspaceMessages } from '@daoyuan/previewer/ui/workspace-messages';
-import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
+import { createEmptyLocalPreviewProjectionV1, createLocalPreviewDiagnosticOverlayViewModelV1 } from '@daoyuan/previewer/view-model';
 
 import {
   configurationDiffFixture,
@@ -450,6 +450,27 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
     expect(adjustments).toHaveFocus();
     fireEvent.keyDown(adjustments, { key: 'Home' });
     expect(within(tablist).getByRole('tab', { name: t('inspector.details') })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('shows unmanaged Worldbook entries and move guidance in Checks', () => {
+    const code = 'TAVERN_UNMANAGED_WORLDBOOK_ENTRIES';
+    const verdict = { status: 'verdict', verdict: 'invalid', reason: null, diagnosticCodes: [code] } as const;
+    const graph = { ...empty.graph, verdict };
+    const entries = [{ uid: 103, name: 'Personal rule' }, { uid: 104, name: 'My lore' }];
+    const overlay = createLocalPreviewDiagnosticOverlayViewModelV1({
+      graph, verdict,
+      actualDiagnostics: [{ code, effect: 'blocking', subjects: [{ kind: 'third-party-entries', entries, omittedCount: 0 }] }],
+    });
+    renderWorkbench({ graph, overlay });
+    fireEvent.click(screen.getByRole('button', { name: 'Verdict' }));
+
+    const checks = within(screen.getByRole('tabpanel'));
+    expect(checks.getByRole('heading', { name: graphT('unmanaged_entries_in_workshop_worldbook') })).toBeInTheDocument();
+    expect(checks.getByText(graphT('unmanaged_entries_in_workshop_worldbook_detail'))).toBeInTheDocument();
+    for (const entry of entries) {
+      expect(checks.getByText(graphT('diagnostic.detail.thirdPartyEntry', entry))).toBeInTheDocument();
+    }
+    expect(checks.getByRole('status')).toHaveTextContent(t('checks.summaryWithoutNode'));
   });
 
   it('sums the checks in a note that carries the host’s actions', () => {
