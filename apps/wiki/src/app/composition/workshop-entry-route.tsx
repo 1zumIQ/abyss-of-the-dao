@@ -77,7 +77,7 @@ export async function WorkshopEntryRoute({
   const [entry, index, searchSession] = await Promise.all([
     wikiWorkshopDatasets.requireEntry(entryId, 'lore'),
     wikiWorkshopDatasets.requireIndex('lore'),
-    loadWorkshopListSearchSession(),
+    loadWorkshopListSearchSession('lore'),
   ]);
   const view = workshopEntryView(entry);
   const list = workshopLoreList(index);

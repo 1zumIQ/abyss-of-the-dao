@@ -1,5 +1,7 @@
 import 'server-only';
 
+import type { WikiEntrySearchScope } from '@daoyuan/content/search';
+
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { createCatalogReader } from '@/shared/catalog/reader';
 import type { CatalogSearchResourceLocator, SearchResourceLocator } from '@/shared/search/search-http';
@@ -113,6 +115,6 @@ export const wikiWorkshopSearchResources: SearchResourceLocator = backend.worksh
  * The search session a Workshop list hands the browser; null when the
  * request's catalog publishes no Workshop search, and on deployment assets.
  */
-export async function loadWorkshopListSearchSession(): Promise<CatalogSearchSession | null> {
-  return backend.loadWorkshopListSearchSession();
+export async function loadWorkshopListSearchSession(scope: WikiEntrySearchScope): Promise<CatalogSearchSession | null> {
+  return backend.loadWorkshopListSearchSession(scope);
 }

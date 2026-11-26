@@ -1,10 +1,10 @@
-import { digestSha256Hex } from '@daoyuan/crypto/sha256';
+import { digestSha256, digestSha256Hex } from '@daoyuan/crypto/sha256';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import {
   CATALOG_SEARCH_LIMITS,
   createCatalogSearchRevisionDescriptor,
   type searchDocumentsCodec,
-  type searchManifestCodec,
+  type CatalogSearchManifestData,
   catalogSearchOramaSnapshotSchema,
   type CatalogSearchManifest,
   type CatalogSearchDocument,
@@ -13,7 +13,10 @@ import {
 
 /** Content integrations refine the shared format before resources enter an index. */
 export type SearchArtifactPolicy = Readonly<{
-  manifest: Pick<typeof searchManifestCodec, 'safeDecode'>;
+  manifest: { safeDecode(value: unknown): { success: true; data: CatalogSearchManifest } | { success: false; error: Error } };
+  encodeManifest?(data: CatalogSearchManifestData): unknown;
+  /** Physical manifest scope to the logical scope stored in document payloads. */
+  documentScope?(scope: string): string;
   documents: Pick<typeof searchDocumentsCodec, 'safeDecode'>;
   validateDocumentKeys(scope: string, documents: readonly Pick<CatalogSearchDocument, 'key'>[], expectedKeys: ReadonlySet<string>): void;
 }>;
@@ -60,6 +63,13 @@ export async function hashSearchResourceBytes(bytes: Uint8Array<ArrayBuffer>): P
 /** The search revision a manifest's own descriptor hashes to: the only `searchRevision` it may declare. */
 export function catalogSearchManifestRevision(manifest: CatalogSearchManifest): Promise<`sha256:${string}`> {
   return hashSearchResourceBytes(utf8Encoder.encode(canonicalizeJson(createCatalogSearchRevisionDescriptor(manifest))));
+}
+
+/** SHA-256 of the UTF-8 document key, most significant bit first. */
+export async function searchShardBits(key: string, depth: number): Promise<string> {
+  const digest = await digestSha256(utf8Encoder.encode(key));
+  const prefix = new Uint8Array(digest).subarray(0, Math.ceil(depth / 8));
+  return Array.from(prefix, (byte) => byte.toString(2).padStart(8, '0')).join('').slice(0, depth);
 }
 
 async function readSearchResourceBytes(
@@ -139,7 +149,7 @@ export async function decodeCatalogSearchArtifactResource(
     if (
       !decoded.success
       || decoded.data.data.sourceVersion !== version
-      || decoded.data.data.scope !== scope
+      || decoded.data.data.scope !== (policy.documentScope?.(scope) ?? scope)
       || decoded.data.data.documentSetHash
         !== descriptor.documentSetHash
     ) {

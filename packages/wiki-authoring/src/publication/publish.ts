@@ -15,15 +15,14 @@ import {
   workshopWikiEntryId,
   type WikiEntryKind,
 } from '@daoyuan/content/wiki-dataset/identity';
-import { workshopSearchArtifactPolicy } from '@daoyuan/content/workshop-search';
+import { workshopSearchManifestCodec } from '@daoyuan/content/workshop-search';
 import {
   buildWorkshopSearch,
-  projectWorkshopSearchDocuments,
-  type WorkshopSearchDocuments,
 } from '@daoyuan/content/workshop-search-build';
+import { sha256Utf8 } from '@daoyuan/schema/canonical-json-identity';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { SearchArtifactBudgetError } from '@daoyuan/search/build';
-import { CATALOG_SEARCH_FORMAT } from '@daoyuan/search/contracts';
+import { WIKI_ENTRY_SEARCH_SCOPES } from '@daoyuan/content/search';
+import { CATALOG_SEARCH_FORMAT, searchShardPrefixes } from '@daoyuan/search/contracts';
 
 import {
   encodeCurrentPointer,
@@ -57,10 +56,10 @@ export type WikiPublicationResult = Readonly<{
   /** Keys this run wrote, including the catalog and the pointer. */
   writes: number;
   /**
-   * The Workshop entries exceed what one search index admits, so the catalog
-   * was published without Workshop search.
+   * A Workshop search scope could not be published.
    */
   withoutSearch: boolean;
+  searchFailures?: readonly string[];
 }>;
 
 /** A stored catalog, or null when its key is absent or unreadable. */
@@ -151,67 +150,27 @@ async function putAll(
 
 /** Whether a catalog lists Workshop Datasets but publishes no Workshop search for them. */
 function lacksWorkshopSearch(catalog: WikiCatalog): boolean {
-  return catalog.workshopEntries !== undefined && catalog.workshopSearch === undefined;
+  if (catalog.workshopEntries === undefined) return false;
+  const names = catalog.workshopSearch?.artifacts.map(({ scope }) => scope) ?? [];
+  return WIKI_ENTRY_SEARCH_SCOPES.some((scope) => searchShardPrefixes(scope, names).length === 0);
 }
 
-/**
- * Whether a published Workshop search indexes exactly these documents in the
- * format this build writes, so its manifest and artifacts serve again.
- */
-async function indexesDocuments(
-  store: WikiDatasetStore,
-  search: NonNullable<WikiCatalog['workshopSearch']>,
-  documents: WorkshopSearchDocuments,
-): Promise<boolean> {
-  const json = await store.get(wikiDatasetKeys.resource(search.manifest));
-  if (json === null) return false;
-  let value: unknown;
-  try {
-    value = JSON.parse(json);
-  } catch {
-    return false;
-  }
-  const decoded = workshopSearchArtifactPolicy.manifest.safeDecode(value);
-  if (!decoded.success) return false;
-  const manifest = decoded.data.data;
-  return requireCanonicalJson(manifest.format) === requireCanonicalJson(CATALOG_SEARCH_FORMAT)
-    && documents.scopes.every(({ scope, documentSetHash }) => (
-      manifest.scopes[scope]?.documentSetHash === documentSetHash
-    ));
-}
-
-/** Null when the Workshop entries exceed what one search index admits. */
-async function withinSearchBudget<T>(build: () => Promise<T>): Promise<T | null> {
-  try {
-    return await build();
-  } catch (error) {
-    if (error instanceof SearchArtifactBudgetError) return null;
-    throw error;
-  }
-}
-
-/**
- * The catalog's reference to the search of every Workshop entry, writing its
- * resources first unless the previous catalog's search already indexes the
- * same documents. Null when the entries exceed what one index admits.
- */
 async function publishWorkshopSearch(
   store: WikiDatasetStore,
   projected: readonly WikiProjectedWorkshopDataset[],
   previous: WikiCatalog | undefined,
   write: (resources: readonly WikiResource[]) => Promise<void>,
-): Promise<NonNullable<WikiCatalog['workshopSearch']> | null> {
-  const documents = await withinSearchBudget(() => projectWorkshopSearchDocuments(
-    projected.flatMap(({ entries }) => entries),
-  ));
-  if (documents === null) return null;
+) {
   const published = previous?.workshopSearch;
-  if (published !== undefined && await indexesDocuments(store, published, documents)) return published;
-  const search = await withinSearchBudget(() => buildWorkshopSearch(documents));
-  if (search === null) return null;
+  const bytes = published && await store.get(wikiDatasetKeys.resource(published.manifest));
+  const decoded = bytes && sha256Utf8(bytes) === published?.manifest && workshopSearchManifestCodec.safeDecodeJson(bytes);
+  const manifest = decoded && decoded.success ? decoded.data.data : undefined;
+  const reusable = manifest && requireCanonicalJson(manifest.format) === requireCanonicalJson(CATALOG_SEARCH_FORMAT)
+    ? manifest.scopes : {};
+  const search = await buildWorkshopSearch(projected.flatMap(({ entries }) => entries), reusable);
   const { resources, reference } = projectWorkshopSearch(search);
   await write(resources);
-  return reference;
+  return { reference, failures: search.failures };
 }
 
 /** How a publication reads the selections it projects. */
@@ -312,7 +271,7 @@ export async function publishWikiCatalog(options: WikiPublishedDatasets & WikiPu
     ...(characterIndex === null ? {} : { workshopCharacters: characterIndex.revision }),
     ...(loreIndex === null ? {} : { workshopLore: loreIndex.revision }),
     ...(citationIndex === null ? {} : { workshopCitations: citationIndex.revision }),
-    ...(workshopSearch === undefined || workshopSearch === null ? {} : { workshopSearch }),
+    ...(workshopSearch && { workshopSearch: workshopSearch.reference }),
   });
   // Rewriting an existing catalog refreshes its write time, which retention
   // reads as the moment its predecessor was superseded.
@@ -325,6 +284,7 @@ export async function publishWikiCatalog(options: WikiPublishedDatasets & WikiPu
     catalog: catalog.revision,
     fingerprint: plan.fingerprint,
     writes: writes + 2,
-    withoutSearch: workshopSearch === null,
+    withoutSearch: Boolean(workshopSearch?.failures.length),
+    ...(workshopSearch && workshopSearch.failures.length > 0 ? { searchFailures: workshopSearch.failures } : {}),
   };
 }
