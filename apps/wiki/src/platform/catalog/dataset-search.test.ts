@@ -6,7 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { CATALOG_SEARCH_SCOPES, WIKI_ENTRY_SEARCH_SCOPES } from '@daoyuan/content/search';
 import { REGISTERED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import { wikiDatasetKeys, wikiDatasetManifestCodec } from '@daoyuan/content/wiki-dataset';
-import { WORKSHOP_SEARCH_SOURCE } from '@daoyuan/content/workshop-search';
+import { WORKSHOP_SEARCH_SOURCE, isWorkshopSearchShard } from '@daoyuan/content/workshop-search';
 import type { WorkshopSearch } from '@daoyuan/content/workshop-search-build';
 import { createWikiDatasetReader, WikiDatasetUnavailableError } from '@daoyuan/data/dataset-reader';
 import { getServerCatalogSearchProvider } from '@daoyuan/data/search';
@@ -238,13 +238,13 @@ describe('Workshop search resources', () => {
 
   it('hands a list the session of the catalog\'s verified search manifest, or none without search', async () => {
     const token = publish();
-    await expect(loadCatalogWorkshopSearchSession(reader())).resolves.toEqual({
+    await expect(loadCatalogWorkshopSearchSession(reader(), 'characters')).resolves.toEqual({
       sourceVersion: WORKSHOP_SEARCH_SOURCE,
       searchRevision: search.searchRevision,
       token,
     });
     publish(false);
-    await expect(loadCatalogWorkshopSearchSession(reader())).resolves.toBeNull();
+    await expect(loadCatalogWorkshopSearchSession(reader(), 'characters')).resolves.toBeNull();
   });
 
   it('serves the published bytes as immutable resources named by the catalog revision', async () => {
@@ -261,7 +261,7 @@ describe('Workshop search resources', () => {
     ]);
     expect([...expected.keys()]).toHaveLength(1 + WIKI_ENTRY_SEARCH_SCOPES.length * 2);
     for (const [name, bytes] of expected) {
-      const response = await getSearchResourceResponse(locate, WIKI_ENTRY_SEARCH_SCOPES, `${name}.${token}.json`);
+      const response = await getSearchResourceResponse(locate, isWorkshopSearchShard, `${name}.${token}.json`);
       expect(response.status).toBe(200);
       expect(response.headers.get('Cache-Control')).toBe('public, max-age=31536000, immutable, no-transform');
       expect(await response.text()).toBe(bytes);
@@ -278,8 +278,9 @@ describe('Workshop search resources', () => {
       [`characters.orama.${unsearchedToken}.json`, 404],
       [`manifest.${unsearchedToken}.json`, 404],
       [`fortunes.orama.${token}.json`, 404],
+      [`characters-00.orama.${token}.json`, 404],
     ] as const) {
-      const response = await getSearchResourceResponse(locate, WIKI_ENTRY_SEARCH_SCOPES, resource);
+      const response = await getSearchResourceResponse(locate, isWorkshopSearchShard, resource);
       expect(response.status).toBe(status);
       expect(response.headers.get('Cache-Control')).toBe('no-store');
     }
@@ -298,37 +299,41 @@ describe('Workshop search resources', () => {
     memory.values.set(wikiDatasetKeys.search(artifact.revision, artifact.scope), '{"broken":true}');
     const locate = createWorkshopSearchResourceLocator(reader());
     const kind = artifact.kind === 'documents' ? 'legacy' : 'orama';
-    await expect(getSearchResourceResponse(locate, WIKI_ENTRY_SEARCH_SCOPES, `${artifact.scope}.${kind}.${token}.json`))
+    await expect(getSearchResourceResponse(locate, isWorkshopSearchShard, `${artifact.scope}.${kind}.${token}.json`))
       .rejects.toMatchObject({ name: 'WikiDatasetUnavailableError', key: wikiDatasetKeys.catalog(token) });
   });
 
-  it('searches titles, aliases, facets, extras, summaries and pinyin across packages through the browser provider and its route', async () => {
+  it.each([
+    {
+      scope: 'characters', kind: 'character',
+      matches: [
+        ['魏无羡', 0], ['夷陵老祖', 0], ['金丹', 0], ['吹笛', 0], ['weiwuxian', 0],
+        ['江氏', 1], ['水', 1],
+      ],
+    },
+    { scope: 'lore', kind: 'lore', matches: [['地理', 0], ['怨气', 0], ['江氏', null]] },
+  ] as const)('searches the published $scope fields through the browser and pinned Wiki resources', async ({ scope, kind, matches }) => {
     publish();
-    const session = (await loadCatalogWorkshopSearchSession(reader()))!;
+    const session = (await loadCatalogWorkshopSearchSession(reader(), scope))!;
     const locate = createWorkshopSearchResourceLocator(reader());
-    const requested: string[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
-      const { pathname } = new URL(String(input), 'https://wiki.test');
-      requested.push(pathname);
-      const [prefix, resource] = [pathname.slice(0, pathname.lastIndexOf('/')), pathname.split('/').at(-1)];
-      expect(prefix).toBe('/api/v1/workshop-search');
-      return getSearchResourceResponse(locate, WIKI_ENTRY_SEARCH_SCOPES, resource);
-    }));
-    const identity = { sourceVersion: session.sourceVersion, scope: 'characters' } as const;
-    const keys = [`character:${template.documents[0]!.id}`, `character:${sky.documents[0]!.id}`];
+    const paths: string[] = [];
+    vi.stubGlobal('fetch', async (input: string) => {
+      const { pathname } = new URL(input, 'https://wiki.test');
+      paths.push(pathname);
+      return getSearchResourceResponse(locate, isWorkshopSearchShard, pathname.split('/').at(-1));
+    });
+    const identity = { sourceVersion: session.sourceVersion, scope };
+    const keys = [...template.documents, ...sky.documents].filter((doc) => doc.kind === kind).map((doc) => `${kind}:${doc.id}`);
     try {
       const provider = getWikiCatalogSearchProvider(identity, session, keys);
-      const hits = async (query: string) => {
-        const outcome = await provider.search(query, new AbortController().signal);
-        if (outcome.status !== 'success') throw new Error(`Search failed: ${outcome.reason}`);
-        return outcome.hits.map(({ key }) => key);
-      };
-      for (const query of ['魏无羡', '夷陵老祖', '金丹', '吹笛', 'weiwuxian']) {
-        expect(await hits(query)).toEqual([keys[0]]);
+      for (const [query, index] of matches) {
+        const result = await provider.search(query, new AbortController().signal);
+        expect(result.status === 'success' && result.hits.map(({ key }) => key)).toEqual(index === null ? [] : [keys[index]]);
       }
-      expect(await hits('江氏')).toEqual([keys[1]]);
-      expect(await hits('水')).toEqual([keys[1]]);
-      expect(requested.every((path) => path.endsWith(`.${session.token}.json`))).toBe(true);
+      for (const path of paths) {
+        expect(path.startsWith('/api/v1/workshop-search/')).toBe(true);
+        expect(path.endsWith(`.${session.token}.json`)).toBe(true);
+      }
     } finally {
       resetWikiCatalogSearchProvider(identity, session);
     }
