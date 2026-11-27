@@ -213,7 +213,7 @@ export default {
       'domain.entry-content.facts',
       'domain.mod-content',
       'editor.domain.kinds',
-      'schema.canonical-json',
+      'schema.canonical-json-identity',
     ],
     'editor.authoring.ui.editor.entries.kinds': [
       'content.images',
