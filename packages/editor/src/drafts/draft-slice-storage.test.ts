@@ -77,6 +77,36 @@ describe('authoring Draft slice storage', () => {
     expect(base.envelope).toEqual(persistedBase);
   });
 
+  // Both writers leave the EC2 base in place. The README slice has no entry-content tag.
+  it.each([
+    { writer: 2, contentHash: '3bdfa36030fa5967aa529717b93de17f675aacb80cd8c1dad9a74f4c46b437f2' },
+    { writer: 3, contentHash: '363f5c69627b988e07bd998a45668af3c9b777c9d848fb4d37772bec6961e067' },
+  ])('reads a v4 Draft whose README was saved by entry-content v$writer', ({ contentHash }) => {
+    const base = { schemaVersion: 4, data: { ...baseDraft, contentVersion: 2 } };
+    const valueEnvelope = { schemaVersion: 4, data: { present: true, value: 'edited README' } };
+    const baseIdentity = persistedIntegrity(base);
+    const sliceIdentity = persistedIntegrity(valueEnvelope);
+    const materialized = materializeAuthoringDraftFromStorage({
+      draftId: '01890d57-02d8-7cc1-98a1-123456789ab1',
+      revision: 1,
+      contentEnvelope: base,
+      baseContentHash: baseIdentity.contentHash,
+      basePayloadBytes: baseIdentity.payloadBytes,
+      contentHash,
+      payloadBytes: 343,
+    }, [{
+      draftRevision: 1,
+      kind: 'readme',
+      itemKey: '',
+      valueEnvelope,
+      valueHash: sliceIdentity.contentHash,
+      valueBytes: sliceIdentity.payloadBytes,
+    }]);
+
+    expect(materialized.data).toMatchObject({ contentVersion: dymodTestContentVersion, readme: 'edited README' });
+    expect(base.data.contentVersion).toBe(2);
+  });
+
   it('encodes an owning slice when content returns to base', () => {
     const edited = { ...baseDraft, summary: 'after' };
     const write = encodeAuthoringDraftSliceForStorage(basicAddress, {
@@ -125,33 +155,25 @@ describe('authoring Draft slice storage', () => {
     expect(tombstone.envelope.data).toEqual({ present: false });
   });
 
-  it('rejects a materialized Draft whose authoritative full hash is stale', () => {
-    const base = encodeAuthoringDraftForStorage(baseDraft);
-    const proposed = { ...baseDraft, summary: 'after' };
-    const current = encodeAuthoringDraftForStorage(proposed);
-    const slice = encodeAuthoringDraftSliceForStorage(basicAddress, {
-      present: true,
-      value: {
-        version: proposed.version,
-        displayName: proposed.displayName,
-        summary: proposed.summary,
-        tags: proposed.tags,
-      },
-    });
+  it('rejects an aggregate hash older than the content version on its ordering slice', () => {
+    const base = { schemaVersion: 4, data: { ...baseDraft, contentVersion: 2 } };
+    const baseIdentity = persistedIntegrity(base);
+    const { openingPresetOrder: _, ...ordering } = baseDraft.ordering;
+    const valueEnvelope = { schemaVersion: 4, data: { present: true, value: { contentVersion: 3, ...ordering } } };
+    const slice = persistedIntegrity(valueEnvelope);
 
     expect(() => materializeAuthoringDraftFromStorage({
       draftId: '01890d57-02d8-7cc1-98a1-123456789ab1',
       revision: 1,
-      contentEnvelope: base.envelope,
-      baseContentHash: base.contentHash,
-      basePayloadBytes: base.payloadBytes,
-      contentHash: '0'.repeat(64),
-      payloadBytes: current.payloadBytes,
+      contentEnvelope: base,
+      baseContentHash: baseIdentity.contentHash,
+      basePayloadBytes: baseIdentity.payloadBytes,
+      ...baseIdentity,
     }, [{
       draftRevision: 1,
-      kind: 'basic',
+      kind: 'ordering',
       itemKey: '',
-      valueEnvelope: slice.envelope,
+      valueEnvelope,
       valueHash: slice.contentHash,
       valueBytes: slice.payloadBytes,
     }])).toThrow(expect.objectContaining({
