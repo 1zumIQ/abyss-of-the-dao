@@ -1,3 +1,19 @@
+html:is([data-embed="applause"], :has(.c-applause-embed)) {
+  --modal-backdrop: transparent;
+}
+
+html:is([data-embed="applause"], :has(.c-applause-embed)),
+html:is([data-embed="applause"], :has(.c-applause-embed)) body {
+  block-size: 100%;
+  inline-size: 100%;
+}
+
+html:is([data-embed="applause"], :has(.c-applause-embed)) body {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .c-applause-embed {
   block-size: 100%;
   inline-size: 100%;
