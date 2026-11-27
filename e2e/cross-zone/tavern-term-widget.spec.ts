@@ -1224,6 +1224,18 @@ test('Preview loader mounts draggable diagnostics without closing the configurat
   await expect(page.locator('#bp-switch-panel')).toBeVisible();
 });
 
+test('the Widget modal softly dims a dark Tavern page without covering it', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/scripts/fixture.html?no-auto=1');
+  await page.addStyleTag({ content: 'html, body { background: magenta; }' });
+  await page.getByRole('button', { name: 'Open 林雪 embed', exact: true }).click();
+
+  const dialog = page.frameLocator('dao-modal-frame iframe').getByRole('dialog', { name: '林雪' });
+  await expect(dialog).toBeVisible();
+  await expect.poll(async () => shallowBlackOverlayOnMagentaProblem(await readScreenshotPixel(page, 8, 8)))
+    .toBeUndefined();
+});
+
 test('cross-origin embed modal softly dims the host page outside the dialog', async ({ page, baseURL }) => {
   const parentServer = await startCrossOriginParentServer(
     new URL('/embed/v52/characters/%E6%9E%97%E9%9B%AA', baseURL).href,

@@ -28,6 +28,7 @@ import {
   createEmbedFrameDiagnostics,
   EMBED_FRAME_DIAGNOSTICS_STYLES,
 } from '@daoyuan/embed/host/frame-diagnostics';
+import transparentCanvasStyles from '@daoyuan/embed/host/transparent-canvas.css' with { type: 'text' };
 import {
   getHostThemeObserver,
   type HostThemeObserver,
@@ -818,7 +819,7 @@ class DaoModalFrameElement extends HTMLElement {
     // Sandbox omits allow-top-navigation by default (blocks top-level nav).
     const sandbox = 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-storage-access-by-user-activation';
     const iframeMarkup = frameState.kind !== 'fallback'
-      ? `<iframe class="c-dao-modal-frame__iframe" data-frame-embed title="${escapeHtml(copy.frameLabel)}" src="${escapeHtml(frameState.src)}" allow="${EMBED_IFRAME_ALLOW}" referrerpolicy="no-referrer" sandbox="${sandbox}"${revealIframe ? '' : ' aria-hidden="true" inert tabindex="-1"'}></iframe>`
+      ? `<iframe class="c-dao-modal-frame__iframe c-embed-canvas" data-frame-embed title="${escapeHtml(copy.frameLabel)}" src="${escapeHtml(frameState.src)}" allow="${EMBED_IFRAME_ALLOW}" referrerpolicy="no-referrer" sandbox="${sandbox}"${revealIframe ? '' : ' aria-hidden="true" inert tabindex="-1"'}></iframe>`
       : '';
     const loadingMarkup = frameState.kind === 'loading'
       ? `<div class="c-dao-modal-frame__loading" data-frame-loading role="status" aria-live="polite">
@@ -836,6 +837,7 @@ class DaoModalFrameElement extends HTMLElement {
       : '';
     this.shadowRoot.innerHTML = `
       <style>
+        ${transparentCanvasStyles}
         :host {
           --dao-frame-bg: rgba(18, 20, 15, 0.96);
           --dao-frame-border: rgba(242, 234, 216, 0.18);
@@ -932,7 +934,6 @@ class DaoModalFrameElement extends HTMLElement {
         }
 
         .c-dao-modal-frame__iframe {
-          background: transparent;
           border: 0;
           block-size: 100%;
           grid-area: 1 / 1;

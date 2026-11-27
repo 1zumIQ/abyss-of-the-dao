@@ -87,6 +87,26 @@ async function expectPortraitPreviewPaint(dialog: Locator, visible: boolean) {
   ))).toBe(visible);
 }
 
+test('a Wiki embed leaves the dark Workshop page visible behind the backdrop', async ({ page }) => {
+  const title = 'Embedded release entry';
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(`${fixture.origin}/?frame-host&name=${encodeURIComponent(title)}`);
+  await page.addStyleTag({
+    content: 'html { background: linear-gradient(to right, red 50%, blue 50%); } body { background: transparent; }',
+  });
+  await page.getByRole('button', { name: title }).click();
+  await expect(page.getByTitle(title).contentFrame().getByRole('dialog', { name: title })).toBeVisible();
+
+  // Sample the top edge outside the dialog. Both colors must show through the dimmer.
+  const { width } = page.viewportSize()!;
+  const strip = await page.screenshot({ clip: { x: 0, y: 0, width, height: 1 }, scale: 'css' });
+  const pixels = await sharp(strip).removeAlpha().raw().toBuffer();
+  const left = Math.floor(width / 4) * 3;
+  const right = Math.floor(width * 3 / 4) * 3;
+  expect(pixels[left]! - pixels[left + 2]!, 'red host background').toBeGreaterThan(100);
+  expect(pixels[right + 2]! - pixels[right]!, 'blue host background').toBeGreaterThan(100);
+});
+
 test('a long Lore title stays still while the entry scrolls on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 });
   const name = '沿北境雪岭远行的访客与江海诸国历年往来记事'.repeat(4);
