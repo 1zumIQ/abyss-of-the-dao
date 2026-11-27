@@ -14,7 +14,12 @@ import {
   workshopPackages,
 } from '@daoyuan/database/workshop/schema';
 
-import { wikiSelectionFingerprint, type WikiPublicationSelections } from '../publication/projection';
+import {
+  wikiSelectionFingerprint,
+  type WikiPublicationSelections,
+  type WikiSelectedEntry,
+  type WikiSelectedEntryMetadata,
+} from '../publication/projection';
 import {
   highestRelease,
   readWikiYankedAgentSources,
@@ -160,34 +165,41 @@ async function readSelectionMetadata(transaction: WorkshopDatabaseTransaction) {
   return { builtin, entries };
 }
 
-/** Computes the publication fingerprint without fetching revision documents. */
-export function readWikiPublicationFingerprint(database: WorkshopDatabase): Promise<string> {
-  return database.transaction(async transaction => (
-    wikiSelectionFingerprint(await readSelectionMetadata(transaction))
-  ), selectionSnapshot);
+/** Captures every public head and edition revision ID in one read-only snapshot. */
+export function readWikiPublicationSelections(
+  database: WorkshopDatabase,
+): Promise<WikiPublicationSelections<WikiSelectedEntryMetadata>> {
+  return database.transaction(readSelectionMetadata, selectionSnapshot);
 }
 
-/** Reads the same selections and their documents in one consistent snapshot. */
-export function readWikiPublicationSelections(database: WorkshopDatabase): Promise<WikiPublicationSelections> {
-  return database.transaction(async (transaction) => {
-    const { builtin, entries } = await readSelectionMetadata(transaction);
-    if (entries.length === 0) return { builtin, entries: [] };
-    const documents = new Map((await transaction
-      .select({ revisionId: wikiEntryRevisions.revisionId, document: wikiEntryRevisions.document })
-      .from(wikiEntryRevisions)
-      .where(inArray(wikiEntryRevisions.revisionId, entries.flatMap(({ revisionId, editions }) => [
-        revisionId, ...editions.map(edition => edition.revisionId),
-      ]))))
-      .map(({ revisionId, document }) => [revisionId, document]));
-    return {
-      builtin,
-      entries: entries.map(entry => ({
-        ...entry,
-        document: documents.get(entry.revisionId),
-        editions: entry.editions.map(edition => ({ ...edition, document: documents.get(edition.revisionId) })),
-      })),
-    };
-  }, selectionSnapshot);
+/** Computes the publication fingerprint without fetching revision documents. */
+export async function readWikiPublicationFingerprint(database: WorkshopDatabase): Promise<string> {
+  return wikiSelectionFingerprint(await readWikiPublicationSelections(database));
+}
+
+/** Reads one batch by its immutable revision IDs, even if newer revisions are now selected. */
+export async function readWikiPublicationEntries(
+  database: Pick<WorkshopDatabase, 'select'>,
+  entries: readonly WikiSelectedEntryMetadata[],
+): Promise<readonly WikiSelectedEntry[]> {
+  const revisionIds = entries.flatMap(({ revisionId, editions }) => [
+    revisionId, ...editions.map(edition => edition.revisionId),
+  ]);
+  const rows = await database.select({ revisionId: wikiEntryRevisions.revisionId, document: wikiEntryRevisions.document })
+    .from(wikiEntryRevisions).where(inArray(wikiEntryRevisions.revisionId, revisionIds));
+  const documents = new Map(rows.map(({ revisionId, document }) => [revisionId, document]));
+  function documentOf(revisionId: string) {
+    const document = documents.get(revisionId);
+    // Maintenance can prune a revision that stopped being current after the snapshot.
+    // A retry captures fresh selections before any catalog pointer moves.
+    if (document === undefined) throw new Error(`Selected Wiki revision ${revisionId} is no longer stored`);
+    return document;
+  }
+  return entries.map(entry => ({
+    ...entry,
+    document: documentOf(entry.revisionId),
+    editions: entry.editions.map(edition => ({ ...edition, document: documentOf(edition.revisionId) })),
+  }));
 }
 
 /**

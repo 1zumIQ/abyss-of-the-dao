@@ -463,16 +463,18 @@ export const wikiWorkshopCitationIndexCodec = createSingleVersionEnvelopeCodec({
   dataSchema: wikiWorkshopCitationIndexDataSchema,
 });
 
+type CitationDocument = Pick<WikiEntryDocument, 'id' | 'kind' | 'sources'>;
+
 /** Who cites whom among the selected and edition Workshop documents a catalog publishes. */
 export function projectWikiWorkshopCitationIndex(
   datasets: readonly Readonly<{
     datasetId: WikiDatasetId;
-    entries: readonly WikiEntryDocument[];
-    editions: readonly WikiEntryDocument[];
+    entries: readonly CitationDocument[];
+    editions: readonly CitationDocument[];
   }>[],
 ): WikiWorkshopCitationIndex {
   const cited = new Map<string, { datasetId: WikiDatasetId; id: WikiEntryId; citedBy: Map<string, WikiWorkshopCiter> }>();
-  const record = (document: WikiEntryDocument, citer: WikiWorkshopCiter) => {
+  const record = (document: CitationDocument, citer: WikiWorkshopCiter) => {
     for (const { datasetId, id } of wikiEntryCitations(document)) {
       const key = citationIdentity({ datasetId, id });
       const row = cited.get(key) ?? { datasetId, id, citedBy: new Map() };
