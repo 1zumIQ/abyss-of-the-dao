@@ -189,9 +189,8 @@ document for storage, so every writer stores the same value the same way:
 trimmed, in the builtin spelling when it matches a builtin value under Unicode
 compatibility, spacing and case folding, and left out when empty or `未知`. An
 affiliation may name several values; they are split, deduplicated and joined
-with `、`, as in the builtin record. The builtin values are suggestions in the
-editor and give the shared filter options. A value outside them is kept as
-written and is its own option.
+with `、`, as in the builtin record. The editor suggests the builtin values.
+The Workshop document keeps custom values as written.
 
 What the five do not cover, such as a mod's own power system, goes in the
 character's optional `extras`: open names and values taken from the content. An
@@ -351,15 +350,17 @@ pages: `/characters/workshop` renders the builtin gallery (topbar, filter
 panel, virtual grid, cards, search modes) and `/lore/workshop` the builtin
 Lore shell, directory, category and entry cards. A gallery or Lore source is
 a game version or Workshop, and one module per feature answers what differs:
-paths, search identity, and which version-only features apply. A Workshop
-character is projected onto the gallery's character shape: gender, world and
-realm tier take the facet when it is one of the game's values and the game's
-unknown otherwise. The filter panel, the URL state and the matching rule are
-shared; a source differs only in the options it offers. A version offers the
-game's own values, its realms and factions by world. Workshop offers the values
-its characters carry, a package's own factions and the unknown value included,
-so an option exists exactly when a character has it and a facet with no option
-shows no group. In both, a character that carries no option of a facet passes
+paths, search identity, and which version-only features apply. The Workshop
+gallery shows each character's published world on its card, using `未知` when
+the world is absent. For gender and realm tier, it uses the game's values
+and maps other or absent values to `未知`. Both galleries share the filter
+panel, URL state and matching rule. A version offers the game's own options,
+with realms and factions grouped by world. Workshop offers the values its
+cards carry, including custom worlds and factions. Its world filter lists
+builtin worlds in game order, followed by custom worlds in catalog order.
+Opening a character's world link selects that world. With no `world` query
+parameter, all worlds are selected. A facet with no options has no filter
+group. In both galleries, a character that carries no option of a facet passes
 it only while every option is selected. Workshop adds one filter, the package,
 kept in the URL as `package` beside the others. A
 Workshop Lore category is chosen on the same route with `?category=`.
