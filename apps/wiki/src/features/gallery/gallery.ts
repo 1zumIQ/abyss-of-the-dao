@@ -15,7 +15,7 @@ export type GallerySource =
   | Readonly<{ kind: 'builtin'; version: VersionKey }>
   | Readonly<{ kind: 'workshop' }>;
 
-/** A card's character, in the builtin record's terms whatever its source. */
+/** The character fields shared across both galleries. */
 type GalleryCharacterFields = Pick<
   CharacterRecord,
   | 'name'
@@ -23,7 +23,6 @@ type GalleryCharacterFields = Pick<
   | 'affiliation'
   | 'affiliations'
   | 'gender'
-  | 'world'
   | 'realm'
   | 'realmTier'
 > & {
@@ -36,10 +35,10 @@ type GalleryCharacterFields = Pick<
 };
 
 /** A character of a game version, numbered as applause and the version's ordering know it. */
-export type BuiltinGalleryCharacter = GalleryCharacterFields & Pick<CharacterRecord, 'id'>;
+export type BuiltinGalleryCharacter = GalleryCharacterFields & Pick<CharacterRecord, 'id' | 'world'>;
 
 /** A Workshop character, with the package that publishes it. */
-export type WorkshopGalleryCharacter = GalleryCharacterFields & { packageId: string };
+export type WorkshopGalleryCharacter = GalleryCharacterFields & { packageId: string; world: string };
 
 export type GalleryCharacter = BuiltinGalleryCharacter | WorkshopGalleryCharacter;
 

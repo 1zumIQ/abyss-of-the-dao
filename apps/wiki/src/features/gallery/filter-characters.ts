@@ -89,7 +89,8 @@ export function carriedGalleryFilterOptions(characters: readonly GalleryCharacte
   function carried(facet: GalleryFacet): GalleryFilterSection[] {
     const values = new Set(characters.flatMap(FACET_VALUES[facet]));
     const order = FACET_ORDER[facet];
-    return [{ values: order ? order.filter((value) => values.has(value)) : [...values] }];
+    const ordered = order?.filter((value) => values.delete(value)) ?? [];
+    return [{ values: [...ordered, ...values] }];
   }
   return { gender: carried('gender'), world: carried('world'), realm: carried('realm'), affiliation: carried('affiliation') };
 }
