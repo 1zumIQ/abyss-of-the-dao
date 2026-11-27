@@ -495,7 +495,6 @@ function settleCandidate(
     envelope: run.submissionCandidateEnvelope,
     contentHash: run.submissionContentHash,
     payloadBytes: run.submissionPayloadBytes,
-    assetIds: projection.assetIds,
   }, projection);
   if (content === null) {
     return failure('VALIDATION_INFRASTRUCTURE_FAILED');
