@@ -113,9 +113,12 @@ function PhoneChrome({
     () => configurationChecksSummary(projection.graph, projection.overlay).toResolve,
     [projection.graph, projection.overlay],
   );
-  // The verdict in the status line's few words: "2 conflicts", or the verdict's own title.
-  const pageState = blocked === 1 ? translateWorkbench('phone.status.conflict')
-    : blocked > 1 ? translateWorkbench('phone.status.conflicts', { count: blocked }) : verdict.title;
+  const pageState = tone !== 'danger' || blocked === 0
+    ? verdict.title
+    : projection.overlay.state === 'conflict'
+      && projection.overlay.items.every(({ severity, nodeIds }) => severity !== 'blocked' || nodeIds.length > 0)
+      ? blocked === 1 ? translateWorkbench('phone.status.conflict') : translateWorkbench('phone.status.conflicts', { count: blocked })
+      : translateWorkbench('phone.status.resolve', { count: blocked });
   const undoDepth = state.undoDepth;
   const changed = projection.diff.summary.changedNodes;
 

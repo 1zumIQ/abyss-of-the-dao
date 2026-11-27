@@ -3844,29 +3844,32 @@ describe('Workshop preview Worker runtime', () => {
     expect(removed.projection.graph.verdict).toMatchObject({
       status: 'verdict',
       verdict: 'invalid',
-      diagnosticCodes: expect.arrayContaining(['TAVERN_INSTALLATION_DRIFT']),
+      diagnosticCodes: expect.arrayContaining(['TAVERN_APPLY_SOURCE_UNVERIFIED']),
     });
+    expect(removed.projection.overlay.items).toContainEqual(expect.objectContaining({
+      code: 'TAVERN_APPLY_SOURCE_UNVERIFIED',
+      details: expect.arrayContaining([expect.objectContaining({ reason: 'withdrawn-source-inventory-mismatch' })]),
+    }));
     expect(await harness.createTavernApplyPlan(snapshotId)).toContainEqual(
       expect.objectContaining({ type: 'error', code: 'not-valid' }),
     );
   });
 
-  it('rejects withdrawn removal after a cross-package partial apply', async () => {
+  it('plans withdrawn removal alongside independently signed partial-apply source content', async () => {
     const snapshotId = 'snapshot_withdrawn_cross_package_partial_apply';
     const { harness, removed } = await prepareWithdrawnPackageRemoval(
       snapshotId,
       { crossPackagePartialApply: true },
     );
 
-    expect(removed.projection.capabilities.tavernApply).toBeNull();
-    expect(removed.projection.graph.verdict).toMatchObject({
-      status: 'verdict',
-      verdict: 'invalid',
-      diagnosticCodes: expect.arrayContaining(['TAVERN_INSTALLATION_DRIFT']),
-    });
-    expect(await harness.createTavernApplyPlan(snapshotId)).toContainEqual(
-      expect.objectContaining({ type: 'error', code: 'not-valid' }),
-    );
+    expect(removed.projection.capabilities.tavernApply).toEqual({ mode: 'source-target' });
+    const responses = await harness.createTavernApplyPlan(snapshotId);
+    expect(responses).toContainEqual(expect.objectContaining({
+      type: 'apply-plan',
+      plan: expect.objectContaining({
+        evidence: [expect.objectContaining({ packageId })],
+      }),
+    }));
   });
 
   it('restores a retained Ledger package while removing a withdrawn source', async () => {
