@@ -56,6 +56,7 @@ function handlers(overrides: Partial<Dependencies> = {}) {
     database: (async (operation: (database: never) => Promise<unknown>) => operation({} as never)) as Dependencies['database'],
     loadRelease: vi.fn(async () => release),
     startGeneration: vi.fn<Dependencies['startGeneration']>(),
+    runGenerationOperation: async () => { throw new Error('Unexpected generation operation'); },
     requestPublication: vi.fn(async () => 'started' as const),
     now: () => NOW,
     ...overrides,
@@ -191,6 +192,30 @@ describe('the Wiki bulk actions', () => {
       origin: { trigger: 'manual', actorProfileId: ACTOR, retryOfRunId: null },
     });
   });
+
+  it('returns the admitted works when the queue filter has since changed', async () => {
+    const target = { type: 'filter', filter: { queue: 'missing', search: '', packageRecordId: null, kind: 'all', model: null } };
+    const original = {
+      action: 'regenerate', overflow: false,
+      works: [{
+        packageId: 'dlc:daoyuan.pack', title: 'Pack', status: 'ready', reason: null,
+        entries: 1, kept: { human: 0, hidden: 0, newer_source: 0, unchanged_source: 0, in_progress: 0 },
+        lanes: 1, runIds: [RUN],
+      }],
+    };
+    queue.readWikiQueueTargets.mockResolvedValue([]);
+    const subject = handlers({
+      runGenerationOperation: async (identity, read) => {
+        expect(identity).toEqual({ id: OPERATION, actorProfileId: ACTOR, command: 'regenerate', input: target });
+        return read(original, new Set());
+      },
+    });
+    const response = await subject.http.bulk(post('/workshop/api/admin/wiki/queue/bulk', {
+      schemaVersion: 1, data: { operationId: OPERATION, target, action: { type: 'regenerate', apply: true } },
+    }));
+    expect(wikiBulkResponseSchema.parse(await response.json()).data).toEqual(original);
+    expect(subject.dependencies.startGeneration).not.toHaveBeenCalled();
+  });
 });
 
 describe('the generation runs', () => {
@@ -221,10 +246,20 @@ describe('the generation runs', () => {
 
   it('retries a finished run\'s failures as the actor, and refuses a running one', async () => {
     runs.readWikiGenerationRunFailures.mockResolvedValue({ packageId: 'dlc:daoyuan.pack', status: 'partial', entryIds: [A, B], rewrite: true });
-    const subject = handlers({
-      startGeneration: vi.fn(async () => ({ status: 'unavailable', reason: 'disabled', problems: [] }) as const),
+    const startGeneration = vi.fn<Dependencies['startGeneration']>().mockResolvedValue({
+      status: 'unavailable', reason: 'disabled', problems: [],
     });
-    const retried = await subject.http.retryRun(post(`/workshop/api/admin/wiki/runs/${RUN}/retry`, {}), Promise.resolve({ runId: RUN }));
+    const subject = handlers({
+      startGeneration,
+      runGenerationOperation: async (identity, _read, prepare) => {
+        expect(identity).toEqual({ id: OPERATION, actorProfileId: ACTOR, command: 'retry', input: { runId: RUN } });
+        const { requests, result } = await prepare();
+        return result(await Promise.all(requests.map((request) => startGeneration(request))));
+      },
+    });
+    const request = post(`/workshop/api/admin/wiki/runs/${RUN}/retry`, {});
+    request.headers.set('Idempotency-Key', OPERATION);
+    const retried = await subject.http.retryRun(request, Promise.resolve({ runId: RUN }));
     expect(retried.status).toBe(200);
     expect(subject.dependencies.startGeneration).toHaveBeenCalledWith({
       packageId: 'dlc:daoyuan.pack', entryIds: [A, B], apply: true, review: true,

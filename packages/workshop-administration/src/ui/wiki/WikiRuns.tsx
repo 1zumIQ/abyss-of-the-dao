@@ -246,7 +246,7 @@ export function WikiRuns({
 
   async function retryFailed(run: WikiRunView) {
     setNotice(null);
-    const outcome = await retry.run({ retry: run.runId }, () => retryWikiRun(run.runId));
+    const outcome = await retry.run({ retry: run.runId }, (operationId) => retryWikiRun(run.runId, operationId));
     if (outcome.status === 'committed') {
       const started = outcome.value.status === 'ready'
         ? outcome.value.runs.reduce((total, planned) => total + planned.entries, 0)

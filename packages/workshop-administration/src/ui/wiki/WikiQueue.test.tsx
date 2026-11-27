@@ -271,15 +271,21 @@ describe('the Wiki queues', () => {
       expect(sent.bulk.map((command) => command.action)).toEqual([{ type: 'regenerate', apply: false }]);
     });
 
-    it('starts the planned regeneration on confirm', async () => {
-      const sent = stubServer([regenerate]);
+    it('reuses the confirmed regeneration when its response is lost', async () => {
+      const sent = stubServer([regenerate, () => { throw new TypeError('Connection lost'); }, regenerate]);
       renderQueue();
       const confirm = await openRegenerate();
 
       fireEvent.click(confirm);
+      await waitFor(() => {
+        expect(sent.bulk).toHaveLength(2);
+        expect(confirm).toBeEnabled();
+      });
+      fireEvent.click(confirm);
 
       expect(await screen.findByText(t('generate.started', { count: '2' }))).toBeInTheDocument();
       expect(sent.bulk[1]!.action).toEqual({ type: 'regenerate', apply: true });
+      expect(sent.bulk[2]).toEqual(sent.bulk[1]);
     });
   });
 });

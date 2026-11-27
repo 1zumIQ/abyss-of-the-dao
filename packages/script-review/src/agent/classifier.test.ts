@@ -11,6 +11,7 @@ const call = {
   metadata: { attemptId: 'attempt', entryId: 'entry', questionSetId: 'script-review-risk-v1' },
   timeoutMs: 60_000,
   retries: AGENT_MODEL_REQUEST_RETRY,
+  signal: new AbortController().signal,
 } as unknown as Parameters<ReturnType<typeof createScriptReviewGatewayClassifier>['decide']>[0];
 
 it('asks the gateway to retry the request as the call says, never from its cache', async () => {
@@ -22,6 +23,7 @@ it('asks the gateway to retry the request as the call says, never from its cache
     body: { model: 'gpt-6-luna', answers: [] },
   });
   expect(run).toHaveBeenCalledExactlyOnceWith(call.model, call.request, {
+    signal: call.signal,
     extraHeaders: { 'cf-aig-no-wholesale': 'true' },
     gateway: {
       id: 'review-gateway',
@@ -31,15 +33,6 @@ it('asks the gateway to retry the request as the call says, never from its cache
       skipCache: true,
     },
   });
-});
-
-it('aborts the gateway call with the caller\'s signal', async () => {
-  const run = vi.fn(async () => ({ model: 'gpt-6-luna', answers: [] }));
-  const classifier = createScriptReviewGatewayClassifier({ ai: { run } as unknown as Ai, gateway: 'review-gateway' });
-  const { signal } = new AbortController();
-
-  await classifier.decide({ ...call, signal });
-  expect(run).toHaveBeenCalledExactlyOnceWith(call.model, call.request, expect.objectContaining({ signal }));
 });
 
 it('is unavailable without the AI binding', async () => {

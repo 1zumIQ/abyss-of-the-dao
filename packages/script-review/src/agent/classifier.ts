@@ -30,7 +30,7 @@ export function createScriptReviewGatewayClassifier(binding: Readonly<{
             skipCache: true,
           },
           // The gateway's final attempt ignores `requestTimeoutMs`, so only the caller's signal bounds it.
-          ...(signal === undefined ? {} : { signal }),
+          signal,
         });
         // One line per call with its counters, so its cost, cache writes included, can be computed.
         console.info(JSON.stringify({

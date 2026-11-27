@@ -109,6 +109,7 @@ it('classifies through the environment\'s own AI Gateway', async () => {
     request: { input: [{ role: 'user', content: [] }], questions: [] },
     metadata: { attemptId, entryId: 'entry_019b1022-8a8e-7a86-96e8-3d458ac32001', questionSetId: 'script-review-risk-v1' },
     timeoutMs: 60_000,
+    signal: new AbortController().signal,
   } as unknown as Parameters<ScriptReviewRuntime['classifier']['decide']>[0];
 
   await createWorkflow({ AI: ai, SCRIPT_REVIEW_AI_GATEWAY_ID: 'review-team-gateway' })
@@ -116,6 +117,7 @@ it('classifies through the environment\'s own AI Gateway', async () => {
   const runtime = mocks.runtime.mock.calls[0]![0] as ScriptReviewRuntime;
   await expect(runtime.classifier.decide(call)).resolves.toEqual({ kind: 'answered', body });
   expect(ai.run).toHaveBeenCalledExactlyOnceWith('openai/decisions', call.request, {
+    signal: call.signal,
     gateway: { id: 'review-team-gateway', metadata: call.metadata, requestTimeoutMs: 60_000, skipCache: true },
     extraHeaders: { 'cf-aig-no-wholesale': 'true' },
   });

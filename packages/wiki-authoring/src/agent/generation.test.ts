@@ -5,14 +5,11 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AgentSettings } from '@daoyuan/agent-runtime/settings';
 import {
   allocateWikiGenerationLanes,
-  reconcileWikiGenerationLanes,
   runWikiGenerationLane,
-  WIKI_GENERATION_ABSENT_AFTER_MS,
   startWikiGeneration,
   WikiGenerationInputError,
   wikiGenerationWorkflowInputCodec,
   type WikiGenerationLaneRuntime,
-  type WikiGenerationReconciliationRuntime,
   type WikiGenerationStartRuntime,
   type WikiGenerationStep,
   type WikiGenerationWorkflowInput,
@@ -133,7 +130,7 @@ describe('startWikiGeneration', () => {
       recordRun: vi.fn<WikiGenerationStartRuntime['recordRun']>(async () => ({ status: 'recorded' })),
       failLane: vi.fn<WikiGenerationStartRuntime['failLane']>(async () => undefined),
       startLane: vi.fn(async (input: WikiGenerationWorkflowInput) => `run-${input.lane}`),
-      reportLaneFailure: vi.fn<WikiGenerationStartRuntime['reportLaneFailure']>(),
+      reportStartFailure: vi.fn<WikiGenerationStartRuntime['reportStartFailure']>(),
     } satisfies WikiGenerationStartRuntime;
     return {
       ...mocks,
@@ -142,7 +139,7 @@ describe('startWikiGeneration', () => {
       newRunId: mocks.newRunId,
       recordRun: mocks.recordRun,
       failLane: mocks.failLane,
-      reportLaneFailure: mocks.reportLaneFailure,
+      reportStartFailure: mocks.reportStartFailure,
     };
   }
   const request = {
@@ -281,7 +278,7 @@ describe('startWikiGeneration', () => {
     expect(await startWikiGeneration(request, deps)).toMatchObject({
       runs: [{ runId: RUN, lanes: [{ lane: 0, workflowRunId: null }] }],
     });
-    expect(deps.reportLaneFailure).toHaveBeenCalledTimes(2);
+    expect(deps.reportStartFailure).toHaveBeenCalledTimes(2);
   });
 
   it('leaves an entry another run is writing and writes the rest', async () => {
@@ -367,95 +364,24 @@ describe('startWikiGeneration', () => {
     expect(await startWikiGeneration(request, runtime({ readTargets: async () => null }))).toEqual({ status: 'not_found' });
   });
 
+  it('admits automatic refreshes when the settings store is unreachable', async () => {
+    const deps = runtime({ readSettings: async () => { throw new Error('settings offline'); } });
+    const result = await startWikiGeneration(request, deps);
+    expect(result).toMatchObject({ status: 'ready', model: null, sdkRevision: null, runs: [{ runId: RUN }] });
+    expect(deps.startLane).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ groups: [[A, C]] }), null);
+  });
+
   it.each<[string, Partial<WikiGenerationStartRuntime>, string]>([
     ['the flag is off', { enabled: async () => false }, 'disabled'],
     ['no settings exist', { readSettings: async () => ({ agent: null, providers: [] }) }, 'unconfigured'],
     ['the settings are invalid', { readSettings: async () => ({ ...settingsRows, providers: [] }) }, 'settings_invalid'],
     ['the provider has no key', { credentialAvailable: async () => false }, 'credential_missing'],
     ['the SDK commit is not published', { readSdkManifest: async () => null }, 'sdk_unavailable'],
-  ])('is unavailable while %s', async (_case, overrides, reason) => {
+  ])('rejects a proposal run while %s', async (_case, overrides, reason) => {
     const deps = runtime(overrides);
-    expect(await startWikiGeneration(request, deps)).toMatchObject({ status: 'unavailable', reason });
+    const review = { ...request, review: true, origin: { trigger: 'manual', actorProfileId: ACTOR, retryOfRunId: null } } as const;
+    expect(await startWikiGeneration(review, deps)).toMatchObject({ status: 'unavailable', reason });
     expect(deps.startLane).not.toHaveBeenCalled();
-  });
-});
-
-describe('reconcileWikiGenerationLanes', () => {
-  const NOW = Date.parse('2026-11-18T12:00:00Z');
-  const lane = (lane: number, startedAt: number) => ({ runId: RUN, lane, startedAt: new Date(startedAt) });
-
-  function reconciliation(
-    lanes: ReturnType<typeof lane>[],
-    status: (lane: number) => Promise<string>,
-    budget = new AbortController(),
-  ) {
-    const failed: { runId: string; lane: number; reason: string }[] = [];
-    const runtime: WikiGenerationReconciliationRuntime = {
-      listUnsettled: async (startedBefore) => lanes.filter(({ startedAt }) => startedAt < startedBefore),
-      readStatus: async ({ lane: number }) => status(number),
-      failPending: async (input) => { failed.push(input); },
-      report: vi.fn(),
-      now: () => NOW,
-      budget: budget.signal,
-      reportBudgetEnded: vi.fn(),
-    };
-    return { runtime, failed };
-  }
-
-  it('fails the pending entries of a lane whose Workflow ended, and leaves a running lane', async () => {
-    const { runtime, failed } = reconciliation(
-      [lane(0, NOW - 3_600_000), lane(1, NOW - 3_600_000), lane(2, NOW - 3_600_000)],
-      async (number) => ['errored', 'running', 'complete'][number]!,
-    );
-    await reconcileWikiGenerationLanes(runtime);
-    expect(failed).toEqual([
-      { runId: RUN, lane: 0, reason: 'interrupted' },
-      { runId: RUN, lane: 2, reason: 'interrupted' },
-    ]);
-  });
-
-  it.each<[string, (budget: AbortSignal) => string]>([
-    ['answers after it', () => 'errored'],
-    // The App stops waiting for the read at the budget.
-    ['rejects with its reason', (budget) => { throw budget.reason; }],
-  ])('settles no lane once the pass budget ends during its status read, which %s', async (_case, answer) => {
-    const budget = new AbortController();
-    const checked: number[] = [];
-    // Either answer would otherwise settle these lanes.
-    const longAgo = NOW - WIKI_GENERATION_ABSENT_AFTER_MS - 1;
-    const { runtime, failed } = reconciliation(
-      [lane(0, longAgo), lane(1, longAgo), lane(2, longAgo)],
-      async (number) => {
-        checked.push(number);
-        // The first status read outlasts the pass.
-        budget.abort();
-        return answer(budget.signal);
-      },
-      budget,
-    );
-    await reconcileWikiGenerationLanes(runtime);
-    expect(checked).toEqual([0]);
-    expect(failed).toEqual([]);
-    expect(runtime.report).not.toHaveBeenCalled();
-    expect(runtime.reportBudgetEnded).toHaveBeenCalledExactlyOnceWith(3);
-  });
-
-  it('leaves a recently started lane to settle itself', async () => {
-    const { runtime, failed } = reconciliation([lane(0, NOW - 60_000)], async () => 'errored');
-    await reconcileWikiGenerationLanes(runtime);
-    expect(failed).toEqual([]);
-  });
-
-  it('takes a lane whose Workflow cannot be read as never started only long after its start', async () => {
-    const absent = async () => { throw new Error('instance does not exist'); };
-    const recent = reconciliation([lane(0, NOW - 3_600_000)], absent);
-    await reconcileWikiGenerationLanes(recent.runtime);
-    expect(recent.failed).toEqual([]);
-    expect(recent.runtime.report).toHaveBeenCalledOnce();
-
-    const old = reconciliation([lane(0, NOW - WIKI_GENERATION_ABSENT_AFTER_MS - 1)], absent);
-    await reconcileWikiGenerationLanes(old.runtime);
-    expect(old.failed).toEqual([{ runId: RUN, lane: 0, reason: 'not_started' }]);
   });
 });
 
@@ -496,7 +422,7 @@ describe('runWikiGenerationLane', () => {
   function lane(prompts: (WikiGroupAnswer | Error)[], options: {
     groups?: string[][];
     review?: true;
-    replayedSettlement?: string[];
+    checkpoints?: Readonly<Record<string, unknown>>;
     overrides?: Partial<WikiGenerationLaneRuntime>;
   } = {}) {
     const messages: string[] = [];
@@ -505,6 +431,7 @@ describe('runWikiGenerationLane', () => {
     const queue = [...prompts];
     const mocks = {
       readSettings: async () => settings,
+      credentialAvailable: async () => true,
       loadRelease: async () => release as never,
       readReferenceIndex: async () => ({ versions: [{ version: 'v54', coreVersions: ['5.4.0'], characters: [42], lore: [] }] }),
       prepareImages: async () => ({ pending: 0, created: 0, images: { [A]: [image as never], [C]: [] } }),
@@ -529,12 +456,13 @@ describe('runWikiGenerationLane', () => {
       settle: vi.fn<WikiGenerationLaneRuntime['settle']>(async () => undefined),
       failPending: vi.fn<WikiGenerationLaneRuntime['failPending']>(async () => undefined),
       release: vi.fn(async () => undefined),
+      reportWarning: vi.fn<WikiGenerationLaneRuntime['reportWarning']>(),
       now: () => 1_000,
     } satisfies WikiGenerationLaneRuntime;
     const runtime: WikiGenerationLaneRuntime = { ...mocks, ...options.overrides };
     const step: WikiGenerationStep = {
       async do<T>(name: string, _policy: Parameters<WikiGenerationStep['do']>[1], callback: () => Promise<T>) {
-        if (name === 'group 1: settle' && options.replayedSettlement !== undefined) return options.replayedSettlement as T;
+        if (options.checkpoints && Object.hasOwn(options.checkpoints, name)) return options.checkpoints[name] as T;
         return callback();
       },
       async prompt(name, { output, prompt }) {
@@ -592,17 +520,38 @@ describe('runWikiGenerationLane', () => {
     expect(runtime.select).not.toHaveBeenCalledWith(expect.objectContaining({ entryId: A }));
   });
 
-  it('starts no conversation when every entry only takes new images', async () => {
+  it('publishes an all-image refresh without reading or preparing the Agent', async () => {
     const { run, runtime } = lane([], {
       overrides: {
+        readSettings: async () => { throw new Error('Agent offline'); },
         refreshImages: async ({ runId, entryId }) => (
           { status: 'selected', revision: { revisionId: wikiGenerationOperationId(runId, entryId) } }
         ),
       },
     });
-    expect(await run()).toMatchObject({ status: 'completed', entries: [{ entryId: A }, { entryId: B }] });
+    expect(await run()).toMatchObject({
+      status: 'completed', entries: [{ entryId: A }, { entryId: B }], model: null, usage: { modelSteps: 0 },
+    });
+    expect(runtime.prepareAgent).not.toHaveBeenCalled();
     expect(runtime.beginGroup).not.toHaveBeenCalled();
     expect(runtime.startPublication).toHaveBeenCalledOnce();
+  });
+
+  it('publishes the refreshed entries of a mixed lane even when the writer has no credential', async () => {
+    const { run, runtime } = lane([], {
+      overrides: {
+        credentialAvailable: async () => false,
+        refreshImages: async ({ runId, entryId }) => entryId === A
+          ? { status: 'selected', revision: { revisionId: wikiGenerationOperationId(runId, entryId) } }
+          : { status: 'unwritten' },
+      },
+    });
+    expect(await run()).toMatchObject({ status: 'unavailable', reason: 'credential_missing', refreshed: 1 });
+    expect(runtime.settle).toHaveBeenCalledExactlyOnceWith(RUN, [
+      { entryId: A, status: 'selected', revisionId: wikiGenerationOperationId(RUN, A) },
+    ]);
+    expect(runtime.startPublication).toHaveBeenCalledOnce();
+    expect(runtime.failPending).toHaveBeenCalledExactlyOnceWith({ runId: RUN, lane: 0, reason: 'credential_missing' });
   });
 
   it('keeps an accepted proposal during correction and starts no publication', async () => {
@@ -652,6 +601,37 @@ describe('runWikiGenerationLane', () => {
     expect(runtime.startPublication).toHaveBeenCalledAfter(runtime.select);
     expect(runtime.release).toHaveBeenCalledOnce();
     expect(runtime.release).toHaveBeenCalledAfter(runtime.startPublication);
+  });
+
+  it('keeps the published result when usage and cleanup both fail', async () => {
+    const usageError = new Error('Usage read failed');
+    const releaseError = new Error('Agent release failed');
+    const { run, runtime } = lane([{ entries: [document(A)] }], {
+      groups: [[A]],
+      overrides: {
+        readUsage: async () => { throw usageError; },
+        release: async () => { throw releaseError; },
+      },
+    });
+    await expect(run()).resolves.toMatchObject({
+      status: 'completed', entries: [{ entryId: A, status: 'selected' }], usage: null,
+    });
+    expect(runtime.startPublication).toHaveBeenCalledOnce();
+    expect(runtime.failPending).not.toHaveBeenCalled();
+    expect(runtime.reportWarning).toHaveBeenCalledWith(usageError, 'model_usage');
+    expect(runtime.reportWarning).toHaveBeenCalledWith(releaseError, 'release');
+  });
+
+  it('surfaces the original generation error when cleanup also fails', async () => {
+    const storageError = new Error('Source storage unavailable');
+    const { run, runtime } = lane([], {
+      overrides: {
+        loadRelease: async () => { throw storageError; },
+        release: async () => { throw new Error('Agent release failed'); },
+      },
+    });
+    await expect(run()).rejects.toBe(storageError);
+    expect(runtime.failPending).toHaveBeenCalledWith({ runId: RUN, lane: 0, reason: 'interrupted' });
   });
 
   it('selects the accepted document at once and returns only the refused one to the Agent', async () => {
@@ -770,7 +750,7 @@ describe('runWikiGenerationLane', () => {
     // A shipped Workflow checkpoints revision IDs, even when the current body is replayed.
     const priorRevisionId = '66283b10-3b28-853c-aad9-11d68594fb34';
     const { run } = lane([failure('ThinkPromptTimeoutError'), { entries: [document(C)] }], {
-      groups: [[A, B], [C]], replayedSettlement: [priorRevisionId],
+      groups: [[A, B], [C]], checkpoints: { 'group 1: settle': [priorRevisionId] },
     });
     expect(await run()).toMatchObject({
       entries: [
@@ -781,7 +761,37 @@ describe('runWikiGenerationLane', () => {
     });
   });
 
-  it('stops the lane once the provider failed a turn past its retries', async () => {
+  it('keeps committed entries and writes the next group after Think interrupts a submission', async () => {
+    const interrupted = failure('ThinkPromptError', 'Submission was interrupted after messages were applied.');
+    const { run } = lane([{ entries: [document(A)] }, interrupted, { entries: [document(C)] }], {
+      groups: [[A, B], [C]],
+    });
+    expect(await run()).toMatchObject({
+      status: 'completed',
+      entries: [
+        { entryId: A, status: 'selected' },
+        { entryId: B, status: 'failed', reason: 'turn_failed' },
+        { entryId: C, status: 'selected' },
+      ],
+    });
+  });
+
+  it('replays an older group without prompting for entries it already recorded as not run', async () => {
+    const interrupted = failure('ThinkPromptError', 'Submission was interrupted after messages were applied.');
+    const { run, runtime } = lane([interrupted], {
+      groups: [[A], [B]],
+      checkpoints: { 'group 1: begin': null, 'group 1: settle': [], 'group 1: record': null, 'group 2: record': null },
+    });
+    expect(await run()).toMatchObject({
+      entries: [
+        { entryId: A, status: 'failed', reason: 'provider' },
+        { entryId: B, status: 'failed', reason: 'not_run' },
+      ],
+    });
+    expect(runtime.beginGroup).not.toHaveBeenCalled();
+  });
+
+  it('stops the lane once the provider stays unavailable past its retries', async () => {
     const unavailable = failure('ThinkPromptError', 'Failed after 3 attempts. Last error: Service Unavailable');
     const { run, runtime } = lane([unavailable], { groups: [[A, B], [C]] });
     expect(await run()).toMatchObject({

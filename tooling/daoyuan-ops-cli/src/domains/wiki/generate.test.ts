@@ -25,13 +25,13 @@ const ready = {
   runs: [run13],
 };
 
-function workshop(data: unknown) {
+function workshop(data: unknown, schemaVersion = 1) {
   const calls: unknown[] = [];
   vi.stubGlobal('fetch', vi.fn(async (raw: string, init?: RequestInit) => {
     expect(new URL(raw).pathname).toBe(WIKI_GENERATION_PATH);
     expect(init?.method).toBe('POST');
     calls.push(JSON.parse(String(init?.body)));
-    return Response.json({ schemaVersion: 1, data });
+    return Response.json({ schemaVersion, data });
   }));
   return calls;
 }
@@ -65,6 +65,11 @@ it.each([
   expect(await run({})).toMatchObject({ status: 'passed', data: { runs: [{ kept }] } });
 });
 
+it('reads a v2 refresh plan without a configured writer', async () => {
+  workshop({ ...ready, model: null, sdkRevision: null }, 2);
+  expect(await run({})).toMatchObject({ status: 'passed', data: { model: null, sdkRevision: null } });
+});
+
 it('rejects a generation response missing a baseline kept count', async () => {
   workshop({ ...ready, runs: [{ ...run13, kept: { human: 1, hidden: 0, in_progress: 3 } }] });
   await expect(run({})).rejects.toThrow('returned an unrecognized response');
@@ -76,9 +81,11 @@ it('starts the run for the named entries with --apply', async () => {
     ...ready,
     runs: [{ ...run13, entries: 1, runId, lanes: [{ lane: 0, groups: 1, entries: 1, workflowRunId: `wiki-generation-${runId}-0` }] }],
   });
-  const result = await run({ apply: true, entry: [entry] });
+  const clientRequestId = '019b1022-8a8e-7a86-96e8-3d458ac37303';
+  const result = await run({ apply: true, entry: [entry], clientRequestId });
   expect(calls).toEqual([{ schemaVersion: 1, data: { packageId, entryIds: [entry], apply: true } }]);
-  expect(result).toMatchObject({ status: 'passed', data: { applied: true, runs: [{ runId }] } });
+  expect(new Headers(vi.mocked(fetch).mock.calls[0]?.[1]?.headers).get('Idempotency-Key')).toBe(clientRequestId);
+  expect(result).toMatchObject({ status: 'passed', data: { applied: true, clientRequestId, runs: [{ runId }] } });
 });
 
 it('fails with the reason generation is unavailable', async () => {
