@@ -1,7 +1,6 @@
 import {
   createLoader,
   createMultiParser,
-  createParser,
   createSerializer,
   parseAsBoolean,
   parseAsString,
@@ -26,14 +25,16 @@ function parseFilterQueries(queries: readonly string[], list: typeof commaSepara
   return queries.flatMap((query) => list.parse(query) ?? []);
 }
 
-/** A filter set is in its default state whenever every domain value is selected. */
-function parseAsFilterSet(values: readonly string[]) {
-  return createParser({
-    parse: commaSeparatedStrings.parse,
-    serialize: commaSeparatedStrings.serialize,
+/** Gallery URLs write one list. Modal return URLs can repeat the same key. */
+function parseAsFilterSet(list = commaSeparatedStrings) {
+  return createMultiParser<string[]>({
+    parse: (queries) => parseFilterQueries(queries, list),
+    serialize: (values) => [list.serialize(values)],
     eq: hasSameMembers,
-  }).withDefault([...values]);
+  });
 }
+
+const filterSet = parseAsFilterSet();
 
 /**
  * Gallery filter search parameters, in the order a modal background search
@@ -43,14 +44,10 @@ function parseAsFilterSet(values: readonly string[]) {
 export const galleryFilterSearchParams = {
   q: parseAsString.withDefault(''),
   searchMode: parseAsStringLiteral(GALLERY_SEARCH_MODE_VALUES).withDefault('keywords'),
-  gender: parseAsFilterSet(GENDERS),
-  world: createMultiParser<string[]>({
-    parse: (queries) => parseFilterQueries(queries, commaSeparatedWorlds),
-    serialize: (values) => [commaSeparatedWorlds.serialize(values)],
-    eq: hasSameMembers,
-  }),
-  realm: parseAsFilterSet(REALM_TIERS),
-  affiliation: parseAsFilterSet(AFFILIATIONS),
+  gender: filterSet.withDefault([...GENDERS]),
+  world: parseAsFilterSet(commaSeparatedWorlds),
+  realm: filterSet.withDefault([...REALM_TIERS]),
+  affiliation: filterSet.withDefault([...AFFILIATIONS]),
   [WORKSHOP_LIST_PACKAGE_PARAM]: commaSeparatedStrings,
   favorites: parseAsBoolean.withDefault(false),
   sort: parseAsStringLiteral(GALLERY_ORDER_MODES).withDefault('discovery'),
