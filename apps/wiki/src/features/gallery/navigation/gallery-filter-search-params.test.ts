@@ -53,8 +53,13 @@ describe('Gallery filter search params', () => {
     )).toBe('?gender=&world=%E7%8E%84%E5%A4%A9%E7%95%8C&world=%E4%BB%99%E7%95%8C');
   });
 
-  it('keeps a Workshop package\'s own faction in a preserved background search', () => {
-    expect(backgroundSearchRoundTrip('?affiliation=Sky+Sect')).toBe('?affiliation=Sky+Sect');
+  it('keeps every selected Workshop faction when restoring or reopening a modal background URL', () => {
+    const search = new URLSearchParams('?affiliation=Sky%252CSea&affiliation=Sun+Hall');
+    const factions = ['Sky%2CSea', 'Sun Hall'];
+
+    expect(mergeGalleryFilterSearch(loadGalleryUrl(''), search).affiliation).toEqual(factions);
+    expect(loadGalleryUrl(search).affiliation).toEqual(factions);
+    expect(backgroundSearchForGalleryUrl(serializeGalleryUrl({ affiliation: factions }))).toBe(`?${search}`);
   });
 
   it('round-trips a custom Workshop world containing a comma as one background filter value', () => {
