@@ -113,7 +113,7 @@ async function readLane(database: Pick<WorkshopDatabase, 'select'>, pending: Pen
  */
 export function createRunWikiGenerationOperation(
   database: WorkshopDatabaseExecutor,
-  runtime: (packageId: string) => WikiGenerationStartRuntime,
+  runtime: (packageId: string) => Omit<WikiGenerationStartRuntime, 'recordRun' | 'failLane'>,
   instanceId: (lane: Readonly<{ runId: string; lane: number }>) => string,
 ): RunWikiGenerationOperation {
   return async ({ input, ...identity }, decodeResult, prepare) => {
@@ -132,24 +132,21 @@ export function createRunWikiGenerationOperation(
     if (receipt === null) {
       // Resolve the target and all external reads before taking any database locks.
       const plan = await prepare();
-      const works: {
-        index: number;
-        packageId: string;
-        newRunId: () => string;
-        prepared: Awaited<ReturnType<typeof prepareWikiGeneration>>;
-      }[] = [];
+      const works = [];
       for (const [index, request] of plan.requests.entries()) {
         const bindings = runtime(request.packageId);
-        works.push({ index, packageId: request.packageId, newRunId: bindings.newRunId, prepared: await prepareWikiGeneration(request, bindings) });
+        const prepared = await prepareWikiGeneration(request, bindings);
+        works.push({ index, packageId: request.packageId, newRunId: bindings.newRunId, prepared });
       }
+      // Competing bulk commands take package locks in the same order.
+      const lockOrder = works.sort((a, b) => a.packageId.localeCompare(b.packageId));
       receipt = await database((db) => db.transaction(async (transaction) => {
         await transaction.execute(sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
         const existing = await read(transaction);
         if (existing !== null) return existing;
         const pending: PendingLane[] = [];
         const starts: WikiGenerationStart[] = [];
-        // Competing bulk commands take package locks in the same order.
-        for (const work of works.sort((a, b) => a.packageId.localeCompare(b.packageId))) {
+        for (const work of lockOrder) {
           starts[work.index] = await admitWikiGeneration(work.prepared, {
             newRunId: work.newRunId,
             recordRun: (record) => recordWikiGenerationRunInTransaction(transaction, record),

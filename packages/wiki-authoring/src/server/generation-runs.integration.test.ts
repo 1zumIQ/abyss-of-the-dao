@@ -111,8 +111,6 @@ describe('manual generation operations', () => {
       readSdkManifest: async () => ({ contract: 2, revision: SDK_REVISION, trusted: [], network: { allow: [] } }),
       credentialAvailable: async () => true,
       newRunId: randomUUID,
-      recordRun: (record) => testDatabase.execute((db) => recordWikiGenerationRun(db, record)),
-      failLane: (lane) => testDatabase.execute((db) => failPendingWikiGenerationLane(db, lane)),
       reportStartFailure() {},
       startLane: deliver,
     }), instanceId);
@@ -155,20 +153,19 @@ describe('manual generation operations', () => {
           }]}}}'::jsonb
       )
     `);
-    const runIds = await operation(async (input) => instanceId(input))({
+    const result = await operation(async (input) => instanceId(input))({
       actorProfileId: '018f0000-0000-7000-8000-000000000001', id: '018f0000-0000-7000-8000-000000000002',
       command: 'regenerate', input: { type: 'entries', entries: [{ entryId: '018f0000-0000-7000-8000-000000000003', revisionId: null }] },
-    }, (stored) => z.object({ works: z.array(z.object({ runIds: z.array(z.uuid()) })) }).parse(stored).works.flatMap((w) => w.runIds),
-    planWorks([]));
-    expect(runIds).toEqual(['018f0000-0000-7000-8000-000000000004']);
+    }, (stored) => stored, planWorks([]));
+    expect(result).toMatchObject({ works: [{ runIds: ['018f0000-0000-7000-8000-000000000004'] }] });
   });
 
   it('replays the same settled proposal retry while a new intentional retry can write again', async () => {
     const prior = await start({ rewrite: true, lanes: [entries], skipped: [] });
     await testDatabase.execute((db) => failPendingWikiGenerationLane(db, { runId: prior.runId, lane: 0, reason: 'provider' }));
-    const delivery = new Set<string>();
+    const started: string[] = [];
     const execute = operation(async (input) => {
-      delivery.add(input.runId);
+      started.push(input.runId);
       await propose(input);
       return instanceId(input);
     });
@@ -177,10 +174,10 @@ describe('manual generation operations', () => {
     const first = await execute(command, decode, admit);
     expect(await run(first[0]!)).toMatchObject({ run: { status: 'succeeded', retryOfRunId: prior.runId } });
     expect(await execute(command, decode, admit)).toEqual(first);
-    expect(delivery.size).toBe(1);
     await expect(execute({ ...command, input: { runId: randomUUID() } }, decode, admit)).rejects.toBeInstanceOf(WikiGenerationOperationConflict);
-    expect(await execute({ ...command, id: randomUUID() }, decode, admit)).not.toEqual(first);
-    expect(delivery.size).toBe(2);
+    const next = await execute({ ...command, id: randomUUID() }, decode, admit);
+    expect(next).not.toEqual(first);
+    expect(started).toEqual([...first, ...next]);
   });
 
   it('resumes only undelivered works after interruption without reevaluating a bulk filter', async () => {
@@ -369,7 +366,7 @@ describe('the Wiki generation run record', () => {
     const unsettled = (age: number) => testDatabase.execute((database) =>
       readUnsettledWikiGenerationLanes(database, now + age));
     expect(await unsettled(0)).toEqual([]);
-    expect(await unsettled(60 * 60_000)).toEqual([{ runId: started.runId, lane: 0, inactiveSince: null }]);
+    expect(await unsettled(60 * 60_000)).toEqual([{ runId: started.runId, lane: 0 }]);
     expect(await unsettled(3 * 24 * 60 * 60_000)).toEqual([
       { runId: started.runId, lane: 0, inactiveSince: expect.any(Date) },
     ]);
@@ -405,8 +402,8 @@ describe('the Wiki generation run record', () => {
         ]));
       }
       expect(await testDatabase.execute((database) => failPendingWikiGenerationLane(database, {
-        runId: started.runId, lane: 0, reason: 'not_started',
-      }, cutoff))).toBe(false);
+        runId: started.runId, lane: 0, reason: 'not_started', inactiveSince: cutoff,
+      }))).toBe(false);
       expect((await run(started.runId))?.entries).toContainEqual(expect.objectContaining({
         entryId: entries[1], outcome: 'pending',
       }));

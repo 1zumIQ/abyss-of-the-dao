@@ -222,14 +222,14 @@ export function createAgentSettingsPolicy(options: AgentSettingsPolicyOptions) {
   /** The administration view of decoded settings, with whether the key secret is set. */
   function view(
     result: AgentSettingsResult,
-    keyConfigured: (provider: AgentProvider) => boolean,
+    keyConfigured: boolean,
   ): z.infer<typeof viewSchema> {
     if (result.kind === 'unconfigured') return { status: 'unconfigured' };
     if (result.kind === 'invalid') return { status: 'invalid', problems: result.problems.slice(0, 32) };
     const { settings } = result;
     return {
       status: 'configured',
-      provider: { ...settings.provider, keyConfigured: keyConfigured(settings.provider) },
+      provider: { ...settings.provider, keyConfigured },
       model: settings.model,
       modelId: agentModelId(settings),
       effort: settings.effort,

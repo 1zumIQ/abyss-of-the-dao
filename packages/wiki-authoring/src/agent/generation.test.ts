@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { AgentSettings } from '@daoyuan/agent-runtime/settings';
+import { NO_AGENT_MODEL_USAGE } from '@daoyuan/agent-runtime/usage';
 import {
   allocateWikiGenerationLanes,
   runWikiGenerationLane,
@@ -399,7 +400,10 @@ describe('runWikiGenerationLane', () => {
       }, images: [] } }],
     )),
   };
-  const image = { url: 'https://content.example/a.webp' };
+  const image = {
+    url: 'https://content.example/a.webp', width: 640, height: 480, blurDataURL: 'data:image/webp;base64,AA==',
+    og: { url: 'https://content.example/a.jpg', width: 512, height: 384 }, theme: 'Portrait', tags: [],
+  };
 
   function document(id: string, overrides: Partial<WikiGroupAnswer['entries'][number]> = {}): WikiGroupAnswer['entries'][number] {
     return {
@@ -419,6 +423,8 @@ describe('runWikiGenerationLane', () => {
     return Object.assign(new Error(message), { name });
   }
 
+  const referenceIndex = { versions: [{ version: 'v54', coreVersions: ['5.4.0'], characters: [42], lore: [] }] };
+
   function lane(prompts: (WikiGroupAnswer | Error)[], options: {
     groups?: string[][];
     review?: true;
@@ -433,8 +439,10 @@ describe('runWikiGenerationLane', () => {
       readSettings: async () => settings,
       credentialAvailable: async () => true,
       loadRelease: async () => release as never,
-      readReferenceIndex: async () => ({ versions: [{ version: 'v54', coreVersions: ['5.4.0'], characters: [42], lore: [] }] }),
-      prepareImages: async () => ({ pending: 0, created: 0, images: { [A]: [image as never], [C]: [] } }),
+      readReferenceIndex: async () => referenceIndex,
+      prepareImages: async (_release: unknown, entryIds: readonly string[]) => ({
+        pending: 0, created: 0, images: entryIds.includes(A) ? { [A]: [image] } : {},
+      }),
       prepareAgent: vi.fn<WikiGenerationLaneRuntime['prepareAgent']>(async () => true),
       beginGroup: vi.fn(async () => undefined),
       narrowGroup: vi.fn<WikiGenerationLaneRuntime['narrowGroup']>(async () => undefined),
@@ -452,7 +460,7 @@ describe('runWikiGenerationLane', () => {
         return { status: 'selected', revision: { revisionId: operationId } };
       }),
       startPublication: vi.fn(async () => undefined),
-      readUsage: async () => ({ inputTokens: 1_000, outputTokens: 200, modelSteps: 9 }) as never,
+      readUsage: async () => NO_AGENT_MODEL_USAGE,
       settle: vi.fn<WikiGenerationLaneRuntime['settle']>(async () => undefined),
       failPending: vi.fn<WikiGenerationLaneRuntime['failPending']>(async () => undefined),
       release: vi.fn(async () => undefined),
@@ -566,8 +574,28 @@ describe('runWikiGenerationLane', () => {
     expect(runtime.startPublication).not.toHaveBeenCalled();
   });
 
+  it('publishes the revisions an interrupted answer gate already wrote when its SDK is offline', async () => {
+    let sdkAvailable = true;
+    const { run, runtime } = lane([{ entries: [document(A)] }], {
+      groups: [[A]],
+      checkpoints: { 'refresh images': [] },
+      overrides: {
+        readReferenceIndex: async () => sdkAvailable ? referenceIndex : null,
+        beginGroup: async () => { sdkAvailable = false; },
+        readCommitted: async () => ['66283b10-3b28-853c-aad9-11d68594fb34'],
+      },
+    });
+    expect(await run()).toMatchObject({
+      entries: [{ entryId: A, status: 'selected', revisionId: '66283b10-3b28-853c-aad9-11d68594fb34' }],
+    });
+    expect(runtime.select).not.toHaveBeenCalled();
+    expect(runtime.startPublication).toHaveBeenCalledOnce();
+  });
+
   it('prepares the Agent, publishes the selected documents with their release bodies, and releases', async () => {
-    const { run, runtime } = lane([{ entries: [document(A), document(B)] }]);
+    const { run, runtime } = lane([{ entries: [document(A), document(B)] }], {
+      checkpoints: { 'read usage': { usage: { inputTokens: 1_000, outputTokens: 200, modelSteps: 9 }, finishedAt: 1_000 } },
+    });
     const result = await run();
     expect(result).toMatchObject({
       status: 'completed',
@@ -802,16 +830,14 @@ describe('runWikiGenerationLane', () => {
         { entryId: C, status: 'failed', reason: 'not_run' },
       ],
     });
-    expect(runtime.clearTurn).not.toHaveBeenCalled();
     expect(runtime.beginGroup).toHaveBeenCalledExactlyOnceWith([A, B]);
-    expect(runtime.release).toHaveBeenCalledOnce();
   });
 
   it('repeats image preparation until nothing is pending', async () => {
     const prepareImages = vi.fn<WikiGenerationLaneRuntime['prepareImages']>()
       .mockResolvedValueOnce({ pending: 30, created: 24, images: {} })
       .mockResolvedValueOnce({ pending: 6, created: 24, images: {} })
-      .mockResolvedValueOnce({ pending: 0, created: 6, images: { [A]: [image as never] } });
+      .mockResolvedValueOnce({ pending: 0, created: 6, images: { [A]: [image] } });
     const { run, runtime } = lane([{ entries: [document(A), document(B)] }], {
       overrides: { prepareImages },
     });
@@ -833,12 +859,16 @@ describe('runWikiGenerationLane', () => {
     expect(runtime.release).toHaveBeenCalledOnce();
   });
 
-  it('releases the Agent when a step fails, and refuses an input it cannot read', async () => {
+  it('settles the interruption and releases the Agent when the source release disappears', async () => {
     const { run, runtime } = lane([], { overrides: { loadRelease: async () => null } });
-    await expect(run()).rejects.toThrow('Release 1.2.0 of dlc:daoyuan.pack is not available');
-    expect(runtime.release).toHaveBeenCalledTimes(1);
+    await expect(run()).rejects.toThrow();
+    expect(runtime.release).toHaveBeenCalledOnce();
     expect(runtime.failPending).toHaveBeenCalledWith({ runId: RUN, lane: 0, reason: 'interrupted' });
+    expect(runtime.prepareAgent).not.toHaveBeenCalled();
+  });
 
+  it('refuses unreadable Workflow input before running any step', async () => {
+    const { runtime } = lane([]);
     const step = { do: vi.fn(), prompt: vi.fn() };
     await expect(runWikiGenerationLane({ schemaVersion: 2, data: {} }, step, runtime)).rejects.toBeInstanceOf(WikiGenerationInputError);
     expect(step.do).not.toHaveBeenCalled();

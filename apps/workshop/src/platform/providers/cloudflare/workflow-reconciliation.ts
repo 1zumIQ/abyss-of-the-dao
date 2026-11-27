@@ -113,13 +113,16 @@ export async function reconcileWorkshopWorkflows(
     const agent = await getAgentByName(workerEnv.WORKSHOP_SCRIPT_REVIEW_AGENT, attemptId);
     await agent.releaseReview();
   };
-  const settleWikiLane = async (work: WikiGenerationUnsettledLane, reason: 'interrupted' | 'not_started') => {
-    const settled = await withWorkshopDb((database) => failPendingWikiGenerationLane(
-      database,
-      { runId: work.runId, lane: work.lane, reason },
-      reason === 'not_started' ? work.inactiveSince ?? undefined : undefined,
-    ), envConfig);
-    if (settled) await workerEnv.WORKSHOP_WIKI_SUMMARY_AGENT.getByName(wikiGenerationLaneAgentName(work)).releaseGeneration();
+  const settleWikiLane = async (
+    work: WikiGenerationUnsettledLane, reason: 'interrupted' | 'not_started', inactiveSince?: Date,
+  ) => {
+    const settled = await withWorkshopDb((database) => failPendingWikiGenerationLane(database, {
+      runId: work.runId, lane: work.lane, reason, inactiveSince,
+    }), envConfig);
+    if (settled) {
+      const agent = workerEnv.WORKSHOP_WIKI_SUMMARY_AGENT.getByName(wikiGenerationLaneAgentName(work));
+      await agent.releaseGeneration();
+    }
   };
   const reconcilers = [
     ['publication', async () => {
@@ -172,10 +175,10 @@ export async function reconcileWorkshopWorkflows(
       await reconcileExecutions(
         workerEnv,
         budget,
-        lanes.map((lane) => ({ ...lane, kind: 'wiki_generation' as const, canRecoverUnknown: lane.inactiveSince !== null })),
+        lanes.map((lane) => ({ ...lane, kind: 'wiki_generation' as const, canRecoverUnknown: lane.inactiveSince !== undefined })),
         {
           settleTerminal: (lane) => settleWikiLane(lane, 'interrupted'),
-          recoverUnknown: (lane) => settleWikiLane(lane, 'not_started'),
+          recoverUnknown: (lane) => settleWikiLane(lane, 'not_started', lane.inactiveSince),
         },
       );
     }],

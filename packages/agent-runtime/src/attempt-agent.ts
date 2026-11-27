@@ -238,7 +238,7 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
     return `${this.task.storagePrefix}:${name}`;
   }
 
-  protected sandbox(): AgentSandbox {
+  private sandbox(): AgentSandbox {
     return this.delivery.sandboxes(this.env).getByName(`${this.name}/agent`);
   }
 
@@ -249,7 +249,7 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
    */
   protected async prepareSandbox(
     manifest: AgentSdkManifest,
-    writeMaterials: (write: (path: string, content: string) => Promise<void>) => Promise<void>,
+    writeMaterials?: (write: (path: string, content: string) => Promise<void>) => Promise<void>,
   ): Promise<boolean> {
     const sandbox = this.sandbox();
     const started = await sandbox.startCheckout({
@@ -259,7 +259,7 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
       allow: manifest.network.allow,
     });
     if (!started) return false;
-    await writeMaterials((path, content) => sandbox.writeMaterial(path, content));
+    await writeMaterials?.((path, content) => sandbox.writeMaterial(path, content));
     await sandbox.bootstrapCheckout();
     return true;
   }

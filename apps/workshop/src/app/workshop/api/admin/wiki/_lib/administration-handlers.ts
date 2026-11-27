@@ -33,6 +33,7 @@ import {
   wikiAuthoringUuidSchema,
   wikiBulkCommandSchema,
   wikiBulkResponseSchema,
+  wikiGenerationTotals,
   wikiQueueQuerySchema,
   wikiQueueResponseSchema,
   wikiRegenerationResultSchema,
@@ -74,9 +75,7 @@ const RELEASE_READ_CONCURRENCY = 4;
 export type WikiAdministrationHandlerDependencies = GenerationCommands & Readonly<{
   environment: WorkshopEnvironment;
   evaluateMutationRequest: (request: Request, environment: WorkshopEnvironment) => WorkshopBrowserMutationGuardResult;
-  requireAccess: (request: Request, environment: WorkshopEnvironment) => Promise<void>;
-  /** The profile of the request's actor, read after access was granted. */
-  readActorProfileId: (request: Request, environment: WorkshopEnvironment) => Promise<string | null>;
+  requireAccess: (request: Request, environment: WorkshopEnvironment) => Promise<string>;
   database: WorkshopDatabaseExecutor;
   loadRelease: (identity: Readonly<{ packageId: string; version: string }>) => Promise<Release | null>;
   /** Requests one publication run. It never rejects: a start that fails is reported by its owner. */
@@ -177,7 +176,7 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
     request: Request,
     operation: string,
     method: 'GET' | 'POST',
-    run: () => Promise<Response>,
+    run: (actorProfileId: string) => Promise<Response>,
   ): Promise<Response> {
     if (environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
       return workshopPublisherAdminHttpError('NOT_FOUND');
@@ -194,8 +193,8 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
       return workshopPublisherAdminHttpError('INVALID_REQUEST');
     }
     try {
-      await dependencies.requireAccess(request, environment);
-      return await run();
+      const actorProfileId = await dependencies.requireAccess(request, environment);
+      return await run(actorProfileId);
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(
         error, 'administration', operation, projectWorkshopPublisherAdminHttpError, request,
@@ -269,16 +268,10 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
         works: starts.map((outcome, index) => {
           const [packageId, { title }] = selectedWorks[index]!;
           const runs = outcome.status === 'ready' ? outcome.runs : [];
-          const kept = { human: 0, hidden: 0, newer_source: 0, unchanged_source: 0, in_progress: 0 };
-          for (const run of runs) {
-            for (const reason of Object.keys(kept) as (keyof typeof kept)[]) kept[reason] += run.kept[reason];
-          }
           return {
             packageId, title, status: outcome.status,
             reason: outcome.status === 'unavailable' ? outcome.reason : null,
-            entries: runs.reduce((total, run) => total + run.entries, 0),
-            kept,
-            lanes: runs.reduce((total, run) => total + run.lanes.length, 0),
+            ...wikiGenerationTotals(runs),
             runIds: runs.flatMap(({ runId }) => (runId === null ? [] : [runId])),
           };
         }),
@@ -386,10 +379,8 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
 
     /** One round of a bulk action; a filter-wide review mark or hide repeats while `remaining`. */
     bulk(request: Request): Promise<Response> {
-      return guard(request, 'apply_wiki_bulk_action', 'POST', async () => {
+      return guard(request, 'apply_wiki_bulk_action', 'POST', async (actorProfileId) => {
         if (!hasNoQueryParameters(request)) return workshopPublisherAdminHttpError('INVALID_REQUEST');
-        const actorProfileId = await dependencies.readActorProfileId(request, environment);
-        if (actorProfileId === null) return workshopPublisherAdminHttpError('FORBIDDEN');
         const command = await parseWorkshopJson(request, wikiBulkCommandSchema);
         if (!command.ok) return workshopPublisherAdminHttpError(command.code, command.status);
         return workshopBrowserJsonResponse(wikiBulkResponseSchema, {
@@ -451,12 +442,10 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
 
     /** Starts a run of a finished run's failed and refused entries, as the request's actor. */
     retryRun(request: Request, params: Promise<unknown>): Promise<Response> {
-      return guard(request, 'retry_wiki_generation_run', 'POST', async () => {
+      return guard(request, 'retry_wiki_generation_run', 'POST', async (actorProfileId) => {
         if (!hasNoQueryParameters(request)) return workshopPublisherAdminHttpError('INVALID_REQUEST');
         const parameters = await readWorkshopRouteParameters(params, runParametersSchema);
         if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
-        const actorProfileId = await dependencies.readActorProfileId(request, environment);
-        if (actorProfileId === null) return workshopPublisherAdminHttpError('FORBIDDEN');
         return wikiGenerationCommandResponse(request, dependencies,
           { actorProfileId, command: 'retry', input: parameters },
           async () => {
