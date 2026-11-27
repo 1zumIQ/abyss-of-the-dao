@@ -158,18 +158,18 @@ function lacksWorkshopSearch(catalog: WikiCatalog): boolean {
 async function publishWorkshopSearch(
   store: WikiDatasetStore,
   projected: readonly WikiProjectedWorkshopDataset[],
-  previous: WikiCatalog | undefined,
-  write: (resources: readonly WikiResource[]) => Promise<void>,
+  published: WikiCatalog['workshopSearch'],
+  writeNew: (resources: readonly WikiResource[], repairKey?: string) => Promise<void>,
 ) {
-  const published = previous?.workshopSearch;
-  const bytes = published && await store.get(wikiDatasetKeys.resource(published.manifest));
+  const manifestKey = published && wikiDatasetKeys.resource(published.manifest);
+  const bytes = manifestKey && await store.get(manifestKey);
   const decoded = bytes && sha256Utf8(bytes) === published?.manifest && workshopSearchManifestCodec.safeDecodeJson(bytes);
   const manifest = decoded && decoded.success ? decoded.data.data : undefined;
   const reusable = manifest && requireCanonicalJson(manifest.format) === requireCanonicalJson(CATALOG_SEARCH_FORMAT)
     ? manifest.scopes : {};
   const search = await buildWorkshopSearch(projected.flatMap(({ entries }) => entries), reusable);
   const { resources, reference } = projectWorkshopSearch(search);
-  await write(resources);
+  await writeNew(resources, manifest ? undefined : manifestKey);
   return { reference, failures: search.failures };
 }
 
@@ -255,7 +255,8 @@ export async function publishWikiCatalog(options: WikiPublishedDatasets & WikiPu
   }
 
   const referenced = new Set(previous === null ? [] : workshopResourceKeys(previous.catalog));
-  const writeNew = (resources: readonly WikiResource[]) => write(resources.filter(({ key }) => !referenced.has(key)));
+  const writeNew = (resources: readonly WikiResource[], repairKey?: string) =>
+    write(resources.filter(({ key }) => key === repairKey || !referenced.has(key)));
   const entryIndex = projectWorkshopEntryIndex(plan.workshop);
   const characterIndex = projectWorkshopCharacterIndex(projected);
   const loreIndex = projectWorkshopLoreIndex(projected);
@@ -263,7 +264,7 @@ export async function publishWikiCatalog(options: WikiPublishedDatasets & WikiPu
   await writeNew([entryIndex, characterIndex, loreIndex, citationIndex].flatMap((index) => index ?? []));
   const workshopSearch = projected.length === 0
     ? undefined
-    : await publishWorkshopSearch(store, projected, previous?.catalog, writeNew);
+    : await publishWorkshopSearch(store, projected, previous?.catalog.workshopSearch, writeNew);
   const catalog = projectCatalog({
     fingerprint: plan.fingerprint,
     datasets,

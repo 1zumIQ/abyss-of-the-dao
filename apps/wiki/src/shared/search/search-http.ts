@@ -31,7 +31,7 @@ export type SearchResources = Readonly<{
 /**
  * The search resources a URL token names: their resources, `410` when the
  * token names resources that are no longer published, or `404` when it names
- * no resources of the route's kind.
+ * no resources of the route's kind or requested scope.
  */
 export type SearchResourceLocator = (token: string, scope?: string) => Promise<SearchResources | 404 | 410>;
 
@@ -141,7 +141,6 @@ export async function getSearchResourceResponse(
     ? await resources.loadManifest(request)
     : undefined;
   if (loadedManifest) {
-    if (target.kind === 'artifact' && !Object.hasOwn(loadedManifest.manifest.data.scopes, target.scope)) return unavailable(404);
     const sha256 = target.kind === 'manifest'
       ? loadedManifest.resource.sha256
       : loadedManifest.manifest.data.scopes[target.scope]!.artifacts[target.artifact].sha256;

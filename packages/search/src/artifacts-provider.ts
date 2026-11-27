@@ -185,23 +185,26 @@ function createPartitionedProvider(load: () => Promise<ArtifactSearchProvider[]>
     async search(query, signal, options) {
       try {
         const providers = await waitForSearchResource(leaves(), signal);
+        if (providers.length === 1) return providers[0]!.search(query, signal, options);
         const hits: SearchHit<string, 'orama' | 'substring'>[] = [];
         let provider: 'orama' | 'substring' = 'orama';
+        let failed = false;
         for (let offset = 0; offset < providers.length; offset += 2) {
-          throwIfSearchAborted(signal);
           const results = await Promise.all(providers.slice(offset, offset + 2).map((part) => part.search(query, signal, options)));
           throwIfSearchAborted(signal);
-          // A gone catalog needs a page refresh even if a sibling also failed transiently.
-          const stale = results.find((result) => result.status === 'unavailable' && result.reason === 'stale-resource');
-          if (stale) return stale;
           for (const result of results) {
-            if (result.status !== 'success') return result;
+            if (result.status === 'unavailable') {
+              // A later leaf may still establish that the whole catalog has expired.
+              if (result.reason === 'stale-resource') return result;
+              failed = true;
+              continue;
+            }
             if (result.provider === 'substring') provider = 'substring';
             // BM25 is shard-local. The list's stable source order breaks ties within a tier.
             for (const hit of result.hits) hits.push({ ...hit, score: 0 });
           }
         }
-        throwIfSearchAborted(signal);
+        if (failed) return { status: 'unavailable', reason: 'provider-failed' };
         return { status: 'success', provider, hits };
       } catch (error) {
         throwIfSearchAborted(signal);

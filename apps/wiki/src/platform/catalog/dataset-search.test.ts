@@ -272,15 +272,16 @@ describe('Workshop search resources', () => {
     const token = publish();
     const unsearchedToken = publish(false);
     const locate = createWorkshopSearchResourceLocator(reader());
-    for (const [resource, status] of [
+    for (const [resource, status, request] of [
       [`manifest.${'e'.repeat(64)}.json`, 410],
       [`manifest.${manifestOf('v53')}.json`, 410],
       [`characters.orama.${unsearchedToken}.json`, 404],
       [`manifest.${unsearchedToken}.json`, 404],
       [`fortunes.orama.${token}.json`, 404],
       [`characters-00.orama.${token}.json`, 404],
+      [`characters-00.orama.${token}.json`, 404, new Request('https://wiki.test/search', { headers: { 'If-None-Match': '*' } })],
     ] as const) {
-      const response = await getSearchResourceResponse(locate, isWorkshopSearchShard, resource);
+      const response = await getSearchResourceResponse(locate, isWorkshopSearchShard, resource, request);
       expect(response.status).toBe(status);
       expect(response.headers.get('Cache-Control')).toBe('no-store');
     }

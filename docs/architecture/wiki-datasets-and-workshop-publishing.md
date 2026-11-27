@@ -341,8 +341,10 @@ descriptors first and reports the manifest budget.
 The Wiki requests only the selected kind from its pinned catalog. The provider
 validates each leaf against the gallery keys routed to that prefix and searches
 at most two leaves concurrently. A leaf may recover using its verified fallback.
-An unavailable leaf fails the query; a successful query combines all hits by
-match tier and gallery order. BM25 scores are local to each leaf.
+A single leaf keeps its provider's relevance ranking. Results from multiple
+leaves use match tier and gallery order because BM25 scores are local to each
+leaf. Any unavailable leaf fails the query. An expired catalog prompts a page
+refresh even when another leaf failed transiently.
 
 The boolean `workshop-wiki-browsing` controls public access to both Workshop
 lists and their entries. Wiki's `WIKI_FLAGS` binding uses the environment's
