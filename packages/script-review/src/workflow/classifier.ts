@@ -31,7 +31,10 @@ export const SCRIPT_REVIEW_CLASSIFIER_MAX_REQUEST_BYTES = 828_000;
 export const SCRIPT_REVIEW_CLASSIFIER_REQUEST_BUDGET = SCRIPT_REVIEW_CLASSIFIER_MAX_REQUEST_BYTES.toLocaleString('en-US');
 
 /** The gateway timeout of each classifier request attempt. */
-export const SCRIPT_REVIEW_CLASSIFIER_REQUEST_MS = 60_000;
+const SCRIPT_REVIEW_CLASSIFIER_REQUEST_MS = 60_000;
+/** Time for all Gateway attempts and the exponential backoff between them. */
+export const SCRIPT_REVIEW_CLASSIFIER_CALL_BUDGET_MS = AGENT_MODEL_REQUEST_RETRY.maxAttempts * SCRIPT_REVIEW_CLASSIFIER_REQUEST_MS
+  + (2 ** (AGENT_MODEL_REQUEST_RETRY.maxAttempts - 1) - 1) * AGENT_MODEL_REQUEST_RETRY.retryDelayMs;
 
 /** Identifies the fixed question set; changing a question needs a new ID and reassessment of the threshold. */
 export const SCRIPT_REVIEW_QUESTION_SET_ID = 'script-review-risk-v2';
@@ -312,22 +315,40 @@ export type ScriptReviewClassifier = Readonly<{
     timeoutMs: number;
     retries: typeof AGENT_MODEL_REQUEST_RETRY;
     /** Aborts the call, the gateway's retries included, at the caller's deadline. */
-    signal?: AbortSignal;
+    signal: AbortSignal;
   }>): Promise<ScriptReviewClassifierResult>;
 }>;
 
 /** Calls and decodes the classifier under the same policy for the stage and the Agent's tool. */
 export async function classifyScriptReviewRequest(
   classifier: ScriptReviewClassifier,
-  input: Readonly<{ attemptId: string; entryId: string; request: ScriptReviewDecisionsRequest; signal?: AbortSignal }>,
-): Promise<ScriptReviewDecisionsAnswer | Readonly<{ kind: 'unavailable' }>> {
-  const result = await classifier.decide({
-    model: SCRIPT_REVIEW_CLASSIFIER_MODEL,
-    request: input.request,
-    metadata: { attemptId: input.attemptId, entryId: input.entryId, questionSetId: SCRIPT_REVIEW_QUESTION_SET_ID },
-    timeoutMs: SCRIPT_REVIEW_CLASSIFIER_REQUEST_MS,
-    retries: AGENT_MODEL_REQUEST_RETRY,
-    ...(input.signal === undefined ? {} : { signal: input.signal }),
-  });
-  return result.kind === 'unavailable' ? result : decodeScriptReviewDecisions(result.body);
+  input: Readonly<{
+    attemptId: string;
+    entryId: string;
+    request: ScriptReviewDecisionsRequest;
+    signal?: AbortSignal;
+    /** The Workflow uses the time remaining until its durable stage deadline. */
+    budgetMs?: number;
+  }>,
+): Promise<ScriptReviewDecisionsAnswer | Readonly<{ kind: 'unavailable' | 'timed_out' }>> {
+  const deadline = new AbortController();
+  const signal = input.signal ? AbortSignal.any([input.signal, deadline.signal]) : deadline.signal;
+  const timer = setTimeout(() => deadline.abort(), input.budgetMs ?? SCRIPT_REVIEW_CLASSIFIER_CALL_BUDGET_MS);
+  try {
+    const result = await classifier.decide({
+      model: SCRIPT_REVIEW_CLASSIFIER_MODEL,
+      request: input.request,
+      metadata: { attemptId: input.attemptId, entryId: input.entryId, questionSetId: SCRIPT_REVIEW_QUESTION_SET_ID },
+      timeoutMs: SCRIPT_REVIEW_CLASSIFIER_REQUEST_MS,
+      retries: AGENT_MODEL_REQUEST_RETRY,
+      signal,
+    });
+    return result.kind === 'unavailable' ? result : decodeScriptReviewDecisions(result.body);
+  } catch (error) {
+    input.signal?.throwIfAborted();
+    if (deadline.signal.aborted) return { kind: 'timed_out' };
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
 }

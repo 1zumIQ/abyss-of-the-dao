@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   openWorkshopScriptReviewSandbox,
-  WorkshopScriptReviewOutbound,
   WorkshopScriptReviewSandbox,
 } from './script-review-sandbox';
+import { WorkshopScriptReviewOutbound } from './agent-sandbox';
 
 const mocks = vi.hoisted(() => ({ report: vi.fn() }));
 
@@ -47,7 +47,7 @@ function fakeContainer(options: Readonly<{ output?: (signal: AbortSignal) => Pro
 }
 
 function sandboxWith(container: unknown) {
-  return new WorkshopScriptReviewSandbox({ container } as never, {} as never);
+  return new WorkshopScriptReviewSandbox({ container, id: { name: `${attemptId}/original_scan` } } as never, {} as never);
 }
 
 beforeEach(() => {
@@ -168,7 +168,7 @@ function commandContainer(run: (argv: string[]) => Readonly<{
   return { container, execs };
 }
 
-function agentSandbox(container: unknown, objects: Readonly<Record<string, string>> = {}) {
+function agentSandbox(container: unknown, objects: Readonly<Record<string, string>> = {}, id = attemptId) {
   const outbound = vi.fn(() => ({ fetch: vi.fn() }));
   const bucket = {
     get: vi.fn(async (key: string) => (objects[key] === undefined
@@ -176,7 +176,12 @@ function agentSandbox(container: unknown, objects: Readonly<Record<string, strin
       : { body: new Blob([objects[key]!]).stream() })),
   };
   const sandbox = new WorkshopScriptReviewSandbox(
-    { container, exports: { WorkshopScriptReviewOutbound: outbound } } as never,
+    {
+      container,
+      exports: { WorkshopScriptReviewOutbound: outbound },
+      id: { name: `${id}/agent` },
+      blockConcurrencyWhile: (run: () => Promise<void>) => run(),
+    } as never,
     { WORKSHOP_PRIVATE_OBJECTS: bucket } as never,
   );
   return { sandbox, outbound, bucket };
@@ -267,11 +272,18 @@ it('reports a command its own deadline ended as timed out, with what it printed'
     .resolves.toEqual({ kind: 'timed_out', output: 'partial', truncated: false });
 });
 
-it('renews the idle timeout for each command, which a restart of the object would have cleared', async () => {
+it.each([
+  [attemptId, 30],
+  [`${attemptId}-2`, 120],
+] as const)('restores the turn lifetime for %s when the object restarts with its checkout still running', async (id, minutes) => {
   const { container } = commandContainer();
-  const { sandbox } = agentSandbox(container);
-  await sandbox.runCommand({ command: 'ls' });
-  expect(container.setInactivityTimeout).toHaveBeenCalledExactlyOnceWith(1_800_000);
+  const { sandbox } = agentSandbox(container, { [archiveKey]: 'sdk' }, id);
+  await sandbox.startCheckout({ ...checkout, attemptId: id });
+  expect(container.setInactivityTimeout).toHaveBeenLastCalledWith(minutes * 60_000);
+
+  container.setInactivityTimeout.mockClear();
+  agentSandbox(container, {}, id);
+  expect(container.setInactivityTimeout).toHaveBeenCalledExactlyOnceWith(minutes * 60_000);
 });
 
 it('kills a command that outlives its deadline and keeps what it printed', async () => {
@@ -301,23 +313,25 @@ it('says when the container is gone rather than starting an empty one', async ()
 });
 
 describe('the Agent sandbox outbound policy', () => {
-  function outbound() {
+  function outbound(id = attemptId) {
     return new WorkshopScriptReviewOutbound(
-      { props: { attemptId, allow: ['registry.npmjs.org'] } } as never,
+      { props: { attemptId: id, allow: ['registry.npmjs.org'] } } as never,
       {} as never,
     );
   }
 
-  it('forwards a read of an allowed host without following redirects, and logs it', async () => {
+  it.each([
+    [attemptId, { event: 'script_review.sandbox_outbound', attemptId }],
+    [`${attemptId}-0`, { event: 'wiki.sandbox_outbound', laneId: `${attemptId}-0` }],
+  ] as const)('allows an SDK host, logs its checkout and checks redirects separately (%s)', async (id, identity) => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
     const upstream = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('package'));
     try {
-      const response = await outbound().fetch(new Request('https://registry.npmjs.org/webcrack'));
+      const response = await outbound(id).fetch(new Request('https://registry.npmjs.org/webcrack'));
       expect(await response.text()).toBe('package');
       expect(upstream.mock.calls[0]![1]).toEqual({ redirect: 'manual' });
       expect(JSON.parse(info.mock.calls[0]![0] as string)).toEqual({
-        event: 'script_review.sandbox_outbound',
-        attemptId,
+        ...identity,
         method: 'GET',
         host: 'registry.npmjs.org',
         path: '/webcrack',

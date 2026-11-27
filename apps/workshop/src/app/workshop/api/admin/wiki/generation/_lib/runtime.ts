@@ -6,10 +6,7 @@ import {
 
 import { createWorkshopRegistryBackedRequestIdentity } from '@/app/workshop/_lib/request-identity-runtime';
 import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
-import {
-  readWorkshopWikiAgentSettingsView,
-  startWorkshopWikiGeneration,
-} from '#workshop/provider/wiki-generation';
+import { runWorkshopWikiGenerationOperation, startWorkshopWikiGeneration } from '#workshop/provider/wiki-generation';
 
 import { createWikiGenerationHttpHandlers } from './handlers';
 
@@ -24,6 +21,6 @@ export const wikiGenerationHttpHandlers = createWikiGenerationHttpHandlers({
   readActorProfileId: async (request, environment) => (
     (await requestIdentity.readActor(request, environment))?.profileId ?? null
   ),
-  start: startWorkshopWikiGeneration,
-  readSettingsView: readWorkshopWikiAgentSettingsView,
+  startGeneration: startWorkshopWikiGeneration,
+  runGenerationOperation: runWorkshopWikiGenerationOperation,
 });

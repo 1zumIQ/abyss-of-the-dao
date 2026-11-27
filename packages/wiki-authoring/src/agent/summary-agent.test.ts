@@ -175,17 +175,18 @@ it('prepares the frozen source beside the SDK\'s trusted files and unpacks the S
   await expect(unpublished.agent.prepareGeneration({ files, context })).rejects.toThrow('not available');
 });
 
-it('starts each group with a new conversation and a live sandbox', async () => {
+it('starts a fresh conversation for the group and restores a stopped checkout before its next turn', async () => {
   const { agent, sandbox, stored, clearMessages } = await preparedAgent();
   expect(clearMessages).toHaveBeenCalledOnce();
   expect(stored.get('wiki-summary:group')).toEqual([CHARACTER, LORE]);
-  expect(sandbox.runCommand).toHaveBeenCalledExactlyOnceWith({ command: 'true' });
-  expect(sandbox.startCheckout).toHaveBeenCalledOnce();
 
-  // A sandbox that stopped between groups is unpacked again.
-  sandbox.runCommand.mockResolvedValueOnce({ kind: 'stopped', message: 'Your sandbox stopped.' });
-  await agent.beginGroup([LORE]);
+  // A correction is a new turn in the same group. It can follow a long wait.
+  await agent.narrowGroup([LORE]);
+  sandbox.runCommand.mockResolvedValueOnce({ kind: 'stopped', message: 'The checkout has stopped' });
+  mocks.model.mockResolvedValue({ model: {}, providerOptions: {} });
+  await agent.beforeTurn({ tools: {} } as never);
   expect(stored.get('wiki-summary:group')).toEqual([LORE]);
+  expect(sandbox.runCommand).toHaveBeenCalledExactlyOnceWith({ command: 'true' });
   expect(sandbox.startCheckout).toHaveBeenCalledTimes(2);
   expect(sandbox.bootstrapCheckout).toHaveBeenCalledTimes(2);
 });

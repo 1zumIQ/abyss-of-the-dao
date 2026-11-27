@@ -13,7 +13,8 @@ import {
   type TurnContext,
 } from '@cloudflare/think';
 
-import { createAgentModel, type AgentModelAccess, type AgentModelEnv } from '@daoyuan/agent-runtime/model';
+import { createAgentModel } from '@daoyuan/agent-runtime/model';
+import type { AgentModelAccess, AgentModelEnv } from '@daoyuan/agent-runtime/model-access';
 import {
   AGENT_MODEL_REQUEST_RETRY,
   AGENT_TURN_CONTINUATIONS,
@@ -124,6 +125,9 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
   protected abstract readonly task: AttemptAgentTask;
 
   protected abstract readonly delivery: AttemptAgentDelivery<Env>;
+
+  /** A task whose sandbox can be reconstructed from its immutable inputs restores a stopped checkout. */
+  protected restoreStoppedCheckout?(settings: AgentSettings): Promise<void>;
 
   /** The running turn's step budget and when it must answer, fixed by `beforeTurn`. */
   private turnBudget: Readonly<{ maxSteps: number; answerDueAt: number }> | undefined;
@@ -290,6 +294,9 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
   override async beforeTurn(turn: TurnContext): Promise<TurnConfig> {
     const settings = await this.readTurnSettings();
     if (settings === undefined) throw new Error(`The ${this.delivery.model.agent} has no prepared ${this.task.work}`);
+    // Touch the checkout for every submission, including corrections and conversation restarts.
+    const checkout = await this.sandbox().runCommand({ command: 'true' });
+    if (checkout.kind === 'stopped') await this.restoreStoppedCheckout?.(settings);
     const instructions = await this.workspace.fs.readFile(INSTRUCTIONS_PATH, 'utf8');
     const { model, providerOptions } = await createAgentModel(this.env, this.delivery.model, settings, { attemptId: this.name });
     // The Workflow's wait began with this submission, and a recovered turn continues the same one.
