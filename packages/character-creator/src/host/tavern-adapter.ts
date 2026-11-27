@@ -9,6 +9,10 @@ import { openingMemoryJsonSchema } from './memory-json';
 import { ccText, CreatorError } from '../i18n';
 
 const recordSchema = z.record(z.string(), z.unknown());
+const hostListSchema = z.custom<unknown[]>(Array.isArray, 'Expected an array');
+const swipeSchema = z.object({ swipe_id: openingMessageSchema.shape.swipe_id });
+const replyProbeSchema = swipeSchema.extend({ mes: z.string(), variables: z.unknown() });
+const mvuVariablesSchema = z.object({ stat_data: z.object({}), schema: z.unknown().nonoptional() });
 const chatHeaderSchema = z.object({ chat_metadata: jsonObjectSchema }).catchall(z.json());
 export const worldbookSchema = z.object({
   entries: z.record(z.string(), jsonObjectSchema),
@@ -22,9 +26,8 @@ export type OpeningCapture = {
 
 /** Host reads and writes wait this long before their outcome is unknown. */
 const HOST_TIMEOUT_MS = 20_000;
-/** Generation, reply creation and MVU's reply processing can take minutes. */
-export const LONG_HOST_TIMEOUT_MS = 180_000;
-const long = { timeoutMs: LONG_HOST_TIMEOUT_MS };
+/** Stop waiting for reply confirmation while native message and MVU processing continue. */
+export const REPLY_CONFIRMATION_TIMEOUT_MS = 180_000;
 
 function persistedChatMetadata(value: unknown): z.infer<typeof jsonObjectSchema> {
   const metadata = jsonObjectSchema.parse(openingMemoryJsonSchema.parse(value));
@@ -38,6 +41,15 @@ export function messageValues(message: OpeningMessage): z.infer<typeof jsonObjec
   return message.variables?.[String(message.swipe_id ?? 0)] ?? {};
 }
 
+/** Reads only MVU's marker and the active swipe's variable envelope, even for a live host message. */
+export function hasMvuReplyData(reply: unknown): boolean {
+  const message = replyProbeSchema.safeParse(reply);
+  if (!message.success || !message.data.mes.includes('<StatusPlaceHolderImpl/>')) return false;
+  const { variables, swipe_id } = message.data;
+  return typeof variables === 'object' && variables !== null
+    && mvuVariablesSchema.safeParse(Reflect.get(variables, swipe_id ?? 0)).success;
+}
+
 /** Creator's projections of the Tavern host; Runtime's entry executes every host call. */
 export function createTavernOpeningAdapter(frameWindow: Window) {
   let host: TavernHost;
@@ -46,11 +58,11 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
   } catch (error) {
     throw new CreatorError('Cannot connect to Tavern. Reopen the creator in a Tavern chat.', undefined, undefined, { cause: error });
   }
-  const identity = (): OpeningTarget => {
+  const currentChat = () => {
     const state = host.readChatState();
     if (state.groupId !== null && state.groupId !== undefined && state.groupId !== '') throw new CreatorError('Group chats cannot start a game here. Create a single-character chat.');
     const characterId = z.union([z.string(), z.number()]).parse(state.characterId);
-    const characters = z.array(z.unknown()).parse(state.characters);
+    const characters = hostListSchema.parse(state.characters);
     const character = z.object({ name: z.string(), avatar: z.string(), chat: z.string(), data: z.object({
       name: z.string(), alternate_greetings: z.array(z.string()),
     }) }).parse(characters[Number(characterId)]);
@@ -60,20 +72,19 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
       throw new CreatorError('Use a supported DaoYuan character card ({versions}).', { versions: supported },
         `Only verified DaoYuan ${supported} alternate openings are supported. Use a supported character card.`);
     }
-    const chat = z.array(z.unknown()).parse(state.chat);
+    const chat = hostListSchema.parse(state.chat);
     if (!chat.length) throw new CreatorError('The current chat has no initial message.');
-    const message = openingMessageSchema.parse(openingMemoryJsonSchema.parse(chat[0]));
+    const swipe = swipeSchema.parse(chat[0]);
     const chatId = z.string().parse(state.chatId);
     if (chatId !== character.chat) throw new CreatorError('The current chat identity does not match. Reload.');
-    return openingTargetSchema.parse({ avatar: character.avatar, chatId, characterName: character.name,
+    const target = openingTargetSchema.parse({ avatar: character.avatar, chatId, characterName: character.name,
       coreVersion: identity.coreVersion,
-      messageId: 0, swipeId: message.swipe_id ?? 0 });
+      messageId: 0, swipeId: swipe.swipe_id ?? 0 });
+    return { state, chat, target };
   };
   const capture = (): OpeningCapture => {
-    const target = identity();
-    const state = host.readChatState();
+    const { state, chat, target } = currentChat();
     // Later messages belong to the chat; an opening reads only its first two.
-    const chat = z.array(z.unknown()).min(1).parse(state.chat);
     const message = openingMessageSchema.parse(openingMemoryJsonSchema.parse(chat[0]));
     if (host.readCurrentMessageId() !== 0) {
       throw new CreatorError('The current message is not the initial message. Preserve the save and create a new chat. Changed fields: /target/messageId.');
@@ -100,7 +111,8 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
     return worldbookSchema.parse(await host.readWorldbook(scope, name));
   };
   return {
-    sourceWindow: host.window, identifyTarget: identity, capture, readChat, readWorldbook,
+    sourceWindow: host.window, identifyTarget: () => currentChat().target, capture, readChat, readWorldbook,
+    mvuReplyReady: () => hasMvuReplyData(hostListSchema.parse(host.readChatState().chat)[1]),
     completedOpening: () => {
       const message = z.array(z.unknown()).parse(host.readChatState().chat)[0];
       const memory = openingMemoryJsonSchema.safeParse(message);
@@ -132,7 +144,7 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
       return z.string().parse(await host.generate(scope, attemptId, {
         preset_name: 'in_use', user_input: userInput,
         overrides: { chat_history: { prompts: [{ role: 'system', content: setting }] } },
-      }, long));
+      }));
     },
     validateMvu: async (scope: HostOperationScope, variables: z.infer<typeof jsonObjectSchema>, commands: OpeningMvuCommand[]): Promise<void> => {
       // registerMvuSchema owns this native command-validation phase. It mutates
@@ -152,7 +164,7 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
         { timeOut: 0, extendedTimeOut: 0, closeButton: true, escapeHtml: true });
     },
     createEmptyWorldbook: async (scope: HostOperationScope, name: string): Promise<void> => {
-      if (!await host.createWorldbook(scope, name)) throw new CreatorError('The target worldbook already exists. Retry with another worldbook.');
+      if (!await host.createWorldbook(scope, name)) throw new CreatorError('A worldbook with this opening’s name already exists.');
     },
     writeWorldbook: async (scope: HostOperationScope, name: string, worldbook: OpeningWorldbook): Promise<void> => {
       // The native writer awaits its worldinfo_updated event. A separate HTTP
@@ -167,7 +179,7 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
     },
     waitForMvu: (scope: HostOperationScope): Promise<void> => host.waitForMvu(scope),
     appendReply: async (scope: HostOperationScope, text: string, extra: z.infer<typeof jsonObjectSchema>): Promise<void> => {
-      await host.createAssistantMessage(scope, text, extra, long);
+      await host.createAssistantMessage(scope, text, extra, { timeoutMs: REPLY_CONFIRMATION_TIMEOUT_MS });
     },
     saveChat: async (scope: HostOperationScope, metadata?: OpeningCapture['metadata']): Promise<void> => {
       if (metadata) {

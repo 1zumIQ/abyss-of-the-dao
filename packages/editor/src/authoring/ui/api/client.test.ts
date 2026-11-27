@@ -7,6 +7,7 @@ import {
 import { createWorkshopPackage } from './create-package';
 import { uploadAndAttachImage } from './image-upload';
 import { createNextVersionDraft } from './packages';
+import { saveReadmeSection } from './readme';
 import { WORKSHOP_FAILURE_ID_HEADER } from '@daoyuan/workshop-observability/support';
 import { submitDraft } from './release';
 import {
@@ -15,6 +16,7 @@ import {
   WorkshopAuthoringApiError,
 } from './request';
 import {
+  DraftMutationCoordinator,
   DraftMutationRequestError,
   DraftRevisionConflictError,
 } from '../state/draft-mutation-coordinator';
@@ -182,6 +184,32 @@ describe('Workshop authoring browser transport compatibility', () => {
     updatedAt: '2030-01-01T00:00:00.000Z',
   };
 
+  it('keeps the local edit retryable when draft integrity prevents a save', async () => {
+    const request = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({
+      schemaVersion: 1, data: { code: 'DRAFT_DATA_INVALID', message: 'Draft data unavailable' },
+    }, { status: 503, headers: { [WORKSHOP_FAILURE_ID_HEADER]: failureId } }));
+    const coordinator = new DraftMutationCoordinator({ draftId, revision: 7 });
+    const saved = { revision: 7, value: 'Saved text' };
+    coordinator.register('readme', saved, {
+      load: async () => saved,
+      save: (value, revision) => saveReadmeSection(draftId, revision, value),
+    });
+    coordinator.update('readme', 'My edit');
+
+    await expect(coordinator.flush('readme')).rejects.toMatchObject({ code: 'DRAFT_DATA_INVALID' });
+    expect(coordinator.read('readme')).toMatchObject({
+      state: 'error', outcome: 'rejected', failureId, value: 'My edit',
+    });
+
+    request.mockResolvedValueOnce(Response.json({
+      schemaVersion: 1, data: { draftId, revision: 8, changed: true, payloadBytes: 128 },
+    }));
+    await coordinator.flush('readme');
+    expect(coordinator.getSnapshot()).toMatchObject({
+      revision: 8, sections: { readme: { state: 'clean', value: 'My edit' } },
+    });
+  });
+
   it('strips same-version envelope and data additions from a newer server', async () => {
     const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
       schemaVersion: 1,
@@ -328,6 +356,20 @@ describe('Workshop package creation and editing transport', () => {
       }),
     );
   });
+
+  it.each(['PACKAGE_RELEASE_DATA_INVALID', 'PROFILE_USAGE_NOT_FOUND'])(
+    'reports a rejected next-version command when the server returns %s',
+    async (code) => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({
+        schemaVersion: 1, data: { code, message: 'Creation refused' },
+      }, { status: 503 }));
+
+      await expect(createNextVersionDraft(
+        '01890d57-02d8-7cc1-98a1-123456789a05',
+        '01890d57-02d8-7cc1-98a1-123456789a06',
+      )).rejects.toBeInstanceOf(WorkshopAuthoringApiError);
+    },
+  );
 });
 
 describe('Workshop authoring image upload preflight', () => {

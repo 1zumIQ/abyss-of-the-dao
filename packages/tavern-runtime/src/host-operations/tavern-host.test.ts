@@ -23,12 +23,16 @@ function installTavern() {
   const context = {
     chat: [] as unknown[],
     chatMetadata: {} as Record<string, unknown>,
+    chatCompletionSettings: { stream_openai: false },
     getCurrentChatId: () => 'chat-one',
     getRequestHeaders: () => ({ 'Content-Type': 'application/json' }),
     eventSource: {
       on: (event: string, listener: (...args: unknown[]) => void) => {
         const set = listeners.get(event) ?? new Set();
         set.add(listener); listeners.set(event, set);
+      },
+      makeFirst: (event: string, listener: (...args: unknown[]) => void) => {
+        listeners.set(event, new Set([listener, ...listeners.get(event) ?? []]));
       },
       removeListener: (event: string, listener: (...args: unknown[]) => void) => { listeners.get(event)?.delete(listener); },
     },
@@ -124,7 +128,7 @@ describe('Tavern host connection', () => {
     const host = connectTavernHost(window);
     const finished = createHostOperationScope({ operation: 'opening start' });
     await expect(host.generate(finished, 'attempt-1', { user_input: 'begin' })).resolves.toBe('first turn');
-    expect(tavern.helper.generate).toHaveBeenCalledWith({ user_input: 'begin', generation_id: 'attempt-1' });
+    expect(tavern.helper.generate).toHaveBeenCalledWith({ user_input: 'begin', generation_id: 'attempt-1', should_stream: false });
     expect(tavern.helper.stopGenerationById).not.toHaveBeenCalled();
 
     tavern.helper.generate.mockReturnValueOnce(new Promise(() => undefined));
@@ -133,6 +137,47 @@ describe('Tavern host connection', () => {
     ended.end('session-invalid');
     await expect(generation).rejects.toMatchObject({ ending: 'session-invalid' });
     expect(tavern.helper.stopGenerationById).toHaveBeenCalledWith('attempt-2');
+  });
+
+  it('lets a slow generation finish with the active streaming preference', async () => {
+    vi.useFakeTimers();
+    const tavern = installTavern();
+    tavern.context.chatCompletionSettings.stream_openai = true;
+    const reply = deferred<string>();
+    tavern.helper.generate.mockReturnValueOnce(reply.promise);
+    const generation = connectTavernHost(window, { readTimeoutMs: 50 })
+      .generate(createHostOperationScope({ operation: 'opening start' }), 'slow', {});
+
+    await vi.advanceTimersByTimeAsync(240_000);
+    reply.resolve('complete story');
+    await expect(generation).resolves.toBe('complete story');
+    expect(tavern.helper.generate).toHaveBeenCalledWith({ generation_id: 'slow', should_stream: true });
+    expect(tavern.helper.stopGenerationById).not.toHaveBeenCalled();
+  });
+
+  it('discards a late partial reply after the user stops its generation', async () => {
+    const tavern = installTavern();
+    const extension = deferred();
+    tavern.context.eventSource.on('generation_stopped', () => extension.promise);
+    const reply = deferred<string>();
+    tavern.helper.generate.mockReturnValueOnce(reply.promise);
+    const generation = connectTavernHost(window).generate(createHostOperationScope({ operation: 'opening start' }), 'mine', {});
+    const stopped = (async () => {
+      for (const listener of [...tavern.listeners.get('generation_stopped') ?? []]) await listener('mine');
+    })();
+    reply.resolve('partial story');
+    await expect(generation).rejects.toMatchObject({ ending: 'cancelled' });
+    expect(tavern.helper.stopGenerationById).not.toHaveBeenCalled();
+    extension.resolve();
+    await stopped;
+  });
+
+  it('retains a frozen provider error with the failed generation and its timing', async () => {
+    const tavern = installTavern();
+    const cause = Object.freeze(new Error('provider failed'));
+    tavern.helper.generate.mockRejectedValueOnce(cause);
+    await expect(connectTavernHost(window).generate(createHostOperationScope({ operation: 'opening start' }), 'failed', {}))
+      .rejects.toMatchObject({ cause, hostOperation: 'generate', hostPhase: 'settled-with-error', elapsedMs: expect.any(Number) });
   });
 
   it('stops a generation that outlives its deadline', async () => {
