@@ -47,12 +47,12 @@ describe('a character fact’s gallery filter link', () => {
   it('opens the Workshop gallery with the exact world and faction the package names', () => {
     const entry = {
       kind: 'workshop',
-      workshop: { document: { facets: { world: 'Sky%2CSea', affiliation: 'Sword Hall', realmTier: '未知' } } },
+      workshop: { document: { facets: { world: 'Sky%2CSea', affiliation: 'Sky%2CSea、Sword Hall', realmTier: '未知' } } },
     } as unknown as CharacterEntry;
     const hrefs = characterFacetFilterHrefs(entry);
 
     expect(readLink(hrefs.world)).toMatchObject({ path: '/characters/workshop', world: ['Sky%2CSea'] });
-    expect(readLink(hrefs.affiliation).affiliation).toEqual(['Sword Hall']);
+    expect(readLink(hrefs.affiliation).affiliation).toEqual(['Sky%2CSea', 'Sword Hall']);
     expect(hrefs.realm).toBeUndefined();
   });
 });
