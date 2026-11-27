@@ -6,8 +6,10 @@ import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { WorkshopDataProvider } from '@daoyuan/workshop-client/data';
+import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
 import {
   WIKI_REVISION_CONFLICT_CODE,
+  wikiAuthoringUuidSchema,
   type WikiRunDetailView,
   type WikiRunsView,
 } from '@daoyuan/workshop-administration/domain';
@@ -76,18 +78,18 @@ const retryPlan = {
 };
 
 /** The run's outcomes read and its retry command; records each request's method and path. */
-function stubServer() {
+function stubServer(retry?: (key: string | null) => Response) {
   const requests: string[] = [];
-  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const { pathname } = new URL(String(input), window.location.origin);
     requests.push(`${init?.method ?? 'GET'} ${pathname}`);
-    if (init?.method === 'POST') {
+    if (retry && init?.method === 'POST') {
       expect(pathname).toBe(`/workshop/api/admin/wiki/runs/${RUN}/retry`);
-      return Response.json({ schemaVersion: 1, data: retryPlan });
+      return retry(new Headers(init.headers).get('Idempotency-Key'));
     }
     expect(pathname).toBe(`/workshop/api/admin/wiki/runs/${RUN}`);
     return Response.json({ schemaVersion: 1, data: detail });
-  }));
+  });
   return requests;
 }
 
@@ -196,15 +198,27 @@ describe('the generation runs', () => {
     expect(approvals[1]).toMatchObject({ base: ENTRY, action: { type: 'accept_generated_summary', runId: RUN } });
   });
 
-  it('retries the failed entries of a finished run', async () => {
-    const requests = stubServer();
+  it('recovers a retry when the server could not confirm its commit', async () => {
+    const keys: (string | null)[] = [];
+    stubServer((key) => {
+      keys.push(key);
+      return keys.length === 1
+        ? Response.json({ schemaVersion: 1, data: {
+          code: 'SERVICE_UNAVAILABLE', message: 'Dispatch unavailable', outcomeUnknown: true,
+        } }, { status: 503 })
+        : Response.json({ schemaVersion: 1, data: retryPlan });
+    });
     const { onReadModelChanged } = renderRuns();
     const row = screen.getByRole('row', { name: /雷劫重制/u });
 
-    fireEvent.click(within(row).getByRole('button', { name: t('runs.retryNamed', { name: runName }) }));
+    const retry = within(row).getByRole('button', { name: t('runs.retryNamed', { name: runName }) });
+    fireEvent.click(retry);
+    await screen.findByText(translate(workshopShellMessages, 'en', 'mutationfailure.outcomeUnconfirmed'));
+    fireEvent.click(retry);
 
     expect(await screen.findByText(t('runs.retried', { count: '3' }))).toBeInTheDocument();
-    expect(requests).toContain(`POST /workshop/api/admin/wiki/runs/${RUN}/retry`);
+    const key = wikiAuthoringUuidSchema.parse(keys[0]);
+    expect(keys).toEqual([key, key]);
     await waitFor(() => expect(onReadModelChanged).toHaveBeenCalled());
   });
 });

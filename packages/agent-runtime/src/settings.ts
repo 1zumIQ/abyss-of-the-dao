@@ -147,25 +147,27 @@ export function createAgentSettingsPolicy(options: AgentSettingsPolicyOptions) {
     sdk_revision: agentSdkRevisionSchema,
   });
 
+  const settingsSchema = z.object({
+    provider: z.object({
+      id: slugSchema,
+      access: agentAccessSchema,
+      baseUrl: baseUrlSchema.nullable(),
+      apiKeySecret: secretNameSchema.nullable(),
+      gateway: z.string().min(1).max(64).nullable(),
+    }),
+    model: modelSchema,
+    effort: effortSchema,
+    maxSteps: maxStepsSchema,
+    promptTimeoutMinutes: promptTimeoutMinutesSchema,
+    sdkRevision: agentSdkRevisionSchema,
+  });
+
   /** The read-only administration view of the settings; it never carries a key. */
   const viewSchema = z.discriminatedUnion('status', [
-    z.object({
+    settingsSchema.extend({
       status: z.literal('configured'),
-      provider: z.object({
-        id: slugSchema,
-        access: agentAccessSchema,
-        baseUrl: baseUrlSchema.nullable(),
-        apiKeySecret: secretNameSchema.nullable(),
-        /** Whether the named secret is set; its value is never shown. */
-        keyConfigured: z.boolean(),
-        gateway: z.string().min(1).max(64).nullable(),
-      }),
-      model: modelSchema,
+      provider: settingsSchema.shape.provider.extend({ keyConfigured: z.boolean() }),
       modelId: z.string().min(1).max(200),
-      effort: effortSchema,
-      maxSteps: maxStepsSchema,
-      promptTimeoutMinutes: promptTimeoutMinutesSchema,
-      sdkRevision: agentSdkRevisionSchema,
     }),
     z.object({ status: z.literal('unconfigured') }),
     z.object({ status: z.literal('invalid'), problems: z.array(z.string().min(1).max(200)).max(32) }),
@@ -220,14 +222,14 @@ export function createAgentSettingsPolicy(options: AgentSettingsPolicyOptions) {
   /** The administration view of decoded settings, with whether the key secret is set. */
   function view(
     result: AgentSettingsResult,
-    keyConfigured: (provider: AgentProvider) => boolean,
+    keyConfigured: boolean,
   ): z.infer<typeof viewSchema> {
     if (result.kind === 'unconfigured') return { status: 'unconfigured' };
     if (result.kind === 'invalid') return { status: 'invalid', problems: result.problems.slice(0, 32) };
     const { settings } = result;
     return {
       status: 'configured',
-      provider: { ...settings.provider, keyConfigured: keyConfigured(settings.provider) },
+      provider: { ...settings.provider, keyConfigured },
       model: settings.model,
       modelId: agentModelId(settings),
       effort: settings.effort,
@@ -243,6 +245,7 @@ export function createAgentSettingsPolicy(options: AgentSettingsPolicyOptions) {
     maxPromptTimeoutMinutes: options.maxPromptTimeoutMinutes,
     decode,
     view,
+    settingsSchema,
     viewSchema,
   });
 }

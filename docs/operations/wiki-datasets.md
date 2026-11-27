@@ -36,7 +36,7 @@ the target's Workshop as the operator (`DAOYUAN_WORKSHOP_OPERATOR_TOKEN` or
 | `wiki status --target <t>` | Compares produced, selected and published state; read-only |
 | `wiki takedown --target <t> --package <id> --entry <uuid> [--apply]` | Starts the run that deletes an unpublished entry's retained bytes |
 | `wiki images --target <t> --package <id> --version <v> [--apply]` | Prepares a release's OG image derivatives |
-| `wiki generate --target <t> --package <id> [--entry <uuid>] [--apply]` | Starts WikiSummaryAgent runs for a package |
+| `wiki generate --target <t> --package <id> [--entry <uuid>] [--apply] [--client-request-id <uuidv7>]` | Starts WikiSummaryAgent runs for a package |
 | `wiki export-references [--out <checkout>]` | Writes the builtin reference tree into a Wiki SDK checkout |
 | `storage wiki-sdk publish --target <t> --commit <sha> [--apply]` | Publishes a Wiki SDK commit to the private bucket |
 
@@ -111,7 +111,7 @@ records, Sentry for error-level failures. Warnings stay in Workers Logs.
 | | Workshop `workshop.failure` warning, `operation = "observe_wiki_publication_without_search"` | The Workshop entries of one kind exceed what one search index admits. The lists work without a search box. Split indexes are due (design, "Workshop gallery resources") |
 | Workflow failure | Workshop `workshop.failure` error with `executionId`, `operation = "publish_wiki_catalog"`, `"retain_wiki_datasets"`, `"take_down_wiki_entry"` or `"run_wiki_publication_workflow"` (an input this version cannot read) | The run ended after its retries, or at once for a selected document that cannot be projected or a takedown of a still published entry. The instance is `Errored` in the Workflows dashboard |
 | | Workshop `workshop.failure`, `operation = "start_wiki_publication"` or `"start_wiki_retention"` | A run could not be created. A warning for a requested run, which the scheduled run repairs; an error for the scheduled run itself |
-| | Workshop `workshop.failure` error, `operation = "run_wiki_generation_workflow"`; warning `"observe_wiki_generation_lane"` | A lane failed; or it ended without running (`error.reason`: `settings_missing`, `sdk_unavailable`, `sandbox_unavailable`) or left entries unwritten (`error.counters`). `wiki.generation_lane` (info) has each lane's outcome counts, token usage and wall time |
+| | Workshop `workshop.failure`, operations `run_wiki_generation_workflow` and `observe_wiki_generation_lane` | An execution error identifies a failed lane. Warnings identify unavailable dependencies (settings, credentials, SDK or sandbox), unwritten entries by reason, or an exhausted usage read or release. Match `executionId` with the `wiki.generation_lane` record for outcome counts, wall time and usage. A failed usage read gives `usage: null`; image-only completion has zero model usage. |
 | Page refresh | Wiki `wiki_page_refresh_failure` (error): `stage` (`refresh` or `settle`), `scope` (`transitions` or `all`), `attempt` | A purge after a pointer advance failed. The pointer object retries it with backoff from 5 seconds to 10 minutes until it succeeds; until then the changed pages keep their old copies. A rising `attempt` means the Response Store purge keeps failing |
 | | Wiki `wiki_catalog_pointer_state_unreadable` (error) | The pointer object could not decode its stored state, took the pointer from the `wiki:current` copy and refreshed every page. A publication since the copy's last write is repaired by the next run |
 | | Wiki `wiki_page_refresh_fallback` (warning) | A refresh could not read one of its catalogs and purged every stored page instead. Harmless; repeated ones after a namespace was emptied are expected |
@@ -329,12 +329,20 @@ pnpm -s daoyuan wiki generate --target preview --package <packageId> --apply    
 pnpm -s daoyuan wiki generate --target preview --package <packageId> --entry <entryId> --apply
 ```
 
+Each applied generation command logs its client request ID before sending it.
+If the response is lost, rerun the same command with that
+`--client-request-id` to recover its original runs. The CLI includes the ID
+in the debug command for a failed request. Replay requires the Workshop
+release with generation operation receipts. Earlier deployments ignore the
+header and apply their usual entry-eligibility checks again.
+
 `GET /workshop/api/admin/wiki/agent-settings` shows the decoded settings and
-whether the key is set. `wiki generate` reports why generation is unavailable
-(flag off, no settings, invalid settings, missing key, unpublished SDK commit)
-or one run per release: the package's highest available release, and each
-older release a yank fallback writes from. A run writes only the entries the
-automatic rule would select a result for (no document yet, or an Agent-written
+whether the key is set. The package generation flag gates all work. With it on,
+`wiki generate` plans one run per eligible release, including yank fallbacks.
+A run can carry forward images when writing settings, credentials or the SDK
+are unavailable. A lane records a readiness failure for entries that still
+need writing. Explicit proposal generation checks the writer before admission.
+An automatic run writes only entries eligible for selection (no document yet, or an Agent-written
 one whose source is older or yanked); `kept` counts the rest by reason
 (`human`, `hidden`, `newer_source`, `unchanged_source`, and `in_progress` for an
 entry another running run is already writing). An Agent-written entry whose
