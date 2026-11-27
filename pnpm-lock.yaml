@@ -829,6 +829,9 @@ importers:
       '@daoyuan/data':
         specifier: workspace:*
         version: link:../../packages/data
+      '@daoyuan/embed':
+        specifier: workspace:*
+        version: link:../../packages/embed
       '@daoyuan/http':
         specifier: workspace:*
         version: link:../../packages/http
@@ -953,9 +956,6 @@ importers:
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../../packages/config
-      '@daoyuan/embed':
-        specifier: workspace:*
-        version: link:../../packages/embed
       '@daoyuan/workers-builds':
         specifier: workspace:*
         version: link:../../tooling/workers-builds
@@ -1091,6 +1091,9 @@ importers:
       '@daoyuan/editor':
         specifier: workspace:*
         version: link:../../packages/editor
+      '@daoyuan/embed':
+        specifier: workspace:*
+        version: link:../../packages/embed
       '@daoyuan/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
@@ -1242,9 +1245,6 @@ importers:
       '@daoyuan/data':
         specifier: workspace:*
         version: link:../../packages/data
-      '@daoyuan/embed':
-        specifier: workspace:*
-        version: link:../../packages/embed
       '@daoyuan/workers-builds':
         specifier: workspace:*
         version: link:../../tooling/workers-builds
