@@ -26,10 +26,9 @@ import {
   WikiPublicationSourceError,
   type WikiPublicationSelections,
 } from '@daoyuan/wiki-authoring/publication';
-import { wikiSelectionFingerprint } from './projection';
 import type { WikiPublicationSelectionReaders } from './publish';
 import { createMemoryWikiDatasetStore } from './testing/memory-store';
-import { selectedEdition, selectedEntry } from './testing/selections';
+import { selectedEdition, selectedEntry, selectionReaders } from './testing/selections';
 
 const builtinManifest = 'b'.repeat(64);
 
@@ -38,10 +37,7 @@ function selections(
   entries: WikiPublicationSelections['entries'],
   builtin: WikiPublicationSelections['builtin'] = [],
 ): WikiPublicationSelectionReaders {
-  return {
-    readFingerprint: async () => wikiSelectionFingerprint({ builtin, entries }),
-    readSelections: async () => ({ builtin, entries }),
-  };
+  return selectionReaders({ builtin, entries });
 }
 
 function kinds(keys: readonly string[]): string[] {
@@ -174,8 +170,8 @@ describe('publishWikiCatalog', () => {
     const result = await publishWikiCatalog({
       store,
       pointer: store.pointer,
-      readFingerprint: readers.readFingerprint,
-      readSelections: () => Promise.reject(new Error('documents were read')),
+      readSelections: readers.readSelections,
+      readEntries: () => Promise.reject(new Error('documents were read')),
     });
     expect(result).toMatchObject({ status: 'unchanged', writes: 0 });
   });
@@ -477,8 +473,8 @@ describe('publishWikiCatalog', () => {
     };
     let current = [selectedEntry(1)];
     const readers: WikiPublicationSelectionReaders = {
-      readFingerprint: async () => wikiSelectionFingerprint({ builtin: [], entries: current }),
-      readSelections: async () => ({ builtin: [], entries: current }),
+      readSelections: () => selections(current).readSelections(),
+      readEntries: (entries) => selections(current).readEntries(entries),
     };
 
     await expect(publishWikiCatalog({ store, pointer: flaky, ...readers })).rejects.toThrow('unavailable');
@@ -510,6 +506,28 @@ describe('publishWikiCatalog', () => {
     ]);
     expect(wikiCurrentPointerCodec.decodeJson(store.values.get(wikiDatasetKeys.current)!.value).data)
       .toEqual({ catalog: second.catalog });
+  });
+
+  it('keeps serving the previous catalog when a new search artifact fails to write', async () => {
+    const store = createMemoryWikiDatasetStore();
+    const published = { store, pointer: store.pointer };
+    const first = await publishWikiCatalog({ ...published, ...selections([selectedEntry(1)]) });
+    const latest = selections([selectedEntry(1), selectedEntry(2)]);
+    const failure = new Error('KV write interrupted');
+    let searchWrites = 0;
+    const failingStore = {
+      ...store,
+      put: (...args: Parameters<typeof store.put>) => {
+        if (parseWikiDatasetKey(args[0])?.kind === 'search' && ++searchWrites === 2) throw failure;
+        return store.put(...args);
+      },
+    };
+    await expect(publishWikiCatalog({ ...published, store: failingStore, ...latest })).rejects.toBe(failure);
+    expect((await readCurrentWikiCatalog(published))?.revision).toBe(first.catalog);
+    expect((await currentManifest(store)).entries).toHaveLength(1);
+
+    await publishWikiCatalog({ ...published, ...latest });
+    expect((await currentManifest(store)).entries).toHaveLength(2);
   });
 
   it('fails a run whose pointer another writer moved', async () => {
