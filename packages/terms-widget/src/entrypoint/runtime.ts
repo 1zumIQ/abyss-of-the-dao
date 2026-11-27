@@ -935,6 +935,7 @@ class DaoModalFrameElement extends HTMLElement {
           background: transparent;
           border: 0;
           block-size: 100%;
+          color-scheme: normal;
           grid-area: 1 / 1;
           inline-size: 100%;
           opacity: 0;
