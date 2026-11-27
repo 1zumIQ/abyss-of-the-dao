@@ -86,6 +86,7 @@ export async function classifyScriptReviewAgentExcerpt(
   input: ScriptReviewClassifierToolInput,
   runtime: Readonly<{
     attemptId: string;
+    signal?: AbortSignal;
     classifier: ScriptReviewClassifier;
     /** The text of a view of a script, or `null` when it has no such view. */
     readView(entryId: string, view: ScriptReviewClassifierToolInput['view']): Promise<string | null>;
@@ -127,16 +128,20 @@ export async function classifyScriptReviewAgentExcerpt(
         : `Lines ${startLine}-${endLine} need a request over the ${SCRIPT_REVIEW_CLASSIFIER_REQUEST_BUDGET}-byte budget; classify fewer lines`,
     };
   }
+  runtime.signal?.throwIfAborted();
   if (!runtime.takeCall(SCRIPT_REVIEW_AGENT_CLASSIFIER_CALLS)) {
     return { ok: false, problem: `All ${SCRIPT_REVIEW_AGENT_CLASSIFIER_CALLS} classifier calls of this attempt are used` };
   }
 
   const answer = await classifyScriptReviewRequest(runtime.classifier, {
     attemptId: runtime.attemptId,
+    signal: runtime.signal,
     entryId,
     request: built.request,
   });
   switch (answer.kind) {
+    case 'timed_out':
+      return { ok: false, problem: 'The risk classifier timed out' };
     case 'unavailable':
       return { ok: false, problem: 'The risk classifier is not available' };
     case 'model_mismatch':

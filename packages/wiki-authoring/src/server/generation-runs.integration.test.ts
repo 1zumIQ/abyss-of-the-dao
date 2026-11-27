@@ -1,5 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { z } from 'zod';
+
+import type { WikiGenerationWorkflowInput, WikiGenerationStartRuntime } from '../agent/generation';
+import type { WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
+import { createRunWikiGenerationOperation, WikiGenerationOperationConflict, type WikiGenerationOperationPlan } from './generation-operation';
 
 import {
   createWorkshopPGliteTestDatabase,
@@ -7,7 +12,7 @@ import {
 } from '@daoyuan/database/testing/workshop/pglite';
 
 import { readWikiEntryEditorState, readWikiEntryRevision } from '@daoyuan/wiki-authoring/server/entry-editor';
-import { selectGeneratedWikiEntryRevision } from '@daoyuan/wiki-authoring/server/entry-revisions';
+import { recordGeneratedWikiProposal, selectGeneratedWikiEntryRevision } from '@daoyuan/wiki-authoring/server/entry-revisions';
 import {
   countUnresolvedWikiGenerationFailures,
   failPendingWikiGenerationLane,
@@ -89,6 +94,138 @@ beforeEach(async () => {
     entries = [];
     for (let index = 0; index < 4; index += 1) entries.push(await fixtures.insertEntry(packageRecordId));
     releaseId = await fixtures.insertRelease(packageRecordId, '1.0.0', entries);
+  });
+});
+
+describe('manual generation operations', () => {
+  const work = 'dlc:daoyuan.pack';
+  const instanceId = ({ runId, lane }: { runId: string; lane: number }) => `wiki-generation-${runId}-${lane}`;
+  function operation(deliver: WikiGenerationStartRuntime['startLane'], database: WorkshopDatabaseExecutor = testDatabase.execute) {
+    return createRunWikiGenerationOperation(database, () => ({
+      enabled: async () => true,
+      readSettings: async () => ({
+        agent: { provider: 'writer', model: 'writer', effort: null, max_steps: 200, prompt_timeout_minutes: 25, sdk_revision: SDK_REVISION },
+        providers: [{ provider: 'writer', access: 'anthropic', base_url: null, api_key_secret: 'WIKI_AGENT_KEY_WRITER' }],
+      }),
+      readTargets: (id) => testDatabase.execute((db) => readWikiGenerationTargets(db, id)),
+      readSdkManifest: async () => ({ contract: 2, revision: SDK_REVISION, trusted: [], network: { allow: [] } }),
+      credentialAvailable: async () => true,
+      newRunId: randomUUID,
+      reportStartFailure() {},
+      startLane: deliver,
+    }), instanceId);
+  }
+
+  async function propose(input: WikiGenerationWorkflowInput) {
+    for (const entryId of input.groups.flat()) {
+      await testDatabase.execute((db) => recordGeneratedWikiProposal(db, {
+        runId: input.runId, releaseId: input.releaseId, version: input.version, entryId,
+        content: { kind: 'lore', title: 'Sect', aliases: [], keywords: [], summary: 'A sect.', body: 'Body', category: 'factions' },
+        images: [], related: [],
+      }));
+    }
+  }
+
+  const decode = (result: unknown) => z.array(z.uuid()).parse(result);
+  function planWorks(works: string[], retryOfRunId: string | null = null): () => Promise<WikiGenerationOperationPlan<string[]>> {
+    return async () => ({
+      requests: works.map((packageId) => ({
+        packageId, review: true, apply: true, origin: { trigger: 'manual', retryOfRunId, actorProfileId: operator },
+      })),
+      result: (starts) => starts.flatMap((start) => {
+        if (start.status !== 'ready') throw new Error(`Expected a ready proposal run, got ${start.status}`);
+        return start.runs.flatMap(({ runId }) => runId === null ? [] : [runId]);
+      }),
+    });
+  }
+
+  it('returns the original run from a frozen v1 bulk receipt after its run history has been pruned', async () => {
+    // These persisted bytes and lookup key are independent of the current receipt writer.
+    await testDatabase.database.query(`
+      insert into workshop_wiki_generation_operations (key, receipt) values (
+        '4f40d78ee48451c0c3ffe185e94560d540daff4d426e358b0b06a4c56483818d',
+        '{"schemaVersion":1,"data":{
+          "inputHash":"2252b8ed91057ff956840a5a90322ee9a464016482acb071495e59e6509781ad",
+          "pending":[],"failedWorkflows":[],"result":{"action":"regenerate","overflow":false,"works":[{
+            "packageId":"dlc:daoyuan.pack","title":"Pack","status":"ready","reason":null,"entries":1,"lanes":1,
+            "kept":{"human":0,"hidden":0,"newer_source":0,"unchanged_source":0,"in_progress":0},
+            "runIds":["018f0000-0000-7000-8000-000000000004"]
+          }]}}}'::jsonb
+      )
+    `);
+    const result = await operation(async (input) => instanceId(input))({
+      actorProfileId: '018f0000-0000-7000-8000-000000000001', id: '018f0000-0000-7000-8000-000000000002',
+      command: 'regenerate', input: { type: 'entries', entries: [{ entryId: '018f0000-0000-7000-8000-000000000003', revisionId: null }] },
+    }, (stored) => stored, planWorks([]));
+    expect(result).toMatchObject({ works: [{ runIds: ['018f0000-0000-7000-8000-000000000004'] }] });
+  });
+
+  it('replays the same settled proposal retry while a new intentional retry can write again', async () => {
+    const prior = await start({ rewrite: true, lanes: [entries], skipped: [] });
+    await testDatabase.execute((db) => failPendingWikiGenerationLane(db, { runId: prior.runId, lane: 0, reason: 'provider' }));
+    const started: string[] = [];
+    const execute = operation(async (input) => {
+      started.push(input.runId);
+      await propose(input);
+      return instanceId(input);
+    });
+    const command = { command: 'retry' as const, actorProfileId: operator, input: { runId: prior.runId }, id: randomUUID() };
+    const admit = planWorks([work], prior.runId);
+    const first = await execute(command, decode, admit);
+    expect(await run(first[0]!)).toMatchObject({ run: { status: 'succeeded', retryOfRunId: prior.runId } });
+    expect(await execute(command, decode, admit)).toEqual(first);
+    await expect(execute({ ...command, input: { runId: randomUUID() } }, decode, admit)).rejects.toBeInstanceOf(WikiGenerationOperationConflict);
+    const next = await execute({ ...command, id: randomUUID() }, decode, admit);
+    expect(next).not.toEqual(first);
+    expect(started).toEqual([...first, ...next]);
+  });
+
+  it('resumes only undelivered works after interruption without reevaluating a bulk filter', async () => {
+    const other = 'dlc:daoyuan.other';
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
+      const id = await fixtures.insertPackage('other');
+      await fixtures.insertRelease(id, '2.0.0', [await fixtures.insertEntry(id)]);
+    });
+    const delivered: string[] = [];
+    let disconnected = false;
+    const deliver: WikiGenerationStartRuntime['startLane'] = async (input) => {
+      if (disconnected) throw new Error('Connection lost');
+      await propose(input);
+      delivered.push(input.packageId);
+      if (delivered.length === 1) disconnected = true;
+      return instanceId(input);
+    };
+    const command = { command: 'regenerate' as const, actorProfileId: operator, input: { filter: 'all' }, id: randomUUID() };
+    const abrupt = operation(deliver, (query) => {
+      if (disconnected) throw new Error('Connection lost');
+      return testDatabase.execute(query);
+    });
+    await expect(abrupt(command, decode, planWorks([work, other]))).rejects.toThrow();
+    expect(delivered).toHaveLength(1);
+    disconnected = false;
+    const result = await operation(deliver)(command, decode, planWorks([]));
+    expect(result).toHaveLength(2);
+    expect(delivered.sort()).toEqual([other, work]);
+  });
+
+  it('keeps an admitted lane pending when a competing replay loses its start response', async () => {
+    const command = { command: 'generate' as const, actorProfileId: operator, input: { work }, id: randomUUID() };
+    let releaseStart!: () => void;
+    let signalStart!: (input: WikiGenerationWorkflowInput) => void;
+    const waiting = new Promise<void>((resolve) => { releaseStart = resolve; });
+    const entered = new Promise<WikiGenerationWorkflowInput>((resolve) => { signalStart = resolve; });
+    const first = operation(async (input) => {
+      signalStart(input);
+      await waiting;
+      return instanceId(input);
+    })(command, decode, planWorks([work]));
+    const lane = await entered;
+    const competing = operation(async () => { throw new Error('Response lost'); });
+    await expect(competing(command, decode, planWorks([]))).rejects.toThrow();
+    expect(await run(lane.runId)).toMatchObject({ run: { status: 'running', failed: 0 } });
+    releaseStart();
+    expect(await first).toEqual([lane.runId]);
+    expect(await competing(command, decode, planWorks([]))).toEqual([lane.runId]);
   });
 });
 
@@ -220,19 +357,58 @@ describe('the Wiki generation run record', () => {
     expect(await run(record.runId)).toMatchObject({ run: { planned: 1 } });
   });
 
-  it('lists the lanes of runs started before an instant that still hold pending entries', async () => {
+  it('allows unknown Workflow recovery only after the lane has aged past its start grace periods', async () => {
     const started = await start();
     await testDatabase.execute((database) => settleWikiGenerationEntries(database, started.runId, [
       { entryId: entries[2]!, status: 'failed', reason: 'provider' },
     ]));
-    const unsettled = (startedBefore: Date) => testDatabase.execute((database) => readUnsettledWikiGenerationLanes(
-      database, { startedBefore, limit: 10 },
-    ));
-    expect(await unsettled(new Date(Date.now() + 60_000))).toEqual([
-      expect.objectContaining({ runId: started.runId, lane: 0 }),
+    const now = Date.now();
+    const unsettled = (age: number) => testDatabase.execute((database) =>
+      readUnsettledWikiGenerationLanes(database, now + age));
+    expect(await unsettled(0)).toEqual([]);
+    expect(await unsettled(60 * 60_000)).toEqual([{ runId: started.runId, lane: 0 }]);
+    expect(await unsettled(3 * 24 * 60 * 60_000)).toEqual([
+      { runId: started.runId, lane: 0, inactiveSince: expect.any(Date) },
     ]);
-    expect(await unsettled(new Date(Date.now() - 60_000))).toEqual([]);
   });
+
+  it('reaches lanes beyond the first bounded batch while all earlier lanes are still active', async () => {
+    const lanes = entries.map((entryId) => [entryId]);
+    for (let index = 0; index < 13; index += 1) {
+      const release = await withReplicaFixtureWrites(testDatabase.database, () =>
+        fixtures.insertRelease(packageRecordId, `2.0.${index}`, entries));
+      await start({ releaseId: release, lanes, skipped: [] });
+    }
+    await testDatabase.database.query('select setseed(0.5)');
+    const seen = new Set<string>();
+    const now = Date.now() + 60 * 60_000;
+    for (let pass = 0; pass < 10 && seen.size < 52; pass += 1) {
+      const batch = await testDatabase.execute((database) => readUnsettledWikiGenerationLanes(database, now));
+      expect(batch.length).toBeLessThan(52);
+      for (const { runId, lane } of batch) seen.add(`${runId}-${lane}`);
+    }
+    expect(seen.size).toBe(52);
+  });
+
+  it.each(['settled entry', 'unsettled selection'] as const)(
+    'preserves a lane whose unknown Workflow has recent progress from a %s', async (progress) => {
+      const started = await start();
+      const cutoff = new Date(Date.now() - 60_000);
+      if (progress === 'unsettled selection') {
+        await select(started.runId, entries[0]!);
+      } else {
+        await testDatabase.execute((database) => settleWikiGenerationEntries(database, started.runId, [
+          { entryId: entries[0]!, status: 'refused', problems: ['Missing source'] },
+        ]));
+      }
+      expect(await testDatabase.execute((database) => failPendingWikiGenerationLane(database, {
+        runId: started.runId, lane: 0, reason: 'not_started', inactiveSince: cutoff,
+      }))).toBe(false);
+      expect((await run(started.runId))?.entries).toContainEqual(expect.objectContaining({
+        entryId: entries[1], outcome: 'pending',
+      }));
+    },
+  );
 
   it('counts what its lanes settle and finishes once nothing is pending', async () => {
     const started = await start();
@@ -279,9 +455,11 @@ describe('the Wiki generation run record', () => {
     // The lane wrote the first entry and stopped before recording it.
     const revisionId = await select(started.runId, entries[0]!);
 
-    await testDatabase.execute((database) => failPendingWikiGenerationLane(database, {
+    const settle = () => testDatabase.execute((database) => failPendingWikiGenerationLane(database, {
       runId: started.runId, lane: 0, reason: 'interrupted',
     }));
+    expect(await settle()).toBe(true);
+    expect(await settle()).toBe(false);
 
     const record = await run(started.runId);
     // Lane 1 still holds a pending entry, so the run keeps running.

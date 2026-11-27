@@ -112,12 +112,13 @@ it('classifies through this environment\'s Script Review AI Gateway', async () =
     ],
   });
 
-  await expect((agent.getTools().classify_risk!.execute as (input: unknown) => Promise<unknown>)({
+  await expect(agent.getTools().classify_risk.execute!({
     entryId, view: { kind: 'original' }, startLine: 1, endLine: 1,
-  })).resolves.toMatchObject({ ok: true });
+  }, { toolCallId: 'classify', messages: [], context: {} })).resolves.toMatchObject({ ok: true });
   expect(run).toHaveBeenCalledExactlyOnceWith('openai/decisions', expect.anything(), {
     extraHeaders: { 'cf-aig-no-wholesale': 'true' },
     gateway: expect.objectContaining({ id: 'review-team-gateway' }),
+    signal: expect.any(AbortSignal),
   });
 });
 

@@ -24,8 +24,8 @@ function createBrowserResourceReader(
   identity: CatalogSearchIdentity,
   token: string,
 ) {
-  return async (kind: 'manifest' | 'orama' | 'legacy') => {
-    const resource = kind === 'manifest' ? kind : `${identity.scope}.${kind}` as const;
+  return async (kind: 'manifest' | 'orama' | 'legacy', scope: string) => {
+    const resource = kind === 'manifest' ? kind : `${scope}.${kind}` as const;
     const response = await fetch(catalogSearchResourcePath(identity.sourceVersion, resource, token), { credentials: 'omit' });
     if (response.status === 410) {
       throw new SearchResourceUnavailableError(

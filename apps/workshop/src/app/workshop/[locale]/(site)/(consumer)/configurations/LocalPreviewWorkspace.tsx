@@ -87,8 +87,8 @@ function LocalPreviewWorkspaceLayout({
   const repairFeedback = useRepairFeedback();
   const { card, projection } = preview.state;
   const headerStats = useMemo(
-    () => workshopPreviewHeaderStats(card, projection.packages, translatePreview),
-    [card, projection.packages, translatePreview],
+    () => workshopPreviewHeaderStats(card, projection.packages, projection.diff.summary.changedNodes, translatePreview),
+    [card, projection.packages, projection.diff.summary.changedNodes, translatePreview],
   );
   const previewFeedback = preview.actionError !== null || preview.registry.status === 'unavailable' ? (
     <WorkshopPreviewFailureNotices

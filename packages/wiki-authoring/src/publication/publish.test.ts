@@ -222,6 +222,23 @@ describe('publishWikiCatalog', () => {
     expect(kinds(store.writes)).toEqual(['entry', 'dataset', 'catalog', wikiDatasetKeys.current]);
   });
 
+  it.each(['missing', 'wrong digest'])('restores a search manifest (%s) when only the entry body changed', async (damage) => {
+    const store = createMemoryWikiDatasetStore();
+    const published = { store, pointer: store.pointer };
+    await publishWikiCatalog({ ...published, ...selections([selectedEntry(1)]) });
+    const before = (await readCurrentWikiCatalog(published))!.catalog.workshopSearch!;
+    const key = wikiDatasetKeys.resource(before.manifest);
+    const original = (await store.get(key))!;
+    if (damage === 'missing') await store.delete(key);
+    else await store.put(key, original + '\n', { metadata: { writtenAt: new Date(0).toISOString() } });
+
+    const edited = selectedEntry(1, { revisionId: '0198c0de-2222-7000-8000-000000000001', body: 'Corrected' });
+    await publishWikiCatalog({ ...published, ...selections([edited]) });
+
+    const after = (await readCurrentWikiCatalog(published))!.catalog.workshopSearch!;
+    expect(await store.get(wikiDatasetKeys.resource(after.manifest))).toBe(original);
+  });
+
   it('builds the scope whose documents changed and references the unchanged one again', async () => {
     const store = createMemoryWikiDatasetStore();
     const character = selectedEntry(5, { character: { facets: {} } });
@@ -372,18 +389,18 @@ describe('publishWikiCatalog', () => {
     expect(await currentManifest(store)).toEqual(published);
   });
 
-  it('publishes Workshop entries too large for one index without search, and everything else', async () => {
+  it('publishes the other search scope when a single Workshop entry exceeds the shard budget', async () => {
     const store = createMemoryWikiDatasetStore();
     const large = selectedEntry(1, { summary: '道'.repeat(WORKSHOP_SEARCH_DOCUMENT_BYTES / 3 + 1) });
-    const other = selectedEntry(9, { packageId: 'dlc:daoyuan.other', packageTitle: 'Other' });
+    const other = selectedEntry(9, { packageId: 'dlc:daoyuan.other', packageTitle: 'Other', character: { facets: {} } });
     const readers = selections([large, other]);
 
     const result = await publishWikiCatalog({ store, pointer: store.pointer, ...readers });
 
     expect(result.withoutSearch).toBe(true);
-    expect(kinds(store.writes)).not.toContain('search');
+    expect(result.searchFailures?.[0]).toContain(large.entryId);
     const current = (await readCurrentWikiCatalog({ store, pointer: store.pointer }))!.catalog;
-    expect(current.workshopSearch).toBeUndefined();
+    expect(current.workshopSearch?.artifacts.map(({ scope }) => scope)).toEqual(['characters', 'characters']);
     expect(current.datasets.map(({ datasetId }) => datasetId))
       .toEqual(['workshop:dlc:daoyuan.other', 'workshop:dlc:daoyuan.pack']);
     for (const field of ['workshopEntries', 'workshopCharacters', 'workshopLore'] as const) {

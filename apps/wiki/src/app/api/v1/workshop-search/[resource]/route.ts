@@ -1,4 +1,4 @@
-import { WIKI_ENTRY_SEARCH_SCOPES } from '@daoyuan/content/search';
+import { isWorkshopSearchShard } from '@daoyuan/content/workshop-search';
 import { getSearchResourceResponse } from '@/shared/search/search-http';
 import { wikiWorkshopSearchResources } from '@/platform/catalog';
 
@@ -14,5 +14,5 @@ export async function GET(
 ): Promise<Response> {
   const { resource } = await context.params;
   // Unusable published bytes fail the handler; the Worker entry answers the 503.
-  return getSearchResourceResponse(wikiWorkshopSearchResources, WIKI_ENTRY_SEARCH_SCOPES, resource, request);
+  return getSearchResourceResponse(wikiWorkshopSearchResources, isWorkshopSearchShard, resource, request);
 }

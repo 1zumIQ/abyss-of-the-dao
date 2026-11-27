@@ -2,16 +2,18 @@ import { NonRetryableError } from 'cloudflare:workflows';
 import { expect, it, vi } from 'vitest';
 
 import { AGENT_MODEL_REQUEST_RETRY } from '@daoyuan/agent-runtime/model-retry';
+import { SCRIPT_REVIEW_RISK_QUESTIONS } from '@daoyuan/script-review/workflow/classifier';
 
 import { createScriptReviewGatewayClassifier } from './classifier';
 
 const call = {
   model: 'openai/decisions',
-  request: { input: [{ role: 'user', content: [] }], questions: [] },
+  request: { input: [{ role: 'user', content: [] }], questions: SCRIPT_REVIEW_RISK_QUESTIONS },
   metadata: { attemptId: 'attempt', entryId: 'entry', questionSetId: 'script-review-risk-v1' },
   timeoutMs: 60_000,
   retries: AGENT_MODEL_REQUEST_RETRY,
-} as unknown as Parameters<ReturnType<typeof createScriptReviewGatewayClassifier>['decide']>[0];
+  budgetMs: 183_000,
+} satisfies Parameters<ReturnType<typeof createScriptReviewGatewayClassifier>['decide']>[0];
 
 it('asks the gateway to retry the request as the call says, never from its cache', async () => {
   const run = vi.fn(async () => ({ model: 'gpt-6-luna', answers: [] }));
@@ -22,6 +24,7 @@ it('asks the gateway to retry the request as the call says, never from its cache
     body: { model: 'gpt-6-luna', answers: [] },
   });
   expect(run).toHaveBeenCalledExactlyOnceWith(call.model, call.request, {
+    signal: expect.any(AbortSignal),
     extraHeaders: { 'cf-aig-no-wholesale': 'true' },
     gateway: {
       id: 'review-gateway',
@@ -31,15 +34,6 @@ it('asks the gateway to retry the request as the call says, never from its cache
       skipCache: true,
     },
   });
-});
-
-it('aborts the gateway call with the caller\'s signal', async () => {
-  const run = vi.fn(async () => ({ model: 'gpt-6-luna', answers: [] }));
-  const classifier = createScriptReviewGatewayClassifier({ ai: { run } as unknown as Ai, gateway: 'review-gateway' });
-  const { signal } = new AbortController();
-
-  await classifier.decide({ ...call, signal });
-  expect(run).toHaveBeenCalledExactlyOnceWith(call.model, call.request, expect.objectContaining({ signal }));
 });
 
 it('is unavailable without the AI binding', async () => {

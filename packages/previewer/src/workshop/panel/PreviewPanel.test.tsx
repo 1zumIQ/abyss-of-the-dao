@@ -245,9 +245,9 @@ describe('PreviewPanel', () => {
       intent: { operation: 'remove' as const, version: null },
     }];
 
-    expect(workshopPreviewHeaderStats(preview.state.card, packages).slice(2)).toMatchObject([
+    expect(workshopPreviewHeaderStats(preview.state.card, packages, 2).slice(2)).toMatchObject([
       { id: 'installed', value: '1' },
-      { id: 'adjustments', value: '1' },
+      { id: 'adjustments', value: '2' },
       { id: 'locked', value: '0' },
       { id: 'remove', value: '1' },
     ]);

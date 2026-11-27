@@ -181,7 +181,7 @@ describe('publisher administration errors', () => {
     ['identity TARGET_PROFILE_NOT_FOUND', new WorkshopIdentityError('TARGET_PROFILE_NOT_FOUND', 'private'), 404, { code: 'NOT_FOUND', message: 'The requested Workshop administration resource does not exist' }],
     ['identity BOOTSTRAP_ALREADY_COMPLETED', new WorkshopIdentityError('BOOTSTRAP_ALREADY_COMPLETED', 'private'), 503, { code: 'SERVICE_UNAVAILABLE', message: 'The Workshop publisher administration service is unavailable' }],
     ['unknown', new Error('private'), 503, { code: 'SERVICE_UNAVAILABLE', message: 'The Workshop publisher administration service is unavailable' }],
-    ['outcome-unknown', new WorkshopMutationOutcomeUnknownError(new Error('private')), 503, { code: 'SERVICE_UNAVAILABLE', message: 'The Workshop publisher administration service is unavailable' }],
+    ['outcome-unknown', new WorkshopMutationOutcomeUnknownError(new Error('private')), 503, { code: 'SERVICE_UNAVAILABLE', message: 'The Workshop publisher administration service is unavailable', outcomeUnknown: true }],
   ] as const)('projects %s', (_label, error, status, data, headers?: Readonly<Record<string, string>>) => (
     expectOutcome(projectWorkshopPublisherAdminHttpError(error), ADMIN_HEADERS, status, data, headers)
   ));

@@ -2,17 +2,21 @@ import 'server-only';
 
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
-import type { WorkshopWorkflowStart } from './workflow-start';
+import type { WorkshopWorkflowExecution } from './workflow-start';
 
-type ScheduledPassFamily = WorkshopWorkflowStart['kind'] | 'wiki_generation' | 'wiki_publication';
+type ScheduledPassFamily = WorkshopWorkflowExecution['kind'] | 'wiki_publication';
+
+/** Wiki generation and publication share the publication observability subsystem. */
+export function scheduledWorkflowSubsystem(family: ScheduledPassFamily) {
+  return family === 'wiki_generation' || family === 'wiki_publication' ? 'publication' : family;
+}
 
 /** One warning per family the pass budget cut short, so repeated starvation is visible. */
 export function reportPassBudgetEnded(family: ScheduledPassFamily, pendingItems: number): void {
   reportWorkshopFailure(new Error('Workshop Workflow reconciliation pass budget ended'), {
     level: 'warning',
     boundary: 'scheduled',
-    // The Wiki families report as publication, the subsystem their other failures use.
-    subsystem: family === 'wiki_generation' || family === 'wiki_publication' ? 'publication' : family,
+    subsystem: scheduledWorkflowSubsystem(family),
     operation: 'reconcile_workflow_budget',
     retryable: true,
     errorProjection: {

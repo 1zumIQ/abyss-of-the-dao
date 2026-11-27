@@ -8,7 +8,7 @@ import {
 import { sendWorkshopMutation } from '@daoyuan/workshop-client/shell/client-http';
 import {
   wikiBulkResponseSchema,
-  wikiGenerationResponseSchema,
+  wikiGenerationResponseCodec,
   wikiQueueResponseSchema,
   wikiRunResponseSchema,
   wikiRunsResponseSchema,
@@ -122,20 +122,22 @@ export async function sendWikiBulkAction(command: WikiBulkCommand['data']): Prom
 }
 
 /** Plans, and with `apply` starts, the generation runs of one work. */
-export async function requestWikiGeneration(command: WikiGenerationCommand['data']): Promise<WikiGenerationView> {
+export async function requestWikiGeneration(command: WikiGenerationCommand['data'], operationId?: string): Promise<WikiGenerationView> {
   return (await sendWorkshopMutation({
     pathname: `${API_ROOT}/generation`,
     body: { schemaVersion: 1, data: command } satisfies WikiGenerationCommand,
-    responseSchema: wikiGenerationResponseSchema,
+    idempotencyKey: operationId,
+    responseSchema: wikiGenerationResponseCodec.decodedSchema,
     operationLabel: 'Wiki generation',
   })).data;
 }
 
-export async function retryWikiRun(runId: string): Promise<WikiGenerationView> {
+export async function retryWikiRun(runId: string, operationId: string): Promise<WikiGenerationView> {
   return (await sendWorkshopMutation({
     pathname: `${API_ROOT}/runs/${runId}/retry`,
     body: {},
-    responseSchema: wikiGenerationResponseSchema,
+    idempotencyKey: operationId,
+    responseSchema: wikiGenerationResponseCodec.decodedSchema,
     operationLabel: 'Wiki generation retry',
   })).data;
 }

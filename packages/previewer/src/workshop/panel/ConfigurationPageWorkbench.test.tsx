@@ -163,7 +163,7 @@ describe('ConfigurationPageWorkbench on the desktop', () => {
 
   it('marks the card and core stats empty until they are known', () => {
     const preview = createPreview({}, false);
-    const { result } = renderHook(() => useConfigurationSession(preview, { busy: false, headerStats: workshopPreviewHeaderStats(null, []) }));
+    const { result } = renderHook(() => useConfigurationSession(preview, { busy: false, headerStats: workshopPreviewHeaderStats(null, [], 0) }));
     expect(result.current.stats).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: 'character-card', empty: true }),
       expect.objectContaining({ id: 'core', empty: true }),
@@ -173,7 +173,7 @@ describe('ConfigurationPageWorkbench on the desktop', () => {
   it('marks the card and core stats known once a card with a core version is read', () => {
     const preview = createPreview();
     const card = { status: 'exact' as const, coreVersion: '5.2.0' };
-    const { result } = renderHook(() => useConfigurationSession(preview, { busy: false, headerStats: workshopPreviewHeaderStats(card, []) }));
+    const { result } = renderHook(() => useConfigurationSession(preview, { busy: false, headerStats: workshopPreviewHeaderStats(card, [], 0) }));
     expect(result.current.stats).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: 'character-card', empty: false }),
       expect.objectContaining({ id: 'core', empty: false }),

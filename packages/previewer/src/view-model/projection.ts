@@ -101,15 +101,10 @@ type LocalPreviewProjectionInputV1 = Readonly<{
   /** Null for ordinary files; an empty array is a real uninstalled Tavern capture. */
   tavernInstallationPackageIds: readonly string[] | null;
   /**
-   * Worker-owned preflight against the complete Tavern source-plan owner;
-   * null when the captured source packages can be planned.
-   */
-  tavernSourcePlanRejection: LocalPreviewTavernApplyRejectionV1 | null;
-  /**
    * Worker-owned dry run of the complete apply plan Save would build. It runs
    * only once every other check admits apply; null means the plan succeeds.
    */
-  preflightTavernApplyPlan?: () => LocalPreviewTavernApplyRejectionV1 | null;
+  preflightTavernApplyPlan?: () => TavernAdmittedVerdict['tavernApplyRejection'];
   missingActualReason: 'pending-card-context' | 'network-incomplete';
 }>;
 
@@ -132,9 +127,7 @@ function createTavernApplyCapability(
 ): LocalPreviewTavernApplyCapabilityV1 {
   if (input.readOnly || input.tavernInstallationPackageIds === null) return null;
   if (isLocalPreviewVerdictApplicableV1(verdict)) {
-    return input.tavernSourcePlanRejection === null
-      ? Object.freeze({ mode: 'source-target' })
-      : null;
+    return input.closure === null ? null : Object.freeze({ mode: 'source-target' });
   }
 
   const actual = input.actual;
@@ -527,7 +520,6 @@ function proposalVerdict(
     | 'closure'
     | 'packageContent'
     | 'tavernInstallationPackageIds'
-    | 'tavernSourcePlanRejection'
     | 'preflightTavernApplyPlan'
   >,
 ): TavernAdmittedVerdict {
@@ -567,9 +559,6 @@ function proposalVerdict(
   if (
     state.actual === null
     || state.actual.cardContext === 'unsupported-card'
-    || state.actual.diagnostics.some(({ code }) => (
-      code === 'PACKAGE_RELEASE_NOT_IN_SNAPSHOT'
-    ))
   ) {
     return admitted(evaluateLocalPreviewVerdictV1({
       state,
@@ -596,15 +585,7 @@ function proposalVerdict(
     || input.tavernInstallationPackageIds === null
     || input.closure === null
   ) return admitted(verdict);
-  const sourceRejection = input.tavernSourcePlanRejection;
-  const planRejection = sourceRejection === null
-    ? input.preflightTavernApplyPlan?.() ?? null
-    : null;
-  const tavernApplyRejection = sourceRejection !== null
-    ? { code: 'TAVERN_APPLY_SOURCE_UNVERIFIED' as const, rejection: sourceRejection }
-    : planRejection !== null
-      ? { code: 'TAVERN_APPLY_PLAN_INVALID' as const, rejection: planRejection }
-      : null;
+  const tavernApplyRejection = input.preflightTavernApplyPlan?.() ?? null;
   if (tavernApplyRejection === null) return admitted(verdict);
   return Object.freeze({
     verdict: evaluateLocalPreviewVerdictV1({

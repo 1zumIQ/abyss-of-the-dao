@@ -189,9 +189,8 @@ document for storage, so every writer stores the same value the same way:
 trimmed, in the builtin spelling when it matches a builtin value under Unicode
 compatibility, spacing and case folding, and left out when empty or `未知`. An
 affiliation may name several values; they are split, deduplicated and joined
-with `、`, as in the builtin record. The builtin values are suggestions in the
-editor and give the shared filter options. A value outside them is kept as
-written and is its own option.
+with `、`, as in the builtin record. The editor suggests the builtin values.
+The Workshop document keeps custom values as written.
 
 What the five do not cover, such as a mod's own power system, goes in the
 character's optional `extras`: open names and values taken from the content. An
@@ -250,7 +249,7 @@ keep the bytes and schemas of their existing formats; the manifest lists them as
 manifests name `dataset-index`, `lore-index`, `fortune-index`, `term-summaries`,
 `changelog` and `search-manifest`; the cross-version changelog is one resource
 that every builtin manifest references. A Workshop manifest names no resources
-and no search: Workshop search is one catalog-level index, described under
+and no search: Workshop search is a catalog-level manifest, described under
 [Workshop gallery resources](#workshop-gallery-resources). A catalog that lists a Workshop Dataset also names one
 `wiki:resource:<revision>` Envelope, the Workshop entry index, which gives every
 published Workshop entry ID its Dataset ID: a Workshop detail route carries no
@@ -287,7 +286,7 @@ of KV:
 | --- | --- |
 | Workshop character index | One summary per public Workshop character: entry ID, package ID, title, summary, first image, facets and extras; the packages it names, each with its title |
 | Workshop Lore index | One summary per public Workshop Lore entry: entry ID, package ID, title, aliases and category; the packages it names, each with its title |
-| Workshop search | One search manifest for all Workshop Datasets, with `characters` and `lore` scopes in the builtin formats |
+| Workshop search | One search manifest for all Workshop Datasets, with separate character and Lore partitions using the builtin artifact formats |
 | Workshop citation index | For each cited entry, the Workshop entries whose selected document cites it, and the editions whose document cites it, by Dataset ID, entry ID, kind and edition version |
 
 The Workshop citation index is a schema version 1 Envelope,
@@ -321,19 +320,30 @@ is a constant, so the index is a function of its documents alone. Its
 documents carry what a reader searches a list by: title, aliases, keywords,
 facet and extra values, the Lore category and the summary. Entry bodies stay
 out. The publication step compares the documents' hash with the published
-search manifest and builds an index only when a scope's documents changed.
+search manifest and reuses a leaf whose documents and search format are unchanged.
 The browser fetches the resources at
 `/api/v1/workshop-search/<resource>.<catalog revision>.json`.
 
-The limits per scope are the format's 4,096 documents and 640 KiB of search
-documents, checked before an index is built: a native index measures up to
-ten times its documents and the format admits 8 MiB. A summary-sized document
-measures about 0.8 kB with its pinyin fields, so one scope admits about 800
-entries (measured 2026-11-11: 1,000 such documents are 791 kB of documents
-and a 3.5 MB native index, built in 0.9 s of CPU on a laptop; the format's
-2 MiB document-set limit is reached near 1,800). Beyond a limit the catalog
-is published without Workshop search: the lists keep their filters, show no
-search box, and the run reports it.
+Each kind starts with one index. A leaf over 640 KiB of canonical documents,
+4,096 entries, 2 MiB of encoded fallback documents or 8 MiB of native snapshot
+splits on the next most significant bit of the SHA-256 of its UTF-8 search key.
+The producer splits only that leaf, in canonical key order. Unsuffixed scopes
+name root leaves; a split leaf is named e.g. `characters-01`. The manifest and
+catalog references use this name, while the document payload retains its logical
+scope. Unchanged leaves reuse their descriptor and artifact references. The
+published manifest identifies a complete snapshot of every available scope. A
+single unsplittable entry leaves its kind unavailable and the publication warning
+identifies its key. Empty scopes have one empty root leaf. If the shared manifest
+exceeds its 256 KiB limit, publication omits the kind with the most leaf
+descriptors first and reports the manifest budget.
+
+The Wiki requests only the selected kind from its pinned catalog. The provider
+validates each leaf against the gallery keys routed to that prefix and searches
+at most two leaves concurrently. A leaf may recover using its verified fallback.
+A single leaf keeps its provider's relevance ranking. Results from multiple
+leaves use match tier and gallery order because BM25 scores are local to each
+leaf. Any unavailable leaf fails the query. An expired catalog prompts a page
+refresh even when another leaf failed transiently.
 
 The boolean `workshop-wiki-browsing` controls public access to both Workshop
 lists and their entries. Wiki's `WIKI_FLAGS` binding uses the environment's
@@ -351,15 +361,17 @@ pages: `/characters/workshop` renders the builtin gallery (topbar, filter
 panel, virtual grid, cards, search modes) and `/lore/workshop` the builtin
 Lore shell, directory, category and entry cards. A gallery or Lore source is
 a game version or Workshop, and one module per feature answers what differs:
-paths, search identity, and which version-only features apply. A Workshop
-character is projected onto the gallery's character shape: gender, world and
-realm tier take the facet when it is one of the game's values and the game's
-unknown otherwise. The filter panel, the URL state and the matching rule are
-shared; a source differs only in the options it offers. A version offers the
-game's own values, its realms and factions by world. Workshop offers the values
-its characters carry, a package's own factions and the unknown value included,
-so an option exists exactly when a character has it and a facet with no option
-shows no group. In both, a character that carries no option of a facet passes
+paths, search identity, and which version-only features apply. The Workshop
+gallery shows each character's published world on its card, using `未知` when
+the world is absent. For gender and realm tier, it uses the game's values
+and maps other or absent values to `未知`. Both galleries share the filter
+panel, URL state and matching rule. A version offers the game's own options,
+with realms and factions grouped by world. Workshop offers the values its
+cards carry, including custom worlds and factions. Its world filter lists
+builtin worlds in game order, followed by custom worlds in catalog order.
+Opening a character's world link selects that world. With no `world` query
+parameter, all worlds are selected. A facet with no options has no filter
+group. In both galleries, a character that carries no option of a facet passes
 it only while every option is selected. Workshop adds one filter, the package,
 kept in the URL as `package` beside the others. A
 Workshop Lore category is chosen on the same route with `?category=`.
@@ -367,11 +379,8 @@ Workshop has no applause, ranking order, featured row, portrait variants or
 fortune link, and those controls are not rendered. The Workshop gallery's
 filtered order is the Modal's sequence, as a version gallery's is.
 
-Not built: splitting a scope into several indexes that the browser searches
-together, and cutting an index into pages of summaries fetched on scroll.
-Each page loads its whole index today. Both are due before Workshop
-publishes about 800 entries of one kind, which the publication result's
-`withoutSearch` makes visible.
+Each page still loads its full summary index. Fetching pages of summaries on
+scroll is independent of search partitioning.
 
 ### One entry Modal
 
@@ -793,8 +802,11 @@ entry, subject to the visibility rule below. Task completion time does not
 order sources. Read the immutable release snapshot; exclude drafts, Regex and
 script execution. One entry produces one Wiki document in the first version.
 
-1. Fix the source references, the model and the Wiki SDK revision.
-2. Prepare the attempt's `WikiSummaryAgent` through the shared runtime, then use
+1. Fix the source release. When an automatic update changes only the images of
+   a listed Agent document, carry its writing and provenance forward, select
+   the new images under the automatic selection rule and request publication.
+2. For entries that still need writing, prepare the lane's `WikiSummaryAgent`
+   with the configured model and Wiki SDK revision, then use
    the shared conversation runner and `ThinkWorkflow`'s `step.prompt()` for its
    reading, searching, comparison, drafting and structured answer.
 3. Apply the final application-owned output gate. Resolve accepted evidence
@@ -859,9 +871,11 @@ run once nothing is pending: `succeeded` without failures, `failed` when
 nothing was written, else `partial`. A replayed step changes nothing it
 settled. Own-row guards keep run identities immutable, counters monotonic
 and outcomes single-settlement during ordinary execution. Maintainers can
-prune finished runs and their outcomes through the database CLI. A lane
-whose Workflow ends without reaching its own
-failure handling leaves its entries pending and the run running.
+prune finished runs and their outcomes through the database CLI. If a lane
+ends before settling, scheduled reconciliation recovers its committed selections,
+settles the remaining entries and releases its Agent. A failed usage read or
+Agent release emits a lane-correlated warning. Settled results and the original
+generation error survive either failure.
 
 ### WikiSummaryAgent responsibilities
 
@@ -898,7 +912,7 @@ change with its behavior kept.
 | Providers and streaming | [Agent model adapter](../../packages/agent-runtime/src/model.ts) | Provider/access selection, credential lookup, effort, request policy, stream-delta batching, Anthropic prompt-cache breakpoints and the attempt's [usage record](../../packages/agent-runtime/src/usage.ts); each task names its key secrets, gateways and telemetry identity |
 | Settings | [Settings policy](../../packages/agent-runtime/src/settings.ts) and [settings object](../../apps/workshop/src/platform/providers/cloudflare/agent-settings-object.ts) | Row shapes, parsing, storage and snapshotting; each task has its own object, limits, model and `sdk_revision` |
 | SDK publication and loading | [SDK definition](../../packages/agent-runtime/src/sdk.ts), [publication](../../packages/agent-runtime/src/sdk-publication.ts), [Wrangler publisher](../../apps/workshop/tooling/agent-sdk/wrangler-publication.ts) and [loader](../../packages/agent-runtime/src/published-sdk.ts) | Commit export, trusted-file delivery, manifest-last upload and compatibility checks; each task supplies its repository, object prefix and descriptor |
-| Workspace and reference files | [Workspace](../../packages/agent-runtime/src/workspace.ts) and [sandbox](../../packages/agent-runtime/src/sandbox.ts) contracts, run by the [sandbox adapter](../../apps/workshop/src/platform/providers/cloudflare/script-review-sandbox.ts) | SDK archive checkout and lifecycle; Wiki exposes document reads, search and `check_summary` |
+| Workspace and reference files | [Workspace](../../packages/agent-runtime/src/workspace.ts) and [sandbox](../../packages/agent-runtime/src/sandbox.ts) contracts, run by the [sandbox adapter](../../apps/workshop/src/platform/providers/cloudflare/agent-sandbox.ts) | Wiki renews its checkout for the 120-minute maximum at each turn, restoring the pinned SDK if it stopped. Outbound events use `wiki.sandbox_outbound` with `laneId` set to `<runId>-<lane>`. |
 
 Wiki and Script Review select their model and SDK revision independently, and
 each has its own SDK repository, object prefix and tool/output contract. The
@@ -980,8 +994,8 @@ revision in Workshop's Agent settings fixes which files a run reads.
 
 ### Execution loop and output gate
 
-1. Fix the model and SDK revision from the settings snapshot, load the trusted
-   instructions and unpack the SDK through the existing shared flow.
+1. After deterministic updates settle, load the trusted instructions and unpack
+   the SDK from the settings snapshot for the entries that need a turn.
 2. Give the Agent its group. Let it read each entry's Workshop source and
    search/read SDK reference files, collect evidence and draft the structured
    answer through the existing Think tool loop and `step.prompt()`. For a large
@@ -1131,7 +1145,12 @@ selection locks afterwards, sees R3 and is superseded.
 
 An operator's explicit regeneration prepares a proposal for each eligible
 entry, including an equal-source Agent head or a human head. The proposal
-does not change the current revision. Generation runs show the proposed and
+does not change the current revision. The console and CLI give each applied
+command an operation ID. The admission transaction records its original
+result with the runs it creates, including every work selected by a bulk
+filter. If the reply is lost, the same operator can replay the command to
+recover that result or resume outstanding lane starts. A new action gets a
+new ID. Generation runs show the proposed and
 current summaries together. Accepting a proposal uses the same base check as
 an editor save. The new editorial revision keeps an existing document's
 body, other fields and visibility, and pins the approved result to the run.
