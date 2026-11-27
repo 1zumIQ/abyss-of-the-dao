@@ -1,8 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { WikiGenerationStart } from '@daoyuan/wiki-authoring/agent/generation';
-import { wikiAgentSettingsViewCodec } from '@daoyuan/wiki-authoring/agent/settings';
-import { wikiGenerationResponseSchema } from '@daoyuan/workshop-administration/domain';
+import { wikiGenerationResponseCodec } from '@daoyuan/workshop-administration/domain';
 import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
 
 import {
@@ -38,8 +37,8 @@ function handlers(overrides: Partial<WikiGenerationHandlerDependencies> = {}) {
     evaluateMutationRequest: vi.fn(() => ({ ok: true as const })),
     requireAccess: vi.fn(async () => undefined),
     readActorProfileId: vi.fn(async () => ACTOR),
-    start: vi.fn(async (): Promise<WikiGenerationStart> => ready),
-    readSettingsView: vi.fn(async () => ({ status: 'unconfigured' as const })),
+    startGeneration: vi.fn(async (): Promise<WikiGenerationStart> => ready),
+    runGenerationOperation: async () => { throw new Error('Unexpected generation operation'); },
     ...overrides,
   } satisfies WikiGenerationHandlerDependencies;
   return { ...dependencies, http: createWikiGenerationHttpHandlers(dependencies) };
@@ -54,14 +53,34 @@ function post(data: unknown, url = 'https://daoyuan.example/workshop/api/admin/w
 }
 
 describe('Wiki generation start', () => {
+  it('replays the client operation with the recorded dispatch outcome', async () => {
+    const data = { packageId: ready.packageId, apply: true, rewrite: true };
+    const key = '018f0000-0000-7000-8000-00000000000c';
+    const subject = handlers({
+      runGenerationOperation: async (identity, read) => {
+        expect(identity).toEqual({ id: key, actorProfileId: ACTOR, command: 'generate', input: data });
+        return read(wikiGenerationResponseCodec.encode(ready), new Set([ready.runs[0]!.lanes[0]!.workflowRunId!]));
+      },
+    });
+    const request = post(data);
+    request.headers.set('Idempotency-Key', key);
+    const response = await subject.http.start(request);
+    expect(wikiGenerationResponseCodec.decode(await response.json()).data).toMatchObject({
+      runs: [{ runId: ready.runs[0]!.runId, lanes: [
+        { workflowRunId: null }, { workflowRunId: ready.runs[0]!.lanes[1]!.workflowRunId },
+      ] }],
+    });
+    expect(subject.startGeneration).not.toHaveBeenCalled();
+  });
+
   it('starts the run of a package as the request\'s actor and returns its lanes', async () => {
     const subject = handlers();
     const response = await subject.http.start(post({ packageId: 'dlc:daoyuan.example', entryIds: [ENTRY], apply: true }));
 
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
-    expect(wikiGenerationResponseSchema.parse(await response.json()).data).toEqual(ready);
-    expect(subject.start).toHaveBeenCalledWith({
+    expect(wikiGenerationResponseCodec.decode(await response.json()).data).toEqual(ready);
+    expect(subject.startGeneration).toHaveBeenCalledWith({
       packageId: 'dlc:daoyuan.example', entryIds: [ENTRY], apply: true,
       origin: { trigger: 'manual', actorProfileId: ACTOR, retryOfRunId: null },
     });
@@ -69,16 +88,16 @@ describe('Wiki generation start', () => {
 
   it('reports why no run can start', async () => {
     const subject = handlers({
-      start: async () => ({ status: 'unavailable', reason: 'settings_invalid', problems: ['agent.model'] }),
+      startGeneration: async () => ({ status: 'unavailable', reason: 'settings_invalid', problems: ['agent.model'] }),
     });
     const response = await subject.http.start(post({ packageId: 'dlc:daoyuan.example', apply: false }));
     expect(response.status).toBe(200);
-    expect(wikiGenerationResponseSchema.parse(await response.json()).data)
+    expect(wikiGenerationResponseCodec.decode(await response.json()).data)
       .toEqual({ status: 'unavailable', reason: 'settings_invalid', problems: ['agent.model'] });
   });
 
   it('answers 404 for an unknown package', async () => {
-    const subject = handlers({ start: async () => ({ status: 'not_found' }) });
+    const subject = handlers({ startGeneration: async () => ({ status: 'not_found' }) });
     expect((await subject.http.start(post({ packageId: 'dlc:daoyuan.none', apply: true }))).status).toBe(404);
   });
 
@@ -91,7 +110,7 @@ describe('Wiki generation start', () => {
   ])('refuses %s before starting anything', async (_case, data) => {
     const subject = handlers();
     expect((await subject.http.start(post(data))).status).toBe(400);
-    expect(subject.start).not.toHaveBeenCalled();
+    expect(subject.startGeneration).not.toHaveBeenCalled();
   });
 
   it('starts nothing without access, an actor profile, a same-origin request or the zone', async () => {
@@ -101,7 +120,7 @@ describe('Wiki generation start', () => {
       },
     });
     expect((await denied.http.start(post({ packageId: 'dlc:daoyuan.example', apply: true }))).status).toBe(403);
-    expect(denied.start).not.toHaveBeenCalled();
+    expect(denied.startGeneration).not.toHaveBeenCalled();
 
     const anonymous = handlers({ readActorProfileId: async () => null });
     expect((await anonymous.http.start(post({ packageId: 'dlc:daoyuan.example', apply: true }))).status).toBe(403);
@@ -112,42 +131,5 @@ describe('Wiki generation start', () => {
 
     const closed = handlers({ environment: {} });
     expect((await closed.http.start(post({ packageId: 'dlc:daoyuan.example', apply: true }))).status).toBe(404);
-  });
-});
-
-describe('WikiSummaryAgent settings view', () => {
-  const get = (url = 'https://daoyuan.example/workshop/api/admin/wiki/agent-settings') => new Request(url);
-
-  it('returns the settings view without storing it', async () => {
-    const view = {
-      status: 'configured' as const,
-      provider: {
-        id: 'direct', access: 'anthropic' as const, baseUrl: null, apiKeySecret: 'WIKI_AGENT_KEY_DIRECT',
-        keyConfigured: true, gateway: null,
-      },
-      model: 'writer',
-      modelId: 'anthropic:direct/writer@default',
-      effort: null,
-      maxSteps: 200,
-      promptTimeoutMinutes: 25,
-      sdkRevision: SDK_REVISION,
-    };
-    const subject = handlers({ readSettingsView: async () => view });
-    const response = await subject.http.getAgentSettings(get());
-    expect(response.status).toBe(200);
-    expect(response.headers.get('cache-control')).toBe('private, no-store');
-    expect(wikiAgentSettingsViewCodec.decode(await response.json()).data).toEqual(view);
-  });
-
-  it('refuses a query and a request without access', async () => {
-    const subject = handlers();
-    expect((await subject.http.getAgentSettings(get('https://daoyuan.example/workshop/api/admin/wiki/agent-settings?x=1'))).status).toBe(400);
-    const denied = handlers({
-      requireAccess: async () => {
-        throw new WorkshopIdentityError('FORBIDDEN', 'denied');
-      },
-    });
-    expect((await denied.http.getAgentSettings(get())).status).toBe(403);
-    expect(denied.readSettingsView).not.toHaveBeenCalled();
   });
 });

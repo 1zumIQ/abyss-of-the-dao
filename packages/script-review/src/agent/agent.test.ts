@@ -288,11 +288,9 @@ it('recovers a turn its object lost for as long as a review Workflow may wait fo
   expect(submissionRecoveryStaleMs).toBeGreaterThanOrEqual(scriptReviewAgentSettingsPolicy.maxPromptTimeoutMinutes * 60_000);
 });
 
-it('classifies chosen lines through its classifier with the stored input, within the attempt\'s calls', async () => {
-  const answers = SCRIPT_REVIEW_RISK_QUESTIONS.map(({ name }) => ({ name, type: 'predicate', probability: 0.1 }));
-  const run = vi.fn(async () => ({ model: 'gpt-6-luna', answers }));
-  const { agent } = preparedAgent({ AI: { run } as unknown as Ai });
-  const preparation = {
+async function classifierTool(ai: Ai) {
+  const { agent } = preparedAgent({ AI: ai });
+  const prepare = () => agent.prepareReview({
     settings, answerContext, classifies: true,
     files: [
       { path: `scripts/${checkedEntryId}/source.txt`, content: 'const a = 1;\nfetch(url);\n' },
@@ -300,16 +298,22 @@ it('classifies chosen lines through its classifier with the stored input, within
         context: [{ type: 'input_text', text: 'Static-analysis findings (JSON):\n[]' }],
       }) },
     ],
-  };
-  await agent.prepareReview(preparation);
-  const classify = agent.getTools().classify_risk!;
-  const call = () => (classify.execute as (input: unknown) => Promise<unknown>)({
-    entryId: checkedEntryId, view: { kind: 'original' }, startLine: 2, endLine: 2,
   });
+  await prepare();
+  const call = (abortSignal?: AbortSignal) => agent.getTools().classify_risk.execute!({
+    entryId: checkedEntryId, view: { kind: 'original' }, startLine: 2, endLine: 2,
+  }, { toolCallId: 'classify', messages: [], context: {}, abortSignal });
+  return { prepare, call };
+}
+
+it('classifies chosen lines through its classifier with the stored input, within the attempt\'s calls', async () => {
+  const answers = SCRIPT_REVIEW_RISK_QUESTIONS.map(({ name }) => ({ name, type: 'predicate', probability: 0.1 }));
+  const run = vi.fn(async () => ({ model: 'gpt-6-luna', answers }));
+  const { prepare, call } = await classifierTool({ run } as unknown as Ai);
 
   for (let used = 0; used < 15; used += 1) await expect(call()).resolves.toMatchObject({ ok: true });
   // Replaying preparation keeps the allowance; concurrent calls cannot both take the last one.
-  await agent.prepareReview(preparation);
+  await prepare();
   const results = await Promise.all([call(), call()]);
   expect(results).toEqual(expect.arrayContaining([
     expect.objectContaining({ ok: true, risks: expect.arrayContaining([{ questionId: 'remote_code', probability: 0.1 }]) }),
@@ -324,5 +328,31 @@ it('classifies chosen lines through its classifier with the stored input, within
       metadata: { attemptId, entryId: checkedEntryId, questionSetId: 'script-review-risk-v2' },
     }),
   }));
+});
+
+it.each(['tool cancellation', 'request deadline'] as const)('aborts an in-flight classifier call on %s', async (cause) => {
+  const run = vi.fn((_model, _request, { signal }: { signal: AbortSignal }) => new Promise((_resolve, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+  }));
+  const { call } = await classifierTool({ run } as unknown as Ai);
+  const turn = new AbortController();
+  vi.useFakeTimers();
+  try {
+    const result = call(cause === 'tool cancellation' ? turn.signal : undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(run).toHaveBeenCalledOnce();
+    if (cause === 'tool cancellation') {
+      turn.abort();
+      await expect(result).rejects.toMatchObject({ name: 'AbortError' });
+    } else {
+      // Three one-minute attempts, plus both Gateway backoffs.
+      await vi.advanceTimersByTimeAsync(180_000);
+      expect(run.mock.calls[0]![2].signal.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(3_000);
+      await expect(result).resolves.toMatchObject({ ok: false, problem: expect.stringMatching(/timed out/u) });
+    }
+  } finally {
+    vi.useRealTimers();
+  }
 });
 

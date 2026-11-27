@@ -30,6 +30,7 @@ import type {
 } from '@daoyuan/workshop-administration/domain';
 
 import { AdministrationCoverMark } from '../administration-list';
+import { useAdministrationMutation } from '../actions/administration-mutation';
 import { requestWikiGeneration, sendWikiBulkAction } from './client';
 import { messages } from './messages';
 import { useWikiNumber } from './wiki-destination';
@@ -152,7 +153,8 @@ export function WikiGenerateDialog({
   const [chosen, setChosen] = useState<string | null>(null);
   const [scope, setScope] = useState<Scope>(initialScope === 'selected' && selection ? 'selected' : 'missing');
   const [planState, setPlanState] = useState<PlanState>({ status: 'planning' });
-  const [starting, setStarting] = useState(false);
+  const generation = useAdministrationMutation();
+  const starting = generation.pending;
   const [startError, setStartError] = useState<unknown>(null);
   const packageId = chosen ?? contextPackageId ?? works?.[0]?.packageId ?? null;
   const work = works?.find((candidate) => candidate.packageId === packageId) ?? null;
@@ -170,10 +172,11 @@ export function WikiGenerateDialog({
   // A selection cleared behind the dialog leaves the work's own scopes.
   if (scope === 'selected' && !selection && !starting) setScope('missing');
 
-  async function run(apply: boolean): Promise<Plan> {
+  async function run(operationId?: string): Promise<Plan> {
+    const apply = operationId !== undefined;
     if (scope === 'selected' && selection) {
       const result = await sendWikiBulkAction({
-        operationId: uuidV7(),
+        operationId: operationId ?? uuidV7(),
         target: selection.target,
         action: { type: 'regenerate', apply },
       });
@@ -181,14 +184,14 @@ export function WikiGenerateDialog({
       return selectionPlan(result);
     }
     if (packageId === null) throw new Error('No work is chosen');
-    return workPlan(await requestWikiGeneration({ packageId, apply, ...(scope === 'all' ? { rewrite: true } : {}) }));
+    return workPlan(await requestWikiGeneration({ packageId, apply, ...(scope === 'all' ? { rewrite: true } : {}) }, operationId));
   }
 
   useEffect(() => {
     if (!open || (scope !== 'selected' && packageId === null)) return undefined;
     let current = true;
     setPlanState({ status: 'planning' });
-    run(false).then(
+    run().then(
       (plan) => { if (current) setPlanState({ status: 'ready', plan }); },
       (error: unknown) => { if (current) setPlanState({ status: 'failed', error }); },
     );
@@ -199,16 +202,14 @@ export function WikiGenerateDialog({
   async function confirm(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (starting || planState.status !== 'ready' || planState.plan.write === 0) return;
-    setStarting(true);
     setStartError(null);
-    try {
-      const started = await run(true);
-      onStarted(started.write);
+    const intent = scope === 'selected' ? selection?.target : { packageId, scope };
+    const outcome = await generation.run(intent, run);
+    if (outcome.status === 'committed') {
+      onStarted(outcome.value.write);
       onOpenChange(false);
-    } catch (error) {
-      setStartError(error);
-    } finally {
-      setStarting(false);
+    } else if (outcome.status !== 'ignored') {
+      setStartError(outcome.error);
     }
   }
 

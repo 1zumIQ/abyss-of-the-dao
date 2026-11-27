@@ -2,7 +2,7 @@ import 'server-only';
 
 import { DurableObject } from 'cloudflare:workers';
 
-import { agentCredentialAvailable, agentGatewayId, type AgentModelAccess } from '@daoyuan/agent-runtime/model';
+import { agentCredentialAvailable, agentGatewayId, type AgentModelAccess } from '@daoyuan/agent-runtime/model-access';
 import type { AgentProvider, AgentSettingsPolicy, AgentSettingsRows, AgentSettingsView } from '@daoyuan/agent-runtime/settings';
 
 /** The one settings object of a task, which operators open by this name in the Cloudflare dashboard. */

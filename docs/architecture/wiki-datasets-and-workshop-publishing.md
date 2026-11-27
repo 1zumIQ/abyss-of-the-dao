@@ -793,8 +793,11 @@ entry, subject to the visibility rule below. Task completion time does not
 order sources. Read the immutable release snapshot; exclude drafts, Regex and
 script execution. One entry produces one Wiki document in the first version.
 
-1. Fix the source references, the model and the Wiki SDK revision.
-2. Prepare the attempt's `WikiSummaryAgent` through the shared runtime, then use
+1. Fix the source release. When an automatic update changes only the images of
+   a listed Agent document, carry its writing and provenance forward, select
+   the new images under the automatic selection rule and request publication.
+2. For entries that still need writing, prepare the lane's `WikiSummaryAgent`
+   with the configured model and Wiki SDK revision, then use
    the shared conversation runner and `ThinkWorkflow`'s `step.prompt()` for its
    reading, searching, comparison, drafting and structured answer.
 3. Apply the final application-owned output gate. Resolve accepted evidence
@@ -859,9 +862,11 @@ run once nothing is pending: `succeeded` without failures, `failed` when
 nothing was written, else `partial`. A replayed step changes nothing it
 settled. Own-row guards keep run identities immutable, counters monotonic
 and outcomes single-settlement during ordinary execution. Maintainers can
-prune finished runs and their outcomes through the database CLI. A lane
-whose Workflow ends without reaching its own
-failure handling leaves its entries pending and the run running.
+prune finished runs and their outcomes through the database CLI. If a lane
+ends before settling, scheduled reconciliation recovers its committed selections,
+settles the remaining entries and releases its Agent. A failed usage read or
+Agent release emits a lane-correlated warning. Settled results and the original
+generation error survive either failure.
 
 ### WikiSummaryAgent responsibilities
 
@@ -898,7 +903,7 @@ change with its behavior kept.
 | Providers and streaming | [Agent model adapter](../../packages/agent-runtime/src/model.ts) | Provider/access selection, credential lookup, effort, request policy, stream-delta batching, Anthropic prompt-cache breakpoints and the attempt's [usage record](../../packages/agent-runtime/src/usage.ts); each task names its key secrets, gateways and telemetry identity |
 | Settings | [Settings policy](../../packages/agent-runtime/src/settings.ts) and [settings object](../../apps/workshop/src/platform/providers/cloudflare/agent-settings-object.ts) | Row shapes, parsing, storage and snapshotting; each task has its own object, limits, model and `sdk_revision` |
 | SDK publication and loading | [SDK definition](../../packages/agent-runtime/src/sdk.ts), [publication](../../packages/agent-runtime/src/sdk-publication.ts), [Wrangler publisher](../../apps/workshop/tooling/agent-sdk/wrangler-publication.ts) and [loader](../../packages/agent-runtime/src/published-sdk.ts) | Commit export, trusted-file delivery, manifest-last upload and compatibility checks; each task supplies its repository, object prefix and descriptor |
-| Workspace and reference files | [Workspace](../../packages/agent-runtime/src/workspace.ts) and [sandbox](../../packages/agent-runtime/src/sandbox.ts) contracts, run by the [sandbox adapter](../../apps/workshop/src/platform/providers/cloudflare/script-review-sandbox.ts) | SDK archive checkout and lifecycle; Wiki exposes document reads, search and `check_summary` |
+| Workspace and reference files | [Workspace](../../packages/agent-runtime/src/workspace.ts) and [sandbox](../../packages/agent-runtime/src/sandbox.ts) contracts, run by the [sandbox adapter](../../apps/workshop/src/platform/providers/cloudflare/agent-sandbox.ts) | Wiki renews its checkout for the 120-minute maximum at each turn, restoring the pinned SDK if it stopped. Outbound events use `wiki.sandbox_outbound` with `laneId` set to `<runId>-<lane>`. |
 
 Wiki and Script Review select their model and SDK revision independently, and
 each has its own SDK repository, object prefix and tool/output contract. The
@@ -980,8 +985,8 @@ revision in Workshop's Agent settings fixes which files a run reads.
 
 ### Execution loop and output gate
 
-1. Fix the model and SDK revision from the settings snapshot, load the trusted
-   instructions and unpack the SDK through the existing shared flow.
+1. After deterministic updates settle, load the trusted instructions and unpack
+   the SDK from the settings snapshot for the entries that need a turn.
 2. Give the Agent its group. Let it read each entry's Workshop source and
    search/read SDK reference files, collect evidence and draft the structured
    answer through the existing Think tool loop and `step.prompt()`. For a large
@@ -1131,7 +1136,12 @@ selection locks afterwards, sees R3 and is superseded.
 
 An operator's explicit regeneration prepares a proposal for each eligible
 entry, including an equal-source Agent head or a human head. The proposal
-does not change the current revision. Generation runs show the proposed and
+does not change the current revision. The console and CLI give each applied
+command an operation ID. The admission transaction records its original
+result with the runs it creates, including every work selected by a bulk
+filter. If the reply is lost, the same operator can replay the command to
+recover that result or resume outstanding lane starts. A new action gets a
+new ID. Generation runs show the proposed and
 current summaries together. Accepting a proposal uses the same base check as
 an editor save. The new editorial revision keeps an existing document's
 body, other fields and visibility, and pins the approved result to the run.

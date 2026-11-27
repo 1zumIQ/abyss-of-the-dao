@@ -7,7 +7,6 @@ import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import type { WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
 import { isWorkshopEntityEntry, workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
-import type { WikiGenerationRequest, WikiGenerationStart } from '@daoyuan/wiki-authoring/agent/generation';
 import { setWikiEntryVisibility } from '@daoyuan/wiki-authoring/server/entry-revisions';
 import {
   countUnresolvedWikiGenerationFailures,
@@ -23,26 +22,26 @@ import {
   readWikiQueueEntries,
   readWikiQueueTargets,
   wikiBulkOperationId,
-  type WikiQueueTarget,
 } from '@daoyuan/wiki-authoring/server/wiki-queue';
+import type { WikiGenerationOperationPlan } from '@daoyuan/wiki-authoring/server/generation-operation';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import {
   WIKI_ADMINISTRATION_PAGE_SIZE,
   WIKI_ENTRY_ADMIN_SCHEMA_VERSION,
   WIKI_REGENERATE_MAX_ENTRIES,
-  WIKI_RUN_NOT_RETRYABLE_CODE,
   WORKSHOP_ADMINISTRATION_NAVIGATION_COUNT_LIMIT,
   wikiAuthoringUuidSchema,
   wikiBulkCommandSchema,
   wikiBulkResponseSchema,
-  wikiGenerationResponseSchema,
   wikiQueueQuerySchema,
   wikiQueueResponseSchema,
+  wikiRegenerationResultSchema,
   wikiRunResponseSchema,
   wikiRunsQuerySchema,
   wikiRunsResponseSchema,
   type WikiBulkCommand,
   type WikiBulkResult,
+  type WikiBulkTarget,
   type WikiQueueQuery,
   type WikiRunView,
 } from '@daoyuan/workshop-administration/domain';
@@ -60,6 +59,7 @@ import {
   projectWorkshopPublisherAdminHttpError,
   workshopPublisherAdminHttpError,
 } from '../../_lib/http';
+import { executeGenerationCommand, wikiGenerationCommandResponse, type GenerationCommands } from './generation-command';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 type Release = Readonly<{ document: ReleaseDocument }>;
@@ -71,7 +71,7 @@ const HIDE_ROUND = 50;
 /** Release documents a page reads names from at once. */
 const RELEASE_READ_CONCURRENCY = 4;
 
-export type WikiAdministrationHandlerDependencies = Readonly<{
+export type WikiAdministrationHandlerDependencies = GenerationCommands & Readonly<{
   environment: WorkshopEnvironment;
   evaluateMutationRequest: (request: Request, environment: WorkshopEnvironment) => WorkshopBrowserMutationGuardResult;
   requireAccess: (request: Request, environment: WorkshopEnvironment) => Promise<void>;
@@ -79,7 +79,6 @@ export type WikiAdministrationHandlerDependencies = Readonly<{
   readActorProfileId: (request: Request, environment: WorkshopEnvironment) => Promise<string | null>;
   database: WorkshopDatabaseExecutor;
   loadRelease: (identity: Readonly<{ packageId: string; version: string }>) => Promise<Release | null>;
-  startGeneration: (request: WikiGenerationRequest) => Promise<WikiGenerationStart>;
   /** Requests one publication run. It never rejects: a start that fails is reported by its owner. */
   requestPublication: () => Promise<'started' | 'unavailable' | 'failed'>;
   now?: () => Date;
@@ -163,13 +162,6 @@ function runView(run: WikiGenerationRunRow): WikiRunView {
   };
 }
 
-function codedError(code: string, message: string, status: number): Response {
-  return workshopBrowserJsonResponse(z.unknown(), {
-    schemaVersion: WIKI_ENTRY_ADMIN_SCHEMA_VERSION,
-    data: { code, message },
-  }, { status, headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS });
-}
-
 const runParametersSchema = z.strictObject({ runId: wikiAuthoringUuidSchema });
 
 /**
@@ -245,58 +237,64 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
     ));
   }
 
-  async function regenerate(
-    targets: readonly WikiQueueTarget[],
+  async function prepareRegeneration(
+    target: WikiBulkTarget,
     actorProfileId: string,
     apply: boolean,
-  ): Promise<Extract<WikiBulkResult, { action: 'regenerate' }>['works']> {
-    const works = new Map<string, { title: string; entryIds: string[] }>();
-    for (const target of targets) {
-      const work = works.get(target.packageId) ?? { title: target.title, entryIds: [] };
-      work.entryIds.push(target.entryId);
-      works.set(target.packageId, work);
+  ): Promise<WikiGenerationOperationPlan<Extract<WikiBulkResult, { action: 'regenerate' }>>> {
+    const targets = target.type === 'entries'
+      ? await database((connection) => readWikiQueueEntries(connection, target.entries.map(({ entryId }) => entryId)))
+      : await database((connection) => readWikiQueueTargets(connection, target.filter, 'any', WIKI_REGENERATE_MAX_ENTRIES + 1));
+    if (targets.length > WIKI_REGENERATE_MAX_ENTRIES) {
+      return { requests: [], result: () => ({ action: 'regenerate', overflow: true, works: [] }) };
     }
-    const results: Extract<WikiBulkResult, { action: 'regenerate' }>['works'][number][] = [];
-    for (const [packageId, work] of works) {
-      const outcome = await dependencies.startGeneration({
+    const works = new Map<string, { title: string; entryIds: string[] }>();
+    for (const { entryId, packageId, title } of targets) {
+      const work = works.get(packageId) ?? { title, entryIds: [] };
+      work.entryIds.push(entryId);
+      works.set(packageId, work);
+    }
+    const selectedWorks = [...works];
+    return {
+      requests: selectedWorks.map(([packageId, work]) => ({
         packageId,
         entryIds: work.entryIds,
         review: true,
         origin: { trigger: 'manual', actorProfileId, retryOfRunId: null },
         apply,
-      });
-      const empty = { human: 0, hidden: 0, newer_source: 0, unchanged_source: 0, in_progress: 0 };
-      if (outcome.status !== 'ready') {
-        results.push({
-          packageId, title: work.title, status: outcome.status, reason: outcome.status === 'unavailable' ? outcome.reason : null,
-          entries: 0, kept: empty, lanes: 0, runIds: [],
-        });
-        continue;
-      }
-      const kept = { ...empty };
-      for (const run of outcome.runs) for (const key of Object.keys(kept) as (keyof typeof kept)[]) kept[key] += run.kept[key];
-      results.push({
-        packageId,
-        title: work.title,
-        status: 'ready',
-        reason: null,
-        entries: outcome.runs.reduce((total, run) => total + run.entries, 0),
-        kept,
-        lanes: outcome.runs.reduce((total, run) => total + run.lanes.length, 0),
-        runIds: outcome.runs.flatMap(({ runId }) => (runId === null ? [] : [runId])),
-      });
-    }
-    return results;
+      })),
+      result: (starts) => ({
+        action: 'regenerate',
+        overflow: false,
+        works: starts.map((outcome, index) => {
+          const [packageId, { title }] = selectedWorks[index]!;
+          const runs = outcome.status === 'ready' ? outcome.runs : [];
+          const kept = { human: 0, hidden: 0, newer_source: 0, unchanged_source: 0, in_progress: 0 };
+          for (const run of runs) {
+            for (const reason of Object.keys(kept) as (keyof typeof kept)[]) kept[reason] += run.kept[reason];
+          }
+          return {
+            packageId, title, status: outcome.status,
+            reason: outcome.status === 'unavailable' ? outcome.reason : null,
+            entries: runs.reduce((total, run) => total + run.entries, 0),
+            kept,
+            lanes: runs.reduce((total, run) => total + run.lanes.length, 0),
+            runIds: runs.flatMap(({ runId }) => (runId === null ? [] : [runId])),
+          };
+        }),
+      }),
+    };
   }
 
   async function bulk(command: WikiBulkCommand['data'], actorProfileId: string): Promise<WikiBulkResult> {
     const { action, target } = command;
     if (action.type === 'regenerate') {
-      const targets = target.type === 'entries'
-        ? await database((connection) => readWikiQueueEntries(connection, target.entries.map(({ entryId }) => entryId)))
-        : await database((connection) => readWikiQueueTargets(connection, target.filter, 'any', WIKI_REGENERATE_MAX_ENTRIES + 1));
-      if (targets.length > WIKI_REGENERATE_MAX_ENTRIES) return { action: 'regenerate', overflow: true, works: [] };
-      return { action: 'regenerate', overflow: false, works: await regenerate(targets, actorProfileId, action.apply) };
+      return executeGenerationCommand(
+        dependencies,
+        action.apply ? { id: command.operationId, actorProfileId, command: 'regenerate', input: target } : null,
+        (stored) => wikiRegenerationResultSchema.parse(stored),
+        () => prepareRegeneration(target, actorProfileId, action.apply),
+      );
     }
 
     const round = action.type === 'mark_reviewed' ? REVIEW_ROUND : HIDE_ROUND;
@@ -459,23 +457,20 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
         if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
         const actorProfileId = await dependencies.readActorProfileId(request, environment);
         if (actorProfileId === null) return workshopPublisherAdminHttpError('FORBIDDEN');
-        const failures = await database((connection) => readWikiGenerationRunFailures(connection, parameters.runId));
-        if (failures === null) return workshopPublisherAdminHttpError('NOT_FOUND');
-        if (failures.status === 'running' || failures.entryIds.length === 0) {
-          return codedError(WIKI_RUN_NOT_RETRYABLE_CODE, 'The Wiki generation run has nothing to retry', 409);
-        }
-        const outcome = await dependencies.startGeneration({
-          packageId: failures.packageId,
-          entryIds: failures.entryIds,
-          review: failures.rewrite,
-          origin: { trigger: 'manual', actorProfileId, retryOfRunId: parameters.runId },
-          apply: true,
-        });
-        if (outcome.status === 'not_found') return workshopPublisherAdminHttpError('NOT_FOUND');
-        return workshopBrowserJsonResponse(
-          wikiGenerationResponseSchema,
-          { schemaVersion: 1, data: outcome },
-          { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS },
+        return wikiGenerationCommandResponse(request, dependencies,
+          { actorProfileId, command: 'retry', input: parameters },
+          async () => {
+            const failures = await database((connection) => readWikiGenerationRunFailures(connection, parameters.runId));
+            if (failures === null) return 'not_found';
+            if (failures.status === 'running' || failures.entryIds.length === 0) return 'not_retryable';
+            return {
+              packageId: failures.packageId,
+              entryIds: failures.entryIds,
+              review: failures.rewrite,
+              origin: { trigger: 'manual', actorProfileId, retryOfRunId: parameters.runId },
+              apply: true,
+            };
+          },
         );
       });
     },

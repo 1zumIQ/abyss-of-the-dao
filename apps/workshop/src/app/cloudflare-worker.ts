@@ -56,6 +56,8 @@ export {
 } from '@/platform/providers/cloudflare/script-review-agent';
 export {
   WorkshopScriptReviewOutbound,
+} from '@/platform/providers/cloudflare/agent-sandbox';
+export {
   WorkshopScriptReviewSandbox,
 } from '@/platform/providers/cloudflare/script-review-sandbox';
 export {

@@ -4,7 +4,7 @@ import { tool } from 'ai';
 import { z } from 'zod';
 
 import { AttemptAgent, type AttemptAgentDelivery } from '@daoyuan/agent-runtime/attempt-agent';
-import type { AgentModelEnv } from '@daoyuan/agent-runtime/model';
+import type { AgentModelEnv } from '@daoyuan/agent-runtime/model-access';
 import { readAgentSdkManifest } from '@daoyuan/agent-runtime/published-sdk';
 import { AGENT_COMMAND_TOOL } from '@daoyuan/agent-runtime/sandbox';
 import type { AgentSettings } from '@daoyuan/agent-runtime/settings';
@@ -80,10 +80,10 @@ export abstract class WikiSummaryAgent<Env extends Cloudflare.Env & AgentModelEn
   /** Fixes the run's settings for this lane and starts its Workflow under a stable run ID. */
   async startGeneration(
     input: WikiGenerationWorkflowInput,
-    settings: AgentSettings,
+    settings: AgentSettings | null,
     workflowRunId: string,
   ): Promise<string> {
-    await this.storeTurnSettings(settings);
+    if (settings !== null) await this.storeTurnSettings(settings);
     return this.startAttemptWorkflow({
       workflowBinding: this.delivery.workflowBinding,
       agentBinding: this.delivery.agentBinding,
@@ -119,23 +119,17 @@ export abstract class WikiSummaryAgent<Env extends Cloudflare.Env & AgentModelEn
     return this.prepareSandbox(manifest, async () => undefined);
   }
 
-  /**
-   * Starts a group: a new conversation that writes these entries. A sandbox
-   * that stopped since the last group is started again, so the reference tree
-   * stays readable for the whole lane.
-   */
+  /** Starts a new conversation for this group. */
   async beginGroup(entryIds: readonly string[]): Promise<void> {
     await this.clearMessages();
     this.ctx.storage.kv.put(this.storageKey(GROUP_KEY), [...entryIds]);
-    // Any command resets the sandbox's inactivity timeout.
-    const probe = await this.sandbox().runCommand({ command: 'true' });
-    if (probe.kind !== 'stopped') return;
-    const settings = await this.readTurnSettings();
-    const manifest = settings === undefined
-      ? null
-      : await readAgentSdkManifest(this.delivery.sdkBucket(this.env), this.delivery.sdk, settings.sdkRevision);
+  }
+
+  /** The Wiki reference tree can be reconstructed from the pinned SDK without replaying a group's work. */
+  protected override async restoreStoppedCheckout(settings: AgentSettings): Promise<void> {
+    const manifest = await readAgentSdkManifest(this.delivery.sdkBucket(this.env), this.delivery.sdk, settings.sdkRevision);
     if (manifest === null) throw new Error('The Wiki SDK commit of this run is no longer available');
-    await this.prepareSandbox(manifest, async () => undefined);
+    if (!await this.prepareSandbox(manifest, async () => undefined)) throw new Error('The Wiki sandbox is unavailable');
   }
 
   /** Names the entries a correction still writes; the conversation keeps what it read. */

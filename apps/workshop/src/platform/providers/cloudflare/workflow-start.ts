@@ -9,38 +9,44 @@ import { validationExecutionWorkflowInputCodec } from '@daoyuan/validation/domai
 
 import { scriptReviewWorkflowRunId } from '@daoyuan/script-review/domain/attempt';
 
-import { cloudflareWorkflowInstanceId } from './workflow-instance-id';
+import { cloudflareWorkflowInstanceId, wikiGenerationLaneInstanceId } from './workflow-instance-id';
 
-export type WorkshopWorkflowStart =
+type WorkshopWorkflowStart =
   | Readonly<{ kind: 'validation'; validationRunId: string }>
   | Readonly<{ kind: 'publication'; releasePublicationId: string; attemptId: string }>
   | Readonly<{ kind: 'script_review'; attemptId: string }>;
+
+export type WorkshopWorkflowExecution = WorkshopWorkflowStart
+  | Readonly<{ kind: 'wiki_generation'; runId: string; lane: number }>;
 
 export type WorkshopWorkflowBindings = Pick<typeof env,
   | 'WORKSHOP_VALIDATION_WORKFLOW'
   | 'WORKSHOP_PUBLICATION_WORKFLOW'
   | 'WORKSHOP_SCRIPT_REVIEW_WORKFLOW'
   | 'WORKSHOP_SCRIPT_REVIEW_AGENT'
+  | 'WORKSHOP_WIKI_GENERATION_WORKFLOW'
 >;
 
-function workflowBinding(kind: WorkshopWorkflowStart['kind'], bindings: WorkshopWorkflowBindings): Workflow {
+function workflowBinding(kind: WorkshopWorkflowExecution['kind'], bindings: WorkshopWorkflowBindings): Workflow {
   switch (kind) {
     case 'validation': return bindings.WORKSHOP_VALIDATION_WORKFLOW;
     case 'publication': return bindings.WORKSHOP_PUBLICATION_WORKFLOW;
     case 'script_review': return bindings.WORKSHOP_SCRIPT_REVIEW_WORKFLOW;
+    case 'wiki_generation': return bindings.WORKSHOP_WIKI_GENERATION_WORKFLOW;
   }
 }
 
-export function workshopWorkflowInstanceId(work: WorkshopWorkflowStart): string {
+export function workshopWorkflowInstanceId(work: WorkshopWorkflowExecution): string {
   switch (work.kind) {
     case 'validation': return cloudflareWorkflowInstanceId('validation', work.validationRunId);
     case 'publication': return publicationWorkflowRunId(work.attemptId);
     case 'script_review': return scriptReviewWorkflowRunId(work.attemptId);
+    case 'wiki_generation': return wikiGenerationLaneInstanceId(work);
   }
 }
 
 export async function readWorkshopWorkflowStatus(
-  kind: WorkshopWorkflowStart['kind'],
+  kind: WorkshopWorkflowExecution['kind'],
   id: string,
   bindings: WorkshopWorkflowBindings,
 ) {
