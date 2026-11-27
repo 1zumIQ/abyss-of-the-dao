@@ -4,8 +4,6 @@ import { wikiEntrySearchKey } from '@daoyuan/content/search';
 import { useCallback, useDeferredValue, useMemo } from 'react';
 import { throttle, useQueryStates } from 'nuqs';
 import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
-import { AFFILIATIONS } from '@daoyuan/content/character/domain';
-import { GENDERS, REALM_TIERS, WORLDS } from '@daoyuan/content/character/domain/contracts';
 import {
   galleryHasFemalePortrait,
   galleryHasSpecialPortrait,
@@ -69,21 +67,16 @@ function hasSameMembers(selected: ReadonlySet<string>, values: readonly string[]
   return selected.size === values.length && values.every((value) => selected.has(value));
 }
 
-/** The game's values of each facet, which a facet's URL parameter defaults to. */
-const FACET_URL_DEFAULTS: Readonly<Record<GalleryFacet, readonly string[]>> = {
-  gender: GENDERS,
-  world: WORLDS,
-  realm: REALM_TIERS,
-  affiliation: AFFILIATIONS,
-};
-
 /**
  * The options a facet's URL parameter selects: every option while it is the
  * default, else the options it names.
  */
-function urlSelection(facet: GalleryFacet, options: readonly string[], urlValues: readonly string[]): Set<string> {
+function urlSelection(facet: GalleryFacet, options: readonly string[], urlValues: readonly string[] | null): Set<string> {
+  if (urlValues === null) return new Set(options);
+  const parser = galleryFilterSearchParams[facet];
   const named = new Set(urlValues);
-  return new Set(hasSameMembers(named, FACET_URL_DEFAULTS[facet]) ? options : options.filter((option) => named.has(option)));
+  const usesDefault = 'defaultValue' in parser && hasSameMembers(named, parser.defaultValue);
+  return new Set(usesDefault ? options : options.filter((option) => named.has(option)));
 }
 
 /**

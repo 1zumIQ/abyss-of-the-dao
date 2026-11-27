@@ -173,7 +173,7 @@ describe('Gallery data projection', () => {
     }
   });
 
-  it('projects a Workshop character in the builtin record\'s terms', () => {
+  it('projects a Workshop character with the package\'s world', () => {
     const lin = workshopCharacter({ index: 1, title: 'Lin', summary: 'A swordswoman.', images: [workshopImage('nai', 1)] });
     const summary = {
       id: lin.id,
@@ -192,8 +192,7 @@ describe('Gallery data projection', () => {
       aliases: [],
       affiliation: '蜀山剑门、天剑宗',
       gender: '女',
-      // A world the game does not define is its unknown world; the realm keeps its text.
-      world: '未知',
+      world: '云海',
       realm: '金丹后期',
       realmTier: '金丹期',
       portrait: {

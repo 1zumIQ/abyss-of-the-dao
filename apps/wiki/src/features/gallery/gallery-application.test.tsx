@@ -862,6 +862,17 @@ describe('Gallery with the Workshop source', () => {
     expect(screen.queryByRole('group', { name: 'Sect / faction' })).not.toBeInTheDocument();
   });
 
+  it('opens a link to a custom Workshop world and offers that world in the filter', async () => {
+    window.history.replaceState({}, '', `/characters/workshop?world=${encodeURIComponent('魔界')}`);
+    renderWorkshopGallery({ ...workshopData, characters: [{ ...lin, world: '魔界' }, su, mayor] });
+
+    await waitFor(() => expect(shownCharacters()).toEqual(['Lin']));
+    expect(within(cardOf('Lin')!).getByText('魔界')).toBeInTheDocument();
+    const worlds = screen.getByRole('group', { name: translate(cardMessages, 'en', 'world') });
+    expect(within(worlds).getByRole('checkbox', { name: '魔界' })).toBeChecked();
+    expect(within(worlds).getByRole('checkbox', { name: '未知' })).not.toBeChecked();
+  });
+
   it('reads the filters a link names, keeping characters without a faction while every faction is selected', async () => {
     window.history.replaceState({}, '', `/characters/workshop?affiliation=${encodeURIComponent('蜀山剑门')}`);
     const { unmount } = renderWorkshopGallery();
