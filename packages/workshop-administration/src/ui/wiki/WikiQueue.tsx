@@ -104,19 +104,17 @@ export function WikiQueue({
   const pageIds = view.items.map(({ entryId }) => entryId);
   const pageChecked = pageIds.length > 0 && pageIds.every((id) => selected.ids.has(id));
   const selectionCount = selected.all ? view.total : selected.ids.size;
+  const checkedItems = selected.all ? [] : view.items.filter(({ entryId }) => selected.ids.has(entryId));
   const target: WikiBulkTarget = selected.all
     ? { type: 'filter', filter }
     : {
       type: 'entries',
-      entries: view.items
-        .filter(({ entryId }) => selected.ids.has(entryId))
-        .map((item) => ({ entryId: item.entryId, revisionId: item.head?.revisionId ?? null })),
+      entries: checkedItems.map(({ entryId, head }) => ({ entryId, revisionId: head?.revisionId ?? null })),
     };
 
   const [notice, setNotice] = useState<AdministrationNoticeState | null>(null);
   /** Whether Regenerate… opened the dialog, on the checked rows. */
   const [regenerating, setRegenerating] = useState(false);
-  const checkedItems = selected.all ? [] : view.items.filter(({ entryId }) => selected.ids.has(entryId));
   // The work the dialog writes for: the checked rows' one work, else the Work filter's.
   const checkedWorks = new Set(checkedItems.map((item) => item.work.packageId));
   const filterWork = query.packageRecordId === null

@@ -39,7 +39,7 @@ describe.each([
     };
     readActor.mockResolvedValue({ profileId, status: 'active', roles: [role] });
     read.mockResolvedValue(view);
-    const response = await get(new Request(url, { headers }));
+    const response = await get(new Request(`${url}?&`, { headers }));
 
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('private, no-store');

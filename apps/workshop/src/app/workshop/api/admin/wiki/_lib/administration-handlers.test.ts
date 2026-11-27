@@ -51,8 +51,7 @@ function handlers(overrides: Partial<Dependencies> = {}) {
   const dependencies = {
     environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
     evaluateMutationRequest: vi.fn(() => ({ ok: true }) as never),
-    requireAccess: vi.fn(async () => undefined),
-    readActorProfileId: vi.fn(async () => ACTOR),
+    requireAccess: vi.fn(async () => ACTOR),
     database: (async (operation: (database: never) => Promise<unknown>) => operation({} as never)) as Dependencies['database'],
     loadRelease: vi.fn(async () => release),
     startGeneration: vi.fn<Dependencies['startGeneration']>(),

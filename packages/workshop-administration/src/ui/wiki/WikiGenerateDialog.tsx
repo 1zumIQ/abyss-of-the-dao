@@ -22,11 +22,12 @@ import { ChevronDown } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { v7 as uuidV7 } from 'uuid';
 
-import type {
-  WikiBulkResult,
-  WikiBulkTarget,
-  WikiGenerationView,
-  WikiQueueView,
+import {
+  wikiGenerationTotals,
+  type WikiBulkResult,
+  type WikiBulkTarget,
+  type WikiGenerationView,
+  type WikiQueueView,
 } from '@daoyuan/workshop-administration/domain';
 
 import { AdministrationCoverMark } from '../administration-list';
@@ -39,7 +40,7 @@ import './wiki.css';
 type Work = WikiQueueView['works'][number];
 
 /** The queue's checked rows, which the dialog offers to regenerate. */
-export type WikiGenerateSelection = Readonly<{
+type WikiGenerateSelection = Readonly<{
   target: WikiBulkTarget;
   count: number;
   /** The checked rows' names, when the rows of one page are checked rather than a whole queue. */
@@ -51,49 +52,17 @@ const NAMES_SHOWN = 3;
 
 type Scope = 'missing' | 'selected' | 'all';
 
-type Kept = Readonly<{
-  human: number;
-  hidden: number;
-  newer_source: number;
-  unchanged_source: number;
-  in_progress: number;
-}>;
-
-/** What a plan or a start came to, summed over its runs and works. */
-type Plan = Readonly<{
-  write: number;
-  kept: Kept;
-  lanes: number;
-  runs: number;
-  /** Why nothing can be generated now, when nothing can. */
-  unavailable: string | null;
+type Plan = ReturnType<typeof wikiGenerationTotals> & Readonly<{
+  unavailable: Extract<WikiGenerationView, { status: 'unavailable' }>['reason'] | 'not_found' | null;
   /** Works of a selection that cannot be generated now. */
   unavailableWorks: readonly string[];
   overflow: boolean;
 }>;
 
-const NO_KEPT: Kept = { human: 0, hidden: 0, newer_source: 0, unchanged_source: 0, in_progress: 0 };
-
-function addKept(left: Kept, right: Kept): Kept {
-  return {
-    human: left.human + right.human,
-    hidden: left.hidden + right.hidden,
-    newer_source: left.newer_source + right.newer_source,
-    unchanged_source: left.unchanged_source + right.unchanged_source,
-    in_progress: left.in_progress + right.in_progress,
-  };
-}
-
 function workPlan(view: WikiGenerationView): Plan {
-  if (view.status === 'unavailable') {
-    return { write: 0, kept: NO_KEPT, lanes: 0, runs: 0, unavailable: view.reason, unavailableWorks: [], overflow: false };
-  }
   return {
-    write: view.runs.reduce((total, run) => total + run.entries, 0),
-    kept: view.runs.reduce((total, run) => addKept(total, run.kept), NO_KEPT),
-    lanes: view.runs.reduce((total, run) => total + run.lanes.length, 0),
-    runs: view.runs.filter(({ runId }) => runId !== null).length,
-    unavailable: null,
+    ...wikiGenerationTotals(view.status === 'ready' ? view.runs : []),
+    unavailable: view.status === 'unavailable' ? view.reason : null,
     unavailableWorks: [],
     overflow: false,
   };
@@ -103,10 +72,7 @@ function selectionPlan(result: Extract<WikiBulkResult, { action: 'regenerate' }>
   const ready = result.works.filter(({ status }) => status === 'ready');
   const unavailable = result.works.filter(({ status }) => status !== 'ready');
   return {
-    write: ready.reduce((total, work) => total + work.entries, 0),
-    kept: ready.reduce((total, work) => addKept(total, work.kept), NO_KEPT),
-    lanes: ready.reduce((total, work) => total + work.lanes, 0),
-    runs: ready.reduce((total, work) => total + work.runIds.length, 0),
+    ...wikiGenerationTotals(ready),
     unavailable: ready.length === 0 && unavailable.length > 0 ? unavailable[0]!.reason ?? 'not_found' : null,
     unavailableWorks: ready.length === 0 ? [] : unavailable.map(({ title }) => title),
     overflow: result.overflow,
@@ -201,12 +167,12 @@ export function WikiGenerateDialog({
 
   async function confirm(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (starting || planState.status !== 'ready' || planState.plan.write === 0) return;
+    if (starting || planState.status !== 'ready' || planState.plan.entries === 0) return;
     setStartError(null);
     const intent = scope === 'selected' ? selection?.target : { packageId, scope };
     const outcome = await generation.run(intent, run);
     if (outcome.status === 'committed') {
-      onStarted(outcome.value.write);
+      onStarted(outcome.value.entries);
       onOpenChange(false);
     } else if (outcome.status !== 'ignored') {
       setStartError(outcome.error);
@@ -253,7 +219,7 @@ export function WikiGenerateDialog({
   ].filter((part): part is string => part !== null);
   const skipped = plan === null
     ? 0
-    : plan.kept.human + plan.kept.hidden + plan.kept.newer_source + plan.kept.unchanged_source + plan.kept.in_progress;
+    : Object.values(plan.kept).reduce((total, count) => total + count, 0);
 
   const workIdentity = work === null ? null : (
     <div className="c-admin-ident">
@@ -350,11 +316,11 @@ export function WikiGenerateDialog({
               ) : plan?.overflow ? (
                 <p className="c-feedback-text" data-tone="error">{t('generate.overflow')}</p>
               ) : plan?.unavailable ? (
-                <p className="c-feedback-text" data-tone="error">{t(`generate.unavailable.${unavailableKey(plan.unavailable)}`)}</p>
+                <p className="c-feedback-text" data-tone="error">{t(`generate.unavailable.${plan.unavailable}`)}</p>
               ) : plan ? (
                 <>
                   <dl className="c-wiki-generate__totals">
-                    <div><dt>{t('generate.willWrite')}</dt><dd>{number(plan.write)}</dd></div>
+                    <div><dt>{t('generate.willWrite')}</dt><dd>{number(plan.entries)}</dd></div>
                     <div><dt>{t('generate.skipped')}</dt><dd>{number(skipped)}</dd></div>
                     <div><dt>{t('generate.lanes')}</dt><dd>{number(plan.lanes)}</dd></div>
                   </dl>
@@ -363,7 +329,7 @@ export function WikiGenerateDialog({
                     {plan.unavailableWorks.length > 0 ? (
                       <li>{t('generate.someUnavailable', { works: plan.unavailableWorks.join(', ') })}</li>
                     ) : null}
-                    <li>{plan.write === 0 ? t('generate.nothing') : t(scope === 'missing' ? 'generate.follow' : 'generate.followReview')}</li>
+                    <li>{plan.entries === 0 ? t('generate.nothing') : t(scope === 'missing' ? 'generate.follow' : 'generate.followReview')}</li>
                   </ul>
                 </>
               ) : null}
@@ -378,20 +344,14 @@ export function WikiGenerateDialog({
             <DialogClose asChild>
               <Button disabled={starting} type="button" variant="outline">{t('generate.cancel')}</Button>
             </DialogClose>
-            <Button disabled={starting || plan === null || plan.write === 0 || plan.overflow} type="submit">
+            <Button disabled={starting || plan === null || plan.entries === 0 || plan.overflow} type="submit">
               {starting
                 ? t('generate.starting')
-                : t('generate.confirm', { count: number(plan?.write ?? 0) })}
+                : t('generate.confirm', { count: number(plan?.entries ?? 0) })}
             </Button>
           </WorkshopOverlayFooter>
         </form>
       </WorkshopModalContent>
     </Dialog>
   );
-}
-
-const UNAVAILABLE = new Set(['disabled', 'unconfigured', 'settings_invalid', 'credential_missing', 'sdk_unavailable'] as const);
-
-function unavailableKey(reason: string): 'disabled' | 'unconfigured' | 'settings_invalid' | 'credential_missing' | 'sdk_unavailable' | 'not_found' {
-  return UNAVAILABLE.has(reason as never) ? reason as 'disabled' : 'not_found';
 }

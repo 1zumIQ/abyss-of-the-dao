@@ -21,14 +21,12 @@ import { WIKI_AGENT_MAX_PROMPT_TIMEOUT_MINUTES } from '@daoyuan/wiki-authoring/a
 function checkoutPolicy(attemptId: string) {
   return isUuid(attemptId)
     ? {
-        event: 'script_review.sandbox_outbound',
-        idField: 'attemptId',
         idleMs: SCRIPT_REVIEW_AGENT_MAX_PROMPT_TIMEOUT_MINUTES * 60_000,
+        telemetry: { event: 'script_review.sandbox_outbound', attemptId },
       }
     : {
-        event: 'wiki.sandbox_outbound',
-        idField: 'laneId',
         idleMs: WIKI_AGENT_MAX_PROMPT_TIMEOUT_MINUTES * 60_000,
+        telemetry: { event: 'wiki.sandbox_outbound', laneId: attemptId },
       };
 }
 
@@ -167,12 +165,10 @@ export class WorkshopScriptReviewOutbound extends WorkerEntrypoint<
 > {
   override async fetch(request: Request): Promise<Response> {
     const { attemptId, allow } = this.ctx.props;
-    const policy = checkoutPolicy(attemptId);
     const allowed = agentSandboxOutboundAllowed(request, allow);
     const { hostname, pathname } = new URL(request.url);
     console.info(JSON.stringify({
-      event: policy.event,
-      [policy.idField]: attemptId,
+      ...checkoutPolicy(attemptId).telemetry,
       method: request.method,
       host: hostname,
       path: pathname.slice(0, 512),

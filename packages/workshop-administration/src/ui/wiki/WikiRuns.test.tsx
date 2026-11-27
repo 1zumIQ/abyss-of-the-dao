@@ -6,8 +6,10 @@ import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { WorkshopDataProvider } from '@daoyuan/workshop-client/data';
+import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
 import {
   WIKI_REVISION_CONFLICT_CODE,
+  wikiAuthoringUuidSchema,
   type WikiRunDetailView,
   type WikiRunsView,
 } from '@daoyuan/workshop-administration/domain';
@@ -78,17 +80,16 @@ const retryPlan = {
 /** The run's outcomes read and its retry command; records each request's method and path. */
 function stubServer(retry?: (key: string | null) => Response) {
   const requests: string[] = [];
-  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const { pathname } = new URL(String(input), window.location.origin);
     requests.push(`${init?.method ?? 'GET'} ${pathname}`);
-    if (init?.method === 'POST') {
+    if (retry && init?.method === 'POST') {
       expect(pathname).toBe(`/workshop/api/admin/wiki/runs/${RUN}/retry`);
-      return retry?.(new Headers(init.headers).get('Idempotency-Key'))
-        ?? Response.json({ schemaVersion: 1, data: retryPlan });
+      return retry(new Headers(init.headers).get('Idempotency-Key'));
     }
     expect(pathname).toBe(`/workshop/api/admin/wiki/runs/${RUN}`);
     return Response.json({ schemaVersion: 1, data: detail });
-  }));
+  });
   return requests;
 }
 
@@ -212,12 +213,12 @@ describe('the generation runs', () => {
 
     const retry = within(row).getByRole('button', { name: t('runs.retryNamed', { name: runName }) });
     fireEvent.click(retry);
-    await waitFor(() => expect(retry).toBeEnabled());
+    await screen.findByText(translate(workshopShellMessages, 'en', 'mutationfailure.outcomeUnconfirmed'));
     fireEvent.click(retry);
 
     expect(await screen.findByText(t('runs.retried', { count: '3' }))).toBeInTheDocument();
-    expect(keys[0]).toEqual(expect.any(String));
-    expect(keys[1]).toBe(keys[0]);
+    const key = wikiAuthoringUuidSchema.parse(keys[0]);
+    expect(keys).toEqual([key, key]);
     await waitFor(() => expect(onReadModelChanged).toHaveBeenCalled());
   });
 });

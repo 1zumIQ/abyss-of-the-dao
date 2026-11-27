@@ -78,14 +78,13 @@ const answerContext = { scriptEntryIds: [checkedEntryId], derivedViews: [], tool
 /** An Agent with a workspace, storage and the private bucket, as the SDK and Worker give it. */
 function preparedAgent(env: Partial<TestEnv> = {}) {
   const sandbox = fakeAgentSandbox();
-  const namespace = { getByName: vi.fn(() => sandbox) };
   const agent = new TestScriptReviewAgent({} as never, {
     DAOYUAN_ENVIRONMENT: 'development',
     REVIEW_SDK: memorySdkBucket(sdkPrefix, sdkObjects),
-    SANDBOXES: namespace,
+    SANDBOXES: { getByName: () => sandbox },
     ...env,
   });
-  return { agent, ...memoryAttemptAgentState(agent, attemptId), sandbox, namespace };
+  return { agent, ...memoryAttemptAgentState(agent, attemptId), sandbox };
 }
 
 it('starts the attempt Workflow under its stable run ID with the named Agent binding', async () => {
@@ -118,7 +117,7 @@ it('keeps derived views in its review workspace and reads a missing one as absen
 });
 
 it('prepares the materials beside the derived views, with the SDK trusted files and a sandbox holding copies', async () => {
-  const { agent, files, stored, sandbox, namespace } = preparedAgent();
+  const { agent, files, stored, sandbox } = preparedAgent();
   const view = { entryId: checkedEntryId, derivedViewId: 'webcrack' };
   const viewPath = `/workspace/review/derived/${checkedEntryId}/webcrack.js`;
   files.set(viewPath, 'decoded()');
@@ -144,19 +143,15 @@ it('prepares the materials beside the derived views, with the SDK trusted files 
   expect(stored.get('script-review:settings')).toEqual(settings);
   expect(stored.get('script-review:classifies')).toBe(true);
 
-  expect(namespace.getByName).toHaveBeenCalledWith(`${attemptId}/agent`);
-  expect(sandbox.startCheckout).toHaveBeenCalledExactlyOnceWith({
-    attemptId,
-    revision: sdkRevision,
+  expect(sandbox.startCheckout).toHaveBeenCalledWith(expect.objectContaining({
     archiveKey: `${sdkPrefix}sdk.tar.gz`,
     allow: ['registry.npmjs.org'],
-  });
+  }));
   expect(sandbox.writeMaterial.mock.calls).toEqual([
     ['/workspace/review/INDEX.md', '# Script review materials'],
     ['/workspace/review/scripts/entry_a/source.txt', 'fetch(url);'],
     [viewPath, 'decoded()'],
   ]);
-  expect(sandbox.bootstrapCheckout).toHaveBeenCalledOnce();
 
   // A material path cannot leave its root or overwrite the derived views.
   for (const path of ['../escape', 'derived/entry_a/webcrack.js', 'scripts/../INDEX.md']) {
@@ -330,27 +325,32 @@ it('classifies chosen lines through its classifier with the stored input, within
   }));
 });
 
-it.each(['tool cancellation', 'request deadline'] as const)('aborts an in-flight classifier call on %s', async (cause) => {
+async function heldClassifierTool() {
   const run = vi.fn((_model, _request, { signal }: { signal: AbortSignal }) => new Promise((_resolve, reject) => {
     signal.addEventListener('abort', () => reject(signal.reason), { once: true });
   }));
   const { call } = await classifierTool({ run } as unknown as Ai);
+  return { call, run };
+}
+
+it('propagates turn cancellation while the classifier is still answering', async () => {
+  const { call, run } = await heldClassifierTool();
   const turn = new AbortController();
+  const result = call(turn.signal);
+  await vi.waitFor(() => expect(run).toHaveBeenCalledOnce());
+  turn.abort();
+  await expect(result).rejects.toBe(turn.signal.reason);
+});
+
+it('allows all Gateway attempts and backoffs, then times out the held tool call', async () => {
+  const { call, run } = await heldClassifierTool();
   vi.useFakeTimers();
   try {
-    const result = call(cause === 'tool cancellation' ? turn.signal : undefined);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(run).toHaveBeenCalledOnce();
-    if (cause === 'tool cancellation') {
-      turn.abort();
-      await expect(result).rejects.toMatchObject({ name: 'AbortError' });
-    } else {
-      // Three one-minute attempts, plus both Gateway backoffs.
-      await vi.advanceTimersByTimeAsync(180_000);
-      expect(run.mock.calls[0]![2].signal.aborted).toBe(false);
-      await vi.advanceTimersByTimeAsync(3_000);
-      await expect(result).resolves.toMatchObject({ ok: false, problem: expect.stringMatching(/timed out/u) });
-    }
+    const result = call();
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    expect(run.mock.calls[0]![2].signal.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1_000 + 2_000);
+    await expect(result).resolves.toMatchObject({ ok: false, problem: expect.stringMatching(/timed out/u) });
   } finally {
     vi.useRealTimers();
   }

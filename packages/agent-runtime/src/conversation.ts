@@ -85,11 +85,12 @@ export function agentPromptTimedOut(error: unknown): boolean {
 
 export type AgentConversationFailure = 'unusable_answer' | 'provider' | 'timeout' | 'turn_failed';
 
-/** A safe reason for a terminal prompt, or `null` for a failed step outside the turn. */
-export function agentConversationFailure(error: unknown): AgentConversationFailure | null {
+/** A safe reason for a terminal prompt. Replaying an older checkpoint uses its original failure scope. */
+export function agentConversationFailure(error: unknown, isolateTurnFailures = true): AgentConversationFailure | null {
   if (agentPromptTimedOut(error)) return 'timeout';
   if (unusableAnswerProblems(error) !== null) return 'unusable_answer';
   if (!(error instanceof Error)) return null;
+  if (!isolateTurnFailures) return error.name === 'ThinkPromptError' ? 'provider' : null;
   if (error.name === 'ThinkPromptAbortedError' || error.name === 'ThinkPromptSkippedError') return 'turn_failed';
   if (error.name !== 'ThinkPromptError') return null;
   // Think forwards only the message. An unavailable service after the AI SDK's

@@ -298,6 +298,7 @@ export function decodeScriptReviewDecisions(body: unknown): ScriptReviewDecision
 export type ScriptReviewClassifierResult =
   /** No classifier runtime is configured, as in local development without the AI binding. */
   | Readonly<{ kind: 'unavailable' }>
+  | Readonly<{ kind: 'timed_out' }>
   | Readonly<{ kind: 'answered'; body: unknown }>;
 
 /**
@@ -314,8 +315,10 @@ export type ScriptReviewClassifier = Readonly<{
     metadata: Readonly<{ attemptId: string; entryId: string; questionSetId: string }>;
     timeoutMs: number;
     retries: typeof AGENT_MODEL_REQUEST_RETRY;
-    /** Aborts the call, the gateway's retries included, at the caller's deadline. */
-    signal: AbortSignal;
+    /** Bounds the entire request including Gateway retries. */
+    budgetMs: number;
+    /** Aborts the request when the calling Agent turn ends. */
+    signal?: AbortSignal;
   }>): Promise<ScriptReviewClassifierResult>;
 }>;
 
@@ -331,24 +334,14 @@ export async function classifyScriptReviewRequest(
     budgetMs?: number;
   }>,
 ): Promise<ScriptReviewDecisionsAnswer | Readonly<{ kind: 'unavailable' | 'timed_out' }>> {
-  const deadline = new AbortController();
-  const signal = input.signal ? AbortSignal.any([input.signal, deadline.signal]) : deadline.signal;
-  const timer = setTimeout(() => deadline.abort(), input.budgetMs ?? SCRIPT_REVIEW_CLASSIFIER_CALL_BUDGET_MS);
-  try {
-    const result = await classifier.decide({
-      model: SCRIPT_REVIEW_CLASSIFIER_MODEL,
-      request: input.request,
-      metadata: { attemptId: input.attemptId, entryId: input.entryId, questionSetId: SCRIPT_REVIEW_QUESTION_SET_ID },
-      timeoutMs: SCRIPT_REVIEW_CLASSIFIER_REQUEST_MS,
-      retries: AGENT_MODEL_REQUEST_RETRY,
-      signal,
-    });
-    return result.kind === 'unavailable' ? result : decodeScriptReviewDecisions(result.body);
-  } catch (error) {
-    input.signal?.throwIfAborted();
-    if (deadline.signal.aborted) return { kind: 'timed_out' };
-    throw error;
-  } finally {
-    clearTimeout(timer);
-  }
+  const result = await classifier.decide({
+    model: SCRIPT_REVIEW_CLASSIFIER_MODEL,
+    request: input.request,
+    metadata: { attemptId: input.attemptId, entryId: input.entryId, questionSetId: SCRIPT_REVIEW_QUESTION_SET_ID },
+    timeoutMs: SCRIPT_REVIEW_CLASSIFIER_REQUEST_MS,
+    retries: AGENT_MODEL_REQUEST_RETRY,
+    signal: input.signal,
+    budgetMs: input.budgetMs ?? SCRIPT_REVIEW_CLASSIFIER_CALL_BUDGET_MS,
+  });
+  return result.kind === 'answered' ? decodeScriptReviewDecisions(result.body) : result;
 }

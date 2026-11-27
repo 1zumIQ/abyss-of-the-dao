@@ -284,6 +284,21 @@ export const wikiGenerationResponseCodec = createVersionedEnvelopeCodec({
 
 export type WikiGenerationView = z.infer<typeof generationResponse>;
 
+const generationSkipReasons = generationKeptSchema.keyof().options;
+
+/** Bulk responses count a work's lanes; single-work responses list each run's lanes. */
+export function wikiGenerationTotals(rows: readonly (z.infer<typeof generationPlanV1> | z.infer<typeof wikiRegenerationWorkSchema>)[]) {
+  let entries = 0;
+  let lanes = 0;
+  const kept = { human: 0, hidden: 0, newer_source: 0, unchanged_source: 0, in_progress: 0 };
+  for (const row of rows) {
+    entries += row.entries;
+    lanes += typeof row.lanes === 'number' ? row.lanes : row.lanes.length;
+    for (const reason of generationSkipReasons) kept[reason] += row.kept[reason];
+  }
+  return { entries, kept, lanes };
+}
+
 // --- Runs ---
 
 export const wikiRunStatusFilterSchema = z.enum(['all', 'running', 'failures']);

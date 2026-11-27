@@ -21,9 +21,6 @@ export const wikiAdministrationHttpHandlers = createWikiAdministrationHttpHandle
   requireAccess: (request, environment) => (
     requireWikiContentAdministrationAccess(request, requestIdentity, environment)
   ),
-  readActorProfileId: async (request, environment) => (
-    (await requestIdentity.readActor(request, environment))?.profileId ?? null
-  ),
   database: withWorkshopDb,
   loadRelease: loadWorkshopAvailableReleaseDocument,
   startGeneration: startWorkshopWikiGeneration,
