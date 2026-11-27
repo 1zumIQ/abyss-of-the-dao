@@ -7,7 +7,6 @@ import {
 } from '@daoyuan/previewer/domain/package-release-content';
 import type { LocalPreviewProposalStateV1 } from '@daoyuan/previewer/domain/proposal';
 import type { HydratedReleaseDocumentClosureV1 } from '@daoyuan/previewer/domain/release-document-closure';
-import type { LocalPreviewTavernApplyRejectionV1 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
 import {
   createLocalPreviewEffectiveProposalStateV1,
   createLocalPreviewInteractionProjectionV1,
@@ -35,8 +34,7 @@ export type WorkshopPreviewProjectionState = Readonly<{
   packageIntents: ReadonlyMap<string, WorkshopPreviewPackageIntent>;
   latestRevision: number;
   readOnly: boolean;
-  preflightTavernApplySource(): LocalPreviewTavernApplyRejectionV1 | null;
-  preflightTavernApplyPlan(): LocalPreviewTavernApplyRejectionV1 | null;
+  preflightTavernApplyPlan: NonNullable<Parameters<typeof createLocalPreviewProjectionV1>[0]['preflightTavernApplyPlan']>;
 }>;
 
 function createProjectionInput(state: WorkshopPreviewProjectionState) {
@@ -61,7 +59,6 @@ function createProjectionInput(state: WorkshopPreviewProjectionState) {
           ({ packageId }) => packageId,
         ) ?? [])
       : null,
-    tavernSourcePlanRejection: state.preflightTavernApplySource(),
     preflightTavernApplyPlan: () => state.preflightTavernApplyPlan(),
     missingActualReason: state.snapshot !== null && state.registry === null
       ? 'network-incomplete'

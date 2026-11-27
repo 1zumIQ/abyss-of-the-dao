@@ -312,7 +312,7 @@ describe('Workshop Tavern capture read scope', () => {
     const send = (message: WorkshopTavernFrameMessage) => controller.handle(message, (event) => messages.push(event));
     const base = { source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE, channelId, sessionNonce } as const;
     let action = 0;
-    const apply = async (changePrimary = false) => {
+    const apply = async (changePrimary = false, changeSelection = false) => {
       await send({ ...base, type: 'capture-snapshot', actionId: `capture_${++action}_0123456789` });
       const captured = messages.at(-1);
       if (captured?.type !== 'snapshot') throw new Error(`Expected snapshot: ${JSON.stringify(captured)}`);
@@ -321,6 +321,9 @@ describe('Workshop Tavern capture read scope', () => {
         coreVersion: snapshot.componentSelection.coreVersion,
         cardManifestHash: snapshot.componentSelection.cardManifestHash,
         selectedComponentIds: snapshot.componentSelection.selectedComponentIds,
+      };
+      const targetSelection = selection ?? {
+        coreVersion: '5.3.0', cardManifestHash: `sha256:${'c'.repeat(64)}`, selectedComponentIds: [],
       };
       const primary = snapshot.worldbookEntries.find(({ source }) => source === 'primary');
       if (primary === undefined) throw new Error('Expected primary Worldbook entry');
@@ -332,7 +335,9 @@ describe('Workshop Tavern capture read scope', () => {
         evidence: [],
         source: { componentSelection: selection, packages: [], cardRegexes: [], primaryWorldbooks: sourcePrimary },
         target: {
-          componentSelection: selection ?? { coreVersion: '5.3.0', cardManifestHash: `sha256:${'c'.repeat(64)}`, selectedComponentIds: [] },
+          componentSelection: changeSelection
+            ? { ...targetSelection, selectedComponentIds: ['daoyuan.test'] }
+            : targetSelection,
           packages: [], cardRegexes: [], primaryWorldbooks: targetPrimary,
         },
       });
@@ -348,7 +353,7 @@ describe('Workshop Tavern capture read scope', () => {
     expect(await apply()).toMatchObject({ type: 'result', partial: false });
     const first = structuredClone(tavern.state.worldbooks.get('First')!);
     tavern.state.ignoreWorldbookWrites = ignoreWrite;
-    const outcome = await apply(switchPrimary);
+    const outcome = await apply(switchPrimary, !switchPrimary);
     expect(outcome).toMatchObject(ignoreWrite ? {
       type: 'failure', code: 'partial-apply', partial: true,
       evidence: {
@@ -361,7 +366,7 @@ describe('Workshop Tavern capture read scope', () => {
     const managed = [...tavern.state.worldbooks.keys()].find((name) => name.startsWith('DaoYuan Workshop · '));
     if (managed === undefined) throw new Error('Expected installed managed Worldbook');
     const writes = tavern.writes;
-    expect(writes.map(({ body }) => body.name)).toEqual(switchPrimary ? ['First', managed] : [managed]);
+    expect(writes.map(({ body }) => body.name)).toEqual(switchPrimary ? ['First'] : [managed]);
     const firstWrite = tavern.requests.indexOf(writes[0]!);
     const lastWrite = tavern.requests.indexOf(writes.at(-1)!);
     expect(tavern.requests.slice(firstWrite, lastWrite + 1).filter(({ pathname }) => pathname.endsWith('/get'))).toEqual([]);
@@ -375,7 +380,7 @@ describe('Workshop Tavern capture read scope', () => {
       ...first, entries: { ...first.entries, 1: { ...first.entries[1], disable: true } },
     } : first);
     if (outcome?.type === 'result') {
-      expect(decodeWorkshopTavernSnapshotBytes(outcome.snapshotBytes).installation).toMatchObject({ revision: 2, packages: [] });
+      expect(decodeWorkshopTavernSnapshotBytes(outcome.snapshotBytes).installation).toMatchObject({ revision: switchPrimary ? 1 : 2, packages: [] });
     }
     if (ignoreWrite) {
       expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern prepared apply failed'), expect.anything());
