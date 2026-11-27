@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { agentCredentialAvailable, agentProviderKey, createAgentModel, type AgentModelAccess } from '@daoyuan/agent-runtime/model';
+import { createAgentModel } from '@daoyuan/agent-runtime/model';
+import { agentCredentialAvailable, agentProviderKey, type AgentModelAccess } from '@daoyuan/agent-runtime/model-access';
 import type { AgentSettings } from '@daoyuan/agent-runtime/settings';
 
 const modelAccess: AgentModelAccess = {

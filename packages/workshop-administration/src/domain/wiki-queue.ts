@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { wikiEntryKindSchema } from '@daoyuan/content/wiki-dataset/identity';
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
+import { createEnvelopeSchema, createVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { workshopAdminSearchSchemaV1 } from '@daoyuan/workshop-governance/identity/domain';
 import { workshopModerationPackageRecordIdSchema } from '@daoyuan/workshop-governance/moderation/domain';
 
@@ -9,10 +10,9 @@ import { WIKI_ENTRY_ADMIN_SCHEMA_VERSION, wikiAuthoringUuidSchema } from './wiki
 
 /**
  * HTTP contract of the Wiki destination: the queues of every work's entries,
- * their bulk actions, the generation runs and the generation plan. Every
- * response is a first-party page projection (schema evolution §2.1): it
- * changes in place with the pages, and an open page refreshes past older
- * bytes.
+ * their bulk actions and generation runs. Page reads are first-party
+ * projections (schema evolution §2.1). The generation reply also serves
+ * the independently invoked operator CLI.
  */
 
 const uuidSchema = wikiAuthoringUuidSchema;
@@ -186,6 +186,14 @@ const wikiRegenerationWorkSchema = z.strictObject({
   runIds: z.array(uuidSchema),
 });
 
+/** A confirmed regeneration can replay its per-work result from the operation receipt. */
+export const wikiRegenerationResultSchema = z.strictObject({
+  action: z.literal('regenerate'),
+  /** The target matched more entries than the limit. Nothing was planned for them. */
+  overflow: z.boolean(),
+  works: z.array(wikiRegenerationWorkSchema),
+});
+
 export const wikiBulkResponseSchema = z.strictObject({
   schemaVersion: z.literal(WIKI_ENTRY_ADMIN_SCHEMA_VERSION),
   data: z.discriminatedUnion('action', [
@@ -195,12 +203,7 @@ export const wikiBulkResponseSchema = z.strictObject({
       /** `not_started` means the hidden pages leave the Wiki with the scheduled publication. */
       publication: z.enum(['started', 'not_started', 'none']),
     }),
-    z.strictObject({
-      action: z.literal('regenerate'),
-      /** Entries the target matched past the bound; nothing is planned for them. */
-      overflow: z.boolean(),
-      works: z.array(wikiRegenerationWorkSchema),
-    }),
+    wikiRegenerationResultSchema,
   ]),
 });
 export type WikiBulkResult = z.infer<typeof wikiBulkResponseSchema>['data'];
@@ -233,36 +236,68 @@ export type WikiGenerationCommand = z.infer<typeof wikiGenerationCommandSchema>;
  * one per release, or why none can start. A `runId` is null for a plan and
  * for a release with nothing to write.
  */
-export const wikiGenerationResponseSchema = z.strictObject({
-  schemaVersion: z.literal(1),
-  data: z.discriminatedUnion('status', [
-    z.strictObject({
-      status: z.literal('unavailable'),
-      reason: generationUnavailableReasonSchema,
-      problems: z.array(z.string()),
-    }),
-    z.strictObject({
-      status: z.literal('ready'),
-      packageId: packageIdSchemaV1,
-      model: z.string().min(1),
-      sdkRevision: generationRevisionSchema,
-      runs: z.array(z.strictObject({
-        release: z.strictObject({ releaseId: uuidSchema, version: z.string().min(1) }),
-        fallback: z.boolean(),
-        entries: countSchema,
-        kept: generationKeptSchema,
-        runId: uuidSchema.nullable(),
-        lanes: z.array(z.strictObject({
-          lane: z.number().int().nonnegative(),
-          groups: z.number().int().positive(),
-          entries: z.number().int().positive(),
-          workflowRunId: z.string().nullable(),
-        })),
-      })),
-    }),
-  ]),
+const generationUnavailable = z.strictObject({
+  status: z.literal('unavailable'),
+  reason: generationUnavailableReasonSchema,
+  problems: z.array(z.string()).readonly(),
 });
-export type WikiGenerationView = z.infer<typeof wikiGenerationResponseSchema>['data'];
+const generationPlanV1 = z.strictObject({
+  release: z.strictObject({ releaseId: uuidSchema, version: z.string().min(1) }),
+  fallback: z.boolean(),
+  entries: countSchema,
+  kept: generationKeptSchema,
+  runId: uuidSchema.nullable(),
+  lanes: z.array(z.strictObject({
+    lane: z.number().int().nonnegative(),
+    groups: z.number().int().positive(),
+    entries: z.number().int().positive(),
+    workflowRunId: z.string().nullable(),
+  })).readonly(),
+});
+const generationReadyV1 = z.strictObject({
+  status: z.literal('ready'),
+  packageId: packageIdSchemaV1,
+  model: z.string().min(1),
+  sdkRevision: generationRevisionSchema,
+  runs: z.array(generationPlanV1).readonly(),
+});
+const generationEnvelopeV1 = createEnvelopeSchema(1, z.discriminatedUnion('status', [
+  generationUnavailable, generationReadyV1,
+]));
+const generationResponse = z.discriminatedUnion('status', [
+  generationUnavailable,
+  generationReadyV1.extend({
+    model: generationReadyV1.shape.model.nullable(),
+    sdkRevision: generationRevisionSchema.nullable(),
+  }),
+]);
+
+export const wikiGenerationResponseCodec = createVersionedEnvelopeCodec({
+  schemaVersion: 2,
+  dataSchema: generationResponse,
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
+    generationEnvelopeV1, createEnvelopeSchema(2, generationResponse),
+  ]),
+  migrate: ({ data }): z.output<typeof generationResponse> => data,
+  downlevel: [{ schemaVersion: 1, envelopeSchema: generationEnvelopeV1, lower: (data) => data }],
+});
+
+export type WikiGenerationView = z.infer<typeof generationResponse>;
+
+const generationSkipReasons = generationKeptSchema.keyof().options;
+
+/** Bulk responses count a work's lanes; single-work responses list each run's lanes. */
+export function wikiGenerationTotals(rows: readonly (z.infer<typeof generationPlanV1> | z.infer<typeof wikiRegenerationWorkSchema>)[]) {
+  let entries = 0;
+  let lanes = 0;
+  const kept = { human: 0, hidden: 0, newer_source: 0, unchanged_source: 0, in_progress: 0 };
+  for (const row of rows) {
+    entries += row.entries;
+    lanes += typeof row.lanes === 'number' ? row.lanes : row.lanes.length;
+    for (const reason of generationSkipReasons) kept[reason] += row.kept[reason];
+  }
+  return { entries, kept, lanes };
+}
 
 // --- Runs ---
 
@@ -317,7 +352,7 @@ const wikiRunSchema = z.strictObject({
   scope: z.enum(['release', 'entries']),
   rewrite: z.boolean(),
   fallback: z.boolean(),
-  model: z.string().min(1),
+  model: z.string().min(1).nullable(),
   lanes: z.number().int().positive(),
   planned: countSchema,
   written: countSchema,
