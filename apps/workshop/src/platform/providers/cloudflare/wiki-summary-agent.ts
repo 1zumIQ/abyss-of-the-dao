@@ -3,7 +3,8 @@ import 'server-only';
 import { WikiSummaryAgent, type WikiSummaryAgentDelivery } from '@daoyuan/wiki-authoring/agent/summary-agent';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
-import { WIKI_AGENT_MODEL_ACCESS, WORKSHOP_WIKI_SDK } from './wiki-agent-gateway';
+import { WORKSHOP_WIKI_SDK } from './wiki-sdk';
+import { WIKI_AGENT_MODEL_ACCESS } from './wiki-agent-settings';
 
 const WIKI_SUMMARY_AGENT_DELIVERY: WikiSummaryAgentDelivery<CloudflareEnv> = Object.freeze({
   telemetryId: 'WorkshopWikiSummaryAgent',
@@ -12,7 +13,7 @@ const WIKI_SUMMARY_AGENT_DELIVERY: WikiSummaryAgentDelivery<CloudflareEnv> = Obj
   model: WIKI_AGENT_MODEL_ACCESS,
   sdk: WORKSHOP_WIKI_SDK,
   sdkBucket: (env) => env.WORKSHOP_PRIVATE_OBJECTS,
-  // Wiki lanes run in the same Sandbox class as Script Review's attempts.
+  // Both Agent tasks retain their deployed sandbox namespace.
   sandboxes: (env) => env.WORKSHOP_SCRIPT_REVIEW_SANDBOX,
   reportSandboxReleaseFailure: (error, laneId) => reportWorkshopFailure(error, {
     level: 'warning',

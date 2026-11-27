@@ -11,7 +11,7 @@ export default {
     'wiki-authoring': [
       'agent-runtime.attempt-agent',
       'agent-runtime.conversation',
-      'agent-runtime.model',
+      'agent-runtime.model-access',
       'agent-runtime.model-retry',
       'agent-runtime.published-sdk',
       'agent-runtime.sandbox',

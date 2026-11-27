@@ -2,6 +2,7 @@ import { NonRetryableError } from 'cloudflare:workflows';
 import { describe, expect, it, vi } from 'vitest';
 
 import { WORKSHOP_CONTENT_LIMITS } from '@daoyuan/domain/dymod/content-text';
+import { createScriptReviewGatewayClassifier } from '@daoyuan/script-review/agent/classifier';
 import type { ScriptReviewComment } from '@daoyuan/script-review/domain/report';
 import type { ScriptReviewSubject } from '@daoyuan/script-review/server/persistence';
 
@@ -321,16 +322,17 @@ describe('Script Review classification stage', () => {
   it('aborts a request still running at the stage deadline and settles a timeout', async () => {
     vi.useFakeTimers();
     try {
-      const { classify } = harness({
-        now: () => 0,
-        // As the gateway binding does, a call rejects once its signal aborts.
-        decide: ({ signal }) => new Promise((_resolve, reject) => {
-          signal?.addEventListener('abort', () => reject(new NonRetryableError('The operation was aborted')));
-        }),
-      });
+      const run = vi.fn((_model, _request, { signal }: { signal: AbortSignal }) => new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      }));
+      const { decide } = createScriptReviewGatewayClassifier({ ai: { run } as unknown as Ai, gateway: 'review' });
+      const { classify } = harness({ now: Date.now, decide });
 
       const result = classify(stageInput());
-      await vi.advanceTimersByTimeAsync(12 * 60_000);
+      // A stage can still use the Gateway after one Agent tool call's budget has elapsed.
+      await vi.advanceTimersByTimeAsync(11 * 60_000);
+      expect(run.mock.calls[0]![2].signal.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(60_000);
       await expect(result).resolves.toMatchObject({
         outcome: 'failed',
         failure: { code: 'SCRIPT_REVIEW_CLASSIFICATION_TIMEOUT', retryable: true },

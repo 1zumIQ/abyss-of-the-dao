@@ -7,10 +7,10 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import { createWorkshopPublicationReconciliationService } from '@daoyuan/publication/server/workflow-reconciliation';
 import { createScriptReviewExecutionRecovery } from '@daoyuan/script-review/server/execution-recovery';
 import { createWorkshopValidationReconciler } from '@daoyuan/validation/server/workflow-start';
-import { reconcileWikiGenerationLanes } from '@daoyuan/wiki-authoring/agent/generation';
 import {
   failPendingWikiGenerationLane,
   readUnsettledWikiGenerationLanes,
+  type WikiGenerationUnsettledLane,
 } from '@daoyuan/wiki-authoring/server/generation-runs';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
@@ -22,13 +22,13 @@ import { startWorkshopValidation } from '@/platform/validation/workflow-start';
 import {
   readWorkshopWorkflowStatus,
   workshopWorkflowInstanceId,
-  type WorkshopWorkflowStart,
+  type WorkshopWorkflowExecution,
 } from './workflow-start';
-import { wikiGenerationLaneInstanceId } from './workflow-instance-id';
-import { reportPassBudgetEnded, untilPassBudgetEnds } from './scheduled-pass-budget';
+import { wikiGenerationLaneAgentName } from './workflow-instance-id';
+import { reportPassBudgetEnded, scheduledWorkflowSubsystem, untilPassBudgetEnds } from './scheduled-pass-budget';
 
-type UnsettledWork = WorkshopWorkflowStart & Readonly<{
-  pending: boolean;
+type UnsettledWork = WorkshopWorkflowExecution & Readonly<{
+  canRecoverUnknown: boolean;
 }>;
 
 /** The owning capability's operations on one unsettled execution. */
@@ -36,7 +36,7 @@ type ExecutionOperations<Work> = Readonly<{
   /** Settles work its capability decides before the Workflow status; true skips the status read. */
   settleBeforeStatus?: (work: Work) => Promise<boolean>;
   settleTerminal: (work: Work) => Promise<unknown>;
-  start: (work: Work) => Promise<void>;
+  recoverUnknown: (work: Work) => Promise<void>;
 }>;
 
 /**
@@ -48,28 +48,28 @@ async function reconcileExecutions<Work extends UnsettledWork>(
   bindings: CloudflareEnv,
   budget: AbortSignal,
   workItems: readonly Work[],
-  { settleBeforeStatus, settleTerminal, start }: ExecutionOperations<Work>,
+  { settleBeforeStatus, settleTerminal, recoverUnknown }: ExecutionOperations<Work>,
 ): Promise<void> {
   for (const [index, work] of workItems.entries()) {
     const instanceId = workshopWorkflowInstanceId(work);
     try {
       budget.throwIfAborted();
       if (await settleBeforeStatus?.(work)) continue;
-      // get() can throw for an absent instance. A pending business execution
-      // can redrive the same ID; a failed status read never settles an outcome.
+      // A missing instance may return unknown or throw. Only its owner can
+      // decide when that permits redrive or settlement.
       const status = await untilPassBudgetEnds(
         budget,
         () => readWorkshopWorkflowStatus(work.kind, instanceId, bindings),
       ).catch((error: unknown) => {
-        if (!work.pending) throw error;
+        if (!work.canRecoverUnknown) throw error;
         return 'unknown';
       });
       // Neither a settlement nor a start begins after the budget.
       budget.throwIfAborted();
       if (status === 'complete' || status === 'errored' || status === 'terminated') {
         await settleTerminal(work);
-      } else if (status === 'unknown' && work.pending) {
-        await start(work);
+      } else if (status === 'unknown' && work.canRecoverUnknown) {
+        await recoverUnknown(work);
       }
     } catch (error) {
       if (budget.aborted && error === budget.reason) {
@@ -78,7 +78,7 @@ async function reconcileExecutions<Work extends UnsettledWork>(
       }
       reportWorkshopFailure(error, {
         boundary: 'scheduled',
-        subsystem: work.kind,
+        subsystem: scheduledWorkflowSubsystem(work.kind),
         operation: 'reconcile_workflow_execution',
         executionId: instanceId,
         retryable: true,
@@ -86,9 +86,6 @@ async function reconcileExecutions<Work extends UnsettledWork>(
     }
   }
 }
-
-/** Bounds the lanes one scheduled pass reads Workflow status for; the rest wait for the next pass. */
-const WIKI_LANES_PER_RECONCILIATION = 50;
 
 /**
  * Redrive committed starts and settle terminal instances with no business
@@ -116,16 +113,27 @@ export async function reconcileWorkshopWorkflows(
     const agent = await getAgentByName(workerEnv.WORKSHOP_SCRIPT_REVIEW_AGENT, attemptId);
     await agent.releaseReview();
   };
+  const settleWikiLane = async (
+    work: WikiGenerationUnsettledLane, reason: 'interrupted' | 'not_started', inactiveSince?: Date,
+  ) => {
+    const settled = await withWorkshopDb((database) => failPendingWikiGenerationLane(database, {
+      runId: work.runId, lane: work.lane, reason, inactiveSince,
+    }), envConfig);
+    if (settled) {
+      const agent = workerEnv.WORKSHOP_WIKI_SUMMARY_AGENT.getByName(wikiGenerationLaneAgentName(work));
+      await agent.releaseGeneration();
+    }
+  };
   const reconcilers = [
     ['publication', async () => {
       await reconcileExecutions(
         workerEnv,
         budget,
         (await publication.listUnsettled())
-          .map((work) => ({ ...work, kind: 'publication' as const, pending: work.attemptStatus === 'pending' })),
+          .map((work) => ({ ...work, kind: 'publication' as const, canRecoverUnknown: work.attemptStatus === 'pending' })),
         {
           settleTerminal: (work) => publication.settleTerminal(work),
-          start: (work) => startCommittedPublicationWorkflow(work, envConfig, workerEnv),
+          recoverUnknown: (work) => startCommittedPublicationWorkflow(work, envConfig, workerEnv),
         },
       );
     }],
@@ -134,11 +142,11 @@ export async function reconcileWorkshopWorkflows(
         workerEnv,
         budget,
         (await validation.listUnsettled())
-          .map((work) => ({ ...work, kind: 'validation' as const, pending: work.status === 'queued' })),
+          .map((work) => ({ ...work, kind: 'validation' as const, canRecoverUnknown: work.status === 'queued' })),
         {
           settleBeforeStatus: (work) => validation.settleExpired(work),
           settleTerminal: (work) => validation.settleTerminal(work, 'workflow_terminal'),
-          start: (work) => startWorkshopValidation(work.validationRunId, envConfig, workerEnv),
+          recoverUnknown: (work) => startWorkshopValidation(work.validationRunId, envConfig, workerEnv),
         },
       );
     }],
@@ -147,7 +155,7 @@ export async function reconcileWorkshopWorkflows(
         workerEnv,
         budget,
         (await scriptReview.listUnsettledRuns())
-          .map((work) => ({ ...work, kind: 'script_review' as const, pending: work.status === 'pending' })),
+          .map((work) => ({ ...work, kind: 'script_review' as const, canRecoverUnknown: work.status === 'pending' })),
         {
           settleBeforeStatus: async (work) => {
             const expired = await scriptReview.settleExpired(work);
@@ -158,40 +166,30 @@ export async function reconcileWorkshopWorkflows(
           settleTerminal: async (work) => {
             if (await scriptReview.settleAbandonedRun(work)) await releaseScriptReview(work.attemptId);
           },
-          start: (work) => startWorkshopScriptReview(work.attemptId, envConfig, workerEnv),
+          recoverUnknown: (work) => startWorkshopScriptReview(work.attemptId, envConfig, workerEnv),
         },
       );
     }],
-    // Wiki generation reports as publication, the subsystem its other failures use.
-    ['publication', () => reconcileWikiGenerationLanes({
-      listUnsettled: (startedBefore) => withWorkshopDb(
-        (database) => readUnsettledWikiGenerationLanes(database, { startedBefore, limit: WIKI_LANES_PER_RECONCILIATION }),
-        envConfig,
-      ),
-      readStatus: (lane) => untilPassBudgetEnds(budget, async () => {
-        const instance = await workerEnv.WORKSHOP_WIKI_GENERATION_WORKFLOW.get(wikiGenerationLaneInstanceId(lane));
-        return (await instance.status()).status;
-      }),
-      failPending: (input) => withWorkshopDb((database) => failPendingWikiGenerationLane(database, input), envConfig),
-      report: (error, lane) => reportWorkshopFailure(error, {
-        boundary: 'scheduled',
-        subsystem: 'publication',
-        operation: 'reconcile_workflow_execution',
-        executionId: wikiGenerationLaneInstanceId(lane),
-        retryable: true,
-      }),
-      now: () => Date.now(),
-      budget,
-      reportBudgetEnded: (pendingLanes) => reportPassBudgetEnded('wiki_generation', pendingLanes),
-    })],
+    ['wiki_generation', async () => {
+      const lanes = await withWorkshopDb(readUnsettledWikiGenerationLanes, envConfig);
+      await reconcileExecutions(
+        workerEnv,
+        budget,
+        lanes.map((lane) => ({ ...lane, kind: 'wiki_generation' as const, canRecoverUnknown: lane.inactiveSince !== undefined })),
+        {
+          settleTerminal: (lane) => settleWikiLane(lane, 'interrupted'),
+          recoverUnknown: (lane) => settleWikiLane(lane, 'not_started', lane.inactiveSince),
+        },
+      );
+    }],
   ] as const;
-  await Promise.all(reconcilers.map(async ([subsystem, reconcile]) => {
+  await Promise.all(reconcilers.map(async ([family, reconcile]) => {
     try {
       await reconcile();
     } catch (error) {
       reportWorkshopFailure(error, {
         boundary: 'scheduled',
-        subsystem,
+        subsystem: scheduledWorkflowSubsystem(family),
         operation: 'list_unsettled_workflow_executions',
         retryable: true,
       });

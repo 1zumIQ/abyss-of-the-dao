@@ -194,6 +194,27 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     ],
   },
   {
+    group: 'G1',
+    boundary: 'Agent settings GETs only read identity and model configuration',
+    entryFiles: [
+      'apps/workshop/src/app/workshop/api/admin/wiki/agent-settings/route.ts',
+      'apps/workshop/src/app/workshop/api/admin/script-review/agent-settings/route.ts',
+    ],
+    forbiddenFiles: [
+      'apps/workshop/src/app/workshop/_lib/request-identity-runtime.ts',
+      'apps/workshop/src/platform/providers/cloudflare/wiki-generation',
+      'apps/workshop/src/platform/providers/cloudflare/wiki-publication',
+      'packages/wiki-authoring/src/agent/generation',
+      'packages/wiki-authoring/src/server/',
+      'packages/registry/src/server/publication/',
+      'packages/script-review/src/agent/',
+      'packages/script-review/src/workflow/',
+      'packages/agent-runtime/src/model.ts',
+      'packages/agent-runtime/src/published-sdk.ts',
+    ],
+    forbiddenImports: ['ai'],
+  },
+  {
     group: 'G2',
     boundary: 'Validation status reads stay outside execution, writers, and Workflow',
     entryFiles: [

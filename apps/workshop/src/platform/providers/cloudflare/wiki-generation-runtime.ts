@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { agentCredentialAvailable, type AgentModelEnv } from '@daoyuan/agent-runtime/model-access';
 import { agentSdkObjectKey, readAgentSdkManifest } from '@daoyuan/agent-runtime/published-sdk';
 import { WORKSHOP_RELEASE_ENTRY_ID_PREFIX } from '@daoyuan/content/workshop-identity';
 import type { WikiGenerationLaneRuntime } from '@daoyuan/wiki-authoring/agent/generation';
@@ -17,13 +18,15 @@ import {
 } from '@daoyuan/wiki-authoring/server/generation-runs';
 import { readCommittedWikiRevisionIds } from '@daoyuan/wiki-authoring/server/generation-source';
 import { prepareWikiReleaseImages } from '@daoyuan/wiki-authoring/server/release-images';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import { withWorkshopDb } from '@/platform/database';
 import { loadWorkshopAvailableReleaseDocument } from '@/platform/registry/materialized-runtime';
 
 import { createWorkshopBlobPlatform } from './blob';
 import { deriveReleaseImageOg } from './release-image-og';
-import { WORKSHOP_WIKI_SDK } from './wiki-agent-gateway';
+import { WORKSHOP_WIKI_SDK } from './wiki-sdk';
+import { WIKI_AGENT_MODEL_ACCESS } from './wiki-agent-settings';
 import { requestWikiPublication } from './wiki-publication';
 import type { WorkshopWikiSummaryAgent } from './wiki-summary-agent';
 
@@ -46,12 +49,13 @@ async function readWikiSdkReferenceIndex(
  * selection transaction and the publication start.
  */
 export function createWorkshopWikiGenerationLaneRuntime(
-  env: Readonly<Pick<Cloudflare.Env, 'WORKSHOP_PRIVATE_OBJECTS'>>,
+  env: Readonly<Pick<Cloudflare.Env, 'WORKSHOP_PRIVATE_OBJECTS'>> & AgentModelEnv,
   agent: DurableObjectStub<WorkshopWikiSummaryAgent>,
   executionId: string,
 ): WikiGenerationLaneRuntime {
   return Object.freeze({
     readSettings: () => agent.readGenerationSettings(),
+    credentialAvailable: (provider) => agentCredentialAvailable(env, WIKI_AGENT_MODEL_ACCESS, provider),
     loadRelease: async (release) => (await loadWorkshopAvailableReleaseDocument(release))?.document ?? null,
     readReferenceIndex: (revision) => readWikiSdkReferenceIndex(env.WORKSHOP_PRIVATE_OBJECTS, revision),
     async prepareImages(release, entryIds) {
@@ -89,6 +93,16 @@ export function createWorkshopWikiGenerationLaneRuntime(
     settle: (runId, outcomes) => withWorkshopDb((database) => settleWikiGenerationEntries(database, runId, outcomes)),
     failPending: (input) => withWorkshopDb((database) => failPendingWikiGenerationLane(database, input)),
     release: () => agent.releaseGeneration(),
+    reportWarning(error, phase) {
+      reportWorkshopFailure(error, {
+        level: 'warning',
+        boundary: 'workflow',
+        subsystem: 'publication',
+        operation: 'run_wiki_generation_workflow',
+        executionId,
+        errorProjection: { kind: 'WikiGenerationLaneError', phase },
+      });
+    },
     now: () => Date.now(),
   });
 }
