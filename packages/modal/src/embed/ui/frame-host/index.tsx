@@ -104,7 +104,7 @@ export function EmbedFrameHost({ src, title, onClose, onUnavailable }: EmbedFram
   return (
     <iframe
       ref={frameRef}
-      className="c-embed-frame-host"
+      className="c-embed-frame-host c-embed-canvas"
       src={frameSrc}
       title={title}
       allow={EMBED_FRAME_ALLOW}
