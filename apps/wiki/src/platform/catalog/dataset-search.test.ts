@@ -7,7 +7,6 @@ import { CATALOG_SEARCH_SCOPES, WIKI_ENTRY_SEARCH_SCOPES } from '@daoyuan/conten
 import { REGISTERED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import { wikiDatasetKeys, wikiDatasetManifestCodec } from '@daoyuan/content/wiki-dataset';
 import { WORKSHOP_SEARCH_SOURCE, isWorkshopSearchShard } from '@daoyuan/content/workshop-search';
-import type { WorkshopSearch } from '@daoyuan/content/workshop-search-build';
 import { createWikiDatasetReader, WikiDatasetUnavailableError } from '@daoyuan/data/dataset-reader';
 import { getServerCatalogSearchProvider } from '@daoyuan/data/search';
 import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
@@ -218,7 +217,7 @@ describe('Workshop search resources', () => {
     title: 'Sky City',
     documents: [workshopCharacter({ index: 2, title: '江澄', summary: '云梦江氏宗主。', extras: { 灵根: '水' } })],
   };
-  let search: WorkshopSearch;
+  let search: Awaited<ReturnType<typeof buildFixtureWorkshopSearch>>;
 
   beforeAll(async () => {
     search = await buildFixtureWorkshopSearch([template, sky]);
@@ -254,7 +253,7 @@ describe('Workshop search resources', () => {
     const locate = createWorkshopSearchResourceLocator(reader());
     const expected = new Map([
       ['manifest', search.manifest],
-      ...search.artifacts.map(({ scope, kind, bytes }) => [
+      ...search.written.map(({ scope, kind, bytes }) => [
         `${scope}.${kind === 'documents' ? 'legacy' : 'orama'}`,
         bytes,
       ] as const),
