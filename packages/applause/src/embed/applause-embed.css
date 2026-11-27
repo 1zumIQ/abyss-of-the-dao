@@ -1,4 +1,4 @@
-html:is([data-embed="applause"], :has(.c-applause-embed)) {
+:root:is([data-embed="applause"], :has(.c-applause-embed)) {
   --modal-backdrop: transparent;
 }
 

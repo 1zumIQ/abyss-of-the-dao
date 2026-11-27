@@ -9,7 +9,6 @@
   },
   "include": [
     "vitest.config.ts",
-    "src/css.d.ts",
     "src/**/*.test.ts",
     "src/**/__fixtures__/**/*.ts"
   ],
