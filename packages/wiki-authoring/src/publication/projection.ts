@@ -39,8 +39,9 @@ import { compareUtf16CodeUnits as compareText } from '@daoyuan/schema/text';
  * gallery indexes and search; Datasets carry no search. 4: the character
  * index carries summaries and the Lore index aliases. 5: summaries carry the
  * entry's editions of earlier releases. 6: the catalog names the citation index.
+ * 7: character and Lore search partition independently on stable document keys.
  */
-const WIKI_WORKSHOP_PROJECTION_FORMAT = 6;
+const WIKI_WORKSHOP_PROJECTION_FORMAT = 7;
 
 /** One editorial revision as a publication projects it. */
 export type WikiSelectedRevision = Readonly<{
@@ -389,11 +390,11 @@ export function projectWorkshopSearch(search: WorkshopSearch): Readonly<{
   const manifest = resourceOfBytes(search.manifest);
   return {
     resources: [
-      ...search.artifacts.map(({ scope, revision, bytes }): WikiResource => ({
+      ...search.artifacts.flatMap(({ scope, revision, bytes }): WikiResource[] => bytes === undefined ? [] : [{
         key: wikiDatasetKeys.search(revision, scope),
         revision,
         json: bytes,
-      })),
+      }]),
       manifest,
     ],
     reference: {

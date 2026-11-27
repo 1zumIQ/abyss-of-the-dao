@@ -31,9 +31,9 @@ export type SearchResources = Readonly<{
 /**
  * The search resources a URL token names: their resources, `410` when the
  * token names resources that are no longer published, or `404` when it names
- * no resources of the route's kind.
+ * no resources of the route's kind or requested scope.
  */
-export type SearchResourceLocator = (token: string) => Promise<SearchResources | 404 | 410>;
+export type SearchResourceLocator = (token: string, scope?: string) => Promise<SearchResources | 404 | 410>;
 
 /** The same for a builtin version route, whose URL also names the version. */
 export type CatalogSearchResourceLocator = (
@@ -60,7 +60,7 @@ const MANIFEST_RESOURCE = new RegExp(
   'u',
 );
 const ARTIFACT_RESOURCE = new RegExp(
-  `^([a-z]+)\\.(${CATALOG_SEARCH_ARTIFACT_KINDS.join('|')})\\.(${WIKI_RESOURCE_REVISION_SOURCE})\\.json$`,
+  `^([a-z][a-z0-9-]{0,31})\\.(${CATALOG_SEARCH_ARTIFACT_KINDS.join('|')})\\.(${WIKI_RESOURCE_REVISION_SOURCE})\\.json$`,
   'u',
 );
 const ENTITY_TAG = '(?:W/)?"[\\x21\\x23-\\x7e\\x80-\\xff]*"';
@@ -75,13 +75,13 @@ type SearchResourceTarget =
       artifact: CatalogSearchArtifactKind;
     }>;
 
-function parseSearchResource(resource: string, scopes: readonly string[]): SearchResourceTarget | null {
+function parseSearchResource(resource: string, acceptsScope: (scope: string) => boolean): SearchResourceTarget | null {
   const manifest = MANIFEST_RESOURCE.exec(resource);
   if (manifest?.[1]) {
     return { token: manifest[1], kind: 'manifest' };
   }
   const artifact = ARTIFACT_RESOURCE.exec(resource);
-  if (artifact?.[1] && artifact[2] && artifact[3] && scopes.includes(artifact[1])) {
+  if (artifact?.[1] && artifact[2] && artifact[3] && acceptsScope(artifact[1])) {
     return {
       token: artifact[3],
       kind: 'artifact',
@@ -121,16 +121,16 @@ function matchesResourceEtag(value: string, sha256: string, comparison: 'strong'
  */
 export async function getSearchResourceResponse(
   locate: SearchResourceLocator,
-  scopes: readonly string[],
+  acceptsScope: (scope: string) => boolean,
   resourceInput: unknown,
   request?: Request,
 ): Promise<Response> {
   const target = typeof resourceInput === 'string'
-    ? parseSearchResource(resourceInput, scopes)
+    ? parseSearchResource(resourceInput, acceptsScope)
     : null;
   if (!target) return unavailable(404);
 
-  const resources = await locate(target.token);
+  const resources = await locate(target.token, target.kind === 'artifact' ? target.scope : undefined);
   if (resources === 404 || resources === 410) return unavailable(resources);
 
   const ifMatch = request?.headers.get('If-Match') ?? null;
@@ -177,5 +177,5 @@ export async function getCatalogSearchResourceResponse(
         assets.loadArtifact(version, scope as CatalogSearchScope, kind, request, manifest)
       ),
     };
-  }, CATALOG_SEARCH_SCOPES, resourceInput, request);
+  }, (scope) => CATALOG_SEARCH_SCOPES.some((allowed) => allowed === scope), resourceInput, request);
 }
