@@ -149,11 +149,11 @@ async function settleFrameAnimations(element: Locator): Promise<void> {
 
 /**
  * Why `pixel` is not a shallow black tint over the magenta host, or undefined
- * when it is. A pure composite of rgba(5,6,4,0.3) over rgb(255,0,255) is about
- * [180,2,180]; the band allows compositing variance but not a heavy 0.78 dim.
+ * when it is. A shallow dark or light theme tint leaves red and blue near
+ * 180–190. The ordinary page backdrop dims both below 170.
  */
 function shallowBlackOverlayOnMagentaProblem([red = 0, green = 0, blue = 0]: readonly number[]): string | undefined {
-  const inBand = (channel: number) => channel > 150 && channel < 210;
+  const inBand = (channel: number) => channel > 172 && channel < 210;
   if (inBand(red) && inBand(blue) && green < 40 && Math.abs(red - blue) < 12) return undefined;
   return `rgb(${red}, ${green}, ${blue}) is not a shallow black tint over magenta`;
 }
@@ -1236,12 +1236,13 @@ test('the Widget modal softly dims a dark Tavern page without covering it', asyn
     .toBeUndefined();
 });
 
-test('cross-origin embed modal softly dims the host page outside the dialog', async ({ page, baseURL }) => {
+test('a light cross-origin embed softly dims the host page outside the dialog', async ({ page, baseURL }) => {
   const parentServer = await startCrossOriginParentServer(
-    new URL('/embed/v52/characters/%E6%9E%97%E9%9B%AA', baseURL).href,
+    new URL('/embed/v52/characters/%E6%9E%97%E9%9B%AA?theme=light', baseURL).href,
   );
 
   try {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto(parentServer.url);
     const backdrop = page.frameLocator('iframe').locator('.l-modal-backdrop');
     await expect(backdrop).toBeVisible();

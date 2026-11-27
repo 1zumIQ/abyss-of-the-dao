@@ -1,13 +1,9 @@
 /* A transparent iframe and its document root need the same used color scheme. */
-iframe.c-embed-canvas,
-html:is([data-embed], :has(.c-embed-modal-root, .c-applause-embed)) {
-  background: transparent;
-  color-scheme: normal !important;
-}
-
 html:is([data-embed], :has(.c-embed-modal-root, .c-applause-embed)) {
   --bg: transparent;
   --modal-backdrop: rgb(5 6 4 / 30%);
+  background: transparent;
+  color-scheme: normal !important;
   scrollbar-gutter: auto;
 }
 
@@ -15,6 +11,6 @@ html:is([data-embed], :has(.c-embed-modal-root, .c-applause-embed)) body {
   background: transparent;
 }
 
-html:is([data-embed], :has(.c-embed-modal-root, .c-applause-embed)):where([data-theme='light']) {
+:root[data-theme='light']:where([data-embed], :has(.c-embed-modal-root, .c-applause-embed)) {
   --modal-backdrop: rgb(36 35 31 / 30%);
 }
