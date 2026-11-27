@@ -11,6 +11,7 @@ type WikiTestDatabase = Awaited<ReturnType<typeof createWorkshopPGliteTestDataba
 
 import {
   readWikiContentEquivalentVersions,
+  readWikiPublicationEntries,
   readWikiPublicationFingerprint,
   readWikiPublicationSelections,
 } from '@daoyuan/wiki-authoring/server/publication-source';
@@ -41,7 +42,7 @@ afterEach(async () => {
 });
 
 describe('readWikiPublicationSelections', () => {
-  it('returns builtin references and the listed head of each public entry', async () => {
+  it('keeps builtin references and reads the selected revision after the head moves', async () => {
     const selected = await withReplicaFixtureWrites(testDatabase.database, async () => {
       await query(
         'insert into workshop_wiki_builtin_datasets (dataset_id, manifest_revision) values ($1, $2)',
@@ -55,7 +56,10 @@ describe('readWikiPublicationSelections', () => {
       return { entryId, releaseId, revisionId };
     });
 
-    expect(await read()).toEqual({
+    const frozen = await read();
+    await withReplicaFixtureWrites(testDatabase.database, () => selectRevision(selected.entryId, selected.releaseId));
+    const entries = await testDatabase.execute(database => readWikiPublicationEntries(database, frozen.entries));
+    expect({ builtin: frozen.builtin, entries }).toEqual({
       builtin: [{ datasetId: 'builtin:v55', manifestRevision: 'a'.repeat(64) }],
       entries: [{
         entryId: selected.entryId,
@@ -67,6 +71,22 @@ describe('readWikiPublicationSelections', () => {
         editions: [],
       }],
     });
+  });
+
+  it('fails the batch when maintenance prunes one of its selected revisions', async () => {
+    const { entryId, releaseId, revisionId } = await withReplicaFixtureWrites(testDatabase.database, async () => {
+      const pkg = await insertPackage('pack');
+      const entryId = await insertEntry(pkg);
+      const releaseId = await insertRelease(pkg, '1.0.0', [entryId]);
+      return { entryId, releaseId, revisionId: await selectRevision(entryId, releaseId) };
+    });
+    const frozen = await read();
+    await withReplicaFixtureWrites(testDatabase.database, () => selectRevision(entryId, releaseId));
+    const pruned = await testDatabase.execute(database => pruneWikiHistory(database, {
+      runIds: [], revisionIds: [revisionId], apply: true,
+    }));
+    expect(pruned.applied).toBe(true);
+    await expect(testDatabase.execute(database => readWikiPublicationEntries(database, frozen.entries))).rejects.toThrow();
   });
 
   it('keeps an entry on its older source while the highest release still contains it', async () => {
@@ -146,7 +166,8 @@ describe('readWikiPublicationSelections', () => {
     });
 
     const selections = await read();
-    expect(selections.entries).toMatchObject([{
+    const entries = await testDatabase.execute(database => readWikiPublicationEntries(database, selections.entries));
+    expect(entries).toMatchObject([{
       revisionId: selected.head,
       editions: [
         { revisionId: selected.secondEdition, sourceReleaseId: selected.second, document: { revisionId: selected.secondEdition } },

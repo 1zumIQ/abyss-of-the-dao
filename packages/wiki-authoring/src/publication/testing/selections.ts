@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { wikiEntryDocumentCodec, type WikiCharacterExtras, type WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
 import type { WikiCharacterFacets } from '@daoyuan/content/wiki-dataset/character-facets';
 
-import { wikiSelectionFingerprint, type WikiPublicationSelections, type WikiSelectedEntry, type WikiSelectedRevision } from '../projection';
+import type { WikiPublicationSelections, WikiSelectedEntry, WikiSelectedRevision } from '../projection';
 import type { WikiPublicationSelectionReaders } from '../publish';
 
 const testReleaseId = '0198c0de-0000-7000-8000-0000000000aa';
@@ -76,8 +76,14 @@ function sha(text: string): string {
 
 /** Both selection readers over fixed selections. */
 export function selectionReaders(selections: WikiPublicationSelections): WikiPublicationSelectionReaders {
+  const documents = new Map(selections.entries.map((entry) => [entry.revisionId, entry]));
   return {
-    readFingerprint: async () => wikiSelectionFingerprint(selections),
-    readSelections: async () => selections,
+    readSelections: async () => ({
+      builtin: selections.builtin,
+      entries: selections.entries.map(({ document: _document, editions, ...entry }) => ({
+        ...entry, editions: editions.map(({ revisionId, sourceReleaseId }) => ({ revisionId, sourceReleaseId })),
+      })),
+    }),
+    readEntries: async (entries) => entries.map(({ revisionId }) => documents.get(revisionId)!),
   };
 }

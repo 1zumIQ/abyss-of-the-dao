@@ -15,8 +15,7 @@ import {
   type WikiDatasetSearchReference,
   type WikiEntryDocument,
 } from '@daoyuan/content/wiki-dataset';
-import { CATALOG_SEARCH_ARTIFACT_KINDS } from '@daoyuan/search/resource';
-import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
+import type { CatalogSearchArtifactKind } from '@daoyuan/search/resource';
 import {
   WIKI_CHARACTER_FACET_FIELDS,
   type WikiCharacterFacets,
@@ -34,38 +33,36 @@ import {
  */
 const WORKSHOP_SEARCH_GENERATED_AT = '1970-01-01T00:00:00.000Z';
 
-/**
- * Maximum canonical document bytes per leaf before splitting. A native index
- * measures about ten times its documents (3.3 MB from
- * 317 kB for the v55 characters), so this keeps it inside the format's 8 MiB
- * and refuses oversized Workshop content before the publication step spends
- * the memory and CPU of building an index. A summary-sized document measures
- * about 0.8 kB with its pinyin fields, so a shard admits roughly 800 entries
- * (measured 2026-11-11: 1,000 such documents gave 791 kB of documents and a
- * 3.5 MB native index, built in 0.9 s of CPU on a laptop).
- */
+// Keep the working index small enough to build and restore in a Worker.
+const WORKSHOP_SEARCH_TARGET_BYTES = 160 * 1_024;
+// An indivisible leaf retains the existing publication limit.
 export const WORKSHOP_SEARCH_DOCUMENT_BYTES = 640 * 1_024;
+// Catalog references have always listed the document set before the native index.
+const artifactKinds = ['legacy', 'orama'] as const satisfies readonly CatalogSearchArtifactKind[];
 
 export type WorkshopSearchEntry = Pick<
   WikiEntryDocument,
   'id' | 'kind' | 'title' | 'aliases' | 'keywords' | 'summary'
 > & Readonly<{ category?: string; facets?: WikiCharacterFacets; extras?: Readonly<Record<string, string>> }>;
 
+type ArtifactReference = Readonly<{
+  scope: string;
+  kind: WikiDatasetSearchReference['kind'];
+  revision: string;
+}>;
+export type WorkshopSearchArtifact = ArtifactReference & Readonly<{ bytes: string }>;
+
 export type WorkshopSearch = Readonly<{
   /** Bytes of the search manifest. */
   manifest: string;
   searchRevision: `sha256:${string}`;
   failures: readonly string[];
-  /** One artifact per scope and kind, as a catalog references them. */
-  artifacts: readonly Readonly<{
-    scope: string;
-    kind: WikiDatasetSearchReference['kind'];
-    /** SHA-256 of `bytes`, the artifact's resource revision. */
-    revision: string;
-    /** Absent when a verified descriptor reuses the previous publication. */
-    bytes?: string;
-  }>[];
+  artifacts: readonly ArtifactReference[];
 }>;
+
+function artifactReference(scope: string, kind: CatalogSearchArtifactKind, sha256: string): ArtifactReference {
+  return { scope, kind: WIKI_DATASET_SEARCH_KIND_OF_ARTIFACT[kind], revision: sha256.slice('sha256:'.length) };
+}
 
 /** What a reader searches a list by; entry bodies stay out. */
 function searchDocument(entry: WorkshopSearchEntry): CatalogSearchDocument {
@@ -85,7 +82,8 @@ function searchDocument(entry: WorkshopSearchEntry): CatalogSearchDocument {
 
 export async function buildWorkshopSearch(
   entries: readonly WorkshopSearchEntry[],
-  previous: Readonly<Record<string, CatalogSearchScopeDescriptor>> = {},
+  previous: Readonly<Record<string, CatalogSearchScopeDescriptor>>,
+  writeArtifacts: (artifacts: readonly WorkshopSearchArtifact[]) => Promise<void>,
 ): Promise<WorkshopSearch> {
   const groups = [];
   const failures: string[] = [];
@@ -98,10 +96,14 @@ export async function buildWorkshopSearch(
         sourceVersion: WORKSHOP_SEARCH_SOURCE,
         scope,
         documents,
+        targetBytes: WORKSHOP_SEARCH_TARGET_BYTES,
         documentBytes: WORKSHOP_SEARCH_DOCUMENT_BYTES,
         maxDepth: WORKSHOP_SEARCH_MAX_PREFIX,
         previous,
         policy: workshopSearchArtifactPolicy,
+        writeShard: (name, payloads) => writeArtifacts(artifactKinds.map((kind) => ({
+          ...artifactReference(name, kind, payloads[kind].sha256), bytes: payloads[kind].bytes,
+        }))),
       });
       groups.push({ scope, leaves });
     } catch (error) {
@@ -119,13 +121,8 @@ export async function buildWorkshopSearch(
         scopes: Object.fromEntries(leaves.map(({ name, descriptor }) => [name, descriptor])),
         policy: workshopSearchArtifactPolicy,
       });
-      const artifacts = leaves.flatMap(({ name, descriptor, payloads }) =>
-        CATALOG_SEARCH_ARTIFACT_KINDS.map((artifact) => ({
-          scope: name,
-          kind: WIKI_DATASET_SEARCH_KIND_OF_ARTIFACT[artifact],
-          revision: descriptor.artifacts[artifact].sha256.slice('sha256:'.length),
-          bytes: payloads?.[artifact].bytes,
-        })).sort((left, right) => compareUtf16CodeUnits(left.kind, right.kind)));
+      const artifacts = leaves.flatMap(({ name, descriptor }) => artifactKinds.map((kind) =>
+        artifactReference(name, kind, descriptor.artifacts[kind].sha256)));
       return { manifest: manifestPayload.bytes, searchRevision, artifacts, failures };
     } catch (error) {
       if (!(error instanceof SearchArtifactBudgetError)) throw error;

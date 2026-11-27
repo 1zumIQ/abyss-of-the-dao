@@ -21,7 +21,7 @@ import type { ManagedImage } from '@daoyuan/content/images';
 import type { WikiCharacterFacets } from '@daoyuan/content/wiki-dataset/character-facets';
 import {
   buildWorkshopSearch,
-  type WorkshopSearch,
+  type WorkshopSearchArtifact,
 } from '@daoyuan/content/workshop-search-build';
 import { canonicalJsonIdentity, sha256Utf8 } from '@daoyuan/schema/canonical-json-identity';
 
@@ -111,10 +111,14 @@ export type WorkshopDatasetFixture = Readonly<{
 }>;
 
 /** The Workshop search Workshop publishes for these Datasets' documents. */
-export async function buildFixtureWorkshopSearch(datasets: readonly WorkshopDatasetFixture[]): Promise<WorkshopSearch> {
+export async function buildFixtureWorkshopSearch(datasets: readonly WorkshopDatasetFixture[]) {
   const documents = datasets.flatMap((dataset) => dataset.documents);
-  return buildWorkshopSearch(documents);
+  const written: WorkshopSearchArtifact[] = [];
+  const search = await buildWorkshopSearch(documents, {}, async (artifacts) => { written.push(...artifacts); });
+  return { ...search, written };
 }
+
+type FixtureSearch = Awaited<ReturnType<typeof buildFixtureWorkshopSearch>>;
 
 function put(store: MemoryWikiDatasetStore, key: (revision: string) => string, value: unknown): string {
   const { canonicalJson, sha256 } = canonicalJsonIdentity(value);
@@ -123,16 +127,15 @@ function put(store: MemoryWikiDatasetStore, key: (revision: string) => string, v
 }
 
 /** Writes the search's resources, which keep their published bytes, and returns the catalog's reference. */
-function writeSearch(store: MemoryWikiDatasetStore, search: WorkshopSearch) {
+function writeSearch(store: MemoryWikiDatasetStore, search: FixtureSearch) {
   const manifest = sha256Utf8(search.manifest);
+  for (const { scope, revision, bytes } of search.written) {
+    store.values.set(wikiDatasetKeys.search(revision, scope), bytes);
+  }
   store.values.set(wikiDatasetKeys.resource(manifest), search.manifest);
   return {
     manifest,
-    artifacts: search.artifacts.map(({ scope, kind, revision, bytes }) => {
-      if (bytes === undefined) throw new Error('Fixture search must contain its artifacts');
-      store.values.set(wikiDatasetKeys.search(revision, scope), bytes);
-      return { scope, kind, resource: revision };
-    }),
+    artifacts: search.artifacts.map(({ scope, kind, revision }) => ({ scope, kind, resource: revision })),
   };
 }
 
@@ -261,7 +264,7 @@ function writeWorkshopIndexes(
 export function publishWorkshopDatasets(
   store: MemoryWikiDatasetStore,
   datasets: readonly WorkshopDatasetFixture[],
-  options: Readonly<{ builtin?: readonly WikiCatalogDataset[]; search?: WorkshopSearch; citations?: boolean }> = {},
+  options: Readonly<{ builtin?: readonly WikiCatalogDataset[]; search?: FixtureSearch; citations?: boolean }> = {},
 ): string {
   const { builtin = [], search, citations = true } = options;
   const listed = writeWorkshopDatasets(store, datasets);

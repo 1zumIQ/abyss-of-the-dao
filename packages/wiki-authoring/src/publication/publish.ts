@@ -33,10 +33,11 @@ import {
   projectWorkshopDataset,
   projectWorkshopEntryIndex,
   projectWorkshopLoreIndex,
-  projectWorkshopManifest,
   projectWorkshopSearch,
   type WikiProjectedWorkshopDataset,
   type WikiPublicationSelections,
+  type WikiSelectedEntry,
+  type WikiSelectedEntryMetadata,
   type WikiResource,
 } from './projection';
 import type { WikiCatalogPointerPort } from './pointer';
@@ -167,18 +168,21 @@ async function publishWorkshopSearch(
   const manifest = decoded && decoded.success ? decoded.data.data : undefined;
   const reusable = manifest && requireCanonicalJson(manifest.format) === requireCanonicalJson(CATALOG_SEARCH_FORMAT)
     ? manifest.scopes : {};
-  const search = await buildWorkshopSearch(projected.flatMap(({ entries }) => entries), reusable);
-  const { resources, reference } = projectWorkshopSearch(search);
-  await writeNew(resources, manifest ? undefined : manifestKey);
+  const search = await buildWorkshopSearch(projected.flatMap(({ entries }) => entries), reusable, (artifacts) =>
+    writeNew(artifacts.map(({ scope, revision, bytes }) => ({
+      key: wikiDatasetKeys.search(revision, scope), revision, json: bytes,
+    }))));
+  const { manifest: resource, reference } = projectWorkshopSearch(search);
+  await writeNew([resource], manifest ? undefined : manifestKey);
   return { reference, failures: search.failures };
 }
 
 /** How a publication reads the selections it projects. */
 export type WikiPublicationSelectionReaders = Readonly<{
-  /** The fingerprint of the current selections, read without their documents. */
-  readFingerprint: () => Promise<string>;
-  /** Reads one consistent snapshot with the documents; its transaction ends before any store I/O. */
-  readSelections: () => Promise<WikiPublicationSelections>;
+  /** Pins the current heads and editions in one snapshot, without reading any document. */
+  readSelections: () => Promise<WikiPublicationSelections<WikiSelectedEntryMetadata>>;
+  /** Reads the immutable revisions named by the batch, in selection order. */
+  readEntries: (entries: readonly WikiSelectedEntryMetadata[]) => Promise<readonly WikiSelectedEntry[]>;
 }>;
 
 /**
@@ -206,25 +210,13 @@ export async function publishWikiCatalog(options: WikiPublishedDatasets & WikiPu
   const { store, pointer } = options;
   const served = await pointer.read();
   const previous = served === null ? null : await readCatalogAt(store, served);
-  const unchanged = (fingerprint: string): WikiPublicationResult | null => (
-    previous?.catalog.fingerprint === fingerprint
-      ? {
-        status: 'unchanged',
-        catalog: previous.revision,
-        fingerprint,
-        writes: 0,
-        withoutSearch: lacksWorkshopSearch(previous.catalog),
-      }
-      : null
-  );
-  if (previous !== null) {
-    const result = unchanged(await options.readFingerprint());
-    if (result !== null) return result;
-  }
-  // The documents are read in a snapshot of their own, which may be newer than the fingerprint's.
   const plan = planWikiPublication(await options.readSelections());
-  const result = unchanged(plan.fingerprint);
-  if (result !== null) return result;
+  if (previous?.catalog.fingerprint === plan.fingerprint) {
+    return {
+      status: 'unchanged', catalog: previous.revision, fingerprint: plan.fingerprint,
+      writes: 0, withoutSearch: lacksWorkshopSearch(previous.catalog),
+    };
+  }
 
   const metadata = { writtenAt: (options.now?.() ?? new Date()).toISOString() };
   let writes = 0;
@@ -238,40 +230,40 @@ export async function publishWikiCatalog(options: WikiPublishedDatasets & WikiPu
   const datasets: WikiCatalogDataset[] = [...plan.builtin];
   const projected: WikiProjectedWorkshopDataset[] = [];
   for (const planned of plan.workshop) {
-    const dataset = projectWorkshopDataset(planned);
-    projected.push(dataset);
-    const manifest = projectWorkshopManifest(dataset);
     const previousRevision = previousManifests.get(planned.datasetId);
-    // An unchanged manifest was published with everything it references.
-    if (previousRevision !== manifest.revision) {
-      const previousManifest = previousRevision === undefined
-        ? null
-        : await readStored(store, wikiDatasetKeys.dataset(previousRevision), wikiDatasetManifestCodec);
-      const published = new Set(previousManifest?.entries.flatMap(entryDocumentKeys));
-      await write(dataset.documents.filter(({ key }) => !published.has(key)));
-      await write([manifest]);
-    }
+    const previousManifest = previousRevision === undefined
+      ? null
+      : await readStored(store, wikiDatasetKeys.dataset(previousRevision), wikiDatasetManifestCodec);
+    const publishedKeys = new Set(previousManifest?.entries.flatMap(entryDocumentKeys));
+    const { index, manifest } = await projectWorkshopDataset(planned, options.readEntries, (resources) =>
+      write(resources.filter(({ key }) => !publishedKeys.has(key))));
+    projected.push(index);
+    if (previousRevision !== manifest.revision || previousManifest === null) await write([manifest]);
     datasets.push({ datasetId: planned.datasetId, source: 'workshop', manifest: manifest.revision });
   }
 
   const referenced = new Set(previous === null ? [] : workshopResourceKeys(previous.catalog));
   const writeNew = (resources: readonly WikiResource[], repairKey?: string) =>
     write(resources.filter(({ key }) => key === repairKey || !referenced.has(key)));
-  const entryIndex = projectWorkshopEntryIndex(plan.workshop);
-  const characterIndex = projectWorkshopCharacterIndex(projected);
-  const loreIndex = projectWorkshopLoreIndex(projected);
-  const citationIndex = projectWorkshopCitationIndex(projected);
-  await writeNew([entryIndex, characterIndex, loreIndex, citationIndex].flatMap((index) => index ?? []));
+  const writeIndex = async (index: WikiResource | null) => {
+    if (index === null) return undefined;
+    await writeNew([index]);
+    return index.revision;
+  };
+  const workshopEntries = await writeIndex(projectWorkshopEntryIndex(plan.workshop));
+  const workshopCharacters = await writeIndex(projectWorkshopCharacterIndex(projected));
+  const workshopLore = await writeIndex(projectWorkshopLoreIndex(projected));
+  const workshopCitations = await writeIndex(projectWorkshopCitationIndex(projected));
   const workshopSearch = projected.length === 0
     ? undefined
     : await publishWorkshopSearch(store, projected, previous?.catalog.workshopSearch, writeNew);
   const catalog = projectCatalog({
     fingerprint: plan.fingerprint,
     datasets,
-    ...(entryIndex === null ? {} : { workshopEntries: entryIndex.revision }),
-    ...(characterIndex === null ? {} : { workshopCharacters: characterIndex.revision }),
-    ...(loreIndex === null ? {} : { workshopLore: loreIndex.revision }),
-    ...(citationIndex === null ? {} : { workshopCitations: citationIndex.revision }),
+    ...(workshopEntries && { workshopEntries }),
+    ...(workshopCharacters && { workshopCharacters }),
+    ...(workshopLore && { workshopLore }),
+    ...(workshopCitations && { workshopCitations }),
     ...(workshopSearch && { workshopSearch: workshopSearch.reference }),
   });
   // Rewriting an existing catalog refreshes its write time, which retention

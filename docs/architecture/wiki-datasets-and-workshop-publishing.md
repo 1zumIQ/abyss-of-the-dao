@@ -324,13 +324,18 @@ search manifest and reuses a leaf whose documents and search format are unchange
 The browser fetches the resources at
 `/api/v1/workshop-search/<resource>.<catalog revision>.json`.
 
-Each kind starts with one index. A leaf over 640 KiB of canonical documents,
-4,096 entries, 2 MiB of encoded fallback documents or 8 MiB of native snapshot
-splits on the next most significant bit of the SHA-256 of its UTF-8 search key.
+Each kind starts with one index. A multi-document leaf targets 160 KiB of
+canonical documents. Larger leaves split on the next most significant bit
+of the SHA-256 of the UTF-8 search key. A single document or a leaf at the
+maximum prefix depth can use up to 640 KiB. Each leaf must also fit the
+format limits of 4,096 entries, 2 MiB of encoded fallback documents and
+8 MiB of native snapshot.
 The producer splits only that leaf, in canonical key order. Unsuffixed scopes
 name root leaves; a split leaf is named e.g. `characters-01`. The manifest and
 catalog references use this name, while the document payload retains its logical
-scope. Unchanged leaves reuse their descriptor and artifact references. The
+scope. The publisher writes each new leaf's verified immutable artifacts
+before building the next leaf and keeps their descriptors for the manifest.
+Unchanged leaves reuse their descriptor and artifact references. The
 published manifest identifies a complete snapshot of every available scope. A
 single unsplittable entry leaves its kind unavailable and the publication warning
 identifies its key. Empty scopes have one empty root leaf. If the shared manifest
@@ -451,18 +456,21 @@ with `concurrency.limit: 1` in Wrangler configuration. Generation Workflows rema
 parallel. The pointer's compare-and-set rejects an advance from a catalog the
 run did not read, and this sole writer performs one `step.do()` callback that:
 
-1. Reads a consistent PostgreSQL snapshot of builtin Dataset references, Workshop
-   editorial heads with their documents, and source eligibility. The read
-   transaction ends before KV I/O.
+1. Reads the builtin Dataset references, eligible Workshop heads and earlier
+   edition revision IDs in a consistent PostgreSQL snapshot. Those IDs pin the
+   immutable documents used in this publication. The read transaction ends
+   before KV I/O.
 2. Computes the selection fingerprint: the canonical hash of the builtin
    references and the eligible `{ datasetId, id, revision }` membership. If the
    current catalog carries the same fingerprint, the run finishes. A burst of
    selections is therefore published by the first run that sees them, and the
    runs queued behind it exit here. The fingerprint also covers each Workshop
    Dataset's title, which comes from release metadata, not from a revision.
-3. Builds the Dataset manifests and search resources, writes the entry documents
-   and resources the new catalog references, then the catalog, then advances
-   the pointer and writes the `wiki:current` copy.
+3. Reads the pinned revisions in batches and writes the immutable entry
+   documents, Dataset manifests and catalog resources. If a pinned revision
+   disappears during publication, the attempt fails and a retry reads a fresh
+   snapshot. After all referenced resources are written, the publisher writes
+   the catalog, advances the pointer and updates the `wiki:current` copy.
 
 The previous catalog is a hint for skipping work, never the writer's base. A
 Workshop Dataset whose previous manifest lists the same entries under the same

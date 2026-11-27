@@ -9,10 +9,7 @@ import {
   wikiDatasetKeys,
   wikiEntryDocumentCodec,
 } from '@daoyuan/content/wiki-dataset';
-import {
-  wikiPublicationWorkflowInputCodec,
-  type WikiPublicationSelections,
-} from '@daoyuan/wiki-authoring/publication';
+import { wikiPublicationWorkflowInputCodec } from '@daoyuan/wiki-authoring/publication';
 
 import {
   startScheduledWikiPublication,
@@ -23,25 +20,41 @@ import {
   createWorkflowEntrypointTestContext,
 } from '../../../../../tooling/testing/cloudflare-workflow-step-harness';
 
+type PublicationSource = typeof import('@daoyuan/wiki-authoring/server/publication-source');
 const mocks = vi.hoisted(() => ({
-  readFingerprint: vi.fn<() => Promise<string>>(),
-  readSelections: vi.fn<() => Promise<WikiPublicationSelections>>(),
+  withWorkshopDb: vi.fn(async (operation: (database: unknown) => unknown) => operation({})),
+  readEntries: vi.fn<PublicationSource['readWikiPublicationEntries']>(),
+  readSelections: vi.fn<PublicationSource['readWikiPublicationSelections']>(),
 }));
 
-// The real source opens PostgreSQL through Hyperdrive.
-vi.mock('@/platform/wiki/publication-source', () => ({
-  readWorkshopWikiPublicationFingerprint: mocks.readFingerprint,
-  readWorkshopWikiPublicationSelections: mocks.readSelections,
+vi.mock('@/platform/database', () => ({ withWorkshopDb: mocks.withWorkshopDb }));
+vi.mock('@daoyuan/wiki-authoring/server/publication-source', () => ({
+  readWikiPublicationEntries: mocks.readEntries,
+  readWikiPublicationSelections: mocks.readSelections,
 }));
 
 const entryId = '0198c0de-0000-7000-8000-000000000001';
 const releaseId = '0198c0de-0000-7000-8000-0000000000aa';
 
+const documents = new Map<string, unknown>();
+
 function selections(
   body: string,
   document?: unknown,
   revisionId = '0198c0de-1111-7000-8000-000000000001',
-): WikiPublicationSelections {
+) {
+  documents.set(revisionId, document ?? wikiEntryDocumentCodec.encode({
+    id: `workshop:${entryId}`,
+    kind: 'lore',
+    title: 'Moon Gate',
+    aliases: [],
+    keywords: [],
+    summary: '',
+    body,
+    images: [],
+    sources: [{ kind: 'workshop', releaseId, entryId, version: '1.0.0' }],
+    category: 'places',
+  }));
   return {
     builtin: [],
     entries: [{
@@ -51,18 +64,6 @@ function selections(
       packageId: 'dlc:daoyuan.pack',
       packageTitle: 'Pack',
       editions: [],
-      document: document ?? wikiEntryDocumentCodec.encode({
-        id: `workshop:${entryId}`,
-        kind: 'lore',
-        title: 'Moon Gate',
-        aliases: [],
-        keywords: [],
-        summary: '',
-        body,
-        images: [],
-        sources: [{ kind: 'workshop', releaseId, entryId, version: '1.0.0' }],
-        category: 'places',
-      }),
     }],
   };
 }
@@ -146,9 +147,12 @@ function captureFailureReports(): () => unknown[] {
 }
 
 beforeEach(() => {
+  mocks.withWorkshopDb.mockClear();
   mocks.readSelections.mockReset();
-  // A fingerprint no catalog has, unless a test says otherwise: the run reads the documents.
-  mocks.readFingerprint.mockReset().mockResolvedValue('unpublished');
+  documents.clear();
+  mocks.readEntries.mockReset().mockImplementation(async (_db, entries) => entries.map(entry => ({
+    ...entry, document: documents.get(entry.revisionId), editions: [],
+  })));
 });
 
 afterEach(() => {
@@ -163,6 +167,7 @@ it('publishes current selections and moves the pointer in one step', async () =>
 
   await expect(result).resolves.toMatchObject({ status: 'published', writes: 13, withoutSearch: false });
   expect(harness.stepNames()).toEqual(['publish wiki catalog']);
+  expect(mocks.withWorkshopDb).toHaveBeenCalledTimes(1);
   const pointer = wikiCurrentPointerCodec.safeDecodeJson(
     values.get(wikiDatasetKeys.current)?.value ?? '',
   );
@@ -176,13 +181,11 @@ it('publishes current selections and moves the pointer in one step', async () =>
 it('reads no selected document when the served catalog already has the fingerprint', async () => {
   const { environment } = createNamespace();
   mocks.readSelections.mockResolvedValue(selections('first'));
-  const first = await run(publish, environment).result;
-  if (first.task !== 'publish') throw new Error('Expected a publish run');
-  mocks.readSelections.mockClear();
-  mocks.readFingerprint.mockResolvedValue(first.fingerprint);
+  await run(publish, environment).result;
+  mocks.readEntries.mockClear();
 
   await expect(run(publish, environment).result).resolves.toMatchObject({ status: 'unchanged', writes: 0 });
-  expect(mocks.readSelections).not.toHaveBeenCalled();
+  expect(mocks.readEntries).not.toHaveBeenCalled();
 });
 
 it('advances the Wiki pointer from the catalog it replaced, then writes the operator copy', async () => {
@@ -220,7 +223,7 @@ it('rereads selections when a throttled write is retried', async () => {
   namespace.put.mockRejectedValueOnce(new Error('KV PUT failed: 429 Too Many Requests'));
   mocks.readSelections
     .mockResolvedValueOnce(selections('stale'))
-    .mockResolvedValue(selections('latest'));
+    .mockResolvedValue(selections('latest', undefined, '0198c0de-1111-7000-8000-000000000002'));
 
   const { harness, result } = run(publish, environment);
 
@@ -260,7 +263,7 @@ it('removes expired keys in its own step without reading selections', async () =
   await run(publish, environment).result;
   const expired = wikiDatasetKeys.entry('e'.repeat(64));
   values.set(expired, { value: '{}', metadata: { writtenAt: '2026-01-01T00:00:00.000Z' } });
-  mocks.readSelections.mockClear();
+  mocks.withWorkshopDb.mockClear();
 
   const { harness, result } = run(retain, environment);
 
@@ -268,7 +271,7 @@ it('removes expired keys in its own step without reading selections', async () =
   expect(harness.stepNames()).toEqual(['retain wiki datasets']);
   expect(values.has(expired)).toBe(false);
   expect(values.has(wikiDatasetKeys.current)).toBe(true);
-  expect(mocks.readSelections).not.toHaveBeenCalled();
+  expect(mocks.withWorkshopDb).not.toHaveBeenCalled();
 });
 
 it('takes an entry down after projecting its removal in the same step', async () => {
