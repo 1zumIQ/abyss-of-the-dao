@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
-import { changeCreatorLocale } from '../i18n';
+import { ccText, changeCreatorLocale } from '../i18n';
 import { createApp, nextTick, type Component } from 'vue';
 import { fireEvent, waitFor, within } from '@testing-library/react';
 import type { OpeningDirectoryV1 } from '@daoyuan/domain/opening/directory';
@@ -13,6 +13,8 @@ import { createOpeningDraft, type OpeningDraft } from '@daoyuan/domain/opening/d
 import type { OpeningDirectoryClientState } from '../directory/client';
 import { creatorFailureOf } from '../diagnostics';
 import { OpeningStorageError } from '../persistence/chat-draft';
+import { openingPendingSchema } from '../persistence/contracts';
+import openingFixture from '../persistence/fixtures/chat-draft-v3-pending-5.3.0.json';
 
 const cleanup: (() => void)[] = [];
 beforeEach(() => changeCreatorLocale('zh'));
@@ -126,6 +128,30 @@ async function clickAndRender(element: HTMLElement) {
 }
 
 describe('character creator secondary preset pages', () => {
+  it('offers another generation after a Tavern failure and keeps the existing worldbook', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const draft = createOpeningDraft();
+    draft.protagonist.name = '青禾';
+    const pending = openingPendingSchema.parse({ ...openingFixture.data.pending, layout: 'two-message',
+      values: draft, firstText: null, setupText: '青禾' });
+    const resume = vi.fn(async () => undefined);
+    const hostError = Object.assign(new Error('<none>'), { hostOperation: 'generate', hostPhase: 'settled-with-error' });
+    let hasRecovery = false;
+    const view = renderCreator(draft, directory, {
+      target: pending.target,
+      start: async () => { hasRecovery = true; throw hostError; },
+      pending: () => hasRecovery ? pending : null,
+      saveDraft: () => {}, resume,
+    });
+    await clickAndRender(view.getByRole('button', { name: /开局总览/ }));
+    await clickAndRender(view.getByRole('button', { name: ccText('Start game') }));
+    const retry = await view.findByRole('button', { name: ccText('Regenerate first turn') });
+    expect(view.queryByRole('button', { name: ccText('Retry with another worldbook') })).toBeNull();
+    expect(view.getByText(/reason: host\.generate/u).textContent).toContain('outcome: opening-awaiting-generation');
+    await clickAndRender(retry);
+    expect(resume).toHaveBeenCalledOnce();
+    errors.mockRestore();
+  });
   it('switches English and Chinese controls without changing character content', async () => {
     changeCreatorLocale('en');
     const draft = createOpeningDraft();
