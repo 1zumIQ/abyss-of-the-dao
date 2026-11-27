@@ -191,45 +191,42 @@ function settlementColumns(settlement: WikiGenerationEntrySettlement) {
 
 type SettledOutcome = 'selected' | 'proposed' | 'superseded' | 'refused' | 'failed';
 
-/** Adds what this transaction settled to the run's counters, and finishes the run once nothing is pending. */
-async function applySettled(transaction: Transaction, runId: string, settled: readonly SettledOutcome[]) {
-  const written = settled.filter((outcome) => outcome === 'selected' || outcome === 'proposed').length;
-  const skipped = settled.filter((outcome) => outcome === 'superseded').length;
-  const failed = settled.length - written - skipped;
-  const [pending] = await transaction
-    .select({ count: count() })
-    .from(wikiGenerationRunEntries)
-    .where(and(eq(wikiGenerationRunEntries.runId, runId), eq(wikiGenerationRunEntries.outcome, 'pending')));
+type RunningRun = Pick<typeof wikiGenerationRuns.$inferSelect, 'runId' | 'written' | 'skipped' | 'failed'>;
+
+/** Locks the running row and reads the counters this settlement will advance. */
+async function lockRunningRun(transaction: Transaction, runId: string): Promise<RunningRun | undefined> {
   const [run] = await transaction
-    .select({ written: wikiGenerationRuns.written, failed: wikiGenerationRuns.failed })
-    .from(wikiGenerationRuns)
-    .where(eq(wikiGenerationRuns.runId, runId));
-  if (run === undefined) return;
-  const totalWritten = run.written + written;
-  const totalFailed = run.failed + failed;
-  const status = (pending?.count ?? 0) > 0
-    ? 'running' as const
-    : totalFailed === 0 ? 'succeeded' as const : totalWritten === 0 ? 'failed' as const : 'partial' as const;
-  if (settled.length === 0 && status === 'running') return;
-  await transaction
-    .update(wikiGenerationRuns)
-    .set({
-      written: sql`${wikiGenerationRuns.written} + ${written}`,
-      skipped: sql`${wikiGenerationRuns.skipped} + ${skipped}`,
-      failed: sql`${wikiGenerationRuns.failed} + ${failed}`,
-      status,
+    .select({
+      runId: wikiGenerationRuns.runId,
+      written: wikiGenerationRuns.written,
+      skipped: wikiGenerationRuns.skipped,
+      failed: wikiGenerationRuns.failed,
     })
-    .where(and(eq(wikiGenerationRuns.runId, runId), eq(wikiGenerationRuns.status, 'running')));
+    .from(wikiGenerationRuns)
+    .where(and(eq(wikiGenerationRuns.runId, runId), eq(wikiGenerationRuns.status, 'running')))
+    .for('update');
+  return run;
 }
 
-/** Locks the run, or returns false for a run that is not recorded or already finished. */
-async function lockRunningRun(transaction: Transaction, runId: string): Promise<boolean> {
-  const [run] = await transaction
-    .select({ status: wikiGenerationRuns.status })
-    .from(wikiGenerationRuns)
-    .where(eq(wikiGenerationRuns.runId, runId))
-    .for('update');
-  return run?.status === 'running';
+/** Adds what this transaction settled to the locked run and finishes it once nothing is pending. */
+async function applySettled(transaction: Transaction, run: RunningRun, settled: readonly SettledOutcome[]) {
+  const [pending] = await transaction
+    .select({ entryId: wikiGenerationRunEntries.entryId })
+    .from(wikiGenerationRunEntries)
+    .where(and(eq(wikiGenerationRunEntries.runId, run.runId), eq(wikiGenerationRunEntries.outcome, 'pending')))
+    .limit(1);
+  if (pending && settled.length === 0) return;
+
+  const written = settled.filter((outcome) => outcome === 'selected' || outcome === 'proposed').length;
+  const skipped = settled.filter((outcome) => outcome === 'superseded').length;
+  const totalWritten = run.written + written;
+  const totalFailed = run.failed + settled.length - written - skipped;
+  await transaction.update(wikiGenerationRuns).set({
+    written: totalWritten,
+    skipped: run.skipped + skipped,
+    failed: totalFailed,
+    status: pending ? 'running' : totalFailed === 0 ? 'succeeded' : totalWritten === 0 ? 'failed' : 'partial',
+  }).where(eq(wikiGenerationRuns.runId, run.runId));
 }
 
 /**
@@ -243,7 +240,8 @@ export async function settleWikiGenerationEntries(
 ): Promise<void> {
   if (settlements.length === 0) return;
   await database.transaction(async (transaction) => {
-    if (!(await lockRunningRun(transaction, runId))) return;
+    const run = await lockRunningRun(transaction, runId);
+    if (!run) return;
     const settled: SettledOutcome[] = [];
     for (const settlement of settlements) {
       const columns = settlementColumns(settlement);
@@ -258,7 +256,7 @@ export async function settleWikiGenerationEntries(
         .returning({ outcome: wikiGenerationRunEntries.outcome });
       if (row !== undefined) settled.push(columns.outcome);
     }
-    await applySettled(transaction, runId, settled);
+    await applySettled(transaction, run, settled);
   });
 }
 
@@ -270,26 +268,26 @@ export async function settleWikiGenerationEntries(
  */
 export async function failPendingWikiGenerationLane(
   database: WorkshopDatabase,
-  input: Readonly<{ runId: string; lane: number; reason: string }>,
-  inactiveSince?: Date,
+  input: Readonly<{ runId: string; lane: number; reason: string; inactiveSince?: Date }>,
 ): Promise<boolean> {
   return database.transaction(async (transaction) => {
-    if (!(await lockRunningRun(transaction, input.runId))) return false;
+    const run = await lockRunningRun(transaction, input.runId);
+    if (!run) return false;
+    const { inactiveSince } = input;
     const lane = and(
       eq(wikiGenerationRunEntries.runId, input.runId),
       eq(wikiGenerationRunEntries.lane, input.lane),
     );
     // An unknown Workflow can still be live. Check its progress under the same lock as settlement.
-    if (inactiveSince !== undefined) {
-      const [progress] = await transaction.select({ entryId: wikiGenerationRunEntries.entryId })
-        .from(wikiGenerationRunEntries).where(and(lane, gt(wikiGenerationRunEntries.settledAt, inactiveSince))).limit(1);
-      if (progress) return false;
-    }
+    const noRecentProgress = inactiveSince && notExists(
+      transaction.select({ entryId: wikiGenerationRunEntries.entryId }).from(wikiGenerationRunEntries)
+        .where(and(lane, gt(wikiGenerationRunEntries.settledAt, inactiveSince))),
+    );
     const lanePending = and(lane, eq(wikiGenerationRunEntries.outcome, 'pending'));
     const pending = await transaction
       .select({ entryId: wikiGenerationRunEntries.entryId })
       .from(wikiGenerationRunEntries)
-      .where(lanePending);
+      .where(and(lanePending, noRecentProgress));
     if (pending.length === 0) return false;
     // A selection commits in its own transaction before the lane records it.
     const operations = pending.map(({ entryId }) => ({
@@ -302,24 +300,23 @@ export async function failPendingWikiGenerationLane(
       .where(inArray(wikiEntryRevisions.revisionId, operations.map(({ revisionId }) => revisionId)));
     if (inactiveSince !== undefined && committed.some(({ createdAt }) => createdAt > inactiveSince)) return false;
     const committedIds = new Set(committed.map(({ revisionId }) => revisionId));
-    const settled: SettledOutcome[] = [];
+    // The run lock fences every pending outcome and generated selection through this transaction.
+    const outcomes: SettledOutcome[] = [];
     for (const { entryId, revisionId } of operations) {
-      if (!committedIds.has(revisionId)) continue;
-      const columns = settlementColumns({ entryId, status: 'selected', revisionId });
-      const [row] = await transaction
-        .update(wikiGenerationRunEntries)
-        .set(columns)
-        .where(and(lanePending, eq(wikiGenerationRunEntries.entryId, entryId)))
-        .returning({ outcome: wikiGenerationRunEntries.outcome });
-      if (row !== undefined) settled.push(columns.outcome);
+      if (committedIds.has(revisionId)) {
+        await transaction.update(wikiGenerationRunEntries)
+          .set(settlementColumns({ entryId, status: 'selected', revisionId }))
+          .where(and(lanePending, eq(wikiGenerationRunEntries.entryId, entryId)));
+        outcomes.push('selected');
+      } else {
+        outcomes.push('failed');
+      }
     }
-    const failed = await transaction
-      .update(wikiGenerationRunEntries)
+    await transaction.update(wikiGenerationRunEntries)
       .set({ outcome: 'failed', reason: input.reason })
-      .where(lanePending)
-      .returning({ entryId: wikiGenerationRunEntries.entryId });
-    await applySettled(transaction, input.runId, [...settled, ...failed.map(() => 'failed' as const)]);
-    return settled.length + failed.length > 0;
+      .where(lanePending);
+    await applySettled(transaction, run, outcomes);
+    return true;
   });
 }
 
@@ -328,7 +325,7 @@ export type WikiGenerationUnsettledLane = Readonly<{
   runId: string;
   lane: number;
   /** An unreadable Workflow can be settled only if its lane was inactive since this time. */
-  inactiveSince: Date | null;
+  inactiveSince?: Date;
 }>;
 
 /**
@@ -358,7 +355,7 @@ export async function readUnsettledWikiGenerationLanes(
     .limit(50);
   // A pending entry always has a lane: only skipped entries have none.
   return rows.flatMap(({ runId, lane, startedAt }) => lane === null ? [] : [{
-    runId, lane, inactiveSince: startedAt <= inactiveSince ? inactiveSince : null,
+    runId, lane, inactiveSince: startedAt <= inactiveSince ? inactiveSince : undefined,
   }]);
 }
 

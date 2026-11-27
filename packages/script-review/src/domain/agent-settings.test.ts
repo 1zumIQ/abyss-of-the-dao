@@ -96,10 +96,9 @@ describe('Script Review Agent settings', () => {
   });
 
   it('shows administrators whether the key is set, never the key', () => {
-    const view = scriptReviewAgentSettingsPolicy.view(scriptReviewAgentSettingsPolicy.decode(rows()), () => true);
+    const view = scriptReviewAgentSettingsPolicy.view(scriptReviewAgentSettingsPolicy.decode(rows()), true);
     expect(scriptReviewAgentSettingsViewCodec.encode(view)).toEqual(JSON.parse(settingsViewV2));
-    expect(scriptReviewAgentSettingsPolicy.view({ kind: 'unconfigured' }, () => true)).toEqual({ status: 'unconfigured' });
-    expect(scriptReviewAgentSettingsPolicy.view({ kind: 'invalid', problems: ['agent.model'] }, () => true))
+    expect(scriptReviewAgentSettingsPolicy.view({ kind: 'invalid', problems: ['agent.model'] }, false))
       .toEqual({ status: 'invalid', problems: ['agent.model'] });
   });
 

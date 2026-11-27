@@ -5,7 +5,17 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { WikiQueueQuery, WikiQueueView } from '@daoyuan/workshop-administration/domain';
+import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
+import {
+  wikiAuthoringUuidSchema,
+  wikiBulkCommandSchema,
+  wikiGenerationCommandSchema,
+  type WikiBulkCommand,
+  type WikiBulkResult,
+  type WikiGenerationCommand,
+  type WikiQueueQuery,
+  type WikiQueueView,
+} from '@daoyuan/workshop-administration/domain';
 
 import { messages } from './messages';
 import { WikiQueue } from './WikiQueue';
@@ -59,42 +69,43 @@ const view: WikiQueueView = {
   nextCursor: { sortAt: '2026-11-14T09:12:00.000Z', entryId: entries[1] },
 };
 
-const generationPlan = {
+const generationReply = (apply: boolean) => ({
   status: 'ready',
   packageId: 'dlc:daoyuan.pack',
   model: 'anthropic:direct/writer@default',
   sdkRevision: '0'.repeat(40),
   runs: [{
-    release: { releaseId: heads[0], version: '0.9.4' }, fallback: false, entries: 23,
-    kept: { human: 2, hidden: 1, newer_source: 1, unchanged_source: 3, in_progress: 0 }, runId: null,
-    lanes: [{ lane: 0, groups: 1, entries: 12, workflowRunId: null }, { lane: 1, groups: 1, entries: 11, workflowRunId: null }],
+    release: { releaseId: heads[0], version: '0.9.4' }, fallback: false, entries: 12,
+    kept: { human: 1, hidden: 1, newer_source: 0, unchanged_source: 1, in_progress: 0 }, runId: apply ? entries[0] : null,
+    lanes: [{ lane: 0, groups: 1, entries: 12, workflowRunId: apply ? `wiki-generation-${entries[0]}-0` : null }],
+  }, {
+    release: { releaseId: heads[1], version: '0.9.3' }, fallback: true, entries: 11,
+    kept: { human: 1, hidden: 0, newer_source: 1, unchanged_source: 2, in_progress: 0 }, runId: apply ? entries[1] : null,
+    lanes: [{ lane: 0, groups: 1, entries: 11, workflowRunId: apply ? `wiki-generation-${entries[1]}-0` : null }],
   }],
-};
+});
 
-type BulkCommand = Readonly<{
-  operationId: string;
-  target: unknown;
-  action: Readonly<{ type: string; apply?: boolean; reason?: string }>;
-}>;
-
-/**
- * The Wiki command endpoints: bulk actions answer from `bulk` in turn (repeating the last), a
- * generation plan answers `generationPlan`. Records each command's data.
- */
-function stubServer(bulk: readonly ((command: BulkCommand) => unknown)[] = []) {
-  const sent = { bulk: [] as BulkCommand[], generation: [] as unknown[] };
-  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+function stubServer(...bulkReplies: (WikiBulkResult | Error)[]) {
+  const sent = {
+    bulk: [] as WikiBulkCommand['data'][],
+    generation: [] as { command: WikiGenerationCommand['data']; key: string | null }[],
+  };
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const { pathname } = new URL(String(input), window.location.origin);
-    const command = (JSON.parse(String(init?.body)) as { data: BulkCommand }).data;
+    const body: unknown = JSON.parse(String(init?.body));
     if (pathname === '/workshop/api/admin/wiki/generation') {
-      sent.generation.push(command);
-      return Response.json({ schemaVersion: 1, data: generationPlan });
+      const command = wikiGenerationCommandSchema.parse(body).data;
+      const key = wikiAuthoringUuidSchema.nullable().parse(new Headers(init?.headers).get('Idempotency-Key'));
+      sent.generation.push({ command, key });
+      return Response.json({ schemaVersion: 1, data: generationReply(command.apply) });
     }
     expect(pathname).toBe('/workshop/api/admin/wiki/queue/bulk');
-    const answer = bulk[Math.min(sent.bulk.length, bulk.length - 1)]!;
-    sent.bulk.push(command);
-    return Response.json({ schemaVersion: 1, data: answer(command) });
-  }));
+    sent.bulk.push(wikiBulkCommandSchema.parse(body).data);
+    const reply = bulkReplies.shift();
+    if (reply === undefined) throw new Error('Unexpected Wiki bulk request');
+    if (reply instanceof Error) throw reply;
+    return Response.json({ schemaVersion: 1, data: reply });
+  });
   return sent;
 }
 
@@ -161,10 +172,10 @@ describe('the Wiki queues', () => {
   });
 
   it('marks the whole queue reviewed round by round under one operation', async () => {
-    const sent = stubServer([
-      () => ({ action: 'mark_reviewed', changed: 200, unchanged: 0, remaining: true }),
-      () => ({ action: 'mark_reviewed', changed: 36, unchanged: 0, remaining: false }),
-    ]);
+    const sent = stubServer(
+      { action: 'mark_reviewed', changed: 200, unchanged: 0, remaining: true },
+      { action: 'mark_reviewed', changed: 36, unchanged: 0, remaining: false },
+    );
     const { onReadModelChanged } = renderQueue();
     selectWholeQueue();
 
@@ -182,9 +193,7 @@ describe('the Wiki queues', () => {
   });
 
   it('hides the checked rows with a reason, against the revisions the page showed', async () => {
-    const sent = stubServer([
-      () => ({ action: 'hide', changed: 1, unchanged: 0, remaining: false, publication: 'started' }),
-    ]);
+    const sent = stubServer({ action: 'hide', changed: 1, unchanged: 0, remaining: false, publication: 'started' });
     renderQueue();
     fireEvent.click(screen.getByRole('checkbox', { name: t('queue.selectEntry', { title: '青云宗' }) }));
     fireEvent.click(screen.getByRole('button', { name: t('queue.hide') }));
@@ -224,7 +233,7 @@ describe('the Wiki queues', () => {
     expect(scopes[0]).toBeChecked();
   });
 
-  it('plans the work’s missing and outdated pages when the dialog opens', async () => {
+  it('shows the work’s plan before sending an identified generation command on confirmation', async () => {
     const sent = stubServer();
     const { rerender } = renderQueue();
     selectPage();
@@ -232,7 +241,7 @@ describe('the Wiki queues', () => {
     rerender({ generateOpen: true });
 
     const dialog = await screen.findByRole('dialog');
-    expect(await within(dialog).findByRole('button', { name: t('generate.confirm', { count: '23' }) })).toBeEnabled();
+    const confirm = await within(dialog).findByRole('button', { name: t('generate.confirm', { count: '23' }) });
     expect(within(dialog).getByText(t('generate.skippedBecause', {
       reasons: [
         t('generate.skippedHuman', { count: '2' }),
@@ -241,17 +250,21 @@ describe('the Wiki queues', () => {
         t('generate.skippedUnchanged', { count: '3' }),
       ].join(' · '),
     }))).toBeInTheDocument();
-    expect(sent.generation).toEqual([{ packageId: 'dlc:daoyuan.pack', apply: false }]);
+    expect(sent.generation).toEqual([{ command: { packageId: 'dlc:daoyuan.pack', apply: false }, key: null }]);
+
+    fireEvent.click(confirm);
+    expect(await screen.findByText(t('generate.started', { count: '23' }))).toBeInTheDocument();
+    expect(sent.generation[1]).toEqual({ command: { packageId: 'dlc:daoyuan.pack', apply: true }, key: expect.any(String) });
   });
 
   describe('regenerating the selection', () => {
-    const regenerate = (command: BulkCommand) => ({
+    const regenerate = (runIds: string[] = []): WikiBulkResult => ({
       action: 'regenerate',
       overflow: false,
       works: [{
         packageId: 'dlc:daoyuan.pack', title: '青云宗扩展', status: 'ready', reason: null, entries: 2,
         kept: { human: 0, hidden: 0, newer_source: 0, unchanged_source: 0, in_progress: 0 }, lanes: 1,
-        runIds: command.action.apply ? ['019b1022-8a8e-7a86-96e8-3d458ac39c31'] : [],
+        runIds,
       }],
     });
 
@@ -263,7 +276,7 @@ describe('the Wiki queues', () => {
     }
 
     it('plans a regeneration of the selection before it starts anything', async () => {
-      const sent = stubServer([regenerate]);
+      const sent = stubServer(regenerate());
       renderQueue();
 
       await openRegenerate();
@@ -272,15 +285,12 @@ describe('the Wiki queues', () => {
     });
 
     it('reuses the confirmed regeneration when its response is lost', async () => {
-      const sent = stubServer([regenerate, () => { throw new TypeError('Connection lost'); }, regenerate]);
+      const sent = stubServer(regenerate(), new TypeError('Connection lost'), regenerate(['019b1022-8a8e-7a86-96e8-3d458ac39c31']));
       renderQueue();
       const confirm = await openRegenerate();
 
       fireEvent.click(confirm);
-      await waitFor(() => {
-        expect(sent.bulk).toHaveLength(2);
-        expect(confirm).toBeEnabled();
-      });
+      await screen.findByText(translate(workshopShellMessages, 'en', 'mutationfailure.networkUnconfirmed'));
       fireEvent.click(confirm);
 
       expect(await screen.findByText(t('generate.started', { count: '2' }))).toBeInTheDocument();

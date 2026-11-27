@@ -286,7 +286,8 @@ type PreparedWikiGeneration = Exclude<WikiGenerationStart, { status: 'ready' }> 
 /** Reads the eligibility and model settings used to admit this package's runs. */
 export async function prepareWikiGeneration(
   request: WikiGenerationRequest,
-  runtime: WikiGenerationStartRuntime,
+  runtime: Pick<WikiGenerationStartRuntime,
+    'enabled' | 'readTargets' | 'readSettings' | 'credentialAvailable' | 'readSdkManifest' | 'reportStartFailure'>,
 ): Promise<PreparedWikiGeneration> {
   const unavailable = (reason: WikiGenerationUnavailable, problems: readonly string[] = []) => (
     { status: 'unavailable', reason, problems } as const
@@ -488,8 +489,8 @@ export type WikiGenerationLaneRuntime = Readonly<{
   /** The reference index of a published SDK commit; null when that commit is unavailable. */
   readReferenceIndex(sdkRevision: string): Promise<WikiReferenceIndex | null>;
   /**
-   * Prepares one batch of these entries' images. `images` is complete at
-   * `pending` zero, by entry ID; null when the Registry offers no such release.
+   * Prepares one batch of images for the requested entries only. `images` is
+   * complete at `pending` zero, by entry ID; null for an unavailable release.
    */
   prepareImages(release: ReleaseIdentity, entryIds: readonly string[]): Promise<Readonly<{
     pending: number;
@@ -693,37 +694,36 @@ export async function runWikiGenerationLane(
     prepared: Prepared,
     images: Readonly<Record<string, readonly ManagedImage[]>>,
   ): Promise<AgentAnswerVerdict<WikiGenerationEntryOutcome[]>> {
+    const byEntry = new Map((previous ?? []).map((outcome) => [outcome.entryId, outcome]));
+    const needsAnswer = (entryId: string) => {
+      const outcome = byEntry.get(entryId);
+      return outcome === undefined || outstanding(outcome);
+    };
+    const inGroupOrder = () => group.map((entryId) => byEntry.get(entryId)!);
+    // A replay can find new writes among the entries this round still needed.
+    const pending = group.filter(needsAnswer);
+    for (const outcome of await completedOutcomes(pending)) byEntry.set(outcome.entryId, outcome);
+    const targets = pending.filter(needsAnswer);
+    if (targets.length === 0) return { accepted: inGroupOrder() };
+
     const index = await runtime.readReferenceIndex(prepared.sdkRevision);
     if (index === null) throw new Error(`The Wiki SDK commit ${prepared.sdkRevision} is no longer available`);
-    const before = new Map((previous ?? []).map((outcome) => [outcome.entryId, outcome]));
-    const settled = new Map([...before].filter(([, outcome]) => !outstanding(outcome)));
-    // A replayed gate finds what its interrupted run already committed.
-    for (const outcome of await completedOutcomes(group)) settled.set(outcome.entryId, outcome);
-    const targets = group.filter((entryId) => !settled.has(entryId));
     const check = checkWikiGroupAnswer(answer, targets, prepared.context, index);
-    let releaseDocument: ReturnType<WikiGenerationLaneRuntime['loadRelease']> | undefined;
-    const outcomes: WikiGenerationEntryOutcome[] = [];
-    const returned = new Map<string, readonly string[]>();
-    for (const entryId of group) {
-      const previousOutcome = settled.get(entryId);
+    const document = check.accepted.size > 0 ? await runtime.loadRelease(release) : null;
+    for (const entryId of targets) {
       const accepted = check.accepted.get(entryId);
-      if (previousOutcome !== undefined) {
-        outcomes.push(previousOutcome);
-      } else if (check.missing.has(entryId)) {
+      if (check.missing.has(entryId)) {
         // An entry refused before and left out now keeps its refusal.
-        const refused = before.get(entryId);
+        const refused = byEntry.get(entryId);
         const kept = refused?.status === 'refused' ? refused : { entryId, status: 'failed', reason: 'unanswered' } as const;
-        returned.set(entryId, kept.status === 'refused' ? kept.problems : []);
-        outcomes.push(kept);
+        byEntry.set(entryId, kept);
       } else if (accepted === undefined) {
         const problems = (check.refused.get(entryId) ?? []).slice(0, RETURNED_PROBLEMS_PER_ENTRY);
-        returned.set(entryId, problems);
-        outcomes.push({ entryId, status: 'refused', problems });
+        byEntry.set(entryId, { entryId, status: 'refused', problems });
       } else {
-        const document = await (releaseDocument ??= runtime.loadRelease(release));
         const source = document === null ? null : wikiSourceEntry(document, `${WORKSHOP_RELEASE_ENTRY_ID_PREFIX}${entryId}`);
         if (source === null) {
-          outcomes.push({ entryId, status: 'failed', reason: 'not_found' });
+          byEntry.set(entryId, { entryId, status: 'failed', reason: 'not_found' });
           continue;
         }
         const documentInput = {
@@ -735,7 +735,7 @@ export async function runWikiGenerationLane(
         };
         if (input.review) {
           const proposed = await runtime.propose({ ...documentInput, runId: input.runId, version: input.version });
-          outcomes.push(proposed ? { entryId, status: 'proposed' } : { entryId, status: 'failed', reason: 'document_invalid' });
+          byEntry.set(entryId, proposed ? { entryId, status: 'proposed' } : { entryId, status: 'failed', reason: 'document_invalid' });
           continue;
         }
         const outcome = await runtime.select({
@@ -747,16 +747,19 @@ export async function runWikiGenerationLane(
           actorProfileId: input.actorProfileId,
           rewrite: input.rewrite,
         });
-        outcomes.push(selectionOutcome(entryId, outcome));
+        byEntry.set(entryId, selectionOutcome(entryId, outcome));
       }
     }
-    if (returned.size === 0) return { accepted: outcomes };
-    const remaining = [...returned.keys()];
+    const outcomes = inGroupOrder();
+    const remaining = outcomes.filter(outstanding).map(({ entryId }) => entryId);
+    if (remaining.length === 0) return { accepted: outcomes };
     await runtime.narrowGroup(remaining);
-    const unanswered = outcomes.filter((outcome) => outcome.status === 'failed' && outcome.reason === 'unanswered').length;
+    const refusals = new Map(outcomes.filter((outcome) => outcome.status === 'refused')
+      .map(({ entryId, problems }) => [entryId, problems]));
+    const unanswered = remaining.length - refusals.size;
     return {
       returned: [
-        ...wikiGroupProblemLines(new Map([...returned].filter(([, problems]) => problems.length > 0)), prepared.context),
+        ...wikiGroupProblemLines(refusals, prepared.context),
         ...(unanswered > 0 ? [`${unanswered} of these entries have no document yet`] : []),
       ],
       failure: outcomes,
@@ -795,10 +798,7 @@ export async function runWikiGenerationLane(
           startedAt,
           pending: preparation.pending,
           created: preparation.created,
-          // Only this lane's entries: a step result stays small whatever the release holds.
-          images: preparation.pending > 0
-            ? null
-            : Object.fromEntries(laneEntryIds.map((entryId) => [entryId, preparation.images[entryId] ?? []])),
+          images: preparation.pending > 0 ? null : preparation.images,
         };
       });
       // An image checkpoint from an older deployment has no start time.
@@ -923,12 +923,8 @@ export async function runWikiGenerationLane(
           clearConversation: () => runtime.clearTurn(),
         });
       } catch (error) {
-        let failure = agentConversationFailure(error);
-        if (isolateTurnFailures === null && failure === 'turn_failed') {
-          // A shipped begin checkpoint is null. The old group may already
-          // have recorded later entries as not_run; replay its original disposition.
-          failure = error instanceof Error && error.name === 'ThinkPromptError' ? 'provider' : null;
-        }
+        // Shipped begin checkpoints are null and may have already skipped later groups.
+        const failure = agentConversationFailure(error, isolateTurnFailures === true);
         if (failure === null) throw error;
         outcomes = await settleFailedGroup(label, group, failure);
         providerLost = failure === 'provider';

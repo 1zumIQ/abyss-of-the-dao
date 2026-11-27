@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { createTestCapabilityContext } from '../../kernel/testing/capability-context';
-import generate, { WIKI_GENERATION_PATH } from './generate';
+import generate from './generate';
 
 const environment = { DAOYUAN_WORKSHOP_OPERATOR_TOKEN: 'test-operator-token-0123456789abcdef', HOME: '/nonexistent' };
 const packageId = 'dlc:daoyuan.example';
@@ -11,9 +11,9 @@ const run13 = {
   fallback: false,
   entries: 13,
   kept: { human: 1, hidden: 0, newer_source: 2, unchanged_source: 0 },
-  runId: null as string | null,
+  runId: null,
   lanes: [
-    { lane: 0, groups: 1, entries: 12, workflowRunId: null as string | null },
+    { lane: 0, groups: 1, entries: 12, workflowRunId: null },
     { lane: 1, groups: 1, entries: 1, workflowRunId: null },
   ],
 };
@@ -26,13 +26,11 @@ const ready = {
 };
 
 function workshop(data: unknown, schemaVersion = 1) {
-  const calls: unknown[] = [];
-  vi.stubGlobal('fetch', vi.fn(async (raw: string, init?: RequestInit) => {
-    expect(new URL(raw).pathname).toBe(WIKI_GENERATION_PATH);
-    expect(init?.method).toBe('POST');
-    calls.push(JSON.parse(String(init?.body)));
+  const calls: Request[] = [];
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    calls.push(new Request(url, init));
     return Response.json({ schemaVersion, data });
-  }));
+  });
   return calls;
 }
 
@@ -46,7 +44,11 @@ afterEach(() => vi.unstubAllGlobals());
 it('plans with one call that starts nothing', async () => {
   const calls = workshop(ready);
   const result = await run({});
-  expect(calls).toEqual([{ schemaVersion: 1, data: { packageId, apply: false } }]);
+  expect(calls).toHaveLength(1);
+  const request = calls[0]!;
+  expect(new URL(request.url).pathname).toBe('/workshop/api/admin/wiki/generation');
+  expect(request.method).toBe('POST');
+  expect(await request.json()).toEqual({ schemaVersion: 1, data: { packageId, apply: false } });
   expect(result).toMatchObject({
     status: 'passed',
     data: {
@@ -57,12 +59,12 @@ it('plans with one call that starts nothing', async () => {
 });
 
 it.each([
-  ['the current Workshop', { human: 1, hidden: 0, newer_source: 2, unchanged_source: 4, in_progress: 3 }],
+  ['a Workshop reporting another reason', { human: 1, hidden: 0, newer_source: 2, future_reason: 3 }],
   // Production at main-cf 04a7cd8f5 predates the unchanged_source and in_progress reasons.
   ['a Workshop without the newer reasons', { human: 1, hidden: 0, newer_source: 2 }],
 ])('reports every kept reason %s sends', async (_workshop, kept) => {
   workshop({ ...ready, runs: [{ ...run13, kept }] });
-  expect(await run({})).toMatchObject({ status: 'passed', data: { runs: [{ kept }] } });
+  expect(await run({})).toHaveProperty('data.runs.0.kept', kept);
 });
 
 it('reads a v2 refresh plan without a configured writer', async () => {
@@ -83,8 +85,9 @@ it('starts the run for the named entries with --apply', async () => {
   });
   const clientRequestId = '019b1022-8a8e-7a86-96e8-3d458ac37303';
   const result = await run({ apply: true, entry: [entry], clientRequestId });
-  expect(calls).toEqual([{ schemaVersion: 1, data: { packageId, entryIds: [entry], apply: true } }]);
-  expect(new Headers(vi.mocked(fetch).mock.calls[0]?.[1]?.headers).get('Idempotency-Key')).toBe(clientRequestId);
+  expect(calls).toHaveLength(1);
+  expect(await calls[0]!.json()).toEqual({ schemaVersion: 1, data: { packageId, entryIds: [entry], apply: true } });
+  expect(calls[0]!.headers.get('Idempotency-Key')).toBe(clientRequestId);
   expect(result).toMatchObject({ status: 'passed', data: { applied: true, clientRequestId, runs: [{ runId }] } });
 });
 

@@ -116,7 +116,7 @@ export abstract class WikiSummaryAgent<Env extends Cloudflare.Env & AgentModelEn
     const manifest = await this.seedTrustedFiles(settings.sdkRevision);
     await this.ctx.storage.put(this.storageKey(CONTEXT_KEY), input.context);
     // The sandbox needs no copy of the source: the source tools read the workspace.
-    return this.prepareSandbox(manifest, async () => undefined);
+    return this.prepareSandbox(manifest);
   }
 
   /** Starts a new conversation for this group. */
@@ -129,7 +129,7 @@ export abstract class WikiSummaryAgent<Env extends Cloudflare.Env & AgentModelEn
   protected override async restoreStoppedCheckout(settings: AgentSettings): Promise<void> {
     const manifest = await readAgentSdkManifest(this.delivery.sdkBucket(this.env), this.delivery.sdk, settings.sdkRevision);
     if (manifest === null) throw new Error('The Wiki SDK commit of this run is no longer available');
-    if (!await this.prepareSandbox(manifest, async () => undefined)) throw new Error('The Wiki sandbox is unavailable');
+    if (!await this.prepareSandbox(manifest)) throw new Error('The Wiki sandbox is unavailable');
   }
 
   /** Names the entries a correction still writes; the conversation keeps what it read. */

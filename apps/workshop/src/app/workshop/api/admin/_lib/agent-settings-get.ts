@@ -11,7 +11,7 @@ import { hasNoQueryParameters, WORKSHOP_ADMIN_API_NO_STORE_HEADERS } from '@/app
 import { projectWorkshopPublisherAdminHttpError, workshopPublisherAdminHttpError } from './http';
 
 export function createAgentSettingsGet(options: Readonly<{
-  requireAccess: (request: Request, identity: typeof workshopReadOnlyRequestIdentity) => Promise<void>;
+  requireAccess: (request: Request, identity: typeof workshopReadOnlyRequestIdentity) => Promise<unknown>;
   readView: () => Promise<AgentSettingsView>;
   encode: (view: AgentSettingsView) => SchemaEnvelope<number, AgentSettingsView>;
   operation: string;

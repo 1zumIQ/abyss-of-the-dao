@@ -6,8 +6,6 @@ import { z } from 'zod';
 import { defineOperation } from '../../kernel/operation';
 import { wikiGenerateContract } from './contract';
 
-export const WIKI_GENERATION_PATH = '/workshop/api/admin/wiki/generation';
-
 // Operator clients can address older Workers. Keep additional skip reasons
 // reported by a newer Worker and preserve absence on earlier v1 releases.
 const keptCount = z.number().int().nonnegative();
@@ -66,7 +64,7 @@ export default defineOperation(wikiGenerateContract, async (input, context) => {
   const outcome = await context.steps.run(input.apply ? 'start-generation' : 'plan-generation', async () => (
     (await client.json({
       method: 'POST',
-      path: WIKI_GENERATION_PATH,
+      path: '/workshop/api/admin/wiki/generation',
       idempotencyKey: clientRequestId,
       body: {
         schemaVersion: 1,
