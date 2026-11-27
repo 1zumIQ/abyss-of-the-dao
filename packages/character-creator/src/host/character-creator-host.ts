@@ -18,20 +18,21 @@ import {
 import { createOpeningDraftStore, OpeningStorageError, openingDraftKey, type OpeningDraftStore } from '../persistence/chat-draft';
 import { createOpeningRecoveryStore } from '../persistence/opening-recovery';
 import { CreatorError, type CreatorMessage } from '../i18n';
-import { creatorFailureOf, isCreatorOutcome, isReportableCreatorFailure, recordCreatorFailureTrace, type CreatorFeedback } from '../diagnostics';
+import { creatorFailureOf, describeCreatorError, isCreatorOutcome, isReportableCreatorFailure, recordCreatorFailureTrace, type CreatorFeedback } from '../diagnostics';
 import { readLegacyOpeningPresets } from '../persistence/legacy-presets';
 import { prepareOpeningMvu } from './mvu-update';
 import { createOpeningStatData, isUnstartedMvu } from './initial-state';
 import { createOpeningSettingEntries } from './opening-setting';
 import { convertLegacyOpeningSetting, convertLegacyOpeningWorldbook } from './legacy-worldbook';
 import {
-  createTavernOpeningAdapter, LONG_HOST_TIMEOUT_MS, messageValues, worldbookSchema,
+  createTavernOpeningAdapter, hasMvuReplyData, REPLY_CONFIRMATION_TIMEOUT_MS, messageValues, worldbookSchema,
   type OpeningCapture, type OpeningMessage, type OpeningWorldbook, type TavernOpeningAdapter,
 } from './tavern-adapter';
 
 type HostEvent = { type: 'target-changed' | 'storage-conflict' | 'progress'; message: CreatorMessage };
 type StickyHostEvent = HostEvent & { type: 'target-changed' | 'storage-conflict' };
 type OpeningRecovery = { pending: OpeningPending; step: number };
+export type OpeningRecoveryAction = 'continue' | 'generate' | 'replace-worldbook';
 const consoleReporter = createConsoleHostFailureReporter('DaoYuan Character Creator');
 /** Host failures and defects reach the console; expected checks and outcomes reach the UI only. */
 const reporter: HostFailureReporter = (report) => {
@@ -156,9 +157,7 @@ function hasOwnReply(message: OpeningMessage, pending: OpeningTwoPending): boole
 }
 
 function hasParsedReply(message: OpeningMessage, pending: OpeningTwoPending): boolean {
-  const variables = messageValues(message);
-  return hasOwnReply(message, pending) && message.mes.includes('<StatusPlaceHolderImpl/>')
-    && jsonObjectSchema.safeParse(variables.stat_data).success && Object.hasOwn(variables, 'schema');
+  return hasOwnReply(message, pending) && hasMvuReplyData(message);
 }
 
 function hasOwnWorldbook(book: OpeningWorldbook, pending: OpeningPending): boolean {
@@ -168,6 +167,10 @@ function hasOwnWorldbook(book: OpeningWorldbook, pending: OpeningPending): boole
     return receipt.success && receipt.data.data.attemptId === pending.attemptId
       && receipt.data.data.avatar === pending.target.avatar && receipt.data.data.chatId === pending.target.chatId;
   });
+}
+
+function originalChatConflicts(server: OpeningCapture, memory: OpeningCapture, target: OpeningTarget): string[] {
+  return [...new Set([...openingConflicts(server, target), ...openingConflicts(memory, target)])];
 }
 
 function createOwnedWorldbook(pending: OpeningPending): OpeningWorldbook {
@@ -395,6 +398,10 @@ export async function createCharacterCreatorSession(adapter: TavernOpeningAdapte
       if (!session.ended) emit({ type: 'progress', message: { key: 'Opening saved. Refresh chat to see the first turn.' } });
     }
   };
+  // Historical openings may identify their book by the chat binding.
+  const acceptsWorldbook = (book: OpeningWorldbook, pending: OpeningPending, server: OpeningCapture, memory?: OpeningCapture) =>
+    hasOwnWorldbook(book, pending) || server.worldbookName === pending.worldbookName
+      || (memory ?? adapter.capture()).worldbookName === pending.worldbookName;
   const prepareWorldbook = async (scope: HostOperationScope, pending: OpeningPending, server: OpeningCapture) => {
     let actual = await checked(scope, () => adapter.readWorldbook(scope, pending.worldbookName));
     emit({ type: 'progress', message: { key: 'Saving the opening guide worldbook.' } });
@@ -406,9 +413,8 @@ export async function createCharacterCreatorSession(adapter: TavernOpeningAdapte
       await checked(scope, () => adapter.writeWorldbook(scope, pending.worldbookName, desired));
       actual = await checked(scope, () => adapter.readWorldbook(scope, pending.worldbookName));
     }
-    if (!actual || !hasOwnWorldbook(actual, pending)
-      && server.worldbookName !== pending.worldbookName && adapter.capture().worldbookName !== pending.worldbookName) {
-      throw new CreatorError('Writing the target worldbook is not confirmed. Retry with another worldbook.');
+    if (!actual || !acceptsWorldbook(actual, pending, server)) {
+      throw new CreatorError('The opening worldbook could not be confirmed.');
     }
     return actual;
   };
@@ -424,6 +430,38 @@ export async function createCharacterCreatorSession(adapter: TavernOpeningAdapte
     if (metadata.world_info === pending.worldbookName) delete metadata.world_info;
     return metadata;
   };
+  // A rejected native write can already have taken effect. Its receipt decides
+  // whether to continue; keep the write error when confirmation also fails.
+  const confirmWrite = async <T>(scope: HostOperationScope, write: () => Promise<void>, confirm: () => T | Promise<T>): Promise<T> => {
+    try { await write(); }
+    catch (writeError) {
+      assertActive(scope);
+      try { return await confirm(); }
+      catch (readError) {
+        assertActive(scope);
+        if (readError instanceof CreatorError && readError.cause === undefined) {
+          readError.cause = writeError;
+          throw readError;
+        }
+        throw new CreatorError('The saved result still needs confirmation.', undefined,
+          `The opening write failed: ${describeCreatorError(writeError)}. Its result could not be read back.`, {
+            cause: new AggregateError([writeError, readError], 'The write and its confirmation both failed.', { cause: readError }),
+          });
+      }
+    }
+    return confirm();
+  };
+  const saveOpeningMessage = (
+    scope: HostOperationScope, pending: OpeningPending, message: OpeningMessage, metadata: OpeningCapture['metadata'],
+    verify: (server: OpeningCapture) => void,
+  ) => confirmWrite(scope, async () => {
+    await checked(scope, () => adapter.setMessage(pending.target, message));
+    await checked(scope, () => adapter.saveChat(scope, metadata));
+  }, async () => {
+    const server = await checked(scope, () => adapter.readChat(scope, pending.target));
+    verify(server);
+    return server;
+  });
   const commitSingle = async (scope: HostOperationScope, pending: OpeningSinglePending, step: number) => {
     preparing = null;
     let server = await checked(scope, () => adapter.readChat(scope, pending.target));
@@ -451,18 +489,12 @@ export async function createCharacterCreatorSession(adapter: TavernOpeningAdapte
     const message = createCommittedMessage(pending, server.message, memory.message);
     const metadata = mergeMetadata(memory, server, pending);
     emit({ type: 'progress', message: { key: 'Saving the first turn and verifying the server result.' } });
-    try {
-      await checked(scope, () => adapter.setMessage(pending.target, message));
-      await checked(scope, () => adapter.saveChat(scope, metadata));
-    } catch {
-      assertActive(scope); // Unknown save result is resolved below, never assumed failed.
-    }
-    server = await checked(scope, () => adapter.readChat(scope, pending.target));
-    if (!hasOwnCompletion(server.message, pending)) {
-      const fields = [...new Set([`/message/extra/${OPENING_OWNERSHIP_KEY}`, ...openingConflicts(server, pending.target, pending)])];
+    await saveOpeningMessage(scope, pending, message, metadata, (saved) => {
+      if (hasOwnCompletion(saved.message, pending)) return;
+      const fields = [...new Set([`/message/extra/${OPENING_OWNERSHIP_KEY}`, ...openingConflicts(saved, pending.target, pending)])];
       throw new CreatorError('The saved result still needs confirmation.', undefined,
         `The saved result still needs confirmation. Changed fields: ${fields.join(', ')}. Opening settings are preserved. Continue submitting the same first turn.`);
-    }
+    });
     await maintainBook(scope, pending.worldbookName, actual);
     await finish(scope, pending, step);
   };
@@ -491,12 +523,9 @@ export async function createCharacterCreatorSession(adapter: TavernOpeningAdapte
       const message = createCommittedMessage(pending, server.message, memory.message);
       const metadata = { ...memory.metadata, ...server.metadata };
       if (metadata.world_info === pending.worldbookName) delete metadata.world_info;
-      try {
-        await checked(scope, () => adapter.setMessage(pending.target, message));
-        await checked(scope, () => adapter.saveChat(scope, metadata));
-      } catch { assertActive(scope); }
-      server = await checked(scope, () => adapter.readChat(scope, pending.target));
-      if (!hasOwnSetup(server.message, pending)) throw new CreatorError('The saved result still needs confirmation.');
+      server = await saveOpeningMessage(scope, pending, message, metadata, (saved) => {
+        if (!hasOwnSetup(saved.message, pending)) throw new CreatorError('The saved result still needs confirmation.');
+      });
     }
     if (pending.firstText === null) {
       memory = adapter.capture();
@@ -528,32 +557,32 @@ export async function createCharacterCreatorSession(adapter: TavernOpeningAdapte
         if (readHostFailureReason(error) !== 'host-operation-timeout') throw error;
         throw new CreatorError('MVU variables for this opening are not initialized. Check MVU and the variable script before retrying.', undefined, undefined, { cause: error });
       }
-      try { await checked(scope, () => adapter.appendReply(scope, firstText!, extra)); }
-      catch { assertActive(scope); }
-    }
-    memory = adapter.capture();
-    requireBaseline(pending, memory);
-    if (!memory.reply) throw new CreatorError('The saved result still needs confirmation.');
-    try {
-      // MVU can throttle MESSAGE_RECEIVED, so the native creator may return
-      // before parsing finishes. Observe its result without replaying the event.
-      await checked(scope, () => waitForHostState(scope, { hostOperation: 'waitForMvuReply', timeoutMs: LONG_HOST_TIMEOUT_MS }, () => {
+      await confirmWrite(scope, () => checked(scope, () => adapter.appendReply(scope, firstText!, extra)), () => {
         const current = adapter.capture();
         requireBaseline(pending, current);
-        return current.reply && hasParsedReply(current.reply, pending) ? current : undefined;
-      }));
-    } catch (error) {
-      assertActive(scope);
-      const current = adapter.capture();
+        if (!current.reply) throw new CreatorError('The saved result still needs confirmation.');
+      });
+    }
+    const requireMvuReply = (current: OpeningCapture, cause?: unknown) => {
       requireBaseline(pending, current);
       if (!current.reply || !hasParsedReply(current.reply, pending)) {
-        throw new CreatorError('MVU has not finished processing the opening reply. Check MVU, retry its update, then continue the opening.', undefined, undefined, { cause: error });
+        throw new CreatorError('The opening reply was added. Continue the opening later to check whether MVU has finished processing it.', undefined, undefined, { cause });
       }
+    };
+    try {
+      // A throttled MESSAGE_RECEIVED can finish after native reply creation.
+      // Probe only its result; verify the full live chat before saving below.
+      await waitForHostState(scope, { hostOperation: 'waitForMvuReply', timeoutMs: REPLY_CONFIRMATION_TIMEOUT_MS },
+        () => adapter.mvuReplyReady() || undefined);
+    } catch (error) {
+      assertActive(scope);
+      if (readHostFailureReason(error) !== 'host-operation-timeout') throw error;
+      requireMvuReply(adapter.capture(), error);
     }
     server = await checked(scope, () => adapter.readChat(scope, pending.target));
     requireBaseline(pending, server);
     memory = adapter.capture();
-    requireBaseline(pending, memory);
+    requireMvuReply(memory);
     // Native MVU owns floor one's variables. Finalization changes only the setup
     // text/receipt and saves the current chat; it never restores that reply's data.
     const message = structuredClone(server.message);
@@ -572,14 +601,11 @@ export async function createCharacterCreatorSession(adapter: TavernOpeningAdapte
     }
     const metadata = mergeMetadata(memory, server, pending);
     preparing = null;
-    try {
-      await checked(scope, () => adapter.setMessage(pending.target, message));
-      await checked(scope, () => adapter.saveChat(scope, metadata));
-    } catch { assertActive(scope); }
-    server = await checked(scope, () => adapter.readChat(scope, pending.target));
-    if (!hasOwnCompletion(server.message, pending) || !server.reply || !hasParsedReply(server.reply, pending)) {
-      throw new CreatorError('The saved result still needs confirmation.');
-    }
+    await saveOpeningMessage(scope, pending, message, metadata, (saved) => {
+      if (!hasOwnCompletion(saved.message, pending) || !saved.reply || !hasParsedReply(saved.reply, pending)) {
+        throw new CreatorError('The saved result still needs confirmation.');
+      }
+    });
     await maintainBook(scope, pending.worldbookName, actual);
     await finish(scope, pending, step);
   };
@@ -650,18 +676,33 @@ export async function createCharacterCreatorSession(adapter: TavernOpeningAdapte
       if (!activeRecovery) throw new CreatorError('The current chat has no pending opening.');
       await commit(scope, activeRecovery);
     }),
+    // The UI can offer Continue immediately. Use the recorded chat and book to
+    // refine the action after a reload, without persisting a second checkpoint.
+    inspectRecoveryAction: async (): Promise<OpeningRecoveryAction> => {
+      const pending = activeRecovery?.pending;
+      if (!pending || !jsonEqual(pending.target, target)) return 'continue';
+      const server = await adapter.readChat(session, pending.target);
+      const memory = adapter.capture();
+      if (pending.layout === 'two-message' && pending.firstText === null && hasOwnSetup(server.message, pending)
+        && !hasOwnCompletion(server.message, pending) && !openingConflicts(server, pending.target, pending).length
+        && !openingConflicts(memory, pending.target, pending).length) return 'generate';
+      if (originalChatConflicts(server, memory, pending.target).length) return 'continue';
+      const book = await adapter.readWorldbook(session, pending.worldbookName);
+      return book && !acceptsWorldbook(book, pending, server, memory) ? 'replace-worldbook' : 'continue';
+    },
     retryWithNewWorldbook: (): Promise<void> => single('opening retry', async (scope) => {
       if (!activeRecovery) throw new CreatorError('The current chat has no pending opening.');
       const { pending: old, step } = activeRecovery;
       const server = await checked(scope, () => adapter.readChat(scope, old.target));
-      const fields = [...new Set([...openingConflicts(server, old.target), ...openingConflicts(adapter.capture(), old.target)])];
+      const memory = adapter.capture();
+      const fields = originalChatConflicts(server, memory, old.target);
       if (fields.length) {
         throw new CreatorError('The original chat message changed. Continue verifying the same opening; the target worldbook cannot change.', undefined,
           `The original chat message changed. Continue verifying the same opening; the target worldbook cannot change. Changed fields: ${fields.join(', ')}.`);
       }
       const existing = await checked(scope, () => adapter.readWorldbook(scope, old.worldbookName));
-      if (existing && hasOwnWorldbook(existing, old)) {
-        throw new CreatorError('The target worldbook has an opening record. Choose Continue opening to keep the same opening content.');
+      if (!existing || acceptsWorldbook(existing, old, server, memory)) {
+        throw new CreatorError('Continue the opening with its current worldbook.');
       }
       const attemptId = uuidv4();
       const pending = openingPendingSchema.parse({ ...old, attemptId, worldbookName: `道渊开局 · ${attemptId}` });
