@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { rankCatalogSearchItems } from '@daoyuan/search/ranking';
@@ -421,70 +421,98 @@ describe('Workshop search', () => {
     await expect(renderedGallery()).resolves.toMatchObject({ session: { searchRevision: built.searchRevision } });
   });
 
-  it.each([
-    { firstIndex: 200, firstFallback: 200, secondIndex: 200, outcome: 'orama' },
-    { firstIndex: 503, firstFallback: 200, secondIndex: 200, outcome: 'substring' },
-    { firstIndex: 503, firstFallback: 503, secondIndex: 200, outcome: 'provider-failed' },
-    { firstIndex: 503, firstFallback: 503, secondIndex: 410, outcome: 'stale-resource' },
-  ] as const)('reports $outcome for a search across both character shards', async ({ firstIndex, firstFallback, secondIndex, outcome }) => {
-    // Each summary fits alone. Together they exceed the document budget.
-    const summary = `first${' '.repeat(330 * 1024)}last`;
-    const documents = [1, 2].map((index) => workshopCharacter({
-      index, title: `Healer ${index}`, summary, aliases: ['共同称号'],
-    }));
-    const dataset = { ...template, documents };
-    const built = await buildFixtureWorkshopSearch([dataset]);
-    const token = publishWorkshopDatasets(harness.store!, [dataset], { search: built });
+  // Exercise the browser provider through the Wiki route that serves its pinned resources.
+  async function searchCharacters(keys: string[], statuses: Readonly<Record<string, number>>) {
     const session = (await renderedGallery()).session!;
-    const shards = built.artifacts.filter(({ scope, kind }) => scope.startsWith('characters-') && kind === 'orama');
-    expect(shards).toHaveLength(2);
-    const statuses = new Map([
-      [`${shards[0]!.scope}.orama.${token}.json`, firstIndex],
-      [`${shards[0]!.scope}.legacy.${token}.json`, firstFallback],
-      [`${shards[1]!.scope}.orama.${token}.json`, secondIndex],
-    ]);
+    const identity = { sourceVersion: session.sourceVersion, scope: 'characters' } as const;
     const paths: string[] = [];
     vi.stubGlobal('fetch', async (input: string) => {
       const url = new URL(input, SITE);
       paths.push(url.pathname);
-      const resource = url.pathname.split('/').at(-1)!;
-      const status = statuses.get(resource) ?? 200;
-      if (status !== 200) return new Response(null, { status });
+      const resource = url.pathname.slice('/api/v1/workshop-search/'.length);
+      const status = statuses[resource.split('.').slice(0, -2).join('.')];
+      if (status !== undefined) return new Response(null, { status });
       return getWorkshopSearchResource(new Request(url), { params: Promise.resolve({ resource }) });
     });
-    const identity = { sourceVersion: session.sourceVersion, scope: 'characters' } as const;
-    const keys = documents.map(({ id }) => `character:${id}`);
     try {
-      const result = await getWikiCatalogSearchProvider(identity, session, keys).search('共同称号', new AbortController().signal);
-      if (result.status === 'success') {
-        expect(result.provider).toBe(outcome);
-        // Equal-tier hits follow the gallery's order, even with one degraded shard.
-        for (const order of [keys, [...keys].reverse()]) {
-          expect(rankCatalogSearchItems(order, result.hits, (key) => key)).toEqual(order);
-        }
-        if (outcome === 'substring') {
-          expect(new Set(result.hits.map((hit) => hit.provider))).toEqual(new Set(['orama', 'substring']));
-        }
-      } else {
-        expect(result.reason).toBe(outcome);
-      }
-      if (outcome === 'orama') {
-        // The published leaves replace the old unsuffixed URL for this catalog.
-        const root = await getWorkshopSearchResource(new Request(SITE), {
-          params: Promise.resolve({ resource: `characters.orama.${token}.json` }),
-        });
-        expect(root.status).toBe(404);
-      }
-      for (const [resource, status] of statuses) {
-        if (status !== 200) expect(paths).toContain(`/api/v1/workshop-search/${resource}`);
-      }
+      const result = await getWikiCatalogSearchProvider(identity, session, keys)
+        .search('Healer', new AbortController().signal);
       for (const path of paths) {
-        expect(path).toMatch(/^\/api\/v1\/workshop-search\/(?:manifest|characters-)/u);
+        expect(path).toMatch(/^\/api\/v1\/workshop-search\/(?:manifest\.|characters[.-])/u);
       }
+      return result;
     } finally {
       vi.unstubAllGlobals();
       resetWikiCatalogSearchProvider(identity, session);
     }
+  }
+
+  it.each(['orama', 'substring'] as const)('keeps title matches ahead of aliases in a single %s index', async (provider) => {
+    const documents = [
+      workshopCharacter({ index: 1, title: 'Lin', aliases: ['Healer'] }),
+      workshopCharacter({ index: 2, title: 'Sky Healer' }),
+    ];
+    const dataset = { ...template, documents };
+    const search = await buildFixtureWorkshopSearch([dataset]);
+    publishWorkshopDatasets(harness.store!, [dataset], { search });
+    const keys = documents.map(({ id }) => `character:${id}`);
+    const result = await searchCharacters(keys, provider === 'substring' ? { 'characters.orama': 503 } : {});
+    expect(result).toMatchObject({ status: 'success', provider });
+    if (result.status === 'success') {
+      expect(rankCatalogSearchItems(keys, result.hits, (key) => key)).toEqual([keys[1], keys[0]]);
+    }
+  });
+
+  describe('partitioned character search', () => {
+    // Each entry fits alone. Any pair exceeds the document budget.
+    const summary = `first${' '.repeat(330 * 1024)}last`;
+    const documents = [1, 2, 3].map((index) => workshopCharacter({
+      index, title: `Entry ${index}`, summary, aliases: ['Healer'],
+    }));
+    const dataset = { ...template, documents };
+    const keys = documents.map(({ id }) => `character:${id}`);
+    let search: Awaited<ReturnType<typeof buildFixtureWorkshopSearch>>;
+    let shards: string[];
+
+    beforeAll(async () => {
+      search = await buildFixtureWorkshopSearch([dataset]);
+      shards = search.artifacts.filter(({ scope, kind }) => scope.startsWith('characters-') && kind === 'orama')
+        .map(({ scope }) => scope).sort();
+      expect(shards).toHaveLength(3);
+    });
+    beforeEach(() => { publishWorkshopDatasets(harness.store!, [dataset], { search }); });
+
+    it.each(['orama', 'substring'] as const)('combines all %s results in gallery order within a tier', async (provider) => {
+      const result = await searchCharacters(keys, provider === 'substring' ? { [`${shards[0]}.orama`]: 503 } : {});
+      expect(result).toMatchObject({ status: 'success', provider });
+      if (result.status === 'success') {
+        for (const order of [keys, [...keys].reverse()]) {
+          expect(rankCatalogSearchItems(order, result.hits, (key) => key)).toEqual(order);
+        }
+        const providers = new Set(result.hits.map((hit) => hit.provider));
+        expect(providers).toEqual(new Set(provider === 'orama' ? ['orama'] : ['orama', 'substring']));
+      }
+    });
+
+    it.each([
+      { expired: false, reason: 'provider-failed' },
+      { expired: true, reason: 'stale-resource' },
+    ])('reports $reason when a shard and its fallback fail', async ({ expired, reason }) => {
+      const result = await searchCharacters(keys, {
+        [`${shards[0]}.orama`]: 503,
+        [`${shards[0]}.legacy`]: 503,
+        ...(expired ? { [`${shards[2]}.orama`]: 410 } : {}),
+      });
+      expect(result).toEqual({ status: 'unavailable', reason });
+    });
+
+    it('serves only the published leaves for the partitioned kind', async () => {
+      const session = (await renderedGallery()).session!;
+      const response = await getWorkshopSearchResource(new Request(SITE), {
+        params: Promise.resolve({ resource: `characters.orama.${session.token}.json` }),
+      });
+      expect(response.status).toBe(404);
+    });
   });
 
   it('hands no session for a catalog published without Workshop search, whose resources answer 404', async () => {
