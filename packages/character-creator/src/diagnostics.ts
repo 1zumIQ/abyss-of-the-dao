@@ -1,7 +1,7 @@
 import { OpeningRuleError } from '@daoyuan/domain/opening/issues';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import {
-  createHostTraceId, readHostFailure, readHostFailureEvidence, readHostOperationEnding,
+  createHostTraceId, readHostFailure, readHostFailureEvidence, readHostOperationEnding, type HostFailureEvidence,
 } from '@daoyuan/tavern-runtime/host-operations';
 import { CreatorError, creatorMessageOf, type CreatorMessage, type CreatorMessageKey } from './i18n';
 import { OpeningStorageError } from './persistence/chat-draft';
@@ -12,7 +12,7 @@ export type CreatorOperation =
   | 'start-opening' | 'resume-opening' | 'retry-opening' | 'file' | 'load-directory';
 /** What is known about chat and draft state after a failed operation. */
 export type CreatorFailureOutcome =
-  | 'chat-unchanged' | 'draft-unchanged' | 'draft-not-saved' | 'draft-unconfirmed' | 'opening-pending';
+  | 'chat-unchanged' | 'draft-unchanged' | 'draft-not-saved' | 'draft-unconfirmed' | 'opening-pending' | 'opening-awaiting-generation';
 /**
  * A failure shown to the user. The rendered key is localized; `reason`,
  * `outcome` and `diagnostic` are stable English evidence that can be copied.
@@ -30,6 +30,7 @@ export const creatorOutcomeMessages: Readonly<Record<CreatorFailureOutcome, Crea
   'draft-unchanged': 'The draft was not changed.',
   'draft-not-saved': 'The latest edits are only on this page and were not saved.',
   'draft-unconfirmed': 'The browser did not confirm the saved draft. Treat it as unsaved.',
+  'opening-awaiting-generation': 'Floor zero is saved. You can generate the first turn again.',
   'opening-pending': 'A recovery record is kept. The chat may already contain part of this opening. Continue the opening to confirm the result.',
 };
 
@@ -57,7 +58,7 @@ export function isCreatorOutcome(error: unknown): boolean {
  * codes, a host failure in the causes, a known creator check, or an
  * unexpected error.
  */
-function creatorFailureReason(error: unknown): string {
+function creatorFailureReason(error: unknown, evidence = readHostFailureEvidence(error)): string {
   const links = [error, ...causeLinks(error)];
   const ending = links.map(readHostOperationEnding).find((value) => value !== null);
   if (ending) return `ended.${ending}`;
@@ -65,6 +66,7 @@ function creatorFailureReason(error: unknown): string {
   if (error instanceof OpeningRuleError) return `rule.${error.code}`;
   const hostFailure = links.map(readHostFailure).find((value) => value !== null);
   if (hostFailure) return `host.${hostFailure.reason}`;
+  if (evidence.hostOperation === 'generate') return 'host.generate';
   if (error instanceof CreatorError) return 'creator';
   return 'unexpected';
 }
@@ -115,7 +117,7 @@ function isErrorLike(value: unknown): value is ErrorLike {
     && typeof (value as { message?: unknown }).message === 'string';
 }
 
-function describe(value: unknown): string {
+export function describeCreatorError(value: unknown): string {
   if (isErrorLike(value)) {
     const issues = (value as { issues?: unknown }).issues;
     if (value.name === 'ZodError' && Array.isArray(issues)) {
@@ -143,7 +145,7 @@ function causeLinks(error: unknown): unknown[] {
 
 function causeChain(error: unknown): string[] {
   const links = causeLinks(error);
-  const lines = links.slice(0, REPORTED_FAILURE_LIMITS.causes).map(describe);
+  const lines = links.slice(0, REPORTED_FAILURE_LIMITS.causes).map(describeCreatorError);
   const last = links.at(-1) ?? error;
   const next = isErrorLike(last) ? last.cause : undefined;
   if (links.length > REPORTED_FAILURE_LIMITS.causes) lines.push('(further causes omitted)');
@@ -152,8 +154,7 @@ function causeChain(error: unknown): string[] {
 }
 
 /** Allowlisted host facts, so a pasted report matches the console's trace and evidence. */
-function hostEvidenceLines(error: unknown, traceId: string | undefined): string[] {
-  const evidence = readHostFailureEvidence(error);
+function hostEvidenceLines(error: unknown, evidence: HostFailureEvidence, traceId: string | undefined): string[] {
   const reason = [error, ...causeLinks(error)].map(readHostFailure).find((value) => value !== null)?.reason;
   return Object.entries({
     trace: traceId,
@@ -180,8 +181,11 @@ export function creatorFailureOf(
   fallback: CreatorMessageKey,
   context: { operation: CreatorOperation; outcome: CreatorFailureOutcome; subject?: Readonly<Record<string, string | number | null | undefined>> },
 ): CreatorFailure {
-  const message = creatorMessageOf(error, fallback);
-  const reason = creatorFailureReason(error);
+  const evidence = readHostFailureEvidence(error);
+  const reason = creatorFailureReason(error, evidence);
+  const outcome = context.outcome === 'opening-pending' && evidence.hostOperation === 'generate'
+    ? 'opening-awaiting-generation' : context.outcome;
+  const message = creatorMessageOf(error, evidence.hostOperation === 'generate' ? 'Tavern could not generate the first turn.' : fallback);
   const build = characterCreatorBuildIdentity();
   let traceId = typeof error === 'object' && error !== null ? failureTraces.get(error) : undefined;
   if (traceId === undefined && isReportableReason(reason)) {
@@ -194,15 +198,15 @@ export function creatorFailureOf(
     'DaoYuan Character Creator failure',
     `operation: ${context.operation}`,
     `reason: ${reason}`,
-    `outcome: ${context.outcome}`,
+    `outcome: ${outcome}`,
     `occurredAt: ${new Date().toISOString()}`,
     `build.id: ${build.buildId}`,
     `build.workshopOrigin: ${build.workshopOrigin}`,
     ...Object.entries(context.subject ?? {}).map(([key, value]) => `subject.${key}: ${value ?? 'unavailable'}`),
-    ...hostEvidenceLines(error, traceId),
-    `error: ${error === undefined ? 'unavailable' : describe(error)}`,
+    ...hostEvidenceLines(error, evidence, traceId),
+    `error: ${error === undefined ? 'unavailable' : describeCreatorError(error)}`,
     ...causeChain(error).map((line, index) => `cause.${index + 1}: ${line}`),
   ];
   return { key: message.key, ...(message.params ? { params: message.params } : {}),
-    operation: context.operation, reason, outcome: context.outcome, diagnostic: lines.join('\n') };
+    operation: context.operation, reason, outcome, diagnostic: lines.join('\n') };
 }

@@ -128,12 +128,12 @@ Helper's cleanup protector answers a script frame's `window.parent` with a Proxy
 of the page that undoes the frame's writes when the frame unloads;
 `findTavernOwnerWindow` resolves the page behind it through the owner's
 document, so the exclusive-operation locks stay shared by every frame and
-outlive the frame that created them. Each call is one named
-host operation with its own deadline:
+outlive the frame that created them.
 
-- Reads (chat file, settings, worldbook, MVU validation and readiness,
-  generation) run under read deadlines and end with their scope. Ending a
-  generation stops it.
+- Reads (chat file, settings, worldbook, MVU validation and readiness) run
+  under read deadlines and end with their scope.
+- Model generation follows the host streaming preference and runs until the
+  host settles, the user stops that generation or the owning scope ends.
 - Writes (worldbook creation and save, bindings, reply creation, chat save and
   reload) receive no signal; a write's target names it in a timeout.
 - `exclusive(scope, key, work)` runs one operation per key across every frame of
@@ -143,8 +143,10 @@ host operation with its own deadline:
 - `waitForHostState` polls host state that changes without an event, as a read.
 
 Results are host data; consumers validate and project them. A consumer chooses
-its deadlines; Creator keeps 20-second reads and writes and 180 seconds for
-generation, reply creation and MVU's reply processing.
+its deadlines. Creator uses 20 seconds for ordinary reads and writes. Reply
+creation and MVU processing can each keep the caller waiting for up to three
+minutes. Native work continues if that wait expires, and recovery can confirm
+the existing reply later.
 
 ### Tavern frame
 
