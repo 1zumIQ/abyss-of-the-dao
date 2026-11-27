@@ -1,6 +1,5 @@
 import {
   observableWorkshopTavernWorldbookSecondaryKeys,
-  workshopTavernWorldbookEntrySchemaV2,
 } from '@daoyuan/domain/tavern';
 import type { ImageV2 } from '@daoyuan/content/images';
 import { isWorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
@@ -12,7 +11,6 @@ import {
   WORKSHOP_TAVERN_ENTRY_EXTRA_KEY,
   formatWorkshopTavernWorldbookEntryName,
   workshopTavernEntryIdentityCodec,
-  type WorkshopTavernHostWorldbookEntry,
 } from '../../domain';
 import {
   entryKey,
@@ -20,20 +18,6 @@ import {
   targetMaterializationFailure,
 } from '../support';
 import type { LedgerInventoryEntry, TavernRuntimeEntryKind, TavernRuntimeKind } from './behavior';
-
-function assertWritableWorldbookTarget(
-  entry: WorkshopTavernHostWorldbookEntry,
-): void {
-  const projection: Record<string, unknown> = { ...entry };
-  delete projection.extra;
-  if (!workshopTavernWorldbookEntrySchemaV2.safeParse(projection).success) {
-    targetMaterializationFailure(
-      'worldbook',
-      'target-worldbook-entry-not-writable',
-      'Target Worldbook entry cannot be written exactly',
-    );
-  }
-}
 
 /**
  * The target reuses Ledger metadata only when Workshop omitted signed
@@ -203,7 +187,6 @@ export function entityTavernRuntimeKind(): TavernRuntimeEntryKind<WorkshopEntity
           [WORKSHOP_TAVERN_ENTRY_EXTRA_KEY]: entryIdentity,
         },
       };
-      assertWritableWorldbookTarget(managedTarget);
       worldbookEntries.push({ identity, entry: managedTarget });
       return {
         entryId: entry.entryId,

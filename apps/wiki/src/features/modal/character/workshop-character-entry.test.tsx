@@ -189,6 +189,18 @@ describe('the character Modal of a Workshop character', () => {
     expect(window.location.search).toBe('');
   });
 
+  it('links a Workshop world to its gallery filter', async () => {
+    const world = '魔界';
+    await renderModal('default', {
+      kind: 'workshop',
+      workshop: { ...entry.workshop, document: { ...lin, facets: { ...lin.facets, world } } },
+    });
+
+    expect(screen.getByRole('link', { name: tc('filterGallery', { p0: world }) })).toHaveAttribute(
+      'href', `/characters/workshop?${new URLSearchParams({ world }).toString()}`,
+    );
+  });
+
   it('stores its favorite under its Wiki entry ID and closes to the Workshop gallery', async () => {
     await renderModal();
 

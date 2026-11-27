@@ -2,26 +2,9 @@ import 'server-only';
 
 import { type LanguageModel, type LanguageModelMiddleware, wrapLanguageModel } from 'ai';
 
+import { agentGatewayId, agentProviderKey, type AgentModelAccess, type AgentModelEnv } from '@daoyuan/agent-runtime/model-access';
 import type { AgentProvider, AgentSettings } from '@daoyuan/agent-runtime/settings';
 
-/**
- * What a task brings to the shared model adapter: its own key secrets and AI
- * Gateways, so its credentials, logs, limits and spend stay apart. The App
- * configures it.
- */
-export type AgentModelAccess = Readonly<{
-  /** Names the Agent in errors. */
-  agent: string;
-  /** Only key secrets under this prefix are read for the task. */
-  keySecretPrefix: string;
-  /** Worker variable holding this task's AI Gateway ID. */
-  gatewayBinding: string;
-}>;
-
-/**
- * The Worker bindings used by the gateway and direct provider transports.
- */
-export type AgentModelEnv = object & Readonly<{ AI?: Ai; DAOYUAN_ENVIRONMENT: string }>;
 type ProviderOptions = Record<string, Record<string, string | boolean>>;
 type ProviderModel = Parameters<typeof wrapLanguageModel>[0]['model'];
 type CallOptions = Parameters<NonNullable<LanguageModelMiddleware['transformParams']>>[0]['params'];
@@ -37,54 +20,6 @@ const STREAM_DELTA_BATCH_CHARS = 4_096;
 
 /** The model a turn uses and the per-call options that carry its effort. */
 export type AgentModel = Readonly<{ model: LanguageModel; providerOptions: ProviderOptions }>;
-
-async function readKeyBinding(binding: unknown): Promise<unknown> {
-  if (typeof binding === 'string') return binding;
-  // A Secrets Store binding: its get() rejects while the store has no such secret.
-  const secret = binding as Partial<SecretsStoreSecret> | null | undefined;
-  return typeof secret?.get === 'function' ? secret.get().catch(() => null) : null;
-}
-
-/**
- * The provider key a settings row names: a Worker secret or a Secrets Store
- * binding under the task's Agent key prefix. Only those names are read, so a
- * row cannot send any other binding to its endpoint.
- */
-export async function agentProviderKey(
-  env: object,
-  access: Pick<AgentModelAccess, 'keySecretPrefix'>,
-  provider: AgentProvider,
-): Promise<string | null> {
-  const name = provider.apiKeySecret;
-  if (name === null || !name.startsWith(access.keySecretPrefix)) return null;
-  const key = await readKeyBinding(Reflect.get(env, name));
-  return typeof key === 'string' && key !== '' ? key : null;
-}
-
-export function agentGatewayId(
-  env: AgentModelEnv,
-  access: Pick<AgentModelAccess, 'gatewayBinding'>,
-  provider: Pick<AgentProvider, 'access'>,
-): string | null {
-  if (!agentAccessThroughGateway(provider.access)) return null;
-  const id: unknown = Reflect.get(env, access.gatewayBinding);
-  return typeof id === 'string' && id.trim() !== '' ? id : null;
-}
-
-/** Checks the local bindings required by the selected transport. The gateway enforces billing on each request. */
-export async function agentCredentialAvailable(
-  env: AgentModelEnv,
-  access: Pick<AgentModelAccess, 'keySecretPrefix' | 'gatewayBinding'>,
-  provider: AgentProvider,
-): Promise<boolean> {
-  return agentAccessThroughGateway(provider.access)
-    ? env.AI !== undefined && agentGatewayId(env, access, provider) !== null
-    : await agentProviderKey(env, access, provider) !== null;
-}
-
-function agentAccessThroughGateway(access: AgentProvider['access']): boolean {
-  return access === 'ai-gateway' || access === 'ai-gateway-anthropic' || access === 'ai-gateway-openai';
-}
 
 /** Anthropic reads a prompt-cache breakpoint from these provider options on a tool, a message or a part. */
 const ANTHROPIC_CACHE_BREAKPOINT = Object.freeze({ cacheControl: Object.freeze({ type: 'ephemeral' }) });

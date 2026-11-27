@@ -73,7 +73,7 @@ import { releaseDocumentWireSchemaV3 } from '@daoyuan/domain/registry/release-do
 import {
   createWorkshopTavernApplyPlanDraft as createLogicalPlan,
   createWorkshopTavernApplyPlanResponse,
-  preflightWorkshopTavernApplySourceV1,
+  createSourcePackages,
   WorkshopTavernApplyPlanFailure,
   workshopTavernApplyPlanRejectionV1,
 } from '@daoyuan/previewer/worker/tavern-apply-plan';
@@ -88,6 +88,15 @@ import {
   encodeWorkshopTavernApplyWorkerResponse,
 } from '@daoyuan/previewer/worker/tavern-apply-protocol';
 import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model/empty-projection';
+
+function sourceRejection(input: Parameters<typeof createSourcePackages>[0]) {
+  try {
+    createSourcePackages(input, new Set());
+    return null;
+  } catch (error) {
+    return workshopTavernApplyPlanRejectionV1(error);
+  }
+}
 
 function createWorkshopTavernApplyPlanDraft(
   input: Parameters<typeof createLogicalPlan>[0]
@@ -2332,17 +2341,17 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
   it('preflights unmanaged source with the complete source-plan owner', async () => {
     const scenario = await unmanagedRegexRemovalScenario();
     const recognized = scenario.input.recognition.releases[0]!;
-    expect(preflightWorkshopTavernApplySourceV1(scenario.input)).toBeNull();
+    expect(sourceRejection(scenario.input)).toBeNull();
     const rejected = (reason: string, entryId: string | null = null) => expect.objectContaining({
       reason,
       packageId: recognized.packageId,
       entryId,
     });
-    expect(preflightWorkshopTavernApplySourceV1({
+    expect(sourceRejection({
       ...scenario.input,
       evidenceClosure: completeClosure(),
     })).toEqual(rejected('unmanaged-source-evidence-missing'));
-    expect(preflightWorkshopTavernApplySourceV1({
+    expect(sourceRejection({
       ...scenario.input,
       evidenceClosure: null,
     })).toEqual({
@@ -2351,7 +2360,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
       entryId: null,
       evidence: expect.objectContaining({ missing: ['release-evidence-closure'] }),
     });
-    expect(preflightWorkshopTavernApplySourceV1({
+    expect(sourceRejection({
       ...scenario.input,
       recognition: {
         markerCount: 1,
@@ -2364,7 +2373,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
         }],
       },
     })).toEqual(rejected('source-marker-inventory-invalid'));
-    expect(preflightWorkshopTavernApplySourceV1({
+    expect(sourceRejection({
       ...scenario.input,
       recognition: {
         markerCount: 2,
@@ -2871,7 +2880,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
     })).toThrow(expect.objectContaining({ reason: 'target-release-evidence-incomplete' }));
   });
 
-  it('fails closed when a withdrawn Ledger package has only partial marker inventory', () => {
+  it.each(['missing-entry', 'other-version'] as const)('rejects a withdrawn package with %s inventory', (variant) => {
     const scenario = bodyPlanScenario();
     const recognized = scenario.input.recognition.releases[0]!;
     const evidenceClosure: HydratedReleaseDocumentClosureV1 = {
@@ -2907,8 +2916,8 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
           artifactSha256: BODY_ARTIFACT_HASH,
           analysisMode: 'history-diagnostic-only',
           entryVerification: 'unverified-withdrawn',
-          entries: recognized.entries.slice(0, 1),
-        }],
+          entries: variant === 'missing-entry' ? recognized.entries.slice(0, 1) : recognized.entries,
+        }, ...(variant === 'other-version' ? [{ ...recognized, version: '9.0.0' }] : [])],
       },
       evidenceClosure,
       proposal: {
@@ -3336,7 +3345,7 @@ describe('Workshop Tavern apply plan with a Regex left under an unrecorded ID', 
       packageContent: new Map([[contentKey, scenario.packageContent]]),
     };
 
-    expect(preflightWorkshopTavernApplySourceV1(input)).toBeNull();
+    expect(sourceRejection(input)).toBeNull();
     const result = createWorkshopTavernApplyPlanDraft(input);
     expect(result.plan.source.packages[0]?.entries.map(({ entryId }) => entryId))
       .toContain(BODY_REGEX_ENTRY_ID);
@@ -3387,7 +3396,7 @@ describe('Workshop Tavern apply plan with a Regex left under an unrecorded ID', 
       subject,
     });
 
-    expect(preflightWorkshopTavernApplySourceV1(scenario.input)).toEqual({
+    expect(sourceRejection(scenario.input)).toEqual({
       reason: 'unrecorded-regex-not-signed',
       ...subject,
       evidence: expect.objectContaining({
@@ -3442,7 +3451,7 @@ describe('Workshop Tavern apply plan with a Regex left under an unrecorded ID', 
         };
 
     expect(signedRegex?.type).toBe('regex');
-    expect(preflightWorkshopTavernApplySourceV1({
+    expect(sourceRejection({
       ...scenario.input,
       evidenceClosure: { ...closure, releases: [{ ...hydrated, document }] },
     })).toEqual(
@@ -3475,7 +3484,7 @@ describe('Workshop Tavern apply plan with a Regex left under an unrecorded ID', 
       status: 'rejected',
       reason: 'marker-regex-ambiguous',
     });
-    expect(preflightWorkshopTavernApplySourceV1({
+    expect(sourceRejection({
       ...scenario.input,
       recognition: {
         ...scenario.input.recognition,
@@ -3526,8 +3535,8 @@ describe('Workshop Tavern apply plan with a Regex left under an unrecorded ID', 
   it('blocks source planning without the release ReleaseDocument', () => {
     const scenario = bodyPlanScenario([], { ledgerRegexId, signedBody: true });
 
-    expect(preflightWorkshopTavernApplySourceV1(scenario.input)).toBeNull();
-    expect(preflightWorkshopTavernApplySourceV1({
+    expect(sourceRejection(scenario.input)).toBeNull();
+    expect(sourceRejection({
       ...scenario.input,
       evidenceClosure: completeClosure(),
     })).toEqual({
@@ -3554,7 +3563,7 @@ describe('Workshop Tavern apply plan with an unmanaged marker source', () => {
     );
     const scenario = unmanagedMarkerSourceScenario(kind, variant);
 
-    expect(preflightWorkshopTavernApplySourceV1(scenario.input)).toEqual(
+    expect(sourceRejection({ ...scenario.input, mode: 'remove-packages' })).toEqual(
       vector?.expected.status === 'exact'
         ? null
         : {
@@ -3965,7 +3974,7 @@ describe('Workshop Tavern apply plan failure evidence', () => {
 
   it('states missing source evidence and body state as unavailable, not empty', () => {
     const scenario = bodyPlanScenario();
-    expect(preflightWorkshopTavernApplySourceV1({ ...scenario.input, evidenceClosure: null })).toEqual({
+    expect(sourceRejection({ ...scenario.input, evidenceClosure: null })).toEqual({
       reason: 'source-evidence-unavailable',
       packageId: null,
       entryId: null,

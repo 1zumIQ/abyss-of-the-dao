@@ -116,6 +116,14 @@ const localPreviewDiagnosticMessageKeys = {
     title: "workshop_installation_content_changed",
     description: "local_entries_differ_from_installation_records_this_content_will_not_b",
   },
+  TAVERN_UNMANAGED_WORLDBOOK_ENTRIES: {
+    title: 'unmanaged_entries_in_workshop_worldbook',
+    description: 'unmanaged_entries_in_workshop_worldbook_detail',
+  },
+  TAVERN_COMPONENT_SELECTION_RESET: {
+    title: 'outdated_component_selection_reset',
+    description: 'outdated_component_selection_reset_detail',
+  },
   TAVERN_INSTALLATION_RECOVERY_REQUIRED: {
     title: "workshop_installation_content_incomplete",
     description: "installation_records_differ_from_the_current_state_check_the_plan_conf",

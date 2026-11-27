@@ -1932,7 +1932,7 @@ describe('Workshop Tavern controller', () => {
       const initial = await capture(harness);
       await apply(harness, plan(initial.snapshotId), 'action_install_metadata_loss_01');
       const snapshot = await capture(harness);
-      const prepared = await prepare(harness, plan(snapshot.snapshotId, { bodyMode: 'preserve-current' }), []);
+      const prepared = await prepare(harness, plan(snapshot.snapshotId, { bodyMode: 'preserve-current', enabled: false }), []);
       const removeMetadata = () => {
         harness.adapter.state = {
           ...harness.adapter.state,
@@ -2715,7 +2715,7 @@ describe('Workshop Tavern controller', () => {
     }));
   });
 
-  it('rejects a non-writable preserved Worldbook before a Regex mutation', async () => {
+  it('leaves an unchanged Worldbook intact while applying an unrelated Regex switch', async () => {
     const adapter = new FakeAdapter();
     const ordinaryRegex = builtinRegex(0, 'ordinary-target');
     adapter.state = { ...adapter.state, regexes: [ordinaryRegex] };
@@ -2739,33 +2739,16 @@ describe('Workshop Tavern controller', () => {
       })),
     };
 
+    const before = clone(adapter.state.worldbooks);
     const snapshot = await capture(harness);
     const selectedPlan = withCardRegexes(
       plan(snapshot.snapshotId, { bodyMode: 'preserve-current' }),
       [ordinaryRegexChange(snapshot, ordinaryRegex, false)],
     );
-    await harness.send({
-      ...frameBase(),
-      type: 'prepare-apply',
-      actionId: 'action_prepare_non_writable_preserved_01',
-      plan: selectedPlan,
-      registrySnapshot: registrySnapshotTransfer(),
-      artifacts: [],
-    });
+    await apply(harness, selectedPlan, 'action_apply_switch_skip_worldbook_01', []);
 
-    expect(harness.emitted.at(-1)).toMatchObject({
-      type: 'failure',
-      code: 'verification-failed',
-      partial: false,
-      diagnostic: {
-        stage: 'target-materialization',
-        field: 'worldbook',
-        reason: 'target-worldbook-entry-not-writable',
-      },
-    });
-    expect(adapter.calls).toEqual([]);
-    expect(adapter.state.regexes).toEqual([ordinaryRegex]);
-    expect(reportedOperations()).toContain('apply preparation');
+    expect(adapter.state.regexes).toEqual([{ ...ordinaryRegex, enabled: false }]);
+    expect(adapter.state.worldbooks).toEqual(before);
   });
 
   it('rejects a binding above the current character Worldbook capacity before any write', async () => {
@@ -3457,6 +3440,39 @@ describe('Workshop Tavern controller', () => {
     });
   });
 
+  it('identifies ordinary entries that a managed Worldbook save cannot preserve', async () => {
+    const harness = createHarness();
+    const baseline = await capture(harness);
+    await apply(harness, plan(baseline.snapshotId), 'action_install_before_extra_entry');
+    const [book] = harness.adapter.state.worldbooks;
+    const personalRule = { ...entry(), uid: 103, name: 'Personal rule', content: 'Private body' };
+    harness.adapter.state = {
+      ...harness.adapter.state,
+      worldbooks: [{ ...book!, entries: [...book!.entries, personalRule] }],
+    };
+    const captured = await capture(harness);
+    expect(captured.diagnostics).toContainEqual({
+      code: 'installation-drift',
+      unmanagedWorldbookEntries: { entries: [{ uid: 103, name: 'Personal rule' }], omittedCount: 0 },
+    });
+    const before = clone(harness.adapter.state.worldbooks);
+    await harness.send({
+      ...frameBase(),
+      type: 'prepare-apply',
+      actionId: 'action_prepare_unmanaged_worldbook_entry',
+      plan: plan(captured.snapshotId, { bodyMode: 'preserve-current' }),
+      registrySnapshot: registrySnapshotTransfer(),
+      artifacts: [],
+    });
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'verification-failed',
+      partial: false,
+      diagnostic: { stage: 'plan-validation', field: 'plan' },
+    });
+    expect(harness.adapter.state.worldbooks).toEqual(before);
+  });
+
   it('preserves a locally edited managed Worldbook body during a normal apply', async () => {
     const harness = createHarness();
     const initialSnapshot = await capture(harness);
@@ -3780,7 +3796,7 @@ describe('Workshop Tavern controller', () => {
     expect(await reload()).toEqual([legacy]);
   });
 
-  it.each(['invalid', 'future', 'different-revision'] as const)('keeps installed entities readable with %s component preferences while rejecting writes', async (condition) => {
+  it.each(['invalid', 'future', 'different-revision'] as const)('keeps installed entities readable with %s component preferences', async (condition) => {
     const adapter = new FakeAdapter();
     const harness = createHarness(adapter);
     const snapshot = await capture(harness);
@@ -3800,9 +3816,19 @@ describe('Workshop Tavern controller', () => {
     })) };
     expect(await readWorkshopTavernRuntimeContent(adapter)).toEqual(entities);
     const captured = await capture(harness);
-    expect(captured.diagnostics).toContainEqual({ code: condition === 'different-revision' ? 'installation-drift' : 'component-selection-invalid' });
-    await expect(prepare(harness, characterPlan(captured.snapshotId))).rejects.toThrow('Expected prepared');
-    expect(reportedOperations()).toContain('apply preparation');
+    if (condition === 'different-revision') {
+      expect(captured.diagnostics).toContainEqual({ code: 'component-selection-reset' });
+      expect(captured.componentSelection).toBeNull();
+      await apply(harness, characterPlan(captured.snapshotId, '林雪', 'preserve-current'), 'action_apply_reset_component_preferences', []);
+      expect(managedComponentSelection(adapter)).toMatchObject({
+        revision: managedLedger(adapter).revision,
+        planHash: managedLedger(adapter).planHash,
+      });
+    } else {
+      expect(captured.diagnostics).toContainEqual({ code: 'component-selection-invalid' });
+      await expect(prepare(harness, characterPlan(captured.snapshotId))).rejects.toThrow('Expected prepared');
+      expect(reportedOperations()).toContain('apply preparation');
+    }
   });
 
   it.each(['renamed', 'missing', 'unreadable'] as const)('keeps verified character images available when package Regex is %s', async (condition) => {
@@ -4207,7 +4233,7 @@ describe('Workshop Tavern controller', () => {
     )?.entries).toEqual([{ ...longEntry, enabled: false }, otherEntry]);
   });
 
-  it('rejects primary title annotation drift after prepare before any mutation', async () => {
+  it('keeps primary title annotations edited after preparation while applying the switch', async () => {
     const adapter = new FakeAdapter();
     const primaryEntry = {
       ...entry(),
@@ -4245,15 +4271,9 @@ describe('Workshop Tavern controller', () => {
       previewId: prepared.previewId,
     });
 
-    expect(harness.emitted.at(-1)).toMatchObject({
-      type: 'failure',
-      code: 'stale',
-      partial: false,
-    });
-    expect(adapter.calls).toEqual([]);
-    expect(adapter.state.worldbooks).toEqual([
-      { name: 'User Primary', entries: [changedEntry] },
-    ]);
+    expect(harness.emitted.at(-1)).toMatchObject({ type: 'result' });
+    expect(adapter.state.worldbooks.find(({ name }) => name === 'User Primary')?.entries)
+      .toEqual([{ ...changedEntry, enabled: false }]);
   });
 
   it('treats a primary Worldbook disappearing at the owner boundary as stale', async () => {
@@ -4884,19 +4904,20 @@ describe('Workshop Tavern controller', () => {
     });
 
     const reread = await capture(harness);
-    await apply(
-      harness,
-      managedRegexPlan(reread.snapshotId, [0], {
-        bodyMode: 'preserve-current',
-        enabled: false,
-      }),
-      'action_apply_adopted_marker_again_01',
-      [],
-    );
-    expect(adapter.state.regexes).toEqual([{
-      ...existing,
+    const prepared = await prepare(harness, managedRegexPlan(reread.snapshotId, [0], {
+      bodyMode: 'preserve-current',
       enabled: false,
-    }]);
+    }), []);
+    const edited = { ...existing, enabled: false, replaceString: 'Edited after preparation' };
+    adapter.state = { ...adapter.state, regexes: [edited] };
+    await harness.send({
+      ...frameBase(),
+      type: 'apply-prepared',
+      actionId: 'action_apply_adopted_marker_again_01',
+      previewId: prepared.previewId,
+    });
+    expect(harness.emitted.at(-1)).toMatchObject({ type: 'result' });
+    expect(adapter.state.regexes).toEqual([edited]);
   });
 
   it('removes one exact signed unmanaged marker Regex and reapplies cleanly', async () => {
@@ -4934,7 +4955,7 @@ describe('Workshop Tavern controller', () => {
       [],
     );
     expect(adapter.state.regexes).toEqual([]);
-    expect(managedLedger(adapter).revision).toBe(2);
+    expect(managedLedger(adapter).revision).toBe(1);
   });
 
   it('rejects an uncovered unmanaged marker Regex before any write', async () => {
@@ -5145,15 +5166,16 @@ describe('Workshop Tavern controller', () => {
 
   it.each([
     {
-      label: 'environment',
+      label: 'the active Regex preset',
       mutate: (adapter: FakeAdapter) => {
         adapter.state = {
           ...adapter.state,
           environment: {
             ...adapter.state.environment,
-            runtime: {
-              sillyTavernVersion: '1.19.0',
-              tavernHelperVersion: '4.8.19',
+            regexExecution: {
+              extensionEnabled: true,
+              characterAllowed: true,
+              activePreset: { apiId: 'other-preset', name: 'Another preset', allowed: true },
             },
           },
         };
@@ -5178,7 +5200,6 @@ describe('Workshop Tavern controller', () => {
       },
     },
     {
-      // Preview checked its ID, so a new one is a different host state.
       label: 'unreadable external Regex',
       before: (adapter: FakeAdapter) => {
         adapter.state = { ...adapter.state, unusableItems: [unreadableGlobalRegex('third-party')] };
@@ -5187,7 +5208,7 @@ describe('Workshop Tavern controller', () => {
         adapter.state = { ...adapter.state, unusableItems: [unreadableGlobalRegex(uncontrolledRegexId)] };
       },
     },
-  ])('treats changed $label as stale before any mutation', async ({ before, mutate }) => {
+  ])('allows a Worldbook apply when only $label changes', async ({ before, mutate }) => {
     const adapter = new FakeAdapter();
     before?.(adapter);
     const harness = createHarness(adapter);
@@ -5202,12 +5223,8 @@ describe('Workshop Tavern controller', () => {
       previewId: prepared.previewId,
     });
 
-    expect(harness.emitted.at(-1)).toMatchObject({
-      type: 'failure',
-      code: 'stale',
-      partial: false,
-    });
-    expect(adapter.calls).toEqual([]);
+    expect(harness.emitted.at(-1)).toMatchObject({ type: 'result' });
+    expect(managedLedger(adapter).packages).toHaveLength(1);
   });
 
   it.each([false, true])('keeps Regex submission evidence (submitted=%s)', async (submitted) => {

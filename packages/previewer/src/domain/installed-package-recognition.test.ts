@@ -20,7 +20,6 @@ import { decodeLocalSnapshotBytes, type LocalSnapshotV1 } from './local-snapshot
 import {
   installedEntrySourceKindV1,
   isWorkshopTavernLedgerPackageInventoryExactV1,
-  isWorkshopTavernRecognizedInventoryCoveredByLedgerV1,
   recognizeInstalledPackageReleases,
 } from './installed-package-recognition';
 import { PREVIEWER_ENTRY_SOURCES } from './kinds';
@@ -352,8 +351,6 @@ describe('installed PackageRelease recognition', () => {
       snapshot.tavern!.installation!.packages[0]!,
       recognition,
     )).toBe(true);
-    expect(isWorkshopTavernRecognizedInventoryCoveredByLedgerV1(snapshot, recognition))
-      .toBe(true);
   });
 
   it.each([false, true])('recognizes renamed managed Regex through captured UUID and ledger (contradictory=%s)', (contradictory) => {
@@ -452,8 +449,6 @@ describe('installed PackageRelease recognition', () => {
       artifactSha256: null,
       diagnostics: [{ code: 'PACKAGE_RELEASE_ARTIFACT_MISMATCH', effect: 'blocking' }],
     });
-    expect(isWorkshopTavernRecognizedInventoryCoveredByLedgerV1(snapshot, recognition))
-      .toBe(false);
   });
 
   it.each([
@@ -483,8 +478,6 @@ describe('installed PackageRelease recognition', () => {
 
     expect(recognition.releases.flatMap(({ diagnostics }) => diagnostics))
       .toContainEqual({ code, effect: 'blocking' });
-    expect(isWorkshopTavernRecognizedInventoryCoveredByLedgerV1(snapshot, recognition))
-      .toBe(false);
   });
 
   it('blocks duplicate managed identities with distinct physical UIDs', () => {

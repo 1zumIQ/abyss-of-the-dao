@@ -6,6 +6,7 @@ import {
   workshopPublisherAdministrationErrorCodeSchema,
   type WorkshopPublisherAdministrationErrorCode,
 } from '@daoyuan/workshop-governance/identity/domain';
+import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
 import {
   workshopAdministrationAccessHttpErrorCode,
 } from '@daoyuan/workshop-administration/server/http-access-error';
@@ -31,6 +32,7 @@ const workshopPublisherAdminHttpErrorSchemaV1 = createEnvelopeSchema(
   z.object({
     code: workshopPublisherAdminHttpErrorCodeSchema,
     message: z.string().min(1).max(256),
+    outcomeUnknown: z.literal(true).optional(),
   }),
 );
 
@@ -68,11 +70,12 @@ const administrationErrors = Object.freeze({
 export function workshopPublisherAdminHttpError(
   code: WorkshopPublisherAdminHttpErrorCode,
   status?: number,
+  outcomeUnknown = false,
 ): Response {
   const mapping = workshopApiErrorMapping(code, administrationErrors, transportErrors);
   return workshopBrowserJsonResponse(workshopPublisherAdminHttpErrorSchemaV1, {
     schemaVersion: WORKSHOP_PUBLISHER_ADMIN_SCHEMA_VERSION,
-    data: { code, message: mapping.message },
+    data: { code, message: mapping.message, ...(outcomeUnknown ? { outcomeUnknown: true as const } : {}) },
   }, {
     status: status ?? mapping.status,
     headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS,
@@ -93,6 +96,6 @@ export function projectWorkshopPublisherAdminHttpError(
     const accessCode = workshopAdministrationAccessHttpErrorCode(error);
     if (accessCode) code = accessCode;
   }
-  const response = workshopPublisherAdminHttpError(code);
+  const response = workshopPublisherAdminHttpError(code, undefined, error instanceof WorkshopMutationOutcomeUnknownError);
   return Object.freeze({ response, code, status: response.status });
 }

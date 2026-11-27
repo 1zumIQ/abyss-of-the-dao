@@ -21,7 +21,6 @@ import type { ManagedImage } from '@daoyuan/content/images';
 import type { WikiCharacterFacets } from '@daoyuan/content/wiki-dataset/character-facets';
 import {
   buildWorkshopSearch,
-  projectWorkshopSearchDocuments,
   type WorkshopSearch,
 } from '@daoyuan/content/workshop-search-build';
 import { canonicalJsonIdentity, sha256Utf8 } from '@daoyuan/schema/canonical-json-identity';
@@ -114,7 +113,7 @@ export type WorkshopDatasetFixture = Readonly<{
 /** The Workshop search Workshop publishes for these Datasets' documents. */
 export async function buildFixtureWorkshopSearch(datasets: readonly WorkshopDatasetFixture[]): Promise<WorkshopSearch> {
   const documents = datasets.flatMap((dataset) => dataset.documents);
-  return buildWorkshopSearch(await projectWorkshopSearchDocuments(documents));
+  return buildWorkshopSearch(documents);
 }
 
 function put(store: MemoryWikiDatasetStore, key: (revision: string) => string, value: unknown): string {
@@ -130,6 +129,7 @@ function writeSearch(store: MemoryWikiDatasetStore, search: WorkshopSearch) {
   return {
     manifest,
     artifacts: search.artifacts.map(({ scope, kind, revision, bytes }) => {
+      if (bytes === undefined) throw new Error('Fixture search must contain its artifacts');
       store.values.set(wikiDatasetKeys.search(revision, scope), bytes);
       return { scope, kind, resource: revision };
     }),

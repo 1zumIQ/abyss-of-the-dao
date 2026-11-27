@@ -69,15 +69,14 @@ function workshopPreviewCardStatus(card: WorkshopPreviewState['card'], t: Messag
 export function workshopPreviewHeaderStats(
   card: WorkshopPreviewState['card'],
   packages: WorkshopPreviewState['projection']['packages'],
+  adjustments: number,
   t: MessageTranslator = englishTranslation,
 ): readonly WorkshopPreviewHeaderStat[] {
   let installed = 0;
-  let adjustments = 0;
   let locked = 0;
   let removed = 0;
   for (const selection of packages) {
     if (selection.actual) installed += 1;
-    if (selection.intent !== null) adjustments += 1;
     if (selection.hardPinned) locked += 1;
     if (selection.intent?.operation === 'remove') removed += 1;
   }

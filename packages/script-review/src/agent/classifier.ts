@@ -16,8 +16,10 @@ export function createScriptReviewGatewayClassifier(binding: Readonly<{
   gateway: string;
 }>): ScriptReviewClassifier {
   return Object.freeze({
-    async decide({ model, request, metadata, timeoutMs, retries, signal }) {
+    async decide({ model, request, metadata, timeoutMs, retries, budgetMs, signal }) {
       if (binding.ai === undefined || !binding.gateway) return { kind: 'unavailable' };
+      const deadline = new AbortController();
+      const timer = setTimeout(() => deadline.abort(), budgetMs);
       try {
         const body = await binding.ai.run(model, request, {
           extraHeaders: { 'cf-aig-no-wholesale': 'true' },
@@ -30,7 +32,7 @@ export function createScriptReviewGatewayClassifier(binding: Readonly<{
             skipCache: true,
           },
           // The gateway's final attempt ignores `requestTimeoutMs`, so only the caller's signal bounds it.
-          ...(signal === undefined ? {} : { signal }),
+          signal: signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal,
         });
         // One line per call with its counters, so its cost, cache writes included, can be computed.
         console.info(JSON.stringify({
@@ -41,11 +43,15 @@ export function createScriptReviewGatewayClassifier(binding: Readonly<{
         }));
         return { kind: 'answered', body };
       } catch (error) {
+        signal?.throwIfAborted();
+        if (deadline.signal.aborted) return { kind: 'timed_out' };
         // The gateway already retried the request, so the Workflow step does not.
         throw Object.assign(
           new NonRetryableError(error instanceof Error ? error.message : 'The risk classifier request failed'),
           { cause: error },
         );
+      } finally {
+        clearTimeout(timer);
       }
     },
   });

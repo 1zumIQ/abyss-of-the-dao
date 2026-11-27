@@ -248,10 +248,6 @@ export async function parseWorkshopJson<Value>(
   }
 }
 
-const emptyQueryParametersSchema = z.array(
-  z.tuple([z.string(), z.string()]),
-).max(0);
-
 /** Parses dynamic route parameters; an invalid or unavailable value is null. */
 export async function readWorkshopRouteParameters<Parameters>(
   params: Promise<unknown>,
@@ -266,9 +262,7 @@ export async function readWorkshopRouteParameters<Parameters>(
 }
 
 export function hasNoQueryParameters(request: Request): boolean {
-  return emptyQueryParametersSchema.safeParse(
-    Array.from(new URL(request.url).searchParams.entries()),
-  ).success;
+  return new URL(request.url).searchParams.size === 0;
 }
 
 export function hasNoRequestBody(request: Request): boolean {

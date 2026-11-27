@@ -1,45 +1,41 @@
 import { failed } from '@daoyuan/cli/operation';
 import { createOperatorClient, resolveOperatorCredential } from '@daoyuan/cli/operator';
+import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';
 
 import { defineOperation } from '../../kernel/operation';
 import { wikiGenerateContract } from './contract';
 
-export const WIKI_GENERATION_PATH = '/workshop/api/admin/wiki/generation';
-
-// The Workshop Wiki generation wire contract, version 1.
+// Operator clients can address older Workers. Keep additional skip reasons
+// reported by a newer Worker and preserve absence on earlier v1 releases.
 const keptCount = z.number().int().nonnegative();
-const responseSchema = z.object({
-  schemaVersion: z.literal(1),
-  data: z.discriminatedUnion('status', [
-    z.object({
-      status: z.literal('unavailable'),
-      reason: z.string(),
-      problems: z.array(z.string()),
-    }),
-    z.object({
-      status: z.literal('ready'),
-      packageId: z.string(),
-      model: z.string(),
-      sdkRevision: z.string(),
-      runs: z.array(z.object({
-        release: z.object({ releaseId: z.string(), version: z.string() }),
-        fallback: z.boolean(),
-        entries: z.number(),
-        // Entries left as they were, counted by reason. Every reason the Workshop reports reaches
-        // the output, a newer one included; one an older deployment does not send is absent.
-        kept: z.object({ human: keptCount, hidden: keptCount, newer_source: keptCount }).catchall(keptCount),
-        runId: z.string().nullable(),
-        lanes: z.array(z.object({
-          lane: z.number(),
-          groups: z.number(),
-          entries: z.number(),
-          workflowRunId: z.string().nullable(),
-        })),
-      })),
-    }),
-  ]),
+const unavailable = z.object({
+  status: z.literal('unavailable'), reason: z.string(), problems: z.array(z.string()),
 });
+const readyV1 = z.object({
+  status: z.literal('ready'),
+  packageId: z.string(),
+  model: z.string(),
+  sdkRevision: z.string(),
+  runs: z.array(z.object({
+    release: z.object({ releaseId: z.string(), version: z.string() }),
+    fallback: z.boolean(),
+    entries: z.number(),
+    kept: z.object({ human: keptCount, hidden: keptCount, newer_source: keptCount }).catchall(keptCount),
+    runId: z.string().nullable(),
+    lanes: z.array(z.object({
+      lane: z.number(),
+      groups: z.number(),
+      entries: z.number(),
+      workflowRunId: z.string().nullable(),
+    })),
+  })),
+});
+const readyV2 = readyV1.extend({ model: z.string().nullable(), sdkRevision: z.string().nullable() });
+const responseSchema = z.discriminatedUnion('schemaVersion', [
+  z.object({ schemaVersion: z.literal(1), data: z.discriminatedUnion('status', [unavailable, readyV1]) }),
+  z.object({ schemaVersion: z.literal(2), data: z.discriminatedUnion('status', [unavailable, readyV2]) }),
+]);
 
 const UNAVAILABLE: Readonly<Record<string, string>> = {
   disabled: 'the workshop-wiki-generation flag is off for this package',
@@ -63,10 +59,13 @@ export default defineOperation(wikiGenerateContract, async (input, context) => {
     resolveOperatorCredential(input.target, context.environment)
   ));
   const client = createOperatorClient(input.target, credential, context.signal);
+  const clientRequestId = input.apply ? input.clientRequestId ?? uuidV7() : undefined;
+  if (clientRequestId) context.log.info(`Wiki generation request ID: ${clientRequestId}`);
   const outcome = await context.steps.run(input.apply ? 'start-generation' : 'plan-generation', async () => (
     (await client.json({
       method: 'POST',
-      path: WIKI_GENERATION_PATH,
+      path: '/workshop/api/admin/wiki/generation',
+      idempotencyKey: clientRequestId,
       body: {
         schemaVersion: 1,
         data: {
@@ -77,7 +76,7 @@ export default defineOperation(wikiGenerateContract, async (input, context) => {
       },
       schema: responseSchema,
     })).data.data
-  ));
+  ), { debug: { operation: wikiGenerateContract.id, input: { ...input, clientRequestId } } });
   if (outcome.status === 'unavailable') {
     const detail = outcome.problems.length === 0 ? '' : ` (${outcome.problems.join(', ')})`;
     throw failed(`Wiki generation is unavailable on ${input.target}: ${UNAVAILABLE[outcome.reason] ?? outcome.reason}${detail}`);
@@ -88,6 +87,7 @@ export default defineOperation(wikiGenerateContract, async (input, context) => {
       target: input.target,
       package: outcome.packageId,
       applied: input.apply,
+      ...(clientRequestId === undefined ? {} : { clientRequestId }),
       model: outcome.model,
       sdkRevision: outcome.sdkRevision,
       runs: outcome.runs,

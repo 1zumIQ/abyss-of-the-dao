@@ -75,6 +75,7 @@ import {
   isPrimaryWorldbookMissing,
   inventoryMaps,
   readCharacterWorldbook,
+  unmanagedWorldbookEntries,
   validateExistingInventory,
   validateRecoverableInventory,
   createSnapshotProjection,
@@ -88,18 +89,13 @@ import {
   materializeApplyTarget,
 } from './plan-materialization';
 import {
-  buildManagedWorldbook,
   createApplyReadbackScope,
   normalizeApplyState,
-  normalizeApplyAdmissionState,
   buildTargetState,
-  assertTargetSnapshotCapacity,
-  buildRegexMutation,
-  buildScriptMutation,
+  buildCapacityCheckedMutations,
   regexMutationChangesState,
   scriptMutationChangesState,
   preflightMatches,
-  primaryWorldbookChanges,
   assertFinalReadbackMatchesTarget,
   type PreparedPlan,
   type PreparedRecord,
@@ -728,7 +724,12 @@ export class WorkshopTavernController {
         if (validateRecoverableInventory(state, ownership.managed, inventory)) {
           diagnostics.push({ code: 'installation-recovery-required' });
         } else {
-          diagnostics.push({ code: 'installation-drift' });
+          const book = findWorldbook(state, ownership.managed.name);
+          const unmanaged = book && unmanagedWorldbookEntries(book.entries);
+          diagnostics.push({
+            code: 'installation-drift',
+            ...(unmanaged === undefined ? {} : { unmanagedWorldbookEntries: unmanaged }),
+          });
           blocked = true;
         }
       }
@@ -938,7 +939,7 @@ export class WorkshopTavernController {
         this.#createRegexId,
         this.#createScriptId,
       );
-      const scope = createApplyReadbackScope(capture, plan, source);
+      const scope = createApplyReadbackScope(capture, plan, source, target);
       const planHash = await applyHash(plan, target);
       if (!this.#isActionCurrent(actionEpoch)) {
         this.#emitFailure(emit, message.actionId, this.#endStale(action), false);
@@ -958,10 +959,10 @@ export class WorkshopTavernController {
       const prepared: PreparedRecord = {
         ...preparedPlan,
         scope,
-        sourceAdmissionState: normalizeApplyAdmissionState(capture, scope),
-        targetState: buildTargetState(preparedPlan, sourceState),
+        sourceState,
+        targetState: buildTargetState(preparedPlan, sourceState, scope),
       };
-      assertTargetSnapshotCapacity(prepared, this.#createOpaqueId);
+      buildCapacityCheckedMutations(prepared, this.#createOpaqueId);
       this.#prepared = prepared;
       this.#emit(emit, {
         type: 'prepared',
@@ -1054,10 +1055,7 @@ export class WorkshopTavernController {
       if (!this.#isActionCurrent(actionEpoch)) {
         throw new TypeError('Controller session was invalidated');
       }
-      if (
-        preflight.characterId !== prepared.capture.characterId
-        || !preflightMatches(prepared, preflight)
-      ) {
+      if (!preflightMatches(prepared, preflight)) {
         const outcome: ApplyOutcome = {
           kind: 'failure',
           code: 'stale',
@@ -1112,7 +1110,8 @@ export class WorkshopTavernController {
       // Local content and script runtime state can grow without changing the
       // plan's owned read set. Budget the fresh target before the first write;
       // an overflow is the same refusal as at preparation, not a host fault.
-      assertTargetSnapshotCapacity(prepared, this.#createOpaqueId, preflight);
+      const { regexMutation, scriptMutation, primarySwitches } =
+        buildCapacityCheckedMutations(prepared, this.#createOpaqueId, preflight);
       this.#activeApplyMutating = true;
       this.#emit(emit, {
         type: 'apply-state',
@@ -1123,7 +1122,6 @@ export class WorkshopTavernController {
         throw new TypeError('Controller session was invalidated');
       }
 
-      const regexMutation = buildRegexMutation(prepared, preflight);
       if (regexMutationChangesState(preflight, regexMutation)) {
         failureDiagnostic = { stage: 'apply-write', field: 'regexes' };
         await writeMutation(
@@ -1135,7 +1133,6 @@ export class WorkshopTavernController {
 
       // Character content first: the script writer confirms persistence and
       // only then lets Tavern Helper start, restart or stop the scripts.
-      const scriptMutation = buildScriptMutation(prepared, preflight);
       if (scriptMutation !== null && scriptMutationChangesState(scriptMutation)) {
         failureDiagnostic = { stage: 'apply-write', field: 'character-scripts' };
         await writeMutation(
@@ -1145,8 +1142,7 @@ export class WorkshopTavernController {
         if (this.#closed) throw new TypeError('Controller session was invalidated');
       }
 
-      const worldbookChanges = primaryWorldbookChanges(prepared, preflight);
-      for (const [name, changes] of worldbookChanges) {
+      for (const [name, changes] of primarySwitches) {
         if (changes.every((change) => change.expectedEnabled === change.enabled)) {
           continue;
         }
@@ -1162,22 +1158,16 @@ export class WorkshopTavernController {
         if (this.#closed) throw new TypeError('Controller session was invalidated');
       }
 
-      const managedEntries = buildManagedWorldbook(prepared);
-      const managedName = prepared.target.managedName;
-      const expectedManagedWorldbook = findWorldbook(
-        preflight.state,
-        managedName,
-      ) ?? null;
-      failureDiagnostic = { stage: 'apply-write', field: 'worldbook' };
-      await writeMutation(
-        'managed-worldbook',
-        () => this.#adapter.replaceWorldbook(
-          managedName,
-          expectedManagedWorldbook,
-          managedEntries,
-        ),
-      );
-      if (this.#closed) throw new TypeError('Controller session was invalidated');
+      const managedTarget = prepared.targetState.managedWorldbook!;
+      if (managedTarget !== prepared.sourceState.managedWorldbook) {
+        const expectedManagedWorldbook = findWorldbook(preflight.state, managedTarget.name) ?? null;
+        failureDiagnostic = { stage: 'apply-write', field: 'worldbook' };
+        await writeMutation(
+          'managed-worldbook',
+          () => this.#adapter.replaceWorldbook(managedTarget.name, expectedManagedWorldbook, managedTarget.entries),
+        );
+        if (this.#closed) throw new TypeError('Controller session was invalidated');
+      }
 
       if (prepared.capture.managedWorldbook?.bound !== true) {
         failureDiagnostic = {

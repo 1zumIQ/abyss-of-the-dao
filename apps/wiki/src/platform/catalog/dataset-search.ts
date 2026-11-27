@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { CatalogSearchScope } from '@daoyuan/content/search';
+import type { CatalogSearchScope, WikiEntrySearchScope } from '@daoyuan/content/search';
 import type { ConcreteVersionKey, VersionKey } from '@daoyuan/content/versioning';
 import {
   WIKI_DATASET_RESOURCES,
@@ -19,7 +19,7 @@ import {
   type WikiDatasetReader,
 } from '@daoyuan/data/dataset-reader';
 import type { CatalogSearchAssets } from '@daoyuan/data/search';
-import type { CatalogSearchManifest } from '@daoyuan/search/contracts';
+import { searchShardPrefixes, type CatalogSearchManifest } from '@daoyuan/search/contracts';
 import {
   decodeCatalogSearchArtifactResource,
   decodeCatalogSearchManifestResource,
@@ -213,11 +213,13 @@ export function createDatasetSearchResourceLocator(reader: WikiDatasetReader): C
  * pointer names now.
  */
 export function createWorkshopSearchResourceLocator(reader: WikiDatasetReader): SearchResourceLocator {
-  return async (token) => {
+  return async (token, scope) => {
     const catalog = await reader.catalogAt(token);
     if (catalog === null) return 410;
     const search = catalogWorkshopSearch(catalog);
-    return search === null ? 404 : publishedSearchResources(search);
+    if (search === null) return 404;
+    if (scope !== undefined && !Object.hasOwn((await requiredSearchManifest(search)).manifest.data.scopes, scope)) return 404;
+    return publishedSearchResources(search);
   };
 }
 
@@ -233,13 +235,15 @@ export async function loadDatasetSearchSession(
 
 /**
  * The Workshop search session of the request's catalog: its verified search
- * revision and the catalog revision. Null when the catalog publishes no
- * Workshop search, as when its Workshop entries exceed what one index admits.
+ * revision and the catalog revision, when this scope was published.
  */
-export async function loadCatalogWorkshopSearchSession(reader: WikiDatasetReader): Promise<CatalogSearchSession | null> {
+export async function loadCatalogWorkshopSearchSession(reader: WikiDatasetReader, scope: WikiEntrySearchScope): Promise<CatalogSearchSession | null> {
   const catalog = await reader.catalog();
   const search = catalogWorkshopSearch(catalog);
-  return search === null
-    ? null
-    : { sourceVersion: search.source, searchRevision: await requiredSearchRevision(search), token: catalog.revision };
+  if (search === null) return null;
+  const { manifest } = await requiredSearchManifest(search);
+  const available = searchShardPrefixes(scope, Object.keys(manifest.data.scopes)).length > 0;
+  return available
+    ? { sourceVersion: search.source, searchRevision: manifest.data.searchRevision as `sha256:${string}`, token: catalog.revision }
+    : null;
 }

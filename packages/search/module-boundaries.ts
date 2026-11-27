@@ -11,7 +11,7 @@ export default {
     'search.resource': ['crypto.sha256', 'search.contracts'],
     'search.build': ['search.contracts', 'search.resource', 'search.orama'],
     'search.document': ['search.contracts', 'search.query'],
-    'search.artifacts-provider': ['search.contracts', 'search.resource', 'search.substring', 'search.provider', 'search.orama'],
+    'search.artifacts-provider': ['search.contracts', 'search.ranking', 'search.resource', 'search.substring', 'search.provider', 'search.orama'],
   },
   entryFamilies: {
     'schema-entry-family': [

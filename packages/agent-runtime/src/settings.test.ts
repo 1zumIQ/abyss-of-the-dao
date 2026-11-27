@@ -65,10 +65,10 @@ describe('createAgentSettingsPolicy', () => {
   });
 
   it('shows whether the key is set, and refuses a view that names another task\'s secret', () => {
-    const view = taskA.view(taskA.decode(rows()), () => true);
-    expect(view).toMatchObject({ status: 'configured', provider: { keyConfigured: true }, modelId: 'anthropic:direct/writer@default' });
+    const view = taskA.view(taskA.decode(rows()), false);
+    expect(view).toMatchObject({ status: 'configured', provider: { keyConfigured: false }, modelId: 'anthropic:direct/writer@default' });
     expect(taskA.viewSchema.safeParse(view).success).toBe(true);
     expect(taskB.viewSchema.safeParse(view).success).toBe(false);
-    expect(taskA.view({ kind: 'unconfigured' }, () => true)).toEqual({ status: 'unconfigured' });
+    expect(taskA.view({ kind: 'unconfigured' }, false)).toEqual({ status: 'unconfigured' });
   });
 });

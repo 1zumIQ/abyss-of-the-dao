@@ -40,6 +40,7 @@ export default {
     'agent-runtime.attempt-agent': [
       'agent-runtime.documents',
       'agent-runtime.model',
+      'agent-runtime.model-access',
       'agent-runtime.model-retry',
       'agent-runtime.published-sdk',
       'agent-runtime.sandbox',
@@ -49,7 +50,8 @@ export default {
       'agent-runtime.workspace',
     ],
     'agent-runtime.conversation': ['agent-runtime.model-retry'],
-    'agent-runtime.model': ['agent-runtime.settings'],
+    'agent-runtime.model': ['agent-runtime.model-access', 'agent-runtime.settings'],
+    'agent-runtime.model-access': ['agent-runtime.settings'],
     'agent-runtime.published-sdk': ['agent-runtime.sdk', 'agent-runtime.workspace'],
     'agent-runtime.sandbox': ['agent-runtime.sdk'],
     'agent-runtime.sdk-publication': ['agent-runtime.sdk'],

@@ -1,6 +1,7 @@
 import {
   parseWorkshopManagedEntryMarkerV1,
   workshopTavernObservedRegexSchemaV1,
+  workshopTavernWorldbookEntrySchemaV2,
   type WorkshopTavernApplyPlanV2,
   type WorkshopTavernCardRegexStateV1,
   type WorkshopTavernObservedRegexV1,
@@ -22,6 +23,8 @@ import { workshopTavernCharacterBindingsSchema } from '../adapters';
 import { admitWorkshopTavernSnapshotSize } from './snapshot-admission';
 import {
   createWorkshopTavernControlEntry,
+  WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY,
+  workshopTavernComponentSelectionCodec,
   workshopTavernWorldbookName,
   type WorkshopTavernCharacterBindingV1,
   type WorkshopTavernHostWorldbookEntry,
@@ -30,6 +33,7 @@ import {
 } from '../domain';
 
 import {
+  isControlEntry,
   nextFreeUid,
   targetMaterializationFailure,
   type MaterializedApplySource,
@@ -59,6 +63,7 @@ export type PreparedPlan = Readonly<{
 
 type ApplyReadbackScope = Readonly<{
   managedName: string;
+  compareManagedRegexBodies: boolean;
   cardScripts: readonly Readonly<{ sourceId: string; scriptId: string }>[];
   cardRegexes: readonly Readonly<{
     sourceId: string;
@@ -79,7 +84,7 @@ type NormalizedApplyState = Readonly<{
     name: string;
     entries: readonly WorkshopTavernHostWorldbookEntry[];
   }> | null;
-  workshopRegexes: readonly WorkshopTavernObservedRegexV1[];
+  workshopRegexes: readonly Pick<WorkshopTavernObservedRegexV1, 'id' | 'scriptName' | 'enabled'>[];
   /**
    * Managed scripts in collection order without the state running scripts
    * rewrite, so a script that starts and changes its own data, buttons or
@@ -99,17 +104,9 @@ type NormalizedApplyState = Readonly<{
   }>[];
 }>;
 
-type ApplyAdmissionState = Readonly<{
-  applyState: NormalizedApplyState;
-  coverage: CapturedWorkshopTavernState['coverage'];
-  environment: CapturedWorkshopTavernState['environment'];
-  externalRegexes: CapturedWorkshopTavernState['externalRegexes'];
-  unusableItems: CapturedWorkshopTavernState['unusableItems'];
-}>;
-
 export type PreparedRecord = PreparedPlan & Readonly<{
   scope: ApplyReadbackScope;
-  sourceAdmissionState: ApplyAdmissionState;
+  sourceState: NormalizedApplyState;
   targetState: NormalizedApplyState;
 }>;
 
@@ -178,17 +175,14 @@ export class WorkshopTavernApplyReadbackMismatchError extends TypeError {
   }
 }
 
-function buildLedger(
-  prepared: PreparedPlan,
-  target: MaterializedApplyTarget = prepared.target,
-): WorkshopTavernInstallationLedger {
+function buildLedger(prepared: PreparedPlan): WorkshopTavernInstallationLedger {
   return {
     kind: 'installation-ledger',
     installationId: prepared.capture.installationId,
     revision: prepared.capture.expectedRevision + 1,
     registry: prepared.verification.registry.identity,
     planHash: prepared.planHash,
-    packages: target.packages,
+    packages: prepared.target.packages,
   };
 }
 
@@ -206,12 +200,20 @@ function buildComponentSelection(
   };
 }
 
-export function buildManagedWorldbook(
-  prepared: PreparedPlan,
-  target: MaterializedApplyTarget = prepared.target,
-): readonly WorkshopTavernHostWorldbookEntry[] {
-  const existing = prepared.capture.managedWorldbook;
-  const entries = target.worldbookEntries.map(({ entry }) => entry);
+function buildManagedWorldbook(prepared: PreparedPlan): readonly WorkshopTavernHostWorldbookEntry[] {
+  const { capture, target } = prepared;
+  const existing = capture.managedWorldbook;
+  const entries = target.worldbookEntries.map(({ entry }) => {
+    const { extra: _extra, ...body } = entry;
+    if (!workshopTavernWorldbookEntrySchemaV2.safeParse(body).success) {
+      targetMaterializationFailure(
+        'worldbook',
+        'target-worldbook-entry-not-writable',
+        'Target Worldbook entry cannot be written exactly',
+      );
+    }
+    return entry;
+  });
   const used = new Set(entries.map(({ uid }) => uid));
   for (const entry of findWorldbook(
     prepared.capture.state,
@@ -224,19 +226,12 @@ export function buildManagedWorldbook(
     installationId: prepared.capture.installationId,
     characterId: prepared.capture.characterId,
   };
-  const componentSelection = buildComponentSelection(prepared);
-  const ledgerEntry = componentSelection === null
-    ? createWorkshopTavernControlEntry(
-        'ledger',
-        ledgerUid,
-        buildLedger(prepared, target),
-      )
-    : createWorkshopTavernControlEntry(
-        'ledger',
-        ledgerUid,
-        buildLedger(prepared, target),
-        componentSelection,
-      );
+  const ledgerEntry = createWorkshopTavernControlEntry(
+    'ledger',
+    ledgerUid,
+    buildLedger(prepared),
+    buildComponentSelection(prepared) ?? undefined,
+  );
   return Object.freeze([
     ...entries,
     createWorkshopTavernControlEntry('binding', bindingUid, binding),
@@ -272,6 +267,7 @@ export function createApplyReadbackScope(
   capture: CaptureRecord,
   plan: WorkshopTavernApplyPlanV2,
   source: MaterializedApplySource,
+  target: MaterializedApplyTarget,
 ): ApplyReadbackScope {
   const packageRegexIds = new Set(source.regexes.map(({ regex }) => regex.id));
   const cardRegexes = plan.source.cardRegexes.map((state) => {
@@ -333,7 +329,17 @@ export function createApplyReadbackScope(
       uid: sourceRef.uid,
     });
   });
+  const targetRegexIds = target.regexes.map(({ regex }) => regex.id);
+  const targetRegexIdSet = new Set(targetRegexIds);
+  const compareManagedRegexBodies = cardRegexes.length > 0
+    || source.regexes.some(({ regex }) => !targetRegexIdSet.has(regex.id))
+    || target.regexes.some(({ mutation }) => mutation !== 'none')
+    || !canonicalJsonEquals(
+      capture.state.regexes.filter(({ id }) => targetRegexIdSet.has(id)).map(({ id }) => id),
+      targetRegexIds,
+    );
   return Object.freeze({
+    compareManagedRegexBodies,
     managedName: capture.managedWorldbook?.name
       ?? workshopTavernWorldbookName(capture.installationId),
     cardScripts: Object.freeze(cardScripts),
@@ -351,7 +357,7 @@ export function normalizeApplyState(
     blocked: finalReadbackSlotReaders.blocked(capture),
     bindings: finalReadbackSlotReaders.bindings(capture),
     managedWorldbook: finalReadbackSlotReaders.managedWorldbook(capture, scope),
-    workshopRegexes: finalReadbackSlotReaders.workshopRegexes(capture),
+    workshopRegexes: finalReadbackSlotReaders.workshopRegexes(capture, scope),
     workshopScripts: finalReadbackSlotReaders.workshopScripts(capture),
     cardScripts: finalReadbackSlotReaders.cardScripts(capture, scope),
     cardRegexes: finalReadbackSlotReaders.cardRegexes(capture, scope),
@@ -359,22 +365,20 @@ export function normalizeApplyState(
   });
 }
 
-export function normalizeApplyAdmissionState(
-  capture: CaptureRecord,
+function managedRegexReadback(
+  regexes: readonly WorkshopTavernObservedRegexV1[],
   scope: ApplyReadbackScope,
-): ApplyAdmissionState {
-  return Object.freeze({
-    applyState: normalizeApplyState(capture, scope),
-    coverage: capture.state.coverage,
-    environment: capture.state.environment,
-    externalRegexes: capture.state.externalRegexes,
-    unusableItems: capture.state.unusableItems,
-  });
+): NormalizedApplyState['workshopRegexes'] {
+  // Retain ownership, order and switches even when the plan leaves Regex bodies alone.
+  return scope.compareManagedRegexBodies
+    ? regexes
+    : regexes.map(({ id, scriptName, enabled }) => ({ id, scriptName, enabled }));
 }
 
 export function buildTargetState(
   prepared: PreparedPlan,
   sourceState: NormalizedApplyState,
+  scope: ApplyReadbackScope,
 ): NormalizedApplyState {
   const sourcePrimary = new Map(sourceState.primaryWorldbooks.map((entry) => (
     [entry.sourceId, entry] as const
@@ -411,17 +415,42 @@ export function buildTargetState(
     );
   }
   const targetBindings = parsedBindings.data;
+  const existing = prepared.capture.managedWorldbook;
+  const storedSelection = existing?.componentSelection;
+  const currentSelection = storedSelection == null ? null : {
+    coreVersion: storedSelection.coreVersion,
+    cardManifestHash: storedSelection.cardManifestHash,
+    selectedComponentIds: storedSelection.selectedComponentIds,
+  };
+  const managedWorldbook = sourceState.managedWorldbook;
+  // A switch-only apply can leave the existing book and ledger at their
+  // current revision when none of the data they own needs to change.
+  const keepManagedWorldbook = existing?.bound === true && managedWorldbook !== null
+    && canonicalJsonEquals(existing.ledger.registry, prepared.verification.registry.identity)
+    && canonicalJsonEquals(existing.ledger.packages, prepared.target.packages)
+    && canonicalJsonEquals(prepared.source.packages, prepared.target.packages)
+    && prepared.target.regexes.every(({ mutation }) => mutation === 'none')
+    && prepared.target.scripts.every(({ mutation }) => mutation === 'none')
+    && canonicalJsonEquals(currentSelection, prepared.plan.target.componentSelection)
+    && (storedSelection == null
+      ? !Object.hasOwn(existing.ledgerEntry.extra ?? {}, WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY)
+      : canonicalJsonEquals(
+        existing.ledgerEntry.extra?.[WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY],
+        workshopTavernComponentSelectionCodec.encode(storedSelection),
+      ))
+    && canonicalJsonEquals(
+      managedWorldbook.entries.filter((entry) => !isControlEntry(entry)),
+      prepared.target.worldbookEntries.map(({ entry }) => entry),
+    );
   return Object.freeze({
     characterId: prepared.capture.characterId,
     blocked: false,
     bindings: targetBindings,
-    managedWorldbook: Object.freeze({
+    managedWorldbook: keepManagedWorldbook ? managedWorldbook : Object.freeze({
       name: prepared.target.managedName,
       entries: buildManagedWorldbook(prepared),
     }),
-    workshopRegexes: Object.freeze(prepared.target.regexes.map(
-      ({ regex }) => regex,
-    )),
+    workshopRegexes: managedRegexReadback(prepared.target.regexes.map(({ regex }) => regex), scope),
     workshopScripts: Object.freeze(targetScriptOrder(prepared).map(
       omitTavernHelperScriptRuntimeStateV1,
     )),
@@ -443,13 +472,16 @@ export function buildTargetState(
  * The projection applies the same mutations the apply submits to `capture`,
  * so it cannot disagree with them about what the write leaves.
  */
-export function assertTargetSnapshotCapacity(
+export function buildCapacityCheckedMutations(
   prepared: PreparedRecord,
   createOpaqueId: () => string,
   capture: CaptureRecord = prepared.capture,
-): void {
+) {
   const { target, targetState } = prepared;
-  const ledger = buildLedger(prepared);
+  const kept = targetState.managedWorldbook === prepared.sourceState.managedWorldbook
+    ? prepared.capture.managedWorldbook
+    : null;
+  const ledger = kept?.ledger ?? buildLedger(prepared);
   const regexMutation = buildRegexMutation(prepared, capture);
   const removedRegexIds = new Set(regexMutation.removals.map(({ expected }) => expected.id));
   const regexUpdates = new Map(regexMutation.updates.flatMap((update) => (
@@ -514,14 +546,15 @@ export function assertTargetSnapshotCapacity(
   }, {
     name: target.managedName,
     ledger,
-    componentSelection: buildComponentSelection(prepared),
+    componentSelection: kept === null ? buildComponentSelection(prepared) : kept.componentSelection,
   }, inventoryMaps(ledger), createOpaqueId(), new Map(), createOpaqueId, capture.snapshot.diagnostics);
   admitWorkshopTavernSnapshotSize(snapshot, 'target-materialization');
+  return { regexMutation, scriptMutation, primarySwitches };
 }
 
-export function buildRegexMutation(
+function buildRegexMutation(
   prepared: PreparedRecord,
-  capture: CaptureRecord = prepared.capture,
+  capture: CaptureRecord,
 ): WorkshopTavernCharacterRegexMutation {
   const desiredPackageIds = new Set(
     prepared.target.regexes.map(({ regex }) => regex.id),
@@ -623,9 +656,9 @@ function targetScriptOrder(
 }
 
 /** Null when the plan touches no script, so the collection is not read for a write. */
-export function buildScriptMutation(
+function buildScriptMutation(
   prepared: PreparedRecord,
-  capture: CaptureRecord = prepared.capture,
+  capture: CaptureRecord,
 ): WorkshopTavernCharacterScriptMutation | null {
   if (prepared.source.scripts.length === 0 && prepared.target.scripts.length === 0
     && (prepared.plan.target.cardScripts?.length ?? 0) === 0) {
@@ -704,16 +737,29 @@ export function preflightMatches(
     || preflight.expectedRevision !== prepared.capture.expectedRevision
   ) return false;
   try {
-    return canonicalJsonEquals(
-      normalizeApplyAdmissionState(preflight, prepared.scope),
-      prepared.sourceAdmissionState,
-    );
+    if (!canonicalJsonEquals(normalizeApplyState(preflight, prepared.scope), prepared.sourceState)) {
+      return false;
+    }
+    // An unreadable twin still occupies its physical locator. Optional
+    // observations outside the write set do not make a plan stale.
+    const regexIds = new Set([
+      ...prepared.target.regexes.map(({ regex }) => regex.id),
+      ...prepared.scope.cardRegexes.map(({ identity }) => identity.id),
+    ]);
+    if (prepared.target.regexes.some(({ regex, expected }) => (
+      expected === null && preflight.state.regexes.some(({ id }) => regex.id === id)
+    ))) return false;
+    return !preflight.state.unusableItems.some(({ scope, id }) => (
+      scope === 'characterRegexes' && typeof id === 'string' && regexIds.has(id)
+    ) || (
+      scope === 'primaryWorldbook' && prepared.scope.primaryWorldbooks.some(({ uid }) => uid === id)
+    ));
   } catch {
     return false;
   }
 }
 
-export function primaryWorldbookChanges(
+function primaryWorldbookChanges(
   prepared: PreparedRecord,
   fresh: CaptureRecord,
 ): ReadonlyMap<string, readonly WorkshopTavernWorldbookEnabledChange[]> {
@@ -761,7 +807,7 @@ const finalReadbackSlotReaders = Object.freeze({
       ? null
       : Object.freeze({ name: managed.name, entries: managed.entries });
   },
-  workshopRegexes: (capture: CaptureRecord) => Object.freeze(
+  workshopRegexes: (capture: CaptureRecord, scope: ApplyReadbackScope) => managedRegexReadback(
     capture.state.regexes.filter(
       (regex) => parseWorkshopManagedEntryMarkerV1(regex.scriptName) !== null
         || (
@@ -769,6 +815,7 @@ const finalReadbackSlotReaders = Object.freeze({
           && managedIdentityForRegex(regex, capture.inventory) !== null
         ),
     ),
+    scope,
   ),
   workshopScripts: (capture: CaptureRecord) => Object.freeze(
     capturedManagedScripts(capture).map(omitTavernHelperScriptRuntimeStateV1),
@@ -795,7 +842,7 @@ const finalReadbackSlotReaders = Object.freeze({
       }
       return {
         ...source,
-        entry: matches[0]!,
+        entry: { ...matches[0]!, name: matches[0]!.name.split(/\r?\n/u, 1)[0]! },
       };
     }),
   ),

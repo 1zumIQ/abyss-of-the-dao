@@ -86,8 +86,7 @@ export type WikiPublicationRunWarning = Readonly<{
  *   requests its own run, so the reconciliation finds work only when a
  *   request was lost or a deployment changed the projection format;
  * - a requested run that published later than the lag bound;
- * - a catalog published without Workshop search, because the entries exceed
- *   what one index admits.
+ * - a Workshop scope whose search documents could not be partitioned within budget.
  */
 export function observeWikiPublicationRun(
   input: WikiPublicationWorkflowInput,
@@ -121,7 +120,7 @@ export function observeWikiPublicationRun(
     if (run.withoutSearch) {
       warnings.push({
         operation: 'observe_wiki_publication_without_search',
-        message: 'The Wiki catalog was published without Workshop search',
+        message: run.searchFailures?.join('; ') ?? 'The Wiki catalog was published without a Workshop search scope',
         kind: 'WikiPublicationWithoutSearch',
       });
     }

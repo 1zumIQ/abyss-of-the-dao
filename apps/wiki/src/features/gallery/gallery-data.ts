@@ -10,7 +10,6 @@ import {
 import {
   GENDERS,
   REALM_TIERS,
-  WORLDS,
   type CharacterRecord,
 } from '@daoyuan/content/character/domain/contracts';
 import type { WikiWorkshopCharacterSummary } from '@daoyuan/content/wiki-dataset';
@@ -73,10 +72,9 @@ function gameFacetValue<Value extends string>(values: readonly Value[], facet: s
 }
 
 /**
- * A Workshop character in the builtin record's terms, so the builtin filters
- * and cards apply to it: facets the game defines are its values or unknown,
- * the realm and affiliation are their text, as builtin records spell an
- * unknown one. Affiliation text names several factions as builtin text does.
+ * A Workshop character for the shared cards and filters. Preserve the
+ * package's world, realm text and affiliations; use game values for gender
+ * and the realm tier.
  */
 export function projectWorkshopGalleryCharacter(
   { id, packageId, title, summary, image, facets = {} }: WikiWorkshopCharacterSummary,
@@ -89,7 +87,7 @@ export function projectWorkshopGalleryCharacter(
     aliases: [],
     affiliation: facets.affiliation ?? '',
     gender: gameFacetValue(GENDERS, facets.gender),
-    world: gameFacetValue(WORLDS, facets.world),
+    world: facets.world ?? WIKI_CHARACTER_FACET_UNKNOWN,
     realm: facets.realm ?? '',
     realmTier: gameFacetValue(REALM_TIERS, facets.realmTier),
     ...(portrait ? { portrait } : {}),

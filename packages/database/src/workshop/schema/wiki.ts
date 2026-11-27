@@ -25,6 +25,13 @@ export const wikiEntryVisibility = pgEnum('workshop_wiki_entry_visibility', ['li
 
 export const wikiEntryContentAuthor = pgEnum('workshop_wiki_entry_content_author', ['agent', 'human']);
 
+/** A manual command's original result and the lane starts still awaiting delivery. */
+export const wikiGenerationOperations = pgTable('workshop_wiki_generation_operations', {
+  // Hash of the authenticated actor, command kind and client request ID.
+  key: text('key').primaryKey(),
+  receipt: jsonb('receipt').notNull(),
+});
+
 /**
  * The selected immutable manifest of each builtin Dataset. A publication reads
  * these references to rebuild the complete catalog without reading KV.
@@ -199,8 +206,9 @@ export const wikiGenerationRuns = pgTable(
     rewrite: boolean('rewrite').notNull(),
     /** True when the run is a yank fallback that writes from an older release. */
     fallback: boolean('fallback').notNull(),
-    model: text('model').notNull(),
-    sdkRevision: text('sdk_revision').notNull(),
+    // A run can refresh images even when no writing settings are available.
+    model: text('model'),
+    sdkRevision: text('sdk_revision'),
     lanes: smallint('lanes').notNull(),
     /** Entries the lanes write; skipped entries are counted apart. */
     planned: integer('planned').notNull(),

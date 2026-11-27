@@ -653,7 +653,9 @@ export function ConfigurationChecksPane({
   const summaryDescription = (state === 'blocked' || state === 'conflict') && counts.toResolve > 0
     ? [
         t(counts.toResolve === 1 ? 'checks.summaryResolveOne' : 'checks.summaryResolve', { count: counts.toResolve }),
-        counts.folded ? t('checks.summaryGrouped', { count: counts.needNothing, total: counts.total }) : null,
+        blocked.some(({ nodeIds }) => nodeIds.length === 0)
+          ? t('checks.summaryWithoutNode')
+          : counts.folded ? t('checks.summaryGrouped', { count: counts.needNothing, total: counts.total }) : null,
       ].filter(Boolean).join(' ')
     : summary.description;
   const summaryTone = state === 'blocked' || state === 'conflict' ? 'danger' : state === 'warning' ? 'warning' : 'muted';

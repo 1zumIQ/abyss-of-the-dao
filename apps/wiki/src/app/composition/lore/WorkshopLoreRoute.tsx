@@ -21,7 +21,7 @@ export async function WorkshopLoreRoute({ params }: { params: Promise<WorkshopLi
   if (!parseLocale((await params).locale)) notFound();
   const [index, searchSession] = await Promise.all([
     wikiWorkshopDatasets.requireIndex('lore'),
-    loadWorkshopListSearchSession(),
+    loadWorkshopListSearchSession('lore'),
   ]);
   const { source, groups } = workshopLoreList(index);
 

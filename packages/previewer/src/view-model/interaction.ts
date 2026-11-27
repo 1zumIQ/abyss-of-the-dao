@@ -467,7 +467,7 @@ export function createLocalPreviewInteractionProjectionV1(
       },
       editable,
       canResetSwitchDefaults: entries.some(({ canResetSwitchDefault }) => canResetSwitchDefault),
-      canRestoreAllOriginal: !input.readOnly && entries.some(({ content }) => (
+      canRestoreAllOriginal: entries.some(({ content }) => (
         content.canRestoreOriginal
       )),
       contentStatus: nodeContentStatus(entries),

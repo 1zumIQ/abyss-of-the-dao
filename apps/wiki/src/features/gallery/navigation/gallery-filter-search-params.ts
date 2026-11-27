@@ -1,9 +1,7 @@
 import {
   createLoader,
   createMultiParser,
-  createParser,
   createSerializer,
-  parseAsArrayOf,
   parseAsBoolean,
   parseAsString,
   parseAsStringLiteral,
@@ -14,6 +12,7 @@ import { AFFILIATIONS } from '@daoyuan/content/character/domain';
 import { GENDERS, REALM_TIERS, WORLDS } from '@daoyuan/content/character/domain/contracts';
 import { WORKSHOP_LIST_PACKAGE_PARAM } from '@daoyuan/content/wiki-dataset/routes';
 import { GALLERY_ORDER_MODES } from '@/features/gallery/gallery';
+import { commaSeparatedStrings, commaSeparatedWorlds } from '@/shared/character/facet-filter-values';
 
 export const GALLERY_SEARCH_MODE_VALUES = ['keywords', 'fulltext'] as const;
 
@@ -22,30 +21,33 @@ function hasSameMembers(left: readonly string[], right: readonly string[]): bool
   return new Set(left).size === rightValues.size && left.every((value) => rightValues.has(value));
 }
 
-const commaSeparatedStrings = parseAsArrayOf(parseAsString);
-
-/** A filter set is in its default state whenever every domain value is selected. */
-function parseAsFilterSet(values: readonly string[]) {
-  return createParser({
-    parse: commaSeparatedStrings.parse,
-    serialize: commaSeparatedStrings.serialize,
-    eq: hasSameMembers,
-  }).withDefault([...values]);
+function parseFilterQueries(queries: readonly string[], list: typeof commaSeparatedStrings): string[] {
+  return queries.flatMap((query) => list.parse(query) ?? []);
 }
+
+/** Gallery URLs write one list. Modal return URLs can repeat the same key. */
+function parseAsFilterSet(list = commaSeparatedStrings) {
+  return createMultiParser<string[]>({
+    parse: (queries) => parseFilterQueries(queries, list),
+    serialize: (values) => [list.serialize(values)],
+    eq: hasSameMembers,
+  });
+}
+
+const filterSet = parseAsFilterSet();
 
 /**
  * Gallery filter search parameters, in the order a modal background search
- * lists them. Filter sets default to every value of their domain. The
- * Workshop gallery's packages are its catalog's, so their filter has no
- * default here: absent, it selects every package.
+ * lists them. The world and package filters select all options when absent,
+ * including the ones a Workshop package adds.
  */
 export const galleryFilterSearchParams = {
   q: parseAsString.withDefault(''),
   searchMode: parseAsStringLiteral(GALLERY_SEARCH_MODE_VALUES).withDefault('keywords'),
-  gender: parseAsFilterSet(GENDERS),
-  world: parseAsFilterSet(WORLDS),
-  realm: parseAsFilterSet(REALM_TIERS),
-  affiliation: parseAsFilterSet(AFFILIATIONS),
+  gender: filterSet.withDefault([...GENDERS]),
+  world: parseAsFilterSet(commaSeparatedWorlds),
+  realm: filterSet.withDefault([...REALM_TIERS]),
+  affiliation: filterSet.withDefault([...AFFILIATIONS]),
   [WORKSHOP_LIST_PACKAGE_PARAM]: commaSeparatedStrings,
   favorites: parseAsBoolean.withDefault(false),
   sort: parseAsStringLiteral(GALLERY_ORDER_MODES).withDefault('discovery'),
@@ -66,36 +68,30 @@ export const GALLERY_FILTER_RESET: Partial<Nullable<GalleryFilterValues>> = Obje
     .map((key) => [key, null]),
 );
 
-/** Filter sets whose values a Workshop package may write itself, beyond the game's. */
-const OPEN_FILTER_SETS: ReadonlySet<string> = new Set<GalleryFilterKey>(['affiliation']);
-
 /**
  * Modal background searches repeat a filter-set parameter per value, list the
  * domain values first in domain order, and read back only domain values,
  * except from an open set, which keeps every value.
  */
-function parseAsBackgroundFilterSet(values: readonly string[], open: boolean) {
+function parseAsBackgroundFilterSet(values: readonly string[], open: boolean, list = commaSeparatedStrings) {
   const domain = new Set(values);
   return createMultiParser<string[]>({
-    parse: (queries) => queries
-      .flatMap((query) => query.split(','))
-      .filter((value) => open || domain.has(value)),
+    parse: (queries) => parseFilterQueries(queries, list).filter((value) => open || domain.has(value)),
     serialize: (selected) => [
       ...values.filter((value) => selected.includes(value)),
       ...new Set(selected.filter((value) => !domain.has(value))),
-    ],
+    ].map((value) => list.serialize([value])),
     eq: hasSameMembers,
-  }).withDefault([...values]);
+  });
 }
 
-// The background variant keeps each field's parser and swaps only the URL
-// encoding of filter sets, whose values have the same type in both maps.
-const galleryBackgroundSearchParams = Object.fromEntries(
-  Object.entries(galleryFilterSearchParams).map(([key, parser]) => [
-    key,
-    'defaultValue' in parser && Array.isArray(parser.defaultValue) ? parseAsBackgroundFilterSet(parser.defaultValue, OPEN_FILTER_SETS.has(key)) : parser,
-  ]),
-) as GalleryFilterSearchParams;
+const galleryBackgroundSearchParams = {
+  ...galleryFilterSearchParams,
+  gender: parseAsBackgroundFilterSet(GENDERS, false).withDefault(galleryFilterSearchParams.gender.defaultValue),
+  world: parseAsBackgroundFilterSet(WORLDS, true, commaSeparatedWorlds),
+  realm: parseAsBackgroundFilterSet(REALM_TIERS, false).withDefault(galleryFilterSearchParams.realm.defaultValue),
+  affiliation: parseAsBackgroundFilterSet(AFFILIATIONS, true).withDefault(galleryFilterSearchParams.affiliation.defaultValue),
+};
 
 const serializeGalleryBackgroundSearch = createSerializer(galleryBackgroundSearchParams);
 const loadGalleryBackgroundSearch = createLoader(galleryBackgroundSearchParams);

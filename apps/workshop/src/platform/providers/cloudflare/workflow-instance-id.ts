@@ -23,7 +23,11 @@ export function cloudflareWorkflowInstanceId(
   return instanceId;
 }
 
+export function wikiGenerationLaneAgentName(lane: Readonly<{ runId: string; lane: number }>): string {
+  return `${lane.runId}-${lane.lane}`;
+}
+
 /** The stable Workflow instance ID of a Wiki generation run's lane. */
 export function wikiGenerationLaneInstanceId(lane: Readonly<{ runId: string; lane: number }>): string {
-  return cloudflareWorkflowInstanceId('wiki-generation', `${lane.runId}-${lane.lane}`);
+  return cloudflareWorkflowInstanceId('wiki-generation', wikiGenerationLaneAgentName(lane));
 }

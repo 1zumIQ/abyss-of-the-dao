@@ -177,9 +177,7 @@ export type CatalogSearchFormat = z.infer<typeof catalogSearchFormatSchema>;
 export type CatalogSearchManifestData = z.infer<
   typeof searchManifestDataSchema
 >;
-export type CatalogSearchManifest = z.infer<
-  typeof searchManifestCodec.currentSchema
->;
+export type CatalogSearchManifest = Readonly<{ schemaVersion: number; data: CatalogSearchManifestData }>;
 export type SearchRevisionDescriptor = z.infer<
   typeof catalogSearchRevisionDescriptorSchema
 >;
@@ -187,6 +185,16 @@ export type CatalogSearchOutcome = SearchOutcome<
   string,
   'orama' | 'substring'
 >;
+
+/** The root leaf retains the scope's historical resource name. */
+export function searchShardName(scope: string, prefix: string): string {
+  return prefix ? `${scope}-${prefix}` : scope;
+}
+
+export function searchShardPrefixes(scope: string, names: readonly string[]): string[] {
+  return names.filter((name) => name === scope || name.startsWith(`${scope}-`))
+    .map((name) => name.slice(scope.length + 1)).sort();
+}
 
 /** Orders documents already decoded or projected by their owning boundary. */
 export function canonicalizeCatalogSearchDocuments<Document extends Readonly<{ key: string }>>(

@@ -162,7 +162,7 @@ it('runs a command in the attempt sandbox and returns its result as data', async
 });
 
 it('runs a turn with the fixed settings, the published instructions and only the offered tools', async () => {
-  const { agent } = attemptAgent();
+  const { agent, sandbox } = attemptAgent();
   const model = { modelId: 'openai/gpt-5.5' };
   mocks.model.mockResolvedValue({ model, providerOptions: {} });
   await expect(agent.beforeTurn({ tools: {} } as never)).rejects.toThrow('The Test Agent has no prepared task');
@@ -179,6 +179,7 @@ it('runs a turn with the fixed settings, the published instructions and only the
     providerOptions: {},
   });
   expect(mocks.model).toHaveBeenCalledExactlyOnceWith(expect.anything(), delivery.model, settings, { attemptId });
+  expect(sandbox.runCommand).toHaveBeenCalledOnce();
   expect(agent.beforeToolCall({ toolName: 'write' } as never)).toEqual({
     action: 'block',
     reason: 'The Test Agent cannot use write',

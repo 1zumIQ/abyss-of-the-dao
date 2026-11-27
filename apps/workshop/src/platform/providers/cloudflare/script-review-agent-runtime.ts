@@ -1,11 +1,12 @@
 import 'server-only';
 
-import { agentCredentialAvailable } from '@daoyuan/agent-runtime/model';
+import { agentCredentialAvailable } from '@daoyuan/agent-runtime/model-access';
 import { readAgentSdkManifest } from '@daoyuan/agent-runtime/published-sdk';
 import type { ScriptReviewAgentAnalysisRuntime } from '@daoyuan/script-review/agent/analysis';
 
 import { readAgentSettingsRows } from './agent-settings-object';
-import { SCRIPT_REVIEW_AGENT_MODEL_ACCESS, WORKSHOP_SCRIPT_REVIEW_SDK } from './script-review-gateway';
+import { WORKSHOP_SCRIPT_REVIEW_SDK } from './script-review-gateway';
+import { SCRIPT_REVIEW_AGENT_MODEL_ACCESS } from './script-review-settings';
 
 type AgentRuntimeEnv = Readonly<Pick<
   Cloudflare.Env,

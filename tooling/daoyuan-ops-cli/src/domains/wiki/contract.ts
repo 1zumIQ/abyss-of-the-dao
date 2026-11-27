@@ -67,6 +67,7 @@ export const wikiGenerateContract = defineOperationContract({
     package: z.string().min(1).describe('Workshop package ID'),
     entry: z.array(entryIdSchema).optional()
       .describe('Entry ID to write; repeat for several (default: every entry the automatic rule would write)'),
+    clientRequestId: z.uuidv7().optional().describe('Reuse this ID to retry the same applied generation command'),
     apply: switchFlag('Start the runs: one Agent and one Workflow per lane'),
   }),
   mutating: true,

@@ -1,5 +1,7 @@
 import 'server-only';
 
+import type { WikiEntrySearchScope } from '@daoyuan/content/search';
+
 import type { ConcreteVersionKey, VersionKey } from '@daoyuan/content/versioning';
 import {
   createRevisionSearchResourceLocator,
@@ -37,7 +39,7 @@ export type WikiCatalogBackend = Readonly<{
   searchResources: CatalogSearchResourceLocator;
   loadSearchSession(version: VersionKey): Promise<CatalogSearchSession>;
   workshopSearchResources: SearchResourceLocator;
-  loadWorkshopListSearchSession(): Promise<CatalogSearchSession | null>;
+  loadWorkshopListSearchSession(scope: WikiEntrySearchScope): Promise<CatalogSearchSession | null>;
 }>;
 
 /**
@@ -73,6 +75,6 @@ export function publishedDatasetsCatalogBackend(reader: WikiDatasetReader): Wiki
     searchResources: createDatasetSearchResourceLocator(reader),
     loadSearchSession: (version) => loadDatasetSearchSession(reader, version),
     workshopSearchResources: createWorkshopSearchResourceLocator(reader),
-    loadWorkshopListSearchSession: () => loadCatalogWorkshopSearchSession(reader),
+    loadWorkshopListSearchSession: (scope) => loadCatalogWorkshopSearchSession(reader, scope),
   };
 }

@@ -1,16 +1,21 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   openWorkshopScriptReviewSandbox,
-  WorkshopScriptReviewOutbound,
   WorkshopScriptReviewSandbox,
 } from './script-review-sandbox';
+import { WorkshopScriptReviewOutbound } from './agent-sandbox';
 
 const mocks = vi.hoisted(() => ({ report: vi.fn() }));
 
 vi.mock('@daoyuan/workshop-observability/server/reporter', () => ({
   reportWorkshopFailure: mocks.report,
 }));
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 const attemptId = '019b1022-8a8e-7a86-96e8-3d458ac37201';
 const job = { operation: 'scan', code: 'eval(input);' } as const;
@@ -21,41 +26,41 @@ const exited = Object.freeze({
   exitCode: 0,
 });
 
-function fakeContainer(options: Readonly<{ output?: (signal: AbortSignal) => Promise<typeof exited> }> = {}) {
-  let running = false;
-  const execs: { argv: string[]; options: ContainerExecOptions; stdin: Promise<string> }[] = [];
+function containerWithProcess<Process>(
+  running: boolean,
+  spawn: (argv: string[], options: ContainerExecOptions) => Process,
+) {
+  const execs: { argv: string[]; options: ContainerExecOptions; stdin: Promise<string> | null }[] = [];
   const container = {
-    get running() {
-      return running;
-    },
+    running,
     images: { 'script-review': 'registry.cloudflare.com/account/script-review@sha256:abc' },
-    start: vi.fn(() => {
-      running = true;
-    }),
+    start: vi.fn(() => { container.running = true; }),
     setInactivityTimeout: vi.fn(async () => undefined),
-    destroy: vi.fn(async () => {
-      running = false;
-    }),
-    exec: vi.fn(async (argv: string[], execOptions: ContainerExecOptions) => {
-      const stdin = new Response(execOptions.stdin as ReadableStream).text();
-      execs.push({ argv, options: execOptions, stdin });
-      const output = options.output?.(execOptions.signal!) ?? Promise.resolve(exited);
-      return { output: () => output, exitCode: output.then(({ exitCode }) => exitCode) };
-    }),
+    destroy: vi.fn(async () => { container.running = false; }),
+    interceptAllOutboundHttp: vi.fn(async () => undefined),
+    interceptOutboundHttps: vi.fn(async () => undefined),
+    async exec(argv: string[], options: ContainerExecOptions) {
+      const stdin = options.stdin === undefined ? null : new Response(options.stdin as ReadableStream).text();
+      execs.push({ argv, options, stdin });
+      return spawn(argv, options);
+    },
   };
   return { container, execs };
 }
 
-function sandboxWith(container: unknown) {
-  return new WorkshopScriptReviewSandbox({ container } as never, {} as never);
+function stageContainer(output: (signal: AbortSignal) => Promise<typeof exited> = async () => exited) {
+  return containerWithProcess(false, (_argv, { signal }) => {
+    const result = output(signal!);
+    return { output: () => result, exitCode: result.then(({ exitCode }) => exitCode) };
+  });
 }
 
-beforeEach(() => {
-  vi.clearAllMocks();
-});
+function sandboxWith(container: unknown) {
+  return new WorkshopScriptReviewSandbox({ container, id: { name: `${attemptId}/original_scan` } } as never, {} as never);
+}
 
 it('runs each job in one offline container that it starts once', async () => {
-  const { container, execs } = fakeContainer();
+  const { container, execs } = stageContainer();
   const sandbox = sandboxWith(container);
 
   await expect(sandbox.run(job, 60_000)).resolves.toEqual({ kind: 'exited', exitCode: 0, stdout: '{"ok":true}' });
@@ -67,6 +72,8 @@ it('runs each job in one offline container that it starts once', async () => {
     entrypoint: ['sleep', 'infinity'],
   });
   expect(container.setInactivityTimeout).toHaveBeenCalledWith(300_000);
+  expect(container.interceptAllOutboundHttp).not.toHaveBeenCalled();
+  expect(container.interceptOutboundHttps).not.toHaveBeenCalled();
   expect(execs[0]).toMatchObject({
     argv: ['node', '--max-old-space-size=3072', '/opt/script-review/runner.ts'],
     options: { cwd: '/tmp', env: {}, user: '1000:1000', stderr: 'ignore' },
@@ -85,26 +92,20 @@ it('reports a missing container runtime as unavailable', async () => {
 });
 
 it('kills a job past its deadline and reports the timeout', async () => {
-  const { container } = fakeContainer({
-    output: (signal) => new Promise((_resolve, reject) => {
-      signal.addEventListener('abort', () => reject(signal.reason));
-    }),
-  });
+  const { container } = stageContainer((signal) => new Promise((_resolve, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason));
+  }));
 
   await expect(sandboxWith(container).run(job, 10)).resolves.toEqual({ kind: 'timed_out' });
 });
 
 it('never aborts a runner after it exited', async () => {
   vi.useFakeTimers();
-  try {
-    const { container, execs } = fakeContainer();
+  const { container, execs } = stageContainer();
 
-    await expect(sandboxWith(container).run(job, 60_000)).resolves.toMatchObject({ kind: 'exited' });
-    vi.advanceTimersByTime(60_000);
-    expect(execs[0]!.options.signal!.aborted).toBe(false);
-  } finally {
-    vi.useRealTimers();
-  }
+  await expect(sandboxWith(container).run(job, 60_000)).resolves.toMatchObject({ kind: 'exited' });
+  vi.advanceTimersByTime(60_000);
+  expect(execs[0]!.options.signal!.aborted).toBe(false);
 });
 
 it('opens one instance per attempt stage and reports a failed release without failing the stage', async () => {
@@ -132,54 +133,36 @@ function commandContainer(run: (argv: string[]) => Readonly<{
   exitCode?: number;
   hang?: boolean;
 }> = () => ({})) {
-  const execs: { argv: string[]; options: ContainerExecOptions; stdin: Promise<string> | null }[] = [];
-  let running = true;
-  const container = {
-    get running() {
-      return running;
-    },
-    images: { 'script-review': 'registry.cloudflare.com/account/script-review@sha256:abc' },
-    start: vi.fn(() => {
-      running = true;
-    }),
-    setInactivityTimeout: vi.fn(async () => undefined),
-    interceptAllOutboundHttp: vi.fn(async () => undefined),
-    interceptOutboundHttps: vi.fn(async () => undefined),
-    destroy: vi.fn(async () => {
-      running = false;
-    }),
-    exec: vi.fn(async (argv: string[], options: ContainerExecOptions) => {
-      execs.push({
-        argv,
-        options,
-        stdin: options.stdin === undefined ? null : new Response(options.stdin as ReadableStream).text(),
-      });
-      const { chunks = [], exitCode = 0, hang = false } = run(argv);
-      const encoder = new TextEncoder();
-      const stdout = new ReadableStream<Uint8Array>({
-        start(controller) {
-          for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
-          if (!hang) controller.close();
-        },
-      });
-      return { stdout, exitCode: hang ? new Promise<number>(() => undefined) : Promise.resolve(exitCode) };
-    }),
-  };
-  return { container, execs };
+  return containerWithProcess(true, (argv) => {
+    const { chunks = [], exitCode = 0, hang = false } = run(argv);
+    const encoder = new TextEncoder();
+    const stdout = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+        if (!hang) controller.close();
+      },
+    });
+    return { stdout, exitCode: hang ? new Promise<number>(() => undefined) : Promise.resolve(exitCode) };
+  });
 }
 
-function agentSandbox(container: unknown, objects: Readonly<Record<string, string>> = {}) {
+function agentSandbox(container: unknown, objects: Readonly<Record<string, string>> = {}, id = attemptId) {
   const outbound = vi.fn(() => ({ fetch: vi.fn() }));
   const bucket = {
-    get: vi.fn(async (key: string) => (objects[key] === undefined
+    get: async (key: string) => (objects[key] === undefined
       ? null
-      : { body: new Blob([objects[key]!]).stream() })),
+      : { body: new Blob([objects[key]!]).stream() }),
   };
   const sandbox = new WorkshopScriptReviewSandbox(
-    { container, exports: { WorkshopScriptReviewOutbound: outbound } } as never,
+    {
+      container,
+      exports: { WorkshopScriptReviewOutbound: outbound },
+      id: { name: `${id}/agent` },
+      blockConcurrencyWhile: (run: () => Promise<void>) => run(),
+    } as never,
     { WORKSHOP_PRIVATE_OBJECTS: bucket } as never,
   );
-  return { sandbox, outbound, bucket };
+  return { sandbox, outbound };
 }
 
 const revision = 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8';
@@ -267,25 +250,30 @@ it('reports a command its own deadline ended as timed out, with what it printed'
     .resolves.toEqual({ kind: 'timed_out', output: 'partial', truncated: false });
 });
 
-it('renews the idle timeout for each command, which a restart of the object would have cleared', async () => {
+it.each([
+  [attemptId, 30],
+  [`${attemptId}-2`, 120],
+] as const)('restores the turn lifetime for %s when the object restarts with its checkout still running', async (id, minutes) => {
   const { container } = commandContainer();
-  const { sandbox } = agentSandbox(container);
-  await sandbox.runCommand({ command: 'ls' });
-  expect(container.setInactivityTimeout).toHaveBeenCalledExactlyOnceWith(1_800_000);
+  // The first checkout begins cold. Its timeout must be set independently of restoration.
+  container.running = false;
+  const { sandbox } = agentSandbox(container, { [archiveKey]: 'sdk' }, id);
+  await sandbox.startCheckout({ ...checkout, attemptId: id });
+  expect(container.setInactivityTimeout).toHaveBeenLastCalledWith(minutes * 60_000);
+
+  container.setInactivityTimeout.mockClear();
+  agentSandbox(container, {}, id);
+  expect(container.setInactivityTimeout).toHaveBeenCalledExactlyOnceWith(minutes * 60_000);
 });
 
 it('kills a command that outlives its deadline and keeps what it printed', async () => {
   vi.useFakeTimers();
-  try {
-    const { container, execs } = commandContainer(() => ({ chunks: ['partial'], hang: true }));
-    const { sandbox } = agentSandbox(container);
-    const pending = sandbox.runCommand({ command: 'sleep 999', timeoutSeconds: 1 });
-    await vi.advanceTimersByTimeAsync(11_000);
-    await expect(pending).resolves.toEqual({ kind: 'timed_out', output: 'partial', truncated: false });
-    expect(execs[0]!.options.signal!.aborted).toBe(true);
-  } finally {
-    vi.useRealTimers();
-  }
+  const { container, execs } = commandContainer(() => ({ chunks: ['partial'], hang: true }));
+  const { sandbox } = agentSandbox(container);
+  const pending = sandbox.runCommand({ command: 'sleep 999', timeoutSeconds: 1 });
+  await vi.advanceTimersByTimeAsync(11_000);
+  await expect(pending).resolves.toEqual({ kind: 'timed_out', output: 'partial', truncated: false });
+  expect(execs[0]!.options.signal!.aborted).toBe(true);
 });
 
 it('says when the container is gone rather than starting an empty one', async () => {
@@ -301,32 +289,29 @@ it('says when the container is gone rather than starting an empty one', async ()
 });
 
 describe('the Agent sandbox outbound policy', () => {
-  function outbound() {
+  function outbound(id = attemptId) {
     return new WorkshopScriptReviewOutbound(
-      { props: { attemptId, allow: ['registry.npmjs.org'] } } as never,
+      { props: { attemptId: id, allow: ['registry.npmjs.org'] } } as never,
       {} as never,
     );
   }
 
-  it('forwards a read of an allowed host without following redirects, and logs it', async () => {
+  it.each([
+    [attemptId, { event: 'script_review.sandbox_outbound', attemptId }],
+    [`${attemptId}-0`, { event: 'wiki.sandbox_outbound', laneId: `${attemptId}-0` }],
+  ] as const)('allows an SDK host, logs its checkout and checks redirects separately (%s)', async (id, identity) => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
     const upstream = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('package'));
-    try {
-      const response = await outbound().fetch(new Request('https://registry.npmjs.org/webcrack'));
-      expect(await response.text()).toBe('package');
-      expect(upstream.mock.calls[0]![1]).toEqual({ redirect: 'manual' });
-      expect(JSON.parse(info.mock.calls[0]![0] as string)).toEqual({
-        event: 'script_review.sandbox_outbound',
-        attemptId,
-        method: 'GET',
-        host: 'registry.npmjs.org',
-        path: '/webcrack',
-        allowed: true,
-      });
-    } finally {
-      info.mockRestore();
-      upstream.mockRestore();
-    }
+    const response = await outbound(id).fetch(new Request('https://registry.npmjs.org/webcrack'));
+    expect(await response.text()).toBe('package');
+    expect(upstream.mock.calls[0]![1]).toEqual({ redirect: 'manual' });
+    expect(JSON.parse(info.mock.calls[0]![0] as string)).toEqual({
+      ...identity,
+      method: 'GET',
+      host: 'registry.npmjs.org',
+      path: '/webcrack',
+      allowed: true,
+    });
   });
 
   it.each([
@@ -335,14 +320,9 @@ describe('the Agent sandbox outbound policy', () => {
   ])('refuses and logs %s', async (_case, url, method) => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
     const upstream = vi.spyOn(globalThis, 'fetch');
-    try {
-      const response = await outbound().fetch(new Request(url, { method }));
-      expect(response.status).toBe(403);
-      expect(upstream).not.toHaveBeenCalled();
-      expect(JSON.parse(info.mock.calls[0]![0] as string)).toMatchObject({ allowed: false, method });
-    } finally {
-      info.mockRestore();
-      upstream.mockRestore();
-    }
+    const response = await outbound().fetch(new Request(url, { method }));
+    expect(response.status).toBe(403);
+    expect(upstream).not.toHaveBeenCalled();
+    expect(JSON.parse(info.mock.calls[0]![0] as string)).toMatchObject({ allowed: false, method });
   });
 });

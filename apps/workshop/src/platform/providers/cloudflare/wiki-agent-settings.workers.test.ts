@@ -6,8 +6,7 @@ import { scriptReviewAgentSettingsPolicy } from '@daoyuan/script-review/domain/a
 import { wikiAgentSettingsPolicy, wikiAgentSettingsViewCodec } from '@daoyuan/wiki-authoring/agent/settings';
 
 import { readAgentSettingsView } from './agent-settings-object';
-import { WIKI_AGENT_MODEL_ACCESS } from './wiki-agent-gateway';
-import { WorkshopWikiAgentSettings } from './wiki-agent-settings';
+import { WIKI_AGENT_MODEL_ACCESS, WorkshopWikiAgentSettings } from './wiki-agent-settings';
 
 /** A Durable Object SQLite handle over an in-memory database. */
 function sqliteStorage() {

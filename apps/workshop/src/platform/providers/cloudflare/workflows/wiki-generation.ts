@@ -39,8 +39,12 @@ function generationStep(step: ThinkWorkflowStep): WikiGenerationStep {
  */
 function logLaneResult(result: WikiGenerationLaneResult, executionId: string): void {
   const counts: Record<string, number> = {};
+  const failedByReason: Record<string, number> = {};
   if (result.status === 'completed') {
-    for (const { status } of result.entries) counts[status] = (counts[status] ?? 0) + 1;
+    for (const entry of result.entries) {
+      counts[entry.status] = (counts[entry.status] ?? 0) + 1;
+      if (entry.status === 'failed') failedByReason[entry.reason] = (failedByReason[entry.reason] ?? 0) + 1;
+    }
   }
   const unwritten = (counts.failed ?? 0) + (counts.refused ?? 0);
   if (result.status !== 'completed' || unwritten > 0) {
@@ -53,8 +57,12 @@ function logLaneResult(result: WikiGenerationLaneResult, executionId: string): v
       actionId: result.runId,
       retryable: false,
       errorProjection: result.status === 'completed'
-        ? { kind: 'WikiGenerationEntriesUnwritten', counters: counts }
-        : { kind: 'WikiGenerationLaneUnavailable', reason: result.reason },
+        ? {
+          kind: 'WikiGenerationEntriesUnwritten',
+          counters: counts,
+          ...(counts.failed ? { cause: { kind: 'WikiGenerationEntryFailures', counters: failedByReason } } : {}),
+        }
+        : { kind: 'WikiGenerationLaneUnavailable', reason: result.reason, counters: { refreshed: result.refreshed } },
     });
   }
   console.info(JSON.stringify({
@@ -71,10 +79,11 @@ function logLaneResult(result: WikiGenerationLaneResult, executionId: string): v
         sdkRevision: result.sdkRevision,
         entries: result.entries.length,
         counts,
+        failedByReason,
         usage: result.usage,
         wallMs: result.finishedAt - result.startedAt,
       }
-      : { reason: result.reason }),
+      : { reason: result.reason, refreshed: result.refreshed }),
   }));
 }
 

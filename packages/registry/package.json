@@ -95,7 +95,6 @@
     "./ui/client/session/WorkshopConsumerRegistryProvider": "./src/ui/client/session/WorkshopConsumerRegistryProvider.tsx",
     "./ui/client/workshop-modal-images": "./src/ui/client/workshop-modal-images.tsx",
     "./ui/registry.css": "./src/ui/registry.css",
-    "./ui/workshop-embed.css": "./src/ui/workshop-embed.css",
     "./ui/workshop-modal.css": "./src/ui/workshop-modal.css"
   },
   "scripts": {

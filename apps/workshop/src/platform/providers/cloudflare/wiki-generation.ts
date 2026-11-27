@@ -2,14 +2,15 @@ import 'server-only';
 
 import { env } from 'cloudflare:workers';
 
-import { agentCredentialAvailable } from '@daoyuan/agent-runtime/model';
+import { agentCredentialAvailable } from '@daoyuan/agent-runtime/model-access';
 import { readAgentSdkManifest } from '@daoyuan/agent-runtime/published-sdk';
 import {
   startWikiGeneration,
   type WikiGenerationRequest,
   type WikiGenerationStart,
+  type WikiGenerationStartRuntime,
 } from '@daoyuan/wiki-authoring/agent/generation';
-import { wikiAgentSettingsPolicy, type WikiAgentSettingsView } from '@daoyuan/wiki-authoring/agent/settings';
+import { createRunWikiGenerationOperation, WikiGenerationOperationConflict, type RunWikiGenerationOperation } from '@daoyuan/wiki-authoring/server/generation-operation';
 import {
   failPendingWikiGenerationLane,
   recordWikiGenerationRun,
@@ -18,64 +19,72 @@ import {
   readWikiGenerationTargets,
   readWikiPackageOfRegistryRequest,
 } from '@daoyuan/wiki-authoring/server/generation-source';
+import { WorkshopPublisherAdministrationError } from '@daoyuan/workshop-governance/identity/domain';
+import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import { withWorkshopDb } from '@/platform/database';
 
 import { evaluateWorkshopWikiGenerationFlag } from './access-flag';
-import { readAgentSettingsRows, readAgentSettingsView } from './agent-settings-object';
-import { WIKI_AGENT_MODEL_ACCESS, WORKSHOP_WIKI_SDK } from './wiki-agent-gateway';
+import { readAgentSettingsRows } from './agent-settings-object';
+import { WORKSHOP_WIKI_SDK } from './wiki-sdk';
+import { WIKI_AGENT_MODEL_ACCESS } from './wiki-agent-settings';
 import { requestWikiPublication } from './wiki-publication';
-import { wikiGenerationLaneInstanceId } from './workflow-instance-id';
+import { wikiGenerationLaneAgentName, wikiGenerationLaneInstanceId } from './workflow-instance-id';
 
-/**
- * Plans, and with `apply` starts, the generation runs of a package: one
- * Agent and one Workflow per lane, each Agent holding the settings the run
- * fixed. Unavailable while the generation flag is off
- * for the package or the Agent has no usable settings, key or SDK commit.
- */
-export function startWorkshopWikiGeneration(request: WikiGenerationRequest): Promise<WikiGenerationStart> {
-  return startWikiGeneration(request, {
-    enabled: (packageId) => evaluateWorkshopWikiGenerationFlag(env.WORKSHOP_ACCESS_FLAGS, packageId),
+function wikiGenerationRuntime(packageId: string): WikiGenerationStartRuntime {
+  return {
+    enabled: (id) => evaluateWorkshopWikiGenerationFlag(env.WORKSHOP_ACCESS_FLAGS, id),
     readSettings: () => readAgentSettingsRows(env.WORKSHOP_WIKI_AGENT_SETTINGS),
     credentialAvailable: (provider) => agentCredentialAvailable(env, WIKI_AGENT_MODEL_ACCESS, provider),
     readSdkManifest: (revision) => readAgentSdkManifest(env.WORKSHOP_PRIVATE_OBJECTS, WORKSHOP_WIKI_SDK, revision),
-    readTargets: (packageId) => withWorkshopDb((database) => readWikiGenerationTargets(database, packageId)),
+    readTargets: (id) => withWorkshopDb((database) => readWikiGenerationTargets(database, id)),
     newRunId: () => crypto.randomUUID(),
     recordRun: (record) => withWorkshopDb((database) => recordWikiGenerationRun(database, record)),
     failLane: (input) => withWorkshopDb((database) => failPendingWikiGenerationLane(database, input)),
     startLane(input, settings) {
-      const lane = `${input.runId}-${input.lane}`;
+      const lane = wikiGenerationLaneAgentName(input);
       return env.WORKSHOP_WIKI_SUMMARY_AGENT.getByName(lane).startGeneration(
         input,
         settings,
         wikiGenerationLaneInstanceId(input),
       );
     },
-    reportLaneFailure: (error, lane) => reportWorkshopFailure(error, {
+    reportStartFailure: (error, lane) => reportWorkshopFailure(error, {
       level: 'warning',
       boundary: 'maintenance',
       subsystem: 'publication',
-      operation: 'start_wiki_generation_lane',
-      executionId: wikiGenerationLaneInstanceId(lane),
+      operation: lane === undefined ? 'read_wiki_generation_settings' : 'start_wiki_generation_lane',
+      ...(lane === undefined ? { workItemId: packageId } : { executionId: wikiGenerationLaneInstanceId(lane) }),
       retryable: true,
     }),
-  });
+  };
 }
-
 
 /**
- * The WikiSummaryAgent settings as administrators see them: the decoded rows,
- * or the columns that keep them invalid, and whether the provider's
- * credential is set. Key values never leave the Worker.
+ * Plans, and with `apply` starts, the generation runs of a package: one
+ * Agent and one Workflow per lane, each Agent holding the settings the run
+ * fixed for writing. Automatic image refresh only needs the generation flag.
  */
-export function readWorkshopWikiAgentSettingsView(): Promise<WikiAgentSettingsView> {
-  return readAgentSettingsView(env, {
-    namespace: env.WORKSHOP_WIKI_AGENT_SETTINGS,
-    policy: wikiAgentSettingsPolicy,
-    model: WIKI_AGENT_MODEL_ACCESS,
-  });
+export function startWorkshopWikiGeneration(request: WikiGenerationRequest): Promise<WikiGenerationStart> {
+  return startWikiGeneration(request, wikiGenerationRuntime(request.packageId));
 }
+
+const runOperation = createRunWikiGenerationOperation(
+  withWorkshopDb, wikiGenerationRuntime, wikiGenerationLaneInstanceId,
+);
+
+export const runWorkshopWikiGenerationOperation: RunWikiGenerationOperation = async (operation, decode, admit) => {
+  try {
+    return await runOperation(operation, decode, admit);
+  } catch (cause) {
+    if (cause instanceof WikiGenerationOperationConflict) {
+      throw new WorkshopPublisherAdministrationError('MUTATION_ID_CONFLICT', cause.message, { cause });
+    }
+    // Admission or a previous invocation may have committed before its response was lost.
+    throw new WorkshopMutationOutcomeUnknownError(cause);
+  }
+};
 
 /** A release publication, a yank, a withdrawal or a restoration that the Registry applied. */
 type WikiSourceEvent = Readonly<{ kind: 'availability_changed'; requestId: string }>;

@@ -751,7 +751,7 @@ describe('local PackageRelease controlled content', () => {
     );
   });
 
-  it('restores the complete package body atomically while preserving every switch', () => {
+  it('restores only modified, readable package bodies and keeps their switches', () => {
     const restored = restoreAllOriginal(createState());
 
     expect(restored.entries.map(({ proposed }) => proposed.contentStatus)).toEqual([
@@ -760,7 +760,7 @@ describe('local PackageRelease controlled content', () => {
       'exact',
     ]);
     expect(restored.entries.map(({ proposedBodyMode }) => proposedBodyMode)).toEqual([
-      'restore-signed',
+      'preserve-current',
       'restore-signed',
       'restore-signed',
     ]);
@@ -777,13 +777,11 @@ describe('local PackageRelease controlled content', () => {
         localOnly: 'must stay local',
       });
 
-    const unavailable = createState(REGEX_ENTRY_ID);
-    expectInvariant(
-      () => restoreAllOriginal(unavailable),
-      'ENTRY_UNAVAILABLE',
-    );
-    expect(unavailable.entries.find(({ entryId }) => entryId === CHARACTER_ENTRY_ID)
-      ?.proposed.contentStatus).toBe('modified-package-content');
+    const partial = restoreAllOriginal(createState(REGEX_ENTRY_ID));
+    expect(partial.entries.find(({ entryId }) => entryId === CHARACTER_ENTRY_ID)
+      ?.proposed.contentStatus).toBe('exact');
+    expect(partial.entries.find(({ entryId }) => entryId === REGEX_ENTRY_ID)
+      ?.proposed.raw).toBeNull();
   });
 
   it('synchronizes an exact Proposal switch projection without touching content', () => {

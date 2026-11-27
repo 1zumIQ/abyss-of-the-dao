@@ -223,7 +223,7 @@ function actualDiagnosticForVerdict(
     : Object.freeze({ code: diagnostic.code, effect: diagnostic.effect });
 }
 
-function proposedPackageSupersedesActualDiagnostics(
+export function proposedPackageSupersedesActualDiagnostics(
   actualPackage: LocalPreviewActualPackageV1,
   proposedPackage: LocalPreviewProposedPackageV1 | undefined,
 ): boolean {

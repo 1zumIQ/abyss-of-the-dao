@@ -31,8 +31,8 @@ export function PreviewDockWorkbench({ preview, surface, checksRequest, onRepair
   const t = useTranslations(localPreviewMessages);
   const { card, projection } = preview.state;
   const headerStats = useMemo(
-    () => workshopPreviewHeaderStats(card, projection.packages, t),
-    [card, projection.packages, t],
+    () => workshopPreviewHeaderStats(card, projection.packages, projection.diff.summary.changedNodes, t),
+    [card, projection.packages, projection.diff.summary.changedNodes, t],
   );
   const session = useConfigurationSession(preview, { busy: false, headerStats });
   return (

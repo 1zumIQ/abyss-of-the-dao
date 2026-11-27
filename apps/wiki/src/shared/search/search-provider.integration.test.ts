@@ -250,8 +250,12 @@ describe('Wiki Catalog browser search provider', () => {
     ))).toBe(false);
   });
 
-  it('rejects a same-size document set whose keys do not match the page', async () => {
+  it.each([false, true])('rejects a same-size set with different page keys (cache warmed: %s)', async (warm) => {
     vi.stubGlobal('fetch', vi.fn(routeResponse));
+    if (warm) {
+      const valid = getWikiCatalogSearchProvider(identity, session, expectedKeys);
+      expect((await valid.search('林若悠', new AbortController().signal)).status).toBe('success');
+    }
     const wrongKeys = ['character:999999', ...expectedKeys.slice(1)];
     const provider = getWikiCatalogSearchProvider(identity, session, wrongKeys);
     await expect(provider.search('林若悠', new AbortController().signal)).resolves.toEqual({ status: 'unavailable', reason: 'provider-failed' });

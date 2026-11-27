@@ -23,8 +23,6 @@ import {
   installedEntrySourceKindV1,
   installedPackageReleaseRecognitionDiagnosticCodes,
   installedPackageReleaseRecognitionDiagnosticEffects,
-  isWorkshopTavernLedgerPackageInventoryExactV1,
-  isWorkshopTavernRecognizedInventoryCoveredByLedgerV1,
   type InstalledPackageRecognitionV1,
   type InstalledPackageReleaseRecognitionDiagnosticCode,
   type InstalledPackageReleaseRecognitionStatus,
@@ -64,6 +62,8 @@ export const localPreviewActualDiagnosticCodes = [
   'TAVERN_HOST_INCOMPATIBLE',
   'TAVERN_COMPONENT_SELECTION_INVALID',
   'TAVERN_INSTALLATION_DRIFT',
+  'TAVERN_UNMANAGED_WORLDBOOK_ENTRIES',
+  'TAVERN_COMPONENT_SELECTION_RESET',
   'TAVERN_INSTALLATION_RECOVERY_REQUIRED',
   'TAVERN_ORPHAN_BINDING_MARKER',
   'TAVERN_OWNERSHIP_AMBIGUOUS',
@@ -250,6 +250,8 @@ export const localPreviewActualDiagnosticEffectsV1 = {
   TAVERN_HOST_INCOMPATIBLE: 'blocking',
   TAVERN_COMPONENT_SELECTION_INVALID: 'blocking',
   TAVERN_INSTALLATION_DRIFT: 'blocking',
+  TAVERN_UNMANAGED_WORLDBOOK_ENTRIES: 'blocking',
+  TAVERN_COMPONENT_SELECTION_RESET: 'warning',
   TAVERN_INSTALLATION_RECOVERY_REQUIRED: 'warning',
   TAVERN_ORPHAN_BINDING_MARKER: 'warning',
   TAVERN_OWNERSHIP_AMBIGUOUS: 'blocking',
@@ -580,32 +582,6 @@ function hydratedDocumentLookup(
   )));
 }
 
-function hasWithdrawnSourceInventoryDrift(
-  snapshot: LocalSnapshotV1,
-  recognition: InstalledPackageRecognitionV1,
-  closure: HydratedReleaseDocumentClosureV1 | null,
-): boolean {
-  const installedPackages = snapshot.tavern?.installation?.packages ?? [];
-  const withdrawn = closure?.withdrawn ?? [];
-  return withdrawn.length > 0 && (
-    !isWorkshopTavernRecognizedInventoryCoveredByLedgerV1(
-      snapshot,
-      recognition,
-    )
-    || withdrawn.some(({ packageId, version }) => {
-      const installed = installedPackages.filter((pkg) => (
-        pkg.packageId === packageId && pkg.version === version
-      ));
-      return installed.length !== 1
-        || !isWorkshopTavernLedgerPackageInventoryExactV1(
-          snapshot,
-          installed[0]!,
-          recognition,
-        );
-    })
-  );
-}
-
 function localSourceActivation(
   snapshot: LocalSnapshotV1,
   source: InstalledPackageMarkerSourceV1,
@@ -924,6 +900,7 @@ const tavernCaptureDiagnosticCode = {
   'host-incompatible': 'TAVERN_HOST_INCOMPATIBLE',
   'component-selection-invalid': 'TAVERN_COMPONENT_SELECTION_INVALID',
   'installation-drift': 'TAVERN_INSTALLATION_DRIFT',
+  'component-selection-reset': 'TAVERN_COMPONENT_SELECTION_RESET',
   'installation-recovery-required': 'TAVERN_INSTALLATION_RECOVERY_REQUIRED',
   'orphan-binding-marker': 'TAVERN_ORPHAN_BINDING_MARKER',
   'ownership-ambiguous': 'TAVERN_OWNERSHIP_AMBIGUOUS',
@@ -968,14 +945,20 @@ function tavernCaptureDiagnosticCodes(
   // A notice from a newer writer is kept and never reads as clean.
   const notices = tavern.diagnostics.filter(({ code }) => (
     code !== 'third-party-scripts-unreadable' || failures.length === 0
-  )).map(({ code, ownership }) => (
-    isKnownTavernNotice(code)
+  )).map(({ code, ownership, unmanagedWorldbookEntries }) => {
+    if (code === 'installation-drift' && unmanagedWorldbookEntries !== undefined) {
+      return diagnostic('TAVERN_UNMANAGED_WORLDBOOK_ENTRIES', [{
+        kind: 'third-party-entries',
+        ...unmanagedWorldbookEntries,
+      }]);
+    }
+    return isKnownTavernNotice(code)
       ? diagnostic(
           tavernCaptureDiagnosticCode[code],
           ownership === undefined ? [] : [{ kind: 'ownership' as const, ...ownership }],
         )
-      : diagnostic('TAVERN_CAPTURE_NOTICE_UNRECOGNIZED')
-  ));
+      : diagnostic('TAVERN_CAPTURE_NOTICE_UNRECOGNIZED');
+  });
   const unusableByCode = new Map<LocalPreviewActualDiagnosticCode, WorkshopTavernSnapshotUnusableItemV1[]>();
   for (const item of tavern.unusableItems) {
     const code = unusableItemDiagnosticCode[item.scope];
@@ -1069,11 +1052,6 @@ export function createLocalPreviewActualStateV1(input: Readonly<{
     ...componentProjection.diagnostics,
     ...input.binding.entries.flatMap(({ diagnostics }) => diagnostics.map(cardDiagnostic)),
     ...packageProjection.packages.flatMap(({ diagnostics }) => diagnostics),
-    ...(hasWithdrawnSourceInventoryDrift(
-      input.snapshot,
-      input.recognition,
-      input.closure,
-    ) ? ['TAVERN_INSTALLATION_DRIFT' as const] : []),
     ...tavernCaptureDiagnosticCodes(input.snapshot),
     ...tavernEnvironmentDiagnostics(input.snapshot),
   ];

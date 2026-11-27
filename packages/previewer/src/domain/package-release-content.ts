@@ -993,12 +993,13 @@ export function applyLocalPreviewPackageContentOperationV1(
   if (!parsed.success) fail('ACTION_INVALID');
 
   if (parsed.data.kind === 'restore-package-original') {
-    if (state.entries.some(({ proposed }) => proposed.raw === null)) {
-      fail('ENTRY_UNAVAILABLE');
-    }
     return deepFreezeLocalPreviewValue({
       ...state,
-      entries: state.entries.map(restoreEntryOriginal),
+      entries: state.entries.map((entry) => (
+        entry.proposed.contentStatus === 'modified-package-content'
+          ? restoreEntryOriginal(entry)
+          : entry
+      )),
     }) as LocalPreviewPackageContentStateV1;
   }
 

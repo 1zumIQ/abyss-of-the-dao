@@ -74,6 +74,7 @@ declare module 'cloudflare:workers' {
     IMAGES: ImagesBinding;
     WORKSHOP_VALIDATION_WORKFLOW: Workflow;
     WORKSHOP_PUBLICATION_WORKFLOW: Workflow;
+    WORKSHOP_WIKI_GENERATION_WORKFLOW: Workflow;
     WIKI_DATASETS?: KVNamespace;
     WIKI_PUBLICATION_WORKFLOW: Workflow;
     // worker-configuration.d.ts types the Agent namespace for the Workers build.

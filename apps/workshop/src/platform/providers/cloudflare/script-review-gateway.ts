@@ -1,19 +1,10 @@
 import 'server-only';
 
-import type { AgentModelAccess } from '@daoyuan/agent-runtime/model';
 import type { PublishedAgentSdk } from '@daoyuan/agent-runtime/published-sdk';
 import { buildScriptReviewReferencePrefix } from '@daoyuan/blob/workshop';
 import { createScriptReviewGatewayClassifier } from '@daoyuan/script-review/agent/classifier';
-import { scriptReviewAgentSettingsPolicy } from '@daoyuan/script-review/domain/agent-settings';
 import { scriptReviewSdk } from '@daoyuan/script-review/domain/references';
 import type { ScriptReviewClassifier } from '@daoyuan/script-review/workflow/classifier';
-
-/** How the Script Review Agent reaches its model: its own key secrets and gateways. */
-export const SCRIPT_REVIEW_AGENT_MODEL_ACCESS = Object.freeze({
-  agent: 'Script Review Agent',
-  keySecretPrefix: scriptReviewAgentSettingsPolicy.keySecretPrefix,
-  gatewayBinding: 'SCRIPT_REVIEW_AI_GATEWAY_ID' satisfies keyof Cloudflare.Env,
-}) satisfies AgentModelAccess;
 
 /** The review SDK's published commits in this Worker's private bucket. */
 export const WORKSHOP_SCRIPT_REVIEW_SDK = Object.freeze({

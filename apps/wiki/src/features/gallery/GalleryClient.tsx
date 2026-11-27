@@ -164,6 +164,9 @@ function GalleryClientContent({
   const isGalleryModalPath = isRootModalSlotPath(pathname);
   const freezeGridMeasurements = modalVariant === 'gallery'
     && (hasRouteModal || isGalleryModalPath);
+  // The opening modal owns the background search before its detail URL commits.
+  const preserveBackgroundSearch = modalVariant === 'gallery'
+    && (hasRouteModal || pathname !== galleryPath);
   const resetModalBackgroundFilters = useCallback((remainingSearch?: string) => {
     patchModalInteractionState((previous) => {
       if (previous.variant !== 'gallery') return {};
@@ -198,10 +201,8 @@ function GalleryClientContent({
     characters: data.characters,
     packages: 'packages' in data ? data.packages : NO_PACKAGES,
     favoriteIds,
-    pathname,
     source,
-    modalVariant,
-    modalBackgroundSearch,
+    preservedBackgroundSearch: preserveBackgroundSearch ? modalBackgroundSearch : undefined,
     onResetModalBackgroundFilters: resetModalBackgroundFilters,
   });
   const ordering = useGalleryOrdering({

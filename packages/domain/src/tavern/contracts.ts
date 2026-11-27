@@ -930,9 +930,18 @@ export const WORKSHOP_TAVERN_SNAPSHOT_NOTICE_CODES = Object.freeze([
   ...workshopTavernSnapshotSchemaV1.shape.diagnostics.element.shape.code.options,
   'third-party-scripts-unreadable',
   'primary-worldbook-missing',
+  'component-selection-reset',
 ] as const);
 
 export type WorkshopTavernSnapshotNoticeCode = typeof WORKSHOP_TAVERN_SNAPSHOT_NOTICE_CODES[number];
+
+const unmanagedWorldbookEntriesEvidenceSchema = z.strictObject({
+  entries: z.array(z.strictObject({
+    uid: z.number().int().nonnegative().safe(),
+    name: z.string().max(160).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value)),
+  })).min(1).max(16),
+  omittedCount: z.number().int().nonnegative().max(WORKSHOP_TAVERN_READ_LIMITS.entries),
+});
 
 /**
  * A condition a capture reports, beside what it observed. Notices are an
@@ -945,12 +954,14 @@ export type WorkshopTavernSnapshotNoticeCode = typeof WORKSHOP_TAVERN_SNAPSHOT_N
 export const workshopTavernSnapshotNoticeSchemaV1 = z.looseObject({
   code: z.string().max(64).regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u),
   ownership: workshopTavernOwnershipEvidenceSchema.optional(),
+  unmanagedWorldbookEntries: unmanagedWorldbookEntriesEvidenceSchema.optional(),
 });
 
 /** A notice this writer emits. */
 export type WorkshopTavernSnapshotKnownNoticeV1 = Readonly<{
   code: WorkshopTavernSnapshotNoticeCode;
   ownership?: WorkshopTavernOwnershipEvidence;
+  unmanagedWorldbookEntries?: z.infer<typeof unmanagedWorldbookEntriesEvidenceSchema>;
 }>;
 
 /** The records a v6 snapshot holds, which share one capacity. */

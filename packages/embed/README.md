@@ -10,4 +10,8 @@ React-free embedding primitives for code that runs in a host page or an iframe: 
 
 `/protocol/messages`, `/protocol/theme`, `/protocol/host-theme`, `/host/capabilities`, `/host/parent-window`, `/host/window-module`, `/host/random-id`, `/host/frame-copy`
 
+Wiki and Workshop embed documents share `/host/transparent-canvas.css`. Their
+iframe hosts use a transparent background and `color-scheme: normal` to match
+the embedded document. The app theme controls the dialog colors.
+
 The iframe message lineage is recorded with Applause's messages in the [Applause README](../applause/README.md#wire-lineages).

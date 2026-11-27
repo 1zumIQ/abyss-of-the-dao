@@ -152,16 +152,16 @@ describe('Catalog search resource routes', () => {
         searchAssets.loadArtifact('v53', scope as 'lore', kind, request, manifest)
       ),
     } : 410 as const));
-    const scopes = ['characters', 'lore'];
+    const acceptsScope = (scope: string) => scope === 'characters' || scope === 'lore';
 
-    const lore = await getSearchResourceResponse(locate, scopes, `lore.orama.${revision}.json`);
+    const lore = await getSearchResourceResponse(locate, acceptsScope, `lore.orama.${revision}.json`);
     const builtin = await getCatalogSearchResourceResponse('v53', `lore.orama.${revision}.json`);
     expect(lore.status).toBe(200);
     expect(Object.fromEntries(lore.headers)).toEqual(Object.fromEntries(builtin.headers));
-    expect((await getSearchResourceResponse(locate, scopes, `lore.orama.${'0'.repeat(64)}.json`)).status).toBe(410);
+    expect((await getSearchResourceResponse(locate, acceptsScope, `lore.orama.${'0'.repeat(64)}.json`)).status).toBe(410);
 
     locate.mockClear();
-    const foreign = await getSearchResourceResponse(locate, scopes, `fortunes.orama.${revision}.json`);
+    const foreign = await getSearchResourceResponse(locate, acceptsScope, `fortunes.orama.${revision}.json`);
     expect(foreign.status).toBe(404);
     expect(foreign.headers.get('Cache-Control')).toBe('no-store');
     expect(locate).not.toHaveBeenCalled();

@@ -172,16 +172,17 @@ export function inspectManagedWorldbook(
     if (componentSelection.status === 'invalid') {
       diagnostics.push({ code: 'component-selection-invalid' });
     }
-    if (
-      componentSelection.status === 'valid'
-      && (
-        componentSelection.data.installationId
-          !== decodedLedgers[0].data.installationId
-        || componentSelection.data.revision !== decodedLedgers[0].data.revision
-        || componentSelection.data.planHash !== decodedLedgers[0].data.planHash
-      )
-    ) {
+    let selected = componentSelection.status === 'valid' ? componentSelection.data : null;
+    const ledger = decodedLedgers[0].data;
+    if (selected !== null && selected.installationId !== ledger.installationId) {
       diagnostics.push({ code: 'installation-drift' });
+    } else if (selected !== null && (
+      selected.revision !== ledger.revision || selected.planHash !== ledger.planHash
+    )) {
+      // The ledger still owns the installation. Rebuild its stale preferences
+      // from live switches, keeping the raw old value in the write precondition.
+      diagnostics.push({ code: 'component-selection-reset' });
+      selected = null;
     }
 
     candidateEvidence.push(evidence);
@@ -189,10 +190,8 @@ export function inspectManagedWorldbook(
       name: worldbook.name,
       bound,
       binding: decodedBindings[0].data,
-      ledger: decodedLedgers[0].data,
-      componentSelection: componentSelection.status === 'valid'
-        ? componentSelection.data
-        : null,
+      ledger,
+      componentSelection: selected,
       bindingEntry: decodedBindings[0].entry,
       ledgerEntry: decodedLedgers[0].entry,
     });
@@ -373,6 +372,24 @@ export function managedIdentityForRegex(
     kind: 'regex',
     regexId: regex.id,
   };
+}
+
+/** Local locators for ordinary entries that the managed replacement would omit. */
+export function unmanagedWorldbookEntries(
+  entries: readonly WorkshopTavernHostWorldbookEntry[],
+): WorkshopTavernSnapshotKnownNoticeV1['unmanagedWorldbookEntries'] {
+  const unmanaged = entries.filter((entry) => (
+    !isControlEntry(entry)
+    && inspectWorkshopTavernEntryIdentity(entry).status === 'missing'
+    && parseWorkshopManagedEntryMarkerV1(entry.name) === null
+  ));
+  if (unmanaged.length === 0) return undefined;
+  const named = unmanaged.slice(0, 16).map(({ name, uid }) => ({
+    uid,
+    name: Array.from(name.split(/\r?\n/u, 1)[0] ?? '').slice(0, 80).join('')
+      .replace(/[\p{Cc}\p{Cs}]/gu, ' '),
+  }));
+  return { entries: named, omittedCount: unmanaged.length - named.length };
 }
 
 function validateWorldbookInventory(

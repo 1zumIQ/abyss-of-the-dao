@@ -44,15 +44,15 @@ describe('a character fact’s gallery filter link', () => {
     expect(hrefs).toEqual({});
   });
 
-  it('opens the Workshop gallery for a Workshop character, whose factions are open', () => {
+  it('opens the Workshop gallery with the exact world and faction the package names', () => {
     const entry = {
       kind: 'workshop',
-      workshop: { document: { facets: { world: '仙界', affiliation: 'Sword Hall', realmTier: '未知' } } },
+      workshop: { document: { facets: { world: 'Sky%2CSea', affiliation: 'Sky%2CSea、Sword Hall', realmTier: '未知' } } },
     } as unknown as CharacterEntry;
     const hrefs = characterFacetFilterHrefs(entry);
 
-    expect(readLink(hrefs.world)).toMatchObject({ path: '/characters/workshop', world: ['仙界'] });
-    expect(readLink(hrefs.affiliation).affiliation).toEqual(['Sword Hall']);
+    expect(readLink(hrefs.world)).toMatchObject({ path: '/characters/workshop', world: ['Sky%2CSea'] });
+    expect(readLink(hrefs.affiliation).affiliation).toEqual(['Sky%2CSea', 'Sword Hall']);
     expect(hrefs.realm).toBeUndefined();
   });
 });

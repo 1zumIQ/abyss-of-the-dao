@@ -1,8 +1,7 @@
 import { z } from 'zod';
-import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
+import { createCurrentVersionedEnvelopeCodec, createEnvelopeSchema, createVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import {
   CATALOG_SEARCH_DOCUMENTS_SCHEMA_VERSION,
-  CATALOG_SEARCH_MANIFEST_SCHEMA_VERSION,
   searchDocumentsDataSchema,
   searchManifestDataSchema,
   searchScopeDescriptorSchema,
@@ -17,18 +16,21 @@ import {
 } from '@daoyuan/content/search';
 import { WORKSHOP_WIKI_ID_PREFIX } from '@daoyuan/content/workshop-identity';
 
-/**
- * Search artifacts of the catalog's Workshop content: one index of every
- * Workshop entry across all packages. They use the builtin formats with two
- * differences: `sourceVersion` is the constant `WORKSHOP_SEARCH_SOURCE`, and
- * Workshop packages have Wiki entries only, so the scopes are characters and
- * Lore. Both scopes are always present, empty or not.
- */
-
-/** The `sourceVersion` of the Workshop search resources. */
 export const WORKSHOP_SEARCH_SOURCE = 'workshop' as const;
 const workshopSourceSchema = z.literal(WORKSHOP_SEARCH_SOURCE);
 const workshopScopeSchema = z.enum(WIKI_ENTRY_SEARCH_SCOPES);
+
+// Catalog KV scope names admit 32 characters, including "characters-".
+export const WORKSHOP_SEARCH_MAX_PREFIX = 21;
+const shardName = z.string().regex(new RegExp(`^(?:${WIKI_ENTRY_SEARCH_SCOPES.join('|')})(?:-[01]{1,${WORKSHOP_SEARCH_MAX_PREFIX}})?$`, 'u'));
+
+export function isWorkshopSearchShard(scope: string): boolean {
+  return shardName.safeParse(scope).success;
+}
+
+function documentScope(scope: string): WikiEntrySearchScope {
+  return workshopScopeSchema.parse(scope.split('-')[0]);
+}
 
 function workshopSearchKeyIssue(scope: WikiEntrySearchScope, key: string): string | null {
   const entry = wikiEntryOfSearchKey(key);
@@ -50,22 +52,38 @@ export const workshopSearchDocumentsCodec = createCurrentVersionedEnvelopeCodec(
     }),
 });
 
-export const workshopSearchManifestCodec = createCurrentVersionedEnvelopeCodec({
-  schemaVersion: CATALOG_SEARCH_MANIFEST_SCHEMA_VERSION,
-  dataSchema: searchManifestDataSchema.extend({
-    sourceVersion: workshopSourceSchema,
-    scopes: z.strictObject({
-      characters: searchScopeDescriptorSchema,
-      lore: searchScopeDescriptorSchema,
-    }),
+const manifestData = searchManifestDataSchema.extend({ sourceVersion: workshopSourceSchema });
+const singleIndexManifest = createEnvelopeSchema(1, manifestData.extend({
+  scopes: z.strictObject({ characters: searchScopeDescriptorSchema, lore: searchScopeDescriptorSchema }),
+}));
+const partitionedManifest = manifestData.extend({
+  scopes: z.record(shardName, searchScopeDescriptorSchema).superRefine((scopes, context) => {
+    const names = Object.keys(scopes).sort();
+    for (const [index, name] of names.entries()) {
+      if (names[index + 1]?.startsWith(name)) {
+        context.addIssue({ code: 'custom', message: 'Search shard prefixes must be disjoint' });
+      }
+    }
   }),
+});
+
+export const workshopSearchManifestCodec = createVersionedEnvelopeCodec({
+  schemaVersion: 2,
+  dataSchema: partitionedManifest,
+  persistedSchema: z.discriminatedUnion('schemaVersion', [singleIndexManifest, createEnvelopeSchema(2, partitionedManifest)]),
+  migrate: (previous) => previous.data,
+  downlevel: [{ schemaVersion: 1, envelopeSchema: singleIndexManifest, lower: (data) => data }],
 });
 
 export const workshopSearchArtifactPolicy: SearchArtifactPolicy = {
   manifest: workshopSearchManifestCodec,
+  encodeManifest: (data) => workshopSearchManifestCodec.encode({
+    ...data, sourceVersion: workshopSourceSchema.parse(data.sourceVersion),
+  }),
+  documentScope,
   documents: workshopSearchDocumentsCodec,
   validateDocumentKeys(scope, documents, expectedKeys) {
-    const parsed = workshopScopeSchema.parse(scope);
+    const parsed = documentScope(scope);
     for (const { key } of documents) {
       const message = workshopSearchKeyIssue(parsed, key);
       if (message !== null) throw new TypeError(message);

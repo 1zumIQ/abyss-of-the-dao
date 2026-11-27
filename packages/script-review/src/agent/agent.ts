@@ -4,7 +4,7 @@ import { tool } from 'ai';
 import { z } from 'zod';
 
 import { AttemptAgent, type AttemptAgentDelivery } from '@daoyuan/agent-runtime/attempt-agent';
-import type { AgentModelEnv } from '@daoyuan/agent-runtime/model';
+import type { AgentModelEnv } from '@daoyuan/agent-runtime/model-access';
 import { AGENT_ANALYSIS_ROOTS, AGENT_COMMAND_TOOL } from '@daoyuan/agent-runtime/sandbox';
 import { agentWorkspaceRelativePath } from '@daoyuan/agent-runtime/workspace';
 import { SCRIPT_REVIEW_AGENT_MAX_PROMPT_TIMEOUT_MINUTES } from '@daoyuan/script-review/domain/agent-settings';
@@ -158,8 +158,9 @@ export abstract class ScriptReviewAgent<Env extends Cloudflare.Env & AgentModelE
           + `returning triage probabilities for the ${SCRIPT_REVIEW_RISK_QUESTIONS.length} risk questions. Calls are limited per attempt; a range over the request `
           + 'budget is refused without using one.',
         inputSchema: scriptReviewClassifierToolInputSchema,
-        execute: async (input) => classifyScriptReviewAgentExcerpt(input, {
+        execute: (input, { abortSignal }) => classifyScriptReviewAgentExcerpt(input, {
           attemptId: this.name,
+          signal: abortSignal,
           classifier: this.delivery.classifier(this.env),
           readView: async (entryId, view) => this.readView(await this.answerContext(), entryId, view),
           readInput: (entryId) => this.readWorkspaceFile(`${SCRIPT_REVIEW_MATERIALS_ROOT}/${scriptReviewClassifierInputPath(agentWorkspaceRelativePath(entryId))}`),

@@ -192,11 +192,19 @@ describe('agentConversationFailure', () => {
     expect(agentConversationFailure(failure('ThinkPromptError', 'Model ended the turn without calling the answer tool')))
       .toBe('unusable_answer');
     expect(agentConversationFailure(failure('ThinkPromptError', REQUEST_RETRIED))).toBe('provider');
-    expect(agentConversationFailure(failure('ThinkPromptError', UNRECOVERED))).toBe('provider');
+  });
+
+  it.each([
+    ['ThinkPromptError', UNRECOVERED],
+    ['ThinkPromptError', 'Failed after 3 attempts. Last error: Input too long'],
+    ['ThinkPromptError', 'Unclassified submission error'],
+    ['ThinkPromptAbortedError', 'Aborted'],
+    ['ThinkPromptSkippedError', 'Skipped'],
+  ])('keeps a terminal prompt without evidence of a provider outage local to the turn (%s, %s)', (name, message) => {
+    expect(agentConversationFailure(failure(name, message))).toBe('turn_failed');
   });
 
   it('leaves every other error to the caller', () => {
-    expect(agentConversationFailure(failure('ThinkPromptAbortedError'))).toBeNull();
     expect(agentConversationFailure(new Error('database is down'))).toBeNull();
     expect(agentConversationFailure('ThinkPromptError')).toBeNull();
   });

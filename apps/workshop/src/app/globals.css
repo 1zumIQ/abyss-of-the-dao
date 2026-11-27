@@ -31,7 +31,7 @@
 @import "@daoyuan/ui/section-head.css";
 @import "@daoyuan/workshop-client/primitives.css";
 @import "@daoyuan/workshop-client/shell.css";
-@import "@daoyuan/registry/ui/workshop-embed.css";
+@import "@daoyuan/embed/host/transparent-canvas.css";
 
 @source "../**/*.{ts,tsx}";
 @source "../../../../packages/modal/src/**/*.{ts,tsx}";

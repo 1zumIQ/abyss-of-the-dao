@@ -15,6 +15,7 @@
     "./server/builtin-selection": "./src/server/builtin-selection.ts",
     "./server/entry-editor": "./src/server/entry-editor.ts",
     "./server/entry-revisions": "./src/server/entry-revisions.ts",
+    "./server/generation-operation": "./src/server/generation-operation.ts",
     "./server/generation-runs": "./src/server/generation-runs.ts",
     "./server/generation-source": "./src/server/generation-source.ts",
     "./server/history": "./src/server/history.ts",

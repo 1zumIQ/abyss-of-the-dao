@@ -4,8 +4,6 @@ import { wikiEntrySearchKey } from '@daoyuan/content/search';
 import { useCallback, useDeferredValue, useMemo } from 'react';
 import { throttle, useQueryStates } from 'nuqs';
 import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
-import { AFFILIATIONS } from '@daoyuan/content/character/domain';
-import { GENDERS, REALM_TIERS, WORLDS } from '@daoyuan/content/character/domain/contracts';
 import {
   galleryHasFemalePortrait,
   galleryHasSpecialPortrait,
@@ -14,7 +12,7 @@ import {
   type GalleryPackage,
   type GallerySource,
 } from '@/features/gallery/gallery';
-import { galleryFilterOptions, gallerySearchIdentity, gallerySourcePath } from '@/features/gallery/gallery-source';
+import { galleryFilterOptions, gallerySearchIdentity } from '@/features/gallery/gallery-source';
 import { useCatalogSearchSession } from '@/shared/search/CatalogSearchSessionProvider';
 import {
   everyOptionSelected,
@@ -29,7 +27,6 @@ import {
 import { normalizeSearchQuery } from '@daoyuan/search/query';
 import { WORKSHOP_LIST_PACKAGE_PARAM } from '@daoyuan/content/wiki-dataset/routes';
 import { buildGalleryFilterBackgroundSearch, GALLERY_FILTER_RESET, galleryFilterSearchParams, GALLERY_SEARCH_MODE_VALUES, mergeGalleryFilterSearch, type GalleryFilterValues } from '@/features/gallery/navigation/gallery-filter-search-params';
-import type { ModalInteractionVariant } from '@/features/modal/navigation/ModalInteractionProvider';
 import { useGallerySearchIndex } from "./use-gallery-search-index";
 import { rankCatalogSearchItems } from '@daoyuan/search/ranking';
 import { useTranslations } from '@daoyuan/i18n/react';
@@ -40,10 +37,8 @@ type UseGalleryFiltersInput = {
   /** The packages the package filter offers; fewer than two offer no filter. */
   packages: readonly GalleryPackage[];
   favoriteIds: Set<WikiEntryId>;
-  pathname: string;
   source: GallerySource;
-  modalVariant: ModalInteractionVariant;
-  modalBackgroundSearch?: string;
+  preservedBackgroundSearch?: string;
   onResetModalBackgroundFilters?: (remainingSearch?: string) => void;
 };
 
@@ -72,21 +67,16 @@ function hasSameMembers(selected: ReadonlySet<string>, values: readonly string[]
   return selected.size === values.length && values.every((value) => selected.has(value));
 }
 
-/** The game's values of each facet, which a facet's URL parameter defaults to. */
-const FACET_URL_DEFAULTS: Readonly<Record<GalleryFacet, readonly string[]>> = {
-  gender: GENDERS,
-  world: WORLDS,
-  realm: REALM_TIERS,
-  affiliation: AFFILIATIONS,
-};
-
 /**
  * The options a facet's URL parameter selects: every option while it is the
  * default, else the options it names.
  */
-function urlSelection(facet: GalleryFacet, options: readonly string[], urlValues: readonly string[]): Set<string> {
+function urlSelection(facet: GalleryFacet, options: readonly string[], urlValues: readonly string[] | null): Set<string> {
+  if (urlValues === null) return new Set(options);
+  const parser = galleryFilterSearchParams[facet];
   const named = new Set(urlValues);
-  return new Set(hasSameMembers(named, FACET_URL_DEFAULTS[facet]) ? options : options.filter((option) => named.has(option)));
+  const usesDefault = 'defaultValue' in parser && hasSameMembers(named, parser.defaultValue);
+  return new Set(usesDefault ? options : options.filter((option) => named.has(option)));
 }
 
 /**
@@ -104,10 +94,8 @@ export function useGalleryFilters({
   characters,
   packages,
   favoriteIds,
-  pathname,
   source,
-  modalVariant,
-  modalBackgroundSearch,
+  preservedBackgroundSearch,
   onResetModalBackgroundFilters,
 }: UseGalleryFiltersInput) {
   const [filters, setFilters] = useQueryStates(galleryFilterSearchParams, {
@@ -138,10 +126,6 @@ export function useGalleryFilters({
     });
   }, [packageIds, setFilters]);
 
-  // Off the Gallery URL, an open Gallery modal keeps the filters it was opened with.
-  const preservedBackgroundSearch = modalVariant === 'gallery' && pathname !== gallerySourcePath(source)
-    ? modalBackgroundSearch
-    : undefined;
   const effectiveFilters = useMemo<GalleryFilterValues>(() => (
     preservedBackgroundSearch
       ? mergeGalleryFilterSearch(filters, new URLSearchParams(preservedBackgroundSearch))

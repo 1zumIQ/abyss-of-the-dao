@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createLoader } from 'nuqs';
+import { createLoader, createSerializer } from 'nuqs';
 import {
   buildGalleryFilterBackgroundSearch,
   GALLERY_FILTER_RESET,
@@ -9,6 +9,7 @@ import {
 import { buildGalleryModalBackgroundSearch } from "./gallery-modal-routes";
 
 const loadGalleryUrl = createLoader(galleryFilterSearchParams);
+const serializeGalleryUrl = createSerializer(galleryFilterSearchParams);
 
 function backgroundSearchForGalleryUrl(search: string) {
   return buildGalleryFilterBackgroundSearch(loadGalleryUrl(search));
@@ -52,8 +53,43 @@ describe('Gallery filter search params', () => {
     )).toBe('?gender=&world=%E7%8E%84%E5%A4%A9%E7%95%8C&world=%E4%BB%99%E7%95%8C');
   });
 
-  it('keeps a Workshop package\'s own faction in a preserved background search', () => {
-    expect(backgroundSearchRoundTrip('?affiliation=Sky+Sect')).toBe('?affiliation=Sky+Sect');
+  it('keeps every selected Workshop faction when restoring or reopening a modal background URL', () => {
+    const search = new URLSearchParams('?affiliation=Sky%252CSea&affiliation=Sun+Hall');
+    const factions = ['Sky%2CSea', 'Sun Hall'];
+
+    expect(mergeGalleryFilterSearch(loadGalleryUrl(''), search).affiliation).toEqual(factions);
+    expect(loadGalleryUrl(search).affiliation).toEqual(factions);
+    expect(backgroundSearchForGalleryUrl(serializeGalleryUrl({ affiliation: factions }))).toBe(`?${search}`);
+  });
+
+  it('round-trips a custom Workshop world containing a comma as one background filter value', () => {
+    const gallerySearch = '?' + new URLSearchParams({ world: 'Sky%2C Sea' }).toString();
+    const backgroundSearch = backgroundSearchForGalleryUrl(gallerySearch);
+
+    expect(backgroundSearch).toBe('?world=Sky%252C+Sea');
+    expect(mergeGalleryFilterSearch(loadGalleryUrl(''), new URLSearchParams(backgroundSearch)).world)
+      .toEqual(['Sky, Sea']);
+  });
+
+  it('preserves an explicit list of game worlds so it can exclude custom worlds', () => {
+    const search = '?' + new URLSearchParams({ world: '玄天界,仙界,未知' }).toString();
+
+    expect(loadGalleryUrl('').world).toBeNull();
+    const backgroundSearch = backgroundSearchForGalleryUrl(search);
+    expect(new URLSearchParams(backgroundSearch).getAll('world')).toEqual(['玄天界', '仙界', '未知']);
+    expect(loadGalleryUrl(backgroundSearch ?? '').world).toEqual(['玄天界', '仙界', '未知']);
+    expect(new URLSearchParams(serializeGalleryUrl(loadGalleryUrl(search))).getAll('world'))
+      .toEqual(['玄天界,仙界,未知']);
+  });
+
+  it('keeps a comma and literal %2C distinct when reopening a filtered gallery', () => {
+    const worlds = ['Sky,Sea', 'Sky%2CSea'];
+    const gallerySearch = serializeGalleryUrl({ world: worlds });
+    const background = new URLSearchParams(backgroundSearchForGalleryUrl(gallerySearch));
+
+    expect(loadGalleryUrl(gallerySearch).world).toEqual(worlds);
+    expect(mergeGalleryFilterSearch(loadGalleryUrl(''), background).world).toEqual(worlds);
+    expect(loadGalleryUrl(background).world).toEqual(worlds);
   });
 
   it('lets preserved values override only the filters the background search carries', () => {

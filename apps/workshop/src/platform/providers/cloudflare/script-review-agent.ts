@@ -5,9 +5,9 @@ import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/re
 
 import {
   createWorkshopScriptReviewClassifier,
-  SCRIPT_REVIEW_AGENT_MODEL_ACCESS,
   WORKSHOP_SCRIPT_REVIEW_SDK,
 } from './script-review-gateway';
+import { SCRIPT_REVIEW_AGENT_MODEL_ACCESS } from './script-review-settings';
 
 const SCRIPT_REVIEW_AGENT_DELIVERY: ScriptReviewAgentDelivery<CloudflareEnv> = Object.freeze({
   telemetryId: 'WorkshopScriptReviewAgent',

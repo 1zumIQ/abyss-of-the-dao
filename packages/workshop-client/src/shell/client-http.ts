@@ -147,6 +147,7 @@ export async function sendWorkshopMutation<Result>(input: Readonly<{
   pathname: string;
   method?: 'DELETE' | 'POST' | 'PUT';
   body: unknown;
+  idempotencyKey?: string;
   responseSchema: z.ZodType<Result>;
   operationLabel?: string;
 }>): Promise<Result> {
@@ -168,6 +169,7 @@ export async function sendWorkshopMutation<Result>(input: Readonly<{
         referrerPolicy: 'same-origin',
         headers: {
           'Content-Type': 'application/json;charset=UTF-8',
+          ...(input.idempotencyKey === undefined ? {} : { 'Idempotency-Key': input.idempotencyKey }),
         },
         body: JSON.stringify(input.body),
       });

@@ -1,13 +1,12 @@
 import 'server-only';
 
-import { AGENT_MODEL_REQUEST_RETRY } from '@daoyuan/agent-runtime/model-retry';
 import { tavernHelperScriptModule } from '@daoyuan/rules/entry';
 
 import {
   buildScriptReviewDecisionsRequest,
   classifyScriptReviewRequest,
   SCRIPT_REVIEW_CLASSIFIER_REQUEST_BUDGET,
-  SCRIPT_REVIEW_CLASSIFIER_REQUEST_MS,
+  SCRIPT_REVIEW_CLASSIFIER_CALL_BUDGET_MS,
   SCRIPT_REVIEW_QUESTION_SET_ID,
   scriptReviewClassifierContext,
   type ScriptReviewClassifier,
@@ -23,9 +22,6 @@ import {
   type ScriptReviewStages,
 } from './stages';
 
-/** A request and its gateway retries, which starts only while the stage budget still covers it. */
-const REQUEST_BUDGET_MS = AGENT_MODEL_REQUEST_RETRY.maxAttempts * SCRIPT_REVIEW_CLASSIFIER_REQUEST_MS
-  + (2 ** (AGENT_MODEL_REQUEST_RETRY.maxAttempts - 1) - 1) * AGENT_MODEL_REQUEST_RETRY.retryDelayMs;
 /** Requests in flight at once, below the Workers limit of six open connections. */
 const CONCURRENCY = 4;
 
@@ -144,30 +140,14 @@ export function createScriptReviewClassificationStage<Transaction>(options: Scri
           if (script === undefined) return { outcome: 'failed', failure: SCRIPT_REVIEW_SOURCE_UNAVAILABLE };
           // A request the budget cannot cover is not started, so the stage times out visibly instead.
           const remaining = deadline - now();
-          if (remaining < REQUEST_BUDGET_MS) return FAILURES.timeout;
+          if (remaining < SCRIPT_REVIEW_CLASSIFIER_CALL_BUDGET_MS) return FAILURES.timeout;
           const { entryId, request } = script;
-          // The gateway waits out its final attempt whatever its request
-          // timeout, so the stage deadline aborts the call, retries included.
-          // The timer is cleared once the call settles, so none outlives it.
-          const abort = new AbortController();
-          const timer = setTimeout(() => {
-            abort.abort(new DOMException('The classification stage deadline passed', 'TimeoutError'));
-          }, remaining);
-          let answer: Awaited<ReturnType<typeof classifyScriptReviewRequest>>;
-          try {
-            answer = await classifyScriptReviewRequest(options.classifier, {
-              attemptId: input.attemptId,
-              entryId,
-              request,
-              signal: abort.signal,
-            });
-          } catch (error) {
-            if (abort.signal.aborted) return FAILURES.timeout;
-            throw error;
-          } finally {
-            clearTimeout(timer);
-          }
+          const answer = await classifyScriptReviewRequest(options.classifier, {
+            attemptId: input.attemptId, entryId, request, budgetMs: remaining,
+          });
           switch (answer.kind) {
+            case 'timed_out':
+              return FAILURES.timeout;
             case 'unavailable':
               return FAILURES.unavailable;
             case 'model_mismatch':

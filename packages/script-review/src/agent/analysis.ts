@@ -2,7 +2,7 @@ import 'server-only';
 
 import type { ThinkWorkflowStep } from '@cloudflare/think/workflows';
 
-import type { AgentModelEnv } from '@daoyuan/agent-runtime/model';
+import type { AgentModelEnv } from '@daoyuan/agent-runtime/model-access';
 import type { ScriptReviewAttemptPersistence } from '@daoyuan/script-review/server/persistence';
 import type { ScriptReviewReportStore } from '@daoyuan/script-review/server/report-storage';
 import { createScriptReviewAgentStage, type ScriptReviewAgentRuntime } from '@daoyuan/script-review/workflow/agent-stage';

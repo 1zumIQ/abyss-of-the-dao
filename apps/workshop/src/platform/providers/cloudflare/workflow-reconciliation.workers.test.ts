@@ -6,6 +6,7 @@ import type {
   ScriptReviewExpiredSettlement,
   ScriptReviewUnsettledRun,
 } from '@daoyuan/script-review/server/execution-recovery';
+import type { failPendingWikiGenerationLane, WikiGenerationUnsettledLane } from '@daoyuan/wiki-authoring/server/generation-runs';
 import type { UnsettledValidationRun } from '@daoyuan/validation/server/workflow-start';
 
 import { reconcileWorkshopWorkflows } from './workflow-reconciliation';
@@ -23,8 +24,8 @@ const mocks = vi.hoisted(() => ({
   ),
   scriptReviewSettle: vi.fn<(run: ScriptReviewUnsettledRun) => Promise<boolean>>(async () => true),
   releaseReview: vi.fn(async () => undefined),
-  wikiLanes: vi.fn<() => Promise<readonly { runId: string; lane: number; startedAt: Date }[]>>(async () => []),
-  wikiFailPending: vi.fn(async () => undefined),
+  wikiLanes: vi.fn<() => Promise<readonly WikiGenerationUnsettledLane[]>>(async () => []),
+  wikiFailPending: vi.fn<typeof failPendingWikiGenerationLane>(async () => true),
   report: vi.fn(),
 }));
 
@@ -257,16 +258,83 @@ it('releases no Script Review Agent for a run that settled before its deadline d
   expect(mocks.scriptReviewSettle).not.toHaveBeenCalled();
 });
 
-it('fails the pending entries of a Wiki generation lane whose Workflow ended', async () => {
-  const runId = '019b1022-8a8e-7a86-96e8-3d458ac37301';
-  mocks.wikiLanes.mockResolvedValueOnce([{ runId, lane: 1, startedAt: new Date('2020-01-01') }]);
-  const get = vi.fn(async () => ({ status: async () => ({ status: 'terminated' }) }));
+const wikiRunId = '019b1022-8a8e-7a86-96e8-3d458ac37301';
+const inactiveSince = new Date('2020-01-01');
+const wikiSettlements = () => mocks.wikiFailPending.mock.calls.map(([, settlement]) => settlement);
 
-  await reconcileWorkshopWorkflows({
+function wikiBindings(readStatus: (id: string) => Promise<string>) {
+  const release = vi.fn(async (_name: string) => {});
+  const env = {
     DAOYUAN_ENVIRONMENT: 'preview',
-    WORKSHOP_WIKI_GENERATION_WORKFLOW: { get },
-  } as unknown as CloudflareEnv, unlimited);
+    WORKSHOP_WIKI_GENERATION_WORKFLOW: {
+      get: async (id: string) => ({ status: async () => ({ status: await readStatus(id) }) }),
+    },
+    WORKSHOP_WIKI_SUMMARY_AGENT: {
+      getByName: (name: string) => ({ releaseGeneration: () => release(name) }),
+    },
+  } as unknown as CloudflareEnv;
+  return { env, release };
+}
 
-  expect(get).toHaveBeenCalledExactlyOnceWith(`wiki-generation-${runId}-1`);
-  expect(mocks.wikiFailPending).toHaveBeenCalledExactlyOnceWith({}, { runId, lane: 1, reason: 'interrupted' });
+it.each([
+  { status: 'terminated', reason: 'interrupted', cutoff: undefined },
+  { status: 'unknown', reason: 'not_started', cutoff: inactiveSince },
+  { status: 'lookup failure', reason: 'not_started', cutoff: inactiveSince },
+])('settles and releases a Wiki lane after $status', async ({ status, reason, cutoff }) => {
+  mocks.wikiLanes.mockResolvedValueOnce([{ runId: wikiRunId, lane: 1, inactiveSince }]);
+  const { env, release } = wikiBindings(async (id) => {
+    if (id !== `wiki-generation-${wikiRunId}-1`) return 'running';
+    if (status === 'lookup failure') throw new Error('instance missing');
+    return status;
+  });
+
+  await reconcileWorkshopWorkflows(env, unlimited);
+
+  expect(wikiSettlements()).toEqual([{ runId: wikiRunId, lane: 1, reason, inactiveSince: cutoff }]);
+  expect(release).toHaveBeenCalledExactlyOnceWith(`${wikiRunId}-1`);
+});
+
+it('leaves recent unknown and old active lanes alone, and releases only a lane it actually settled', async () => {
+  mocks.wikiLanes.mockResolvedValueOnce([
+    { runId: wikiRunId, lane: 0 },
+    { runId: wikiRunId, lane: 1, inactiveSince },
+    { runId: wikiRunId, lane: 2, inactiveSince },
+    { runId: wikiRunId, lane: 3 },
+  ]);
+  const statuses = new Map([['0', 'unknown'], ['1', 'waiting'], ['2', 'complete']]);
+  const missing = new Error('instance missing');
+  const { env, release } = wikiBindings(async (id) => {
+    const status = statuses.get(id.slice(-1));
+    if (status === undefined) throw missing;
+    return status;
+  });
+  mocks.wikiFailPending.mockResolvedValueOnce(false);
+
+  await reconcileWorkshopWorkflows(env, unlimited);
+
+  expect(wikiSettlements()).toEqual([{ runId: wikiRunId, lane: 2, reason: 'interrupted' }]);
+  expect(release).not.toHaveBeenCalled();
+  expect(mocks.report).toHaveBeenCalledExactlyOnceWith(missing, expect.objectContaining({
+    executionId: `wiki-generation-${wikiRunId}-3`, operation: 'reconcile_workflow_execution',
+  }));
+});
+
+it('reports the remaining Wiki lanes when a missing-instance lookup outlasts the pass budget', async () => {
+  const budget = new AbortController();
+  mocks.wikiLanes.mockResolvedValueOnce([0, 1].map((lane) => ({
+    runId: wikiRunId, lane, inactiveSince,
+  })));
+  const { env, release } = wikiBindings(async () => {
+    budget.abort();
+    throw new Error('instance missing');
+  });
+
+  await reconcileWorkshopWorkflows(env, budget.signal);
+
+  expect(mocks.wikiFailPending).not.toHaveBeenCalled();
+  expect(release).not.toHaveBeenCalled();
+  expect(mocks.report).toHaveBeenCalledExactlyOnceWith(expect.any(Error), expect.objectContaining({
+    operation: 'reconcile_workflow_budget',
+    errorProjection: expect.objectContaining({ classification: 'wiki_generation', counters: { pendingItems: 2 } }),
+  }));
 });

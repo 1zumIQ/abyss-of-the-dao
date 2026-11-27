@@ -133,7 +133,7 @@ export const workshopTavernInstallationLedgerCodec =
     }],
   });
 
-const componentSelectionCodec =
+export const workshopTavernComponentSelectionCodec =
   createCurrentVersionedEnvelopeCodec({
     schemaVersion: 1,
     dataSchema: workshopTavernCapturedComponentSelectionSchemaV1,
@@ -277,7 +277,7 @@ export function createWorkshopTavernControlEntry(
     ignoreBudget: false,
   });
   let selectionEnvelope: ReturnType<
-    typeof componentSelectionCodec.encode
+    typeof workshopTavernComponentSelectionCodec.encode
   > | undefined;
   if (componentSelection !== undefined) {
     if (kind !== 'ledger') {
@@ -294,7 +294,7 @@ export function createWorkshopTavernControlEntry(
     ) {
       throw new TypeError('Component selection must match the package ledger revision');
     }
-    selectionEnvelope = componentSelectionCodec.encode(selection);
+    selectionEnvelope = workshopTavernComponentSelectionCodec.encode(selection);
   }
   const extra = {
     [WORKSHOP_TAVERN_EXTRA_KEY]: envelope,
@@ -388,7 +388,7 @@ export function inspectWorkshopTavernComponentSelectionEntry(
   }
   const raw = extra[WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY];
   if (!fitsControlEntryBudget(raw)) return { status: 'invalid' };
-  const decoded = componentSelectionCodec.safeDecode(raw);
+  const decoded = workshopTavernComponentSelectionCodec.safeDecode(raw);
   if (decoded.success) return { status: 'valid', data: decoded.data.data };
   // Recover only non-authoritative hash damage in known V1 storage. No write
   // occurs here; the next successful apply uses the existing canonical writer.

@@ -152,6 +152,8 @@ export const localPreviewDiagnosticCategoriesV1 = {
   PACKAGE_RELEASE_WITHDRAWN_UNVERIFIED: 'coverage',
   TAVERN_HOST_INCOMPATIBLE: 'environment',
   TAVERN_INSTALLATION_DRIFT: 'content',
+  TAVERN_UNMANAGED_WORLDBOOK_ENTRIES: 'content',
+  TAVERN_COMPONENT_SELECTION_RESET: 'content',
   TAVERN_INSTALLATION_RECOVERY_REQUIRED: 'content',
   TAVERN_ORPHAN_BINDING_MARKER: 'matching',
   TAVERN_OWNERSHIP_AMBIGUOUS: 'matching',
@@ -429,9 +431,9 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
     return {
       code,
       ...(titleVariant ? { titleVariant } : {}),
-      severity: localPreviewVerdictDiagnosticEffectV1(code) === 'warning'
-        ? 'warning' as const
-        : 'blocked' as const,
+      severity: localPreviewVerdictDiagnosticEffectV1(code) === 'blocking'
+        ? 'blocked' as const
+        : 'warning' as const,
       ...references,
       explanations,
       ...(checkDetails === undefined

@@ -8,7 +8,6 @@ import type {
 } from '@daoyuan/previewer/domain';
 import type {
   LocalPreviewActualDiagnosticV1,
-  LocalPreviewActualPackageV1,
   LocalPreviewAvailableComponentV1,
   LocalPreviewRuntimeStatusV1,
 } from '@daoyuan/previewer/domain/actual-state';
@@ -19,9 +18,10 @@ import type {
   LocalPreviewProposalStateV1,
   LocalPreviewProposedPackageV1,
 } from '@daoyuan/previewer/domain/proposal';
-import type {
-  LocalPreviewVerdictDiagnosticCode,
-  LocalPreviewVerdictResultV1,
+import {
+  proposedPackageSupersedesActualDiagnostics,
+  type LocalPreviewVerdictDiagnosticCode,
+  type LocalPreviewVerdictResultV1,
 } from '@daoyuan/previewer/domain/verdict';
 import type { VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
@@ -776,16 +776,6 @@ function buildUnresolvedRelations(
     });
 }
 
-function proposedPackageRetainsActualDiagnostics(
-  actual: LocalPreviewActualPackageV1,
-  proposed: LocalPreviewProposedPackageV1 | undefined,
-): boolean {
-  if (!proposed || !actual.selectedRelease) return false;
-  return proposed.version === actual.selectedRelease.version
-    && proposed.artifactSha256 === actual.selectedRelease.artifactSha256
-    && proposed.availability === actual.selectedRelease.availability;
-}
-
 function proposedNodeDiagnosticCodes(
   diff: LocalPreviewNodeDiffV1,
   state: LocalPreviewProposalStateV1,
@@ -797,7 +787,7 @@ function proposedNodeDiagnosticCodes(
   }
   const actual = state.actual.packages.find(({ id }) => id === diff.id);
   const proposed = state.packages.find(({ id }) => id === diff.id);
-  return actual && proposedPackageRetainsActualDiagnostics(actual, proposed)
+  return actual && !proposedPackageSupersedesActualDiagnostics(actual, proposed)
     ? actual.diagnostics.map(({ code }) => code)
     : [];
 }
@@ -805,10 +795,10 @@ function proposedNodeDiagnosticCodes(
 function diagnosticAttention(
   diagnostics: readonly LocalPreviewActualDiagnosticV1[],
 ): LocalPreviewGraphAttentionV1 {
-  if (diagnostics.some(({ effect }) => effect === 'blocking' || effect === 'no-verdict')) {
+  if (diagnostics.some(({ effect }) => effect === 'blocking')) {
     return 'blocked';
   }
-  return diagnostics.some(({ effect }) => effect === 'warning') ? 'warning' : 'none';
+  return diagnostics.length > 0 ? 'warning' : 'none';
 }
 
 function packageAvailabilityAttention(

@@ -15,7 +15,7 @@
 @import "@daoyuan/ui/markdown.css";
 @import "@daoyuan/modal/styles.css";
 @import "@daoyuan/modal/portrait-controls.css";
-@import "../features/modal/embed/embed.css";
+@import "@daoyuan/embed/host/transparent-canvas.css";
 @import "@daoyuan/applause/embed/applause-embed.css";
 @import "../shared/styles/base.css";
 @import "../shared/shell/icon-button.css";

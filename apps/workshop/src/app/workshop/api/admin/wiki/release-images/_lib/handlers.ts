@@ -76,7 +76,7 @@ export const wikiReleaseImagesResponseSchema = z.strictObject({
 export type WikiReleaseImagesHandlerDependencies = Readonly<{
   environment: WorkshopEnvironment;
   evaluateMutationRequest: (request: Request, environment: WorkshopEnvironment) => WorkshopBrowserMutationGuardResult;
-  requireAccess: (request: Request, environment: WorkshopEnvironment) => Promise<void>;
+  requireAccess: (request: Request, environment: WorkshopEnvironment) => Promise<unknown>;
   loadRelease: (
     identity: Readonly<{ packageId: string; version: string }>,
   ) => Promise<Readonly<{ contentBaseUrl: string; document: ReleaseDocument }> | null>;

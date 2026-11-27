@@ -10,6 +10,7 @@ import {
   requireWikiContentAdministrationAccess,
 } from './access-policy';
 
+const profileId = '01890d57-02d8-7cc1-98a1-123456789abc';
 const SESSION_SECRET = Buffer.alloc(32, 7).toString('base64');
 const environment = Object.freeze({
   VERCEL_ENV: 'development',
@@ -38,6 +39,15 @@ async function primarySessionRequest(): Promise<Request> {
   );
 }
 
+function profileWithRoles(...roles: ('admin' | 'moderator')[]) {
+  return { readActor: vi.fn(async () => ({
+    profileId,
+    publisherId: `pub_v1_${'a'.repeat(32)}`,
+    roles,
+    status: 'active' as const,
+  })) };
+}
+
 describe('Workshop administration access policy', () => {
   it('requires a primary session before looking up notification administration authority', async () => {
     const requestIdentity = { readActor: vi.fn(async () => null) };
@@ -47,13 +57,7 @@ describe('Workshop administration access policy', () => {
 
   it('uses the current actor to authorize an active notification administrator', async () => {
     const request = await primarySessionRequest();
-    const requestIdentity = { readActor: vi.fn(async () => ({
-      profileId: '01890d57-02d8-7cc1-98a1-123456789abc',
-      publisherId: `pub_v1_${'a'.repeat(32)}`,
-      roles: ['admin'] as ('admin' | 'moderator')[],
-      status: 'active' as const,
-    })) };
-
+    const requestIdentity = profileWithRoles('admin');
     await expect(requireNotificationAdministrationAccess(
       request,
       requestIdentity,
@@ -61,31 +65,22 @@ describe('Workshop administration access policy', () => {
     )).resolves.toBeUndefined();
     expect(requestIdentity.readActor).toHaveBeenCalledWith(request, environment);
   });
-  it('opens Wiki content operations to moderators and administrators only', async () => {
-    const request = await primarySessionRequest();
-    const actor = (roles: ('admin' | 'moderator')[]) => ({ readActor: vi.fn(async () => ({
-      profileId: '01890d57-02d8-7cc1-98a1-123456789abc',
-      publisherId: `pub_v1_${'a'.repeat(32)}`,
-      roles,
-      status: 'active' as const,
-    })) });
 
-    await expect(requireWikiContentAdministrationAccess(request, actor(['moderator']), environment)).resolves.toBeUndefined();
-    await expect(requireWikiContentAdministrationAccess(request, actor(['admin']), environment)).resolves.toBeUndefined();
-    await expect(requireWikiContentAdministrationAccess(request, actor([]), environment))
+  it.each(['moderator', 'admin'] as const)('returns the authorized Wiki %s profile', async (role) => {
+    await expect(requireWikiContentAdministrationAccess(await primarySessionRequest(), profileWithRoles(role), environment))
+      .resolves.toBe(profileId);
+  });
+
+  it('denies Wiki moderation to a profile without the capability', async () => {
+    await expect(requireWikiContentAdministrationAccess(await primarySessionRequest(), profileWithRoles(), environment))
       .rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
+
   it('shows Script Review administration only to an active administrator', async () => {
     const request = await primarySessionRequest();
-    const actor = (roles: ('admin' | 'moderator')[]) => ({ readActor: vi.fn(async () => ({
-      profileId: '01890d57-02d8-7cc1-98a1-123456789abc',
-      publisherId: `pub_v1_${'a'.repeat(32)}`,
-      roles,
-      status: 'active' as const,
-    })) });
-
-    await expect(requireScriptReviewAdministrationAccess(request, actor(['admin']), environment)).resolves.toBeUndefined();
-    await expect(requireScriptReviewAdministrationAccess(request, actor(['moderator']), environment))
+    await expect(requireScriptReviewAdministrationAccess(request, profileWithRoles('admin'), environment))
+      .resolves.toBeUndefined();
+    await expect(requireScriptReviewAdministrationAccess(request, profileWithRoles('moderator'), environment))
       .rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 

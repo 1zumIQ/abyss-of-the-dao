@@ -103,9 +103,7 @@ const packageParametersSchema = z.strictObject({
 export type WikiEntryEditorHandlerDependencies = Readonly<{
   environment: WorkshopEnvironment;
   evaluateMutationRequest: (request: Request, environment: WorkshopEnvironment) => WorkshopBrowserMutationGuardResult;
-  requireAccess: (request: Request, environment: WorkshopEnvironment) => Promise<void>;
-  /** The profile of the request's actor, read after access was granted. */
-  readActorProfileId: (request: Request, environment: WorkshopEnvironment) => Promise<string | null>;
+  requireAccess: (request: Request, environment: WorkshopEnvironment) => Promise<string>;
   database: WorkshopDatabaseExecutor;
   /**
    * The work as its versions page heads it, read as the request's actor after access was
@@ -422,9 +420,7 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
         );
       }
       try {
-        await dependencies.requireAccess(request, environment);
-        const actorProfileId = await dependencies.readActorProfileId(request, environment);
-        if (actorProfileId === null) return workshopPublisherAdminHttpError('FORBIDDEN');
+        const actorProfileId = await dependencies.requireAccess(request, environment);
         if (request.method !== 'POST' || !hasNoQueryParameters(request)) {
           return workshopPublisherAdminHttpError('INVALID_REQUEST');
         }
@@ -462,9 +458,6 @@ export const wikiEntryEditorHttpHandlers = createWikiEntryEditorHttpHandlers({
   evaluateMutationRequest: evaluateWorkshopBrowserMutation,
   requireAccess: (request, environment) => (
     requireWikiContentAdministrationAccess(request, requestIdentity, environment)
-  ),
-  readActorProfileId: async (request, environment) => (
-    (await requestIdentity.readActor(request, environment))?.profileId ?? null
   ),
   database: withWorkshopDb,
   readWork: async (request, environment, packageRecordId) => (

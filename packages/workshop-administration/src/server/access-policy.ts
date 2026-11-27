@@ -41,19 +41,20 @@ async function requireAdministrationCapability(
   environment: WorkshopEnvironment,
   capability: WorkshopCapability,
   deniedMessage: string,
-): Promise<void> {
+): Promise<string> {
   await requirePrimaryAdministrationSession(request, environment);
   const actor = await requestIdentity.readActor(request, environment);
   if (!actor) throw new WorkshopIdentityError('FORBIDDEN', deniedMessage);
   requireWorkshopCapability(actor, capability);
+  return actor.profileId;
 }
 
-export function requireCardManifestAdministrationAccess(
+export async function requireCardManifestAdministrationAccess(
   request: Request,
   requestIdentity: WorkshopActorReader,
   environment: WorkshopEnvironment = process.env,
 ): Promise<void> {
-  return requireAdministrationCapability(
+  await requireAdministrationCapability(
     request,
     requestIdentity,
     environment,
@@ -63,12 +64,12 @@ export function requireCardManifestAdministrationAccess(
 }
 
 /** Script Review's Agent settings are shown only to current active administrators with a primary session. */
-export function requireScriptReviewAdministrationAccess(
+export async function requireScriptReviewAdministrationAccess(
   request: Request,
   requestIdentity: WorkshopActorReader,
   environment: WorkshopEnvironment = process.env,
 ): Promise<void> {
-  return requireAdministrationCapability(
+  await requireAdministrationCapability(
     request,
     requestIdentity,
     environment,
@@ -78,12 +79,12 @@ export function requireScriptReviewAdministrationAccess(
 }
 
 /** Notifications are managed by current active administrators with a primary session. */
-export function requireNotificationAdministrationAccess(
+export async function requireNotificationAdministrationAccess(
   request: Request,
   requestIdentity: WorkshopActorReader,
   environment: WorkshopEnvironment = process.env,
 ): Promise<void> {
-  return requireAdministrationCapability(
+  await requireAdministrationCapability(
     request,
     requestIdentity,
     environment,
@@ -92,12 +93,12 @@ export function requireNotificationAdministrationAccess(
   );
 }
 
-/** Wiki content operations use the existing moderator and administrator access. */
+/** Returns the authorized moderator or administrator profile ID for Wiki operations. */
 export function requireWikiContentAdministrationAccess(
   request: Request,
   requestIdentity: WorkshopActorReader,
   environment: WorkshopEnvironment = process.env,
-): Promise<void> {
+): Promise<string> {
   return requireAdministrationCapability(
     request,
     requestIdentity,

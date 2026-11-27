@@ -13,7 +13,7 @@ import { CatalogSearchSessionProvider } from '@/shared/search/CatalogSearchSessi
 export async function WorkshopGallery() {
   const [data, searchSession] = await Promise.all([
     loadWorkshopGalleryData(),
-    loadWorkshopListSearchSession(),
+    loadWorkshopListSearchSession('characters'),
   ]);
 
   return (

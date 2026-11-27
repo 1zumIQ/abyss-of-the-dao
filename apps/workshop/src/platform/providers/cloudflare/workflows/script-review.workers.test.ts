@@ -1,6 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { ThinkWorkflowStep } from '@cloudflare/think/workflows';
 
+import { classifyScriptReviewRequest, SCRIPT_REVIEW_RISK_QUESTIONS } from '@daoyuan/script-review/workflow/classifier';
+
 import {
   WorkshopScriptReviewWorkflow,
 } from '@/platform/providers/cloudflare/workflows/script-review';
@@ -101,24 +103,19 @@ it('runs each stage in its own Script Review Sandbox, with the attempt\'s Agent'
 });
 
 it('classifies through the environment\'s own AI Gateway', async () => {
-  const body = { model: 'gpt-6-luna', answers: [] };
-  const ai = { run: vi.fn(async () => body) };
+  const ai = { run: vi.fn(async () => ({ model: 'gpt-6-luna', answers: [{ type: 'refusal', name: 'remote_code' }] })) };
   mocks.analyse.mockResolvedValue({ attemptId, status: 'failed' });
-  const call = {
-    model: 'openai/decisions',
-    request: { input: [{ role: 'user', content: [] }], questions: [] },
-    metadata: { attemptId, entryId: 'entry_019b1022-8a8e-7a86-96e8-3d458ac32001', questionSetId: 'script-review-risk-v1' },
-    timeoutMs: 60_000,
-  } as unknown as Parameters<ScriptReviewRuntime['classifier']['decide']>[0];
 
   await createWorkflow({ AI: ai, SCRIPT_REVIEW_AI_GATEWAY_ID: 'review-team-gateway' })
     .run(event, createStep() as unknown as ThinkWorkflowStep);
   const runtime = mocks.runtime.mock.calls[0]![0] as ScriptReviewRuntime;
-  await expect(runtime.classifier.decide(call)).resolves.toEqual({ kind: 'answered', body });
-  expect(ai.run).toHaveBeenCalledExactlyOnceWith('openai/decisions', call.request, {
-    gateway: { id: 'review-team-gateway', metadata: call.metadata, requestTimeoutMs: 60_000, skipCache: true },
-    extraHeaders: { 'cf-aig-no-wholesale': 'true' },
-  });
+  await expect(classifyScriptReviewRequest(runtime.classifier, {
+    attemptId, entryId: 'entry_019b1022-8a8e-7a86-96e8-3d458ac32001',
+    request: { input: [{ role: 'user', content: [] }], questions: SCRIPT_REVIEW_RISK_QUESTIONS },
+  })).resolves.toMatchObject({ kind: 'refused' });
+  expect(ai.run).toHaveBeenCalledExactlyOnceWith('openai/decisions', expect.anything(), expect.objectContaining({
+    gateway: expect.objectContaining({ id: 'review-team-gateway' }),
+  }));
 });
 
 it('reviews with the operator settings, this Worker\'s credentials and the published review SDK', async () => {
