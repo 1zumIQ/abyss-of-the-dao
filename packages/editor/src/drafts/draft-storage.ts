@@ -1,14 +1,13 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
-
+import type { WorkshopEntryContentVersion } from '@daoyuan/domain/entry-content';
 import {
   AuthoringDraftSchemaVersion,
   authoringDraftDataSchema,
   authoringDraftCodec,
   type AuthoringDraftData,
 } from '@daoyuan/domain/mod-content/draft';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 
 export type EncodedAuthoringDraft = Readonly<{
   envelope: ReturnType<typeof authoringDraftCodec.encode>;
@@ -20,6 +19,7 @@ export type EncodedAuthoringDraft = Readonly<{
 export type DecodedAuthoringDraft = Readonly<{
   schemaVersion: typeof AuthoringDraftSchemaVersion;
   persistedSchemaVersion: 1 | 2 | 3 | 4;
+  persistedContentVersion: WorkshopEntryContentVersion;
   envelope: ReturnType<typeof authoringDraftCodec.encode>;
   data: AuthoringDraftData;
 }>;
@@ -47,28 +47,23 @@ export function decodeAuthoringDraftFromStorage(
 ): DecodedAuthoringDraft {
   // Persistence identity belongs to the stored wire value. Verify it before
   // Zod strips unknown same-version additions.
-  // TODO(canonical-integrity-dedup): this requireCanonicalJson → SHA-256 →
-  // byteLength → module IntegrityError pattern is hand-rolled in at least five
-  // persistence modules (draft-slice-storage, validation/server/canonical,
-  // review/server/canonical, publication/object-storage) with divergent error
-  // taxonomies. Consolidate into one shared verifyCanonicalBytes helper.
-  const canonicalJson = requireCanonicalJson(value);
-  const bytes = Buffer.from(canonicalJson, 'utf8');
-  const contentHash = createHash('sha256').update(bytes).digest('hex');
-  if (contentHash !== expected.contentHash) {
+  const identity = canonicalJsonIdentity(value);
+  if (identity.sha256 !== expected.contentHash) {
     throw new AuthoringDraftIntegrityError('CONTENT_HASH_MISMATCH');
   }
-  if (bytes.byteLength !== expected.payloadBytes) {
+  if (identity.payloadBytes !== expected.payloadBytes) {
     throw new AuthoringDraftIntegrityError('PAYLOAD_BYTES_MISMATCH');
   }
 
   const decoded = authoringDraftCodec.decode(value);
-  // Decoding succeeded, so the wire version is one of the persisted versions.
-  const wireVersion = (value as Readonly<{ schemaVersion: unknown }>).schemaVersion;
-  const persistedSchemaVersion = wireVersion === 4 ? 4 : wireVersion === 3 ? 3 : wireVersion === 2 ? 2 : 1;
+  // The codec verified both wire tags before upgrading them. Draft v1/v2 predate the content tag.
+  const wire = value as { schemaVersion: 1 | 2 } | {
+    schemaVersion: 3 | 4; data: { contentVersion: WorkshopEntryContentVersion };
+  };
   return Object.freeze({
     schemaVersion: AuthoringDraftSchemaVersion,
-    persistedSchemaVersion,
+    persistedSchemaVersion: wire.schemaVersion,
+    persistedContentVersion: wire.schemaVersion === 3 || wire.schemaVersion === 4 ? wire.data.contentVersion : 1,
     envelope: decoded,
     data: decoded.data,
   });
@@ -87,13 +82,12 @@ export function encodeValidatedAuthoringDraftForStorage(
     schemaVersion: AuthoringDraftSchemaVersion,
     data,
   });
-  const canonicalJson = requireCanonicalJson(envelope);
-  const bytes = Buffer.from(canonicalJson, 'utf8');
+  const { canonicalJson, sha256, payloadBytes } = canonicalJsonIdentity(envelope);
   return Object.freeze({
     envelope,
     canonicalJson,
-    contentHash: createHash('sha256').update(bytes).digest('hex'),
-    payloadBytes: bytes.byteLength,
+    contentHash: sha256,
+    payloadBytes,
   });
 }
 
