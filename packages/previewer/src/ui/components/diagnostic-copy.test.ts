@@ -142,7 +142,6 @@ function relationProjection(
     checking: false,
     readOnly: false,
     tavernInstallationPackageIds: null,
-    tavernSourcePlanRejection: null,
     missingActualReason: 'pending-card-context',
   });
 }
@@ -286,7 +285,6 @@ describe('diagnostic finding copy from projected relations', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
-      tavernSourcePlanRejection: { reason: 'source-evidence-unavailable', packageId: null, entryId: null },
       missingActualReason: 'pending-card-context',
     });
 
@@ -316,7 +314,6 @@ describe('diagnostic finding copy from projected relations', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
-      tavernSourcePlanRejection: { reason: 'source-evidence-unavailable', packageId: null, entryId: null },
       missingActualReason: 'pending-card-context',
     });
 

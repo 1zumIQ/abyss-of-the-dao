@@ -436,7 +436,10 @@ export function materializeApplyTarget(
     ? findWorldbook(capture.state, capture.managedWorldbook.name)
     : undefined;
   const usedUids = new Set(existingWorldbook?.entries.map(({ uid }) => uid) ?? []);
-  const occupiedRegexIds = new Set(capture.state.regexes.map(({ id }) => id));
+  const occupiedRegexIds = new Set([
+    ...capture.state.regexes.map(({ id }) => id),
+    ...capture.characterRegexCapture.unusableItems.flatMap(({ id }) => typeof id === 'string' ? [id] : []),
+  ]);
   const sourceScripts = new Map(source.scripts.map((entry) => (
     [entryKey(entry.identity.packageId, entry.identity.entryId), entry] as const
   )));

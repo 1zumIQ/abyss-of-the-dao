@@ -1448,7 +1448,7 @@ export const localPreviewProjectionSchemaV1 = z.discriminatedUnion('kind', [
   }
   projection.overlay.items.forEach((item, itemIndex) => {
     const expectedSeverity = localPreviewVerdictDiagnosticEffectV1(item.code)
-      === 'warning' ? 'warning' : 'blocked';
+      === 'blocking' ? 'blocked' : 'warning';
     if (item.severity !== expectedSeverity) {
       context.addIssue({
         code: 'custom',
