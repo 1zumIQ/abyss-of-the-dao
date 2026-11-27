@@ -249,7 +249,7 @@ keep the bytes and schemas of their existing formats; the manifest lists them as
 manifests name `dataset-index`, `lore-index`, `fortune-index`, `term-summaries`,
 `changelog` and `search-manifest`; the cross-version changelog is one resource
 that every builtin manifest references. A Workshop manifest names no resources
-and no search: Workshop search is one catalog-level index, described under
+and no search: Workshop search is a catalog-level manifest, described under
 [Workshop gallery resources](#workshop-gallery-resources). A catalog that lists a Workshop Dataset also names one
 `wiki:resource:<revision>` Envelope, the Workshop entry index, which gives every
 published Workshop entry ID its Dataset ID: a Workshop detail route carries no
@@ -286,7 +286,7 @@ of KV:
 | --- | --- |
 | Workshop character index | One summary per public Workshop character: entry ID, package ID, title, summary, first image, facets and extras; the packages it names, each with its title |
 | Workshop Lore index | One summary per public Workshop Lore entry: entry ID, package ID, title, aliases and category; the packages it names, each with its title |
-| Workshop search | One search manifest for all Workshop Datasets, with `characters` and `lore` scopes in the builtin formats |
+| Workshop search | One search manifest for all Workshop Datasets, with separate character and Lore partitions using the builtin artifact formats |
 | Workshop citation index | For each cited entry, the Workshop entries whose selected document cites it, and the editions whose document cites it, by Dataset ID, entry ID, kind and edition version |
 
 The Workshop citation index is a schema version 1 Envelope,
@@ -320,19 +320,30 @@ is a constant, so the index is a function of its documents alone. Its
 documents carry what a reader searches a list by: title, aliases, keywords,
 facet and extra values, the Lore category and the summary. Entry bodies stay
 out. The publication step compares the documents' hash with the published
-search manifest and builds an index only when a scope's documents changed.
+search manifest and reuses a leaf whose documents and search format are unchanged.
 The browser fetches the resources at
 `/api/v1/workshop-search/<resource>.<catalog revision>.json`.
 
-The limits per scope are the format's 4,096 documents and 640 KiB of search
-documents, checked before an index is built: a native index measures up to
-ten times its documents and the format admits 8 MiB. A summary-sized document
-measures about 0.8 kB with its pinyin fields, so one scope admits about 800
-entries (measured 2026-11-11: 1,000 such documents are 791 kB of documents
-and a 3.5 MB native index, built in 0.9 s of CPU on a laptop; the format's
-2 MiB document-set limit is reached near 1,800). Beyond a limit the catalog
-is published without Workshop search: the lists keep their filters, show no
-search box, and the run reports it.
+Each kind starts with one index. A leaf over 640 KiB of canonical documents,
+4,096 entries, 2 MiB of encoded fallback documents or 8 MiB of native snapshot
+splits on the next most significant bit of the SHA-256 of its UTF-8 search key.
+The producer splits only that leaf, in canonical key order. Unsuffixed scopes
+name root leaves; a split leaf is named e.g. `characters-01`. The manifest and
+catalog references use this name, while the document payload retains its logical
+scope. Unchanged leaves reuse their descriptor and artifact references. The
+published manifest identifies a complete snapshot of every available scope. A
+single unsplittable entry leaves its kind unavailable and the publication warning
+identifies its key. Empty scopes have one empty root leaf. If the shared manifest
+exceeds its 256 KiB limit, publication omits the kind with the most leaf
+descriptors first and reports the manifest budget.
+
+The Wiki requests only the selected kind from its pinned catalog. The provider
+validates each leaf against the gallery keys routed to that prefix and searches
+at most two leaves concurrently. A leaf may recover using its verified fallback.
+A single leaf keeps its provider's relevance ranking. Results from multiple
+leaves use match tier and gallery order because BM25 scores are local to each
+leaf. Any unavailable leaf fails the query. An expired catalog prompts a page
+refresh even when another leaf failed transiently.
 
 The boolean `workshop-wiki-browsing` controls public access to both Workshop
 lists and their entries. Wiki's `WIKI_FLAGS` binding uses the environment's
@@ -368,11 +379,8 @@ Workshop has no applause, ranking order, featured row, portrait variants or
 fortune link, and those controls are not rendered. The Workshop gallery's
 filtered order is the Modal's sequence, as a version gallery's is.
 
-Not built: splitting a scope into several indexes that the browser searches
-together, and cutting an index into pages of summaries fetched on scroll.
-Each page loads its whole index today. Both are due before Workshop
-publishes about 800 entries of one kind, which the publication result's
-`withoutSearch` makes visible.
+Each page still loads its full summary index. Fetching pages of summaries on
+scroll is independent of search partitioning.
 
 ### One entry Modal
 

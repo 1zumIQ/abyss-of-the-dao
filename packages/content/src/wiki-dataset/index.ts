@@ -596,7 +596,7 @@ export const wikiCatalogDataSchema = z.object({
    * The search of every Workshop entry: a search manifest at
    * `wiki:resource:<manifest>` and its artifacts. Absent while the catalog
    * lists no Workshop Dataset; may be absent while it lists one, when the
-   * Workshop entries exceed what one search index admits.
+   * retained catalog predates partitioned search and exceeded a single index.
    */
   workshopSearch: z.object({
     manifest: wikiResourceRevisionSchema,
@@ -615,7 +615,7 @@ export const wikiCatalogDataSchema = z.object({
   const fields = ['workshopEntries', 'workshopCharacters', 'workshopLore', 'workshopSearch', 'workshopCitations'] as const;
   for (const field of fields) {
     const present = catalog[field] !== undefined;
-    // Search may be absent: the entries can exceed what one index admits. The
+    // Retained catalogs may predate partitioned search. The
     // other indexes may be absent while catalogs written before them are stored.
     const required = field === 'workshopEntries';
     if (listsWorkshop ? !present && required : present) {
