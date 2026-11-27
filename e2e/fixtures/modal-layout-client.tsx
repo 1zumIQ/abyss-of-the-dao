@@ -1,6 +1,8 @@
 import { createRoot } from 'react-dom/client';
 import { forwardRef, useState, type SVGProps } from 'react';
 import { workshopModalAssetCodecV4 } from '@daoyuan/domain/modal-asset';
+import { EmbedFrameHost } from '@daoyuan/modal/embed/ui/frame-host';
+import { EmbedModalBridge, postEmbedClose } from '@daoyuan/modal/embed/ui/modal-bridge';
 import { WorkshopEntryModalContent } from '@daoyuan/registry/ui/client/WorkshopEntryModalContent';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 // This isolated browser fixture exercises the owning adapter without a production route or API.
@@ -50,10 +52,11 @@ const asset = workshopModalAssetCodecV4.encode({
 
 function Fixture() {
   const [open, setOpen] = useState(true);
+  const embedded = params.has('embedded');
   const content = open ? <WorkshopEntryModalContent
     asset={asset}
     detailHref={kind === 'plain-character' ? '/release' : undefined}
-    onRequestClose={() => setOpen(false)}
+    onRequestClose={embedded ? postEmbedClose : () => setOpen(false)}
     renderSummaryMeta={params.has('metadata') ? () => (
       <dl aria-label="Character profile">
         <div><dt>Identity</dt><dd>巡行山川、记录各地风土的访客</dd></div>
@@ -63,6 +66,7 @@ function Fixture() {
     ) : undefined}
   />
     : <p role="status">Entry closed</p>;
+  if (embedded) return <EmbedModalBridge canonicalPath="/">{content}</EmbedModalBridge>;
   if (!params.has('shell')) return content;
 
   return (
@@ -83,4 +87,16 @@ function Fixture() {
   );
 }
 
-createRoot(window.document.getElementById('root')!).render(<Fixture />);
+function EmbedHostFixture() {
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+  const embedQuery = new URLSearchParams({ stylesheet: 'wiki', kind: 'text', name, short: '', embedded: '' });
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>{name}</button>
+      {open ? <EmbedFrameHost src={`/?${embedQuery}`} title={name} onClose={close} onUnavailable={close} /> : null}
+    </>
+  );
+}
+
+createRoot(window.document.getElementById('root')!).render(params.has('frame-host') ? <EmbedHostFixture /> : <Fixture />);
