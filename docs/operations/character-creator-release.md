@@ -75,7 +75,10 @@ this runbook retains the current build/release commands and compatibility eviden
   `mvu.statData`/`mvu.skipped`, then freezes the first reply before appending
   it. If saving the returned story fails, Continue opening retries persistence
   using the story in memory. Refreshing at that point can lose the session-only
-  result. Retries reuse the frozen results.
+  result. After a generation failure, retrying uses the confirmed setup and
+  requests a new first turn. Once the story is available, recovery reuses it.
+  An alternate worldbook is offered for a conflicting or incomplete guide
+  while the original greeting can still be used.
   Historical v1/v2 pending
   values normalize to `mvu: null` and retain the old initialization/eligibility
   algorithm and original pending JSON where required. V3 pending retains its
@@ -113,7 +116,10 @@ this runbook retains the current build/release commands and compatibility eviden
   corrupt, unsupported or unconvertible historical entries do not block recovery.
 - New openings save opening information and the complete initial MVU envelope at
   message 0. The canonical setup text enters the generation context. Generated
-  first turns use current Tavern presets and worldbook rules, preserving HTML,
+  first turns use the current Tavern preset, worldbook rules and streaming
+  preference. The host owns generation completion, and the opening session
+  stops its generation when the user stops it or leaves the chat.
+  The complete response preserves HTML,
   variable blocks and code fences. A name alone is sufficient input. Native
   generation may update timed-world-info metadata. Setup facts are escaped literal
   text in message 0 so Tavern and Helper

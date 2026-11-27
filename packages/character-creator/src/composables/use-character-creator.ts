@@ -15,9 +15,9 @@ import {
   createOpeningDraft,
   type OpeningDraft,
 } from '@daoyuan/domain/opening/draft';
-import type { CharacterCreatorHost } from '../host/character-creator-host';
+import type { CharacterCreatorHost, OpeningRecoveryAction } from '../host/character-creator-host';
 import type { OpeningDirectoryClient } from '../directory/client';
-import { creatorFailureOf, draftSaveOutcome, type CreatorFailure, type CreatorFailureOutcome, type CreatorFeedback, type CreatorOperation } from '../diagnostics';
+import { creatorFailureOf, draftSaveOutcome, isCreatorFailure, type CreatorFailure, type CreatorFailureOutcome, type CreatorFeedback, type CreatorOperation } from '../diagnostics';
 
 export type CharacterCreatorOptions = { host: CharacterCreatorHost; directoryClient: OpeningDirectoryClient; workshopOrigin: string };
 type Proposal = (resolutions?: OpeningApplyOptions['resolutions']) => OpeningApplyResult;
@@ -35,8 +35,26 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
   const status = ref<CreatorFeedback | null>(null);
   const busy = ref(false);
   const pending = shallowRef(host.pending());
+  const recoveryAction = ref<OpeningRecoveryAction>('continue');
+  watch(pending, async (record, _, onCleanup) => {
+    recoveryAction.value = 'continue';
+    if (!record) return;
+    if (isCreatorFailure(status.value) && status.value.outcome === 'opening-awaiting-generation') {
+      recoveryAction.value = 'generate';
+      return;
+    }
+    let current = true;
+    onCleanup(() => { current = false; });
+    // Confirm any more specific action in the background. A failed read
+    // leaves Continue available; the action itself rechecks the chat.
+    try {
+      const action = await host.inspectRecoveryAction();
+      if (current) recoveryAction.value = action;
+    } catch { /* Continue can retry the read. */ }
+  }, { immediate: true });
   const targetChanged = ref(false);
   const externalChange = ref(false);
+  const canRun = computed(() => !busy.value && !targetChanged.value && !blockingError.value && !externalChange.value);
   const history = shallowRef<OpeningDraft[]>([]);
   const conflict = shallowRef<{ result: OpeningApplyResult; propose: Proposal; label: ChangeLabel } | null>(null);
   const skipped = shallowRef<OpeningApplyResult['skipped']>([]);
@@ -123,7 +141,7 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
     flush();
   }
   async function run(action: 'start' | 'resume' | 'retry') {
-    if (busy.value || targetChanged.value || blockingError.value || externalChange.value) return;
+    if (!canRun.value) return;
     if (action === 'start') {
       step.value = 4;
       if (issues.value.length) { status.value = { key: 'Complete the missing details in the overview first.' }; return; }
@@ -134,13 +152,12 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
       if (action === 'start') await host.start(draft.value, step.value);
       else if (action === 'resume') await host.resume();
       else await host.retryWithNewWorldbook();
+      pending.value = null;
       status.value = { key: 'Opening completed. You can continue the story.' };
     } catch (error) {
-      // The host saves a recovery record before any chat write. Without one,
-      // this attempt submitted nothing; with one, its completion is unknown.
-      const recovery = host.pending();
-      status.value = failure(error, `${action}-opening`, recovery ? 'opening-pending' : 'chat-unchanged');
-    } finally { pending.value = host.pending(); busy.value = false; }
+      pending.value = host.pending();
+      status.value = failure(error, `${action}-opening`, pending.value ? 'opening-pending' : 'chat-unchanged');
+    } finally { busy.value = false; }
   }
   async function reload() {
     if (busy.value || targetChanged.value) return;
@@ -174,6 +191,6 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
   });
   onBeforeUnmount(() => { clearTimeout(timer); flush(); unwatchDirectory(); unwatchHost(); });
   return { draft, step, selectedCompanion, directory, saved, saveError, blockingError, status,
-    busy, pending, targetChanged, externalChange, history, conflict, skipped, issues, canEdit,
+    busy, pending, recoveryAction, canRun, targetChanged, externalChange, history, conflict, skipped, issues, canEdit,
     edit, flush, applyPreset, applyAtom, resolveConflicts, changeMode, undo, run, reload, reset, reportError };
 }

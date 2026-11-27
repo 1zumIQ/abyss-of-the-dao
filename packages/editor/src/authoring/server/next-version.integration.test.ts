@@ -1492,6 +1492,31 @@ async function immutableReleaseRows() {
 }
 
 describe('Workshop reset to the existing published baseline', () => {
+  it('keeps an unchanged historical draft at its saved revision until a real edit', async () => {
+    const { draft } = await createResetFixture();
+    const historical = { schemaVersion: 4, data: { ...draft, contentVersion: 2 } };
+    const storedHash = sha256(historical);
+    await withReplicaFixtureWrites(database, () => database.query(`
+      update workshop_authoring_drafts
+      set content_envelope = $2::jsonb, content_hash = $3, base_content_hash = $3
+      where draft_id = $1
+    `, [ids.draft, JSON.stringify(historical), storedHash]));
+
+    const reset = await inTransaction(tx => resetWorkshopDraftToRelease(owner, tx, resetCommand()));
+    expect(reset.response).toMatchObject({ changed: false, revision: 0 });
+    await expect(database.query(
+      'select content_hash from workshop_authoring_drafts where draft_id = $1', [ids.draft],
+    )).resolves.toMatchObject({ rows: [{ content_hash: storedHash }] });
+
+    await inTransaction(tx => updateWorkshopDraftBasic(owner, tx, { schemaVersion: 1, data: {
+      draftId: ids.draft, expectedRevision: 0, version: draft.version, displayName: draft.displayName,
+      summary: 'Updated after the upgrade', tags: [...draft.tags],
+    } }));
+    await expect(readCurrentDraft(ids.draft)).resolves.toMatchObject({
+      revision: 1, draft: { summary: 'Updated after the upgrade' },
+    });
+  });
+
   it('restores exact authored content and old IDs while reconciling quota and private resource references', async () => {
     const baseline = await createResetFixture();
     const publishedBefore = await immutableReleaseRows();

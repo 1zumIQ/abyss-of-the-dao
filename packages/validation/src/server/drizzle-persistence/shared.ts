@@ -1,11 +1,12 @@
 import 'server-only';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
+import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 import type { AuthoringDraftData, authoringDraftCodec } from '@daoyuan/domain/mod-content/draft';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   submissionContentCodec,
+  submissionContentEnvelopeSchemaV4,
 } from '@daoyuan/domain/submission/content';
 import {
   type StoredValidationSnapshotData,
@@ -16,7 +17,6 @@ import {
 
 import {
   decodeValidationSnapshotWithLineage,
-  sha256CanonicalJson,
 } from '../canonical';
 import type {
   ValidationReleaseAuthoringSnapshotDecoder,
@@ -113,42 +113,27 @@ type ProjectedSubmissionCandidate = Extract<
   { success: true }
 >;
 
-function sameAssetIds(left: readonly string[], right: readonly string[]): boolean {
-  return left.length === right.length
-    && left.every((assetId, index) => assetId === right[index]);
-}
-
-/**
- * Verifies stored candidate content once: its hash and length against its own
- * canonical bytes, those bytes against the snapshot projection, and its schema
- * and asset set by decoding it. The decoded data is what submission writes.
- */
+/** Keeps the run's frozen identity while comparing its content with the validated snapshot. */
 export function verifySubmissionCandidateProjection(
-  candidate: EncodedSubmissionContent,
+  candidate: Omit<EncodedSubmissionContent, 'assetIds'>,
   projection: ProjectedSubmissionCandidate,
 ): VerifiedSubmissionContent | null {
-  if (
-    candidate.contentHash !== projection.contentHash
-    || candidate.payloadBytes !== projection.payloadBytes
-    || !sameAssetIds(candidate.assetIds, projection.assetIds)
-  ) {
-    return null;
-  }
   try {
-    const persistedIdentity = sha256CanonicalJson(candidate.envelope);
-    if (
-      persistedIdentity.sha256 !== candidate.contentHash
-      || new TextEncoder().encode(persistedIdentity.canonicalJson).byteLength
-        !== candidate.payloadBytes
-      || persistedIdentity.canonicalJson !== projection.canonicalJson
-    ) {
+    const stored = canonicalJsonIdentity(candidate.envelope);
+    if (stored.sha256 !== candidate.contentHash || stored.payloadBytes !== candidate.payloadBytes) {
       return null;
     }
-    const data = submissionContentCodec.decode(candidate.envelope).data;
-    if (!sameAssetIds(Object.keys(data.assets).sort(compareBinaryText), candidate.assetIds)) {
-      return null;
+    if (stored.canonicalJson !== projection.canonicalJson) {
+      // The v4 rollout changed the ruleset, so earlier candidates are already
+      // stale here. A v4 candidate can still have an older entry-content tag.
+      // Verify its exact wire shape before the reader upgrades or strips fields.
+      const wire = submissionContentEnvelopeSchemaV4.parse(candidate.envelope);
+      if (requireCanonicalJson(wire) !== stored.canonicalJson
+        || requireCanonicalJson(submissionContentCodec.decode(wire)) !== projection.canonicalJson) {
+        return null;
+      }
     }
-    return Object.freeze({ ...candidate, data });
+    return Object.freeze({ ...candidate, data: projection.data, assetIds: projection.assetIds });
   } catch {
     return null;
   }

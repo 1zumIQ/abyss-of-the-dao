@@ -63,7 +63,6 @@ export function createHostTimeoutError(
 function annotateSettledRead(
   error: unknown,
   deadline: HostDeadline,
-  timeoutMs: number,
   startedAt: number,
 ): void {
   try {
@@ -76,7 +75,7 @@ function annotateSettledRead(
     for (const [key, value] of Object.entries({
       ...readFacts(deadline),
       hostPhase: 'settled-with-error',
-      deadlineMs: timeoutMs,
+      ...(deadline.timeoutMs === undefined ? {} : { deadlineMs: deadline.timeoutMs }),
       elapsedMs: elapsedSince(startedAt),
       ...describeRequests(deadline),
     })) {
@@ -93,34 +92,46 @@ function annotateSettledRead(
  * Aborting stops client transfer and parsing; it does not prove that
  * SillyTavern stopped work its handler had already started.
  */
-export async function withHostReadDeadline<T>(
+export function withHostReadDeadline<T>(
   scope: HostOperationScope,
   deadline: HostDeadline,
   read: (signal: AbortSignal) => PromiseLike<T> | T,
 ): Promise<T> {
-  const timeoutMs = deadline.timeoutMs ?? HOST_READ_TIMEOUT_MS;
+  return runScopedHostRead(scope, { ...deadline, timeoutMs: deadline.timeoutMs ?? HOST_READ_TIMEOUT_MS },
+    (call) => read(call.signal));
+}
+
+/** A host call that ends with its owner, with a timer only when the caller specifies one. */
+export async function runScopedHostRead<T>(
+  scope: HostOperationScope,
+  deadline: HostDeadline,
+  read: (call: HostOperationScope) => PromiseLike<T> | T,
+): Promise<T> {
+  const { timeoutMs } = deadline;
   const startedAt = performance.now();
   const call = scope.child(deadline.hostOperation);
   let stop: (() => void) | undefined;
   try {
     call.throwIfEnded();
-    const timer = setTimeout(() => {
-      call.end(createHostTimeoutError(
-        `SillyTavern ${deadline.hostOperation} timed out after ${timeoutMs} ms`,
-        timeoutMs,
-        startedAt,
-        { ...readFacts(deadline), ...describeRequests(deadline) },
-      ));
-    }, timeoutMs);
-    call.defer(() => clearTimeout(timer));
+    if (timeoutMs !== undefined) {
+      const timer = setTimeout(() => {
+        call.end(createHostTimeoutError(
+          `SillyTavern ${deadline.hostOperation} timed out after ${timeoutMs} ms`,
+          timeoutMs,
+          startedAt,
+          { ...readFacts(deadline), ...describeRequests(deadline) },
+        ));
+      }, timeoutMs);
+      call.defer(() => clearTimeout(timer));
+    }
     const stopped = new Promise<never>((_resolve, reject) => {
       stop = () => reject(readAbortReason(call.signal));
       call.signal.addEventListener('abort', stop, { once: true });
     });
-    return await Promise.race([Promise.resolve(read(call.signal)), stopped]);
+    return await Promise.race([stopped, Promise.resolve(read(call))]);
   } catch (error) {
     // An ended call's reason is its timeout or its owner's ending.
-    if (!call.ended) annotateSettledRead(error, deadline, timeoutMs, startedAt);
+    if (!call.ended) annotateSettledRead(error, deadline, startedAt);
     throw error;
   } finally {
     if (stop !== undefined) call.signal.removeEventListener('abort', stop);

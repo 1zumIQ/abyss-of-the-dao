@@ -107,7 +107,6 @@ type LockedEditableDraft = Readonly<{
   revision: number;
   updatedAt: Date;
   draft: ReadonlyAuthoringDraftData;
-  contentHash: string;
   payloadBytes: number;
   allocationContentBytes: number;
   usage: Readonly<{ unpublishedContentBytes: number }> | undefined;
@@ -293,6 +292,7 @@ type VerifiedEditableDraft = Readonly<{
     packageRecordId: string;
   }>;
   draft: ReadonlyAuthoringDraftData;
+  currentContentHash: string;
 }>;
 
 async function readEditableDraft(
@@ -377,7 +377,10 @@ async function readEditableDraft(
     return failure('DRAFT_DATA_INVALID', cause);
   }
   profile?.('materialize', performance.now() - materializeStartedAt);
-  return { ok: true, value: { row: lookup, draft: decodedDraft.data } };
+  return {
+    ok: true,
+    value: { row: lookup, draft: decodedDraft.data, currentContentHash: decodedDraft.currentContentHash },
+  };
 }
 
 async function lockEditableDraft(
@@ -564,7 +567,6 @@ async function lockEditableDraft(
       revision: draft.revision,
       updatedAt: draft.updatedAt,
       draft: source.draft,
-      contentHash: draft.contentHash,
       payloadBytes: draft.payloadBytes,
       allocationContentBytes: allocation.contentBytes,
       usage,
@@ -575,8 +577,10 @@ async function lockEditableDraft(
 type PreparedDraftUpdate<Result> = Readonly<{
   proposal: DraftUpdateProposal<Result>;
   proposedDraft: AuthoringDraftData;
-  encodedDraft: EncodedAuthoringDraft;
-  sliceWrites: readonly AuthoringDraftSliceWrite[];
+  write: Readonly<{
+    encodedDraft: EncodedAuthoringDraft;
+    sliceWrites: readonly AuthoringDraftSliceWrite[];
+  }> | null;
   identityDelta: ExactIdentityDelta;
 }>;
 
@@ -599,12 +603,11 @@ function prepareDraftUpdate<Result>(
   const encodedDraft = encodeValidatedAuthoringDraftForStorage(proposedDraft);
   profile?.('canonical-hash', performance.now() - canonicalStartedAt);
   const slicePlanningStartedAt = profile ? performance.now() : 0;
-  const sliceWrites = current.row.contentHash === encodedDraft.contentHash
-    && current.row.payloadBytes === encodedDraft.payloadBytes
-    ? []
-    : encodeChangedSlices(proposedDraft, changedSlices);
+  const write = current.currentContentHash === encodedDraft.contentHash
+    ? null
+    : { encodedDraft, sliceWrites: encodeChangedSlices(proposedDraft, changedSlices) };
   profile?.('slice-planning', performance.now() - slicePlanningStartedAt);
-  return { proposal, proposedDraft, encodedDraft, sliceWrites, identityDelta };
+  return { proposal, proposedDraft, write, identityDelta };
 }
 
 async function updateEditableDraft<Result>(
@@ -648,7 +651,7 @@ async function updateEditableDraft<Result>(
       prepareDraftUpdate(current.value, proposal, proposalStartedAt, profile)
     ));
   }
-  const { proposal, proposedDraft, encodedDraft, sliceWrites, identityDelta } = prepared;
+  const { proposal, proposedDraft, write, identityDelta } = prepared;
 
   if (!proposal.restoringPublishedSnapshot && locked.value.authoringMode === 'single_character'
     && !permitsQuickCharacterUpdate(currentDraft, proposedDraft, hasWorkshopCapability(record.actor, 'edit_any_mod'))) {
@@ -656,10 +659,7 @@ async function updateEditableDraft<Result>(
       'quick_character_update_rejected', {}, {},
     ));
   }
-  if (
-    locked.value.contentHash === encodedDraft.contentHash
-    && locked.value.payloadBytes === encodedDraft.payloadBytes
-  ) {
+  if (write === null) {
     const result = {
       ok: true,
       value: {
@@ -676,6 +676,7 @@ async function updateEditableDraft<Result>(
     return result;
   }
 
+  const { encodedDraft, sliceWrites } = write;
   let nextUnpublishedContentBytes: number | null = null;
   if (locked.value.packageType === 'mod' && locked.value.usage) {
     const candidateUnpublishedContentBytes = locked.value.usage.unpublishedContentBytes

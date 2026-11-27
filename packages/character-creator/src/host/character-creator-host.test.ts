@@ -24,7 +24,7 @@ const creatorFailure = (key: CreatorMessageKey) => ({ key });
 /** Changed fields appear only in the English diagnostic, so the field path that is the point of a test is matched there. */
 const changedFields = (key: CreatorMessageKey, path: string) => ({ key, message: expect.stringContaining(path) });
 const SAVE_UNCONFIRMED = creatorFailure('The saved result still needs confirmation.');
-const WORLDBOOK_UNCONFIRMED = creatorFailure('Writing the target worldbook is not confirmed. Retry with another worldbook.');
+const WORLDBOOK_UNCONFIRMED = creatorFailure('The opening worldbook could not be confirmed.');
 const EXTERNAL_CHANGE: CreatorMessageKey = 'The target chat message was changed externally. Preserve the current record and investigate.';
 const PREPARE_CHANGE: CreatorMessageKey = 'The chat changed while preparing the opening. This opening was stopped.';
 const UNSAFE_REPLACE: CreatorMessageKey = 'The initial message cannot be replaced safely. The opening was stopped.';
@@ -203,7 +203,7 @@ function useHostTimers() {
 
 async function expectMvuTimeout(operation: Promise<void>): Promise<void> {
   const failed = expect(operation).rejects.toMatchObject(
-    creatorFailure('MVU has not finished processing the opening reply. Check MVU, retry its update, then continue the opening.'));
+    creatorFailure('The opening reply was added. Continue the opening later to check whether MVU has finished processing it.'));
   await vi.advanceTimersByTimeAsync(181_000);
   await failed;
 }
@@ -350,6 +350,7 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     expect(f.state.appended).toBe(0);
     f.state.failGenerate = false; f.host.dispose();
     const resumed = await createCharacterCreatorSession(f.adapter, window);
+    expect(await resumed.inspectRecoveryAction()).toBe('generate');
     await resumed.resume();
     expect(f.state.generated).toBe(2); expect(f.state.appended).toBe(1); expect(f.state.parsed).toBe(1);
     expect(resumed.pending()).toBeNull(); resumed.dispose();
@@ -394,6 +395,20 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     expect(messageValues(f.context.chat[1]!).schema).toBe(serializedMvuSchema);
     expect(messageValues(f.context.chat[1]!).stat_data).toMatchObject({ 主角: { 生命: 87 } });
     expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+  it('keeps the opening pending when its live MVU data disappears before finalization', async () => {
+    const f = await hostFixture();
+    const readChat = f.adapter.readChat;
+    f.adapter.readChat = async (...args) => {
+      const saved = await readChat(...args);
+      if (f.state.parsed) delete messageValues(f.context.chat[1]!).schema;
+      return saved;
+    };
+    await expect(f.host.start(f.draft, 4)).rejects.toMatchObject(
+      creatorFailure('The opening reply was added. Continue the opening later to check whether MVU has finished processing it.'));
+    expect(f.context.chat[0]!.extra).not.toHaveProperty(OPENING_OWNERSHIP_KEY);
+    expect(f.host.pending()).not.toBeNull();
+    f.host.dispose();
   });
   it('rejects partial MVU initialization without a schema before writing chat or worldbooks', async () => {
     const f = await hostFixture();
@@ -671,7 +686,7 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
       const started = f.host.start(f.draft, 4);
       if (stage === 'before book') await expect(started).rejects.toBe(interrupted);
       // An interrupted message write leaves its save result to be confirmed.
-      else await expect(started).rejects.toMatchObject(SAVE_UNCONFIRMED);
+      else await expect(started).rejects.toMatchObject({ ...SAVE_UNCONFIRMED, cause: interrupted });
     }
     const pending = f.host.pending()!;
     // Exact shipped v1 output for hostFixture's simple-mode draft. No current formatter is used.
@@ -1060,6 +1075,7 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     f.host.dispose(); f.state.failAppend = false;
     f.adapter.generate = async () => { throw new Error('Must reuse the prepared reply'); };
     const resumed = await createCharacterCreatorSession(f.adapter, window);
+    expect(await resumed.inspectRecoveryAction()).toBe('continue');
     await resumed.resume();
     expect(f.server()[2]).toMatchObject({ mes: expect.stringContaining(output) });
     expect(f.state.generated).toBe(1); expect(f.state.appended).toBe(1); expect(f.state.parsed).toBe(1);
@@ -1159,6 +1175,25 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     const persisted = f.server(); await f.context.saveChat();
     expect(f.server()).toEqual(persisted); f.host.dispose();
     expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern opening start failed'), expect.anything());
+  });
+  it('keeps the rejected write and the independent read failure in the diagnostic', async () => {
+    const f = await hostFixture();
+    captureConsoleErrors();
+    const writeError = new Error('Tavern rejected the chat save');
+    f.adapter.saveChat = async () => {
+      vi.spyOn(window, 'fetch').mockResolvedValueOnce(new Response(null, { status: 503 }));
+      throw writeError;
+    };
+    const failure = await f.host.start(f.draft, 4).catch((error: unknown) => error);
+    const report = creatorFailureOf(failure, 'The operation did not complete. Retry.', {
+      operation: 'start-opening', outcome: 'opening-pending',
+    });
+    expect(report.reason).toBe('host.host-http-error');
+    expect(report.diagnostic).toContain('host.operation: readChatFile');
+    expect(report.diagnostic).toContain('host.providerStatus: 503');
+    expect(report.diagnostic).toContain(writeError.message);
+    expect(f.host.pending()).not.toBeNull();
+    f.host.dispose();
   });
   it('resolves a thrown save result using the independent server read', async () => {
     const f = await hostFixture(); f.state.throwAfterSave = true;

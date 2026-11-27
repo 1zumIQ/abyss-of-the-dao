@@ -27,7 +27,7 @@ const props = defineProps<{ options: CharacterCreatorOptions }>();
 const { host, directoryClient } = props.options;
 const {
   draft, step, selectedCompanion, directory, saved, saveError, blockingError, status,
-  busy, pending, targetChanged, externalChange, history, conflict, skipped, issues, canEdit,
+  busy, pending, recoveryAction, canRun, targetChanged, externalChange, history, conflict, skipped, issues, canEdit,
   edit, flush, applyPreset, applyAtom, resolveConflicts, changeMode, undo, run, reload, reset, reportError,
 } = useCharacterCreator(props.options);
 type PresetPage = { kind: 'gallery' } | { kind: 'atomic'; field: AtomicField; apply?: (value: unknown) => void };
@@ -304,20 +304,26 @@ function switchOpening(kind: 'fixed' | 'generated') {
         <h2 id="cc-pending-heading">
           {{ ccText('The previous opening is incomplete') }}
         </h2>
-        <p>{{ ccText('The current configuration is frozen. Complete this opening or retry with a new worldbook.') }}</p>
+        <p v-if="recoveryAction === 'generate' && !(isCreatorFailure(status) && status.outcome === 'opening-awaiting-generation')">
+          {{ ccText('Floor zero is saved. You can generate the first turn again.') }}
+        </p>
+        <p v-else-if="pending.layout === 'two-message' && pending.values.opening.kind === 'generated' && pending.firstText !== null">
+          {{ ccText('The first turn is ready. Continue to use the same text.') }}
+        </p>
         <div class="cc-editor-actions">
           <button
             type="button"
             class="cc-button cc-button--primary"
-            :disabled="busy || targetChanged"
+            :disabled="!canRun"
             @click="run('resume')"
           >
-            {{ busy ? ccText('Verifying…') : ccText('Continue opening') }}
+            {{ ccText(recoveryAction === 'generate' ? 'Regenerate first turn' : 'Continue opening') }}
           </button>
           <button
+            v-if="recoveryAction === 'replace-worldbook'"
             type="button"
             class="cc-button cc-button--quiet"
-            :disabled="busy || targetChanged"
+            :disabled="!canRun"
             @click="run('retry')"
           >
             {{ ccText('Retry with another worldbook') }}
@@ -569,7 +575,7 @@ function switchOpening(kind: 'fixed' | 'generated') {
           v-else
           type="button"
           class="cc-button cc-button--primary"
-          :disabled="busy || !host.target || Boolean(blockingError) || externalChange || targetChanged || Boolean(pending)"
+          :disabled="!canRun || !host.target || Boolean(pending)"
           @click="run('start')"
         >
           {{ busy ? ccText('Starting story…') : ccText('Start game') }} <CcIcon name="forward" />

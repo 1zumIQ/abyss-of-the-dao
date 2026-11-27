@@ -1,10 +1,10 @@
-import { waitForHostState, withHostReadDeadline, withHostWriteDeadline } from './deadline';
+import { runScopedHostRead, waitForHostState, withHostReadDeadline, withHostWriteDeadline } from './deadline';
 import {
   WorkshopTavernHostError,
   readAbortReason,
   readHostOperationEnding,
 } from './errors';
-import { subscribeHostEvent, type HostEventSource } from './events';
+import { subscribeHostEvent, type HostEventListener } from './events';
 import {
   callContextFunction,
   callWindowFunction,
@@ -16,7 +16,7 @@ import {
 import { findTavernOwnerWindow, findTavernHelper, readSillyTavernContext } from './host-window';
 import { postTavernJson } from './http';
 import type { HostOperationScope } from './scope';
-import { isHostRecord } from './values';
+import { isHostRecord, readProperty } from './values';
 
 export type TavernHostOptions = Readonly<{
   /** The wait for one host read; the kernel's read deadline by default. */
@@ -25,7 +25,7 @@ export type TavernHostOptions = Readonly<{
   writeTimeoutMs?: number;
 }>;
 
-/** Overrides the host's deadline for one call, such as a model generation. */
+/** Overrides the host's deadline for one bounded read or write. */
 export type HostCallOptions = Readonly<{ timeoutMs?: number }>;
 
 /** The current chat as SillyTavern holds it in memory; values are live host data. */
@@ -65,7 +65,7 @@ export interface TavernHost {
   readChatFile(scope: HostOperationScope, chat: TavernChatFile, options?: HostCallOptions): Promise<unknown>;
   readSettings(scope: HostOperationScope, options?: HostCallOptions): Promise<unknown>;
   readWorldbook(scope: HostOperationScope, name: string, options?: HostCallOptions): Promise<unknown>;
-  /** A model generation, stopped when `scope` ends or its deadline passes first. */
+  /** Follows the host's streaming preference and its scope, without a default generation deadline. */
   generate(
     scope: HostOperationScope,
     generationId: string,
@@ -141,10 +141,10 @@ export function connectTavernHost(frameWindow: Window, options: TavernHostOption
     return requireHostFunction(helper, name).call(ownerWindow, ...args);
   };
   const callFrame = (name: string, ...args: unknown[]): unknown => callWindowFunction(frameWindow, name, ...args);
-  const events: HostEventSource = (event, listener) => {
+  const events = (event: string, listener: HostEventListener, first = false) => {
     const emitter = context().eventSource;
     if (!isHostRecord(emitter)) throw hostCapabilityUnavailable('eventSource');
-    const on = requireHostFunction(emitter, 'on');
+    const on = requireHostFunction(emitter, first && typeof emitter.makeFirst === 'function' ? 'makeFirst' : 'on');
     const removeListener = requireHostFunction(emitter, 'removeListener');
     on.call(emitter, event, listener);
     return () => { removeListener.call(emitter, event, listener); };
@@ -225,18 +225,27 @@ export function connectTavernHost(frameWindow: Window, options: TavernHostOption
       scope: HostOperationScope,
       generationId: string,
       request: Readonly<Record<string, unknown>>,
-      call?: HostCallOptions,
-    ) => read(scope, 'generate', call, (signal) => {
-      signal.addEventListener('abort', () => {
-        // A finished call also releases its scope; only an unfinished one stops.
-        if (readHostOperationEnding(readAbortReason(signal)) === 'completed') return;
-        try {
+      options?: HostCallOptions,
+    ) => runScopedHostRead(scope, { hostOperation: 'generate', ...options }, async (call) => {
+      const withdrawStop = call.defer(() => {
+        if (readHostOperationEnding(readAbortReason(call.signal)) !== 'completed') {
           callHelper('stopGenerationById', generationId);
-        } catch {
-          // The generation may already have stopped.
         }
-      }, { once: true });
-      return callHelper('generate', { ...request, generation_id: generationId });
+      });
+      // Tavern awaits each listener. Observe Stop before another extension can delay its delivery.
+      call.defer(events('generation_stopped', (id) => {
+        if (id !== generationId) return;
+        withdrawStop(); // Helper already stopped this generation.
+        call.end('cancelled');
+      }, true));
+      const stream = readProperty(context().chatCompletionSettings, 'stream_openai') === true;
+      try {
+        return await callHelper('generate', { should_stream: stream, ...request, generation_id: generationId });
+      } catch (error) {
+        // The call records timing on the thrown object. Keep unannotatable rejections as causes.
+        if (isHostRecord(error) && Object.isExtensible(error)) throw error;
+        throw new Error('Tavern Helper generation failed', { cause: error });
+      }
     }),
     validateMvuCommands: async (
       scope: HostOperationScope,

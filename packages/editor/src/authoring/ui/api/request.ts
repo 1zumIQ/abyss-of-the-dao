@@ -1,4 +1,8 @@
 'use client';
+import {
+  workshopAuthoringErrorCodeSchema,
+  workshopAuthoringErrorPresentation,
+} from '@daoyuan/editor/domain/contracts';
 import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 import { z } from 'zod';
 import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
@@ -65,11 +69,13 @@ export function mutationFailureError(
   retryAfterMilliseconds: number | null = null,
   options?: ErrorOptions,
 ): DraftMutationRequestError | WorkshopAuthoringApiError {
-  return status >= 500 && code !== 'NORMALIZATION_PROVIDER_UNAVAILABLE'
-    ? new DraftMutationRequestError(message, true, failureId, code, options, status)
-    : new WorkshopAuthoringApiError(
-      status, code, message, failureId, retryAfterMilliseconds, options,
-    );
+  if (status >= 500 && code !== 'NORMALIZATION_PROVIDER_UNAVAILABLE') {
+    const authoringCode = workshopAuthoringErrorCodeSchema.safeParse(code);
+    if (!authoringCode.success || workshopAuthoringErrorPresentation[authoringCode.data].status !== status) {
+      return new DraftMutationRequestError(message, true, failureId, code, options, status);
+    }
+  }
+  return new WorkshopAuthoringApiError(status, code, message, failureId, retryAfterMilliseconds, options);
 }
 
 async function requestDecodedData<Value>(

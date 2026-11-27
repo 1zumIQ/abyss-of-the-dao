@@ -257,6 +257,59 @@ async function executePassingExecution(execution: ActiveValidationRun) {
   return { report, candidate };
 }
 
+function promoteOwnerRun(expectedRevision: number) {
+  return inTransaction(async (transaction) => {
+    const begun = await persistence.beginSubmission(transaction, {
+      actor,
+      draftId: validationTestIds.draftId,
+      expectedRevision,
+    });
+    if (!begun.ok || begun.value.kind !== 'locked') return begun;
+    const currentCatalog = await catalogPort().readCurrent(transaction);
+    const loaded = await persistence.loadSubmissionCandidate(transaction, {
+      target: begun.value.target,
+      catalogHash: currentCatalog.catalogHash,
+      registry: activeWorkshopValidationRuleset,
+    });
+    if (!loaded.ok) return loaded;
+    return persistence.promoteSubmission(transaction, {
+      actor,
+      target: begun.value.target,
+      candidate: loaded.value,
+      submissionId,
+      content: loaded.value.content,
+    });
+  });
+}
+
+async function seedFrozenCandidate(candidate: Readonly<{
+  envelope: unknown;
+  contentHash: string;
+  payloadBytes: number;
+}>): Promise<void> {
+  await testDatabase.database.exec(`
+    alter table workshop_validation_runs disable trigger user;
+  `);
+  try {
+    await testDatabase.database.query(`
+      update workshop_validation_runs
+      set submission_candidate_envelope = $1::jsonb,
+        submission_content_hash = $2,
+        submission_payload_bytes = $3
+      where validation_run_id = $4
+    `, [
+      JSON.stringify(candidate.envelope),
+      candidate.contentHash,
+      candidate.payloadBytes,
+      validationTestIds.validationRunId,
+    ]);
+  } finally {
+    await testDatabase.database.exec(`
+      alter table workshop_validation_runs enable trigger user;
+    `);
+  }
+}
+
 function readOwnerRun() {
   return inTransaction((transaction) => persistence.readRun(transaction, {
     actor, validationRunId: validationTestIds.validationRunId,
@@ -1055,7 +1108,6 @@ describe('Drizzle Workshop validation persistence', () => {
   });
 
   it('promotes the frozen terminal candidate exactly once', async () => {
-    const catalog = catalogPort();
     const prepared = await prepareOwnerRun();
     expect(prepared).toMatchObject({
       ok: true,
@@ -1082,28 +1134,7 @@ describe('Drizzle Workshop validation persistence', () => {
     ));
     expect(finalized.ok && finalized.value?.status).toBe('completed');
 
-    const submitted = await inTransaction(async (transaction) => {
-      const begun = await persistence.beginSubmission(transaction, {
-        actor,
-        draftId: validationTestIds.draftId,
-        expectedRevision: 7,
-      });
-      if (!begun.ok || begun.value.kind !== 'locked') return begun;
-      const currentCatalog = await catalog.readCurrent(transaction);
-      const loaded = await persistence.loadSubmissionCandidate(transaction, {
-        target: begun.value.target,
-        catalogHash: currentCatalog.catalogHash,
-        registry: activeWorkshopValidationRuleset,
-      });
-      if (!loaded.ok) return loaded;
-      return persistence.promoteSubmission(transaction, {
-        actor,
-        target: begun.value.target,
-        candidate: loaded.value,
-        submissionId,
-        content: loaded.value.content,
-      });
-    });
+    const submitted = await promoteOwnerRun(7);
     expect(submitted).toMatchObject({
       ok: true,
       value: {
@@ -1163,6 +1194,24 @@ describe('Drizzle Workshop validation persistence', () => {
         kind: 'replay',
         submission: { submissionId, changed: false },
       },
+    });
+  });
+
+  it('promotes a v4 candidate with the hash its entry-content v2 writer recorded', async () => {
+    await prepareOwnerRun();
+    const started = await beginOwnerExecution();
+    if (!started.ok || started.value.kind !== 'active') throw new Error('Expected active execution');
+    const execution = started.value.value;
+    const { report, candidate } = await executePassingExecution(execution);
+    await inTransaction(transaction => persistence.finalizeRun(transaction, { execution, report }));
+
+    const envelope = { schemaVersion: 4, data: { ...candidate.data, contentVersion: 2 } };
+    const { sha256, canonicalJson } = sha256CanonicalJson(envelope);
+    await seedFrozenCandidate({ envelope, contentHash: sha256, payloadBytes: Buffer.byteLength(canonicalJson) });
+
+    await expect(promoteOwnerRun(7)).resolves.toMatchObject({
+      ok: true,
+      value: { submission: { contentHash: sha256 } },
     });
   });
 
@@ -1582,27 +1631,7 @@ describe('Drizzle Workshop validation persistence', () => {
       { ...candidate, contentHash: '0'.repeat(64) },
       { ...candidate, payloadBytes: candidate.payloadBytes + 1 },
     ]) {
-      await testDatabase.database.exec(`
-        alter table workshop_validation_runs disable trigger user;
-      `);
-      try {
-        await testDatabase.database.query(`
-          update workshop_validation_runs
-          set submission_candidate_envelope = $1::jsonb,
-            submission_content_hash = $2,
-            submission_payload_bytes = $3
-          where validation_run_id = $4
-        `, [
-          JSON.stringify(invalidContent.envelope),
-          invalidContent.contentHash,
-          invalidContent.payloadBytes,
-          validationTestIds.validationRunId,
-        ]);
-      } finally {
-        await testDatabase.database.exec(`
-          alter table workshop_validation_runs enable trigger user;
-        `);
-      }
+      await seedFrozenCandidate(invalidContent);
       const loaded = await inTransaction(async (transaction) => {
         const begun = await persistence.beginSubmission(transaction, {
           actor,
@@ -1786,28 +1815,7 @@ describe('Drizzle Workshop validation persistence', () => {
       });
     });
 
-    const promote = () => inTransaction(async (transaction) => {
-      const begun = await persistence.beginSubmission(transaction, {
-        actor,
-        draftId: validationTestIds.draftId,
-        expectedRevision: 8,
-      });
-      if (!begun.ok || begun.value.kind !== 'locked') return begun;
-      const loaded = await persistence.loadSubmissionCandidate(transaction, {
-        target: begun.value.target,
-        catalogHash: (await catalogPort().readCurrent(transaction)).catalogHash,
-        registry: activeWorkshopValidationRuleset,
-      });
-      if (!loaded.ok) return loaded;
-      return persistence.promoteSubmission(transaction, {
-        actor,
-        target: begun.value.target,
-        candidate: loaded.value,
-        submissionId,
-        content: loaded.value.content,
-      });
-    });
-    await expect(promote()).resolves.toEqual({
+    await expect(promoteOwnerRun(8)).resolves.toEqual({
       ok: false,
       code: 'MUTABLE_DRAFT_QUOTA_EXCEEDED',
     });
@@ -1830,7 +1838,7 @@ describe('Drizzle Workshop validation persistence', () => {
       ));
     });
 
-    const submitted = await promote();
+    const submitted = await promoteOwnerRun(8);
     expect(submitted).toMatchObject({
       ok: true,
       value: {
