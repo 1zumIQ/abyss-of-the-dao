@@ -197,8 +197,8 @@ RegistryPublicationPersistence<WorkshopDatabaseTransaction> {
     hasPublishedReleases: (transaction) => protect(
       () => hasPublishedReleases(transaction),
     ),
-    finalizePostCas: (transaction, input) => protect(
-      () => finalizePostCas(transaction, input),
+    finalizePostCas: (transaction, input, lockedState) => protect(
+      () => finalizePostCas(transaction, input, lockedState),
     ),
   };
   return Object.freeze(persistence);

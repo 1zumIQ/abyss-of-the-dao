@@ -1,7 +1,15 @@
 import 'server-only';
 
-import type { PublicationFinalizationRead } from '@daoyuan/publication/server/persistence';
-import { publicationFinalizationIdentity, readVerifiedPublicationArtifact } from '@daoyuan/publication/server/verified-build-content';
+import type {
+  PublicationFence,
+  PublicationFinalizationCheckpoint,
+  PublicationFinalizationFacts,
+} from '@daoyuan/publication/server/persistence';
+import {
+  publicationFinalizationCheckpoint,
+  publicationFinalizationIdentity,
+  readVerifiedPublicationArtifact,
+} from '@daoyuan/publication/server/verified-build-content';
 import { createEd25519DymodManifestVerifier } from '@daoyuan/domain/dymod/signing';
 import { normalizeWorkshopEntryOrdering } from '@daoyuan/domain/entry-content';
 import {
@@ -36,19 +44,20 @@ import {
 import { exactCanonical } from './verified-current';
 
 type ReleasePublicationSource = Readonly<{
-  finalizationIdentity: string;
-  relatedPackageRecords: PublicationFinalizationRead['relationPackageRecords'];
+  relatedPackageRecords: PublicationFinalizationFacts['relationPackageRecords'];
   source: RegistryReleasePublishedMutationV5;
   sourceEnvelope: unknown;
 }>;
 
 export type ReleasePublicationProjection = ReleasePublicationSource & Readonly<{
+  /** The identity this projection read and the facts its locked rechecks need. */
+  finalization: PublicationFinalizationCheckpoint;
   /** Sealed in this invocation; the upload consumes these exact bytes. */
   verifiedDocument: ProjectedReleaseDocument;
 }>;
 
 type LockedReleasePublicationProjectionFacts = Readonly<{
-  finalization: PublicationFinalizationRead;
+  finalization: PublicationFinalizationFacts;
   defaultPublishedAt: string;
   packageProjection: RegistryReleasePackageProjectionRead;
 }>;
@@ -119,7 +128,6 @@ export function composeReleasePublicationProjection(
     publisherAuthority: packageProjection.publisherAuthority,
   });
   return Object.freeze({
-    finalizationIdentity: publicationFinalizationIdentity(finalization),
     relatedPackageRecords: finalization.relationPackageRecords,
     source: source.data as RegistryReleasePublishedMutationV5,
     sourceEnvelope: source,
@@ -189,14 +197,12 @@ export function createReleasePublicationProjector<Transaction>(
     publicationBusiness,
   } = context;
 
+  /** Rechecks mutable eligibility for facts this invocation already verified. */
   async function lockReleasePublicationProjectionFacts(
     transaction: Transaction,
-    fenceInput: unknown,
+    fence: PublicationFence,
+    finalization: PublicationFinalizationFacts,
   ): Promise<LockedReleasePublicationProjectionFacts> {
-    const fence = publicationBusiness.parseExecutionFence(fenceInput);
-    const finalization = unwrapPublicationResult(
-      await publicationPersistence.readFinalization(transaction, fence),
-    );
     unwrapPublicationResult(
       await publicationPersistence.lockCurrentEligibility(
         transaction,
@@ -243,8 +249,16 @@ export function createReleasePublicationProjector<Transaction>(
     fenceInput: unknown,
     frozenPublishedAt?: string,
   ): Promise<ReleasePublicationProjection> {
-    const facts = await runTransaction(transaction => lockReleasePublicationProjectionFacts(transaction, fenceInput));
-    const read = facts.finalization;
+    const fence = publicationBusiness.parseExecutionFence(fenceInput);
+    const { read, facts } = await runTransaction(async (transaction) => {
+      const finalization = unwrapPublicationResult(
+        await publicationPersistence.readFinalization(transaction, fence),
+      );
+      return {
+        read: finalization,
+        facts: await lockReleasePublicationProjectionFacts(transaction, fence, finalization),
+      };
+    });
     const object = await blobPlatform.privateStore.get(read.artifact.pathname as ServerOwnedBlobPathname, { bodyTimeoutMs: 45_000 });
     if (object === null || object.metadata.pathname !== read.artifact.pathname
       || object.metadata.size !== read.artifact.object.byteLength
@@ -280,20 +294,33 @@ export function createReleasePublicationProjector<Transaction>(
         mediaType: 'application/json' as const,
       },
     };
-    return Object.freeze({ ...composeReleasePublicationProjection(facts, release, frozenPublishedAt), verifiedDocument });
+    // Keep only the small checkpoint: the verified read and its payloads are
+    // not retained past this projection.
+    return Object.freeze({
+      ...composeReleasePublicationProjection(facts, release, frozenPublishedAt),
+      finalization: publicationFinalizationCheckpoint(read),
+      verifiedDocument,
+    });
   }
 
+  /**
+   * Rechecks, under lock, that the immutable identities still equal those the
+   * projection read, before mutable eligibility is checked from its facts.
+   */
   async function recheckReleasePublication(
     transaction: Transaction,
     fenceInput: unknown,
-    expectedFinalizationIdentity: string,
+    expected: PublicationFinalizationCheckpoint,
   ): Promise<LockedReleasePublicationProjectionFacts> {
-    const facts = await lockReleasePublicationProjectionFacts(transaction, fenceInput);
-    if (publicationFinalizationIdentity(facts.finalization) !== expectedFinalizationIdentity) {
+    const fence = publicationBusiness.parseExecutionFence(fenceInput);
+    const relocked = unwrapPublicationResult(
+      await publicationPersistence.relockFinalization(transaction, fence, expected.build),
+    );
+    if (publicationFinalizationIdentity(relocked) !== expected.identity) {
       throw serviceError('REGISTRY_RELEASE_SOURCE_DIVERGED', 'source_integrity', false,
         'Frozen publication identities changed before Registry publication');
     }
-    return facts;
+    return lockReleasePublicationProjectionFacts(transaction, fence, expected);
   }
 
   return Object.freeze({

@@ -50,9 +50,7 @@ import {
 import {
   createDrizzleWorkshopPublicationPersistence,
 } from '@daoyuan/publication/server/drizzle-persistence';
-import {
-  projectPackageRelease,
-} from '@daoyuan/publication/server';
+import type { MaterializeReleaseRecord } from '@daoyuan/publication/server/persistence';
 import {
   workshopRegistryPublicationBusinessPort,
 } from '@daoyuan/publication/server/registry-publication-business-port';
@@ -413,7 +411,7 @@ describe('Workshop publication composition', () => {
       );
       unwrapPublicationPersistenceResult(await persistence.finalizeReleasePostCas(
         transaction,
-        { fence, release: projectPackageRelease(finalization, lock.publishedAt) },
+        { fence, finalization, publishedAt: lock.publishedAt },
         async () => null,
       ));
     });
@@ -848,17 +846,17 @@ describe('Workshop publication composition', () => {
     await services.buildAndPublishArtifact(fence);
     await publishPreparedAssets(services, fence);
 
-    const release = await inTransaction(async (transaction) => {
+    const record = await inTransaction(async (transaction) => {
       const read = await persistence.readFinalization(transaction, fence);
       if (!read.ok) throw new Error(`Finalization read failed: ${read.code}`);
       const lock = await persistence.lockFinalization(transaction, fence, read.value);
       if (!lock.ok) throw new Error(`Finalization lock failed: ${lock.code}`);
-      return projectPackageRelease(read.value, lock.value.publishedAt);
+      return { fence, finalization: read.value, publishedAt: lock.value.publishedAt } as const;
     });
     await seedSucceededRegistryAuditEvidence();
 
     const finalize = () => inTransaction(async (transaction) => unwrapPublicationPersistenceResult(
-      await persistence.finalizeReleasePostCas(transaction, { fence, release }, async () => null),
+      await persistence.finalizeReleasePostCas(transaction, record, async () => null),
     ).completed);
     const completed = await finalize();
     expect(completed).toEqual({
@@ -1135,38 +1133,63 @@ describe('Workshop publication composition', () => {
     });
   });
 
-  it.each(['object', 'submission'] as const)(
-    'retains finalization %s decode causes and the non-retryable integrity boundary',
-    async (source) => {
+  const submissionCause = new TypeError('Frozen submission schema is not supported');
+  it.each([
+    {
+      // The ledger readback after the read: the post-CAS inventory check decodes it.
+      source: 'object',
+      corrupt: () => withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`
+        update workshop_release_publication_objects set url = 'invalid-object-url'
+        where release_publication_id = $1
+      `, [ids.publication])),
+      act: (
+        persistence: ReturnType<typeof createDrizzleWorkshopPublicationPersistence>,
+        transaction: WorkshopDatabaseTransaction,
+        record: MaterializeReleaseRecord,
+      ) => persistence.finalizeReleasePostCas(transaction, record, async () => null),
+    },
+    {
+      // A reader rejecting a formerly supported frozen submission: the post-CAS
+      // transaction's readFinalization is now the submission's only reader.
+      source: 'submission',
+      corrupt: async () => {
+        vi.spyOn(submissionContentCodec.decodedSchema, 'parse').mockImplementationOnce(() => {
+          throw submissionCause;
+        });
+      },
+      act: async (
+        persistence: ReturnType<typeof createDrizzleWorkshopPublicationPersistence>,
+        transaction: WorkshopDatabaseTransaction,
+        record: MaterializeReleaseRecord,
+      ) => {
+        const read = await persistence.readFinalization(transaction, record.fence);
+        if (!read.ok) return read;
+        return await persistence.finalizeReleasePostCas(
+          transaction,
+          { ...record, finalization: read.value },
+          async () => null,
+        );
+      },
+    },
+  ] as const)(
+    'retains finalization $source decode causes and the non-retryable integrity boundary',
+    async ({ source, corrupt, act }) => {
       const services = createStepService();
       const persistence = createDrizzleWorkshopPublicationPersistence();
       const fence = initialPublicationAddress();
       await services.registerAndClaimAttempt(fence);
       await services.buildAndPublishArtifact(fence);
       await publishPreparedAssets(services, fence);
-      const release = await inTransaction(async (transaction) => {
+      const record = await inTransaction(async (transaction) => {
         const read = unwrapPublicationPersistenceResult(await persistence.readFinalization(transaction, fence));
         const lock = unwrapPublicationPersistenceResult(await persistence.lockFinalization(transaction, fence, read));
-        return projectPackageRelease(read, lock.publishedAt);
+        return { fence, finalization: read, publishedAt: lock.publishedAt };
       });
-      const submissionCause = new TypeError('Frozen submission schema is not supported');
-      if (source === 'object') {
-        await withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`
-          update workshop_release_publication_objects set url = 'invalid-object-url'
-          where release_publication_id = $1
-        `, [ids.publication]));
-      } else {
-        // Simulate a reader rejecting a formerly supported frozen submission.
-        vi.spyOn(submissionContentCodec.decodedSchema, 'parse').mockImplementationOnce(() => {
-          throw submissionCause;
-        });
-      }
+      await corrupt();
       const ownerError = await inTransaction(async (transaction) => {
-        const result = await persistence.finalizeReleasePostCas(
-          transaction, { fence, release }, async () => null,
-        );
+        const result = await act(persistence, transaction, record);
         expect(result).toMatchObject({ ok: false, code: 'data_integrity', cause: expect.any(Error) });
-        return unwrapPublicationPersistenceResult(result);
+        return unwrapPublicationPersistenceResult<unknown>(result);
       }).catch((error: unknown) => error);
       expect(ownerError).toMatchObject({
         cause: source === 'submission'
