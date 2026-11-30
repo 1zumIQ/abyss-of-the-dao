@@ -50,7 +50,8 @@ restore, unpublish or republish; each group a generation lane selects; a
 release publication, yank, withdrawal or restoration the Registry applied;
 and `wiki publish --apply`. A run carries no selection. It reads the current
 selections, and finishes without writing when the public catalog already
-carries their fingerprint, so a burst of requests costs one projection.
+carries their fingerprint. Such a run only confirms the pointer to the Wiki,
+so a burst of requests costs one projection.
 
 A request that fails to start loses nothing. The selection is committed, the
 failure is reported (`start_wiki_publication`), and the two-hour scheduled run
@@ -113,6 +114,8 @@ records, Sentry for error-level failures. Warnings stay in Workers Logs.
 | | Workshop `workshop.failure`, `operation = "start_wiki_publication"` or `"start_wiki_retention"` | A run could not be created. A warning for a requested run, which the scheduled run repairs; an error for the scheduled run itself |
 | | Workshop `workshop.failure`, operations `run_wiki_generation_workflow` and `observe_wiki_generation_lane` | An execution error identifies a failed lane. Warnings identify unavailable dependencies (settings, credentials, SDK or sandbox), unwritten entries by reason, or an exhausted usage read or release. Match `executionId` with the `wiki.generation_lane` record for outcome counts, wall time and usage. A failed usage read gives `usage: null`; image-only completion has zero model usage. |
 | Page refresh | Wiki `wiki_page_refresh_failure` (error): `stage` (`refresh` or `settle`), `scope` (`transitions` or `all`), `attempt` | A purge after a pointer advance failed. The pointer object retries it with backoff from 5 seconds to 10 minutes until it succeeds; until then the changed pages keep their old copies. A rising `attempt` means the Response Store purge keeps failing |
+| | Wiki `wiki_catalog_pointer_alarm_restored` (warning): `stage` (`refresh` or `settle`), `scope` (`transitions` or `all`) | An advance that did not move the pointer (a run with nothing new, a retry whose answer was lost, or a stale advance answered `conflict`) found a stored refresh with no alarm and set it. An earlier alarm write failed, so the pages it covers kept their old copies until then. Occasional ones are harmless; a steady rate means the object's alarm writes keep failing. Restores at object start are not reported |
+| | Wiki `wiki_catalog_pointer_alarm_restore_failure` (error) | The pointer object started with a stored refresh and no alarm and could not set one. It keeps serving the pointer; the next publish run's advance tries again, and until then the changed pages keep their old copies |
 | | Wiki `wiki_catalog_pointer_state_unreadable` (error) | The pointer object could not decode its stored state, took the pointer from the `wiki:current` copy and refreshed every page. A publication since the copy's last write is repaired by the next run |
 | | Wiki `wiki_page_refresh_fallback` (warning) | A refresh could not read one of its catalogs and purged every stored page instead. Harmless; repeated ones after a namespace was emptied are expected |
 | 503 rate | Wiki `wiki_dataset_unavailable` (warning), one per 503 answered: `path`, `resource`, `key`, `failureId` | Count them against the Worker's requests. `resource = "pointer"`: the pointer names no catalog yet, cannot be read, or its binding or the namespace is not bound. `catalog`, `dataset`, `entry`, `resource`, `search`: one referenced value is missing or unreadable. The failure itself is the `wiki_request_failure` record and Sentry event with the same `failureId` |
