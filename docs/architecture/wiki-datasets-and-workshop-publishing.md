@@ -462,7 +462,8 @@ run did not read, and this sole writer performs one `step.do()` callback that:
    before KV I/O.
 2. Computes the selection fingerprint: the canonical hash of the builtin
    references and the eligible `{ datasetId, id, revision }` membership. If the
-   current catalog carries the same fingerprint, the run finishes. A burst of
+   current catalog carries the same fingerprint, the run advances the pointer to
+   that same catalog, which moves nothing, and finishes. A burst of
    selections is therefore published by the first run that sees them, and the
    runs queued behind it exit here. The fingerprint also covers each Workshop
    Dataset's title, which comes from release metadata, not from a revision.
@@ -564,9 +565,12 @@ keys. See [KV consistency](https://developers.cloudflare.com/kv/concepts/how-kv-
   advance is a compare-and-set from the catalog the run read
   (`wikiCatalogPointerAdvanceCodec` in `@daoyuan/content/wiki-dataset`): from
   another catalog it is a conflict and the step retries from current state,
-  and a retried advance whose answer was lost finds its own target. After the
-  advance the run writes `wiki:current`, a copy for operator tooling that
-  nothing renders from.
+  and a retried advance whose answer was lost finds its own target. A run with
+  nothing new advances to the catalog it read, which moves nothing; the object
+  uses any advance that does not move the pointer to restore a refresh alarm a
+  failed write lost. A run that publishes writes `wiki:current` after its
+  advance, a copy for operator tooling that nothing renders from; a run with
+  nothing new writes no copy.
 - Immutable values are written before the pointer names them, and no reader
   requests a key before a catalog references it, so no location has cached
   them as missing and a location's first read reaches the stored value. This
@@ -600,8 +604,12 @@ only when the URL's revision matches the current projection.
 The applause rankings pages use the same lifetime; the weekly cron refreshes
 them and the Gallery as before. Freshness comes from the pointer:
 
-1. Each advance records the transition `{ previous, current }` as pending and
-   sets the object's alarm. The first publication records a full refresh.
+1. Each advance that moves the pointer records the transition
+   `{ previous, current }` as pending and sets the object's alarm. The first
+   publication records a full refresh. The state is stored before the alarm.
+   A failed alarm write can therefore leave stored work without one, and the
+   object sets the missing alarm when it starts and on each advance that does
+   not move the pointer. An alarm that is already set keeps its time.
 2. The alarm sends the pending transitions to the Wiki's `WikiPageRefresh`
    entrypoint, which runs the internal `/api/internal/page-refresh` route through
    the framework, so the purge has a request context. The Worker entry answers
@@ -616,10 +624,9 @@ them and the Gallery as before. Freshness comes from the pointer:
    read the old pointer before the advance and stored its page after the first
    purge.
 5. A failed purge is reported as `wiki_page_refresh_failure` and retried on the
-   alarm, with backoff from 5 seconds to 10 minutes, so a refresh is not lost
-   while the object exists. Transitions that advance during a purge stay
-   pending for the next alarm; more than eight pending transitions become one
-   full refresh.
+   alarm, with backoff from 5 seconds to 10 minutes, so a refresh is not lost.
+   Transitions that advance during a purge stay pending for the next alarm;
+   more than eight pending transitions become one full refresh.
 
 | A transition changes | Its refresh purges |
 | --- | --- |

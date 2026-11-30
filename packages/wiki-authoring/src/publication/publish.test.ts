@@ -194,6 +194,48 @@ describe('publishWikiCatalog', () => {
     expect(store.writes).toEqual([]);
   });
 
+  it('replays the advance when a retried run finds its catalog already served', async () => {
+    const store = createMemoryWikiDatasetStore();
+    const answerLost = new Error('The Wiki answer was lost');
+    let loseAnswer = true;
+    const pointer = {
+      ...store.pointer,
+      advance: async (...args: Parameters<typeof store.pointer.advance>) => {
+        await store.pointer.advance(...args);
+        if (!loseAnswer) return;
+        loseAnswer = false;
+        throw answerLost;
+      },
+    };
+    const readers = selections([selectedEntry(1)]);
+    await expect(publishWikiCatalog({ store, pointer, ...readers })).rejects.toBe(answerLost);
+
+    const retried = await publishWikiCatalog({ store, pointer, ...readers });
+
+    expect(retried).toMatchObject({ status: 'unchanged', writes: 0 });
+    expect(store.pointer.advances).toEqual([
+      { from: null, to: retried.catalog },
+      { from: retried.catalog, to: retried.catalog },
+    ]);
+  });
+
+  it('fails a run with nothing new when the Wiki rejects its replayed advance, so the step retries', async () => {
+    const store = createMemoryWikiDatasetStore();
+    const replayRejected = new Error('The Wiki could not restore the refresh alarm');
+    const pointer = {
+      ...store.pointer,
+      advance: async (...args: Parameters<typeof store.pointer.advance>) => {
+        const [from, to] = args;
+        if (from === to) throw replayRejected;
+        await store.pointer.advance(...args);
+      },
+    };
+    const readers = selections([selectedEntry(1)]);
+    await publishWikiCatalog({ store, pointer, ...readers });
+
+    await expect(publishWikiCatalog({ store, pointer, ...readers })).rejects.toBe(replayRejected);
+  });
+
   it('writes only the changed document of a Dataset, builds no search index and leaves other Datasets alone', async () => {
     const store = createMemoryWikiDatasetStore();
     const other = selectedEntry(9, { packageId: 'dlc:daoyuan.other', packageTitle: 'Other' });
