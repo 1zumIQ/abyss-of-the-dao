@@ -12,7 +12,7 @@ import {
 import {
   loreMarkdownPath,
 } from '@daoyuan/publishing/paths';
-import { formatWikiTitle } from '@/platform/publishing/metadata';
+import { formatWikiTitle, localizedPageMetadata } from '@/platform/publishing/metadata';
 import { wikiCatalog } from '@/platform/catalog';
 import { versionTermLinkSourcesInBody } from '@daoyuan/content/terms/markdown-text';
 
@@ -45,26 +45,24 @@ export async function generateMetadata({ params }: { params: Promise<LoreEntryPa
   const data = await wikiCatalog.getLoreEntryData(version, rawCategory, rawEntry);
   if (!data) return {};
 
-  const url = loreEntryPath(version, data.entry);
-  const alternates = isAgentFriendlyEnabled(process.env)
-    ? {
-      canonical: url,
-      types: {
-        'text/markdown': absoluteAgentUrl(loreMarkdownPath(version, data.entry)),
-      },
-    }
-    : { canonical: url };
+  const page = localizedPageMetadata(
+    loreEntryPath(version, data.entry),
+    locale,
+    isAgentFriendlyEnabled(process.env)
+      ? { 'text/markdown': absoluteAgentUrl(loreMarkdownPath(version, data.entry)) }
+      : undefined,
+  );
   const description = await wikiCatalog.findLoreSummary(version, data.entry)
     ?? translate(messages, locale, 'loreEntryDescription', { p0: VERSION_LABELS[version], p1: data.entry.title, p2: data.entry.category });
 
   return {
     title: formatWikiTitle(data.entry.title, data.entry.category, VERSION_LABELS[version]),
     description,
-    alternates,
+    alternates: page.alternates,
     openGraph: {
+      ...page.openGraph,
       title: formatWikiTitle(data.entry.title),
       description,
-      url,
     },
   };
 }

@@ -68,17 +68,33 @@ describe('Wiki hidden locale routing', () => {
   });
 
   it.each([
-    ['/en/v54?name=Lin', 'zh', undefined, 'en'],
-    ['/zh/legal/disclaimer?from=footer', 'en', 'daoyuan.locale=en', 'zh'],
-  ])('persists an explicit locale URL %s before canonicalizing it', async (path, language, cookie, locale) => {
-    const headers = new Headers({ 'Accept-Language': language });
-    if (cookie) headers.set('Cookie', cookie);
+    ['/en/v55?_rsc=probe', { cookie: 'daoyuan.locale=zh' }, '/zh/v55?_rsc=probe'],
+    ['/zh/v55', { accept: 'text/x-component', cookie: 'daoyuan.locale=en' }, '/en/v55'],
+    ['/zh', { accept: 'text/x-component', 'accept-language': 'en' }, '/en'],
+  ] as const)('renders the in-app Flight request %s in the visitor\'s language', async (path, headers, expected) => {
     const response = await proxy(new NextRequest(`https://wiki.example${path}`, { headers }));
 
-    expect(response.status).toBe(307);
-    expect(response.headers.get('location')).toBe(`https://wiki.example${path.slice(3)}`);
-    expect(response.headers.get('set-cookie')).toContain(`daoyuan.locale=${locale}`);
-    expect(response.headers.get('x-middleware-rewrite')).toBeNull();
+    expect(response.headers.get('x-middleware-rewrite')).toBe(`https://wiki.example${expected}`);
+    expect(response.headers.get('vary')).toBe('Cookie, Accept-Language');
+    expect(response.headers.get('location')).toBeNull();
+    expect(response.headers.get('set-cookie')).toBeNull();
+  });
+
+  it.each([
+    ['/en/v54?name=Lin', 'zh', undefined],
+    ['/zh/legal/disclaimer?from=footer', 'en', 'daoyuan.locale=en'],
+    ['/zh', 'en', undefined],
+    ['/zh/v54/characters/Lin', 'en', undefined],
+  ])('renders the explicit locale URL %s as is, whatever the visitor prefers', async (path, language, cookie) => {
+    const headers = new Headers({ 'Accept-Language': language });
+    if (cookie) headers.set('Cookie', cookie);
+    expect(unstable_doesMiddlewareMatch({ config, nextConfig: {}, url: path })).toBe(true);
+    const response = await proxy(new NextRequest(`https://wiki.example${path}`, { headers }));
+
+    expect(response.headers.get('x-middleware-rewrite')).toBe(`https://wiki.example${path}`);
+    expect(response.headers.get('location')).toBeNull();
+    expect(response.headers.get('set-cookie')).toBeNull();
+    expect(response.headers.get('vary')).toBeNull();
   });
 
   it.each([

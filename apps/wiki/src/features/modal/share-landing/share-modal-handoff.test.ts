@@ -14,6 +14,8 @@ describe('Sharing modal handoff', () => {
   it('recognizes direct and short share landing routes', () => {
     expect(isShareEntryPath('/share')).toBe(true);
     expect(isShareEntryPath('/share/example')).toBe(true);
+    expect(isShareEntryPath('/zh/share/example')).toBe(true);
+    expect(isShareEntryPath('/zh/v51')).toBe(false);
     expect(isShareEntryPath('/v51')).toBe(false);
   });
 

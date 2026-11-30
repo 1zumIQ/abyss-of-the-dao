@@ -2,8 +2,9 @@ import { enumerateMonthlyBoardParams } from '@/features/rankings/rankings-board'
 
 import { rankingsPeriodMetadata, rankingsPeriodPage } from '../../_components/period-board';
 
-export function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
-  return rankingsPeriodMetadata('monthly', params);
+export async function generateMetadata({ params }: { params: Promise<{ locale: string; monthId: string }> }) {
+  const { locale, monthId } = await params;
+  return rankingsPeriodMetadata('monthly', locale, monthId);
 }
 
 // Closed months are immutable; the weekly cron cascades invalidation to this
