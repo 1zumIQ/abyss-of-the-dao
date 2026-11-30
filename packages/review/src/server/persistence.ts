@@ -83,6 +83,14 @@ export type ReviewSubmissionRead = Readonly<{
   decision: ReviewDecisionReadModelV1 | null;
 }>;
 
+/** A visible submission's verified frozen content, without its snapshot, report or decision. */
+export type ReviewSubmissionContentRead = Readonly<{
+  queueItem: Readonly<Pick<ReviewQueueItemV1, 'submissionId' | 'packageRecordId'>>;
+  contentEnvelope: ReviewSubmissionRead['contentEnvelope'];
+  content: ReviewSubmissionRead['content'];
+  storedContent: ReviewSubmissionRead['storedContent'];
+}>;
+
 export type LockedReviewDecisionTarget = ReviewSubmissionRead & Readonly<{
   reviewerProfileId: string;
   reviewerEffectiveRole: WorkshopRole;
@@ -197,6 +205,28 @@ export interface WorkshopReviewReadPersistence<Transaction> {
     transaction: Transaction,
     submissionId: string,
   ): Promise<ReviewPersistenceResult<ReviewSubmissionAccessRead>>;
+  /**
+   * The three source reads each read and verify one source of a submission the
+   * caller found visible in this transaction (`readSubmissionAccess` and
+   * `requireVisibleReviewAccess`). None reads the validation snapshot body,
+   * another source's envelope or a publication plan.
+   *
+   * This one serves the frozen content.
+   */
+  readSubmissionContent(
+    transaction: Transaction,
+    submission: ReviewSubmissionAccessRead,
+  ): Promise<ReviewPersistenceResult<ReviewSubmissionContentRead>>;
+  /** Serves the validation report, as `readSubmissionContent` serves the content. */
+  readSubmissionValidationReport(
+    transaction: Transaction,
+    submission: ReviewSubmissionAccessRead,
+  ): Promise<ReviewPersistenceResult<ReviewSubmissionRead['validationReportEnvelope']>>;
+  /** Serves the decision, as `readSubmissionContent` serves the content. */
+  readSubmissionDecision(
+    transaction: Transaction,
+    submission: ReviewSubmissionAccessRead,
+  ): Promise<ReviewPersistenceResult<ReviewDecisionReadModelV1 | null>>;
 }
 
 export interface WorkshopReviewAssetPersistence<Transaction> {
