@@ -204,11 +204,20 @@ export async function listOperations(
   }
 }
 
+/** The status projection reads the aggregate's state and identity, never its frozen plan. */
+const publicationStatusColumns = {
+  status: workshopReleasePublicationLineage.status,
+  activeAttemptId: workshopReleasePublicationLineage.activeAttemptId,
+  packageId: workshopReleasePublicationLineage.packageId,
+  version: workshopReleasePublicationLineage.version,
+  createdAt: workshopReleasePublicationLineage.createdAt,
+};
+
 export async function readStatus(
   transaction: WorkshopDatabaseTransaction,
   releasePublicationId: string,
 ): Promise<PublicationPersistenceResult<PublicationStatusRead>> {
-  const [publication] = await transaction.select().from(
+  const [publication] = await transaction.select(publicationStatusColumns).from(
     workshopReleasePublicationLineage,
   ).where(eq(
     workshopReleasePublicationLineage.releasePublicationId,
@@ -216,11 +225,6 @@ export async function readStatus(
   ));
   if (!publication) return failure('not_found');
 
-  try {
-    decodePlan(publication);
-  } catch (cause) {
-    return failure('data_integrity', cause);
-  }
   // Database failures must reach the caller as infrastructure failures, rather
   // than being misclassified as corrupt persisted data by the decoder below.
   const [[attemptTotal], attemptRows, [release], [activity]] = await Promise.all([

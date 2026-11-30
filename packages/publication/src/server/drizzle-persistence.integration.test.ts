@@ -799,7 +799,38 @@ describe('Drizzle Publication persistence', () => {
     });
   });
 
-  it('fails closed when a canonical BuildPlan drifts from relational approval lineage', async () => {
+  it('reads publication status without reading its frozen build plan', async () => {
+    const publication = createDrizzleWorkshopPublicationPersistence();
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
+      await testDatabase.database.query(`
+        update workshop_release_publications
+        set input_envelope = '{"schemaVersion":4,"data":{"poison":true}}'::jsonb
+        where release_publication_id = $1
+      `, [ids.publication]);
+    });
+    const queries: QueryLogEntry[] = [];
+
+    const status = await inLoggedTransaction(testDatabase.database, queries, (transaction) => (
+      publication.readStatus(transaction, ids.publication)
+    ));
+
+    expect(status).toMatchObject({
+      ok: true,
+      value: {
+        status: 'pending',
+        canRetry: false,
+        packageId,
+        version: draft.version,
+        attempts: [{ status: 'pending' }],
+      },
+    });
+    expect(queries.filter(({ query }) => query.includes(frozenPayloadColumns.plan))).toEqual([]);
+    await expect(inTransaction(transaction => publication.claimAttempt(
+      transaction, initialPublicationAddress(),
+    ))).resolves.toMatchObject({ ok: false, code: 'data_integrity' });
+  });
+
+  it('fails execution closed when a canonical BuildPlan drifts from relational approval lineage and reports a non-retryable status', async () => {
     const publication = createDrizzleWorkshopPublicationPersistence();
     const driftedEnvelope = {
       ...buildPlanEnvelope,
@@ -824,18 +855,6 @@ describe('Drizzle Publication persistence', () => {
       ]);
     });
 
-    const result = await inTransaction((transaction) => publication.readStatus(
-      transaction,
-      ids.publication,
-    ));
-    expect(result).toMatchObject({
-      ok: false, code: 'data_integrity', cause: expect.any(TypeError),
-    });
-    if (result.ok) throw new Error('Expected invalid publication lineage');
-    expect(() => unwrapPublicationPersistenceResult(result)).toThrow(
-      expect.objectContaining({ cause: result.cause }),
-    );
-
     const address = initialPublicationAddress();
     await expect(inTransaction(transaction => publication.claimAttempt(
       transaction, address,
@@ -855,6 +874,13 @@ describe('Drizzle Publication persistence', () => {
       from workshop_publication_attempts where attempt_id = $1
     `, [address.attemptId])).resolves.toMatchObject({
       rows: [{ status: 'failed', started_at: null }],
+    });
+    await expect(readPublicationStatus(ids.publication)).resolves.toMatchObject({
+      status: 'failed',
+      canRetry: false,
+      attempts: [{
+        failure: { data: { code: 'PUBLICATION_INPUT_INVALID', retryable: false } },
+      }],
     });
   });
 
