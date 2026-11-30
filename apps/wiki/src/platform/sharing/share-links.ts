@@ -1,5 +1,7 @@
 import 'server-only';
 
+import type { Locale } from '@daoyuan/i18n/core';
+import { requestLocale } from '@daoyuan/i18n/routing';
 import type {
   CreateSharePayload,
   CreateShareResult,
@@ -20,6 +22,33 @@ export const resolveWikiShareSubject: ShareSubjectResolver = async ({ name, vers
   return character ? { name: character.name, version: catalogVersion } : null;
 };
 
+/**
+ * The language the sharer's page rendered in, by the locale middleware's own
+ * rule: the page address's prefix, then the saved preference, then
+ * `Accept-Language`, then English. A server action posts from the page, whose
+ * same-origin referrer policy sends its address as `Referer`; without one the
+ * request's own preference headers decide.
+ */
+export function sharerLocale(headers: HttpHeaderReader): Locale {
+  const preferences = new Headers();
+  for (const name of ['cookie', 'accept-language']) {
+    const value = headers.get(name);
+    if (value !== null) preferences.set(name, value);
+  }
+  return requestLocale({ url: pageUrl(headers.get('referer')), headers: preferences });
+}
+
+/** Only the page path matters; a missing or malformed referrer names no locale. */
+function pageUrl(referer: string | null): string {
+  const unprefixed = 'http://localhost/';
+  if (!referer) return unprefixed;
+  try {
+    return new URL(referer).href;
+  } catch {
+    return unprefixed;
+  }
+}
+
 export async function createShareLinkForRequest(
   payload: CreateSharePayload,
   headers: HttpHeaderReader,
@@ -28,6 +57,7 @@ export async function createShareLinkForRequest(
     origin: getRequestHeadersOrigin(headers, {
       fallbackUrl: 'https://localhost:3000',
     }),
+    locale: sharerLocale(headers),
     store: defaultShareStore,
     resolveSubject: resolveWikiShareSubject,
   });

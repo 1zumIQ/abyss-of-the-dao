@@ -85,9 +85,11 @@ describe('/share page', () => {
   });
 
   it.each([
-    ['en', '林若悠 lore excerpt - Daoyuan WIKI'],
-    ['zh', '林若悠 设定片段 - Daoyuan WIKI'],
-  ])('generates %s direct-share metadata while preserving authored content', async (locale, title) => {
+    ['en', '林若悠 lore excerpt - Daoyuan WIKI', ''],
+    ['zh', '林若悠 设定片段 - Daoyuan WIKI', '/zh'],
+  ])('generates %s direct-share metadata while preserving authored content', async (locale, title, prefix) => {
+    const pageUrl = `${prefix}/share?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&message=A%2BB`;
+    const ogImageUrl = `${readyResult.ogImagePath}&lang=${locale}`;
     mockResolveCachedDirectShareLanding.mockResolvedValueOnce(readyResult);
 
     const metadata = await generateMetadata({
@@ -99,17 +101,17 @@ describe('/share page', () => {
       title,
       description: readyResult.description,
       alternates: {
-        canonical: '/share?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&message=A%2BB',
+        canonical: pageUrl,
       },
       openGraph: {
         type: 'website',
-        url: '/share?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&message=A%2BB',
+        url: pageUrl,
         siteName: "Daoyuan WIKI",
         title,
         description: readyResult.description,
         images: [
           {
-            url: readyResult.ogImagePath,
+            url: ogImageUrl,
             width: 1200,
             height: 630,
             alt: title,
@@ -121,7 +123,7 @@ describe('/share page', () => {
         card: 'summary_large_image',
         title,
         description: readyResult.description,
-        images: [readyResult.ogImagePath],
+        images: [ogImageUrl],
       },
     });
     expect(mockResolveCachedDirectShareLanding).toHaveBeenCalledWith('name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&message=A%2BB');

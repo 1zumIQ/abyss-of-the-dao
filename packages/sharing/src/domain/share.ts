@@ -3,11 +3,15 @@ import { normalizePortraitVariant, type PortraitVariant } from '@daoyuan/content
 
 export const SHARE_MESSAGE_MAX_LENGTH = 100;
 export const SHARE_FRAGMENT_MAX_LENGTH = 800;
-export const DEFAULT_SHARE_MESSAGE = "This person has nothing to say, meow~";
 export const LEGACY_SHARE_VERSION_KEY: VersionKey = 'v51';
 export type ShareRev = 1 | 2;
 export const DEFAULT_SHARE_REV: ShareRev = 1;
 export const SHARE_MODAL_PENDING_TARGET_STORAGE_KEY = 'daoyuan_share_modal_pending_target';
+/**
+ * The share OG image query parameter naming the image language. A landing
+ * always sets it, so each language of one share is its own CDN entry.
+ */
+export const SHARE_OG_LOCALE_PARAM = 'lang';
 
 export function normalizeShareId(value: unknown): string | undefined {
   const id = typeof value === 'string' ? value.trim() : undefined;
@@ -25,10 +29,6 @@ export function normalizeShareRev(value: unknown): ShareRev | undefined {
   if (value === 1 || value === '1') return 1;
   if (value === 2 || value === '2') return 2;
   return undefined;
-}
-
-export function getShareMessageDisplayText(value: unknown): string {
-  return normalizeShareMessage(value) ?? DEFAULT_SHARE_MESSAGE;
 }
 
 export function normalizeShareFragment(value: unknown): string | undefined {

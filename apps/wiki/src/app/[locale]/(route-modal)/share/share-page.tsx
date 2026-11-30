@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import { defineMessages, selectMessage, translate, type Locale } from '@daoyuan/i18n/core';
+import { localeAlternates, openGraphLocale } from '@daoyuan/i18n/routing';
+import { shareOgImagePathForLocale } from '@daoyuan/sharing/server/landing';
 import { VersionGallery } from '@/app/composition/VersionGallery';
 import { formatWikiTitle, WIKI_SITE_NAME } from '@/platform/publishing/metadata';
 import type { ShareLandingResult } from '@/platform/sharing/landing';
@@ -19,9 +21,14 @@ const messages = defineMessages({
   },
 });
 
+/**
+ * Link-preview metadata in the page's language: a `/zh/share/<id>` address
+ * renders Chinese, names itself canonical, lists every language's address and
+ * draws its preview image in that language.
+ */
 export function metadataFromShareLanding(
   result: Exclude<ShareLandingResult, { kind: 'invalid' }>,
-  canonicalPath: string,
+  sharePath: string,
   locale: Locale,
 ): Metadata {
   const title = result.kind === 'expired'
@@ -32,22 +39,23 @@ export function metadataFromShareLanding(
   const description = result.kind === 'expired'
     ? translate(messages, locale, 'expiredDescription', { siteName: WIKI_SITE_NAME })
     : result.description;
+  const alternates = localeAlternates(sharePath, locale);
+  const ogImagePath = shareOgImagePathForLocale(result.ogImagePath, locale);
 
   return {
     title,
     description,
-    alternates: {
-      canonical: canonicalPath,
-    },
+    alternates,
     openGraph: {
+      ...openGraphLocale(locale),
       type: 'website',
-      url: canonicalPath,
+      url: alternates.canonical,
       siteName: WIKI_SITE_NAME,
       title,
       description,
       images: [
         {
-          url: result.ogImagePath,
+          url: ogImagePath,
           width: 1200,
           height: 630,
           alt: title,
@@ -59,7 +67,7 @@ export function metadataFromShareLanding(
       card: 'summary_large_image',
       title,
       description,
-      images: [result.ogImagePath],
+      images: [ogImagePath],
     },
   };
 }

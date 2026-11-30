@@ -1,5 +1,6 @@
 import { localeMiddleware } from '@daoyuan/i18n/middleware';
-import { publicPathname } from '@daoyuan/i18n/routing';
+import type { Locale } from '@daoyuan/i18n/core';
+import { localizedPathname, pathnameLocale, publicPathname } from '@daoyuan/i18n/routing';
 import { NextRequest, NextResponse } from 'next/server';
 
 import { createWorkshopAccessProxy, isRscTransportRequest } from '@/platform/access/proxy';
@@ -28,7 +29,11 @@ const DRAFT_EDITOR_INDEX_PAGE = /^\/workshop\/drafts\/([^/]+)\/?$/u;
  * page's own redirect names; RSC transport keeps that page redirect so the
  * client router follows it.
  */
-function draftEditorIndexRedirect(request: NextRequest, access: NextResponse): NextResponse | null {
+function draftEditorIndexRedirect(
+  request: NextRequest,
+  access: NextResponse,
+  locale: Locale | null,
+): NextResponse | null {
   if (request.method !== 'GET' && request.method !== 'HEAD') return null;
   if (isRscTransportRequest(request)) return null;
   const segment = DRAFT_EDITOR_INDEX_PAGE.exec(request.nextUrl.pathname)?.[1];
@@ -39,7 +44,8 @@ function draftEditorIndexRedirect(request: NextRequest, access: NextResponse): N
   } catch {
     return null;
   }
-  const destination = new URL(`/workshop/drafts/${encodeURIComponent(draftId)}/basic`, request.nextUrl.origin);
+  const basic = `/workshop/drafts/${encodeURIComponent(draftId)}/basic`;
+  const destination = new URL(locale ? localizedPathname(basic, locale, '/workshop') : basic, request.nextUrl.origin);
   const response = NextResponse.redirect(destination, 307);
   for (const [name, value] of access.headers) {
     if (!name.startsWith('x-middleware-')) response.headers.set(name, value);
@@ -58,20 +64,25 @@ function isWorkshopPage(pathname: string): boolean {
 
 export function createWorkshopLocaleProxy(accessProxy = createWorkshopAccessProxy()) {
   return async function workshopLocaleProxy(request: NextRequest): Promise<NextResponse> {
+    const explicitLocale = pathnameLocale(request.nextUrl.pathname, '/workshop');
     const publicUrl = request.nextUrl.clone();
     publicUrl.pathname = publicPathname(publicUrl.pathname, '/workshop');
-    const internalAlias = publicUrl.pathname !== request.nextUrl.pathname;
-    const publicRequest = internalAlias ? new NextRequest(publicUrl, request) : request;
+    const publicRequest = explicitLocale ? new NextRequest(publicUrl, request) : request;
     const access = await accessProxy(publicRequest);
     const rewrite = access.headers.get('x-middleware-rewrite');
     if (!rewrite && access.headers.get('x-middleware-next') !== '1') return access;
     if (!isWorkshopPage(publicUrl.pathname)) return access;
-    // An explicit locale URL first saves its locale and drops the prefix;
-    // the unprefixed request then arrives here.
-    const draftIndex = !rewrite && !internalAlias ? draftEditorIndexRedirect(request, access) : null;
+    // Access is decided on the public path; an explicit locale URL keeps its
+    // prefix on whatever page access chose, so it renders in that locale.
+    const draftIndex = rewrite ? null : draftEditorIndexRedirect(publicRequest, access, explicitLocale);
     if (draftIndex !== null) return draftIndex;
 
-    const destination = rewrite && !internalAlias ? new NextRequest(new URL(rewrite), request) : request;
+    let destination = request;
+    if (rewrite) {
+      const target = new URL(rewrite);
+      if (explicitLocale) target.pathname = localizedPathname(target.pathname, explicitLocale, '/workshop');
+      destination = new NextRequest(target, request);
+    }
     const localized = localeMiddleware(destination, '/workshop');
     const localizedRewrite = localized.headers.get('x-middleware-rewrite');
     const canonicalRewrite = localizedRewrite === null
@@ -85,7 +96,7 @@ export function createWorkshopLocaleProxy(accessProxy = createWorkshopAccessProx
       else if (name !== 'x-middleware-next' && name !== 'x-middleware-rewrite') localized.headers.set(name, value);
     }
     return new NextResponse(localized.body, {
-      status: rewrite && !internalAlias ? access.status : localized.status,
+      status: rewrite ? access.status : localized.status,
       headers: localized.headers,
     });
   };

@@ -141,15 +141,34 @@ describe('Workshop hidden locale routing', () => {
     expect(response.headers.get('location')).toBeNull();
   });
 
-  it('persists an explicit locale URL before canonicalizing it', async () => {
+  it.each([
+    ['/workshop/zh', '/workshop/zh'],
+    ['/workshop/zh/configurations?tab=local', '/workshop/zh/configurations?tab=local'],
+    [
+      '/workshop/zh/packages/mod:pub_v1_0123456789abcdef0123456789abcdef.example',
+      '/workshop/zh/packages/mod%3Apub_v1_0123456789abcdef0123456789abcdef.example',
+    ],
+  ])('renders the explicit locale URL %s as is without saving a preference', async (pathname, expected) => {
     const gate = localizedProxy({ kind: 'unauthenticated' });
-    const response = await gate.proxy(workshopRequest('/workshop/zh', {
-      headers: { 'Accept-Language': 'en' },
+    const response = await gate.proxy(workshopRequest(pathname, {
+      headers: { 'Accept-Language': 'en', Cookie: 'daoyuan.locale=en' },
     }));
 
-    expect(response.status).toBe(307);
-    expect(response.headers.get('location')).toBe('https://daoyuan.example/workshop');
-    expect(response.headers.get('set-cookie')).toContain('daoyuan.locale=zh');
+    expect(getRewrittenUrl(response)).toBe(`https://daoyuan.example${expected}`);
+    expect(response.headers.get('location')).toBeNull();
+    expect(response.headers.get('set-cookie')).toBeNull();
+    expect(response.headers.get('vary') ?? '').not.toMatch(/accept-language/iu);
+  });
+
+  it('renders an in-app Flight request at an explicit locale URL in the visitor\'s language', async () => {
+    const gate = localizedProxy({ kind: 'unauthenticated' });
+    const response = await gate.proxy(workshopRequest('/workshop/zh/configurations', {
+      headers: { Accept: 'text/x-component', RSC: '1', Cookie: 'daoyuan.locale=en' },
+    }));
+
+    expect(getRewrittenUrl(response)).toBe('https://daoyuan.example/workshop/en/configurations');
+    expect(response.headers.get('location')).toBeNull();
+    expect(response.headers.get('vary')).toContain('Cookie, Accept-Language');
   });
 
   it('keeps the public auth boundary and every credential before localizing a rejected page', async () => {
@@ -191,8 +210,16 @@ describe('Workshop hidden locale routing', () => {
     expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
   });
 
-  it.each(['allowed', 'denied'] as const)('canonicalizes direct internal URLs after checking %s access with the public pathname', async (kind) => {
-    const gate = localizedProxy(kind === 'allowed' ? { kind, source: 'access-flag', session: null } : { kind });
+  it.each([
+    ['allowed', { kind: 'allowed', source: 'access-flag', session: null }, '/workshop/zh/create', 200],
+    ['denied', { kind: 'denied' }, '/workshop/zh/access-gate/denied', 403],
+  ] as const)('keeps the locale of an explicit URL after checking %s access with the public pathname', async (
+    _kind,
+    result,
+    expected,
+    status,
+  ) => {
+    const gate = localizedProxy(result);
     const response = await gate.proxy(workshopRequest('/workshop/zh/create?type=mod', {
       headers: { Cookie: 'daoyuan.locale=en; __Host-daoyuan-session=session' },
     }));
@@ -200,9 +227,10 @@ describe('Workshop hidden locale routing', () => {
 
     expect(accessRequest?.nextUrl.pathname).toBe('/workshop/create');
     expect(accessRequest?.headers.get('cookie')).toContain('__Host-daoyuan-session=session');
-    expect(response.status).toBe(307);
-    expect(response.headers.get('location')).toBe('https://daoyuan.example/workshop/create?type=mod');
-    expect(response.headers.get('x-middleware-rewrite')).toBeNull();
+    expect(response.status).toBe(status);
+    expect(response.headers.get('location')).toBeNull();
+    expect(new URL(getRewrittenUrl(response)!).pathname).toBe(expected);
+    expect(response.headers.get('set-cookie')).toBeNull();
     expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow, noarchive');
   });
 
@@ -230,18 +258,13 @@ describe('Workshop hidden locale routing', () => {
     expect(response.headers.get('cache-control')).toBe('private, no-store');
   });
 
-  it('opens a Draft editor through an explicit locale URL after saving the locale', async () => {
+  it('opens a Draft editor through an explicit locale URL in that locale', async () => {
     const gate = localizedProxy({ kind: 'allowed', source: 'access-flag', session: null });
-    const saved = await gate.proxy(workshopRequest('/workshop/zh/drafts/draft-id'));
+    const response = await gate.proxy(workshopRequest('/workshop/zh/drafts/draft-id'));
 
-    expect(saved.status).toBe(307);
-    expect(saved.headers.get('location')).toBe('https://daoyuan.example/workshop/drafts/draft-id');
-    expect(saved.headers.get('set-cookie')).toContain('daoyuan.locale=zh');
-
-    const opened = await gate.proxy(workshopRequest('/workshop/drafts/draft-id', {
-      headers: { Cookie: 'daoyuan.locale=zh' },
-    }));
-    expect(opened.headers.get('location')).toBe('https://daoyuan.example/workshop/drafts/draft-id/basic');
+    expect(response.status).toBe(307);
+    expect(response.headers.get('location')).toBe('https://daoyuan.example/workshop/zh/drafts/draft-id/basic');
+    expect(response.headers.get('set-cookie')).toBeNull();
   });
 
   it.each([

@@ -2,7 +2,9 @@ import 'server-only';
 
 import { normalizeVersionKey, type VersionKey } from '@daoyuan/content/versioning';
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
+import type { Locale } from '@daoyuan/i18n/core';
 import {
+  SHARE_OG_LOCALE_PARAM,
   normalizeShareFragment,
   normalizeShareId,
   normalizeShareLandingPayload,
@@ -78,6 +80,18 @@ function buildDirectShareOgImagePath(name: string, version: VersionKey, payload:
   if (payload.message) params.set('message', payload.message);
   if (payload.fragment) params.set('fragment', payload.fragment);
   return `/api/og?${params.toString()}`;
+}
+
+/**
+ * A landing's OG image in the language its page renders in. The explicit
+ * language makes each language of a share its own image URL and CDN entry,
+ * and overrides the sharer's stored language.
+ */
+export function shareOgImagePathForLocale(ogImagePath: string, locale: Locale): string {
+  const [pathname = '', query = ''] = ogImagePath.split('?', 2);
+  const params = new URLSearchParams(query);
+  params.set(SHARE_OG_LOCALE_PARAM, locale);
+  return `${pathname}?${params.toString()}`;
 }
 
 /** Resolves short and direct share links into their landing page. */

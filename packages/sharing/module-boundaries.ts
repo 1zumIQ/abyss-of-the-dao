@@ -11,10 +11,12 @@ export default {
     grouping: 'directory',
   },
   allowedEdges: {
-    'sharing.og': ['content.character.domain', 'content.versioning', 'sharing.domain', 'sharing.server'],
+    'sharing.og': ['content.character.domain', 'content.versioning', 'i18n.core', 'sharing.domain', 'sharing.server'],
     'sharing.server': [
       'content.character.domain',
       'content.versioning',
+      'i18n.core',
+      'i18n.routing',
       'redis.server',
       'schema.base64',
       'schema.versioned-envelope',

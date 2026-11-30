@@ -6,6 +6,7 @@ import { findCharacterByName, loadCharacterTermSummary } from '@daoyuan/data/ser
 import {
   createShareLandingResolver,
   SHARE_LANDING_EXPIRED_TOAST,
+  shareOgImagePathForLocale,
 } from './landing';
 import type { SharePayload, ShareStore } from '.';
 
@@ -138,6 +139,18 @@ describe('share landing resolution', () => {
     expect(result.kind === 'ready' ? result.ogImagePath : '').toContain('portrait=female');
     expect(result.kind === 'ready' ? result.ogImagePath : '').toContain('fragment=%E5%8A%9F%E6%B3%95%2F%E8%83%BD%E5%8A%9B%EF%BC%9AC%2B%2B+A%2BB');
     expect(result.kind === 'ready' ? result.ogImagePath : '').not.toContain('A+B');
+  });
+
+  it.each([
+    ['/api/og?share=frag123xyz', 'zh', '/api/og?share=frag123xyz&lang=zh'],
+    ['/api/og?expired=1', 'en', '/api/og?expired=1&lang=en'],
+    [
+      '/api/og?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&message=A%2BB&fragment=C%2B%2B+A%2BB',
+      'zh',
+      '/api/og?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&message=A%2BB&fragment=C%2B%2B+A%2BB&lang=zh',
+    ],
+  ] as const)('names the page language on the OG image %s', (ogImagePath, locale, localized) => {
+    expect(shareOgImagePathForLocale(ogImagePath, locale)).toBe(localized);
   });
 
   it('rejects direct share params without a concrete version', async () => {

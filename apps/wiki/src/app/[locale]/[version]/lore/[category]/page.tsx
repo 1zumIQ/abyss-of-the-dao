@@ -7,7 +7,7 @@ import { normalizeVersionKey, PUBLISHED_VERSION_KEYS, VERSION_LABELS } from '@da
 import { LoreCategoryPage } from '@/features/lore/LoreDirectoryPages';
 import { builtinLoreSource } from '@/features/lore/lore-source';
 import { isCanonicalLoreCategory, loreCategoryPath } from '@daoyuan/content/lore/routes';
-import { formatWikiTitle } from '@/platform/publishing/metadata';
+import { formatWikiTitle, localizedPageMetadata } from '@/platform/publishing/metadata';
 import { wikiCatalog } from '@/platform/catalog';
 
 type LoreCategoryPageParams = {
@@ -38,19 +38,17 @@ export async function generateMetadata({ params }: { params: Promise<LoreCategor
   const data = await wikiCatalog.getLoreCategoryData(version, rawCategory);
   if (!data) return {};
 
-  const url = loreCategoryPath(version, data.category);
+  const page = localizedPageMetadata(loreCategoryPath(version, data.category), locale);
   const description = translate(messages, locale, 'loreCategoryDescription', { p0: VERSION_LABELS[version], p1: data.category, p2: data.categoryEntries.length });
 
   return {
     title: formatWikiTitle(data.category, VERSION_LABELS[version]),
     description,
-    alternates: {
-      canonical: url,
-    },
+    alternates: page.alternates,
     openGraph: {
+      ...page.openGraph,
       title: formatWikiTitle(data.category),
       description,
-      url,
     },
   };
 }

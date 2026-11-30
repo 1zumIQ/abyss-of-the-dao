@@ -6,14 +6,22 @@ import type { CharacterRecord } from '@daoyuan/content/character/domain/contract
 import { characterPrimaryPortraitFor, displayRealmLabel, normalizePortraitVariant } from '@daoyuan/content/character/domain';
 import { normalizeVersionKey, type VersionKey } from '@daoyuan/content/versioning';
 import {
-  DEFAULT_SHARE_MESSAGE,
+  DEFAULT_LOCALE,
+  parseLocale,
+  translate,
+  type Locale,
+  type MessageParameters,
+} from '@daoyuan/i18n/core';
+import {
   DEFAULT_SHARE_REV,
+  SHARE_OG_LOCALE_PARAM,
   normalizeShareFragment,
   normalizeShareId,
   normalizeShareMessage,
   normalizeShareRev,
 } from '@daoyuan/sharing/domain';
-import { resolveStoredShare, type ShareReader } from '@daoyuan/sharing/server';
+import { resolveStoredShare, type ShareReader, type SharePayload } from '@daoyuan/sharing/server';
+import { ogMessages } from './messages';
 
 export type ImageResponseFont = {
   name: string;
@@ -95,6 +103,18 @@ export type ShareOgHandlerOptions = {
     error: Readonly<Record<string, string>>;
   }>;
 };
+
+type OgMessageKey = keyof typeof ogMessages.en;
+type OgTranslate = (key: OgMessageKey, parameters?: MessageParameters) => string;
+
+/**
+ * The image language: the URL's explicit language, then the sharer's stored
+ * language, then English. Never the crawler's request headers, so one image
+ * URL always renders, and caches, the same image.
+ */
+function ogLocale(query: URLSearchParams, stored: SharePayload | null): Locale {
+  return parseLocale(query.get(SHARE_OG_LOCALE_PARAM)) ?? stored?.locale ?? DEFAULT_LOCALE;
+}
 
 const DISCORD = {
   appBg: '#313338',
@@ -513,8 +533,13 @@ function getSelectedFragmentLayout(lines: FragmentLine[], outerBudgetHeight: num
   return { lines: displayLines, height, contentHeight, contentBudgetHeight };
 }
 
-function getFragmentLines(fragment: string | undefined, sourceText?: string, selectedLimitOverride?: number): FragmentLine[] {
-  const selectedRawLines = normalizeMarkdown(fragment || "No lore excerpt selected")
+function getFragmentLines(
+  fragment: string | undefined,
+  placeholder: string,
+  sourceText?: string,
+  selectedLimitOverride?: number,
+): FragmentLine[] {
+  const selectedRawLines = normalizeMarkdown(fragment || placeholder)
     .replace(/\r\n?/g, '\n')
     .split('\n')
     .map((line) => line.trim())
@@ -661,11 +686,13 @@ export function createShareOgHandler(options: ShareOgHandlerOptions) {
         const query = new URL(request.url).searchParams;
         const shareId = normalizeShareId(query.get('share'));
         const storedPayload = shareId ? await options.store.get(shareId) : null;
+        const locale = ogLocale(query, storedPayload);
+        const t: OgTranslate = (key, parameters) => translate(ogMessages, locale, key, parameters);
 
         if (query.get('expired') === '1' || (shareId && !storedPayload)) {
           const fonts = await loadFonts();
           return new ImageResponse(
-            renderExpiredShareOg({ siteAvatarUrl: resolvedSiteAvatarUrl, siteName }),
+            renderExpiredShareOg({ siteAvatarUrl: resolvedSiteAvatarUrl, siteName, t }),
             getImageResponseOptions(fonts, responseHeaders.success),
           );
         }
@@ -684,13 +711,13 @@ export function createShareOgHandler(options: ShareOgHandlerOptions) {
 
         const imageUrl = characterPrimaryPortraitFor(character, portrait)?.og.url ?? '';
         const fullImageUrl = resolveImageUrl(origin, imageUrl);
-        const customMessage = message ?? DEFAULT_SHARE_MESSAGE;
+        const customMessage = message ?? t('defaultShareMessage');
         const fonts = await loadFonts();
 
         return new ImageResponse(
           rev === 2
-            ? renderDiscordFragmentOg({ character, fullImageUrl, message: customMessage, fragment, siteAvatarUrl: resolvedSiteAvatarUrl, siteName })
-            : renderDiscordDefaultOg({ character, fullImageUrl, message: customMessage, siteAvatarUrl: resolvedSiteAvatarUrl, siteName }),
+            ? renderDiscordFragmentOg({ character, fullImageUrl, message: customMessage, fragment, siteAvatarUrl: resolvedSiteAvatarUrl, siteName, t })
+            : renderDiscordDefaultOg({ character, fullImageUrl, message: customMessage, siteAvatarUrl: resolvedSiteAvatarUrl, siteName, t }),
           getImageResponseOptions(fonts, responseHeaders.success)
         );
       } catch (e: unknown) {
@@ -701,7 +728,7 @@ export function createShareOgHandler(options: ShareOgHandlerOptions) {
   };
 }
 
-function renderExpiredShareOg({ siteAvatarUrl, siteName }: { siteAvatarUrl: string; siteName: string }) {
+function renderExpiredShareOg({ siteAvatarUrl, siteName, t }: { siteAvatarUrl: string; siteName: string; t: OgTranslate }) {
   return (
     <div
       style={{
@@ -769,7 +796,7 @@ function renderExpiredShareOg({ siteAvatarUrl, siteName }: { siteAvatarUrl: stri
               />
             </div>
             <div style={{ display: 'flex', color: DISCORD.textMuted, fontSize: '22px', fontWeight: 800 }}>
-              Shared from {siteName}
+              {t('sharedFrom', { siteName })}
             </div>
           </div>
           <div
@@ -781,7 +808,7 @@ function renderExpiredShareOg({ siteAvatarUrl, siteName }: { siteAvatarUrl: stri
               lineHeight: 1,
             }}
           >
-            Share expired</div>
+            {t('shareExpired')}</div>
           <div
             style={{
               display: 'flex',
@@ -792,7 +819,7 @@ function renderExpiredShareOg({ siteAvatarUrl, siteName }: { siteAvatarUrl: stri
               lineHeight: 1.35,
             }}
           >
-            Visit {siteName} to continue browsing the character catalog.</div>
+            {t('expiredContinue', { siteName })}</div>
         </div>
       </div>
     </div>
@@ -805,15 +832,17 @@ function renderDiscordDefaultOg({
   message,
   siteAvatarUrl,
   siteName,
+  t,
 }: {
   character: CharacterRecord;
   fullImageUrl: string | null;
   message: string;
   siteAvatarUrl: string;
   siteName: string;
+  t: OgTranslate;
 }) {
-  const aliasesStr = character.aliases.join('、') || "No information available";
-  const affiliationStr = character.affiliation || "Unknown";
+  const aliasesStr = character.aliases.join('、') || t('noAliases');
+  const affiliationStr = character.affiliation || t('unknownAffiliation');
   const realmStr = displayRealmLabel(character.realm, character.realmTier);
   const embedBorderColor = getGenderColor(character.gender);
   const realmColor = getRealmColor(character.realmTier);
@@ -892,7 +921,7 @@ function renderDiscordDefaultOg({
               />
             </div>
             <div style={{ display: 'flex', color: DISCORD.textMuted, fontSize: '18px', fontWeight: 800, textShadow: '0 1px 2px rgba(0, 0, 0, 0.4)' }}>
-              Shared from {siteName}
+              {t('sharedFrom', { siteName })}
             </div>
           </div>
 
@@ -971,7 +1000,7 @@ function renderDiscordDefaultOg({
             }}
           >
             <span style={{ display: 'flex', color: DISCORD.textSubtle, fontSize: '17px', fontWeight: 800, textShadow: '0 1px 2px rgba(0, 0, 0, 0.2)' }}>
-              Aliases</span>
+              {t('aliases')}</span>
             <span style={{ display: 'flex', color: DISCORD.textNormal, fontSize: '24px', fontWeight: 800, lineHeight: 1.22, textShadow: '0 1px 2px rgba(0, 0, 0, 0.2)' }}>
               {truncateText(aliasesStr, 44)}
             </span>
@@ -1022,7 +1051,7 @@ function renderDiscordDefaultOg({
                 boxShadow: '0 1px 2px rgba(0, 0, 0, 0.35)',
               }}
             />
-            Shared character · Daoyuan</div>
+            {t('characterFooter')}</div>
         </div>
 
         <div
@@ -1104,6 +1133,7 @@ function renderDiscordFragmentOg({
   fragment,
   siteAvatarUrl,
   siteName,
+  t,
 }: {
   character: CharacterRecord;
   fullImageUrl: string | null;
@@ -1111,8 +1141,9 @@ function renderDiscordFragmentOg({
   fragment: string | undefined;
   siteAvatarUrl: string;
   siteName: string;
+  t: OgTranslate;
 }) {
-  const affiliationStr = character.affiliation || "Unknown";
+  const affiliationStr = character.affiliation || t('unknownAffiliation');
   const realmStr = displayRealmLabel(character.realm, character.realmTier);
   const realmColor = getRealmColor(character.realmTier);
   const embedBorderColor = getGenderColor(character.gender);
@@ -1122,7 +1153,7 @@ function renderDiscordFragmentOg({
   const contextVisualLineLimit = 3;
   const contextVisualLineHeight = 28;
   const fragmentHeight = 418 - (messageLayout.lineCount - 1) * 30;
-  const lines = getFragmentLines(fragment, character.rawText, selectedLimit);
+  const lines = getFragmentLines(fragment, t('noLoreExcerpt'), character.rawText, selectedLimit);
   const beforeLines = lines.filter((line) => line.role === 'before');
   const selectedLines = lines.filter((line) => line.role === 'selected');
   const afterLines = lines.filter((line) => line.role === 'after');
@@ -1311,7 +1342,7 @@ function renderDiscordFragmentOg({
             }}
           >
             <div style={{ display: 'flex', color: DISCORD.textMuted, fontSize: '18px', fontWeight: 800 }}>
-              Shared from {siteName}
+              {t('sharedFrom', { siteName })}
             </div>
             <div
               style={{
@@ -1455,7 +1486,7 @@ function renderDiscordFragmentOg({
                 backgroundColor: DISCORD.blurple,
               }}
             />
-            Shared excerpt · Daoyuan</div>
+            {t('excerptFooter')}</div>
         </div>
       </div>
     </div>

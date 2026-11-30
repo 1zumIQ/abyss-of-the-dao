@@ -11,7 +11,7 @@ import { FortunePageProvider } from '@/app/[locale]/[version]/fortunes/_componen
 import { getFortuneSummaryData } from '@/features/fortune/data';
 import { PUBLISHED_VERSION_KEYS, normalizeVersionKey, VERSION_LABELS } from '@daoyuan/content/versioning';
 import { fortuneIndexPath } from '@/features/fortune/routes';
-import { formatWikiTitle } from '@/platform/publishing/metadata';
+import { formatWikiTitle, localizedPageMetadata } from '@/platform/publishing/metadata';
 import { loadCatalogSearchSession } from '@/platform/catalog';
 import { CatalogSearchSessionProvider } from '@/shared/search/CatalogSearchSessionProvider';
 
@@ -36,17 +36,15 @@ export async function generateMetadata({ params }: { params: Promise<FortunePage
   const version = normalizeVersionKey(rawVersion);
   if (!locale || !version) return {};
 
-  const url = fortuneIndexPath(version);
+  const page = localizedPageMetadata(fortuneIndexPath(version), locale);
   return {
     title: formatWikiTitle(translate(messages, locale, 'fortuneLibrary'), VERSION_LABELS[version]),
     description: translate(messages, locale, 'fortuneLibraryDescription', { p0: VERSION_LABELS[version] }),
-    alternates: {
-      canonical: url,
-    },
+    alternates: page.alternates,
     openGraph: {
+      ...page.openGraph,
       title: formatWikiTitle(translate(messages, locale, 'fortuneLibrary')),
       description: translate(messages, locale, 'browseFortuneLibrary', { p0: VERSION_LABELS[version] }),
-      url,
     },
   };
 }
