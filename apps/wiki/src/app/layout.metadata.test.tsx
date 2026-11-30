@@ -38,3 +38,13 @@ it('uses the shared metadata base and the generated favicon assets', async () =>
   });
   expect(existsSync(join(resolve(import.meta.dirname, '../..'), 'public/favicon.ico'))).toBe(true);
 });
+
+it.each([
+  ['en', 'en_US', ['zh_CN']],
+  ['zh', 'zh_CN', ['en_US']],
+])('describes %s documents to Open Graph without an address every page would inherit', async (locale, ogLocale, alternateLocale) => {
+  const metadata = await generateMetadata({ params: Promise.resolve({ locale }) });
+
+  expect(metadata.openGraph).toEqual({ siteName: 'Daoyuan WIKI', locale: ogLocale, alternateLocale });
+  expect(metadata.alternates).toBeUndefined();
+});

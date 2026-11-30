@@ -10,7 +10,8 @@ import {
 import {
   characterMarkdownPath,
 } from '@daoyuan/publishing/paths';
-import { formatWikiTitle } from '@/platform/publishing/metadata';
+import { formatWikiTitle, localizedPageMetadata } from '@/platform/publishing/metadata';
+import { parseLocale } from '@daoyuan/i18n/core';
 import { getCharacterPageRouteData } from '@/shared/catalog/character-detail-projection';
 import { wikiCatalog } from '@/platform/catalog';
 
@@ -27,35 +28,34 @@ export const dynamic = 'force-static';
 // docs/architecture/wiki-datasets-and-workshop-publishing.md.
 export const revalidate = 31_536_000;
 
-export async function generateMetadata({ params }: { params: Promise<CharacterPageParams> }): Promise<Metadata> {
-  const { version: rawVersion, name: rawName } = await params;
+export async function generateMetadata({ params }: { params: Promise<CharacterPageParams & { locale: string }> }): Promise<Metadata> {
+  const { locale: rawLocale, version: rawVersion, name: rawName } = await params;
+  const locale = parseLocale(rawLocale);
   const version = normalizeVersionKey(rawVersion);
-  if (!version) return {};
+  if (!locale || !version) return {};
 
   const resolution = await wikiCatalog.resolveCharacterRouteName(version, rawName);
   if (!resolution) return {};
 
   const description = await wikiCatalog.getCharacterTermSummary(version, resolution.character);
-  const url = characterPath(version, resolution.canonicalName);
-  const alternates = isAgentFriendlyEnabled(process.env)
-    ? {
-      canonical: url,
-      types: {
-        'text/markdown': absoluteAgentUrl(characterMarkdownPath(version, resolution.canonicalName)),
-      },
-    }
-    : { canonical: url };
-  const ogUrl = `/api/og?name=${encodeURIComponent(resolution.canonicalName)}&version=${version}`;
+  const page = localizedPageMetadata(
+    characterPath(version, resolution.canonicalName),
+    locale,
+    isAgentFriendlyEnabled(process.env)
+      ? { 'text/markdown': absoluteAgentUrl(characterMarkdownPath(version, resolution.canonicalName)) }
+      : undefined,
+  );
+  const ogUrl = `/api/og?name=${encodeURIComponent(resolution.canonicalName)}&version=${version}&lang=${locale}`;
   const socialTitle = formatWikiTitle(resolution.canonicalName);
 
   return {
     title: formatWikiTitle(resolution.canonicalName, VERSION_LABELS[version]),
     description,
-    alternates,
+    alternates: page.alternates,
     openGraph: {
+      ...page.openGraph,
       title: socialTitle,
       description,
-      url,
       images: [
         {
           url: ogUrl,

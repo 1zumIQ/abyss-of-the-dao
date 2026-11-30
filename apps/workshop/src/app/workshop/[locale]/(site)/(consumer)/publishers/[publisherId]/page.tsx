@@ -53,6 +53,7 @@ export async function generateMetadata({
       runtimeEnvironment: readWorkshopRuntimeEnvironment(process.env) ?? undefined,
     },
     workshopPublisherPagePath(publisher.publisherId),
+    locale,
     {
       title: publisher.currentDisplayName,
       description: translate(messages, locale, 'metadata.publisherDescription', {

@@ -8,7 +8,8 @@
     "./browser": "./src/browser.ts",
     "./routing": "./src/routing.ts",
     "./react": "./src/react.tsx",
-    "./middleware": "./src/middleware.ts"
+    "./middleware": "./src/middleware.ts",
+    "./address": "./src/address.tsx"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
