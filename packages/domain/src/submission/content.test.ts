@@ -5,6 +5,7 @@ import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 import { LegacyInlineEntryContentError } from '@daoyuan/domain/mod-content/draft';
 
 import {
+  decodeFrozenSubmissionAssetEntry,
   legacySubmissionContentCodecV3,
   submissionContentCodec,
   submissionReviewQueueSummaryCodec,
@@ -165,5 +166,49 @@ describe('submission review queue summary persistence codec', () => {
       ...decodeFrozenBytes(submissionReviewQueueSummaryCodec, frozenReviewQueueSummaryV1),
       schemaVersion: 2,
     }).success).toBe(false);
+  });
+});
+
+/** One frozen `data.assets` member, as every shipped envelope version stores it. */
+const frozenAssetEntry = Object.freeze({
+  label: 'Snow portrait',
+  path: 'assets/portrait.webp',
+  blobId: `sha256:${'e'.repeat(64)}`,
+  source: Object.freeze({
+    kind: 'draft_private',
+    environment: 'preview',
+    privateObjectId: '019b1022-8a8e-7a86-96e8-3d458ac3721a',
+    normalizerVersion: 'static-lossless-webp-v3',
+    blobId: `sha256:${'e'.repeat(64)}`,
+    sha256: 'e'.repeat(64),
+    mimeType: 'image/webp',
+    width: 64,
+    height: 48,
+    byteLength: 4_096,
+    blurDataURL: 'data:image/webp;base64,AAAA',
+  }),
+});
+
+describe('a single frozen submission asset entry', () => {
+  it.each([1, 2, 3, 4])('decodes the entry of a v%i envelope unchanged', (schemaVersion) => {
+    expect(decodeFrozenSubmissionAssetEntry(schemaVersion, frozenAssetEntry))
+      .toEqual({ ok: true, asset: frozenAssetEntry });
+  });
+
+  it.each([5, null])('rejects an entry of envelope version %s', (schemaVersion) => {
+    expect(decodeFrozenSubmissionAssetEntry(schemaVersion, frozenAssetEntry))
+      .toMatchObject({ ok: false, reason: 'unknown_version' });
+  });
+
+  it('reports an entry a shipped envelope does not hold as absent', () => {
+    expect(decodeFrozenSubmissionAssetEntry(4, null)).toEqual({ ok: false, reason: 'absent' });
+  });
+
+  it.each([
+    ['names another blob than its source', { ...frozenAssetEntry, blobId: `sha256:${'f'.repeat(64)}` }],
+    ['carries an unknown key', { ...frozenAssetEntry, additive: true }],
+    ['has no source', { label: frozenAssetEntry.label, path: frozenAssetEntry.path, blobId: frozenAssetEntry.blobId }],
+  ])('rejects an entry that %s', (_case, entry) => {
+    expect(decodeFrozenSubmissionAssetEntry(4, entry)).toMatchObject({ ok: false, reason: 'invalid' });
   });
 });

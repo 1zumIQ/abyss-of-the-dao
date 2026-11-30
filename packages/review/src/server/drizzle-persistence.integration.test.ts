@@ -734,6 +734,28 @@ async function seedInheritedReleaseAssetWithAdditiveBuildPlan(
   return { assetId, assetUrl, inheritedSource };
 }
 
+type StoredBuildPlanEnvelope = Readonly<{
+  schemaVersion: number;
+  data: Readonly<Record<string, unknown>>;
+}>;
+
+/** Rewrites the inherited release's frozen plan and stores its recomputed hash. */
+async function rewriteInheritedReleasePlan(
+  rewrite: (plan: StoredBuildPlanEnvelope) => StoredBuildPlanEnvelope,
+) {
+  const { rows: [stored] } = await database.query<{ input_envelope: StoredBuildPlanEnvelope }>(`
+    select input_envelope from workshop_release_publications
+    where release_publication_id = $1
+  `, [ids.publication]);
+  if (!stored) throw new TypeError('Expected the inherited release publication');
+  const plan = rewrite(stored.input_envelope);
+  await withReplicaFixtureWrites(database, () => database.query(`
+    update workshop_release_publications
+    set input_envelope = $1::jsonb, input_hash = $2
+    where release_publication_id = $3
+  `, [JSON.stringify(plan), hashPersistedReviewEnvelope(plan), ids.publication]));
+}
+
 async function seedDraftPrivateAsset(options: {
   uploadDraftId?: string;
   snapshotDraftId?: string;
@@ -1674,6 +1696,57 @@ describe('Drizzle Workshop review persistence', () => {
         },
       },
     });
+  });
+
+  it('previews an inherited image without reading its release plan\'s approval catalog', async () => {
+    const fixture = await seedInheritedReleaseAssetWithAdditiveBuildPlan();
+    // The stored plan hash still names the original catalog.
+    await withReplicaFixtureWrites(database, () => database.query(`
+      update workshop_release_publications
+      set input_envelope = jsonb_set(input_envelope, '{data,approvalCatalog,data}', '{}'::jsonb)
+      where release_publication_id = $1
+    `, [ids.publication]));
+    const persistence = createTestReviewPersistence();
+
+    await expect(inTransaction((transaction) => readSubmissionAsset(persistence,
+      transaction, ids.submission, fixture.assetId,
+    ))).resolves.toMatchObject({
+      ok: true,
+      value: { source: { kind: 'release_asset', url: fixture.assetUrl } },
+    });
+  });
+
+  it.each([
+    ['freezes compiler profile v3 while its image is package-shared', 'current', (plan: StoredBuildPlanEnvelope) => ({
+      ...plan, data: { ...plan.data, buildProfile: PUBLICATION_BUILD_PROFILE_V3 },
+    })],
+    ['freezes compiler profile v4 while its image is release-keyed', 'profile-v3', (plan: StoredBuildPlanEnvelope) => ({
+      ...plan, data: { ...plan.data, buildProfile: PUBLICATION_BUILD_PROFILE_V4 },
+    })],
+    ['names another public origin', 'current', (plan: StoredBuildPlanEnvelope) => ({
+      ...plan, data: { ...plan.data, publicOrigin: 'https://other-preview.public.blob.example.test' },
+    })],
+    ['names another submission', 'current', (plan: StoredBuildPlanEnvelope) => ({
+      ...plan,
+      data: {
+        ...plan.data,
+        sourceLineage: {
+          ...plan.data.sourceLineage as object,
+          submissionId: '019b1022-8a8e-7a86-96e8-3d458ac372ff',
+        },
+      },
+    })],
+    ['has an unknown envelope version', 'current', (plan: StoredBuildPlanEnvelope) => ({
+      ...plan, schemaVersion: 5,
+    })],
+  ] as const)('rejects an inherited image whose frozen plan %s', async (_case, releaseProfile, rewrite) => {
+    const fixture = await seedInheritedReleaseAssetWithAdditiveBuildPlan(releaseProfile);
+    await rewriteInheritedReleasePlan(rewrite);
+    const persistence = createTestReviewPersistence();
+
+    await expect(inTransaction((transaction) => readSubmissionAsset(persistence,
+      transaction, ids.submission, fixture.assetId,
+    ))).resolves.toMatchObject({ ok: false, code: 'REVIEW_DATA_INTEGRITY_FAILED' });
   });
 
   it.each([

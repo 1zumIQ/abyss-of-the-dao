@@ -126,7 +126,13 @@ const frozenPublicationPlanBase = z.object({
   approvalCatalogHash: sha256Schema,
   frozenAt: z.iso.datetime({ offset: true }),
 });
-function refinePlan(plan: z.infer<typeof frozenPublicationPlanBase> | z.infer<typeof frozenPublicationPlanV2Base> | z.infer<typeof frozenPublicationPlanV3Base> | z.infer<typeof frozenPublicationPlanV4Base>, context: z.RefinementCtx): void {
+function refinePlan(
+  plan: Readonly<Pick<
+    z.infer<typeof frozenPublicationPlanBase>,
+    'environment' | 'trustDomain' | 'publicStoreIdentity'
+  >>,
+  context: z.RefinementCtx,
+): void {
   if (plan.environment !== plan.trustDomain) {
     context.addIssue({
       code: 'custom',
@@ -189,6 +195,21 @@ export const publicationBuildPlanWireSchema = z.discriminatedUnion('schemaVersio
   publicationBuildPlanEnvelopeSchemaV2,
   publicationBuildPlanEnvelopeSchemaV3,
   publicationBuildPlanEnvelopeSchemaV4,
+]);
+const withoutApprovalCatalog = { approvalCatalog: true } as const;
+/**
+ * Plan v1–v4 without `approvalCatalog`, for a reader that needs one published
+ * image's lineage, public origin and frozen profile. Each branch keeps its
+ * version's field schemas, profile admission and environment refinement. It
+ * cannot verify the plan or catalog hash, which cover the catalog bytes; every
+ * other plan reader keeps that verified identity.
+ */
+export const publicationBuildPlanWithoutCatalogWireSchema = z.discriminatedUnion('schemaVersion', [
+  // `.omit` throws on a refined object, so each branch omits from its base.
+  createEnvelopeSchema(1, frozenPublicationPlanBase.omit(withoutApprovalCatalog).superRefine(refinePlan)),
+  createEnvelopeSchema(2, frozenPublicationPlanV2Base.omit(withoutApprovalCatalog).superRefine(refinePlan)),
+  createEnvelopeSchema(3, frozenPublicationPlanV3Base.omit(withoutApprovalCatalog).superRefine(refinePlan)),
+  createEnvelopeSchema(4, frozenPublicationPlanV4Base.omit(withoutApprovalCatalog).superRefine(refinePlan)),
 ]);
 export const publicationBuildPlanCodec = createVersionedEnvelopeCodec({
   schemaVersion: PublicationBuildPlanSchemaVersion,

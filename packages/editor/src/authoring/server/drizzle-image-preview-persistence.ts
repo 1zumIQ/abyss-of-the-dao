@@ -3,15 +3,11 @@ import 'server-only';
 import { normalizedPrivateImageMetadataSchemaV1 } from '@daoyuan/domain/assets';
 import { hasWorkshopPackageMutationCapability } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import { readMaterializedAuthoringDraft } from '@daoyuan/editor/drafts/drizzle-draft-slices';
-import { publicationCanonicalIdentity } from '@daoyuan/publication/server/canonical';
+import { readAuthoringDraftProjections } from '@daoyuan/editor/drafts/draft-read-projection';
 import {
   readVerifiedPackageReleaseAssetIdentity,
 } from '@daoyuan/publication/server/release-asset-identity';
-import {
-  submissionContentCodec,
-} from '@daoyuan/domain/submission/content';
-import { frozenRecordIdentityMatches } from '@daoyuan/domain/submission/legacy-entry-content-storage';
+import { decodeFrozenSubmissionAssetEntry } from '@daoyuan/domain/submission/content';
 import {
   workshopAuthoringDrafts,
   workshopDraftPrivateImageReferences,
@@ -25,7 +21,7 @@ import {
   workshopSubmissionPrivateImageReferences,
   workshopSubmissions,
 } from '@daoyuan/database/workshop/schema';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 
 import {
   asServerOwnedPathname,
@@ -190,11 +186,6 @@ WorkshopImagePreviewPersistence<WorkshopDatabaseTransaction> {
         packageRecordId: workshopPackages.packageRecordId,
         packageType: workshopPackages.type,
         ownerProfileId: workshopPackages.ownerProfileId,
-        contentEnvelope: workshopAuthoringDrafts.contentEnvelope,
-        contentHash: workshopAuthoringDrafts.contentHash,
-        payloadBytes: workshopAuthoringDrafts.payloadBytes,
-        baseContentHash: workshopAuthoringDrafts.baseContentHash,
-        basePayloadBytes: workshopAuthoringDrafts.basePayloadBytes,
       }).from(workshopAuthoringDrafts).innerJoin(
         workshopPackageVersionWorkflows,
         eq(
@@ -223,20 +214,31 @@ WorkshopImagePreviewPersistence<WorkshopDatabaseTransaction> {
         return failure('ASSET_NOT_FOUND');
       }
 
-      const draft = (await readMaterializedAuthoringDraft(transaction, draftRow)).data;
-      const draftAsset = draft.assets[record.assetId];
+      // Only the assets section: an owning slice is checked against its own
+      // hash, while a base-held section is schema-validated. The projection
+      // reads the authorization row's snapshot, as loadAuthoringDraftProjection.
+      const projection = (await readAuthoringDraftProjections(
+        transaction,
+        [draftRow.draftId],
+        { fixed: ['assets'] },
+      )).get(draftRow.draftId);
+      if (!projection?.assets || projection.revision !== draftRow.revision) {
+        throw new TypeError('Workshop Draft asset projection does not match its Draft');
+      }
+      const draftAsset = projection.assets[record.assetId];
       const assetRecordId = record.assetId.slice('asset_'.length);
       if (!draftAsset) return failure('ASSET_NOT_FOUND');
 
       if (draftRow.frozenAt !== null) {
+        // The image's frozen entry alone, read only once its publication succeeded.
+        const succeeded = sql`${workshopReleasePublications.status} = 'succeeded'`;
         const [publication] = await transaction.select({
           releasePublicationId: workshopReleasePublications.releasePublicationId,
           submissionId: workshopSubmissionLineage.submissionId,
           status: workshopReleasePublications.status,
           plannedReleaseId: workshopReleasePublications.plannedReleaseId,
-          contentEnvelope: workshopSubmissionLineage.contentEnvelope,
-          contentHash: workshopSubmissionLineage.contentHash,
-          payloadBytes: workshopSubmissionLineage.payloadBytes,
+          schemaVersion: sql<unknown>`case when ${succeeded} then ${workshopSubmissionLineage.contentEnvelope} -> 'schemaVersion' end`,
+          asset: sql<unknown>`case when ${succeeded} then ${workshopSubmissionLineage.contentEnvelope} -> 'data' -> 'assets' -> ${record.assetId}::text end`,
         }).from(workshopSubmissionLineage).innerJoin(
           workshopReleasePublications,
           eq(
@@ -248,29 +250,10 @@ WorkshopImagePreviewPersistence<WorkshopDatabaseTransaction> {
           eq(workshopSubmissionLineage.packageRecordId, draftRow.packageRecordId),
         )).limit(1);
         if (publication?.status === 'succeeded') {
-          if (
-            !publication.plannedReleaseId
-            || !publication.contentEnvelope
-            || publication.payloadBytes === null
-          ) return failure('ASSET_NOT_FOUND');
-          let frozenAsset: ReturnType<
-            typeof submissionContentCodec.decode
-          >['data']['assets'][string];
-          try {
-            if (!frozenRecordIdentityMatches(
-              publication.contentEnvelope,
-              publicationCanonicalIdentity(publication.contentEnvelope),
-              { sha256: publication.contentHash, payloadBytes: publication.payloadBytes },
-            )) return failure('ASSET_NOT_FOUND');
-            const submission = submissionContentCodec.decode(
-              publication.contentEnvelope,
-            ).data;
-            const asset = submission.assets[record.assetId];
-            if (!asset) return failure('ASSET_NOT_FOUND');
-            frozenAsset = asset;
-          } catch {
-            return failure('ASSET_NOT_FOUND');
-          }
+          if (!publication.plannedReleaseId) return failure('ASSET_NOT_FOUND');
+          const entry = decodeFrozenSubmissionAssetEntry(publication.schemaVersion, publication.asset);
+          if (!entry.ok) return failure('ASSET_NOT_FOUND');
+          const frozenAsset = entry.asset;
           if (
             frozenAsset.blobId !== draftAsset.blobId
             || frozenAsset.source.blobId !== draftAsset.blobId
