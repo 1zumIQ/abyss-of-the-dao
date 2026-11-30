@@ -1,31 +1,96 @@
 import 'server-only';
 
-import { buildOpeningDirectory } from '@daoyuan/domain/opening/directory-projection';
+import {
+  buildOpeningDirectory,
+  openingDirectoryReleasesOf,
+  type OpeningDirectoryRelease,
+} from '@daoyuan/domain/opening/directory-projection';
 import { identifyOpeningDirectory, selectOpeningDirectoryReleases, type VerifiedOpeningDirectoryV1 } from '@daoyuan/domain/registry/opening-directory';
 import type { RegistryIndex } from '@daoyuan/domain/registry/snapshot';
-import { verifyReleaseDocumentBytesAgainstIndexReleaseV1 } from '@daoyuan/domain/registry/snapshot';
+import { releaseDocumentLinkageUnchangedV1, verifyReleaseDocumentBytesAgainstIndexReleaseV1 } from '@daoyuan/domain/registry/snapshot';
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 
-/** Resolves only each package's currently visible release, under its pinned Index identity. */
-export async function composeRegistryOpeningDirectory(input: Readonly<{
+type OpeningDirectoryLocator = NonNullable<RegistryIndex['openingDirectory']>;
+type SelectedOpeningRelease = ReturnType<typeof selectOpeningDirectoryReleases>[number];
+
+type OpeningDirectoryCompositionInput = Readonly<{
   index: RegistryIndex;
   readReleaseDocument(pathname: string): Promise<Uint8Array>;
   incoming?: Readonly<{ packageId: string; version: string; bytes: Uint8Array }>;
-}>): Promise<VerifiedOpeningDirectoryV1> {
-  const releases: Parameters<typeof buildOpeningDirectory>[0][number][] = [];
+  previous?: Readonly<{
+    /** The verified Index this composition overlays. */
+    index: RegistryIndex;
+    /** The writer-version directory at `locator`; null when it is absent or not authentic. Storage transport failures throw. */
+    readOpeningDirectory(locator: OpeningDirectoryLocator): Promise<VerifiedOpeningDirectoryV1 | null>;
+  }>;
+}>;
+
+/**
+ * Sources the directory the previous Index pins can supply in place of their
+ * ReleaseDocuments: those whose Index release facts are unchanged.
+ */
+async function reusableSources(
+  input: OpeningDirectoryCompositionInput,
+  selected: readonly SelectedOpeningRelease[],
+): Promise<ReadonlyMap<string, OpeningDirectoryRelease>> {
+  const reused = new Map<string, OpeningDirectoryRelease>();
+  const previous = input.previous;
+  if (previous === undefined) return reused;
+  // A historical v1 Index pins no directory.
+  const locator = previous.index.openingDirectory;
+  if (locator === null) return reused;
+  const prior = new Map(selectOpeningDirectoryReleases(previous.index).map((entry) => [entry.pkg.packageId, entry]));
+  const candidates = selected.filter((entry) => {
+    // Incoming bytes are always verified against the target Index.
+    if (input.incoming?.packageId === entry.pkg.packageId && input.incoming.version === entry.release.version) return false;
+    const before = prior.get(entry.pkg.packageId);
+    return before !== undefined && releaseDocumentLinkageUnchangedV1(before, entry);
+  });
+  // Bytes are a cost proxy: read the directory only when the unchanged
+  // sources' documents outweigh it. A composition with no unchanged sources,
+  // or with only small unchanged sources beside a large changed one, reads
+  // nothing extra.
+  const candidateBytes = candidates.reduce((total, { release }) => total + release.releaseDocument.byteLength, 0);
+  if (candidates.length === 0 || candidateBytes <= locator.byteLength) return reused;
+  const directory = await previous.readOpeningDirectory(locator);
+  if (directory === null) return reused;
+  // Slices are trusted because the signed current Index pins this exact
+  // directory, the writer-version reader decoded it, and every Index fact the
+  // ReleaseDocument cross-check reads is unchanged for this source. A
+  // projection change that alters output for already-published ReleaseDocuments
+  // must bump the directory writer version, which makes this read return null.
+  const slices = openingDirectoryReleasesOf(directory.wire);
+  for (const { pkg, release } of candidates) {
+    const slice = slices.get(pkg.packageId);
+    if (
+      slice?.version === release.version
+      && slice.displayName === release.displayName
+      && slice.openingPresetOrder.length === release.counts.openingPresets
+    ) reused.set(pkg.packageId, slice);
+  }
+  return reused;
+}
+
+/** Resolves only each package's currently visible release, under its pinned Index identity. */
+export async function composeRegistryOpeningDirectory(
+  input: OpeningDirectoryCompositionInput,
+): Promise<VerifiedOpeningDirectoryV1> {
   const selected = selectOpeningDirectoryReleases(input.index);
+  const reused = await reusableSources(input, selected);
+  const releases: OpeningDirectoryRelease[] = [...reused.values()];
+  const pending = selected.filter(({ pkg }) => !reused.has(pkg.packageId));
   // Bound both document count and bytes per batch.
   const batchSize = 4;
-  for (let offset = 0; offset < selected.length;) {
+  for (let offset = 0; offset < pending.length;) {
     let end = offset;
     let byteLength = 0;
-    while (end < selected.length && end - offset < batchSize) {
-      const nextByteLength = selected[end]!.release.releaseDocument.byteLength;
+    while (end < pending.length && end - offset < batchSize) {
+      const nextByteLength = pending[end]!.release.releaseDocument.byteLength;
       if (end > offset && byteLength + nextByteLength > RELEASE_DOCUMENT_MAX_CANONICAL_BYTES) break;
       byteLength += nextByteLength;
       end += 1;
     }
-    const batch = await Promise.allSettled(selected.slice(offset, end).map(async ({ pkg, release }) => {
+    const batch = await Promise.allSettled(pending.slice(offset, end).map(async ({ pkg, release }) => {
       const bytes = input.incoming?.packageId === pkg.packageId && input.incoming.version === release.version
         ? input.incoming.bytes
         : await input.readReleaseDocument(release.releaseDocument.pathname);
@@ -45,5 +110,6 @@ export async function composeRegistryOpeningDirectory(input: Readonly<{
     }
     offset = end;
   }
+  // Always rebuild, so reused and read sources yield self-consistent bytes.
   return identifyOpeningDirectory(buildOpeningDirectory(releases));
 }

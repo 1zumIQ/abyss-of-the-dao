@@ -224,7 +224,7 @@ export function createRegistryReleasePublicationSteps<Transaction>(
     const composition = await composeRegistryIndexPublicationV1({
       base: compositionBase.base,
       sourceEnvelope,
-      resolveOpeningDirectory: index => projectOpeningDirectory(index, projection),
+      resolveOpeningDirectory: (index, previous) => projectOpeningDirectory(index, previous, projection),
       frozenIndexIdentity: existingSnapshot?.status === 'building'
         ? { sha256: existingSnapshot.indexSha256, byteLength: existingSnapshot.indexByteLength }
         : undefined,
