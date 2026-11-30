@@ -5,8 +5,8 @@
 This document tracks why each retained vinext patch exists, which behavior owns
 the fix, how later changes interact with it, and what must pass before changing
 or retiring it. It covers all fourteen capabilities in the installed vinext
-manifest, the four capabilities retired by the 1.3.0 and 1.4.3 upgrades, both adjacent
-Cloudflare adapter corrections, and the related metadata configuration. The [dependency patch index][patch-index] remains the short inventory;
+manifest, the four capabilities retired by the 1.3.0 and 1.4.3 upgrades, the adjacent
+Cloudflare adapter and Response Store corrections (A01–A04), and the related metadata configuration. The [dependency patch index][patch-index] remains the short inventory;
 the [Wiki runtime specification][wiki-runtime] owns deployment and cache topology.
 
 The review recorded on **2026-10-18** used:
@@ -656,6 +656,80 @@ context-free RSC/empty-slot changes reviewed on 2026-10-18.
   the corresponding GET length. Retire the two behaviors independently as the
   upstream adapter or store takes ownership.
 
+### A04 — Settle queued Response Store tombstones before acknowledging
+
+- **Origin:** [#755][issue-755] under #754; a [Response Store patch][rs-patch] of
+  `@cloudflare/workers-response-store@1.1.5`, the store `@vinext/cloudflare@1.3.3`
+  pins for both Workers.
+- **Problem and design:** A scoped `purge()` drained and flushed only the
+  tombstones it created, and it deletes its matches' tag index in the same
+  transaction. A same-scope retry after a refused edge purge therefore matched
+  nothing and answered `edgePurgeAccepted: true` without an edge request. The
+  same happened after a partially refused purge, after a refill of some purged
+  keys, and after a failed R2 tombstone write, which left R2 serving the purged
+  body. The patch has each shard's `CacheMetadata` settle its queue for every
+  scoped `purge()` and `invalidate()`. A settlement snapshots the shard's
+  tombstone sequence when its first page starts and covers everything queued
+  up to it. Each page is its own Durable Object call and does at most what one
+  alarm retry does: it writes up to 400 R2 tombstones, then sends up to 400
+  queued edge updates, one Workers Cache request per kind for every 100 rows.
+  A large backlog therefore never runs inside one invocation's subrequest
+  budget; the binding asks for pages until the settlement is done. Each
+  accepted request is recorded at once, and a page stops sending at the first
+  refusal; a request unanswered after 60 seconds counts as refused. A refusal
+  does not stop the R2 updates, because R2 answers every Workers Cache miss:
+  the settlement's later pages still write every R2 tombstone and stale
+  rewrite up to the snapshot, and while the shard's last edge request stands
+  refused they send nothing. A first page always sends. The call acknowledges
+  only when nothing up to the snapshot is still pending. R2 failures still
+  throw; one ends the settlement after its page, and the caller's retry or the
+  alarm writes the rest. Callers that ask for a page before it starts share
+  it, and pages run one at a time together with the alarm's bounded retry, so
+  no row is sent twice at once. A shard with nothing queued answers at once.
+- **Interaction:** A01 throws on `false` and propagates the store's
+  `AggregateError`, so both reach the existing caller retry boundary. No new
+  retry owner is added: the existing `CacheMetadata` alarm retry is serialized
+  with inline settlement. The scope is shard-wide, not tag-precise, because
+  queued rows keep no tags: a call also waits for, and fails on, other scopes'
+  refused work queued on its shard. This deliberately departs from upstream's
+  snapshot-only draining. One such call sits on the read path: when a stored
+  data entry fails to deserialize, `@vinext/cloudflare`'s
+  `WorkersResponseStoreCacheHandler.get()` awaits a `pathPrefixes` purge of it
+  during the render. That read now waits behind the shard's running pages and
+  settles the shard's whole queue, so it can hold a render for as long as a
+  large settlement takes; its handler catches a failure and reads a miss. It
+  needs a corrupt entry of the same version, so the read keeps this path rather
+  than a separate own-rows purge. `purgeEverything`, which no application
+  calls, keeps upstream's acknowledgement, except that an R2 drain failure now
+  throws without first sending the drained rows' edge purges; the alarm
+  retries them.
+- **Regression evidence:** The [purge retry tests][purge-retry-tests] run the
+  installed store in workerd with real SQLite metadata and R2, stubbing only
+  the edge (`ctx.cache`, which Miniflare lacks) and R2 write failures.
+  Unpatched 1.1.5 fails the same-scope retry after a refused, partially
+  accepted (101 and 401 responses) or partly refilled purge, which must resend
+  exactly the refused tags; a retry while the edge still refuses (one, 101 and
+  401 responses); and a retry after a failed R2 tombstone, where the first
+  purge rejects with `AggregateError` and the purged body must read as `MISS`
+  after the retry, not `BLOB-FRESH`. The 401-response purge spans two
+  settlement pages.
+  Guards pass on both: a refused retry of a refilled purge stays
+  unacknowledged, an acknowledged purge sends nothing more, four concurrent
+  purges of one shard send their 120 tags once each, and a stale invalidation
+  retry resends its refused update. A purge or stale invalidation of 401
+  responses that the edge refuses leaves none of them served fresh from R2, and
+  that refused purge sends no tag twice; its second page writes R2 only.
+  Five properties have no test. Alarm and inline serialization would bind the
+  test to the store's internal object name or a 60-second wait. A call that
+  joins another call's queued page has its own rows included, but ordering a
+  purge between that queueing and the page's start needs internals or a fixed
+  wait. The 60-second edge timeout would need a hung request and a 60-second
+  wait. `purgeEverything`'s change on an R2 drain failure has no caller to
+  test it through. The page bound itself is not enforced locally: workerd
+  applies neither the subrequest budget nor the service-binding invocation cap,
+  and whether that cap counts the object's loopback calls to
+  `ResponseStoreBinding` toward the original request is not verified.
+
 ### C01 — Keep metadata in the document head
 
 - **Origin:** `719fb5558`, alongside V12.
@@ -734,7 +808,7 @@ instead of assuming network throttling will necessarily expose a fallback on HIT
 
 ### Reproduction entrypoints
 
-The focused suites live under `apps/wiki/tooling/build/vinext`. Run the eleven
+The focused suites live under `apps/wiki/tooling/build/vinext`. Run the twelve
 unit regression suites and the capability verifier linked by this document using
 the Wiki `vitest run` command. Use the existing root `pnpm check` and
 `pnpm build:cloudflare` gates when the runtime patch changes.
@@ -807,6 +881,7 @@ and distinguish local backing-store evidence from deployed edge evidence.
 | 2026-11-12 | V16 added to vinext 1.4.3; schema 17 | External history entries restore with their own URL state. Local dev-server browser checks only; no built-artifact run or deployment. |
 | 2026-11-21 | V17 added to vinext 1.4.3; schema 18 | Contextual loading shells of routes without a loading boundary skip the Response Store. Focused installed-runtime tests only; no built-artifact run or deployment. |
 | 2026-11-22 | V18 added to vinext 1.4.3; schema 19 | Route, intercept and App initialization loads share only completed modules. Installed-runtime tests and a local built Preview Worker run with canceled first requests; local workerd honors `waitUntil()`, so the Production failure itself was not reproduced locally. No deployment. |
+| 2026-11-30 | A04 added: Response Store 1.1.5 patch | Installed-store workerd tests only; no deployment, no measured edge acceptance. |
 
 [patch-index]: ../../patches/README.md
 [vinext-patch]: ../../patches/vinext@1.4.3.patch
@@ -817,6 +892,8 @@ and distinguish local backing-store evidence from deployed edge evidence.
 [issue-677]: https://github.com/1zumIQ/abyss-of-the-dao/issues/677
 [issue-692]: https://github.com/1zumIQ/abyss-of-the-dao/issues/692
 [issue-698]: https://github.com/1zumIQ/abyss-of-the-dao/issues/698
+[issue-755]: https://github.com/1zumIQ/abyss-of-the-dao/issues/755
+[rs-patch]: ../../patches/@cloudflare__workers-response-store@1.1.5.patch
 [upstream-4024]: https://github.com/cloudflare/vinext/pull/4024
 [issue-179]: https://github.com/1zumIQ/abyss-of-the-dao/issues/179
 [upstream-3832]: https://github.com/cloudflare/vinext/pull/3832
@@ -838,6 +915,7 @@ and distinguish local backing-store evidence from deployed edge evidence.
 [json-tests]: ../../apps/wiki/src/app/testing/integration/public-json-cache.test.ts
 [invalidation-tests]: ../../apps/wiki/tooling/build/vinext/response-store-invalidation.test.ts
 [transport-tests]: ../../apps/wiki/tooling/build/vinext/response-store-transport.test.ts
+[purge-retry-tests]: ../../apps/wiki/tooling/build/vinext/response-store-purge-retry.test.ts
 [budget-tests]: ../../e2e/wiki-prefetch-budget.spec.ts
 [modal-tests]: ../../e2e/gallery-modal-routing.spec.ts
 [scroll-tests]: ../../e2e/wiki-scroll-navigation.spec.ts
