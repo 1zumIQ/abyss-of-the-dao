@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { workshopRegistryPublicationBusinessPort } from '@daoyuan/publication/server/registry-publication-business-port';
+import { projectPackageRelease } from '@daoyuan/publication/server/release-projector';
 import { registryAvailablePackageSchemaV6 } from '@daoyuan/domain/registry/snapshot';
 import { decodeReleaseDocumentWire, releaseDocumentCounts } from '@daoyuan/domain/registry/release-document';
 import { readVerifiedPublicationArtifact } from '@daoyuan/publication/server/verified-build-content';
@@ -93,7 +94,7 @@ try {
 } finally {
   await rm(directory, { recursive: true });
 }
-const release = workshopRegistryPublicationBusinessPort.projectPackageRelease(read, read.build.data.builtAt);
+const release = projectPackageRelease(read, read.build.data.builtAt);
 assert.equal(release.artifact.sha256, read.build.data.artifact.sha256);
 assert.equal(release.authoringSnapshot.data.sourceContentHash, read.submissionContent.hash);
 sample('private-release');
