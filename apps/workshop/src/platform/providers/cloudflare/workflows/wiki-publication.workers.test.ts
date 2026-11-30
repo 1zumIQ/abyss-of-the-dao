@@ -218,6 +218,25 @@ it('retries a run whose pointer advance failed and reads the pointer again', asy
   expect(pointer.read).toHaveBeenCalledTimes(2);
 });
 
+it('replays the advance to the served catalog when a retried run finds it published', async () => {
+  const { pointer, environment } = createNamespace();
+  const apply = pointer.advance.getMockImplementation()!;
+  pointer.advance.mockImplementationOnce(async (request) => {
+    await apply(request);
+    throw new Error('The Wiki answer was lost');
+  });
+  mocks.readSelections.mockResolvedValue(selections('first'));
+
+  const { harness, result } = run(publish, environment);
+
+  const retried = await result;
+  if (retried.task !== 'publish') throw new Error('Expected a publish run');
+  expect(retried).toMatchObject({ status: 'unchanged' });
+  expect(harness.calls).toEqual([{ name: 'publish wiki catalog', attempts: 2, delays: [2_000] }]);
+  expect(pointer.advance.mock.calls.map(([request]) => wikiCatalogPointerAdvanceCodec.decodeJson(request).data))
+    .toEqual([{ from: null, to: retried.catalog }, { from: retried.catalog, to: retried.catalog }]);
+});
+
 it('rereads selections when a throttled write is retried', async () => {
   const { values, namespace, environment } = createNamespace();
   namespace.put.mockRejectedValueOnce(new Error('KV PUT failed: 429 Too Many Requests'));

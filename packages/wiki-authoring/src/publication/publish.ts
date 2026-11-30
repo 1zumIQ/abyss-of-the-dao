@@ -190,12 +190,15 @@ export type WikiPublicationSelectionReaders = Readonly<{
  * manifests, then the catalog's Workshop indexes and search, then the catalog.
  * It first compares the selections' fingerprint, read without any document,
  * with the served catalog's, so a run with nothing new to publish reads no
- * selected document.
- * Then it advances the Wiki's catalog pointer from the catalog it read to the
- * new one, which makes the Wiki refresh the pages that changed, and writes
- * the `wiki:current` copy for operator tooling. Call it from one `step.do()`
- * callback of the sole-writer Workflow, so every retry reads selections
- * again and never replays an older snapshot.
+ * selected document; it only replays the advance to the served catalog, which
+ * moves nothing and lets the Wiki restore a refresh an earlier attempt's lost
+ * alarm write left unscheduled.
+ * Otherwise, once the catalog is written, it advances the Wiki's catalog
+ * pointer from the catalog it read to the new one, which makes the Wiki
+ * refresh the pages that changed, and writes the `wiki:current` copy for
+ * operator tooling. Call it from one `step.do()` callback of the sole-writer
+ * Workflow, so every retry reads selections again and never replays an older
+ * snapshot.
  *
  * The previous catalog only saves work. Keys are content-derived, so a stale
  * or missing hint costs redundant writes and never changes the result. A
@@ -212,6 +215,10 @@ export async function publishWikiCatalog(options: WikiPublishedDatasets & WikiPu
   const previous = served === null ? null : await readCatalogAt(store, served);
   const plan = planWikiPublication(await options.readSelections());
   if (previous?.catalog.fingerprint === plan.fingerprint) {
+    // A retried run whose earlier attempt advanced the pointer and lost the
+    // answer ends here too. Replaying the advance moves nothing, and lets the
+    // Wiki restore a refresh whose alarm the earlier attempt lost.
+    await pointer.advance(previous.revision, previous.revision);
     return {
       status: 'unchanged', catalog: previous.revision, fingerprint: plan.fingerprint,
       writes: 0, withoutSearch: lacksWorkshopSearch(previous.catalog),

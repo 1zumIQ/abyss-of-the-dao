@@ -661,8 +661,11 @@ const WIKI_CATALOG_POINTER_MESSAGE_SCHEMA_VERSION = 1 as const;
 
 /**
  * One compare-and-set of the catalog pointer, from the catalog the writer
- * read (null while nothing is published) to the catalog it published. Sent
- * by the publication Workflow over the Wiki's catalog pointer binding.
+ * read (null while nothing is published) to the catalog it published, or to
+ * the catalog it read when it has nothing new to publish. An advance that does
+ * not move the pointer still has the Wiki set the refresh alarm of stored work
+ * that has none. Sent by the publication Workflow over the Wiki's catalog
+ * pointer binding.
  */
 export const wikiCatalogPointerAdvanceCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: WIKI_CATALOG_POINTER_MESSAGE_SCHEMA_VERSION,
@@ -675,8 +678,9 @@ export type WikiCatalogPointerAdvance = ReturnType<typeof wikiCatalogPointerAdva
 
 /**
  * `advanced`: the pointer moved and the Wiki refreshes the affected pages.
- * `current`: it already named the target. `conflict`: it named another
- * catalog than `from`, so the writer read state another writer changed.
+ * `current`: it already named the target, and nothing moved. `conflict`: it
+ * named another catalog than `from`, so the writer read state another writer
+ * changed.
  */
 export const wikiCatalogPointerAdvanceResultCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: WIKI_CATALOG_POINTER_MESSAGE_SCHEMA_VERSION,
