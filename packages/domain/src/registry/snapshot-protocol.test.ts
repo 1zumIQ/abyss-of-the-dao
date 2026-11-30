@@ -16,6 +16,7 @@ import {
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
   RegistrySnapshotLinkageVerificationError,
   assertReleaseDocumentMatchesIndexReleaseV1,
+  releaseDocumentLinkageUnchangedV1,
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   verifyRegistryIndexCanonicalBytes,
   verifyRegistryIndexBytesAgainstDescriptorV1,
@@ -26,6 +27,7 @@ import {
   identifyRegistryIndex,
   registryIndexWireSchemaV1,
   RegistryIndexSchemaVersion,
+  type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
 import {
   workshopDymodReleaseAssetPathnameSchemaV1,
@@ -231,6 +233,21 @@ const index = {
 } as const;
 
 const utf8Encoder = new TextEncoder();
+
+type LinkedPackage = Extract<RegistryIndex['packages'][number], { type: 'mod' }>;
+
+function linkedPackage(): LinkedPackage {
+  const pkg = decodeRegistryIndexWire(index).packages[0];
+  if (pkg?.availability !== 'available' || pkg.type !== 'mod') throw new TypeError('Expected an available mod fixture');
+  return pkg;
+}
+
+function withLinkedRelease(
+  pkg: LinkedPackage,
+  release: Partial<LinkedPackage['releases'][number]>,
+): LinkedPackage {
+  return { ...pkg, releases: [{ ...pkg.releases[0]!, ...release }, ...pkg.releases.slice(1)] };
+}
 
 async function sha256Hex(bytes: Uint8Array): Promise<string> {
   const digest = await nativeSubtleForTest().digest(
@@ -864,6 +881,31 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
         releaseDocument,
       )).toThrow(RegistrySnapshotLinkageVerificationError);
     }
+  });
+
+  it.each<Readonly<{ name: string; change: (pkg: LinkedPackage) => LinkedPackage; unchanged: boolean }>>([
+    { name: 'an identical entry', change: (pkg) => pkg, unchanged: true },
+    { name: 'a changed publisher presentation', change: (pkg) => ({
+      ...pkg, publisher: { ...pkg.publisher, currentDisplayName: 'Renamed publisher', currentAvatarUrl: 'https://cdn.discordapp.com/avatars/123/abcdef.webp?size=128' },
+    }), unchanged: true },
+    { name: 'a changed summary', change: (pkg) => withLinkedRelease(pkg, { summary: 'Changed summary' }), unchanged: false },
+    { name: 'a changed displayName', change: (pkg) => withLinkedRelease(pkg, { displayName: 'Changed display name' }), unchanged: false },
+    { name: 'a changed ReleaseDocument SHA-256', change: (pkg) => withLinkedRelease(pkg, {
+      releaseDocument: { ...pkg.releases[0]!.releaseDocument, sha256: sha('f') },
+    }), unchanged: false },
+    { name: 'changed counts', change: (pkg) => withLinkedRelease(pkg, {
+      counts: { ...pkg.releases[0]!.counts, regexEntries: 2 },
+    }), unchanged: false },
+    { name: 'a changed mod publisherId', change: (pkg) => ({
+      ...pkg, publisher: { ...pkg.publisher, publisherId: `pub_v1_${'b'.repeat(32)}` },
+    }), unchanged: false },
+  ])('reports ReleaseDocument linkage unchanged as $unchanged for $name', ({ change, unchanged }) => {
+    const pkg = linkedPackage();
+    const next = change(pkg);
+    expect(releaseDocumentLinkageUnchangedV1(
+      { pkg, release: pkg.releases[0]! },
+      { pkg: next, release: next.releases[0]! },
+    )).toBe(unchanged);
   });
 
   it('binds every asset locator to the ReleaseDocument locator release identity', () => {

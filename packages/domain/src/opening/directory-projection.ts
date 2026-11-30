@@ -66,3 +66,23 @@ export function buildOpeningDirectory(releases: readonly OpeningDirectoryRelease
   }
   return openingDirectoryCodec.encode({ sources, presets, atoms });
 }
+
+/** Per-source inputs, keyed by packageId with presets in directory order, that rebuild `directory` exactly. */
+export function openingDirectoryReleasesOf(directory: OpeningDirectoryV1): ReadonlyMap<string, OpeningDirectoryRelease> {
+  const releases = directory.data.sources.map((source) => ({
+    packageId: source.packageId,
+    version: source.version,
+    displayName: source.displayName,
+    openingPresets: {} as Record<string, OpeningPresetContent>,
+    openingPresetOrder: [] as string[],
+  }));
+  for (const preset of directory.data.presets) {
+    const release = releases[preset.source]!;
+    release.openingPresetOrder.push(preset.entryId);
+    // One branch per scope keeps each scope's values type without a cast.
+    release.openingPresets[preset.entryId] = preset.scope === 'complete'
+      ? { displayName: preset.displayName, scope: preset.scope, values: preset.values }
+      : { displayName: preset.displayName, scope: preset.scope, values: preset.values };
+  }
+  return new Map(releases.map((release) => [release.packageId, release]));
+}

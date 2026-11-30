@@ -12,6 +12,7 @@ import {
 } from '@daoyuan/publication/server/registry-publication-business-port';
 import {
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
+  verifyRegistryIndexCanonicalBytes,
 } from '@daoyuan/domain/registry/snapshot';
 import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
 import {
@@ -19,16 +20,18 @@ import {
   type RegistrySnapshotPublicationSourceDataV5,
 } from '@daoyuan/registry/domain/snapshot-publication';
 import { identifyOpeningDirectory } from '@daoyuan/domain/registry/opening-directory';
-import type {
-  PutWorkshopBlobInput,
-  ServerOwnedBlobPathname,
-  WorkshopBlobMetadata,
-  WorkshopBlobPlatformPort,
-  WorkshopBlobRead,
-  WorkshopBlobStorePort,
-  WorkshopRegistryCurrentPointerStorePort,
+import {
+  WorkshopBlobReadLimitError,
+  type PutWorkshopBlobInput,
+  type ServerOwnedBlobPathname,
+  type WorkshopBlobMetadata,
+  type WorkshopBlobPlatformPort,
+  type WorkshopBlobRead,
+  type WorkshopBlobStorePort,
+  type WorkshopRegistryCurrentPointerStorePort,
 } from '@daoyuan/blob/workshop';
 
+import { createOpeningCatalog, type OpeningCatalog } from '../../../testing/opening-catalog-fixture';
 import { composeRegistryBootstrapBaseV1 } from './index-composer';
 import { createRegistryCardManifestSetV1 } from './maintenance';
 import type {
@@ -127,16 +130,23 @@ async function createHarness(options: Readonly<{
   pointerMode?: PointerMode;
   superseded?: boolean;
   finalizeFails?: boolean;
+  /** Seeds the previous head with opening packages whose documents outweigh its directory. */
+  openingCatalog?: boolean;
+  /** Records the previous head's opening directory object as written but not yet verified. */
+  unverifiedOpeningDirectory?: boolean;
 }> = {}) {
   const [v51, v52] = await Promise.all([
     loadPublishedCardManifest('5.1.0'),
     loadPublishedCardManifest('5.2.0'),
   ]);
-  const base = await composeRegistryBootstrapBaseV1({
+  const catalog: OpeningCatalog | null = options.openingCatalog
+    ? await createOpeningCatalog({ packages: 3, readmeBytes: 4_096, cardManifests: [v51] })
+    : null;
+  const base = catalog ?? await composeRegistryBootstrapBaseV1({
     cardManifests: [v51],
     packages: options.basePackages ?? [],
   });
-  const directory = await identifyOpeningDirectory({schemaVersion: 1, data: {sources: [], presets: [], atoms: {}}});
+  const directory = catalog?.directory ?? await identifyOpeningDirectory({schemaVersion: 1, data: {sources: [], presets: [], atoms: {}}});
   const directoryObjectId = '018f1000-0000-7000-8000-000000000098';
   const directoryPath = `workshop-static/registry/v1/opening-directories/${directory.identity.sha256}.json` as ServerOwnedBlobPathname;
   const sourceEnvelope = registrySnapshotPublicationSourceCodec.encode(
@@ -270,7 +280,7 @@ async function createHarness(options: Readonly<{
     updatedAt: NOW,
   };
   objects.set(previousObject.objectId, previousObject);
-  objects.set(directoryObjectId, {...previousObject, objectId: directoryObjectId, kind: 'opening_directory', pathname: directoryPath, canonicalSha256: directory.identity.sha256, canonicalByteLength: directory.identity.byteLength, representationSha256: directory.identity.sha256, representationByteLength: directory.identity.byteLength, url: `https://workshop-public.example/${directoryPath}`});
+  objects.set(directoryObjectId, {...previousObject, objectId: directoryObjectId, kind: 'opening_directory', pathname: directoryPath, canonicalSha256: directory.identity.sha256, canonicalByteLength: directory.identity.byteLength, representationSha256: directory.identity.sha256, representationByteLength: directory.identity.byteLength, url: `https://workshop-public.example/${directoryPath}`, ...(options.unverifiedOpeningDirectory ? {status: 'written' as const, verifiedAt: null} : {})});
 
   let transactionId = 0;
   const runTransaction = async <Result>(
@@ -479,6 +489,11 @@ async function createHarness(options: Readonly<{
     metadata: publicMetadata(previousPath, base.verifiedIndex.identity.bytes),
   });
   publicObjects.set(directoryPath, {bytes: directory.identity.bytes, metadata: publicMetadata(directoryPath, directory.identity.bytes)});
+  for (const [pathname, bytes] of catalog?.documents ?? []) {
+    publicObjects.set(pathname, { bytes, metadata: publicMetadata(pathname as ServerOwnedBlobPathname, bytes) });
+  }
+  const publicReads: string[] = [];
+  const publicReadFailures = new Map<string, Error>();
   const put = vi.fn<WorkshopBlobStorePort<'public'>['put']>(async (input) => {
     const bytes = bytesFromBody(input.body);
     const metadata = publicMetadata(input.pathname, bytes);
@@ -495,6 +510,9 @@ async function createHarness(options: Readonly<{
   const publicStore = {
     access: 'public',
     get: async (pathname) => {
+      publicReads.push(pathname);
+      const failure = publicReadFailures.get(pathname);
+      if (failure !== undefined) throw failure;
       const stored = publicObjects.get(pathname);
       return stored === undefined
         ? null
@@ -588,7 +606,47 @@ async function createHarness(options: Readonly<{
     getSnapshot: () => snapshot,
     getHead: () => head,
     getPointer: () => pointer,
+    catalog,
+    directoryPath,
+    publicObjects,
+    publicReads,
+    publicReadFailures,
   };
+}
+
+type Harness = Awaited<ReturnType<typeof createHarness>>;
+
+/** A renewal of the bootstrap head the default harness publishes. */
+async function bootstrapRenewalSource(): Promise<RegistrySnapshotPublicationSourceDataV5> {
+  const bootstrap = await composeRegistryBootstrapBaseV1({
+    cardManifests: [await loadPublishedCardManifest('5.1.0')],
+    packages: [],
+  });
+  return {
+    kind: 'snapshot_renewal',
+    indexIdentity: {
+      sha256: bootstrap.verifiedIndex.identity.sha256,
+      byteLength: bootstrap.verifiedIndex.identity.byteLength,
+    },
+  };
+}
+
+/** The opening directory sha256 the published Index of the new snapshot pins. */
+async function publishedDirectorySha256(harness: Harness) {
+  const stored = harness.publicObjects.get(harness.getSnapshot()!.indexPathname);
+  return (await verifyRegistryIndexCanonicalBytes(stored!.bytes)).current.openingDirectory?.sha256;
+}
+
+/** Catalog ReleaseDocument pathnames the harness store served, sorted. */
+function catalogDocumentReads(harness: Harness) {
+  return harness.publicReads.filter((pathname) => harness.catalog!.documents.has(pathname)).sort();
+}
+
+/** The pathnames of the releases the catalog's opening directory selects, sorted. */
+function selectedCatalogDocuments(catalog: OpeningCatalog) {
+  return catalog.index.packages.flatMap((pkg) => (
+    pkg.availability === 'available' ? [pkg.releases[0]!.releaseDocument.pathname] : []
+  )).sort();
 }
 
 describe('Workshop Registry Queue writer', () => {
@@ -734,6 +792,91 @@ describe('Workshop Registry Queue writer', () => {
       generation: '2',
       indexSha256: bootstrap.verifiedIndex.identity.sha256,
     });
+  });
+
+  it('republishes the pinned opening directory when a renewal finds it unverified', async () => {
+    const harness = await createHarness({ source: await bootstrapRenewalSource(), unverifiedOpeningDirectory: true });
+
+    await expect(harness.service.publishRequest(IDS.request)).resolves.toMatchObject({
+      status: 'succeeded', kind: 'snapshot_renewal',
+    });
+    expect(harness.put.mock.calls.map(([input]) => input.pathname)).toEqual([harness.directoryPath]);
+  });
+
+  it.each<Readonly<{ state: string; arrange: (harness: Harness) => void; error: unknown }>>([
+    {
+      state: 'absent',
+      arrange: (harness) => { harness.publicObjects.delete(harness.directoryPath); },
+      error: expect.objectContaining({ code: 'REGISTRY_OPENING_DIRECTORY_SOURCE_UNAVAILABLE', retryable: true }),
+    },
+    {
+      state: 'oversized',
+      arrange: (harness) => {
+        const bytes = Uint8Array.from([...harness.publicObjects.get(harness.directoryPath)!.bytes, 0x20]);
+        harness.publicObjects.set(harness.directoryPath, { bytes, metadata: publicMetadata(harness.directoryPath, bytes) });
+      },
+      error: expect.any(WorkshopBlobReadLimitError),
+    },
+  ])('keeps a renewal retryable when its unverified opening directory is $state', async ({ arrange, error }) => {
+    const harness = await createHarness({ source: await bootstrapRenewalSource(), unverifiedOpeningDirectory: true });
+    arrange(harness);
+
+    await expect(harness.service.publishRequest(IDS.request)).rejects.toEqual(error);
+    expect(harness.getRequest().status).toBe('running');
+    expect(harness.put).not.toHaveBeenCalled();
+  });
+
+  it('publishes a CardManifest change without rereading unchanged opening ReleaseDocuments', async () => {
+    const harness = await createHarness({ openingCatalog: true });
+
+    await expect(harness.service.publishRequest(IDS.request)).resolves.toMatchObject({
+      status: 'succeeded', kind: 'card_manifests_changed',
+    });
+    expect(catalogDocumentReads(harness)).toEqual([]);
+    expect(await publishedDirectorySha256(harness)).toBe(harness.catalog!.directory.identity.sha256);
+  });
+
+  it.each(['absent', 'corrupt', 'oversized'] as const)('rebuilds from ReleaseDocuments when the previous directory is %s', async (state) => {
+    const harness = await createHarness({ openingCatalog: true });
+    const stored = harness.publicObjects.get(harness.directoryPath)!;
+    if (state === 'absent') harness.publicObjects.delete(harness.directoryPath);
+    else {
+      const bytes = state === 'corrupt'
+        ? Uint8Array.from(stored.bytes, (byte, position) => position === 0 ? 0x20 : byte)
+        : Uint8Array.from([...stored.bytes, 0x20]);
+      harness.publicObjects.set(harness.directoryPath, { bytes, metadata: publicMetadata(harness.directoryPath, bytes) });
+    }
+
+    await expect(harness.service.publishRequest(IDS.request)).resolves.toMatchObject({ status: 'succeeded' });
+    expect(catalogDocumentReads(harness)).toEqual(selectedCatalogDocuments(harness.catalog!));
+    expect(await publishedDirectorySha256(harness)).toBe(harness.catalog!.directory.identity.sha256);
+  });
+
+  it.each<Readonly<{ fault: string; arrange: (harness: Harness) => unknown }>>([
+    {
+      fault: 'cannot be fetched',
+      arrange: (harness) => {
+        const failure = new Error('Previous opening directory read timed out');
+        harness.publicReadFailures.set(harness.directoryPath, failure);
+        return failure;
+      },
+    },
+    {
+      fault: 'streams past its declared size',
+      arrange: (harness) => {
+        const stored = harness.publicObjects.get(harness.directoryPath)!;
+        harness.publicObjects.set(harness.directoryPath, { ...stored, bytes: Uint8Array.from([...stored.bytes, 0x20]) });
+        return expect.any(WorkshopBlobReadLimitError);
+      },
+    },
+  ])('keeps the request retryable when the previous directory $fault', async ({ arrange }) => {
+    const harness = await createHarness({ openingCatalog: true });
+    const failure = arrange(harness);
+
+    await expect(harness.service.publishRequest(IDS.request)).rejects.toEqual(failure);
+    expect(harness.getRequest().status).toBe('running');
+    expect(harness.getSnapshot()).toBeNull();
+    expect(catalogDocumentReads(harness)).toEqual([]);
   });
 
   it('settles a superseded availability revision without creating a snapshot', async () => {
