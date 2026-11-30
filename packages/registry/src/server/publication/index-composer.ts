@@ -281,6 +281,11 @@ function overlayReleasePublished(
     if (existing.releases.some(({ version }) => version === mutation.release.version)) {
       fail('release-version-already-published');
     }
+    // Package authority (readPackageBase in drizzle-governance-producer.ts)
+    // projects earlier releases from the newest succeeded source's
+    // targetPackage. This match makes that target carry every published
+    // release with its published tombstone fields, so relaxing it requires
+    // revisiting that reader.
     const historicalTarget = targetHistoryWithoutNewRelease(mutation);
     if (historicalTarget === null) fail('restored-package-history-mismatch');
     const existingHistory = existing.availability === 'available'
