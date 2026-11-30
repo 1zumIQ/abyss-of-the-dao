@@ -589,6 +589,8 @@ function createHarness(options: Readonly<{
       return { ok: true as const, value: { state: 'eligible' as const } };
     },
     lockFinalization,
+    // Relocks the current frozen facts, so a source changed mid-run diverges.
+    relockFinalization: async () => ({ ok: true as const, value: finalization }),
     async finalizeReleasePostCas(transaction, _record, finalizeRegistry) {
       if (failFinalization) {
         failFinalization = false;

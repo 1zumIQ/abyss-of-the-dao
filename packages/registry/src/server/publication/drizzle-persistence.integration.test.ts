@@ -12,6 +12,10 @@ import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import {
+  inRowCountedTransaction,
+  type ReturnedRowsEntry,
+} from '@daoyuan/database/testing/workshop/query-log';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 import { createDrizzleRegistryPublicationPersistence } from './drizzle-persistence';
@@ -303,6 +307,32 @@ async function startRequest(requestId: string) {
     throw new TypeError('Expected a running Registry request');
   }
   return { ...started, allocatedGeneration: started.allocatedGeneration };
+}
+
+/** A running global request whose verified Index snapshot is ready for its pointer CAS. */
+async function readyGlobalSnapshot(): Promise<void> {
+  await prepareGlobalRequest(ids.request1, 'ready-snapshot', '2026-07-20T00:00:00.000Z');
+  const started = await startRequest(ids.request1);
+  await inTransaction(transaction => persistence.planIndexSnapshot(transaction, {
+    requestId: ids.request1, snapshotId: ids.snapshot1, indexObjectId: ids.index1,
+    indexSha256, indexByteLength: 512,
+  }));
+  await publishObject(ids.request1, ids.index1);
+  await inTransaction(transaction => persistence.recordSnapshotReady(transaction, {
+    requestId: ids.request1, snapshotId: ids.snapshot1,
+    descriptorEnvelope: descriptor(started.allocatedGeneration),
+  }));
+}
+
+/** Rows returned by selects that transfer a Registry request's frozen source. */
+function requestSourceRowsRead(entries: readonly ReturnedRowsEntry[]): number {
+  return entries
+    .filter(({ query }) => (
+      query.startsWith('select ')
+      && query.includes('"workshop_registry_publication_requests"')
+      && query.includes('"source_envelope"')
+    ))
+    .reduce((total, { rowCount }) => total + rowCount, 0);
 }
 
 async function publishObject(
@@ -853,6 +883,39 @@ describe('Drizzle Registry publication persistence', () => {
     await expect(inTransaction(transaction => persistence.readSnapshotByRequest(transaction, ids.request1))).resolves.toBeNull();
     await expect(inTransaction(transaction => persistence.readObject(transaction, ids.index1)))
       .resolves.toMatchObject({ status: 'verified' });
+  });
+
+  it('finalizes post-CAS from the reconciliation state its transaction already read', async () => {
+    await readyGlobalSnapshot();
+    const statements: ReturnedRowsEntry[] = [];
+
+    const finalized = await inRowCountedTransaction(testDatabase.database, statements, async (transaction) => {
+      const state = await persistence.readPostCasReconciliationState(transaction, ids.request1);
+      return persistence.finalizePostCas(transaction, {
+        requestId: ids.request1, snapshotId: ids.snapshot1, currentEtag: 'current-1',
+      }, state);
+    });
+
+    expect(finalized).toMatchObject({ changed: true });
+    expect(requestSourceRowsRead(statements)).toBe(1);
+    await expect(inTransaction(transaction => persistence.readSnapshot(transaction, ids.snapshot1)))
+      .resolves.toMatchObject({ status: 'published', publishedPointerEtag: 'current-1' });
+  });
+
+  it('rejects a reconciliation state read for another request', async () => {
+    await readyGlobalSnapshot();
+    await prepareGlobalRequest(ids.request2, 'other-request', '2026-07-20T00:00:01.000Z');
+
+    await expect(inTransaction(async (transaction) => {
+      const otherState = await persistence.readPostCasReconciliationState(transaction, ids.request1);
+      return persistence.finalizePostCas(transaction, {
+        requestId: ids.request2, snapshotId: ids.snapshot1, currentEtag: 'current-1',
+      }, otherState);
+    })).rejects.toMatchObject({ code: 'data_integrity' });
+    await expect(inTransaction(transaction => persistence.readSnapshot(transaction, ids.snapshot1)))
+      .resolves.toMatchObject({ status: 'ready', publishedPointerEtag: null });
+    await expect(inTransaction(transaction => persistence.readRequest(transaction, ids.request1)))
+      .resolves.toMatchObject({ status: 'running' });
   });
 
   it('persists object transitions and exposes exact bootstrap reconciliation facts', async () => {

@@ -31,8 +31,11 @@ import {
   publicationCanonicalIdentity,
 } from '../canonical';
 import type {
+  PublicationBuildFacts,
   PublicationCurrentEligibilityLock,
   PublicationFence,
+  PublicationFinalizationFacts,
+  PublicationFinalizationIdentityFacts,
   PublicationFinalizationLock,
   PublicationFinalizationRead,
   PublicationPersistenceResult,
@@ -41,16 +44,17 @@ import type {
 import { decodeBuildEnvelope } from './artifact-build';
 import {
   canonicalEqual,
-  decodePlan,
   exactFence,
   failure,
   iso,
   lockAttempt,
-  lockPublication,
   lockPublicationState,
   mapObject,
+  publicationPlanMatchesLineage,
   readStatementTimestamp,
   success,
+  type ObjectRow,
+  type PublicationStateRow,
 } from './shared';
 
 type LockedPublicationPackageFacts = Readonly<{
@@ -66,7 +70,7 @@ type LockedPublicationPackageFacts = Readonly<{
 }>;
 
 function publicationRelationTargetIds(
-  build: VerifiedPublicationEnvelope<PublicationBuildData>,
+  build: PublicationBuildFacts,
 ): readonly string[] {
   const manifest = build.data.signedManifest.manifest.payload;
   return [...new Set([
@@ -83,7 +87,7 @@ function publicationRelationTargetIds(
  */
 async function lockPublicationPackageFacts(
   transaction: WorkshopDatabaseTransaction,
-  build: VerifiedPublicationEnvelope<PublicationBuildData>,
+  build: PublicationBuildFacts,
   enforceCurrentEligibility: boolean,
 ): Promise<PublicationPersistenceResult<LockedPublicationPackageFacts>> {
   const lineage = build.data.buildPlan.data.sourceLineage;
@@ -189,25 +193,30 @@ async function lockPublicationPackageFacts(
   }));
 }
 
+/** The existing release's lineage, without its build or plan payloads. */
+const existingReleaseLineageColumns = {
+  releaseId: workshopPackageReleaseLineage.releaseId,
+  releasePublicationId: workshopPackageReleaseLineage.releasePublicationId,
+  approvalDecisionId: workshopPackageReleaseLineage.approvalDecisionId,
+  submissionId: workshopPackageReleaseLineage.submissionId,
+  packageRecordId: workshopPackageReleaseLineage.packageRecordId,
+  workItemId: workshopPackageReleaseLineage.workItemId,
+  snapshotId: workshopPackageReleaseLineage.snapshotId,
+  snapshotHash: workshopPackageReleaseLineage.snapshotHash,
+  validationRunId: workshopPackageReleaseLineage.validationRunId,
+  rulesetVersion: workshopPackageReleaseLineage.rulesetVersion,
+  reportHash: workshopPackageReleaseLineage.reportHash,
+  contentHash: workshopPackageReleaseLineage.contentHash,
+  packageId: workshopPackageReleaseLineage.packageId,
+  version: workshopPackageReleaseLineage.version,
+};
+
 function exactExistingReleaseLineage(
   row: Pick<
     typeof workshopPackageReleaseLineage.$inferSelect,
-    | 'releaseId'
-    | 'releasePublicationId'
-    | 'approvalDecisionId'
-    | 'submissionId'
-    | 'packageRecordId'
-    | 'workItemId'
-    | 'snapshotId'
-    | 'snapshotHash'
-    | 'validationRunId'
-    | 'rulesetVersion'
-    | 'reportHash'
-    | 'contentHash'
-    | 'packageId'
-    | 'version'
+    keyof typeof existingReleaseLineageColumns
   >,
-  build: VerifiedPublicationEnvelope<PublicationBuildData>,
+  build: PublicationBuildFacts,
 ): boolean {
   const lineage = build.data.buildPlan.data.sourceLineage;
   return row.releaseId === build.data.buildPlan.data.plannedReleaseId
@@ -229,7 +238,7 @@ function exactExistingReleaseLineage(
 export async function lockCurrentEligibility(
   transaction: WorkshopDatabaseTransaction,
   fence: PublicationFence,
-  read: PublicationFinalizationRead,
+  read: PublicationFinalizationFacts,
 ): Promise<PublicationPersistenceResult<PublicationCurrentEligibilityLock>> {
   const packageFacts = await lockPublicationPackageFacts(
     transaction,
@@ -309,7 +318,7 @@ export async function lockCurrentEligibility(
   ));
   if (sourceCollisions.length > 1) return failure('state_conflict');
   if (sourceCollisions.length === 1) {
-    const [sourceLineage] = await transaction.select().from(
+    const [sourceLineage] = await transaction.select(existingReleaseLineageColumns).from(
       workshopPackageReleaseLineage,
     ).where(eq(
       workshopPackageReleaseLineage.releaseId,
@@ -332,10 +341,112 @@ export async function lockCurrentEligibility(
   return success(Object.freeze({ state: 'eligible' }));
 }
 
+type LockedFinalizationState = Readonly<{
+  publication: PublicationStateRow;
+  relationPackageRecords: Readonly<Record<string, string>>;
+}>;
+
+/**
+ * Takes the finalization locks in the global profile -> packages ->
+ * publication -> attempt order and enforces the execution fence. A replay of
+ * the attempt that already succeeded is admitted.
+ */
+async function lockFinalizationState(
+  transaction: WorkshopDatabaseTransaction,
+  fence: PublicationFence,
+  build: PublicationBuildFacts,
+): Promise<PublicationPersistenceResult<LockedFinalizationState>> {
+  const lockedPackageFacts = await lockPublicationPackageFacts(transaction, build, false);
+  if (!lockedPackageFacts.ok) return lockedPackageFacts;
+
+  const publication = await lockPublicationState(transaction, fence.releasePublicationId);
+  if (!publication) return failure('not_found');
+  const attempt = await lockAttempt(transaction, fence.releasePublicationId, fence.attemptId);
+  const replay = publication.status === 'succeeded'
+    && attempt?.status === 'succeeded';
+  if (!replay && !exactFence(publication, fence)) return failure('fence_lost');
+  return success(Object.freeze({
+    publication,
+    relationPackageRecords: lockedPackageFacts.value.relationPackageRecords,
+  }));
+}
+
+function selectLockedBuildIdentity(
+  transaction: WorkshopDatabaseTransaction,
+  releasePublicationId: string,
+) {
+  return transaction.select({
+    buildId: workshopPublicationBuilds.buildId,
+    buildHash: workshopPublicationBuilds.buildHash,
+  }).from(workshopPublicationBuilds).where(eq(
+    workshopPublicationBuilds.releasePublicationId,
+    releasePublicationId,
+  )).for('update');
+}
+
+function selectObjectRows(
+  transaction: WorkshopDatabaseTransaction,
+  releasePublicationId: string,
+) {
+  return transaction.select().from(workshopReleasePublicationObjectLineage).where(eq(
+    workshopReleasePublicationObjectLineage.releasePublicationId,
+    releasePublicationId,
+  )).orderBy(asc(workshopReleasePublicationObjectLineage.ordinal));
+}
+
+type LockedBuildIdentity = Readonly<{ buildId: string; buildHash: string }>;
+
+/**
+ * Builds are insert-only (workshop_guard_publication_build), so the build this
+ * invocation verified in full stands for the locked row with the same
+ * identity. Its embedded plan, hash-verified with it, must still name the
+ * publication's relational approval lineage.
+ */
+function lockedBuildMatches(
+  build: PublicationBuildFacts,
+  publication: PublicationStateRow,
+  lockedBuild: LockedBuildIdentity,
+): boolean {
+  return lockedBuild.buildHash === build.hash
+    && lockedBuild.buildId === build.data.buildId
+    && publicationPlanMatchesLineage(publication, build.data.buildPlan.data);
+}
+
+/** Verifies the sealed object inventory against the build and publication. */
+function verifyFinalizationLedgers(
+  build: PublicationBuildFacts,
+  publication: PublicationStateRow,
+  objectRows: readonly ObjectRow[],
+): PublicationPersistenceResult<Pick<PublicationFinalizationRead, 'artifact' | 'assets'>> {
+  const ledgers = objectRows.map(mapObject);
+  const artifact = ledgers.find((ledger) => ledger.object.kind === 'artifact');
+  const assets = ledgers.filter((ledger): ledger is PublicationFinalizationRead['assets'][number] => (
+    ledger.object.kind === 'asset' && ledger.status === 'verified'
+  ));
+  if (
+    !artifact
+    || artifact.status !== 'verified'
+    || artifact.object.kind !== 'artifact'
+    || artifact.object.sha256 !== build.data.artifact.sha256
+    || artifact.object.byteLength !== build.data.artifact.byteLength
+    || artifact.objectId !== build.data.artifactObjectId
+    || assets.length !== build.data.assetObjectIds.length
+    || assets.some(({ objectId }) => !build.data.assetObjectIds.includes(objectId))
+    || ledgers.some(({ status }) => status !== 'verified')
+    || build.data.buildPlanHash !== publication.inputHash
+    || build.data.objectInventoryHash !== publication.objectPlanHash
+  ) return failure('state_conflict');
+  return success(Object.freeze({
+    artifact: artifact as PublicationFinalizationRead['artifact'],
+    assets: Object.freeze(assets),
+  }));
+}
+
 export async function readFinalization(
   transaction: WorkshopDatabaseTransaction,
   fence: PublicationFence,
 ): Promise<PublicationPersistenceResult<PublicationFinalizationRead>> {
+  // The only build payload read: the locked recheck below compares identities.
   const [unlockedBuildRow] = await transaction.select().from(
     workshopPublicationBuilds,
   ).where(eq(
@@ -343,52 +454,36 @@ export async function readFinalization(
     fence.releasePublicationId,
   ));
   if (!unlockedBuildRow) return failure('data_integrity');
-  let unlockedBuild: VerifiedPublicationEnvelope<PublicationBuildData>;
+  let build: VerifiedPublicationEnvelope<PublicationBuildData>;
   try {
-    unlockedBuild = decodeBuildEnvelope(unlockedBuildRow);
+    build = decodeBuildEnvelope(unlockedBuildRow);
   } catch (cause) {
     return failure('data_integrity', cause);
   }
-  const lockedPackageFacts = await lockPublicationPackageFacts(
-    transaction,
-    unlockedBuild,
-    false,
-  );
-  if (!lockedPackageFacts.ok) return lockedPackageFacts;
+  const locked = await lockFinalizationState(transaction, fence, build);
+  if (!locked.ok) return locked;
+  const { publication, relationPackageRecords } = locked.value;
 
-  const publication = await lockPublication(transaction, fence.releasePublicationId);
-  if (!publication) return failure('not_found');
-  const attempt = await lockAttempt(transaction, fence.releasePublicationId, fence.attemptId);
-  const replay = publication.status === 'succeeded'
-    && attempt?.status === 'succeeded';
-  if (!replay && !exactFence(publication, fence)) return failure('fence_lost');
-
-  let plan: ReturnType<typeof decodePlan>;
-  try {
-    plan = decodePlan(publication);
-  } catch (cause) {
-    return failure('data_integrity', cause);
-  }
   // Transport/query failures belong to the existing infrastructure retry path.
   // Only failures decoding the returned facts are data-integrity failures.
-  const [[buildRow], [submission], objectRows] = await Promise.all([
-    transaction.select().from(workshopPublicationBuilds).where(eq(
-      workshopPublicationBuilds.releasePublicationId,
-      fence.releasePublicationId,
-    )).for('update'),
-    transaction.select().from(workshopSubmissionLineage).where(eq(
+  const [[lockedBuild], [submission], objectRows] = await Promise.all([
+    selectLockedBuildIdentity(transaction, fence.releasePublicationId),
+    transaction.select({
+      contentEnvelope: workshopSubmissionLineage.contentEnvelope,
+      contentHash: workshopSubmissionLineage.contentHash,
+      payloadBytes: workshopSubmissionLineage.payloadBytes,
+    }).from(workshopSubmissionLineage).where(eq(
       workshopSubmissionLineage.submissionId,
       publication.submissionId,
     )),
-    transaction.select().from(workshopReleasePublicationObjectLineage).where(eq(
-      workshopReleasePublicationObjectLineage.releasePublicationId,
-      fence.releasePublicationId,
-    )).orderBy(asc(workshopReleasePublicationObjectLineage.ordinal)),
+    selectObjectRows(transaction, fence.releasePublicationId),
   ]);
   try {
+    if (!lockedBuild || !lockedBuildMatches(build, publication, lockedBuild)) {
+      return failure('data_integrity');
+    }
     if (
-      !buildRow
-      || !submission
+      !submission
       || submission.contentEnvelope === null
       || submission.payloadBytes === null
       || submission.contentHash !== publication.contentHash
@@ -400,40 +495,79 @@ export async function readFinalization(
       publicationCanonicalIdentity(submission.contentEnvelope),
       { sha256: submission.contentHash, payloadBytes: submission.payloadBytes },
     )) return failure('data_integrity');
-    const build = decodeBuildEnvelope(buildRow);
-    if (build.hash !== unlockedBuild.hash) return failure('data_integrity');
     const submissionContent = Object.freeze({
       data: submissionContentCodec.decode(submission.contentEnvelope).data,
       envelope: submission.contentEnvelope,
       hash: submission.contentHash,
       payloadBytes: submission.payloadBytes,
     });
-    const ledgers = objectRows.map(mapObject);
-    const artifact = ledgers.find((ledger) => ledger.object.kind === 'artifact');
-    const assets = ledgers.filter((ledger): ledger is PublicationFinalizationRead['assets'][number] => (
-      ledger.object.kind === 'asset' && ledger.status === 'verified'
-    ));
-    if (
-      !artifact
-      || artifact.status !== 'verified'
-      || artifact.object.kind !== 'artifact'
-      || artifact.object.sha256 !== build.data.artifact.sha256
-      || artifact.object.byteLength !== build.data.artifact.byteLength
-      || artifact.objectId !== build.data.artifactObjectId
-      || assets.length !== build.data.assetObjectIds.length
-      || assets.some(({ objectId }) => !build.data.assetObjectIds.includes(objectId))
-      || ledgers.some(({ status }) => status !== 'verified')
-      || build.data.buildPlanHash !== publication.inputHash
-      || build.data.objectInventoryHash !== publication.objectPlanHash
-      || build.data.buildPlan.data.plannedReleaseId !== plan.plannedReleaseId
-    ) return failure('state_conflict');
+    const ledgers = verifyFinalizationLedgers(build, publication, objectRows);
+    if (!ledgers.ok) return ledgers;
 
     return success(Object.freeze({
       build,
       submissionContent,
-      artifact: artifact as PublicationFinalizationRead['artifact'],
-      assets: Object.freeze(assets),
-      relationPackageRecords: lockedPackageFacts.value.relationPackageRecords,
+      artifact: ledgers.value.artifact,
+      assets: ledgers.value.assets,
+      relationPackageRecords,
+    }));
+  } catch (cause) {
+    return failure('data_integrity', cause);
+  }
+}
+
+/**
+ * Re-takes readFinalization's locks and rechecks every immutable identity with
+ * narrow locked reads; it transfers no frozen payload. Every returned value
+ * comes from the locked rows, so a caller compares its identity with the one
+ * its own full read produced.
+ *
+ * The frozen Submission envelope is not checked again: the full read of the
+ * same invocation verified it, and frozen validation-run envelopes are
+ * append-only history.
+ */
+export async function relockFinalization(
+  transaction: WorkshopDatabaseTransaction,
+  fence: PublicationFence,
+  build: PublicationBuildFacts,
+): Promise<PublicationPersistenceResult<PublicationFinalizationIdentityFacts>> {
+  const locked = await lockFinalizationState(transaction, fence, build);
+  if (!locked.ok) return locked;
+  const { publication, relationPackageRecords } = locked.value;
+
+  // Transport/query failures belong to the existing infrastructure retry path.
+  const [[lockedBuild], [submission], objectRows] = await Promise.all([
+    selectLockedBuildIdentity(transaction, fence.releasePublicationId),
+    transaction.select({
+      contentHash: workshopSubmissionLineage.contentHash,
+      payloadBytes: workshopSubmissionLineage.payloadBytes,
+    }).from(workshopSubmissionLineage).where(eq(
+      workshopSubmissionLineage.submissionId,
+      publication.submissionId,
+    )),
+    selectObjectRows(transaction, fence.releasePublicationId),
+  ]);
+  try {
+    if (!lockedBuild || !lockedBuildMatches(build, publication, lockedBuild)) {
+      return failure('data_integrity');
+    }
+    if (
+      !submission
+      || submission.payloadBytes === null
+      || submission.contentHash !== publication.contentHash
+    ) return failure('data_integrity');
+    const ledgers = verifyFinalizationLedgers(build, publication, objectRows);
+    if (!ledgers.ok) return ledgers;
+
+    return success(Object.freeze({
+      build: Object.freeze({ hash: lockedBuild.buildHash }),
+      submissionContent: Object.freeze({
+        hash: submission.contentHash,
+        payloadBytes: submission.payloadBytes,
+      }),
+      artifact: ledgers.value.artifact,
+      assets: ledgers.value.assets,
+      relationPackageRecords,
     }));
   } catch (cause) {
     return failure('data_integrity', cause);
@@ -443,7 +577,7 @@ export async function readFinalization(
 export async function lockFinalization(
   transaction: WorkshopDatabaseTransaction,
   fence: PublicationFence,
-  read: PublicationFinalizationRead,
+  read: PublicationFinalizationFacts,
 ): Promise<PublicationPersistenceResult<PublicationFinalizationLock>> {
   const packageFacts = await lockPublicationPackageFacts(
     transaction,

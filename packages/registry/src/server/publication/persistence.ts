@@ -472,9 +472,14 @@ export interface RegistryPublicationPersistence<Transaction> {
    * Advances snapshot/head/request facts after the exact descriptor is proven
    * at the private origin. The caller must compose this in the same transaction
    * as PackageRelease materialization and core publication completion.
+   *
+   * When the caller already read readPostCasReconciliationState in this
+   * transaction (its request, snapshot and head rows stay locked), it passes
+   * that state and the facts are not read again.
    */
   finalizePostCas(
     transaction: Transaction,
     input: FinalizeRegistryPostCasInput,
+    lockedState?: RegistryPostCasReconciliationState,
   ): Promise<FinalizeRegistryPostCasResult>;
 }
