@@ -50,8 +50,11 @@ restore, unpublish or republish; each group a generation lane selects; a
 release publication, yank, withdrawal or restoration the Registry applied;
 and `wiki publish --apply`. A run carries no selection. It reads the current
 selections, and finishes without writing when the public catalog already
-carries their fingerprint. Such a run only confirms the pointer to the Wiki,
-so a burst of requests costs one projection.
+carries their fingerprint. Such a run only confirms the pointer to the Wiki.
+A run that has something to publish projects from PostgreSQL only the Workshop
+Datasets whose selections changed since the catalog in service. Every other
+Dataset reuses the projection that catalog stores for it, so a burst of
+requests costs one projection of each Dataset it changed.
 
 A request that fails to start loses nothing. The selection is committed, the
 failure is reported (`start_wiki_publication`), and the two-hour scheduled run
@@ -107,7 +110,7 @@ records, Sentry for error-level failures. Warnings stay in Workers Logs.
 
 | Signal | Record | Read it as |
 | --- | --- | --- |
-| Publication lag | Workshop `wiki.publication_run` (info), one per finished run: `task`, `origin`, `status`, `lagMs`, and the run's counts | `lagMs` runs from the request (instance creation) to the end of the run: queueing behind the single slot, retries and the work. Seconds is normal |
+| Publication lag | Workshop `wiki.publication_run` (info), one per finished run: `task`, `origin`, `status`, `lagMs`, and the run's counts; a published run's `projectedDatasets` counts the Workshop Datasets it projected from PostgreSQL, the others having reused their stored projection | `lagMs` runs from the request (instance creation) to the end of the run: queueing behind the single slot, retries and the work. Seconds is normal |
 | | Workshop `workshop.failure` warning, `operation = "observe_wiki_publication_lag"` | `error.kind = "WikiPublicationReconciled"`: the scheduled run had to publish, so a request was lost or a deployment changed the projection format. The delay was up to two hours. `WikiPublicationLagged`: a requested run took longer than 360 seconds; `error.durationMs` is its lag |
 | | Workshop `workshop.failure` warning, `operation = "observe_wiki_publication_without_search"` | A Workshop search scope could not fit its partition budget. Inspect the scope, entry key and limit in the warning. Other published scopes remain searchable. |
 | Workflow failure | Workshop `workshop.failure` error with `executionId`, `operation = "publish_wiki_catalog"`, `"retain_wiki_datasets"`, `"take_down_wiki_entry"` or `"run_wiki_publication_workflow"` (an input this version cannot read) | The run ended after its retries, or at once for a selected document that cannot be projected or a takedown of a still published entry. The instance is `Errored` in the Workflows dashboard |
@@ -126,13 +129,18 @@ Useful Workers Logs filters:
   `origin` and `status`; chart `lagMs`.
 - Everything about one run: `executionId = "<instance ID>"`.
 - 503s by cause: `event = "wiki_dataset_unavailable"`, grouped by `resource`.
+- Datasets projected per run:
+  `event = "wiki.publication_run" AND status = "published"`; chart
+  `projectedDatasets`.
 
 503s after an emptied namespace last until the next run has published again.
 A steady rate with `resource = "pointer"` means nothing was ever published to
 this Wiki: check the bindings and run `wiki status`. A steady rate for one `key` means a
 referenced value is gone: `wiki publish --apply` uploads a missing builtin
-key again, and a publish run after any Workshop selection rewrites a missing
-Workshop document.
+key again, and the next run that publishes any change rewrites a missing or
+altered Workshop manifest, the documents it lists and its Dataset's projection.
+A missing Workshop document whose manifest is intact is restored only by
+rebuilding the namespace (below).
 
 ## Failed runs
 
@@ -156,13 +164,15 @@ pnpm -s daoyuan wiki publish --target <t> --apply   # Uploads every builtin reso
 pnpm -s daoyuan wiki status --target <t>            # Repeat until inSync and publication.pending is false
 ```
 
-The run writes the Workshop Datasets, their indexes and search and the catalog
-from PostgreSQL, then advances the pointer and writes its copy. The catalog
-revision equals the one published before when no selection changed. The
-pointer lives in the Wiki, not in the namespace, so it still names the catalog
-that was deleted: the Wiki answers 503 from the moment the namespace is emptied
-until the run has advanced it, and refreshes every page after that run, since
-it cannot read the deleted catalog to compare.
+The run writes the Workshop Datasets, their projections, their indexes and
+search and the catalog from PostgreSQL, then advances the pointer and writes
+its copy. When no selection changed, the catalog's selection fingerprint equals
+the one published before, and so does its revision unless that catalog predates
+stored Dataset projections; `wiki status` compares fingerprints. The pointer
+lives in the Wiki, not in the namespace, so it still names the catalog that was
+deleted: the Wiki answers 503 from the moment the namespace is emptied until
+the run has advanced it, and refreshes every page after that run, since it
+cannot read the deleted catalog to compare.
 
 ## Retention
 
@@ -193,8 +203,8 @@ or to the Workshop search it references can still read them. A takedown deletes 
 3. Apply with `--apply`. The run publishes current selections first, so step 1
    need not have been published yet. Then it deletes every superseded catalog
    that listed the entry, the manifest that listed it, its documents and
-   editions, and those catalogs' Workshop indexes and search. Keys that a
-   catalog without the entry references are kept.
+   editions, and those catalogs' Workshop indexes, search and Dataset
+   projections. Keys that a catalog without the entry references are kept.
 4. Read the result from the instance's output in the Workflows dashboard, or
    from its `wiki.publication_run` record: `status: "taken_down"` with
    `catalogs`, `deleted` and `remaining`. Run again while `remaining` is above

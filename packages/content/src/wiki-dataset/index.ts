@@ -387,6 +387,14 @@ export const wikiCatalogDatasetSchema = z.object({
   datasetId: wikiDatasetIdSchema,
   source: wikiDatasetSourceKindSchema,
   manifest: wikiResourceRevisionSchema,
+  /**
+   * A Workshop Dataset's stored projection at `wiki:resource:<projection>`,
+   * which only the publication Workflow decodes, to reuse a Dataset whose
+   * selections did not change. The Wiki ignores this field; its Workshop search
+   * route answers 404 for a URL token naming the key. Absent on builtin Datasets
+   * and in catalogs written before it existed, which then project again.
+   */
+  projection: wikiResourceRevisionSchema.optional(),
 });
 export type WikiCatalogDataset = z.infer<typeof wikiCatalogDatasetSchema>;
 

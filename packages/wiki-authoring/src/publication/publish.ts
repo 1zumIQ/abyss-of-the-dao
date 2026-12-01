@@ -40,9 +40,16 @@ import {
   type WikiSelectedEntryMetadata,
   type WikiResource,
 } from './projection';
+import { readWorkshopDatasetProjection, type WikiWorkshopDatasetProjection } from './dataset-projection';
 import type { WikiCatalogPointerPort } from './pointer';
 import type { WikiDatasetStore } from './store';
-import { entryDocumentKeys, forEachStoreOperation, readStored, workshopResourceKeys } from './stored-resources';
+import {
+  entryDocumentKeys,
+  forEachStoreOperation,
+  readStored,
+  readVerifiedStored,
+  workshopResourceKeys,
+} from './stored-resources';
 
 /** What the Wiki publishes: the catalog pointer and the namespace its catalogs live in. */
 export type WikiPublishedDatasets = Readonly<{
@@ -61,6 +68,11 @@ export type WikiPublicationResult = Readonly<{
    */
   withoutSearch: boolean;
   searchFailures?: readonly string[];
+  /**
+   * Workshop Datasets this run projected from their documents; every other
+   * listed Workshop Dataset reused its stored projection. Set when published.
+   */
+  projectedDatasets?: number;
 }>;
 
 /** A stored catalog, or null when its key is absent or unreadable. */
@@ -187,7 +199,8 @@ export type WikiPublicationSelectionReaders = Readonly<{
 
 /**
  * Projects current selections into the store: entry documents, then Dataset
- * manifests, then the catalog's Workshop indexes and search, then the catalog.
+ * manifests and projections, then the catalog's Workshop indexes and search,
+ * then the catalog.
  * It first compares the selections' fingerprint, read without any document,
  * with the served catalog's, so a run with nothing new to publish reads no
  * selected document; it only replays the advance to the served catalog, which
@@ -201,11 +214,18 @@ export type WikiPublicationSelectionReaders = Readonly<{
  * snapshot.
  *
  * The previous catalog only saves work. Keys are content-derived, so a stale
- * or missing hint costs redundant writes and never changes the result. A
- * Dataset whose projected manifest the previous catalog already lists keeps
- * it, a Workshop resource the previous catalog already references is not
- * written again, and no search index is built while the previous one indexes
- * the same documents.
+ * or missing hint costs redundant work and never changes the result. A
+ * Workshop Dataset whose stored projection the previous catalog names,
+ * verifies against its key and carries the same selection hash and manifest,
+ * and whose listed manifest is still stored, reads no document: its index data
+ * comes from that projection and its manifest and projection are referenced
+ * again. Any other Dataset is projected from its documents and writes the
+ * documents its previous manifest does not list, its manifest when new or
+ * unreadable, and its projection. A Workshop resource the previous catalog
+ * already references is not written again, and no search leaf is built while
+ * the previous one indexes the same documents. Keys the served catalog
+ * references are present: retention and takedown keep them and KV values are
+ * immutable, so the documents of a reused Dataset are not read back.
  */
 export async function publishWikiCatalog(options: WikiPublishedDatasets & WikiPublicationSelectionReaders & Readonly<{
   now?: () => Date;
@@ -231,22 +251,55 @@ export async function publishWikiCatalog(options: WikiPublishedDatasets & WikiPu
     await putAll(store, resources, metadata);
     writes += resources.length;
   };
-  const previousManifests = new Map(
-    previous?.catalog.datasets.map(({ datasetId, manifest }) => [datasetId, manifest]),
-  );
+  const previousDatasets = new Map(previous?.catalog.datasets.map((dataset) => [dataset.datasetId, dataset]));
+  // Verified reads, at most eight in flight, of the stored projection of each
+  // Dataset the served catalog lists, and of its listed manifest's digest.
+  const reusable = new Map<string, WikiWorkshopDatasetProjection>();
+  await forEachStoreOperation(plan.workshop, async (planned) => {
+    const listed = previousDatasets.get(planned.datasetId);
+    if (listed?.source !== 'workshop' || listed.projection === undefined) return;
+    const stored = await readWorkshopDatasetProjection(store, listed.projection);
+    if (stored === null || stored.selection !== planned.selection || stored.manifest !== listed.manifest) return;
+    // A listed manifest the store lost or altered is rewritten by projecting its Dataset again.
+    const manifest = await store.get(wikiDatasetKeys.dataset(listed.manifest));
+    if (manifest === null || sha256Utf8(manifest) !== listed.manifest) return;
+    reusable.set(planned.datasetId, stored);
+  });
+
+  // In plan order, so index and summary order is unchanged.
   const datasets: WikiCatalogDataset[] = [...plan.builtin];
   const projected: WikiProjectedWorkshopDataset[] = [];
+  let projectedDatasets = 0;
   for (const planned of plan.workshop) {
-    const previousRevision = previousManifests.get(planned.datasetId);
+    const { datasetId, packageId, title } = planned;
+    const listed = previousDatasets.get(datasetId);
+    const stored = reusable.get(datasetId);
+    if (stored !== undefined && listed?.projection !== undefined) {
+      projected.push({
+        datasetId,
+        presentation: { kind: 'workshop', packageId, title },
+        entries: stored.entries,
+        editions: stored.editions,
+      });
+      datasets.push({ datasetId, source: 'workshop', manifest: listed.manifest, projection: listed.projection });
+      continue;
+    }
+    projectedDatasets += 1;
+    const previousRevision = listed?.manifest;
+    // A previous manifest the store lost or altered is rewritten with every document it lists.
     const previousManifest = previousRevision === undefined
       ? null
-      : await readStored(store, wikiDatasetKeys.dataset(previousRevision), wikiDatasetManifestCodec);
+      : await readVerifiedStored(store, wikiDatasetKeys.dataset(previousRevision), previousRevision, wikiDatasetManifestCodec);
     const publishedKeys = new Set(previousManifest?.entries.flatMap(entryDocumentKeys));
-    const { index, manifest } = await projectWorkshopDataset(planned, options.readEntries, (resources) =>
+    const { index, manifest, projection } = await projectWorkshopDataset(planned, options.readEntries, (resources) =>
       write(resources.filter(({ key }) => !publishedKeys.has(key))));
     projected.push(index);
     if (previousRevision !== manifest.revision || previousManifest === null) await write([manifest]);
-    datasets.push({ datasetId: planned.datasetId, source: 'workshop', manifest: manifest.revision });
+    // Always written: new whenever the selections changed, and it restores a
+    // referenced projection that was missing or failed verification, which
+    // `writeNew` would skip because the previous catalog references its key.
+    await write([projection]);
+    datasets.push({ datasetId, source: 'workshop', manifest: manifest.revision, projection: projection.revision });
   }
 
   const referenced = new Set(previous === null ? [] : workshopResourceKeys(previous.catalog));
@@ -286,5 +339,6 @@ export async function publishWikiCatalog(options: WikiPublishedDatasets & WikiPu
     writes: writes + 2,
     withoutSearch: Boolean(workshopSearch?.failures.length),
     ...(workshopSearch && workshopSearch.failures.length > 0 ? { searchFailures: workshopSearch.failures } : {}),
+    projectedDatasets,
   };
 }
