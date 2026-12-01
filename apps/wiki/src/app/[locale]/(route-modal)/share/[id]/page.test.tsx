@@ -87,9 +87,16 @@ describe('/share/[id] page', () => {
   });
 
   it.each([
-    ['en', '林若悠 lore excerpt - Daoyuan WIKI'],
-    ['zh', '林若悠 设定片段 - Daoyuan WIKI'],
-  ])('generates %s short-share metadata without exposing stored message or fragment text', async (locale, title) => {
+    ['en', '林若悠 lore excerpt - Daoyuan WIKI', '/share/frag123xyz', 'en_US', 'zh_CN'],
+    ['zh', '林若悠 设定片段 - Daoyuan WIKI', '/zh/share/frag123xyz', 'zh_CN', 'en_US'],
+  ])('generates %s short-share metadata without exposing stored message or fragment text', async (
+    locale,
+    title,
+    pageUrl,
+    ogLocale,
+    alternateOgLocale,
+  ) => {
+    const ogImageUrl = `/api/og?share=frag123xyz&lang=${locale}`;
     mockResolveCachedShortShareLanding.mockResolvedValueOnce(readyResult);
 
     const metadata = await generateMetadata({
@@ -100,17 +107,24 @@ describe('/share/[id] page', () => {
       title,
       description: readyResult.description,
       alternates: {
-        canonical: '/share/frag123xyz',
+        canonical: pageUrl,
+        languages: {
+          en: '/share/frag123xyz',
+          zh: '/zh/share/frag123xyz',
+          'x-default': '/share/frag123xyz',
+        },
       },
       openGraph: {
         type: 'website',
-        url: '/share/frag123xyz',
+        url: pageUrl,
+        locale: ogLocale,
+        alternateLocale: [alternateOgLocale],
         siteName: "Daoyuan WIKI",
         title,
         description: readyResult.description,
         images: [
           {
-            url: '/api/og?share=frag123xyz',
+            url: ogImageUrl,
             width: 1200,
             height: 630,
             alt: title,
@@ -122,7 +136,7 @@ describe('/share/[id] page', () => {
         card: 'summary_large_image',
         title,
         description: readyResult.description,
-        images: ['/api/og?share=frag123xyz'],
+        images: [ogImageUrl],
       },
     });
     expect(JSON.stringify(metadata)).not.toContain('这段很关键');
@@ -165,8 +179,8 @@ describe('/share/[id] page', () => {
     expect(metadata.openGraph).toMatchObject({
       title: metadata.title,
       description: metadata.description,
-      url: '/share/expired1',
-      images: [expect.objectContaining({ url: '/api/og?expired=1' })],
+      url: locale === 'zh' ? '/zh/share/expired1' : '/share/expired1',
+      images: [expect.objectContaining({ url: `/api/og?expired=1&lang=${locale}` })],
     });
     expect(metadata.twitter).toMatchObject({
       title: metadata.title,

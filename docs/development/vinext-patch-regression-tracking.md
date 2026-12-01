@@ -722,7 +722,7 @@ This does not claim byte equality across different builds.
 | Completed full prefetch | Navigation reuses it without another complete target request |
 | Full prefetch plus loading-only prefetch | At most the expected one request per representation; clicking does not refetch the same representation |
 | Empty modal, then open/switch/close | Ordinary requests omit mounted context; active modal requests retain it; closing restores ordinary context |
-| Locale refresh and browser history | Settings/input state survives; SSR and navigated text use the selected language; hidden locale paths do not leak into public navigation |
+| Locale refresh and browser history | Settings/input state survives; SSR and navigated text use the selected language; the address shows `/zh/...` for Chinese and the unprefixed path for English, and `/en/...` never appears |
 | Query and encoded URL variants | Controls follow the committed URL; Handler-observable URL variants remain separately keyed |
 | Dynamic/private/error response or actual slot context | Shared-cache admission remains rejected |
 

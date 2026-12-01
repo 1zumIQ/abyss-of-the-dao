@@ -8,7 +8,7 @@ import { notFound } from 'next/navigation';
 import { AppEntranceHold } from '@daoyuan/ui/app-entrance';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
-import { formatWikiTitle } from '@/platform/publishing/metadata';
+import { formatWikiTitle, localizedPageMetadata } from '@/platform/publishing/metadata';
 import {
   enumerateMonthlyBoardParams,
   enumerateWeeklyBoardParams,
@@ -23,16 +23,18 @@ import { RankingsBoardLoading } from '@/features/rankings/RankingsBoardLoading';
 import { RankingsBoardShell } from '@/features/rankings/RankingsBoardShell';
 import { RankingsBoardUnavailable } from '@/features/rankings/RankingsBoardUnavailable';
 
-export async function rankingsPeriodMetadata(
+export function rankingsPeriodMetadata(
   kind: ApplauseBoardPeriodKind,
-  params: Promise<{ locale: string }>,
-): Promise<Metadata> {
-  const locale = parseLocale((await params).locale);
-  if (!locale) return {};
+  rawLocale: string,
+  periodId: string,
+): Metadata {
+  const locale = parseLocale(rawLocale);
+  if (!locale || !isBoardPeriodId(kind, periodId)) return {};
 
   return {
     title: formatWikiTitle(translate(messages, locale, `${kind}PopularityRankings`)),
     description: translate(messages, locale, `${kind}PopularityHistory`),
+    ...localizedPageMetadata(`/applause/rankings/${kind}/${periodId}`, locale),
   };
 }
 
