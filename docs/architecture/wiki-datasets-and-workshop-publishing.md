@@ -233,10 +233,10 @@ Use separate Preview and Production namespaces. The logical keys are:
 | Key | Value |
 | --- | --- |
 | `wiki:current` | Copy of the catalog pointer for operator tooling; the Wiki's pointer Durable Object is the authority |
-| `wiki:catalog:<revision>` | Dataset directory, exact Dataset manifest references, the Workshop entry index reference and the selection fingerprint |
+| `wiki:catalog:<revision>` | Dataset directory, exact Dataset manifest references, each Workshop Dataset's stored projection reference, the Workshop entry index reference and the selection fingerprint |
 | `wiki:dataset:<revision>` | Entry summaries/references with each Workshop entry's editions, named resource references and search references |
 | `wiki:entry:<revision>` | One immutable builtin, generated or human-edited document |
-| `wiki:resource:<revision>` | One named Dataset-level resource in its existing format |
+| `wiki:resource:<revision>` | A named Dataset resource in its own format, one of a catalog's Workshop indexes or its search manifest, or a Workshop Dataset's stored projection |
 | `wiki:search:<revision>:<scope>` | One search artifact of a scope: its Orama index or its document set |
 
 A resource's revision is the lowercase hex SHA-256 of its stored UTF-8 bytes,
@@ -266,6 +266,17 @@ chunk-storage framework is needed. Dataset JSON lives in KV, not R2. Image
 binaries keep their existing object storage. KV holds nothing that cannot be
 rebuilt from PostgreSQL and Git.
 
+A catalog's Workshop Dataset also names its stored projection, a
+`wiki:resource:<revision>` Envelope (schema version 1, owned by
+`@daoyuan/wiki-authoring`). It holds the Dataset's selection hash, its manifest
+revision, and what the catalog's Workshop indexes and search read of each entry:
+ID, kind, title, aliases, keywords, summary and sources; a character's facets,
+extras and first image; a Lore entry's category. It also holds the ID, kind and
+sources of each kept edition. Only the publication step decodes it. The
+Wiki's Workshop search route may read such a key when a URL names its token,
+but answers 404, because the bytes are not a search manifest. Retention and
+takedown treat it like the catalog's Workshop indexes.
+
 ### Workshop gallery resources
 
 Readers browse Workshop content in one place: a gallery of every public
@@ -279,8 +290,9 @@ A Workshop Dataset stays the unit the publication step writes: one per
 package, rewritten only when its entries change, so one package's failure or
 size never blocks another. The pages read three catalog-level resources, and
 the [page refresh](#page-refresh) a fourth, that the same step derives from the
-entry documents it has just projected, with no further read of PostgreSQL or
-of KV:
+entry documents it has just projected and, for each Workshop Dataset whose
+selections did not change, from that Dataset's stored projection, with no
+further read of PostgreSQL:
 
 | Resource | Contents |
 | --- | --- |
@@ -472,24 +484,32 @@ run did not read, and this sole writer performs one `step.do()` callback that:
    selections is therefore published by the first run that sees them, and the
    runs queued behind it exit here. The fingerprint also covers each Workshop
    Dataset's title, which comes from release metadata, not from a revision.
-3. Reads the pinned revisions in batches and writes the immutable entry
-   documents, Dataset manifests and catalog resources. If a pinned revision
-   disappears during publication, the attempt fails and a retry reads a fresh
-   snapshot. After all referenced resources are written, the publisher writes
-   the catalog, advances the pointer and updates the `wiki:current` copy.
+3. Reads the stored projection the current catalog names for each Workshop
+   Dataset, and checks it against its key. A Dataset whose projection carries
+   the same selection hash and manifest, and whose listed manifest is still
+   stored, reads no document. The selection hash covers the projection format,
+   the Dataset's title and each entry's revision and edition revisions. For
+   every other Dataset, the step reads the pinned revisions in batches and
+   writes the immutable entry documents, the Dataset manifest and the Dataset
+   projection. Then it builds the catalog's Workshop indexes and search from
+   every Dataset's projection. If a pinned revision disappears during
+   publication, the attempt fails and a retry reads a fresh snapshot. After
+   all referenced resources are written, the publisher writes the catalog,
+   advances the pointer and updates the `wiki:current` copy.
 
 The previous catalog is a hint for skipping work, never the writer's base. A
-Workshop Dataset whose previous manifest lists the same entries under the same
-presentation, with a search manifest in the format this build writes, keeps
-that manifest: no index is built and nothing is written for it. Any other
-Dataset has its index built again; because keys are content-derived, a stale
-hint only causes redundant work. While a Workshop Dataset is selected, the
-selection fingerprint covers the search format and a Workshop projection format,
-a constant bumped whenever the shape of Workshop summaries or documents changes,
-so a deployment that changes either republishes those Datasets on its next run
-although no selection changed. Model calls, image derivation and source extraction
-stay outside this step. No candidate merge or second accepted-catalog authority
-is needed.
+Workshop Dataset whose verified stored projection matches its current selection
+hash keeps that projection and its manifest: none of its documents is read and
+nothing is written for it. Any other Dataset is projected again. Because keys
+are content-derived, a stale or missing hint only causes redundant work. While
+a Workshop Dataset is selected, the selection fingerprint covers the search
+format and a Workshop projection format, a constant bumped whenever the shape
+of Workshop summaries, documents or stored Dataset projections changes, so a
+deployment that changes either format republishes those Datasets on its next
+run although no selection changed. Each Dataset's selection hash covers that
+format too, so no stored projection of an earlier format is reused. Model
+calls, image derivation and source extraction stay outside this step. No
+candidate merge or second accepted-catalog authority is needed.
 
 Every retry of that callback reads current selections again. Do not split its
 snapshot read and pointer write across durable steps or a `step.sleep`: waiting
@@ -531,16 +551,16 @@ same Workflow, started by an operator for one entry. In one step it projects
 current selections, so the removal that precedes it is in the catalog, and
 refuses to continue while that catalog still lists the entry: a takedown
 follows a removal, it does not perform one. It then deletes every superseded
-catalog that listed the entry, the Dataset manifest that listed it, the
-entry's documents with their editions, and those catalogs' Workshop indexes
-and search, which carry its summary. Keys that a catalog without the entry
-references are kept, so only sessions pinned to a deleted catalog or Workshop
-search manifest resolve the current one again. Leaves are deleted before
-catalogs, so a run that stops halfway is completed by the next one from the
-catalogs that remain. Like retention it deletes nothing while a retained
+catalog that listed the entry, the Dataset manifest that listed it, the entry's
+documents with their editions, and those catalogs' Workshop indexes, search and
+Dataset projections, which carry its summary. Keys that a catalog without the
+entry references are kept, so only sessions pinned to a deleted catalog or
+Workshop search manifest resolve the current one again. Leaves are deleted
+before catalogs, so a run that stops halfway is completed by the next one from
+the catalogs that remain. Like retention it deletes nothing while a retained
 catalog cannot be read. It removes bytes from KV only: the publication of the
-removal already refreshed the pages that showed the entry, and revision
-history stays in PostgreSQL for editors.
+removal already refreshed the pages that showed the entry, and revision history
+stays in PostgreSQL for editors.
 
 Workshop's existing two-hour cron starts the retention run, and one publish run
 as reconciliation, through the Workflow binding. Do not use the binding's own

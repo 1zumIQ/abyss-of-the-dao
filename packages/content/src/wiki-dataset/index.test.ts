@@ -150,6 +150,22 @@ describe('Workshop catalog resources', () => {
     expect(wikiCatalogCodec.safeDecode(catalog).success).toBe(false);
   });
 
+  it('decodes a catalog whose Workshop Dataset names its stored projection', () => {
+    const builtin = (JSON.parse(catalogV1) as { data: { datasets: unknown[] } & Record<string, unknown> }).data;
+    const catalog = {
+      ...builtin,
+      datasets: [
+        ...builtin.datasets,
+        { datasetId: 'workshop:dlc:daoyuan.pack', source: 'workshop', manifest: revision, projection: 'c'.repeat(64) },
+      ],
+      workshopEntries: revision,
+    };
+
+    const decoded = wikiCatalogCodec.decode({ schemaVersion: 1, data: catalog });
+
+    expect(wikiCatalogCodec.decodeJson(wikiCatalogCodec.encodeJson(decoded.data)).data).toEqual(catalog);
+  });
+
   it('requires the Workshop entry index with a Workshop Dataset and forbids every Workshop resource without one', () => {
     const builtin = (JSON.parse(catalogV1) as { data: { datasets: unknown[] } & Record<string, unknown> }).data;
     const decodes = (data: Record<string, unknown>) => wikiCatalogCodec.safeDecode({ schemaVersion: 1, data }).success;
