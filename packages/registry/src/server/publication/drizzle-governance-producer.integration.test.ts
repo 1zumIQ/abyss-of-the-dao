@@ -16,6 +16,10 @@ import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import {
+  inRowCountedTransaction,
+  type ReturnedRowsEntry,
+} from '@daoyuan/database/testing/workshop/query-log';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 import { createDrizzleRegistryAvailabilityAuthorityPersistence } from './drizzle-governance-producer';
@@ -275,6 +279,17 @@ function readAuthorityBase() {
       ids.packageRecord,
     )
   ));
+}
+
+/** Request rows whose source envelope a statement transferred. */
+function requestSourceRowsRead(entries: readonly ReturnedRowsEntry[]): number {
+  return entries
+    .filter(({ query }) => (
+      query.startsWith('select ')
+      && query.includes('"workshop_registry_publication_requests"')
+      && query.includes('"source_envelope"')
+    ))
+    .reduce((total, { rowCount }) => total + rowCount, 0);
 }
 
 async function seedPackageAuthority(): Promise<void> {
@@ -748,10 +763,22 @@ describe('Drizzle Registry availability authority', () => {
       },
     ]);
     await breakStoredSource(ids.request);
+    const statements: ReturnedRowsEntry[] = [];
 
-    await expect(readAuthorityBase()).resolves.toMatchObject({
+    const base = await inRowCountedTransaction(
+      testDatabase.database,
+      statements,
+      (transaction) => authority.readCurrentReleasePackageAuthorityBase(
+        transaction,
+        ids.packageRecord,
+      ),
+    );
+
+    expect(base).toMatchObject({
       releases: [{ version: nextVersion }, { version, availability: 'yanked' }],
     });
+    // Only the newest source crosses the wire; the carried one's stays put.
+    expect(requestSourceRowsRead(statements)).toBe(1);
   });
 
   it.each([
