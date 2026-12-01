@@ -322,7 +322,11 @@ facet and extra values, the Lore category and the summary. Entry bodies stay
 out. The publication step compares the documents' hash with the published
 search manifest and reuses a leaf whose documents and search format are unchanged.
 The browser fetches the resources at
-`/api/v1/workshop-search/<resource>.<catalog revision>.json`.
+`/api/v1/workshop-search/<resource>.<search manifest revision>.json`. The
+manifest revision names the manifest, whose descriptors name the artifacts,
+so a catalog that publishes the same search keeps the URL and the pages that
+pin it stay stored. The catalog's artifact references are those
+descriptors, which retention and takedown read.
 
 Each kind starts with one index. A multi-document leaf targets 160 KiB of
 canonical documents. Larger leaves split on the next most significant bit
@@ -342,12 +346,13 @@ identifies its key. Empty scopes have one empty root leaf. If the shared manifes
 exceeds its 256 KiB limit, publication omits the kind with the most leaf
 descriptors first and reports the manifest budget.
 
-The Wiki requests only the selected kind from its pinned catalog. The provider
-validates each leaf against the gallery keys routed to that prefix and searches
-at most two leaves concurrently. A leaf may recover using its verified fallback.
-A single leaf keeps its provider's relevance ranking. Results from multiple
-leaves use match tier and gallery order because BM25 scores are local to each
-leaf. Any unavailable leaf fails the query. An expired catalog prompts a page
+The Wiki requests only the selected kind from the search its session names,
+by manifest revision. The provider validates each leaf against the gallery
+keys routed to that prefix and searches at most two leaves concurrently. A
+leaf may recover using its verified fallback. A single leaf keeps its
+provider's relevance ranking. Results from multiple leaves use match tier and
+gallery order because BM25 scores are local to each leaf. Any unavailable leaf
+fails the query. A search manifest past retention (`410`) prompts a page
 refresh even when another leaf failed transiently.
 
 The boolean `workshop-wiki-browsing` controls public access to both Workshop
@@ -529,13 +534,13 @@ follows a removal, it does not perform one. It then deletes every superseded
 catalog that listed the entry, the Dataset manifest that listed it, the
 entry's documents with their editions, and those catalogs' Workshop indexes
 and search, which carry its summary. Keys that a catalog without the entry
-references are kept, so only sessions pinned to a deleted catalog resolve the
-current one again. Leaves are deleted before catalogs, so a run that stops
-halfway is completed by the next one from the catalogs that remain. Like
-retention it deletes nothing while a retained catalog cannot be read. It
-removes bytes from KV only: the publication of the removal already refreshed
-the pages that showed the entry, and revision history stays in PostgreSQL for
-editors.
+references are kept, so only sessions pinned to a deleted catalog or Workshop
+search manifest resolve the current one again. Leaves are deleted before
+catalogs, so a run that stops halfway is completed by the next one from the
+catalogs that remain. Like retention it deletes nothing while a retained
+catalog cannot be read. It removes bytes from KV only: the publication of the
+removal already refreshed the pages that showed the entry, and revision
+history stays in PostgreSQL for editors.
 
 Workshop's existing two-hour cron starts the retention run, and one publish run
 as reconciliation, through the Workflow binding. Do not use the binding's own
@@ -632,10 +637,10 @@ them and the Gallery as before. Freshness comes from the pointer:
 | --- | --- |
 | A builtin Dataset (added, removed or a new manifest), or a catalog that is no longer stored | Every stored response, through the root layout's implicit tag |
 | A Workshop Dataset (added, removed or a new manifest) | Every entry page it had or has, since an entry page shows its Dataset's other entries and title, with their embed and Modal transport pages and edition API responses; both Workshop lists; both sitemaps |
-| The Workshop Lore index or Workshop search | Every Workshop Lore entry page, which renders beside the Lore directory and its search |
-| The Workshop character index | Each Workshop character page whose neighbours changed |
+| The Workshop Lore index or Workshop search manifest | Each Workshop Lore entry page, which renders beside the Lore directory and pins the search by its manifest revision, but not its embed or Modal transport, which render the entry alone; both Workshop lists, which also pin the search; both sitemaps. A new search format or reprojection without a Dataset change takes this row |
+| The Workshop character index | Each Workshop character page whose neighbours changed, but not its embed or Modal transport; both Workshop lists; both sitemaps |
 | An entry's title or kind, or its presence | The entry pages and historical edition responses of unchanged Workshop Datasets that cite it, found in the new catalog's citation index; a catalog without one is a full refresh |
-| The catalog revision advances without a builtin Dataset change | Builtin character Modal and embed responses that reference the previous catalog revision, via the shared catalog-pin tag; Workshop lists and Lore pages carrying the old Workshop search pin |
+| The catalog revision advances without a builtin Dataset change | Builtin character Modal and embed responses that reference the previous catalog revision, via the shared catalog-pin tag. Workshop pages carry no catalog revision, so a catalog whose Workshop Datasets, indexes and search are unchanged purges no Workshop page |
 
 The citing pages come from the new catalog's
 [citation index](#workshop-gallery-resources), without reading entry
