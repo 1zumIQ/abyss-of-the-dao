@@ -6,7 +6,7 @@ This document tracks why each retained vinext patch exists, which behavior owns
 the fix, how later changes interact with it, and what must pass before changing
 or retiring it. It covers all fourteen capabilities in the installed vinext
 manifest, the four capabilities retired by the 1.3.0 and 1.4.3 upgrades, the adjacent
-Cloudflare adapter and Response Store corrections (A01–A04), and the related metadata configuration. The [dependency patch index][patch-index] remains the short inventory;
+Cloudflare adapter and Response Store corrections (A01–A05), and the related metadata configuration. The [dependency patch index][patch-index] remains the short inventory;
 the [Wiki runtime specification][wiki-runtime] owns deployment and cache topology.
 
 The review recorded on **2026-10-18** used:
@@ -742,6 +742,25 @@ context-free RSC/empty-slot changes reviewed on 2026-10-18.
   and whether that cap counts the object's loopback calls to
   `ResponseStoreBinding` toward the original request is not verified.
 
+### A05 — Isolate Response Store I/O and fence R2 revisions
+
+[#782](https://github.com/1zumIQ/abyss-of-the-dao/issues/782) extends the
+[Response Store patch][rs-patch]. Each binding invocation owns its R2 read and
+SQLite write reservation. The isolate caches completed misses for one second.
+A read can add its miss only if no write has invalidated a read since it began.
+
+R2 conditions compare body ETags. A fill, stale rewrite or tombstone stores its
+SQLite revision in the first eight bytes of the active object (unsigned,
+big-endian), with `revisionPrefix: "1"` in custom metadata. Readers skip those
+bytes before decoding response headers or serving the payload. Unmarked objects
+retain their original layout. A stale rewrite streams the original headers and
+payload with the new prefix and a known length.
+
+The [workerd concurrency tests][concurrency-tests] pause individual R2 operations
+across binding invocations and exercise both legacy header layouts. Retire this
+correction when the upstream store passes these scenarios and can read active
+objects written by this patch for any version namespace it reuses.
+
 ### C01 — Keep metadata in the document head
 
 - **Origin:** `d3af712d2`, alongside V12.
@@ -927,6 +946,7 @@ and distinguish local backing-store evidence from deployed edge evidence.
 [json-tests]: ../../apps/wiki/src/app/testing/integration/public-json-cache.test.ts
 [invalidation-tests]: ../../apps/wiki/tooling/build/vinext/response-store-invalidation.test.ts
 [transport-tests]: ../../apps/wiki/tooling/build/vinext/response-store-transport.test.ts
+[concurrency-tests]: ../../apps/wiki/tooling/build/vinext/response-store-concurrency.test.ts
 [purge-retry-tests]: ../../apps/wiki/tooling/build/vinext/response-store-purge-retry.test.ts
 [budget-tests]: ../../e2e/wiki-prefetch-budget.spec.ts
 [modal-tests]: ../../e2e/gallery-modal-routing.spec.ts
