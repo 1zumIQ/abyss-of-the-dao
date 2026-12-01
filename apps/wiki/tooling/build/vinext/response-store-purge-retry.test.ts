@@ -238,6 +238,18 @@ describe('Workers Response Store purge retries', () => {
     expect(await servedAs(['/r'])).toEqual(new Set(['404 MISS']));
   });
 
+  // R2 answers every edge miss, so an edge purge sent first would refill the edge with the purged body.
+  it('purges the edge for a response only once its R2 tombstone is written', async () => {
+    await put('lore', ['/r']);
+    await setR2WritesFail(true);
+    // The edge accepts throughout, so only the R2 tombstone can hold its purge back.
+    expect(await purge(['lore'])).toEqual([{ rejected: true, name: 'AggregateError' }]);
+    expect(await takeEdgeRequests()).toEqual([]);
+    await setR2WritesFail(false);
+    expect(await purge(['lore'])).toEqual([acknowledged(true)]);
+    expect(await takeEdgeRequests()).toEqual([{ tags: [expect.any(String)], accepted: true }]);
+  });
+
   it('sends no edge request once a retry has been acknowledged', async () => {
     await purgeRefused(refusedPurges[0]!);
     await setEdge('accept');
