@@ -8,6 +8,8 @@ import { materializeSubmittedEntries } from '@daoyuan/domain/submission/material
 import { verifyLegacyEntryContentRecord } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 
+import type { ReviewQueueItemV1 } from '@daoyuan/review/domain';
+
 import type { ReviewSubmissionRead } from './persistence';
 import { reviewFailure } from './review-access';
 
@@ -26,7 +28,11 @@ type NativeSubmittedEntry = Readonly<{ type: SubmittedEntries[string]['type']; c
  * body. Callers name only entries they must inspect; nothing else is fetched.
  */
 export async function readNativeSubmissionEntries(
-  submission: Pick<ReviewSubmissionRead, 'queueItem' | 'content' | 'storedContent'>,
+  submission: Readonly<{
+    queueItem: Readonly<Pick<ReviewQueueItemV1, 'packageRecordId'>>;
+    content: ReviewSubmissionRead['content'];
+    storedContent: ReviewSubmissionRead['storedContent'];
+  }>,
   entryIds: readonly string[],
   entryContent: ReviewEntryContentResolverFactory,
 ): Promise<Readonly<Record<string, NativeSubmittedEntry>>> {

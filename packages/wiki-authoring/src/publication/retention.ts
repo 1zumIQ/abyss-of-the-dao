@@ -18,7 +18,10 @@ import {
   workshopResourceKeys,
 } from './stored-resources';
 
-/** Covers browser sessions pinned to a superseded catalog. */
+/**
+ * Covers browser sessions pinned to a superseded catalog or to a resource only
+ * it references, such as a Workshop search manifest.
+ */
 export const WIKI_DATASET_RETENTION_MS = 7 * 24 * 60 * 60 * 1_000;
 
 const DEFAULT_MAX_DELETES = 1_000;

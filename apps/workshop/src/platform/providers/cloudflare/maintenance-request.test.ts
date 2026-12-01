@@ -87,23 +87,63 @@ describe('Workshop Cloudflare internal maintenance requests', () => {
     expect(dispatch).toHaveBeenCalledOnce();
   });
 
-  it('reports a failed scoped refresh and falls back to the headerless full refresh', async () => {
+  it.each([
+    {
+      failure: 'a 503 response',
+      answer: async () => new Response(null, { status: 503 }),
+      projection: { reason: 'response_rejected', providerStatus: 503 },
+    },
+    {
+      failure: 'a redirect',
+      answer: async () => new Response(null, { status: 302, headers: { location: '/' } }),
+      projection: { reason: 'response_rejected', providerStatus: 302 },
+    },
+    {
+      // An unconfigured deployment answers before it decodes the scope.
+      failure: 'a 404 response',
+      answer: async () => new Response(null, { status: 404 }),
+      projection: { reason: 'response_rejected', providerStatus: 404 },
+    },
+    {
+      failure: 'a dispatch rejection',
+      answer: async (): Promise<Response> => {
+        throw new Error('Loopback unavailable');
+      },
+      projection: { reason: 'dispatch_failed' },
+    },
+  ])('keeps a scoped refresh refused with $failure for the caller\'s retry', async ({
+    answer,
+    projection,
+  }) => {
     const reporter = vi.fn();
     installWorkshopFailureReporter(reporter);
-    const dispatch = vi.fn(async (request: Request): Promise<Response> => {
-      if (request.headers.has(REGISTRY_CONSUMER_CACHE_REFRESH_HEADER)) {
-        return new Response(null, { status: 503 });
-      }
-      return new Response(null, { status: 204 });
-    });
+    const dispatch = vi.fn((_request: Request) => answer());
+
+    const error = await refreshWorkshopConsumerPages(
+      dispatch,
+      environment('preview'),
+      requestTarget,
+    ).then(() => null, failure => failure);
+    expect(error).toMatchObject({ code: 'WORKSHOP_CLOUDFLARE_MAINTENANCE_REQUEST_FAILED' });
+    expect(projectWorkshopCloudflareMaintenanceRequestFailure(error)).toMatchObject(projection);
+    expect(dispatch).toHaveBeenCalledOnce();
+    expect(
+      dispatch.mock.calls[0]?.[0].headers.get(REGISTRY_CONSUMER_CACHE_REFRESH_HEADER),
+    ).not.toBeNull();
+    expect(reporter).not.toHaveBeenCalled();
+  });
+
+  it('falls back once to the headerless full refresh when the receiver cannot decode the scope', async () => {
+    const reporter = vi.fn();
+    installWorkshopFailureReporter(reporter);
+    const dispatch = vi.fn(async (request: Request) => new Response(null, {
+      status: request.headers.has(REGISTRY_CONSUMER_CACHE_REFRESH_HEADER) ? 400 : 204,
+    }));
 
     await expect(
       refreshWorkshopConsumerPages(dispatch, environment('preview'), requestTarget),
     ).resolves.toBeUndefined();
     expect(dispatch).toHaveBeenCalledTimes(2);
-    expect(
-      dispatch.mock.calls[0]?.[0].headers.get(REGISTRY_CONSUMER_CACHE_REFRESH_HEADER),
-    ).not.toBeNull();
     expect(
       dispatch.mock.calls[1]?.[0].headers.get(REGISTRY_CONSUMER_CACHE_REFRESH_HEADER),
     ).toBeNull();
@@ -112,10 +152,27 @@ describe('Workshop Cloudflare internal maintenance requests', () => {
       expect.objectContaining({
         level: 'warning',
         operation: 'refresh_scoped_consumer_cache',
-        errorProjection: expect.objectContaining({ reason: 'response_rejected', providerStatus: 503 }),
+        errorProjection: expect.objectContaining({ reason: 'response_rejected', providerStatus: 400 }),
       }),
       undefined,
     );
+  });
+
+  it('propagates a failed fallback after an undecodable scope', async () => {
+    const dispatch = vi.fn(async (request: Request) => new Response(null, {
+      status: request.headers.has(REGISTRY_CONSUMER_CACHE_REFRESH_HEADER) ? 400 : 503,
+    }));
+
+    const error = await refreshWorkshopConsumerPages(
+      dispatch,
+      environment('preview'),
+      requestTarget,
+    ).then(() => null, failure => failure);
+    expect(projectWorkshopCloudflareMaintenanceRequestFailure(error)).toMatchObject({
+      reason: 'response_rejected',
+      providerStatus: 503,
+    });
+    expect(dispatch).toHaveBeenCalledTimes(2);
   });
 
   it('requires the exact successful consumer-cache response', async () => {

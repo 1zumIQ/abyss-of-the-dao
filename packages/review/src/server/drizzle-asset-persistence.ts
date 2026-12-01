@@ -5,10 +5,7 @@ import {
   sameNormalizedPrivateImageMetadata,
   type NormalizedPrivateImageMetadataV1,
 } from '@daoyuan/domain/assets';
-import {
-  submissionAssetSchemaV1,
-  submissionContentSchemaVersionSchema,
-} from '@daoyuan/domain/submission/content';
+import { decodeFrozenSubmissionAssetEntry } from '@daoyuan/domain/submission/content';
 import {
   readVerifiedPackageReleaseAssetIdentity,
 } from '@daoyuan/publication/server/release-asset-identity';
@@ -109,22 +106,14 @@ async function readSubmissionAsset(
   const { submissionId } = submission.queueItem;
   const row = await readFrozenAssetRow(transaction, submissionId, assetId);
   if (!row) return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
-  // `data.assets` has this layout only in the shipped envelope versions.
-  const version = submissionContentSchemaVersionSchema.safeParse(row.schemaVersion);
-  if (!version.success) {
-    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED', version.error);
-  }
-  if (row.asset === null) return reviewPersistenceFailure('SUBMISSION_NOT_FOUND');
-  const asset = submissionAssetSchemaV1.safeParse(row.asset);
-  if (!asset.success) {
-    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED', asset.error);
-  }
-  // The entry and its source name one image, as publication planning requires.
-  if (asset.data.blobId !== asset.data.source.blobId) {
-    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+  const entry = decodeFrozenSubmissionAssetEntry(row.schemaVersion, row.asset);
+  if (!entry.ok) {
+    return entry.reason === 'absent'
+      ? reviewPersistenceFailure('SUBMISSION_NOT_FOUND')
+      : reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED', entry.error);
   }
   const { packageRecordId } = row;
-  const source = asset.data.source;
+  const source = entry.asset.source;
   if (source.kind === 'inherited_release') {
     if (source.assetId !== assetId || row.baseReleaseId !== source.releaseId) {
       return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');

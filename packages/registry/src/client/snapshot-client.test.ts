@@ -348,9 +348,10 @@ describe('Workshop browser Registry snapshot acceptance', () => {
     const cause = new DOMException('private digest failure', 'OperationError');
     const digest = nativeSubtleForTest().digest.bind(nativeSubtleForTest());
     const spy = vi.spyOn(nativeSubtleForTest(), 'digest').mockImplementation((algorithm, bytes) => {
-      if (bytes instanceof ArrayBuffer && Buffer.from(bytes).equals(Buffer.from(chain.indexBytes))) {
-        return Promise.reject(cause);
-      }
+      const hashed = ArrayBuffer.isView(bytes)
+        ? Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+        : Buffer.from(bytes);
+      if (hashed.equals(Buffer.from(chain.indexBytes))) return Promise.reject(cause);
       return digest(algorithm, bytes);
     });
     try {

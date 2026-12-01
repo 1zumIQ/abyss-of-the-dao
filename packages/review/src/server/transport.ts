@@ -402,15 +402,27 @@ export function projectReviewSourcePreview(source: string) {
   } as const;
 }
 
-export function projectReviewSubmissionSectionTransport(
-  detail: Pick<
-    ReviewSubmissionDetailReadModelV2,
-    'content' | 'validationReport' | 'decision'
-  >,
-  rawQuery: ReviewSubmissionSectionQueryV2,
+/**
+ * A section query served from the frozen submission content alone. The
+ * paginated query shape spans content and non-content kinds, so the kind is
+ * narrowed rather than the union.
+ */
+export type ReviewContentSectionQuery = ReviewSubmissionSectionQueryV2 & Readonly<{
+  kind: Exclude<ReviewSubmissionSectionQueryV2['kind'], 'validation' | 'feedback'>;
+}>;
+
+export function isReviewContentSectionQuery(
+  query: ReviewSubmissionSectionQueryV2,
+): query is ReviewContentSectionQuery {
+  return query.kind !== 'validation' && query.kind !== 'feedback';
+}
+
+/** Projects a content section from the verified frozen content. */
+export function projectReviewContentSectionTransport(
+  contentEnvelope: ReviewSubmissionDetailReadModelV2['content'],
+  query: ReviewContentSectionQuery,
 ): ReviewSubmissionSectionTransport {
-  const query = reviewSubmissionSectionQuerySchemaV2.parse(rawQuery);
-  const content = detail.content.data;
+  const content = contentEnvelope.data;
   let projected: unknown;
 
   switch (query.kind) {
@@ -522,20 +534,47 @@ export function projectReviewSubmissionSectionTransport(
       projected = { kind: query.kind, ...paginate(items, query.offset) };
       break;
     }
-    case 'validation':
-      projected = {
-        kind: query.kind,
-        ...paginate(detail.validationReport.data.findings, query.offset),
-      };
-      break;
-    case 'feedback': {
-      const items = detail.decision?.outcome === 'rejected'
-        ? detail.decision.feedback
-        : [];
-      projected = { kind: query.kind, ...paginate(items, query.offset) };
-      break;
-    }
   }
 
   return reviewSubmissionSectionTransportSchemaV3.parse(projected);
+}
+
+/** Projects one page of the verified validation report's findings. */
+export function projectReviewValidationSectionTransport(
+  validationReport: ReviewSubmissionDetailReadModelV2['validationReport'],
+  offset: number,
+): ReviewSubmissionSectionTransport {
+  return reviewSubmissionSectionTransportSchemaV3.parse({
+    kind: 'validation',
+    ...paginate(validationReport.data.findings, offset),
+  });
+}
+
+/** Projects one page of a rejection's feedback; any other decision has none. */
+export function projectReviewFeedbackSectionTransport(
+  decision: ReviewSubmissionDetailReadModelV2['decision'],
+  offset: number,
+): ReviewSubmissionSectionTransport {
+  const items = decision?.outcome === 'rejected' ? decision.feedback : [];
+  return reviewSubmissionSectionTransportSchemaV3.parse({
+    kind: 'feedback',
+    ...paginate(items, offset),
+  });
+}
+
+/** Projects any section from the sources a full detail read verified. */
+export function projectReviewSubmissionSectionTransport(
+  detail: Pick<
+    ReviewSubmissionDetailReadModelV2,
+    'content' | 'validationReport' | 'decision'
+  >,
+  rawQuery: ReviewSubmissionSectionQueryV2,
+): ReviewSubmissionSectionTransport {
+  const query = reviewSubmissionSectionQuerySchemaV2.parse(rawQuery);
+  if (isReviewContentSectionQuery(query)) {
+    return projectReviewContentSectionTransport(detail.content, query);
+  }
+  return query.kind === 'validation'
+    ? projectReviewValidationSectionTransport(detail.validationReport, query.offset)
+    : projectReviewFeedbackSectionTransport(detail.decision, query.offset);
 }

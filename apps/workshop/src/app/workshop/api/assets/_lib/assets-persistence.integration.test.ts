@@ -20,7 +20,14 @@ import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/ident
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type { WorkshopBlobPlatformPort } from '@daoyuan/blob/workshop';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
-import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
+import {
+  createWorkshopPGliteTestDatabase,
+  withReplicaFixtureWrites,
+} from '@daoyuan/database/testing/workshop/pglite';
+import { asServerOwnedPathname } from '@daoyuan/blob/workshop';
+import {
+  createDrizzleWorkshopImagePreviewPersistence,
+} from '@daoyuan/editor/authoring/server/drizzle-image-preview-persistence';
 
 import {
   createDrizzleWorkshopImageAttachmentPersistence,
@@ -605,4 +612,79 @@ describe('Editor and Assets attachment transactions', () => {
         ],
       });
     }, 30_000);
+});
+
+/** Uploads, normalizes and attaches one image, which writes the Draft's assets slice. */
+async function attachDraftImage() {
+  const source = new Uint8Array(await sharp({
+    create: { width: 8, height: 6, channels: 3, background: '#204010' },
+  }).png().toBuffer());
+  let generatedId = 0x7701;
+  const generateId = () => `019b1022-8a8e-7a86-96e8-3d458ac3${(generatedId++).toString(16).padStart(4, '0')}`;
+  const blob = createMemoryBlobPlatform();
+  const service = createAssetTestOperations({ blobPlatform: blob.platform, generateId });
+  const begun = await service.beginUpload({
+    schemaVersion: 1,
+    data: { draftId, clientRequestId, declaredByteLength: source.byteLength, declaredMediaType: 'image/png' },
+  });
+  await service.normalizeUpload(
+    { schemaVersion: 1, data: { uploadIntentId: begun.data.uploadIntentId } },
+    { bytes: source, mediaType: 'image/png' },
+  );
+  const attached = await inTransaction((transaction) => service.attachImage(actor, transaction, {
+    schemaVersion: 1,
+    data: {
+      draftId,
+      uploadIntentId: begun.data.uploadIntentId,
+      expectedRevision: 0,
+      operation: { kind: 'create', label: 'Cover', path: 'assets/cover.webp' },
+    },
+  }));
+  const [pathname] = blob.pathnames();
+  const stored = pathname ? await blob.platform.privateStore.get(asServerOwnedPathname(pathname)) : null;
+  if (!stored) throw new TypeError('Expected the normalized image bytes');
+  const bytes = new Uint8Array(await new Response(stored.stream).arrayBuffer());
+  return Object.freeze({ assetId: attached.data.assetId, bytes });
+}
+
+function readDraftAssetPreview(assetId: string) {
+  return inTransaction((transaction) => (
+    createDrizzleWorkshopImagePreviewPersistence().getDraftAssetPreviewDescriptor(
+      transaction,
+      { actor, environment: 'preview', draftId, assetId },
+    )
+  ));
+}
+
+describe('Draft image previews', () => {
+  it('previews an attached image from its Draft\'s assets slice alone', async () => {
+    const image = await attachDraftImage();
+    // The base hash is left stale: a preview reads no other Draft section.
+    await withReplicaFixtureWrites(database, () => database.query(`
+      update workshop_authoring_drafts
+      set content_envelope = jsonb_set(content_envelope, '{data,readme}', '42'::jsonb)
+      where draft_id = $1
+    `, [draftId]));
+
+    await expect(readDraftAssetPreview(image.assetId)).resolves.toMatchObject({
+      ok: true,
+      value: {
+        store: 'private',
+        sha256: createHash('sha256').update(image.bytes).digest('hex'),
+      },
+    });
+  }, 30_000);
+
+  it('rejects a Draft image preview whose assets slice fails its hash', async () => {
+    const image = await attachDraftImage();
+    await withReplicaFixtureWrites(database, () => database.query(`
+      update workshop_authoring_draft_slices
+      set value_envelope = jsonb_set(
+        value_envelope, array['data', 'value', $2::text, 'label'], '"Tampered"'::jsonb
+      ) where draft_id = $1 and kind = 'assets'
+    `, [draftId, image.assetId]));
+
+    await expect(readDraftAssetPreview(image.assetId))
+      .rejects.toMatchObject({ code: 'SLICE_CONTENT_HASH_MISMATCH' });
+  }, 30_000);
 });

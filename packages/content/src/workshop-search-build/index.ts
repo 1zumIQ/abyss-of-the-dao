@@ -16,6 +16,7 @@ import {
   type WikiEntryDocument,
 } from '@daoyuan/content/wiki-dataset';
 import type { CatalogSearchArtifactKind } from '@daoyuan/search/resource';
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import {
   WIKI_CHARACTER_FACET_FIELDS,
   type WikiCharacterFacets,
@@ -74,7 +75,11 @@ function searchDocument(entry: WorkshopSearchEntry): CatalogSearchDocument {
       ...entry.keywords,
       ...(entry.category === undefined ? [] : [entry.category]),
       ...WIKI_CHARACTER_FACET_FIELDS.flatMap((field) => entry.facets?.[field] ?? []),
-      ...Object.values(entry.extras ?? {}),
+      // A record keeps the key order its source stored it in (PostgreSQL's JSONB
+      // orders keys by length), so extras are searched in key order.
+      ...Object.entries(entry.extras ?? {})
+        .sort(([left], [right]) => compareUtf16CodeUnits(left, right))
+        .map(([, value]) => value),
     ],
     content: entry.summary,
   });

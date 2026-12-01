@@ -23,6 +23,8 @@ export function selectedEntry(
   overrides: Partial<WikiSelectedEntry> & Readonly<{
     body?: string;
     summary?: string;
+    aliases?: string[];
+    keywords?: string[];
     images?: WikiEntryDocument['images'];
     character?: Readonly<{ facets: WikiCharacterFacets; extras?: WikiCharacterExtras }>;
     /** The release the document is written from; 1.0.0 of the test release by default. */
@@ -31,14 +33,14 @@ export function selectedEntry(
 ): WikiSelectedEntry {
   const entryId = testEntryId(index);
   const {
-    body = `Body ${index}`, summary = '', images = [], character,
+    body = `Body ${index}`, summary = '', aliases = [], keywords = [], images = [], character,
     release = { releaseId: testReleaseId, version: '1.0.0' }, ...rest
   } = overrides;
   const text = {
     id: `workshop:${entryId}`,
     title: `Entry ${index}`,
-    aliases: [],
-    keywords: [],
+    aliases,
+    keywords,
     summary,
     body,
     images,
