@@ -340,7 +340,7 @@ index ef976c05ac3b3b868233e0b0ec37a8243daa9461..d65cd03e85da6f78ef8d63d91861d32c
  	}
  	markTombstonesEdgePurged(entries) {
  		this.ctx.storage.transactionSync(() => {
-@@ -845,6 +875,105 @@ var CacheMetadata = class extends DurableObject {
+@@ -845,6 +875,110 @@ var CacheMetadata = class extends DurableObject {
  		this.ctx.storage.sql.exec(`DELETE FROM pending_r2_tombstones
        WHERE r2_complete = 1 AND edge_purge_complete = 0 AND tombstone_sequence <= ?`, tombstoneSequence);
  	}
@@ -352,12 +352,17 @@ index ef976c05ac3b3b868233e0b0ec37a8243daa9461..d65cd03e85da6f78ef8d63d91861d32c
 +	* writes at most 400 R2 tombstones, then sends at most 400 edge updates, like
 +	* one alarm retry; the caller passes `throughSequence` back for the next page
 +	* until `done`. Callers asking for a page before it starts share it, and
-+	* pages never overlap each other or the alarm's retry, so no row is sent
-+	* twice at once. A refused edge request does not stop the R2 updates: R2
-+	* answers every edge miss, so the settlement's later pages still write every
-+	* R2 update up to the snapshot. While the last edge request this object
-+	* sent stands refused, those later pages write R2 only; a first page always
-+	* sends.
++	* pages never overlap each other or the alarm's retry, so they never send
++	* a row twice at once. Two paths outside this queue can still repeat a
++	* row's edge update alongside a page: the binding's write-failure
++	* reconciliation (`invalidatePublishedRevision`), which drains and purges
++	* one key itself, and an edge request abandoned after
++	* `SETTLE_EDGE_TIMEOUT_MS`, which may still be in flight when a later page
++	* or the alarm resends its rows. Both repeat only an idempotent edge update.
++	* A refused edge request does not stop the R2 updates: R2 answers every
++	* edge miss, so the settlement's later pages still write every R2 update
++	* up to the snapshot. While the last edge request this object sent stands
++	* refused, those later pages write R2 only; a first page always sends.
 +	* `edgePurgeAccepted` is true only when nothing up to the snapshot is still
 +	* pending; R2 failures are returned for the caller to throw.
 +	*/

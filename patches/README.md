@@ -206,14 +206,18 @@ binding asks for pages until the settlement is done, and the call reports
 `edgePurgeAccepted: true` only when nothing up to the snapshot is still pending. R2 failures still
 throw; one ends the settlement after its page, and the caller's retry or the alarm writes the
 rest. Callers that ask for a page before it starts share it. Pages run one at a time, and the
-alarm's retry joins the same queue, so concurrent calls never send a row twice. Edge updates go
-out as one Workers Cache request per kind for every 100 rows. Each accepted request is recorded
-at once and a page stops sending at the first refusal, so no attempt resends accepted work. A
-refusal does not stop the R2 updates, because R2 answers every Workers Cache miss: the
-settlement's later pages still write every R2 tombstone and stale rewrite up to the snapshot, and
-while the shard's last edge request stands refused they send nothing. A first page always sends.
-An edge request unanswered after 60 seconds counts as refused. A shard with nothing queued
-answers at once. The adapter correction
+alarm's retry joins the same queue, so pages and the alarm never send a row twice at once. Two
+paths can still repeat a row's edge update alongside a page: the store's write-failure
+reconciliation (`invalidatePublishedRevision`), which still drains and purges one key outside the
+queue, and an edge request abandoned after the 60-second timeout below, which may still be in
+flight when a later page or the alarm resends its rows. Both repeat only an idempotent edge
+update. Edge updates go out as one Workers Cache request per kind for every 100 rows. Each
+accepted request is recorded at once and a page stops sending at the first refusal, so no attempt
+resends accepted work. A refusal does not stop the R2 updates, because R2 answers every Workers
+Cache miss: the settlement's later pages still write every R2 tombstone and stale rewrite up to
+the snapshot, and while the shard's last edge request stands refused they send nothing. A first
+page always sends. An edge request unanswered after 60 seconds counts as refused. A shard with
+nothing queued answers at once. The adapter correction
 [A01](../docs/development/vinext-patch-regression-tracking.md#a01--propagate-unsuccessful-invalidation)
 then throws on `false` to the existing caller retry boundary; no retry owner is added.
 [A04](../docs/development/vinext-patch-regression-tracking.md#a04--settle-queued-response-store-tombstones-before-acknowledging)
@@ -241,9 +245,9 @@ Upgrading does not fix this: 1.2.1 still acknowledges an identical retry early, 
 `apps/wiki/tooling/build/vinext/response-store-purge-retry.test.ts` runs the installed store in
 workerd with real SQLite metadata and R2 and a stubbed edge. Remove the patch when an upstream
 release no longer acknowledges a purge or invalidate while earlier tombstones are queued in R2 or
-at the edge, never sends a queued row twice for concurrent callers, keeps each Durable Object
-call bounded, and passes that test without the patch. An upgrade to 1.2.x must port the queue
-around its `purgeBatchWindow` and `edgeFlushScheduled`.
+at the edge, never lets concurrent settlements or alarm retries send a queued row twice at once,
+keeps each Durable Object call bounded, and passes that test without the patch. An upgrade to
+1.2.x must port the queue around its `purgeBatchWindow` and `edgeFlushScheduled`.
 
 ## zod size bounds before elements
 
