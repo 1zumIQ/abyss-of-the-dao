@@ -15,6 +15,7 @@ type Transport =
   | { replyAfterMs: number }
   | 'network failure'
   | 'no reply'
+  | 'stalled body'
   | 'redis error'
   | { body: unknown };
 
@@ -39,12 +40,19 @@ function upstash(...plan: Transport[]) {
     if (typeof transport === 'object' && 'body' in transport) {
       return Promise.resolve(Response.json(transport.body));
     }
+    const signal = init.signal!;
+    if (transport === 'stalled body') {
+      return Promise.resolve(new Response(new ReadableStream({
+        start(controller) {
+          signal.addEventListener('abort', () => controller.error(signal.reason), { once: true });
+        },
+      })));
+    }
     return new Promise<Response>((resolve, reject) => {
-      const signal = init.signal!;
       signal.addEventListener('abort', () => reject(signal.reason), { once: true });
       if (typeof transport === 'object' && 'replyAfterMs' in transport) {
-      setTimeout(() => resolve(reply(init)), transport.replyAfterMs);
-    }
+        setTimeout(() => resolve(reply(init)), transport.replyAfterMs);
+      }
     });
   });
   vi.stubGlobal('fetch', fetch);
@@ -111,7 +119,7 @@ describe('site request quota', () => {
   });
 
   it.each(['network failure', 'no reply'] as const)(
-    'admits when Redis answers the request repeated after a %s',
+    'retries once and admits after a pre-header %s',
     async (transport) => {
       useFakeClock();
       const fetch = upstash(transport);
@@ -123,6 +131,17 @@ describe('site request quota', () => {
       expect(fetch).toHaveBeenCalledTimes(2);
     },
   );
+
+  it('propagates the body timeout after HTTP 200 headers without charging again', async () => {
+    useFakeClock();
+    const fetch = upstash('stalled body');
+    const admission = (await siteRateLimiter())(subject);
+
+    await Promise.allSettled([admission, vi.advanceTimersByTimeAsync(1_000)]);
+
+    expect(fetch).toHaveBeenCalledOnce();
+    await expect(admission).rejects.toBe(fetch.mock.calls[0][1].signal!.reason);
+  });
 
   it('fails closed within two attempt deadlines when Redis never replies', async () => {
     useFakeClock();
@@ -146,11 +165,33 @@ describe('site request quota', () => {
     expect(fetch).toHaveBeenCalledOnce();
   });
 
-  it.each([{}, { result: 17 }])('does not repeat an admission Redis answered with %j', async (body) => {
-    const fetch = upstash({ body });
-    const admission = (await siteRateLimiter())(subject);
+  it('runs the quota script after Redis reports a NOSCRIPT miss', async () => {
+    const fetch = upstash({ body: { error: 'NOSCRIPT No matching script. Please use EVAL.' } });
+    const admit = await siteRateLimiter();
 
-    await expect(admission).rejects.toBeInstanceOf(TypeError);
+    await expect(admit(subject)).resolves.toEqual({ allowed: true });
+    const commands = fetch.mock.calls.map(([, init]) => (JSON.parse(String(init.body)) as [string, ...unknown[]])[0]);
+    expect(commands).toEqual(['evalsha', 'eval']);
+  });
+
+  it.each([
+    {},
+    { result: 17 },
+    { result: [null, 120] },
+    { result: [-1, 120] },
+    { result: [0, 120] },
+    { result: [120.5, 120] },
+    { result: [Number.MAX_SAFE_INTEGER + 1, 120] },
+    { result: ['1', 120] },
+    { result: [{}, 120] },
+    { result: [1, '120'] },
+    { result: [1, 121] },
+  ])('rejects an invalid fixed-window reply %j without retrying or caching it', async (body) => {
+    const fetch = upstash({ body });
+    const admit = await siteRateLimiter();
+
+    await expect(admit(subject)).rejects.toBeInstanceOf(TypeError);
     expect(fetch).toHaveBeenCalledOnce();
+    await expect(admit(subject)).resolves.toEqual({ allowed: true });
   });
 });
