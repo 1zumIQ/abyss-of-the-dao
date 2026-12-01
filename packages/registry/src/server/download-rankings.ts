@@ -25,6 +25,7 @@ import type {
 
 const DOWNLOAD_RANKING_PROPAGATION_BUDGET_MS = 15_000 as const;
 const DOWNLOAD_RANKING_CACHE_HEADROOM_MS = 4_000 as const;
+const MAX_CACHE_WRITE_ATTEMPTS = 2;
 export const DOWNLOAD_RANKING_MAX_SHARED_AGE_SECONDS = 11 as const;
 
 type DownloadRankingBackgroundScheduler = Readonly<{
@@ -190,7 +191,7 @@ export function createDownloadRankingService(options: Readonly<{
 
   async function writeSnapshot(key: string, envelope: DownloadRankingSnapshotEnvelope) {
     let target: DownloadRankingSnapshotEnvelope | undefined = newerEnvelope(envelope) ?? envelope;
-    while (target) {
+    for (let attempt = 0; target && attempt < MAX_CACHE_WRITE_ATTEMPTS; attempt++) {
       const metadata = cacheMetadata(target.data, options.environment, now());
       if (metadata.sharedMaxAgeSeconds <= 0) return;
       await options.cache.set(key, target, {
@@ -198,8 +199,8 @@ export function createDownloadRankingService(options: Readonly<{
         tags: [metadata.cacheTag],
         ttl: metadata.sharedMaxAgeSeconds,
       });
-      // A late write can overwrite a newer one. Repair it with this request's
-      // own cache I/O, even if the newer request has already finished.
+      // A late write can overwrite a newer one. Allow this task one repair
+      // using its own cache I/O, even if the newer request has finished.
       target = newerEnvelope(target);
     }
   }

@@ -501,6 +501,33 @@ describe('download ranking service', () => {
     expect(cold.counts.readSnapshot).not.toHaveBeenCalled();
   });
 
+  it('stops after one repair when newer rankings arrive during each cache write', async () => {
+    let nowMs = authorityNow;
+    let downloadCount = 4;
+    const fixture = createFixture({ now: () => nowMs });
+    fixture.counts.readSnapshot.mockImplementation(async () => ({
+      asOf: new Date(nowMs).toISOString(),
+      counts: new Map([[alphaPackageId, downloadCount]]),
+    }));
+    await fixture.service.readPackage(alphaPackageId);
+
+    // Each slow write spans the snapshot's lifetime and a fresh authority read.
+    for (const nextCount of [5, 6, 7]) {
+      fixture.cache.set.mockImplementationOnce(async () => {
+        nowMs += 60_000;
+        downloadCount = nextCount;
+        await fixture.service.readPackage(alphaPackageId);
+      });
+    }
+    await fixture.backgroundTasks[0]!();
+
+    expect(fixture.cache.set.mock.calls.map(([, envelope]) => envelope)).toMatchObject([
+      { data: { visiblePackageCounts: { [alphaPackageId]: 4 } } },
+      { data: { visiblePackageCounts: { [alphaPackageId]: 5 } } },
+    ]);
+    expect((await fixture.service.readPackage(alphaPackageId)).data.downloadCount).toBe(6);
+  });
+
   it('rejects unsafe paging before reading Registry or counts', async () => {
     const fixture = createFixture();
     await expect(fixture.service.readPage({
