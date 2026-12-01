@@ -59,6 +59,7 @@ export function createUpstashRedisStoreFromClient(
   }: UpstashRedisClientOptions,
 ): RedisStore {
   return {
+    runOperation,
     get(key: string) {
       return runFailurePhase(`${phase}.get`, () => runOperation(() => redis.get<unknown>(key)));
     },
