@@ -28,6 +28,7 @@ import {
   rejectMissingStaticAssetRequest,
 } from '#wiki/provider/static-asset-boundary';
 import { serveWorkshopWikiBrowsing } from '@/platform/providers/cloudflare/workshop-wiki-browsing';
+import { checkWikiRegionalIngress } from '@/platform/providers/cloudflare/regional-ingress';
 import { checkApplauseIngress } from '@/platform/providers/cloudflare/applause-ingress';
 import { checkShareIngress } from '@/platform/providers/cloudflare/share-ingress';
 import { serveNegotiatedMarkdown } from '@/platform/providers/cloudflare/negotiated-markdown';
@@ -118,6 +119,8 @@ const wikiCloudflareHandler = {
     if (namesInternalRoute(request)) {
       return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
     }
+    const regionalResponse = checkWikiRegionalIngress(request);
+    if (regionalResponse) return regionalResponse;
     const ingressResponse = await checkApplauseIngress(request, environment);
     if (ingressResponse) return ingressResponse;
     const shareIngressResponse = await checkShareIngress(request, environment);

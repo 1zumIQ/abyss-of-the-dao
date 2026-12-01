@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, type Mock, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import {
   createApplauseEmbedReadyMessage,
   createApplauseEmbedMessage,
@@ -16,9 +16,21 @@ import {
   DEFAULT_VERSION_KEY,
   normalizeVersionKey,
 } from '@daoyuan/content/versioning';
+import {
+  DEFAULT_REGIONAL_PROBE_TIMEOUT_MS,
+  invalidateRegionalAvailability,
+  readCachedRegionalAvailability,
+  recordRegionalAvailability,
+  REGIONAL_AVAILABILITY_HEADER,
+} from '@daoyuan/embed/host/regional-availability';
+import {
+  createEmbedRegionUnavailableMessage,
+  encodeEmbedRegionUnavailableMessage,
+} from '@daoyuan/embed/protocol/regional-denial';
 import { decodeExternalAuthHostCapability } from '@daoyuan/auth/contracts';
 import {
   DAOYUAN_APPLAUSE_READY_TIMEOUT_MS,
+  DEFAULT_APPLAUSE_APP_ORIGIN,
   getApplauseSurfaceRuntime,
   translateApplauseAnchor,
   translateApplauseGestureIntent,
@@ -48,23 +60,35 @@ afterAll(() => {
   else delete (HTMLElement.prototype as { hidePopover?: () => void }).hidePopover;
 });
 
+function markerResponse(state: 'available' | 'restricted'): Response {
+  return new Response(null, { headers: { [REGIONAL_AVAILABILITY_HEADER]: state } });
+}
+
+beforeEach(() => {
+  recordRegionalAvailability(window, DEFAULT_APPLAUSE_APP_ORIGIN, 'available');
+  vi.stubGlobal('fetch', vi.fn(async () => markerResponse('available')));
+});
+
 afterEach(() => {
+  window.dispatchEvent(new Event('online'));
+  vi.unstubAllGlobals();
   document.body.innerHTML = '';
   Reflect.deleteProperty(window, '__TAURITAVERN__');
   vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.clearAllMocks();
 });
 
 describe('daoyuan applause V2 web component', () => {
-  it('renders a native shadow button while sharing one viewport iframe', () => {
+  it('renders a native shadow button while sharing one viewport iframe', async () => {
     document.body.innerHTML = `
       <${DAOYUAN_APPLAUSE_TAG} character-id="2" version="v52">甲</${DAOYUAN_APPLAUSE_TAG}>
       <${DAOYUAN_APPLAUSE_TAG} character-id="3" loading="eager" app-origin="https://ignored.example">乙</${DAOYUAN_APPLAUSE_TAG}>
     `;
 
     const elements = [...document.querySelectorAll<HTMLElement>(DAOYUAN_APPLAUSE_TAG)];
+    const iframe = await getRuntimeFrame();
     const runtimeHost = getRuntimeHost();
-    const iframe = getRuntimeFrame();
 
     expect(elements).toHaveLength(2);
     expect(elements[0]?.shadowRoot?.querySelector('button[part="surface"]')).not.toBeNull();
@@ -78,7 +102,7 @@ describe('daoyuan applause V2 web component', () => {
     expect(iframe.getAttribute('allow')).toBe('storage-access');
   });
 
-  it('announces external Auth after the applause frame is ready in TauriTavern', () => {
+  it('announces external Auth after the applause frame is ready in TauriTavern', async () => {
     Object.defineProperty(window, '__TAURITAVERN__', {
       configurable: true,
       value: { abiVersion: 1, invoke: { safeInvoke: vi.fn() } },
@@ -94,7 +118,7 @@ describe('daoyuan applause V2 web component', () => {
     });
     try {
       document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2" loading="eager">赞</${DAOYUAN_APPLAUSE_TAG}>`;
-      const iframe = getRuntimeFrame();
+      const iframe = await getRuntimeFrame();
 
       dispatchFrameMessage(iframe, createApplauseEmbedReadyMessage(getChannelId(iframe)));
 
@@ -139,10 +163,10 @@ describe('daoyuan applause V2 web component', () => {
     expect(element.hasAttribute('data-runtime-blocked')).toBe(false);
   });
 
-  it('keeps the primary pointer as gesture owner when another touch starts', () => {
+  it('keeps the primary pointer as gesture owner when another touch starts', async () => {
     document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
     const element = getElement();
-    const iframe = getRuntimeFrame();
+    const iframe = await getRuntimeFrame();
     const channelId = getChannelId(iframe);
     const postMessage = installFrameWindow(iframe).postMessage;
     const surface = element.shadowRoot?.querySelector<HTMLButtonElement>('button');
@@ -174,10 +198,10 @@ describe('daoyuan applause V2 web component', () => {
     ]);
   });
 
-  it('accepts touch pointerdown events that report button -1', () => {
+  it('accepts touch pointerdown events that report button -1', async () => {
     document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
     const element = getElement();
-    const iframe = getRuntimeFrame();
+    const iframe = await getRuntimeFrame();
     const channelId = getChannelId(iframe);
     const postMessage = installFrameWindow(iframe).postMessage;
     const surface = element.shadowRoot?.querySelector<HTMLButtonElement>('button');
@@ -258,10 +282,10 @@ describe('daoyuan applause V2 web component', () => {
     });
   });
 
-  it('validates the shared channel and mirrors state and surfaces to the active owner', () => {
+  it('validates the shared channel and mirrors state and surfaces to the active owner', async () => {
     document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2" aria-label="为 林若悠 Applaud">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
     const element = getElement();
-    const iframe = getRuntimeFrame();
+    const iframe = await getRuntimeFrame();
     const frameWindow = installFrameWindow(iframe);
     const postMessage = frameWindow.postMessage;
     const channelId = getChannelId(iframe);
@@ -306,10 +330,10 @@ describe('daoyuan applause V2 web component', () => {
     { payload: { code: 'applause-unconfirmed', message: 'Applause could not be confirmed', retryable: false }, retryable: false },
     // Iframes released before the field keep the previous default.
     { payload: { code: 'action-error', message: 'Applause failed' }, retryable: true },
-  ])('relays the iframe action error $payload.code with its retryability', ({ payload, retryable }) => {
+  ])('relays the iframe action error $payload.code with its retryability', async ({ payload, retryable }) => {
     document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
     const element = getElement();
-    const iframe = getRuntimeFrame();
+    const iframe = await getRuntimeFrame();
     const postMessage = installFrameWindow(iframe).postMessage;
     const errorListener = vi.fn();
     element.addEventListener('daoyuan-applause-error', errorListener);
@@ -324,12 +348,12 @@ describe('daoyuan applause V2 web component', () => {
     }));
   });
 
-  it.each([false, true])('relays released action errors only while the owner remains registered (removed: %s)', (removed) => {
+  it.each([false, true])('relays released action errors only while the owner remains registered (removed: %s)', async (removed) => {
     document.body.innerHTML = `
       <${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}>
       <${DAOYUAN_APPLAUSE_TAG} character-id="3">Other owner</${DAOYUAN_APPLAUSE_TAG}>`;
     const element = getElement();
-    const iframe = getRuntimeFrame();
+    const iframe = await getRuntimeFrame();
     const postMessage = installFrameWindow(iframe).postMessage;
     const errorListener = vi.fn();
     const stateListener = vi.fn();
@@ -360,10 +384,10 @@ describe('daoyuan applause V2 web component', () => {
     expect(stateListener).not.toHaveBeenCalled();
   });
 
-  it('drops a late action error once its element applauds another character', () => {
+  it('drops a late action error once its element applauds another character', async () => {
     document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
     const element = getElement();
-    const iframe = getRuntimeFrame();
+    const iframe = await getRuntimeFrame();
     const postMessage = installFrameWindow(iframe).postMessage;
     const errorListener = vi.fn();
     element.addEventListener('daoyuan-applause-error', errorListener);
@@ -381,10 +405,10 @@ describe('daoyuan applause V2 web component', () => {
     expect(element.hasAttribute('data-error-code')).toBe(false);
   });
 
-  it('ignores messages for stale revisions after configuration changes', () => {
+  it('ignores messages for stale revisions after configuration changes', async () => {
     document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
     const element = getElement();
-    const iframe = getRuntimeFrame();
+    const iframe = await getRuntimeFrame();
     const channelId = getChannelId(iframe);
     const postMessage = installFrameWindow(iframe).postMessage;
     dispatchFrameMessage(iframe, createApplauseEmbedReadyMessage(channelId));
@@ -403,10 +427,10 @@ describe('daoyuan applause V2 web component', () => {
       .toBe(true);
   });
 
-  it('rejects a delayed auth close after a new applause interaction starts', () => {
+  it('rejects a delayed auth close after a new applause interaction starts', async () => {
     document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
     const element = getElement();
-    const iframe = getRuntimeFrame();
+    const iframe = await getRuntimeFrame();
     const channelId = getChannelId(iframe);
     const postMessage = installFrameWindow(iframe).postMessage;
     dispatchFrameMessage(iframe, createApplauseEmbedReadyMessage(channelId));
@@ -444,13 +468,13 @@ describe('daoyuan applause V2 web component', () => {
     expect(HTMLElement.prototype.showPopover).toHaveBeenCalledTimes(2);
   });
 
-  it('reports a retryable shared ready timeout and rebuilds on retry', () => {
+  it('reports a retryable shared ready timeout and rebuilds on retry', async () => {
     vi.useFakeTimers();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
       document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
       const element = getElement();
-      const firstFrame = getRuntimeFrame();
+      const firstFrame = await getRuntimeFrame();
 
       element.shadowRoot?.querySelector<HTMLButtonElement>('button')
         ?.dispatchEvent(pointerEvent('pointerdown'));
@@ -472,8 +496,10 @@ describe('daoyuan applause V2 web component', () => {
       expect(HTMLElement.prototype.showPopover).not.toHaveBeenCalled();
 
       (element as HTMLElement & { retry(): void }).retry();
-      const nextFrame = getRuntimeFrame();
+      await vi.advanceTimersByTimeAsync(0);
+      const nextFrame = await getRuntimeFrame();
       expect(nextFrame).not.toBe(firstFrame);
+      installFrameWindow(nextFrame);
       dispatchFrameMessage(nextFrame, createApplauseEmbedReadyMessage(getChannelId(nextFrame)));
       expect(element.dataset.state).toBe('ready');
     } finally {
@@ -481,7 +507,7 @@ describe('daoyuan applause V2 web component', () => {
     }
   });
 
-  it('keeps runtime failure evidence on the error event and in the local console', () => {
+  it('keeps runtime failure evidence on the error event and in the local console', async () => {
     vi.useFakeTimers();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
@@ -492,7 +518,8 @@ describe('daoyuan applause V2 web component', () => {
         errors.push((event as CustomEvent<Record<string, unknown>>).detail);
       });
 
-      getRuntimeFrame().dispatchEvent(new Event('load'));
+      element.dispatchEvent(pointerEvent('pointerdown'));
+      (await getRuntimeFrame()).dispatchEvent(new Event('load'));
       vi.advanceTimersByTime(DAOYUAN_APPLAUSE_READY_TIMEOUT_MS);
       expect(errors.at(-1)).toMatchObject({
         scope: 'runtime',
@@ -506,7 +533,9 @@ describe('daoyuan applause V2 web component', () => {
       );
 
       (element as HTMLElement & { retry(): void }).retry();
-      const newerFrame = getRuntimeFrame();
+      await vi.advanceTimersByTimeAsync(0);
+      const newerFrame = await getRuntimeFrame();
+      installFrameWindow(newerFrame);
       window.dispatchEvent(new MessageEvent('message', {
         data: {
           schemaVersion: 9,
@@ -521,7 +550,9 @@ describe('daoyuan applause V2 web component', () => {
       });
 
       (element as HTMLElement & { retry(): void }).retry();
-      const nextFrame = getRuntimeFrame();
+      await vi.advanceTimersByTimeAsync(0);
+      const nextFrame = await getRuntimeFrame();
+      installFrameWindow(nextFrame);
       dispatchFrameMessage(nextFrame, createApplauseEmbedReadyMessage(getChannelId(nextFrame)));
       expect(element.dataset.state).toBe('ready');
     } finally {
@@ -540,13 +571,13 @@ describe('daoyuan applause V2 web component', () => {
     }
   });
 
-  it('releases the last owner and reconnects after a persisted page transition', () => {
+  it('releases the last owner and reconnects after a persisted page transition', async () => {
     document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
-    const firstFrame = getRuntimeFrame();
+    const firstFrame = await getRuntimeFrame();
     window.dispatchEvent(new window.PageTransitionEvent('pagehide', { persisted: true }));
     expect(firstFrame.isConnected).toBe(false);
     window.dispatchEvent(new window.PageTransitionEvent('pageshow', { persisted: true }));
-    const nextFrame = getRuntimeFrame();
+    const nextFrame = await getRuntimeFrame();
     const postMessage = installFrameWindow(nextFrame).postMessage;
     dispatchFrameMessage(nextFrame, createApplauseEmbedReadyMessage(getChannelId(nextFrame)));
     const element = getElement();
@@ -565,7 +596,7 @@ describe('daoyuan applause V2 web component', () => {
     expect(document.querySelector('[aria-label="DaoYuan applause window"]')).toBeNull();
   });
 
-  it('releases an active owner when its iframe window is destroyed', () => {
+  it('drops a pending press and its lock when the message iframe disappears before ready', async () => {
     const runtime = getApplauseSurfaceRuntime(window)?.runtime;
     if (!runtime) throw new Error('Expected shared applause runtime.');
     let ownerWindow: Window | null = window;
@@ -577,16 +608,263 @@ describe('daoyuan applause V2 web component', () => {
       runtime.register(contender);
       runtime.beginGesture(owner, { kind: 'key-start', key: 'Enter', elapsedMs: 0 });
       expect(contender.hasAttribute('data-runtime-blocked')).toBe(true);
+      const frame = await getRuntimeFrame();
+      const { postMessage } = installFrameWindow(frame);
       ownerWindow = null;
 
-      runtime.register(contender);
+      dispatchFrameMessage(frame, createApplauseEmbedReadyMessage(getChannelId(frame)));
 
+      expect(postedHostMessages(postMessage).filter((message) => message.type === 'gesture')).toEqual([]);
       expect(contender.hasAttribute('data-runtime-blocked')).toBe(false);
     } finally {
       ownerWindow = window;
       runtime.unregister(owner);
       runtime.unregister(contender);
     }
+  });
+});
+
+function mountButton(attributes: Record<string, string> = {}): HTMLElement & { retry(): void } {
+  const element = document.createElement(DAOYUAN_APPLAUSE_TAG) as HTMLElement & { retry(): void };
+  element.setAttribute('character-id', '2');
+  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+  document.body.append(element);
+  return element;
+}
+
+function observeIntersections() {
+  const observed = new Map<Element, () => void>();
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(private readonly callback: IntersectionObserverCallback) {}
+    observe(target: Element) {
+      observed.set(target, () => this.callback(
+        [{ isIntersecting: true, target } as IntersectionObserverEntry],
+        this as unknown as IntersectionObserver,
+      ));
+    }
+    disconnect() { /* Queued callbacks can still arrive after disconnect. */ }
+  });
+  return observed;
+}
+
+const runtimeSelector = '[data-daoyuan-applause-runtime]';
+
+describe('cold applause gestures', () => {
+  it.each(['cancel', 'movement', 'revision', 'disconnect', 'frame removal', 'handshake failure'])(
+    'discards an unsent gesture on %s, including when a late ready arrives',
+    async (reason) => {
+      const element = mountButton();
+      const frame = await getRuntimeFrame();
+      const { postMessage } = installFrameWindow(frame);
+      const ready = createApplauseEmbedReadyMessage(getChannelId(frame));
+      element.dispatchEvent(pointerEvent('pointerdown'));
+
+      if (reason === 'cancel') {
+        element.dispatchEvent(pointerEvent('pointercancel'));
+        element.dispatchEvent(pointerEvent('pointerdown'));
+      }
+      if (reason === 'movement') {
+        element.dispatchEvent(pointerEvent('pointermove', { clientX: 30 }));
+        element.dispatchEvent(pointerEvent('pointermove'));
+      }
+      if (reason === 'revision') element.setAttribute('character-id', '3');
+      if (reason === 'disconnect') element.remove();
+      if (reason === 'frame removal') frame.remove();
+      if (reason === 'handshake failure') {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        frame.dispatchEvent(new Event('error'));
+      }
+
+      element.dispatchEvent(pointerEvent('pointerup'));
+      dispatchFrameMessage(frame, ready);
+      expect(postedHostMessages(postMessage).filter((message) => message.type === 'gesture')).toEqual([]);
+    },
+  );
+});
+
+describe('regional applause prewarm', () => {
+  const regionalError = expect.objectContaining({
+    scope: 'runtime',
+    code: 'iframe-load-failed',
+    message: 'Applause is unavailable in this region.',
+    retryable: true,
+  });
+
+  it.each([
+    ['character-id', '0', '2'], ['version', 'unpublished', 'v52'], ['disabled', '', null],
+  ] as const)('starts observing when a connected button gains a valid %s configuration', async (name, invalid, valid) => {
+    const observations = observeIntersections();
+    const element = mountButton({ [name]: invalid });
+    expect(observations.has(element)).toBe(false);
+    if (valid === null) element.removeAttribute(name);
+    else element.setAttribute(name, valid);
+    observations.get(element)!();
+    expect((await getRuntimeFrame()).isConnected).toBe(true);
+  });
+
+  it.each([['disabled', ''], ['character-id', 'invalid']])(
+    'ignores a queued intersection after the %s attribute makes the button ineligible',
+    async (name, value) => {
+      const observations = observeIntersections();
+      const button = mountButton();
+      const enterViewport = observations.get(button)!;
+      button.setAttribute(name, value);
+      enterViewport();
+      await Promise.resolve();
+      expect(document.querySelector(runtimeSelector)).toBeNull();
+    },
+  );
+
+  it('shares one restricted marker across visible message frames without navigating', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    invalidateRegionalAvailability(window, DEFAULT_APPLAUSE_APP_ORIGIN);
+    const fetch = vi.fn(async () => markerResponse('restricted'));
+    vi.stubGlobal('fetch', fetch);
+    const runtime = getApplauseSurfaceRuntime(window)!.runtime;
+    const owners = Array.from({ length: 3 }, (_, index) => {
+      const frame = document.createElement('iframe');
+      document.body.append(frame);
+      const owner = fakeRuntimeElement('message-owner-' + index, () => frame.contentWindow);
+      runtime.register(owner);
+      runtime.prewarm();
+      return owner;
+    });
+    try {
+      await vi.waitFor(() => expect(readCachedRegionalAvailability(window, DEFAULT_APPLAUSE_APP_ORIGIN)?.state).toBe('restricted'));
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(document.querySelector(runtimeSelector)).toBeNull();
+      expect(runtime.getState()).toBe('idle');
+      expect(warn).not.toHaveBeenCalled();
+      const button = mountButton();
+      const errors = vi.fn();
+      button.addEventListener('daoyuan-applause-error', errors);
+      button.dispatchEvent(pointerEvent('pointerdown'));
+      expect(button.dataset.errorCode).toBe('iframe-load-failed');
+      expect(errors).toHaveBeenCalledWith(expect.objectContaining({ detail: regionalError }));
+      expect(document.querySelector(runtimeSelector)).toBeNull();
+    } finally {
+      for (const owner of owners) runtime.unregister(owner);
+    }
+  });
+
+  it.each(['disabled', 'removed'])('rechecks eligibility when the healthy probe outlives a %s button', async (reason) => {
+    vi.useFakeTimers();
+    invalidateRegionalAvailability(window, DEFAULT_APPLAUSE_APP_ORIGIN);
+    let finishMarker!: (response: Response) => void;
+    vi.stubGlobal('fetch', () => new Promise<Response>((resolve) => { finishMarker = resolve; }));
+    const button = mountButton();
+    if (reason === 'removed') button.remove();
+    else button.setAttribute('disabled', '');
+    finishMarker(markerResponse('available'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(document.querySelector(runtimeSelector)).toBeNull();
+  });
+
+  it.each(['pending', 'unknown'])('bounds a deliberate press with a %s marker and a blackholed frame', async (marker) => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    invalidateRegionalAvailability(window, DEFAULT_APPLAUSE_APP_ORIGIN);
+    const fetch = vi.fn(() => new Promise<Response>(() => {}));
+    vi.stubGlobal('fetch', fetch);
+    const button = mountButton();
+    const errors = vi.fn();
+    button.addEventListener('daoyuan-applause-error', errors);
+    if (marker === 'unknown') await vi.advanceTimersByTimeAsync(DEFAULT_REGIONAL_PROBE_TIMEOUT_MS);
+    expect(document.querySelector(runtimeSelector)).toBeNull();
+    expect(errors).not.toHaveBeenCalled();
+
+    button.dispatchEvent(pointerEvent('pointerdown'));
+    expect(button.dataset.holdState).toBe('arming');
+    expect(button.dataset.state).toBe('loading');
+    const pressTime = performance.now();
+    if (marker === 'pending') {
+      expect(document.querySelector(runtimeSelector)).toBeNull();
+      await vi.advanceTimersByTimeAsync(DEFAULT_REGIONAL_PROBE_TIMEOUT_MS);
+    }
+    const frame = await getRuntimeFrame();
+    const { postMessage } = installFrameWindow(frame);
+    vi.advanceTimersByTime(DAOYUAN_APPLAUSE_READY_TIMEOUT_MS - (performance.now() - pressTime));
+    expect(errors).toHaveBeenCalledWith(expect.objectContaining({ detail: expect.objectContaining({ code: 'ready-timeout' }) }));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(postedHostMessages(postMessage)).toEqual([]);
+  });
+
+  it('retains a quiet passive failure across replacement of the last button until cooldown expires', async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const button = mountButton();
+    const frame = await getRuntimeFrame();
+    const errors = vi.fn();
+    button.addEventListener('daoyuan-applause-error', errors);
+    vi.advanceTimersByTime(DAOYUAN_APPLAUSE_READY_TIMEOUT_MS);
+    button.remove();
+    const replacement = mountButton();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(frame.isConnected).toBe(false);
+    expect(document.querySelector(runtimeSelector)).toBeNull();
+    expect(errors).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
+    replacement.remove();
+    vi.advanceTimersByTime(15_001);
+    mountButton();
+    expect((await getRuntimeFrame()).isConnected).toBe(true);
+  });
+
+  it('gives a late press the entire ready budget on the original passive frame', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const button = mountButton();
+    const frame = await getRuntimeFrame();
+    vi.advanceTimersByTime(DAOYUAN_APPLAUSE_READY_TIMEOUT_MS - 240);
+    button.dispatchEvent(pointerEvent('pointerdown'));
+    vi.advanceTimersByTime(DAOYUAN_APPLAUSE_READY_TIMEOUT_MS - 1);
+    expect(frame.isConnected).toBe(true);
+    expect(document.querySelectorAll(runtimeSelector)).toHaveLength(1);
+    expect(button.dataset.state).toBe('loading');
+    vi.advanceTimersByTime(1);
+    expect(frame.isConnected).toBe(false);
+    expect(button.dataset.errorCode).toBe('ready-timeout');
+  });
+
+  it.each(['passive', 'active'])('honors only a matching pre-ready denial during %s loading and retries cleanly', async (mode) => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const button = mountButton();
+    const otherButton = mountButton();
+    const frame = await getRuntimeFrame();
+    const { postMessage } = installFrameWindow(frame);
+    const channelId = getChannelId(frame);
+    if (mode === 'active') button.dispatchEvent(pointerEvent('pointerdown'));
+    const errors = vi.fn();
+    button.addEventListener('daoyuan-applause-error', errors);
+    const denial = encodeEmbedRegionUnavailableMessage(createEmbedRegionUnavailableMessage('applause', channelId));
+    const event = { source: frame.contentWindow, origin: new URL(frame.src).origin, data: denial };
+    for (const mismatch of [
+      { origin: 'https://wrong.example' }, { source: window },
+      { data: encodeEmbedRegionUnavailableMessage(createEmbedRegionUnavailableMessage('applause', channelId + '-other')) },
+      { data: encodeEmbedRegionUnavailableMessage(createEmbedRegionUnavailableMessage('wiki-detail', channelId)) },
+    ]) window.dispatchEvent(new MessageEvent('message', { ...event, ...mismatch }));
+    expect(await getRuntimeFrame()).toBe(frame);
+    window.dispatchEvent(new MessageEvent('message', event));
+    dispatchFrameMessage(frame, createApplauseEmbedReadyMessage(channelId));
+    expect(frame.isConnected).toBe(false);
+    expect(otherButton.hasAttribute('data-runtime-blocked')).toBe(false);
+    expect(postedHostMessages(postMessage)).toEqual([]);
+    expect(readCachedRegionalAvailability(window, DEFAULT_APPLAUSE_APP_ORIGIN)?.state).toBe('restricted');
+    if (mode === 'active') {
+      expect(errors).toHaveBeenCalledWith(expect.objectContaining({ detail: regionalError }));
+    } else {
+      expect(errors).not.toHaveBeenCalled();
+      expect(warn).not.toHaveBeenCalled();
+    }
+    if (mode === 'active') window.dispatchEvent(new Event('online'));
+    button.retry();
+    await vi.advanceTimersByTimeAsync(0);
+    const fresh = await getRuntimeFrame();
+    const freshWindow = installFrameWindow(fresh);
+    dispatchFrameMessage(fresh, createApplauseEmbedReadyMessage(getChannelId(fresh)));
+    expect(button.dataset.state).toBe('ready');
+    expect(postedHostMessages(freshWindow.postMessage)).toEqual([]);
   });
 });
 
@@ -598,6 +876,8 @@ function fakeRuntimeElement(
   let revision = 0;
   return {
     ownerId,
+    isConnected: true,
+    dataset: {},
     get revision() {
       return revision;
     },
@@ -642,10 +922,12 @@ function getRuntimeHost(): HTMLElement {
   return host;
 }
 
-function getRuntimeFrame(): HTMLIFrameElement {
-  const iframe = getRuntimeHost().shadowRoot?.querySelector<HTMLIFrameElement>('iframe');
-  if (!iframe) throw new Error('Expected shared applause iframe.');
-  return iframe;
+async function getRuntimeFrame(): Promise<HTMLIFrameElement> {
+  return vi.waitFor(() => {
+    const iframe = getRuntimeHost().shadowRoot?.querySelector<HTMLIFrameElement>('iframe');
+    if (!iframe) throw new Error('Expected shared applause iframe.');
+    return iframe;
+  }, { interval: 1 });
 }
 
 function getChannelId(iframe: HTMLIFrameElement): string {

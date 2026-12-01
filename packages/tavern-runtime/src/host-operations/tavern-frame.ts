@@ -12,6 +12,7 @@ import {
   findSillyTavernContext,
   findTavernHelper,
   findTavernHttpWindow,
+  nativeTavernEvents,
   readSillyTavernContext,
 } from './host-window';
 import { postTavern, postTavernJson, type TavernResponseObserver } from './http';
@@ -69,6 +70,10 @@ type TavernSlashCommand = Readonly<{ name: string; callback: () => string; helpS
 export interface TavernFrame {
   /** The frame window, for DOM reads and realm-correct structuredClone only. */
   readonly window: Window;
+  /** The real page window shared by cooperating runners. */
+  readonly ownerWindow: Window;
+  /** Native parent subscriptions when supported, otherwise removable Helper subscriptions. */
+  readonly ownerEvents: HostEventSource;
   /** A context member throws TypeError('SillyTavern context is unavailable') without a context. */
   has(capability: TavernFrameCapability): boolean;
 
@@ -225,8 +230,11 @@ export function connectTavernFrame(frameWindow: Window): TavernFrame {
     return () => { removeListener.call(frameWindow, event, listener); };
   };
 
+  const events: HostEventSource = (event, listener) => subscribeFrameEvent('eventOn', event, listener);
   return Object.freeze({
     window: frameWindow,
+    get ownerWindow() { return httpWindow(); },
+    get ownerEvents() { return nativeTavernEvents(findSillyTavernContext(httpWindow())) ?? events; },
     has: (capability: TavernFrameCapability) => {
       if (capability === 'fetch') return typeof Reflect.get(httpWindow(), 'fetch') === 'function';
       if (contextMembers.has(capability)) {
@@ -303,7 +311,7 @@ export function connectTavernFrame(frameWindow: Window): TavernFrame {
     deleteWorldbook: (name: string, submit?: TavernSubmitOptions) => submitFrame('deleteWorldbook', submit, name),
     readScriptTrees: (scope: TavernScriptScope) => callFrame('getScriptTrees', { type: scope }),
     replaceCharacterScriptTrees: (trees: unknown) => callFrame('replaceScriptTrees', trees, { type: 'character' }),
-    events: (event: string, listener: HostEventListener) => subscribeFrameEvent('eventOn', event, listener),
+    events,
     firstEvents: (event: string, listener: HostEventListener) => subscribeFrameEvent(
       typeof frame.eventMakeFirst === 'function' ? 'eventMakeFirst' : 'eventOn',
       event,
@@ -317,8 +325,9 @@ export function connectTavernFrame(frameWindow: Window): TavernFrame {
     registerSlashCommand: (command: TavernSlashCommand): SlashCommandRegistration => {
       const sillyTavern = findSillyTavern(frameWindow);
       if (sillyTavern === null) return 'unavailable';
-      const parser: unknown = Reflect.get(sillyTavern, 'SlashCommandParser');
-      const commandFactory: unknown = Reflect.get(sillyTavern, 'SlashCommand');
+      const commandsApi = sillyTavern.SlashCommandParser ? sillyTavern : findSillyTavernContext(frameWindow);
+      const parser: unknown = commandsApi?.SlashCommandParser;
+      const commandFactory: unknown = commandsApi?.SlashCommand;
       if (!isObjectLike(parser) || !isObjectLike(commandFactory)) return 'unavailable';
       const commands: unknown = Reflect.get(parser, 'commands');
       const addCommandObject: unknown = Reflect.get(parser, 'addCommandObject');

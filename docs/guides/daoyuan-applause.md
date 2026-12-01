@@ -47,10 +47,21 @@ and anchors translate to host coordinates. Otherwise it stays in the current
 document and remains constrained by a restricted embedding iframe. Script-level
 app origin independently selects the Wiki iframe origin, defaulting to Production.
 
-Look up permanent positive numeric character IDs by canonical game name in the
-[public registry](https://daoyuan.mayuworld.com/applause-character-registry.json).
-Its schemaVersion 1 `characters` map contains only currently eligible characters.
-Versioned integrations can pin the readonly mapping rather than fetching repeatedly.
+The public registry maps each currently eligible character's canonical game name
+to a permanent positive integer ID. Version 2 returns the map under `data.characters`.
+[Public registry](https://daoyuan.mayuworld.com/applause-character-registry.json)
+
+```json
+{ "schemaVersion": 2, "data": { "characters": { "林若悠": 2 } } }
+```
+
+The v1 registry put `characters` at the top level. Readers that support both
+use `payload?.data?.characters ?? payload?.characters`.
+
+Versioned integrations can pin the public mapping and render known IDs
+immediately. Fetch the registry only when an unknown name becomes visible.
+Share one in-flight request across those lookups and set a timeout. Cache the
+mapping only if it is non-empty and every ID is a positive integer.
 
 ```html
 <daoyuan-applause

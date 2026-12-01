@@ -15,3 +15,22 @@ iframe hosts use a transparent background and `color-scheme: normal` to match
 the embedded document. The app theme controls the dialog colors.
 
 The iframe message lineage is recorded with Applause's messages in the [Applause README](../applause/README.md#wire-lineages).
+
+## Regional availability
+
+`/host/regional-availability` probes the Scripts CDN marker with an 800 ms default
+deadline. Frames share a pending probe and its result on the accessible Tavern
+host window, keyed by target app origin. A recognized result or an explicit
+iframe denial lives for 60 seconds. An unknown response lives for 15 seconds.
+Network changes clear both. Custom and local app origins require an explicit
+marker URL or CDN origin to enable network probes.
+
+## Wire lineages
+
+`/protocol/regional-denial` owns the v1 pre-ready denial envelope. Wiki and
+Workshop edge documents send it to independently released Tavern hosts.
+Its data contains the source `daoyuan-embed-unavailable`, type
+`region-unavailable`, and the route. Applause also requires its fresh channel
+ID from the iframe fragment. Consumers validate the sending origin, frame,
+expected route and applicable channel before recording a denial. The v1
+reader is retained while independent clients and edge documents can exchange it.

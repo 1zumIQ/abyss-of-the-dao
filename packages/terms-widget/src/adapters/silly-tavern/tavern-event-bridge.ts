@@ -22,6 +22,7 @@ export type StreamEventBridge = {
   onEnded(listener: (signal: GenerationEndedSignal) => void): Stop;
   onStopped(listener: () => void): Stop;
   onMessageInvalidated(listener: (messageId: number) => void): Stop;
+  onChatChanged(listener: () => void): Stop;
   onMoreMessagesLoaded(listener: () => void): Stop;
 };
 
@@ -107,6 +108,9 @@ export function createTavernEventBridge(
         stopSwiped();
       };
       return stop;
+    },
+    onChatChanged(listener) {
+      return subscribe('CHAT_CHANGED', listener);
     },
     onMoreMessagesLoaded(listener) {
       return subscribe('MORE_MESSAGES_LOADED', () => {
