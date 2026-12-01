@@ -16,6 +16,7 @@ import {
   type ScriptReviewRunnerOutput,
   type ScriptReviewSandbox,
 } from './sandbox';
+import { fitsUtf8 } from './source-text';
 import { readScriptReviewStageSources, type ScriptReviewSourceReader } from './script-sources';
 import {
   SCRIPT_REVIEW_SOURCE_UNAVAILABLE,
@@ -26,12 +27,11 @@ import {
   type ScriptReviewOptionalStageResult,
   type ScriptReviewStageFailed as Failed,
   type ScriptReviewStageInput,
-  type ScriptReviewStageResult,
   type ScriptReviewStages,
 } from './stages';
 import {
   scriptReviewFindingKeys,
-  scriptReviewToolComments,
+  appendScriptReviewToolComments,
   type ScriptReviewScannedView,
 } from './tool-findings';
 
@@ -39,6 +39,8 @@ import {
 const MAIN_VIEW_ID = 'webcrack';
 /** More modules fail the stage instead of going unscanned, since the derived scan covers every view in one stage run. */
 const MAX_MODULE_VIEWS = 63;
+/** Scanner JSON expands into nested span objects during decoding in the Workflow isolate. */
+const MAX_SCAN_STDOUT_BYTES = 1024 * 1024;
 /** Per-job deadlines inside one stage run's budget. */
 const BUDGETS = Object.freeze({ scanMs: 2 * 60_000, deobfuscateMs: 5 * 60_000 });
 
@@ -154,6 +156,9 @@ export function createScriptReviewToolStages<Transaction>(options: ScriptReviewS
         if (result.exitCode !== 0) return toolFailure(job.operation, 'tool_failed', subject);
         // An unreadable result, or one of another protocol version from an
         // image this Worker was not deployed with, throws: the core retries the step.
+        if (job.operation === 'scan' && !fitsUtf8(result.stdout, MAX_SCAN_STDOUT_BYTES)) {
+          return toolFailure('scan', 'output_too_large', subject);
+        }
         const { data: output } = scriptReviewRunnerOutputCodec.decodeJson(result.stdout);
         if (!output.ok) {
           if (output.reason === 'job_rejected') throw new Error('The Script Review runner rejected the job');
@@ -168,15 +173,6 @@ export function createScriptReviewToolStages<Transaction>(options: ScriptReviewS
     }
   }
 
-  function withinLimit(
-    stage: ScriptReviewToolStage,
-    comments: readonly ScriptReviewComment[],
-  ): ScriptReviewStageResult<Readonly<{ comments: readonly ScriptReviewComment[] }>> {
-    return comments.length > SCRIPT_REVIEW_REPORT_MAX_COMMENTS
-      ? tooManyFindings(stage)
-      : { outcome: 'succeeded', output: { comments } };
-  }
-
   return Object.freeze({
     async originalScan(input) {
       return inSandbox(input, 'original_scan', async (scripts, run) => {
@@ -186,19 +182,18 @@ export function createScriptReviewToolStages<Transaction>(options: ScriptReviewS
           const module = tavernHelperScriptModule(content);
           const scanned = await run({ operation: 'scan', code: module.code }, { entryId, view: 'original source' });
           if (scanned.outcome === 'failed') return scanned;
-          // The derived scan's baseline, so it need not scan the original again.
-          findingKeys[entryId] = [...scriptReviewFindingKeys(scanned.output)];
-          comments.push(...scriptReviewToolComments({
+          const keys = new Set<string>();
+          if (!appendScriptReviewToolComments({
             entryId,
             view: { kind: 'original' },
             text: content,
             moduleOffset: module.offset,
             moduleText: module.code,
             scan: scanned.output,
-          }));
+          }, comments, keys)) return tooManyFindings('original_scan');
+          findingKeys[entryId] = [...keys];
         }
-        const result = withinLimit('original_scan', comments);
-        return result.outcome === 'succeeded' ? { outcome: 'succeeded', output: { comments, findingKeys } } : result;
+        return { outcome: 'succeeded', output: { comments, findingKeys } } as const;
       });
     },
 
@@ -258,7 +253,7 @@ export function createScriptReviewToolStages<Transaction>(options: ScriptReviewS
               { entryId, view: 'original source' },
             );
             if (original.outcome === 'failed') return original;
-            reported = new Set(scriptReviewFindingKeys(original.output));
+            reported = scriptReviewFindingKeys(original.output);
           }
           for (const view of views) {
             const code = await options.derivedViews.read(view);
@@ -273,11 +268,10 @@ export function createScriptReviewToolStages<Transaction>(options: ScriptReviewS
               moduleText: code,
               scan: scanned.output,
             };
-            comments.push(...scriptReviewToolComments(scannedView, reported));
-            for (const key of scriptReviewFindingKeys(scanned.output)) reported.add(key);
+            if (!appendScriptReviewToolComments(scannedView, comments, reported)) return tooManyFindings('derived_scan');
           }
         }
-        return withinLimit('derived_scan', comments);
+        return { outcome: 'succeeded', output: { comments } } as const;
       });
     },
   });

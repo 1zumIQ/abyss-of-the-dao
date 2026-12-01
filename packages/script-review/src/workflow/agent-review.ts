@@ -286,24 +286,35 @@ export async function resolveScriptReviewAgentComments(
 }>> {
   const resolved: ScriptReviewComment[] = [];
   const problems: { comment: number; entryId: string; problem: string }[] = [];
-  for (const [index, comment] of comments.entries()) {
-    const { entryId, view, location } = comment;
+  const groups = new Map<string, number[]>();
+  for (const [index, { entryId, view }] of comments.entries()) {
+    const key = JSON.stringify([entryId, view.kind === 'original' ? null : view.derivedViewId]);
+    const group = groups.get(key);
+    if (group === undefined) groups.set(key, [index]);
+    else group.push(index);
+  }
+
+  for (const indices of groups.values()) {
+    const { entryId, view } = comments[indices[0]!]!;
     const text = await readView(entryId, view);
-    const cited = text === null ? null : resolveScriptReviewLocation(text, location);
-    if (cited === null) {
-      problems.push({
-        comment: index + 1, entryId,
-        problem: text === null ? 'that script has no such view' : scriptReviewLocationProblem(text, location)!,
-      });
-    } else {
-      const snippet = clipUtf8(cited, SCRIPT_REVIEW_SNIPPET_MAX_BYTES);
-      resolved.push({
-        ...comment, source: 'agent', snippet,
-        explanation: snippet === cited ? comment.explanation : `${comment.explanation} The snippet is shortened.`,
-      });
+    for (const index of indices) {
+      const comment = comments[index]!;
+      const cited = text === null ? null : resolveScriptReviewLocation(text, comment.location);
+      if (cited === null) {
+        problems.push({
+          comment: index + 1, entryId,
+          problem: text === null ? 'that script has no such view' : scriptReviewLocationProblem(text, comment.location)!,
+        });
+      } else {
+        const snippet = clipUtf8(cited, SCRIPT_REVIEW_SNIPPET_MAX_BYTES);
+        resolved[index] = {
+          ...comment, source: 'agent', snippet,
+          explanation: snippet === cited ? comment.explanation : `${comment.explanation} The snippet is shortened.`,
+        };
+      }
     }
   }
-  return { comments: resolved, problems };
+  return { comments: resolved.filter(Boolean), problems: problems.sort((a, b) => a.comment - b.comment) };
 }
 
 /** The problem lines the Workflow's gate and the Agent's own check both report. */
