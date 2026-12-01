@@ -192,14 +192,26 @@ describe('Script Review tool stages', () => {
     expect(sandbox.release).toHaveBeenCalledOnce();
   });
 
+  it('rejects oversized UTF-8 scanner stdout before attempting to decode it', async () => {
+    // Fewer than 1 Mi UTF-16 units but over 1 MiB on the wire. Decoding this would throw.
+    const stdout = '道'.repeat(350_000);
+    const { stages } = harness({ run: async () => ({ kind: 'exited', exitCode: 0, stdout }) });
+
+    await expect(stages.originalScan(input)).resolves.toMatchObject({
+      outcome: 'failed',
+      failure: { code: 'SCRIPT_REVIEW_JS_X_RAY_OUTPUT_TOO_LARGE', retryable: false },
+    });
+  });
+
   it('fails a scan whose findings alone exceed the report comment limit', async () => {
     const warnings = Array.from({ length: 201 }, (_, index) => ({ ...evalWarning, value: `eval${index}` }));
-    const { stages } = harness({ run: async () => exited(scan(warnings)) });
+    const { stages, sandbox } = harness({ run: async () => exited(scan(warnings)) });
 
     await expect(stages.originalScan(input)).resolves.toMatchObject({
       outcome: 'failed',
       failure: { code: 'SCRIPT_REVIEW_ORIGINAL_SCAN_TOO_MANY_FINDINGS', retryable: false },
     });
+    expect(sandbox.run).toHaveBeenCalledOnce();
   });
 
   describe('deobfuscation', () => {
@@ -371,6 +383,21 @@ describe('Script Review tool stages', () => {
         'fetch("https://example.top/a"); eval(input);',
         'fetch("https://example.top/a");',
       ]);
+    });
+
+    it('allows 200 new findings across views and stops at the next distinct finding', async () => {
+      const warnings = Array.from({ length: 200 }, (_, index) => ({ ...evalWarning, value: String(index) }));
+      const { stages, derivedViews } = harness({
+        run: async job => exited(scan(job.code === 'first' ? warnings : [warnings[0]!, evalWarning])),
+      });
+      await derivedViews.write(views[0]!, 'first');
+      await derivedViews.write(views[1]!, 'second');
+      const scanInput = { ...input, originalFindingKeys: { [scriptA]: [] } };
+      const atLimit = await stages.derivedScan({ ...scanInput, derivedViews: [views[0]!] });
+      expect(atLimit.outcome === 'succeeded' && atLimit.output.comments.length).toBe(200);
+      // The final view is missing. Reaching it would mask the report-limit failure.
+      await expect(stages.derivedScan({ ...scanInput, derivedViews: [...views, { entryId: scriptA, derivedViewId: 'missing' }] }))
+        .resolves.toMatchObject({ outcome: 'failed', failure: { code: 'SCRIPT_REVIEW_DERIVED_SCAN_TOO_MANY_FINDINGS' } });
     });
 
     it('reports a derived view missing from the review workspace as a retryable failure', async () => {

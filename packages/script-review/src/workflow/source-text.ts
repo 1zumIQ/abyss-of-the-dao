@@ -25,9 +25,15 @@ export function lastIndexAtOrBefore(values: readonly number[], target: number): 
   return low;
 }
 
+export function fitsUtf8(text: string, maxBytes: number): boolean {
+  // Each UTF-16 unit costs at least one and at most three UTF-8 bytes.
+  return text.length * 3 <= maxBytes || (text.length <= maxBytes && utf8.encode(text).byteLength <= maxBytes);
+}
+
 /** Shortens text to a UTF-8 byte budget, marking a cut with an ellipsis. */
 export function clipUtf8(text: string, maxBytes: number): string {
-  if (utf8.encode(text).byteLength <= maxBytes) return text;
+  // Copy short slices by code unit so a stored snippet cannot pin its full source view.
+  if (fitsUtf8(text, maxBytes)) return text.split('').join('');
   let clipped = '';
   let bytes = utf8.encode('…').byteLength;
   for (const character of text) {
