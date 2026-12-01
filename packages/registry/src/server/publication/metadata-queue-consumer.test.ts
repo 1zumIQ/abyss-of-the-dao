@@ -9,7 +9,10 @@ import {
 import type { RegistryConsumerCacheRefreshTarget } from '@daoyuan/registry/domain/consumer-cache-invalidation';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
-import { consumeRegistryMetadataQueueBatch } from './metadata-queue-consumer';
+import {
+  consumeRegistryMetadataQueueBatch,
+  REGISTRY_SCOPED_REFRESH_FALLBACK_ATTEMPT,
+} from './metadata-queue-consumer';
 import type { RegistryQueueWriteResult } from './metadata-queue';
 
 const requestId = '019b1022-8a8e-7a86-96e8-3d458ac39d01';
@@ -183,7 +186,7 @@ describe('Registry Queue consumer', () => {
     }));
   });
 
-  it('retries an interrupted cache refresh after the ledger already finalized', async () => {
+  it('keeps a committed request\'s scope when its refresh is retried', async () => {
     const data = { kind: 'request_committed', requestId } as const;
     const first = message(data);
     const retry = message(data, 2);
@@ -193,18 +196,102 @@ describe('Registry Queue consumer', () => {
     fixture.values.refreshConsumerPages.mockRejectedValueOnce(refreshError);
 
     await consumeRegistryMetadataQueueBatch([first], fixture.values);
-    expect(first.retry).toHaveBeenCalledOnce();
-    expect(first.ack).not.toHaveBeenCalled();
-    expect(fixture.values.projectRefreshFailure).toHaveBeenCalledExactlyOnceWith(refreshError);
+    expect(first.retry).toHaveBeenCalledExactlyOnceWith({ delaySeconds: 60 });
     expect(reportWorkshopFailure).toHaveBeenCalledWith(refreshError, expect.objectContaining({
       operation: 'consume_registry_metadata_refresh',
       workItemId: requestId,
       errorProjection: refreshFailure,
     }));
 
+    // The ledger already finalized, so the redelivered request resolves to its own scope.
+    fixture.writer.publishRequest.mockResolvedValueOnce({ status: 'unchanged', refreshRequestId: requestId });
     await consumeRegistryMetadataQueueBatch([retry], fixture.values);
-    expect(fixture.values.refreshConsumerPages).toHaveBeenLastCalledWith();
+    expect(fixture.values.refreshConsumerPages).toHaveBeenLastCalledWith({
+      kind: 'requests', requestIds: [requestId],
+    });
     expect(retry.ack).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    { kind: 'scheduled_reconciliation' },
+    { kind: 'redrive', afterRequestId: recoveredId },
+  ] as const)(
+    'a redelivered $kind that commits nothing keeps every cache', async data => {
+      const fixture = bindings();
+      const redelivered = message(data, 2);
+
+      await consumeRegistryMetadataQueueBatch([redelivered], fixture.values);
+      expect(fixture.values.refreshConsumerPages).not.toHaveBeenCalled();
+      expect(redelivered.ack).toHaveBeenCalledOnce();
+    },
+  );
+
+  it('falls back to one full refresh when a late delivery\'s scoped refresh is refused', async () => {
+    const fixture = bindings();
+    const late = message({ kind: 'request_committed', requestId }, REGISTRY_SCOPED_REFRESH_FALLBACK_ATTEMPT);
+    fixture.writer.publishRequest.mockResolvedValueOnce({ status: 'unchanged', refreshRequestId: requestId });
+    const refreshError = new Error('consumer page refresh failed');
+    fixture.values.refreshConsumerPages.mockRejectedValueOnce(refreshError);
+
+    await consumeRegistryMetadataQueueBatch([late], fixture.values);
+    expect(fixture.values.refreshConsumerPages.mock.calls).toEqual([
+      [{ kind: 'requests', requestIds: [requestId] }],
+      [],
+    ]);
+    expect(late.ack).toHaveBeenCalledOnce();
+    expect(reportWorkshopFailure).toHaveBeenCalledExactlyOnceWith(refreshError, expect.objectContaining({
+      level: 'warning',
+      operation: 'consume_registry_metadata_scoped_refresh',
+      errorProjection: refreshFailure,
+    }));
+  });
+
+  it('keeps a late delivery\'s successful scoped refresh scoped', async () => {
+    const fixture = bindings();
+    const late = message({ kind: 'request_committed', requestId }, REGISTRY_SCOPED_REFRESH_FALLBACK_ATTEMPT);
+    fixture.writer.publishRequest.mockResolvedValueOnce({ status: 'unchanged', refreshRequestId: requestId });
+
+    await consumeRegistryMetadataQueueBatch([late], fixture.values);
+    expect(fixture.values.refreshConsumerPages).toHaveBeenCalledExactlyOnceWith({
+      kind: 'requests', requestIds: [requestId],
+    });
+    expect(late.ack).toHaveBeenCalledOnce();
+    expect(reportWorkshopFailure).not.toHaveBeenCalled();
+  });
+
+  it('retries a refused scoped refresh before the fallback attempt without widening it', async () => {
+    const fixture = bindings();
+    const early = message(
+      { kind: 'request_committed', requestId },
+      REGISTRY_SCOPED_REFRESH_FALLBACK_ATTEMPT - 1,
+    );
+    fixture.writer.publishRequest.mockResolvedValueOnce({ status: 'unchanged', refreshRequestId: requestId });
+    fixture.values.refreshConsumerPages.mockRejectedValueOnce(new Error('consumer page refresh failed'));
+
+    await consumeRegistryMetadataQueueBatch([early], fixture.values);
+    expect(fixture.values.refreshConsumerPages).toHaveBeenCalledExactlyOnceWith({
+      kind: 'requests', requestIds: [requestId],
+    });
+    expect(early.retry).toHaveBeenCalledExactlyOnceWith({ delaySeconds: 60 });
+    expect(early.ack).not.toHaveBeenCalled();
+  });
+
+  it('retries when the late full fallback also fails', async () => {
+    const fixture = bindings();
+    const late = message({ kind: 'request_committed', requestId }, REGISTRY_SCOPED_REFRESH_FALLBACK_ATTEMPT);
+    fixture.writer.publishRequest.mockResolvedValueOnce({ status: 'unchanged', refreshRequestId: requestId });
+    const fullError = new Error('full consumer page refresh failed');
+    fixture.values.refreshConsumerPages
+      .mockRejectedValueOnce(new Error('consumer page refresh failed'))
+      .mockRejectedValueOnce(fullError);
+
+    await consumeRegistryMetadataQueueBatch([late], fixture.values);
+    expect(fixture.values.refreshConsumerPages).toHaveBeenCalledTimes(2);
+    expect(late.retry).toHaveBeenCalledExactlyOnceWith({ delaySeconds: 60 });
+    expect(reportWorkshopFailure).toHaveBeenLastCalledWith(fullError, expect.objectContaining({
+      operation: 'consume_registry_metadata_refresh',
+      errorProjection: refreshFailure,
+    }));
   });
 
   it('keeps renewal from invalidating content while explicit catalog reconciliation refreshes it', async () => {

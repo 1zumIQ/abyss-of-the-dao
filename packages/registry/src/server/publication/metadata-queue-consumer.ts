@@ -17,6 +17,13 @@ import {
 
 const INFRASTRUCTURE_RETRY_SECONDS = 60;
 
+/**
+ * From this delivery on, a refused scoped refresh falls back to one full
+ * refresh. It must stay well below the metadata queue's `max_retries` (32) in
+ * `apps/workshop/wrangler.jsonc`, so the full path keeps most of the budget.
+ */
+export const REGISTRY_SCOPED_REFRESH_FALLBACK_ATTEMPT = 6;
+
 const WIKI_MEMBERSHIP_REQUEST_KINDS: ReadonlySet<string> = new Set([
   'release_published',
   'package_withdrawn',
@@ -96,7 +103,7 @@ async function consumeMessage(
   let operation = 'consume_registry_metadata_decode';
   let requestId: string | undefined;
   const changedRequests = new Set<string>();
-  let refreshAll = message.attempts > 1;
+  let refreshAll = false;
   // Wiki startup does not feed the consumer page refresh, so it runs beside
   // the rest of the message and is awaited before the message settles.
   const wikiWork: Promise<void>[] = [];
@@ -160,7 +167,25 @@ async function consumeMessage(
     operation = 'consume_registry_metadata_refresh';
     if (refreshAll) await bindings.refreshConsumerPages();
     else if (changedRequests.size > 0) {
-      await bindings.refreshConsumerPages({ kind: 'requests', requestIds: [...changedRequests] });
+      const target: RegistryConsumerCacheRefreshTarget = { kind: 'requests', requestIds: [...changedRequests] };
+      try {
+        await bindings.refreshConsumerPages(target);
+      } catch (error) {
+        if (message.attempts < REGISTRY_SCOPED_REFRESH_FALLBACK_ATTEMPT) throw error;
+        // A scoped refresh still refused this late falls back to the full one,
+        // so a failure only the scoped path has cannot exhaust the retries.
+        reportWorkshopFailure(error, {
+          level: 'warning',
+          boundary: 'maintenance',
+          subsystem: 'registry',
+          operation: 'consume_registry_metadata_scoped_refresh',
+          attempt: message.attempts,
+          ...(requestId === undefined ? {} : { workItemId: requestId }),
+          retryable: true,
+          errorProjection: bindings.projectRefreshFailure(error),
+        });
+        await bindings.refreshConsumerPages();
+      }
     }
   } catch (error) {
     failure = { operation, error };
@@ -186,10 +211,13 @@ async function consumeMessage(
  * Consumes one Registry Queue batch, a message at a time. Each message first
  * recovers a snapshot an earlier delivery may have committed, then applies its
  * request, redrives pending requests or runs maintenance, and refreshes the
- * consumer pages the change reached; a redelivery refreshes all of them. The
- * Wiki work an applied request calls for starts beside that refresh and
- * settles before the message does. Any failure other than a reported Wiki
- * start redelivers the message after a minute.
+ * consumer pages of the requests the delivery committed or recovered. A
+ * redelivery rebuilds its named request's scope; only an explicit
+ * `card_manifest_reconciliation` refreshes every page. From delivery
+ * `REGISTRY_SCOPED_REFRESH_FALLBACK_ATTEMPT` on, a refused scoped refresh falls
+ * back to one full refresh. The Wiki work an applied request calls for starts
+ * beside that refresh and settles before the message does. Any failure other
+ * than a reported Wiki start redelivers the message after a minute.
  */
 export async function consumeRegistryMetadataQueueBatch(
   messages: readonly RegistryMetadataQueueDelivery[],

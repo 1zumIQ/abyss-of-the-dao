@@ -12,6 +12,10 @@ import {
 import { registrySnapshotPublicationSourceCodec } from '@daoyuan/registry/domain/snapshot-publication';
 
 import { createDrizzleRegistryAvailabilityAuthorityPersistence } from './drizzle-governance-producer';
+import {
+  readConsumerCachePackages,
+  readConsumerCacheRequests,
+} from './drizzle-persistence-cache-scope';
 import { REGISTRY_REDRIVE_PAGE_SIZE } from './metadata-queue';
 import {
   lockNonterminalReleaseRequest,
@@ -196,6 +200,12 @@ RegistryPublicationPersistence<WorkshopDatabaseTransaction> {
     ),
     hasPublishedReleases: (transaction) => protect(
       () => hasPublishedReleases(transaction),
+    ),
+    readConsumerCacheRequests: (transaction, requestIds) => protect(
+      () => readConsumerCacheRequests(transaction, requestIds),
+    ),
+    readConsumerCachePackages: (transaction, input) => protect(
+      () => readConsumerCachePackages(transaction, input),
     ),
     finalizePostCas: (transaction, input, lockedState) => protect(
       () => finalizePostCas(transaction, input, lockedState),
