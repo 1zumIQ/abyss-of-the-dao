@@ -11,7 +11,7 @@ export function WikiLocaleProvider({
 }: Readonly<{ children: ReactNode; initialLocale: Locale }>) {
   const router = useRouter();
   return (
-    <LocaleProvider initialLocale={initialLocale} onLocaleChange={router.refresh}>
+    <LocaleProvider initialLocale={initialLocale} localeAddress="" onLocaleChange={router.refresh}>
       {children}
     </LocaleProvider>
   );

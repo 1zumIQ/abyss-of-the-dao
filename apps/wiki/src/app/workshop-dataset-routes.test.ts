@@ -284,14 +284,17 @@ describe('Workshop list pages', () => {
     expect(cacheLife).not.toHaveBeenCalled();
   });
 
-  it('describe the lists and entries with canonical URLs and a Markdown alternate', async () => {
+  it('describe the lists and entries at their language addresses with a Markdown alternate', async () => {
     await expect(galleryMetadata(listParams)).resolves.toMatchObject({
       title: 'Workshop characters - Daoyuan WIKI',
       alternates: { canonical: '/characters/workshop' },
     });
     await expect(loreListMetadata({ params: Promise.resolve({ locale: 'zh' }) })).resolves.toMatchObject({
       title: '工坊设定 - Daoyuan WIKI',
-      alternates: { canonical: '/lore/workshop' },
+      alternates: {
+        canonical: '/zh/lore/workshop',
+        languages: { en: '/lore/workshop', zh: '/zh/lore/workshop', 'x-default': '/lore/workshop' },
+      },
     });
 
     const character = await characterMetadata({ params: Promise.resolve({ locale: 'zh', entryId: workshopEntryUuid(1) }) });
@@ -299,9 +302,15 @@ describe('Workshop list pages', () => {
       title: 'Lin - Template Characters - Daoyuan WIKI',
       description: 'A swordswoman of the sky city.',
       alternates: {
-        canonical: `/characters/workshop/${workshopEntryUuid(1)}`,
+        canonical: `/zh/characters/workshop/${workshopEntryUuid(1)}`,
+        languages: {
+          en: `/characters/workshop/${workshopEntryUuid(1)}`,
+          zh: `/zh/characters/workshop/${workshopEntryUuid(1)}`,
+          'x-default': `/characters/workshop/${workshopEntryUuid(1)}`,
+        },
         types: { 'text/markdown': `${SITE}/md/characters/workshop/${workshopEntryUuid(1)}` },
       },
+      openGraph: { url: `/zh/characters/workshop/${workshopEntryUuid(1)}`, locale: 'zh_CN' },
     });
     await expect(characterMetadata({ params: Promise.resolve({ locale: 'en', entryId: workshopEntryUuid(2) }) }))
       .resolves.toEqual({});

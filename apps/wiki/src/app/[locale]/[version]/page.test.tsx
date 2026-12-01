@@ -14,6 +14,7 @@ import {
 import RootPage from '../page';
 import VersionPage, {
   dynamicParams,
+  generateMetadata,
   generateStaticParams,
 } from '@/app/[locale]/(route-modal)/[version]/(gallery)/page';
 
@@ -107,6 +108,19 @@ describe('version app routes', () => {
 
     expect(await screen.findByText("Daoyuan character catalog")).toBeInTheDocument();
     expect((await screen.findAllByTestId(/^character-card-/)).length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ['en', '/v51'],
+    ['zh', '/zh/v51'],
+  ])('names the %s version gallery address canonical with both languages as alternates', async (locale, canonical) => {
+    const metadata = await generateMetadata({ params: Promise.resolve({ locale, version: 'v51' }) });
+
+    expect(metadata.alternates).toEqual({
+      canonical,
+      languages: { en: '/v51', zh: '/zh/v51', 'x-default': '/v51' },
+    });
+    expect(metadata.openGraph).toMatchObject({ url: canonical });
   });
 
   it('returns not found for invalid versions', async () => {

@@ -1,10 +1,15 @@
 import 'server-only';
 
 import createMiddleware from 'next-intl/middleware';
-import { NextRequest } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 
 import { DEFAULT_LOCALE, SUPPORTED_LOCALES } from '@daoyuan/i18n/core';
-import { publicPathname } from '@daoyuan/i18n/routing';
+import {
+  pathnameLocale,
+  preferredLocale,
+  publicPathname,
+  type LocaleBasePath,
+} from '@daoyuan/i18n/routing';
 import { localeCookie } from './cookie';
 
 const routing = {
@@ -15,12 +20,40 @@ const routing = {
 const negotiatePreference = createMiddleware({ ...routing, localeCookie });
 const negotiateAnonymous = createMiddleware({ ...routing, localeCookie: false });
 
-export function localeMiddleware(request: NextRequest, basePath: '' | '/workshop' = '') {
+/** An in-app Flight request; vinext removes internal Flight headers before Proxy but keeps the media type. */
+function isRscRequest(request: NextRequest): boolean {
+  return request.headers.get('RSC') === '1'
+    || request.nextUrl.searchParams.has('_rsc')
+    || request.headers.get('Accept')?.split(',')
+      .some((value) => value.trim().split(';', 1)[0]?.toLowerCase() === 'text/x-component') === true;
+}
+
+/**
+ * An explicit locale document URL (`/zh/...`, `/workshop/zh/...`) renders that
+ * locale as is: no redirect, no saved preference and no request-header
+ * variance, so crawlers and link previews read it and it caches by URL alone.
+ * Unprefixed URLs negotiate the saved preference, then `Accept-Language`, then
+ * English. In-app Flight requests always negotiate: the router also fetches a
+ * page's internal rendered route (`/en/...`), which must not pin the locale a
+ * language change just replaced.
+ */
+export function localeMiddleware(request: NextRequest, basePath: LocaleBasePath = '') {
+  if (pathnameLocale(request.nextUrl.pathname, basePath) !== null) {
+    if (!isRscRequest(request)) {
+      // Rewrite to the request's own URL so callers see the same internal-route
+      // signal that a negotiated request produces.
+      return NextResponse.rewrite(request.nextUrl);
+    }
+    const destination = request.nextUrl.clone();
+    const rest = publicPathname(destination.pathname, basePath).slice(basePath.length);
+    destination.pathname = `${basePath}/${preferredLocale(request)}${rest === '/' ? '' : rest}`;
+    const response = NextResponse.rewrite(destination);
+    response.headers.set('Vary', 'Cookie, Accept-Language');
+    return response;
+  }
   // A negotiated/default locale is not a saved preference. Keep cookie reads
-  // and explicit locale URLs, without persisting an anonymous default choice.
-  const hasLocaleChoice = request.cookies.has(localeCookie.name)
-    || publicPathname(request.nextUrl.pathname, basePath) !== request.nextUrl.pathname;
-  const negotiate = hasLocaleChoice ? negotiatePreference : negotiateAnonymous;
+  // without persisting an anonymous default choice.
+  const negotiate = request.cookies.has(localeCookie.name) ? negotiatePreference : negotiateAnonymous;
   const response = negotiate(basePath
     ? new NextRequest(request, { nextConfig: { basePath } })
     : request);
