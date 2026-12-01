@@ -1,22 +1,76 @@
 # Wiki main-site geographic redirect
 
-## Scope and behavior
+## Site policy
 
-Within the `mayuworld.com` Cloudflare zone, exact Production and Preview Wiki hosts (`daoyuan.mayuworld.com` and `preview.example.com`) redirect requests from country CN to `https://status.daoyuan.mayuworld.com` with HTTP 302. Cover every path, including Workshop paths on those entrypoints. Drop original path/query. Other hosts, including CDN, Workshop objects and check-ip, are unaffected. Non-CN and unknown countries pass this rule; an unknown country is not evidence of regional approval.
+The `mayuworld.com` zone redirects ordinary CN visits on the exact Production
+and Preview hosts, `daoyuan.mayuworld.com` and `preview.example.com`,
+to `https://status.daoyuan.mayuworld.com` with HTTP 302. It drops the original
+path and query. Other hosts, including the Scripts CDN, Workshop objects and
+check-ip, have separate delivery policies. Non-CN and unknown countries pass
+this rule and continue through ordinary application controls.
 
-## Rule definition and ownership
+`apps/wiki/tooling/firewall/sync-site-firewall.ts` owns the Single Redirect
+`daoyuan_wiki_site_geo_redirect` in `http_request_dynamic_redirect`. Its
+`ip.geoip.country eq "CN"` predicate exempts the following exact normalized paths
+so the owning Worker can answer before assets, application routing or auth.
 
-`apps/wiki/tooling/firewall/sync-site-firewall.ts` defines the native Cloudflare
-rule with ref `daoyuan_wiki_site_geo_redirect`. It matches each exact host with
-`ip.geoip.country eq "CN"` in zone phase `http_request_dynamic_redirect`. The
-static target uses `action_parameters.from_value.target_url.value`,
-`status_code: 302` and `preserve_query_string: false`.
+| Path | CN Worker response |
+| --- | --- |
+| `/applause-character-registry.json` | Credentialless CORS JSON 403 with `region_unavailable` |
+| `/embed/applause` | HTML 403 with a pre-ready denial bound to the channel in the fragment |
+| `/workshop/embed/opening-presets` | HTML 403 with an opening-presets denial |
+| `/workshop/configurations` with first `tavernSurface=1` | HTML 403 with a workshop-configurations denial |
 
-`daoyuan waf plan|apply --ruleset site` uses the shared
-`@daoyuan/cloudflare-waf` planner and phase synchronization, with
-`--zone-id` or `CLOUDFLARE_ZONE_ID`. The site scope
-manages only its ref and preserves unrelated rules, including Applause rules.
-Applause synchronization likewise preserves the site rule. After apply, readback
-must show zero managed drift and an unchanged preservation fingerprint.
+Each path includes its optional trailing slash and its `en` and `zh` aliases.
+The locale follows `/workshop` for Workshop paths. The redirect uses the
+normalized path field and the first value of the named query argument.
+Cloudflare retains raw query encoding. Forms outside the exact rule exception
+still redirect. The Workshop Worker independently checks the decoded first
+value and returns the same 302 for ordinary configuration visits that reach it.
+[Cloudflare URL normalization](https://developers.cloudflare.com/rules/normalization/how-it-works/) · [Query arguments](https://developers.cloudflare.com/ruleset-engine/rules-language/fields/reference/http.request.uri.args/)
 
-This rule is Cloudflare-only. Vercel's historical firewall, existing applause rules, emergency controls and public commands retain their contracts. Remote apply requires separate authorization. Test exact-host isolation, CN/non-CN/unknown behavior, phase/parameter encoding and preserved unrelated rules.
+Workers use the trusted request country and return `X-Daoyuan-Region-Availability:
+restricted`, `Vary: CF-IPCountry` and browser and Cloudflare `no-store` on
+denials. HEAD returns the same headers with an empty body. Only the static
+denial script's SHA-256 hash is authorized. The iframe remains embeddable by
+web and Tauri hosts.
+
+## Advisory Scripts marker
+
+Script publication and promotion upload `policy/region-availability.json` to the
+Scripts R2 bucket outside both release and latest prefixes. Its invariant JSON
+body contains no visitor information. A dedicated Cache Rule honors the
+object's one-hour shared TTL. Two response-header transforms on the exact
+CDN host and path set `available` or `restricted` per request, expose the
+header to credentialless CORS clients and set browser `Cache-Control: no-store`.
+Cloudflare evaluates caching before applying the response-header transforms.
+[Response Header Transform Rules](https://developers.cloudflare.com/rules/transform/response-header-modification/)
+
+Hosts accept only a successful response carrying one of those two values.
+A missing header, redirect, error or timeout is unknown. The probe is advisory.
+The main-site Worker evaluates its own request even when the CDN saw another
+network egress.
+
+## Deployment order and acceptance
+
+1. Deploy both Wiki and Workshop Workers to Preview and Production while the
+   existing Single Redirect still covers all public paths.
+2. Verify each active target's Worker ingress from CN through an approved
+   Worker test entrypoint where the existing redirect does not intercept the
+   request. Check JSON and HTML 403s, HEAD, locale aliases and CSP delivery.
+   Confirm ordinary and unknown-country traffic still reaches its usual handler.
+   A 302 from the public host at this stage verifies only the earlier redirect.
+3. Once both Workers on both targets pass, plan and apply the site rule with
+   `daoyuan waf plan --ruleset site` and `daoyuan waf apply --ruleset site`.
+   Plan and apply the CDN cache and response rules with `daoyuan scripts
+   sync-rules` and `daoyuan scripts sync-rules --apply`. Publish the marker
+   through an authorized Scripts release or promotion. Ruleset readback must
+   show zero managed drift and preserve unmanaged rules.
+4. Verify the public exceptions, ordinary CN 302 and non-CN behavior. Request
+   the same warm CDN object from opposite regions in both orders and verify the
+   exposed enum, CORS and browser cache policy. Check independent egress,
+   unavailable networks and actual Tavern device timings before calibrating
+   the 800 ms probe deadline.
+
+Restore the full site redirect before rolling either Worker back to a version
+without its regional guard.

@@ -10,7 +10,10 @@ import ConflictDialog from './ConflictDialog.vue';
 import CharacterCreatorApp from './CharacterCreatorApp.vue';
 import type { CharacterCreatorHost } from '../host/character-creator-host';
 import { createOpeningDraft, type OpeningDraft } from '@daoyuan/domain/opening/draft';
-import type { OpeningDirectoryClientState } from '../directory/client';
+import { encodeOpeningDirectoryBridgeMessage, openingDirectoryBridgeMessageSchemaV1 } from '@daoyuan/domain/opening/bridge';
+import { invalidateRegionalAvailability } from '@daoyuan/embed/host/regional-availability';
+import { createOpeningDirectoryClient, type OpeningDirectoryClientState } from '../directory/client';
+import type { CharacterCreatorOptions } from '../composables/use-character-creator';
 import { creatorFailureOf } from '../diagnostics';
 import { OpeningStorageError } from '../persistence/chat-draft';
 import { openingPendingSchema } from '../persistence/contracts';
@@ -100,7 +103,8 @@ describe('character creator accessible controls', () => {
   });
 });
 
-function renderCreator(draft?: OpeningDraft, presets = directory, hostOverrides: Partial<CharacterCreatorHost> = {}) {
+function renderCreator(draft?: OpeningDraft, presets = directory, hostOverrides: Partial<CharacterCreatorHost> = {},
+  connection?: Pick<CharacterCreatorOptions, 'workshopOrigin' | 'directoryClient'>) {
   const scrollIntoView = Element.prototype.scrollIntoView;
   const scrollTo = window.scrollTo;
   Element.prototype.scrollIntoView = () => undefined;
@@ -118,6 +122,7 @@ function renderCreator(draft?: OpeningDraft, presets = directory, hostOverrides:
       subscribe: () => () => undefined, mountAccess: () => () => undefined,
       load: async () => presets,
     },
+    ...connection,
   } });
 }
 
@@ -126,6 +131,89 @@ async function clickAndRender(element: HTMLElement) {
   fireEvent.click(element);
   await nextTick();
 }
+
+describe('character creator preset connection', () => {
+  const workshopOrigin = 'https://daoyuan.mayuworld.com';
+  function renderConnected(host: Partial<CharacterCreatorHost> = {}) {
+    const directoryClient = createOpeningDirectoryClient({ workshopOrigin, frameWindow: window });
+    cleanup.push(() => directoryClient.dispose());
+    return renderCreator(undefined, directory, host, { workshopOrigin, directoryClient });
+  }
+  afterEach(() => {
+    invalidateRegionalAvailability(window, workshopOrigin);
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it('lets restored creators edit and save locally before either picker is opened', async () => {
+    const marker = vi.fn();
+    vi.stubGlobal('fetch', marker);
+    const saveDraft = vi.fn();
+    const first = renderConnected({ saveDraft, target: {
+      avatar: 'card.png', characterName: 'Creator', chatId: 'chat-one', coreVersion: '5.3.0', messageId: 0, swipeId: 0,
+    } });
+    const name = first.getByRole('textbox', { name: ccText('Name') });
+    renderConnected();
+    fireEvent.input(name, { target: { value: '青禾' } });
+    await waitFor(() => expect(saveDraft).toHaveBeenCalledWith(expect.objectContaining({
+      protagonist: expect.objectContaining({ name: '青禾' }),
+    }), 0));
+    expect(document.querySelector('iframe[src$="/workshop/embed/opening-presets"]')).toBeNull();
+    expect(marker).not.toHaveBeenCalled();
+  });
+
+  it('keeps the draft editable when the regional marker denies access without a navigation', async () => {
+    const navigate = vi.spyOn(HTMLIFrameElement.prototype, 'src', 'set');
+    cleanup.push(() => navigate.mockRestore());
+    vi.stubGlobal('fetch', async () => new Response(null, { headers: { 'x-daoyuan-region-availability': 'restricted' } }));
+    const view = renderConnected();
+    const name = view.getByRole('textbox', { name: ccText('Name') });
+    fireEvent.input(name, { target: { value: '青禾' } });
+    await clickAndRender(view.getByRole('button', { name: ccText('Workshop presets') }));
+    expect(await view.findByText(ccText('Workshop presets are unavailable on this network. Switch networks and retry.'))).toBeTruthy();
+    expect(view.getByRole('button', { name: ccText('Retry') })).toBeTruthy();
+    expect(navigate).not.toHaveBeenCalled();
+    await clickAndRender(view.getByRole('button', { name: ccText('Return to editor') }));
+    expect(name).toHaveProperty('value', '青禾');
+  });
+
+  it('reopens a fresh document after an unanswered handshake and displays the recovered presets', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', async () => new Response(null, { status: 503 }));
+    const view = renderConnected();
+    const name = view.getByRole('textbox', { name: ccText('Name') });
+    fireEvent.input(name, { target: { value: '青禾' } });
+    const openPicker = () => clickAndRender(view.getByRole('button', { name: ccText('Workshop presets') }));
+    const closePicker = () => clickAndRender(view.getByRole('button', { name: ccText('Return to editor') }));
+    const accessFrame = () => view.getByTitle<HTMLIFrameElement>(ccText('Workshop preset access'));
+    await openPicker();
+    await vi.advanceTimersByTimeAsync(0);
+    const dead = accessFrame();
+    await closePicker();
+    await openPicker();
+    expect(accessFrame()).toBe(dead);
+    await vi.advanceTimersByTimeAsync(12_000);
+    expect(view.getByText(ccText('The preset directory is temporarily unavailable. Try again later.'))).toBeTruthy();
+    expect(dead.isConnected).toBe(false);
+    await closePicker();
+    expect(name).toHaveProperty('value', '青禾');
+
+    await openPicker();
+    await vi.advanceTimersByTimeAsync(0);
+    const source = accessFrame().contentWindow!;
+    const send = (data: unknown) => window.dispatchEvent(new MessageEvent('message', { data, source, origin: workshopOrigin }));
+    const reply = vi.spyOn(source, 'postMessage').mockImplementation((message) => {
+      const { data } = openingDirectoryBridgeMessageSchemaV1.parse(message);
+      if (data.type === 'load') send(encodeOpeningDirectoryBridgeMessage({
+        type: 'result', nonce: data.nonce, requestId: data.requestId, directoryBytes: JSON.stringify(directory),
+      }));
+    });
+    send(encodeOpeningDirectoryBridgeMessage({ type: 'ready' }));
+    await nextTick();
+    expect(view.getByRole('heading', { name: '青丘来客' })).toBeTruthy();
+    reply.mockRestore();
+  });
+});
 
 describe('character creator secondary preset pages', () => {
   it('offers another generation after a Tavern failure and keeps the existing worldbook', async () => {

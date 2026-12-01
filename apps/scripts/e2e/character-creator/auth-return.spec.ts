@@ -152,7 +152,7 @@ for (const version of OPENING_CORE_VERSIONS) {
     await creator.getByRole('button', { name: '选择开场情景预设', exact: true }).press('Enter');
     await creator.getByRole('searchbox', { name: '搜索情景与开场', exact: true }).fill('山门');
     await creator.getByRole('button', { name: '去验证', exact: true }).press('Enter');
-    const gate = creator.frameLocator('iframe[title="Workshop preset access"]');
+    const gate = creator.frameLocator('iframe[title="工坊预设访问"]');
     await expect(gate.getByRole('heading', { name: 'Sign in to preview', exact: true })).toBeVisible();
     await expect(gate.getByRole('button', { name: 'Sign in with Discord', exact: true })).toBeDisabled();
     await expect.poll(() => messages.some((entry) => entry.message.data.type === 'error' && entry.message.data.code === 'unauthenticated')).toBe(true);

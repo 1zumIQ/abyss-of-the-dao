@@ -8,6 +8,7 @@ import {
 } from '../runtime/contracts';
 import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index';
 import { injectWindowModule } from '@daoyuan/embed/host/window-module';
+import { registerHostLifecycle } from '../runtime/host-lifecycle';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
 import { resolveWorkshopTavernCharacterRefresh } from './character-refresh';
 
@@ -47,7 +48,7 @@ function registration() {
 }
 
 function sourceWindow(): Window {
-  return { parent: window } as unknown as Window;
+  return Object.assign(new EventTarget(), { parent: window }) as unknown as Window;
 }
 
 function ownedRuntime(): DaoyuanWorkshopRuntime {
@@ -72,6 +73,7 @@ function ownedRuntime(): DaoyuanWorkshopRuntime {
 }
 
 function mountRuntime(runtime: DaoyuanWorkshopRuntime): void {
+  registerHostLifecycle(window, { runtime, retireBridge: vi.fn(), installSlashCommand: vi.fn() });
   (window as unknown as Record<string, unknown>)[
     WORKSHOP_TAVERN_RUNTIME_KEY
   ] = runtime;
@@ -89,6 +91,8 @@ afterEach(() => {
     DAOYUAN_WORKSHOP_PUBLIC_API_KEY
   ];
   Reflect.deleteProperty(window, Symbol.for('@daoyuan/workshop/tavern/controller-load'));
+  Reflect.deleteProperty(window, Symbol.for('@daoyuan/workshop/tavern/host-lifecycle'));
+  Reflect.deleteProperty(window, Symbol.for('@daoyuan/workshop/tavern/runners'));
   vi.useRealTimers();
   vi.clearAllMocks();
 });
@@ -156,10 +160,12 @@ describe('Workshop Tavern global discovery', () => {
           new Promise((resolve) => { completions.push(resolve); })
         ));
       }
-      vi.mocked(createWorkshopTavernOwnerBridge).mockReturnValueOnce(newestBridge);
-      const publishers = [vi.fn(), vi.fn((name: string, value: unknown) => {
+      vi.mocked(createWorkshopTavernOwnerBridge)
+        .mockReturnValueOnce(order === 'newer-first' ? newestBridge : {})
+        .mockReturnValueOnce(order === 'older-first' ? newestBridge : {});
+      const publishers = [0, 1].map(() => vi.fn((name: string, value: unknown) => {
         Reflect.set(window, name, value);
-      })];
+      }));
       const attempts = publishers.map((initializeGlobal) => bootstrapWorkshopTavern({
         sourceWindow: sourceWindow(), moduleUrl: 'https://cdn.example.com/controller.js',
         registration: registration(), initializeGlobal,
@@ -167,13 +173,11 @@ describe('Workshop Tavern global discovery', () => {
       const first = order === 'older-first' ? 0 : 1;
       completions[first]!(async () => undefined);
       await attempts[first];
-      expect(Reflect.get(window, WORKSHOP_TAVERN_BRIDGE_KEY))
-        .toBe(first === 0 ? existingBridge : newestBridge);
+      if (first === 1) expect(Reflect.get(window, WORKSHOP_TAVERN_BRIDGE_KEY)).toBe(newestBridge);
       completions[1 - first]!(async () => undefined);
       await attempts[1 - first];
       expect(Reflect.get(window, WORKSHOP_TAVERN_BRIDGE_KEY)).toBe(newestBridge);
-      expect(runtime.registerBridge).toHaveBeenCalledOnce();
-      expect(publishers[0]).not.toHaveBeenCalled();
+      expect(runtime.registerBridge).toHaveBeenCalledTimes(first === 1 ? 1 : 2);
       expect(Reflect.get(window, DAOYUAN_WORKSHOP_PUBLIC_API_KEY)).toBe(runtime.api);
     },
   );
@@ -273,6 +277,20 @@ describe('Workshop Tavern global discovery', () => {
 
   });
 
+  it('preserves a matching historical controller that cannot retire runner ownership', async () => {
+    document.body.innerHTML = '<main id="chat"></main>';
+    const old = ownedRuntime();
+    Reflect.set(window, WORKSHOP_TAVERN_RUNTIME_KEY, old);
+    const residentBridge = {};
+    Reflect.set(window, WORKSHOP_TAVERN_BRIDGE_KEY, residentBridge);
+    await expect(bootstrapWorkshopTavern({
+      sourceWindow: sourceWindow(), moduleUrl: 'https://cdn.example.com/controller.js',
+      registration: registration(), initializeGlobal: vi.fn(),
+    })).rejects.toMatchObject({ reason: 'incompatible' });
+    expect(Reflect.get(window, WORKSHOP_TAVERN_BRIDGE_KEY)).toBe(residentBridge);
+    expect(old.registerBridge).not.toHaveBeenCalled();
+  });
+
   it('rejects a different release before changing the resident bridge or public API', async () => {
     document.body.innerHTML = '<main id="chat"></main>';
     const runtime = ownedRuntime();
@@ -339,6 +357,51 @@ describe('Workshop Tavern global discovery', () => {
     expect(options.initializeGlobal).not.toHaveBeenCalled();
     expect(runtime.registerBridge).not.toHaveBeenCalled();
   });
+
+  it.each(['module first', 'join timeout first'] as const)(
+    'retains a late import after the initiating frame loses its timers (%s)', async (order) => {
+      vi.useFakeTimers();
+      document.body.innerHTML = '<main id="chat"></main>';
+      const start = (frame: Window) => bootstrapWorkshopTavern({
+        sourceWindow: frame, moduleUrl: 'https://cdn.example.com/controller.js',
+        registration: registration(), initializeGlobal: vi.fn(),
+      });
+      const first = sourceWindow();
+      const original = start(first).catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(0);
+      const key = Symbol.for('@daoyuan/workshop/tavern/controller-load');
+      const load = Reflect.get(window, key) as { complete(install: () => DaoyuanWorkshopRuntime): void };
+      first.dispatchEvent(new Event('pagehide'));
+      // Blink can drop every timer scheduled by the removed iframe, even on the parent window.
+      vi.clearAllTimers();
+      await vi.advanceTimersByTimeAsync(12_000);
+
+      const joiningFrame = sourceWindow();
+      const rejected = vi.fn();
+      void start(joiningFrame).catch(rejected);
+      await vi.advanceTimersByTimeAsync(0);
+      const install = vi.fn(ownedRuntime);
+      // Deliver the import on either side of the host-clock deadline, independently of timer delivery.
+      const importTime = window.performance.now() + (order === 'module first' ? 8_001 : 7_999);
+      const clock = vi.spyOn(window.performance, 'now').mockReturnValue(importTime);
+      try {
+        if (order === 'join timeout first') {
+          await vi.advanceTimersByTimeAsync(8_000);
+          expect(rejected).toHaveBeenCalledWith(expect.objectContaining({ reason: 'incomplete' }));
+        }
+        load.complete(install);
+        expect(install).not.toHaveBeenCalled();
+        expect(Reflect.get(window, key)).toBe(load);
+        await expect(start(sourceWindow())).rejects.toMatchObject({
+          reason: order === 'module first' ? 'controller-timeout' : 'incomplete',
+        });
+        expect(injectWindowModule).toHaveBeenCalledOnce();
+        await original;
+      } finally {
+        clock.mockRestore();
+      }
+    },
+  );
 
   it('does not invoke a foreign accessor installed at a runtime global', async () => {
     document.body.innerHTML = '<main id="chat"></main>';

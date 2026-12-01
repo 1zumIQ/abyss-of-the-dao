@@ -1,6 +1,7 @@
 export type EmbedFrameFailureReason =
   | 'missing-source'
   | 'untrusted-source'
+  | 'region-unavailable'
   | 'load-error'
   | 'embed-error'
   | 'load-timeout';

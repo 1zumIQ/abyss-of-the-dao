@@ -1,18 +1,28 @@
 import {
   CLOUDFLARE_WAF_PHASES,
   createCloudflareWafPlanner,
+  wireStringSet,
   type CloudflareWafDesiredRule,
 } from '@daoyuan/cloudflare-waf/rules';
 import type { CloudflareWafSyncOptions } from '@daoyuan/cloudflare-waf/sync';
 
+// Cloudflare normalizes the request path before the redirect phase. A final
+// slash survives normalization, so include it explicitly for each exact alias.
+function pathSet(paths: string[]) {
+  return wireStringSet(paths.flatMap((path) => [path, path + '/']));
+}
+const locales = ['', '/en', '/zh'];
+const machinePaths = pathSet(locales.flatMap((locale) => [
+  `${locale}/applause-character-registry.json`, `${locale}/embed/applause`, `/workshop${locale}/embed/opening-presets`,
+]));
+const configurations = pathSet(locales.map((locale) => `/workshop${locale}/configurations`));
+
 const geoRedirect: CloudflareWafDesiredRule = {
   ref: 'daoyuan_wiki_site_geo_redirect',
-  // Keep the deployed description so the native definition plans no update.
   description: 'Redirect CN visitors of the Production main domain to the status page',
-  expression: '(http.host eq "daoyuan.mayuworld.com" '
-    + 'and ip.geoip.country eq "CN") or '
-    + '(http.host eq "preview.example.com" '
-    + 'and ip.geoip.country eq "CN")',
+  expression: '(http.host in {"daoyuan.mayuworld.com" "preview.example.com"} and ip.geoip.country eq "CN"'
+    + ` and not (http.request.uri.path in ${machinePaths})`
+    + ` and not (http.request.uri.path in ${configurations} and http.request.uri.args["tavernSurface"][0] eq "1"))`,
   action: 'redirect',
   enabled: true,
   phase: CLOUDFLARE_WAF_PHASES.redirect,

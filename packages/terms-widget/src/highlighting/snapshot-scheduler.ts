@@ -4,6 +4,7 @@ export type SnapshotScheduler = {
   requestFinalFlush(messageId: number): void;
   /** Compatibility path for roots without a durable message id. */
   requestRootReconcile(root: Element, reason: string): void;
+  clear(): void;
   dispose(): void;
 };
 
@@ -36,12 +37,15 @@ export function createHighlightSnapshotScheduler(
   let scheduled = false;
   let disposed = false;
 
+  const clear = (): void => {
+    pendingByMessageId.clear();
+    pendingRoots.clear();
+    rootReasons.clear();
+  };
+
   const flush = (): void => {
     scheduled = false;
     if (disposed) {
-      pendingByMessageId.clear();
-      pendingRoots.clear();
-      rootReasons = new Map();
       return;
     }
 
@@ -114,11 +118,10 @@ export function createHighlightSnapshotScheduler(
       rootReasons.set(root, reason);
       schedule();
     },
+    clear,
     dispose() {
       disposed = true;
-      pendingByMessageId.clear();
-      pendingRoots.clear();
-      rootReasons = new Map();
+      clear();
     },
   };
 }

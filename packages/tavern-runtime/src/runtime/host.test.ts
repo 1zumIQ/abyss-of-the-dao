@@ -7,6 +7,10 @@ import {
   encodeExternalAuthOpenRequest,
 } from '@daoyuan/auth/contracts';
 import { getApplauseCharacterById } from '@daoyuan/content/character/registry';
+import {
+  invalidateRegionalAvailability, readCachedRegionalAvailability, REGIONAL_AVAILABILITY_HEADER,
+} from '@daoyuan/embed/host/regional-availability';
+import { createEmbedRegionUnavailableMessage, encodeEmbedRegionUnavailableMessage } from '@daoyuan/embed/protocol/regional-denial';
 import { getHostThemeObserver } from '@daoyuan/embed/protocol/host-theme';
 import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
@@ -49,6 +53,7 @@ import {
   workshopCharacterPoolReplaceString,
 } from '@daoyuan/domain/tavern/character-regex-contract';
 import { installWorkshopTavernHost } from './host';
+import { getHostLifecycle } from './host-lifecycle';
 import * as sentryReporter from './sentry-reporter';
 import { workshopTavernFailureReporter } from './console-diagnostics';
 import { createHostFailureReport } from '../host-operations/report';
@@ -84,6 +89,7 @@ async function flushSentryDelivery(): Promise<void> {
 const enabledBuiltinEntryUids = Array.from({ length: 400 }, (_, uid) => uid);
 function runtimeContent(entities: readonly WorkshopRuntimeEntity[]) {
   return {
+    binding: { characterId: 'character.png', primary: 'Primary', additional: ['Managed'] },
     entities,
     enabledBuiltinEntryUids,
     builtinPrimaryKeys: new Map<number, readonly string[]>(),
@@ -694,6 +700,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   vi.useRealTimers();
+  invalidateRegionalAvailability(window);
   resetMessageChannels();
   const api = (window as unknown as Record<string, unknown>)[
     WORKSHOP_TAVERN_RUNTIME_KEY
@@ -1741,7 +1748,7 @@ describe('Workshop Tavern parent host', () => {
     );
   });
 
-  it('hides and reuses one network diagnostic when a failed session reloads', async () => {
+  it('removes diagnostic resources on reload and dismissal after connection failure', async () => {
     vi.useFakeTimers();
     const consoleError = vi.spyOn(console, 'error')
       .mockImplementation(() => undefined);
@@ -1759,17 +1766,95 @@ describe('Workshop Tavern parent host', () => {
     const reload = [...modal.querySelectorAll('button')]
       .find((button) => button.textContent === 'Reload')!;
     reload.click();
-    expect(diagnostics).not.toBeVisible();
+    expect(diagnostics).not.toBeInTheDocument();
     expect(modal.querySelector('iframe[title="DaoYuan Workshop"]')).not.toBeNull();
 
     await vi.advanceTimersByTimeAsync(20_000);
-    expect(diagnostics).toBeVisible();
-    expect(modal.querySelectorAll('[aria-label="Service and network status"]'))
-      .toHaveLength(1);
+    expect(screen.getByLabelText('Service and network status')).toBeVisible();
+    api.close();
+    expect(modal.querySelector('iframe, img')).toBeNull();
     expect(consoleError.mock.calls.filter(
       ([label]) => typeof label === 'string'
         && label.includes('frame loading'),
     )).toHaveLength(2);
+  });
+
+  it('shares a pending regional check, keeps restriction local and retries on explicit reload', async () => {
+    const workshopOrigin = 'https://daoyuan.mayuworld.com';
+    const response = (value: string) => new Response(null, { headers: { [REGIONAL_AVAILABILITY_HEADER]: value } });
+    let finish!: (value: Response) => void;
+    const fetch = vi.fn()
+      .mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }))
+      .mockResolvedValue(response('available'));
+    vi.stubGlobal('fetch', fetch);
+    installBridge();
+    const runtime = installWorkshopTavernHost({ ...registration('release-1'), workshopOrigin });
+    runtime.open();
+    runtime.api.open();
+    expect(document.querySelector('iframe, img')).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    finish(response('restricted'));
+    await screen.findByText(/unavailable in your region/i);
+    expect(document.querySelector('iframe, img')).toBeNull();
+    expect(FakeMessageChannel.instances).toHaveLength(0);
+    runtime.close();
+    runtime.open();
+    expect(screen.getByText(/unavailable in your region/i)).toBeVisible();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    screen.getByRole('button', { name: 'Reload' }).click();
+    const frame = await screen.findByTitle('DaoYuan Workshop');
+    runtime.api.open();
+    expect(screen.getByTitle('DaoYuan Workshop')).toBe(frame);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('cancels a dismissed probe and bounds an unknown network attempt', async () => {
+    vi.useFakeTimers();
+    const signals: AbortSignal[] = [];
+    vi.stubGlobal('fetch', vi.fn((_url, init: RequestInit) => {
+      signals.push(init.signal!);
+      return new Promise<Response>(() => undefined);
+    }));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    installBridge();
+    const runtime = installWorkshopTavernHost({ ...registration('release-1'), workshopOrigin: 'https://daoyuan.mayuworld.com' });
+    runtime.open();
+    runtime.close();
+    expect(signals[0]?.aborted).toBe(true);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(document.querySelector('iframe')).toBeNull();
+    runtime.open();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(screen.getByTitle('DaoYuan Workshop')).toBeInTheDocument();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(screen.getByLabelText('Service and network status')).toBeVisible();
+    runtime.close();
+    expect(document.querySelector('iframe, img')).toBeNull();
+  });
+
+  it('accepts a pre-ready denial only from its own frame, origin and route, and stops offers', async () => {
+    vi.useFakeTimers();
+    installBridge();
+    const runtime = installWorkshopTavernHost(registration('release-1'));
+    runtime.open();
+    const { frameWindow } = loadOpenModal();
+    const denial = (route: 'wiki-detail' | 'workshop-configurations') =>
+      encodeEmbedRegionUnavailableMessage(createEmbedRegionUnavailableMessage(route));
+    const message = denial('workshop-configurations');
+    window.dispatchEvent(new MessageEvent('message', { source: window, origin: location.origin, data: message }));
+    window.dispatchEvent(new MessageEvent('message', { source: frameWindow.asSource, origin: 'https://other.example', data: message }));
+    dispatchFrameMessage(frameWindow, denial('wiki-detail'));
+    expect(screen.getByTitle('DaoYuan Workshop')).toBeInTheDocument();
+    runtime.open();
+    expect(FakeMessageChannel.instances).toHaveLength(1);
+    dispatchFrameMessage(frameWindow, message);
+    expect(readCachedRegionalAvailability(window, location.origin)?.state).toBe('restricted');
+    expect(screen.getByText(/unavailable in your region/i)).toBeVisible();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(FakeMessageChannel.instances).toHaveLength(1);
+    expect(document.querySelector('iframe, img')).toBeNull();
+    screen.getByRole('button', { name: 'Reload' }).click();
+    expect(screen.getByTitle('DaoYuan Workshop')).toBeInTheDocument();
   });
 
   it('reports an undefined session-offer failure before connection recovery', async () => {
@@ -2508,6 +2593,47 @@ describe('Workshop Tavern parent host', () => {
       expect(await pendingCharacters).toContain(displayName);
       expect(reader).toHaveBeenCalledTimes(2);
       expect(Object.keys(refreshedIndex.data.entities)).toEqual([displayName]);
+    } finally {
+      controller.finishMutationIfPending();
+    }
+  });
+
+  it.each([false, true])('retires a departed writer immediately and respects its latch (replacement %s)', async (replace) => {
+    const controller = deferControllerMutation();
+    const readback = captureApplyReadbackHooks();
+    const reader = vi.spyOn(workshopController, 'readWorkshopTavernRuntimeContent')
+      .mockResolvedValue(runtimeContent([]));
+    try {
+      installBridge();
+      const owner: unknown = Reflect.get(window, WORKSHOP_TAVERN_BRIDGE_KEY);
+      const runtime = installWorkshopTavernHost(registration('release-1'));
+      await runtime.api.getEntry();
+      runtime.open();
+      const { modal, childPort, offer } = await connectOpenModal();
+      beginDeferredMutation(childPort, offer);
+      await vi.waitFor(() => expect(closeButton(modal).disabled).toBe(true));
+      const lifecycle = getHostLifecycle(window, runtime)!;
+      lifecycle.retireBridge(owner);
+      await expect(runtime.api.getImages()).rejects.toMatchObject({ code: 'WORKSHOP_API_STALE' });
+      const terminal = waitForMutationTerminal(childPort);
+      if (replace) {
+        installBridge();
+        runtime.registerBridge(registration('release-1'));
+        lifecycle.retireBridge(owner); // Delayed departure cannot retire the queued replacement.
+      }
+      readback.start();
+      await readback.succeed(capturedRuntimeState(runtimeCharacter('Departed card', 'departed')));
+      controller.finishMutation();
+      await terminal;
+      expect(reader).toHaveBeenCalledOnce();
+      acknowledgeMutationTerminal(childPort, offer);
+      await vi.waitFor(() => expect(closeButton(modal).disabled).toBe(false));
+      if (replace) {
+        expect((await runtime.api.getEntry()).data.entries).toEqual([]);
+      } else {
+        await expect(runtime.api.getEntry()).rejects.toMatchObject({ code: 'WORKSHOP_API_STALE' });
+        expect(reader).toHaveBeenCalledOnce();
+      }
     } finally {
       controller.finishMutationIfPending();
     }

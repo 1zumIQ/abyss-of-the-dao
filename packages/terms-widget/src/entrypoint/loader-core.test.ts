@@ -93,7 +93,7 @@ describe('loadTermWidget', () => {
     ]);
   });
 
-  it('injects the runtime into the Tavern parent and installs through the parent API', async () => {
+  it('injects and installs on the real Tavern document behind Helper’s parent proxy', async () => {
     const instance = widgetInstance('parent-instance');
     const api = widgetApi(instance);
     const bridge: TavernBridge = {
@@ -102,6 +102,7 @@ describe('loadTermWidget', () => {
     };
     const sourceWindow = windowTarget();
     const parentWindow = windowTarget();
+    const helperParent = windowTarget({ document: { defaultView: parentWindow } as Document });
     const installBridge = vi.fn();
     const injectRuntime: TermWidgetLoaderDependencies['injectRuntime'] = async (target) => {
       target.DaoYuanTermWidget = api;
@@ -112,7 +113,7 @@ describe('loadTermWidget', () => {
       sourceWindow,
       runtimeUrl,
       dependencies: dependencies({
-        findParentWindow: () => parentWindow,
+        findParentWindow: () => helperParent,
         createBridge: () => bridge,
         installBridge,
         injectRuntime,
