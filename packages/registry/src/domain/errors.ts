@@ -1,3 +1,4 @@
+import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import { z } from 'zod';
 
 export const workshopRegistryErrorCodeSchema = z.enum([
@@ -17,5 +18,9 @@ export class WorkshopRegistryError extends Error {
   ) {
     super(message, options);
     this.name = 'WorkshopRegistryError';
+    if (code === 'PACKAGE_NOT_FOUND' || code === 'RELEASE_NOT_FOUND'
+      || code === 'PUBLISHER_NOT_FOUND' || code === 'CURSOR_QUERY_MISMATCH') {
+      markExpectedRejection(this);
+    }
   }
 }

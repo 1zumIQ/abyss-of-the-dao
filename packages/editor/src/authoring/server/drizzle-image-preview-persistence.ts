@@ -26,6 +26,7 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import {
   asServerOwnedPathname,
   failure,
+  rejection,
   projectPrivateAssetPreview,
   success,
 } from '@daoyuan/assets/server/drizzle-persistence-primitives';
@@ -211,7 +212,7 @@ WorkshopImagePreviewPersistence<WorkshopDatabaseTransaction> {
           'edit_owned_mod',
         )
       ) {
-        return failure('ASSET_NOT_FOUND');
+        return rejection('ASSET_NOT_FOUND');
       }
 
       // Only the assets section: an owning slice is checked against its own
@@ -227,7 +228,7 @@ WorkshopImagePreviewPersistence<WorkshopDatabaseTransaction> {
       }
       const draftAsset = projection.assets[record.assetId];
       const assetRecordId = record.assetId.slice('asset_'.length);
-      if (!draftAsset) return failure('ASSET_NOT_FOUND');
+      if (!draftAsset) return rejection('ASSET_NOT_FOUND');
 
       if (draftRow.frozenAt !== null) {
         // The image's frozen entry alone, read only once its publication succeeded.

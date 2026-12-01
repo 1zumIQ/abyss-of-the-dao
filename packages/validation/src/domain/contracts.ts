@@ -1,3 +1,4 @@
+import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import {
   createEnvelopeSchema,
   createSingleVersionEnvelopeCodec,
@@ -356,6 +357,12 @@ export const workshopValidationErrorCodeSchema = z.enum([
   'MUTABLE_DRAFT_QUOTA_EXCEEDED',
 ]);
 
+const expectedValidationRejections = new Set<WorkshopValidationErrorCode>([
+  'DRAFT_NOT_EDITABLE', 'VALIDATION_RUN_NOT_FOUND',
+  'VALIDATION_RATE_LIMITED', 'VALIDATION_CAPACITY_EXCEEDED', 'VALIDATION_SNAPSHOT_QUOTA_EXCEEDED',
+  'VALIDATION_BLOCKED', 'VALIDATION_RUN_STALE', 'MUTABLE_DRAFT_QUOTA_EXCEEDED',
+]);
+
 export class WorkshopValidationError extends Error {
   constructor(
     readonly code: z.infer<typeof workshopValidationErrorCodeSchema>,
@@ -364,6 +371,7 @@ export class WorkshopValidationError extends Error {
   ) {
     super(message, options);
     this.name = 'WorkshopValidationError';
+    if (expectedValidationRejections.has(code)) markExpectedRejection(this);
   }
 }
 

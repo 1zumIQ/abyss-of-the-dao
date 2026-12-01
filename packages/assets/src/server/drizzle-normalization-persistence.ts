@@ -21,6 +21,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import {
   activatePlannedObject,
   failure,
+  rejection,
   effectivePrivateResourceOwner,
   lockClaimIntent,
   lockClaimLineage,
@@ -58,7 +59,7 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
         ));
       if (!preliminaryIntent) return failure('UPLOAD_INTENT_NOT_FOUND');
       if (preliminaryIntent.packageRecordId === null || preliminaryIntent.draftId === null) {
-        return failure('DRAFT_NOT_EDITABLE');
+        return rejection('DRAFT_NOT_EDITABLE');
       }
       const scope = await lockEditableDraftScope(
         transaction,
@@ -66,7 +67,7 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
         preliminaryIntent.draftId,
       );
       if (!scope || scope.packageRecordId !== preliminaryIntent.packageRecordId) {
-        return failure('DRAFT_NOT_EDITABLE');
+        return rejection('DRAFT_NOT_EDITABLE');
       }
       const ownerProfileId = effectivePrivateResourceOwner(record.actor, scope);
       const [intent] = await transaction
@@ -80,7 +81,7 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
           eq(workshopImageUploadIntents.draftId, preliminaryIntent.draftId),
         ))
         .for('update');
-      if (!intent) return failure('DRAFT_NOT_EDITABLE');
+      if (!intent) return rejection('DRAFT_NOT_EDITABLE');
       if (intent.uploadDeadlineAt <= record.authorizedAt) {
         return failure('UPLOAD_INTENT_EXPIRED');
       }
@@ -135,7 +136,7 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
         ));
       if (!preliminaryIntent) return failure('UPLOAD_INTENT_NOT_FOUND');
       if (preliminaryIntent.packageRecordId === null || preliminaryIntent.draftId === null) {
-        return failure('DRAFT_NOT_EDITABLE');
+        return rejection('DRAFT_NOT_EDITABLE');
       }
       let usage: Awaited<ReturnType<typeof lockUsage>> | undefined;
       const scope = await lockEditableDraftScope(
@@ -166,7 +167,7 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
           eq(workshopImageUploadIntents.draftId, preliminaryIntent.draftId),
         ))
         .for('update');
-      if (!intent) return failure('DRAFT_NOT_EDITABLE');
+      if (!intent) return rejection('DRAFT_NOT_EDITABLE');
       if (intent.uploadDeadlineAt <= record.claimedAt) {
         return failure('UPLOAD_INTENT_EXPIRED');
       }

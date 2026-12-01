@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import {
   workshopDraftIdSchema,
 } from '@daoyuan/editor/domain/contracts';
@@ -37,6 +38,7 @@ export class WorkshopAuthoringDraftDiffError extends Error {
       ? 'The current Workshop Draft cannot be projected for comparison'
       : 'The immutable Workshop release baseline cannot be projected for comparison', options);
     this.name = 'WorkshopAuthoringDraftDiffError';
+    if (code === 'DRAFT_DIFF_CURRENT_INVALID') markExpectedRejection(this);
   }
 }
 

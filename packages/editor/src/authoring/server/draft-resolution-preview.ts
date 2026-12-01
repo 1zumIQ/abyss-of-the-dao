@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import {
@@ -43,6 +44,7 @@ export class WorkshopDraftResolutionPreviewError extends Error {
   constructor(options?: ErrorOptions) {
     super('The current Workshop Draft cannot be projected for dependency resolution', options);
     this.name = 'WorkshopDraftResolutionPreviewError';
+    markExpectedRejection(this);
   }
 }
 
