@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  createWorkshopPageMetadata,
   createWorkshopRootMetadata,
   isWorkshopIndexable,
   resolveWorkshopPublicOrigin,
@@ -38,5 +39,41 @@ describe('Workshop public metadata policy', () => {
       publicSiteOrigin: 'https://preview.daoyuan.example',
       runtimeEnvironment: 'preview',
     }).robots).toEqual({ index: false, follow: false, noarchive: true });
+  });
+
+  it.each([
+    ['en', 'https://daoyuan.example/workshop/packages/mod%3Ax'],
+    ['zh', 'https://daoyuan.example/workshop/zh/packages/mod%3Ax'],
+  ] as const)('names the %s page canonical and every language address from the public origin', (locale, canonical) => {
+    const metadata = createWorkshopPageMetadata(
+      { publicSiteOrigin: 'https://daoyuan.example', runtimeEnvironment: 'production' },
+      '/workshop/packages/mod%3Ax',
+      locale,
+      { title: 'Package', description: 'Summary' },
+    );
+
+    expect(metadata.alternates?.canonical?.toString()).toBe(canonical);
+    expect(Object.fromEntries(Object.entries(metadata.alternates?.languages ?? {})
+      .map(([language, url]) => [language, url?.toString()]))).toEqual({
+      en: 'https://daoyuan.example/workshop/packages/mod%3Ax',
+      zh: 'https://daoyuan.example/workshop/zh/packages/mod%3Ax',
+      'x-default': 'https://daoyuan.example/workshop/packages/mod%3Ax',
+    });
+    expect(metadata.openGraph).toMatchObject({ url: metadata.alternates?.canonical });
+  });
+
+  it('names no page address without a canonical public origin', () => {
+    const metadata = createWorkshopPageMetadata({ runtimeEnvironment: 'preview' }, '/workshop', 'zh', { title: 'Directory' });
+
+    expect(metadata.alternates).toBeUndefined();
+    expect(metadata.openGraph).not.toHaveProperty('url');
+  });
+
+  it.each([
+    ['en', 'en_US', ['zh_CN']],
+    ['zh', 'zh_CN', ['en_US']],
+  ] as const)('describes the %s Workshop to Open Graph in its locale', (locale, ogLocale, alternateLocale) => {
+    expect(createWorkshopRootMetadata({ runtimeEnvironment: 'preview' }, locale).openGraph)
+      .toMatchObject({ locale: ogLocale, alternateLocale });
   });
 });

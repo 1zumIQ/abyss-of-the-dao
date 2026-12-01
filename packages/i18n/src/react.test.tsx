@@ -21,6 +21,7 @@ function Example() {
     <>
       <h1><LocalizedMessage message={selectMessage(messages, 'heading')} /></h1>
       <button onClick={() => setLocale('zh')}>{t('selectChinese')}</button>
+      <button onClick={() => setLocale('en')}>English</button>
     </>
   );
 }
@@ -35,6 +36,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  window.history.replaceState(null, '', '/');
   vi.restoreAllMocks();
   setClientLocale('en');
   document.cookie = 'daoyuan.locale=; Path=/; Max-Age=0';
@@ -124,5 +126,40 @@ describe('React locale delivery', () => {
     expect(document.documentElement.lang).toBe('zh');
     expect(document.cookie).toBe('daoyuan.locale=en');
     expect(onLocaleChange).not.toHaveBeenCalled();
+  });
+
+  it('hydrates an explicit Chinese address in Chinese over an English preference', async () => {
+    document.cookie = 'daoyuan.locale=en; Path=/';
+    window.history.replaceState(null, '', '/zh/v54?name=Lin');
+    const content = <LocaleProvider initialLocale="zh" localeAddress=""><Example /></LocaleProvider>;
+    const container = document.createElement('div');
+    container.innerHTML = renderToString(content);
+    const onRecoverableError = vi.fn();
+    let root: Root | undefined;
+    try {
+      await act(() => {
+        root = hydrateRoot(container, content, { onRecoverableError });
+      });
+      expect(within(container).getByRole('heading', { name: '账户' })).toBeTruthy();
+      expect(onRecoverableError).not.toHaveBeenCalled();
+    } finally {
+      await act(() => root?.unmount());
+    }
+  });
+
+  it('keeps the explicit address until the chosen language renders, then requests one refresh', () => {
+    window.history.replaceState(null, '', '/workshop/zh/packages/x?tab=readme');
+    const onLocaleChange = vi.fn();
+    render(
+      <LocaleProvider initialLocale="zh" localeAddress="/workshop" onLocaleChange={onLocaleChange}>
+        <Example />
+      </LocaleProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'English' }));
+    expect(document.cookie).toBe('daoyuan.locale=en');
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/workshop/zh/packages/x?tab=readme');
+    // The page stays in its rendered language until the refreshed render arrives.
+    expect(screen.getByRole('heading', { name: '账户' })).toBeTruthy();
+    expect(onLocaleChange).toHaveBeenCalledExactlyOnceWith('en');
   });
 });

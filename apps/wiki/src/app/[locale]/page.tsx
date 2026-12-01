@@ -1,11 +1,14 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { versionPath } from '@daoyuan/content/versioning';
+import { parseLocale, DEFAULT_LOCALE } from '@daoyuan/i18n/core';
+import { localizedPathname } from '@daoyuan/i18n/routing';
 import { wikiPublishedVersions } from '@/platform/catalog';
 
 type RootSearchParams = Record<string, string | string[] | undefined>;
 
 type PageProps = {
+  params?: Promise<{ locale: string }>;
   searchParams?: Promise<RootSearchParams>;
 };
 
@@ -31,14 +34,16 @@ function serializeSearchParams(searchParams: RootSearchParams | undefined): stri
   return params.toString();
 }
 
-export default async function Page({ searchParams }: PageProps = {}) {
+export default async function Page({ params, searchParams }: PageProps = {}) {
   const resolvedSearchParams = searchParams ? await searchParams : undefined;
+  const locale = parseLocale(params ? (await params).locale : undefined) ?? DEFAULT_LOCALE;
 
   const cookieStore = await cookies();
   const preferredVersion = cookieStore.get('default-version')?.value;
   const version = await wikiPublishedVersions.landing(preferredVersion);
 
-  const targetPath = versionPath(version);
+  // A Chinese landing opens the Chinese address, so `/zh` stays Chinese for crawlers.
+  const targetPath = localizedPathname(versionPath(version), locale);
   const queryMap = { ...resolvedSearchParams };
   if (!preferredVersion) {
     queryMap.fromHome = 'true';

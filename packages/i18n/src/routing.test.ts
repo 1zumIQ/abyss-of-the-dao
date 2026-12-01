@@ -1,5 +1,11 @@
 import { expect, it } from 'vitest';
-import { publicPathname, requestLocale } from '@daoyuan/i18n/routing';
+import {
+  localeAlternates,
+  localizedPathname,
+  openGraphLocale,
+  publicPathname,
+  requestLocale,
+} from '@daoyuan/i18n/routing';
 
 it('normalizes hidden locales without changing public paths or adjacent segments', () => {
   expect(publicPathname('/zh/v54')).toBe('/v54');
@@ -19,4 +25,36 @@ it('resolves a request locale from its prefix, saved preference, Accept-Language
   expect(requestLocale(request('/v55', { 'accept-language': 'zh;q=0, fr' }))).toBe('en');
   expect(requestLocale(request('/v55'))).toBe('en');
   expect(requestLocale(request('/workshop/zh/x'), '/workshop')).toBe('zh');
+});
+
+it.each([
+  ['/v54/characters/Lin', 'en', '', '/v54/characters/Lin'],
+  ['/v54/characters/Lin', 'zh', '', '/zh/v54/characters/Lin'],
+  ['/zh/v54/characters/Lin', 'en', '', '/v54/characters/Lin'],
+  ['/zh/v54', 'zh', '', '/zh/v54'],
+  ['/', 'zh', '', '/zh'],
+  ['/workshop/packages/x', 'zh', '/workshop', '/workshop/zh/packages/x'],
+  ['/workshop', 'zh', '/workshop', '/workshop/zh'],
+  ['/workshop/zh/packages/x', 'en', '/workshop', '/workshop/packages/x'],
+  ['/legal/terms', 'zh', '/workshop', '/legal/terms'],
+] as const)('addresses %s in %s under base path "%s" as %s', (pathname, locale, basePath, expected) => {
+  expect(localizedPathname(pathname, locale, basePath)).toBe(expected);
+});
+
+it('names the page locale as canonical and every locale as an hreflang alternate with English as x-default', () => {
+  expect(localeAlternates('/v54/characters/Lin', 'zh')).toEqual({
+    canonical: '/zh/v54/characters/Lin',
+    languages: { en: '/v54/characters/Lin', zh: '/zh/v54/characters/Lin', 'x-default': '/v54/characters/Lin' },
+  });
+  expect(localeAlternates('/workshop/zh/packages/x', 'en', '/workshop')).toEqual({
+    canonical: '/workshop/packages/x',
+    languages: { en: '/workshop/packages/x', zh: '/workshop/zh/packages/x', 'x-default': '/workshop/packages/x' },
+  });
+});
+
+it.each([
+  ['en', 'en_US', ['zh_CN']],
+  ['zh', 'zh_CN', ['en_US']],
+] as const)('describes a %s page to Open Graph as %s with the other locales as alternates', (locale, ogLocale, alternates) => {
+  expect(openGraphLocale(locale)).toEqual({ locale: ogLocale, alternateLocale: alternates });
 });

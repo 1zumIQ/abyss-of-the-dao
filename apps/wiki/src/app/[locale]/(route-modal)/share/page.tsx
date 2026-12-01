@@ -20,16 +20,16 @@ async function resolveSharePage(searchParams: Promise<SharePageSearchParams> | u
   const resolvedSearchParams = searchParams ? await searchParams : {};
   const query = searchParamsRecordToURLSearchParams(resolvedSearchParams).toString();
   return {
-    canonicalPath: query ? `/share?${query}` : '/share',
+    sharePath: query ? `/share?${query}` : '/share',
     result: await resolveCachedDirectShareLanding(query),
   };
 }
 
 export async function generateMetadata({ params, searchParams }: SharePageProps) {
-  const { canonicalPath, result } = await resolveSharePage(searchParams);
+  const { sharePath, result } = await resolveSharePage(searchParams);
   if (result.kind === 'invalid') notFound();
   const locale = parseLocale((await params).locale) ?? DEFAULT_LOCALE;
-  return metadataFromShareLanding(result, canonicalPath, locale);
+  return metadataFromShareLanding(result, sharePath, locale);
 }
 
 export default async function SharePage({ searchParams }: SharePageProps) {
