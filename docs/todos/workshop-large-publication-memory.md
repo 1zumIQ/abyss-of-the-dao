@@ -53,6 +53,13 @@ Normal MOD account quotas remain unchanged.
   projection, asserting its artifact/source identity and materialized inventory.
   ArrayBuffers are reported separately;
   this is not a total Worker memory measurement.
+- `release-preparation-memory.test.ts` runs Registry preparation and its replay
+  for a release whose frozen approval catalog exceeds 4.7 MB, in a child with a
+  112 MiB Node old-space cap. The earlier steps run uncapped and hand over a
+  PGlite dump, so the cap bounds preparation alone. It needed 113 MiB before
+  #758 and 97 MiB after it. The cap is a general regression bound, not a
+  #758 revert detector: it sits 1 MiB under the pre-#758 figure, and the
+  passing minimum varies by several MiB between runs.
 - `publication-runtime.workerd.test.ts` runs build/upload, public projection/
   upload/readback/recheck and private materialization as separate workerd
   invocations against local R2. It samples retained heap plus ArrayBuffer backing
