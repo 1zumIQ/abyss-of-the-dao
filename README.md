@@ -108,6 +108,14 @@ runtime. Install the declared dependencies from the repository root:
 pnpm install --frozen-lockfile
 ```
 
+`pnpm exec node --version` reports the Node.js version used by workspace scripts.
+CI uses `--no-runtime` after provisioning that version separately. If a local
+install skipped the runtime and `pnpm exec node --version` reports a different
+version, run `pnpm runtime set node <version>` with the pin in
+`devEngines.runtime.version` to restore the workspace runtime.
+
+Root verification and Cloudflare build commands check the runtime automatically.
+
 For local Tavern hosts, extensions and upstream data checkouts, see
 [third-party repositories and worktree initialization](./docs/development/third-party.md).
 
@@ -316,9 +324,11 @@ Run the narrowest row that matches, then let the hooks run: pre-commit runs
 `pnpm check:affected` and pre-push runs `pnpm verify:local`. Run repository-wide
 commands through the worktree slot when one is configured (below).
 
+Before a focused package command, run `pnpm verify:runtime` once.
+
 | Change | Run before committing |
 | --- | --- |
-| Code inside one workspace | `pnpm --filter <package> typecheck`, `pnpm --filter <package> lint` and the focused tests: `pnpm --filter <package> exec vitest run --config vitest.config.ts <test file>` |
+| Code inside one workspace | `pnpm --filter <package> typecheck`, `pnpm --filter <package> lint` and focused tests: `pnpm --filter <package> exec vitest run --config vitest.config.ts <test file>` |
 | Route wiring, barrels, runtime composition or public entries | Add `pnpm validate:module-boundaries` ([why](./CONTRIBUTING.md#workshop-import-boundaries)) |
 | Added or removed exports, files or dependencies | Add `pnpm validate:unused` |
 | Workspace, build, runtime or deployment boundaries | `pnpm check` and `pnpm build:cloudflare` |
