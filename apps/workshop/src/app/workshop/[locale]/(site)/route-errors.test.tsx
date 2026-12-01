@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps, ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { ManagementNavigationAccessProvider } from '@daoyuan/workshop-administration/ui/administration-navigation';
 import ConfigurationError from './(consumer)/configurations/error';
 import WorkshopAdministrationError from './(private)/admin/error';
 import CreatePackageError from './(private)/create/error';
@@ -125,7 +126,14 @@ describe('administration route error', () => {
   it('keeps the management rail around the failed page', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
-    render(<WorkshopAdministrationError error={createSensitiveError()} reset={vi.fn()} />);
+    render(
+      <ManagementNavigationAccessProvider value={{
+        access: 'reviewer', destinations: ['review', 'packages', 'wiki'],
+        counts: { pendingReviews: 0, stalledCleanup: null, failedWikiRuns: 0 },
+      }}>
+        <WorkshopAdministrationError error={createSensitiveError()} reset={vi.fn()} />
+      </ManagementNavigationAccessProvider>,
+    );
 
     expect(screen.getByRole('navigation', { name: 'Administration navigation' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Works' })).toHaveAttribute('href', '/workshop/admin/packages');

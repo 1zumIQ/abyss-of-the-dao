@@ -93,10 +93,7 @@ const ManagementNavigationAccessContext = createContext<
   WorkshopAdministrationNavigationViewV1 | undefined
 >(undefined);
 
-/**
- * Hands the frame the viewer's navigation read. Without one, while it loads or after it failed, the
- * rail shows every destination, as it did before the read existed.
- */
+/** Hands the frame the destinations confirmed for the current viewer. */
 export function ManagementNavigationAccessProvider({
   children,
   value,
@@ -183,14 +180,14 @@ function navigationCount(
 
 /**
  * The groups the viewer may open: a destination their account cannot open is left out, a group
- * left empty goes with it, and the queues carry their counts. Without a read every destination shows.
+ * left empty goes with it, and the queues carry their counts.
  */
 function useManagementNavigationGroups(): readonly ManagementNavigationGroup[] {
   const { locale } = useLocale();
   const navigation = useManagementNavigationAccess();
   return useMemo(() => {
+    if (!navigation || navigation.access === 'none') return [];
     const groups = getManagementNavigationGroups(locale);
-    if (!navigation) return groups;
     const open = new Set<string>(navigation.destinations);
     const counts: Partial<Record<ManagementNavigationSection, ManagementNavigationCount>> = {
       review: navigationCount(
