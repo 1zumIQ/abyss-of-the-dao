@@ -25,12 +25,12 @@ index 7822f53..49161ba 100644
  	if (typeof value === "string") return true;
 diff --git a/dist/daoyuan-patches.json b/dist/daoyuan-patches.json
 new file mode 100644
-index 0000000..e42e1b3
+index 0000000..f0233fd
 --- /dev/null
 +++ b/dist/daoyuan-patches.json
-@@ -0,0 +1,23 @@
+@@ -0,0 +1,24 @@
 +{
-+  "schemaVersion": 19,
++  "schemaVersion": 20,
 +  "data": {
 +    "package": "vinext",
 +    "packageVersion": "1.4.3",
@@ -48,7 +48,8 @@ index 0000000..e42e1b3
 +      "interception-source-response-vary",
 +      "external-history-restore-url-state",
 +      "contextual-loading-shell-cache-bypass",
-+      "request-owned-module-loads"
++      "request-owned-module-loads",
++      "navigation-signal-tracing"
 +    ]
 +  }
 +}
@@ -698,6 +699,23 @@ index 23e657f..88df4cb 100644
  		return responseWithCachePolicy(response, captured.body, outcome, browserCacheControl);
  	}
  	if (!admission || admission.policy === "deny" || !admission.representation || !admission.requestKey || !state.route || response.status >= 500) return responseWithCachePolicy(response, response.body, null, browserCacheControl);
+diff --git a/dist/server/framework-tracer.js b/dist/server/framework-tracer.js
+index 525508c..e35f8db 100644
+--- a/dist/server/framework-tracer.js
++++ b/dist/server/framework-tracer.js
+@@ -1,3 +1,4 @@
++import { isValidNavigationSignalError } from "../utils/navigation-signal.js";
+ import { isPromiseLike } from "../utils/promise.js";
+ //#region src/server/framework-tracer.ts
+ function resolveDescriptor(descriptor) {
+@@ -50,6 +51,7 @@
+ 	};
+ }
+ function recordFrameworkSpanError(span, error) {
++	if (isValidNavigationSignalError(error)) return;
+ 	span.recordException(error);
+ 	span.setAttribute("error.type", errorType(error));
+ 	span.setErrorStatus(error instanceof Error ? error.message : void 0);
 diff --git a/dist/shims/internal/als-registry.js b/dist/shims/internal/als-registry.js
 index 20cef33..92cdcf5 100644
 --- a/dist/shims/internal/als-registry.js

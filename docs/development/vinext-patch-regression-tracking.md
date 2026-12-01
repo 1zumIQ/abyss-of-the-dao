@@ -4,7 +4,7 @@
 
 This document tracks why each retained vinext patch exists, which behavior owns
 the fix, how later changes interact with it, and what must pass before changing
-or retiring it. It covers all fourteen capabilities in the installed vinext
+or retiring it. It covers all fifteen capabilities in the installed vinext
 manifest, the four capabilities retired by the 1.3.0 and 1.4.3 upgrades, the adjacent
 Cloudflare adapter and Response Store corrections (A01–A05), and the related metadata configuration. The [dependency patch index][patch-index] remains the short inventory;
 the [Wiki runtime specification][wiki-runtime] owns deployment and cache topology.
@@ -81,7 +81,7 @@ React 19.3.1 and plugin-rsc 0.5.38 remain compatible. Installation schema 16
 identifies ten retained capabilities plus the new V15 correction; V09 and V11
 are now upstream-owned. The two adapter corrections remain local. Schema 17
 (2026-11-12) adds V16, schema 18 (2026-11-21) adds V17 and schema 19
-(2026-11-22) adds V18 to the same package versions.
+(2026-11-22) adds V18. Schema 20 (2026-12-01) adds V19 to the same package versions.
 
 V07 also preserves a Route Handler's complete request identity before cache
 lookup. Upstream [#4445](https://github.com/cloudflare/vinext/pull/4445) drops
@@ -183,7 +183,7 @@ route identity and existing layout/segment preservation checks.
 ## Vinext capability registry
 
 The identifiers retain their original numbering. V04, V05, V09 and V11 are
-retired; the other fourteen match the installed manifest. Unless an upgrade note says
+retired; the other fifteen match the installed manifest. Unless an upgrade note says
 otherwise, “Interaction” describes the combined UI loading fix and the
 context-free RSC/empty-slot changes reviewed on 2026-10-18.
 
@@ -573,6 +573,18 @@ context-free RSC/empty-slot changes reviewed on 2026-10-18.
   layout loads to complete; all four time out on unpatched 1.4.3. A loaded route
   is shared without importing again.
 
+### V19 — `navigation-signal-tracing`
+
+A missing Workshop package calls `notFound()` in `generateMetadata`. Vinext
+propagated that signal to its 404 handler and also recorded it as a framework
+span exception. The framework tracer now consults Vinext's existing navigation
+signal validator before it records an exception, error type or error status.
+The [metadata tracing test][metadata-tracing-tests] exercises the installed
+metadata resolver and checks that ordinary metadata errors still reach the span.
+For this regression the installed patch SHA-256 was
+`40d411e70b47a8efad1ae3532922c67bf76bfab29eb2bb1359e38864a94470f0`.
+The Production observation is recorded in [#789][issue-789].
+
 ## Cloudflare adapter and adjacent configuration
 
 ### A01 — Propagate unsuccessful invalidation
@@ -787,8 +799,7 @@ objects written by this patch for any version namespace it reuses.
 
 The installation manifest is separate from these runtime/wire contracts. Its
 schema and capability tuple are current-only package metadata, installed together
-with the patch and lockfile. Schema 19 is not a new browser, database, or stored
-application protocol version; it only identifies the fourteen-capability set.
+with the patch and lockfile. Schema 20 identifies the fifteen installed capabilities.
 
 ## Recorded regression review
 
@@ -913,7 +924,10 @@ and distinguish local backing-store evidence from deployed edge evidence.
 | 2026-11-21 | V17 added to vinext 1.4.3; schema 18 | Contextual loading shells of routes without a loading boundary skip the Response Store. Focused installed-runtime tests only; no built-artifact run or deployment. |
 | 2026-11-22 | V18 added to vinext 1.4.3; schema 19 | Route, intercept and App initialization loads share only completed modules. Installed-runtime tests and a local built Preview Worker run with canceled first requests; local workerd honors `waitUntil()`, so the Production failure itself was not reproduced locally. No deployment. |
 | 2026-11-30 | A04 added: Response Store 1.1.5 patch | Installed-store workerd tests only; no deployment, no measured edge acceptance. |
+| 2026-12-01 | V19 added to vinext 1.4.3; schema 20 | Local installed-runtime metadata tracing regression for missing pages and ordinary failures. |
 
+[metadata-tracing-tests]: ../../apps/wiki/tooling/build/vinext/metadata-tracing.test.ts
+[issue-789]: https://github.com/1zumIQ/abyss-of-the-dao/issues/789
 [patch-index]: ../../patches/README.md
 [vinext-patch]: ../../patches/vinext@1.4.3.patch
 [cf-patch]: ../../patches/@vinext__cloudflare@1.3.3.patch

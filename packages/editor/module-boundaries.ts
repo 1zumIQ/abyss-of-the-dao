@@ -42,6 +42,7 @@ export default {
     'editor.ui.components.keyword-chips': ['editor.ui', 'i18n.react', 'domain.dymod'],
     'editor.ui.components.sortable-list': ['editor.ui', 'i18n.react'],
     'editor.domain': [
+      'monitoring.expected-rejection',
       'content.images',
       'domain.entry-content.resource',
       'domain.assets',
@@ -168,6 +169,7 @@ export default {
       'workshop-governance.identity.domain',
     ],
     'editor.authoring.server': [
+      'monitoring.expected-rejection',
       'content.workshop-identity',
       'domain.entry-content.resource',
       'assets.server',

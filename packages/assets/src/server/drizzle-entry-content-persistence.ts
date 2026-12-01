@@ -27,6 +27,7 @@ import { expireDrizzleWorkshopImageUpload } from './drizzle-expiry-persistence';
 import {
   activatePlannedObject,
   failure,
+  rejection,
   effectivePrivateResourceOwner,
   lockClaimIntent,
   lockClaimLineage,
@@ -70,7 +71,7 @@ async function lockReservedIntent(
     ));
   if (!preliminary) return failure('UPLOAD_INTENT_NOT_FOUND');
   if (preliminary.packageRecordId === null || preliminary.draftId === null) {
-    return failure('DRAFT_NOT_EDITABLE');
+    return rejection('DRAFT_NOT_EDITABLE');
   }
   let usage: Awaited<ReturnType<typeof lockUsage>> | undefined;
   const scope = await lockEditableDraftScope(transaction, record.actor, preliminary.draftId, async lockedScope => {
@@ -91,7 +92,7 @@ async function lockReservedIntent(
       eq(workshopImageUploadIntents.draftId, preliminary.draftId),
     ))
     .for('update');
-  if (!intent) return failure('DRAFT_NOT_EDITABLE');
+  if (!intent) return rejection('DRAFT_NOT_EDITABLE');
   if (intent.uploadDeadlineAt <= at) return failure('UPLOAD_INTENT_EXPIRED');
   if (intent.state !== 'reserved' || intent.quotaReleasedAt !== null) {
     return failure('UPLOAD_INTENT_STATE_CONFLICT');

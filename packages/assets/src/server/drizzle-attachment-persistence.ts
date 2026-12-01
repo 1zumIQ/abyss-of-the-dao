@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import { WorkshopImageError } from '@daoyuan/domain/assets';
 import { WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION } from '@daoyuan/domain/dymod/contracts';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -16,6 +17,7 @@ import { expireDrizzleWorkshopImageUpload } from './drizzle-expiry-persistence';
 import { transitionDisposablePrivateImageToPendingDelete } from './private-image-gc-transition';
 import {
   failure,
+  rejection,
   effectivePrivateResourceOwner,
   hasSameReferenceOwner,
   readAuthorizedDraftPackageScope,
@@ -91,7 +93,7 @@ export function createDrizzleWorkshopImageAttachmentPersistence(
         ))
         .limit(1);
       const packageScope = await readAuthorizedDraftPackageScope(transaction, record.actor, record.draftId);
-      if (!packageScope) return failure('DRAFT_NOT_EDITABLE');
+      if (!packageScope) return rejection('DRAFT_NOT_EDITABLE');
       const requiredPrivateUsageProfileIds = [
         ...(packageScope.packageType === 'dlc' ? [record.actor.profileId] : []),
         // The package owner's ledger is already locked by Editor; the old reference
@@ -157,7 +159,7 @@ export function createDrizzleWorkshopImageAttachmentPersistence(
 
         const currentAsset = lockedDraft.draft.assets[record.operation.assetId];
         if (record.operation.kind === 'replace' && !currentAsset) {
-          throw new WorkshopImageError('ASSET_NOT_FOUND', 'The Workshop asset does not exist');
+          throw markExpectedRejection(new WorkshopImageError('ASSET_NOT_FOUND', 'The Workshop asset does not exist'));
         }
         const createOperation = record.operation.kind === 'create'
           ? record.operation
