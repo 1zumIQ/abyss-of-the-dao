@@ -134,19 +134,12 @@ function createFixture(options: Readonly<{
   cacheValue?: unknown;
   cacheGetError?: Error;
   cacheSetError?: Error;
-  deferCounts?: boolean;
   now?: () => number;
 }> = {}) {
   const snapshot = registrySnapshot();
-  let resolveCounts: (() => void) | undefined;
   const counts = {
     record: vi.fn(),
     readSnapshot: vi.fn(async () => {
-      if (options.deferCounts) {
-        await new Promise<void>((resolve) => {
-          resolveCounts = resolve;
-        });
-      }
       return {
         asOf: new Date(authorityNow).toISOString(),
         counts: new Map([
@@ -192,7 +185,6 @@ function createFixture(options: Readonly<{
     counts,
     loadRegistry,
     readCurrent,
-    resolveCounts: () => resolveCounts?.(),
     service,
     snapshot,
   };
@@ -411,30 +403,43 @@ describe('download ranking service', () => {
     expect(fixture.cache.get.mock.calls[0]).not.toEqual(fixture.cache.get.mock.calls[1]);
   });
 
-  it('serves concurrent misses during the authority read and cache put without waiting for the put', async () => {
-    const fixture = createFixture({ deferCounts: true });
-    let finishPut!: () => void;
-    fixture.cache.set.mockReturnValueOnce(new Promise<void>((resolve) => {
-      finishPut = resolve;
+  it('serves and caches a second request while the first authority read is still pending', async () => {
+    const fixture = createFixture();
+    let rejectFirst!: (cause: Error) => void;
+    fixture.counts.readSnapshot.mockReturnValueOnce(new Promise<never>((_resolve, reject) => {
+      rejectFirst = reject;
     }));
     const first = fixture.service.readPage({ pageNumber: 1, pageSize: 1 });
-    const second = fixture.service.readPackage(alphaPackageId);
-    await vi.waitFor(() => {
-      expect(fixture.counts.readSnapshot).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(fixture.counts.readSnapshot).toHaveBeenCalledOnce());
+    await expect(fixture.service.readPackage(alphaPackageId)).resolves.toMatchObject({
+      data: { downloadCount: 5 },
     });
-    fixture.resolveCounts();
-    await expect(Promise.all([first, second])).resolves.toHaveLength(2);
-    const writing = fixture.backgroundTasks[0]!();
-    try {
-      await expect(fixture.service.readPackages([alphaPackageId])).resolves.toMatchObject({
-        data: { items: [{ packageId: alphaPackageId, downloadCount: 5 }] },
-      });
-      expect(fixture.counts.readSnapshot).toHaveBeenCalledOnce();
-      expect(fixture.cache.set).toHaveBeenCalledOnce();
-    } finally {
-      finishPut();
-      await writing;
-    }
+
+    const canceled = new DOMException('Request canceled', 'AbortError');
+    rejectFirst(canceled);
+    await expect(first).rejects.toMatchObject({ cause: canceled });
+    await expect(fixture.service.readPackages([alphaPackageId])).resolves.toMatchObject({
+      data: { items: [{ packageId: alphaPackageId, downloadCount: 5 }] },
+    });
+    expect(fixture.counts.readSnapshot).toHaveBeenCalledTimes(2);
+    expect(fixture.cache.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the fresher projection when an older Redis reply arrives last', async () => {
+    const fixture = createFixture();
+    let finishOlderRead!: () => void;
+    fixture.counts.readSnapshot.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => { finishOlderRead = resolve; });
+      return { asOf: new Date(authorityNow - 1_000).toISOString(), counts: new Map([[alphaPackageId, 4]]) };
+    });
+    const first = fixture.service.readPackage(alphaPackageId);
+    await vi.waitFor(() => expect(fixture.counts.readSnapshot).toHaveBeenCalledOnce());
+    await fixture.service.readPackage(alphaPackageId);
+    finishOlderRead();
+    await first;
+
+    expect((await fixture.service.readPackage(alphaPackageId)).data.downloadCount).toBe(5);
+    expect(fixture.backgroundTasks).toHaveLength(1);
   });
 
   it('rejects unsafe paging before reading Registry or counts', async () => {
