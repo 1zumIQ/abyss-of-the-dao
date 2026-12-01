@@ -16,7 +16,10 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 import semver from 'semver';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+import { buildOpeningDirectory } from '@daoyuan/domain/opening/directory-projection';
+import { identifyOpeningDirectory } from '@daoyuan/domain/registry/opening-directory';
 
 import {
   registrySnapshotPublicationSourceCodec,
@@ -632,6 +635,42 @@ describe('Registry Index publication composer v1', () => {
         publisher: { currentDisplayName: 'Current publisher' },
       },
     ]);
+  });
+
+  it.each([
+    {
+      base: 'previous',
+      setup: (v51: unknown) => previousBase([modPackage({})], [v51]),
+      overlaid: (base: RegistryIndexCompositionBaseV1) => base.verifiedIndex.current,
+    },
+    {
+      base: 'bootstrap',
+      setup: (v51: unknown) => composeRegistryBootstrapBaseV1({ cardManifests: [v51], packages: [] }),
+      overlaid: () => null,
+    },
+  ])('offers the Index it overlays to the opening directory resolver from a $base base', async ({ setup, overlaid }) => {
+    const [v51, v52] = await Promise.all([
+      loadPublishedCardManifest('5.1.0'),
+      loadPublishedCardManifest('5.2.0'),
+    ]);
+    const base = await setup(v51);
+    const emptyDirectory = await identifyOpeningDirectory(buildOpeningDirectory([]));
+    const resolveOpeningDirectory = vi.fn(async (_index: RegistryIndex, _previous: RegistryIndex | null) => emptyDirectory);
+
+    const result = await composeRegistryIndexPublicationV1({
+      base,
+      sourceEnvelope: registrySnapshotPublicationSourceCodec.encode({ kind: 'card_manifests_changed', cardManifests: [v51, v52] }),
+      expectedReleaseExecutionIdentity: null,
+      resolveOpeningDirectory,
+    });
+
+    expect(resolveOpeningDirectory).toHaveBeenCalledOnce();
+    const [target, previous] = resolveOpeningDirectory.mock.calls[0]!;
+    expect(target).toMatchObject({
+      cardManifests: result.verifiedIndex.current.cardManifests,
+      packages: result.verifiedIndex.current.packages,
+    });
+    expect(previous).toBe(overlaid(base));
   });
 
   it('replaces the full CardManifest set deterministically and rejects global name conflicts', async () => {

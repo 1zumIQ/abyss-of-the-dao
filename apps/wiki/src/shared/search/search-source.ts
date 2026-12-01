@@ -22,8 +22,9 @@ export function catalogSearchPolicyOf(source: CatalogSearchSource): SearchArtifa
 
 /**
  * The Wiki path of one search resource, `manifest` or `<scope>.<orama|legacy>`,
- * named by a session token. The Workshop token is the catalog revision, which
- * alone names the search, so its path carries no version segment.
+ * named by a session token. The Workshop token is the search manifest
+ * revision, which alone names the search and its artifacts, so its path
+ * carries no version segment.
  */
 export function catalogSearchResourcePath(source: CatalogSearchSource, resource: string, token: string): string {
   return source === WORKSHOP_SEARCH_SOURCE

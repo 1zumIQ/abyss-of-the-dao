@@ -266,10 +266,37 @@ function persistenceMock(
     listDecisions: unused,
     readSubmission: unused,
     readSubmissionAccess: unused,
+    readSubmissionContent: unused,
+    readSubmissionValidationReport: unused,
+    readSubmissionDecision: unused,
     lockDecisionTarget: unused,
     persistDecision: unused,
     ...overrides,
   };
+}
+
+type SourceReads = Pick<
+  TestReviewPersistence,
+  | 'readSubmissionAccess'
+  | 'readSubmissionContent'
+  | 'readSubmissionValidationReport'
+  | 'readSubmissionDecision'
+>;
+
+/** The access read and each source read of one submission, served from its full read. */
+function sourceReads(submission: ReviewSubmissionRead): SourceReads {
+  return {
+    readSubmissionAccess: async () => ({ ok: true, value: submission }),
+    readSubmissionContent: async () => ({ ok: true, value: submission }),
+    readSubmissionValidationReport: async () => ({ ok: true, value: submission.validationReportEnvelope }),
+    readSubmissionDecision: async () => ({ ok: true, value: submission.decision }),
+  };
+}
+
+/** Only the access read and the content read: a raw entry or content section uses no other. */
+function contentReads(submission: ReviewSubmissionRead): Partial<TestReviewPersistence> {
+  const { readSubmissionAccess, readSubmissionContent } = sourceReads(submission);
+  return { readSubmissionAccess, readSubmissionContent };
 }
 
 function frozenCatalog(value = createValidTrustedCatalog()) {
@@ -341,6 +368,7 @@ describe('Workshop review operations authorization', () => {
     const submission = { ...base, content: bundledContent, contentEnvelope: { schemaVersion: 4 as const, data: bundledContent } };
     let submissionReads = 0;
     const review = service(persistenceMock({
+      ...sourceReads(submission),
       readSubmission: async () => {
         submissionReads += 1;
         return { ok: true, value: submission };
@@ -362,8 +390,162 @@ describe('Workshop review operations authorization', () => {
         moderator, null, ids.submission, query as Parameters<typeof review.getSubmissionSection>[3],
       ));
     }
+    // Sections never use the full read.
+    expect(submissionReads).toBe(1);
     expect((await review.getSubmission(moderator, null, ids.submission)).initialSections)
       .toBeUndefined();
+  });
+
+  const servedBy = {
+    content: (reads: SourceReads) => ({ readSubmissionContent: reads.readSubmissionContent }),
+    validation: (reads: SourceReads) => ({
+      readSubmissionValidationReport: reads.readSubmissionValidationReport,
+    }),
+    decision: (reads: SourceReads) => ({ readSubmissionDecision: reads.readSubmissionDecision }),
+  } as const;
+
+  it.each([
+    ['package', 'content', (read: ReviewSubmissionRead) => ({ package: { id: read.content.package.id } })],
+    ['relations', 'content', (read: ReviewSubmissionRead) => ({
+      total: Object.keys(read.content.dependencies).length + Object.keys(read.content.conflicts).length,
+    })],
+    ['entries', 'content', (read: ReviewSubmissionRead) => ({ contentVersion: read.content.contentVersion })],
+    ['assets', 'content', (read: ReviewSubmissionRead) => ({ total: Object.keys(read.content.assets).length })],
+    ['styles', 'content', (read: ReviewSubmissionRead) => ({ total: read.content.ordering.styleOrder.length })],
+    ['opening-presets', 'content', (read: ReviewSubmissionRead) => ({
+      total: read.content.ordering.openingPresetOrder.length,
+    })],
+    ['validation', 'validation', (read: ReviewSubmissionRead) => ({
+      total: read.validationReportEnvelope.data.findings.length,
+    })],
+    ['feedback', 'decision', () => ({ items: [{ feedbackId: ids.feedback }] })],
+  ] as const)('serves the %s section from its own source', async (kind, source, served) => {
+    const submission = submissionRead({ decision: rejectedDecision() });
+    const reads = sourceReads(submission);
+    const review = service(persistenceMock({
+      readSubmissionAccess: reads.readSubmissionAccess,
+      ...servedBy[source](reads),
+    }));
+
+    const section = await review.getSubmissionSection(
+      actor(['moderator']),
+      null,
+      ids.submission,
+      kind === 'package' ? { kind } : { kind, offset: 0 },
+    );
+
+    expect(section).toMatchObject({ kind, ...served(submission) });
+  });
+
+  /** A submission with three validation findings and three rejection feedback items. */
+  function pagedSubmissionReads(): SourceReads {
+    const rejection = rejectedDecision();
+    if (rejection.outcome !== 'rejected') throw new TypeError('Expected a rejected decision fixture');
+    const [feedback] = rejection.feedback;
+    const submission = submissionRead({
+      decision: {
+        ...rejection,
+        feedback: [
+          ids.feedback,
+          '019b1022-8a8e-7a86-96e8-3d458ac3700e',
+          '019b1022-8a8e-7a86-96e8-3d458ac3700f',
+        ].map((feedbackId) => ({ ...feedback!, feedbackId })),
+      },
+    });
+    const findings = ['first', 'second', 'third'].map((name) => ({
+      source: 'validation' as const,
+      ruleId: 'entry-schema-v1',
+      ruleVersion: '1',
+      code: `${name}_finding`,
+      severity: 'warning' as const,
+      message: 'Entry is incomplete',
+      locator: { area: 'package' as const, target: { kind: 'package' as const }, pointer: '/summary' },
+      relatedLocators: [],
+    }));
+    const { data } = submission.validationReportEnvelope;
+    return {
+      ...sourceReads(submission),
+      readSubmissionValidationReport: async () => ({
+        ok: true,
+        value: {
+          ...submission.validationReportEnvelope,
+          data: { ...data, findings, summary: { ...data.summary, warningCount: findings.length } },
+        },
+      }),
+    };
+  }
+
+  it.each([
+    {
+      query: { kind: 'validation', offset: 1 },
+      items: [{ code: 'second_finding' }, { code: 'third_finding' }],
+    },
+    {
+      query: { kind: 'feedback', offset: 2 },
+      items: [{ feedbackId: '019b1022-8a8e-7a86-96e8-3d458ac3700f' }],
+    },
+  ] as const)('serves the $query.kind section from offset $query.offset', async ({ query, items }) => {
+    const review = service(persistenceMock(pagedSubmissionReads()));
+
+    await expect(review.getSubmissionSection(actor(['moderator']), null, ids.submission, query))
+      .resolves.toMatchObject({ kind: query.kind, items, total: 3, nextOffset: null });
+  });
+
+  it.each([
+    { kind: 'package' },
+    { kind: 'validation', offset: 0 },
+    { kind: 'feedback', offset: 0 },
+  ] as const)('hides the $kind section of a package type the actor cannot review before reading its source', async (query) => {
+    const review = service(persistenceMock({
+      readSubmissionAccess: async () => ({ ok: true, value: submissionRead({ packageType: 'dlc' }) }),
+    }));
+
+    await expect(review.getSubmissionSection(actor(['moderator']), null, ids.submission, query))
+      .rejects.toMatchObject({ code: 'SUBMISSION_NOT_FOUND' });
+  });
+
+  it.each<Readonly<{
+    read: string;
+    run: (review: ReturnType<typeof service>, moderator: WorkshopActor) => Promise<unknown>;
+  }>>([
+    {
+      read: 'README',
+      run: (review, moderator) => review.getSubmissionReadme(moderator, null, ids.submission),
+    },
+    {
+      read: 'raw entry',
+      run: (review, moderator) => review.openSubmissionEntry(
+        moderator, null, ids.submission, Object.keys(submissionRead().content.entries)[0]!,
+      ),
+    },
+    {
+      read: 'style',
+      run: (review, moderator) => review.getSubmissionStyle(moderator, null, ids.submission, 'assets/theme.css'),
+    },
+  ])('hides the $read of a package type the actor cannot review before reading it', async ({ run }) => {
+    const review = service(persistenceMock({
+      readSubmissionAccess: async () => ({ ok: true, value: submissionRead({ packageType: 'dlc' }) }),
+    }));
+
+    await expect(run(review, actor(['moderator'])))
+      .rejects.toMatchObject({ code: 'SUBMISSION_NOT_FOUND' });
+  });
+
+  it('serves a style from its content read, not the full submission read', async () => {
+    const base = submissionRead();
+    const styled = {
+      ...base.content,
+      styles: { 'assets/theme.css': ':root { --snow: #fff; }' },
+      ordering: { ...base.content.ordering, styleOrder: ['assets/theme.css'] },
+    };
+    const review = service(persistenceMock(contentReads({
+      ...base,
+      content: styled,
+      contentEnvelope: { schemaVersion: 4 as const, data: styled },
+    })));
+
+    await expect(review.getSubmissionStyle(actor(['moderator']), null, ids.submission, 'assets/theme.css'))
+      .resolves.toBe(':root { --snow: #fff; }');
   });
 
   it('enforces publisher, moderator, admin, and banned queue permissions', async () => {
@@ -902,9 +1084,10 @@ describe('Workshop review reads', () => {
     }
 
     function reviewOf(submission: ReviewSubmissionRead, entryContent?: ReviewEntryContentResolverFactory) {
-      const review = service(persistenceMock({
-        readSubmission: async () => ({ ok: true, value: submission }),
-      }), entryContent ? { entryContent } : {});
+      const review = service(
+        persistenceMock(contentReads(submission)),
+        entryContent ? { entryContent } : {},
+      );
       return {
         ...review,
         getSubmissionEntry: async (...args: Parameters<typeof review.openSubmissionEntry>) => (
@@ -915,9 +1098,10 @@ describe('Workshop review reads', () => {
 
     it('fetches a raw entry only after its read transaction has ended', async () => {
       const read = vi.fn(entryContentStore.resolver.read);
-      const opened = await service(persistenceMock({
-        readSubmission: async () => ({ ok: true, value: scriptSubmission() }),
-      }), { entryContent: () => ({ read }) }).openSubmissionEntry(actor(['moderator']), null, ids.submission, scriptEntryId);
+      const opened = await service(
+        persistenceMock(contentReads(scriptSubmission())),
+        { entryContent: () => ({ read }) },
+      ).openSubmissionEntry(actor(['moderator']), null, ids.submission, scriptEntryId);
       expect(read).not.toHaveBeenCalled();
       await expect(opened()).resolves.toMatchObject({ entryId: scriptEntryId, type: 'script' });
       expect(read).toHaveBeenCalledOnce();

@@ -47,6 +47,7 @@ import {
   PUBLICATION_BUILD_PROFILE_V2,
   PUBLICATION_BUILD_PROFILE_V3,
   PUBLICATION_BUILD_PROFILE_V4,
+  publicationBuildPlanWithoutCatalogWireSchema,
   publicationImagePathnameVersion,
   type FrozenPublicationPlan,
   type FrozenPublicationPlanV1,
@@ -1286,6 +1287,79 @@ describe('publication build plan v4', () => {
     // New approvals freeze profile v4 and encode the current plan version.
     expect(PUBLICATION_BUILD_PROFILE_V4.contentCompiler).toEqual(DYMOD_CONTENT_COMPILER_PROFILE_V4);
     expect(publicationBuildPlanCodec.encode(currentPlan()).schemaVersion).toBe(4);
+  });
+});
+
+describe('publication build plan without its approval catalog', () => {
+  type PlanWire = { schemaVersion: number; data: Record<string, unknown> };
+  const withoutCatalog = (bytes: string): PlanWire => {
+    const plan: PlanWire = JSON.parse(bytes);
+    delete plan.data.approvalCatalog;
+    return plan;
+  };
+  const changed = (bytes: string, change: (plan: PlanWire) => void): PlanWire => {
+    const plan = withoutCatalog(bytes);
+    change(plan);
+    return plan;
+  };
+  const decode = (plan: unknown) => publicationBuildPlanWithoutCatalogWireSchema.safeParse(plan);
+
+  it.each([
+    ['v1', frozenPlanV1, 1],
+    ['v2', frozenPlanV2, 1],
+    ['v3', frozenPlanV3, 1],
+    ['v4 with compiler profile v4', planBytesAt(4, 4), 2],
+  ] as const)('reads shipped Plan %s bytes without their catalog and keeps their image layout', (_version, bytes, pathnameVersion) => {
+    const decoded = decode(withoutCatalog(bytes));
+    if (!decoded.success) throw decoded.error;
+    expect(decoded.data.data).toEqual(withoutCatalog(bytes).data);
+    expect(publicationImagePathnameVersion(decoded.data.data.buildProfile)).toBe(pathnameVersion);
+  });
+
+  it.each([
+    ['Plan v1 with compiler profile v2', planBytesAt(1, 2)],
+    ['Plan v2 with compiler profile v3', planBytesAt(2, 3)],
+    ['Plan v3 with compiler profile v4', planBytesAt(3, 4)],
+  ])('rejects %s, a profile that version never admitted', (_case, bytes) => {
+    expect(decode(withoutCatalog(bytes)).error?.issues[0]?.path)
+      .toEqual(['data', 'buildProfile', 'contentCompiler', 'schemaVersion']);
+  });
+
+  it.each([
+    ['an unknown envelope version', ['schemaVersion'], (plan: PlanWire) => { plan.schemaVersion = 5; }],
+    ['no public origin', ['data', 'publicOrigin'], (plan: PlanWire) => { delete plan.data.publicOrigin; }],
+    ['an unknown compiler profile', ['data', 'buildProfile', 'contentCompiler', 'profile'], (plan: PlanWire) => {
+      plan.data.buildProfile = {
+        contentCompiler: { schemaVersion: 3, profile: 'workshop-dymod-content-v9' },
+        archive: JSON.parse(frozenArchiveProfileJson),
+      };
+    }],
+    ['a trust domain outside its environment', ['data', 'trustDomain'], (plan: PlanWire) => {
+      plan.data.trustDomain = 'production';
+    }],
+  ])('rejects a plan with %s', (_case, path, change) => {
+    expect(decode(changed(frozenPlanV3, change)).error?.issues[0]?.path).toEqual(path);
+  });
+
+  it('strips additive root and data fields and a leftover catalog', () => {
+    const plan: PlanWire = JSON.parse(frozenPlanV3);
+    const decoded = decode({
+      ...plan,
+      additiveRoot: 'future-plan-reader',
+      data: { ...plan.data, additiveData: { capability: 'future-plan-reader' } },
+    });
+    if (!decoded.success) throw decoded.error;
+    expect(decoded.data).toEqual(withoutCatalog(frozenPlanV3));
+  });
+
+  it('rejects an unknown source lineage key, as the full reader does', () => {
+    const addLineageKey = (plan: PlanWire) => {
+      plan.data.sourceLineage = { ...plan.data.sourceLineage as object, additive: true };
+    };
+    expect(decode(changed(frozenPlanV3, addLineageKey)).success).toBe(false);
+    const full: PlanWire = JSON.parse(frozenPlanV3);
+    addLineageKey(full);
+    expect(publicationBuildPlanCodec.safeDecode(full).success).toBe(false);
   });
 });
 

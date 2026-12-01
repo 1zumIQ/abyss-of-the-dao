@@ -20,6 +20,9 @@ export type WikiCatalogPointerPort = Readonly<{
   /**
    * Points the Wiki at `to` if it still serves `from`, which is what `read`
    * answered. The Wiki then refreshes the pages the change makes stale.
+   * Advancing to the catalog it already serves moves nothing; a run with
+   * nothing new to publish sends one so the Wiki can restore that catalog's
+   * refresh if an earlier alarm write was lost.
    * Throws `WikiCatalogPointerConflictError` when it serves another catalog.
    */
   advance(from: WikiResourceRevision | null, to: WikiResourceRevision): Promise<void>;

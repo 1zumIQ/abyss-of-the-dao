@@ -49,6 +49,7 @@ async function currentKeys(store: MemoryWikiDatasetStore): Promise<string[]> {
   const search = catalog.workshopSearch;
   keys.push(
     ...[catalog.workshopEntries, catalog.workshopCharacters, catalog.workshopLore, search?.manifest]
+      .concat(catalog.datasets.map(({ projection }) => projection))
       .flatMap((resource) => resource === undefined ? [] : [wikiDatasetKeys.resource(resource)]),
     ...(search?.artifacts ?? []).map(({ resource, scope }) => wikiDatasetKeys.search(resource, scope)),
   );
@@ -85,6 +86,19 @@ describe('takeDownWikiEntry', () => {
 
     // Nothing is left to take down.
     expect(await takeDownWikiEntry({ store, pointer: store.pointer, entry })).toEqual({ status: 'taken_down', catalogs: 0, deleted: 0, remaining: 0 });
+  });
+
+  it('keeps another package\'s projection that the catalog in service also names', async () => {
+    const store = createMemoryWikiDatasetStore();
+    const other = selectedEntry(3, { packageId: 'dlc:daoyuan.other', packageTitle: 'Other' });
+    await publish(store, [kept, other]);
+    await publish(store, [taken, kept, other]);
+    await publish(store, [kept, other]);
+
+    await takeDownWikiEntry({ store, pointer: store.pointer, entry });
+
+    expect(valuesNamingEntry(store)).toEqual([]);
+    expect((await currentKeys(store)).filter((key) => !store.values.has(key))).toEqual([]);
   });
 
   it('deletes the editions of the entry with it', async () => {

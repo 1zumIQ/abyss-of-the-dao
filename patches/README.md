@@ -181,6 +181,74 @@ browser wire format or an application storage schema.
 See the [Wiki cache plane](../docs/architecture/wiki-cloudflare-runtime.md#6-cache-plane)
 for the cache topology and deployment boundary.
 
+## Workers Response Store purge acknowledgement
+
+`@cloudflare/workers-response-store@1.1.5` acknowledged a scoped `purge()` from only the
+tombstones that call created ([#755](https://github.com/1zumIQ/abyss-of-the-dao/issues/755)).
+`@vinext/cloudflare@1.3.3` pins it, so one patched install serves both the Wiki and Workshop
+Workers. A scoped purge removes its matches' tag index in the same transaction. After an edge
+refusal (code `1134`), a same-scope retry therefore matched nothing and returned
+`edgePurgeAccepted: true` without an edge request, while the earlier tombstones waited for the
+`CacheMetadata` alarm. Three other cases ended the same way:
+
+- A partially refused purge: one refused 100-tag request left its whole 400-row group queued,
+  including tags the edge had accepted, and every later group with it.
+- A retry after some purged pages were stored again: it sent only the refilled keys.
+- A purge whose R2 tombstone write failed: the retry succeeded while R2 still served the purged
+  body.
+
+The patch makes each shard's `CacheMetadata` settle its whole queue for every scoped `purge()`
+and `invalidate()`. A settlement snapshots the shard's tombstone sequence when its first page
+starts and covers everything queued up to it. Each page is its own Durable Object call and does
+at most what one alarm retry does: it writes up to 400 R2 tombstones, then sends up to 400 queued
+edge updates. A large backlog therefore never runs inside one invocation's subrequest budget; the
+binding asks for pages until the settlement is done, and the call reports
+`edgePurgeAccepted: true` only when nothing up to the snapshot is still pending. R2 failures still
+throw; one ends the settlement after its page, and the caller's retry or the alarm writes the
+rest. Callers that ask for a page before it starts share it. Pages run one at a time, and the
+alarm's retry joins the same queue, so pages and the alarm never send a row twice at once. Two
+paths can still repeat a row's edge update alongside a page: the store's write-failure
+reconciliation (`invalidatePublishedRevision`), which still drains and purges one key outside the
+queue, and an edge request abandoned after the 60-second timeout below, which may still be in
+flight when a later page or the alarm resends its rows. Both repeat only an idempotent edge
+update. Edge updates go out as one Workers Cache request per kind for every 100 rows. Each
+accepted request is recorded at once and a page stops sending at the first refusal, so no attempt
+resends accepted work. A refusal does not stop the R2 updates, because R2 answers every Workers
+Cache miss: the settlement's later pages still write every R2 tombstone and stale rewrite up to
+the snapshot, and while the shard's last edge request stands refused they send nothing. A first
+page always sends. An edge request unanswered after 60 seconds counts as refused. A shard with
+nothing queued answers at once. The adapter correction
+[A01](../docs/development/vinext-patch-regression-tracking.md#a01--propagate-unsuccessful-invalidation)
+then throws on `false` to the existing caller retry boundary; no retry owner is added.
+[A04](../docs/development/vinext-patch-regression-tracking.md#a04--settle-queued-response-store-tombstones-before-acknowledging)
+records the design and its regression evidence.
+
+Acknowledgement is shard-wide, not tag-precise: queued rows keep no tags, so a call waits for,
+and fails on, everything queued on its shard when it settles, including other scopes' refused
+work. This deliberately departs from upstream's snapshot-only draining (its end-to-end case
+"purge only drains R2 and edge work from its snapshot"). The data cache's read path makes one
+such call: when a stored data entry fails to deserialize, `@vinext/cloudflare` awaits a
+`pathPrefixes` purge of it during the render. That read now waits for the shard's settlement and
+can hold the render while a large backlog settles; the handler still treats a failure as a miss.
+It needs a corrupt entry of the same version, so it has no separate path. `purgeEverything`,
+which no application calls, keeps upstream's acknowledgement, except that an R2 drain failure
+now throws without first sending the drained rows' edge purges; the alarm retries them.
+Miniflare provides no `ctx.cache`, so locally every purge on a store fails once one purge with
+matches has run there. Local workerd enforces neither the per-invocation subrequest budget nor
+the service-binding invocation cap, so the page bound has no local test, and whether that cap
+counts the object's loopback calls to `ResponseStoreBinding` is not verified. Alarm and inline
+serialization, a call joining another call's queued page, the 60-second edge timeout and
+`purgeEverything`'s change on an R2 drain failure have no test either; A04 gives the reasons.
+
+Upgrading does not fix this: 1.2.1 still acknowledges an identical retry early, and
+`@vinext/cloudflare@1.5.0`, which pins it, needs vinext `^1.4.7`.
+`apps/wiki/tooling/build/vinext/response-store-purge-retry.test.ts` runs the installed store in
+workerd with real SQLite metadata and R2 and a stubbed edge. Remove the patch when an upstream
+release no longer acknowledges a purge or invalidate while earlier tombstones are queued in R2 or
+at the edge, never lets concurrent settlements or alarm retries send a queued row twice at once,
+keeps each Durable Object call bounded, and passes that test without the patch. An upgrade to
+1.2.x must port the queue around its `purgeBatchWindow` and `edgeFlushScheduled`.
+
 ## zod size bounds before elements
 
 `zod@4.4.3` backports [colinhacks/zod#6652](https://github.com/colinhacks/zod/pull/6652)
