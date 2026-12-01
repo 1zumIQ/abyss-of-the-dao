@@ -243,11 +243,16 @@ serialization, a call joining another call's queued page, the 60-second edge tim
 Upgrading does not fix this: 1.2.1 still acknowledges an identical retry early, and
 `@vinext/cloudflare@1.5.0`, which pins it, needs vinext `^1.4.7`.
 `apps/wiki/tooling/build/vinext/response-store-purge-retry.test.ts` runs the installed store in
-workerd with real SQLite metadata and R2 and a stubbed edge. Remove the patch when an upstream
+workerd with real SQLite metadata and R2 and a stubbed edge. Remove the purge correction when an upstream
 release no longer acknowledges a purge or invalidate while earlier tombstones are queued in R2 or
 at the edge, never lets concurrent settlements or alarm retries send a queued row twice at once,
 keeps each Durable Object call bounded, and passes that test without the patch. An upgrade to
 1.2.x must port the queue around its `purgeBatchWindow` and `edgeFlushScheduled`.
+
+The same patch also scopes reads and writes to their binding invocation and
+includes the revision in active R2 object bytes. The encoding, legacy reader
+and independent retirement criteria are documented in
+[A05](../docs/development/vinext-patch-regression-tracking.md#a05--isolate-response-store-io-and-fence-r2-revisions).
 
 ## zod size bounds before elements
 

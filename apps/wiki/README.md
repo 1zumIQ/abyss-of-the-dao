@@ -44,6 +44,7 @@ Writer and reader rules, down-level emission and the index of every workspace's 
 | --- | --- | --- |
 | Quota/preferences/modal/markers | quota v4; portrait v3; image v1; favorites v2 entry IDs; other preference v1; history v2/scalar v1 | Quota v2/v3; portrait scalar/v1/v2; favorites legacy array/v1 names map through the permanent registry, unknown names drop; history raw path/flat/v1; other scalar/array lazy rewrite. Image v1 has no old reader. Owning colocated codecs |
 | Vinext patch capability manifest | v2 | First lineage; unknown/missing capability rejects. Wiki patch verification |
+| Response Store active R2 objects (Wiki and Workshop) | `revisionPrefix: "1"` in metadata, eight revision bytes before headers and payload | The shared [Response Store patch](../../docs/development/vinext-patch-regression-tracking.md#a05--isolate-response-store-io-and-fence-r2-revisions) reads unmarked objects in their original layout and upgrades them on the next write or stale rewrite. |
 | Fortune description HTTP | v1 | Shipped first version; owning client-data codec |
 | Wiki catalog pointer Durable Object state | initial v1, unreleased | The pointer, pending and settling refreshes and the retry count, stored by the Wiki's `WikiCatalogPointer` across deployments. State this version cannot decode is replaced from the `wiki:current` copy with a full refresh, which loses no publication. The refresh target it holds is also the body of the Wiki's internal page-refresh request, sent within one Worker version. Wiki `platform/providers/cloudflare/catalog-pointer` |
 
