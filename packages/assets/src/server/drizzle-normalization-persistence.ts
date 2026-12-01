@@ -58,17 +58,15 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
           eq(workshopImageUploadIntents.environment, record.environment),
         ));
       if (!preliminaryIntent) return failure('UPLOAD_INTENT_NOT_FOUND');
-      if (preliminaryIntent.packageRecordId === null || preliminaryIntent.draftId === null) {
-        return rejection('DRAFT_NOT_EDITABLE');
-      }
+      // Deleting a draft clears the intent's draft foreign key.
+      if (preliminaryIntent.draftId === null) return rejection('DRAFT_NOT_EDITABLE');
       const scope = await lockEditableDraftScope(
         transaction,
         record.actor,
         preliminaryIntent.draftId,
       );
-      if (!scope || scope.packageRecordId !== preliminaryIntent.packageRecordId) {
-        return rejection('DRAFT_NOT_EDITABLE');
-      }
+      if (!scope) return rejection('DRAFT_NOT_EDITABLE');
+      if (scope.packageRecordId !== preliminaryIntent.packageRecordId) return failure('DRAFT_NOT_EDITABLE');
       const ownerProfileId = effectivePrivateResourceOwner(record.actor, scope);
       const [intent] = await transaction
         .select()
@@ -110,7 +108,8 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
         ));
       if (!preliminaryIntent?.draftId) return failure('UPLOAD_INTENT_NOT_FOUND');
       const scope = await readAuthorizedDraftPackageScope(transaction, record.actor, preliminaryIntent.draftId);
-      if (!scope || scope.packageRecordId !== preliminaryIntent.packageRecordId) return failure('UPLOAD_INTENT_NOT_FOUND');
+      if (!scope) return failure('UPLOAD_INTENT_NOT_FOUND');
+      if (scope.packageRecordId !== preliminaryIntent.packageRecordId) return failure('DRAFT_NOT_EDITABLE');
       const result = await expireDrizzleWorkshopImageUpload(transaction, {
         environment: record.environment,
         uploadIntentId: record.uploadIntentId,
@@ -135,9 +134,7 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
           eq(workshopImageUploadIntents.environment, record.environment),
         ));
       if (!preliminaryIntent) return failure('UPLOAD_INTENT_NOT_FOUND');
-      if (preliminaryIntent.packageRecordId === null || preliminaryIntent.draftId === null) {
-        return rejection('DRAFT_NOT_EDITABLE');
-      }
+      if (preliminaryIntent.draftId === null) return rejection('DRAFT_NOT_EDITABLE');
       let usage: Awaited<ReturnType<typeof lockUsage>> | undefined;
       const scope = await lockEditableDraftScope(
         transaction,
