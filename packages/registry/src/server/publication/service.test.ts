@@ -964,6 +964,8 @@ function createHarness(options: Readonly<{
     }),
     lockPackageWithdrawalReservation: unsupported,
     hasPublishedReleases: async () => false,
+    readConsumerCacheRequests: unsupported,
+    readConsumerCachePackages: unsupported,
     finalizePostCas: async (transaction, input) => {
       mutations.push({ name: 'registry.finalize', transactionId: transaction.id });
       if (request === null || snapshot === null) throw new Error('missing state');

@@ -445,6 +445,8 @@ async function createHarness(options: Readonly<{
     readReleasePackageProjection: unsupported,
     lockPackageWithdrawalReservation: unsupported,
     hasPublishedReleases: async () => true,
+    readConsumerCacheRequests: unsupported,
+    readConsumerCachePackages: unsupported,
     finalizePostCas: async (_transaction, input) => {
       if (failFinalization) {
         failFinalization = false;
