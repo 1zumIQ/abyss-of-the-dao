@@ -1,141 +1,147 @@
 import { describe, expect, it, vi } from 'vitest';
 
+vi.mock('@daoyuan/workshop-observability/server/reporter', () => ({ reportWorkshopFailure: vi.fn() }));
+
 import { workshopExactReleasePagePath, workshopPackagePagePath } from '@daoyuan/content/workshop-identity';
-import {
-  projectRegistryWithdrawnPackageV1,
-  RegistryIndexSchemaVersion,
-  type RegistryAvailablePackageV6,
-  type RegistryIndex,
-} from '@daoyuan/domain/registry/snapshot';
-import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import type { RegistryConsumerCacheRefreshTarget } from '@daoyuan/registry/domain/consumer-cache-invalidation';
 import { workshopPublisherPagePath } from '@daoyuan/registry/domain/routes';
-import type { RegistrySnapshotPublicationSourceReadData } from '@daoyuan/registry/domain/snapshot-publication';
-import type { RegistryPublicationRequestRead } from './persistence';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
+import {
+  RegistryPublicationPersistenceError,
+  type RegistryConsumerCachePackageRead,
+  type RegistryConsumerCacheRequestRead,
+  type RegistryPublicationPersistence,
+} from './persistence';
 import { createRegistryConsumerCacheInvalidationService } from './consumer-cache-invalidation';
 
 const PUBLISHER = `pub_v1_${'a'.repeat(32)}`;
 const OTHER_PUBLISHER = `pub_v1_${'b'.repeat(32)}`;
-const PUBLICATION = '018f0000-0000-7000-8000-000000000001';
-const ATTEMPT = '018f0000-0000-7000-8000-000000000002';
 const REQUEST = '018f0000-0000-7000-8000-000000000003';
-const RECORD = '018f0000-0000-7000-8000-000000000004';
-const RELEASE = '018f0000-0000-7000-8000-000000000005';
 const SECOND_REQUEST = '018f0000-0000-7000-8000-000000000006';
-const CHANGED_AT = '2026-10-26T18:00:00.000Z';
 
-function modPackage(slug: string, publisherId = PUBLISHER): RegistryAvailablePackageV6 {
+/** A package row as PostgreSQL holds it: its identity, release versions and publication state. */
+type PackageFact = RegistryConsumerCachePackageRead & Readonly<{
+  publisherId: string | null;
+  firstPublished: boolean;
+}>;
+
+function modPackage(
+  slug: string,
+  packageRecordId: string,
+  publisherId = PUBLISHER,
+  firstPublished = true,
+): PackageFact {
   return {
+    packageRecordId,
     packageId: `mod:${publisherId}.${slug}`,
-    type: 'mod',
-    availability: 'available',
-    publisher: { publisherId, currentDisplayName: publisherId, currentAvatarUrl: null },
-    releases: ['1.1.0', '1.0.0'].map(version => ({
-      version,
-      availability: 'available',
-      displayName: slug,
-      summary: 'Cache invalidation fixture',
-      tags: ['story'],
-      publishedAt: CHANGED_AT,
-      contentVersion: 1,
-      counts: {
-        dependencies: 0, conflicts: 0, worldbookEntries: 0, characterEntries: 0,
-        regexEntries: 0, scriptEntries: 0, styles: 0, assets: 0, openingPresets: 0,
-      },
-      dependencies: {},
-      conflicts: {},
-      releaseDocument: {
-        pathname: `packages/${RECORD}/releases/${version}/release-document.json`,
-        sha256: 'a'.repeat(64), byteLength: 1024, mediaType: 'application/json',
-      },
-      artifact: { sha256: 'b'.repeat(64), byteLength: 2048, mediaType: DYMOD_ARTIFACT_MEDIA_TYPE },
-      thumbnail: null,
-    })),
+    versions: firstPublished ? ['1.1.0', '1.0.0'] : [],
+    publisherId,
+    firstPublished,
   };
 }
 
-const own = modPackage('changed');
-const sibling = modPackage('sibling');
-const withdrawnSibling = projectRegistryWithdrawnPackageV1(modPackage('withdrawn_sibling'));
-const unrelated = modPackage('unrelated', OTHER_PUBLISHER);
-const index: RegistryIndex = {
-  schemaVersion: RegistryIndexSchemaVersion,
-  packages: [own, sibling, withdrawnSibling, unrelated],
-  cardManifests: [],
-  openingDirectory: null,
+const own = modPackage('changed', '018f0000-0000-7000-8000-000000000004');
+const sibling = modPackage('sibling', '018f0000-0000-7000-8000-000000000007');
+// Withdrawal keeps the package row and its releases, so its pages stay in the publisher family.
+const withdrawnSibling = modPackage('withdrawn_sibling', '018f0000-0000-7000-8000-000000000008');
+const unrelated = modPackage('unrelated', '018f0000-0000-7000-8000-000000000009', OTHER_PUBLISHER);
+const draft = modPackage('draft', '018f0000-0000-7000-8000-00000000000a', PUBLISHER, false);
+const dlc: PackageFact = {
+  packageRecordId: '018f0000-0000-7000-8000-00000000000b',
+  packageId: 'dlc:daoyuan.expansion',
+  versions: ['1.0.0'],
+  publisherId: null,
+  firstPublished: true,
 };
+const packageFacts = [own, sibling, withdrawnSibling, unrelated, draft, dlc];
 
-function publication(): RegistrySnapshotPublicationSourceReadData {
+const succeeded = { environment: 'production', trustDomain: 'production', status: 'succeeded' } as const;
+
+function published(pkg: PackageFact = own, requestId = REQUEST): RegistryConsumerCacheRequestRead {
   return {
-    kind: 'release_published',
-    releasePublicationId: PUBLICATION,
-    plannedReleaseId: RELEASE,
-    package: {
-      packageRecordId: RECORD, packageId: own.packageId, type: 'mod', publisher: own.publisher!,
-    },
-    release: own.releases[0]!,
-    targetPackage: own,
-    publisherAuthority: {
-      type: 'mod',
-      publisher: { publisherId: PUBLISHER, publicProjectionRevision: 1, publicProjectionChangedAt: CHANGED_AT },
-    },
+    requestId, ...succeeded, kind: 'release_published',
+    packageRecordId: pkg.packageRecordId, packageId: pkg.packageId,
   };
 }
 
-function request(
-  source: RegistrySnapshotPublicationSourceReadData,
-  requestId = REQUEST,
-): RegistryPublicationRequestRead {
+function profileChanged(publisherId: string, requestId = REQUEST): RegistryConsumerCacheRequestRead {
+  return { requestId, ...succeeded, kind: 'publisher_profile_changed', publisherId };
+}
+
+function packageVisibility(kind: 'package_withdrawn' | 'package_restored'): RegistryConsumerCacheRequestRead {
+  return { requestId: REQUEST, ...succeeded, kind, packageRecordId: own.packageRecordId, packageId: own.packageId };
+}
+
+function releaseAvailability(kind: 'release_yanked' | 'release_restored'): RegistryConsumerCacheRequestRead {
   return {
-    requestId,
-    environment: 'production', trustDomain: 'production', kind: source.kind,
-    idempotencyKey: `release:${PUBLICATION}:attempt:${ATTEMPT}`,
-    packageRecordId: RECORD, releaseId: null, releasePublicationId: PUBLICATION,
-    plannedReleaseId: RELEASE, sourceAvailabilityRevision: 0, sourceChangedAt: CHANGED_AT,
-    sourceEnvelope: { schemaVersion: 3, data: source }, source, sourceHash: 'a'.repeat(64),
-    status: 'succeeded', allocatedGeneration: '7',
-    failure: null,
-    completedAt: CHANGED_AT, createdAt: CHANGED_AT, updatedAt: CHANGED_AT,
+    requestId: REQUEST, ...succeeded, kind,
+    packageRecordId: own.packageRecordId, packageId: own.packageId, version: '1.0.0',
   };
 }
 
 function service(
-  requests: readonly RegistryPublicationRequestRead[],
-  current: RegistryIndex | null = index,
+  requests: readonly RegistryConsumerCacheRequestRead[],
+  options: Readonly<{
+    facts?: readonly PackageFact[];
+    packageReadFailure?: Error;
+    /** A failure of the transaction itself, such as a lost connection, which persistence never wraps. */
+    transactionFailure?: Error;
+  }> = {},
 ) {
-  const readCurrentIndex = vi.fn(async () => current);
+  const facts = options.facts ?? packageFacts;
   let reading = false;
-  const resolve = createRegistryConsumerCacheInvalidationService({
-    environment: 'production', trustDomain: 'production',
-    runTransaction: async execute => execute(undefined),
-    registryPersistence: {
-      // Like one pg transaction client, reject a query issued while another is in flight.
-      readRequest: async (_transaction, requestId) => {
-        if (reading) throw new Error('Overlapping transaction query');
-        reading = true;
-        await Promise.resolve();
-        reading = false;
-        return requests.find(row => row.requestId === requestId) ?? null;
-      },
+  let packageReads = 0;
+  // Like one pg transaction client, reject a query issued while another is in flight.
+  async function query<Value>(read: () => Value): Promise<Value> {
+    if (reading) throw new Error('Overlapping transaction query');
+    reading = true;
+    await Promise.resolve();
+    reading = false;
+    return read();
+  }
+  const registryPersistence = {
+    readConsumerCacheRequests: async (_transaction, requestIds) => query(() => (
+      requests.filter(request => requestIds.includes(request.requestId))
+    )),
+    readConsumerCachePackages: async (_transaction, input) => {
+      packageReads += 1;
+      return query(() => {
+        if (options.packageReadFailure !== undefined) throw options.packageReadFailure;
+        // The documented filter: named records, or first-published MOD packages of named publishers.
+        return facts.filter(pkg => (
+          input.packageRecordIds.includes(pkg.packageRecordId)
+          || (pkg.firstPublished && pkg.publisherId !== null && input.publisherIds.includes(pkg.publisherId))
+        ));
+      });
     },
-    readCurrentIndex,
+  } satisfies Pick<RegistryPublicationPersistence<undefined>, 'readConsumerCacheRequests' | 'readConsumerCachePackages'>;
+  const resolver = createRegistryConsumerCacheInvalidationService({
+    environment: 'production', trustDomain: 'production',
+    runTransaction: async (execute) => {
+      if (options.transactionFailure !== undefined) throw options.transactionFailure;
+      return execute(undefined);
+    },
+    registryPersistence,
   });
-  return { ...resolve, readCurrentIndex };
+  return { ...resolver, packageReads: () => packageReads };
+}
+
+function familyPages(...packages: readonly PackageFact[]): string[] {
+  return packages.flatMap(pkg => [
+    workshopPackagePagePath(pkg.packageId),
+    ...pkg.versions.map(version => workshopExactReleasePagePath(pkg.packageId, version)),
+  ]);
 }
 
 const target: RegistryConsumerCacheRefreshTarget = { kind: 'requests', requestIds: [REQUEST] };
 
 describe('Registry consumer cache invalidation dependencies', () => {
   it('refreshes new-release pages and publisher convergence without evicting unrelated or historical API content', async () => {
-    const plan = await service([request(publication())]).resolveConsumerCacheInvalidation(target);
-    expect(plan.kind).toBe('scoped');
+    const plan = await service([published()]).resolveConsumerCacheInvalidation(target);
     if (plan.kind !== 'scoped') throw new Error('Expected scoped publication invalidation');
     expect(plan.pagePaths).toEqual([
       '/workshop',
-      ...[own, sibling, withdrawnSibling].flatMap(pkg => [
-        workshopPackagePagePath(pkg.packageId),
-        ...pkg.releases.map(release => workshopExactReleasePagePath(pkg.packageId, release.version)),
-      ]),
+      ...familyPages(own, sibling, withdrawnSibling),
       workshopPublisherPagePath(PUBLISHER),
     ].sort());
     expect(plan.apiScopes).toEqual(expect.arrayContaining([
@@ -147,13 +153,20 @@ describe('Registry consumer cache invalidation dependencies', () => {
     ]));
     expect(plan.apiScopes.some(scope => scope.kind === 'package' || scope.kind === 'release-availability')).toBe(false);
     expect(plan.pagePaths).not.toContain(workshopPackagePagePath(unrelated.packageId));
+    expect(plan.pagePaths).not.toContain(workshopPackagePagePath(draft.packageId));
+  });
+
+  it('refreshes a DLC publication without any publisher page or read', async () => {
+    const plan = await service([published(dlc)]).resolveConsumerCacheInvalidation(target);
+    if (plan.kind !== 'scoped') throw new Error('Expected scoped DLC invalidation');
+    expect(plan.pagePaths).toEqual(['/workshop', ...familyPages(dlc)].sort());
+    expect(plan.apiScopes.some(scope => (
+      scope.kind === 'publisher-profile' || scope.kind === 'publisher-packages'
+    ))).toBe(false);
   });
 
   it('refreshes publisher presentation without changing history, opening, or exact-release APIs', async () => {
-    const plan = await service([request({
-      kind: 'publisher_profile_changed', publisherId: PUBLISHER, publisher: own.publisher!,
-      publicProjectionRevision: 1, publicProjectionChangedAt: CHANGED_AT,
-    })]).resolveConsumerCacheInvalidation(target);
+    const plan = await service([profileChanged(PUBLISHER)]).resolveConsumerCacheInvalidation(target);
     if (plan.kind !== 'scoped') throw new Error('Expected scoped publisher invalidation');
     expect(plan.apiScopes).toEqual([
       { kind: 'directory' }, { kind: 'targets' },
@@ -166,29 +179,18 @@ describe('Registry consumer cache invalidation dependencies', () => {
 
   it.each(['package_withdrawn', 'package_restored'] as const)(
     'uses the package visibility boundary for %s', async kind => {
-      const common = { packageRecordId: RECORD, availabilityRevision: 1, availabilityUpdatedAt: CHANGED_AT };
-      const source: RegistrySnapshotPublicationSourceReadData = kind === 'package_withdrawn'
-        ? { kind, ...common, package: projectRegistryWithdrawnPackageV1(own) }
-        : { kind, ...common, availabilityRevision: 2, package: own };
-      const plan = await service([request(source)]).resolveConsumerCacheInvalidation(target);
+      const plan = await service([packageVisibility(kind)]).resolveConsumerCacheInvalidation(target);
       if (plan.kind !== 'scoped') throw new Error('Expected scoped package invalidation');
       expect(plan.apiScopes).toContainEqual({ kind: 'package', packageId: own.packageId });
       expect(plan.pagePaths).toContain(workshopExactReleasePagePath(own.packageId, '1.0.0'));
       expect(plan.pagePaths).toContain(workshopPublisherPagePath(PUBLISHER));
-      expect(plan.pagePaths).not.toContain(workshopPackagePagePath(unrelated.packageId));
+      expect(plan.pagePaths).not.toContain(workshopPackagePagePath(sibling.packageId));
     },
   );
 
   it.each(['release_yanked', 'release_restored'] as const)(
     'refreshes exact release authority without evicting immutable partitions for %s', async kind => {
-      const common = {
-        packageId: own.packageId, version: '1.0.0', releaseId: RELEASE,
-        availabilityRevision: 1, availabilityUpdatedAt: CHANGED_AT,
-      };
-      const source: RegistrySnapshotPublicationSourceReadData = kind === 'release_yanked'
-        ? { kind, ...common }
-        : { kind, ...common, availabilityRevision: 2, artifactPathname: `packages/${RECORD}/releases/1.0.0/package.dymod` };
-      const plan = await service([request(source)]).resolveConsumerCacheInvalidation(target);
+      const plan = await service([releaseAvailability(kind)]).resolveConsumerCacheInvalidation(target);
       if (plan.kind !== 'scoped') throw new Error('Expected scoped release invalidation');
       expect(plan.apiScopes).toContainEqual({ kind: 'release-availability', packageId: own.packageId, version: '1.0.0' });
       expect(plan.apiScopes.some(scope => scope.kind === 'package' || scope.kind === 'publisher-profile')).toBe(false);
@@ -197,41 +199,72 @@ describe('Registry consumer cache invalidation dependencies', () => {
     },
   );
 
-  it('invalidates only targets for CardManifest changes and nothing for descriptor renewal', async () => {
-    const cards = service([request({ kind: 'card_manifests_changed', cardManifests: [] })], null);
+  it('invalidates only targets for CardManifest changes without reading packages', async () => {
+    const cards = service([{ requestId: REQUEST, ...succeeded, kind: 'card_manifests_changed' }]);
     expect(await cards.resolveConsumerCacheInvalidation(target)).toEqual({
       kind: 'scoped', pagePaths: [], apiScopes: [{ kind: 'targets' }],
     });
-    expect(cards.readCurrentIndex).not.toHaveBeenCalled();
-    const renewal = service([request({ kind: 'snapshot_renewal', indexIdentity: { sha256: 'a'.repeat(64), byteLength: 100 } })], null);
+    expect(cards.packageReads()).toBe(0);
+  });
+
+  it('invalidates nothing for descriptor renewal without reading packages', async () => {
+    const renewal = service([{ requestId: REQUEST, ...succeeded, kind: 'snapshot_renewal' }]);
     expect(await renewal.resolveConsumerCacheInvalidation(target)).toEqual({ kind: 'none' });
-    expect(renewal.readCurrentIndex).not.toHaveBeenCalled();
+    expect(renewal.packageReads()).toBe(0);
   });
 
   it('unions completed mutation identities and deduplicates shared page and API dependencies', async () => {
-    const profile = request({
-      kind: 'publisher_profile_changed', publisherId: OTHER_PUBLISHER,
-      publisher: unrelated.publisher!, publicProjectionRevision: 1, publicProjectionChangedAt: CHANGED_AT,
-    }, SECOND_REQUEST);
-    const resolver = service([request(publication()), profile]);
-    const plan = await resolver.resolveConsumerCacheInvalidation({ kind: 'requests', requestIds: [REQUEST, SECOND_REQUEST, REQUEST] });
+    const resolver = service([published(), profileChanged(OTHER_PUBLISHER, SECOND_REQUEST)]);
+    const plan = await resolver.resolveConsumerCacheInvalidation({
+      kind: 'requests', requestIds: [REQUEST, SECOND_REQUEST, REQUEST],
+    });
     if (plan.kind !== 'scoped') throw new Error('Expected merged invalidation');
     expect(plan.pagePaths).toContain(workshopPackagePagePath(unrelated.packageId));
+    expect(plan.pagePaths).toContain(workshopPackagePagePath(sibling.packageId));
     expect(plan.apiScopes.filter(scope => scope.kind === 'directory')).toHaveLength(1);
     expect(plan.pagePaths.filter(path => path === '/workshop')).toHaveLength(1);
+    expect(resolver.packageReads()).toBe(1);
   });
 
-  it('keeps full recovery fallback when a durable request or historical page set cannot be recovered', async () => {
-    expect(await service([]).resolveConsumerCacheInvalidation(target)).toEqual({ kind: 'all' });
-    expect(await service([{ ...request(publication()), status: 'running' }]).resolveConsumerCacheInvalidation(target)).toEqual({ kind: 'all' });
-    expect(await service([{ ...request(publication()), environment: 'preview' }]).resolveConsumerCacheInvalidation(target)).toEqual({ kind: 'all' });
-    expect(await service([request(publication())], null).resolveConsumerCacheInvalidation(target)).toEqual({ kind: 'all' });
+  it.each([
+    ['missing', []],
+    ['running', [{ ...published(), status: 'running' }]],
+    ['foreign-environment', [{ ...published(), environment: 'preview', trustDomain: 'preview' }]],
+  ] as const)('keeps the full refresh for a %s request', async (_case, requests) => {
+    expect(await service(requests).resolveConsumerCacheInvalidation(target)).toEqual({ kind: 'all' });
   });
 
-  it('propagates storage and verification failures to the refresh caller', async () => {
-    const failure = new Error('Index read failed');
-    const resolver = service([request(publication())]);
-    resolver.readCurrentIndex.mockRejectedValueOnce(failure);
+  it.each([
+    ['release_published', published()],
+    ['package_withdrawn', packageVisibility('package_withdrawn')],
+    ['release_yanked', releaseAvailability('release_yanked')],
+  ] as const)('keeps the full refresh when the package of a %s request is missing', async (_kind, request) => {
+    const facts = packageFacts.filter(pkg => pkg !== own);
+    expect(await service([request], { facts }).resolveConsumerCacheInvalidation(target)).toEqual({ kind: 'all' });
+  });
+
+  it('keeps the full refresh and warns when stored scope facts are invalid', async () => {
+    const integrity = new RegistryPublicationPersistenceError('data_integrity', 'Stored Registry cache scope facts are invalid');
+    const resolver = service([published()], { packageReadFailure: integrity });
+    expect(await resolver.resolveConsumerCacheInvalidation(target)).toEqual({ kind: 'all' });
+    expect(reportWorkshopFailure).toHaveBeenCalledExactlyOnceWith(integrity, expect.objectContaining({
+      level: 'warning',
+      operation: 'resolve_consumer_cache_scope',
+      retryable: false,
+    }));
+  });
+
+  const infrastructure = new RegistryPublicationPersistenceError(
+    'infrastructure',
+    'Registry publication persistence operation failed',
+  );
+  const connectionReset = new Error('connection reset');
+  it.each([
+    { failing: 'a storage read', failure: infrastructure, options: { packageReadFailure: infrastructure } },
+    { failing: 'the transaction', failure: connectionReset, options: { transactionFailure: connectionReset } },
+  ])('propagates a failure of $failing to the refresh caller', async ({ failure, options }) => {
+    const resolver = service([published()], options);
     await expect(resolver.resolveConsumerCacheInvalidation(target)).rejects.toBe(failure);
+    expect(reportWorkshopFailure).not.toHaveBeenCalled();
   });
 });
