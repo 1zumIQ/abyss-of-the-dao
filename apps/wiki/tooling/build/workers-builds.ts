@@ -17,6 +17,7 @@ import {
 } from '@daoyuan/cli/sentry';
 import { readEnabledSentryDsn } from '@daoyuan/monitoring/sentry';
 import { withoutBuildCacheCredentials, workersBuildCache } from '@daoyuan/workers-builds/cache';
+import { assertWorkersBuildNodeRuntime } from '@daoyuan/workers-builds/node-runtime';
 import {
   assertWorkersBuildArtifact,
   resolveWorkersBuildArtifactPath,
@@ -289,6 +290,7 @@ async function publish(
 }
 
 async function main(): Promise<void> {
+  assertWorkersBuildNodeRuntime(monorepoRoot);
   const action = actionSchema.parse(process.argv[2]);
   const input = parseWikiWorkersBuildInput(process.env);
   if (action === 'prepare') {

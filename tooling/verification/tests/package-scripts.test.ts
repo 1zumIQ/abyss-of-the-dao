@@ -1,6 +1,8 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
-import { resolve } from 'node:path';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { dirname, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { skippedInput, type DryRunTask } from '../check-affected.ts';
@@ -603,6 +605,54 @@ describe('monorepo operational safety', () => {
     expect(workshopPackage.scripts?.test).toContain('test:workflow:cloudflare');
     expect(workshopPackage.scripts).not.toHaveProperty('test:workflow');
     expect(rootPackage.scripts).not.toHaveProperty('test:workflow');
+  });
+
+  it('stops verification and Cloudflare builds under a different Node.js version', () => {
+    const fixture = mkdtempSync(resolve(tmpdir(), 'daoyuan-check-runtime-'));
+    const guard = 'tooling/workers-builds/src/node-runtime.mjs';
+    const expectedVersion = '0.0.0';
+    try {
+      mkdirSync(dirname(resolve(fixture, guard)), { recursive: true });
+      copyFileSync(resolve(root, guard), resolve(fixture, guard));
+      writeFileSync(resolve(fixture, 'package.json'), JSON.stringify({
+        ...rootPackage,
+        devEngines: { runtime: { name: 'node', version: expectedVersion, onFail: 'download' } },
+      }));
+
+      for (const script of ['check', 'check:test', 'check:affected', 'test', 'verify:local', 'build']) {
+        const result = spawnSync('pnpm', ['-s', 'run', script], { cwd: fixture, encoding: 'utf8' });
+
+        expect(result.status, script).toBe(1);
+        expect(result.stderr, script).toContain(`requires Node.js ${expectedVersion}`);
+        expect(result.stderr, script).toContain(`pnpm runtime set node ${expectedVersion}`);
+      }
+    } finally {
+      rmSync(fixture, { recursive: true, force: true });
+    }
+  });
+
+  const expectedNodeVersion = (rootPackage as { devEngines: { runtime: { version: string } } }).devEngines.runtime.version;
+
+  it.each([
+    'apps/wiki/tooling/build/workers-builds.ts',
+    'apps/workshop/tooling/build/workers-builds.ts',
+    'apps/check-ip/tooling/build/workers-builds.ts',
+    'apps/notification-worker/tooling/build/workers-builds.ts',
+  ])('stops the hosted Workers Builds starter before it reads its action under a different Node.js version', (starter) => {
+    const pathname = resolve(root, starter);
+    const program = [
+      "Object.defineProperty(process.versions, 'node', { value: '0.0.0' });",
+      `process.argv[1] = ${JSON.stringify(pathname)};`,
+      `void import(${JSON.stringify(pathToFileURL(pathname).href)});`,
+    ].join(' ');
+    const result = spawnSync('pnpm', ['exec', 'tsx', '--eval', program], {
+      cwd: resolve(dirname(pathname), '../..'),
+      encoding: 'utf8',
+    });
+
+    expect(result.status, starter).toBe(1);
+    expect(`${result.stdout}${result.stderr}`, starter)
+      .toContain(`Workers Build requires Node.js ${expectedNodeVersion}. Found 0.0.0`);
   });
 
   it('declares all verification tasks and their cache inputs', () => {

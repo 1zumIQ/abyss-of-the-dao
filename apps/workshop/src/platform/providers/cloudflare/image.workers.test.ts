@@ -210,18 +210,21 @@ describe('Cloudflare image normalization', () => {
     const mainOutput = new Promise<ImageTransformationResult>((resolve) => {
       resolveMain = resolve;
     });
+    let bothOutputsStarted!: () => void;
+    const outputsStarted = new Promise<void>((resolve) => { bothOutputsStarted = resolve; });
     provider.output.mockReset()
       .mockReturnValueOnce(mainOutput)
-      .mockResolvedValueOnce(transformationResult(normalizedWebp));
+      .mockImplementationOnce(() => {
+        bothOutputsStarted();
+        return Promise.resolve(transformationResult(normalizedWebp));
+      });
     Object.assign(env, { IMAGES: provider.binding });
 
     const normalization = normalizeWorkshopImage({
       bytes: sourcePng,
       declaredMediaType: 'image/png',
     });
-    await vi.waitFor(() => {
-      expect(provider.output).toHaveBeenCalledTimes(2);
-    });
+    await outputsStarted;
     resolveMain(transformationResult(normalizedWebp));
     const normalized = await normalization;
 
