@@ -1,11 +1,11 @@
 // @vitest-environment node
 
-import { webcrypto } from 'node:crypto';
+import { createHash, webcrypto } from 'node:crypto';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CATALOG_SEARCH_SCOPES, WIKI_ENTRY_SEARCH_SCOPES } from '@daoyuan/content/search';
 import { REGISTERED_VERSION_KEYS } from '@daoyuan/content/versioning';
-import { wikiDatasetKeys, wikiDatasetManifestCodec } from '@daoyuan/content/wiki-dataset';
+import { wikiCatalogCodec, wikiDatasetKeys, wikiDatasetManifestCodec } from '@daoyuan/content/wiki-dataset';
 import { WORKSHOP_SEARCH_SOURCE, isWorkshopSearchShard } from '@daoyuan/content/workshop-search';
 import { createWikiDatasetReader, WikiDatasetUnavailableError } from '@daoyuan/data/dataset-reader';
 import { getServerCatalogSearchProvider } from '@daoyuan/data/search';
@@ -218,14 +218,15 @@ describe('Workshop search resources', () => {
     documents: [workshopCharacter({ index: 2, title: '江澄', summary: '云梦江氏宗主。', extras: { 灵根: '水' } })],
   };
   let search: Awaited<ReturnType<typeof buildFixtureWorkshopSearch>>;
+  type Artifact = (typeof search.artifacts)[number];
 
   beforeAll(async () => {
     search = await buildFixtureWorkshopSearch([template, sky]);
   });
 
-  /** Publishes both packages, with the Workshop search unless `searched` is false; returns the catalog revision. */
-  function publish(searched = true) {
-    return publishWorkshopDatasets(memory, [template, sky], {
+  /** Publishes the packages, with the Workshop search unless `searched` is false; returns the catalog revision. */
+  function publish(searched = true, datasets: readonly WorkshopDatasetFixture[] = [template, sky]) {
+    return publishWorkshopDatasets(memory, datasets, {
       builtin: listProducedWikiDatasets(produced),
       ...(searched ? { search } : {}),
     });
@@ -235,21 +236,37 @@ describe('Workshop search resources', () => {
     return createWikiDatasetReader({ store: memory });
   }
 
+  /** The search manifest revision, from an independent SHA-256 of the published bytes. */
+  function manifestRevision() {
+    return createHash('sha256').update(search.manifest).digest('hex');
+  }
+
   it('hands a list the session of the catalog\'s verified search manifest, or none without search', async () => {
-    const token = publish();
+    publish();
     await expect(loadCatalogWorkshopSearchSession(reader(), 'characters')).resolves.toEqual({
       sourceVersion: WORKSHOP_SEARCH_SOURCE,
       searchRevision: search.searchRevision,
-      token,
+      token: manifestRevision(),
     });
     publish(false);
     await expect(loadCatalogWorkshopSearchSession(reader(), 'characters')).resolves.toBeNull();
   });
 
-  it('serves the published bytes as immutable resources named by the catalog revision', async () => {
-    const token = publish();
-    // A later catalog does not change what the token names.
+  it('keeps one session token across catalogs that publish the same search', async () => {
+    const before = publish();
+    const { token } = (await loadCatalogWorkshopSearchSession(reader(), 'characters'))!;
+    const [character, ...rest] = template.documents;
+    const after = publish(true, [{ ...template, documents: [{ ...character!, body: 'A revised body.' }, ...rest] }, sky]);
+    expect(after).not.toBe(before);
+
+    await expect(loadCatalogWorkshopSearchSession(reader(), 'characters')).resolves.toMatchObject({ token });
+  });
+
+  it('serves the published bytes as immutable resources named by the search manifest revision', async () => {
+    const catalog = publish();
+    // Neither a later catalog nor the publishing catalog's retention changes what the token names.
     publish(false);
+    memory.values.delete(wikiDatasetKeys.catalog(catalog));
     const locate = createWorkshopSearchResourceLocator(reader());
     const expected = new Map([
       ['manifest', search.manifest],
@@ -260,22 +277,26 @@ describe('Workshop search resources', () => {
     ]);
     expect([...expected.keys()]).toHaveLength(1 + WIKI_ENTRY_SEARCH_SCOPES.length * 2);
     for (const [name, bytes] of expected) {
-      const response = await getSearchResourceResponse(locate, isWorkshopSearchShard, `${name}.${token}.json`);
+      const response = await getSearchResourceResponse(locate, isWorkshopSearchShard, `${name}.${manifestRevision()}.json`);
       expect(response.status).toBe(200);
       expect(response.headers.get('Cache-Control')).toBe('public, max-age=31536000, immutable, no-transform');
       expect(await response.text()).toBe(bytes);
     }
   });
 
-  it('answers a gone token 410 and an unsearched catalog or foreign-scope resource 404, uncached', async () => {
-    const token = publish();
-    const unsearchedToken = publish(false);
+  it('answers a gone token 410 and a token of another resource or a foreign-scope resource 404, uncached', async () => {
+    const catalog = publish();
+    const token = manifestRevision();
+    const { data } = wikiCatalogCodec.decodeJson(memory.values.get(wikiDatasetKeys.catalog(catalog))!);
+    const builtin = wikiDatasetManifestCodec.decodeJson(memory.values.get(wikiDatasetKeys.dataset(manifestOf('v53')))!).data;
+    const builtinSearch = builtin.resources.find(({ name }) => name === 'search-manifest')!.resource;
     const locate = createWorkshopSearchResourceLocator(reader());
     for (const [resource, status, request] of [
       [`manifest.${'e'.repeat(64)}.json`, 410],
+      [`manifest.${catalog}.json`, 410],
       [`manifest.${manifestOf('v53')}.json`, 410],
-      [`characters.orama.${unsearchedToken}.json`, 404],
-      [`manifest.${unsearchedToken}.json`, 404],
+      [`manifest.${data.workshopLore!}.json`, 404],
+      [`manifest.${builtinSearch}.json`, 404],
       [`fortunes.orama.${token}.json`, 404],
       [`characters-00.orama.${token}.json`, 404],
       [`characters-00.orama.${token}.json`, 404, new Request('https://wiki.test/search', { headers: { 'If-None-Match': '*' } })],
@@ -284,23 +305,67 @@ describe('Workshop search resources', () => {
       expect(response.status).toBe(status);
       expect(response.headers.get('Cache-Control')).toBe('no-store');
     }
-    // A catalog token does not name a builtin version's resources either.
-    const builtin = await getCatalogSearchResourceResponse(
+    // A Workshop token does not name a builtin version's resources either.
+    const builtinResponse = await getCatalogSearchResourceResponse(
       createDatasetSearchResourceLocator(reader()),
       'v53',
       `manifest.${token}.json`,
     );
-    expect(builtin.status).toBe(410);
+    expect(builtinResponse.status).toBe(410);
   });
 
-  it('fails with the retryable reader error when a published search resource is unusable', async () => {
-    const token = publish();
+  it('answers a manifest that retention deleted after serving it with 410, read with the short miss cache', async () => {
+    publish();
+    const locate = createWorkshopSearchResourceLocator(reader());
+    const name = `manifest.${manifestRevision()}.json`;
+    expect((await getSearchResourceResponse(locate, isWorkshopSearchShard, name)).status).toBe(200);
+    memory.values.delete(wikiDatasetKeys.resource(manifestRevision()));
+
+    const start = memory.requestedReads.length;
+    const response = await getSearchResourceResponse(locate, isWorkshopSearchShard, name);
+    expect(response.status).toBe(410);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(memory.requestedReads.slice(start)).toEqual([wikiDatasetKeys.resource(manifestRevision())]);
+  });
+
+  it('fails a page\'s session with the retryable reader error when the catalog\'s manifest bytes do not hash to their revision', async () => {
+    publish();
+    const reissued = JSON.parse(search.manifest) as { data: { generatedAt: string } };
+    reissued.data.generatedAt = '2000-01-01T00:00:00.000Z';
+    memory.values.set(wikiDatasetKeys.resource(manifestRevision()), JSON.stringify(reissued));
+
+    await expect(loadCatalogWorkshopSearchSession(reader(), 'characters'))
+      .rejects.toMatchObject({ name: 'WikiDatasetUnavailableError', key: wikiDatasetKeys.resource(manifestRevision()) });
+  });
+
+  it.each([
+    {
+      unusable: 'a tampered artifact',
+      tamper: ({ revision, scope }: Artifact) => memory.values.set(wikiDatasetKeys.search(revision, scope), '{"broken":true}'),
+      key: () => wikiDatasetKeys.resource(manifestRevision()),
+    },
+    {
+      unusable: 'a missing artifact',
+      tamper: ({ revision, scope }: Artifact) => memory.values.delete(wikiDatasetKeys.search(revision, scope)),
+      key: ({ revision, scope }: Artifact) => wikiDatasetKeys.search(revision, scope),
+    },
+    {
+      unusable: 'manifest bytes that do not hash to their revision',
+      tamper: () => {
+        const reissued = JSON.parse(search.manifest) as { data: { generatedAt: string } };
+        reissued.data.generatedAt = '2000-01-01T00:00:00.000Z';
+        memory.values.set(wikiDatasetKeys.resource(manifestRevision()), JSON.stringify(reissued));
+      },
+      key: () => wikiDatasetKeys.resource(manifestRevision()),
+    },
+  ])('fails with the retryable reader error for $unusable', async ({ tamper, key }) => {
+    publish();
     const artifact = search.artifacts[0]!;
-    memory.values.set(wikiDatasetKeys.search(artifact.revision, artifact.scope), '{"broken":true}');
+    tamper(artifact);
     const locate = createWorkshopSearchResourceLocator(reader());
     const kind = artifact.kind === 'documents' ? 'legacy' : 'orama';
-    await expect(getSearchResourceResponse(locate, isWorkshopSearchShard, `${artifact.scope}.${kind}.${token}.json`))
-      .rejects.toMatchObject({ name: 'WikiDatasetUnavailableError', key: wikiDatasetKeys.catalog(token) });
+    await expect(getSearchResourceResponse(locate, isWorkshopSearchShard, `${artifact.scope}.${kind}.${manifestRevision()}.json`))
+      .rejects.toMatchObject({ name: 'WikiDatasetUnavailableError', key: key(artifact) });
   });
 
   it.each([

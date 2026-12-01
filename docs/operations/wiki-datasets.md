@@ -169,7 +169,8 @@ it cannot read the deleted catalog to compare.
 The scheduled `retain` run deletes keys that no retained catalog reaches and
 that were written more than seven days ago. Retained catalogs are the current
 one and every catalog superseded inside those seven days, so a browser session
-pinned to an older catalog keeps working for a week. A run deletes at most
+pinned to an older catalog, or to the Workshop search manifest it published,
+keeps working for a week. A run deletes at most
 1,000 keys and reports the rest as `remaining` in its `wiki.publication_run`
 record. It deletes nothing while no catalog is published.
 
@@ -181,7 +182,7 @@ No operator step is needed. To see what it did, filter
 Removing an entry from publication (unpublishing it, withdrawing its package,
 yanking its release) takes it out of the catalog at the next run. Its bytes
 stay in KV for the retention window, where sessions pinned to an older catalog
-can still read them. A takedown deletes them now.
+or to the Workshop search it references can still read them. A takedown deletes them now.
 
 1. Remove the entry from publication: "Unpublish" on
    `/workshop/admin/wiki/entries/<entryId>`, or the moderation action on its
@@ -211,8 +212,8 @@ A takedown does not reach:
 - The release's own objects. Its images and their OG derivatives belong to
   the Workshop release and leave with it.
 
-Sessions pinned to a deleted catalog resolve the current one again, once, as
-they do after retention.
+Sessions pinned to a deleted catalog or Workshop search manifest resolve the
+current one again, once, as they do after retention.
 
 ## Workshop Wiki history
 
