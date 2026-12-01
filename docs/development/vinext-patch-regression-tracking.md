@@ -685,7 +685,13 @@ context-free RSC/empty-slot changes reviewed on 2026-10-18.
   throw; one ends the settlement after its page, and the caller's retry or the
   alarm writes the rest. Callers that ask for a page before it starts share
   it, and pages run one at a time together with the alarm's bounded retry, so
-  no row is sent twice at once. A shard with nothing queued answers at once.
+  pages and the alarm never send a row twice at once. Two paths can still
+  repeat a row's edge update alongside a page: the store's write-failure
+  reconciliation (`invalidatePublishedRevision`), which still drains and
+  purges one key outside the queue, and an edge request abandoned after the
+  60-second timeout, which may still be in flight when a later page or the
+  alarm resends its rows. Both repeat only an idempotent edge update. A shard
+  with nothing queued answers at once.
 - **Interaction:** A01 throws on `false` and propagates the store's
   `AggregateError`, so both reach the existing caller retry boundary. No new
   retry owner is added: the existing `CacheMetadata` alarm retry is serialized
