@@ -154,7 +154,6 @@ export function createDownloadRankingService(options: Readonly<{
   now?: () => number;
 }>): DownloadRankingService {
   const now = options.now ?? Date.now;
-  const flights = new Map<string, Promise<DownloadRankingSnapshotDataV2>>();
   // The last snapshot this isolate validated from the Runtime Cache or
   // projected itself. Reusing it is a Runtime Cache hit without the read and
   // full-snapshot validation: the same freshness rule binds it to the current
@@ -165,41 +164,37 @@ export function createDownloadRankingService(options: Readonly<{
     return latest !== undefined && cacheFresh(latest, registryIdentity, nowMs) ? latest : undefined;
   }
 
-  function fillSnapshot(
+  async function fillSnapshot(
     key: string,
     registry: MaterializedRegistrySnapshot,
   ): Promise<DownloadRankingSnapshotDataV2> {
-    const flight = runFailurePhase('download_counts_snapshot', () => (
-      options.counts.readSnapshot()
-    )).then((counts) => {
-      const envelope = runFailurePhaseSync('download_counts_projection', () => (
-        projectSnapshot(registry, counts)
-      ));
-      latest = envelope.data;
-      const metadata = cacheMetadata(envelope.data, options.environment, now());
-      if (metadata.sharedMaxAgeSeconds > 0) {
-        try {
-          options.background.schedule(async () => {
-            try {
-              await options.cache.set(key, envelope, {
-                name: 'workshop-artifact-download-rankings',
-                tags: [metadata.cacheTag],
-                ttl: metadata.sharedMaxAgeSeconds,
-              });
-            } catch {
-              // A failed cache write never changes a successful authority read.
-            }
-          });
-        } catch {
-          // Scheduling is best effort.
-        }
+    const counts = await runFailurePhase('download_counts_snapshot', () => options.counts.readSnapshot());
+    // Concurrent Redis replies can arrive in the opposite order to their authority timestamps.
+    const settled = freshLatest(registry.descriptor.indexSha256, now());
+    if (settled && Date.parse(settled.asOf) > Date.parse(counts.asOf)) return settled;
+    const envelope = runFailurePhaseSync('download_counts_projection', () => (
+      projectSnapshot(registry, counts)
+    ));
+    latest = envelope.data;
+    const metadata = cacheMetadata(envelope.data, options.environment, now());
+    if (metadata.sharedMaxAgeSeconds > 0) {
+      try {
+        options.background.schedule(async () => {
+          try {
+            await options.cache.set(key, envelope, {
+              name: 'workshop-artifact-download-rankings',
+              tags: [metadata.cacheTag],
+              ttl: metadata.sharedMaxAgeSeconds,
+            });
+          } catch {
+            // A failed cache write never changes a successful authority read.
+          }
+        });
+      } catch {
+        // Scheduling is best effort.
       }
-      return envelope.data;
-    }).finally(() => {
-      if (flights.get(key) === flight) flights.delete(key);
-    });
-    flights.set(key, flight);
-    return flight;
+    }
+    return envelope.data;
   }
 
   async function loadSnapshot(): Promise<DownloadRankingSnapshotRead> {
@@ -231,21 +226,17 @@ export function createDownloadRankingService(options: Readonly<{
       // Runtime Cache is a disposable read optimization.
     }
 
-    let flight = flights.get(key);
-    if (!flight) {
-      const registry = await runFailurePhase('registry_read', current.loadSnapshot);
-      // A concurrent reader of the same verified Index may have filled the projection meanwhile.
-      nowMs = now();
-      const filled = freshLatest(registryIdentity, nowMs);
-      if (filled) return served(filled, nowMs, false);
-      flight = flights.get(key) ?? fillSnapshot(key, registry);
-    }
+    const registry = await runFailurePhase('registry_read', current.loadSnapshot);
+    // Another request may have finished its projection while the Index was loading.
+    nowMs = now();
+    const filled = freshLatest(registryIdentity, nowMs);
+    if (filled) return served(filled, nowMs, false);
+
     let snapshot: DownloadRankingSnapshotDataV2;
     try {
-      snapshot = await flight;
+      snapshot = await fillSnapshot(key, registry);
     } catch (cause) {
-      // Each caller needs its own report identity even when the authority read
-      // was shared; the shared cause keeps the original diagnostics and phase.
+      // Give this request its own failure identity while retaining the authority diagnostics.
       throw new Error('Download count snapshot is unavailable', { cause });
     }
     return served(snapshot, now(), false);
