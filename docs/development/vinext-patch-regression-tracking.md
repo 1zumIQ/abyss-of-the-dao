@@ -719,6 +719,12 @@ context-free RSC/empty-slot changes reviewed on 2026-10-18.
   retry resends its refused update. A purge or stale invalidation of 401
   responses that the edge refuses leaves none of them served fresh from R2, and
   that refused purge sends no tag twice; its second page writes R2 only.
+  The edge purge waits for its R2 tombstone: while R2 writes fail, a purge
+  sends no edge request even though the edge would accept it, which holds on
+  both versions; the retry that writes the tombstone then sends the one purge,
+  which unpatched 1.1.5 never sends because its retry matches nothing, as in
+  the failed-R2-tombstone case. Letting queued edge rows skip the R2-written
+  filter fails the test's first half.
   Five properties have no test. Alarm and inline serialization would bind the
   test to the store's internal object name or a 60-second wait. A call that
   joins another call's queued page has its own rows included, but ordering a
