@@ -41,6 +41,7 @@ export default {
       'database.workshop.schema',
       'database.workshop.server',
       'domain.mod-content',
+      'monitoring.expected-rejection',
       'monitoring.failure-phase',
       'schema.base64',
       'schema.discord-avatar',
@@ -59,6 +60,7 @@ export default {
       'workshop-governance.identity.domain',
     ],
     'workshop-governance.identity.domain': [
+      'monitoring.expected-rejection',
       'content.workshop-identity',
       'domain.dymod',
       'domain.mod-content',
