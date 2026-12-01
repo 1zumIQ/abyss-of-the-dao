@@ -232,6 +232,10 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
     try {
       await runStage(stage, settle);
     } catch (settlementError) {
+      // The rejection stage traced the mismatched intent. Keep the original
+      // HTTP error that led us to attempt cleanup.
+      if (stage === 'image_intent_rejection' && isAuthenticWorkshopImageError(settlementError)
+        && settlementError.code === 'DRAFT_NOT_EDITABLE') return;
       try {
         reportSupersededFailure(primary, stage, request);
       } catch {
