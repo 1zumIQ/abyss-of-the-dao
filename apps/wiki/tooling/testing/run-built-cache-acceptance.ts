@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 
@@ -55,8 +56,9 @@ try {
     title: 'Cache acceptance fixture',
     documents: [workshopCharacter({ index: 1, title: 'Cache acceptance character' })],
   }];
-  const catalog = publishWorkshopDatasets(fixture, workshop, {
-    search: await buildFixtureWorkshopSearch(workshop),
+  const search = await buildFixtureWorkshopSearch(workshop);
+  publishWorkshopDatasets(fixture, workshop, {
+    search,
     builtin: produced.map(({ datasetId, manifestRevision }) => ({ datasetId, source: 'builtin', manifest: manifestRevision })),
   });
   const kv = await runtime.getKVNamespace('WIKI_DATASETS');
@@ -71,7 +73,8 @@ try {
   assert.equal((await visibility()).status, 204);
   const sitemaps = ['/sitemap.xml', '/sitemap.md'];
   for (const path of sitemaps) assert.match(await (await read(path)).text(), /\/characters\/workshop/u);
-  const gatedPaths = ['/characters/workshop', `/api/v1/workshop-search/manifest.${catalog}.json`];
+  const searchToken = createHash('sha256').update(search.manifest).digest('hex');
+  const gatedPaths = ['/characters/workshop', `/api/v1/workshop-search/manifest.${searchToken}.json`];
   for (const path of gatedPaths) {
     const response = await read(path);
     assert.equal(response.status, 200, path);

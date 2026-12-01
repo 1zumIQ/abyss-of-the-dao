@@ -34,9 +34,6 @@ import {
 import {
   type RegistrySnapshotWriter,
 } from './snapshot-writer';
-import {
-  exactCanonical,
-} from './verified-current';
 
 /** Prepares the durable handoff and publishes it on the Registry Queue. */
 export function createRegistryReleasePublicationSteps<Transaction>(
@@ -78,24 +75,8 @@ export function createRegistryReleasePublicationSteps<Transaction>(
     recovery: 'committed' | 'recovered',
   ): Promise<RegistryQueueWriteResult> {
     const committed = await runTransaction(async (transaction) => {
-      const observedRequest = await registryPersistence.readRequest(
-        transaction,
-        requestId,
-      );
-      if (
-        observedRequest === null
-        || observedRequest.kind !== 'release_published'
-        || observedRequest.source.kind !== 'release_published'
-        || observedRequest.plannedReleaseId === null
-      ) {
-        throw releaseRequestInvalid();
-      }
       const finalization = unwrapPublicationResult(
         await publicationPersistence.readFinalization(transaction, publicationFence),
-      );
-      const release = publicationBusiness.projectPackageRelease(
-        finalization,
-        observedRequest.source.release.publishedAt,
       );
 
       // readFinalization holds the package/core locks before the Registry request lock.
@@ -105,20 +86,21 @@ export function createRegistryReleasePublicationSteps<Transaction>(
         transaction,
         requestId,
       );
-      if (
-        state.request.requestId !== observedRequest.requestId
-        || !exactCanonical(state.request.sourceEnvelope, observedRequest.sourceEnvelope)
-      ) {
-        throw releaseRequestInvalid();
-      }
+      requireReleaseRequestLineage(lineageScope, state.request, publicationFence);
 
       const { registry: registryFinalized, completed } = unwrapPublicationResult(
         await publicationPersistence.finalizeReleasePostCas(
           transaction,
-          { fence: publicationFence, release },
+          {
+            fence: publicationFence,
+            finalization,
+            publishedAt: state.request.source.release.publishedAt,
+          },
+          // The request, snapshot and head rows stay locked by the state read.
           () => registryPersistence.finalizePostCas(
             transaction,
             { requestId, snapshotId, currentEtag },
+            state,
           ),
         ),
       );
@@ -153,7 +135,7 @@ export function createRegistryReleasePublicationSteps<Transaction>(
     }
     // Artifact reads and public projection happen outside the DB transaction.
     // The commit rechecks the exact immutable identities and mutable eligibility.
-    const { source, finalizationIdentity } = await projectReleasePublication(fence);
+    const { source, finalization } = await projectReleasePublication(fence);
     const request = await runTransaction(async (transaction) => {
       const replay = await registryPersistence.readRequestByIdempotencyKey(
         transaction,
@@ -168,7 +150,7 @@ export function createRegistryReleasePublicationSteps<Transaction>(
       }
       // Keep the global package/publication -> Registry request lock order.
       // This recheck must precede lockNonterminalReleaseRequest.
-      const facts = await recheckReleasePublication(transaction, fence, finalizationIdentity);
+      const facts = await recheckReleasePublication(transaction, fence, finalization);
       const nonterminal = await registryPersistence.lockNonterminalReleaseRequest(
         transaction,
         {
@@ -233,7 +215,7 @@ export function createRegistryReleasePublicationSteps<Transaction>(
         'Frozen Registry release facts diverged during publication',
       );
     }
-    const { source, finalizationIdentity } = projection;
+    const { source, finalization } = projection;
     const compositionBase = await loadCompositionBase();
     const sourceEnvelope = existingSnapshot?.status === 'building'
       && z.object({ schemaVersion: z.number() }).parse(request.sourceEnvelope).schemaVersion <= 2
@@ -242,7 +224,7 @@ export function createRegistryReleasePublicationSteps<Transaction>(
     const composition = await composeRegistryIndexPublicationV1({
       base: compositionBase.base,
       sourceEnvelope,
-      resolveOpeningDirectory: index => projectOpeningDirectory(index, projection),
+      resolveOpeningDirectory: (index, previous) => projectOpeningDirectory(index, previous, projection),
       frozenIndexIdentity: existingSnapshot?.status === 'building'
         ? { sha256: existingSnapshot.indexSha256, byteLength: existingSnapshot.indexByteLength }
         : undefined,
@@ -304,7 +286,7 @@ export function createRegistryReleasePublicationSteps<Transaction>(
         );
       },
       beforeSnapshotReady: async (transaction) => {
-        const sealFacts = await recheckReleasePublication(transaction, publicationFence, finalizationIdentity);
+        const sealFacts = await recheckReleasePublication(transaction, publicationFence, finalization);
         const sealProjection = composeReleasePublicationProjection(
           sealFacts, source.release,
           frozenReleaseSource.release.publishedAt,

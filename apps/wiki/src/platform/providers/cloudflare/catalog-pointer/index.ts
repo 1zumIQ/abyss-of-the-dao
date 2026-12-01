@@ -12,7 +12,7 @@ import {
   type WikiCatalogPointerAdvanceResult,
 } from '@daoyuan/content/wiki-dataset';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
-import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
+import { logWikiServerFailure, logWikiServerWarning } from '@daoyuan/wiki-observability/server';
 
 import { WIKI_CATALOG_POINTER_NAME } from '../wiki-datasets';
 import {
@@ -33,6 +33,9 @@ import {
  * The object also owns page freshness: each advance records its transition
  * and sets the alarm, which purges the pages the transitions change, repeats
  * the purge `SETTLE_DELAY_MS` later and retries a failed purge with backoff.
+ * An alarm that a failed write lost is restored when the object starts and on
+ * each advance that does not move the pointer; an alarm that is set keeps its
+ * time.
  * See "Page refresh" in docs/architecture/wiki-datasets-and-workshop-publishing.md.
  */
 
@@ -84,11 +87,25 @@ function retryDelay(failures: number): number {
 
 export class WikiCatalogPointer extends DurableObject<CatalogPointerEnvironment> {
   #state!: PointerState;
+  /** Whether this instance runs its alarm, which sets the next alarm itself when it ends. */
+  #alarmRunning = false;
 
   constructor(ctx: DurableObjectState, env: CatalogPointerEnvironment) {
     super(ctx, env);
     void ctx.blockConcurrencyWhile(async () => {
       this.#state = await this.#load();
+      // Reads do not need the alarm, so a failed restore must not reset the
+      // object: the next advance that moves nothing tries again. A restore here
+      // is not reported. An object started to deliver its alarm may find none
+      // set, and that alarm replaces the restored one when it ends.
+      try {
+        await this.#restoreAlarm();
+      } catch (error) {
+        logWikiServerFailure({
+          event: 'wiki_catalog_pointer_alarm_restore_failure',
+          operation: 'restore_wiki_catalog_pointer_alarm',
+        }, error);
+      }
     });
   }
 
@@ -144,9 +161,23 @@ export class WikiCatalogPointer extends DurableObject<CatalogPointerEnvironment>
     const answer = (outcome: WikiCatalogPointerAdvanceResult['outcome']) => (
       wikiCatalogPointerAdvanceResultCodec.encodeJson({ outcome, catalog: this.#state.catalog })
     );
-    // A retried advance whose answer was lost finds its own target.
-    if (state.catalog === to) return answer('current');
-    if (state.catalog !== from) return answer('conflict');
+    // A retried advance whose answer was lost finds its own target, and a run
+    // with nothing new to publish advances to the catalog it read. Neither moves
+    // the pointer, nor does a stale advance, but each restores an alarm an
+    // earlier write lost. A failed restore rejects, so the run retries.
+    if (state.catalog === to || state.catalog !== from) {
+      const outcome = state.catalog === to ? 'current' : 'conflict';
+      if (await this.#restoreAlarm()) {
+        const { pending, settling } = this.#state;
+        logWikiServerWarning({
+          event: 'wiki_catalog_pointer_alarm_restored',
+          operation: 'restore_wiki_catalog_pointer_alarm',
+          stage: pending === null ? 'settle' : 'refresh',
+          scope: (pending ?? settling?.target ?? ALL).kind,
+        });
+      }
+      return answer(outcome);
+    }
     await this.#save({
       ...state,
       catalog: to,
@@ -162,6 +193,16 @@ export class WikiCatalogPointer extends DurableObject<CatalogPointerEnvironment>
   }
 
   async alarm(): Promise<void> {
+    this.#alarmRunning = true;
+    try {
+      await this.#runAlarm();
+    } finally {
+      this.#alarmRunning = false;
+    }
+  }
+
+  /** Purges pending work, or repeats a settled purge once due, then sets the next alarm. */
+  async #runAlarm(): Promise<void> {
     const { pending, settling, generation } = this.#state;
     try {
       if (pending !== null) {
@@ -204,6 +245,21 @@ export class WikiCatalogPointer extends DurableObject<CatalogPointerEnvironment>
     if (pending !== null) await this.ctx.storage.setAlarm(Date.now());
     else if (settling !== null) await this.ctx.storage.setAlarm(settling.at);
     else await this.ctx.storage.deleteAlarm();
+  }
+
+  /**
+   * Sets the alarm that stored work needs when none is set. The state is
+   * written before its alarm, so a failed alarm write can leave pending or
+   * settling work without one. An alarm that is set keeps its time, so a retry
+   * waiting out its backoff is not brought forward, and a running alarm sets
+   * the next one itself when it ends. Answers whether it set one.
+   */
+  async #restoreAlarm(): Promise<boolean> {
+    const { pending, settling } = this.#state;
+    if ((pending === null && settling === null) || this.#alarmRunning) return false;
+    if (await this.ctx.storage.getAlarm() !== null) return false;
+    await this.#schedule();
+    return true;
   }
 }
 

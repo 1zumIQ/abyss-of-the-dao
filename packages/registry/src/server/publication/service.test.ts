@@ -36,6 +36,7 @@ import {
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   identifyRegistryCanonicalJson,
   registryIndexWireSchemaV1,
+  verifyRegistryIndexCanonicalBytes,
 } from '@daoyuan/domain/registry/snapshot';
 import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
 import {
@@ -60,17 +61,34 @@ import type {
 } from '@daoyuan/blob/workshop';
 import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
+import { createOpeningCatalog, type OpeningCatalog } from '../../../testing/opening-catalog-fixture';
+import { composeRegistryOpeningDirectory } from './opening-directory-composer';
 import { createEd25519RegistrySnapshotDescriptorSignerV1 } from './signer';
 import { projectReleaseThumbnail } from './release-projection';
 import { createWorkshopRegistryPublicationService } from './service';
+
+// The mocked projector stands in for the verified build facts, so the
+// incoming document's opening presets are chosen here.
+const projectorFixture = vi.hoisted(() => ({ openingPreset: false }));
 
 vi.mock('./release-document-projector', async (importOriginal) => {
   const original = await importOriginal<typeof import('./release-document-projector')>();
   const publisherId = `pub_v1_${'a'.repeat(32)}`;
   const entryId = 'entry_018f0000-0000-7000-8000-000000000010';
+  const presetId = 'entry_018f0000-0000-7000-8000-000000000020';
+  const withOpeningPreset = <Document extends { ordering: object }>(document: Document) => (
+    projectorFixture.openingPreset
+      ? {
+        ...document,
+        schemaVersion: 2,
+        openingPresets: { [presetId]: { displayName: 'Service opening', scope: 'partial', values: { protagonist: { name: '林青' } } } },
+        ordering: { ...document.ordering, openingPresetOrder: [presetId] },
+      }
+      : document
+  );
   return {
     ...original,
-    projectReleaseDocumentWireV1: () => ({
+    projectReleaseDocumentWireV1: () => withOpeningPreset({
       schemaVersion: 1,
       package: {
         type: 'mod',
@@ -143,6 +161,10 @@ const IDS = Object.freeze({
   build: '018f0000-0000-7000-8000-000000000013',
   artifactObject: '018f0000-0000-7000-8000-000000000014',
   cleanupOutbox: '018f0000-0000-7000-8000-000000000015',
+  previousRequest: '018f0000-0000-7000-8000-000000000016',
+  previousSnapshot: '018f0000-0000-7000-8000-000000000017',
+  previousIndexObject: '018f0000-0000-7000-8000-000000000018',
+  previousDirectoryObject: '018f0000-0000-7000-8000-000000000019',
 });
 
 const testPublicationBusinessPort = workshopRegistryPublicationBusinessPort;
@@ -521,7 +543,13 @@ function createHarness(options: Readonly<{
   corruptOpeningDirectoryReadback?: boolean;
   changeSourceDuringUpload?: boolean;
   failFirstFinalization?: boolean;
+  /** Publishes over a signed previous head whose Index carries this opening catalog. */
+  previousOpeningCatalog?: OpeningCatalog;
+  /** The incoming ReleaseDocument carries one opening preset. */
+  incomingOpeningPreset?: boolean;
 }> = {}) {
+  projectorFixture.openingPreset = options.incomingOpeningPreset ?? false;
+  const catalog = options.previousOpeningCatalog;
   let publicAvatarUrl: string | null = null;
   let publicProjectionRevision = 0;
   const pointerMode = options.pointerMode ?? 'normal';
@@ -589,6 +617,8 @@ function createHarness(options: Readonly<{
       return { ok: true as const, value: { state: 'eligible' as const } };
     },
     lockFinalization,
+    // Relocks the current frozen facts, so a source changed mid-run diverges.
+    relockFinalization: async () => ({ ok: true as const, value: finalization }),
     async finalizeReleasePostCas(transaction, _record, finalizeRegistry) {
       if (failFinalization) {
         failFinalization = false;
@@ -611,12 +641,70 @@ function createHarness(options: Readonly<{
     },
   } satisfies RegistryPublicationContext<Transaction>['publicationPersistence'];
 
+  let pointer: Readonly<{ bytes: Uint8Array; etag: string }> | null = null;
+  let nextPointerEtag = 1;
+  const setPointer = (bytes: Uint8Array) => {
+    const stored = { bytes: Uint8Array.from(bytes), etag: `pointer-${nextPointerEtag++}` };
+    pointer = stored;
+    return stored;
+  };
+  const previousSnapshot = catalog === undefined ? null : (() => {
+    const signed = createEd25519RegistrySnapshotDescriptorSignerV1(signingKey).sign({
+      trustDomain: 'preview',
+      generation: '1',
+      createdAtEpochMilliseconds: Date.parse(PUBLISHED_AT),
+      contentBaseUrl: CONTENT_BASE,
+      indexIdentity: {
+        sha256: catalog.verifiedIndex.identity.sha256,
+        byteLength: catalog.verifiedIndex.identity.byteLength,
+      },
+    });
+    const published = setPointer(signed.identity.bytes);
+    return {
+      snapshotId: IDS.previousSnapshot,
+      requestId: IDS.previousRequest,
+      previousSnapshotId: null,
+      environment: 'preview',
+      trustDomain: 'preview',
+      generation: '1',
+      sourceHash: 'd'.repeat(64),
+      indexObjectId: IDS.previousIndexObject,
+      openingDirectoryObjectId: IDS.previousDirectoryObject,
+      indexPathname: signed.descriptor.indexPath,
+      indexSha256: signed.descriptor.indexSha256,
+      indexByteLength: signed.descriptor.indexByteLength,
+      status: 'published',
+      descriptor: signed.descriptor,
+      descriptorHash: signed.identity.sha256,
+      expectedCurrentEtag: null,
+      expectedHeadRevision: null,
+      publishedPointerEtag: published.etag,
+      objectsVerifiedAt: PUBLISHED_AT,
+      publishedAt: PUBLISHED_AT,
+      failedAt: null,
+      failure: null,
+      recordedAt: PUBLISHED_AT,
+      updatedAt: PUBLISHED_AT,
+    } satisfies RegistryPublicationSnapshotRead;
+  })();
+
   let request: RegistryPublicationRequestRead | null = null;
   let releaseObject: RegistryPublicationObjectRead | null = null;
   let indexObject: RegistryPublicationObjectRead | null = null;
   let openingDirectoryObject: RegistryPublicationObjectRead | null = null;
   let snapshot: RegistryPublicationSnapshotRead | null = null;
-  let head: RegistryPublicationHeadRead | null = null;
+  let head: RegistryPublicationHeadRead | null = previousSnapshot === null ? null : {
+    trustDomain: 'preview',
+    environment: 'preview',
+    snapshotId: previousSnapshot.snapshotId,
+    generation: previousSnapshot.generation,
+    indexPathname: previousSnapshot.indexPathname,
+    indexSha256: previousSnapshot.indexSha256,
+    descriptorHash: previousSnapshot.descriptorHash,
+    currentEtag: previousSnapshot.publishedPointerEtag,
+    revision: 0,
+    updatedAt: PUBLISHED_AT,
+  };
   let didLosePrepareResponse = false;
   const preparedIdempotencyKeys: string[] = [];
   const publisherDisplayName = 'Fixture publisher';
@@ -728,7 +816,7 @@ function createHarness(options: Readonly<{
     },
     startRequest: async (_transaction, requestId) => {
       if (request?.requestId !== requestId || request.status === 'succeeded' || request.status === 'failed') return null;
-      request = { ...request, status: 'running', allocatedGeneration: request.allocatedGeneration ?? '1' };
+      request = { ...request, status: 'running', allocatedGeneration: request.allocatedGeneration ?? (head === null ? '1' : '2') };
       return request;
     },
     readPendingRequestIds: async () => request !== null && (request.status === 'pending' || request.status === 'running') ? [request.requestId] : [],
@@ -744,9 +832,10 @@ function createHarness(options: Readonly<{
     readSnapshotByRequest: async (_transaction, requestId) => (
       snapshot?.requestId === requestId ? snapshot : null
     ),
-    readSnapshot: async (_transaction, snapshotId) => (
-      snapshot?.snapshotId === snapshotId ? snapshot : null
-    ),
+    readSnapshot: async (_transaction, snapshotId) => {
+      if (snapshot?.snapshotId === snapshotId) return snapshot;
+      return previousSnapshot?.snapshotId === snapshotId ? previousSnapshot : null;
+    },
     readObject: async (_transaction, objectId) => {
       if (releaseObject?.objectId === objectId) return releaseObject;
       if (indexObject?.objectId === objectId) return indexObject;
@@ -845,7 +934,7 @@ function createHarness(options: Readonly<{
         state: request.status === 'succeeded' ? 'already_finalized' : 'ready_for_finalize',
         request,
         snapshot,
-        expectedPreviousSnapshot: null,
+        expectedPreviousSnapshot: snapshot.previousSnapshotId === null ? null : previousSnapshot,
         head,
         indexObject,
         releaseDocumentObject: releaseObject,
@@ -875,6 +964,8 @@ function createHarness(options: Readonly<{
     }),
     lockPackageWithdrawalReservation: unsupported,
     hasPublishedReleases: async () => false,
+    readConsumerCacheRequests: unsupported,
+    readConsumerCachePackages: unsupported,
     finalizePostCas: async (transaction, input) => {
       mutations.push({ name: 'registry.finalize', transactionId: transaction.id });
       if (request === null || snapshot === null) throw new Error('missing state');
@@ -895,7 +986,7 @@ function createHarness(options: Readonly<{
         indexSha256: publishedSnapshot.indexSha256,
         descriptorHash: publishedSnapshot.descriptorHash!,
         currentEtag: input.currentEtag,
-        revision: 1,
+        revision: (head?.revision ?? 0) + 1,
         updatedAt: NOW,
       };
       return { changed: true, generation: publishedSnapshot.generation };
@@ -906,9 +997,19 @@ function createHarness(options: Readonly<{
     bytes: Uint8Array;
     metadata: WorkshopBlobMetadata<'public'>;
   }>>();
+  const seedPublicObject = (pathname: string, bytes: Uint8Array) => {
+    publicObjects.set(pathname, { bytes, metadata: publicMetadata(pathname as ServerOwnedBlobPathname, bytes) });
+  };
+  if (catalog !== undefined && previousSnapshot !== null) {
+    seedPublicObject(previousSnapshot.indexPathname, catalog.verifiedIndex.identity.bytes);
+    seedPublicObject(catalog.index.openingDirectory!.pathname, catalog.directory.identity.bytes);
+    for (const [pathname, bytes] of catalog.documents) seedPublicObject(pathname, bytes);
+  }
+  const publicReads: string[] = [];
   const publicStore = {
     access: 'public',
     get: async (pathname) => {
+      publicReads.push(pathname);
       const stored = publicObjects.get(pathname);
       if (stored && options.corruptOpeningDirectoryReadback && pathname.includes('/opening-directories/')) {
         const changed = Uint8Array.from(stored.bytes); changed[0] = 0x20;
@@ -958,13 +1059,6 @@ function createHarness(options: Readonly<{
     },
   } satisfies WorkshopBlobPlatformPort;
 
-  let pointer: Readonly<{ bytes: Uint8Array; etag: string }> | null = null;
-  let nextPointerEtag = 1;
-  const setPointer = (bytes: Uint8Array) => {
-    const stored = { bytes: Uint8Array.from(bytes), etag: `pointer-${nextPointerEtag++}` };
-    pointer = stored;
-    return stored;
-  };
   const createIfAbsent = vi.fn<WorkshopRegistryCurrentPointerStorePort['createIfAbsent']>(
     async (input) => {
       const targetBytes = bytesFromBody(input.body);
@@ -1007,7 +1101,20 @@ function createHarness(options: Readonly<{
       ? null
       : privateReadable(pointer.bytes, privateMetadata(pointer.bytes, pointer.etag)),
     createIfAbsent,
-    compareAndSwap: unsupported,
+    compareAndSwap: async (input) => {
+      if (pointer?.etag !== input.expectedEtag) return { status: 'conflict' as const };
+      const committed = setPointer(bytesFromBody(input.body));
+      return {
+        status: 'swapped' as const,
+        blob: {
+          pathname: 'workshop-private/registry/v1/current.json',
+          url: 'https://private.example/current.json',
+          contentType: 'application/json',
+          contentDisposition: 'inline',
+          etag: committed.etag,
+        },
+      };
+    },
   } satisfies WorkshopRegistryCurrentPointerStorePort;
 
   const generatedIds = [
@@ -1128,6 +1235,7 @@ function createHarness(options: Readonly<{
     getSnapshot: () => snapshot,
     getPointer: () => pointer,
     publicObjects,
+    publicReads,
     getOpeningDirectoryObject: () => openingDirectoryObject,
     createIfAbsent,
     preparedIdempotencyKeys,
@@ -1327,6 +1435,28 @@ describe('Workshop Registry publication orchestration', () => {
     expect(harness.getSnapshot()?.status).toBe('published');
     expect(harness.getPointer()).not.toBeNull();
     expect(harness.deferredCleanupOutboxIds).toEqual([IDS.cleanupOutbox]);
+  });
+
+  it.each([[0], [1]])('publishes a release with %i incoming presets without rereading unchanged opening packages', async (presets) => {
+    const catalog = await createOpeningCatalog({
+      packages: 3,
+      readmeBytes: 4_096,
+      cardManifests: await Promise.all([loadPublishedCardManifest('5.1.0'), loadPublishedCardManifest('5.2.0')]),
+    });
+    const harness = createHarness({ previousOpeningCatalog: catalog, incomingOpeningPreset: presets === 1 });
+
+    await expect(prepareAndPublish(harness)).resolves.toMatchObject({ status: 'succeeded', kind: 'release_published' });
+
+    expect(harness.publicReads.filter((pathname) => catalog.documents.has(pathname))).toEqual([]);
+    const published = await verifyRegistryIndexCanonicalBytes(
+      harness.publicObjects.get(harness.getSnapshot()!.indexPathname)!.bytes,
+    );
+    const oracle = await composeRegistryOpeningDirectory({
+      index: published.current,
+      readReleaseDocument: async (pathname) => harness.publicObjects.get(pathname)!.bytes,
+    });
+    expect(published.current.openingDirectory?.sha256).toBe(oracle.identity.sha256);
+    expect(oracle.wire.data.sources).toHaveLength(3 + presets);
   });
 
   it('recovers from a current-pointer timeout by reading back the exact target', async () => {
