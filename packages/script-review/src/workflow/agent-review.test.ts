@@ -4,6 +4,7 @@ import { scriptReviewScriptFixture } from '@daoyuan/script-review/testing/script
 
 import {
   SCRIPT_REVIEW_MATERIAL_ROOTS,
+  checkScriptReviewAgentAnswer,
   scriptReviewAgentAnswerSchema,
   scriptReviewAgentMaterials,
   scriptReviewAgentPrompt,
@@ -189,6 +190,28 @@ describe('Script Review Agent policy', () => {
         location: { startLine: 1, startColumn: 1, endLine: 1, endColumn: 2 }, explanation: 'x', evidence: 'demonstrated',
       }],
     }).success).toBe(false);
+  });
+
+  it('reads each cited view once and returns interleaved snippets in answer order', async () => {
+    const context = { scriptEntryIds: [scriptA, scriptB], derivedViews: [scriptA, scriptB].map(entryId => ({
+      entryId, derivedViewId: 'webcrack',
+    })), toolComments: 0, summaryMax: 100 };
+    const comment = (entryId: string, line: number) => ({
+      title: 'Citation', riskLevel: 'low', entryId, view: { kind: 'derived', derivedViewId: 'webcrack' },
+      location: { startLine: line, startColumn: 1, endLine: line, endColumn: 6 },
+      explanation: 'Cited code', evidence: 'demonstrated',
+    });
+    const draft = { overview: 'Reviewed', scripts: [scriptA, scriptB].map(entryId => ({ entryId, summary: 'Reviewed' })),
+      comments: [comment(scriptA, 2), comment(scriptB, 1), comment(scriptA, 1), comment(scriptB, 1)] };
+    const reads: string[] = [];
+
+    const check = await checkScriptReviewAgentAnswer(draft, context, async entryId => {
+      reads.push(entryId);
+      return entryId === scriptA ? 'first\nlater' : 'other';
+    });
+
+    expect(check).toEqual({ ok: true, citedCode: ['later', 'other', 'first', 'other'] });
+    expect(reads).toEqual([scriptA, scriptB]);
   });
 
   it('limits Agent comments to what the report still holds', () => {
