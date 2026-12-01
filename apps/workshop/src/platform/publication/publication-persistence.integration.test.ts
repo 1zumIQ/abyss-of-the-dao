@@ -40,7 +40,10 @@ import {
 import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
 import {
   completeCleanupItemRowsRead,
+  expectEnvelopeColumnsAreProjected,
+  inLoggedTransaction,
   inRowCountedTransaction,
+  type QueryLogEntry,
   type ReturnedRowsEntry,
 } from '@daoyuan/database/testing/workshop/query-log';
 import { deleteWorkshopUnpublishedPackage } from '@daoyuan/editor/authoring/server/package-mutations';
@@ -387,8 +390,8 @@ async function publishFixtureRelease() {
   return Object.freeze({ facts, completed });
 }
 
-function readDraftAssetPreview(assetId: string) {
-  return inTransaction((transaction) => (
+function readDraftAssetPreview(assetId: string, run: typeof inTransaction = inTransaction) {
+  return run((transaction) => (
     createDrizzleWorkshopImagePreviewPersistence().getDraftAssetPreviewDescriptor(
       transaction,
       { actor, environment: 'preview', draftId: ids.draft, assetId },
@@ -1022,6 +1025,19 @@ describe('Workshop publication composition', () => {
         byteLength: facts.metadata.byteLength,
       },
     });
+  });
+
+  it('previews a published Draft image without transferring its frozen plan or submission whole', async () => {
+    const { facts } = await publishFixtureRelease();
+    const queries: QueryLogEntry[] = [];
+
+    await expect(readDraftAssetPreview(facts.assetId, (operation) => (
+      inLoggedTransaction(testDatabase.database, queries, operation)
+    ))).resolves.toMatchObject({
+      ok: true,
+      value: { store: 'public', blobId: facts.metadata.blobId },
+    });
+    expectEnvelopeColumnsAreProjected(queries, ['input_envelope', 'submission_candidate_envelope']);
   });
 
   it.each([
