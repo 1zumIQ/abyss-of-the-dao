@@ -24,6 +24,7 @@ import {
 } from '@daoyuan/database/workshop/schema';
 import { authoringDraftCodec } from '@daoyuan/domain/mod-content/draft';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
+import { isExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import {
   buildPrivateImageBlobPathname,
   type WorkshopBlobPlatformPort,
@@ -338,6 +339,43 @@ function createAssetTestOperations(options: AssetTestOperationsOptions) {
 }
 
 describe('Drizzle Workshop image upload and normalization persistence', () => {
+  it.each([
+    { scenario: 'inaccessible draft', stage: 'authorize', mismatched: false, expected: true },
+    { scenario: 'cross-package intent', stage: 'authorize', mismatched: true, expected: false },
+    { scenario: 'cross-package intent', stage: 'reject', mismatched: true, expected: false },
+  ] as const)('classifies $scenario at the $stage stage', async ({ stage, mismatched, expected }) => {
+    const otherPackageId = '019b1022-8a8e-7a86-96e8-3d458ac37138';
+    const now = new Date();
+    await inTransaction(async transaction => {
+      if (mismatched) {
+        await transaction.insert(workshopPackages).values({
+          packageRecordId: otherPackageId, type: 'mod', slug: 'other',
+          ownerProfileId: profileId, publisherId, createdByProfileId: profileId,
+        });
+      }
+      await transaction.insert(workshopImageUploadIntents).values({
+        uploadIntentId, clientRequestId, ownerProfileId: profileId,
+        packageRecordId: mismatched ? otherPackageId : packageRecordId, draftId,
+        environment: 'preview', declaredByteLength: 1, declaredMediaType: 'image/png',
+        reservedBytes: 1 + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES, privateObjectId,
+        uploadDeadlineAt: new Date(now.getTime() + WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS),
+        createdAt: now, updatedAt: now,
+      });
+    });
+
+    const persistence = createDrizzleWorkshopImageNormalizationPersistence();
+    const record = { actor: mismatched ? actor : otherActor, uploadIntentId, environment: 'preview' as const };
+    const attempt = stage === 'authorize'
+      ? inTransaction(tx => persistence.authorizeNormalization(tx, { ...record, authorizedAt: now }))
+        .then(unwrapImagePersistenceResult)
+      : inTransaction(tx => persistence.rejectNormalization(tx, {
+        ...record, rejectedAt: now, gcOutboxId: '019b1022-8a8e-7a86-96e8-3d458ac37139',
+      })).then(unwrapImagePersistenceResult);
+    const error: unknown = await attempt.catch(cause => cause);
+    expect(error).toMatchObject({ code: 'DRAFT_NOT_EDITABLE' });
+    expect(isExpectedRejection(error)).toBe(expected);
+  });
+
   it('charges and releases a cross-author admin upload to the MOD owner', async () => {
     const currentTime = new Date('2029-01-01T00:00:00.000Z');
     const ids = [

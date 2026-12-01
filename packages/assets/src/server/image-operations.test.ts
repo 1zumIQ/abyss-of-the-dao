@@ -491,6 +491,26 @@ describe('Workshop image normalization diagnostics', () => {
     expect(harness.intent.writes()).not.toContain('claimNormalization');
   });
 
+  it('reports a mismatched intent during cleanup and preserves the source error', async () => {
+    const cleanupFailures: unknown[] = [];
+    const harness = normalizationHarness({
+      intent: { respond: { rejectNormalization: async () => ({ ok: false, code: 'DRAFT_NOT_EDITABLE' }) } },
+      runStage: async (stage, operation) => {
+        try {
+          return await operation();
+        } catch (error) {
+          if (stage === 'image_intent_rejection') cleanupFailures.push(error);
+          throw error;
+        }
+      },
+    });
+
+    await expect(harness.operations.normalizeUpload(
+      request, normalizeCommand, sourceOf(Uint8Array.of(1), 'image/jpeg'),
+    )).rejects.toMatchObject({ code: 'SOURCE_MEDIA_TYPE_MISMATCH' });
+    expect(cleanupFailures).toMatchObject([{ code: 'DRAFT_NOT_EDITABLE' }]);
+  });
+
   it('does not report a superseded failure when settlement succeeds', async () => {
     const harness = normalizationHarness({
       normalizeImage: async () => { throw new Error('provider transform failed'); },
