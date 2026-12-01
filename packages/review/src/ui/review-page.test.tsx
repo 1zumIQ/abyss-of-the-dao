@@ -4,6 +4,7 @@ import { render, screen, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { ManagementNavigationAccessProvider } from '@daoyuan/workshop-administration/ui/administration-navigation';
 import { ReviewPage } from './review-page';
 
 const originalParentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent');
@@ -22,6 +23,18 @@ vi.mock('next/link', () => ({
   ),
 }));
 
+function renderAdministratorDesk() {
+  return render(
+    <ManagementNavigationAccessProvider value={{
+      access: 'administrator',
+      destinations: ['review', 'packages', 'wiki', 'card-manifests', 'publishers', 'cleanup', 'notifications'],
+      counts: { pendingReviews: 0, stalledCleanup: 0, failedWikiRuns: 0 },
+    }}>
+      <ReviewPage lead="审核内容" title="Review queue" />
+    </ManagementNavigationAccessProvider>,
+  );
+}
+
 describe('ReviewPage navigation', () => {
   afterEach(() => {
     if (originalParentDescriptor) {
@@ -30,7 +43,7 @@ describe('ReviewPage navigation', () => {
   });
 
   it('renders the shared management tabs with the review section current', () => {
-    render(<ReviewPage lead="审核内容" title="Review queue" />);
+    renderAdministratorDesk();
 
     const navigation = screen.getByRole('navigation', {
       name: "Administration navigation",
@@ -70,7 +83,7 @@ describe('ReviewPage navigation', () => {
       configurable: true,
       value: { postMessage: vi.fn() },
     });
-    render(<ReviewPage lead="审核内容" title="Review queue" />);
+    renderAdministratorDesk();
 
     const navigation = screen.getByRole('navigation', {
       name: "Administration navigation",

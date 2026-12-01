@@ -1,7 +1,7 @@
 'use client';
 import useSWR from 'swr';
 
-import { WorkshopDataError } from '@daoyuan/workshop-client/data';
+import { shouldWithdrawWorkshopData, WorkshopDataError } from '@daoyuan/workshop-client/data';
 import type {
   ListWorkshopPrivateObjectCleanupQueryV1,
   ListWorkshopPublicationCleanupQueryV1,
@@ -36,13 +36,14 @@ const listOptions = Object.freeze({ keepPreviousData: true });
 
 /** The rail's read; one request serves every page of the frame, revalidated on focus. */
 export function useAdministrationNavigation() {
-  return useSWR<
+  const { data, error, mutate } = useSWR<
     Awaited<ReturnType<typeof getAdministrationNavigation>>,
     WorkshopDataError
   >(
     administrationDataKeys.navigation(),
     () => getAdministrationNavigation(),
   );
+  return { data: shouldWithdrawWorkshopData(error) ? undefined : data, error, mutate };
 }
 
 export function useAdministrationPublishers(
@@ -75,14 +76,26 @@ export function useAdministrationPublisherDetail(
 export function useAdministrationPackages(
   query: ListWorkshopPackageGovernanceQueryV1,
 ) {
-  return useSWR<
+  const navigation = useAdministrationNavigation();
+  const canRead = navigation.data && navigation.data.access !== 'none'
+    && navigation.data.destinations.includes('packages');
+  const packages = useSWR<
     Awaited<ReturnType<typeof getAdministrationPackages>>,
     WorkshopDataError
   >(
-    administrationDataKeys.packages(query),
+    canRead ? administrationDataKeys.packages(query) : null,
     () => getAdministrationPackages(query),
     listOptions,
   );
+  if (canRead) return packages;
+  return {
+    data: undefined,
+    error: navigation.data
+      ? new WorkshopDataError('http', 'The current account cannot govern published packages', 403)
+      : navigation.error,
+    isLoading: !navigation.data && !navigation.error,
+    mutate: navigation.mutate,
+  };
 }
 
 export function useAdministrationPackageReleases(

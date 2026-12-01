@@ -399,7 +399,24 @@ test('fresh Cloudflare dist loads the private Review route', async ({ page }) =>
 });
 
 test('fresh Cloudflare dist keeps admin content while Review loads after public prefetches', async ({ page }) => {
-  await routeMissingPrimarySession(page);
+  await page.route('**/api/auth/session', (route) => route.fulfill({ json: { schemaVersion: 2, data: {
+    authenticated: true, sessionKey: 's'.repeat(24),
+    profile: { username: 'snow', displayName: 'Snow', avatarUrl: null },
+    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+  } } }));
+  await page.route('**/workshop/api/admin/navigation', (route) => route.fulfill({ json: { schemaVersion: 1, data: {
+    access: 'reviewer', destinations: ['review', 'packages', 'wiki'],
+    counts: { pendingReviews: 0, stalledCleanup: null, failedWikiRuns: 0 },
+  } } }));
+  await page.route((url) => url.pathname === '/workshop/api/admin/packages', (route) => route.fulfill({
+    json: { schemaVersion: 1, data: { items: [], nextCursor: null } },
+  }));
+  await page.route((url) => url.pathname === '/workshop/api/review/submissions', (route) => route.fulfill({
+    json: { schemaVersion: 1, data: {
+      allowedPackageTypes: ['mod'], lanes: { waiting: 0, overdue: 0, stale: 0, scripts: 0 },
+      items: [], nextCursor: null,
+    } },
+  }));
   await page.goto('/workshop/admin/packages');
   await expect(page.getByRole('heading', { name: 'Works', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Switch section: Administration', exact: true }).click();
@@ -435,7 +452,7 @@ test('fresh Cloudflare dist keeps admin content while Review loads after public 
   } finally {
     releaseResponse();
   }
-  await expect(page.getByRole('heading', { name: 'Sign in to manage the Workshop', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Review desk', exact: true })).toBeVisible();
 });
 
 function isWorkshopRsc(url: URL, pathname: string): boolean {
