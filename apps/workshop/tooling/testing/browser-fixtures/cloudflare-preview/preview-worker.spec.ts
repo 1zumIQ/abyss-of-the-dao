@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
+import { settleAnimations } from '@daoyuan/config/testing/browser-geometry';
 import { expect, test, type Page } from '@playwright/test';
 
 import {
@@ -52,7 +53,7 @@ async function routeMissingPrimarySession(page: Page): Promise<void> {
   );
 }
 
-async function routeRegistryIndexFixture(page: Page): Promise<void> {
+async function routeRegistryIndexFixture(page: Page) {
   const fixturePath = process.env[CLOUDFLARE_PREVIEW_FIXTURE_PATH_VARIABLE];
   if (!fixturePath) throw new Error('Cloudflare preview fixture is unavailable');
   const fixture = decodePublicRouteRegistryFixture(
@@ -72,6 +73,10 @@ async function routeRegistryIndexFixture(page: Page): Promise<void> {
     },
     status: 200,
   }));
+  return {
+    discoveryUrl: new URL(fixture.currentPathname, CLOUDFLARE_PREVIEW_ORIGIN).href,
+    indexUrl,
+  };
 }
 
 type PreviewWorkerEvent =
@@ -438,6 +443,13 @@ function isWorkshopRsc(url: URL, pathname: string): boolean {
     && (url.searchParams.has('_rsc') || url.pathname.endsWith('.rsc'));
 }
 
+async function settlePrefetchTurn(page: Page): Promise<void> {
+  await settleAnimations(page);
+  await page.evaluate(() => new Promise<void>((resolve) => {
+    requestIdleCallback(() => resolve(), { timeout: 1_000 });
+  }));
+}
+
 test('fresh Cloudflare dist prefetches protected destinations only on intent and never their content', async ({ page }) => {
   await routeMissingPrimarySession(page);
   await routeRegistryIndexFixture(page);
@@ -462,8 +474,15 @@ test('fresh Cloudflare dist prefetches protected destinations only on intent and
   const creation = menu.getByRole('link', { name: 'Creation center', exact: true });
   await expect(creation).toBeVisible();
   const creationPath = new URL((await creation.getAttribute('href'))!, CLOUDFLARE_PREVIEW_ORIGIN).pathname;
-  // An open menu shows every destination without prefetching any of them.
-  await page.waitForTimeout(1_500);
+  // Opening the menu lets viewport observers run. Complete an unrelated public
+  // prefetch to establish that the shared router code can send requests before
+  // any protected destination receives intent.
+  await settlePrefetchTurn(page);
+  const publicPrefetch = page.waitForResponse((response) => isWorkshopRsc(new URL(response.url()), '/workshop/configurations')
+    && response.request().headers()['next-router-prefetch'] === undefined);
+  await menu.getByRole('link', { name: 'Local preview', exact: true }).hover();
+  expect(await (await publicPrefetch).finished()).toBeNull();
+  await settlePrefetchTurn(page);
   expect(protectedRequests).toEqual([]);
 
   // Hovering a protected destination prefetches only its prefetch representation:
@@ -476,7 +495,7 @@ test('fresh Cloudflare dist prefetches protected destinations only on intent and
     await link.hover();
     expect(await (await prefetch).finished()).toBeNull();
   }
-  await page.waitForTimeout(500);
+  await settlePrefetchTurn(page);
   expect(protectedRequests).toEqual([
     { pathname: creationPath, renderMode: null, prefetch: '1' },
     { pathname: adminPath, renderMode: 'prefetch-loading-shell', prefetch: '1' },
@@ -485,35 +504,22 @@ test('fresh Cloudflare dist prefetches protected destinations only on intent and
 
 test('fresh Cloudflare dist keeps the Registry session across a private route within its grace period', async ({ page }) => {
   await routeMissingPrimarySession(page);
-  const fixturePath = process.env[CLOUDFLARE_PREVIEW_FIXTURE_PATH_VARIABLE];
-  if (!fixturePath) throw new Error('Cloudflare preview fixture is unavailable');
-  const fixture = decodePublicRouteRegistryFixture(await readFile(fixturePath, 'utf8'));
-  const indexUrl = new URL(fixture.indexPathname.slice(1), fixture.contentBaseUrl).toString();
-  let indexReads = 0;
-  // Routing disables the HTTP cache, so every session load reaches this handler.
-  await page.route(indexUrl, (route) => {
-    indexReads += 1;
-    return route.fulfill({
-      body: Buffer.from(fixture.indexBytes),
-      headers: {
-        'access-control-allow-origin': CLOUDFLARE_PREVIEW_ORIGIN,
-        'cache-control': 'public, max-age=31536000, immutable',
-        'content-type': 'application/json',
-      },
-      status: 200,
-    });
-  });
+  const { discoveryUrl, indexUrl } = await routeRegistryIndexFixture(page);
+  const registryRequests: string[] = [];
   const documentRequests: string[] = [];
   page.on('request', (request) => {
-    if (request.resourceType() === 'document') documentRequests.push(new URL(request.url()).pathname);
+    const url = request.url();
+    if (url === discoveryUrl || url === indexUrl) registryRequests.push(url);
+    if (request.resourceType() === 'document') documentRequests.push(new URL(url).pathname);
   });
 
   await page.goto('/workshop/');
   const directory = page.getByRole('heading', { level: 1, name: 'Public directory', exact: true });
+  const install = page.getByRole('region', { name: 'Public content' }).getByRole('article').first()
+    .getByRole('button', { name: 'Install', exact: true });
   await expect(directory).toBeVisible();
-  await expect.poll(() => indexReads).toBeGreaterThan(0);
-  await expect(page.getByRole('region', { name: 'Public content' }).getByRole('article').first()).toBeVisible();
-  const consumerReads = indexReads;
+  // The server projection can show cards while the client Registry still loads.
+  await expect(install).toBeEnabled();
   documentRequests.splice(0);
 
   await page.getByRole('button', { name: /^Switch section: /u }).click();
@@ -527,10 +533,10 @@ test('fresh Cloudflare dist keeps the Registry session across a private route wi
     .getByRole('link', { name: 'Public directory', exact: true }).click();
   await expect(page).toHaveURL(/\/workshop\/?$/u);
   await expect(directory).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Public content' }).getByRole('article').first()).toBeVisible();
-  await page.waitForTimeout(1_000);
+  await expect(install).toBeEnabled();
   expect(documentRequests).toEqual([]);
-  expect(indexReads).toBe(consumerReads);
+  // A new session can reuse the immutable Index, but it must fetch discovery.
+  expect(registryRequests).toEqual([discoveryUrl, indexUrl]);
 });
 
 test('fresh Cloudflare dist fails the Authoring API closed without a session', async ({

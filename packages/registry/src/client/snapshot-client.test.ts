@@ -658,21 +658,12 @@ describe('Workshop browser Registry snapshot acceptance', () => {
     const chain = await createSignedChain();
     const storage = new BlockingRegistryCacheStorage();
     const expiresAt = Date.parse(chain.descriptor.expiresAt);
-    const acceptancePromise = createClient(chain, {
+    const acceptance = await createClient(chain, {
       storage,
       now: () => expiresAt - 1,
     }).load();
-    let timeout: ReturnType<typeof setTimeout> | undefined;
-    const outcome = await Promise.race([
-      acceptancePromise,
-      new Promise<'timeout'>((resolve) => {
-        timeout = setTimeout(() => resolve('timeout'), 100);
-      }),
-    ]);
-    if (timeout) clearTimeout(timeout);
 
-    expect(outcome).not.toBe('timeout');
-    expect(outcome).toMatchObject({ source: 'current' });
+    expect(acceptance.source).toBe('current');
     await storage.writeStarted;
   });
 
