@@ -49,7 +49,8 @@ export class WikiTakedownRefusedError extends Error {
  * catalog no longer publishes, without waiting for the retention window:
  * every superseded catalog that listed the entry, the Dataset manifest it
  * listed the entry in, the entry's documents with their editions, and the
- * catalog's Workshop indexes and search, which carry the entry's summary.
+ * catalog's Workshop indexes, search and Dataset projections, which carry the
+ * entry's summary.
  * Keys that a catalog without the entry references are kept, so every other
  * pinned session keeps working; a session pinned to a deleted catalog or
  * Workshop search manifest resolves the current one again, as it does after

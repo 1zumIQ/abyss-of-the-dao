@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -12,6 +13,7 @@ import {
   wikiWorkshopEntryIndexCodec,
   wikiWorkshopLoreIndexCodec,
 } from '@daoyuan/content/wiki-dataset';
+import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import { WORKSHOP_SEARCH_SOURCE, workshopSearchArtifactPolicy } from '@daoyuan/content/workshop-search';
 import { WORKSHOP_SEARCH_DOCUMENT_BYTES } from '@daoyuan/content/workshop-search-build';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
@@ -31,6 +33,37 @@ import { createMemoryWikiDatasetStore } from './testing/memory-store';
 import { selectedEdition, selectedEntry, selectionReaders } from './testing/selections';
 
 const builtinManifest = 'b'.repeat(64);
+
+/**
+ * Literal persisted bytes. The canonical JSON the selection fingerprint of
+ * one builtin Dataset and one Workshop entry with an edition hashes, as
+ * catalogs in service carry it.
+ */
+const FINGERPRINT_SOURCE = '{"builtin":[{"datasetId":"builtin:v55","manifest":"' + 'b'.repeat(64) + '"}],'
+  + '"workshop":[{"datasetId":"workshop:dlc:daoyuan.pack","entries":[{"editions":["0198c0de-2222-7000-8000-0a1827c608c9"],'
+  + '"id":"workshop:0198c0de-0000-7000-8000-000000000001","revision":"0198c0de-1111-7000-8000-000000000001"}],"title":"Pack"}],'
+  + '"workshopProjectionFormat":8,"workshopSearchFormat":{"documentSchemaVersion":2,"engineVersion":"3.1.18",'
+  + '"oramaSchemaFingerprint":"orama-schema:v2:id,title,aliases[],keywords[],content,pinyin[],pinyinInitials:sort=disabled",'
+  + '"persistenceFormatVersion":2,"rankingFingerprint":"catalog-ranking:v3:exact,important,pinyin,content,initials:'
+  + 'boost=3,2,1:threshold=0:unique-query-tokens:text-exact:pinyin-prefix:legacy-union:bm25",'
+  + '"tokenizerFingerprint":"orama-tokenizer:v1:mandarin@3.1.18:content-stopwords@3.1.18:important-preserved:'
+  + 'pinyin-pro@3.28.2:dictionary=sha256:2edf62e6868cdfa22fef9e5b235ac5a7c24d686391b4019948678797e844b28f"}}';
+/** The revision of the projection-format fixture's Dataset manifest. */
+const MANIFEST_REVISION = '45d8506228e0a183cc073f172d6f41c8c931c45497ce5d2d5c32e168d133774c';
+/** Literal persisted bytes: the stored projection of the projection-format fixture's Dataset. */
+const PROJECTION_V1 = '{"data":{"editions":[{"id":"workshop:0198c0de-0000-7000-8000-000000000002","kind":"lore","sources":['
+  + '{"entryId":"0198c0de-0000-7000-8000-000000000002","kind":"workshop","releaseId":"0198c0de-0000-7000-8000-92521fc3cbd9","version":"1.0.0"},'
+  + '{"datasetId":"workshop:dlc:daoyuan.pack","entryKind":"character","id":"workshop:0198c0de-0000-7000-8000-000000000001","kind":"entry"}]}],'
+  + '"entries":[{"aliases":["青衣"],"extras":{"境界修为":"金丹","灵根":"木"},"facets":{"world":"玄天界"},'
+  + '"id":"workshop:0198c0de-0000-7000-8000-000000000001","image":{"blurDataURL":"data:image/webp;base64,AA","height":960,'
+  + '"og":{"height":630,"url":"https://images.example/a.jpg","width":1200},"tags":[],"theme":"立绘","url":"https://images.example/a.webp","width":640},'
+  + '"keywords":["剑修"],"kind":"character","sources":[{"entryId":"0198c0de-0000-7000-8000-000000000001","kind":"workshop",'
+  + '"releaseId":"0198c0de-0000-7000-8000-0000000000aa","version":"1.0.0"}],"summary":"A sword cultivator.","title":"Entry 1"},'
+  + '{"aliases":[],"category":"places","id":"workshop:0198c0de-0000-7000-8000-000000000002","keywords":[],"kind":"lore","sources":['
+  + '{"entryId":"0198c0de-0000-7000-8000-000000000002","kind":"workshop","releaseId":"0198c0de-0000-7000-8000-0000000000bb","version":"2.0.0"},'
+  + '{"datasetId":"workshop:dlc:daoyuan.pack","entryKind":"character","id":"workshop:0198c0de-0000-7000-8000-000000000001","kind":"entry"}],'
+  + '"summary":"A gate.","title":"Entry 2"}],"manifest":"' + MANIFEST_REVISION + '",'
+  + '"selection":"1d1fa7f359b8934a3f7f217bb1f08b1ec886b38e425a82fd9b802b51ea2ceec1"},"schemaVersion":1}';
 
 /** Both selection readers over the same selections, as the Workflow's snapshot reads give them. */
 function selections(
@@ -84,25 +117,82 @@ async function publishEarlier(
   await store.put(wikiDatasetKeys.current, wikiCurrentPointerCodec.encodeJson({ catalog }), { metadata });
 }
 
-/** The same revision, its document also citing these entries of the test package. */
-function citing<Revision extends Readonly<{ document: unknown }>>(revision: Revision, ...cited: string[]): Revision {
-  const data = wikiEntryDocumentCodec.decode(revision.document).data;
-  return {
-    ...revision,
-    document: wikiEntryDocumentCodec.encode({
-      ...data,
-      sources: [
-        ...data.sources,
-        ...cited.map((entryId) => ({
-          kind: 'entry' as const,
-          datasetId: 'workshop:dlc:daoyuan.pack',
-          id: `workshop:${entryId}`,
-          entryKind: 'lore' as const,
-        })),
-      ],
-    }),
+/** The same revision, its document also citing these entries of the test package, which are of this kind. */
+function citingAs(entryKind: WikiEntryKind) {
+  return <Revision extends Readonly<{ document: unknown }>>(revision: Revision, ...cited: string[]): Revision => {
+    const data = wikiEntryDocumentCodec.decode(revision.document).data;
+    return {
+      ...revision,
+      document: wikiEntryDocumentCodec.encode({
+        ...data,
+        sources: [
+          ...data.sources,
+          ...cited.map((entryId) => ({
+            kind: 'entry' as const,
+            datasetId: 'workshop:dlc:daoyuan.pack',
+            id: `workshop:${entryId}`,
+            entryKind,
+          })),
+        ],
+      }),
+    };
   };
 }
+const citing = citingAs('lore');
+
+const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
+const epoch = { metadata: { writtenAt: new Date(0).toISOString() } };
+const otherPackage = { packageId: 'dlc:daoyuan.other', packageTitle: 'Other' };
+const thirdPackage = { packageId: 'dlc:daoyuan.third', packageTitle: 'Third' };
+
+/** The Dataset the current catalog lists under this ID. */
+async function listed(store: ReturnType<typeof createMemoryWikiDatasetStore>, datasetId: string) {
+  const current = await readCurrentWikiCatalog({ store, pointer: store.pointer });
+  return current!.catalog.datasets.find((dataset) => dataset.datasetId === datasetId)!;
+}
+
+/**
+ * Stores `json` at its digest and points `wiki:current` at a copy of the
+ * current catalog whose Dataset names it as its projection.
+ */
+async function nameProjection(
+  store: ReturnType<typeof createMemoryWikiDatasetStore>,
+  datasetId: string,
+  json: string,
+): Promise<void> {
+  const projection = sha256(json);
+  await store.put(wikiDatasetKeys.resource(projection), json, epoch);
+  const { catalog } = (await readCurrentWikiCatalog({ store, pointer: store.pointer }))!;
+  const { canonicalJson, sha256: revision } = canonicalJsonIdentity(wikiCatalogCodec.encode({
+    ...catalog,
+    datasets: catalog.datasets.map((dataset) => dataset.datasetId === datasetId ? { ...dataset, projection } : dataset),
+  }));
+  await store.put(wikiDatasetKeys.catalog(revision), canonicalJson, epoch);
+  await store.put(wikiDatasetKeys.current, wikiCurrentPointerCodec.encodeJson({ catalog: revision }), epoch);
+}
+
+/** The selection readers, recording the revision of every entry whose documents are read. */
+function recording(readers: WikiPublicationSelectionReaders) {
+  const read: string[] = [];
+  return {
+    read,
+    readers: {
+      ...readers,
+      readEntries: async (entries: Parameters<WikiPublicationSelectionReaders['readEntries']>[0]) => {
+        read.push(...entries.map(({ revisionId }) => revisionId));
+        return readers.readEntries(entries);
+      },
+    },
+  };
+}
+
+/** Both packages of the reuse tests: the default one, which stays unchanged, and another, which changes. */
+const unchanged = [
+  selectedEntry(1, { character: { facets: {} } }),
+  selectedEntry(2),
+];
+const changing = selectedEntry(9, otherPackage);
+const changed = selectedEntry(9, { ...otherPackage, revisionId: '0198c0de-2222-7000-8000-000000000009', summary: 'Changed.' });
 
 /** The manifest of the one Workshop Dataset the current catalog lists. */
 async function currentManifest(store: ReturnType<typeof createMemoryWikiDatasetStore>) {
@@ -121,11 +211,11 @@ describe('publishWikiCatalog', () => {
       ...selections([selectedEntry(1), selectedEntry(2)]),
     });
 
-    expect(result).toMatchObject({ status: 'published', writes: 14, withoutSearch: false });
-    // The entry, character, Lore and citation indexes; then two search scopes,
-    // each an index and a document set, then the search manifest.
+    expect(result).toMatchObject({ status: 'published', writes: 15, withoutSearch: false, projectedDatasets: 1 });
+    // The Dataset projection; the entry, character, Lore and citation indexes;
+    // then two search scopes, each an index and a document set, then the search manifest.
     expect(kinds(store.writes)).toEqual([
-      'entry', 'entry', 'dataset', 'resource', 'resource', 'resource', 'resource',
+      'entry', 'entry', 'dataset', 'resource', 'resource', 'resource', 'resource', 'resource',
       'search', 'search', 'search', 'search', 'resource', 'catalog', wikiDatasetKeys.current,
     ]);
     const current = await readCurrentWikiCatalog({ store, pointer: store.pointer });
@@ -162,18 +252,28 @@ describe('publishWikiCatalog', () => {
     expect(store.values.has(wikiDatasetKeys.dataset(builtinManifest))).toBe(false);
   });
 
-  it('reads no selected document when the fingerprint matches the served catalog', async () => {
+  it('reads no selected document and no stored key but the served catalog when the fingerprint matches', async () => {
     const store = createMemoryWikiDatasetStore();
     const readers = selections([selectedEntry(1)]);
-    await publishWikiCatalog({ store, pointer: store.pointer, ...readers });
+    const first = await publishWikiCatalog({ store, pointer: store.pointer, ...readers });
+    const reads: string[] = [];
+    const recordingStore = {
+      ...store,
+      get: (key: string) => {
+        reads.push(key);
+        return store.get(key);
+      },
+    };
 
     const result = await publishWikiCatalog({
-      store,
+      store: recordingStore,
       pointer: store.pointer,
       readSelections: readers.readSelections,
       readEntries: () => Promise.reject(new Error('documents were read')),
     });
     expect(result).toMatchObject({ status: 'unchanged', writes: 0 });
+    // No Dataset projection or manifest is read before the fingerprint check.
+    expect(reads).toEqual([wikiDatasetKeys.catalog(first.catalog)]);
   });
 
   it('finishes without writing when the selections are already published', async () => {
@@ -256,8 +356,8 @@ describe('publishWikiCatalog', () => {
       ...selections([selectedEntry(1), edited, other]),
     });
 
-    // A body is in no index or search document, so only the document and its manifest change.
-    expect(kinds(store.writes)).toEqual(['entry', 'dataset', 'catalog', wikiDatasetKeys.current]);
+    // A body is in no index or search document, so only the document, its manifest and its Dataset's projection change.
+    expect(kinds(store.writes)).toEqual(['entry', 'dataset', 'resource', 'catalog', wikiDatasetKeys.current]);
   });
 
   it.each(['missing', 'wrong digest'])('restores a search manifest (%s) when only the entry body changed', async (damage) => {
@@ -288,9 +388,10 @@ describe('publishWikiCatalog', () => {
     const result = await publishWikiCatalog({ store, pointer: store.pointer, ...selections([edited, character]) });
 
     expect(result.withoutSearch).toBe(false);
-    // The Lore index and document set, then the search manifest; the indexes list no summary.
+    // The Dataset projection, the Lore index and document set, then the search
+    // manifest; the indexes list no summary.
     expect(kinds(store.writes)).toEqual([
-      'entry', 'dataset', 'search', 'search', 'resource', 'catalog', wikiDatasetKeys.current,
+      'entry', 'dataset', 'resource', 'search', 'search', 'resource', 'catalog', wikiDatasetKeys.current,
     ]);
     const after = (await readCurrentWikiCatalog({ store, pointer: store.pointer }))!.catalog.workshopSearch!;
     expect(after.manifest).not.toBe(before.manifest);
@@ -720,5 +821,184 @@ describe('publishWikiCatalog', () => {
     })).rejects.toBeInstanceOf(WikiPublicationSourceError);
 
     expect((await readCurrentWikiCatalog({ store, pointer: store.pointer }))?.revision).toBe(first.catalog);
+  });
+
+  it('reads no document of a Workshop Dataset whose selections did not change', async () => {
+    const store = createMemoryWikiDatasetStore();
+    const third = selectedEntry(7, thirdPackage);
+    await publishWikiCatalog({ store, pointer: store.pointer, ...selections([...unchanged, changing, third]) });
+    const before = await Promise.all(['workshop:dlc:daoyuan.pack', 'workshop:dlc:daoyuan.third'].map((id) => listed(store, id)));
+    const readers = selections([...unchanged, changed, third]);
+    const untouched = new Set([...unchanged, third].map(({ revisionId }) => revisionId));
+
+    const result = await publishWikiCatalog({
+      store,
+      pointer: store.pointer,
+      readSelections: readers.readSelections,
+      readEntries: (entries) => entries.some(({ revisionId }) => untouched.has(revisionId))
+        ? Promise.reject(new Error('documents of an unchanged Dataset were read'))
+        : readers.readEntries(entries),
+    });
+
+    expect(result).toMatchObject({ status: 'published', projectedDatasets: 1 });
+    for (const dataset of before) {
+      expect(dataset.projection).toBeDefined();
+      expect(await listed(store, dataset.datasetId)).toEqual(dataset);
+    }
+  });
+
+  it('publishes the same bytes reusing an unchanged Dataset as when built into an empty store', async () => {
+    const reused = createMemoryWikiDatasetStore();
+    const character = selectedEntry(1, {
+      images: [image],
+      aliases: ['青衣'],
+      keywords: ['剑修'],
+      // Inserted as PostgreSQL's JSONB orders keys, by length; canonical JSON orders them by code unit.
+      character: { facets: { world: '玄天界' }, extras: { 灵根: '木', 境界修为: '金丹' } },
+    });
+    const lore = citingAs('character')(selectedEntry(2, { summary: 'A gate.' }), character.entryId);
+    const edited = selectedEntry(3, {
+      release: { releaseId: '0198c0de-0000-7000-8000-0000000000bb', version: '2.0.0' },
+      editions: [citing(selectedEdition(3, '1.0.0', 'As of 1.0.0'), lore.entryId)],
+    });
+    await publishWikiCatalog({ store: reused, pointer: reused.pointer, ...selections([character, lore, edited, changing]) });
+    const latest = selections([character, lore, edited, changed]);
+
+    const incremental = await publishWikiCatalog({ store: reused, pointer: reused.pointer, ...latest });
+    const fresh = createMemoryWikiDatasetStore();
+    const rebuilt = await publishWikiCatalog({ store: fresh, pointer: fresh.pointer, ...latest });
+
+    expect(incremental.projectedDatasets).toBe(1);
+    expect(incremental.catalog).toBe(rebuilt.catalog);
+    for (const key of fresh.values.keys()) {
+      expect(reused.values.get(key)?.value, key).toBe(fresh.values.get(key)?.value);
+    }
+  });
+
+  it.each([
+    ['is missing', async (store: ReturnType<typeof createMemoryWikiDatasetStore>, key: string) => {
+      await store.delete(key);
+    }],
+    ['holds other bytes', async (store: ReturnType<typeof createMemoryWikiDatasetStore>, key: string, original: string) => {
+      await store.put(key, original + '\n', epoch);
+    }],
+    ['is a future version', async (store: ReturnType<typeof createMemoryWikiDatasetStore>, _key: string, original: string) => {
+      await nameProjection(store, 'workshop:dlc:daoyuan.pack', original.replace('"schemaVersion":1', '"schemaVersion":2'));
+    }],
+    ['names another manifest', async (store: ReturnType<typeof createMemoryWikiDatasetStore>, _key: string, original: string) => {
+      const envelope = JSON.parse(original) as { data: Record<string, unknown> };
+      envelope.data.manifest = 'e'.repeat(64);
+      await nameProjection(store, 'workshop:dlc:daoyuan.pack', canonicalJsonIdentity(envelope).canonicalJson);
+    }],
+    // What a new projection format looks like to a stored projection.
+    ['names other selections', async (store: ReturnType<typeof createMemoryWikiDatasetStore>, _key: string, original: string) => {
+      const envelope = JSON.parse(original) as { data: Record<string, unknown> };
+      envelope.data.selection = 'f'.repeat(64);
+      await nameProjection(store, 'workshop:dlc:daoyuan.pack', canonicalJsonIdentity(envelope).canonicalJson);
+    }],
+  ])('projects a Dataset again when its stored projection %s', async (_case, damage) => {
+    const store = createMemoryWikiDatasetStore();
+    await publishWikiCatalog({ store, pointer: store.pointer, ...selections([...unchanged, changing]) });
+    const key = wikiDatasetKeys.resource((await listed(store, 'workshop:dlc:daoyuan.pack')).projection!);
+    await damage(store, key, (await store.get(key))!);
+    const latest = selections([...unchanged, changed]);
+    const { read, readers } = recording(latest);
+
+    const incremental = await publishWikiCatalog({ store, pointer: store.pointer, ...readers });
+
+    expect(read).toEqual(expect.arrayContaining(unchanged.map(({ revisionId }) => revisionId)));
+    const fresh = createMemoryWikiDatasetStore();
+    const rebuilt = await publishWikiCatalog({ store: fresh, pointer: fresh.pointer, ...latest });
+    expect(incremental.catalog).toBe(rebuilt.catalog);
+    const projection = wikiDatasetKeys.resource((await listed(fresh, 'workshop:dlc:daoyuan.pack')).projection!);
+    expect(await store.get(projection)).toBe(await fresh.get(projection));
+  });
+
+  it.each([
+    ['is missing', (store: ReturnType<typeof createMemoryWikiDatasetStore>, key: string) => store.delete(key)],
+    ['holds other bytes', (store: ReturnType<typeof createMemoryWikiDatasetStore>, key: string, original: string) => (
+      store.put(key, original + '\n', epoch)
+    )],
+  ])('rewrites the manifest of an unchanged Dataset that %s when another Dataset changes', async (_case, damage) => {
+    const store = createMemoryWikiDatasetStore();
+    await publishWikiCatalog({ store, pointer: store.pointer, ...selections([...unchanged, changing]) });
+    const key = wikiDatasetKeys.dataset((await listed(store, 'workshop:dlc:daoyuan.pack')).manifest);
+    const original = (await store.get(key))!;
+    await damage(store, key, original);
+    const latest = selections([...unchanged, changed]);
+    const { read, readers } = recording(latest);
+
+    const incremental = await publishWikiCatalog({ store, pointer: store.pointer, ...readers });
+
+    expect(read).toEqual(expect.arrayContaining(unchanged.map(({ revisionId }) => revisionId)));
+    expect(await store.get(key)).toBe(original);
+    const fresh = createMemoryWikiDatasetStore();
+    expect(incremental.catalog).toBe((await publishWikiCatalog({ store: fresh, pointer: fresh.pointer, ...latest })).catalog);
+  });
+
+  it('projects a Dataset again when only its package title changes', async () => {
+    const store = createMemoryWikiDatasetStore();
+    await publishWikiCatalog({ store, pointer: store.pointer, ...selections([...unchanged, changing]) });
+    const renamed = unchanged.map((entry) => ({ ...entry, packageTitle: 'Renamed' }));
+    const { read, readers } = recording(selections([...renamed, changing]));
+
+    const result = await publishWikiCatalog({ store, pointer: store.pointer, ...readers });
+
+    expect(result).toMatchObject({ status: 'published', projectedDatasets: 1 });
+    expect(read).toEqual(unchanged.map(({ revisionId }) => revisionId));
+    const manifest = wikiDatasetManifestCodec.decodeJson(
+      (await store.get(wikiDatasetKeys.dataset((await listed(store, 'workshop:dlc:daoyuan.pack')).manifest)))!,
+    ).data;
+    expect(manifest.presentation).toMatchObject({ title: 'Renamed' });
+    const { catalog } = (await readCurrentWikiCatalog({ store, pointer: store.pointer }))!;
+    const characters = wikiWorkshopCharacterIndexCodec.decodeJson((await store.get(wikiDatasetKeys.resource(catalog.workshopCharacters!)))!);
+    const lore = wikiWorkshopLoreIndexCodec.decodeJson((await store.get(wikiDatasetKeys.resource(catalog.workshopLore!)))!);
+    expect(characters.data.packages).toEqual([{ packageId: 'dlc:daoyuan.pack', title: 'Renamed' }]);
+    expect(lore.data.packages).toContainEqual({ packageId: 'dlc:daoyuan.pack', title: 'Renamed' });
+  });
+
+  it('stores a Dataset\'s projection and manifest in the shape of the current projection format', async () => {
+    // Unchanged Datasets reuse these bytes across deployments. A change here
+    // needs a new `WIKI_WORKSHOP_PROJECTION_FORMAT` (`projection.ts`), or
+    // Datasets whose selections do not change keep the old shape. The fixture
+    // sets every field a projection stores; extend it with any new one.
+    const store = createMemoryWikiDatasetStore();
+    const character = selectedEntry(1, {
+      images: [image],
+      aliases: ['青衣'],
+      keywords: ['剑修'],
+      summary: 'A sword cultivator.',
+      character: { facets: { world: '玄天界' }, extras: { 灵根: '木', 境界修为: '金丹' } },
+    });
+    const lore = citingAs('character')(selectedEntry(2, {
+      summary: 'A gate.',
+      release: { releaseId: '0198c0de-0000-7000-8000-0000000000bb', version: '2.0.0' },
+      editions: [citingAs('character')(selectedEdition(2, '1.0.0', 'As of 1.0.0'), character.entryId)],
+    }), character.entryId);
+
+    await publishWikiCatalog({ store, pointer: store.pointer, ...selections([character, lore]) });
+
+    expect(await store.get(wikiDatasetKeys.resource(sha256(PROJECTION_V1)))).toBe(PROJECTION_V1);
+    expect(await listed(store, 'workshop:dlc:daoyuan.pack')).toEqual({
+      datasetId: 'workshop:dlc:daoyuan.pack',
+      source: 'workshop',
+      manifest: MANIFEST_REVISION,
+      projection: sha256(PROJECTION_V1),
+    });
+  });
+
+  it('publishes the selection fingerprint of catalogs already in service', async () => {
+    // Every catalog in service carries this value; a change republishes everything.
+    const store = createMemoryWikiDatasetStore();
+    const result = await publishWikiCatalog({
+      store,
+      pointer: store.pointer,
+      ...selections(
+        [selectedEntry(1, { editions: [selectedEdition(1, '0.9.0', 'As of 0.9.0')] })],
+        [{ datasetId: 'builtin:v55', manifestRevision: builtinManifest }],
+      ),
+    });
+
+    expect(result.fingerprint).toBe(sha256(FINGERPRINT_SOURCE));
   });
 });
