@@ -21,14 +21,6 @@ type SlashCommandFixture = Readonly<{
   helpString: string;
 }>;
 
-export type SlashCommandSourceWindowFixture = Window & Readonly<{
-  SillyTavern?: Readonly<{
-    SlashCommandParser?: Readonly<{
-      commands: Record<string, SlashCommandFixture>;
-    }>;
-  }>;
-}>;
-
 export async function installWorkshopBootstrap(
   page: Page,
   bundleUrl: string,
@@ -67,43 +59,65 @@ async function installWorkshopBootstrapInDocument({
   const SUBSCRIBED_HOST_EVENTS = new Set([
     'chat_id_changed',
     'worldinfo_updated',
+    'settings_updated',
+    'character_edited',
     'GENERATION_AFTER_COMMANDS',
     'generation_ended',
     'generation_stopped',
     'world_info_activated',
   ]);
+  type Listener = (...args: unknown[]) => void;
+  function createEventSource() {
+    const listeners = new Map<string, Set<Listener>>();
+    return {
+      on(event: string, listener: Listener) {
+        const subscriptions = listeners.get(event) ?? new Set<Listener>();
+        subscriptions.add(listener);
+        listeners.set(event, subscriptions);
+      },
+      removeListener(event: string, listener: Listener) {
+        const subscriptions = listeners.get(event);
+        subscriptions?.delete(listener);
+        if (subscriptions?.size === 0) listeners.delete(event);
+      },
+      emit(event: string, ...args: unknown[]) {
+        for (const listener of [...(listeners.get(event) ?? [])]) listener(...args);
+      },
+    };
+  }
   type FixtureState = TavernFixture & {
     cardName: string;
     bindings: { primary: string | null; additional: string[] };
     globalEvents: EventTarget;
-    listeners: Map<string, Set<(...args: unknown[]) => void>>;
+    eventSource: ReturnType<typeof createEventSource>;
     regexes: unknown[];
     worldbooks: Record<string, unknown[]>;
   };
   const target = window as typeof window & {
     __workshopTavernFixture?: FixtureState;
+    SillyTavern?: { getContext(): Record<string, unknown> };
   };
+  const buttonEvent = (scriptId: string, name: string) => `button-event:${scriptId}:${name}`;
   const fixture: FixtureState = target.__workshopTavernFixture ?? {
     characterId: 'character-avatar.png',
     cardName: '桃幽',
     bindings: { primary: null, additional: [] },
     calls: {},
     globalEvents: new EventTarget(),
-    listeners: new Map<string, Set<(...args: unknown[]) => void>>(),
+    eventSource: createEventSource(),
     regexes: [],
     worldbooks: {},
     buttons: [{ name: '道渊工坊', visible: true }],
     slashCommands: {},
     slashCommandRegistrations: [],
     emitButtonClicked(name: string) {
-      for (const listener of this.listeners.get(`button-event:${name}`) ?? []) {
-        listener();
-      }
+      // The host fixture displays the most recently added script's button.
+      const runners = document.querySelectorAll<HTMLIFrameElement>('iframe[data-js-slash-runner]');
+      const script = runners[runners.length - 1];
+      if (script) this.eventSource.emit(buttonEvent(script.id, name));
     },
     emitChatChanged() {
-      for (const listener of this.listeners.get('chat_id_changed') ?? []) {
-        listener();
-      }
+      this.eventSource.emit('chat_id_changed');
     },
   };
   target.__workshopTavernFixture = fixture;
@@ -126,6 +140,96 @@ async function installWorkshopBootstrapInDocument({
     editor.value = JSON.stringify({ data });
     return data;
   };
+  // SillyTavern owns the parser, native events and HTTP API for the page's lifetime.
+  if (!target.SillyTavern) {
+    const extensionPrompts = {};
+    const slashApi = {
+      SlashCommandParser: {
+        commands: fixture.slashCommands,
+        addCommandObject(command: SlashCommandFixture) {
+          count('addCommandObject');
+          fixture.slashCommands[command.name] = command;
+          fixture.slashCommandRegistrations.push(command);
+        },
+      },
+      SlashCommand: {
+        fromProps(properties: SlashCommandFixture) {
+          count('fromProps');
+          return { ...properties };
+        },
+      },
+    };
+    target.SillyTavern = {
+      getContext() {
+        const characterData = currentCharacterData();
+        return {
+          ...slashApi,
+          eventSource: fixture.eventSource,
+          extensionPrompts,
+          characterId: 0,
+          characters: [{
+            avatar: fixture.characterId,
+            data: characterData,
+            json_data: JSON.stringify({ data: characterData }),
+          }],
+          extensionSettings: {
+            disabledExtensions: [],
+            character_allowed_regex: [fixture.characterId],
+            preset_allowed_regex: {},
+            regex: [],
+          },
+          getRequestHeaders: () => ({ 'Content-Type': 'application/json' }),
+          getPresetManager: () => null,
+          getOneCharacter: nativeCharacterRefresh ? undefined : async () => undefined,
+          selectCharacterById: async () => undefined,
+          reloadCurrentChat: async () => undefined,
+          saveSettingsDebounced: () => {
+            setTimeout(() => fixture.eventSource.emit('settings_updated'));
+          },
+        };
+      },
+    };
+    const nativeFetch = window.fetch.bind(window);
+    target.fetch = async (input, init) => {
+      const inputUrl = typeof input === 'string'
+        ? input
+        : input instanceof URL
+          ? input.href
+          : input.url;
+      const { origin, pathname } = new URL(inputUrl, window.location.href);
+      if (origin !== window.location.origin || !pathname.startsWith('/api/')) return nativeFetch(input, init);
+      const body = typeof init?.body === 'string'
+        ? JSON.parse(init.body) as { name?: unknown }
+        : {};
+      let value: unknown;
+      if (pathname === '/api/characters/get') {
+        value = {
+          data: currentCharacterData(),
+        };
+      } else if (pathname === '/api/settings/get') {
+        value = {
+          settings: JSON.stringify({
+            world_info_settings: {
+              world_info: {
+                charLore: [{
+                  name: fixture.characterId.replace(/\.[^/.]+$/u, ''),
+                  extraBooks: fixture.bindings.additional,
+                }],
+              },
+            },
+          }),
+          world_names: Object.keys(fixture.worldbooks),
+        };
+      } else if (pathname === '/api/worldinfo/get') {
+        value = typeof body.name === 'string'
+          ? fixture.worldbooks[body.name] ?? []
+          : [];
+      } else {
+        return Response.json({ error: 'Unexpected Tavern fixture route' }, { status: 404 });
+      }
+      return Response.json(value);
+    };
+  }
   let runner = newRunner ? null : document.querySelector<HTMLIFrameElement>(
     'iframe[data-js-slash-runner]',
   );
@@ -143,7 +247,10 @@ async function installWorkshopBootstrapInDocument({
       get: () => (window as unknown as Record<string, unknown>)[name],
     });
   };
+  const { getContext } = target.SillyTavern;
   Object.assign(runnerWindow, {
+    SillyTavern: { ...getContext(), getContext },
+    fetch: target.fetch,
     // JS-Slash-Runner iframe/predefine.js copies the host's notification API.
     toastr: Reflect.get(window, 'toastr') as unknown,
     initializeGlobal(name: string, value: unknown) {
@@ -184,11 +291,7 @@ async function installWorkshopBootstrapInDocument({
       count('createOrReplaceWorldbook');
       fixture.worldbooks[name] = structuredClone(entries);
       setTimeout(() => {
-        for (
-          const listener of fixture.listeners.get('worldinfo_updated') ?? []
-        ) {
-          listener(name, structuredClone(fixture.worldbooks[name]));
-        }
+        fixture.eventSource.emit('worldinfo_updated', name, structuredClone(fixture.worldbooks[name]));
       });
     },
     builtin: {
@@ -199,21 +302,15 @@ async function installWorkshopBootstrapInDocument({
       listener: (...args: unknown[]) => void,
     ): Subscription {
       count('eventOn');
-      const isConfiguredButtonEvent = event.startsWith('button-event:')
-        && fixture.buttons.some((button) => (
-          `button-event:${button.name}` === event
-        ));
+      const isConfiguredButtonEvent = fixture.buttons.some((button) => buttonEvent(runner.id, button.name) === event);
       if (!SUBSCRIBED_HOST_EVENTS.has(event) && !isConfiguredButtonEvent) {
         throw new Error('Unexpected fixture event');
       }
-      const listeners = fixture.listeners.get(event) ?? new Set();
-      listeners.add(listener);
-      fixture.listeners.set(event, listeners);
+      fixture.eventSource.on(event, listener);
       return {
         stop() {
           count('stop');
-          listeners.delete(listener);
-          if (listeners.size === 0) fixture.listeners.delete(event);
+          fixture.eventSource.removeListener(event, listener);
         },
       };
     },
@@ -222,9 +319,7 @@ async function installWorkshopBootstrapInDocument({
       listener: (...args: unknown[]) => void,
     ) {
       count('eventRemoveListener');
-      const listeners = fixture.listeners.get(event);
-      listeners?.delete(listener);
-      if (listeners?.size === 0) fixture.listeners.delete(event);
+      fixture.eventSource.removeListener(event, listener);
     },
     setCurrentCharLorebooks(input: unknown) {
       count('setCurrentCharLorebooks');
@@ -241,93 +336,7 @@ async function installWorkshopBootstrapInDocument({
     },
     getButtonEvent(name: string) {
       count('getButtonEvent');
-      return `button-event:${name}`;
-    },
-    SillyTavern: {
-      SlashCommandParser: {
-        commands: fixture.slashCommands,
-        addCommandObject(command: SlashCommandFixture) {
-          count('addCommandObject');
-          fixture.slashCommands[command.name] = command;
-          fixture.slashCommandRegistrations.push(command);
-        },
-      },
-      SlashCommand: {
-        fromProps(properties: SlashCommandFixture) {
-          count('fromProps');
-          return { ...properties };
-        },
-      },
-      getContext() {
-        const characterData = currentCharacterData();
-        return {
-          characterId: 0,
-          characters: [{
-            avatar: fixture.characterId,
-            data: characterData,
-            json_data: JSON.stringify({ data: characterData }),
-          }],
-          extensionSettings: {
-            disabledExtensions: [],
-            character_allowed_regex: [fixture.characterId],
-            preset_allowed_regex: {},
-            regex: [],
-          },
-          getRequestHeaders: () => ({ 'Content-Type': 'application/json' }),
-          getPresetManager: () => null,
-          getOneCharacter: nativeCharacterRefresh ? undefined : async () => undefined,
-          selectCharacterById: async () => undefined,
-          reloadCurrentChat: async () => undefined,
-          saveSettingsDebounced: () => {
-            setTimeout(() => {
-              for (const listener of fixture.listeners.get('settings_updated') ?? []) listener();
-            });
-          },
-        };
-      },
-    },
-    async fetch(input: RequestInfo | URL, init?: RequestInit) {
-      const inputUrl = typeof input === 'string'
-        ? input
-        : input instanceof URL
-          ? input.href
-          : input.url;
-      const pathname = new URL(inputUrl, window.location.href).pathname;
-      const body = typeof init?.body === 'string'
-        ? JSON.parse(init.body) as { name?: unknown }
-        : {};
-      let ok = true;
-      let value: unknown;
-      if (pathname === '/api/characters/get') {
-        value = {
-          data: currentCharacterData(),
-        };
-      } else if (pathname === '/api/settings/get') {
-        value = {
-          settings: JSON.stringify({
-            world_info_settings: {
-              world_info: {
-                charLore: [{
-                  name: fixture.characterId.replace(/\.[^/.]+$/u, ''),
-                  extraBooks: fixture.bindings.additional,
-                }],
-              },
-            },
-          }),
-          world_names: Object.keys(fixture.worldbooks),
-        };
-      } else if (pathname === '/api/worldinfo/get') {
-        value = typeof body.name === 'string'
-          ? fixture.worldbooks[body.name] ?? []
-          : [];
-      } else {
-        ok = false;
-        value = { error: 'Unexpected Tavern fixture route' };
-      }
-      return {
-        ok,
-        json: async () => structuredClone(value),
-      };
+      return buttonEvent(runner.id, name);
     },
   });
   if (waitForPublicApiBeforeLoad) {

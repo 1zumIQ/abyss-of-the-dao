@@ -11,10 +11,12 @@
     "./host/iframe-permissions": "./src/host/iframe-permissions.ts",
     "./host/parent-window": "./src/host/parent-window.ts",
     "./host/random-id": "./src/host/random-id.ts",
+    "./host/regional-availability": "./src/host/regional-availability.ts",
     "./host/transparent-canvas.css": "./src/host/transparent-canvas.css",
     "./host/window-module": "./src/host/window-module.ts",
     "./protocol/host-theme": "./src/protocol/host-theme.ts",
     "./protocol/messages": "./src/protocol/embed-messages.ts",
+    "./protocol/regional-denial": "./src/protocol/regional-denial.ts",
     "./protocol/theme": "./src/protocol/embed-theme.ts"
   },
   "scripts": {

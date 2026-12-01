@@ -12,6 +12,7 @@ import {
   type TermWidgetLoaderEvent,
   type TermWidgetLoaderObserver,
 } from '../loader-core';
+import type { WidgetInstance } from '../runtime';
 import { isAdmissibleDeclaredOrigin } from '../embed-origin-policy';
 import {
   applyLoaderEvent,
@@ -32,7 +33,6 @@ const REPORT_REFRESH_INTERVAL_MS = 1_500;
 const INDEX_FETCH_TIMEOUT_MS = 15_000;
 
 type PreviewTermWidgetDiagnosticsOptions = {
-  sourceWindow: Window;
   displayWindow: Window;
   indexUrl: string;
   onRetry(): Promise<void>;
@@ -87,7 +87,6 @@ export async function runPreviewTermWidgetLoader({
 
   try {
     diagnostics = await createPreviewTermWidgetDiagnostics({
-      sourceWindow,
       displayWindow,
       indexUrl,
       onRetry: async () => {
@@ -106,13 +105,12 @@ export async function runPreviewTermWidgetLoader({
 }
 
 async function createPreviewTermWidgetDiagnostics({
-  sourceWindow,
   displayWindow,
   indexUrl,
   onRetry,
 }: PreviewTermWidgetDiagnosticsOptions): Promise<PreviewTermWidgetDiagnostics> {
   const state = createPreviewDiagnosticsState();
-  let runtimeWindow = sourceWindow;
+  let instance: WidgetInstance | undefined;
   // The panel's lifetime; each run's index probe is a child the next run supersedes.
   const lifetime = createHostOperationScope({ operation: 'term widget preview diagnostics' });
   let probe: HostOperationScope | undefined;
@@ -128,19 +126,11 @@ async function createPreviewTermWidgetDiagnostics({
   };
   const refreshHighlights = async (): Promise<void> => {
     try {
-      const api = runtimeWindow.DaoYuanTermWidget;
-      if (typeof api?.autoInstall !== 'function') {
-        throw new Error('The target page DaoYuanTermWidget API is not ready.');
+      if (!instance) {
+        await onRetry();
+        return;
       }
-      applyLoaderEvent(state, { type: 'install-started' });
-      const instance = await api.autoInstall({
-        debug: true,
-        onInstallFailure: (error) => applyLoaderEvent(state, { type: 'install-failed', error }),
-      });
-      instance?.refresh();
-      state.installStarted = true;
-      state.installComplete = true;
-      state.instanceId = instance?.id;
+      instance.refresh();
       render();
       displayWindow.setTimeout(render, 300);
     } catch (error) {
@@ -156,9 +146,7 @@ async function createPreviewTermWidgetDiagnostics({
   });
 
   const observer: TermWidgetLoaderObserver = (event: TermWidgetLoaderEvent): void => {
-    if (event.type === 'target-resolved') {
-      runtimeWindow = event.targetWindow;
-    }
+    if (event.type === 'install-completed') instance = event.instance;
     applyLoaderEvent(state, event);
     render();
     if (event.type === 'install-completed') {

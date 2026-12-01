@@ -32,13 +32,20 @@ describe('Scripts CDN Cache Rule contract', () => {
     expect(releases?.expression).toContain('/scripts/preview/releases/');
   });
 
-  it('adds the missing release rule without replacing the existing latest rule', () => {
+  it('uses a separate edge cache policy for the regional marker', () => {
+    expect(createScriptCdnCacheRules().find(({ ref }) => ref === 'daoyuan_scripts_region_policy_cache')).toMatchObject({
+      expression: '(http.host eq "cdn.daoyuan.mayuworld.com" and http.request.uri.path eq "/policy/region-availability.json")',
+      action_parameters: { cache: true, edge_ttl: { mode: 'respect_origin' }, browser_ttl: { mode: 'bypass_by_default' } },
+    });
+  });
+
+  it('adds the missing release and policy rules without replacing the existing latest rule', () => {
     const desired = createScriptCdnCacheRules();
     const currentLatest = { ...desired[0]!, id: 'latest-rule-id' };
     const plan = planScriptCdnCacheRules([currentLatest], desired);
 
     expect(plan.reuse).toEqual([currentLatest]);
-    expect(plan.add).toEqual([desired[1]]);
+    expect(plan.add).toEqual(desired.slice(1));
     expect(plan.update).toEqual([]);
   });
 
@@ -66,7 +73,7 @@ describe('Scripts CDN Cache Rule contract', () => {
 
     expect(ruleset.rules).toHaveLength(2);
     expect(planScriptCdnCacheRules(ruleset.rules, desired)).toMatchObject({
-      add: [desired[1]],
+      add: desired.slice(1),
       reuse: [{ id: 'latest-rule-id', ref: desired[0]?.ref }],
       update: [],
     });

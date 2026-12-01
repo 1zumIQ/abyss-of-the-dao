@@ -340,6 +340,7 @@ Each workspace lists the lineages its codecs own under "Wire lineages" in the RE
 - [`@daoyuan/database`](../../packages/database/README.md#wire-lineages)
 - [`@daoyuan/domain`](../../packages/domain/README.md#wire-lineages)
 - [`@daoyuan/editor`](../../packages/editor/README.md#wire-lineages)
+- [`@daoyuan/embed`](../../packages/embed/README.md#wire-lineages)
 - [`@daoyuan/i18n`](../../packages/i18n/README.md#wire-lineages)
 - [`@daoyuan/monitoring`](../../packages/monitoring/README.md#wire-lineages)
 - [`@daoyuan/notifications`](../../packages/notifications/README.md#wire-lineages)

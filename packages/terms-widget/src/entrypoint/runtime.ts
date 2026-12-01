@@ -1,12 +1,20 @@
+import {
+  probeRegionalAvailability,
+  readCachedRegionalAvailability,
+  recordRegionalAvailability,
+} from '@daoyuan/embed/host/regional-availability';
+import { decodeEmbedRegionUnavailableMessage } from '@daoyuan/embed/protocol/regional-denial';
 import { getHostLocale } from '@daoyuan/i18n/browser';
 import { termWidgetText } from '../messages';
 import {
-  connectTavernHelper,
   createHostOperationScope,
   readHostOperationEnding,
+  snapshotTavernHelperGlobals,
   type HostOperationScope,
 } from '@daoyuan/tavern-runtime/host-operations';
 import {
+  DEFAULT_OWNER_KEY,
+  createWidgetTavernHelper,
   readTavernBridge,
   type TavernBridge,
 } from '../adapters/silly-tavern/tavern-window-bridge';
@@ -84,7 +92,6 @@ import {
   TERM_TAG,
   WIDGET_ID_ATTRIBUTE,
 } from '../highlighting/dom-attributes';
-import { createMessageBindingResolver } from '../adapters/silly-tavern/message-binding-resolver';
 import type { ScanScope } from '../adapters/silly-tavern/scan-root-resolver';
 import { createTavernEventBridge } from '../adapters/silly-tavern/tavern-event-bridge';
 import {
@@ -144,6 +151,13 @@ export type DaoYuanTermWidgetApi = {
   uninstall(instanceId?: string): void;
 };
 
+type DefaultOwner = Pick<DaoYuanTermWidgetApi, 'autoInstall'> & { release(): void };
+type DefaultOwnership = {
+  owners: Map<symbol, TavernBridge | undefined>;
+  operation?: HostOperationScope;
+  useBridge?(bridge: TavernBridge | undefined): void;
+};
+
 type InternalWidgetInstance = WidgetInstance & {
   observer: MutationObserver;
   registryKeys: Set<string>;
@@ -191,11 +205,17 @@ type RecordLinkPolicy = {
 declare global {
   interface Window {
     DaoYuanTermWidget: DaoYuanTermWidgetApi;
+    [DEFAULT_OWNER_KEY]?: {
+      api: DaoYuanTermWidgetApi;
+      ownership: DefaultOwnership;
+      acquire(bridge?: TavernBridge): DefaultOwner;
+    };
     __DaoYuanTermWidgetState__?: WidgetState;
   }
 }
 
 const AUTO_INSTALL_VERSION = 'latest';
+const DIRECT_OWNER = Symbol.for('@daoyuan/terms-widget/direct-owner');
 const STATE_KEY = '__DaoYuanTermWidgetState__';
 const TERM_KIND_ATTRIBUTE = 'data-term-kind';
 const REGISTRY_KEY_ATTRIBUTE = 'data-dao-registry-key';
@@ -223,6 +243,7 @@ export function configureTermWidgetRuntime(config: TermWidgetRuntimeConfig): voi
 }
 
 const state = getWidgetState();
+const defaultOwnership: DefaultOwnership = window[DEFAULT_OWNER_KEY]?.ownership ?? { owners: new Map() };
 const instances = state.instances;
 const recordRegistry = state.recordRegistry;
 const pendingInstalls = state.pendingInstalls;
@@ -364,6 +385,8 @@ class DaoModalFrameElement extends HTMLElement {
 
   private returnFocusElement?: HTMLElement;
   private externalAuthBridge?: ExternalAuthHostBridge;
+  private warmSource?: Element;
+  private regionalProbe?: AbortController;
   private frameLoadTimeoutId?: number;
   private frameReadyTimeoutMs = DEFAULT_FRAME_READY_TIMEOUT_MS;
   private failure?: EmbedFrameFailureReason;
@@ -378,7 +401,7 @@ class DaoModalFrameElement extends HTMLElement {
   }
 
   connectedCallback(): void {
-    this.render();
+    this.startLoad();
     this.ownerDocument.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('message', this.handleMessage);
   }
@@ -387,7 +410,11 @@ class DaoModalFrameElement extends HTMLElement {
     this.ownerDocument.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('message', this.handleMessage);
     this.disposeExternalAuthBridge();
+    this.cancelProbe();
     this.clearFrameLoadTimeout();
+    this.shadowRoot?.replaceChildren();
+    this.iframeReady = false;
+    this.evidence = { loadEventFired: false };
     this.restoreFocus();
   }
 
@@ -410,7 +437,7 @@ class DaoModalFrameElement extends HTMLElement {
     if (!this.isConnected) {
       return;
     }
-    this.render();
+    this.startLoad();
   }
 
   setReturnFocusElement(element: HTMLElement | undefined): void {
@@ -449,12 +476,13 @@ class DaoModalFrameElement extends HTMLElement {
       this.isUpdatingSourceAttribute = false;
     }
     if (this.isConnected) {
-      this.render();
+      this.startLoad();
     }
     return source.kind === 'accepted';
   }
 
-  warm(): void {
+  warm(source?: Element): void {
+    this.warmSource = source;
     this.setAttribute('data-frame-warming', 'true');
     this.setAttribute('inert', '');
     this.syncPresentationState();
@@ -466,14 +494,63 @@ class DaoModalFrameElement extends HTMLElement {
       this.returnFocusElement = returnFocusElement;
       this.focusRestored = false;
     }
+    this.warmSource = undefined;
     this.removeAttribute('data-frame-warming');
     this.removeAttribute('inert');
+    if (this.regionalProbe) this.render();
     this.syncPresentationState();
     this.syncFrameState();
     if (this.iframeReady && !this.failure) {
       this.postEmbedMessage('focus-request');
     }
   }
+
+  private cancelProbe(): void {
+    this.regionalProbe?.abort();
+    this.regionalProbe = undefined;
+  }
+
+  private startLoad(forceRefresh = false): void {
+    this.cancelProbe();
+    const src = trustedEmbedSrc(this.src);
+    if (!src || this.failure) {
+      this.render();
+      return;
+    }
+    const surface = this.ownerDocument.defaultView ?? window;
+    const origin = new URL(src).origin;
+    const probe = this.regionalProbe = new AbortController();
+    // The host may remove the popover directly, bypassing its Close event.
+    const source = this.warmSource;
+    const removal = source?.parentNode && new MutationObserver(() => {
+      if (this.warmSource === source && !source.isConnected) removeModalFrameElement(this);
+    });
+    if (removal && source?.parentNode) removal.observe(source.parentNode, { childList: true });
+    if (this.isWarming()) {
+      this.disposeExternalAuthBridge();
+      this.shadowRoot?.replaceChildren();
+    } else {
+      this.render();
+    }
+    void probeRegionalAvailability(surface, origin, { signal: probe.signal, forceRefresh }).then((state) => {
+      removal?.disconnect();
+      if (probe.signal.aborted) return;
+      this.regionalProbe = undefined;
+      if (this.isWarming() && (this.warmSource?.isConnected === false || state !== 'available')) {
+        removeModalFrameElement(this);
+        return;
+      }
+      if (state === 'restricted') this.failure = 'region-unavailable';
+      this.render();
+    });
+  }
+
+  private handleRetry = (event: Event): void => {
+    event.stopPropagation();
+    this.failure = undefined;
+    this.evidence = { loadEventFired: false };
+    this.startLoad(true);
+  };
 
   private handleKeyDown = (event: KeyboardEvent): void => {
     if (this.isWarming()) {
@@ -487,7 +564,13 @@ class DaoModalFrameElement extends HTMLElement {
   private handleMessage = (event: MessageEvent): void => {
     const sourceOrigin = originForUrl(trustedEmbedSrc(this.src) ?? '');
     const frameWindow = this.getEmbedIframe()?.contentWindow;
-    if (!sourceOrigin || event.origin !== sourceOrigin || event.source !== frameWindow) {
+    if (!frameWindow || !sourceOrigin || event.origin !== sourceOrigin || event.source !== frameWindow) {
+      return;
+    }
+
+    if (!this.iframeReady && decodeEmbedRegionUnavailableMessage(event.data)?.route === 'wiki-detail') {
+      recordRegionalAvailability(this.ownerDocument.defaultView ?? window, sourceOrigin, 'restricted');
+      this.showFallback('region-unavailable');
       return;
     }
 
@@ -525,11 +608,13 @@ class DaoModalFrameElement extends HTMLElement {
     }
   };
 
-  private handleFrameError = (): void => {
+  private handleFrameError = (event: Event): void => {
+    if (event.currentTarget !== this.getEmbedIframe()) return;
     this.showFallback('load-error');
   };
 
-  private handleFrameLoad = (): void => {
+  private handleFrameLoad = (event: Event): void => {
+    if (event.currentTarget !== this.getEmbedIframe()) return;
     this.evidence.loadEventFired = true;
   };
 
@@ -580,6 +665,10 @@ class DaoModalFrameElement extends HTMLElement {
       return;
     }
     const src = this.src;
+    if (shouldShowEmbedFailureDiagnostics(reason)
+      && readCachedRegionalAvailability(this.ownerDocument.defaultView ?? window, src)?.state === 'restricted') {
+      reason = 'region-unavailable';
+    }
     this.failure = reason;
     this.iframeReady = false;
     this.clearFrameLoadTimeout();
@@ -666,6 +755,7 @@ class DaoModalFrameElement extends HTMLElement {
     const copy = resolveEmbedFrameCopy(this.getAttribute('lang'));
     const textBySelector = new Map<string, string>([
       ['[data-frame-loading-label]', copy.loadingLabel],
+      ['[data-frame-retry]', copy.retryLabel],
       ['[data-frame-fallback-title]', copy.fallbackTitle],
       ...(this.failure
         ? [['[data-frame-fallback-reason]', copy.fallbackReasons[
@@ -817,7 +907,7 @@ class DaoModalFrameElement extends HTMLElement {
     }
     // Sandbox omits allow-top-navigation by default (blocks top-level nav).
     const sandbox = 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-storage-access-by-user-activation';
-    const iframeMarkup = frameState.kind !== 'fallback'
+    const iframeMarkup = !this.regionalProbe && frameState.kind !== 'fallback'
       ? `<iframe class="c-dao-modal-frame__iframe" data-frame-embed title="${escapeHtml(copy.frameLabel)}" src="${escapeHtml(frameState.src)}" allow="${EMBED_IFRAME_ALLOW}" referrerpolicy="no-referrer" sandbox="${sandbox}"${revealIframe ? '' : ' aria-hidden="true" inert tabindex="-1"'}></iframe>`
       : '';
     const loadingMarkup = frameState.kind === 'loading'
@@ -831,6 +921,7 @@ class DaoModalFrameElement extends HTMLElement {
       ? `<div class="c-dao-modal-frame__fallback" data-frame-fallback role="status">
           <p class="c-dao-modal-frame__fallback-title" data-frame-fallback-title>${escapeHtml(copy.fallbackTitle)}</p>
           <p class="c-dao-modal-frame__fallback-reason" data-frame-fallback-reason>${escapeHtml(copy.fallbackReasons[embedFrameFallbackReason(frameState.reason, this.evidence)])}</p>
+          ${trustedEmbedSrc(this.src) ? `<button class="c-dao-modal-frame__close-button c-dao-modal-frame__close-button--fallback" type="button" data-frame-retry>${escapeHtml(copy.retryLabel)}</button>` : ''}
           <button class="c-dao-modal-frame__close-button c-dao-modal-frame__close-button--fallback" type="button" data-frame-host-close data-frame-fallback-close data-frame-close-label>${escapeHtml(copy.closeLabel)}</button>
         </div>`
       : '';
@@ -1199,6 +1290,7 @@ class DaoModalFrameElement extends HTMLElement {
     });
 
     if (frameState.kind === 'fallback') {
+      this.shadowRoot.querySelector('[data-frame-retry]')?.addEventListener('click', this.handleRetry);
       this.shadowRoot
         .querySelector<HTMLElement>('[data-frame-dialog]')
         ?.addEventListener('click', this.handleFallbackCloseClick);
@@ -1255,9 +1347,9 @@ function warmEmbedFrameForRecord(source: Element, target: TrustedEmbedTarget): v
     return;
   }
   copyOwnershipAttributes(source, frame);
-  frame.warm();
-  doc.body.append(frame);
+  frame.warm(source);
   warmedEmbedFrames.set(doc, frame);
+  doc.body.append(frame);
 }
 
 /**
@@ -1278,7 +1370,8 @@ function takeWarmedEmbedFrame(
     return undefined;
   }
 
-  if (frame.getAttribute('src') !== target.embedHref) {
+  const regional = readCachedRegionalAvailability(doc.defaultView ?? window, new URL(target.embedHref).origin);
+  if (frame.getAttribute('src') !== target.embedHref || regional?.state === 'restricted') {
     frame.remove();
     return undefined;
   }
@@ -1341,7 +1434,11 @@ function shouldSkipEmbedFrameWarmup(navigator: Navigator | undefined): boolean {
   );
 }
 
-export async function install(options: InstallOptions): Promise<WidgetInstance> {
+export function install(options: InstallOptions): Promise<WidgetInstance> {
+  return installInstance(options, false);
+}
+
+async function installInstance(options: InstallOptions, isDefault: boolean): Promise<WidgetInstance> {
   if (!supportsWidgetRuntime()) {
     throw new Error('DaoYuanTermWidget is not supported in this browser.');
   }
@@ -1356,13 +1453,9 @@ export async function install(options: InstallOptions): Promise<WidgetInstance> 
   const origin = normalizeOrigin(options.origin ?? RUNTIME_MODULE_ORIGIN);
   const indexUrl = options.indexUrl ?? defaultTermIndexUrl(version, origin, hasExplicitOrigin);
   const root = normalizeRoot(options.root);
-  const tavernHelper = connectTavernHelper(options.tavernBridge ?? readTavernBridge(window));
-  const scanScope: ScanScope = {
-    root,
-    scanRules: compileScanRules(options.scanRules),
-    tavernHelper,
-  };
+  const scanRules = compileScanRules(options.scanRules);
   const operation = beginInstall();
+  if (isDefault) defaultOwnership.operation = operation;
   let index: TermIndex;
 
   try {
@@ -1378,6 +1471,9 @@ export async function install(options: InstallOptions): Promise<WidgetInstance> 
   }
   operation.end('completed');
 
+  const activeBridge = isDefault ? defaultBridge() : options.tavernBridge ?? readTavernBridge(window);
+  const { helper: tavernHelper, useBridge } = createWidgetTavernHelper(activeBridge, window);
+  const scanScope: ScanScope = { root, scanRules, tavernHelper };
   const id = `dao-widget-${state.nextInstanceId += 1}`;
   const appOrigin = normalizeOrigin(index.appOrigin ?? index.canonicalOrigin);
   const allowedOrigins = resolveTrustedEmbedOrigins({
@@ -1433,13 +1529,11 @@ export async function install(options: InstallOptions): Promise<WidgetInstance> 
   // Owns this instance's host subscriptions and Workshop entry reads.
   const scope = createHostOperationScope({ operation: 'term widget instance' });
   const eventBridge = createTavernEventBridge(scope, tavernHelper);
-  const binding = createMessageBindingResolver(scanScope);
 
   const highlightController = createStreamingHighlightController({
     ...scanScope,
     widgetId: id,
     matcher: activeMatcher,
-    binding,
     eventBridge,
     streamPainter: createStreamingHighlightPainter({
       widgetId: id,
@@ -1482,6 +1576,13 @@ export async function install(options: InstallOptions): Promise<WidgetInstance> 
   try {
     observer.observe(root, observerOptions);
     instances.set(id, instance);
+    if (isDefault) {
+      state.defaultInstanceId = id;
+      defaultOwnership.useBridge = useBridge;
+      scope.defer(() => {
+        if (defaultOwnership.useBridge === useBridge) delete defaultOwnership.useBridge;
+      });
+    }
     refresh();
     let workshopOverlay: WorkshopTermOverlay | undefined;
     attachWorkshopEntrySource({
@@ -1530,16 +1631,59 @@ export async function install(options: InstallOptions): Promise<WidgetInstance> 
   };
 }
 
-export async function autoInstall(
+function defaultBridge(): TavernBridge | undefined {
+  for (const bridge of defaultOwnership.owners.values()) {
+    if (bridge) return bridge;
+  }
+  return undefined;
+}
+
+function releaseDefaultOwner(token: symbol): void {
+  if (!defaultOwnership.owners.delete(token)) return;
+  if (defaultOwnership.owners.size) {
+    defaultOwnership.useBridge?.(defaultBridge());
+    return;
+  }
+  defaultOwnership.operation?.end('cancelled');
+  defaultOwnership.operation = undefined;
+  state.defaultInstallPromise = undefined;
+  state.defaultInstallFailureListeners = undefined;
+  if (state.defaultInstanceId) uninstall(state.defaultInstanceId);
+}
+
+function acquireDefaultOwner(bridge = snapshotTavernHelperGlobals(window)): DefaultOwner {
+  const token = Symbol();
+  defaultOwnership.owners.set(token, bridge);
+  defaultOwnership.useBridge?.(defaultBridge());
+  return {
+    autoInstall: (options) => defaultOwnership.owners.has(token)
+      ? installDefault(options, token)
+      : Promise.resolve(undefined),
+    release: () => releaseDefaultOwner(token),
+  };
+}
+
+export function autoInstall(options?: AutoInstallOptions): Promise<WidgetInstance | undefined> {
+  return installDefault(options, DIRECT_OWNER);
+}
+
+async function installDefault(
   { onInstallFailure, ...options }: AutoInstallOptions = {},
+  token: symbol,
 ): Promise<WidgetInstance | undefined> {
   if (!supportsWidgetRuntime()) {
     return undefined;
   }
 
+  const root = normalizeRoot(options.root);
   const existingDefault = state.defaultInstanceId ? instances.get(state.defaultInstanceId) : undefined;
+  if (!existingDefault && !state.defaultInstallPromise &&
+      !shouldAutoInstallOnSurface(root, { hasExplicitScanRules: Boolean(options.scanRules) })) {
+    return undefined;
+  }
+  if (token === DIRECT_OWNER) defaultOwnership.owners.set(token, options.tavernBridge ?? readTavernBridge(window));
   if (existingDefault && !existingDefault.disposed) {
-    existingDefault.refresh();
+    if (token === DIRECT_OWNER) existingDefault.refresh();
     return existingDefault;
   }
 
@@ -1550,34 +1694,32 @@ export async function autoInstall(
 
   const origin = normalizeOrigin(options.origin ?? RUNTIME_MODULE_ORIGIN);
   const hasExplicitOrigin = Boolean(options.origin);
-  const root = normalizeRoot(options.root);
   const scanRules = options.scanRules ?? DEFAULT_AUTO_INSTALL_SCAN_RULES;
-  // Gate on host surface (or explicit rules), never on currently-eligible roots.
-  // Eligibility is re-evaluated during scan/refresh/mutations once the observer is live.
-  if (!shouldAutoInstallOnSurface(root, { hasExplicitScanRules: Boolean(options.scanRules) })) {
-    return undefined;
-  }
-
   const failureListeners = new Set<(error: unknown) => void>(onInstallFailure ? [onInstallFailure] : []);
   state.defaultInstallFailureListeners = failureListeners;
   // uninstall() and later auto-installs may replace this install's shared
   // state, so it settles only state that is still its own.
-  const pending: Promise<WidgetInstance | undefined> = install({
+  const pending: Promise<WidgetInstance | undefined> = installInstance({
     ...options,
     root,
     origin,
     version: options.version ?? AUTO_INSTALL_VERSION,
     indexUrl: options.indexUrl ?? defaultTermIndexUrl(AUTO_INSTALL_VERSION, origin, hasExplicitOrigin),
     scanRules,
-  }).then((instance) => {
+  }, true).then((instance) => {
     if (state.defaultInstallPromise === pending) {
-      state.defaultInstanceId = instance.id;
+      defaultOwnership.operation = undefined;
       state.defaultInstallPromise = undefined;
     }
     if (state.defaultInstallFailureListeners === failureListeners) state.defaultInstallFailureListeners = undefined;
     return instance;
   }).catch((error: unknown) => {
-    if (state.defaultInstallPromise === pending) state.defaultInstallPromise = undefined;
+    if (state.defaultInstallPromise === pending) {
+      defaultOwnership.owners.delete(DIRECT_OWNER);
+      defaultOwnership.operation = undefined;
+      state.defaultInstanceId = undefined;
+      state.defaultInstallPromise = undefined;
+    }
     if (state.defaultInstallFailureListeners === failureListeners) state.defaultInstallFailureListeners = undefined;
     // Cancelled by uninstall(): there is no failure to report.
     if (readHostOperationEnding(error) !== null) return undefined;
@@ -1598,7 +1740,15 @@ export async function autoInstall(
 }
 
 export function uninstall(instanceId?: string): void {
+  if (instanceId && instanceId === state.defaultInstanceId && defaultOwnership.owners.size) {
+    // Older loaders call instance.uninstall(). They share the direct caller's
+    // ownership, while lease-aware runners release their individual tokens.
+    releaseDefaultOwner(DIRECT_OWNER);
+    return;
+  }
   if (!instanceId) {
+    defaultOwnership.owners.clear();
+    defaultOwnership.operation = undefined;
     for (const operation of [...pendingInstalls]) {
       operation.end('cancelled');
     }
@@ -2233,5 +2383,6 @@ function getWidgetState(): WidgetState {
 
 defineElements();
 window.DaoYuanTermWidget = { install, autoInstall, uninstall };
+window[DEFAULT_OWNER_KEY] = { api: window.DaoYuanTermWidget, ownership: defaultOwnership, acquire: acquireDefaultOwner };
 
 export {};

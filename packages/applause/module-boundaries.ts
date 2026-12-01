@@ -59,6 +59,7 @@ export default {
       'schema.versioned-envelope',
     ],
     'applause.ui': [
+      'applause.protocol',
       'applause.rank-badge',
       'i18n.core',
       'i18n.react',
