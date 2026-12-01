@@ -43,6 +43,7 @@ import {
 } from '@daoyuan/database/testing/workshop/pglite';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import {
+  expectEnvelopeColumnsAreProjected,
   inLoggedTransaction,
   type QueryLogEntry,
 } from '@daoyuan/database/testing/workshop/query-log';
@@ -1714,6 +1715,20 @@ describe('Drizzle Workshop review persistence', () => {
       ok: true,
       value: { source: { kind: 'release_asset', url: fixture.assetUrl } },
     });
+  });
+
+  it('previews an inherited image without transferring its frozen plan or submission whole', async () => {
+    const fixture = await seedInheritedReleaseAssetWithAdditiveBuildPlan();
+    const persistence = createTestReviewPersistence();
+    const queries: QueryLogEntry[] = [];
+
+    await expect(inLoggedTransaction(database, queries, (transaction) => readSubmissionAsset(
+      persistence, transaction, ids.submission, fixture.assetId,
+    ))).resolves.toMatchObject({
+      ok: true,
+      value: { source: { kind: 'release_asset', url: fixture.assetUrl } },
+    });
+    expectEnvelopeColumnsAreProjected(queries, ['input_envelope', 'submission_candidate_envelope']);
   });
 
   it.each([
