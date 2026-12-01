@@ -1,4 +1,5 @@
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
+import type { RuntimeCache } from '@daoyuan/cache/contracts';
 
 import { describe, expect, it, vi } from 'vitest';
 import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
@@ -22,6 +23,12 @@ const allYankedPackageId = `mod:${publisherId}.yanked`;
 const withdrawnPackageId = `mod:${publisherId}.withdrawn`;
 const sha = (character: string) => character.repeat(64);
 const authorityNow = Date.parse('2026-07-24T12:00:00.000Z');
+
+function deferred<T = void>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>(done => { resolve = done; });
+  return { promise, resolve };
+}
 
 function release(
   recordId: string,
@@ -131,6 +138,7 @@ function registrySnapshot(): MaterializedRegistrySnapshot {
 }
 
 function createFixture(options: Readonly<{
+  cache?: RuntimeCache;
   cacheValue?: unknown;
   cacheGetError?: Error;
   cacheSetError?: Error;
@@ -151,14 +159,16 @@ function createFixture(options: Readonly<{
       };
     }),
   };
+  let cacheValue = options.cacheValue;
   const cache = {
-    get: vi.fn(async () => {
+    get: vi.fn(options.cache?.get ?? (async () => {
       if (options.cacheGetError) throw options.cacheGetError;
-      return options.cacheValue ?? null;
-    }),
-    set: vi.fn(async () => {
+      return cacheValue ?? null;
+    })),
+    set: vi.fn(options.cache?.set ?? (async (_key, value) => {
       if (options.cacheSetError) throw options.cacheSetError;
-    }),
+      cacheValue = value;
+    })),
   };
   const backgroundTasks: Array<() => Promise<void>> = [];
   const loadRegistry = vi.fn(async () => snapshot);
@@ -425,21 +435,70 @@ describe('download ranking service', () => {
     expect(fixture.cache.get).toHaveBeenCalledTimes(2);
   });
 
-  it('keeps the fresher projection when an older Redis reply arrives last', async () => {
+  it('keeps the Redis fill when an older Runtime Cache hit arrives last', async () => {
     const fixture = createFixture();
-    let finishOlderRead!: () => void;
-    fixture.counts.readSnapshot.mockImplementationOnce(async () => {
-      await new Promise<void>((resolve) => { finishOlderRead = resolve; });
-      return { asOf: new Date(authorityNow - 1_000).toISOString(), counts: new Map([[alphaPackageId, 4]]) };
-    });
+    const delayedHit = deferred<unknown>();
+    fixture.cache.get.mockReturnValueOnce(delayedHit.promise);
+    const first = fixture.service.readPackage(alphaPackageId);
+    await vi.waitFor(() => expect(fixture.cache.get).toHaveBeenCalledOnce());
+    await fixture.service.readPackage(alphaPackageId);
+    delayedHit.resolve(downloadRankingSnapshotCodec.encode({
+      asOf: new Date(authorityNow - 1).toISOString(),
+      registryIdentity: fixture.snapshot.descriptor.indexSha256,
+      rankedPackageIds: [alphaPackageId],
+      visiblePackageCounts: { [alphaPackageId]: 4 },
+    }));
+
+    expect((await first).data.downloadCount).toBe(5);
+    expect((await fixture.service.readPackage(alphaPackageId)).data.downloadCount).toBe(5);
+  });
+
+  it.each([1_000, 0])('keeps the increment when a Redis reply %i ms older arrives last', async (ageMs) => {
+    const fixture = createFixture();
+    const older = deferred<Awaited<ReturnType<typeof fixture.counts.readSnapshot>>>();
+    fixture.counts.readSnapshot.mockReturnValueOnce(older.promise);
     const first = fixture.service.readPackage(alphaPackageId);
     await vi.waitFor(() => expect(fixture.counts.readSnapshot).toHaveBeenCalledOnce());
     await fixture.service.readPackage(alphaPackageId);
-    finishOlderRead();
-    await first;
+    older.resolve({ asOf: new Date(authorityNow - ageMs).toISOString(), counts: new Map([[alphaPackageId, 4]]) });
 
+    expect((await first).data.downloadCount).toBe(5);
     expect((await fixture.service.readPackage(alphaPackageId)).data.downloadCount).toBe(5);
     expect(fixture.backgroundTasks).toHaveLength(1);
+    await fixture.backgroundTasks[0]!();
+    const cold = createFixture({ cache: fixture.cache });
+    expect((await cold.service.readPackage(alphaPackageId)).data.downloadCount).toBe(5);
+    expect(cold.counts.readSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('repairs a late Runtime Cache write without blocking the other request or its write', async () => {
+    const fixture = createFixture();
+    const increment = deferred<Awaited<ReturnType<typeof fixture.counts.readSnapshot>>>();
+    fixture.counts.readSnapshot.mockReturnValueOnce(increment.promise);
+    const second = fixture.service.readPackage(alphaPackageId);
+    await vi.waitFor(() => expect(fixture.counts.readSnapshot).toHaveBeenCalledOnce());
+
+    const asOf = new Date(authorityNow).toISOString();
+    fixture.counts.readSnapshot.mockResolvedValueOnce({ asOf, counts: new Map([[alphaPackageId, 4]]) });
+    expect((await fixture.service.readPackage(alphaPackageId)).data.downloadCount).toBe(4);
+
+    const releaseWrite = deferred();
+    const store = fixture.cache.set.getMockImplementation()!;
+    fixture.cache.set.mockImplementationOnce(async (...args) => {
+      await releaseWrite.promise;
+      await store(...args);
+    });
+    const pendingWrite = fixture.backgroundTasks[0]!();
+    await vi.waitFor(() => expect(fixture.cache.set).toHaveBeenCalledOnce());
+    increment.resolve({ asOf, counts: new Map([[alphaPackageId, 5]]) });
+    expect((await second).data.downloadCount).toBe(5);
+    await fixture.backgroundTasks[1]!();
+    releaseWrite.resolve();
+    await pendingWrite;
+
+    const cold = createFixture({ cache: fixture.cache });
+    expect((await cold.service.readPackage(alphaPackageId)).data.downloadCount).toBe(5);
+    expect(cold.counts.readSnapshot).not.toHaveBeenCalled();
   });
 
   it('rejects unsafe paging before reading Registry or counts', async () => {
