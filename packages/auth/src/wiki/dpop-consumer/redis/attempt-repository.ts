@@ -47,7 +47,7 @@ const dpopAttemptStateCodec = createSingleVersionEnvelopeCodec({
   dataSchema: dpopAttemptStateSchema,
 });
 
-const CLAIM_DPOP_ATTEMPT_SCRIPT = `
+const CLAIM_DPOP_ATTEMPT_SCRIPT = `#!lua flags=allow-key-locking
 local raw = redis.call('GET', KEYS[1])
 if not raw then return nil end
 local decoded_ok, envelope = pcall(cjson.decode, raw)
@@ -71,7 +71,7 @@ redis.call('SET', KEYS[1], cjson.encode(next_value), 'KEEPTTL')
 return cjson.encode(attempt)
 `;
 
-const COMPLETE_DPOP_ATTEMPT_SCRIPT = `
+const COMPLETE_DPOP_ATTEMPT_SCRIPT = `#!lua flags=allow-key-locking
 local raw = redis.call('GET', KEYS[1])
 if not raw then return 0 end
 local decoded_ok, envelope = pcall(cjson.decode, raw)
