@@ -51,8 +51,9 @@ export class WikiTakedownRefusedError extends Error {
  * listed the entry in, the entry's documents with their editions, and the
  * catalog's Workshop indexes and search, which carry the entry's summary.
  * Keys that a catalog without the entry references are kept, so every other
- * pinned session keeps working; a session pinned to a deleted catalog
- * resolves the current one again, as it does after retention.
+ * pinned session keeps working; a session pinned to a deleted catalog or
+ * Workshop search manifest resolves the current one again, as it does after
+ * retention.
  *
  * Leaves go first and catalogs last, so a run that stops halfway still finds
  * the rest from the catalogs that remain. A superseded catalog whose manifest

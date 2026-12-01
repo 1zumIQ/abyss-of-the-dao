@@ -54,7 +54,8 @@ const NO_STORE_HEADERS = Object.freeze({
   'Cache-Control': 'no-store',
   'CDN-Cache-Control': 'no-store',
 });
-// A token is a search revision or a Dataset manifest revision: both are resource revisions.
+// A token is a search revision, a Dataset manifest revision or a Workshop search
+// manifest revision: each is a resource revision.
 const MANIFEST_RESOURCE = new RegExp(
   `^manifest\\.(${WIKI_RESOURCE_REVISION_SOURCE})\\.json$`,
   'u',

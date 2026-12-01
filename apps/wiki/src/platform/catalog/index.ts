@@ -106,8 +106,8 @@ export async function loadCatalogSearchSession(version: VersionKey): Promise<Cat
 }
 
 /**
- * Workshop search resources by URL token, the catalog revision. A deployment
- * that reads deployment assets publishes none.
+ * Workshop search resources by URL token, the search manifest revision. A
+ * deployment that reads deployment assets publishes none.
  */
 export const wikiWorkshopSearchResources: SearchResourceLocator = backend.workshopSearchResources;
 
