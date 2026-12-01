@@ -15,15 +15,11 @@ import { encodeProjectedReleaseDocument } from '../src/server/publication/projec
 import { projectReleaseDocumentWireV1 } from '../src/server/publication/release-document-projector';
 import { publishReleaseDocumentObjectV1 } from '../src/server/publication/object-publisher';
 import { createLargePublicationRead } from './large-publication-fixture';
+import { createMemoryProbeSamples } from './memory-probe-samples';
 
 const shape = process.argv[2];
 assert(shape === 'dense' || shape === 'prose' || shape === 'unsplittable' || shape === 'script');
-const samples: Array<{ stage: string; heap: number; arrayBuffers: number }> = [];
-function sample(stage: string) {
-  const { heapUsed, arrayBuffers } = process.memoryUsage();
-  samples.push({ stage, heap: heapUsed, arrayBuffers });
-  if (process.env.DAOYUAN_MEMORY_PROBE_VERBOSE === 'true') process.stderr.write(`${JSON.stringify(samples.at(-1))}\n`);
-}
+const { samples, sample } = createMemoryProbeSamples();
 
 async function buildAndProject(shape: Parameters<typeof createLargePublicationRead>[0]) {
   const { read, bytes, signatureVerifier } = await createLargePublicationRead(shape);
