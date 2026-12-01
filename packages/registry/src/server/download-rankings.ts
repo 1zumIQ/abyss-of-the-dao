@@ -131,6 +131,25 @@ function cacheFresh(
     && sharedMaxAgeSeconds(authorityMs, nowMs) > 0;
 }
 
+function isNewerSnapshot(
+  candidate: DownloadRankingSnapshotDataV2,
+  current: DownloadRankingSnapshotDataV2,
+): boolean {
+  const candidateMs = Date.parse(candidate.asOf);
+  const currentMs = Date.parse(current.asOf);
+  if (candidateMs !== currentMs) return candidateMs > currentMs;
+
+  // The same Index has the same visible packages. Atomic Redis reads in one
+  // millisecond can differ only by increments between the two reads.
+  let increased = false;
+  for (const [packageId, count] of Object.entries(current.visiblePackageCounts)) {
+    const next = candidate.visiblePackageCounts[packageId];
+    if (next === undefined || next < count) return false;
+    if (next > count) increased = true;
+  }
+  return increased;
+}
+
 function cacheMetadata(
   snapshot: DownloadRankingSnapshotDataV2,
   environment: 'preview' | 'production',
@@ -158,10 +177,31 @@ export function createDownloadRankingService(options: Readonly<{
   // projected itself. Reusing it is a Runtime Cache hit without the read and
   // full-snapshot validation: the same freshness rule binds it to the current
   // Index and its own authority time.
-  let latest: DownloadRankingSnapshotDataV2 | undefined;
+  let latest: DownloadRankingSnapshotEnvelope | undefined;
 
   function freshLatest(registryIdentity: string, nowMs: number) {
-    return latest !== undefined && cacheFresh(latest, registryIdentity, nowMs) ? latest : undefined;
+    return latest && cacheFresh(latest.data, registryIdentity, nowMs) ? latest.data : undefined;
+  }
+
+  function newerEnvelope(target: DownloadRankingSnapshotEnvelope) {
+    return latest && latest !== target && latest.data.registryIdentity === target.data.registryIdentity
+      && isNewerSnapshot(latest.data, target.data) ? latest : undefined;
+  }
+
+  async function writeSnapshot(key: string, envelope: DownloadRankingSnapshotEnvelope) {
+    let target: DownloadRankingSnapshotEnvelope | undefined = newerEnvelope(envelope) ?? envelope;
+    while (target) {
+      const metadata = cacheMetadata(target.data, options.environment, now());
+      if (metadata.sharedMaxAgeSeconds <= 0) return;
+      await options.cache.set(key, target, {
+        name: 'workshop-artifact-download-rankings',
+        tags: [metadata.cacheTag],
+        ttl: metadata.sharedMaxAgeSeconds,
+      });
+      // A late write can overwrite a newer one. Repair it with this request's
+      // own cache I/O, even if the newer request has already finished.
+      target = newerEnvelope(target);
+    }
   }
 
   async function fillSnapshot(
@@ -169,23 +209,18 @@ export function createDownloadRankingService(options: Readonly<{
     registry: MaterializedRegistrySnapshot,
   ): Promise<DownloadRankingSnapshotDataV2> {
     const counts = await runFailurePhase('download_counts_snapshot', () => options.counts.readSnapshot());
-    // Concurrent Redis replies can arrive in the opposite order to their authority timestamps.
-    const settled = freshLatest(registry.descriptor.indexSha256, now());
-    if (settled && Date.parse(settled.asOf) > Date.parse(counts.asOf)) return settled;
     const envelope = runFailurePhaseSync('download_counts_projection', () => (
       projectSnapshot(registry, counts)
     ));
-    latest = envelope.data;
-    const metadata = cacheMetadata(envelope.data, options.environment, now());
-    if (metadata.sharedMaxAgeSeconds > 0) {
+    const nowMs = now();
+    const settled = freshLatest(registry.descriptor.indexSha256, nowMs);
+    if (settled && !isNewerSnapshot(envelope.data, settled)) return settled;
+    latest = envelope;
+    if (sharedMaxAgeSeconds(Date.parse(envelope.data.asOf), nowMs) > 0) {
       try {
         options.background.schedule(async () => {
           try {
-            await options.cache.set(key, envelope, {
-              name: 'workshop-artifact-download-rankings',
-              tags: [metadata.cacheTag],
-              ttl: metadata.sharedMaxAgeSeconds,
-            });
+            await writeSnapshot(key, envelope);
           } catch {
             // A failed cache write never changes a successful authority read.
           }
@@ -219,7 +254,9 @@ export function createDownloadRankingService(options: Readonly<{
       );
       nowMs = now();
       if (cached.success && cacheFresh(cached.data.data, registryIdentity, nowMs)) {
-        latest = cached.data.data;
+        const settled = freshLatest(registryIdentity, nowMs);
+        if (settled && !isNewerSnapshot(cached.data.data, settled)) return served(settled, nowMs, true);
+        latest = cached.data;
         return served(cached.data.data, nowMs, true);
       }
     } catch {
