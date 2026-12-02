@@ -94,10 +94,10 @@ function requireInitializeGlobal(value: unknown): InitializeGlobal {
   return value as InitializeGlobal;
 }
 
-function hostRuntime(
+function installedHost(
   target: Window,
   registration: WorkshopTavernRuntimeRegistration,
-): DaoyuanWorkshopRuntime | undefined {
+) {
   const inspection = inspectDaoyuanWorkshopRuntime(
     readWorkshopTavernGlobal(target, WORKSHOP_TAVERN_RUNTIME_KEY),
     readWorkshopTavernGlobal(target, DAOYUAN_WORKSHOP_PUBLIC_API_KEY),
@@ -105,10 +105,9 @@ function hostRuntime(
   if (inspection.kind === 'absent') return undefined;
   if (inspection.kind !== 'current') throw new WorkshopRuntimeAdmissionError(inspection.kind);
   requireMatchingWorkshopRuntime(inspection.runtime, registration);
-  if (!getHostLifecycle(target, inspection.runtime)) {
-    throw new WorkshopRuntimeAdmissionError('incompatible');
-  }
-  return inspection.runtime;
+  const lifecycle = getHostLifecycle(target, inspection.runtime);
+  if (!lifecycle) throw new WorkshopRuntimeAdmissionError('incompatible');
+  return lifecycle;
 }
 
 function publishPublicApi(
@@ -170,7 +169,7 @@ function loadController(
     try {
       // The initiating document can leave while the parent imports. Only a live
       // runner may supply the controller's initial bridge.
-      if (readWorkshopTavernGlobal(page, WORKSHOP_TAVERN_BRIDGE_KEY) !== undefined || hostRuntime(page, registration)) {
+      if (readWorkshopTavernGlobal(page, WORKSHOP_TAVERN_BRIDGE_KEY) !== undefined || installedHost(page, registration)) {
         throw new WorkshopRuntimeAdmissionError('incomplete');
       }
       let initialFailure: unknown = new WorkshopRuntimeAdmissionError('disposed');
@@ -192,7 +191,7 @@ function loadController(
       Reflect.set(page, WORKSHOP_TAVERN_BRIDGE_KEY, runner.bridge);
       const runtime = install();
       runner.runtime = runtime;
-      if (hostRuntime(page, registration) !== runtime) throw new WorkshopRuntimeAdmissionError('foreign');
+      if (installedHost(page, registration)?.runtime !== runtime) throw new WorkshopRuntimeAdmissionError('foreign');
       Reflect.deleteProperty(page, CONTROLLER_LOAD_KEY);
       resolve(runtime);
     } catch (error) {
@@ -259,7 +258,7 @@ export async function bootstrapWorkshopTavern(
     if (load && !sameWorkshopTavernRegistration(load.registration, registration)) {
       throw new WorkshopRuntimeAdmissionError('different-release');
     }
-    const runtime = hostRuntime(page, registration);
+    const runtime = installedHost(page, registration)?.runtime;
     if (!runtime && !load && readWorkshopTavernGlobal(page, WORKSHOP_TAVERN_BRIDGE_KEY) !== undefined) {
       throw new WorkshopRuntimeAdmissionError('incomplete');
     }
@@ -310,9 +309,8 @@ export async function bootstrapWorkshopTavern(
     if (!runtime && !load) load = loadController(page, options.moduleUrl, registration, runners);
     if (load) runtime = await joinControllerLoad(page, load);
     requireLive();
-    if (!runtime || hostRuntime(page, registration) !== runtime) throw new WorkshopRuntimeAdmissionError('foreign');
-    const lifecycle = getHostLifecycle(page, runtime);
-    if (!lifecycle) throw new WorkshopRuntimeAdmissionError('incompatible');
+    const lifecycle = runtime && installedHost(page, registration);
+    if (!lifecycle || lifecycle.runtime !== runtime) throw new WorkshopRuntimeAdmissionError('foreign');
     // A bridge's functions execute in the controller's realm. Only its
     // runner-specific Helper capabilities belong to the source window.
     const bridge = runner.bridge ??= lifecycle.createBridge(runner.sourceWindow, refresh);
@@ -352,7 +350,7 @@ export function runWorkshopTavernBootstrap(options: BootstrapOptions): void {
     void ready.then((runtime) => {
       if (!live) return;
       const target = findParent(options.sourceWindow);
-      if (!target || hostRuntime(target, options.registration) !== runtime) {
+      if (!target || installedHost(target, options.registration)?.runtime !== runtime) {
         throw new WorkshopRuntimeAdmissionError('incomplete');
       }
       runtime.open();

@@ -15,14 +15,12 @@ import {
 import { z } from 'zod';
 
 import {
-  WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY,
-  WORKSHOP_TAVERN_EXTRA_KEY,
   WORKSHOP_TAVERN_HOST_IDENTITY_LIMITS,
   controlEntryKindOf,
   workshopTavernCharacterLinkKey,
   workshopTavernWorldbookNameSchema,
 } from '../domain/durable-state';
-import { WORKSHOP_TAVERN_ENTRY_EXTRA_KEY } from '../domain/managed-worldbook-entry';
+import { WORKSHOP_TAVERN_WORLD_BOOK_EXTRA_KEYS } from '../domain/managed-worldbook-entry';
 import { WorkshopTavernHostError, readAbortReason } from '../host-operations/errors';
 import type { TavernFrame, TavernResponseObserver } from '../host-operations/tavern-frame';
 
@@ -371,9 +369,7 @@ export function materializeManagedWorldbookRaw(
     if (Object.hasOwn(entries, uid)) throw new TypeError('Workshop Worldbook entry identity is duplicated');
     const { extra: oldExtra, ...hostFields } = previous.get(uid) ?? {};
     const retainedExtra = isRecord(oldExtra) ? { ...oldExtra } : {};
-    delete retainedExtra[WORKSHOP_TAVERN_ENTRY_EXTRA_KEY];
-    delete retainedExtra[WORKSHOP_TAVERN_EXTRA_KEY];
-    delete retainedExtra[WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY];
+    for (const key of WORKSHOP_TAVERN_WORLD_BOOK_EXTRA_KEYS) delete retainedExtra[key];
     const mergedExtra = { ...retainedExtra, ...extra };
     entries[uid] = {
       addMemo: true,
