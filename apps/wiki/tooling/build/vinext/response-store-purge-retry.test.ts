@@ -19,7 +19,9 @@ import { z } from 'zod';
 const PROBE_WORKER = `
 import { createWorkersResponseStore } from '@cloudflare/workers-response-store';
 
-const store = createWorkersResponseStore({ regenerate: async () => new Response('regenerated') });
+const regenerate = async () => new Response('regenerated');
+const store = createWorkersResponseStore({ regenerate });
+const batchedStore = createWorkersResponseStore({ regenerate, purgeBatchWindow: 3600 });
 
 const faults = { r2WritesFail: false, edgeMode: 'accept', edgeAcceptsLeft: 0 };
 let edgeRequests = [];
@@ -84,6 +86,8 @@ export default {
           if (!stored.backingStoreUpdated) throw new Error('The response was not stored');
         }
         return Response.json(null);
+      case 'POST /batched-purge':
+        return Response.json(await batchedStore.purge({ tags: input.tags }));
       case 'POST /purge':
         return Response.json(await Promise.all(input.scopes.map((tags) => store.purge({ tags }).catch(rejected))));
       case 'POST /invalidate':
@@ -228,6 +232,26 @@ describe('Workers Response Store purge retries', () => {
       expect(await purge(['lore'])).toEqual([acknowledged(false)]);
     },
   );
+
+  it('finishes R2 before returning a batched purge and retries only refused edge rows', async () => {
+    const paths = pagePaths('lore', 101);
+    await put('lore', paths);
+    expect(await probe('/batched-purge', { tags: ['lore'] })).toEqual(acknowledged(true));
+    expect(await servedAs(paths)).toEqual(new Set(['404 MISS']));
+    expect(await takeEdgeRequests()).toEqual([]);
+
+    // Drive the scheduled flush now, then retry the one refused batch.
+    const [id] = await runtime.listDurableObjectIds('CacheMetadata');
+    const namespace = await runtime.getDurableObjectNamespace('CACHE_METADATA');
+    const shard = namespace.get(namespace.idFromString(id!)) as unknown as { retryPendingTombstones(): Promise<boolean> };
+    await setEdge('refuse', 1);
+    await expect(shard.retryPendingTombstones()).rejects.toThrow();
+    const refused = refusedTags(await takeEdgeRequests());
+    expect(refused).toHaveLength(1);
+    await setEdge('accept');
+    expect(await shard.retryPendingTombstones()).toBe(false);
+    expect(sentTags(await takeEdgeRequests())).toEqual(refused);
+  });
 
   it('tombstones a response whose R2 tombstone failed before acknowledging a retry', async () => {
     await put('lore', ['/r']);
