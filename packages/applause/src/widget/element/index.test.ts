@@ -19,14 +19,11 @@ import {
 import {
   DEFAULT_REGIONAL_PROBE_TIMEOUT_MS,
   invalidateRegionalAvailability,
+  probeRegionalAvailability,
   readCachedRegionalAvailability,
   recordRegionalAvailability,
   REGIONAL_AVAILABILITY_HEADER,
 } from '@daoyuan/embed/host/regional-availability';
-import {
-  createEmbedRegionUnavailableMessage,
-  encodeEmbedRegionUnavailableMessage,
-} from '@daoyuan/embed/protocol/regional-denial';
 import { decodeExternalAuthHostCapability } from '@daoyuan/auth/contracts';
 import {
   DAOYUAN_APPLAUSE_READY_TIMEOUT_MS,
@@ -810,6 +807,19 @@ describe('regional applause prewarm', () => {
     expect((await getRuntimeFrame()).isConnected).toBe(true);
   });
 
+  it('delivers a press to the ready iframe after a restricted marker result', async () => {
+    const button = mountButton();
+    const frame = await getRuntimeFrame();
+    const { postMessage } = installFrameWindow(frame);
+    dispatchFrameMessage(frame, createApplauseEmbedReadyMessage(getChannelId(frame)));
+    vi.stubGlobal('fetch', async () => markerResponse('restricted'));
+    await probeRegionalAvailability(window, DEFAULT_APPLAUSE_APP_ORIGIN, { forceRefresh: true });
+
+    button.dispatchEvent(pointerEvent('pointerdown'));
+    expect(postedHostMessages(postMessage)).toContainEqual(expect.objectContaining({ type: 'gesture' }));
+    expect(frame.isConnected).toBe(true);
+  });
+
   it('gives a late press the entire ready budget on the original passive frame', async () => {
     vi.useFakeTimers();
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -837,12 +847,15 @@ describe('regional applause prewarm', () => {
     if (mode === 'active') button.dispatchEvent(pointerEvent('pointerdown'));
     const errors = vi.fn();
     button.addEventListener('daoyuan-applause-error', errors);
-    const denial = encodeEmbedRegionUnavailableMessage(createEmbedRegionUnavailableMessage('applause', channelId));
+    const denial = {
+      schemaVersion: 1,
+      data: { source: 'daoyuan-embed-unavailable', type: 'region-unavailable', route: 'applause', channelId },
+    };
     const event = { source: frame.contentWindow, origin: new URL(frame.src).origin, data: denial };
     for (const mismatch of [
       { origin: 'https://wrong.example' }, { source: window },
-      { data: encodeEmbedRegionUnavailableMessage(createEmbedRegionUnavailableMessage('applause', channelId + '-other')) },
-      { data: encodeEmbedRegionUnavailableMessage(createEmbedRegionUnavailableMessage('wiki-detail', channelId)) },
+      { data: { ...denial, data: { ...denial.data, channelId: channelId + '-other' } } },
+      { data: { ...denial, data: { ...denial.data, route: 'opening-presets' } } },
     ]) window.dispatchEvent(new MessageEvent('message', { ...event, ...mismatch }));
     expect(await getRuntimeFrame()).toBe(frame);
     window.dispatchEvent(new MessageEvent('message', event));

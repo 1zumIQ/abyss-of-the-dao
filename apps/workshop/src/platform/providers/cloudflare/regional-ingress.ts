@@ -21,7 +21,7 @@ export function checkWorkshopRegionalIngress(request: Request): Response | null 
     return new Response(null, { status: 302, headers: { ...headers, Location: 'https://status.daoyuan.mayuworld.com' } });
   }
   const route = path === '/workshop/configurations' ? 'workshop-configurations' : 'opening-presets';
-  const { html, scriptSrcHash } = renderEmbedRegionUnavailableHtml({ route });
+  const { html, scriptSrcHash } = renderEmbedRegionUnavailableHtml(route);
   return new Response(request.method === 'HEAD' ? null : html, {
     status: 403, headers: {
       ...headers, 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff',

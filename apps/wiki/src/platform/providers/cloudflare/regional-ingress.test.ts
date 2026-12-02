@@ -7,18 +7,16 @@ function request(path: string, country?: unknown, method = 'GET') {
 }
 
 describe('Wiki regional ingress', () => {
-  it.each(['/applause-character-registry.json', '/en/applause-character-registry.json', '/zh//%61pplause-character-registry.json/'])(
-    'gives registry clients a readable, uncacheable terminal result at %s', async (path) => {
-      const response = checkWikiRegionalIngress(request(path, 'cn'))!;
-      expect(response.status).toBe(403);
-      expect(await response.json()).toEqual({ error: 'region_unavailable' });
-      expect(Object.fromEntries(response.headers)).toMatchObject({
-        'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'cloudflare-cdn-cache-control': 'no-store',
-        'access-control-allow-origin': '*', 'access-control-expose-headers': 'X-Daoyuan-Region-Availability',
-        'x-daoyuan-region-availability': 'restricted', 'x-content-type-options': 'nosniff', vary: 'CF-IPCountry',
-      });
-    },
-  );
+  it('gives registry clients a readable, uncacheable terminal result', async () => {
+    const response = checkWikiRegionalIngress(request('/applause-character-registry.json', 'cn'))!;
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: 'region_unavailable' });
+    expect(Object.fromEntries(response.headers)).toMatchObject({
+      'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'cloudflare-cdn-cache-control': 'no-store',
+      'access-control-allow-origin': '*', 'access-control-expose-headers': 'X-Daoyuan-Region-Availability',
+      'x-daoyuan-region-availability': 'restricted', 'x-content-type-options': 'nosniff', vary: 'CF-IPCountry',
+    });
+  });
 
   it.each(['/embed/applause', '/en/embed/applause', '/zh//%65mbed/applause/'])(
     'allows only the returned denial script at %s', async (path) => {
@@ -38,7 +36,9 @@ describe('Wiki regional ingress', () => {
   });
 
   it.each([
-    ['/embed/applause', 'US'], ['/embed/applause', undefined], ['/embed/applause', 1],
+    ['/applause-character-registry.json', 'US'], ['/applause-character-registry.json', undefined],
+    ['/en/applause-character-registry.json', 'CN'], ['/applause-character-registry.json/', 'CN'],
+    ['/%61pplause-character-registry.json', 'CN'], ['/embed/applause', 'US'], ['/embed/applause', undefined], ['/embed/applause', 1],
     ['/zh/embed/applause/other', 'CN'], ['/ordinary', 'CN'], ['/%ff/embed/applause', 'CN'],
   ])('passes through %s for %s', (path, country) => {
     expect(checkWikiRegionalIngress(request(String(path), country))).toBeNull();

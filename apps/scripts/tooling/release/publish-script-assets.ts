@@ -366,7 +366,7 @@ async function uploadLatestPackage({
     progress.pendingKey = REGION_MARKER_KEY;
     await uploadObject({
       key: REGION_MARKER_KEY,
-      bytes: Buffer.from('{"schemaVersion":1,"data":{"kind":"region-availability-marker"}}\n'),
+      bytes: Buffer.from('{}\n'),
       contentType: 'application/json; charset=utf-8',
       cacheControl: REGION_MARKER_CACHE_CONTROL,
     });

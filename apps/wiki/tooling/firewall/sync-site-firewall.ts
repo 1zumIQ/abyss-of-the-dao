@@ -8,14 +8,16 @@ import type { CloudflareWafSyncOptions } from '@daoyuan/cloudflare-waf/sync';
 
 // Cloudflare normalizes the request path before the redirect phase. A final
 // slash survives normalization, so include it explicitly for each exact alias.
-function pathSet(paths: string[]) {
-  return wireStringSet(paths.flatMap((path) => [path, path + '/']));
-}
+const withTrailingSlash = (path: string) => [path, path + '/'];
 const locales = ['', '/en', '/zh'];
-const machinePaths = pathSet(locales.flatMap((locale) => [
-  `${locale}/applause-character-registry.json`, `${locale}/embed/applause`, `/workshop${locale}/embed/opening-presets`,
-]));
-const configurations = pathSet(locales.map((locale) => `/workshop${locale}/configurations`));
+const machinePaths = wireStringSet([
+  '/applause-character-registry.json',
+  ...locales.flatMap((locale) => [
+    ...withTrailingSlash(`${locale}/embed/applause`),
+    ...withTrailingSlash(`/workshop${locale}/embed/opening-presets`),
+  ]),
+]);
+const configurations = wireStringSet(locales.flatMap((locale) => withTrailingSlash(`/workshop${locale}/configurations`)));
 
 const geoRedirect: CloudflareWafDesiredRule = {
   ref: 'daoyuan_wiki_site_geo_redirect',

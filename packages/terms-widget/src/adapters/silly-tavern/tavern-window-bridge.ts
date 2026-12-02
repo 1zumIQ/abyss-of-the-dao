@@ -1,8 +1,6 @@
 import {
   connectTavernHelper,
   snapshotTavernHelperGlobals,
-  type HostEventListener,
-  type HostEventPriority,
   type TavernHelperHost,
   type TavernHelperGlobals,
 } from '@daoyuan/tavern-runtime/host-operations';
@@ -41,38 +39,26 @@ export function readTavernBridge(runtimeWindow: Window): TavernBridge | undefine
 export function createWidgetTavernHelper(bridge: TavernBridge | undefined, hostWindow: Window) {
   let runner = connectTavernHelper(bridge);
   const subscriptions = new Set<() => void>();
-  const followRunner = (priority: HostEventPriority) => (key: string, listener: HostEventListener) => {
-    const subscribe = () => runner.events(priority)(key, listener);
-    let stop = subscribe();
-    const rebind = () => {
-      stop();
-      stop = subscribe();
-    };
-    subscriptions.add(rebind);
-    return {
-      stop() {
+  const parent = connectTavernHelper(undefined, {
+    hostWindow,
+    fallbackEvents: (priority) => (key, listener) => {
+      const subscribe = () => runner.events(priority)(key, listener);
+      let stop = subscribe();
+      const rebind = () => {
+        stop();
+        stop = subscribe();
+      };
+      subscriptions.add(rebind);
+      return () => {
         subscriptions.delete(rebind);
         stop();
-      },
-    };
-  };
-
-  // The parent adapter selects its native emitter per event. Only its fallback
-  // follows the current runner, which resolves the key in its own event table.
-  const keys: Record<string, string> = {};
-  const parent = connectTavernHelper({
-    tavern_events: keys,
-    eventOn: followRunner('normal'),
-    eventMakeFirst: followRunner('first'),
-  }, { hostWindow });
+      };
+    },
+  });
   const helper: TavernHelperHost = {
-    readChatMessageSummary: parent.readChatMessageSummary,
+    ...parent,
     readChatMessages: (id, query) => runner.readChatMessages(id, query),
     readDisplayedMessage: (id) => runner.readDisplayedMessage(id),
-    events: (priority) => (key, listener) => {
-      keys[key] = key;
-      return parent.events(priority)(key, listener);
-    },
   };
 
   return {

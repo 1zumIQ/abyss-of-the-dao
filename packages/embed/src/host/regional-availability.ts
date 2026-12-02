@@ -2,7 +2,6 @@ import { findAccessibleParentWindow, isTavernChatWindow } from './parent-window'
 
 export const REGIONAL_AVAILABILITY_PATH = '/policy/region-availability.json';
 export const REGIONAL_AVAILABILITY_HEADER = 'x-daoyuan-region-availability';
-export const DEFAULT_REGIONAL_AVAILABILITY_CDN_ORIGIN = 'https://cdn.daoyuan.mayuworld.com';
 export const DEFAULT_REGIONAL_PROBE_TIMEOUT_MS = 800;
 
 export type RegionalAvailabilityState = 'available' | 'restricted' | 'unknown';
@@ -13,10 +12,8 @@ export type RegionalAvailabilitySnapshot = Readonly<{
   source: 'probe' | 'embed-denial';
 }>;
 
-type MarkerOptions = { cdnOrigin?: string; markerUrl?: string; scriptOrigin?: string };
-type ProbeOptions = MarkerOptions & {
+type ProbeOptions = {
   signal?: AbortSignal;
-  timeoutMs?: number;
   forceRefresh?: boolean;
   fetchImpl?: typeof fetch;
   now?: () => number;
@@ -31,16 +28,11 @@ function httpUrl(value: string): URL | null {
   }
 }
 
-export function resolveRegionalAvailabilityMarkerUrl(appOrigin: string, options: MarkerOptions = {}): string | null {
-  if (options.markerUrl !== undefined) return httpUrl(options.markerUrl)?.href ?? null;
-  let origin = options.cdnOrigin;
-  if (origin === undefined) {
-    const target = httpUrl(appOrigin)?.origin;
-    if (target !== 'https://daoyuan.mayuworld.com' && target !== 'https://preview.daoyuan.mayuworld.com') return null;
-    origin = (options.scriptOrigin && httpUrl(options.scriptOrigin)?.origin) || DEFAULT_REGIONAL_AVAILABILITY_CDN_ORIGIN;
+function markerUrlFor(appOrigin: string): string | null {
+  if (appOrigin === 'https://daoyuan.mayuworld.com' || appOrigin === 'https://preview.daoyuan.mayuworld.com') {
+    return 'https://cdn.daoyuan.mayuworld.com' + REGIONAL_AVAILABILITY_PATH;
   }
-  const cdn = httpUrl(origin);
-  return cdn ? new URL(REGIONAL_AVAILABILITY_PATH, cdn.origin).href : null;
+  return null;
 }
 
 const storeKey = Symbol.for('@daoyuan/embed/regional-availability');
@@ -52,7 +44,8 @@ type Store = {
 type OwnerWindow = Window & { [storeKey]?: Store };
 
 function ownerOf(sourceWindow: Window): OwnerWindow {
-  return findAccessibleParentWindow(sourceWindow, isTavernChatWindow) ?? sourceWindow;
+  const parent = findAccessibleParentWindow(sourceWindow, isTavernChatWindow);
+  return parent?.document?.defaultView ?? parent ?? sourceWindow;
 }
 
 function storeFor(owner: OwnerWindow): Store {
@@ -84,12 +77,11 @@ function snapshot(state: RegionalAvailabilityState, source: RegionalAvailability
 
 export function recordRegionalAvailability(
   sourceWindow: Window, appOrigin: string, state: 'available' | 'restricted',
-  options: { now?: () => number } = {},
 ): RegionalAvailabilitySnapshot {
   const store = storeFor(ownerOf(sourceWindow));
   const key = httpUrl(appOrigin)?.origin ?? appOrigin;
   const source = state === 'restricted' ? 'embed-denial' : 'probe';
-  const entry = snapshot(state, source, (options.now ?? Date.now)());
+  const entry = snapshot(state, source, Date.now());
   invalidate(store, key);
   store.cached.set(key, entry);
   return entry;
@@ -134,7 +126,7 @@ function leaseProbe(store: Store, key: string, probe: Probe, signal?: AbortSigna
 async function fetchMarker(
   owner: Window, url: string, options: ProbeOptions, controller: AbortController,
 ): Promise<RegionalAvailabilityState> {
-  const timer = owner.setTimeout(() => controller.abort(), options.timeoutMs ?? DEFAULT_REGIONAL_PROBE_TIMEOUT_MS);
+  const timer = owner.setTimeout(() => controller.abort(), DEFAULT_REGIONAL_PROBE_TIMEOUT_MS);
   try {
     const aborted = new Promise<'unknown'>((resolve) => {
       controller.signal.addEventListener('abort', () => resolve('unknown'), { once: true });
@@ -161,13 +153,11 @@ export function probeRegionalAvailability(sourceWindow: Window, appOrigin: strin
   const key = httpUrl(appOrigin)?.origin ?? appOrigin;
   const now = options.now ?? Date.now;
   const entry = cached(store, key, now());
-  const url = resolveRegionalAvailabilityMarkerUrl(key, options);
+  const url = markerUrlFor(key);
   if (url === null) {
-    if (entry?.source === 'embed-denial') {
-      if (options.forceRefresh) store.cached.delete(key);
-      else if (entry.state === 'restricted') return Promise.resolve('restricted');
-    }
-    return Promise.resolve(options.markerUrl !== undefined || options.cdnOrigin !== undefined ? 'unknown' : 'available');
+    if (options.forceRefresh) store.cached.delete(key);
+    else if (entry?.source === 'embed-denial') return Promise.resolve('restricted');
+    return Promise.resolve('available');
   }
   const pending = store.pending.get(key);
   if (pending) return leaseProbe(store, key, pending, options.signal);

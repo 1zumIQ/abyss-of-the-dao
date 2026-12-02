@@ -21,8 +21,9 @@ so the owning Worker can answer before assets, application routing or auth.
 | `/workshop/embed/opening-presets` | HTML 403 with an opening-presets denial |
 | `/workshop/configurations` with first `tavernSurface=1` | HTML 403 with a workshop-configurations denial |
 
-Each path includes its optional trailing slash and its `en` and `zh` aliases.
-The locale follows `/workshop` for Workshop paths. The redirect uses the
+The registry asset uses its exact root path. The three page routes include
+their optional trailing slash and their `en` and `zh` aliases. The locale
+follows `/workshop` for Workshop paths. The redirect uses the
 normalized path field and the first value of the named query argument.
 Cloudflare retains raw query encoding. Forms outside the exact rule exception
 still redirect. The Workshop Worker independently checks the decoded first

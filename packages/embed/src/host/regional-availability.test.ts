@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   invalidateRegionalAvailability, probeRegionalAvailability, readCachedRegionalAvailability,
-  recordRegionalAvailability, resolveRegionalAvailabilityMarkerUrl,
+  recordRegionalAvailability, DEFAULT_REGIONAL_PROBE_TIMEOUT_MS,
 } from './regional-availability';
 
 const prod = 'https://daoyuan.mayuworld.com';
@@ -24,13 +24,17 @@ describe('host regional availability', () => {
     document.body.replaceChildren();
   });
 
-  it('resolves explicit overrides and limits automatic probing to the two main origins', () => {
-    expect(resolveRegionalAvailabilityMarkerUrl(prod)).toBe(marker);
-    expect(resolveRegionalAvailabilityMarkerUrl(preview, { scriptOrigin: 'https://assets.example/scripts/' })).toBe('https://assets.example/policy/region-availability.json');
-    expect(resolveRegionalAvailabilityMarkerUrl('http://localhost', { scriptOrigin: prod })).toBeNull();
-    expect(resolveRegionalAvailabilityMarkerUrl('http://localhost', { cdnOrigin: prod, markerUrl: 'https://cdn.example/custom' })).toBe('https://cdn.example/custom');
-    expect(resolveRegionalAvailabilityMarkerUrl('http://localhost', { cdnOrigin: 'https://assets.example/' })).toBe('https://assets.example/policy/region-availability.json');
-    expect(resolveRegionalAvailabilityMarkerUrl(prod, { markerUrl: 'data:text/plain,available' })).toBeNull();
+  it('keeps availability on the page when a Tavern Helper runner writes through a parent proxy', () => {
+    document.body.replaceChildren();
+    const page = frame();
+    page.document.body.innerHTML = '<div id="chat"></div>';
+    const writes = vi.fn(() => true);
+    const parent = new Proxy(page, { set: writes });
+    const runner = { parent } as Window;
+
+    recordRegionalAvailability(runner, prod, 'restricted');
+    expect(readCachedRegionalAvailability(page, prod)?.state).toBe('restricted');
+    expect(writes).not.toHaveBeenCalled();
   });
 
   it('shares a single credentialless request between Tavern frames until expiry, isolating app origins', async () => {
@@ -136,10 +140,9 @@ describe('host regional availability', () => {
     vi.useFakeTimers();
     let signal: AbortSignal | null = null;
     const pending = probeRegionalAvailability(window, prod, {
-      timeoutMs: 20,
       fetchImpl: (_url, init) => { signal = init!.signal!; return new Promise(() => {}); },
     });
-    await vi.advanceTimersByTimeAsync(20);
+    await vi.advanceTimersByTimeAsync(DEFAULT_REGIONAL_PROBE_TIMEOUT_MS);
     await expect(pending).resolves.toBe('unknown');
     expect(signal).toHaveProperty('aborted', true);
     await expect(probeRegionalAvailability(window, prod, {
@@ -149,10 +152,10 @@ describe('host regional availability', () => {
 
   it('lets an iframe denial supersede an older pending probe', async () => {
     const fetchImpl = async () => new Response(null, { headers: { [header]: 'available' } });
-    const probe = probeRegionalAvailability(window, local, { markerUrl: marker, fetchImpl });
-    recordRegionalAvailability(window, local, 'restricted');
+    const probe = probeRegionalAvailability(window, preview, { fetchImpl });
+    recordRegionalAvailability(window, preview, 'restricted');
     await expect(probe).resolves.toBe('restricted');
-    expect(readCachedRegionalAvailability(window, local)?.source).toBe('embed-denial');
+    expect(readCachedRegionalAvailability(window, preview)?.source).toBe('embed-denial');
   });
 
   it('honors a local iframe denial until an explicit refresh clears it', async () => {
