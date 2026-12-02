@@ -214,6 +214,8 @@ test('fresh Cloudflare dist keeps the preloader visible until scripts and styles
     const workerUrl = new URL(url);
     return workerUrl.origin === CLOUDFLARE_PREVIEW_ORIGIN && workerUrl.pathname === expectedWorkerPath;
   })).toBe(true);
+  await expect(page.getByRole('region', { name: 'Notifications', exact: true })
+    .getByRole('alertdialog', { includeHidden: true })).toHaveCount(0);
   expect(browserErrors).toEqual([]);
 });
 
@@ -272,6 +274,8 @@ test('fresh Cloudflare dist bootstraps the Preview Worker from a completed prefe
   expect(workerUrl.hash).toBe('');
   await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
   expect(additionalPageRequests).toBe(0);
+  await expect(page.getByRole('region', { name: 'Notifications', exact: true })
+    .getByRole('alertdialog', { includeHidden: true })).toHaveCount(0);
   expect(browserErrors).toEqual([]);
 });
 
