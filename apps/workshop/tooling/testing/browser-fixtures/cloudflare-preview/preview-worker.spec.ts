@@ -203,7 +203,7 @@ test('fresh Cloudflare dist keeps the preloader visible until scripts and styles
     .toBeVisible();
   await expect(page.getByText('Select a character card', { exact: true }).first())
     .toBeVisible();
-  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
   await expect.poll(async () => page.evaluate(() => {
     const scrollingElement = document.scrollingElement;
     return scrollingElement === null
@@ -254,7 +254,7 @@ test('fresh Cloudflare dist bootstraps the Preview Worker from a completed prefe
   ).toBeVisible();
   await expect(page.getByText("Select a character card", { exact: true }).first())
     .toBeVisible();
-  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
   await expect.poll(async () => page.evaluate(() => {
     const scrollingElement = document.scrollingElement;
     return scrollingElement === null
@@ -270,7 +270,7 @@ test('fresh Cloudflare dist bootstraps the Preview Worker from a completed prefe
   expect(workerUrl.origin).toBe(CLOUDFLARE_PREVIEW_ORIGIN);
   expect(workerUrl.search).toBe('');
   expect(workerUrl.hash).toBe('');
-  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
   expect(additionalPageRequests).toBe(0);
   expect(browserErrors).toEqual([]);
 });

@@ -23,6 +23,7 @@ export const wikiGallery = catalog({
 
 /** apps/wiki/src/features/gallery/components/messages.ts */
 export const wikiGalleryState = catalog({
+  loadingCharacterFilters: 'Loading filters',
   noMatchingCharacters: 'No matching characters',
   collapseFilterGroup: 'Collapse filter group',
 });
