@@ -16,6 +16,7 @@ export default {
       'content.workshop-identity',
       'ui.clipboard',
       'ui.tokens',
+      'ui.segmented-styles',
       'domain.opening',
       'card-data.opening',
       'card-data.opening-contracts',
