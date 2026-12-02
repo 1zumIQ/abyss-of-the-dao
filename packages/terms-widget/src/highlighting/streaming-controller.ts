@@ -24,7 +24,7 @@ import {
   extractNormalizedTextSnapshot,
   type HighlightSafetyBudget,
 } from './normalized-text-snapshot';
-import type { MessageBindingResolver } from '../adapters/silly-tavern/message-binding-resolver';
+import { createMessageBindingResolver } from '../adapters/silly-tavern/message-binding-resolver';
 import { scanBoundaryContains } from './scan-rules';
 import type { TermMatcher } from './term-matcher';
 import type { StreamEventBridge } from '../adapters/silly-tavern/tavern-event-bridge';
@@ -46,7 +46,6 @@ export type StreamingHighlightController = {
 export type StreamingHighlightControllerOptions = ScanScope & {
   widgetId: string;
   matcher: TermMatcher;
-  binding: MessageBindingResolver;
   eventBridge: StreamEventBridge;
   maxMatchesPerRoot?: number;
   budget?: Partial<HighlightSafetyBudget>;
@@ -115,6 +114,7 @@ export function createStreamingHighlightController(
   let disposed = false;
   let matcher = options.matcher;
   const scanRoots = createScanRootResolver(options);
+  const binding = createMessageBindingResolver(scanRoots);
 
   const rememberRoot = (messageId: number, root: Element): void => {
     // Refresh insertion order so bounded retention behaves like a small LRU.
@@ -160,7 +160,7 @@ export function createStreamingHighlightController(
 
   const markGenerationEnded = (messageId: number): void => {
     generationEndedMessageIds.add(messageId);
-    if (options.binding.activeStreamingMessageId() === undefined) {
+    if (binding.activeStreamingMessageId() === undefined) {
       processorIdleEligibleMessageIds.add(messageId);
     } else {
       // Stuck processor at end: this id is not idle-eligible until idle is observed later.
@@ -288,12 +288,12 @@ export function createStreamingHighlightController(
    * the covered text after a wrap while the message was hidden), so the blank
    * +underline state cannot persist across refresh.
    */
-  const sweepBlankTerms = (): void => {
-    const blank = collectWidgetTerms(options.root, options.widgetId)
-      .filter((term) => !(term.textContent ?? '').trim());
-    if (blank.length === 0) return;
+  const sweepTerms = (root: ScanScope['root'], checkEligibility: boolean): void => {
+    const stale = collectWidgetTerms(root, options.widgetId)
+      .filter((term) => !(term.textContent ?? '').trim() || (checkEligibility && !scanRoots.closestTo(term)));
+    if (stale.length === 0) return;
     withDomWrite(() => {
-      for (const term of blank) unwrapTermElement(term);
+      for (const term of stale) unwrapTermElement(term);
     });
   };
 
@@ -459,15 +459,15 @@ export function createStreamingHighlightController(
   const resolveRootForMessageId = (messageId: number): Element | undefined => {
     const cached = rootsByMessageId.get(messageId);
     if (cached && scanBoundaryContains(options.root, cached)) {
-      const cachedMessageId = options.binding.messageIdForRoot(cached);
-      if (messageId < 0 || cachedMessageId === messageId) {
+      const cachedMessageId = binding.messageIdForRoot(cached);
+      if ((messageId < 0 || cachedMessageId === messageId) && scanRoots.closestTo(cached) === cached) {
         rememberRoot(messageId, cached);
         return cached;
       }
     }
     rootsByMessageId.delete(messageId);
 
-    const bound = options.binding.rootForMessageId(messageId);
+    const bound = binding.rootForMessageId(messageId);
     if (bound) {
       rememberRoot(messageId, bound);
       return bound;
@@ -476,7 +476,7 @@ export function createStreamingHighlightController(
   };
 
   const resolveMessageIdForRoot = (root: Element): number => {
-    const known = options.binding.messageIdForRoot(root);
+    const known = binding.messageIdForRoot(root);
     if (known !== undefined) {
       rememberRoot(known, root);
       return known;
@@ -507,7 +507,7 @@ export function createStreamingHighlightController(
   const scheduler: SnapshotScheduler = createHighlightSnapshotScheduler({
     onAfterDomCommit(messageId, reason) {
       const root = resolveRootForMessageId(messageId)
-        ?? (activeStreamingMessageId === messageId ? options.binding.latestEligibleRoot() : undefined);
+        ?? (activeStreamingMessageId === messageId ? binding.latestEligibleRoot() : undefined);
       if (!root) {
         return;
       }
@@ -554,7 +554,7 @@ export function createStreamingHighlightController(
     scheduler.requestAfterDomCommit(activeStreamingMessageId, reason);
   };
   const stopToken = options.eventBridge.onToken(() => {
-    const fromProcessor = options.binding.activeStreamingMessageId();
+    const fromProcessor = binding.activeStreamingMessageId();
 
     // Processor idle: every currently ended id becomes eligible for idle→active re-open.
     if (fromProcessor === undefined && generationEndedMessageIds.size > 0) {
@@ -566,7 +566,7 @@ export function createStreamingHighlightController(
     const messageId = fromProcessor
       ?? activeStreamingMessageId
       ?? (() => {
-        const latest = options.binding.latestEligibleRoot();
+        const latest = binding.latestEligibleRoot();
         return latest ? resolveMessageIdForRoot(latest) : undefined;
       })();
 
@@ -631,7 +631,7 @@ export function createStreamingHighlightController(
 
   const stopStopped = options.eventBridge.onStopped(() => {
     const messageId = activeStreamingMessageId
-      ?? options.binding.activeStreamingMessageId();
+      ?? binding.activeStreamingMessageId();
     if (messageId !== undefined) {
       // End stream first so best-effort reconcile cannot stick streamingActive.
       endStreamingBookkeeping(messageId);
@@ -643,10 +643,25 @@ export function createStreamingHighlightController(
   });
 
   const stopInvalidated = options.eventBridge.onMessageInvalidated((messageId) => {
+    for (const row of scanRoots.invalidateMessage(messageId)) sweepTerms(row, true);
     scheduler.requestReconcile(messageId, 'message-invalidated');
   });
 
+  const stopChatChanged = options.eventBridge.onChatChanged(() => {
+    for (const messageId of states.keys()) options.streamPainter?.clear(messageId);
+    activeStreamingMessageId = undefined;
+    withDomWrite(() => unwrapWidgetTerms(options.root, options.widgetId));
+    scheduler.clear();
+    states.clear();
+    rootsByMessageId.clear();
+    reopenGeneration();
+    scanRoots.invalidate();
+    reconcileAll('chat-changed');
+  });
+
   const stopMore = options.eventBridge.onMoreMessagesLoaded(() => {
+    scanRoots.invalidate();
+    sweepTerms(options.root, true);
     for (const root of scanRoots.all()) {
       scheduler.requestRootReconcile(root, 'more-messages-loaded');
     }
@@ -654,7 +669,7 @@ export function createStreamingHighlightController(
 
   const reconcileAll = (reason: string): void => {
     pruneMessageRetention();
-    sweepBlankTerms();
+    sweepTerms(options.root, reason === 'refresh');
     for (const root of scanRoots.all()) {
       processRoot(root, 'reconcile', reason);
     }
@@ -662,6 +677,7 @@ export function createStreamingHighlightController(
 
   return {
     refreshAll() {
+      scanRoots.invalidate();
       reconcileAll('refresh');
     },
     replaceMatcher(next) {
@@ -686,7 +702,7 @@ export function createStreamingHighlightController(
       const affected = scanRoots.affectedBy(mutationRecords);
 
       for (const root of affected) {
-        const messageId = options.binding.messageIdForRoot(root) ?? anonIds.get(root);
+        const messageId = binding.messageIdForRoot(root) ?? anonIds.get(root);
         if (messageId !== undefined) {
           rememberRoot(messageId, root);
           const streaming = states.get(messageId)?.streamingActive
@@ -709,6 +725,7 @@ export function createStreamingHighlightController(
       stopStopped();
       stopInvalidated();
       stopMore();
+      stopChatChanged();
       scheduler.dispose();
       states.clear();
       rootsByMessageId.clear();

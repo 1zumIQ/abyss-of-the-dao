@@ -12,6 +12,9 @@ import {
   WorkshopTavernAdapterError,
   WorkshopTavernMutationConflictError,
 } from '../adapters/silly-tavern';
+import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index';
+import { installWorkshopTavernHost } from '../runtime/host';
+import { WORKSHOP_TAVERN_BRIDGE_KEY } from '../runtime/contracts';
 import { WorkshopTavernController } from '../controller/controller';
 import { inspectManagedWorldbook, readWorkshopTavernRuntimeContent } from '../controller/inventory';
 import {
@@ -257,7 +260,7 @@ function createTavern(fixtureOptions: Readonly<{
     applyWorldbookWrites: fixtureOptions.legacyWrites ? undefined : bridge.applyWorldbookWrites,
   });
   return {
-    adapter, bridge, state, memory, requests, hostCache,
+    adapter, bridge, state, memory, requests, hostCache, source, emit,
     get writes() { return requests.filter(({ pathname }) => !pathname.endsWith('/get')); },
     syncCharacter: () => {
       const character = memory.characters[1];
@@ -1861,6 +1864,73 @@ describe('Workshop Tavern ownership discovery from the host cache', () => {
     expect(tavern.count('worldinfo', otherName)).toBe(1);
     expect(session.ownershipWorldbooks.find(({ name }) => name === otherName)?.controls)
       .toEqual((await scan(tavern, 'durable')).ownershipWorldbooks.find(({ name }) => name === otherName)?.controls);
+  });
+
+  it('shares a pending non-abortable candidate across runner bridges without granting ownership', async () => {
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => { finish = resolve; });
+    const tavern = createTavern({ beforeResponse: async (_path, body) => { if (body.name === otherName) await pending; } });
+    addBook(tavern, otherName, installationBook(otherInstallation, 'other.png'), null);
+    const first = tavern.adapter.createReadScope({ freshness: 'session' });
+    // Two separate Helper windows in the same Tavern page.
+    const secondFrame = Object.assign(Object.create(tavern.source) as Window, { parent: tavern.source });
+    const second = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge(secondFrame))
+      .createReadScope({ freshness: 'session' });
+    const abandoned = first.scanOwnership().catch((error: unknown) => error);
+    await vi.waitFor(() => expect(tavern.count('worldinfo', otherName)).toBe(1));
+    first.close();
+    const current = second.scanOwnership();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    finish();
+    expect(inspectManagedWorldbook(await current)).toMatchObject({ managed: null, ownershipBlocked: false });
+    await abandoned;
+    expect(tavern.count('worldinfo', otherName)).toBe(1);
+    second.close();
+  });
+
+  it('rereads changed bindings in the same chat and fences a superseded book response', async () => {
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => { finish = resolve; });
+    const tavern = createTavern({ beforeResponse: async (_path, body) => { if (body.name === 'Second') await pending; } });
+    let primary: string | null = 'First';
+    let additional: string[] = [];
+    Object.assign(tavern.source, { getCharWorldbookNames: () => ({ primary, additional }) });
+    Reflect.set(window, WORKSHOP_TAVERN_BRIDGE_KEY, tavern.bridge);
+    const runtime = installWorkshopTavernHost({ channel: 'preview', releaseId: 'bindings', workshopOrigin: location.origin });
+    const notified = vi.fn();
+    window.addEventListener(WORKSHOP_ENTRY_INDEX_STATE_EVENT, notified);
+    try {
+      expect((await runtime.api.getEntry()).data.entries).toEqual([]);
+      tavern.emit('settings_updated');
+      await runtime.api.getEntry();
+      expect(tavern.count('worldinfo', 'First')).toBe(1);
+      primary = 'Second';
+      tavern.emit('character_edited');
+      const reading = runtime.api.getEntry();
+      await vi.waitFor(() => expect(tavern.count('worldinfo', 'Second')).toBe(1));
+      primary = null;
+      tavern.emit('settings_updated');
+      expect((await reading).data.entries).toEqual([]);
+      expect(tavern.signals('worldinfo').at(-1)?.aborted).toBe(true);
+      finish();
+      // An auxiliary binding alone invalidates the empty snapshot. A dangling
+      // managed installation must keep the public read failure semantics.
+      notified.mockClear();
+      const failure = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      additional = [currentName];
+      tavern.emit('settings_updated');
+      await expect(runtime.api.getEntry()).rejects.toMatchObject({ code: 'WORKSHOP_ENTRIES_READ_FAILED' });
+      expect(failure).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ diagnostic: expect.objectContaining({ reason: 'worldbook-binding-missing' }) }));
+      failure.mockRestore();
+      expect(notified).toHaveBeenCalled();
+      additional = [];
+      tavern.emit('character_edited');
+      expect((await runtime.api.getEntry()).data.entries).toEqual([]);
+    } finally {
+      finish();
+      window.removeEventListener(WORKSHOP_ENTRY_INDEX_STATE_EVENT, notified);
+      runtime.uninstall();
+    }
   });
 
   it('joins an in-flight host load from an explicit retry instead of starting another', async () => {

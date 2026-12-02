@@ -12,5 +12,5 @@ export default defineOperation(scriptsSyncRulesContract, async (input, context) 
     scripts.syncCacheRules({ apply: input.apply, ...access }, provisionContext(context))
   ));
   const changes = { update: summary.update.length, add: summary.add.length };
-  return { ...driftOutcome('Scripts CDN Cache Rules', changes, input.check), data: summary };
+  return { ...driftOutcome('Scripts CDN cache and response header rules', changes, input.check), data: summary };
 });
