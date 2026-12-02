@@ -610,13 +610,14 @@ export class WorkshopTavernController {
       throw new WorkshopTavernHostError('character-changed', 'Workshop Tavern session character changed');
     }
     const ownership = inspectManagedWorldbook(scan);
+    const managedName = ownership.managed?.name;
     const projectedWorldbookNames = new Set<string>();
-    const primaryWorldbookMissing = isPrimaryWorldbookMissing(scan, ownership.managed?.name);
+    const primaryWorldbookMissing = isPrimaryWorldbookMissing(scan, managedName);
     if (scan.bindings.primary !== null && !primaryWorldbookMissing) {
       projectedWorldbookNames.add(scan.bindings.primary);
     }
-    if (ownership.managed !== null) {
-      projectedWorldbookNames.add(ownership.managed.name);
+    if (managedName !== undefined) {
+      projectedWorldbookNames.add(managedName);
     }
     for (const name of projectedWorldbookNames) {
       if (!scan.worldbookNames.includes(name)) {
@@ -635,7 +636,7 @@ export class WorkshopTavernController {
       optionalCaptures,
     ] = await Promise.all([
       Promise.all([...projectedWorldbookNames].map(
-        (name) => readCharacterWorldbook(reader, name, ownership.managed?.name),
+        (name) => readCharacterWorldbook(reader, name, managedName),
       )),
       reader.captureCharacterRegexes(),
       // Required content when the host can install scripts, like character Regex.
@@ -657,6 +658,13 @@ export class WorkshopTavernController {
         reader.readEnvironment(),
       ] as const),
     ]);
+    const managedBook = worldbooks.find(({ name }) => name === managedName);
+    if (managedBook && new Set(managedBook.entries.map(({ uid }) => uid)).size !== managedBook.entries.length) {
+      throw new WorkshopTavernAdapterError(
+        { stage: 'content-projection', field: 'worldbook', reason: 'worldbook-entry-invalid' },
+        { cause: new TypeError('Managed Worldbook contains duplicate entry UIDs') },
+      );
+    }
     const [globalRegexCapture, presetRegexCapture, environmentCapture] =
       optionalCaptures;
     if (
