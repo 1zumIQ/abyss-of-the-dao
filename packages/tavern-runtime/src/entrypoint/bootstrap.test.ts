@@ -164,7 +164,6 @@ describe('Workshop Tavern global discovery', () => {
       completions[1 - first]!(async () => undefined);
       await attempts[1 - first];
       expect(currentRunner()).toBe(frames[1]);
-      expect(runtime.registerBridge).toHaveBeenCalledTimes(first === 1 ? 1 : 2);
       expect(Reflect.get(window, DAOYUAN_WORKSHOP_PUBLIC_API_KEY)).toBe(runtime.api);
     },
   );

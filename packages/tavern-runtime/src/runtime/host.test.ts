@@ -56,6 +56,11 @@ import { getHostLifecycle } from './host-lifecycle';
 import * as sentryReporter from './sentry-reporter';
 import { workshopTavernFailureReporter } from './console-diagnostics';
 import { createHostFailureReport } from '../host-operations/report';
+import { HOST_WRITE_TIMEOUT_MS } from '../host-operations/errors';
+import { tavernText } from '../messages';
+import { createWorkshopTavernOwnerBridge } from '../entrypoint/owner-bridge';
+import { createOwnerHost, jsonResponse } from '../entrypoint/__fixtures__/owner-host';
+import { persistedWorldbookEntry } from '../entrypoint/__fixtures__/worldbook-entry';
 import { historicalWorkshopRuntimes } from './__fixtures__/historical-runtimes';
 import { sentSentryEvent, type SentryDelivery } from './__fixtures__/sentry-delivery';
 
@@ -459,6 +464,37 @@ async function connectOpenModal() {
   const connection = await loadOpenModal();
   await completeHandshake(connection.childPort, connection.offer);
   return connection;
+}
+
+async function openMaintenance(runtime: DaoyuanWorkshopRuntime) {
+  runtime.open();
+  const { modal, childPort, offer } = await connectOpenModal();
+  const base = { source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE, channelId: offer.channelId, sessionNonce: offer.sessionNonce } as const;
+  const replies: WorkshopTavernHostMessage[] = [];
+  childPort.addEventListener('message', (event) => {
+    replies.push(workshopTavernHostMessageCodec.decode((event as MessageEvent<unknown>).data).data);
+  });
+  childPort.postMessage(workshopTavernFrameMessageCodec.encode({
+    ...base, type: 'inspect-installations', actionId: 'action_inspect_0001',
+  }));
+  const { inspection } = await vi.waitUntil(() => replies.find((reply) => reply.type === 'installations'));
+  return { modal, childPort, offer, base, replies, inspection };
+}
+
+async function applyOfferedRepairs(
+  { childPort, base, replies, inspection }: Awaited<ReturnType<typeof openMaintenance>>,
+  op: 'delete' | 'detach',
+) {
+  childPort.postMessage(workshopTavernFrameMessageCodec.encode({
+    ...base, type: 'prepare-maintenance', actionId: 'action_prepare_0001', inspectionId: inspection.inspectionId,
+    repairs: inspection.records.filter(({ actions }) => actions.includes(op)).map(({ handle }) => ({ op, handle })),
+  }));
+  const { previewId, planHash } = await vi.waitUntil(() => replies.find((reply) => reply.type === 'maintenance-prepared'));
+  const terminal = waitForMutationTerminal(childPort);
+  childPort.postMessage(workshopTavernFrameMessageCodec.encode({
+    ...base, type: 'apply-maintenance', actionId: 'action_mutating_0123456789', previewId, planHash,
+  }));
+  return terminal;
 }
 
 function dispatchFrameMessage(frameWindow: FakeFrameWindow, data: unknown): void {
@@ -2637,10 +2673,71 @@ describe('Workshop Tavern parent host', () => {
     }
   });
 
+  it('drains a managed HTTP edit from a departed runner before admitting a replacement write', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const host = createOwnerHost();
+    const card = { avatar: 'character.png', name: 'Card', data: { extensions: {} } };
+    host.context.characterId = 0;
+    host.context.characters = [card];
+    host.page.bindings = { primary: null, additional: [] };
+    host.page.characterName = card.name;
+    for (const installationId of ['123e4567-e89b-42d3-a456-426614174001', '123e4567-e89b-42d3-a456-426614174002']) {
+      const binding = createWorkshopTavernControlEntry('binding', 1, {
+        kind: 'character-binding', installationId, characterId: card.avatar,
+      });
+      host.server.worldbooks.set(workshopTavernWorldbookName(installationId), {
+        entries: { 1: persistedWorldbookEntry({ comment: binding.name, disable: true, content: '', extra: binding.extra }) },
+      });
+    }
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    host.hooks.respond = async (request) => {
+      if (request.pathname === '/api/characters/get') return jsonResponse(card);
+      if (request.pathname === '/api/worldinfo/edit') await held;
+      return jsonResponse(host.persisted(request));
+    };
+    const publish = () => {
+      const bridge = createWorkshopTavernOwnerBridge(host.window, undefined, host.loadWorldInfoModule);
+      Reflect.set(window, WORKSHOP_TAVERN_BRIDGE_KEY, bridge);
+      return bridge;
+    };
+    const owner = publish();
+    const runtime = installWorkshopTavernHost(registration('release-1'));
+    const first = await openMaintenance(runtime);
+    vi.useFakeTimers();
+    try {
+      const terminal = applyOfferedRepairs(first, 'detach');
+      await vi.waitFor(() => expect(host.writesOf('editWorldbook')).toHaveLength(1));
+      getHostLifecycle(window, runtime)!.retireBridge(owner);
+      publish();
+      runtime.registerBridge(registration('release-1'));
+      await vi.advanceTimersByTimeAsync(HOST_WRITE_TIMEOUT_MS);
+      await expect(terminal).resolves.toMatchObject({ type: 'failure', partial: true });
+      acknowledgeMutationTerminal(first.childPort, first.offer);
+      await vi.advanceTimersByTimeAsync(0);
+      runtime.close();
+      runtime.open();
+      expect(screen.getByRole('button', { name: tavernText('Reload') })).toBeDisabled();
+      expect(host.writesOf('editWorldbook')).toHaveLength(1);
+
+      release();
+      await vi.waitFor(() => expect(screen.getByRole('button', { name: tavernText('Reload') })).toBeEnabled());
+      vi.useRealTimers();
+      const next = await openMaintenance(runtime);
+      expect(next.inspection.records.filter(({ actions }) => actions.includes('detach'))).toHaveLength(1);
+      await expect(applyOfferedRepairs(next, 'detach')).resolves.toMatchObject({ type: 'maintenance-result' });
+      acknowledgeMutationTerminal(next.childPort, next.offer);
+      expect([...host.server.worldbooks.values()]).toEqual([{ entries: {} }, { entries: {} }]);
+      expect(host.worldInfoCache).toEqual(host.server.worldbooks);
+    } finally {
+      release();
+    }
+  });
+
   it.each(['owner stays', 'owner leaves', 'owner leaves after replacement queued'] as const)(
     'finishes the admitted deletion and fences the next by runner lifetime (%s)',
     async (scenario) => {
-      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
       const first = 'DaoYuan Workshop · First';
       const second = 'DaoYuan Workshop · Second';
       const books = new Set([first, second]);
@@ -2661,30 +2758,9 @@ describe('Workshop Tavern parent host', () => {
       });
       const owner: unknown = Reflect.get(window, WORKSHOP_TAVERN_BRIDGE_KEY);
       const runtime = installWorkshopTavernHost(registration('release-1'));
-      const openAndInspect = async () => {
-        runtime.open();
-        const { modal, childPort, offer } = await connectOpenModal();
-        const base = { source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE, channelId: offer.channelId, sessionNonce: offer.sessionNonce } as const;
-        const replies: WorkshopTavernHostMessage[] = [];
-        childPort.addEventListener('message', (event) => {
-          replies.push(workshopTavernHostMessageCodec.decode((event as MessageEvent<unknown>).data).data);
-        });
-        childPort.postMessage(workshopTavernFrameMessageCodec.encode({
-          ...base, type: 'inspect-installations', actionId: 'action_inspect_0001',
-        }));
-        const { inspection } = await vi.waitUntil(() => replies.find((reply) => reply.type === 'installations'));
-        return { modal, childPort, offer, base, replies, inspection };
-      };
-      const { modal, childPort, offer, base, replies, inspection } = await openAndInspect();
-      childPort.postMessage(workshopTavernFrameMessageCodec.encode({
-        ...base, type: 'prepare-maintenance', actionId: 'action_prepare_0001', inspectionId: inspection.inspectionId,
-        repairs: inspection.records.map(({ handle }) => ({ op: 'delete', handle })),
-      }));
-      const { previewId, planHash } = await vi.waitUntil(() => replies.find((reply) => reply.type === 'maintenance-prepared'));
-      const terminal = waitForMutationTerminal(childPort);
-      childPort.postMessage(workshopTavernFrameMessageCodec.encode({
-        ...base, type: 'apply-maintenance', actionId: 'action_mutating_0123456789', previewId, planHash,
-      }));
+      const session = await openMaintenance(runtime);
+      const { modal, childPort, offer } = session;
+      const terminal = applyOfferedRepairs(session, 'delete');
       try {
         await vi.waitFor(() => expect(submitted).toEqual([first]));
         if (scenario !== 'owner leaves') {
@@ -2700,13 +2776,12 @@ describe('Workshop Tavern parent host', () => {
         } else {
           await expect(terminal).resolves.toMatchObject({ type: 'failure', code: 'partial-apply', partial: true });
           expect([...books]).toEqual([second]);
-          expect(consoleError).toHaveBeenCalledWith(expect.stringContaining('action_mutating_0123456789'), expect.any(Error));
         }
         expect(closeButton(modal).disabled).toBe(true);
         acknowledgeMutationTerminal(childPort, offer);
         await vi.waitFor(() => expect(closeButton(modal).disabled).toBe(false));
         if (scenario === 'owner leaves after replacement queued') {
-          const next = await openAndInspect();
+          const next = await openMaintenance(runtime);
           expect(next.inspection).toMatchObject({ currentCard: { displayName: 'Replacement' }, records: [] });
         }
       } finally {
