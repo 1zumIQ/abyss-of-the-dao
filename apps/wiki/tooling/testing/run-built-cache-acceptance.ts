@@ -4,12 +4,51 @@ import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 
-import { wikiDatasetKeys } from '@daoyuan/content/wiki-dataset';
+import { loreEntryPath } from '@daoyuan/content/lore/routes';
+import {
+  WIKI_DATASET_RESOURCES, wikiCatalogPointerAdvanceCodec, wikiCatalogPointerAdvanceResultCodec,
+  wikiDatasetKeys, wikiDatasetManifestCodec, wikiEntryDocumentCodec,
+  type WikiCatalogPointerService,
+} from '@daoyuan/content/wiki-dataset';
+import { builtinWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
+import { datasetLoreIndexCodec } from '@daoyuan/data/artifacts';
 import { produceBuiltinWikiDatasets } from '@daoyuan/data/wiki-datasets';
+import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 import { convertV4MiniflareOptions, Miniflare, type V4ModuleDefinition } from 'miniflare';
 import { unstable_getMiniflareWorkerOptions } from 'wrangler';
 
 import { buildFixtureWorkshopSearch, publishWorkshopDatasets, TEMPLATE_PACKAGE_ID, workshopCharacter } from '@/shared/testing/workshop-datasets';
+
+const newLore = { id: 10_000, category: '境界体系', title: 'Published Lore' } as const;
+const publishedBody = 'This Lore entry was published after the Worker started.';
+
+/** Add an entry absent from the build to a new, content-addressed revision of the v53 Dataset. */
+function addLoreEntry(values: Map<string, string>, revision: string) {
+  const manifest = wikiDatasetManifestCodec.decodeJson(values.get(wikiDatasetKeys.dataset(revision))!).data;
+  const loreIndex = manifest.resources.find(({ name }) => name === WIKI_DATASET_RESOURCES.loreIndex)!;
+  const index = datasetLoreIndexCodec.decodeJson(values.get(wikiDatasetKeys.resource(loreIndex.resource))!).data;
+  const write = (key: (hash: string) => string, value: unknown) => {
+    const { canonicalJson, sha256 } = canonicalJsonIdentity(value);
+    values.set(key(sha256), canonicalJson);
+    return sha256;
+  };
+
+  index.entries.push({ ...newLore, keys: [], searchText: newLore.title });
+  index.stats.loreCount++;
+  index.stats.sourceEntries++;
+  index.stats.byCategory[newLore.category]++;
+  loreIndex.resource = write(wikiDatasetKeys.resource, datasetLoreIndexCodec.encode(index));
+
+  const id = builtinWikiEntryId(newLore.id);
+  const source = { kind: 'builtin', version: 'v53', gitRevision: 'b'.repeat(40) } as const;
+  const document = write(wikiDatasetKeys.entry, wikiEntryDocumentCodec.encode({
+    id, kind: 'lore', title: newLore.title, category: newLore.category, sources: [source],
+    aliases: [], keywords: [], summary: '', body: publishedBody, images: [],
+    builtin: { ...newLore, keys: [], rawText: publishedBody, enabled: true, images: [], sourceComment: '' },
+  }));
+  manifest.entries.push({ id, kind: 'lore', title: newLore.title, category: newLore.category, aliases: [], document, source });
+  return write(wikiDatasetKeys.dataset, wikiDatasetManifestCodec.encode(manifest));
+}
 
 const projectRoot = resolve(import.meta.dirname, '../..');
 const configPath = resolve(projectRoot, 'dist/server/wrangler.json');
@@ -57,18 +96,48 @@ try {
     documents: [workshopCharacter({ index: 1, title: 'Cache acceptance character' })],
   }];
   const search = await buildFixtureWorkshopSearch(workshop);
-  publishWorkshopDatasets(fixture, workshop, {
+  const catalog = publishWorkshopDatasets(fixture, workshop, {
     search,
     builtin: produced.map(({ datasetId, manifestRevision }) => ({ datasetId, source: 'builtin', manifest: manifestRevision })),
   });
   const kv = await runtime.getKVNamespace('WIKI_DATASETS');
-  for (const [key, value] of values) await kv.put(key, value);
   if (fixture.pointer === null) throw new Error('Missing published Wiki catalog fixture');
   await kv.put(wikiDatasetKeys.current, fixture.pointer);
 
+  const read = (path: string) => fetch(new URL(path, origin));
+  const lorePath = loreEntryPath('v53', newLore);
+  const expectUncachedLore = async (status: number) => {
+    const response = await read(lorePath);
+    assert.equal(response.status, status, lorePath);
+    assert.match(response.headers.get('Cache-Control') ?? '', /\bno-store\b/iu);
+    const edgePolicy = response.headers.get('Cloudflare-CDN-Cache-Control') ?? response.headers.get('CDN-Cache-Control');
+    if (edgePolicy !== null) assert.match(edgePolicy, /\bno-store\b/iu);
+    assert.notEqual(response.headers.get('X-Vinext-Cache'), 'HIT');
+    await response.arrayBuffer();
+  };
+
+  // The pointer names a catalog that KV cannot yet serve.
+  await expectUncachedLore(503);
+  for (const [key, value] of values) await kv.put(key, value);
+  await expectUncachedLore(404);
+
+  const updates = { values: new Map(values), pointer: null };
+  const dataset = produced[0]!;
+  const manifest = addLoreEntry(updates.values, dataset.manifestRevision);
+  const next = publishWorkshopDatasets(updates, workshop, {
+    search, builtin: [{ datasetId: dataset.datasetId, source: 'builtin', manifest }],
+  });
+  for (const [key, value] of updates.values) if (!values.has(key)) await kv.put(key, value);
+  const pointers = await runtime.getDurableObjectNamespace('WIKI_CATALOG_POINTER');
+  const pointer = pointers.getByName(wikiDatasetKeys.current) as unknown as WikiCatalogPointerService;
+  const advanced = await pointer.advance(wikiCatalogPointerAdvanceCodec.encodeJson({ from: catalog, to: next }));
+  assert.equal(wikiCatalogPointerAdvanceResultCodec.decodeJson(advanced).data.outcome, 'advanced');
+  const published = await read(lorePath);
+  assert.equal(published.status, 200);
+  assert.ok((await published.text()).includes(publishedBody), 'Expected the published Lore body');
+
   // Warm both discovery documents and a real Workshop page, then close
   // browsing in this local Flagship store while their responses still exist.
-  const read = (path: string) => fetch(new URL(path, origin));
   const visibility = () => fetch(new URL('/api/v1/workshop-wiki/visibility', origin), { method: 'HEAD' });
   assert.equal((await visibility()).status, 204);
   const sitemaps = ['/sitemap.xml', '/sitemap.md'];
