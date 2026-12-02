@@ -94,6 +94,12 @@ describe('character creator draft actions', () => {
     state.undo(); expect(state.draft.value).toEqual(initial);
   });
 
+  it('opens a draft saved on the former overview step at the last editing step', () => {
+    // Drafts written before the overview became a panel persist step 4.
+    const { state } = setup({ values: createOpeningDraft(), step: 4, pending: null });
+    expect(state.step.value).toBe(3);
+  });
+
   it('keeps the last twenty explicit changes available to undo', () => {
     const { state } = setup();
     for (let index = 1; index <= 25; index += 1) {
@@ -125,7 +131,7 @@ describe('character creator draft actions', () => {
     vi.advanceTimersByTime(500); await state.run('start');
     expect(host.saveDraft).not.toHaveBeenCalled(); expect(host.start).not.toHaveBeenCalled();
     const clean = setup(); await clean.state.run('start'); expect(clean.host.start).not.toHaveBeenCalled();
-    expect(clean.state.step.value).toBe(4); expect(clean.state.issues.value.some((issue) => issue.field === 'protagonist.name')).toBe(true);
+    expect(clean.state.issues.value.some((issue) => issue.field === 'protagonist.name')).toBe(true);
   });
 
   it('freezes editing while the real host start is pending and submits only once', async () => {
@@ -170,7 +176,7 @@ describe('character creator failure outcomes', () => {
     });
     await state.run('start');
     expect(state.saveError.value).toMatchObject({ operation: 'save-draft', reason: 'storage.quota' });
-    expect(host.start).toHaveBeenCalledWith(expect.objectContaining({ protagonist: expect.objectContaining({ name: '林青' }) }), 4);
+    expect(host.start).toHaveBeenCalledWith(expect.objectContaining({ protagonist: expect.objectContaining({ name: '林青' }) }), state.step.value);
     expect(state.status.value).toMatchObject({ key: 'Opening completed. You can continue the story.' });
   });
   it('keeps a stable reason, the original cause and the unchanged chat outcome for a start that wrote nothing', async () => {

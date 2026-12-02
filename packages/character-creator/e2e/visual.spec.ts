@@ -24,12 +24,20 @@ async function openDemo(page: Page): Promise<Observations> {
   page.on('request', (request) => observations.requests.push({ method: request.method(), url: request.url(), type: request.resourceType() }));
   await page.goto('');
   await expect(page).toHaveTitle(/Reshape Your Fate.*Local demo/u);
-  await page.getByRole('combobox', { name: 'Language', exact: true }).selectOption('zh');
+  await chooseChinese(page);
   await expect(page.getByRole('heading', { name: '人物与模式', exact: true })).toBeVisible();
   const name = page.getByRole('textbox', { name: '姓名', exact: true });
   await expect(name).toBeEditable();
   await expect(name).toHaveJSProperty('required', true);
   return observations;
+}
+
+/** The interface language lives in the top bar's More options menu. */
+async function chooseChinese(scope: Pick<Page, 'getByRole'>) {
+  await scope.getByRole('button', { name: 'More options', exact: true }).click();
+  await scope.getByRole('combobox', { name: 'Language', exact: true }).selectOption('zh');
+  // The menu relabels itself in Chinese; Escape closes it.
+  await scope.getByRole('combobox', { name: '语言', exact: true }).press('Escape');
 }
 
 async function assertNoHorizontalOverflow(page: Page, step: string) {
@@ -67,7 +75,7 @@ async function goToStep(page: Page, name: string) {
 }
 
 async function assertReadOnly(page: Page, observations: Observations) {
-  await goToStep(page, '开局总览');
+  await goToStep(page, '情景与开场');
   await expect(page.getByRole('button', { name: /开始游戏/u })).toBeDisabled();
   expect(observations.errors, 'compiled creator console/page errors').toEqual([]);
   expect(observations.requests.filter((request) => !['GET', 'HEAD'].includes(request.method)), 'read-only demonstration must not issue writes').toEqual([]);
@@ -153,34 +161,28 @@ test('main form keeps step edits and selects only the current atomic field', asy
   await assertReadOnly(page, observations);
 });
 
-test('help panels stay within the page and close without leaving the current view', async ({ page }, testInfo) => {
+test('the gallery help panel stays within the page and step explanations are shown inline', async ({ page }, testInfo) => {
   const observations = await openDemo(page);
-  async function checkHelp(label: string, screenshot?: string) {
-    const trigger = page.getByRole('button', { name: `查看${label}详情`, exact: true });
-    await trigger.click();
-    const note = page.getByRole('note');
-    await expect(note).toBeVisible();
-    const bounds = await note.boundingBox();
-    expect(bounds).not.toBeNull();
-    expect(bounds!.x, `${label}: left edge`).toBeGreaterThanOrEqual(0);
-    expect(bounds!.x + bounds!.width, `${label}: right edge`).toBeLessThanOrEqual(page.viewportSize()!.width);
-    await assertNoHorizontalOverflow(page, `${label} help`);
-    if (screenshot) await capture(page, testInfo, screenshot);
-    await page.keyboard.press('Escape');
-    await expect(note).toHaveCount(0);
-    await expect(trigger).toBeFocused();
-  }
-
-  await checkHelp('开局模式');
-  await page.getByRole('group', { name: '开局模式' }).getByRole('button', { name: '普通', exact: true }).click();
-  await goToStep(page, '修行与气运');
-  await checkHelp('自选气运');
-  await goToStep(page, '道侣');
-  await checkHelp('道侣限制');
+  const modes = page.getByRole('group', { name: '开局模式' });
+  await modes.getByRole('button', { name: '普通', exact: true }).click();
+  await expect(modes.getByRole('button', { name: '普通', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(modes.getByRole('button', { name: '普通', exact: true })).toHaveAccessibleDescription(/抽 10 次/u);
   await goToStep(page, '情景与开场');
-  await checkHelp('开场方式');
+  await expect(page.getByRole('button', { name: '情景生成', exact: true })).toHaveAccessibleDescription(/情景可留空/u);
   await page.getByRole('button', { name: '工坊预设', exact: true }).click();
-  await checkHelp('工坊预设', 'gallery-help');
+  const trigger = page.getByRole('button', { name: '查看工坊预设详情', exact: true });
+  await trigger.click();
+  const note = page.getByRole('note');
+  await expect(note).toBeVisible();
+  const bounds = await note.boundingBox();
+  expect(bounds).not.toBeNull();
+  expect(bounds!.x, 'help: left edge').toBeGreaterThanOrEqual(0);
+  expect(bounds!.x + bounds!.width, 'help: right edge').toBeLessThanOrEqual(page.viewportSize()!.width);
+  await assertNoHorizontalOverflow(page, 'gallery help');
+  await capture(page, testInfo, 'gallery-help');
+  await page.keyboard.press('Escape');
+  await expect(note).toHaveCount(0);
+  await expect(trigger).toBeFocused();
   await expect(page.getByRole('heading', { name: '工坊预设', level: 1, exact: true })).toBeVisible();
   await page.getByRole('button', { name: '返回编辑', exact: true }).click();
   await assertReadOnly(page, observations);
@@ -237,7 +239,7 @@ test('auto-sized Tavern iframe keeps navigation and footer reachable without gro
     </script>` }));
   await page.goto(hostUrl);
   const creator = page.frameLocator('iframe[title="开局创建器"]');
-  await creator.getByRole('combobox', { name: 'Language', exact: true }).selectOption('zh');
+  await chooseChinese(creator);
   // Tavern's rendered background wins over an inconsistent UA color-scheme.
   await page.evaluate(() => { document.body.style.backgroundColor = '#f5f4f0'; document.documentElement.style.colorScheme = 'dark'; });
   await expect(creator.locator('html')).toHaveAttribute('data-theme', 'light');
@@ -248,13 +250,14 @@ test('auto-sized Tavern iframe keeps navigation and footer reachable without gro
   await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
   await expect(creator.locator('html')).toHaveAttribute('data-theme', 'dark');
   const nav = creator.getByRole('navigation', { name: '开局创建步骤' });
-  const next = creator.getByRole('button', { name: /^下一步/u });
+  // Wide frames keep Start game in the overview; narrow ones put Next or Start game in the dock.
+  const next = creator.getByRole('button', { name: /^下一步|^开始游戏/u });
   await expect(nav).toBeVisible();
   await expect(next).toBeInViewport({ ratio: 1 });
   await creator.getByRole('textbox', { name: '容貌描述', exact: true }).fill('清风拂过衣袖。');
   await expect(nav).toBeInViewport({ ratio: 1 });
   await expect(next).toBeInViewport({ ratio: 1 });
-  await next.click();
+  await nav.getByRole('button', { name: '02 修行与气运', exact: true }).click();
   await expect(creator.getByRole('heading', { name: '修行与气运', level: 1 })).toBeInViewport({ ratio: 1 });
   await expect(nav).toBeInViewport({ ratio: 1 });
   await expect(next).toBeInViewport({ ratio: 1 });
@@ -271,7 +274,7 @@ test('auto-sized Tavern iframe keeps navigation and footer reachable without gro
   expect(errors).toEqual([]);
 });
 
-test('profile preset details use the full card width and replace their excerpt when expanded', async ({ page }, testInfo) => {
+test('profile preset details use the full card width and open their full text in place', async ({ page }, testInfo) => {
   const observations = await openDemo(page);
   await page.getByRole('button', { name: '人物资料预设', exact: true }).click();
   const candidate = page.getByRole('article', { name: '林青', exact: true });
@@ -279,8 +282,9 @@ test('profile preset details use the full card width and replace their excerpt w
   await expect(candidate.getByText('种族', { exact: true })).toBeVisible();
   await expect(candidate.getByText('灵根', { exact: true })).toBeVisible();
   const identity = candidate.getByRole('group', { name: '身份说明', exact: true });
-  await identity.getByText('展开全文', { exact: true }).click();
-  await expect(identity.getByText('展开全文', { exact: true })).not.toBeVisible();
+  // The reveal stays under the text it opens and only changes its label.
+  await identity.getByRole('button', { name: '展开全文', exact: true }).click();
+  await expect(identity.getByRole('button', { name: '收起全文', exact: true })).toHaveAttribute('aria-expanded', 'true');
   const paragraph = identity.getByRole('paragraph');
   await expect(paragraph).toBeVisible();
   const fullText = await paragraph.innerText();
@@ -292,7 +296,7 @@ test('profile preset details use the full card width and replace their excerpt w
     .toBeGreaterThan(cardBounds!.width * .9);
   await assertNoHorizontalOverflow(page, 'expanded profile');
   await capture(page, testInfo, 'profile-details');
-  await identity.getByText('收起全文', { exact: true }).click();
+  await identity.getByRole('button', { name: '收起全文', exact: true }).click();
   await candidate.getByRole('button', { name: /^选用林青，来自/u }).click();
   await expect(page.getByLabel('身份', { exact: true })).toHaveValue(fullText);
 
@@ -308,41 +312,29 @@ test('profile preset details use the full card width and replace their excerpt w
   await assertReadOnly(page, observations);
 });
 
-test('shared light and dark themes retain edits and compact fortune details support hover and focus', async ({ page }, testInfo) => {
+test('shared light and dark themes retain edits and fortunes read in full before and after picking', async ({ page }, testInfo) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   const observations = await openDemo(page);
   await page.getByRole('textbox', { name: '姓名', exact: true }).fill('青禾');
   await goToStep(page, '修行与气运');
-  await page.getByLabel('自由选择', { exact: true }).check();
-  const option = page.getByRole('button', { name: '天命大反派', exact: true });
-  const tooltip = page.getByRole('tooltip');
-  await expect(tooltip).not.toBeVisible();
-  await option.hover();
-  await expect(tooltip).toContainText('心性狠辣');
-  await expect(tooltip).toBeInViewport({ ratio: 1 });
-  // Traverse the real pointer path; locator.hover() jumps over non-interactive gaps.
-  const descriptionBounds = await tooltip.boundingBox();
-  if (!descriptionBounds) throw new Error('The fortune description is not visible');
-  await page.mouse.move(
-    descriptionBounds.x + descriptionBounds.width / 2,
-    descriptionBounds.y + descriptionBounds.height / 2,
-    { steps: 40 },
-  );
-  await expect(tooltip).toBeVisible();
-  await page.getByRole('heading', { name: '修行与气运', exact: true, level: 1 }).hover();
-  await expect(tooltip).not.toBeVisible();
-  await option.hover();
-  await expect(tooltip).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(tooltip).not.toBeVisible();
+  const freeSelection = page.getByRole('button', { name: '自由选择', exact: true });
+  await freeSelection.click();
+  await expect(freeSelection).toHaveAttribute('aria-pressed', 'true');
+  const board = page.getByRole('region', { name: '气运', exact: true });
+  const row = board.getByRole('button', { name: '天命大反派', exact: true });
+  const option = board.getByRole('button', { name: '选择天命大反派', exact: true });
+  await expect(row).toHaveAccessibleDescription(/心性狠辣/u);
+  await row.focus();
+  await page.keyboard.press('Space');
+  await expect(row).toHaveAttribute('aria-expanded', 'true');
   await option.focus();
-  await expect(tooltip).toBeVisible();
   await page.keyboard.press('Space');
   await expect(option).toHaveAttribute('aria-pressed', 'true');
-  await page.keyboard.press('Escape');
-  await expect(tooltip).not.toBeVisible();
-  await page.getByRole('searchbox', { name: '搜索原版气运' }).focus();
-  await expect(tooltip).not.toBeVisible();
+  const chosen = board.getByRole('region', { name: /^已选气运/u });
+  await expect(chosen.getByText(/心性狠辣/u)).toBeVisible();
+  await expect(chosen.getByRole('button', { name: '移除天命大反派', exact: true })).toBeVisible();
+  await page.getByRole('searchbox', { name: '搜索原版气运' }).fill('天命');
+  await expect(option).toBeVisible();
   await capture(page, testInfo, 'fortunes-dark');
 
   await page.emulateMedia({ colorScheme: 'light' });
@@ -351,10 +343,7 @@ test('shared light and dark themes retain edits and compact fortune details supp
   await capture(page, testInfo, 'fortunes-light');
   await option.click();
   await expect(option).toHaveAttribute('aria-pressed', 'false');
-  await expect(tooltip).toBeVisible();
-  await expect(tooltip).toBeInViewport({ ratio: 1 });
-  await capture(page, testInfo, 'fortune-details-light');
-  await page.keyboard.press('Escape');
+  await assertNoHorizontalOverflow(page, 'fortune board light');
   await goToStep(page, '人物与模式');
   await expect(page.getByRole('textbox', { name: '姓名', exact: true })).toHaveValue('青禾');
   await capture(page, testInfo, 'profile-light');
@@ -371,25 +360,34 @@ test('shared light and dark themes retain edits and compact fortune details supp
   await assertReadOnly(page, observations);
 });
 
-test('touch users can read, dismiss, and toggle a fortune without hover', async ({ browser }, testInfo) => {
+test('touch users open, read and toggle a fortune and open the overview sheet', async ({ browser }, testInfo) => {
   test.skip(testInfo.project.name !== 'mobile-390', 'One touch viewport covers the same interaction contract.');
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, colorScheme: 'light', baseURL: String(testInfo.project.use.baseURL) });
   try {
     const page = await context.newPage();
     const observations = await openDemo(page);
     await goToStep(page, '修行与气运');
-    await page.getByLabel('自由选择', { exact: true }).check();
-    const option = page.getByRole('button', { name: '天命大反派', exact: true });
+    await page.getByRole('button', { name: '自由选择', exact: true }).tap();
+    const board = page.getByRole('region', { name: '气运', exact: true });
+    const row = board.getByRole('button', { name: '天命大反派', exact: true });
+    await row.tap();
+    await expect(row).toHaveAttribute('aria-expanded', 'true');
+    const option = board.getByRole('button', { name: '选择天命大反派', exact: true });
     await option.tap();
     await expect(option).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('tooltip')).toContainText('心性狠辣');
-    await expect(page.getByRole('tooltip')).toBeInViewport({ ratio: 1 });
+    await expect(board.getByRole('region', { name: /^已选气运/u }).getByText(/心性狠辣/u)).toBeVisible();
     await capture(page, testInfo, 'touch-fortune-light');
-    await page.getByRole('searchbox', { name: '搜索原版气运' }).tap();
-    await expect(page.getByRole('tooltip')).not.toBeVisible();
     await option.tap();
     await expect(option).toHaveAttribute('aria-pressed', 'false');
-    await expect(page.getByRole('tooltip')).toBeVisible();
+    const dock = page.getByRole('button', { name: '打开开局总览', exact: true });
+    await dock.tap();
+    const sheet = page.getByRole('dialog');
+    await expect(sheet).toBeInViewport();
+    await expect(sheet.getByRole('button', { name: /开始游戏/u })).toBeDisabled();
+    await capture(page, testInfo, 'overview-sheet-light');
+    await sheet.getByRole('button', { name: '关闭开局总览', exact: true }).tap();
+    await expect(sheet).toHaveCount(0);
+    await expect(dock).toBeFocused();
     expect(observations.errors).toEqual([]);
   } finally { await context.close(); }
 });
