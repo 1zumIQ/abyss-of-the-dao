@@ -57,7 +57,7 @@ type SettingsSave = 'persist' | 'drop' | 'deferred' | 'stale-then-deferred';
 export const SETTINGS_SAVE_DELAY_MS = 1_000;
 
 type OwnerHostOptions = Readonly<{
-  /** Adds SillyTavern's own `loadWorldInfo`, `saveWorldInfo` and `reloadWorldInfoEditor`. */
+  /** Adds the native editor refresh capability. */
   nativeWorldbooks?: boolean;
 }>;
 
@@ -89,13 +89,6 @@ export function createOwnerHost(options: OwnerHostOptions = {}) {
   const hooks = {
     /** Answers a request instead of the persisted state; undefined falls through. */
     respond: undefined as ((request: HostRequest) => HostResponse | Promise<HostResponse> | undefined) | undefined,
-    /** Helper's `createOrReplaceWorldbook` effect after it is recorded. */
-    writeWorldbook: ((_name: string, _entries: readonly unknown[]): unknown => false),
-    /** SillyTavern's `saveWorldInfo` effect after it is recorded. */
-    saveWorldbook: (name: string, data: unknown): void => {
-      server.worldbooks.set(name, data);
-      events.emit('worldinfo_updated', name, data);
-    },
     settingsSave: 'persist' as SettingsSave,
     /** SillyTavern's `updateWorldInfoList`; absent unless a test models it. */
     reloadWorldbookList: undefined as (() => Promise<void>) | undefined,
@@ -121,7 +114,11 @@ export function createOwnerHost(options: OwnerHostOptions = {}) {
     setTimeout(persistPendingBindings, SETTINGS_SAVE_DELAY_MS);
   };
 
+  const worldInfoCache = new Map<string, unknown>();
+  const loadWorldInfo = async (name: string) => worldInfoCache.get(name) ?? server.worldbooks.get(name) ?? null;
   const context: Record<string, unknown> = {
+    eventSource: { emit: events.emit },
+    loadWorldInfo,
     getRequestHeaders: () => ({}),
     getPresetManager: () => null,
     getOneCharacter: async () => undefined,
@@ -132,11 +129,7 @@ export function createOwnerHost(options: OwnerHostOptions = {}) {
       return hooks.reloadWorldbookList;
     },
     ...(options.nativeWorldbooks ? {
-      loadWorldInfo: async (name: string) => server.worldbooks.get(name) ?? null,
-      saveWorldInfo: async (name: string, data: unknown) => {
-        record('saveWorldInfo', name, data);
-        hooks.saveWorldbook(name, data);
-      },
+      saveWorldInfo: () => { throw new Error('Unexpected shared save queue call'); },
       reloadWorldInfoEditor: (name: string) => {
         record('reloadWorldInfoEditor', name);
       },
@@ -151,6 +144,11 @@ export function createOwnerHost(options: OwnerHostOptions = {}) {
   /** The persisted state SillyTavern answers a request with. */
   const persisted = (request: HostRequest): unknown => {
     if (request.pathname === '/api/settings/get') return settingsDocument();
+    if (request.pathname === '/api/worldinfo/edit') {
+      const { name, data } = request.body as { name: string; data: unknown };
+      server.worldbooks.set(name, structuredClone(data));
+      return { ok: true };
+    }
     if (request.pathname === '/api/worldinfo/get') {
       return server.worldbooks.get((request.body as { name: string }).name) ?? null;
     }
@@ -163,6 +161,10 @@ export function createOwnerHost(options: OwnerHostOptions = {}) {
       const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
       const request: HostRequest = { pathname, body, signal: init?.signal ?? undefined };
       requests.push(request);
+      if (pathname === '/api/worldinfo/edit') {
+        const { name, data } = body as { name: string; data: unknown };
+        record('editWorldbook', name, data);
+      }
       const answer = hooks.respond?.(request);
       return answer ?? jsonResponse(persisted(request));
     },
@@ -174,10 +176,6 @@ export function createOwnerHost(options: OwnerHostOptions = {}) {
     getCharWorldbookNames: () => page.bindings,
     getWorldbook: () => undefined,
     getTavernRegexes: () => undefined,
-    createOrReplaceWorldbook: async (name: string, entries: readonly unknown[], writeOptions: unknown) => {
-      record('createOrReplaceWorldbook', name, entries, writeOptions);
-      return hooks.writeWorldbook(name, entries);
-    },
     rebindCharWorldbooks: () => undefined,
     // Tavern Helper binds only books SillyTavern's list names; the host
     // keeps the distinct, non-empty set it reads back.
@@ -200,6 +198,8 @@ export function createOwnerHost(options: OwnerHostOptions = {}) {
     window: window as unknown as Window,
     /** The same window as a record, to add, replace or delete host functions. */
     globals: window,
+    loadWorldInfoModule: async () => ({ loadWorldInfo, worldInfoCache }),
+    worldInfoCache,
     context,
     events,
     server,

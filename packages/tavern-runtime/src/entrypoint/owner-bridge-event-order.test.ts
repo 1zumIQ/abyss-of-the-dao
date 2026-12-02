@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { HOST_READ_TIMEOUT_MS, HOST_WRITE_TIMEOUT_MS } from '../host-operations/errors';
+import { HOST_READ_TIMEOUT_MS } from '../host-operations/errors';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
 import { persistedWorldbookEntry, projectedWorldbookEntry } from './__fixtures__/worldbook-entry';
 
@@ -109,101 +109,33 @@ function ownerWindow(
 }
 
 describe('owner save confirmation with earlier asynchronous host listeners', () => {
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  /**
-   * A Helper debounced write that returns before SillyTavern's save finishes
-   * and emits the committed book name and data.
-   */
-  function worldbookWrite(makeFirst: boolean, blocked: boolean) {
-    const emitter = sillyTavernEmitter();
-    const release = blocked ? blockEarlierListeners(emitter, 'worldinfo_updated') : () => undefined;
-    const persistedData = { entries: { 1: persistedWorldbookEntry() } };
-    const createOrReplaceWorldbook = vi.fn(async () => {
-      setTimeout(() => { void emitter.emit('worldinfo_updated', 'Primary', persistedData); }, 0);
-      return false;
-    });
-    const source = ownerWindow(emitter, makeFirst, {
-      createOrReplaceWorldbook,
-      fetch: vi.fn(async (pathname: string) => ({
-        ok: true,
-        json: async () => (pathname === '/api/settings/get' ? settingsResponse([], ['Primary']) : persistedData),
-      })),
-    });
-    const bridge = createWorkshopTavernOwnerBridge(source);
-    const write = () => (bridge.createOrReplaceWorldbook as (...args: unknown[]) => Promise<unknown>)(
-      'Primary',
-      [projectedWorldbookEntry()],
-      { render: 'debounced' },
-      persistedData,
-    );
-    return { emitter, release, write, createOrReplaceWorldbook };
-  }
-
-  it('confirms a Worldbook save without an earlier listener', async () => {
-    const { emitter, write } = worldbookWrite(false, false);
-
-    await expect(write()).resolves.toBe(false);
-    expect(emitter.count('worldinfo_updated')).toBe(0);
-  });
-
-  it('confirms a Worldbook save that an earlier pending listener would withhold', async () => {
-    const { emitter, release, write } = worldbookWrite(true, true);
-
-    try {
-      await expect(write()).resolves.toBe(false);
-      // Only the earlier listener remains once the write ends.
-      expect(emitter.count('worldinfo_updated')).toBe(1);
-    } finally {
-      release();
-    }
-  });
-
-  it('times out behind an earlier pending listener when Helper cannot deliver first', async () => {
-    vi.useFakeTimers();
-    const { emitter, release, write, createOrReplaceWorldbook } = worldbookWrite(false, true);
-
-    try {
-      const outcome = write().catch((error: unknown) => error);
-      await vi.advanceTimersByTimeAsync(HOST_WRITE_TIMEOUT_MS);
-      await expect(outcome).resolves.toMatchObject({
-        message: `SillyTavern Worldbook save was not confirmed after ${HOST_WRITE_TIMEOUT_MS} ms`,
-      });
-      expect(createOrReplaceWorldbook).toHaveBeenCalledOnce();
-      expect(emitter.count('worldinfo_updated')).toBe(1);
-    } finally {
-      release();
-    }
-  });
-
-  it('still rejects a first-delivered save event for another book', async () => {
-    vi.useFakeTimers();
+  it('confirms the persisted Worldbook while an extension is still handling its notification', async () => {
     const emitter = sillyTavernEmitter();
     const release = blockEarlierListeners(emitter, 'worldinfo_updated');
-    const persistedData = { entries: { 1: persistedWorldbookEntry() } };
-    const source = ownerWindow(emitter, true, {
-      createOrReplaceWorldbook: vi.fn(async () => {
-        setTimeout(() => { void emitter.emit('worldinfo_updated', 'Other', persistedData); }, 0);
-        return false;
-      }),
-      fetch: vi.fn(async (pathname: string) => ({
-        ok: true,
-        json: async () => (pathname === '/api/settings/get' ? settingsResponse([], ['Primary']) : persistedData),
-      })),
-    });
-    const bridge = createWorkshopTavernOwnerBridge(source);
-
+    const persisted = { entries: { 1: persistedWorldbookEntry() } };
+    let file: unknown = persisted;
+    let notified = false;
+    emitter.on('worldinfo_updated', () => { notified = true; });
+    const loadWorldInfo = async () => file;
+    const source = ownerWindow(emitter, false, {
+      fetch: async (pathname: string, init: RequestInit) => {
+        if (pathname === '/api/settings/get') return { ok: true, json: async () => settingsResponse([], ['Primary']) };
+        if (pathname === '/api/worldinfo/get') return { ok: true, json: async () => file };
+        if (pathname !== '/api/worldinfo/edit') throw new Error(`Unexpected test request: ${pathname}`);
+        file = (JSON.parse(String(init.body)) as { data: unknown }).data;
+        return { ok: true, json: async () => ({ ok: true }) };
+      },
+    }, { eventSource: emitter, loadWorldInfo });
+    const bridge = createWorkshopTavernOwnerBridge(source, undefined, async () => ({ loadWorldInfo, worldInfoCache: new Map() }));
+    const write = bridge.createOrReplaceWorldbook as (...args: unknown[]) => Promise<unknown>;
     try {
-      const outcome = (bridge.createOrReplaceWorldbook as (...args: unknown[]) => Promise<unknown>)(
-        'Primary', [projectedWorldbookEntry()], { render: 'debounced' }, persistedData,
-      ).catch((error: unknown) => error);
-      await vi.advanceTimersByTimeAsync(HOST_WRITE_TIMEOUT_MS);
-      await expect(outcome).resolves.toMatchObject({ message: expect.stringContaining('was not confirmed') });
+      await expect(write('Primary', [projectedWorldbookEntry({ content: 'saved' })], {}, persisted)).resolves.toBe(false);
+      expect(file).toMatchObject({ entries: { 1: { content: 'saved' } } });
+      expect(notified).toBe(false);
     } finally {
       release();
     }
+    await vi.waitFor(() => expect(notified).toBe(true));
   });
 
   it('confirms persisted character bindings that an earlier pending listener would withhold', async () => {
