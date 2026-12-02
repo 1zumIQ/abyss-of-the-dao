@@ -200,7 +200,23 @@ function buildComponentSelection(
   };
 }
 
-function buildManagedWorldbook(prepared: PreparedPlan): readonly WorkshopTavernHostWorldbookEntry[] {
+/** The native encoder joins retained host-only fields by UID. */
+function uniqueWorldbookUids(entries: readonly WorkshopTavernHostWorldbookEntry[]): Set<number> {
+  const uids = new Set(entries.map(({ uid }) => uid));
+  if (uids.size !== entries.length) {
+    targetMaterializationFailure(
+      'worldbook',
+      'target-worldbook-entry-not-writable',
+      'Managed Worldbook contains duplicate entry UIDs',
+    );
+  }
+  return uids;
+}
+
+function buildManagedWorldbook(
+  prepared: PreparedPlan,
+  sourceBook: NormalizedApplyState['managedWorldbook'],
+): readonly WorkshopTavernHostWorldbookEntry[] {
   const { capture, target } = prepared;
   const existing = capture.managedWorldbook;
   const entries = target.worldbookEntries.map(({ entry }) => {
@@ -214,11 +230,10 @@ function buildManagedWorldbook(prepared: PreparedPlan): readonly WorkshopTavernH
     }
     return entry;
   });
-  const used = new Set(entries.map(({ uid }) => uid));
-  for (const entry of findWorldbook(
-    prepared.capture.state,
-    target.managedName,
-  )?.entries ?? []) used.add(entry.uid);
+  // Existing books reuse their two control UIDs. New books reserve controls
+  // against the target content. Validate the source even for an uninstall:
+  // an ambiguous old UID cannot tell the encoder whose host-only fields to keep.
+  const used = uniqueWorldbookUids(sourceBook?.entries ?? entries);
   const bindingUid = existing?.bindingEntry.uid ?? nextFreeUid(used);
   const ledgerUid = existing?.ledgerEntry.uid ?? nextFreeUid(used);
   const binding: WorkshopTavernCharacterBindingV1 = {
@@ -237,15 +252,7 @@ function buildManagedWorldbook(prepared: PreparedPlan): readonly WorkshopTavernH
     createWorkshopTavernControlEntry('binding', bindingUid, binding),
     ledgerEntry,
   ];
-  // Helper reassigns duplicate UIDs, including those on imported control
-  // entries. The resulting save could never match this prepared target.
-  if (new Set(plannedEntries.map(({ uid }) => uid)).size !== plannedEntries.length) {
-    targetMaterializationFailure(
-      'worldbook',
-      'target-worldbook-entry-not-writable',
-      'Target managed Worldbook contains duplicate entry UIDs',
-    );
-  }
+  if (existing) uniqueWorldbookUids(plannedEntries);
   return Object.freeze(plannedEntries);
 }
 
@@ -458,7 +465,7 @@ export function buildTargetState(
     bindings: targetBindings,
     managedWorldbook: keepManagedWorldbook ? managedWorldbook : Object.freeze({
       name: prepared.target.managedName,
-      entries: buildManagedWorldbook(prepared),
+      entries: buildManagedWorldbook(prepared, managedWorldbook),
     }),
     workshopRegexes: managedRegexReadback(prepared.target.regexes.map(({ regex }) => regex), scope),
     workshopScripts: Object.freeze(targetScriptOrder(prepared).map(
