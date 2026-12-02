@@ -19,8 +19,7 @@ import {
   type EmbedTheme,
 } from '@daoyuan/embed/protocol/theme';
 import {
-  invalidateRegionalAvailability, probeRegionalAvailability, readCachedRegionalAvailability,
-  recordRegionalAvailability, resolveRegionalAvailabilityMarkerUrl,
+  probeRegionalAvailability, recordRegionalAvailability,
 } from '@daoyuan/embed/host/regional-availability';
 import { decodeEmbedRegionUnavailableMessage } from '@daoyuan/embed/protocol/regional-denial';
 import { createSillyTavernWorkshopAdapter } from '../adapters';
@@ -1938,20 +1937,9 @@ function startSession(state: HostState, reload = false): void {
     return;
   }
   const origin = state.registration.workshopOrigin;
-  if (reload) invalidateRegionalAvailability(window, origin);
-  const cached = readCachedRegionalAvailability(window, origin);
-  if (cached?.state === 'restricted') {
-    showRegionalRestriction(modal);
-    return;
-  }
-  if (cached || !resolveRegionalAvailabilityMarkerUrl(origin)) {
-    loadSessionFrame(state, modal);
-    return;
-  }
   const probe = new AbortController();
   state.regionalProbe = probe;
-  const options = { forceRefresh: reload, signal: probe.signal };
-  void probeRegionalAvailability(window, origin, options).then((result) => {
+  void probeRegionalAvailability(window, origin, { forceRefresh: reload, signal: probe.signal }).then((result) => {
     if (state.regionalProbe !== probe) return;
     state.regionalProbe = null;
     if (result === 'restricted') showRegionalRestriction(modal);

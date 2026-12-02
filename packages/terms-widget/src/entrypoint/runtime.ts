@@ -1,9 +1,7 @@
 import {
   probeRegionalAvailability,
   readCachedRegionalAvailability,
-  recordRegionalAvailability,
 } from '@daoyuan/embed/host/regional-availability';
-import { decodeEmbedRegionUnavailableMessage } from '@daoyuan/embed/protocol/regional-denial';
 import { getHostLocale } from '@daoyuan/i18n/browser';
 import { termWidgetText } from '../messages';
 import {
@@ -520,12 +518,6 @@ class DaoModalFrameElement extends HTMLElement {
     const surface = this.ownerDocument.defaultView ?? window;
     const origin = new URL(src).origin;
     const probe = this.regionalProbe = new AbortController();
-    // The host may remove the popover directly, bypassing its Close event.
-    const source = this.warmSource;
-    const removal = source?.parentNode && new MutationObserver(() => {
-      if (this.warmSource === source && !source.isConnected) removeModalFrameElement(this);
-    });
-    if (removal && source?.parentNode) removal.observe(source.parentNode, { childList: true });
     if (this.isWarming()) {
       this.disposeExternalAuthBridge();
       this.shadowRoot?.replaceChildren();
@@ -533,7 +525,6 @@ class DaoModalFrameElement extends HTMLElement {
       this.render();
     }
     void probeRegionalAvailability(surface, origin, { signal: probe.signal, forceRefresh }).then((state) => {
-      removal?.disconnect();
       if (probe.signal.aborted) return;
       this.regionalProbe = undefined;
       if (this.isWarming() && (this.warmSource?.isConnected === false || state !== 'available')) {
@@ -565,12 +556,6 @@ class DaoModalFrameElement extends HTMLElement {
     const sourceOrigin = originForUrl(trustedEmbedSrc(this.src) ?? '');
     const frameWindow = this.getEmbedIframe()?.contentWindow;
     if (!frameWindow || !sourceOrigin || event.origin !== sourceOrigin || event.source !== frameWindow) {
-      return;
-    }
-
-    if (!this.iframeReady && decodeEmbedRegionUnavailableMessage(event.data)?.route === 'wiki-detail') {
-      recordRegionalAvailability(this.ownerDocument.defaultView ?? window, sourceOrigin, 'restricted');
-      this.showFallback('region-unavailable');
       return;
     }
 
@@ -664,11 +649,6 @@ class DaoModalFrameElement extends HTMLElement {
     if (this.failure) {
       return;
     }
-    const src = this.src;
-    if (shouldShowEmbedFailureDiagnostics(reason)
-      && readCachedRegionalAvailability(this.ownerDocument.defaultView ?? window, src)?.state === 'restricted') {
-      reason = 'region-unavailable';
-    }
     this.failure = reason;
     this.iframeReady = false;
     this.clearFrameLoadTimeout();
@@ -678,7 +658,7 @@ class DaoModalFrameElement extends HTMLElement {
     console.warn(
       '[daoyuan-term-widget] The DaoYuan content frame could not load.',
       formatEmbedFrameEvidence(reason, this.evidence, {
-        src,
+        src: this.src,
         readyTimeoutMs: this.frameReadyTimeoutMs,
       }),
     );

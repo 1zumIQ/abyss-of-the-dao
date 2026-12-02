@@ -61,12 +61,8 @@ function pendingLoad(target: Window): ControllerLoad | undefined {
   const owner: unknown = Object.getOwnPropertyDescriptor(value, 'owner')?.value;
   const registration: unknown = Object.getOwnPropertyDescriptor(value, 'registration')?.value;
   const completion: unknown = Object.getOwnPropertyDescriptor(value, 'completion')?.value;
-  const deadline = readWorkshopTavernGlobal(value, 'deadline');
-  const expire = readWorkshopTavernGlobal(value, 'expire');
   const HostPromise = (target as Window & { Promise: PromiseConstructor }).Promise;
-  if (owner !== 'daoyuan-workshop' || !(completion instanceof HostPromise)
-    || (deadline !== undefined && (typeof deadline !== 'number' || !Number.isFinite(deadline)))
-    || (expire !== undefined && typeof expire !== 'function')) {
+  if (owner !== 'daoyuan-workshop' || !(completion instanceof HostPromise)) {
     throw new WorkshopRuntimeAdmissionError('incompatible');
   }
   normalizeWorkshopTavernRegistration(registration);
@@ -245,18 +241,18 @@ export async function bootstrapWorkshopTavern(
   }
 
   const page: WorkshopPage = targetWindow;
-  const checkLoad = () => {
+  const inspectPage = () => {
     const load = pendingLoad(page);
     if (load && !sameWorkshopTavernRegistration(load.registration, registration)) {
       throw new WorkshopRuntimeAdmissionError('different-release');
     }
-    return load;
+    const runtime = hostRuntime(page, registration);
+    if (!runtime && !load && readWorkshopTavernGlobal(page, WORKSHOP_TAVERN_BRIDGE_KEY) !== undefined) {
+      throw new WorkshopRuntimeAdmissionError('incomplete');
+    }
+    return { runtime, load };
   };
-  const initialLoad = checkLoad();
-  const resident = hostRuntime(page, registration);
-  if (!resident && readWorkshopTavernGlobal(page, WORKSHOP_TAVERN_BRIDGE_KEY) !== undefined && !initialLoad) {
-    throw new WorkshopRuntimeAdmissionError('incomplete');
-  }
+  const { runtime: resident } = inspectPage();
   const runners = page[RUNNERS] ??= [];
   const runner: Runner = { publish: (runtime) => publishPublicApi(page, runtime, initializeGlobal) };
   runners.unshift(runner);
@@ -289,12 +285,8 @@ export async function bootstrapWorkshopTavern(
   try {
     const refresh = await resolveWorkshopTavernCharacterRefresh(options.sourceWindow, page);
     requireLive();
-    let runtime = hostRuntime(page, registration);
+    let { runtime, load } = inspectPage();
     if (resident && runtime !== resident) throw new WorkshopRuntimeAdmissionError('foreign');
-    let load = checkLoad();
-    if (!runtime && !load && readWorkshopTavernGlobal(page, WORKSHOP_TAVERN_BRIDGE_KEY) !== undefined) {
-      throw new WorkshopRuntimeAdmissionError('incomplete');
-    }
     const bridge = createWorkshopTavernOwnerBridge(options.sourceWindow, refresh);
     runner.bridge = bridge;
     if (!runtime && !load) load = loadController(page, options.moduleUrl, registration, runners);

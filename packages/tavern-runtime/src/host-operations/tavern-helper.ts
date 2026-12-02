@@ -71,7 +71,10 @@ export function snapshotTavernHelperGlobals(sourceWindow: Window): TavernHelperG
  * Works with captured Tavern Helper globals. Each field is checked when used,
  * so globals captured by an older or newer script behave the same.
  */
-export function connectTavernHelper(globals: TavernHelperGlobals | undefined, options?: { hostWindow?: Window }): TavernHelperHost {
+export function connectTavernHelper(
+  globals: TavernHelperGlobals | undefined,
+  options?: { hostWindow?: Window; fallbackEvents?: TavernHelperHost['events'] },
+): TavernHelperHost {
   const host = options?.hostWindow && (findTavernOwnerWindow(options.hostWindow) ?? options.hostWindow);
   const subscriber = (priority: HostEventPriority): TavernHelperSubscribe | undefined => {
     const first = priority === 'first' ? globals?.eventMakeFirst : undefined;
@@ -88,6 +91,7 @@ export function connectTavernHelper(globals: TavernHelperGlobals | undefined, op
         const native = nativeTavernEvents(context, priority === 'first');
         if (native) return native(nativeEvent, listener);
       }
+      if (options?.fallbackEvents) return options.fallbackEvents(priority)(key, listener);
       const subscribe = subscriber(priority);
       const events = globals?.tavern_events;
       const event = isHostRecord(events) ? events[key] : undefined;

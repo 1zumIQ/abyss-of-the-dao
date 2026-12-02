@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { encodeOpeningDirectoryBridgeMessage, type OpeningDirectoryBridgeMessageV1 } from '@daoyuan/domain/opening/bridge';
 import { decodeExternalAuthHostCapability, encodeExternalAuthOpenRequest, EXTERNAL_AUTH_FRAME_SOURCE } from '@daoyuan/auth/contracts';
 import { invalidateRegionalAvailability, readCachedRegionalAvailability } from '@daoyuan/embed/host/regional-availability';
-import { createEmbedRegionUnavailableMessage, encodeEmbedRegionUnavailableMessage } from '@daoyuan/embed/protocol/regional-denial';
 import type { OpeningDirectoryV1 } from '@daoyuan/domain/opening/directory';
 
 import { ccText, type CreatorMessageKey } from '../i18n';
@@ -269,10 +268,13 @@ describe('Opening directory client', () => {
       message: expect.stringContaining('regional denial from iframe'),
     });
     await vi.advanceTimersByTimeAsync(0);
-    const denial = encodeEmbedRegionUnavailableMessage(createEmbedRegionUnavailableMessage('opening-presets'));
+    const denial = {
+      schemaVersion: 1,
+      data: { source: 'daoyuan-embed-unavailable', type: 'region-unavailable', route: 'opening-presets' },
+    };
     harness.post(denial, 'https://elsewhere.example');
     harness.post(denial, origin, window);
-    harness.post(encodeEmbedRegionUnavailableMessage(createEmbedRegionUnavailableMessage('wiki-detail')));
+    harness.post({ ...denial, data: { ...denial.data, route: 'workshop-configurations' } });
     expect(harness.client.getSnapshot().status).toBe('loading');
     const oldFrame = harness.iframe;
     harness.post(denial);

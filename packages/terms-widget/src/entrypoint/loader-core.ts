@@ -127,21 +127,11 @@ export async function loadTermWidget({
 
     const frame = sourceWindow.frameElement;
     const suspendedDocument = sourceWindow.document;
-    const onSuspendedHide = (next: PageTransitionEvent): void => {
-      if (!next.persisted) forgetResume();
-    };
-    const forgetResume = (): void => {
-      sourceWindow.removeEventListener('pageshow', resume);
-      sourceWindow.removeEventListener('pagehide', onSuspendedHide);
-    };
-    const resume = (shown: PageTransitionEvent): void => {
-      forgetResume();
+    sourceWindow.addEventListener('pageshow', (shown) => {
       if (!shown.persisted || sourceWindow.document !== suspendedDocument || frame?.isConnected === false) return;
       void loadTermWidget({ sourceWindow, runtimeUrl, observer, runtimeReadyTimeoutMs, dependencies })
         .catch((error: unknown) => notify(observer, { type: 'install-failed', error }));
-    };
-    sourceWindow.addEventListener('pageshow', resume, { once: true });
-    sourceWindow.addEventListener('pagehide', onSuspendedHide);
+    }, { once: true });
   };
   sourceWindow.addEventListener('pagehide', endWithFrame, { once: true });
   lifetime.defer(() => {

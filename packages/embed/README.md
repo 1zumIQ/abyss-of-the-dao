@@ -22,8 +22,8 @@ The iframe message lineage is recorded with Applause's messages in the [Applause
 deadline. Frames share a pending probe and its result on the accessible Tavern
 host window, keyed by target app origin. A recognized result or an explicit
 iframe denial lives for 60 seconds. An unknown response lives for 15 seconds.
-Network changes clear both. Custom and local app origins require an explicit
-marker URL or CDN origin to enable network probes.
+Network changes clear both. Only the Production and Preview app origins use
+the CDN marker. Other origins open directly unless an iframe has reported a denial.
 
 ## Wire lineages
 

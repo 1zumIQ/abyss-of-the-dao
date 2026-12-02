@@ -249,7 +249,7 @@ describe('publishScriptAssets', () => {
       key: 'policy/region-availability.json',
       contentType: 'application/json; charset=utf-8',
       cacheControl: 'public, max-age=0, s-maxage=3600',
-      bytes: '{"schemaVersion":1,"data":{"kind":"region-availability-marker"}}\n',
+      bytes: '{}\n',
     }]);
     const firstLatest = uploads.findIndex(({ key }) => key.startsWith(`scripts/${channel}/latest/`));
     expect(uploads.slice(0, firstLatest).map(({ key }) => key)).toEqual([...releaseKeys, 'policy/region-availability.json']);

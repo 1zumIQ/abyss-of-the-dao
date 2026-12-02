@@ -60,4 +60,4 @@ export {
   type TavernHelperHost,
 } from './tavern-helper';
 export { readTavernStreamingMessageId } from './tavern-frame';
-export { readTavernChatMessageSummary, type TavernChatMessageSummary } from './host-window';
+export type { TavernChatMessageSummary } from './host-window';
