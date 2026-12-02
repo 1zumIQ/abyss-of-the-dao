@@ -11,6 +11,7 @@ import {
 import {
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
 } from '@daoyuan/domain/normalized-image';
+import { isExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import { WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION } from '@daoyuan/domain/dymod/contracts';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type {
@@ -29,6 +30,7 @@ import {
 import {
   createWorkshopImageAssetMaintenanceOperations,
 } from './maintenance-operations';
+import { failure, rejection } from './drizzle-persistence-primitives';
 import {
   createWorkshopImageNormalizationOperations,
   type WorkshopImageNormalizer,
@@ -545,18 +547,20 @@ describe('Workshop image normalization admission', () => {
     expect(harness.intent.state()).toBe('ready');
   });
 
-  it('does not open the source or reject when authorization fails', async () => {
+  it.each([
+    { result: failure('UPLOAD_INTENT_NOT_FOUND'), expected: false },
+    { result: rejection('UPLOAD_INTENT_NOT_FOUND'), expected: true },
+    { result: failure('UPLOAD_INTENT_EXPIRED'), expected: false },
+    { result: rejection('UPLOAD_INTENT_EXPIRED'), expected: true },
+  ])('preserves $result.code (expected=$expected) without opening the source', async ({ result, expected }) => {
     const harness = normalizationHarness({
-      intent: {
-        respond: {
-          authorizeNormalization: async () => ({ ok: false, code: 'UPLOAD_INTENT_NOT_FOUND' }),
-        },
-      },
+      intent: { respond: { authorizeNormalization: async () => result } },
     });
     const { open, source } = trackedSource(Uint8Array.of(1));
 
-    await expect(harness.operations.normalizeUpload(request, normalizeCommand, open))
-      .rejects.toMatchObject({ code: 'UPLOAD_INTENT_NOT_FOUND' });
+    const error: unknown = await harness.operations.normalizeUpload(request, normalizeCommand, open).catch(cause => cause);
+    expect(error).toMatchObject({ code: result.code });
+    expect(isExpectedRejection(error)).toBe(expected);
     expect(source.opened).toBe(false);
     expect(harness.intent.writes()).toEqual(['authorizeNormalization']);
   });
@@ -584,8 +588,9 @@ describe('Workshop image normalization admission', () => {
     const harness = normalizationHarness({ now: () => admission.uploadDeadlineAt });
     const { open, source } = trackedSource(Uint8Array.of(1));
 
-    await expect(harness.operations.normalizeUpload(request, normalizeCommand, open))
-      .rejects.toMatchObject({ code: 'UPLOAD_INTENT_EXPIRED' });
+    const error: unknown = await harness.operations.normalizeUpload(request, normalizeCommand, open).catch(cause => cause);
+    expect(error).toMatchObject({ code: 'UPLOAD_INTENT_EXPIRED' });
+    expect(isExpectedRejection(error)).toBe(true);
     expect(source.read).toBe(false);
     expect(harness.intent.state()).toBe('rejected');
   });
@@ -670,11 +675,14 @@ describe('Workshop image normalization admission', () => {
     expect(harness.deferred).toEqual([gcOutboxId]);
   });
 
-  it('keeps the source failure when a concurrent settlement already terminalized the intent', async () => {
+  it.each([
+    failure('UPLOAD_INTENT_STATE_CONFLICT'),
+    rejection('UPLOAD_INTENT_NOT_FOUND'),
+  ])('keeps the source failure when cleanup returns $code after concurrent settlement', async result => {
     const harness = normalizationHarness({
       intent: {
         respond: {
-          rejectNormalization: async () => ({ ok: false, code: 'UPLOAD_INTENT_STATE_CONFLICT' }),
+          rejectNormalization: async () => result,
         },
       },
     });

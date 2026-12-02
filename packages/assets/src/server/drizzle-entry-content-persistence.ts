@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import {
   WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
   WorkshopImageError,
@@ -69,10 +70,8 @@ async function lockReservedIntent(
       kindFilter,
       eq(workshopImageUploadIntents.environment, record.environment),
     ));
-  if (!preliminary) return failure('UPLOAD_INTENT_NOT_FOUND');
-  if (preliminary.packageRecordId === null || preliminary.draftId === null) {
-    return rejection('DRAFT_NOT_EDITABLE');
-  }
+  if (!preliminary) return rejection('UPLOAD_INTENT_NOT_FOUND');
+  if (preliminary.draftId === null) return rejection('DRAFT_NOT_EDITABLE');
   let usage: Awaited<ReturnType<typeof lockUsage>> | undefined;
   const scope = await lockEditableDraftScope(transaction, record.actor, preliminary.draftId, async lockedScope => {
     usage = await lockUsage(transaction, effectivePrivateResourceOwner(record.actor, lockedScope));
@@ -93,7 +92,7 @@ async function lockReservedIntent(
     ))
     .for('update');
   if (!intent) return rejection('DRAFT_NOT_EDITABLE');
-  if (intent.uploadDeadlineAt <= at) return failure('UPLOAD_INTENT_EXPIRED');
+  if (intent.uploadDeadlineAt <= at) return rejection('UPLOAD_INTENT_EXPIRED');
   if (intent.state !== 'reserved' || intent.quotaReleasedAt !== null) {
     return failure('UPLOAD_INTENT_STATE_CONFLICT');
   }
@@ -148,9 +147,10 @@ export function createDrizzleWorkshopEntryContentPersistence(): WorkshopEntryCon
           inArray(workshopImageUploadIntents.resourceKind, WORKSHOP_STORED_ENTRY_RESOURCE_KINDS),
           eq(workshopImageUploadIntents.environment, record.environment),
         ));
-      if (!preliminary?.draftId) return failure('UPLOAD_INTENT_NOT_FOUND');
+      if (!preliminary?.draftId) return rejection('UPLOAD_INTENT_NOT_FOUND');
       const scope = await readAuthorizedDraftPackageScope(transaction, record.actor, preliminary.draftId);
-      if (!scope || scope.packageRecordId !== preliminary.packageRecordId) return failure('UPLOAD_INTENT_NOT_FOUND');
+      if (!scope) return rejection('UPLOAD_INTENT_NOT_FOUND');
+      if (scope.packageRecordId !== preliminary.packageRecordId) return failure('UPLOAD_INTENT_NOT_FOUND');
       const result = await expireDrizzleWorkshopImageUpload(transaction, {
         environment: record.environment,
         uploadIntentId: record.uploadIntentId,
@@ -160,7 +160,7 @@ export function createDrizzleWorkshopEntryContentPersistence(): WorkshopEntryCon
         ownerProfileId: effectivePrivateResourceOwner(record.actor, scope),
         expectedStates: ['reserved'],
       });
-      if (result.status === 'not_found') return failure('UPLOAD_INTENT_NOT_FOUND');
+      if (result.status === 'not_found') return rejection('UPLOAD_INTENT_NOT_FOUND');
       if (result.status !== 'completed') return failure('UPLOAD_INTENT_STATE_CONFLICT');
       return success(null);
     },
@@ -241,7 +241,7 @@ export function createDrizzleWorkshopEntryContentPersistence(): WorkshopEntryCon
           resolvedPrivateObjectId: existing.privateObjectId,
           releaseReservation: true,
         })) {
-          return failure('UPLOAD_INTENT_EXPIRED');
+          return rejection('UPLOAD_INTENT_EXPIRED');
         }
         return success(Object.freeze({ kind: 'reused' as const, privateObjectId: existing.privateObjectId }));
       }
@@ -283,7 +283,7 @@ export function createDrizzleWorkshopEntryContentPersistence(): WorkshopEntryCon
       const { claim } = record;
       if (!await lockClaimLineage(transaction, claim)) return failure('UPLOAD_INTENT_STATE_CONFLICT');
       const intent = await lockClaimIntent(transaction, claim, true, record.completedAt);
-      if (!intent) return failure('UPLOAD_INTENT_EXPIRED');
+      if (!intent) return rejection('UPLOAD_INTENT_EXPIRED');
       const [object] = await transaction
         .select()
         .from(workshopPrivateImageObjects)
@@ -309,10 +309,10 @@ export function createDrizzleWorkshopEntryContentPersistence(): WorkshopEntryCon
       if (!await markIntentReady(transaction, claim, record.completedAt, {
         resolvedPrivateObjectId: object.privateObjectId,
       })) {
-        throw new WorkshopImageError(
+        throw markExpectedRejection(new WorkshopImageError(
           'UPLOAD_INTENT_EXPIRED',
           'The entry-content upload expired before finalization committed',
-        );
+        ));
       }
       return success(null);
     },

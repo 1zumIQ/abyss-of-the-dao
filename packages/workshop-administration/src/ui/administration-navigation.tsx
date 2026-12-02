@@ -186,7 +186,7 @@ function useManagementNavigationGroups(): readonly ManagementNavigationGroup[] {
   const { locale } = useLocale();
   const navigation = useManagementNavigationAccess();
   return useMemo(() => {
-    if (!navigation || navigation.access === 'none') return [];
+    if (!navigation || navigation.destinations.length === 0) return [];
     const groups = getManagementNavigationGroups(locale);
     const open = new Set<string>(navigation.destinations);
     const counts: Partial<Record<ManagementNavigationSection, ManagementNavigationCount>> = {

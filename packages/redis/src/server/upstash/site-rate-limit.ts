@@ -3,8 +3,9 @@ import 'server-only';
 import { Ratelimit } from '@upstash/ratelimit';
 import { errors } from '@upstash/redis';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
+import type { RedisRestConfig } from '@daoyuan/redis/config';
 import { createRedisOperationDeadline } from '../operation-deadline';
-import { createUpstashRedisRuntime, type UpstashRedisStoreConfig } from './redis-store';
+import { createUpstashRedisRuntime } from './redis-store';
 import { isExplicitNoScriptError } from './script-executor';
 
 /**
@@ -20,16 +21,10 @@ const maximumCachedDenials = 1_024;
 /** Bounds every command of one attempt, including the SDK's NOSCRIPT fallback. */
 const attemptDeadlineMs = 1_000;
 
-// Keep a body read failure out of both retry handlers, including the SDK's
-// NOSCRIPT fallback. The caller receives the original error for diagnostics.
-class ResponseBodyError extends Error {}
-
-async function fetchQuota(url: string, init: RequestInit & { signal: AbortSignal }): Promise<Response> {
-  try {
-    return await fetch(url, init);
-  } catch (error) {
-    if (init.signal.aborted) throw error;
-    return fetch(url, init);
+// The SDK checks error text for NOSCRIPT. Only an explicit Redis reply may trigger EVAL.
+class QuotaTransportError extends Error {
+  constructor(readonly retryable: boolean, cause: unknown) {
+    super('Redis fixed-window request failed', { cause });
   }
 }
 
@@ -71,7 +66,7 @@ const runtimes = new Map<string, {
 
 /** Shares one counter per canonical subject across all site API callers. */
 export function createUpstashSiteRateLimiter(
-  config: UpstashRedisStoreConfig & { environment: string },
+  config: RedisRestConfig & { environment: string },
 ): SiteRequestLimiter {
   const { environment, url, token } = config;
   if (environment !== 'production' && environment !== 'preview' && environment !== 'development') {
@@ -82,33 +77,32 @@ export function createUpstashSiteRateLimiter(
 
   const deadline = createRedisOperationDeadline(attemptDeadlineMs);
   const { redis } = createUpstashRedisRuntime({
-    url, token, failurePhasePrefix: config.failurePhasePrefix,
+    url, token,
     automaticDeserialization: false,
     enableAutoPipelining: false,
-    enableTelemetry: false,
   });
   // The pinned Redis SDK does not expose fetch. Its request middleware is the
   // boundary where this fixed-window client can distinguish headers from body.
   redis.use(async ({ body }) => {
     const command = JSON.stringify(body);
-    const response = await fetchQuota(url, {
-      method: 'POST',
-      headers: {
-        authorization: `Bearer ${token}`,
-        'content-type': 'application/json',
-        'upstash-sync-token': redis.readYourWritesSyncToken ?? '',
-      },
-      body: command,
-      cache: 'no-store',
-      keepalive: true,
-      signal: deadline.signal(),
-    });
-    if (response.ok) redis.readYourWritesSyncToken = response.headers.get('upstash-sync-token') ?? '';
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: command,
+        cache: 'no-store',
+        keepalive: true,
+        signal: deadline.signal(),
+      });
+    } catch (cause) {
+      throw new QuotaTransportError(true, cause);
+    }
     try {
       return await readFixedWindowResponse(response, command);
     } catch (cause) {
       if (isExplicitNoScriptError(cause)) throw cause;
-      throw new ResponseBodyError('Redis fixed-window response failed', { cause });
+      throw new QuotaTransportError(false, cause);
     }
   });
   const limiter = new Ratelimit({
@@ -122,21 +116,15 @@ export function createUpstashSiteRateLimiter(
     ephemeralCache: new DenialCache(),
   });
 
-  /**
-   * Redis requests repeat only when no response arrived: fetchQuota resends after
-   * a rejected fetch, and a second attempt follows an expired attempt deadline.
-   * Either may follow a request Redis already counted, so the quota errs toward
-   * denial. A response is final, whether a Redis error, an undecodable body or
-   * an invalid result.
-   */
+  // Redis may already have charged a request whose headers never arrived.
   const limit = async (subject: string, retry = true): ReturnType<typeof limiter.limit> => {
     try {
       return await deadline.run(() => limiter.limit(subject));
     } catch (error) {
-      if (error instanceof ResponseBodyError) throw error.cause;
-      if (!retry || !(error instanceof DOMException && error.name === 'TimeoutError')) throw error;
+      if (!(error instanceof QuotaTransportError)) throw error;
+      if (error.retryable && retry) return limit(subject, false);
+      throw error.cause;
     }
-    return limit(subject, false);
   };
 
   const admit: SiteRequestLimiter = async (subject) => {

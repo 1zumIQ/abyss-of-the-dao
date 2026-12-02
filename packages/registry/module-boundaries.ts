@@ -114,7 +114,6 @@ export default {
       'workshop-client.shell',
     ],
     'registry.domain': [
-      'monitoring.expected-rejection',
       'content.workshop-identity',
       'crypto.sha256',
       'domain.assets',

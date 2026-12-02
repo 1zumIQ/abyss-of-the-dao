@@ -33,6 +33,7 @@ import { administrationDataKeys } from './keys';
 
 /** Shared list hook retains the previous page while its key changes, keeping list and pagination mounted. */
 const listOptions = Object.freeze({ keepPreviousData: true });
+const packagesAccessDeniedError = new WorkshopDataError('http', 'The current account cannot govern published packages', 403);
 
 /** The rail's read; one request serves every page of the frame, revalidated on focus. */
 export function useAdministrationNavigation() {
@@ -77,8 +78,7 @@ export function useAdministrationPackages(
   query: ListWorkshopPackageGovernanceQueryV1,
 ) {
   const navigation = useAdministrationNavigation();
-  const canRead = navigation.data && navigation.data.access !== 'none'
-    && navigation.data.destinations.includes('packages');
+  const canRead = Boolean(navigation.data?.destinations.includes('packages'));
   const packages = useSWR<
     Awaited<ReturnType<typeof getAdministrationPackages>>,
     WorkshopDataError
@@ -90,9 +90,7 @@ export function useAdministrationPackages(
   if (canRead) return packages;
   return {
     data: undefined,
-    error: navigation.data
-      ? new WorkshopDataError('http', 'The current account cannot govern published packages', 403)
-      : navigation.error,
+    error: navigation.data ? packagesAccessDeniedError : navigation.error,
     isLoading: !navigation.data && !navigation.error,
     mutate: navigation.mutate,
   };

@@ -126,6 +126,7 @@ function* findingsOf(scan: ScriptReviewScanResult): Generator<Finding> {
       spans: warning.spans,
     };
   }
+  if (scan.indicators.length === 0) return;
   // A literal a warning already reports, or an IP inside a reported URL, needs no indicator comment.
   const spanKey = ({ start, end }: ScriptReviewRunnerSpan) => `${start.line}:${start.column}-${end.line}:${end.column}`;
   const reported = new Set(scan.warnings.flatMap(({ spans }) => spans.map(spanKey)));
@@ -163,12 +164,17 @@ export function appendScriptReviewToolComments(
   reported: Set<string>,
 ): boolean {
   const groups = new Map<string, { finding: Finding; first?: ScriptReviewRunnerSpan; count: number }>();
+  const skipped = new Set<string>();
   for (const finding of findingsOf(view.scan)) {
     let group = groups.get(finding.key);
     if (group === undefined) {
+      if (skipped.has(finding.key)) continue;
       const key = sha256Utf8(finding.key);
-      if (reported.has(key)) continue;
-      if (comments.length + groups.size === SCRIPT_REVIEW_REPORT_MAX_COMMENTS) return false;
+      if (reported.has(key)) {
+        skipped.add(finding.key);
+        continue;
+      }
+      if (comments.length + groups.size >= SCRIPT_REVIEW_REPORT_MAX_COMMENTS) return false;
       reported.add(key);
       group = { finding, count: 0 };
       groups.set(finding.key, group);

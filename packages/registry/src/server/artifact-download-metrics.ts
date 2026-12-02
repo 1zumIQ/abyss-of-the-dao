@@ -69,14 +69,12 @@ if now > MAX_SAFE then return failure("invalid-time") end
 -- The caller may retry on this result because neither key has been touched.
 if day ~= expected_day then return result({kind="day-mismatch",day=day}) end
 local marker = redis.call("GET", KEYS[1])
-if marker and marker ~= "1" then return failure("corrupt-marker") end
-local old = canonical_integer(redis.call("HGET", KEYS[2], ARGV[2]))
-if old == nil then return failure("invalid-count") end
 if marker then
-  if old == 0 then return failure("invalid-count") end
+  if marker ~= "1" then return failure("corrupt-marker") end
   return result({kind="success"})
 end
-if old >= MAX_SAFE then return failure("invalid-count") end
+local old = canonical_integer(redis.call("HGET", KEYS[2], ARGV[2]))
+if old == nil or old >= MAX_SAFE then return failure("invalid-count") end
 local ttl = (day + 1) * DAY_MS - BEIJING_OFFSET_MS - now + 1000
 if ttl < 1 then return failure("invalid-time") end
 redis.call("SET", KEYS[1], "1", "PX", ttl)
