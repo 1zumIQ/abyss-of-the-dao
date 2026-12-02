@@ -2751,6 +2751,56 @@ describe('Workshop Tavern controller', () => {
     expect(adapter.state.worldbooks).toEqual(before);
   });
 
+  it.each(['content', 'ledger'] as const)(
+    'refuses a Worldbook rewrite when its binding shares a UID with a %s entry',
+    async (collision) => {
+      const harness = createHarness();
+      const { adapter } = harness;
+      const regex = builtinRegex(0, 'ordinary-target');
+      adapter.state = { ...adapter.state, regexes: [regex] };
+      const initial = await capture(harness);
+      await apply(harness, plan(initial.snapshotId), 'action_install_before_uid_collision');
+      const book = adapter.state.worldbooks[0]!;
+      const colliding = book.entries.find((entry) => collision === 'ledger'
+        ? entry.name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME
+        : entry.name.startsWith('[MOD]'))!;
+      adapter.state = {
+        ...adapter.state,
+        worldbooks: [{
+          ...book,
+          entries: book.entries.map((entry) => entry.name === WORKSHOP_TAVERN_BINDING_ENTRY_NAME
+            ? { ...entry, uid: colliding.uid }
+            : entry),
+        }],
+      };
+      adapter.calls.length = 0;
+      const snapshot = await capture(harness);
+      await harness.send({
+        ...frameBase(),
+        type: 'prepare-apply',
+        actionId: 'action_prepare_duplicate_worldbook_uid',
+        plan: withCardRegexes(
+          plan(snapshot.snapshotId, { enabled: false, bodyMode: 'preserve-current' }),
+          [ordinaryRegexChange(snapshot, regex, false)],
+        ),
+        registrySnapshot: registrySnapshotTransfer(),
+        artifacts: [],
+      });
+
+      expect(harness.emitted.at(-1)).toMatchObject({
+        type: 'failure',
+        code: 'verification-failed',
+        partial: false,
+        diagnostic: {
+          stage: 'target-materialization',
+          field: 'worldbook',
+          reason: 'target-worldbook-entry-not-writable',
+        },
+      });
+      expect(adapter.calls).toEqual([]);
+    },
+  );
+
   it('rejects a binding above the current character Worldbook capacity before any write', async () => {
     const adapter = new FakeAdapter();
     const existingNames = Array.from(

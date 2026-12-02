@@ -232,11 +232,21 @@ function buildManagedWorldbook(prepared: PreparedPlan): readonly WorkshopTavernH
     buildLedger(prepared),
     buildComponentSelection(prepared) ?? undefined,
   );
-  return Object.freeze([
+  const plannedEntries = [
     ...entries,
     createWorkshopTavernControlEntry('binding', bindingUid, binding),
     ledgerEntry,
-  ]);
+  ];
+  // Helper reassigns duplicate UIDs, including those on imported control
+  // entries. The resulting save could never match this prepared target.
+  if (new Set(plannedEntries.map(({ uid }) => uid)).size !== plannedEntries.length) {
+    targetMaterializationFailure(
+      'worldbook',
+      'target-worldbook-entry-not-writable',
+      'Target managed Worldbook contains duplicate entry UIDs',
+    );
+  }
+  return Object.freeze(plannedEntries);
 }
 
 function requireUniqueRegexLocator(
