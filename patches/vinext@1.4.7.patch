@@ -1,12 +1,12 @@
 diff --git a/dist/client/navigation-runtime.d.ts b/dist/client/navigation-runtime.d.ts
-index d731abc..5f2827c 100644
+index d731abc..87083a3 100644
 --- a/dist/client/navigation-runtime.d.ts
 +++ b/dist/client/navigation-runtime.d.ts
 @@ -60,6 +60,7 @@ export type NavigationRuntimeFunctions = {
    commitHashNavigation?: (href: string, historyUpdateMode: NavigationRuntimeHistoryUpdateMode, scroll: boolean) => void;
    navigateExternal?: (href: string, historyUpdateMode: NavigationRuntimeHistoryUpdateMode) => Promise<void>;
    navigate?: NavigationRuntimeNavigate;
-+  getPrefetchInterceptionContext?: (targetHref: string, source?: string | { pathname: string }) => string | null | undefined;
++  getPrefetchInterceptionContext?: (targetHref: string, source?: { pathname: string }) => string | null | undefined;
    getPrefetchRouterState?: () => NavigationRuntimePrefetchRouterState | null;
    /**
     * Called at the start of every App Router navigation so the <Link> shim can
@@ -111,7 +111,7 @@ index 7670ad2..d05ddf0 100644
  	return `
  ${hasAppRouteHandlers ? `// Capture the canonical Request surface before any user module can extend it.
 diff --git a/dist/server/app-browser-entry.js b/dist/server/app-browser-entry.js
-index 0324efc..90fd1a0 100644
+index 0324efc..18ca54d 100644
 --- a/dist/server/app-browser-entry.js
 +++ b/dist/server/app-browser-entry.js
 @@ -2,7 +2,7 @@ import "../client/instrumentation-client.js";
@@ -156,7 +156,7 @@ index 0324efc..90fd1a0 100644
  			const manifestInterceptionContext = resolveManifestNavigationInterceptionContext({
  				basePath: __basePath,
  				currentPathname,
-+				currentLayoutIds: AppElementsWire.readMetadata(currentRouterState.elements).layoutIds,
++				currentLayoutIds: currentRouterState.layoutIds,
  				currentRenderIsRouteMiss,
  				routeManifest: getBrowserRouteManifest(),
  				targetPathname
@@ -164,7 +164,7 @@ index 0324efc..90fd1a0 100644
  				basePath: __basePath,
  				currentMatchedPathname: navigationSource.pathname === null ? getCurrentMatchedRoutePathname() : null,
  				currentPathname,
-+				currentLayoutIds: AppElementsWire.readMetadata(currentRouterState.elements).layoutIds,
++				currentLayoutIds: currentRouterState.layoutIds,
  				currentRenderIsRouteMiss,
  				routeManifest: getBrowserRouteManifest(),
  				targetPathname
@@ -177,7 +177,7 @@ index 0324efc..90fd1a0 100644
 +			try {
 +				if (source !== void 0) {
 +					const currentSourcePathname = resolveNavigationInterceptionSource(getBrowserRouterState(), __basePath).pathname ?? window.location.pathname;
-+					if (typeof source === "string" ? source !== window.location.pathname : source.pathname !== currentSourcePathname) return null;
++					if (source.pathname !== currentSourcePathname) return null;
 +				}
 +				return getRequestState("navigate", new URL(targetHref, window.location.origin).pathname).interceptionContext;
 +			} catch {
@@ -216,19 +216,19 @@ index 0324efc..90fd1a0 100644
  									actionType: toActionType(navigationKind),
  									historyUpdateMode: currentHistoryMode,
 diff --git a/dist/server/app-browser-interception-context.d.ts b/dist/server/app-browser-interception-context.d.ts
-index ff329ca..977eede 100644
+index ff329ca..c69c806 100644
 --- a/dist/server/app-browser-interception-context.d.ts
 +++ b/dist/server/app-browser-interception-context.d.ts
 @@ -3,6 +3,7 @@ type ResolveManifestNavigationInterceptionContextOptions = {
    basePath: string;
    currentMatchedPathname?: string | null;
    currentPathname: string;
-+  currentLayoutIds?: readonly string[] | null;
++  currentLayoutIds: readonly string[];
    /**
     * The committed render matched no route (an unmatched URL's not-found
     * page). Next.js builds `Next-Url` from the rendered router tree rather than
 diff --git a/dist/server/app-browser-interception-context.js b/dist/server/app-browser-interception-context.js
-index 8881aaa..828566d 100644
+index 8881aaa..46cce97 100644
 --- a/dist/server/app-browser-interception-context.js
 +++ b/dist/server/app-browser-interception-context.js
 @@ -13,6 +13,9 @@ import { normalizePath } from "./normalize-path.js";
@@ -236,7 +236,7 @@ index 8881aaa..828566d 100644
  */
  const ROUTE_MISS_DOCUMENT_NAVIGATION = Symbol("vinext.routeMissDocumentNavigation");
 +function isInterceptionOwnedByCurrentLayouts(interception, currentLayoutIds) {
-+	return interception.ownerLayoutId === null || currentLayoutIds?.includes(interception.ownerLayoutId) === true;
++	return interception.ownerLayoutId === null || currentLayoutIds.includes(interception.ownerLayoutId);
 +}
  /**
  * Resolve the first-hop interception context from declared route topology.
