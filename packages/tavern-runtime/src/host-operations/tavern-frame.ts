@@ -101,7 +101,7 @@ export interface TavernFrame {
    */
   reloadWorldbookNames(): Promise<void>;
   /** Saves a native Worldbook document and waits for its own persistence acknowledgement. */
-  saveWorldbook(name: string, data: unknown, submit?: WorldbookSaveOptions): Promise<void>;
+  saveWorldbook(name: string, data: unknown, submit: WorldbookSaveOptions): Promise<void>;
   /** Best effort: never throws or rejects. */
   requestWorldbookEditorReload(name: string): void;
 
@@ -277,7 +277,7 @@ export function connectTavernFrame(frameWindow: Window, loadWorldInfo: WorldInfo
     reloadWorldbookNames: async () => {
       await callContext('updateWorldInfoList');
     },
-    saveWorldbook: async (name: string, data: unknown, submit?: WorldbookSaveOptions) => {
+    saveWorldbook: async (name: string, data: unknown, submit: WorldbookSaveOptions) => {
       await persistWorldbook(owner, context(), loadWorldInfo, name, data, submit);
     },
     requestWorldbookEditorReload: (name: string) => {
