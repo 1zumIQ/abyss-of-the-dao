@@ -3,6 +3,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 
 import { WorkshopImageError } from '@daoyuan/domain/assets';
+import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import type {
   EntryContentSourceV1,
   WorkshopEntryResourceKind,
@@ -71,25 +72,30 @@ async function lockAttachableEntryContent(
       eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
       inArray(workshopImageUploadIntents.resourceKind, WORKSHOP_STORED_ENTRY_RESOURCE_KINDS),
       eq(workshopImageUploadIntents.ownerProfileId, record.ownerProfileId),
-      eq(workshopImageUploadIntents.packageRecordId, record.packageRecordId),
       eq(workshopImageUploadIntents.draftId, record.draftId),
       eq(workshopImageUploadIntents.environment, record.environment),
     ))
     .for('update');
-  if (!intent) throw new WorkshopImageError(
+  if (!intent) throw markExpectedRejection(new WorkshopImageError(
+    'UPLOAD_INTENT_NOT_FOUND',
+    'The requested entry-content upload does not exist',
+  ));
+  if (intent.packageRecordId !== record.packageRecordId) throw new WorkshopImageError(
     'UPLOAD_INTENT_NOT_FOUND',
     'The requested entry-content upload does not exist',
   );
   if (intent.state !== 'ready' || intent.resolvedPrivateObjectId === null) {
-    throw new WorkshopImageError(
+    const error = new WorkshopImageError(
       'UPLOAD_INTENT_STATE_CONFLICT',
       'The entry-content upload is not ready to attach',
     );
+    if (intent.state === 'expired') markExpectedRejection(error);
+    throw error;
   }
-  if (intent.uploadDeadlineAt <= record.attachedAt) throw new WorkshopImageError(
+  if (intent.uploadDeadlineAt <= record.attachedAt) throw markExpectedRejection(new WorkshopImageError(
     'UPLOAD_INTENT_EXPIRED',
     'The entry-content upload has expired before attachment',
-  );
+  ));
   const type = entryKindOfStored(intent.resourceKind);
   if (type === 'script' && !record.scriptAuthoringEnabled) throw new WorkshopImageError(
     'SCRIPT_AUTHORING_UNAVAILABLE',
@@ -173,10 +179,10 @@ export async function markEntryContentsAttached(
       eq(workshopImageUploadIntents.state, 'ready'),
       sql`${workshopImageUploadIntents.uploadDeadlineAt} > clock_timestamp()`,
     )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
-    if (!attached) throw new WorkshopImageError(
+    if (!attached) throw markExpectedRejection(new WorkshopImageError(
       'UPLOAD_INTENT_EXPIRED',
       'The entry-content upload expired before the attachment committed',
-    );
+    ));
   }
 }
 

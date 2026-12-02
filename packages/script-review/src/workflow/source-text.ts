@@ -2,9 +2,10 @@ import 'server-only';
 
 import type { ScriptReviewComment } from '@daoyuan/script-review/domain/report';
 
-type Location = ScriptReviewComment['location'];
+// Workers' ambient types declare the Node-compatible Buffer as any.
+declare const Buffer: BufferConstructor;
 
-const utf8 = new TextEncoder();
+type Location = ScriptReviewComment['location'];
 
 /** Start offsets of each line, split by the given terminators. */
 export function lineStarts(text: string, terminator: RegExp): readonly number[] {
@@ -25,19 +26,14 @@ export function lastIndexAtOrBefore(values: readonly number[], target: number): 
   return low;
 }
 
-export function fitsUtf8(text: string, maxBytes: number): boolean {
-  // Each UTF-16 unit costs at least one and at most three UTF-8 bytes.
-  return text.length * 3 <= maxBytes || (text.length <= maxBytes && utf8.encode(text).byteLength <= maxBytes);
-}
-
 /** Shortens text to a UTF-8 byte budget, marking a cut with an ellipsis. */
 export function clipUtf8(text: string, maxBytes: number): string {
   // Copy short slices by code unit so a stored snippet cannot pin its full source view.
-  if (fitsUtf8(text, maxBytes)) return text.split('').join('');
+  if (Buffer.byteLength(text, 'utf8') <= maxBytes) return text.split('').join('');
   let clipped = '';
-  let bytes = utf8.encode('…').byteLength;
+  let bytes = Buffer.byteLength('…', 'utf8');
   for (const character of text) {
-    bytes += utf8.encode(character).byteLength;
+    bytes += Buffer.byteLength(character, 'utf8');
     if (bytes > maxBytes) break;
     clipped += character;
   }

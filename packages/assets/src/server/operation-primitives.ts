@@ -53,11 +53,7 @@ export function unwrapImagePersistenceResult<Value>(
 ): Value {
   if (result.ok) return result.value;
   const error = new WorkshopImageError(result.code, failureMessages[result.code]);
-  if (isExpectedRejection(result)
-    || result.code === 'UPLOAD_INTENT_NOT_FOUND'
-    || result.code === 'UPLOAD_INTENT_EXPIRED') {
-    markExpectedRejection(error);
-  }
+  if (isExpectedRejection(result)) markExpectedRejection(error);
   throw error;
 }
 

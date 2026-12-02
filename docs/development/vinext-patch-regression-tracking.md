@@ -765,11 +765,12 @@ R2 conditions compare body ETags. A fill, stale rewrite or tombstone stores its
 SQLite revision in the first eight bytes of the active object (unsigned,
 big-endian), with `revisionPrefix: "1"` in custom metadata. Readers skip those
 bytes before decoding response headers or serving the payload. Unmarked objects
-retain their original layout. A stale rewrite streams the original headers and
+and objects shorter than eight bytes are cache misses. Soft invalidation
+tombstones them. For a valid object it streams the original headers and
 payload with the new prefix and a known length.
 
 The [workerd concurrency tests][concurrency-tests] pause individual R2 operations
-across binding invocations and exercise both legacy header layouts. Retire this
+across binding invocations and refill unmarked and truncated objects. Retire this
 correction when the upstream store passes these scenarios and can read active
 objects written by this patch for any version namespace it reuses.
 

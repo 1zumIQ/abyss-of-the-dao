@@ -286,15 +286,17 @@ export async function resolveScriptReviewAgentComments(
 }>> {
   const resolved: ScriptReviewComment[] = [];
   const problems: { comment: number; entryId: string; problem: string }[] = [];
-  const groups = new Map<string, number[]>();
+  const groups = { original: new Map<string, number[]>(), derived: new Map<string, number[]>() };
   for (const [index, { entryId, view }] of comments.entries()) {
-    const key = JSON.stringify([entryId, view.kind === 'original' ? null : view.derivedViewId]);
-    const group = groups.get(key);
-    if (group === undefined) groups.set(key, [index]);
+    const byView = groups[view.kind];
+    const key = view.kind === 'original' ? entryId : JSON.stringify([entryId, view.derivedViewId]);
+    const group = byView.get(key);
+    if (group === undefined) byView.set(key, [index]);
     else group.push(index);
   }
 
-  for (const indices of groups.values()) {
+  // Let the Workflow release its cited originals before loading derived views from storage.
+  for (const indices of [...groups.original.values(), ...groups.derived.values()]) {
     const { entryId, view } = comments[indices[0]!]!;
     const text = await readView(entryId, view);
     for (const index of indices) {

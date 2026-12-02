@@ -24,7 +24,7 @@ const withdrawnPackageId = `mod:${publisherId}.withdrawn`;
 const sha = (character: string) => character.repeat(64);
 const authorityNow = Date.parse('2026-07-24T12:00:00.000Z');
 
-function deferred<T = void>() {
+function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>(done => { resolve = done; });
   return { promise, resolve };
@@ -427,7 +427,7 @@ describe('download ranking service', () => {
 
     const canceled = new DOMException('Request canceled', 'AbortError');
     rejectFirst(canceled);
-    await expect(first).rejects.toMatchObject({ cause: canceled });
+    await expect(first).rejects.toBe(canceled);
     await expect(fixture.service.readPackages([alphaPackageId])).resolves.toMatchObject({
       data: { items: [{ packageId: alphaPackageId, downloadCount: 5 }] },
     });
@@ -471,7 +471,7 @@ describe('download ranking service', () => {
     expect(cold.counts.readSnapshot).not.toHaveBeenCalled();
   });
 
-  it('repairs a late Runtime Cache write without blocking the other request or its write', async () => {
+  it('skips the superseded background write and caches the newer count once', async () => {
     const fixture = createFixture();
     const increment = deferred<Awaited<ReturnType<typeof fixture.counts.readSnapshot>>>();
     fixture.counts.readSnapshot.mockReturnValueOnce(increment.promise);
@@ -480,52 +480,16 @@ describe('download ranking service', () => {
 
     const asOf = new Date(authorityNow).toISOString();
     fixture.counts.readSnapshot.mockResolvedValueOnce({ asOf, counts: new Map([[alphaPackageId, 4]]) });
-    expect((await fixture.service.readPackage(alphaPackageId)).data.downloadCount).toBe(4);
-
-    const releaseWrite = deferred();
-    const store = fixture.cache.set.getMockImplementation()!;
-    fixture.cache.set.mockImplementationOnce(async (...args) => {
-      await releaseWrite.promise;
-      await store(...args);
-    });
-    const pendingWrite = fixture.backgroundTasks[0]!();
-    await vi.waitFor(() => expect(fixture.cache.set).toHaveBeenCalledOnce());
-    increment.resolve({ asOf, counts: new Map([[alphaPackageId, 5]]) });
-    expect((await second).data.downloadCount).toBe(5);
-    await fixture.backgroundTasks[1]!();
-    releaseWrite.resolve();
-    await pendingWrite;
-
-    const cold = createFixture({ cache: fixture.cache });
-    expect((await cold.service.readPackage(alphaPackageId)).data.downloadCount).toBe(5);
-    expect(cold.counts.readSnapshot).not.toHaveBeenCalled();
-  });
-
-  it('stops after one repair when newer rankings arrive during each cache write', async () => {
-    let nowMs = authorityNow;
-    let downloadCount = 4;
-    const fixture = createFixture({ now: () => nowMs });
-    fixture.counts.readSnapshot.mockImplementation(async () => ({
-      asOf: new Date(nowMs).toISOString(),
-      counts: new Map([[alphaPackageId, downloadCount]]),
-    }));
     await fixture.service.readPackage(alphaPackageId);
+    increment.resolve({ asOf, counts: new Map([[alphaPackageId, 5]]) });
+    await second;
 
-    // Each slow write spans the snapshot's lifetime and a fresh authority read.
-    for (const nextCount of [5, 6, 7]) {
-      fixture.cache.set.mockImplementationOnce(async () => {
-        nowMs += 60_000;
-        downloadCount = nextCount;
-        await fixture.service.readPackage(alphaPackageId);
-      });
-    }
     await fixture.backgroundTasks[0]!();
-
+    expect(fixture.cache.set).not.toHaveBeenCalled();
+    await fixture.backgroundTasks[1]!();
     expect(fixture.cache.set.mock.calls.map(([, envelope]) => envelope)).toMatchObject([
-      { data: { visiblePackageCounts: { [alphaPackageId]: 4 } } },
       { data: { visiblePackageCounts: { [alphaPackageId]: 5 } } },
     ]);
-    expect((await fixture.service.readPackage(alphaPackageId)).data.downloadCount).toBe(6);
   });
 
   it('rejects unsafe paging before reading Registry or counts', async () => {

@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const connection = {
   url: 'https://site-rate-limit.example',
   token: 'test-token',
-  failurePhasePrefix: 'test.redis',
 };
 const subject = 'a'.repeat(64);
 const otherSubject = 'b'.repeat(64);
@@ -16,7 +15,6 @@ type Transport =
   | 'network failure'
   | 'no reply'
   | 'stalled body'
-  | 'redis error'
   | { body: unknown };
 
 /** An in-memory fixed-window counter behind the Upstash REST transport. */
@@ -34,9 +32,6 @@ function upstash(...plan: Transport[]) {
     const transport = plan.shift() ?? 'reply';
     if (transport === 'reply') return Promise.resolve(reply(init));
     if (transport === 'network failure') return Promise.reject(new TypeError('network failure'));
-    if (transport === 'redis error') {
-      return Promise.resolve(Response.json({ error: 'WRONGPASS invalid password' }, { status: 401 }));
-    }
     if (typeof transport === 'object' && 'body' in transport) {
       return Promise.resolve(Response.json(transport.body));
     }
@@ -57,6 +52,10 @@ function upstash(...plan: Transport[]) {
   });
   vi.stubGlobal('fetch', fetch);
   return fetch;
+}
+
+function commands(fetch: ReturnType<typeof upstash>) {
+  return fetch.mock.calls.map(([, init]) => (JSON.parse(String(init.body)) as [string, ...unknown[]])[0]);
 }
 
 /** Fake clock for `AbortSignal.timeout`, which Vitest's timers do not drive. */
@@ -143,6 +142,18 @@ describe('site request quota', () => {
     await expect(admission).rejects.toBe(fetch.mock.calls[0][1].signal!.reason);
   });
 
+  it('stops after two requests when a network failure is followed by a timeout', async () => {
+    useFakeClock();
+    const fetch = upstash('network failure', 'no reply');
+    const admission = (await siteRateLimiter())(subject);
+
+    await Promise.all([
+      expect(admission).rejects.toMatchObject({ name: 'TimeoutError' }),
+      vi.advanceTimersByTimeAsync(1_000),
+    ]);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it('fails closed within two attempt deadlines when Redis never replies', async () => {
     useFakeClock();
     const fetch = upstash('no reply', 'no reply');
@@ -157,11 +168,14 @@ describe('site request quota', () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
-  it('does not repeat an admission Redis answered with an error', async () => {
-    const fetch = upstash('redis error');
+  it.each([
+    ['a Redis error', Response.json({ error: 'WRONGPASS invalid password' }, { status: 401 }), errors.UpstashError],
+    ['invalid JSON containing NOSCRIPT', new Response('NOSCRIPT'), errors.UpstashJSONParseError],
+  ] as const)('propagates %s without charging again', async (_kind, response, error) => {
+    const fetch = upstash().mockResolvedValueOnce(response);
     const admission = (await siteRateLimiter())(subject);
 
-    await expect(admission).rejects.toBeInstanceOf(errors.UpstashError);
+    await expect(admission).rejects.toBeInstanceOf(error);
     expect(fetch).toHaveBeenCalledOnce();
   });
 
@@ -170,8 +184,16 @@ describe('site request quota', () => {
     const admit = await siteRateLimiter();
 
     await expect(admit(subject)).resolves.toEqual({ allowed: true });
-    const commands = fetch.mock.calls.map(([, init]) => (JSON.parse(String(init.body)) as [string, ...unknown[]])[0]);
-    expect(commands).toEqual(['evalsha', 'eval']);
+    expect(commands(fetch)).toEqual(['evalsha', 'eval']);
+  });
+
+  it('propagates a pre-header NOSCRIPT failure after two EVALSHA attempts', async () => {
+    const cause = new TypeError('NOSCRIPT in transport error');
+    const fetch = upstash().mockRejectedValue(cause);
+    const admit = await siteRateLimiter();
+
+    await expect(admit(subject)).rejects.toBe(cause);
+    expect(commands(fetch)).toEqual(['evalsha', 'evalsha']);
   });
 
   it.each([

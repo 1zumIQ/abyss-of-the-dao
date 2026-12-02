@@ -55,7 +55,8 @@ export const failure = (code: WorkshopImageErrorCode): WorkshopImagePersistenceF
 
 // Other paths can map an integrity failure to the same public image code.
 export const rejection = (
-  code: 'ASSET_NOT_FOUND' | 'DRAFT_NOT_EDITABLE' | 'DRAFT_REVISION_CONFLICT',
+  code: 'ASSET_NOT_FOUND' | 'DRAFT_NOT_EDITABLE' | 'DRAFT_REVISION_CONFLICT'
+    | 'UPLOAD_INTENT_NOT_FOUND' | 'UPLOAD_INTENT_EXPIRED',
 ): WorkshopImagePersistenceFailure => markExpectedRejection(failure(code));
 
 export function success<Value>(value: Value): WorkshopImagePersistenceResult<Value> {

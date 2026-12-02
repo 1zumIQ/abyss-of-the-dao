@@ -25,7 +25,6 @@ import type {
 
 const DOWNLOAD_RANKING_PROPAGATION_BUDGET_MS = 15_000 as const;
 const DOWNLOAD_RANKING_CACHE_HEADROOM_MS = 4_000 as const;
-const MAX_CACHE_WRITE_ATTEMPTS = 2;
 export const DOWNLOAD_RANKING_MAX_SHARED_AGE_SECONDS = 11 as const;
 
 type DownloadRankingBackgroundScheduler = Readonly<{
@@ -178,31 +177,10 @@ export function createDownloadRankingService(options: Readonly<{
   // projected itself. Reusing it is a Runtime Cache hit without the read and
   // full-snapshot validation: the same freshness rule binds it to the current
   // Index and its own authority time.
-  let latest: DownloadRankingSnapshotEnvelope | undefined;
+  let latest: DownloadRankingSnapshotDataV2 | undefined;
 
   function freshLatest(registryIdentity: string, nowMs: number) {
-    return latest && cacheFresh(latest.data, registryIdentity, nowMs) ? latest.data : undefined;
-  }
-
-  function newerEnvelope(target: DownloadRankingSnapshotEnvelope) {
-    return latest && latest !== target && latest.data.registryIdentity === target.data.registryIdentity
-      && isNewerSnapshot(latest.data, target.data) ? latest : undefined;
-  }
-
-  async function writeSnapshot(key: string, envelope: DownloadRankingSnapshotEnvelope) {
-    let target: DownloadRankingSnapshotEnvelope | undefined = newerEnvelope(envelope) ?? envelope;
-    for (let attempt = 0; target && attempt < MAX_CACHE_WRITE_ATTEMPTS; attempt++) {
-      const metadata = cacheMetadata(target.data, options.environment, now());
-      if (metadata.sharedMaxAgeSeconds <= 0) return;
-      await options.cache.set(key, target, {
-        name: 'workshop-artifact-download-rankings',
-        tags: [metadata.cacheTag],
-        ttl: metadata.sharedMaxAgeSeconds,
-      });
-      // A late write can overwrite a newer one. Allow this task one repair
-      // using its own cache I/O, even if the newer request has finished.
-      target = newerEnvelope(target);
-    }
+    return latest && cacheFresh(latest, registryIdentity, nowMs) ? latest : undefined;
   }
 
   async function fillSnapshot(
@@ -216,12 +194,19 @@ export function createDownloadRankingService(options: Readonly<{
     const nowMs = now();
     const settled = freshLatest(registry.descriptor.indexSha256, nowMs);
     if (settled && !isNewerSnapshot(envelope.data, settled)) return settled;
-    latest = envelope;
+    latest = envelope.data;
     if (sharedMaxAgeSeconds(Date.parse(envelope.data.asOf), nowMs) > 0) {
       try {
         options.background.schedule(async () => {
           try {
-            await writeSnapshot(key, envelope);
+            if (latest !== envelope.data) return;
+            const metadata = cacheMetadata(envelope.data, options.environment, now());
+            if (metadata.sharedMaxAgeSeconds <= 0) return;
+            await options.cache.set(key, envelope, {
+              name: 'workshop-artifact-download-rankings',
+              tags: [metadata.cacheTag],
+              ttl: metadata.sharedMaxAgeSeconds,
+            });
           } catch {
             // A failed cache write never changes a successful authority read.
           }
@@ -257,7 +242,7 @@ export function createDownloadRankingService(options: Readonly<{
       if (cached.success && cacheFresh(cached.data.data, registryIdentity, nowMs)) {
         const settled = freshLatest(registryIdentity, nowMs);
         if (settled && !isNewerSnapshot(cached.data.data, settled)) return served(settled, nowMs, true);
-        latest = cached.data;
+        latest = cached.data.data;
         return served(cached.data.data, nowMs, true);
       }
     } catch {
@@ -270,14 +255,7 @@ export function createDownloadRankingService(options: Readonly<{
     const filled = freshLatest(registryIdentity, nowMs);
     if (filled) return served(filled, nowMs, false);
 
-    let snapshot: DownloadRankingSnapshotDataV2;
-    try {
-      snapshot = await fillSnapshot(key, registry);
-    } catch (cause) {
-      // Give this request its own failure identity while retaining the authority diagnostics.
-      throw new Error('Download count snapshot is unavailable', { cause });
-    }
-    return served(snapshot, now(), false);
+    return served(await fillSnapshot(key, registry), now(), false);
   }
 
   return Object.freeze({

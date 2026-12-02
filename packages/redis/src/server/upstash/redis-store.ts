@@ -8,13 +8,15 @@ import { createRedisOperationDeadline } from '../operation-deadline';
 import type { RedisStore } from '../redis-store';
 import { createRedisScriptExecutor } from './script-executor';
 
-export type UpstashRedisStoreConfig = RedisRestConfig & UpstashRedisClientOptions & {
+type UpstashRedisRuntimeConfig = RedisRestConfig & {
   operationDeadlineMs?: number;
   retry?: RedisConfigNodejs['retry'];
   automaticDeserialization?: boolean;
   enableAutoPipelining?: boolean;
   enableTelemetry?: boolean;
 };
+
+export type UpstashRedisStoreConfig = UpstashRedisRuntimeConfig & UpstashRedisClientOptions;
 
 type UpstashRedisClient = Pick<Redis, 'get' | 'set' | 'getdel' | 'hmget' | 'createScript'>;
 type UpstashRedisReadinessClient = Readonly<{
@@ -90,7 +92,7 @@ export function createUpstashRedisStoreFromClient(
   };
 }
 
-export function createUpstashRedisRuntime(config: UpstashRedisStoreConfig): Readonly<{
+export function createUpstashRedisRuntime(config: UpstashRedisRuntimeConfig): Readonly<{
   redis: Redis;
   runOperation: RunRedisOperation;
 }> {
