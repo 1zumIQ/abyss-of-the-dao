@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import '@daoyuan/terms-widget/widget';
 import {
   configureDaoyuanApplauseVersionPolicy,
@@ -20,9 +20,13 @@ configureDaoyuanApplauseVersionPolicy({
 });
 registerDaoyuanApplauseElement();
 
+afterEach(() => vi.restoreAllMocks());
+
 describe('term and applause widget coexistence', () => {
-  it('keeps public globals, custom elements, and scan ownership disjoint', () => {
-    // jsdom has no top layer, so the applause runtime reports it unsupported.
+  it('keeps public globals, custom elements, and scan ownership disjoint', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, {
+      headers: { 'x-daoyuan-region-availability': 'available' },
+    }));
     const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     document.body.innerHTML = `
       <main id="chat">
@@ -50,9 +54,13 @@ describe('term and applause widget coexistence', () => {
     expect(customElements.get(DAOYUAN_APPLAUSE_TAG)).toBeDefined();
     expect(customElements.get('daoyuan-applause-count')).toBeUndefined();
     expect(rules.shouldSkipClosestAncestor(visual, document.body)).toBe(true);
-    expect(warnings).toHaveBeenCalledWith(
-      expect.stringContaining('top-layer capabilities'),
-      expect.objectContaining({ code: 'unsupported-top-layer' }),
-    );
+
+    // Activating the slotted visual reaches Applause. jsdom lacks its required top layer.
+    visual.dispatchEvent(new PointerEvent('pointerdown', {
+      bubbles: true, pointerId: 1, pointerType: 'mouse', isPrimary: true,
+    }));
+    await vi.waitFor(() => expect(warnings).toHaveBeenCalledWith(
+      expect.any(String), expect.objectContaining({ code: 'unsupported-top-layer' }),
+    ));
   });
 });

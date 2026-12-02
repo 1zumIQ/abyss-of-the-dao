@@ -10,6 +10,7 @@ export const CLOUDFLARE_WAF_PHASES = Object.freeze({
   // 20016), and http_request_redirect does not exist at zone level. The
   // documented zone-level redirect phase is http_request_dynamic_redirect.
   redirect: 'http_request_dynamic_redirect',
+  responseHeadersTransform: 'http_response_headers_transform',
 } as const);
 
 export type CloudflareWafPhase =
@@ -64,6 +65,17 @@ const wafRedirectRuleSchema = z.object({
   }).loose(),
 }).loose();
 
+const headerOperation = z.union([
+  z.strictObject({ operation: z.enum(['set', 'add']), value: z.string() }),
+  z.strictObject({ operation: z.enum(['set', 'add']), expression: z.string().min(1) }),
+  z.strictObject({ operation: z.literal('remove') }),
+]);
+
+const wafRewriteRuleSchema = wafBlockRuleSchema.extend({
+  action: z.literal('rewrite'),
+  action_parameters: z.object({ headers: z.record(z.string().regex(/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/u), headerOperation) }),
+});
+
 const wafRateLimitRuleSchema = z.object({
   id: z.string().min(1).optional(),
   ref: z.string().min(1),
@@ -99,9 +111,9 @@ export type CloudflareWafManagedRule = {
   ref: string;
   description: string;
   expression: string;
-  action: 'block' | 'redirect';
+  action: 'block' | 'redirect' | 'rewrite';
   enabled: boolean;
-  action_parameters?: {
+  action_parameters?: z.infer<typeof wafRewriteRuleSchema>['action_parameters'] | {
     from_value: {
       status_code: number;
       target_url: {
@@ -158,14 +170,18 @@ export function wireStringSet(values: readonly string[]): string {
 export function cloudflareWafRuleInput(
   rule: CloudflareWafManagedRule,
 ): Omit<CloudflareWafManagedRule, 'id'> {
+  const parameters = rule.action_parameters;
+  const actionParameters = parameters && 'headers' in parameters
+    ? { headers: Object.fromEntries(Object.keys(parameters.headers).sort().map((name) => [name, parameters.headers[name]!])) }
+    : parameters;
   return {
     ref: rule.ref,
     description: rule.description,
     expression: rule.expression,
     action: rule.action,
     enabled: rule.enabled,
-    ...(rule.action_parameters
-      ? { action_parameters: rule.action_parameters }
+    ...(actionParameters
+      ? { action_parameters: actionParameters }
       : {}),
     ...(rule.ratelimit
       ? {
@@ -204,11 +220,12 @@ export function createCloudflareWafPlanner(
     state: CloudflareWafRuleState,
     ref: string,
   ): CloudflareWafManagedRule {
-    const schema = phase === CLOUDFLARE_WAF_PHASES.ratelimit
-      ? wafRateLimitRuleSchema
-      : phase === CLOUDFLARE_WAF_PHASES.redirect
-        ? wafRedirectRuleSchema
-        : wafBlockRuleSchema;
+    const schema = {
+      [CLOUDFLARE_WAF_PHASES.ratelimit]: wafRateLimitRuleSchema,
+      [CLOUDFLARE_WAF_PHASES.redirect]: wafRedirectRuleSchema,
+      [CLOUDFLARE_WAF_PHASES.responseHeadersTransform]: wafRewriteRuleSchema,
+      [CLOUDFLARE_WAF_PHASES.custom]: wafBlockRuleSchema,
+    }[phase];
     const decoded = schema.safeParse(state);
     if (decoded.success) return decoded.data as CloudflareWafManagedRule;
     throw new Error(`Invalid managed Cloudflare WAF rule: ${ref}`, {

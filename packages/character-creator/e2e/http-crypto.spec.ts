@@ -115,6 +115,11 @@ for (const layout of ['sibling', 'nested']) {
   test(`production creators recover after shared-owner storage changes in ${layout} frames`, async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
+    const presetNavigations: string[] = [];
+    await page.route('**/workshop/embed/opening-presets', (route) => {
+      presetNavigations.push(route.request().url());
+      return route.fulfill({ contentType: 'text/html', body: '' });
+    });
     await page.goto(`http://127.0.0.1:${port}/shared-host?layout=${layout}`);
     const container = layout === 'nested' ? page.frameLocator('iframe[title="Creator container"]') : page;
     const first = container.frameLocator('iframe[title="First creator"]');
@@ -147,6 +152,7 @@ for (const layout of ['sibling', 'nested']) {
     await firstReload.click();
     await expect(firstName).toHaveValue('Second saved name');
     await expect(firstReload).toHaveCount(0);
+    expect(presetNavigations).toEqual([]);
     expect(errors).toEqual([]);
   });
 }

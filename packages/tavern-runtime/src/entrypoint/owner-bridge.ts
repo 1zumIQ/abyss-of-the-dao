@@ -1668,6 +1668,9 @@ async function rebindWorkshopCharacterWorldbooks(
   });
 }
 
+const pendingWorldbooks = Symbol.for('@daoyuan/workshop/tavern/pending-worldbooks');
+type WorldbookLoadOwner = Window & { [pendingWorldbooks]?: Map<string, Promise<unknown>> };
+
 export function createWorkshopTavernOwnerBridge(
   sourceWindow: Window,
   characterRefresh?: WorkshopTavernCharacterRefresh,
@@ -1688,7 +1691,9 @@ export function createWorkshopTavernOwnerBridge(
   const persistedWorldbooks = createPersistedWorldbookStore(frame);
   Object.assign(bridge, createWorkshopReadBridge(frame, persistedWorldbooks));
   // In-flight host Worldbook loads, shared because they cannot be aborted.
-  const hostWorldbookLoads = new Map<string, Promise<unknown>>();
+  const owner: WorldbookLoadOwner = frame.ownerWindow;
+  const events = frame.ownerEvents;
+  const hostWorldbookLoads = owner[pendingWorldbooks] ??= new Map<string, Promise<unknown>>();
   bridge.createWorkshopReadScope = (options?: unknown) => (
     createWorkshopReadScope(frame, readScopeFreshness(options), hostWorldbookLoads)
   );
@@ -1773,17 +1778,34 @@ export function createWorkshopTavernOwnerBridge(
       throw new TypeError('Workshop chat listener must be a function');
     }
     return subscribeTavernEvent(
-      frame.events,
+      events,
       'chat_id_changed',
       listener as (...args: unknown[]) => void,
     );
+  };
+  bridge.readCurrentBindingIdentity = () => {
+    const character = frame.readCurrentCharacterId();
+    if (character == null) return null;
+    const bindings = parseCharacterWorldbookBindings(distinctBindings(frame.readCharacterWorldbooks()));
+    return { characterId: character, ...bindings };
+  };
+  bridge.onBindingCandidatesChanged = (listener: HostEventListener): TavernEventSubscription => {
+    const scope = createHostOperationScope({ operation: 'character binding subscription' });
+    try {
+      subscribeHostEvent(scope, events, 'settings_updated', listener);
+      subscribeHostEvent(scope, events, 'character_edited', listener);
+    } catch (error) {
+      scope.end();
+      throw error;
+    }
+    return Object.freeze({ stop: () => scope.end() });
   };
   bridge.onWorldbookChanged = (listener: unknown): TavernEventSubscription => {
     if (typeof listener !== 'function') {
       throw new TypeError('Workshop Worldbook listener must be a function');
     }
     return subscribeTavernEvent(
-      frame.events,
+      events,
       'worldinfo_updated',
       listener as (...args: unknown[]) => void,
     );
@@ -1799,7 +1821,7 @@ export function createWorkshopTavernOwnerBridge(
     ) => unknown;
     // The host awaits each listener's promise before it scans World Info.
     return subscribeTavernEvent(
-      frame.events,
+      events,
       'GENERATION_AFTER_COMMANDS',
       (type, _options, dryRun) => prepare(
         typeof type === 'string' ? type : 'normal',
@@ -1815,7 +1837,7 @@ export function createWorkshopTavernOwnerBridge(
     const clear = listener as () => void;
     const subscriptions = ['generation_ended', 'generation_stopped'].map(
       (event) => subscribeTavernEvent(
-        frame.events,
+        events,
         event,
         () => clear(),
       ),
@@ -1830,7 +1852,7 @@ export function createWorkshopTavernOwnerBridge(
       throw new TypeError('Workshop World Info listener must be a function');
     }
     return subscribeTavernEvent(
-      frame.events,
+      events,
       'world_info_activated',
       listener as (...args: unknown[]) => void,
     );

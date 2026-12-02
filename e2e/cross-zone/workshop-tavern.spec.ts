@@ -2,7 +2,6 @@ import {
   installWorkshopBootstrap,
   type TavernFixture,
   type ScriptButtonFixture,
-  type SlashCommandSourceWindowFixture,
 } from '../fixtures/workshop-tavern';
 import { expect, test, type Page } from '@playwright/test';
 import { createHash } from 'node:crypto';
@@ -191,6 +190,14 @@ function tavernHostHtml(): string {
       <body>
         <main id="chat" tabindex="-1">Tavern fixture chat</main>
         <textarea id="character_json_data" hidden></textarea>
+        <div role="alert" hidden></div>
+        <script>
+          window.toastr = { warning(message) {
+            const notice = document.querySelector('[role="alert"]');
+            notice.textContent = message;
+            notice.hidden = false;
+          } };
+        </script>
       </body>
     </html>`;
 }
@@ -448,44 +455,21 @@ test('real browser Blob hop omits Cookie, Auth, DPoP, and referrer', async ({
   expect(blobRequests[0]?.headers.referer).toBeUndefined();
 });
 
-async function readWorkshopSlashCommandState(page: Page) {
-  return page.evaluate(() => {
-    const runner = document.querySelector<HTMLIFrameElement>(
-      'iframe[data-js-slash-runner]',
-    );
-    const fixture = (window as typeof window & {
-      __workshopTavernFixture?: TavernFixture;
-    }).__workshopTavernFixture;
-    const context = runner?.contentWindow as
-      | SlashCommandSourceWindowFixture
-      | undefined;
-    const commands = context?.SillyTavern?.SlashCommandParser?.commands;
-    if (!fixture || !commands) {
-      throw new TypeError('Tavern slash-command fixture is unavailable');
-    }
-    const current = commands.dymod;
-    const latest = fixture.slashCommandRegistrations.at(-1);
-    const previous = fixture.slashCommandRegistrations.at(-2);
+async function expectSingleWorkshopSlashCommand(page: Page): Promise<void> {
+  await expect.poll(() => page.evaluate(() => {
+    const fixture = Reflect.get(window, '__workshopTavernFixture') as TavernFixture;
     return {
-      names: Object.keys(commands).sort(),
+      names: Object.keys(fixture.slashCommands),
       registrations: fixture.slashCommandRegistrations.length,
-      currentIsLatest: current === latest,
-      currentIsPrevious: previous !== undefined && current === previous,
+      currentIsLatest: fixture.slashCommands.dymod === fixture.slashCommandRegistrations.at(-1),
     };
-  });
+  })).toEqual({ names: ['dymod'], registrations: 1, currentIsLatest: true });
 }
 
 async function invokeWorkshopSlashCommand(page: Page): Promise<unknown> {
-  return page.evaluate(async () => {
-    const runner = document.querySelector<HTMLIFrameElement>(
-      'iframe[data-js-slash-runner]',
-    );
-    const context = runner?.contentWindow as
-      | SlashCommandSourceWindowFixture
-      | undefined;
-    const command = context?.SillyTavern?.SlashCommandParser?.commands.dymod;
-    if (!command) throw new TypeError('/dymod is unavailable');
-    return command.callback();
+  return page.evaluate(() => {
+    const fixture = Reflect.get(window, '__workshopTavernFixture') as TavernFixture;
+    return fixture.slashCommands.dymod.callback();
   });
 }
 
@@ -571,12 +555,14 @@ async function readWorkshopRuntimeMounts(page: Page) {
   return page.evaluate(() => {
     const target = window as typeof window & {
       __DaoyuanWorkshopRuntime__?: unknown;
+      __DaoYuanWorkshopTavernBridge__?: unknown;
       DaoyuanWorkshopAPI?: unknown;
       DaoYuanWorkshop?: unknown;
       workshop?: unknown;
     };
     return {
       runtime: target.__DaoyuanWorkshopRuntime__ !== undefined,
+      bridge: target.__DaoYuanWorkshopTavernBridge__ !== undefined,
       publicApi: target.DaoyuanWorkshopAPI !== undefined,
       legacyRuntime: target.DaoYuanWorkshop !== undefined,
       legacyCharacters: target.workshop !== undefined,
@@ -702,12 +688,11 @@ async function openWorkshopThroughPublicApi(page: Page): Promise<void> {
   });
 }
 
-test('JS-Slash-Runner /dymod and configured button open the latest runtime', async ({
-  baseURL,
-  page,
-}) => {
-  // The Tavern surface opens the Workshop's local preview.
-  expectKnownProductBug('workshopLocalPreviewDevCrash');
+async function loadWorkshopScript(
+  page: Page,
+  baseURL: string | undefined,
+  options?: Parameters<typeof installWorkshopBootstrap>[2],
+) {
   if (!baseURL) throw new Error('Playwright base URL is unavailable');
   await page.goto(`${hostServer.origin}/tavern-host`);
   const composedOrigin = new URL(baseURL).origin;
@@ -719,15 +704,15 @@ test('JS-Slash-Runner /dymod and configured button open the latest runtime', asy
   );
 
   bootstrapUrl.search = '?fixture=1';
-  await installWorkshopBootstrap(page, bootstrapUrl.toString(), {
+  await installWorkshopBootstrap(page, bootstrapUrl.toString(), options);
+  return { bootstrapUrl, workshopOrigin };
+}
+
+test('the single host /dymod survives runner reloads and rebinds after uninstall', async ({ baseURL, page }) => {
+  const { bootstrapUrl, workshopOrigin } = await loadWorkshopScript(page, baseURL, {
     waitForPublicApiBeforeLoad: true,
   });
-  await expect.poll(() => readWorkshopSlashCommandState(page)).toEqual({
-    names: ['dymod'],
-    registrations: 1,
-    currentIsLatest: true,
-    currentIsPrevious: false,
-  });
+  await expectSingleWorkshopSlashCommand(page);
   expect(await readConfiguredScriptButtons(page)).toEqual([
     { name: '道渊工坊', visible: true },
   ]);
@@ -783,21 +768,108 @@ test('JS-Slash-Runner /dymod and configured button open the latest runtime', asy
   if (loadedIdentity.releaseId === 'local') {
     expect(loadedIdentity.buildId).toMatch(/^[a-f0-9]{64}$/u);
   }
-  bootstrapUrl.search = '?fixture=2';
-  await installWorkshopBootstrap(page, bootstrapUrl.toString());
-  await expect.poll(() => readWorkshopSlashCommandState(page)).toEqual({
-    names: ['dymod'],
-    registrations: 2,
-    currentIsLatest: true,
-    currentIsPrevious: false,
-  });
+  for (const query of ['?fixture=2', '?fixture=3']) {
+    const previousBridge = await page.evaluateHandle(() => (
+      Reflect.get(window, '__DaoYuanWorkshopTavernBridge__') as object
+    ));
+    bootstrapUrl.search = query;
+    await installWorkshopBootstrap(page, bootstrapUrl.toString());
+    await expect.poll(() => previousBridge.evaluate((previous) => {
+      const current: unknown = Reflect.get(window, '__DaoYuanWorkshopTavernBridge__');
+      return current !== undefined && current !== previous;
+    })).toBe(true);
+    await expectSingleWorkshopSlashCommand(page);
+  }
   expect(await readWorkshopRuntimeMounts(page)).toEqual({
     runtime: true,
+    bridge: true,
     publicApi: true,
     legacyRuntime: false,
     legacyCharacters: false,
   });
 
+  const modal = page.locator('#daoyuan-workshop-modal');
+  const workshopFrame = modal.locator('iframe[title="DaoYuan Workshop"]');
+  expect(await invokeWorkshopSlashCommand(page)).toBe('');
+  await expect(modal).toBeVisible();
+  await expect(workshopFrame).toHaveCount(1);
+
+  await page.evaluate(() => {
+    const runtime = (window as typeof window & {
+      __DaoyuanWorkshopRuntime__?: { uninstall(): void };
+    }).__DaoyuanWorkshopRuntime__;
+    if (!runtime) throw new TypeError('Workshop Runtime is unavailable');
+    runtime.uninstall();
+  });
+  await expect(page.locator('#daoyuan-workshop-modal')).toHaveCount(0);
+  await expect(page.locator('#daoyuan-workshop-host-styles')).toHaveCount(0);
+  expect(await readWorkshopRuntimeMounts(page)).toEqual({
+    runtime: false,
+    bridge: false,
+    publicApi: false,
+    legacyRuntime: false,
+    legacyCharacters: false,
+  });
+  expect(await invokeWorkshopSlashCommand(page)).toBe('');
+  await expect(page.getByRole('alert')).toContainText(/enable.*Workshop script/iu);
+  await expect(modal).toBeHidden();
+  expect(await readWorkshopImagesErrorCode(page, 'initial')).toBe(
+    'WORKSHOP_API_STALE',
+  );
+  expect(await readWorkshopEntryResult(page, 'initial')).toEqual({
+    status: 'error',
+    code: 'WORKSHOP_API_STALE',
+  });
+
+  await expect(invokeCachedWorkshopControllerInstall(page, cachedControllerUrl))
+    .rejects.toThrow('initialization is incomplete');
+  expect(await readWorkshopRuntimeMounts(page)).toEqual({
+    runtime: false,
+    bridge: false,
+    publicApi: false,
+    legacyRuntime: false,
+    legacyCharacters: false,
+  });
+
+  bootstrapUrl.search = '?fixture=4';
+  await installWorkshopBootstrap(page, bootstrapUrl.toString());
+  await expect.poll(() => readWorkshopRuntimeMounts(page)).toEqual({
+    runtime: true,
+    bridge: true,
+    publicApi: true,
+    legacyRuntime: false,
+    legacyCharacters: false,
+  });
+  expect(await readWorkshopApiDiscovery(page, 'late')).toEqual({
+    exact: true,
+    frozen: true,
+    keys: ['getEntry', 'getImages', 'open'],
+    ownsImages: false,
+  });
+  expect(await page.evaluate(() => {
+    const target = window as typeof window & {
+      __workshopTavernFixture: TavernFixture;
+      DaoyuanWorkshopAPI?: unknown;
+    };
+    return target.__workshopTavernFixture.initialPublicApi
+      !== target.DaoyuanWorkshopAPI;
+  })).toBe(true);
+  await expectSingleWorkshopSlashCommand(page);
+  expect(await readConfiguredScriptButtons(page)).toEqual([
+    { name: '道渊工坊', visible: true },
+  ]);
+  await clickConfiguredScriptButton(page, '道渊工坊');
+  await expect(page.locator('#chat')).toHaveText('Tavern fixture chat');
+  await expect(modal).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(modal).toBeHidden();
+  expect(await invokeWorkshopSlashCommand(page)).toBe('');
+  await expect(modal).toBeVisible();
+  await expect(workshopFrame).toHaveCount(1);
+});
+
+test('the connected Workshop page recovers from runner reloads and character changes', async ({ baseURL, page }) => {
+  const { bootstrapUrl, workshopOrigin } = await loadWorkshopScript(page, baseURL);
   await openWorkshopThroughPublicApi(page);
   const modal = page.locator('#daoyuan-workshop-modal');
   const workshopFrame = modal.locator('iframe[title="DaoYuan Workshop"]');
@@ -828,9 +900,11 @@ test('JS-Slash-Runner /dymod and configured button open the latest runtime', asy
   });
   await expect(pageCloseButton).toBeVisible();
   const captureAction = surface.getByRole('button', {
-    name: "Reload ",
+    name: 'Read character',
     exact: true,
   });
+  // The development preview can fail while the connected Tavern shell remains usable.
+  expectKnownProductBug('workshopLocalPreviewDevCrash');
   await expect(captureAction).toHaveCount(1);
   await expect(captureAction).toBeVisible();
   const configurationHeading = surface.getByRole('heading', {
@@ -843,17 +917,11 @@ test('JS-Slash-Runner /dymod and configured button open the latest runtime', asy
   await expect(modal.getByRole('button', { name: 'Close', exact: true }))
     .toBeHidden();
 
-  bootstrapUrl.search = '?fixture=3';
+  bootstrapUrl.search = '?fixture=connected-reload';
   await installWorkshopBootstrap(page, bootstrapUrl.toString());
-  await expect.poll(() => readWorkshopSlashCommandState(page)).toEqual({
-    names: ['dymod'],
-    registrations: 3,
-    currentIsLatest: true,
-    currentIsPrevious: false,
-  });
   await expect(workshopFrame).toHaveCount(0);
-  await expect(modal).toContainText('The controller reloaded');
-  await modal.getByRole('button', { name: "Reload" }).click();
+  await expect(modal.getByRole('status')).toContainText(/reloaded/iu);
+  await modal.getByRole('button', { name: 'Reload', exact: true }).click();
   await expect(workshopFrame).toHaveCount(1);
   await expect(pageCloseButton).toBeVisible();
 
@@ -864,7 +932,7 @@ test('JS-Slash-Runner /dymod and configured button open the latest runtime', asy
     fixture.characterId = 'other-character.png';
     fixture.emitChatChanged();
   });
-  await expect(modal).toContainText('The current character changed');
+  await expect(modal.getByRole('status')).toContainText(/character changed/iu);
   await modal.getByRole('button', { name: 'Load current character' }).click();
   await expect(workshopFrame).toHaveCount(1);
   await expect(pageCloseButton).toBeVisible();
@@ -885,71 +953,4 @@ test('JS-Slash-Runner /dymod and configured button open the latest runtime', asy
   await expect(pageCloseButton).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(modal).toBeHidden();
-
-  await page.evaluate(() => {
-    const runtime = (window as typeof window & {
-      __DaoyuanWorkshopRuntime__?: { uninstall(): void };
-    }).__DaoyuanWorkshopRuntime__;
-    if (!runtime) throw new TypeError('Workshop Runtime is unavailable');
-    runtime.uninstall();
-  });
-  await expect(page.locator('#daoyuan-workshop-modal')).toHaveCount(0);
-  await expect(page.locator('#daoyuan-workshop-host-styles')).toHaveCount(0);
-  expect(await readWorkshopRuntimeMounts(page)).toEqual({
-    runtime: false,
-    publicApi: false,
-    legacyRuntime: false,
-    legacyCharacters: false,
-  });
-  expect(await readWorkshopImagesErrorCode(page, 'initial')).toBe(
-    'WORKSHOP_API_STALE',
-  );
-  expect(await readWorkshopEntryResult(page, 'initial')).toEqual({
-    status: 'error',
-    code: 'WORKSHOP_API_STALE',
-  });
-
-  await expect(invokeCachedWorkshopControllerInstall(page, cachedControllerUrl))
-    .rejects.toThrow('initialization is incomplete');
-  expect(await readWorkshopRuntimeMounts(page)).toEqual({
-    runtime: false,
-    publicApi: false,
-    legacyRuntime: false,
-    legacyCharacters: false,
-  });
-
-  bootstrapUrl.search = '?fixture=4';
-  await installWorkshopBootstrap(page, bootstrapUrl.toString());
-  await expect.poll(() => readWorkshopRuntimeMounts(page)).toEqual({
-    runtime: true,
-    publicApi: true,
-    legacyRuntime: false,
-    legacyCharacters: false,
-  });
-  expect(await readWorkshopApiDiscovery(page, 'late')).toEqual({
-    exact: true,
-    frozen: true,
-    keys: ['getEntry', 'getImages', 'open'],
-    ownsImages: false,
-  });
-  expect(await page.evaluate(() => {
-    const target = window as typeof window & {
-      __workshopTavernFixture: TavernFixture;
-      DaoyuanWorkshopAPI?: unknown;
-    };
-    return target.__workshopTavernFixture.initialPublicApi
-      !== target.DaoyuanWorkshopAPI;
-  })).toBe(true);
-  expect(await readWorkshopSlashCommandState(page)).toEqual({
-    names: ['dymod'],
-    registrations: 4,
-    currentIsLatest: true,
-    currentIsPrevious: false,
-  });
-  expect(await readConfiguredScriptButtons(page)).toEqual([
-    { name: '道渊工坊', visible: true },
-  ]);
-  await clickConfiguredScriptButton(page, '道渊工坊');
-  await expect(page.locator('#chat')).toHaveText('Tavern fixture chat');
-  await expect(page.locator('#daoyuan-workshop-modal')).toBeVisible();
 });

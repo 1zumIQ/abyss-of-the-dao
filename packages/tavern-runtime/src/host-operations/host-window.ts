@@ -1,3 +1,4 @@
+import type { HostEventListener, HostEventSource } from './events';
 import { isHostRecord, readProperty } from './values';
 
 /** SillyTavern's `getContext()` result: an untyped host record read field by field. */
@@ -26,6 +27,25 @@ export function findSillyTavernContext(sourceWindow: Window): SillyTavernContext
   const getContext = sillyTavern?.getContext;
   if (typeof getContext !== 'function') return null;
   return hostRecord(getContext.call(sillyTavern));
+}
+
+export function nativeTavernEvents(context: SillyTavernContext | null | undefined, first = false): HostEventSource | undefined {
+  const source = context?.eventSource;
+  if (!isHostRecord(source)) return undefined;
+  const on = first ? source.makeFirst : source.on;
+  const remove = source.removeListener;
+  if (typeof on !== 'function' || typeof remove !== 'function') return undefined;
+  return (event, listener) => {
+    // The native emitter snapshots its listeners before awaiting each one.
+    let live = true;
+    const wrapped: HostEventListener = (...args) => { if (live) return listener(...args); };
+    on.call(source, event, wrapped);
+    return () => {
+      if (!live) return;
+      live = false;
+      remove.call(source, event, wrapped);
+    };
+  };
 }
 
 const OWNER_SEARCH_DEPTH = 8;
@@ -88,4 +108,25 @@ export function readSillyTavernContext(sourceWindow: Window): SillyTavernContext
   const context = findSillyTavernContext(sourceWindow);
   if (context === null) throw new TypeError('SillyTavern context is unavailable');
   return context;
+}
+
+export type TavernChatMessageSummary = Readonly<{
+  role: 'assistant' | 'user' | 'system' | 'unknown';
+  isHidden: boolean;
+}>;
+
+const missingChatRow = Object.freeze({ role: 'unknown', isHidden: false } as const);
+
+/** Only an unavailable native chat permits fallback. A missing row in a live chat has unknown role. */
+export function readTavernChatMessageSummary(targetWindow: Window, messageId: number): TavernChatMessageSummary | undefined {
+  const context = findSillyTavernContext(targetWindow);
+  const chat = context?.chat;
+  if (!Array.isArray(chat)) return undefined;
+  if (!Number.isInteger(messageId) || messageId < 0 || messageId >= chat.length) return missingChatRow;
+  const row: unknown = chat[messageId];
+  if (!isHostRecord(row)) return missingChatRow;
+  const narrator = readProperty(context?.system_message_types, 'NARRATOR') ?? 'narrator';
+  const isNarrator = isHostRecord(row.extra) && row.extra.type === narrator;
+  const role = isNarrator ? (row.is_user ? 'unknown' : 'system') : (row.is_user ? 'user' : 'assistant');
+  return Object.freeze({ role, isHidden: row.is_system === true });
 }

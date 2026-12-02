@@ -40,6 +40,7 @@ import {
 import {
   getWorkshopPublicationRegistryRuntime,
 } from '@/platform/publication/registry-publication-runtime';
+import { checkWorkshopRegionalIngress } from '@/platform/providers/cloudflare/regional-ingress';
 import { checkArtifactIngress } from '@/platform/providers/cloudflare/artifact-ingress';
 
 export {
@@ -90,6 +91,8 @@ const SCHEDULED_PASS_BUDGET_MS = 5 * 60 * 1_000;
 
 const workshopCloudflareHandler = {
   async fetch(request, workerEnv, context) {
+    const regionalResponse = checkWorkshopRegionalIngress(request);
+    if (regionalResponse) return regionalResponse;
     const ingressResponse = await checkArtifactIngress(request, workerEnv);
     if (ingressResponse) return ingressResponse;
     registerWorkshopObservability();
