@@ -20,13 +20,11 @@ import {
   DEFAULT_REGIONAL_PROBE_TIMEOUT_MS,
   invalidateRegionalAvailability,
   probeRegionalAvailability,
-  readCachedRegionalAvailability,
   recordRegionalAvailability,
   REGIONAL_AVAILABILITY_HEADER,
   REGIONAL_AVAILABILITY_PATH,
 } from '@daoyuan/embed/host/regional-availability';
 import { resolveEmbedFrameCopy } from '@daoyuan/embed/host/frame-copy';
-import { createEmbedRegionUnavailableMessage, encodeEmbedRegionUnavailableMessage } from '@daoyuan/embed/protocol/regional-denial';
 import { termWidgetText } from '../messages';
 
 // Host chrome copy comes from its catalogs, so a copy edit does not fail these tests.
@@ -1896,8 +1894,11 @@ describe('DaoYuanTermWidget browser API', () => {
     const frame = document.querySelector<HTMLElement>('dao-modal-frame')!;
     expect(await shadowView(frame).findByText(enFrame.fallbackReasons['region-unavailable'])).toBeVisible();
     expect(frame.shadowRoot!.querySelector('iframe[src], img[src]')).toBeNull();
-    expect(shadowView(frame).getByRole('button', { name: enFrame.retryLabel })).toBeEnabled();
     expect(marker).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(REGIONAL_AVAILABILITY_PATH), expect.anything());
+    marker.mockResolvedValue(new Response(null, { headers: { [REGIONAL_AVAILABILITY_HEADER]: 'available' } }));
+    shadowView(frame).getByRole('button', { name: enFrame.retryLabel }).click();
+    expect(new URL((await findDetailIframe(frame)).src).pathname).toBe(new URL(termIndex.records[0].embedHref!).pathname);
+    expect(marker).toHaveBeenCalledTimes(2);
     shadowView(frame).getByRole('button', { name: enFrame.closeLabel }).click();
     expect(document.querySelector('dao-term')).not.toBeNull();
   });
@@ -1974,6 +1975,8 @@ describe('DaoYuanTermWidget browser API', () => {
   it('removes failed diagnostics on deliberate retry and aborts that attempt when dismissed', async () => {
     const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { frame, iframe } = await installAndOpenModal();
+    stubFetch(async () => new Response(null, { headers: { [REGIONAL_AVAILABILITY_HEADER]: 'restricted' } }));
+    await probeRegionalAvailability(window, termIndex.canonicalOrigin, { forceRefresh: true });
     iframe.dispatchEvent(new Event('error'));
     expect(shadowView(frame).getByTitle(enFrame.statusFrameTitle)).toBeInTheDocument();
     expect(warnings).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ reason: 'load-error' }));
@@ -1985,49 +1988,26 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(frame.shadowRoot!.childElementCount).toBe(0);
   });
 
-  it.each(['Escape', 'host removal'])('aborts the sole pending warmup when the popover closes through %s', async (action) => {
+  it('aborts the sole pending warmup when the popover closes with Escape', async () => {
     await installWidget();
     invalidateRegionalAvailability(window);
     const pending = stubPendingFetch();
     document.querySelector<HTMLElement>('dao-term')!.click();
-    if (action === 'Escape') document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    else document.querySelector('dao-term-popover')!.remove();
-    await Promise.resolve();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(pending[0].signal.aborted).toBe(true);
     expect(warmedEmbedFrame()).toBeNull();
   });
 
-  it('reuses the eligible warmed iframe, accepts only its Wiki denial, and refreshes the marker on Retry', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  it('skips the warmed iframe if its popover was removed during the probe', async () => {
     await installWidget();
     invalidateRegionalAvailability(window);
-    const marker = vi.fn(async () => new Response(null, { headers: { [REGIONAL_AVAILABILITY_HEADER]: 'available' } }));
-    stubFetch(marker);
+    const pending = stubPendingFetch();
     document.querySelector<HTMLElement>('dao-term')!.click();
-    const frame = warmedEmbedFrame()!;
-    const iframe = await findDetailIframe(frame);
-    const frameWindow = stubIframeWindow(iframe);
-    shadowView(document.querySelector<HTMLElement>('dao-term-popover')!).getByRole('button', { name: exploreLore }).click();
-    expect(frame.shadowRoot!.querySelector('iframe')).toBe(iframe);
-    const denial = encodeEmbedRegionUnavailableMessage(createEmbedRegionUnavailableMessage('wiki-detail'));
-    const send = (data: unknown, origin: string, source: Window) =>
-      window.dispatchEvent(new MessageEvent('message', { data, origin, source }));
-    const origin = termIndex.canonicalOrigin;
-    send(denial, 'https://other.example', frameWindow);
-    send(denial, origin, window);
-    send(encodeEmbedRegionUnavailableMessage(createEmbedRegionUnavailableMessage('opening-presets')), origin, frameWindow);
-    expect(shadowView(frame).getByRole('status')).toHaveTextContent(enFrame.loadingLabel);
-
-    send(denial, origin, frameWindow);
-    expect(readCachedRegionalAvailability(window, origin)?.state).toBe('restricted');
-    expect(frame.shadowRoot!.querySelector('iframe, img')).toBeNull();
-    expect(warn).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ reason: 'region-unavailable' }));
-    shadowView(frame).getByRole('button', { name: enFrame.retryLabel }).click();
-    const retried = await findDetailIframe(frame);
-    const ready = { source: 'daoyuan-embed', version: 1, type: 'ready' };
-    send(ready, origin, stubIframeWindow(retried));
-    expect(retried).not.toHaveAttribute('inert');
-    expect(marker).toHaveBeenCalledTimes(2);
+    const warm = warmedEmbedFrame()!;
+    document.querySelector('dao-term-popover')!.remove();
+    pending[0].respond(new Response(null, { headers: { [REGIONAL_AVAILABILITY_HEADER]: 'available' } }));
+    await vi.waitFor(() => expect(warm.isConnected).toBe(false));
+    expect(warm.shadowRoot!.querySelector('iframe')).toBeNull();
   });
 
   it('supports a bounded per-load ready timeout for diagnostic consumers', async () => {

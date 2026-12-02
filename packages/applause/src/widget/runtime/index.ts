@@ -265,10 +265,6 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     }
 
     if (this.state === 'ready') {
-      if (readCachedRegionalAvailability(this.surfaceWindow, this.appOrigin)?.state === 'restricted') {
-        this.failRegionUnavailable();
-        return;
-      }
       this.postGesture(element, intent);
       return;
     }

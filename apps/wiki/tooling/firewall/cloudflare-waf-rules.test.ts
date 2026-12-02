@@ -18,10 +18,10 @@ const redirectPayload = {
   ref: 'daoyuan_wiki_site_geo_redirect',
   description: 'Redirect CN visitors of the Production main domain to the status page',
   expression: '(http.host in {"daoyuan.mayuworld.com" "preview.example.com"} and ip.geoip.country eq "CN"'
-    + ' and not (http.request.uri.path in {"/applause-character-registry.json" "/applause-character-registry.json/" "/embed/applause" "/embed/applause/"'
-    + ' "/workshop/embed/opening-presets" "/workshop/embed/opening-presets/" "/en/applause-character-registry.json" "/en/applause-character-registry.json/"'
+    + ' and not (http.request.uri.path in {"/applause-character-registry.json" "/embed/applause" "/embed/applause/"'
+    + ' "/workshop/embed/opening-presets" "/workshop/embed/opening-presets/"'
     + ' "/en/embed/applause" "/en/embed/applause/" "/workshop/en/embed/opening-presets" "/workshop/en/embed/opening-presets/"'
-    + ' "/zh/applause-character-registry.json" "/zh/applause-character-registry.json/" "/zh/embed/applause" "/zh/embed/applause/"'
+    + ' "/zh/embed/applause" "/zh/embed/applause/"'
     + ' "/workshop/zh/embed/opening-presets" "/workshop/zh/embed/opening-presets/"})'
     + ' and not (http.request.uri.path in {"/workshop/configurations" "/workshop/configurations/" "/workshop/en/configurations"'
     + ' "/workshop/en/configurations/" "/workshop/zh/configurations" "/workshop/zh/configurations/"} and http.request.uri.args["tavernSurface"][0] eq "1"))',
