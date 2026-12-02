@@ -172,11 +172,11 @@ response's route graph ID before reusing the resolved route.
 
 | Installed patch | SHA-256 |
 | --- | --- |
-| [Vinext 1.4.7][vinext-patch] | `e6da07f3f9fac4e05826294e83209956596763a3867a322dff0b397ce1af1a88` |
+| [Vinext 1.4.7][vinext-patch] | `35bceb4a42e70742c94dfc1ca108c70fb06d8d224d73baf681d2913fe2bdbdaa` |
 | [Cloudflare adapter 1.5.0][cf-patch] | `53fc8e069e7f4951be604eb9eb4eebf738bac14deb637eeea464adf2a44c602f` |
-| [Response Store 1.2.1][rs-patch] | `315a477404b5e4a1dbf47e9768dbaf2a65036da12dac5663bc37f168c60e6b66` |
+| [Response Store 1.2.1][rs-patch] | `ae050415fd44c5557fef05d4739daf3f1504bd72dea41f4d9ba0ea7e1e36b6d1` |
 
-Local verification passed all 208 tests in the 19 focused Wiki files and all
+Local verification passed all 209 tests in the 19 focused Wiki files and all
 four Workshop directory prefetch tests. These include the upstream Vary behavior,
 the new intercept loaders, and A01–A05. The batched purge case uses real local
 R2 and SQLite with a controlled edge response.
@@ -713,23 +713,19 @@ The Production observation is recorded in [#789][issue-789].
   body. The patch has each shard's `CacheMetadata` settle its queue for every
   scoped `purge()` and `invalidate()`. A settlement snapshots the shard's
   tombstone sequence when its first page starts and covers everything queued
-  up to it. Each page is its own Durable Object call and does at most what one
-  alarm retry does: it writes up to 400 R2 tombstones, then sends up to 400
-  queued edge updates, one Workers Cache request per kind for every 100 rows.
-  A large backlog therefore never runs inside one invocation's subrequest
-  budget; the binding asks for pages until the settlement is done. Each
-  accepted request is recorded at once, and a page stops sending at the first
-  refusal; a request unanswered after 60 seconds counts as refused. A refusal
-  does not stop the R2 updates, because R2 answers every Workers Cache miss:
-  the settlement's later pages still write every R2 tombstone and stale
-  rewrite up to the snapshot, and while the shard's last edge request stands
-  refused they send nothing. A first inline page always sends. Default-mode
-  acknowledgement requires the full snapshot to settle. A shard that scheduled
-  its edge flush under `purgeBatchWindow` finishes all R2 updates in its snapshot
-  and leaves the edge rows for its alarm. R2 failures still
-  throw; one ends the settlement after its page, and the caller's retry or the
-  alarm writes the rest. Callers that ask for a page before it starts share
-  it, and pages run one at a time together with the alarm's bounded retry, so
+  up to it. Each page writes up to 400 R2 tombstones and reads the edge rows
+  for purges and invalidations independently. An inline page or alarm sends up
+  to 400 rows per operation in batches of 100. It records each accepted batch
+  immediately. A refusal or a 60-second timeout ends that operation's loop,
+  and the other operation can still clear its rows. After a refusal, continuation
+  pages still drain R2, which serves edge misses.
+  Default-mode acknowledgement requires the full snapshot to settle. With
+  `purgeBatchWindow`, each page confirms or schedules an alarm after draining
+  R2, even when a repeated purge matches zero new rows. An earlier alarm keeps
+  its deadline. A confirmed alarm handles the edge rows, and a scheduling
+  failure triggers an inline flush. R2 failures propagate to the caller.
+  Callers with the same snapshot and deadline can share a queued page. Pages
+  run one at a time together with the alarm's bounded retry, so
   pages and the alarm never send a row twice at once. Two paths can still
   repeat a row's edge update alongside a page: the store's write-failure
   reconciliation (`invalidatePublishedRevision`), which still drains and
@@ -776,9 +772,11 @@ The Production observation is recorded in [#789][issue-789].
   which unpatched 1.1.5 never sends because its retry matches nothing, as in
   the failed-R2-tombstone case. Letting queued edge rows skip the R2-written
   filter fails the test's first half.
-  On 1.2.1 the batched-purge regression verifies that the store finishes R2
-  before returning and defers the edge requests. Driving the scheduled flush
-  with 101 rows and a partial refusal sends only the refused row on retry.
+  On 1.2.1, two batched purges of the same tag return after R2 is updated,
+  with zero inline edge requests. After a partial refusal for 101 rows, the
+  next flush sends only the refused row. With both operation kinds queued,
+  the flush records the accepted invalidation even when the purge is refused.
+  The next flush retries only that purge.
   Overlap between an actual alarm and inline settlement remains unmeasured. A call that
   joins another call's queued page has its own rows included, but ordering a
   purge between that queueing and the page's start needs internals or a fixed

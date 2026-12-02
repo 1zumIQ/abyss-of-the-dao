@@ -201,26 +201,22 @@ refusal (code `1134`), a same-scope retry therefore matched nothing and returned
 
 The patch makes each shard's `CacheMetadata` settle its whole queue for every scoped `purge()`
 and `invalidate()`. A settlement snapshots the shard's tombstone sequence when its first page
-starts and covers everything queued up to it. Each page is its own Durable Object call and does
-at most what one alarm retry does: it writes up to 400 R2 tombstones, then sends up to 400 queued
-edge updates. A large backlog therefore never runs inside one invocation's subrequest budget; the
-binding asks for pages until the settlement is done, and the call reports
-`edgePurgeAccepted: true` once the inline settlement has cleared its snapshot. With a configured
-`purgeBatchWindow`, a shard that scheduled the edge flush finishes the R2 updates before
-returning success. Its alarm sends the queued edge rows in bounded batches. R2 failures still
-throw; one ends the settlement after its page, and the caller's retry or the alarm writes the
-rest. Callers that ask for a page before it starts share it. Pages run one at a time, and the
-alarm's retry joins the same queue, so pages and the alarm never send a row twice at once. Two
+starts and covers everything queued up to it. Each Durable Object call writes up to 400 R2
+updates. An inline flush can send up to 400 purges and 400 invalidations in batches of 100.
+The binding requests pages until the snapshot is settled. With `purgeBatchWindow`, each page
+confirms or schedules an alarm for its edge work, including when the caller matched no new rows.
+An earlier alarm keeps its deadline. If scheduling succeeds, the caller returns success once all
+R2 updates finish. If scheduling fails, the page flushes inline. R2 write failures propagate to
+the caller. Queued pages with the same snapshot and deadline share their work. Pages run one at a
+time, and the alarm's retry joins the same queue, so pages and the alarm never send a row twice at once. Two
 paths can still repeat a row's edge update alongside a page: the store's write-failure
 reconciliation (`invalidatePublishedRevision`), which still drains and purges one key outside the
 queue, and an edge request abandoned after the 60-second timeout below, which may still be in
 flight when a later page or the alarm resends its rows. Both repeat only an idempotent edge
-update. Edge updates go out as one Workers Cache request per kind for every 100 rows. Each
-accepted request is recorded at once and a page stops sending at the first refusal, so no attempt
-resends accepted work. A refusal does not stop the R2 updates, because R2 answers every Workers
-Cache miss: the settlement's later pages still write every R2 tombstone and stale rewrite up to
-the snapshot, and while the shard's last edge request stands refused they send nothing. A first
-page always sends. An edge request unanswered after 60 seconds counts as refused. A shard with
+update. Each accepted batch is recorded immediately. A refusal stops further batches of that
+operation for this flush. The other operation still runs, so an unavailable purge endpoint cannot
+starve invalidations. After a refusal, continuation pages finish outstanding R2 writes, and the
+next settlement or alarm retries the remaining edge rows. An edge request unanswered after 60 seconds counts as refused. A shard with
 nothing queued answers at once. The adapter correction
 [A01](../docs/development/vinext-patch-regression-tracking.md#a01--propagate-unsuccessful-invalidation)
 then throws on `false` to the existing caller retry boundary; no retry owner is added.

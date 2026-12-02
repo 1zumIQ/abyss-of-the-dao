@@ -40,7 +40,7 @@ index 6ad8cd3..654bf42 100644
  export {};
 \ No newline at end of file
 diff --git a/dist/binding.js b/dist/binding.js
-index 062aaa8..9e08bcb 100644
+index 062aaa8..aed86d7 100644
 --- a/dist/binding.js
 +++ b/dist/binding.js
 @@ -1,3 +1,4 @@
@@ -278,7 +278,7 @@ index 062aaa8..9e08bcb 100644
 -		const { failures, reservations } = await this.drainReservations(await Promise.allSettled(this.getMetadataShards().map((metadata) => metadata.invalidateMatching(selectors, invalidatedAt, expiresAt, edgeFlushAt))));
 -		const edgePurgeAccepted = await this.updatePendingEdges(reservations, failures);
 +		// Patched (#755): each shard settles everything queued on it, not only these matches.
-+		const { edgePurgeAccepted, failures, reservations } = await this.settleReservations(await Promise.allSettled(this.getMetadataShards().map((metadata) => metadata.invalidateMatching(selectors, invalidatedAt, expiresAt, edgeFlushAt))));
++		const { edgePurgeAccepted, failures, reservations } = await this.settleReservations(await Promise.allSettled(this.getMetadataShards().map((metadata) => metadata.invalidateMatching(selectors, invalidatedAt, expiresAt, edgeFlushAt))), edgeFlushAt);
  		if (failures.length) throw new AggregateError(failures, "One or more metadata shards failed to invalidate");
  		return {
  			backingStoreUpdated: reservations.some(({ reservation }) => reservation.backingStoreUpdated),
@@ -305,7 +305,7 @@ index 062aaa8..9e08bcb 100644
 +	* call left, which a same-scope retry can no longer match.
  	*/
 -	async updatePendingEdges(reservations, failures) {
-+	async settleReservations(settled) {
++	async settleReservations(settled, edgeFlushAt) {
 +		const failures = settled.flatMap((result) => result.status === "rejected" ? [result.reason] : []);
 +		const reservations = settled.flatMap((result, index) => result.status === "fulfilled" ? [{
 +			metadata: this.getMetadataShard(index),
@@ -316,7 +316,7 @@ index 062aaa8..9e08bcb 100644
 -		for (const result of acknowledged) if (result.status === "rejected") failures.push(result.reason);
 -		else if (!result.value) edgePurgeAccepted = false;
 -		return edgePurgeAccepted;
-+		const settlements = await Promise.allSettled(reservations.map(({ metadata, reservation }) => this.settleShard(metadata, reservation.edgeFlushScheduled === true)));
++		const settlements = await Promise.allSettled(reservations.map(({ metadata }) => this.settleShard(metadata, edgeFlushAt)));
 +		for (const result of settlements) if (result.status === "rejected") failures.push(result.reason);
 +		else {
 +			failures.push(...result.value.failures.map((failure) => new Error(failure)));
@@ -332,10 +332,10 @@ index 062aaa8..9e08bcb 100644
 +	* Patched (#755): ask one shard for settlement pages until it reports done.
 +	* Each page is its own Durable Object call, bounded like one alarm retry.
 +	*/
-+	async settleShard(metadata, skipEdgeFlush) {
++	async settleShard(metadata, edgeFlushAt) {
 +		let throughSequence;
 +		for (;;) {
-+			const page = await metadata.settleTombstones(throughSequence, skipEdgeFlush);
++			const page = await metadata.settleTombstones(throughSequence, edgeFlushAt);
 +			if (page.done) return page;
 +			throughSequence = page.throughSequence;
 +		}
@@ -350,7 +350,7 @@ index 062aaa8..9e08bcb 100644
 +		const matched = await Promise.allSettled(this.getMetadataShards().map((metadata) => metadata.purgeMatching(options, invalidatedAt, edgeFlushAt)));
 +		// Patched (#755): a scoped purge settles everything queued on its shards, not only these matches.
 +		if (!options.purgeEverything) {
-+			const { edgePurgeAccepted, failures, reservations } = await this.settleReservations(matched);
++			const { edgePurgeAccepted, failures, reservations } = await this.settleReservations(matched, edgeFlushAt);
 +			if (failures.length) throw new AggregateError(failures, "One or more metadata shards failed to purge");
 +			return {
 +				backingStoreUpdated: reservations.some(({ reservation }) => reservation.backingStoreUpdated || reservation.pendingTombstones > 0),
@@ -375,7 +375,7 @@ index 062aaa8..9e08bcb 100644
  		return {
  			backingStoreUpdated: reservations.some(({ reservation }) => reservation.backingStoreUpdated || reservation.pendingTombstones > 0),
 diff --git a/dist/metadata-do.d.ts b/dist/metadata-do.d.ts
-index b67a1b2..29d2bac 100644
+index b67a1b2..ea93bf3 100644
 --- a/dist/metadata-do.d.ts
 +++ b/dist/metadata-do.d.ts
 @@ -46,6 +46,15 @@ export type TombstoneDrainResult = {
@@ -402,11 +402,11 @@ index b67a1b2..29d2bac 100644
 +  drainPendingTombstones(limit: number, keyHash?: string, afterKeyHash?: string, tombstoneSequence?: number, throughSequence?: number): Promise<TombstoneDrainResult>;
    retryPendingTombstones(): Promise<boolean>;
 -  listPendingEdgePurges(limit: number, tombstoneSequence?: number): Promise<PurgedEntry[]>;
-+  listPendingEdgePurges(limit: number, tombstoneSequence?: number, throughSequence?: number): Promise<PurgedEntry[]>;
++  listPendingEdgePurges(limit: number, tombstoneSequence?: number, throughSequence?: number, edgeInvalidate?: 0 | 1): Promise<PurgedEntry[]>;
    markTombstonesEdgePurged(entries: PurgedEntry[]): Promise<void>;
    markTombstonesEdgePurgedThrough(tombstoneSequence: number): Promise<void>;
 +  /** Drain a settlement page. When scheduled, the alarm sends its edge updates. */
-+  settleTombstones(throughSequence?: number, skipEdgeFlush?: boolean): Promise<TombstoneSettlement>;
++  settleTombstones(throughSequence?: number, edgeFlushAt?: number): Promise<TombstoneSettlement>;
    inspect(): Promise<StoredEntry[]>;
  };
  type CacheMetadataEnv = {
@@ -424,17 +424,17 @@ index b67a1b2..29d2bac 100644
 -  drainPendingTombstones(limit: number, keyHash?: string, afterKeyHash?: string, tombstoneSequence?: number): Promise<TombstoneDrainResult>;
 -  listPendingEdgePurges(limit: number, tombstoneSequence?: number): PurgedEntry[];
 +  drainPendingTombstones(limit: number, keyHash?: string, afterKeyHash?: string, tombstoneSequence?: number, throughSequence?: number): Promise<TombstoneDrainResult>;
-+  listPendingEdgePurges(limit: number, tombstoneSequence?: number, throughSequence?: number): PurgedEntry[];
++  listPendingEdgePurges(limit: number, tombstoneSequence?: number, throughSequence?: number, edgeInvalidate?: 0 | 1): PurgedEntry[];
    markTombstonesEdgePurged(entries: PurgedEntry[]): void;
    markTombstonesEdgePurgedThrough(tombstoneSequence: number): void;
 +  /** Drain a settlement page. When scheduled, the alarm sends its edge updates. */
-+  settleTombstones(throughSequence?: number, skipEdgeFlush?: boolean): Promise<TombstoneSettlement>;
++  settleTombstones(throughSequence?: number, edgeFlushAt?: number): Promise<TombstoneSettlement>;
    inspect(): StoredEntry[];
  }
  export {};
 \ No newline at end of file
 diff --git a/dist/metadata-do.js b/dist/metadata-do.js
-index 0b4c4df..29b84e9 100644
+index 0b4c4df..5e272e8 100644
 --- a/dist/metadata-do.js
 +++ b/dist/metadata-do.js
 @@ -1,3 +1,4 @@
@@ -447,7 +447,7 @@ index 0b4c4df..29b84e9 100644
  const PENDING_TOMBSTONE_FLUSH_LIMIT = 400;
  const EDGE_FLUSH_BACKLOG_KEY = "edgeFlushBacklog";
 +// Patched (#755): a settlement page does at most what one alarm retry does,
-+// 400 R2 tombstones and 400 edge rows, so each Durable Object call stays within
++// 400 R2 tombstones and 400 edge rows per operation, so each Durable Object call stays within
 +// its subrequest budget. An edge request carries at most 100 tags of one kind
 +// (the binding's CACHE_PURGE_BATCH_SIZE), so each accepted request is recorded at once.
 +const SETTLE_EDGE_BATCH_SIZE = 100;
@@ -463,9 +463,9 @@ index 0b4c4df..29b84e9 100644
  	cleanupAlarmKnown = false;
 +	/** Patched (#755): tombstone work runs one task at a time. */
 +	#tombstoneWork = Promise.resolve();
-+	/** Patched (#755): queued settlement pages by snapshot (`undefined` for a first page); callers asking before one starts share it. */
++	/** Patched (#755): queued pages with the same snapshot and edge flush deadline share one settlement. */
 +	#queuedPages = new Map();
-+	/** Patched (#755): whether the edge refused the last edge request this object sent. */
++	/** Patched (#755): whether either operation was refused in the last edge flush. */
 +	#edgeRefused = false;
  	constructor(ctx, env) {
  		super(ctx, env);
@@ -574,14 +574,14 @@ index 0b4c4df..29b84e9 100644
  		parameters.push(limit);
  		const rows = this.ctx.storage.sql.exec(`SELECT * FROM pending_r2_tombstones
          WHERE ${filters.join(" AND ")}
-@@ -930,11 +948,21 @@ var CacheMetadata = class extends DurableObject {
+@@ -930,11 +948,25 @@ var CacheMetadata = class extends DurableObject {
  			purged
  		};
  	}
 -	listPendingEdgePurges(limit, tombstoneSequence) {
 -		const sequenceFilter = tombstoneSequence === void 0 ? "" : " AND tombstone_sequence = ?";
 +	/** Patched (#755): `throughSequence` lists everything queued up to a settlement's snapshot. */
-+	listPendingEdgePurges(limit, tombstoneSequence, throughSequence) {
++	listPendingEdgePurges(limit, tombstoneSequence, throughSequence, edgeInvalidate) {
 +		const filters = ["r2_complete = 1", "edge_purge_complete = 0"];
 +		const parameters = [];
 +		if (tombstoneSequence !== void 0) {
@@ -592,6 +592,10 @@ index 0b4c4df..29b84e9 100644
 +			filters.push("tombstone_sequence <= ?");
 +			parameters.push(throughSequence);
 +		}
++		if (edgeInvalidate !== void 0) {
++			filters.push("edge_invalidate = ?");
++			parameters.push(edgeInvalidate);
++		}
  		return this.ctx.storage.sql.exec(`SELECT * FROM pending_r2_tombstones
 -        WHERE r2_complete = 1 AND edge_purge_complete = 0${sequenceFilter}
 -        ORDER BY key_hash LIMIT ?`, ...tombstoneSequence === void 0 ? [] : [tombstoneSequence], limit).toArray().map(pendingEntryFromRow);
@@ -600,7 +604,7 @@ index 0b4c4df..29b84e9 100644
  	}
  	markTombstonesEdgePurged(entries) {
  		this.ctx.storage.transactionSync(() => {
-@@ -946,6 +974,117 @@ var CacheMetadata = class extends DurableObject {
+@@ -946,6 +978,115 @@ var CacheMetadata = class extends DurableObject {
  		this.ctx.storage.sql.exec(`DELETE FROM pending_r2_tombstones
        WHERE r2_complete = 1 AND edge_purge_complete = 0 AND tombstone_sequence <= ?`, tombstoneSequence);
  	}
@@ -609,7 +613,7 @@ index 0b4c4df..29b84e9 100644
 +	* invalidate. A settlement covers everything queued here when its first page
 +	* starts: the caller's own tombstones, and any an earlier refused or
 +	* interrupted call left, which a same-scope retry can no longer match. A page
-+	* writes at most 400 R2 tombstones, then sends at most 400 edge updates, like
++	* writes at most 400 R2 tombstones, then sends at most 400 edge updates per operation, like
 +	* one alarm retry; the caller passes `throughSequence` back for the next page
 +	* until `done`. Callers asking for a page before it starts share it, and
 +	* pages never overlap each other or the alarm's retry, so they never send
@@ -621,23 +625,22 @@ index 0b4c4df..29b84e9 100644
 +	* or the alarm resends its rows. Both repeat only an idempotent edge update.
 +	* A refused edge request does not stop the R2 updates: R2 answers every
 +	* edge miss, so the settlement's later pages still write every R2 update
-+	* up to the snapshot. While the last edge request this object sent stands
-+	* refused, those later pages write R2 only; a first page always sends.
++	* up to the snapshot. If either operation was refused in the last flush, those later pages write R2 only; a first page always sends.
 +	* `edgePurgeAccepted` is true only when nothing up to the snapshot is still
 +	* pending, or its edge work is scheduled and all R2 writes succeeded.
 +	*/
-+	async settleTombstones(throughSequence, skipEdgeFlush = false) {
++	async settleTombstones(throughSequence, edgeFlushAt) {
 +		if (!this.#hasPendingTombstones(throughSequence)) return {
 +			done: true,
 +			edgePurgeAccepted: true,
 +			failures: []
 +		};
-+		const pageKey = `${throughSequence}:${skipEdgeFlush}`;
++		const pageKey = `${throughSequence}:${edgeFlushAt ?? "inline"}`;
 +		let page = this.#queuedPages.get(pageKey);
 +		if (!page) {
 +			page = this.#exclusive(() => {
 +				this.#queuedPages.delete(pageKey);
-+				return this.#settlePage(throughSequence ?? this.tombstoneSequence(), throughSequence !== void 0, skipEdgeFlush);
++				return this.#settlePage(throughSequence ?? this.tombstoneSequence(), throughSequence !== void 0, edgeFlushAt);
 +			});
 +			this.#queuedPages.set(pageKey, page);
 +		}
@@ -651,7 +654,7 @@ index 0b4c4df..29b84e9 100644
 +		this.#tombstoneWork = run.then(() => {}, () => {});
 +		return run;
 +	}
-+	async #settlePage(throughSequence, continued, skipEdgeFlush) {
++	async #settlePage(throughSequence, continued, edgeFlushAt) {
 +		if (!this.#hasPendingTombstones(throughSequence)) return {
 +			done: true,
 +			edgePurgeAccepted: true,
@@ -659,7 +662,7 @@ index 0b4c4df..29b84e9 100644
 +			throughSequence
 +		};
 +		const { failures } = await this.drainPendingTombstones(PENDING_TOMBSTONE_FLUSH_LIMIT, void 0, void 0, void 0, throughSequence);
-+		if (skipEdgeFlush) return {
++		if (edgeFlushAt !== void 0 && await this.scheduleEdgeFlush(edgeFlushAt)) return {
 +			done: failures.length > 0 || !this.#hasPendingR2Updates(throughSequence),
 +			edgePurgeAccepted: failures.length === 0,
 +			failures,
@@ -683,24 +686,23 @@ index 0b4c4df..29b84e9 100644
 +	#hasPendingR2Updates(throughSequence) {
 +		return this.ctx.storage.sql.exec("SELECT EXISTS(SELECT 1 FROM pending_r2_tombstones WHERE r2_complete = 0 AND tombstone_sequence <= ?) AS pending", throughSequence).one().pending === 1;
 +	}
-+	/**
-+	* Sends up to `limit` queued edge rows, one request per kind for every 100
-+	* rows, recording each accepted request at once; stops at the first refusal.
-+	*/
++	/** Flush up to `limit` rows per operation. A refusal leaves only that operation's remaining batches for retry. */
 +	async #flushEdgePurges(throughSequence, limit) {
-+		for (let sent = 0; sent < limit;) {
-+			const entries = this.listPendingEdgePurges(Math.min(SETTLE_EDGE_BATCH_SIZE, limit - sent), void 0, throughSequence);
-+			if (!entries.length) return true;
-+			for (const edgeInvalidate of [false, true]) {
-+				const batch = entries.filter((entry) => Boolean(entry.edgeInvalidate) === edgeInvalidate);
-+				if (!batch.length) continue;
-+				this.#edgeRefused = !await this.#purgeEdges(batch);
-+				if (this.#edgeRefused) return false;
++		let anyRefused = false;
++		for (const edgeInvalidate of [0, 1]) {
++			for (let sent = 0; sent < limit;) {
++				const batch = this.listPendingEdgePurges(Math.min(SETTLE_EDGE_BATCH_SIZE, limit - sent), void 0, throughSequence, edgeInvalidate);
++				if (!batch.length) break;
++				if (!await this.#purgeEdges(batch)) {
++					anyRefused = true;
++					break;
++				}
 +				this.markTombstonesEdgePurged(batch);
++				sent += batch.length;
 +			}
-+			sent += entries.length;
 +		}
-+		return true;
++		this.#edgeRefused = anyRefused;
++		return !anyRefused;
 +	}
 +	async #purgeEdges(entries) {
 +		const request = this.getR2TombstoneEdgePurger().purgeR2TombstoneEdges(entries);
