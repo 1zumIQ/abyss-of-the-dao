@@ -245,9 +245,14 @@ describe('publishScriptAssets', () => {
       .filter((upload) => upload.key.startsWith(`scripts/${channel}/latest/`))
       .map((upload) => upload.key);
 
-    expect(uploads.every(({ key }) => key.startsWith(`scripts/${channel}/`))).toBe(true);
+    expect(uploads.filter(({ key }) => !key.startsWith(`scripts/${channel}/`))).toEqual([{
+      key: 'policy/region-availability.json',
+      contentType: 'application/json; charset=utf-8',
+      cacheControl: 'public, max-age=0, s-maxage=3600',
+      bytes: '{}\n',
+    }]);
     const firstLatest = uploads.findIndex(({ key }) => key.startsWith(`scripts/${channel}/latest/`));
-    expect(uploads.slice(0, firstLatest).map(({ key }) => key)).toEqual(releaseKeys);
+    expect(uploads.slice(0, firstLatest).map(({ key }) => key)).toEqual([...releaseKeys, 'policy/region-availability.json']);
     expect(releaseKeys).toEqual(expect.arrayContaining([
       `scripts/${channel}/releases/20260707153022-a1b2c3d/daoyuan-term-widget.js`,
       `scripts/${channel}/releases/20260707153022-a1b2c3d/daoyuan-term-widget.min.js`,
@@ -551,7 +556,8 @@ describe('publishScriptAssets', () => {
       'scripts/prod/latest/daoyuan-term-widget.min.js',
       'scripts/prod/latest/term-index/v52.json',
     ]));
-    expect(uploads.every((upload) => upload.cacheControl === LATEST_CACHE_CONTROL)).toBe(true);
+    expect(uploads).toContainEqual(expect.objectContaining({ key: 'policy/region-availability.json' }));
+    expect(uploads.filter(({ key }) => key.startsWith('scripts/prod/latest/')).every((upload) => upload.cacheControl === LATEST_CACHE_CONTROL)).toBe(true);
     const promotedManifest = uploads.find((upload) => upload.key.endsWith('/manifest.json'))?.bytes ?? 'null';
     expect(JSON.parse(promotedManifest)).toMatchObject({
       schemaVersion: SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,

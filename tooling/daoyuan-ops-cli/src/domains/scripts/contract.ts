@@ -53,7 +53,7 @@ export const scriptsPublishContract = defineOperationContract({
 
 export const scriptsSyncRulesContract = defineOperationContract({
   id: 'scripts.sync-rules',
-  summary: 'Plan Scripts CDN Cache Rules; --check fails on drift, --apply synchronizes and verifies',
+  summary: 'Plan Scripts CDN cache and response header rules; --check fails on drift, --apply synchronizes and verifies',
   input: z.strictObject({
     zoneId: zoneIdSchema,
     check: switchFlag('Fail when the zone has drifted'),

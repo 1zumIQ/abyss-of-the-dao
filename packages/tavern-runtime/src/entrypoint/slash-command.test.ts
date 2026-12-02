@@ -50,6 +50,7 @@ function clearSlashCommandApi(): void {
 
 afterEach(() => {
   clearSlashCommandApi();
+  Reflect.deleteProperty(window, Symbol.for('@daoyuan/workshop/tavern/slash-dispatcher'));
 });
 
 describe('Workshop Tavern slash command', () => {
@@ -67,16 +68,18 @@ describe('Workshop Tavern slash command', () => {
     expect(open).toHaveBeenCalledTimes(2);
   });
 
-  it('replaces the current command on every bootstrap and uses the latest open capability', () => {
+  it('keeps a single command and delegates to the latest live runtime', () => {
     const api = installSlashCommandApi();
     const firstOpen = vi.fn();
     const currentOpen = vi.fn();
 
     registerWorkshopSlashCommand(window, firstOpen);
+    const firstCommand = api.command(WORKSHOP_OPEN_SLASH_COMMAND);
     registerWorkshopSlashCommand(window, currentOpen);
 
     const currentCommand = api.command(WORKSHOP_OPEN_SLASH_COMMAND);
     expect(currentCommand?.callback()).toBe('');
+    expect(currentCommand).toBe(firstCommand);
     expect(firstOpen).not.toHaveBeenCalled();
     expect(currentOpen).toHaveBeenCalledOnce();
   });

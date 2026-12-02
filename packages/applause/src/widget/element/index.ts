@@ -146,7 +146,7 @@ export function registerDaoyuanApplauseElement(surfaceWindow: Window = window): 
       window.addEventListener('pagehide', this.handlePageHide);
       runtime?.register(this);
       this.refreshConfig(false);
-      this.observePrewarm();
+      if (this.config && !this.hasAttribute('disabled')) this.observePrewarm();
     }
 
     disconnectedCallback(): void {
@@ -171,9 +171,16 @@ export function registerDaoyuanApplauseElement(surfaceWindow: Window = window): 
       }
     };
 
-    attributeChangedCallback(): void {
+    attributeChangedCallback(name: string): void {
       if (!applauseElements.has(this)) return;
+      const hadConfig = Boolean(this.config);
       this.refreshConfig(true);
+      if (!this.config || this.hasAttribute('disabled')) {
+        this.intersectionObserver?.disconnect();
+        this.intersectionObserver = undefined;
+      } else if (!hadConfig || name === 'disabled') {
+        this.observePrewarm();
+      }
     }
 
     retry(): void {
@@ -313,18 +320,19 @@ export function registerDaoyuanApplauseElement(surfaceWindow: Window = window): 
     }
 
     private observePrewarm(): void {
-      if (this.hasAttribute('disabled')) return;
       if (typeof IntersectionObserver !== 'function') {
         runtime?.prewarm();
         return;
       }
-      this.intersectionObserver = new IntersectionObserver((entries) => {
-        if (!applauseElements.has(this) || !entries.some((entry) => entry.isIntersecting)) return;
-        this.intersectionObserver?.disconnect();
+      const observer = new IntersectionObserver((entries) => {
+        if (observer !== this.intersectionObserver || !applauseElements.has(this)
+          || !this.config || this.hasAttribute('disabled') || !entries.some((entry) => entry.isIntersecting)) return;
+        observer.disconnect();
         this.intersectionObserver = undefined;
         runtime?.prewarm();
       }, { rootMargin: '25% 0px' });
-      this.intersectionObserver.observe(this);
+      this.intersectionObserver = observer;
+      observer.observe(this);
     }
 
     private readonly handleKeyDown = (event: KeyboardEvent) => {
@@ -383,6 +391,9 @@ function installCaptureCoordinator(): void {
 
   document.addEventListener('pointerdown', (event) => {
     if (!isPrimaryPointerStart(event)) return;
+    if (capturedPointer?.owner.dataset.state === 'loading'
+      && capturedPointer.owner.dataset.holdState === 'arming'
+      && capturedPointer.pointerId !== event.pointerId) return;
     const element = resolveApplauseTarget(event);
     if (!element || element.isInteractionDisabled()) return;
     suppressHostInteraction(event);

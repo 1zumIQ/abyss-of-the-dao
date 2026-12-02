@@ -1,3 +1,8 @@
+import { createCloudflareWafPlanner, CLOUDFLARE_WAF_PHASES } from '@daoyuan/cloudflare-waf/rules';
+import { stableSerialize } from '@daoyuan/cloudflare-waf/fingerprint';
+import { syncCloudflareWafPhases, type CloudflareWafSyncDependencies } from '@daoyuan/cloudflare-waf/sync';
+import { createCloudflareWafClient } from '@daoyuan/cloudflare-waf/waf-client';
+import { createScriptCdnRegionRules } from './script-cdn-region-rules';
 import {
   assertCloudflareCacheRulesResponse,
   createScriptCdnCacheRules,
@@ -15,6 +20,7 @@ const CACHE_RULES_PHASE = 'http_request_cache_settings';
 const CLOUDFLARE_API_ORIGIN = 'https://api.cloudflare.com/client/v4';
 
 export type ScriptCdnCacheSyncDependencies = Readonly<{
+  transforms: CloudflareWafSyncDependencies;
   readRuleset(): Promise<ScriptCdnCacheRuleset | null>;
   createRuleset(rules: readonly ScriptCdnCacheRule[]): Promise<void>;
   addRule(rulesetId: string, rule: ScriptCdnCacheRule): Promise<void>;
@@ -38,6 +44,27 @@ export async function syncScriptCdnCacheRules(
   apply: boolean,
   assetOrigin: string,
   dependencies: ScriptCdnCacheSyncDependencies,
+): Promise<ScriptCdnCacheSyncSummary> {
+  const cache = await syncCacheRules(apply, assetOrigin, dependencies);
+  const desired = createScriptCdnRegionRules(new URL(assetOrigin).hostname);
+  const transforms = await syncCloudflareWafPhases(apply, dependencies.transforms, {
+    label: 'Scripts CDN response headers',
+    phases: [CLOUDFLARE_WAF_PHASES.responseHeadersTransform],
+    toolkit: createCloudflareWafPlanner(desired, new Set()),
+  });
+  const changed = new Set(transforms.changes.map(({ ref }) => ref));
+  return {
+    ...cache,
+    add: [...cache.add, ...transforms.changes.filter(({ kind }) => kind === 'add').map(({ ref }) => ref)],
+    update: [...cache.update, ...transforms.changes.filter(({ kind }) => kind === 'update').map(({ ref }) => ref)],
+    reuse: [...cache.reuse, ...desired.filter(({ ref }) => !changed.has(ref)).map(({ ref }) => ref)],
+    drift: cache.drift || changed.size > 0,
+    applied: cache.applied || transforms.applied,
+  };
+}
+
+async function syncCacheRules(
+  apply: boolean, assetOrigin: string, dependencies: ScriptCdnCacheSyncDependencies,
 ): Promise<ScriptCdnCacheSyncSummary> {
   const desiredRules = createScriptCdnCacheRules(assetOrigin);
   const initial = await dependencies.readRuleset();
@@ -84,11 +111,17 @@ export async function syncScriptCdnCacheRules(
   if (!readback) {
     throw new Error('Cloudflare Cache Rules readback is missing after synchronization');
   }
+  const managed = new Set(desiredRules.map(({ ref }) => ref));
+  const unmanaged = (ruleset: ScriptCdnCacheRuleset | null) =>
+    stableSerialize((ruleset?.rules ?? []).filter(({ ref }) => !ref || !managed.has(ref)));
+  if (unmanaged(readback) !== unmanaged(initial)) {
+    throw new Error('Scripts CDN cache synchronization changed an unmanaged rule');
+  }
   const readbackPlan = planScriptCdnCacheRules(readback.rules, desiredRules);
   if (readbackPlan.add.length > 0 || readbackPlan.update.length > 0) {
     throw new Error('Cloudflare Cache Rules readback does not match the repository contract');
   }
-  dependencies.log('Applied and verified both Scripts CDN Cache Rules.');
+  dependencies.log('Applied and verified Scripts CDN Cache Rules.');
   return summary(true, true);
 }
 
@@ -99,7 +132,9 @@ export function createCloudflareDependencies(
   const token = options.token ?? readWranglerAuthToken();
   const entrypointPath = `/zones/${zoneId}/rulesets/phases/${CACHE_RULES_PHASE}/entrypoint`;
 
+  const log = options.log ?? ((message: string) => console.log(message));
   return {
+    transforms: { ...createCloudflareWafClient(zoneId, { packageFilter: '@daoyuan/scripts', token }), log },
     async readRuleset() {
       const response = await cloudflareRequest(token, entrypointPath, { method: 'GET' });
       if (response.status === 404) return null;
@@ -136,7 +171,7 @@ export function createCloudflareDependencies(
       );
       assertCloudflareCacheRulesResponse(response.body);
     },
-    log: options.log ?? ((message) => console.log(message)),
+    log,
   };
 }
 

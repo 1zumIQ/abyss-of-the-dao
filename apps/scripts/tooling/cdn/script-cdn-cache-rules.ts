@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { stableSerialize } from '@daoyuan/cloudflare-waf/fingerprint';
+import { markerExpression } from './script-cdn-region-rules';
 import { DEFAULT_SCRIPT_CDN_ORIGIN } from './script-cdn-delivery';
 
 const cacheTtlSchema = z.object({
@@ -72,13 +73,14 @@ function cacheRule(
   ref: string,
   description: string,
   expression: string,
+  browserMode = 'respect_origin',
 ): ScriptCdnCacheRule {
   return {
     action: 'set_cache_settings',
     action_parameters: {
       cache: true,
       edge_ttl: { mode: 'respect_origin' },
-      browser_ttl: { mode: 'respect_origin' },
+      browser_ttl: { mode: browserMode },
     },
     description,
     enabled: true,
@@ -106,6 +108,12 @@ export function createScriptCdnCacheRules(
       `(${hostExpression} and (`
         + 'starts_with(http.request.uri.path, "/scripts/prod/releases/") or '
         + 'starts_with(http.request.uri.path, "/scripts/preview/releases/")))'
+    ),
+    cacheRule(
+      'daoyuan_scripts_region_policy_cache',
+      'Cache the shared Scripts CDN regional marker at the edge',
+      `(${markerExpression(hostname)})`,
+      'bypass_by_default',
     ),
   ]);
 }
