@@ -45,14 +45,15 @@ function setupHost() {
   const state = { primary: 'Book A' as string | null, publications: 0, registrations: 0, notices: [] as string[] };
   type Command = { name: string; callback(): string };
   const commands: Record<string, Command> = {};
-  const listeners = new Map<string, Set<() => void>>();
+  type Listener = (...args: unknown[]) => void;
+  const listeners = new Map<string, Set<Listener>>();
   const events = {
-    on(event: string, listener: () => void) {
-      const set = listeners.get(event) ?? new Set<() => void>();
+    on(event: string, listener: Listener) {
+      const set = listeners.get(event) ?? new Set<Listener>();
       listeners.set(event, set.add(listener));
     },
-    removeListener(event: string, listener: () => void) { listeners.get(event)?.delete(listener); },
-    emit(event: string) { for (const listener of listeners.get(event) ?? []) listener(); },
+    removeListener(event: string, listener: Listener) { listeners.get(event)?.delete(listener); },
+    emit(event: string, ...args: unknown[]) { for (const listener of listeners.get(event) ?? []) listener(...args); },
   };
   const context = {
     characterId: 0, characters: [{ avatar: 'card.png', name: 'Card', data: { extensions: {} } }],
@@ -119,10 +120,16 @@ test('settles a submitted Worldbook edit after its Helper runner is removed', as
     contentType: 'text/javascript',
     body: 'export function loadWorldInfo() {} export const worldInfoCache = new Map();',
   }));
-  await page.evaluate(async () => {
-    const world: { loadWorldInfo(): void } = await import(new URL('/scripts/world-info.js', location.href).href);
+  const parent = await page.evaluateHandle(async () => {
+    const world: { loadWorldInfo(): void; worldInfoCache: Map<string, unknown> } =
+      await import(new URL('/scripts/world-info.js', location.href).href);
     window.fixture.context.loadWorldInfo = world.loadWorldInfo;
     window.fixture.state.primary = null;
+    const updates: unknown[] = [];
+    window.fixture.context.eventSource.on('worldinfo_updated', (name, data) => {
+      if (!document.getElementById('character-runner')) updates.push({ name, data });
+    });
+    return { updates, cache: world.worldInfoCache };
   });
   let finish!: () => void;
   const response = new Promise<void>((resolve) => { finish = resolve; });
@@ -141,7 +148,10 @@ test('settles a submitted Worldbook edit after its Helper runner is removed', as
     await page.evaluate(() => document.getElementById('character-runner')!.remove());
     finish();
     await write;
-    expect(edits).toEqual([{ name: 'Managed', data: { entries: {} } }]);
+    const submitted = { name: 'Managed', data: { entries: {} } };
+    expect(edits).toEqual([submitted]);
+    expect(await parent.evaluate(({ updates, cache }) => ({ updates, cached: cache.get('Managed') })))
+      .toEqual({ updates: [submitted], cached: submitted.data });
   } finally {
     finish();
   }

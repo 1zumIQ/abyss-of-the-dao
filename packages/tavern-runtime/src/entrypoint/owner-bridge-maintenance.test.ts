@@ -13,13 +13,14 @@ function tavernPage(input: Readonly<{
   persistedCharacters?: Readonly<Record<string, unknown>>;
   worldbooks?: Record<string, unknown>;
   deleteWorldbook?: (name: string) => unknown;
-  saveWorldInfo?: boolean;
+  loadWorldInfo?: boolean;
   /** The Worldbook list this page loaded. SillyTavern deletes only a book it names and reloads it on request. */
   listedNames?: readonly string[];
   /** How many list reloads receive a response that predates the current files, as on TauriTavern. */
   staleListReloads?: number;
 }>) {
-  const host = createOwnerHost({ nativeWorldbooks: input.saveWorldInfo });
+  const host = createOwnerHost();
+  if (input.loadWorldInfo === false) delete host.context.loadWorldInfo;
   const worldbooks = host.server.worldbooks;
   for (const [name, book] of Object.entries(input.worldbooks ?? {})) worldbooks.set(name, book);
   host.server.charLore = [...(input.charLore ?? [])];
@@ -248,7 +249,7 @@ describe('Workshop owner bridge installation maintenance', () => {
       extra: { otherExtension: { kept: true } },
     };
     const book = { entries: { 0: binding, 1: ledger, 2: custom, 3: 'unusable item' }, originalData: { kept: 1 } };
-    const page = tavernPage({ worldbooks: { [`${prefix}e`]: book }, saveWorldInfo: true });
+    const page = tavernPage({ worldbooks: { [`${prefix}e`]: book } });
     const detach = page.bridge.detachWorkshopWorldbookBinding as (name: unknown, expected: unknown) => Promise<void>;
 
     await expect(detach(`${prefix}e`, requireCanonicalJson({ entries: {} }))).rejects.toMatchObject({
@@ -266,8 +267,8 @@ describe('Workshop owner bridge installation maintenance', () => {
     });
   });
 
-  it('offers detach only when SillyTavern can save Worldbooks', () => {
-    expect(tavernPage({}).bridge).not.toHaveProperty('detachWorkshopWorldbookBinding');
+  it('offers detach only when the active World Info loader is available', () => {
+    expect(tavernPage({ loadWorldInfo: false }).bridge).not.toHaveProperty('detachWorkshopWorldbookBinding');
   });
 
   it('reports a deletion Helper did not perform', async () => {

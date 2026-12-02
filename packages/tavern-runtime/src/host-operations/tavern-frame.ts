@@ -24,7 +24,7 @@ export type { TavernBodyProgress, TavernResponseObserver } from './http';
 /** SillyTavern context members a frame operation uses; `extensionPrompts` is a record, the rest are functions. */
 type TavernContextMember =
   | 'getRequestHeaders' | 'selectCharacterById' | 'reloadCurrentChat' | 'saveSettingsDebounced'
-  | 'getOneCharacter' | 'saveWorldInfo' | 'reloadWorldInfoEditor' | 'loadWorldInfo'
+  | 'getOneCharacter' | 'reloadWorldInfoEditor' | 'loadWorldInfo'
   | 'setExtensionPrompt' | 'extensionPrompts' | 'getCurrentChatId' | 'updateWorldInfoList';
 /** Tavern Helper functions projected into the script frame. */
 type TavernHelperFunction =
@@ -75,6 +75,12 @@ export interface TavernFrame {
   readonly ownerWindow: Window;
   /** Native parent subscriptions when supported, otherwise removable Helper subscriptions. */
   readonly ownerEvents: HostEventSource;
+  /**
+   * Like `ownerEvents`, preferring native `makeFirst` (then Helper `eventMakeFirst`,
+   * then `eventOn`) so synchronous acknowledgement observers survive runner teardown
+   * and run before earlier asynchronous extension listeners.
+   */
+  readonly ownerFirstEvents: HostEventSource;
   /** A context member throws TypeError('SillyTavern context is unavailable') without a context. */
   has(capability: TavernFrameCapability): boolean;
 
@@ -120,15 +126,6 @@ export interface TavernFrame {
   replaceCharacterScriptTrees(trees: unknown): unknown;
   /** `eventOn` and `eventRemoveListener` are looked up at subscribe; the listener is registered unwrapped. */
   readonly events: HostEventSource;
-  /**
-   * Like `events`, but registers with `eventMakeFirst` where Tavern Helper has
-   * it, so the listener runs before handlers registered earlier. SillyTavern
-   * awaits listeners one at a time, so an earlier extension listener that
-   * never settles would otherwise withhold the event. Only synchronous
-   * acknowledgement observers belong here; without `eventMakeFirst` it falls
-   * back to `eventOn`.
-   */
-  readonly firstEvents: HostEventSource;
   releaseEventListener(event: string, listener: HostEventListener): void;
   readButtonEvent(buttonName: string): unknown;
 
@@ -186,7 +183,7 @@ function isObjectLike(value: unknown): value is object {
 
 const contextMembers: ReadonlySet<string> = new Set<TavernContextMember>([
   'getRequestHeaders', 'selectCharacterById', 'reloadCurrentChat', 'saveSettingsDebounced',
-  'getOneCharacter', 'saveWorldInfo', 'reloadWorldInfoEditor', 'loadWorldInfo',
+  'getOneCharacter', 'reloadWorldInfoEditor', 'loadWorldInfo',
   'setExtensionPrompt', 'extensionPrompts', 'getCurrentChatId', 'updateWorldInfoList',
 ]);
 
@@ -224,10 +221,16 @@ export function connectTavernFrame(frameWindow: Window, loadWorldInfo: WorldInfo
   };
 
   const events: HostEventSource = (event, listener) => subscribeFrameEvent('eventOn', event, listener);
+  const firstEvents: HostEventSource = (event, listener) => subscribeFrameEvent(
+    typeof frame.eventMakeFirst === 'function' ? 'eventMakeFirst' : 'eventOn',
+    event,
+    listener,
+  );
   return Object.freeze({
     window: frameWindow,
     ownerWindow: owner,
     get ownerEvents() { return nativeTavernEvents(findSillyTavernContext(owner)) ?? events; },
+    get ownerFirstEvents() { return nativeTavernEvents(findSillyTavernContext(owner), true) ?? firstEvents; },
     has: (capability: TavernFrameCapability) => {
       if (capability === 'fetch') return typeof Reflect.get(owner, 'fetch') === 'function';
       if (contextMembers.has(capability)) {
@@ -296,11 +299,6 @@ export function connectTavernFrame(frameWindow: Window, loadWorldInfo: WorldInfo
     readScriptTrees: (scope: TavernScriptScope) => callFrame('getScriptTrees', { type: scope }),
     replaceCharacterScriptTrees: (trees: unknown) => callFrame('replaceScriptTrees', trees, { type: 'character' }),
     events,
-    firstEvents: (event: string, listener: HostEventListener) => subscribeFrameEvent(
-      typeof frame.eventMakeFirst === 'function' ? 'eventMakeFirst' : 'eventOn',
-      event,
-      listener,
-    ),
     releaseEventListener: (event: string, listener: HostEventListener) => {
       callFrame('eventRemoveListener', event, listener);
     },
