@@ -79,10 +79,12 @@ describe('self-contained character creator Regex build', () => {
       expect(view.getByRole('textbox', { name: /Name/u })).toHaveProperty('value', '林青');
       const global: unknown = Reflect.get(dom.window, 'DaoYuanCharacterCreator');
       expect(global).toEqual(expect.objectContaining({ mountCharacterCreator: expect.any(Function), bootstrapCharacterCreator: expect.any(Function) }));
-      fireEvent.change(view.getByRole('combobox', { name: 'Language' }), { target: { value: 'zh' } });
+      // Language lives in the header's More options menu.
+      fireEvent.click(view.getByRole('button', { name: 'More options' }));
+      const language = await vi.waitFor(() => view.getByRole('combobox', { name: 'Language' }));
+      fireEvent.change(language, { target: { value: 'zh' } });
       await vi.waitFor(() => expect(view.getByRole('navigation', { name: '开局创建步骤' })).toBeTruthy());
-      const navigation = within(view.getByRole('navigation', { name: '开局创建步骤' }));
-      fireEvent.click(navigation.getByRole('button', { name: /开局总览/u }));
+      // Without ResizeObserver the frame counts as wide, so the overview with Start game sits beside the form.
       await vi.waitFor(() => expect(view.getByRole('button', { name: /开始游戏/u })).toHaveProperty('disabled', true));
       fireEvent.click(view.getByRole('button', { name: '工坊预设' }));
       await vi.waitFor(() => expect(view.getByRole('heading', { name: '青丘来客' })).toBeTruthy());

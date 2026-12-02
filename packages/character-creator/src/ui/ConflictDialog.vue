@@ -46,7 +46,7 @@ const resolutions = reactive<Record<string, 'keep' | 'replace'>>(Object.fromEntr
           >{{ ccText('Replace item') }}</label>
       </div>
     </fieldset>
-    <footer class="cc-dialog__footer">
+    <template #footer>
       <button
         type="button"
         class="cc-button cc-button--quiet"
@@ -61,6 +61,6 @@ const resolutions = reactive<Record<string, 'keep' | 'replace'>>(Object.fromEntr
       >
         {{ ccText('Apply') }}
       </button>
-    </footer>
+    </template>
   </CreatorDialog>
 </template>
