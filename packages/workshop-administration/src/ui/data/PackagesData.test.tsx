@@ -90,14 +90,14 @@ const navigationResponse = (
 function stubServer(
   responses: readonly (() => Response | Promise<Response>)[],
   navigation: () => Response | Promise<Response> = navigationResponse,
-  signedIn = true,
+  signedIn = () => true,
 ) {
   const reads: URL[] = [];
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input), window.location.origin);
     if (url.pathname === '/workshop/api/admin/navigation') return navigation();
     if (url.pathname === '/api/auth/session') {
-      return Response.json(authSessionResponseCodec.encode(signedIn ? {
+      return Response.json(authSessionResponseCodec.encode(signedIn() ? {
         authenticated: true, sessionKey: 's'.repeat(24),
         profile: { username: 'snow', displayName: 'Snow', avatarUrl: null },
         expiresAt: new Date(Date.now() + 60_000).toISOString(),
@@ -170,11 +170,13 @@ describe('PackagesData navigation access', () => {
   });
 
   const forbidden = t('administrationdenied.pageIsForReviewersAndAdministrators', { page: works });
-  it.each([
+  const deniedStates = [
     ['signed out', () => new Response(null, { status: 401 }), false, tShell('failurestate.signInToManageTheWorkshop')],
     ['no management access', () => navigationResponse('none', []), true, forbidden],
-  ] as const)('shows the access state for %s without reading packages', async (_name, navigation, signedIn, heading) => {
-    const reads = stubServer([listed()], navigation, signedIn);
+  ] as const;
+
+  it.each(deniedStates)('shows the access state for %s without reading packages', async (_name, navigation, signedIn, heading) => {
+    const reads = stubServer([listed()], navigation, () => signedIn);
     renderPackages();
 
     expect(await screen.findByRole('heading', { name: heading })).toBeVisible();
@@ -182,16 +184,16 @@ describe('PackagesData navigation access', () => {
     expect(reads).toHaveLength(0);
   });
 
-  it('withdraws the rail and cached list when navigation revokes access', async () => {
-    let navigation = () => navigationResponse();
-    const reads = stubServer([listed()], () => navigation());
+  it.each(deniedStates)('withdraws the rail and cached list when navigation changes to %s', async (_name, navigation, signedIn, heading) => {
+    let revoked = false;
+    const reads = stubServer([listed()], () => revoked ? navigation() : navigationResponse(), () => !revoked || signedIn);
     renderPackages();
     await screen.findByRole('table');
 
-    navigation = () => new Response(null, { status: 403 });
+    revoked = true;
     fireEvent.click(screen.getByRole('button', { name: 'Refresh navigation' }));
 
-    expect(await screen.findByRole('heading', { name: forbidden })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: heading })).toBeVisible();
     expect(within(rail()).queryAllByRole('link')).toHaveLength(0);
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
     expect(reads).toHaveLength(1);

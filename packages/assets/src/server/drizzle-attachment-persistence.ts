@@ -44,9 +44,10 @@ export function createDrizzleWorkshopImageAttachmentPersistence(
           eq(workshopImageUploadIntents.environment, record.environment),
           eq(workshopImageUploadIntents.resourceKind, 'image'),
         ));
-      if (!intent?.draftId) return failure('UPLOAD_INTENT_NOT_FOUND');
+      if (!intent?.draftId) return rejection('UPLOAD_INTENT_NOT_FOUND');
       const scope = await readAuthorizedDraftPackageScope(transaction, record.actor, intent.draftId);
-      if (!scope || scope.packageRecordId !== intent.packageRecordId) return failure('UPLOAD_INTENT_NOT_FOUND');
+      if (!scope) return rejection('UPLOAD_INTENT_NOT_FOUND');
+      if (scope.packageRecordId !== intent.packageRecordId) return failure('UPLOAD_INTENT_NOT_FOUND');
       const result = await expireDrizzleWorkshopImageUpload(transaction, {
         environment: record.environment,
         uploadIntentId: record.uploadIntentId,
@@ -55,7 +56,7 @@ export function createDrizzleWorkshopImageAttachmentPersistence(
         cause: 'cancel',
         ownerProfileId: effectivePrivateResourceOwner(record.actor, scope),
       });
-      if (result.status === 'not_found') return failure('UPLOAD_INTENT_NOT_FOUND');
+      if (result.status === 'not_found') return rejection('UPLOAD_INTENT_NOT_FOUND');
       if (result.status !== 'completed') return failure('UPLOAD_INTENT_STATE_CONFLICT');
       return success(Object.freeze({
         uploadIntentId: result.uploadIntentId,
@@ -114,24 +115,31 @@ export function createDrizzleWorkshopImageAttachmentPersistence(
             eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
             eq(workshopImageUploadIntents.resourceKind, 'image'),
             eq(workshopImageUploadIntents.ownerProfileId, resourceOwnerProfileId),
-            eq(workshopImageUploadIntents.packageRecordId, lockedDraft.packageRecordId),
             eq(workshopImageUploadIntents.draftId, record.draftId),
             eq(workshopImageUploadIntents.environment, record.environment),
           ))
           .for('update');
-        if (!intent) throw new WorkshopImageError(
+        if (!intent) throw markExpectedRejection(new WorkshopImageError(
+          'UPLOAD_INTENT_NOT_FOUND',
+          'The requested normalized image upload does not exist',
+        ));
+        if (intent.packageRecordId !== lockedDraft.packageRecordId) throw new WorkshopImageError(
           'UPLOAD_INTENT_NOT_FOUND',
           'The requested normalized image upload does not exist',
         );
-        if (intent.state !== 'ready') throw new WorkshopImageError(
-          'UPLOAD_INTENT_STATE_CONFLICT',
-          'The normalized image upload is not ready to attach',
-        );
+        if (intent.state !== 'ready') {
+          const error = new WorkshopImageError(
+            'UPLOAD_INTENT_STATE_CONFLICT',
+            'The normalized image upload is not ready to attach',
+          );
+          if (intent.state === 'expired') markExpectedRejection(error);
+          throw error;
+        }
         if (intent.uploadDeadlineAt <= record.attachedAt) {
-          throw new WorkshopImageError(
+          throw markExpectedRejection(new WorkshopImageError(
             'UPLOAD_INTENT_EXPIRED',
             'The normalized image upload has expired before attachment',
-          );
+          ));
         }
         const [object] = await readTransaction
           .select()
@@ -336,10 +344,10 @@ export function createDrizzleWorkshopImageAttachmentPersistence(
               eq(workshopImageUploadIntents.draftId, record.draftId),
               sql`${workshopImageUploadIntents.uploadDeadlineAt} > clock_timestamp()`,
             )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
-            if (!attached) throw new WorkshopImageError(
+            if (!attached) throw markExpectedRejection(new WorkshopImageError(
               'UPLOAD_INTENT_EXPIRED',
               'The normalized image upload expired before the attachment committed',
-            );
+            ));
 
           },
         };

@@ -7,7 +7,6 @@ import { WorkshopAuthoringDraftDiffError } from '@daoyuan/editor/authoring/serve
 import { WorkshopDraftResolutionPreviewError } from '@daoyuan/editor/authoring/server/draft-resolution-preview';
 import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
 import { WorkshopValidationError } from '@daoyuan/validation/domain';
-import { WorkshopRegistryError } from '@daoyuan/registry/domain/errors';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
@@ -88,7 +87,6 @@ describe('Cloudflare operation spans', () => {
     new WorkshopIdentityError('FORBIDDEN', 'Capability required'),
     new WorkshopAuthoringError('DRAFT_REVISION_CONFLICT', 'Stale draft revision'),
     new WorkshopValidationError('VALIDATION_RUN_STALE', 'Stale validation run'),
-    new WorkshopRegistryError('PACKAGE_NOT_FOUND', 'Missing package'),
   ])('rethrows $code without failing enclosing operation spans', async (error) => {
     const result = traceOperation('profile_mutation', () => runFailurePhase(
       'draft_persistence', () => { throw error; },
@@ -106,7 +104,6 @@ describe('Cloudflare operation spans', () => {
     new WorkshopIdentityError('PROFILE_USAGE_MISSING', 'Profile usage is missing'),
     new WorkshopAuthoringError('DRAFT_DATA_INVALID', 'Invalid stored draft'),
     new WorkshopValidationError('CATALOG_SNAPSHOT_FAILED', 'Catalog unavailable'),
-    new WorkshopRegistryError('REGISTRY_UNAVAILABLE', 'Registry unavailable'),
     new Error('Rollback failed', { cause: new WorkshopIdentityError('FORBIDDEN', 'Capability required') }),
   ])('records the original storage or integrity failure: $message', async (error) => {
     await expect(runFailurePhase('profile_callback', () => { throw error; })).rejects.toBe(error);

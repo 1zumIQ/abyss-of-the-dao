@@ -192,7 +192,7 @@ describe('Script Review Agent policy', () => {
     }).success).toBe(false);
   });
 
-  it('reads each cited view once and returns interleaved snippets in answer order', async () => {
+  it('reads each cited view once, originals first, and returns snippets in answer order', async () => {
     const context = { scriptEntryIds: [scriptA, scriptB], derivedViews: [scriptA, scriptB].map(entryId => ({
       entryId, derivedViewId: 'webcrack',
     })), toolComments: 0, summaryMax: 100 };
@@ -201,17 +201,27 @@ describe('Script Review Agent policy', () => {
       location: { startLine: line, startColumn: 1, endLine: line, endColumn: 6 },
       explanation: 'Cited code', evidence: 'demonstrated',
     });
-    const draft = { overview: 'Reviewed', scripts: [scriptA, scriptB].map(entryId => ({ entryId, summary: 'Reviewed' })),
-      comments: [comment(scriptA, 2), comment(scriptB, 1), comment(scriptA, 1), comment(scriptB, 1)] };
-    const reads: string[] = [];
+    const draft = {
+      overview: 'Reviewed',
+      scripts: [scriptA, scriptB].map(entryId => ({ entryId, summary: 'Reviewed' })),
+      comments: [
+        comment(scriptA, 2),
+        { ...comment(scriptA, 1), view: { kind: 'original' } },
+        comment(scriptB, 1),
+        comment(scriptA, 1),
+        comment(scriptB, 1),
+      ],
+    };
+    const reads: [string, string][] = [];
 
-    const check = await checkScriptReviewAgentAnswer(draft, context, async entryId => {
-      reads.push(entryId);
+    const check = await checkScriptReviewAgentAnswer(draft, context, async (entryId, view) => {
+      reads.push([entryId, view.kind]);
+      if (view.kind === 'original') return 'input';
       return entryId === scriptA ? 'first\nlater' : 'other';
     });
 
-    expect(check).toEqual({ ok: true, citedCode: ['later', 'other', 'first', 'other'] });
-    expect(reads).toEqual([scriptA, scriptB]);
+    expect(check).toEqual({ ok: true, citedCode: ['later', 'input', 'other', 'first', 'other'] });
+    expect(reads).toEqual([[scriptA, 'original'], [scriptA, 'derived'], [scriptB, 'derived']]);
   });
 
   it('limits Agent comments to what the report still holds', () => {

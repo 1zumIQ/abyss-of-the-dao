@@ -5,7 +5,6 @@ import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { StringDecoder } from 'node:string_decoder';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { z } from 'zod';
@@ -25,6 +24,9 @@ const HOST_ENTRY = fileURLToPath(new URL('./serve-fixture.ts', import.meta.url))
 const TSX_LOADER = pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href;
 const IDENTITY_TIMEOUT_MS = 2_000;
 const STOP_TIMEOUT_MS = 15_000;
+const LAUNCH_LOG_SCAN_BYTES = 64 * 1024;
+// Node reports the listen error directly. Tavern formats its own address-in-use message.
+const BIND_ERROR_PATTERN = /\blisten EADDRINUSE: address already in use \S+:(\d+)\b|\bAddress 127\.0\.0\.1:(\d+) is already in use/gu;
 const run = promisify(execFile);
 
 const hostRecordSchema = z.object({ pid: z.number().int().positive(), startedAt: z.iso.datetime() });
@@ -177,38 +179,17 @@ async function portConflict(fixture: Pick<FixtureManifest, 'url' | 'instanceId'>
 function launchDiagnostics(log: number, startOffset: number, status: FixtureStatus) {
   const end = fstatSync(log).size;
   if (end <= startOffset) return { tail: '', bindPort: undefined };
-  const modelPort = Number(new URL(status.modelUrl).port);
-  const chunk = Buffer.alloc(16 * 1024);
-  const decoder = new StringDecoder('utf8');
-  let carry = '';
-  let bindPort: number | undefined;
-  function scan(text: string, atEnd = false) {
-    const window = carry + text;
-    // Node reports the listen error directly. Tavern formats its own address-in-use message.
-    const errors = /\blisten EADDRINUSE: address already in use \S+:(\d+)\b|\bAddress 127\.0\.0\.1:(\d+) is already in use/gu;
-    for (const match of window.matchAll(errors)) {
-      const matchEnd = match.index + match[0].length;
-      // A port at the end of a chunk may have more digits in the next one.
-      if (matchEnd < carry.length || (matchEnd === window.length && !atEnd)) continue;
-      const port = Number(match[1] ?? match[2]);
-      if (port === status.port || port === modelPort) bindPort = port;
-    }
-    carry = window.slice(-256);
-  }
-  for (let offset = startOffset; offset < end;) {
-    const count = readSync(log, chunk, 0, Math.min(chunk.length, end - offset), offset);
-    if (count === 0) break;
-    scan(decoder.write(chunk.subarray(0, count)));
-    offset += count;
-  }
-  scan(decoder.end(), true);
-  const length = Math.min(2048, end - startOffset);
+  const length = Math.min(end - startOffset, LAUNCH_LOG_SCAN_BYTES);
   const buffer = Buffer.alloc(length);
   const bytesRead = readSync(log, buffer, 0, length, end - length);
-  // The excerpt can start inside a UTF-8 character.
-  let first = 0;
-  while (first < bytesRead && (buffer[first]! & 0xc0) === 0x80) first++;
-  return { tail: buffer.toString('utf8', first, bytesRead).trim(), bindPort };
+  const text = buffer.toString('utf8', 0, bytesRead);
+  const modelPort = Number(new URL(status.modelUrl).port);
+  let bindPort: number | undefined;
+  for (const match of text.matchAll(BIND_ERROR_PATTERN)) {
+    const port = Number(match[1] ?? match[2]);
+    if (port === status.port || port === modelPort) bindPort = port;
+  }
+  return { tail: text.slice(-2048).trim(), bindPort };
 }
 
 async function waitUntilReady(manifestPath: string, pid: number, options: StartOptions, log: number, startOffset: number): Promise<FixtureStatus> {

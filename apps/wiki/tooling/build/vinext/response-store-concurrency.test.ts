@@ -226,26 +226,18 @@ describe('Response Store invocation and revision ownership', () => {
     expect(await stale.text()).toBe(payload);
   });
 
-  it.each(['custom metadata', 'body prefix'])('reads and soft-invalidates legacy headers in %s', async (layout) => {
-    // Seed SQLite through the writer and replace the R2 object with the shipped 1.1.5 layout.
+  it.each(['unmarked', 'truncated'])('treats %s R2 objects as refillable cache misses', async (condition) => {
     await put('original');
     const bucket = await runtime.getR2Bucket('CACHE_BODIES');
-    const headers = [['x-legacy', 'retained']];
-    const metadata = { statusText: 'Legacy', responseHeaders: headers };
-    const bodyPrefix = layout === 'body prefix' ? JSON.stringify(metadata) : '';
-    const now = Date.now();
-    await bucket.put(activeKey, bodyPrefix + 'legacy payload', { customMetadata: {
-      status: '200', latestRevision: '1', createdAt: String(now), initialAge: '0', noRevalidator: '1',
-      freshUntil: String(now + 3600_000), swrUntil: String(now + 7200_000),
-      ...(bodyPrefix ? { responseMetadataBytes: String(Buffer.byteLength(bodyPrefix)) }
-        : { statusText: 'Legacy', responseHeaders: JSON.stringify(headers) }),
-    } });
-    for (const state of ['BLOB-FRESH', 'BLOB-STALE']) {
-      if (state === 'BLOB-STALE') await mutate('invalidate');
-      const response = await read();
-      expect(response.headers.get('X-Workers-Response-Store')).toBe(state);
-      expect(response.headers.get('X-Legacy')).toBe('retained');
-      expect(await response.text()).toBe('legacy payload');
-    }
+    const customMetadata = { ...(await bucket.head(activeKey))!.customMetadata };
+    if (condition === 'unmarked') delete customMetadata.revisionPrefix;
+    await bucket.put(activeKey, condition === 'unmarked' ? 'unmarked payload' : new Uint8Array(7), { customMetadata });
+
+    expect((await read()).status).toBe(404);
+    await mutate('invalidate');
+    expect((await bucket.head(activeKey))?.customMetadata?.tombstoned).toBe('1');
+    await put('refilled');
+    expect((await bucket.head(activeKey))?.customMetadata?.revisionPrefix).toBe('1');
+    expect(await (await read()).text()).toBe('refilled');
   });
 });

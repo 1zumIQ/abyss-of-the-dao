@@ -16,7 +16,6 @@ import {
   type ScriptReviewRunnerOutput,
   type ScriptReviewSandbox,
 } from './sandbox';
-import { fitsUtf8 } from './source-text';
 import { readScriptReviewStageSources, type ScriptReviewSourceReader } from './script-sources';
 import {
   SCRIPT_REVIEW_SOURCE_UNAVAILABLE,
@@ -34,6 +33,8 @@ import {
   appendScriptReviewToolComments,
   type ScriptReviewScannedView,
 } from './tool-findings';
+
+declare const Buffer: BufferConstructor;
 
 /** webcrack's own output view; each unpacked bundle module gets a view after it. */
 const MAIN_VIEW_ID = 'webcrack';
@@ -156,7 +157,7 @@ export function createScriptReviewToolStages<Transaction>(options: ScriptReviewS
         if (result.exitCode !== 0) return toolFailure(job.operation, 'tool_failed', subject);
         // An unreadable result, or one of another protocol version from an
         // image this Worker was not deployed with, throws: the core retries the step.
-        if (job.operation === 'scan' && !fitsUtf8(result.stdout, MAX_SCAN_STDOUT_BYTES)) {
+        if (job.operation === 'scan' && Buffer.byteLength(result.stdout, 'utf8') > MAX_SCAN_STDOUT_BYTES) {
           return toolFailure('scan', 'output_too_large', subject);
         }
         const { data: output } = scriptReviewRunnerOutputCodec.decodeJson(result.stdout);

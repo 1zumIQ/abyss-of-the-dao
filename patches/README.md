@@ -252,8 +252,8 @@ keeps each Durable Object call bounded, and passes that test without the patch. 
 1.2.x must port the queue around its `purgeBatchWindow` and `edgeFlushScheduled`.
 
 The same patch also scopes reads and writes to their binding invocation and
-includes the revision in active R2 object bytes. The encoding, legacy reader
-and independent retirement criteria are documented in
+includes the revision in active R2 object bytes. A missing marker or a
+truncated revision prefix is a cache miss. See the retirement criteria in
 [A05](../docs/development/vinext-patch-regression-tracking.md#a05--isolate-response-store-io-and-fence-r2-revisions).
 
 ## zod size bounds before elements

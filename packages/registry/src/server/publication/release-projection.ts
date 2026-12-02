@@ -90,7 +90,7 @@ export function releaseRequestIdempotencyKey(
 
 export function composeReleasePublicationProjection(
   facts: LockedReleasePublicationProjectionFacts,
-  projectedRelease: RegistryReleasePublishedMutationV5['release'],
+  projectedRelease: Omit<RegistryReleasePublishedMutationV5['release'], 'publishedAt'>,
   frozenPublishedAt = facts.defaultPublishedAt,
 ): ReleasePublicationSource {
   const {
@@ -260,7 +260,7 @@ export function createReleasePublicationProjector<Transaction>(
     return { read, publishedAt };
   }
 
-  async function projectReleaseDescriptor(read: PublicationFinalizationRead, publishedAt: string) {
+  async function projectReleaseDescriptor(read: PublicationFinalizationRead) {
     const object = await blobPlatform.privateStore.get(read.artifact.pathname as ServerOwnedBlobPathname, { bodyTimeoutMs: 45_000 });
     if (object === null || object.metadata.pathname !== read.artifact.pathname
       || object.metadata.size !== read.artifact.object.byteLength
@@ -286,7 +286,6 @@ export function createReleasePublicationProjector<Transaction>(
     const release = {
       version: document.package.version, availability: 'available' as const,
       displayName: document.package.displayName, summary: document.summary, tags: document.tags,
-      publishedAt,
       contentVersion: current.contentVersion, counts: releaseDocumentCounts(current),
       dependencies: document.dependencies, conflicts: document.conflicts,
       thumbnail: projectReleaseThumbnail(document.assets), artifact: document.artifact,
@@ -300,8 +299,8 @@ export function createReleasePublicationProjector<Transaction>(
   }
 
   async function prepareReleaseDescriptor(fence: PublicationFence) {
-    const { read, publishedAt } = await runTransaction(transaction => readLockedRelease(transaction, fence));
-    const { release } = await projectReleaseDescriptor(read, publishedAt);
+    const { read } = await runTransaction(transaction => readLockedRelease(transaction, fence));
+    const { release } = await projectReleaseDescriptor(read);
     return { release, finalization: publicationFinalizationCheckpoint(read) };
   }
 
@@ -314,7 +313,7 @@ export function createReleasePublicationProjector<Transaction>(
       const { read, publishedAt } = await readLockedRelease(transaction, fence);
       return { read, facts: await readPackageFacts(transaction, read, publishedAt) };
     });
-    const { release, verifiedDocument } = await projectReleaseDescriptor(read, frozenPublishedAt ?? facts.defaultPublishedAt);
+    const { release, verifiedDocument } = await projectReleaseDescriptor(read);
     // Keep only the small checkpoint: the verified read and its payloads are
     // not retained past this projection.
     return Object.freeze({

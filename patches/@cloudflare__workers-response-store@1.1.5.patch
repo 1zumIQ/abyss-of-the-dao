@@ -1,16 +1,7 @@
 diff --git a/dist/binding.d.ts b/dist/binding.d.ts
-index 11e781a15710eab27742acc8422febddebc21675..c1ec779945525fcf4ec1bd20eea5ea1c69d0ea0b 100644
+index 11e781a15710eab27742acc8422febddebc21675..3f4a46a9d5d4ab20bc8a80d5d7753424d89cba3c 100644
 --- a/dist/binding.d.ts
 +++ b/dist/binding.d.ts
-@@ -8,7 +8,7 @@ export type SerializableValue = null | boolean | number | string | SerializableV
-   [key: string]: SerializableValue;
- };
- export type ResponseStorePutOptions = {
--  /** @internal Collapse overlapping framework writes for the same cache key. */
-+  /** @internal Accepted for framework compatibility. Each invocation reserves its own write. */
-   coalesce?: boolean;
-   /**
-    * @internal The revision a stale read returned (`X-Workers-Response-Store-Revision`)
 @@ -170,9 +170,10 @@ export declare class ResponseStoreBinding extends WorkerEntrypoint<WorkersRespon
     * are invalidated, so Workers Cache keeps serving them while it refetches.
     * Tombstones are purged, as are stale entries the Store cannot regenerate,
@@ -51,11 +42,11 @@ index 11e781a15710eab27742acc8422febddebc21675..c1ec779945525fcf4ec1bd20eea5ea1c
  }
  //#endregion
 diff --git a/dist/binding.js b/dist/binding.js
-index 776c6d6358444f134c570553abd7f663e5954e04..cbc49451746e90000649a760804c77fdb346714b 100644
+index 776c6d6358444f134c570553abd7f663e5954e04..3580304cc512679ae7d20b8702064292ae2617a9 100644
 --- a/dist/binding.js
 +++ b/dist/binding.js
 @@ -1,3 +1,4 @@
-+import { replaceRevisionPrefix, revisionPrefix, revisionPrefixSize } from "./r2-revision.js";
++import { REVISION_BYTES, replaceRevisionPrefix, revisionPrefix } from "./r2-revision.js";
  import { deriveCachePolicy, edgeCacheControl, representationAge } from "./cache-policy.js";
  import { IsolateNegativeCache } from "./isolate-negative-cache.js";
  import { WorkerEntrypoint } from "cloudflare:workers";
@@ -101,12 +92,19 @@ index 776c6d6358444f134c570553abd7f663e5954e04..cbc49451746e90000649a760804c77fd
  	objectKeyRoot() {
  		const shards = this.shardCount;
  		return [
-@@ -328,7 +322,7 @@ var ResponseStoreBinding = class extends WorkerEntrypoint {
+@@ -322,13 +316,13 @@ var ResponseStoreBinding = class extends WorkerEntrypoint {
+ 	}
+ 	entryFromR2Metadata(keyHash, cacheKey, object) {
+ 		const metadata = object?.customMetadata;
+-		if (!metadata || metadata.tombstoned === "1") return null;
++		if (metadata?.revisionPrefix !== "1" || object.size < REVISION_BYTES || metadata.tombstoned === "1") return null;
+ 		const latestRevision = metadataInteger(metadata.latestRevision);
+ 		const freshUntil = metadataInteger(metadata.freshUntil);
  		const swrUntil = metadataInteger(metadata.swrUntil);
  		const responseMetadataBytes = metadataInteger(metadata.responseMetadataBytes);
  		const responseHeaders = metadataJson(metadata.responseHeaders);
 -		const hasResponseMetadataPrefix = responseMetadataBytes !== void 0 && responseMetadataBytes > 0 && responseMetadataBytes <= object.size;
-+		const hasResponseMetadataPrefix = responseMetadataBytes !== void 0 && responseMetadataBytes > 0 && responseMetadataBytes <= object.size - revisionPrefixSize(object);
++		const hasResponseMetadataPrefix = responseMetadataBytes !== void 0 && responseMetadataBytes > 0 && responseMetadataBytes <= object.size - REVISION_BYTES;
  		if (latestRevision === void 0 || freshUntil === void 0 || swrUntil === void 0 || !hasResponseMetadataPrefix && (typeof metadata.statusText !== "string" || !isHeaderEntries(responseHeaders))) return null;
  		return {
  			keyHash,
@@ -192,35 +190,7 @@ index 776c6d6358444f134c570553abd7f663e5954e04..cbc49451746e90000649a760804c77fd
  		const responseMetadataBytes = metadataInteger(object.customMetadata?.responseMetadataBytes);
  		if (responseMetadataBytes !== void 0) try {
  			const { prefix, remainder } = await readBodyPrefix(storedBody, responseMetadataBytes);
-@@ -518,7 +499,6 @@ var ResponseStoreBinding = class extends WorkerEntrypoint {
- 		const write = reservation ?? await this.reserveWrite(metadata, cacheKey, cacheTags);
- 		const { keyHash, objectKey: reservationObjectKey, revision } = write;
- 		let publication;
--		let publishedAt;
- 		let body;
- 		let policy;
- 		try {
-@@ -542,7 +522,6 @@ var ResponseStoreBinding = class extends WorkerEntrypoint {
- 			};
- 			body = response.body ? await response.arrayBuffer() : /* @__PURE__ */ new ArrayBuffer(0);
- 			publication = await metadata.publish(keyHash, revision, candidate, write.claimId, reservationObjectKey, replaces);
--			publishedAt = Date.now();
- 		} catch (error) {
- 			await this.releaseFailedWrite(metadata, write);
- 			throw error;
-@@ -580,11 +559,6 @@ var ResponseStoreBinding = class extends WorkerEntrypoint {
- 			edgePurgeRequired: publication.edgePurgeRequired,
- 			published: true,
- 			entry,
--			...replaces ? { replacedRevision: replaces.revision } : {},
--			...generatedAt !== void 0 ? { generatedAt } : {},
--			publishedAt,
--			...publication.publishedStale ? { publishedStale: true } : {},
--			policyFreshUntil: policy.freshUntil,
- 			...stored && entry ? { response: this.createStoredResponse(entry, NULL_BODY_STATUSES.has(response.status) ? null : body, response.status, policy.createdAt, policy.initialAge) } : {}
- 		};
- 	}
-@@ -698,7 +672,6 @@ var ResponseStoreBinding = class extends WorkerEntrypoint {
+@@ -698,7 +679,6 @@ var ResponseStoreBinding = class extends WorkerEntrypoint {
  		const { keyHash } = cacheKey;
  		const metadata = this.getMetadata(keyHash);
  		const cacheTags = cacheTagsFromResponse(response);
@@ -228,7 +198,7 @@ index 776c6d6358444f134c570553abd7f663e5954e04..cbc49451746e90000649a760804c77fd
  		const tagExpiration = options.replacesTagExpiration;
  		const validTagExpiration = tagExpiration === void 0 || Array.isArray(tagExpiration?.tags) && tagExpiration.tags.every((tag) => typeof tag === "string") && Number.isFinite(tagExpiration.expiration);
  		const replacesRevision = Number.isSafeInteger(options.replacesRevision) && options.replacesRevision > 0 && validTagExpiration ? options.replacesRevision : void 0;
-@@ -709,71 +682,16 @@ var ResponseStoreBinding = class extends WorkerEntrypoint {
+@@ -709,71 +689,16 @@ var ResponseStoreBinding = class extends WorkerEntrypoint {
  				tagExpiration: tagExpiration.expiration
  			} : {}
  		};
@@ -310,7 +280,7 @@ index 776c6d6358444f134c570553abd7f663e5954e04..cbc49451746e90000649a760804c77fd
  	}
  	async refresh(options) {
  		if (!options.tags?.length && !options.pathPrefixes?.length) throw new TypeError("refresh() requires tags or pathPrefixes");
-@@ -829,15 +747,18 @@ var ResponseStoreBinding = class extends WorkerEntrypoint {
+@@ -829,15 +754,18 @@ var ResponseStoreBinding = class extends WorkerEntrypoint {
  			tags: options.tags,
  			pathPrefixes: options.pathPrefixes
  		};
@@ -332,7 +302,7 @@ index 776c6d6358444f134c570553abd7f663e5954e04..cbc49451746e90000649a760804c77fd
  	async drainReservations(settled) {
  		const failures = settled.flatMap((result) => result.status === "rejected" ? [result.reason] : []);
  		const reservations = settled.flatMap((result, index) => result.status === "fulfilled" ? [{
-@@ -860,20 +781,60 @@ var ResponseStoreBinding = class extends WorkerEntrypoint {
+@@ -860,20 +788,60 @@ var ResponseStoreBinding = class extends WorkerEntrypoint {
  			reservations
  		};
  	}
@@ -402,7 +372,7 @@ index 776c6d6358444f134c570553abd7f663e5954e04..cbc49451746e90000649a760804c77fd
  			edgePurgeAccepted = await this.updateEdgeCache({ purgeEverything: true });
  			if (edgePurgeAccepted) {
  				const acknowledged = await Promise.allSettled(reservations.map(({ metadata, reservation }) => metadata.markTombstonesEdgePurgedThrough(reservation.tombstoneSequence)));
-@@ -883,7 +844,8 @@ var ResponseStoreBinding = class extends WorkerEntrypoint {
+@@ -883,7 +851,8 @@ var ResponseStoreBinding = class extends WorkerEntrypoint {
  			edgePurgeAccepted = false;
  			failures.push(error);
  		}
@@ -478,11 +448,11 @@ index 5a328d877cbb89095e950d7a69340b526a3e0e78..e9d73538c46dadc28f84f8bd8fea2240
  }
  //#endregion
 diff --git a/dist/metadata-do.js b/dist/metadata-do.js
-index ef976c05ac3b3b868233e0b0ec37a8243daa9461..2af99134eded0e8bbf15cbb3c7e64615b2815b87 100644
+index ef976c05ac3b3b868233e0b0ec37a8243daa9461..f81c9b68bac1efe105ffbdcfc5043d22db9569e8 100644
 --- a/dist/metadata-do.js
 +++ b/dist/metadata-do.js
 @@ -1,3 +1,4 @@
-+import { replaceRevisionPrefix, revisionPrefix } from "./r2-revision.js";
++import { REVISION_BYTES, replaceRevisionPrefix, revisionPrefix } from "./r2-revision.js";
  import { mapSettledWithR2Concurrency } from "./r2-concurrency.js";
  import { DurableObject } from "cloudflare:workers";
  //#region src/metadata-do.ts
@@ -539,17 +509,22 @@ index ef976c05ac3b3b868233e0b0ec37a8243daa9461..2af99134eded0e8bbf15cbb3c7e64615
  	}
  	async claimRevalidation(keyHash, activeRevision, cacheKey, objectKeyPrefix, now, leaseMs) {
  		const claim = this.ctx.storage.transactionSync(() => {
-@@ -763,14 +778,17 @@ var CacheMetadata = class extends DurableObject {
+@@ -761,16 +776,20 @@ var CacheMetadata = class extends DurableObject {
+ 				await object?.body.cancel();
+ 				return completed(tombstoned);
  			}
- 			const restale = stale !== void 0 && !tombstoned && currentRevision !== void 0 && currentRevision >= stale.sourceRevision;
+-			const restale = stale !== void 0 && !tombstoned && currentRevision !== void 0 && currentRevision >= stale.sourceRevision;
++			const restale = stale !== void 0 && !tombstoned
++				&& object?.customMetadata?.revisionPrefix === "1" && object.size >= REVISION_BYTES
++				&& currentRevision !== void 0 && currentRevision >= stale.sourceRevision;
  			if (object && !restale) await object.body.cancel();
 -			if (await this.env.CACHE_BODIES.put(entry.objectKey, restale && object ? object.body : /* @__PURE__ */ new Uint8Array(), {
 +			const prefix = revisionPrefix(entry.revision);
-+			if (await this.env.CACHE_BODIES.put(entry.objectKey, restale && object ? await replaceRevisionPrefix(object, prefix) : prefix, {
++			if (await this.env.CACHE_BODIES.put(entry.objectKey, restale ? await replaceRevisionPrefix(object, prefix) : prefix, {
  				onlyIf: current ? { etagMatches: current.etag } : { etagDoesNotMatch: "*" },
- 				customMetadata: restale && object ? {
+-				customMetadata: restale && object ? {
++				customMetadata: restale ? {
  					...object.customMetadata,
-+					revisionPrefix: "1",
  					latestRevision: String(entry.revision),
  					freshUntil: String(stale.freshUntil),
  					swrUntil: String(stale.swrUntil)
@@ -558,7 +533,7 @@ index ef976c05ac3b3b868233e0b0ec37a8243daa9461..2af99134eded0e8bbf15cbb3c7e64615
  					latestRevision: String(entry.revision),
  					tombstoned: "1"
  				}
-@@ -785,7 +803,8 @@ var CacheMetadata = class extends DurableObject {
+@@ -785,7 +804,8 @@ var CacheMetadata = class extends DurableObject {
  		for (const batch of batches(entries, MAX_SQL_PARAMETERS / 2)) this.ctx.storage.sql.exec(`DELETE FROM pending_r2_tombstones
          WHERE r2_complete = 1 AND edge_purge_complete = 1 AND (${batch.map(() => "(key_hash = ? AND revision = ?)").join(" OR ")})`, ...batch.flatMap((entry) => [entry.keyHash, entry.revision]));
  	}
@@ -568,7 +543,7 @@ index ef976c05ac3b3b868233e0b0ec37a8243daa9461..2af99134eded0e8bbf15cbb3c7e64615
  		const filters = ["r2_complete = 0"];
  		const parameters = [];
  		if (keyHash !== void 0) {
-@@ -800,6 +819,11 @@ var CacheMetadata = class extends DurableObject {
+@@ -800,6 +820,11 @@ var CacheMetadata = class extends DurableObject {
  			filters.push("tombstone_sequence = ?");
  			parameters.push(tombstoneSequence);
  		}
@@ -580,7 +555,7 @@ index ef976c05ac3b3b868233e0b0ec37a8243daa9461..2af99134eded0e8bbf15cbb3c7e64615
  		parameters.push(limit);
  		const rows = this.ctx.storage.sql.exec(`SELECT * FROM pending_r2_tombstones
          WHERE ${filters.join(" AND ")}
-@@ -829,11 +853,21 @@ var CacheMetadata = class extends DurableObject {
+@@ -829,11 +854,21 @@ var CacheMetadata = class extends DurableObject {
  			purged
  		};
  	}
@@ -606,7 +581,7 @@ index ef976c05ac3b3b868233e0b0ec37a8243daa9461..2af99134eded0e8bbf15cbb3c7e64615
  	}
  	markTombstonesEdgePurged(entries) {
  		this.ctx.storage.transactionSync(() => {
-@@ -845,6 +879,110 @@ var CacheMetadata = class extends DurableObject {
+@@ -845,6 +880,110 @@ var CacheMetadata = class extends DurableObject {
  		this.ctx.storage.sql.exec(`DELETE FROM pending_r2_tombstones
        WHERE r2_complete = 1 AND edge_purge_complete = 0 AND tombstone_sequence <= ?`, tombstoneSequence);
  	}
@@ -719,10 +694,10 @@ index ef976c05ac3b3b868233e0b0ec37a8243daa9461..2af99134eded0e8bbf15cbb3c7e64615
  	}
 diff --git a/dist/r2-revision.js b/dist/r2-revision.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..379ee1fe264078b8034c337065091f2ada672182
+index 0000000000000000000000000000000000000000..493e1bccb7efe324488c1ed6ff5a56106a43d36f
 --- /dev/null
 +++ b/dist/r2-revision.js
-@@ -0,0 +1,31 @@
+@@ -0,0 +1,24 @@
 +// R2 conditions compare body ETags. Include the SQLite revision even when
 +// only freshness or tombstone metadata changes on the active object.
 +const REVISION_BYTES = 8;
@@ -731,26 +706,19 @@ index 0000000000000000000000000000000000000000..379ee1fe264078b8034c337065091f2a
 +	new DataView(bytes.buffer).setBigUint64(0, BigInt(revision));
 +	return bytes;
 +}
-+function revisionPrefixSize(object) {
-+	return object.customMetadata?.revisionPrefix === "1" ? REVISION_BYTES : 0;
-+}
 +// Return a fresh stream with the old prefix removed and, for a stale rewrite,
 +// the replacement prepended. R2 PUT requires a stream with a known length.
 +async function replaceRevisionPrefix(object, prefix) {
-+	const size = revisionPrefixSize(object);
-+	if (!size && !prefix) return object.body;
-+	if (size) {
-+		const reader = object.body.getReader({ mode: "byob" });
-+		try {
-+			const { value } = await reader.readAtLeast(size, new Uint8Array(size));
-+			if (value.byteLength !== size) throw new Error("R2 revision prefix is incomplete");
-+		} finally {
-+			reader.releaseLock();
-+		}
++	const reader = object.body.getReader({ mode: "byob" });
++	try {
++		const { value } = await reader.readAtLeast(REVISION_BYTES, new Uint8Array(REVISION_BYTES));
++		if (value.byteLength !== REVISION_BYTES) throw new Error("R2 revision prefix is incomplete");
++	} finally {
++		reader.releaseLock();
 +	}
 +	const body = prefix ? object.body.pipeThrough(new TransformStream({
 +		start(controller) { controller.enqueue(prefix); }
 +	})) : object.body;
-+	return body.pipeThrough(new FixedLengthStream(object.size - size + (prefix?.byteLength ?? 0)));
++	return body.pipeThrough(new FixedLengthStream(object.size - REVISION_BYTES + (prefix?.byteLength ?? 0)));
 +}
-+export { replaceRevisionPrefix, revisionPrefix, revisionPrefixSize };
++export { REVISION_BYTES, replaceRevisionPrefix, revisionPrefix };
