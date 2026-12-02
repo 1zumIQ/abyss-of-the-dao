@@ -73,7 +73,7 @@ function ownedRuntime(): DaoyuanWorkshopRuntime {
 }
 
 function mountRuntime(runtime: DaoyuanWorkshopRuntime): void {
-  registerHostLifecycle(window, { runtime, retireBridge: vi.fn(), installSlashCommand: vi.fn() });
+  registerHostLifecycle(window, { runtime, createBridge: createWorkshopTavernOwnerBridge, retireBridge: vi.fn(), installSlashCommand: vi.fn() });
   (window as unknown as Record<string, unknown>)[
     WORKSHOP_TAVERN_RUNTIME_KEY
   ] = runtime;

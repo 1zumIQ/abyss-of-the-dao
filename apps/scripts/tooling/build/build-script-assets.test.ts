@@ -54,7 +54,10 @@ const controllerInstallPort: Plugin = {
       { path: modulePath, namespace: 'controller-install-port' }
     ));
     builder.onLoad({ filter: /.*/, namespace: 'controller-install-port' }, () => ({
-      contents: 'export const installWorkshopTavernHost = (registration, _window, _registry, dsn) => ({ registration, dsn });',
+      contents: `
+        export const installWorkshopTavernHost = (registration, _window, _registry, dsn) => ({ registration, dsn });
+        export function createWorkshopTavernOwnerBridge() {}
+      `,
     }));
   },
 };

@@ -26,10 +26,7 @@ function tavernPage(input: Readonly<{
     listed?.splice(0, listed.length, ...Object.keys(worldbooks));
   });
   const listeners = new Map<string, (...args: unknown[]) => void>();
-  const saveWorldInfo = vi.fn(async (name: string, data: unknown) => {
-    worldbooks[name] = structuredClone(data);
-    listeners.get('worldinfo_updated')?.(name, structuredClone(data));
-  });
+  const loadWorldInfo = async (name: string) => worldbooks[name] ?? null;
   const fetch = vi.fn(async (pathname: string, init?: Readonly<{ body?: string }>) => {
     if (pathname === '/api/settings/get') {
       return {
@@ -43,6 +40,11 @@ function tavernPage(input: Readonly<{
     if (pathname === '/api/worldinfo/get') {
       const { name } = JSON.parse(init?.body ?? '{}') as { name: string };
       return { ok: true, json: async () => worldbooks[name] ?? { entries: {} } };
+    }
+    if (pathname === '/api/worldinfo/edit') {
+      const { name, data } = JSON.parse(init?.body ?? '{}') as { name: string; data: unknown };
+      worldbooks[name] = data;
+      return { ok: true, json: async () => ({ ok: true }) };
     }
     if (pathname === '/api/characters/get') {
       const { avatar_url: avatar } = JSON.parse(init?.body ?? '{}') as { avatar_url: string };
@@ -66,7 +68,9 @@ function tavernPage(input: Readonly<{
     selectCharacterById: vi.fn(async () => undefined),
     reloadCurrentChat: vi.fn(async () => undefined),
     saveSettingsDebounced: vi.fn(),
-    ...(input.saveWorldInfo === true ? { saveWorldInfo, reloadWorldInfoEditor: vi.fn() } : {}),
+    eventSource: { emit: (event: string, ...args: unknown[]) => listeners.get(event)?.(...args) },
+    loadWorldInfo,
+    ...(input.saveWorldInfo === true ? { saveWorldInfo: vi.fn(), reloadWorldInfoEditor: vi.fn() } : {}),
     ...(listed === null ? {} : { updateWorldInfoList }),
   };
   const source = {
@@ -84,12 +88,12 @@ function tavernPage(input: Readonly<{
     getWorldbookNames: vi.fn(() => listed ?? Object.keys(worldbooks)),
     getCharWorldbookNames: vi.fn(),
     getWorldbook: vi.fn(),
-    createOrReplaceWorldbook: vi.fn(),
     ...(input.deleteWorldbook === undefined && input.worldbooks === undefined ? {} : { deleteWorldbook }),
     SillyTavern: { getContext: () => context },
   } as unknown as Window;
   return {
-    bridge: createWorkshopTavernOwnerBridge(source), fetch, deleteWorldbook, saveWorldInfo, updateWorldInfoList, worldbooks,
+    bridge: createWorkshopTavernOwnerBridge(source, undefined, async () => ({ loadWorldInfo, worldInfoCache: new Map() })),
+    fetch, deleteWorldbook, updateWorldInfoList, worldbooks,
   };
 }
 
@@ -295,12 +299,12 @@ describe('Workshop owner bridge installation maintenance', () => {
     await expect(detach(`${prefix}e`, requireCanonicalJson({ entries: {} }))).rejects.toMatchObject({
       code: 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT',
     });
-    expect(page.saveWorldInfo).not.toHaveBeenCalled();
+    expect(page.fetch.mock.calls.some(([path]) => path === '/api/worldinfo/edit')).toBe(false);
 
     page.fetch.mockClear();
     await detach(`${prefix}e`, requireCanonicalJson(book));
     // One pre-write read of the index and the book; the final inspection verifies the save.
-    expect(page.fetch.mock.calls.map(([pathname]) => pathname)).toEqual(['/api/settings/get', '/api/worldinfo/get']);
+    expect(page.fetch.mock.calls.map(([pathname]) => pathname)).toEqual(['/api/settings/get', '/api/worldinfo/get', '/api/worldinfo/edit']);
     expect(page.worldbooks[`${prefix}e`]).toEqual({
       entries: { 1: ledger, 2: custom, 3: 'unusable item' },
       originalData: { kept: 1 },

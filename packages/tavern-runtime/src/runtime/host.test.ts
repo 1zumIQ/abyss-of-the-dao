@@ -2643,6 +2643,84 @@ describe('Workshop Tavern parent host', () => {
     }
   });
 
+  it.each(['owner stays', 'owner leaves', 'owner leaves after replacement queued'] as const)(
+    'finishes the admitted deletion and fences the next by runner lifetime (%s)',
+    async (scenario) => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const first = 'DaoYuan Workshop · First';
+      const second = 'DaoYuan Workshop · Second';
+      const books = new Set([first, second]);
+      const submitted: string[] = [];
+      let finishDelete!: () => void;
+      const pendingDelete = new Promise<void>((resolve) => { finishDelete = resolve; });
+      installBridge(undefined, undefined, undefined, undefined, {
+        getWorldbookNames: () => [...books],
+        describeWorkshopCharacterLinks: () => ({ cards: [], complete: true }),
+        readWorkshopWorldbookSnapshot: (name: string) => books.has(name)
+          ? { status: 'present', raw: { entries: {} }, entries: [] }
+          : { status: 'absent' },
+        deleteWorldbook: async (name: string) => {
+          submitted.push(name);
+          if (name === first) await pendingDelete;
+          books.delete(name);
+        },
+      });
+      const owner: unknown = Reflect.get(window, WORKSHOP_TAVERN_BRIDGE_KEY);
+      const runtime = installWorkshopTavernHost(registration('release-1'));
+      const openAndInspect = async () => {
+        runtime.open();
+        const { modal, childPort, offer } = await connectOpenModal();
+        const base = { source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE, channelId: offer.channelId, sessionNonce: offer.sessionNonce } as const;
+        const replies: WorkshopTavernHostMessage[] = [];
+        childPort.addEventListener('message', (event) => {
+          replies.push(workshopTavernHostMessageCodec.decode((event as MessageEvent<unknown>).data).data);
+        });
+        childPort.postMessage(workshopTavernFrameMessageCodec.encode({
+          ...base, type: 'inspect-installations', actionId: 'action_inspect_0001',
+        }));
+        const { inspection } = await vi.waitUntil(() => replies.find((reply) => reply.type === 'installations'));
+        return { modal, childPort, offer, base, replies, inspection };
+      };
+      const { modal, childPort, offer, base, replies, inspection } = await openAndInspect();
+      childPort.postMessage(workshopTavernFrameMessageCodec.encode({
+        ...base, type: 'prepare-maintenance', actionId: 'action_prepare_0001', inspectionId: inspection.inspectionId,
+        repairs: inspection.records.map(({ handle }) => ({ op: 'delete', handle })),
+      }));
+      const { previewId, planHash } = await vi.waitUntil(() => replies.find((reply) => reply.type === 'maintenance-prepared'));
+      const terminal = waitForMutationTerminal(childPort);
+      childPort.postMessage(workshopTavernFrameMessageCodec.encode({
+        ...base, type: 'apply-maintenance', actionId: 'action_mutating_0123456789', previewId, planHash,
+      }));
+      try {
+        await vi.waitFor(() => expect(submitted).toEqual([first]));
+        if (scenario !== 'owner leaves') {
+          installBridge(undefined, undefined, undefined, undefined, { getCurrentCharacterName: () => 'Replacement' });
+          runtime.registerBridge(registration('release-1'));
+        }
+        if (scenario !== 'owner stays') getHostLifecycle(window, runtime)!.retireBridge(owner);
+        expect(closeButton(modal).disabled).toBe(true);
+        finishDelete();
+        if (scenario === 'owner stays') {
+          await expect(terminal).resolves.toMatchObject({ type: 'maintenance-result' });
+          expect([...books]).toEqual([]);
+        } else {
+          await expect(terminal).resolves.toMatchObject({ type: 'failure', code: 'partial-apply', partial: true });
+          expect([...books]).toEqual([second]);
+          expect(consoleError).toHaveBeenCalledWith(expect.stringContaining('action_mutating_0123456789'), expect.any(Error));
+        }
+        expect(closeButton(modal).disabled).toBe(true);
+        acknowledgeMutationTerminal(childPort, offer);
+        await vi.waitFor(() => expect(closeButton(modal).disabled).toBe(false));
+        if (scenario === 'owner leaves after replacement queued') {
+          const next = await openAndInspect();
+          expect(next.inspection).toMatchObject({ currentCard: { displayName: 'Replacement' }, records: [] });
+        }
+      } finally {
+        finishDelete();
+      }
+    },
+  );
+
   it('supersedes content at mutation start and rescans after a partial failure', async () => {
     const controller = deferControllerMutation('partial-failure');
     const readback = captureApplyReadbackHooks();

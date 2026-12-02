@@ -244,41 +244,6 @@ describe('Tavern frame SillyTavern memory', () => {
 });
 
 describe('Tavern frame Worldbook writer', () => {
-  it('saves with exactly the name and data after the submission hook', async () => {
-    const log = hostLog();
-    const context: HostRecord = { saveWorldInfo: log.fn('saveWorldInfo', async () => undefined) };
-    const frame = connectTavernFrame(tavernFrame(context).window);
-
-    await frame.saveWorldbook('book', { entries: {} }, { onSubmissionStarted: log.fn('submitted') });
-
-    expect(log.calls).toMatchObject([
-      { name: 'submitted' },
-      { name: 'saveWorldInfo', receiver: context, args: ['book', { entries: {} }] },
-    ]);
-  });
-
-  it('proves nothing was submitted when saveWorldInfo or the context is missing', async () => {
-    const log = hostLog();
-    const onSubmissionStarted = log.fn('submitted');
-
-    await expect(connectTavernFrame(tavernFrame({}).window).saveWorldbook('book', {}, { onSubmissionStarted }))
-      .rejects.toEqual(unavailable('saveWorldInfo'));
-    await expect(connectTavernFrame(tavernFrame(null).window).saveWorldbook('book', {}, { onSubmissionStarted }))
-      .rejects.toThrow('SillyTavern context is unavailable');
-    expect(log.calls).toEqual([]);
-  });
-
-  it('propagates a save failure after the hook', async () => {
-    const failure = new Error('disk full');
-    const log = hostLog();
-    const context = { saveWorldInfo: log.fn('saveWorldInfo', async () => { throw failure; }) };
-
-    await expect(connectTavernFrame(tavernFrame(context).window).saveWorldbook('book', {}, {
-      onSubmissionStarted: log.fn('submitted'),
-    })).rejects.toBe(failure);
-    expect(log.names()).toEqual(['submitted', 'saveWorldInfo']);
-  });
-
   it('requests an editor reload as best effort', async () => {
     const log = hostLog();
     const context: HostRecord = { reloadWorldInfoEditor: log.fn('reloadWorldInfoEditor') };
@@ -357,28 +322,11 @@ describe('Tavern frame Helper functions', () => {
     ]);
   });
 
-  it('writes a Worldbook once after the hook and resolves with the raw result', async () => {
-    const log = hostLog();
-    const { window } = tavernFrame({});
-    Object.assign(window, { createOrReplaceWorldbook: log.fn('createOrReplaceWorldbook', async () => ({ raw: true })) });
-
-    await expect(connectTavernFrame(window).writeWorldbook('book', [{ uid: 1 }], { render: 'debounced' }, {
-      onSubmissionStarted: log.fn('submitted'),
-    })).resolves.toEqual({ raw: true });
-
-    expect(log.calls).toMatchObject([
-      { name: 'submitted' },
-      { name: 'createOrReplaceWorldbook', receiver: window, args: ['book', [{ uid: 1 }], { render: 'debounced' }] },
-    ]);
-  });
-
   it('proves nothing was submitted when a Helper writer vanished', async () => {
     const frame = connectTavernFrame(tavernFrame({}).window);
     const log = hostLog();
     const onSubmissionStarted = log.fn('submitted');
 
-    await expect(frame.writeWorldbook('book', [], {}, { onSubmissionStarted }))
-      .rejects.toEqual(unavailable('createOrReplaceWorldbook'));
     await expect(frame.setCharacterAdditionalWorldbooks([], { onSubmissionStarted }))
       .rejects.toEqual(unavailable('setCurrentCharLorebooks'));
     expect(log.calls).toEqual([]);

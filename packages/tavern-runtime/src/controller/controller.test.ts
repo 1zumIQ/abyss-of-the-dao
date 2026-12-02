@@ -81,6 +81,7 @@ import {
   projectWorkshopTavernRuntimeContent,
 } from './inventory';
 import { createWorkshopTavernOwnerBridge } from '../entrypoint/owner-bridge';
+import { createOwnerHost } from '../entrypoint/__fixtures__/owner-host';
 import type { HostFailureReport, HostFailureReporter } from '../host-operations/report';
 import {
   createTavernHelperHostFixture,
@@ -5848,6 +5849,32 @@ describe('Workshop Tavern controller', () => {
       vi.useRealTimers();
       vi.restoreAllMocks();
     });
+
+    it.each(['deadline', 'session close'] as const)(
+      'does not submit a Worldbook edit when its native module loads after %s',
+      async (stop) => {
+        const { adapter, harness, applyMessage } = await prepareApply();
+        const host = createOwnerHost({ nativeWorldbooks: true });
+        const loading = deferred();
+        const release = deferred();
+        const bridge = createWorkshopTavernOwnerBridge(host.window, undefined, async () => {
+          loading.resolve();
+          await release.promise;
+          return host.loadWorldInfoModule();
+        });
+        adapter.replaceWorldbook = createSillyTavernWorkshopAdapter(bridge).replaceWorldbook;
+        vi.useFakeTimers();
+        const applying = harness.send(applyMessage('action_apply_load_worldbook'));
+        await loading.promise;
+        if (stop === 'deadline') await vi.advanceTimersByTimeAsync(60_000);
+        else harness.controller.invalidate();
+        release.resolve();
+        await applying;
+
+        expect(host.writesOf('editWorldbook')).toEqual([]);
+        expect(harness.emitted.at(-1)?.type).toBe('failure');
+      },
+    );
 
     it.each(['before persistence', 'during confirmation'] as const)(
       'reports a timeout %s and fences late completion without continuing the plan',

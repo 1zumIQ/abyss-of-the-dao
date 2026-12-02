@@ -4,10 +4,7 @@
  * character and Worldbook readers, and their projections. It holds no state;
  * each caller owns its requests, freshness and confirmation.
  */
-import {
-  observableWorkshopTavernWorldbookSecondaryKeys,
-  type WorkshopTavernWorldbookStrategyType,
-} from '@daoyuan/domain/tavern';
+import { workshopTavernWorldbookEntrySchemaV2 } from '@daoyuan/domain/tavern';
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 import {
   collectTavernHelperScriptIdsV1,
@@ -18,11 +15,14 @@ import {
 import { z } from 'zod';
 
 import {
+  WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY,
+  WORKSHOP_TAVERN_EXTRA_KEY,
   WORKSHOP_TAVERN_HOST_IDENTITY_LIMITS,
   controlEntryKindOf,
   workshopTavernCharacterLinkKey,
   workshopTavernWorldbookNameSchema,
 } from '../domain/durable-state';
+import { WORKSHOP_TAVERN_ENTRY_EXTRA_KEY } from '../domain/managed-worldbook-entry';
 import { WorkshopTavernHostError, readAbortReason } from '../host-operations/errors';
 import type { TavernFrame, TavernResponseObserver } from '../host-operations/tavern-frame';
 
@@ -43,6 +43,24 @@ const WORLD_BOOK_POSITION_TYPES = [
   'outlet',
 ] as const;
 const WORLD_BOOK_ROLES = ['system', 'user', 'assistant'] as const;
+
+// The public Helper ABI spells these fields differently from the Workshop model.
+const entryFields = workshopTavernWorldbookEntrySchemaV2.shape;
+const helperWorldbookTarget = workshopTavernWorldbookEntrySchemaV2.extend({
+  strategy: z.object({
+    type: entryFields.strategy.shape.type,
+    keys: entryFields.strategy.shape.keys,
+    keys_secondary: entryFields.strategy.shape.keysSecondary,
+    scan_depth: entryFields.strategy.shape.scanDepth,
+  }),
+  recursion: z.object({
+    prevent_incoming: entryFields.recursion.shape.preventIncoming,
+    prevent_outgoing: entryFields.recursion.shape.preventOutgoing,
+    delay_until: entryFields.recursion.shape.delayUntil,
+  }),
+  useGroupScoring: z.boolean().nullable(),
+  extra: z.record(z.string(), z.unknown()).optional(),
+});
 
 export const sessionWorldbookNamesSchema = z.array(z.string())
   .max(WORKSHOP_TAVERN_READ_LIMITS.worldbookNames);
@@ -236,6 +254,29 @@ export async function readWorkshopWorldbookState(
   };
 }
 
+// These Helper fields keep their native names in both directions. Older
+// Helper-facing callers can omit them, as can older persisted books.
+function worldbookImplicitFields(raw: Readonly<Record<string, unknown>>) {
+  return {
+    outletName: raw.outletName ?? '',
+    group: raw.group ?? '',
+    groupOverride: raw.groupOverride ?? false,
+    groupWeight: raw.groupWeight ?? 100,
+    useGroupScoring: raw.useGroupScoring ?? null,
+    matchWholeWords: raw.matchWholeWords ?? null,
+    caseSensitive: raw.caseSensitive ?? null,
+    automationId: raw.automationId ?? '',
+    matchPersonaDescription: raw.matchPersonaDescription ?? false,
+    matchCharacterDescription: raw.matchCharacterDescription ?? false,
+    matchCharacterPersonality: raw.matchCharacterPersonality ?? false,
+    matchCharacterDepthPrompt: raw.matchCharacterDepthPrompt ?? false,
+    matchScenario: raw.matchScenario ?? false,
+    matchCreatorNotes: raw.matchCreatorNotes ?? false,
+    triggers: raw.triggers ?? [],
+    ignoreBudget: raw.ignoreBudget ?? false,
+  };
+}
+
 function projectPersistedWorldbookEntry(
   raw: Readonly<Record<string, unknown>>,
 ): Readonly<Record<string, unknown>> {
@@ -295,63 +336,77 @@ function projectPersistedWorldbookEntry(
       cooldown: positiveOrNull(raw.cooldown),
       delay: positiveOrNull(raw.delay),
     },
-    outletName: raw.outletName ?? '',
-    group: raw.group ?? '',
-    groupOverride: raw.groupOverride ?? false,
-    groupWeight: raw.groupWeight ?? 100,
-    useGroupScoring: raw.useGroupScoring ?? null,
-    matchWholeWords: raw.matchWholeWords ?? null,
-    caseSensitive: raw.caseSensitive ?? null,
-    automationId: raw.automationId ?? '',
-    matchPersonaDescription: raw.matchPersonaDescription ?? false,
-    matchCharacterDescription: raw.matchCharacterDescription ?? false,
-    matchCharacterPersonality: raw.matchCharacterPersonality ?? false,
-    matchCharacterDepthPrompt: raw.matchCharacterDepthPrompt ?? false,
-    matchScenario: raw.matchScenario ?? false,
-    matchCreatorNotes: raw.matchCreatorNotes ?? false,
-    triggers: raw.triggers ?? [],
-    ignoreBudget: raw.ignoreBudget ?? false,
+    ...worldbookImplicitFields(raw),
     ...(raw.extra === undefined ? {} : { extra: raw.extra }),
   };
 }
 
-const WORLD_BOOK_STRATEGY_TYPES = Object.freeze(['constant', 'selective', 'vectorized'] as const);
-
 /**
- * A Helper-ABI target entry in the normal form its persisted projection
- * observes: a strategy that cannot observe secondary keys holds none. Other
- * values are left to the comparison, which they cannot match.
+ * Builds SillyTavern's save payload for an admitted Workshop target. The
+ * captured raw book supplies host-only fields. Membership, display order and
+ * Workshop-owned metadata come from the complete replacement.
  */
-function projectWorldbookTargetEntry(entry: unknown): unknown {
-  if (!isRecord(entry) || !isRecord(entry.strategy) || !isRecord(entry.strategy.keys_secondary)) return entry;
-  const { type } = entry.strategy;
-  const keys: unknown = entry.strategy.keys_secondary.keys;
-  if (!Array.isArray(keys) || !WORLD_BOOK_STRATEGY_TYPES.some((known) => known === type)) return entry;
-  const secondaryKeys: readonly unknown[] = keys;
-  return {
-    ...entry,
-    strategy: {
-      ...entry.strategy,
-      keys_secondary: {
-        ...entry.strategy.keys_secondary,
-        keys: [...observableWorkshopTavernWorldbookSecondaryKeys(
-          type as WorkshopTavernWorldbookStrategyType,
-          secondaryKeys,
-        )],
-      },
-    },
-  };
-}
+export function materializeManagedWorldbookRaw(
+  targetEntries: readonly unknown[],
+  expectedRaw: unknown,
+): Readonly<Record<string, unknown>> {
+  const book: unknown = typeof expectedRaw === 'string' ? JSON.parse(expectedRaw) : expectedRaw;
+  if (book !== null && (!isRecord(book) || !isRecord(book.entries))) {
+    throw new TypeError('Workshop Worldbook precondition is invalid');
+  }
+  const previous = new Map<number, Record<string, unknown>>();
+  for (const entry of Object.values(book?.entries ?? {})) {
+    if (!isRecord(entry) || typeof entry.uid !== 'number' || previous.has(entry.uid)) {
+      throw new TypeError('Workshop Worldbook entry identity is invalid');
+    }
+    previous.set(entry.uid, entry);
+  }
 
-/**
- * The value a matching persisted projection must equal for Helper-ABI target
- * entries. The submitted entries themselves are written unchanged.
- */
-export function projectWorldbookTargetEntries(
-  sourceWindow: Window,
-  entries: readonly unknown[],
-): readonly unknown[] {
-  return cloneHostValue(sourceWindow, entries.map(projectWorldbookTargetEntry));
+  const entries: Record<number, Record<string, unknown>> = {};
+  for (const [displayIndex, target] of targetEntries.entries()) {
+    if (!isRecord(target)) throw new TypeError('Workshop Worldbook entry is invalid');
+    const {
+      uid, name, enabled, strategy, position, recursion, effect, extra, ...fields
+    } = helperWorldbookTarget.parse({ ...target, ...worldbookImplicitFields(target) });
+    if (Object.hasOwn(entries, uid)) throw new TypeError('Workshop Worldbook entry identity is duplicated');
+    const { extra: oldExtra, ...hostFields } = previous.get(uid) ?? {};
+    const retainedExtra = isRecord(oldExtra) ? { ...oldExtra } : {};
+    delete retainedExtra[WORKSHOP_TAVERN_ENTRY_EXTRA_KEY];
+    delete retainedExtra[WORKSHOP_TAVERN_EXTRA_KEY];
+    delete retainedExtra[WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY];
+    const mergedExtra = { ...retainedExtra, ...extra };
+    entries[uid] = {
+      addMemo: true,
+      characterFilter: { isExclude: false, names: [], tags: [] },
+      ...hostFields,
+      ...fields,
+      uid,
+      displayIndex,
+      comment: name,
+      disable: !enabled,
+      constant: strategy.type === 'constant',
+      selective: strategy.type === 'selective',
+      vectorized: strategy.type === 'vectorized',
+      key: strategy.keys,
+      keysecondary: strategy.keys_secondary.keys,
+      selectiveLogic: WORLD_BOOK_SECONDARY_LOGIC.indexOf(strategy.keys_secondary.logic),
+      scanDepth: strategy.scan_depth === 'same_as_global' ? null : strategy.scan_depth,
+      position: WORLD_BOOK_POSITION_TYPES.indexOf(position.type),
+      role: WORLD_BOOK_ROLES.indexOf(position.role),
+      depth: position.depth,
+      order: position.order,
+      useProbability: true,
+      excludeRecursion: recursion.prevent_incoming,
+      preventRecursion: recursion.prevent_outgoing,
+      delayUntilRecursion: recursion.delay_until ?? false,
+      ...effect,
+      ...(Object.keys(mergedExtra).length > 0 ? { extra: mergedExtra } : {}),
+    };
+  }
+  // SillyTavern uses originalData to export the imported character book.
+  // A complete replacement invalidates that copy.
+  const { originalData: _originalData, ...metadata } = book ?? {};
+  return { ...metadata, entries };
 }
 
 export function projectPersistedWorldbookEntries(
