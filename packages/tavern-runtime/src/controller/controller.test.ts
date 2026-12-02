@@ -5855,24 +5855,23 @@ describe('Workshop Tavern controller', () => {
       async (stop) => {
         const { adapter, harness, applyMessage } = await prepareApply();
         const host = createOwnerHost({ nativeWorldbooks: true });
-        const loading = deferred();
-        const release = deferred();
+        vi.useFakeTimers();
         const bridge = createWorkshopTavernOwnerBridge(host.window, undefined, async () => {
-          loading.resolve();
-          await release.promise;
+          if (stop === 'deadline') await vi.advanceTimersByTimeAsync(60_000);
+          else harness.controller.invalidate();
           return host.loadWorldInfoModule();
         });
         adapter.replaceWorldbook = createSillyTavernWorkshopAdapter(bridge).replaceWorldbook;
-        vi.useFakeTimers();
-        const applying = harness.send(applyMessage('action_apply_load_worldbook'));
-        await loading.promise;
-        if (stop === 'deadline') await vi.advanceTimersByTimeAsync(60_000);
-        else harness.controller.invalidate();
-        release.resolve();
-        await applying;
+        await harness.send(applyMessage('action_apply_load_worldbook'));
 
         expect(host.writesOf('editWorldbook')).toEqual([]);
-        expect(harness.emitted.at(-1)?.type).toBe('failure');
+        expect(harness.emitted.at(-1)).toMatchObject({
+          type: 'failure',
+          code: stop === 'deadline' ? 'partial-apply' : 'session-invalid',
+          evidence: { persistence: { writes: [{
+            target: 'managed-worldbook', outcome: stop === 'deadline' ? 'unknown' : 'not-submitted',
+          }] } },
+        });
       },
     );
 

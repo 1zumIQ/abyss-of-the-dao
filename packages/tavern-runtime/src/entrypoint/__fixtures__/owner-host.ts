@@ -1,3 +1,5 @@
+import { createSillyTavernEmitter } from '../../host-operations/__fixtures__/silly-tavern-emitter';
+
 /**
  * A SillyTavern page running Tavern Helper, as the Workshop owner bridge sees
  * it. State lives in three places a test reads and changes directly:
@@ -12,32 +14,6 @@
  * `requests`; those logs are the side-effect contract a test asserts.
  * `hooks` replace the few host behaviours that differ between scenarios.
  */
-
-type Listener = (...args: unknown[]) => unknown;
-
-/** Tavern Helper's `eventOn` and `eventRemoveListener` over one listener registry. */
-function createTavernEvents() {
-  const listeners = new Map<string, Set<Listener>>();
-  return {
-    eventOn(event: string, listener: Listener): void {
-      listeners.set(event, (listeners.get(event) ?? new Set()).add(listener));
-    },
-    eventRemoveListener(event: string, listener: Listener): void {
-      listeners.get(event)?.delete(listener);
-    },
-    /** Delivers an event to the listeners registered now and returns their results. */
-    emit(event: string, ...args: unknown[]): unknown[] {
-      return [...listeners.get(event) ?? []].map((listener) => listener(...args));
-    },
-    listening(event: string): number {
-      return listeners.get(event)?.size ?? 0;
-    },
-    /** Events that still have a listener. */
-    subscribed(): string[] {
-      return [...listeners].filter(([, registered]) => registered.size > 0).map(([event]) => event);
-    },
-  };
-}
 
 export type HostResponse = Readonly<{ ok: boolean; status?: number; json?: () => Promise<unknown> }>;
 type HostRequest = Readonly<{ pathname: string; body: unknown; signal: AbortSignal | undefined }>;
@@ -67,7 +43,7 @@ function charLoreName(characterId: unknown): string {
 }
 
 export function createOwnerHost(options: OwnerHostOptions = {}) {
-  const events = createTavernEvents();
+  const events = createSillyTavernEmitter();
   const server = {
     worldbooks: new Map<string, unknown>(),
     /** The persisted Worldbook index; defaults to the stored books' names. */
@@ -101,7 +77,7 @@ export function createOwnerHost(options: OwnerHostOptions = {}) {
     const name = charLoreName(page.characterId);
     const extraBooks = page.pendingAdditional ?? [];
     server.charLore = [...server.charLore.filter((entry) => (entry as { name?: unknown }).name !== name), { name, extraBooks }];
-    events.emit('settings_updated');
+    void events.emit('settings_updated');
   };
   const saveSettingsDebounced = () => {
     record('saveSettingsDebounced');
@@ -110,7 +86,7 @@ export function createOwnerHost(options: OwnerHostOptions = {}) {
       persistPendingBindings();
       return;
     }
-    if (hooks.settingsSave === 'stale-then-deferred') events.emit('settings_updated');
+    if (hooks.settingsSave === 'stale-then-deferred') void events.emit('settings_updated');
     setTimeout(persistPendingBindings, SETTINGS_SAVE_DELAY_MS);
   };
 
@@ -136,14 +112,12 @@ export function createOwnerHost(options: OwnerHostOptions = {}) {
     } : {}),
   };
 
-  const settingsDocument = () => ({
-    settings: server.settingsJson ?? JSON.stringify({ world_info_settings: { world_info: { charLore: server.charLore } } }),
-    world_names: server.worldNames ?? [...server.worldbooks.keys()],
-  });
-
   /** The persisted state SillyTavern answers a request with. */
   const persisted = (request: HostRequest): unknown => {
-    if (request.pathname === '/api/settings/get') return settingsDocument();
+    if (request.pathname === '/api/settings/get') return {
+      settings: server.settingsJson ?? JSON.stringify({ world_info_settings: { world_info: { charLore: server.charLore } } }),
+      world_names: server.worldNames ?? [...server.worldbooks.keys()],
+    };
     if (request.pathname === '/api/worldinfo/edit') {
       const { name, data } = request.body as { name: string; data: unknown };
       server.worldbooks.set(name, structuredClone(data));
@@ -168,8 +142,8 @@ export function createOwnerHost(options: OwnerHostOptions = {}) {
       const answer = hooks.respond?.(request);
       return answer ?? jsonResponse(persisted(request));
     },
-    eventOn: events.eventOn,
-    eventRemoveListener: events.eventRemoveListener,
+    eventOn: events.on,
+    eventRemoveListener: events.removeListener,
     getCurrentCharacterId: () => page.characterId,
     getCurrentCharacterName: () => page.characterName,
     getWorldbookNames: () => page.listedWorldbooks && [...page.listedWorldbooks],
@@ -208,7 +182,6 @@ export function createOwnerHost(options: OwnerHostOptions = {}) {
     requests,
     writes,
     persisted,
-    settingsDocument,
     /** The recorded writes of one host operation, as their arguments. */
     writesOf(operation: string): (readonly unknown[])[] {
       return writes.filter((write) => write.operation === operation).map((write) => write.args);

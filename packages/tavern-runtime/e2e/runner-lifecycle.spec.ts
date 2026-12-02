@@ -74,7 +74,7 @@ function setupHost() {
         SillyTavern: { getContext: () => context }, getCurrentCharacterId: () => 'card.png', getCurrentCharacterName: () => 'Card',
         getCharWorldbookNames: () => ({ primary: state.primary, additional: [] }),
         getWorldbookNames: () => state.primary ? [state.primary] : [],
-        setCurrentCharLorebooks() {}, createOrReplaceWorldbook() {}, getButtonEvent: () => 'button-' + id,
+        setCurrentCharLorebooks() {}, getButtonEvent: () => 'button-' + id,
         eventOn: events.on, eventRemoveListener: events.removeListener,
         initializeGlobal(key: string, value: unknown) { Reflect.set(window, key, value); state.publications++; },
         toastr: { error(message: string) { state.notices.push(message); } },

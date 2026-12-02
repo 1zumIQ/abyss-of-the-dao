@@ -1,4 +1,4 @@
-import { WorkshopTavernHostError } from './errors';
+import { throwMutationConflict, WorkshopTavernHostError } from './errors';
 import { hostCapabilityUnavailable, requireHostFunction } from './host-function';
 import { nativeTavernEvents } from './host-window';
 import { postTavernJson } from './http';
@@ -6,9 +6,9 @@ import { isHostRecord } from './values';
 
 export type WorldInfoModuleLoader = (owner: Window) => Promise<unknown>;
 export type WorldbookSaveOptions = Readonly<{
-  onSubmissionStarted?: () => void;
-  /** Throws a precondition conflict if this working document differs from preflight. */
-  checkCached?: (raw: unknown) => void;
+  onSubmissionStarted: () => void;
+  /** Whether the current working copy still matches the preflight document. */
+  matchesCached: (raw: unknown) => boolean;
 }>;
 
 /** The bridge runs in the Tavern page, which already evaluated this module. */
@@ -28,7 +28,7 @@ async function flushWorldbook(
   module: Record<string, unknown>,
   name: string,
   data: unknown,
-  onSubmissionStarted?: () => void,
+  onSubmissionStarted: () => void,
 ): Promise<void> {
   const save = requireHostFunction(context, 'saveWorldInfo');
   const flush = requireHostFunction(module, 'flushWorldInfoSaves');
@@ -36,25 +36,22 @@ async function flushWorldbook(
   if (!subscribe) throw hostCapabilityUnavailable('worldinfo_updated');
   let acknowledge!: () => void;
   const committed = new Promise<void>((resolve) => { acknowledge = resolve; });
-  let matched = false;
   const unsubscribe = subscribe(updated, (book, document) => {
-    if (book === name && document === data) {
-      matched = true;
-      acknowledge();
-    }
+    if (book === name && document === data) acknowledge();
   });
   try {
-    onSubmissionStarted?.();
+    onSubmissionStarted();
     // Hosts with the external-write refresh API have the per-book immediate
     // writer. Earlier hosts cancel their shared flush timer inside an
     // immediate save; instead put our edit in their map and flush the map.
     const saving = typeof module.refreshWorldInfoAfterExternalWrite === 'function'
       ? Promise.resolve(save.call(context, name, data, true))
       : Promise.resolve(save.call(context, name, data)).then(() => flush.call(module, 'workshop'));
-    const flushed = saving.then(() => {
-      if (!matched) throw new WorkshopTavernHostError('host-response-invalid', 'Tavern did not save the submitted Worldbook');
-    });
-    await Promise.race([flushed, committed]);
+    // Both host versions emit the committed document before their save resolves.
+    const acknowledged = await Promise.race([committed.then(() => true), saving.then(() => false)]);
+    if (!acknowledged) {
+      throw new WorkshopTavernHostError('host-response-invalid', 'Tavern did not save the submitted Worldbook');
+    }
   } finally {
     unsubscribe();
   }
@@ -66,7 +63,7 @@ export async function persistWorldbook(
   load: WorldInfoModuleLoader,
   name: string,
   data: unknown,
-  options?: WorldbookSaveOptions,
+  { matchesCached, onSubmissionStarted }: WorldbookSaveOptions,
 ): Promise<void> {
   const read = requireHostFunction(context, 'loadWorldInfo');
   const module = await load(owner);
@@ -77,14 +74,12 @@ export async function persistWorldbook(
   if (!isHostRecord(cache)) throw hostCapabilityUnavailable('World Info cache');
   const has = requireHostFunction(cache, 'has');
   const get = requireHostFunction(cache, 'get');
-  const checkCache = () => {
-    const present = has.call(cache, name) === true;
-    if (present && options?.checkCached) options.checkCached(get.call(cache, name));
-    return present;
-  };
-  const wasCached = checkCache();
+  const hasWorkingCopy = () => has.call(cache, name) === true;
+  const matchesPreflight = () => matchesCached(get.call(cache, name));
+  const wasCached = hasWorkingCopy();
+  if (wasCached && !matchesPreflight()) throwMutationConflict('Workshop Worldbook has a different local edit');
   if (typeof module.flushWorldInfoSaves === 'function') {
-    await flushWorldbook(context, module, name, data, options?.onSubmissionStarted);
+    await flushWorldbook(context, module, name, data, onSubmissionStarted);
     return;
   }
 
@@ -95,7 +90,7 @@ export async function persistWorldbook(
   const set = requireHostFunction(cache, 'set');
   const emit = requireHostFunction(source, 'emit');
   const receipt = await postTavernJson(
-    owner, context, '/api/worldinfo/edit', { name, data }, undefined, undefined, options?.onSubmissionStarted,
+    owner, context, '/api/worldinfo/edit', { name, data }, undefined, undefined, onSubmissionStarted,
   );
   if (!isHostRecord(receipt) || receipt.ok !== true) {
     throw new WorkshopTavernHostError('host-response-invalid', 'SillyTavern did not acknowledge the Worldbook edit');
@@ -105,9 +100,9 @@ export async function persistWorldbook(
   // deliberate eviction stays cold and the next native read sees the file.
   let publishToCache: boolean;
   try {
-    publishToCache = checkCache() || !wasCached;
+    publishToCache = hasWorkingCopy() ? matchesPreflight() : !wasCached;
   } catch {
-    // A newer working copy does not undo the acknowledged file write.
+    // The host may no longer be able to clone its working copy. The edit already committed.
     publishToCache = false;
   }
   if (publishToCache) set.call(cache, name, data);

@@ -23,14 +23,14 @@ export function createApplyWriter(isCurrent: () => boolean) {
     pendingWrite: Promise<void> | undefined;
     readonly writes: ApplyWriteRecord[];
   } = { mutated: false, pendingWrite: undefined, writes: [] };
+  const assertCanSubmit = () => {
+    if (!isCurrent()) throw new TypeError('Controller session was invalidated');
+    if (state.pendingWrite !== undefined) throw new TypeError('Host write deadline expired before submission');
+  };
   const write = async (
     target: ApplyWriteTarget,
     operation: (assertCanSubmit: () => void) => Promise<WorkshopTavernWriteResult>,
   ): Promise<void> => {
-    const assertCanSubmit = () => {
-      if (!isCurrent()) throw new TypeError('Controller session was invalidated');
-      if (state.pendingWrite !== undefined) throw new TypeError('Host write deadline expired before submission');
-    };
     assertCanSubmit();
     const startedAt = performance.now();
     const record = (outcome: ApplyWriteRecord['outcome']) => {
@@ -56,7 +56,7 @@ export function createApplyWriter(isCurrent: () => boolean) {
       throw error;
     }
   };
-  /** A native save event acknowledges submission; only a durable comparison confirms it. */
+  /** Called after the durable comparison matches the complete target. */
   const confirmSubmitted = () => {
     state.writes.forEach((entry, index) => {
       if (entry.outcome === 'unknown') state.writes[index] = { ...entry, outcome: 'confirmed' };
