@@ -7,12 +7,13 @@ import {
   getPrefetchedUrls,
   peekPrefetchedRenderedHref,
   type PrefetchCacheEntry,
-} from '../../../node_modules/vinext/dist/shims/navigation.js';
+} from '../../../node_modules/vinext/dist/shims/app-router-navigation.js';
 import { AppElementsWire, getMountedSlotIdsHeader } from '../../../node_modules/vinext/dist/server/app-elements.js';
 import { RedirectBoundary } from '../../../node_modules/vinext/dist/shims/error-boundary.js';
 import { BfcacheSegmentBoundary } from '../../../node_modules/vinext/dist/shims/slot.js';
 
 const target = 'http://localhost/target?_rsc';
+const routeMetadata = { __route: 'route:/target', __rootLayout: null };
 const modalSlot = 'slot:modal:/(route-modal)';
 
 function seedPreparedPrefetch(slotId: string | null) {
@@ -29,7 +30,7 @@ function seedPreparedPrefetch(slotId: string | null) {
       mountedSlotsHeader: null,
       url: target,
     },
-    preparedElements: slotId === null ? undefined : { [slotId]: 'Prepared modal' },
+    preparedElements: slotId === null ? undefined : { ...routeMetadata, [slotId]: 'Prepared modal' },
   };
   getPrefetchCache().set(AppElementsWire.encodeCacheKey(target, null), entry);
   return entry;
@@ -75,7 +76,7 @@ describe('vinext prepared prefetch reuse', () => {
       id: 'modal-segment', stateKey: 'gallery',
       children: createElement(RedirectBoundary, null, createElement(Fragment, null, null)),
     };
-    entry.preparedElements = { [modalSlot]: createElement(BfcacheSegmentBoundary, slotProps) };
+    entry.preparedElements = { ...routeMetadata, [modalSlot]: createElement(BfcacheSegmentBoundary, slotProps) };
     expect(getMountedSlotIdsHeader(entry.preparedElements)).toBeNull();
     expect(consumePrefetchResponse(target, null, null)).not.toBeNull();
   });
@@ -87,7 +88,7 @@ describe('vinext prepared prefetch reuse', () => {
     createElement(lazy(() => new Promise<never>(() => {}))),
     [null, createElement('dialog', { key: 'details' }, 'Details')],
   ])('keeps nonempty and unresolved slot content contextual (%#)', (children: ReactNode) => {
-    const elements = { [modalSlot]: createElement(RedirectBoundary, null, children) };
+    const elements = { ...routeMetadata, [modalSlot]: createElement(RedirectBoundary, null, children) };
     expect(getMountedSlotIdsHeader(elements)).toBe(modalSlot);
   });
 

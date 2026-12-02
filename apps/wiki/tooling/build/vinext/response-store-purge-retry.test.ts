@@ -19,15 +19,17 @@ import { z } from 'zod';
 const PROBE_WORKER = `
 import { createWorkersResponseStore } from '@cloudflare/workers-response-store';
 
-const store = createWorkersResponseStore({ regenerate: async () => new Response('regenerated') });
+const regenerate = async () => new Response('regenerated');
+const store = createWorkersResponseStore({ regenerate });
+const batchedStore = createWorkersResponseStore({ regenerate, purgeBatchWindow: 3600 });
 
-const faults = { r2WritesFail: false, edgeMode: 'accept', edgeAcceptsLeft: 0 };
+const faults = { r2WritesFail: false, purge: 'accept', invalidate: 'accept', edgeAcceptsLeft: 0 };
 let edgeRequests = [];
 
 /** Answers after a short delay, so concurrent requests overlap. */
-function edgeUpdate({ tags }) {
-  const accepted = faults.edgeAcceptsLeft > 0 ? (faults.edgeAcceptsLeft -= 1, true) : faults.edgeMode === 'accept';
-  edgeRequests.push({ tags, accepted });
+function edgeUpdate(operation, { tags }) {
+  const accepted = faults.edgeAcceptsLeft > 0 ? (faults.edgeAcceptsLeft -= 1, true) : faults[operation] === 'accept';
+  edgeRequests.push({ operation, tags, accepted });
   return new Promise((resolve) => {
     setTimeout(() => resolve(accepted
       ? { success: true, errors: [] }
@@ -51,7 +53,10 @@ export class CacheMetadata extends store.entrypoints.CacheMetadata {
 export class ResponseStoreBinding extends store.entrypoints.ResponseStoreBinding {
   constructor(ctx, env) {
     super(ctx, env);
-    Object.defineProperty(ctx, 'cache', { configurable: true, value: { purge: edgeUpdate, invalidate: edgeUpdate } });
+    Object.defineProperty(ctx, 'cache', { configurable: true, value: {
+      purge: (request) => edgeUpdate('purge', request),
+      invalidate: (request) => edgeUpdate('invalidate', request),
+    } });
   }
 }
 
@@ -65,7 +70,8 @@ export default {
     const input = request.method === 'POST' ? await request.json() : {};
     switch (request.method + ' ' + url.pathname) {
       case 'POST /edge':
-        faults.edgeMode = input.mode;
+        faults.purge = input.mode;
+        faults.invalidate = input.invalidate ?? input.mode;
         faults.edgeAcceptsLeft = input.acceptFirst ?? 0;
         return Response.json(null);
       case 'POST /r2-writes':
@@ -80,10 +86,14 @@ export default {
         for (const path of input.paths) {
           const stored = await store.put(new Request('https://probe.example' + path), new Response(input.body, {
             headers: { 'Cache-Control': 'public, max-age=3600', 'Cache-Tag': input.tag },
-          }));
+          }), { revalidator: input.revalidator });
           if (!stored.backingStoreUpdated) throw new Error('The response was not stored');
         }
         return Response.json(null);
+      case 'POST /batched-invalidate':
+        return Response.json(await batchedStore.invalidate({ tags: input.tags }));
+      case 'POST /batched-purge':
+        return Response.json(await batchedStore.purge({ tags: input.tags }));
       case 'POST /purge':
         return Response.json(await Promise.all(input.scopes.map((tags) => store.purge({ tags }).catch(rejected))));
       case 'POST /invalidate':
@@ -103,7 +113,7 @@ export default {
 
 const mutationSchema = z.object({ backingStoreUpdated: z.boolean(), edgePurgeAccepted: z.boolean() });
 const outcomeSchema = z.union([mutationSchema, z.object({ rejected: z.literal(true), name: z.string() })]);
-const edgeRequestsSchema = z.array(z.object({ tags: z.array(z.string()), accepted: z.boolean() }));
+const edgeRequestsSchema = z.array(z.object({ operation: z.enum(['purge', 'invalidate']), tags: z.array(z.string()), accepted: z.boolean() }));
 const readsSchema = z.array(z.object({ status: z.number(), store: z.string().nullable() }));
 
 type EdgeRequests = z.infer<typeof edgeRequestsSchema>;
@@ -168,6 +178,12 @@ async function probe(path: string, body?: unknown): Promise<unknown> {
   return response.json();
 }
 
+async function metadataShard() {
+  const [id] = await runtime.listDurableObjectIds('CacheMetadata');
+  const namespace = await runtime.getDurableObjectNamespace('CACHE_METADATA');
+  return namespace.get(namespace.idFromString(id!)) as unknown as { retryPendingTombstones(): Promise<boolean> };
+}
+
 const pagePaths = (tag: string, count: number) => Array.from({ length: count }, (_, index) => `/${tag}/${index}`);
 const put = (tag: string, paths: readonly string[], body = 'original') => probe('/put', { tag, paths, body });
 /** `acceptFirst` requests are accepted before `mode` applies. */
@@ -229,6 +245,46 @@ describe('Workers Response Store purge retries', () => {
     },
   );
 
+  it('finishes R2 before returning a batched purge and retries only refused edge rows', async () => {
+    const paths = pagePaths('lore', 101);
+    await put('lore', paths);
+    expect(await probe('/batched-purge', { tags: ['lore'] })).toEqual(acknowledged(true));
+    await setEdge('refuse');
+    expect(await probe('/batched-purge', { tags: ['lore'] })).toEqual(acknowledged(true));
+    expect(await servedAs(paths)).toEqual(new Set(['404 MISS']));
+    expect(await takeEdgeRequests()).toEqual([]);
+
+    // Drive the scheduled flush now, then retry the one refused batch.
+    const shard = await metadataShard();
+    await setEdge('refuse', 1);
+    await expect(shard.retryPendingTombstones()).rejects.toThrow();
+    const refused = refusedTags(await takeEdgeRequests());
+    expect(refused).toHaveLength(1);
+    await setEdge('accept');
+    expect(await shard.retryPendingTombstones()).toBe(false);
+    expect(sentTags(await takeEdgeRequests())).toEqual(refused);
+  });
+
+  it('flushes queued invalidations even when the edge refuses purges', async () => {
+    await put('removed', ['/gone']);
+    await probe('/put', { tag: 'updated', paths: ['/stale'], body: 'original', revalidator: { id: 'page', args: [] } });
+    await probe('/batched-purge', { tags: ['removed'] });
+    await probe('/batched-invalidate', { tags: ['updated'] });
+    await probe('/edge', { mode: 'refuse', invalidate: 'accept' });
+
+    const shard = await metadataShard();
+    await expect(shard.retryPendingTombstones()).rejects.toThrow();
+    const requests = await takeEdgeRequests();
+    expect(requests).toEqual([
+      { operation: 'purge', tags: [expect.any(String)], accepted: false },
+      { operation: 'invalidate', tags: [expect.any(String)], accepted: true },
+    ]);
+
+    await setEdge('accept');
+    expect(await shard.retryPendingTombstones()).toBe(false);
+    expect(await takeEdgeRequests()).toEqual([{ ...requests[0], accepted: true }]);
+  });
+
   it('tombstones a response whose R2 tombstone failed before acknowledging a retry', async () => {
     await put('lore', ['/r']);
     await setR2WritesFail(true);
@@ -247,7 +303,7 @@ describe('Workers Response Store purge retries', () => {
     expect(await takeEdgeRequests()).toEqual([]);
     await setR2WritesFail(false);
     expect(await purge(['lore'])).toEqual([acknowledged(true)]);
-    expect(await takeEdgeRequests()).toEqual([{ tags: [expect.any(String)], accepted: true }]);
+    expect(await takeEdgeRequests()).toEqual([{ operation: 'purge', tags: [expect.any(String)], accepted: true }]);
   });
 
   it('sends no edge request once a retry has been acknowledged', async () => {
