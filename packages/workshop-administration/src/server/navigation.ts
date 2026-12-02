@@ -14,6 +14,7 @@ import {
   WorkshopIdentityError,
 } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
+import { hasWorkshopSession } from '@daoyuan/workshop-governance/identity/server/read-only-identity';
 
 import {
   countStalledCleanupIssues,
@@ -82,13 +83,18 @@ export function createWorkshopAdministrationNavigationRead<Transaction>(options:
       },
       environment,
     );
-    if (!outcome) {
+    if (outcome) return outcome.result;
+    if (!(await hasWorkshopSession(request, environment))) {
       throw new WorkshopIdentityError(
         'AUTHENTICATION_REQUIRED',
         'A verified Discord session is required for the Workshop management navigation',
       );
     }
-    return outcome.result;
+    return {
+      access: 'none',
+      destinations: [],
+      counts: { pendingReviews: null, stalledCleanup: null, failedWikiRuns: null },
+    };
   };
 }
 

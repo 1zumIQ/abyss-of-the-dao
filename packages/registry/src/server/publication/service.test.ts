@@ -45,6 +45,7 @@ import {
 import type {
   RegistryPostCasReconciliationState,
   RegistryPublicationHeadRead,
+  RegistryReleasePackageProjectionRead,
   RegistryPublicationObjectRead,
   RegistryPublicationPersistence,
   RegistryPublicationRequestRead,
@@ -542,6 +543,8 @@ function createHarness(options: Readonly<{
   loseFirstPrepareResponse?: boolean;
   corruptOpeningDirectoryReadback?: boolean;
   changeSourceDuringUpload?: boolean;
+  onArtifactRead?: () => void;
+  readReleaseHistory?: () => RegistryReleasePackageProjectionRead['releases'];
   failFirstFinalization?: boolean;
   /** Publishes over a signed previous head whose Index carries this opening catalog. */
   previousOpeningCatalog?: OpeningCatalog;
@@ -949,7 +952,7 @@ function createHarness(options: Readonly<{
         currentDisplayName: publisherDisplayName,
         currentAvatarUrl: publicAvatarUrl,
       },
-      releases: [],
+      releases: options.readReleaseHistory?.() ?? [],
       availability: 'available' as const,
       availabilityRevision: 0,
       availabilityUpdatedAt: NOW,
@@ -1043,6 +1046,7 @@ function createHarness(options: Readonly<{
       access: 'private',
       get: async () => {
         if (transactionActive) throw new Error('Artifact I/O must run outside the transaction');
+        options.onArtifactRead?.();
         return {
         metadata: { pathname: finalization.artifact.pathname, url: finalization.artifact.destination.url,
           size: finalization.artifact.object.byteLength, etag: finalization.artifact.destination.etag,
@@ -1333,6 +1337,32 @@ describe('Workshop Registry publication orchestration', () => {
 
     expect(replay).toEqual({ registryRequestId: IDS.request });
     expect(harness.getRequest()?.requestId).toBe(IDS.request);
+  });
+
+  it('freezes multi-version request bytes from the locked publisher state and replays them', async () => {
+    const readReleaseHistory = vi.fn((): RegistryReleasePackageProjectionRead['releases'] => [{
+      version: '0.9.0', availability: 'yanked', contentVersion: 1, displayName: 'Earlier release',
+      summary: 'Earlier version', tags: [], publishedAt: '2026-07-01T00:00:00.000Z',
+      dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' }, conflicts: {}, thumbnail: null,
+      counts: { dependencies: 1, conflicts: 0, characterEntries: 0, worldbookEntries: 0, regexEntries: 1,
+        scriptEntries: 0, styles: 0, assets: 0, openingPresets: 0 },
+      artifact: { sha256: 'b'.repeat(64), byteLength: 512, mediaType: DYMOD_ARTIFACT_MEDIA_TYPE },
+      releaseDocument: { pathname: `packages/${IDS.packageRecord}/releases/0.9.0/release-document.json`,
+        sha256: 'c'.repeat(64), byteLength: 128, mediaType: 'application/json' },
+    }]);
+    const harness = createHarness({ readReleaseHistory, onArtifactRead: () => harness.advanceAvatar() });
+    const prepared = await harness.service.prepareRegistryPublication({ fence: harness.fence });
+    const frozen = harness.getRequest()!;
+    expect(frozen.source).toMatchObject({
+      targetPackage: { releases: [{ version: '1.0.0' }, { version: '0.9.0' }] },
+      publisherAuthority: { publisher: { publicProjectionRevision: 1 } },
+    });
+    // Digest of the canonical request bytes from the original two-pass preparation.
+    expect(frozen.sourceHash).toBe('f2589f6312bf1b27faa068f9838bc3b7268e61b36f01b67089d8a129d09943a9');
+    harness.advanceAvatar();
+    await expect(harness.service.prepareRegistryPublication({ fence: harness.fence })).resolves.toEqual(prepared);
+    expect(harness.getRequest()?.sourceHash).toBe(frozen.sourceHash);
+    expect(readReleaseHistory).toHaveBeenCalledOnce();
   });
 
   it('linearizes the final eligibility check with sealing the snapshot ready', async () => {

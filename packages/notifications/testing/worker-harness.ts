@@ -1,7 +1,7 @@
 import { fileURLToPath, URL } from 'node:url';
 
 import { build } from 'esbuild';
-import { Miniflare, type WebSocket as MiniflareWebSocket } from 'miniflare';
+import { Miniflare, type StructuredLogsHandler, type WebSocket as MiniflareWebSocket } from 'miniflare';
 import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
 import { NOTIFICATION_SHARED_FEED_NAME } from '@daoyuan/notifications/contracts';
 import { AUTH_SESSION_TTL_SECONDS, createDiscordSessionToken } from '@daoyuan/auth/session/server';
@@ -28,7 +28,15 @@ const ADMIN_CLIENT = `
     async fetch(request, environment) {
       const { method, args } = await request.json();
       try {
-        return Response.json({ result: await environment.ADMIN[method](...args) });
+        const response = Response.json({ result: await environment.ADMIN[method](...args) });
+        if (typeof gc === 'function') {
+          // Collect while the caller still owns the request. Give workerd a turn to run finalizers.
+          gc();
+          await scheduler.wait(0);
+          gc();
+          console.log('Collected administration RPC result');
+        }
+        return response;
       } catch (error) {
         return Response.json({ thrown: String(error) }, { status: 500 });
       }
@@ -110,8 +118,9 @@ export class TestSocket {
 export class NotificationWorkerHarness {
   private constructor(private readonly miniflare: Miniflare) {}
 
-  static async start(): Promise<NotificationWorkerHarness> {
+  static async start(handleStructuredLogs?: StructuredLogsHandler): Promise<NotificationWorkerHarness> {
     const miniflare = new Miniflare({
+      handleStructuredLogs,
       workers: [
         {
           config: {

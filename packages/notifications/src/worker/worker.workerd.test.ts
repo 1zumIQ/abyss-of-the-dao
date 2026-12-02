@@ -74,6 +74,22 @@ afterAll(async () => {
   await harness?.dispose();
 });
 
+it('lets Workshop collect an administration response without a workerd disposal warning', async () => {
+  const logs: string[] = [];
+  vi.stubEnv('MINIFLARE_WORKERD_V8_FLAGS', '--expose-gc');
+  let runtime: NotificationWorkerHarness | undefined;
+  try {
+    runtime = await NotificationWorkerHarness.start(({ message }) => logs.push(message));
+    const page = await runtime.admin('announcements', envelope({ search: '', polls: 'all', cursor: null }));
+    expect(page).toMatchObject({ data: { items: [] } });
+    await vi.waitFor(() => expect(logs).toContain('Collected administration RPC result'));
+    expect(logs).not.toContainEqual(expect.stringContaining('An RPC result was not disposed properly'));
+  } finally {
+    vi.unstubAllEnvs();
+    await runtime?.dispose();
+  }
+});
+
 describe('socket admission', () => {
   it('rejects a missing session, a foreign Origin and a plain request', async () => {
     expect((await harness.upgrade(NOTIFICATION_PATHS.feed, {})).status).toBe(401);

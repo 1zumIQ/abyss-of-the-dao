@@ -52,6 +52,7 @@ export function createRegistryReleasePublicationSteps<Transaction>(
     generateId,
   } = context;
   const {
+    prepareReleaseDescriptor,
     projectReleasePublication,
     recheckReleasePublication,
   } = projector;
@@ -133,9 +134,9 @@ export function createRegistryReleasePublicationSteps<Transaction>(
       requireReleaseRequestLineage(lineageScope, completed, fence);
       return Object.freeze({ registryRequestId: completed.requestId });
     }
-    // Artifact reads and public projection happen outside the DB transaction.
-    // The commit rechecks the exact immutable identities and mutable eligibility.
-    const { source, finalization } = await projectReleasePublication(fence);
+    // Verify the new release outside the transaction. The commit rechecks its
+    // identity and eligibility, then freezes the current package history.
+    const { release, finalization } = await prepareReleaseDescriptor(fence);
     const request = await runTransaction(async (transaction) => {
       const replay = await registryPersistence.readRequestByIdempotencyKey(
         transaction,
@@ -172,7 +173,7 @@ export function createRegistryReleasePublicationSteps<Transaction>(
         if (nonterminal.request.idempotencyKey !== idempotencyKey) throw releaseRequestInvalid();
         return nonterminal.request;
       }
-      const projection = composeReleasePublicationProjection(facts, source.release);
+      const projection = composeReleasePublicationProjection(facts, release);
       const prepared = await registryPersistence.prepareRequest(transaction, {
         requestId: generateId(),
         environment: blobPlatform.environment,

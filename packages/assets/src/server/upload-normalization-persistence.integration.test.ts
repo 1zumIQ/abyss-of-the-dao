@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
 
 import { createMemoryBlobPlatform } from '../../testing/memory-blob-platform';
 import sharp from 'sharp';
@@ -20,10 +21,12 @@ import {
   workshopAuthoringDrafts,
   workshopPackages,
   workshopPackageVersionWorkflows,
+  workshopProfileUsage,
   workshopUnpublishedQuotaAllocations,
 } from '@daoyuan/database/workshop/schema';
 import { authoringDraftCodec } from '@daoyuan/domain/mod-content/draft';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
+import { isExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import {
   buildPrivateImageBlobPathname,
   type WorkshopBlobPlatformPort,
@@ -42,6 +45,8 @@ import {
   createDrizzleWorkshopImageUploadPersistence,
 } from './drizzle-upload-persistence';
 import { createDrizzleWorkshopImageAttachmentPersistence } from './drizzle-attachment-persistence';
+import { lockAttachableEntryContents } from './drizzle-entry-content-attachment';
+import { createDrizzleWorkshopEntryContentPersistence } from './drizzle-entry-content-persistence';
 import { normalizeWorkshopImage } from './image-normalizer';
 import { createWorkshopImageNormalizationOperations } from './normalization-operations';
 import { unwrapImagePersistenceResult } from './operation-primitives';
@@ -52,6 +57,7 @@ const otherProfileId = '019b1022-8a8e-7a86-96e8-3d458ac37002';
 const thirdProfileId = '019b1022-8a8e-7a86-96e8-3d458ac37020';
 const adminProfileId = '019b1022-8a8e-7a86-96e8-3d458ac37021';
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac37003';
+const otherPackageId = '019b1022-8a8e-7a86-96e8-3d458ac37138';
 const workItemId = '019b1022-8a8e-7a86-96e8-3d458ac37004';
 const draftId = '019b1022-8a8e-7a86-96e8-3d458ac37005';
 const uploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac37006';
@@ -126,6 +132,30 @@ function inTransaction<Result>(
   operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
 ): Promise<Result> {
   return testDatabase.execute((db) => db.transaction(operation));
+}
+
+async function seedReservedIntent(resourceKind: 'image' | 'regex_entry', intentPackageId: string | null) {
+  const now = new Date();
+  const reservedBytes = resourceKind === 'image' ? 1 + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES : 1;
+  await inTransaction(async transaction => {
+    if (intentPackageId === otherPackageId) {
+      await transaction.insert(workshopPackages).values({
+        packageRecordId: otherPackageId, type: 'mod', slug: 'other',
+        ownerProfileId: profileId, publisherId, createdByProfileId: profileId,
+      });
+    }
+    await transaction.insert(workshopImageUploadIntents).values({
+      uploadIntentId, clientRequestId, ownerProfileId: profileId,
+      packageRecordId: intentPackageId, draftId, environment: 'preview', resourceKind,
+      declaredByteLength: 1, declaredMediaType: resourceKind === 'image' ? 'image/png' : 'application/json',
+      reservedBytes, privateObjectId,
+      uploadDeadlineAt: new Date(now.getTime() + WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS),
+      createdAt: now, updatedAt: now,
+    });
+    await transaction.update(workshopProfileUsage).set({ privateBlobReservedBytes: reservedBytes })
+      .where(eq(workshopProfileUsage.profileId, profileId));
+  });
+  return now;
 }
 
 // Upload/normalization needs an existing editable Draft. Editor creation and
@@ -338,6 +368,119 @@ function createAssetTestOperations(options: AssetTestOperationsOptions) {
 }
 
 describe('Drizzle Workshop image upload and normalization persistence', () => {
+  const { cancelUpload } = createDrizzleWorkshopImageAttachmentPersistence({
+    async apply() { throw new Error('Cancelling an upload cannot update the draft'); },
+  });
+
+  it.each([
+    { scenario: 'inaccessible draft', stage: 'authorize', mismatched: false, expected: true },
+    { scenario: 'cross-package intent', stage: 'authorize', mismatched: true, expected: false },
+    { scenario: 'cross-package intent', stage: 'reject', mismatched: true, expected: false },
+  ] as const)('classifies $scenario at the $stage stage', async ({ stage, mismatched, expected }) => {
+    const now = await seedReservedIntent('image', mismatched ? otherPackageId : packageRecordId);
+
+    const persistence = createDrizzleWorkshopImageNormalizationPersistence();
+    const record = { actor: mismatched ? actor : otherActor, uploadIntentId, environment: 'preview' as const };
+    const attempt = stage === 'authorize'
+      ? inTransaction(tx => persistence.authorizeNormalization(tx, { ...record, authorizedAt: now }))
+        .then(unwrapImagePersistenceResult)
+      : inTransaction(tx => persistence.rejectNormalization(tx, {
+        ...record, rejectedAt: now, gcOutboxId: '019b1022-8a8e-7a86-96e8-3d458ac37139',
+      })).then(unwrapImagePersistenceResult);
+    const error: unknown = await attempt.catch(cause => cause);
+    expect(error).toMatchObject({ code: 'DRAFT_NOT_EDITABLE' });
+    expect(isExpectedRejection(error)).toBe(expected);
+  });
+
+  it('returns an expected missing-intent rejection when normalization cleanup loses the intent', async () => {
+    const result = await inTransaction(tx => createDrizzleWorkshopImageNormalizationPersistence().rejectNormalization(tx, {
+      actor, uploadIntentId, environment: 'preview', rejectedAt: new Date(),
+      gcOutboxId: '019b1022-8a8e-7a86-96e8-3d458ac37139',
+    }));
+    expect(result).toEqual({ ok: false, code: 'UPLOAD_INTENT_NOT_FOUND' });
+    expect(isExpectedRejection(result)).toBe(true);
+  });
+
+  describe.each(['image', 'regex_entry'] as const)('cancelling a %s upload', resourceKind => {
+    it.each([
+      { scenario: 'inaccessible draft', intentPackageId: packageRecordId, caller: otherActor, expected: true },
+      { scenario: 'cross-package intent', intentPackageId: otherPackageId, caller: actor, expected: false },
+    ])('classifies $scenario', async ({ intentPackageId, caller, expected }) => {
+      const now = await seedReservedIntent(resourceKind, intentPackageId);
+      const record = {
+        actor: caller, uploadIntentId, environment: 'preview' as const,
+        gcOutboxId: '019b1022-8a8e-7a86-96e8-3d458ac37139',
+      };
+      const result = await inTransaction(async tx => {
+        if (resourceKind === 'image') return cancelUpload(tx, { ...record, cancelledAt: now });
+        return createDrizzleWorkshopEntryContentPersistence().rejectContent(tx, {
+          ...record, resourceKind: 'regex', rejectedAt: now,
+        });
+      });
+      expect(result).toEqual({ ok: false, code: 'UPLOAD_INTENT_NOT_FOUND' });
+      expect(isExpectedRejection(result)).toBe(expected);
+    });
+  });
+
+  describe.each(['image', 'regex_entry'] as const)('%s attachment', resourceKind => {
+    const gcOutboxId = '019b1022-8a8e-7a86-96e8-3d458ac37139';
+
+    function attach(attachedAt: Date) {
+      return inTransaction(async tx => {
+        const record = { draftId, environment: 'preview' as const, attachedAt };
+        if (resourceKind === 'regex_entry') return lockAttachableEntryContents(tx, {
+          ...record, uploadIntentIds: [uploadIntentId], ownerProfileId: profileId,
+          packageRecordId, scriptAuthoringEnabled: false,
+        });
+        const persistence = createDrizzleWorkshopImageAttachmentPersistence({
+          async apply(transaction, input, propose) {
+            const [draft] = await transaction.select().from(workshopAuthoringDrafts)
+              .where(eq(workshopAuthoringDrafts.draftId, input.draftId)).for('update');
+            await propose({ transaction, lockedDraft: {
+              packageRecordId, packageType: 'mod', ownerProfileId: profileId,
+              draft: authoringDraftCodec.decode(draft!.contentEnvelope).data,
+            } });
+            throw new Error('The upload should be rejected before the draft write');
+          },
+        });
+        return persistence.attachImage(tx, {
+          ...record, actor, uploadIntentId, expectedRevision: 0,
+          operation: { kind: 'replace', assetId: `asset_${privateObjectId}` },
+          mutationFingerprint: 'a'.repeat(64), gcOutboxId,
+        });
+      });
+    }
+
+    it.each([otherPackageId, null])('keeps a mismatched stored package (%s) traceable', async intentPackageId => {
+      const now = await seedReservedIntent(resourceKind, intentPackageId);
+      const error: unknown = await attach(now).catch(cause => cause);
+      expect(error).toMatchObject({ code: 'UPLOAD_INTENT_NOT_FOUND' });
+      expect(isExpectedRejection(error)).toBe(false);
+    });
+
+    it.each(['reserved', 'expired'] as const)('classifies the %s state at attachment', async state => {
+      const createdAt = await seedReservedIntent(resourceKind, packageRecordId);
+      const deadline = new Date(createdAt.getTime() + WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS);
+      if (state === 'expired') {
+        await expect(inTransaction(tx => createDrizzleWorkshopImageMaintenancePersistence().expireUpload(tx, {
+          uploadIntentId, environment: 'preview', now: deadline, gcOutboxId,
+        }))).resolves.toMatchObject({ status: 'completed' });
+      }
+      const error: unknown = await attach(deadline).catch(cause => cause);
+      expect(error).toMatchObject({ code: 'UPLOAD_INTENT_STATE_CONFLICT' });
+      expect(isExpectedRejection(error)).toBe(state === 'expired');
+    });
+  });
+
+  it('returns an unmarked draft error for an entry-content intent with a live draft and no package', async () => {
+    const authorizedAt = await seedReservedIntent('regex_entry', null);
+    const result = await inTransaction(tx => createDrizzleWorkshopEntryContentPersistence().authorizeContent(tx, {
+      actor, uploadIntentId, environment: 'preview', authorizedAt,
+    }));
+    expect(result).toEqual({ ok: false, code: 'DRAFT_NOT_EDITABLE' });
+    expect(isExpectedRejection(result)).toBe(false);
+  });
+
   it('charges and releases a cross-author admin upload to the MOD owner', async () => {
     const currentTime = new Date('2029-01-01T00:00:00.000Z');
     const ids = [
@@ -380,10 +523,7 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
       }],
     });
 
-    const attachmentPersistence = createDrizzleWorkshopImageAttachmentPersistence(
-      {} as never,
-    );
-    await expect(inTransaction(transaction => attachmentPersistence.cancelUpload(transaction, {
+    await expect(inTransaction(transaction => cancelUpload(transaction, {
       actor: adminActor,
       environment: 'preview',
       uploadIntentId: begun.data.uploadIntentId,
@@ -952,12 +1092,14 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
         etag: 'canonical-etag',
       };
 
-      await expect(inTransaction((transaction) => (
+      const expired = await inTransaction((transaction) => (
         service.normalizationPersistence.finalizeNormalization(transaction, {
           ...finalization,
           completedAt: uploadDeadlineAt,
         })
-      ))).resolves.toEqual({ ok: false, code: 'UPLOAD_INTENT_EXPIRED' });
+      ));
+      expect(expired).toEqual({ ok: false, code: 'UPLOAD_INTENT_EXPIRED' });
+      expect(isExpectedRejection(expired)).toBe(true);
       const maintenancePersistence = createDrizzleWorkshopImageMaintenancePersistence();
       await expect(inTransaction((transaction) => maintenancePersistence.expireUpload(
         transaction,
@@ -1067,6 +1209,7 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
       );
       expect(isAuthenticWorkshopImageError(finalizationError)).toBe(true);
       expect(finalizationError).toMatchObject({ code: 'UPLOAD_INTENT_EXPIRED' });
+      expect(isExpectedRejection(finalizationError)).toBe(true);
       await expect(readStaleFinalizationState()).resolves.toEqual(beforeCrossingFinalization);
 
       await expect(database.query<{ intent_state: string; object_state: string }>(`
