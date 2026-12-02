@@ -1126,7 +1126,7 @@ export class WorkshopTavernController {
         failureDiagnostic = { stage: 'apply-write', field: 'regexes' };
         await writeMutation(
           'character-regexes',
-          () => this.#adapter.mutateCharacterRegexes(regexMutation),
+          (assertCanSubmit) => this.#adapter.mutateCharacterRegexes(regexMutation, assertCanSubmit),
         );
         if (this.#closed) throw new TypeError('Controller session was invalidated');
       }
@@ -1137,7 +1137,7 @@ export class WorkshopTavernController {
         failureDiagnostic = { stage: 'apply-write', field: 'character-scripts' };
         await writeMutation(
           'character-scripts',
-          () => this.#adapter.mutateCharacterScripts(scriptMutation),
+          (assertCanSubmit) => this.#adapter.mutateCharacterScripts(scriptMutation, assertCanSubmit),
         );
         if (this.#closed) throw new TypeError('Controller session was invalidated');
       }
@@ -1149,10 +1149,11 @@ export class WorkshopTavernController {
         failureDiagnostic = { stage: 'apply-write', field: 'worldbook' };
         await writeMutation(
           'primary-worldbook',
-          () => this.#adapter.setWorldbookEntriesEnabled(
+          (assertCanSubmit) => this.#adapter.setWorldbookEntriesEnabled(
             name,
             changes,
             findWorldbook(preflight.state, name),
+            assertCanSubmit,
           ),
         );
         if (this.#closed) throw new TypeError('Controller session was invalidated');
@@ -1164,7 +1165,9 @@ export class WorkshopTavernController {
         failureDiagnostic = { stage: 'apply-write', field: 'worldbook' };
         await writeMutation(
           'managed-worldbook',
-          () => this.#adapter.replaceWorldbook(managedTarget.name, expectedManagedWorldbook, managedTarget.entries),
+          (assertCanSubmit) => this.#adapter.replaceWorldbook(
+            managedTarget.name, expectedManagedWorldbook, managedTarget.entries, assertCanSubmit,
+          ),
         );
         if (this.#closed) throw new TypeError('Controller session was invalidated');
       }
@@ -1176,10 +1179,11 @@ export class WorkshopTavernController {
         };
         await writeMutation(
           'character-binding',
-          () => this.#adapter.rebindCurrentCharacter(
+          (assertCanSubmit) => this.#adapter.rebindCurrentCharacter(
             prepared.capture.characterId,
             preflight.state.bindings,
             prepared.targetState.bindings,
+            assertCanSubmit,
           ),
         );
         if (this.#closed) throw new TypeError('Controller session was invalidated');

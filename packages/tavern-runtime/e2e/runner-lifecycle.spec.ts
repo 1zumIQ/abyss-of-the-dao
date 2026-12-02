@@ -6,6 +6,11 @@ import type { DaoyuanWorkshopPublicApi } from '../src/runtime/contracts';
 type HostPage = Window & {
   fixture: ReturnType<typeof setupHost>;
   DaoyuanWorkshopAPI: DaoyuanWorkshopPublicApi;
+  __DaoYuanWorkshopTavernBridge__: {
+    applyWorldbookWrites: {
+      createOrReplaceWorldbook(name: string, entries: readonly unknown[], options: { render: 'debounced' }, expected: string): Promise<unknown>;
+    };
+  };
 };
 
 declare const window: HostPage;
@@ -47,17 +52,18 @@ function setupHost() {
       listeners.set(event, set.add(listener));
     },
     removeListener(event: string, listener: () => void) { listeners.get(event)?.delete(listener); },
+    emit(event: string) { for (const listener of listeners.get(event) ?? []) listener(); },
   };
   const context = {
     characterId: 0, characters: [{ avatar: 'card.png', name: 'Card', data: { extensions: {} } }],
-    getRequestHeaders: () => ({}), getOneCharacter() {}, reloadCurrentChat() {}, selectCharacterById() {},
+    getRequestHeaders: () => ({}), getOneCharacter() {}, loadWorldInfo() {}, reloadCurrentChat() {}, selectCharacterById() {},
     saveSettingsDebounced() {}, extensionPrompts: {}, eventSource: events,
     SlashCommandParser: { commands, addCommandObject(command: Command) { commands[command.name] = command; state.registrations++; } },
     SlashCommand: { fromProps: (command: Command) => command },
   };
   Object.assign(window, { SillyTavern: { getContext: () => context } });
   return {
-    state, command: () => commands.dymod?.callback(),
+    state, context, command: () => commands.dymod?.callback(),
     activeListeners: () => [...listeners.values()].reduce((count, set) => count + set.size, 0),
     add(id: string, conflict: boolean) {
       const runner = document.createElement('iframe');
@@ -106,6 +112,39 @@ test.beforeEach(async ({ page }) => {
   // Pass setup as a page function so the host's parser, context and event source belong to the page.
   const host = await page.evaluateHandle(setupHost);
   await page.evaluate((fixture) => { window.fixture = fixture; }, host);
+});
+
+test('settles a submitted Worldbook edit after its Helper runner is removed', async ({ page }) => {
+  await page.route('**/scripts/world-info.js', (route) => route.fulfill({
+    contentType: 'text/javascript',
+    body: 'export function loadWorldInfo() {} export const worldInfoCache = new Map();',
+  }));
+  await page.evaluate(async () => {
+    const world: { loadWorldInfo(): void } = await import(new URL('/scripts/world-info.js', location.href).href);
+    window.fixture.context.loadWorldInfo = world.loadWorldInfo;
+    window.fixture.state.primary = null;
+  });
+  let finish!: () => void;
+  const response = new Promise<void>((resolve) => { finish = resolve; });
+  const edits: unknown[] = [];
+  await page.route('**/api/worldinfo/edit', async (route) => {
+    edits.push(route.request().postDataJSON());
+    await response;
+    await route.fulfill({ json: { ok: true } });
+  });
+  await mount(page, 'character-runner');
+  const write = page.evaluate(() => window.__DaoYuanWorkshopTavernBridge__.applyWorldbookWrites.createOrReplaceWorldbook(
+    'Managed', [], { render: 'debounced' }, JSON.stringify({ entries: { first: { uid: 1 } } }),
+  ));
+  try {
+    await expect.poll(() => edits.length).toBe(1);
+    await page.evaluate(() => document.getElementById('character-runner')!.remove());
+    finish();
+    await write;
+    expect(edits).toEqual([{ name: 'Managed', data: { entries: {} } }]);
+  } finally {
+    finish();
+  }
 });
 
 test('publishes before a single cold read completes and retires the retained facade and slash handler', async ({ page }) => {

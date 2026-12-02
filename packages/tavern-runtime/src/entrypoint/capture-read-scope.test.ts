@@ -166,10 +166,8 @@ function createTavern(fixtureOptions: Readonly<{
     selectCharacterById: async () => undefined,
     reloadCurrentChat: async () => undefined,
     saveSettingsDebounced: () => undefined,
-    saveWorldInfo: async (name: string, data: unknown) => {
-      await source.fetch('/api/worldinfo/edit', { body: JSON.stringify({ name, data }) });
-      emit('worldinfo_updated', name, data);
-    },
+    saveWorldInfo: () => { throw new Error('Unexpected shared save queue call'); },
+    eventSource: { emit },
     reloadWorldInfoEditor: () => undefined,
   };
   const editor = document.createElement('input');
@@ -203,7 +201,7 @@ function createTavern(fixtureOptions: Readonly<{
         if (!state.ignoreWorldbookWrites) {
           state.worldbooks.set(String(body.name), structuredClone(body.data) as FixtureWorldbook);
         }
-        payload = {};
+        payload = { ok: true };
       } else if (pathname === '/api/settings/save') {
         state.additional = [...memory.additional];
         payload = {};
@@ -233,20 +231,6 @@ function createTavern(fixtureOptions: Readonly<{
     ...(fixtureOptions.sessionNamesAvailable === false ? {} : {
       getWorldbookNames: () => [...(memory.worldbookNames ?? fixtureOptions.worldbookNames ?? state.worldbooks.keys())],
     }),
-    createOrReplaceWorldbook: async (name: string, entries: readonly {
-      uid: number; name: string; enabled: boolean; content: string; extra?: unknown;
-    }[]) => {
-      // This fixture installs only the two control entries; the native suites
-      // cover Helper's conversion of ordinary signed package content.
-      const data = {
-        entries: Object.fromEntries(entries.map((entry) => [entry.uid, persistedWorldbookEntry({
-          uid: entry.uid, comment: entry.name, disable: !entry.enabled,
-          key: [], content: entry.content, probability: 0,
-          excludeRecursion: true, preventRecursion: true, extra: entry.extra,
-        })])),
-      };
-      await memory.saveWorldInfo(name, data);
-    },
     setCurrentCharLorebooks: async (bindings: { additional: readonly string[] }) => {
       memory.additional = [...bindings.additional];
       await source.fetch('/api/settings/save', { body: '{}' });
@@ -254,7 +238,7 @@ function createTavern(fixtureOptions: Readonly<{
     },
     SillyTavern: { getContext: () => memory },
   } as unknown as Window;
-  const bridge = createWorkshopTavernOwnerBridge(source);
+  const bridge = createWorkshopTavernOwnerBridge(source, undefined, async () => ({ loadWorldInfo, worldInfoCache: hostCache }));
   const adapter = createSillyTavernWorkshopAdapter({
     ...bridge,
     applyWorldbookWrites: fixtureOptions.legacyWrites ? undefined : bridge.applyWorldbookWrites,

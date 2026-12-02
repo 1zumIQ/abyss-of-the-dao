@@ -1,4 +1,5 @@
 import { installWorkshopTavernHost } from '@daoyuan/tavern-runtime/runtime';
+export { createWorkshopTavernOwnerBridge } from '@daoyuan/tavern-runtime/runtime';
 
 declare const __DAOYUAN_WORKSHOP_APP_ORIGIN__: string;
 declare const __DAOYUAN_WORKSHOP_CHANNEL__: 'prod' | 'preview';
