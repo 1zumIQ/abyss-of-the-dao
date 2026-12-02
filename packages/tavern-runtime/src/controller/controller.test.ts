@@ -2752,8 +2752,8 @@ describe('Workshop Tavern controller', () => {
     expect(adapter.state.worldbooks).toEqual(before);
   });
 
-  it.each(['content', 'ledger'] as const)(
-    'refuses a Worldbook rewrite when its binding shares a UID with a %s entry',
+  it.each(['retained content', 'removed content', 'ledger'] as const)(
+    'refuses a Worldbook rewrite when its binding shares a UID with %s',
     async (collision) => {
       const harness = createHarness();
       const { adapter } = harness;
@@ -2781,7 +2781,7 @@ describe('Workshop Tavern controller', () => {
         type: 'prepare-apply',
         actionId: 'action_prepare_duplicate_worldbook_uid',
         plan: withCardRegexes(
-          plan(snapshot.snapshotId, { enabled: false, bodyMode: 'preserve-current' }),
+          plan(snapshot.snapshotId, { installed: collision !== 'removed content', enabled: false, bodyMode: 'preserve-current' }),
           [ordinaryRegexChange(snapshot, regex, false)],
         ),
         registrySnapshot: registrySnapshotTransfer(),
