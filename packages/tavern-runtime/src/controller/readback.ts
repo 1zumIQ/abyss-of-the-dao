@@ -215,7 +215,6 @@ function uniqueWorldbookUids(entries: readonly WorkshopTavernHostWorldbookEntry[
 
 function buildManagedWorldbook(
   prepared: PreparedPlan,
-  sourceBook: NormalizedApplyState['managedWorldbook'],
 ): readonly WorkshopTavernHostWorldbookEntry[] {
   const { capture, target } = prepared;
   const existing = capture.managedWorldbook;
@@ -230,12 +229,16 @@ function buildManagedWorldbook(
     }
     return entry;
   });
-  // Existing books reuse their two control UIDs. New books reserve controls
-  // against the target content. Validate the source even for an uninstall:
-  // an ambiguous old UID cannot tell the encoder whose host-only fields to keep.
-  const used = uniqueWorldbookUids(sourceBook?.entries ?? entries);
-  const bindingUid = existing?.bindingEntry.uid ?? nextFreeUid(used);
-  const ledgerUid = existing?.ledgerEntry.uid ?? nextFreeUid(used);
+  let bindingUid: number;
+  let ledgerUid: number;
+  if (existing) {
+    bindingUid = existing.bindingEntry.uid;
+    ledgerUid = existing.ledgerEntry.uid;
+  } else {
+    const used = uniqueWorldbookUids(entries);
+    bindingUid = nextFreeUid(used);
+    ledgerUid = nextFreeUid(used);
+  }
   const binding: WorkshopTavernCharacterBindingV1 = {
     kind: 'character-binding',
     installationId: prepared.capture.installationId,
@@ -465,7 +468,7 @@ export function buildTargetState(
     bindings: targetBindings,
     managedWorldbook: keepManagedWorldbook ? managedWorldbook : Object.freeze({
       name: prepared.target.managedName,
-      entries: buildManagedWorldbook(prepared, managedWorldbook),
+      entries: buildManagedWorldbook(prepared),
     }),
     workshopRegexes: managedRegexReadback(prepared.target.regexes.map(({ regex }) => regex), scope),
     workshopScripts: Object.freeze(targetScriptOrder(prepared).map(
