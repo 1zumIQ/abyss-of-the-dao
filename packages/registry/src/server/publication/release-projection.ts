@@ -4,6 +4,7 @@ import type {
   PublicationFence,
   PublicationFinalizationCheckpoint,
   PublicationFinalizationFacts,
+  PublicationFinalizationRead,
 } from '@daoyuan/publication/server/persistence';
 import {
   publicationFinalizationCheckpoint,
@@ -89,7 +90,7 @@ export function releaseRequestIdempotencyKey(
 
 export function composeReleasePublicationProjection(
   facts: LockedReleasePublicationProjectionFacts,
-  projectedRelease: RegistryReleasePublishedMutationV5['release'],
+  projectedRelease: Omit<RegistryReleasePublishedMutationV5['release'], 'publishedAt'>,
   frozenPublishedAt = facts.defaultPublishedAt,
 ): ReleasePublicationSource {
   const {
@@ -198,11 +199,11 @@ export function createReleasePublicationProjector<Transaction>(
   } = context;
 
   /** Rechecks mutable eligibility for facts this invocation already verified. */
-  async function lockReleasePublicationProjectionFacts(
+  async function lockReleasePublication(
     transaction: Transaction,
     fence: PublicationFence,
     finalization: PublicationFinalizationFacts,
-  ): Promise<LockedReleasePublicationProjectionFacts> {
+  ): Promise<string> {
     unwrapPublicationResult(
       await publicationPersistence.lockCurrentEligibility(
         transaction,
@@ -217,6 +218,14 @@ export function createReleasePublicationProjector<Transaction>(
         finalization,
       ),
     );
+    return lock.publishedAt;
+  }
+
+  async function readPackageFacts(
+    transaction: Transaction,
+    finalization: PublicationFinalizationFacts,
+    defaultPublishedAt: string,
+  ): Promise<LockedReleasePublicationProjectionFacts> {
     const lineage = finalization.build.data.buildPlan.data.sourceLineage;
     const packageProjection = await registryPersistence.readReleasePackageProjection(
       transaction,
@@ -240,25 +249,18 @@ export function createReleasePublicationProjector<Transaction>(
 
     return Object.freeze({
       finalization,
-      defaultPublishedAt: lock.publishedAt,
+      defaultPublishedAt,
       packageProjection,
     });
   }
 
-  async function projectReleasePublication(
-    fenceInput: unknown,
-    frozenPublishedAt?: string,
-  ): Promise<ReleasePublicationProjection> {
-    const fence = publicationBusiness.parseExecutionFence(fenceInput);
-    const { read, facts } = await runTransaction(async (transaction) => {
-      const finalization = unwrapPublicationResult(
-        await publicationPersistence.readFinalization(transaction, fence),
-      );
-      return {
-        read: finalization,
-        facts: await lockReleasePublicationProjectionFacts(transaction, fence, finalization),
-      };
-    });
+  async function readLockedRelease(transaction: Transaction, fence: PublicationFence) {
+    const read = unwrapPublicationResult(await publicationPersistence.readFinalization(transaction, fence));
+    const publishedAt = await lockReleasePublication(transaction, fence, read);
+    return { read, publishedAt };
+  }
+
+  async function projectReleaseDescriptor(read: PublicationFinalizationRead) {
     const object = await blobPlatform.privateStore.get(read.artifact.pathname as ServerOwnedBlobPathname, { bodyTimeoutMs: 45_000 });
     if (object === null || object.metadata.pathname !== read.artifact.pathname
       || object.metadata.size !== read.artifact.object.byteLength
@@ -284,7 +286,6 @@ export function createReleasePublicationProjector<Transaction>(
     const release = {
       version: document.package.version, availability: 'available' as const,
       displayName: document.package.displayName, summary: document.summary, tags: document.tags,
-      publishedAt: frozenPublishedAt ?? facts.defaultPublishedAt,
       contentVersion: current.contentVersion, counts: releaseDocumentCounts(current),
       dependencies: document.dependencies, conflicts: document.conflicts,
       thumbnail: projectReleaseThumbnail(document.assets), artifact: document.artifact,
@@ -294,6 +295,25 @@ export function createReleasePublicationProjector<Transaction>(
         mediaType: 'application/json' as const,
       },
     };
+    return { release, verifiedDocument };
+  }
+
+  async function prepareReleaseDescriptor(fence: PublicationFence) {
+    const { read } = await runTransaction(transaction => readLockedRelease(transaction, fence));
+    const { release } = await projectReleaseDescriptor(read);
+    return { release, finalization: publicationFinalizationCheckpoint(read) };
+  }
+
+  async function projectReleasePublication(
+    fenceInput: unknown,
+    frozenPublishedAt?: string,
+  ): Promise<ReleasePublicationProjection> {
+    const fence = publicationBusiness.parseExecutionFence(fenceInput);
+    const { read, facts } = await runTransaction(async transaction => {
+      const { read, publishedAt } = await readLockedRelease(transaction, fence);
+      return { read, facts: await readPackageFacts(transaction, read, publishedAt) };
+    });
+    const { release, verifiedDocument } = await projectReleaseDescriptor(read);
     // Keep only the small checkpoint: the verified read and its payloads are
     // not retained past this projection.
     return Object.freeze({
@@ -320,10 +340,12 @@ export function createReleasePublicationProjector<Transaction>(
       throw serviceError('REGISTRY_RELEASE_SOURCE_DIVERGED', 'source_integrity', false,
         'Frozen publication identities changed before Registry publication');
     }
-    return lockReleasePublicationProjectionFacts(transaction, fence, expected);
+    const publishedAt = await lockReleasePublication(transaction, fence, expected);
+    return readPackageFacts(transaction, expected, publishedAt);
   }
 
   return Object.freeze({
+    prepareReleaseDescriptor,
     projectReleasePublication,
     recheckReleasePublication,
   });

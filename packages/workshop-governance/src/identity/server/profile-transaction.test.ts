@@ -1,3 +1,5 @@
+import { isExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
+import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
 import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
 import * as schema from '@daoyuan/database/workshop/schema';
 import { runFailurePhase, serializeFailure } from '@daoyuan/monitoring/failure-phase';
@@ -6,9 +8,27 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Client } from 'pg';
 import { describe, expect, it, vi } from 'vitest';
 
-import { runProfileTransaction } from './profile-transaction';
+import { rethrowWorkshopProfileMutationRollback, runProfileTransaction, unwrapMutationDecision } from './profile-transaction';
 
 describe('Workshop profile transaction failure diagnostics', () => {
+  it('preserves an explicit capability rejection across rollback and exposes a failed rollback', async () => {
+    const denied = new WorkshopIdentityError('FORBIDDEN', 'Capability required');
+    const client = new Client();
+    const query = vi.spyOn(client, 'query').mockResolvedValue({ rows: [] } as never);
+    const database = drizzle(client, { schema });
+    const rollBack = () => runProfileTransaction(database, async () => unwrapMutationDecision({
+      status: 'rollback', error: denied,
+    }));
+    const rejection = await rollBack().catch((error: unknown) => error);
+    expect(isExpectedRejection(rejection)).toBe(true);
+    await expect(Promise.reject(rejection).catch(rethrowWorkshopProfileMutationRollback)).rejects.toBe(denied);
+
+    query.mockResolvedValueOnce({ rows: [] } as never).mockRejectedValueOnce(new Error('rollback failed'));
+    const failure = await rollBack().catch((error: unknown) => error);
+    expect(failure).toMatchObject({ cause: { message: 'rollback failed' } });
+    expect(isExpectedRejection(failure)).toBe(false);
+  });
+
   it('keeps the callback query and phase when Drizzle rollback also fails', async () => {
     const privateAccountId = '123456789012345678';
     const queryFailure = Object.assign(new Error('connection reset while reading'), {

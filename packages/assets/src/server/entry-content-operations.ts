@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import {
   WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS,
   WorkshopImageError,
@@ -177,13 +178,18 @@ export function createWorkshopEntryContentOperations<Transaction>(
   ): Promise<Uint8Array> {
     const remainingMs = uploadDeadlineAt.getTime() - now().getTime();
     if (remainingMs <= 0) {
-      throw new WorkshopImageError('UPLOAD_INTENT_EXPIRED', 'The entry-content upload deadline has expired');
+      throw markExpectedRejection(new WorkshopImageError(
+        'UPLOAD_INTENT_EXPIRED',
+        'The entry-content upload deadline has expired',
+      ));
     }
     const deadline = new AbortController();
-    const timeoutId = setTimeout(() => deadline.abort(new WorkshopImageError(
-      'UPLOAD_INTENT_EXPIRED',
-      'The entry-content upload exceeded its deadline',
-    )), Math.min(remainingMs, WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS));
+    const timeoutId = setTimeout(() => {
+      deadline.abort(markExpectedRejection(new WorkshopImageError(
+        'UPLOAD_INTENT_EXPIRED',
+        'The entry-content upload exceeded its deadline',
+      )));
+    }, Math.min(remainingMs, WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS));
     try {
       return await upload.readBytes(AbortSignal.any([callerSignal, deadline.signal]));
     } finally {

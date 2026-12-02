@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import {
   WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
@@ -193,10 +194,10 @@ function normalizationSignal(
 ): AbortSignal {
   const remainingMs = uploadDeadlineAt.getTime() - currentTime.getTime();
   if (remainingMs <= 0) {
-    return AbortSignal.abort(new WorkshopImageError(
+    return AbortSignal.abort(markExpectedRejection(new WorkshopImageError(
       'UPLOAD_INTENT_EXPIRED',
       'The image upload deadline has expired',
-    ));
+    )));
   }
   return AbortSignal.any([
     callerSignal,
@@ -232,6 +233,10 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
     try {
       await runStage(stage, settle);
     } catch (settlementError) {
+      // The rejection stage traced the mismatched intent. Keep the original
+      // HTTP error that led us to attempt cleanup.
+      if (stage === 'image_intent_rejection' && isAuthenticWorkshopImageError(settlementError)
+        && settlementError.code === 'DRAFT_NOT_EDITABLE') return;
       try {
         reportSupersededFailure(primary, stage, request);
       } catch {
@@ -360,18 +365,20 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
   ): Promise<Uint8Array> {
     const remainingMs = uploadDeadlineAt.getTime() - now().getTime();
     if (remainingMs <= 0) {
-      throw new WorkshopImageError(
+      throw markExpectedRejection(new WorkshopImageError(
         'UPLOAD_INTENT_EXPIRED',
         'The image upload deadline has expired',
-      );
+      ));
     }
     const deadline = new AbortController();
     // An intent deadline never exceeds one upload window; the bound also keeps
     // the timer inside the runtime's 32-bit delay range.
-    const timeoutId = setTimeout(() => deadline.abort(new WorkshopImageError(
-      'UPLOAD_INTENT_EXPIRED',
-      'The image upload exceeded its deadline',
-    )), Math.min(remainingMs, WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS));
+    const timeoutId = setTimeout(() => {
+      deadline.abort(markExpectedRejection(new WorkshopImageError(
+        'UPLOAD_INTENT_EXPIRED',
+        'The image upload exceeded its deadline',
+      )));
+    }, Math.min(remainingMs, WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS));
     try {
       return await source.readBytes(AbortSignal.any([callerSignal, deadline.signal]));
     } finally {

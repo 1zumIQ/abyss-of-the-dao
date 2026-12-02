@@ -3,6 +3,7 @@ import 'server-only';
 import { tracing } from 'cloudflare:workers';
 
 import { isFrameworkControlFlow, type OperationAttributes } from '#monitoring/control-flow';
+import { isExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import { redactUrlQueries } from '@daoyuan/monitoring/redaction';
 
 export function traceOperation<Result>(
@@ -15,7 +16,7 @@ export function traceOperation<Result>(
     try {
       return await operation();
     } catch (error) {
-      if (!isFrameworkControlFlow(error)) {
+      if (!isExpectedRejection(error) && !isFrameworkControlFlow(error)) {
         span.setStatus({ code: 'error' });
         try {
           span.recordException(error instanceof Error

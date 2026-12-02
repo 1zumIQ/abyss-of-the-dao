@@ -132,6 +132,37 @@ async function fetchAuthEndpoint(
   return { kind: 'failure', failure: { kind: 'retryable', stage, reason: 'network', diagnostics: { error, request } } };
 }
 
+async function readJsonBody(
+  response: Response,
+  stage: AuthFailureStage,
+  signal: RequestInit['signal'],
+): Promise<AuthHttpResult<unknown>> {
+  let text: string;
+  try {
+    text = await response.text();
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    return {
+      kind: 'failure',
+      failure: {
+        kind: 'retryable', stage, reason: 'network',
+        diagnostics: { error, status: response.status, failureId: responseFailureId(response) },
+      },
+    };
+  }
+  try {
+    return { kind: 'success', value: JSON.parse(text) as unknown };
+  } catch (error) {
+    return {
+      kind: 'failure',
+      failure: {
+        kind: 'terminal', stage, reason: 'response-not-json',
+        diagnostics: { error, status: response.status, failureId: responseFailureId(response) },
+      },
+    };
+  }
+}
+
 async function requestJson<Value>(
   path: string,
   init: RequestInit,
@@ -147,16 +178,9 @@ async function requestJson<Value>(
     return { kind: 'failure', failure: mapHttpFailure(stage, response.status, responseFailureId(response)) };
   }
 
-  let value: unknown;
-  try {
-    value = await response.json();
-  } catch (error) {
-    if (init.signal?.aborted) throw error;
-    return {
-      kind: 'failure',
-      failure: { kind: 'terminal', stage, reason: 'response-not-json', diagnostics: { error, status: response.status, failureId: responseFailureId(response) } },
-    };
-  }
+  const body = await readJsonBody(response, stage, init.signal);
+  if (body.kind === 'failure') return body;
+  const { value } = body;
   try {
     return { kind: 'success', value: decode(value) };
   } catch (error) {
@@ -440,21 +464,9 @@ function createHttpPort(
       }, 'grant-exchange');
       if (fetched.kind === 'failure') return fetched;
       const { response } = fetched;
-      let value: unknown;
-      try {
-        value = await response.json();
-      } catch (error) {
-        if (signal?.aborted) throw error;
-        return {
-          kind: 'failure',
-          failure: {
-            kind: 'terminal',
-            stage: 'grant-exchange',
-            reason: 'response-not-json',
-            diagnostics: { error, status: response.status, failureId: responseFailureId(response) },
-          },
-        };
-      }
+      const body = await readJsonBody(response, 'grant-exchange', signal);
+      if (body.kind === 'failure') return body;
+      const { value } = body;
       let decoded: { error: DpopTokenExchangeError };
       try {
         if (response.ok) {

@@ -1891,6 +1891,23 @@ describe('Drizzle Publication persistence', () => {
 
 });
 
+describe('Publication build replay reads', () => {
+  it.each([false, true])('checks for a sealed build without loading the frozen plan (sealed: %s)', async (sealed) => {
+    const services = createStepService();
+    const fence = initialPublicationAddress();
+    await services.registerAndClaimAttempt(fence);
+    if (sealed) await services.buildAndPublishArtifact(fence);
+    const statements: ReturnedRowsEntry[] = [];
+
+    const read = await inRowCountedTransaction(testDatabase.database, statements, (transaction) => (
+      createDrizzleWorkshopPublicationPersistence().readSealedBuild(transaction, fence)
+    ));
+
+    expect(frozenPayloadRowsRead(statements)).toMatchObject({ plan: 0, build: sealed ? 1 : 0 });
+    expect(read).toMatchObject({ ok: true, value: sealed ? { build: { hash: await readBuildHash() } } : null });
+  });
+});
+
 describe('Publication finalization reads', () => {
   it('reads the sealed build and frozen submission once and never the frozen plan when reading finalization', async () => {
     const fence = await sealFinalizablePublication();
