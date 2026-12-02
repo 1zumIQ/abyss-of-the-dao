@@ -4,8 +4,8 @@
 
 This document tracks why each retained vinext patch exists, which behavior owns
 the fix, how later changes interact with it, and what must pass before changing
-or retiring it. It covers all fifteen capabilities in the installed vinext
-manifest, the four capabilities retired by the 1.3.0 and 1.4.3 upgrades, the adjacent
+or retiring it. It covers all fourteen capabilities in the installed vinext
+manifest, the five capabilities retired through 1.4.7, the adjacent
 Cloudflare adapter and Response Store corrections (A01–A05), and the related metadata configuration. The [dependency patch index][patch-index] remains the short inventory;
 the [Wiki runtime specification][wiki-runtime] owns deployment and cache topology.
 
@@ -160,6 +160,36 @@ failure-propagation patch requires. Backing-store invalidation and refill still
 complete. This is not successful edge-purge or deployed acceptance evidence.
 The short-TTL fixture and operation scripts live outside the repository.
 
+### Vinext 1.4.7 upgrade
+
+On 2026-12-02, [#753](https://github.com/1zumIQ/abyss-of-the-dao/issues/753)
+moved the three workspace consumers to Vinext 1.4.7 and the Cloudflare
+adapter to 1.5.0. The adapter pins Response Store 1.2.1. Installation schema 21
+retains fourteen framework capabilities, including V17–V19. Upstream now owns V15.
+The App Router navigation shim checks decoded slot identities and resolves
+prefetch context from the committed source. Optimistic templates check the
+response's route graph ID before reusing the resolved route.
+
+| Installed patch | SHA-256 |
+| --- | --- |
+| [Vinext 1.4.7][vinext-patch] | `35bceb4a42e70742c94dfc1ca108c70fb06d8d224d73baf681d2913fe2bdbdaa` |
+| [Cloudflare adapter 1.5.0][cf-patch] | `53fc8e069e7f4951be604eb9eb4eebf738bac14deb637eeea464adf2a44c602f` |
+| [Response Store 1.2.1][rs-patch] | `ae050415fd44c5557fef05d4739daf3f1504bd72dea41f4d9ba0ea7e1e36b6d1` |
+
+Local verification passed all 209 tests in the 19 focused Wiki files and all
+four Workshop directory prefetch tests. These include the upstream Vary behavior,
+the new intercept loaders, and A01–A05. The batched purge case uses real local
+R2 and SQLite with a controlled edge response.
+
+| Local verification on the upgraded packages | Result |
+| --- | --- |
+| Installation | All 29 patched files matched the installed package bytes. `pnpm verify:runtime` passed and `pnpm peers check` found no peer issues. |
+| Production audit | `pnpm audit:prod` exited 0 under the repository policy. It reported five moderate advisories and one ignored high advisory. |
+| Repository checks and Cloudflare build | `pnpm check` passed 126 static tasks and 65 test tasks. All six `pnpm build:cloudflare` tasks passed. Vite and Rolldown still emitted diagnostics also seen on 1.4.3, including the native config loader, sourcemaps, CSS filename conflicts, ineffective dynamic imports and chunk size. |
+| Preview Wiki Worker, KV catalog | Four built-cache Playwright tests passed. The same new Lore URL returned a no-store 503 with its catalog missing from KV, a no-store 404 with the old catalog and 200 with its published body after the catalog pointer advanced, all within one Worker run. |
+| Preview Wiki Worker, multi-version assets | The 24 Chromium cases selected below passed, including Gallery modal open and reopen in English and Chinese, locale switching, prefetch reuse and scroll behavior. The Gallery owns its loading UI inside the page. Its tree-only prefetch keeps the scrolled Changelog visible until navigation commits. |
+| Built Workshop Worker | Public HTTP and conditional checks passed against the signed Registry fixture. All 25 selected browser cases passed, with 25 project-specific skips. Back restored the selected sort and the recorded nonzero directory scroll position. |
+
 ## Identity and ownership rules
 
 Several fixes deliberately use different identities. Combining them must preserve
@@ -182,8 +212,8 @@ route identity and existing layout/segment preservation checks.
 
 ## Vinext capability registry
 
-The identifiers retain their original numbering. V04, V05, V09 and V11 are
-retired; the other fifteen match the installed manifest. Unless an upgrade note says
+The identifiers retain their original numbering. V04, V05, V09, V11 and V15 are
+retired. The other fourteen match the installed manifest. Unless an upgrade note says
 otherwise, “Interaction” describes the combined UI loading fix and the
 context-free RSC/empty-slot changes reviewed on 2026-10-18.
 
@@ -194,7 +224,7 @@ context-free RSC/empty-slot changes reviewed on 2026-10-18.
 - **Original problem:** A prefetch's recorded mounted-slot header can differ from
   the slots revealed after decoding. Rejecting solely on the header discards a
   usable payload and causes another RSC request.
-- **Design and owner:** `dist/shims/navigation.js` first retains the existing
+- **Design and owner:** `dist/shims/app-router-navigation.js` first retains the existing
   header comparisons, then compares the prepared payload's mounted-slot set.
   Equality remains required; this is not unconditional prefetch reuse.
 - **Interaction:** V14 improves the classification of genuinely empty prepared
@@ -215,10 +245,11 @@ context-free RSC/empty-slot changes reviewed on 2026-10-18.
   wrong route behavior.
 - **Design and owner:** `dist/server/app-browser-entry.js` exposes the existing
   navigation request-state calculation through the runtime;
-  `dist/shims/navigation.js` consumes it. Missing runtime ownership produces no
+  `dist/shims/app-router-navigation.js` consumes it. Missing runtime ownership produces no
   inferred interception context. Runtime validation and declarations include the hook.
   Vinext 1.3.0 captures the source pathname before its asynchronous manifest load;
-  the hook answers only while that source is still the committed location and
+  1.4.7 captures the interception source from the committed tree when available.
+  The hook answers only while that source is still current and
   otherwise sends no context, so the prefetch key matches what navigation sends.
 - **Interaction:** Shared-cache normalization still rejects actual interception
   context/IDs. Empty-slot classification does not replace this context resolver.
@@ -462,7 +493,7 @@ context-free RSC/empty-slot changes reviewed on 2026-10-18.
   [modal history][modal-tests] and [scroll checks][scroll-tests] preserve background,
   reopening, optimistic modal surfaces and back/forward behavior.
 
-### V15 — `interception-source-response-vary`
+### V15 — `interception-source-response-vary` (retired in 1.4.7)
 
 - **Origin:** Vinext 1.4.3 upgrade on 2026-11-05; exposed by the existing
   Gallery modal and Chinese modal production-artifact regressions.
@@ -471,10 +502,9 @@ context-free RSC/empty-slot changes reviewed on 2026-10-18.
   while character details additionally negotiate `Accept`. Replaying the public
   Gallery source through locale middleware changes that mirrored `Vary` and
   caused the interception-source guard to return 404.
-- **Design and owner:** `dist/server/app-rsc-handler.js` excludes only `Vary`
-  from the source/target request-header comparison. It leaves the target's
-  response negotiation, other header comparisons, cookie equality, concrete
-  source proof and source authorization intact.
+- **Retirement:** 1.4.7 runs source middleware in its own request context and
+  applies its access decision independently. Upstream removed the source/target
+  header comparison, superseding the local exception for `Vary`. [cloudflare/vinext#4650][upstream-4650]
 - **Regression evidence:** [Locale/cache tests][locale-cache-tests] run the real
   proxy and request stage with differing response negotiation. [Gallery modal
   routing][modal-tests], [Chinese modal routing][locale-tests], and [mounted-slot
@@ -570,8 +600,9 @@ context-free RSC/empty-slot changes reviewed on 2026-10-18.
 - **Regression evidence:** The [module-load tests][module-load-tests] run the
   installed loader with a first import that never settles, as when its request
   ended, and require the next request's route, intercept page, not-found and
-  layout loads to complete; all four time out on unpatched 1.4.3. A loaded route
-  is shared without importing again.
+  layout loads to complete. All four timed out on unpatched 1.4.3. The 1.4.7
+  suite also covers an intercept owner's default and whole-intercepting-route slot
+  hydration. A loaded route is shared without importing again.
 
 ### V19 — `navigation-signal-tracing`
 
@@ -672,7 +703,7 @@ The Production observation is recorded in [#789][issue-789].
 
 - **Origin:** [#755][issue-755] under #754; a [Response Store patch][rs-patch] of
   `@cloudflare/workers-response-store@1.1.5`, the store `@vinext/cloudflare@1.3.3`
-  pins for both Workers.
+  pinned for both Workers at the time.
 - **Problem and design:** A scoped `purge()` drained and flushed only the
   tombstones it created, and it deletes its matches' tag index in the same
   transaction. A same-scope retry after a refused edge purge therefore matched
@@ -682,21 +713,19 @@ The Production observation is recorded in [#789][issue-789].
   body. The patch has each shard's `CacheMetadata` settle its queue for every
   scoped `purge()` and `invalidate()`. A settlement snapshots the shard's
   tombstone sequence when its first page starts and covers everything queued
-  up to it. Each page is its own Durable Object call and does at most what one
-  alarm retry does: it writes up to 400 R2 tombstones, then sends up to 400
-  queued edge updates, one Workers Cache request per kind for every 100 rows.
-  A large backlog therefore never runs inside one invocation's subrequest
-  budget; the binding asks for pages until the settlement is done. Each
-  accepted request is recorded at once, and a page stops sending at the first
-  refusal; a request unanswered after 60 seconds counts as refused. A refusal
-  does not stop the R2 updates, because R2 answers every Workers Cache miss:
-  the settlement's later pages still write every R2 tombstone and stale
-  rewrite up to the snapshot, and while the shard's last edge request stands
-  refused they send nothing. A first page always sends. The call acknowledges
-  only when nothing up to the snapshot is still pending. R2 failures still
-  throw; one ends the settlement after its page, and the caller's retry or the
-  alarm writes the rest. Callers that ask for a page before it starts share
-  it, and pages run one at a time together with the alarm's bounded retry, so
+  up to it. Each page writes up to 400 R2 tombstones and reads the edge rows
+  for purges and invalidations independently. An inline page or alarm sends up
+  to 400 rows per operation in batches of 100. It records each accepted batch
+  immediately. A refusal or a 60-second timeout ends that operation's loop,
+  and the other operation can still clear its rows. After a refusal, continuation
+  pages still drain R2, which serves edge misses.
+  Default-mode acknowledgement requires the full snapshot to settle. With
+  `purgeBatchWindow`, each page confirms or schedules an alarm after draining
+  R2, even when a repeated purge matches zero new rows. An earlier alarm keeps
+  its deadline. A confirmed alarm handles the edge rows, and a scheduling
+  failure triggers an inline flush. R2 failures propagate to the caller.
+  Callers with the same snapshot and deadline can share a queued page. Pages
+  run one at a time together with the alarm's bounded retry, so
   pages and the alarm never send a row twice at once. Two paths can still
   repeat a row's edge update alongside a page: the store's write-failure
   reconciliation (`invalidatePublishedRevision`), which still drains and
@@ -743,8 +772,12 @@ The Production observation is recorded in [#789][issue-789].
   which unpatched 1.1.5 never sends because its retry matches nothing, as in
   the failed-R2-tombstone case. Letting queued edge rows skip the R2-written
   filter fails the test's first half.
-  Five properties have no test. Alarm and inline serialization would bind the
-  test to the store's internal object name or a 60-second wait. A call that
+  On 1.2.1, two batched purges of the same tag return after R2 is updated,
+  with zero inline edge requests. After a partial refusal for 101 rows, the
+  next flush sends only the refused row. With both operation kinds queued,
+  the flush records the accepted invalidation even when the purge is refused.
+  The next flush retries only that purge.
+  Overlap between an actual alarm and inline settlement remains unmeasured. A call that
   joins another call's queued page has its own rows included, but ordering a
   purge between that queueing and the page's start needs internals or a fixed
   wait. The 60-second edge timeout would need a hung request and a 60-second
@@ -797,10 +830,11 @@ objects written by this patch for any version namespace it reuses.
 | V05 `no-transform` reinsertion | Published 1.3.0 Route Handler browser policy | Pages that need the directive must author it at their owner and add a regression |
 | V09 browser query snapshot | Published 1.4.3 browser/hydration snapshots | Keep browser query and SSR hydration coverage |
 | V11 rewritten RSC normalization | Published 1.4.3 canonicalization and route-tree-only prefetch | Preserve locale separation and real loading-boundary behavior |
+| V15 interception Vary exception | Source middleware uses its own context in 1.4.7 ([upstream #4650][upstream-4650]) | Keep the locale rewrite and target Vary regression |
 
 The installation manifest is separate from these runtime/wire contracts. Its
 schema and capability tuple are current-only package metadata, installed together
-with the patch and lockfile. Schema 20 identifies the fifteen installed capabilities.
+with the patch and lockfile. Schema 21 identifies the fourteen installed capabilities.
 
 ## Recorded regression review
 
@@ -851,7 +885,7 @@ instead of assuming network throttling will necessarily expose a fallback on HIT
 
 ### Reproduction entrypoints
 
-The focused suites live under `apps/wiki/tooling/build/vinext`. Run the twelve
+The focused suites live under `apps/wiki/tooling/build/vinext`. Run the
 unit regression suites and the capability verifier linked by this document using
 the Wiki `vitest run` command. Use the existing root `pnpm check` and
 `pnpm build:cloudflare` gates when the runtime patch changes.
@@ -870,7 +904,7 @@ DAOYUAN_PREFETCH_BUDGET_E2E=true pnpm exec playwright test \
   e2e/locale-routing.spec.ts \
   e2e/wiki-scroll-navigation.spec.ts \
   e2e/gallery-modal-routing.spec.ts \
-  --grep 'production Wiki prefetch budget|Wiki locale|Chinese modal|gallery loading stays|reopening the same route modal|first Gallery modal|restores gallery sorting|Gallery modal keeps background state|changelog linked history' \
+  --grep 'production Wiki prefetch budget|Wiki locale|Chinese modal|gallery loading stays|Gallery navigation keeps|reopening the same route modal|first Gallery modal|restores gallery sorting|Gallery modal keeps background state|changelog linked history' \
   --workers=1
 
 pnpm --filter @daoyuan/workshop test:e2e:cloudflare-preview \
@@ -926,12 +960,13 @@ and distinguish local backing-store evidence from deployed edge evidence.
 | 2026-11-22 | V18 added to vinext 1.4.3; schema 19 | Route, intercept and App initialization loads share only completed modules. Installed-runtime tests and a local built Preview Worker run with canceled first requests; local workerd honors `waitUntil()`, so the Production failure itself was not reproduced locally. No deployment. |
 | 2026-11-30 | A04 added: Response Store 1.1.5 patch | Installed-store workerd tests only; no deployment, no measured edge acceptance. |
 | 2026-12-01 | V19 added to vinext 1.4.3; schema 20 | Local installed-runtime metadata tracing regression for missing pages and ordinary failures. |
+| 2026-12-02 | Vinext 1.4.7, adapter 1.5.0 and Response Store 1.2.1 | Schema 21 retires V15 and retains V19. A04 supports scheduled edge flushes alongside A05 revision fencing. See the [local upgrade verification](#vinext-147-upgrade). |
 
 [metadata-tracing-tests]: ../../apps/wiki/tooling/build/vinext/metadata-tracing.test.ts
 [issue-789]: https://github.com/1zumIQ/abyss-of-the-dao/issues/789
 [patch-index]: ../../patches/README.md
-[vinext-patch]: ../../patches/vinext@1.4.3.patch
-[cf-patch]: ../../patches/@vinext__cloudflare@1.3.3.patch
+[vinext-patch]: ../../patches/vinext@1.4.7.patch
+[cf-patch]: ../../patches/@vinext__cloudflare@1.5.0.patch
 [issue-190]: https://github.com/1zumIQ/abyss-of-the-dao/issues/190
 [issue-191]: https://github.com/1zumIQ/abyss-of-the-dao/issues/191
 [issue-676]: https://github.com/1zumIQ/abyss-of-the-dao/issues/676
@@ -939,7 +974,8 @@ and distinguish local backing-store evidence from deployed edge evidence.
 [issue-692]: https://github.com/1zumIQ/abyss-of-the-dao/issues/692
 [issue-698]: https://github.com/1zumIQ/abyss-of-the-dao/issues/698
 [issue-755]: https://github.com/1zumIQ/abyss-of-the-dao/issues/755
-[rs-patch]: ../../patches/@cloudflare__workers-response-store@1.1.5.patch
+[rs-patch]: ../../patches/@cloudflare__workers-response-store@1.2.1.patch
+[upstream-4650]: https://github.com/cloudflare/vinext/pull/4650
 [upstream-4024]: https://github.com/cloudflare/vinext/pull/4024
 [issue-179]: https://github.com/1zumIQ/abyss-of-the-dao/issues/179
 [upstream-3832]: https://github.com/cloudflare/vinext/pull/3832
