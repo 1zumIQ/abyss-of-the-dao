@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const connection = {
   url: 'https://site-rate-limit.example',
   token: 'test-token',
-  failurePhasePrefix: 'test.redis',
 };
 const subject = 'a'.repeat(64);
 const otherSubject = 'b'.repeat(64);
@@ -15,7 +14,7 @@ type Transport =
   | { replyAfterMs: number }
   | 'network failure'
   | 'no reply'
-  | 'redis error'
+  | 'stalled body'
   | { body: unknown };
 
 /** An in-memory fixed-window counter behind the Upstash REST transport. */
@@ -33,22 +32,30 @@ function upstash(...plan: Transport[]) {
     const transport = plan.shift() ?? 'reply';
     if (transport === 'reply') return Promise.resolve(reply(init));
     if (transport === 'network failure') return Promise.reject(new TypeError('network failure'));
-    if (transport === 'redis error') {
-      return Promise.resolve(Response.json({ error: 'WRONGPASS invalid password' }, { status: 401 }));
-    }
     if (typeof transport === 'object' && 'body' in transport) {
       return Promise.resolve(Response.json(transport.body));
     }
+    const signal = init.signal!;
+    if (transport === 'stalled body') {
+      return Promise.resolve(new Response(new ReadableStream({
+        start(controller) {
+          signal.addEventListener('abort', () => controller.error(signal.reason), { once: true });
+        },
+      })));
+    }
     return new Promise<Response>((resolve, reject) => {
-      const signal = init.signal!;
       signal.addEventListener('abort', () => reject(signal.reason), { once: true });
       if (typeof transport === 'object' && 'replyAfterMs' in transport) {
-      setTimeout(() => resolve(reply(init)), transport.replyAfterMs);
-    }
+        setTimeout(() => resolve(reply(init)), transport.replyAfterMs);
+      }
     });
   });
   vi.stubGlobal('fetch', fetch);
   return fetch;
+}
+
+function commands(fetch: ReturnType<typeof upstash>) {
+  return fetch.mock.calls.map(([, init]) => (JSON.parse(String(init.body)) as [string, ...unknown[]])[0]);
 }
 
 /** Fake clock for `AbortSignal.timeout`, which Vitest's timers do not drive. */
@@ -111,7 +118,7 @@ describe('site request quota', () => {
   });
 
   it.each(['network failure', 'no reply'] as const)(
-    'admits when Redis answers the request repeated after a %s',
+    'retries once and admits after a pre-header %s',
     async (transport) => {
       useFakeClock();
       const fetch = upstash(transport);
@@ -123,6 +130,29 @@ describe('site request quota', () => {
       expect(fetch).toHaveBeenCalledTimes(2);
     },
   );
+
+  it('propagates the body timeout after HTTP 200 headers without charging again', async () => {
+    useFakeClock();
+    const fetch = upstash('stalled body');
+    const admission = (await siteRateLimiter())(subject);
+
+    await Promise.allSettled([admission, vi.advanceTimersByTimeAsync(1_000)]);
+
+    expect(fetch).toHaveBeenCalledOnce();
+    await expect(admission).rejects.toBe(fetch.mock.calls[0][1].signal!.reason);
+  });
+
+  it('stops after two requests when a network failure is followed by a timeout', async () => {
+    useFakeClock();
+    const fetch = upstash('network failure', 'no reply');
+    const admission = (await siteRateLimiter())(subject);
+
+    await Promise.all([
+      expect(admission).rejects.toMatchObject({ name: 'TimeoutError' }),
+      vi.advanceTimersByTimeAsync(1_000),
+    ]);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
 
   it('fails closed within two attempt deadlines when Redis never replies', async () => {
     useFakeClock();
@@ -138,19 +168,52 @@ describe('site request quota', () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
-  it('does not repeat an admission Redis answered with an error', async () => {
-    const fetch = upstash('redis error');
+  it.each([
+    ['a Redis error', Response.json({ error: 'WRONGPASS invalid password' }, { status: 401 }), errors.UpstashError],
+    ['invalid JSON containing NOSCRIPT', new Response('NOSCRIPT'), errors.UpstashJSONParseError],
+  ] as const)('propagates %s without charging again', async (_kind, response, error) => {
+    const fetch = upstash().mockResolvedValueOnce(response);
     const admission = (await siteRateLimiter())(subject);
 
-    await expect(admission).rejects.toBeInstanceOf(errors.UpstashError);
+    await expect(admission).rejects.toBeInstanceOf(error);
     expect(fetch).toHaveBeenCalledOnce();
   });
 
-  it.each([{}, { result: 17 }])('does not repeat an admission Redis answered with %j', async (body) => {
-    const fetch = upstash({ body });
-    const admission = (await siteRateLimiter())(subject);
+  it('runs the quota script after Redis reports a NOSCRIPT miss', async () => {
+    const fetch = upstash({ body: { error: 'NOSCRIPT No matching script. Please use EVAL.' } });
+    const admit = await siteRateLimiter();
 
-    await expect(admission).rejects.toBeInstanceOf(TypeError);
+    await expect(admit(subject)).resolves.toEqual({ allowed: true });
+    expect(commands(fetch)).toEqual(['evalsha', 'eval']);
+  });
+
+  it('propagates a pre-header NOSCRIPT failure after two EVALSHA attempts', async () => {
+    const cause = new TypeError('NOSCRIPT in transport error');
+    const fetch = upstash().mockRejectedValue(cause);
+    const admit = await siteRateLimiter();
+
+    await expect(admit(subject)).rejects.toBe(cause);
+    expect(commands(fetch)).toEqual(['evalsha', 'evalsha']);
+  });
+
+  it.each([
+    {},
+    { result: 17 },
+    { result: [null, 120] },
+    { result: [-1, 120] },
+    { result: [0, 120] },
+    { result: [120.5, 120] },
+    { result: [Number.MAX_SAFE_INTEGER + 1, 120] },
+    { result: ['1', 120] },
+    { result: [{}, 120] },
+    { result: [1, '120'] },
+    { result: [1, 121] },
+  ])('rejects an invalid fixed-window reply %j without retrying or caching it', async (body) => {
+    const fetch = upstash({ body });
+    const admit = await siteRateLimiter();
+
+    await expect(admit(subject)).rejects.toBeInstanceOf(TypeError);
     expect(fetch).toHaveBeenCalledOnce();
+    await expect(admit(subject)).resolves.toEqual({ allowed: true });
   });
 });

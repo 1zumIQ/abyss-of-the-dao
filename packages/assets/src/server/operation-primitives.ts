@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { isExpectedRejection, markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import {
   WorkshopImageError,
   type WorkshopImageErrorCode,
@@ -51,7 +52,9 @@ export function unwrapImagePersistenceResult<Value>(
   result: WorkshopImagePersistenceResult<Value>,
 ): Value {
   if (result.ok) return result.value;
-  throw new WorkshopImageError(result.code, failureMessages[result.code]);
+  const error = new WorkshopImageError(result.code, failureMessages[result.code]);
+  if (isExpectedRejection(result)) markExpectedRejection(error);
+  throw error;
 }
 
 /** Runs one image mutation for an actor allowed to edit owned MODs, then commits it. */

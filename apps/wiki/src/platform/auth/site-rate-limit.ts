@@ -11,7 +11,6 @@ export async function admitWikiSiteRequest(
   const admit = createUpstashSiteRateLimiter({
     ...readRedisRestConfig(),
     environment,
-    failurePhasePrefix: 'wiki.redis',
   });
   return admit(subject);
 }

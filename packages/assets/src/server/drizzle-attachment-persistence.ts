@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import { WorkshopImageError } from '@daoyuan/domain/assets';
 import { WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION } from '@daoyuan/domain/dymod/contracts';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -16,6 +17,7 @@ import { expireDrizzleWorkshopImageUpload } from './drizzle-expiry-persistence';
 import { transitionDisposablePrivateImageToPendingDelete } from './private-image-gc-transition';
 import {
   failure,
+  rejection,
   effectivePrivateResourceOwner,
   hasSameReferenceOwner,
   readAuthorizedDraftPackageScope,
@@ -42,9 +44,10 @@ export function createDrizzleWorkshopImageAttachmentPersistence(
           eq(workshopImageUploadIntents.environment, record.environment),
           eq(workshopImageUploadIntents.resourceKind, 'image'),
         ));
-      if (!intent?.draftId) return failure('UPLOAD_INTENT_NOT_FOUND');
+      if (!intent?.draftId) return rejection('UPLOAD_INTENT_NOT_FOUND');
       const scope = await readAuthorizedDraftPackageScope(transaction, record.actor, intent.draftId);
-      if (!scope || scope.packageRecordId !== intent.packageRecordId) return failure('UPLOAD_INTENT_NOT_FOUND');
+      if (!scope) return rejection('UPLOAD_INTENT_NOT_FOUND');
+      if (scope.packageRecordId !== intent.packageRecordId) return failure('UPLOAD_INTENT_NOT_FOUND');
       const result = await expireDrizzleWorkshopImageUpload(transaction, {
         environment: record.environment,
         uploadIntentId: record.uploadIntentId,
@@ -53,7 +56,7 @@ export function createDrizzleWorkshopImageAttachmentPersistence(
         cause: 'cancel',
         ownerProfileId: effectivePrivateResourceOwner(record.actor, scope),
       });
-      if (result.status === 'not_found') return failure('UPLOAD_INTENT_NOT_FOUND');
+      if (result.status === 'not_found') return rejection('UPLOAD_INTENT_NOT_FOUND');
       if (result.status !== 'completed') return failure('UPLOAD_INTENT_STATE_CONFLICT');
       return success(Object.freeze({
         uploadIntentId: result.uploadIntentId,
@@ -91,7 +94,7 @@ export function createDrizzleWorkshopImageAttachmentPersistence(
         ))
         .limit(1);
       const packageScope = await readAuthorizedDraftPackageScope(transaction, record.actor, record.draftId);
-      if (!packageScope) return failure('DRAFT_NOT_EDITABLE');
+      if (!packageScope) return rejection('DRAFT_NOT_EDITABLE');
       const requiredPrivateUsageProfileIds = [
         ...(packageScope.packageType === 'dlc' ? [record.actor.profileId] : []),
         // The package owner's ledger is already locked by Editor; the old reference
@@ -112,24 +115,31 @@ export function createDrizzleWorkshopImageAttachmentPersistence(
             eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
             eq(workshopImageUploadIntents.resourceKind, 'image'),
             eq(workshopImageUploadIntents.ownerProfileId, resourceOwnerProfileId),
-            eq(workshopImageUploadIntents.packageRecordId, lockedDraft.packageRecordId),
             eq(workshopImageUploadIntents.draftId, record.draftId),
             eq(workshopImageUploadIntents.environment, record.environment),
           ))
           .for('update');
-        if (!intent) throw new WorkshopImageError(
+        if (!intent) throw markExpectedRejection(new WorkshopImageError(
+          'UPLOAD_INTENT_NOT_FOUND',
+          'The requested normalized image upload does not exist',
+        ));
+        if (intent.packageRecordId !== lockedDraft.packageRecordId) throw new WorkshopImageError(
           'UPLOAD_INTENT_NOT_FOUND',
           'The requested normalized image upload does not exist',
         );
-        if (intent.state !== 'ready') throw new WorkshopImageError(
-          'UPLOAD_INTENT_STATE_CONFLICT',
-          'The normalized image upload is not ready to attach',
-        );
+        if (intent.state !== 'ready') {
+          const error = new WorkshopImageError(
+            'UPLOAD_INTENT_STATE_CONFLICT',
+            'The normalized image upload is not ready to attach',
+          );
+          if (intent.state === 'expired') markExpectedRejection(error);
+          throw error;
+        }
         if (intent.uploadDeadlineAt <= record.attachedAt) {
-          throw new WorkshopImageError(
+          throw markExpectedRejection(new WorkshopImageError(
             'UPLOAD_INTENT_EXPIRED',
             'The normalized image upload has expired before attachment',
-          );
+          ));
         }
         const [object] = await readTransaction
           .select()
@@ -157,7 +167,7 @@ export function createDrizzleWorkshopImageAttachmentPersistence(
 
         const currentAsset = lockedDraft.draft.assets[record.operation.assetId];
         if (record.operation.kind === 'replace' && !currentAsset) {
-          throw new WorkshopImageError('ASSET_NOT_FOUND', 'The Workshop asset does not exist');
+          throw markExpectedRejection(new WorkshopImageError('ASSET_NOT_FOUND', 'The Workshop asset does not exist'));
         }
         const createOperation = record.operation.kind === 'create'
           ? record.operation
@@ -334,10 +344,10 @@ export function createDrizzleWorkshopImageAttachmentPersistence(
               eq(workshopImageUploadIntents.draftId, record.draftId),
               sql`${workshopImageUploadIntents.uploadDeadlineAt} > clock_timestamp()`,
             )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
-            if (!attached) throw new WorkshopImageError(
+            if (!attached) throw markExpectedRejection(new WorkshopImageError(
               'UPLOAD_INTENT_EXPIRED',
               'The normalized image upload expired before the attachment committed',
-            );
+            ));
 
           },
         };

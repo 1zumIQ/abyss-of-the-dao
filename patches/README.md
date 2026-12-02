@@ -42,7 +42,7 @@ The [design and regression tracking document](../docs/development/vinext-patch-r
 records each capability's original problem, Git provenance, retained boundaries,
 cross-capability interactions, regression owners, and dated verification limits.
 
-`vinext@1.4.3` carries fourteen repository-owned capabilities:
+`vinext@1.4.3` carries fifteen repository-owned capabilities:
 
 - Exit only active request scopes: HMR leaves inactive module-local AsyncLocalStorage instances in
   vinext’s global registry; nesting exits for every historical instance overflows the call stack.
@@ -93,6 +93,8 @@ cross-capability interactions, regression owners, and dated verification limits.
   a canceled creator left the isolate's shared load pending despite `waitUntil()`, and every later
   request awaiting it failed ([#692](https://github.com/1zumIQ/abyss-of-the-dao/issues/692)). A
   request that finds a load incomplete runs its own imports.
+- Leave framework spans free of exceptions and error status when route code throws a valid
+  navigation signal. Metadata lookups still propagate the signal to the route handler.
 
 Wiki also relies on unpatched vinext behaviour that an upgrade must re-verify: `cacheLife()`
 outside a "use cache" scope keeps a render out of the response cache (the Wiki Datasets
@@ -175,7 +177,7 @@ authored length separately from the empty body stored for HEAD.
 The capability manifest is current-only installation metadata: pnpm atomically installs
 its package bytes, patch, and manifest from the lockfile. It is not shipped as application
 storage or consumed from historical browser/Worker versions; mismatches require reinstalling.
-Schema 19 identifies this release's fourteen capabilities; it does not version the framework's
+Schema 20 identifies this release's fifteen capabilities; it does not version the framework's
 browser wire format or an application storage schema.
 
 See the [Wiki cache plane](../docs/architecture/wiki-cloudflare-runtime.md#6-cache-plane)
@@ -243,11 +245,16 @@ serialization, a call joining another call's queued page, the 60-second edge tim
 Upgrading does not fix this: 1.2.1 still acknowledges an identical retry early, and
 `@vinext/cloudflare@1.5.0`, which pins it, needs vinext `^1.4.7`.
 `apps/wiki/tooling/build/vinext/response-store-purge-retry.test.ts` runs the installed store in
-workerd with real SQLite metadata and R2 and a stubbed edge. Remove the patch when an upstream
+workerd with real SQLite metadata and R2 and a stubbed edge. Remove the purge correction when an upstream
 release no longer acknowledges a purge or invalidate while earlier tombstones are queued in R2 or
 at the edge, never lets concurrent settlements or alarm retries send a queued row twice at once,
 keeps each Durable Object call bounded, and passes that test without the patch. An upgrade to
 1.2.x must port the queue around its `purgeBatchWindow` and `edgeFlushScheduled`.
+
+The same patch also scopes reads and writes to their binding invocation and
+includes the revision in active R2 object bytes. A missing marker or a
+truncated revision prefix is a cache miss. See the retirement criteria in
+[A05](../docs/development/vinext-patch-regression-tracking.md#a05--isolate-response-store-io-and-fence-r2-revisions).
 
 ## zod size bounds before elements
 

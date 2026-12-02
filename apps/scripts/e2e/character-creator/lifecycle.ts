@@ -1,5 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
-import { closeSync, openSync } from 'node:fs';
+import { closeSync, fstatSync, openSync, readSync } from 'node:fs';
 import { readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
@@ -24,6 +24,9 @@ const HOST_ENTRY = fileURLToPath(new URL('./serve-fixture.ts', import.meta.url))
 const TSX_LOADER = pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href;
 const IDENTITY_TIMEOUT_MS = 2_000;
 const STOP_TIMEOUT_MS = 15_000;
+const LAUNCH_LOG_SCAN_BYTES = 64 * 1024;
+// Node reports the listen error directly. Tavern formats its own address-in-use message.
+const BIND_ERROR_PATTERN = /\blisten EADDRINUSE: address already in use \S+:(\d+)\b|\bAddress 127\.0\.0\.1:(\d+) is already in use/gu;
 const run = promisify(execFile);
 
 const hostRecordSchema = z.object({ pid: z.number().int().positive(), startedAt: z.iso.datetime() });
@@ -83,7 +86,7 @@ async function isFixtureHost(pid: number, manifestPath: string): Promise<boolean
     return false;
   }
   try {
-    const { stdout } = await run('ps', ['-o', 'command=', '-p', String(pid)]);
+    const { stdout } = await run('ps', ['-ww', '-o', 'command=', '-p', String(pid)]);
     return stdout.includes(HOST_ENTRY) && stdout.includes(manifestPath);
   } catch {
     return false;
@@ -164,7 +167,7 @@ export async function fixtureStatus(manifestPath: string): Promise<FixtureStatus
 }
 
 /** Why the fixture's port cannot be used by it, or `null` when it is free or already serves it. */
-async function portConflict(fixture: FixtureManifest): Promise<string | null> {
+async function portConflict(fixture: Pick<FixtureManifest, 'url' | 'instanceId'>): Promise<string | null> {
   const port = fixturePort(fixture);
   if (await portIsFree(port)) return null;
   const served = await readServedIdentity(fixture.url);
@@ -173,19 +176,37 @@ async function portConflict(fixture: FixtureManifest): Promise<string | null> {
   return `Port ${port} is occupied by ${other}; choose another --port or stop that host`;
 }
 
-async function waitUntilReady(manifestPath: string, pid: number, timeoutMs: number, signal?: AbortSignal): Promise<FixtureStatus> {
-  const deadline = Date.now() + timeoutMs;
+function launchDiagnostics(log: number, startOffset: number, status: FixtureStatus) {
+  const end = fstatSync(log).size;
+  if (end <= startOffset) return { tail: '', bindPort: undefined };
+  const length = Math.min(end - startOffset, LAUNCH_LOG_SCAN_BYTES);
+  const buffer = Buffer.alloc(length);
+  const bytesRead = readSync(log, buffer, 0, length, end - length);
+  const text = buffer.toString('utf8', 0, bytesRead);
+  const modelPort = Number(new URL(status.modelUrl).port);
+  let bindPort: number | undefined;
+  for (const match of text.matchAll(BIND_ERROR_PATTERN)) {
+    const port = Number(match[1] ?? match[2]);
+    if (port === status.port || port === modelPort) bindPort = port;
+  }
+  return { tail: text.slice(-2048).trim(), bindPort };
+}
+
+async function waitUntilReady(manifestPath: string, pid: number, options: StartOptions, log: number, startOffset: number): Promise<FixtureStatus> {
+  const deadline = Date.now() + options.readyTimeoutMs;
   for (;;) {
     const status = await fixtureStatus(manifestPath);
     if (status.ready) return status;
     if (!(await isFixtureHost(pid, status.manifestPath))) {
-      throw new Error(`The fixture host exited before serving ${status.instanceId}; see ${path.join(status.root, 'host.log')}`);
+      const { tail, bindPort } = launchDiagnostics(log, startOffset, status);
+      if (bindPort !== undefined) {
+        const conflict = bindPort === status.port ? await portConflict(status) : null;
+        throw new FixtureConflictError(conflict ?? `Port ${bindPort} was occupied during startup\n${tail}`);
+      }
+      throw new Error(`The fixture host exited before serving ${status.instanceId}; see ${path.join(status.root, 'host.log')}${tail ? `\n${tail}` : ''}`);
     }
-    if (status.served.reachable && status.served.instanceId && status.served.instanceId !== status.instanceId) {
-      throw new FixtureConflictError(`Port ${status.port} serves instance ${status.served.instanceId}, not ${status.instanceId}`);
-    }
-    if (Date.now() > deadline || signal?.aborted) {
-      throw new Error(`The fixture host did not serve ${status.instanceId} within ${timeoutMs} ms; see ${path.join(status.root, 'host.log')}`);
+    if (Date.now() > deadline || options.signal?.aborted) {
+      throw new Error(`The fixture host did not serve ${status.instanceId} within ${options.readyTimeoutMs} ms; see ${path.join(status.root, 'host.log')}`);
     }
     await new Promise((resolvePromise) => setTimeout(resolvePromise, 500));
   }
@@ -204,9 +225,9 @@ export async function startFixture(manifestPath: string, options: StartOptions):
   if (current.ready && current.host?.running) return { status: current, reused: true };
   const conflict = await portConflict(selected.fixture);
   if (conflict) throw new FixtureConflictError(conflict);
-  const log = openSync(path.join(selected.fixture.root, 'host.log'), 'a', 0o600);
-  let pid: number;
+  const log = openSync(path.join(selected.fixture.root, 'host.log'), 'a+', 0o600);
   try {
+    const startOffset = fstatSync(log).size;
     const child = spawn(process.execPath, ['--import', TSX_LOADER, HOST_ENTRY, selected.manifestPath], {
       cwd: path.dirname(HOST_ENTRY),
       detached: true,
@@ -214,13 +235,13 @@ export async function startFixture(manifestPath: string, options: StartOptions):
       stdio: ['ignore', log, log],
     });
     if (child.pid === undefined) throw new Error('Could not start the fixture host');
-    pid = child.pid;
+    const pid = child.pid;
     child.unref();
+    await writeFile(hostPath(selected.fixture), `${JSON.stringify({ pid, startedAt: new Date().toISOString() })}\n`, { mode: 0o600 });
+    return { status: await waitUntilReady(selected.manifestPath, pid, options, log, startOffset), reused: false };
   } finally {
     closeSync(log);
   }
-  await writeFile(hostPath(selected.fixture), `${JSON.stringify({ pid, startedAt: new Date().toISOString() })}\n`, { mode: 0o600 });
-  return { status: await waitUntilReady(selected.manifestPath, pid, options.readyTimeoutMs, options.signal), reused: false };
 }
 
 export type CreateRequest = Readonly<{
@@ -245,8 +266,22 @@ export async function createFixture(request: CreateRequest, options: StartOption
     ...(request.tavernSource ? { tavernSource: request.tavernSource } : {}),
     ...(request.helperSource ? { helperSource: request.helperSource } : {}),
   });
-  const { status } = await startFixture(path.join(fixture.root, 'fixture.json'), options);
-  return { status };
+  const manifestPath = path.join(fixture.root, 'fixture.json');
+  try {
+    const { status } = await startFixture(manifestPath, options);
+    return { status };
+  } catch (error) {
+    if (error instanceof FixtureConflictError) await cleanFixture(manifestPath).catch(() => undefined);
+    throw error;
+  }
+}
+
+function signalHostGroup(pid: number, signal: 'SIGTERM' | 'SIGKILL'): void {
+  try {
+    process.kill(-pid, signal);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+  }
 }
 
 /** Stops only this fixture's recorded host; returns whether one was running. */
@@ -255,11 +290,11 @@ export async function stopFixture(manifestPath: string): Promise<Readonly<{ stop
   const host = await readHost(selected.fixture);
   let stopped = false;
   if (host && await isFixtureHost(host.pid, selected.manifestPath)) {
-    process.kill(-host.pid, 'SIGTERM');
+    signalHostGroup(host.pid, 'SIGTERM');
     const deadline = Date.now() + STOP_TIMEOUT_MS;
     while (await isFixtureHost(host.pid, selected.manifestPath)) {
       if (Date.now() > deadline) {
-        process.kill(-host.pid, 'SIGKILL');
+        signalHostGroup(host.pid, 'SIGKILL');
         break;
       }
       await new Promise((resolvePromise) => setTimeout(resolvePromise, 200));

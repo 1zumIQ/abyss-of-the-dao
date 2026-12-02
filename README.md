@@ -211,7 +211,7 @@ KV_REST_API_TOKEN=<Redis REST token>
 
 Historical Vercel uses `VERCEL_ENV`. Each app additionally configures public/
 canonical origins, flags and upstreams from its own template. The explicitly
-opt-in `pnpm test:redis:provider` runs the Auth, Redis, Applause and Sharing
+opt-in `pnpm test:redis:provider` runs the Auth, Redis, Registry, Applause and Sharing
 provider suites using authorized disposable namespaces.
 Core checks include:
 
