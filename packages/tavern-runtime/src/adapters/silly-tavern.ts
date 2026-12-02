@@ -1626,9 +1626,6 @@ function createReadAdapter(
   });
 }
 
-/** Preserve the owner call's original arity when the caller supplies no submission guard. */
-type SubmissionGuardArgument = [assertCanSubmit?: () => void];
-
 export function createSillyTavernWorkshopAdapter(
   source: unknown,
 ): WorkshopTavernAdapter {
@@ -1642,7 +1639,7 @@ export function createSillyTavernWorkshopAdapter(
     mutate: HostFunction | undefined,
     name: string,
     expected: WorkshopTavernWorldbookProjection,
-    ...guard: SubmissionGuardArgument
+    assertCanSubmit?: () => void,
   ): Promise<void> {
     await withDiagnostic({ stage: 'apply-write', field }, async () => {
       if (mutate === undefined) {
@@ -1654,7 +1651,7 @@ export function createSillyTavernWorkshopAdapter(
       if (!parsedName.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX) || expected.name !== parsedName) {
         throw new WorkshopTavernMutationConflictError();
       }
-      await mutate(parsedName, expected.rawFingerprint, ...guard);
+      await mutate(parsedName, expected.rawFingerprint, assertCanSubmit);
     });
   }
 
@@ -1719,7 +1716,7 @@ export function createSillyTavernWorkshopAdapter(
 
     async mutateCharacterRegexes(
       mutation: WorkshopTavernCharacterRegexMutation,
-      ...guard: SubmissionGuardArgument
+      assertCanSubmit?: () => void,
     ): Promise<void> {
       await withDiagnostic(
         { stage: 'apply-write', field: 'regexes' },
@@ -1803,14 +1800,14 @@ export function createSillyTavernWorkshopAdapter(
             removals,
             updates,
             managedOrderIds,
-          }, ...guard);
+          }, assertCanSubmit);
         },
       );
     },
 
     async mutateCharacterScripts(
       mutation: WorkshopTavernCharacterScriptMutation,
-      ...guard: SubmissionGuardArgument
+      assertCanSubmit?: () => void,
     ): Promise<void> {
       const mutate = host.mutateWorkshopCharacterScripts;
       await withDiagnostic(
@@ -1842,7 +1839,7 @@ export function createSillyTavernWorkshopAdapter(
             expectedRawTrees: capture,
             removals,
             updates,
-          }, ...guard);
+          }, assertCanSubmit);
         },
       );
     },
@@ -1851,7 +1848,7 @@ export function createSillyTavernWorkshopAdapter(
       name: string,
       changes: readonly WorkshopTavernWorldbookEnabledChange[],
       expected?: WorkshopTavernWorldbookProjection,
-      ...guard: SubmissionGuardArgument
+      assertCanSubmit?: () => void,
     ): Promise<WorkshopTavernWriteResult> {
       if (expected !== undefined && expected.name !== name) {
         throw new WorkshopTavernMutationConflictError();
@@ -1869,7 +1866,7 @@ export function createSillyTavernWorkshopAdapter(
           workshopTavernWorldbookNameSchema.parse(name),
           parsedChanges,
           expected?.rawFingerprint,
-          ...guard,
+          assertCanSubmit,
         ),
       );
       return applyWrites === undefined ? undefined : 'submitted';
@@ -1879,7 +1876,7 @@ export function createSillyTavernWorkshopAdapter(
       name: string,
       expected: WorkshopTavernWorldbookProjection | null,
       entries: readonly WorkshopTavernHostWorldbookEntry[],
-      ...guard: SubmissionGuardArgument
+      assertCanSubmit?: () => void,
     ): Promise<WorkshopTavernWriteResult> {
       const parsedName = workshopTavernWorldbookNameSchema.parse(name);
       if (expected !== null && expected.name !== parsedName) {
@@ -1895,7 +1892,7 @@ export function createSillyTavernWorkshopAdapter(
           entries.map(toHostWorldbookEntry),
           { render: 'debounced' },
           expected?.rawFingerprint ?? null,
-          ...guard,
+          assertCanSubmit,
         ),
       );
       return host.applyWorldbookWrites === undefined ? undefined : 'submitted';
@@ -1905,7 +1902,7 @@ export function createSillyTavernWorkshopAdapter(
       expectedCharacterId: string,
       expectedBindings: WorkshopTavernCharacterBindings,
       targetBindings: WorkshopTavernCharacterBindings,
-      ...guard: SubmissionGuardArgument
+      assertCanSubmit?: () => void,
     ): Promise<void> {
       await withDiagnostic(
         { stage: 'apply-write', field: 'worldbook-bindings' },
@@ -1914,7 +1911,7 @@ export function createSillyTavernWorkshopAdapter(
           workshopTavernCharacterIdSchema.parse(expectedCharacterId),
           workshopTavernCharacterBindingsSchema.parse(expectedBindings),
           workshopTavernCharacterBindingsSchema.parse(targetBindings),
-          ...guard,
+          assertCanSubmit,
         ),
       );
     },
@@ -1925,13 +1922,13 @@ export function createSillyTavernWorkshopAdapter(
       deleteWorldbook: host.deleteWorldbook !== undefined,
     }),
 
-    async detachWorldbookBinding(name, expected, ...guard: SubmissionGuardArgument) {
-      await mutateStoredWorldbook('worldbook-control-entry', host.detachWorkshopWorldbookBinding, name, expected, ...guard);
+    async detachWorldbookBinding(name, expected, assertCanSubmit?: () => void) {
+      await mutateStoredWorldbook('worldbook-control-entry', host.detachWorkshopWorldbookBinding, name, expected, assertCanSubmit);
       return 'submitted' as const;
     },
 
-    deleteWorldbook(name, expected, ...guard: SubmissionGuardArgument) {
-      return mutateStoredWorldbook('worldbook', host.deleteWorldbook, name, expected, ...guard);
+    deleteWorldbook(name, expected, assertCanSubmit?: () => void) {
+      return mutateStoredWorldbook('worldbook', host.deleteWorldbook, name, expected, assertCanSubmit);
     },
   });
 }

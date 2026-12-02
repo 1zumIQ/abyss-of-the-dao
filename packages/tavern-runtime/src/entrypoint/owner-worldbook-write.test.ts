@@ -5,8 +5,8 @@ import { materializeManagedWorldbookRaw } from './owner-host';
 
 describe('native managed Worldbook writes', () => {
   it('accepts the original owner ABI with omitted implicit prompt settings', () => {
-    // The V1 adapter at 37c78bf1c sent these fields; the first V2 adapter
-    // added only group, groupOverride, groupWeight and useGroupScoring.
+    // 37c78bf1c introduced the original entry shape. The four-argument owner call at
+    // e9cd36018 still omitted implicit prompt fields, including for grouped entries.
     const { uid, name, enabled, strategy, position, content, probability, recursion, effect } = projectedWorldbookEntry();
     const original = { uid, name, enabled, strategy, position, content, probability, recursion, effect };
     const grouped = { ...original, uid: 2, group: 'party', groupOverride: true, groupWeight: 3, useGroupScoring: false };

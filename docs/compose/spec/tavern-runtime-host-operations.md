@@ -99,11 +99,12 @@ the Tavern frame directly.
   or when its owner ends, so no later stage starts. A **write deadline** bounds the
   caller's wait only: the write never receives a signal, and a write still pending
   at the deadline is handed back so its fence holds until it settles.
-- An **event watch** subscribes before the operation that should cause the event,
-  so a confirmation cannot be missed, and waits with a bound. For binding confirmation, the owner registers its synchronous
-  `settings_updated` observer with `eventMakeFirst` when available. This lets
-  the owner check persisted settings before an unrelated asynchronous listener
-  can block event delivery.
+- An **event watch** subscribes before the operation that should cause the event
+  and waits with a bound. Binding confirmation registers its synchronous
+  `settings_updated` observer through `ownerFirstEvents`. The parent page's
+  native `makeFirst` keeps the observer alive through Helper runner teardown
+  and delivers it before other listeners can block it. The fallback uses
+  Helper's `eventMakeFirst`, then `eventOn`.
 - Owner writes run as their own operations. Any pre-write and confirmation reads
   an older owner owns are bounded and cancelled with them. The current Worldbook
   writer awaits the parent page's [native save acknowledgement](./workshop-tavern-host-contract-failure-ownership.md#worldbook-mutation-reads).
@@ -142,11 +143,10 @@ the existing reply later.
 ### Tavern frame
 
 `connectTavernFrame(frame)` is how Runtime's bootstrap, owner bridge and capture
-reads reach the host. It binds every operation to one script
-frame, the frame that bootstrapped Runtime: Tavern Helper functions run on that
-frame and SillyTavern context methods on its context. HTTP uses the `fetch` of
-the Tavern page that owns the frame, the same window `connectTavernHost` uses,
-because that is the fetch SillyTavern itself requests through. TauriTavern has
+reads reach the host. Tavern Helper functions run on the script frame that
+bootstrapped Runtime. The parent Tavern page owns SillyTavern context calls,
+HTTP requests, native event subscriptions (`ownerEvents` and `ownerFirstEvents`)
+and Worldbook persistence. HTTP uses the parent page's `fetch`. TauriTavern has
 no HTTP server: it serves `/api` by patching `fetch`, always on the page. A
 script frame that navigates again is unpatched until its `load` event, and
 TauriTavern stops patching new frames after the page's first `beforeunload`,
