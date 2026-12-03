@@ -29,80 +29,83 @@ describe('Sitemap & Robots routing files', () => {
   });
 
   describe('sitemap', () => {
-    it('generates a valid sitemap referencing homepage, versions, and characters', async () => {
-      vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://test-daoyuan.vercel.app');
+    const SITE = 'https://test-daoyuan.vercel.app';
+    /** Every language address of a page, as each of its sitemap entries names them. */
+    const languagesOf = (path: string) => ({
+      en: `${SITE}${path}`,
+      zh: `${SITE}/zh${path}`,
+      'x-default': `${SITE}${path}`,
+    });
+
+    it('lists each page in English and Chinese, both naming every language address', async () => {
+      vi.stubEnv('NEXT_PUBLIC_SITE_URL', SITE);
+      const path = `/v51/characters/${encodeURIComponent('林若悠')}`;
 
       const result = await sitemap();
 
-      // Check homepage
-      expect(result).toContainEqual({
-        url: 'https://test-daoyuan.vercel.app/',
-        lastModified: expect.any(Date),
-        changeFrequency: 'daily',
-        priority: 1.0,
-      });
-      const legalLastModified = new Date(
-        `${DAOYUAN_WIKI_LEGAL_EFFECTIVE_DATE}T00:00:00+08:00`,
-      );
-      expect(result).toContainEqual({
-        url: `https://test-daoyuan.vercel.app${DAOYUAN_WIKI_LEGAL_DOCUMENT.href}`,
-        lastModified: legalLastModified,
-        changeFrequency: 'yearly',
-        priority: 0.3,
-      });
-      expect(result.map(entry => entry.url)).not.toContain(
-        'https://test-daoyuan.vercel.app/legal/terms',
-      );
-      expect(result.map(entry => entry.url)).not.toContain(
-        'https://test-daoyuan.vercel.app/legal/privacy',
-      );
-
-      for (const version of PUBLISHED_VERSION_KEYS) {
+      const lastModified = result.find(({ url }) => url === `${SITE}/v51`)!.lastModified;
+      for (const url of [`${SITE}${path}`, `${SITE}/zh${path}`]) {
         expect(result).toContainEqual({
-          url: `https://test-daoyuan.vercel.app/${version}`,
-          lastModified: expect.any(Date),
-          changeFrequency: 'weekly',
-          priority: 0.8,
+          url,
+          lastModified,
+          changeFrequency: 'monthly',
+          priority: 0.6,
+          alternates: { languages: languagesOf(path) },
         });
       }
+    });
 
-      const characterPages = result.filter(({ url }) => url.includes('/characters/'));
-      const paths = characterPages.map(({ url }) => decodeURIComponent(new URL(url).pathname));
-      expect(new Set(paths.map((path) => path.split('/')[1]))).toEqual(new Set(PUBLISHED_VERSION_KEYS));
-      expect(new Set(paths).size).toBe(paths.length);
-      expect(paths).not.toContain('/v51/characters/玉灵宫圣女');
-      expect(characterPages).toContainEqual({
-        url: `https://test-daoyuan.vercel.app/v51/characters/${encodeURIComponent('林若悠')}`,
-        lastModified: result.find(({ url }) => url.endsWith('/v51'))!.lastModified,
-        changeFrequency: 'monthly',
-        priority: 0.6,
-      });
+    it('lists the legal document, versions, Fortunes and Lore but not the redirecting root', async () => {
+      vi.stubEnv('NEXT_PUBLIC_SITE_URL', SITE);
 
-      expect(result).toContainEqual({
-        url: 'https://test-daoyuan.vercel.app/v51/lore',
-        lastModified: expect.any(Date),
-        changeFrequency: 'weekly',
-        priority: 0.7,
-      });
-      expect(result).toContainEqual({
-        url: 'https://test-daoyuan.vercel.app/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB',
-        lastModified: expect.any(Date),
-        changeFrequency: 'monthly',
-        priority: 0.55,
-      });
-      expect(result).toContainEqual({
-        url: 'https://test-daoyuan.vercel.app/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C',
-        lastModified: expect.any(Date),
-        changeFrequency: 'monthly',
-        priority: 0.5,
-      });
-      expect(result).toContainEqual({
-        url: 'https://test-daoyuan.vercel.app/v52/lore/%E5%85%B6%E5%AE%83%E5%BA%95%E5%B1%82%E6%9C%BA%E5%88%B6/1-%E7%A7%98%E5%A2%83~2F%E9%81%97%E8%BF%B9%E7%94%9F%E6%88%90',
-        lastModified: expect.any(Date),
-        changeFrequency: 'monthly',
-        priority: 0.5,
-      });
+      const result = await sitemap();
+      const urls = result.map(({ url }) => url);
 
+      expect(urls).not.toContain(`${SITE}/`);
+      expect(urls).not.toContain(`${SITE}/zh`);
+      expect(result).toContainEqual({
+        url: `${SITE}/zh${DAOYUAN_WIKI_LEGAL_DOCUMENT.href}`,
+        lastModified: new Date(`${DAOYUAN_WIKI_LEGAL_EFFECTIVE_DATE}T00:00:00+08:00`),
+        changeFrequency: 'yearly',
+        priority: 0.3,
+        alternates: { languages: languagesOf(DAOYUAN_WIKI_LEGAL_DOCUMENT.href) },
+      });
+      expect(urls).not.toContain(`${SITE}/legal/terms`);
+      expect(urls).not.toContain(`${SITE}/legal/privacy`);
+      for (const version of PUBLISHED_VERSION_KEYS) {
+        expect(result).toContainEqual(expect.objectContaining({
+          url: `${SITE}/${version}`,
+          changeFrequency: 'weekly',
+          priority: 0.8,
+          alternates: { languages: languagesOf(`/${version}`) },
+        }));
+        expect(urls).toEqual(expect.arrayContaining([
+          `${SITE}/${version}/fortunes`,
+          `${SITE}/zh/${version}/fortunes`,
+        ]));
+      }
+      expect(urls).toEqual(expect.arrayContaining([
+        `${SITE}/v51/lore`,
+        `${SITE}/zh/v51/lore`,
+        `${SITE}/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB`,
+        `${SITE}/zh/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C`,
+        `${SITE}/v52/lore/%E5%85%B6%E5%AE%83%E5%BA%95%E5%B1%82%E6%9C%BA%E5%88%B6/1-%E7%A7%98%E5%A2%83~2F%E9%81%97%E8%BF%B9%E7%94%9F%E6%88%90`,
+      ]));
+    });
+
+    it('lists each canonical character once per language and no alias', async () => {
+      vi.stubEnv('NEXT_PUBLIC_SITE_URL', SITE);
+
+      const result = await sitemap();
+
+      const urls = result.map(({ url }) => url);
+      const englishCharacterPaths = urls
+        .filter((url) => url.includes('/characters/') && !url.startsWith(`${SITE}/zh/`))
+        .map((url) => decodeURIComponent(new URL(url).pathname));
+      expect(new Set(urls).size).toBe(urls.length);
+      expect(new Set(englishCharacterPaths.map((path) => path.split('/')[1]))).toEqual(new Set(PUBLISHED_VERSION_KEYS));
+      expect(englishCharacterPaths).not.toContain('/v51/characters/玉灵宫圣女');
+      expect(urls.filter((url) => url.startsWith(`${SITE}/zh/`))).toHaveLength(urls.length / 2);
     });
   });
 
@@ -116,7 +119,7 @@ describe('Sitemap & Robots routing files', () => {
         rules: {
           userAgent: '*',
           allow: ['/', '/api/og'],
-          disallow: '/api/',
+          disallow: ['/api/', '/modal/', '/zh/modal/'],
         },
         sitemap: 'https://test-daoyuan.vercel.app/sitemap.xml',
       });

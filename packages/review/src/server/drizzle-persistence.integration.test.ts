@@ -43,6 +43,7 @@ import {
 } from '@daoyuan/database/testing/workshop/pglite';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import {
+  expectEnvelopeColumnsAreProjected,
   inLoggedTransaction,
   type QueryLogEntry,
 } from '@daoyuan/database/testing/workshop/query-log';
@@ -421,6 +422,48 @@ async function persistApproval() {
   });
 }
 
+/** Rejects the fixture submission with one review feedback item. */
+async function persistRejection() {
+  const persistence = createTestReviewPersistence();
+  return inTransaction(async (transaction) => {
+    const locked = await persistence.lockDecisionTarget(transaction, {
+      actor: reviewer,
+      submissionId: ids.submission,
+      expectedSnapshotHash: snapshotHash,
+    });
+    if (!locked.ok) throw new Error(locked.code);
+    const feedback = reviewFeedbackSchemaV1.parse({
+      source: 'review',
+      feedbackId: ids.feedback,
+      code: 'review_feedback',
+      message: 'Clarify the summary.',
+      locator: { area: 'package', target: { kind: 'package' }, pointer: '/summary' },
+      relatedLocators: [],
+    });
+    const encodedFeedback = encodeReviewFeedback(feedback);
+    const details = {
+      outcome: 'rejected' as const,
+      reason: 'The summary needs clarification.',
+      feedback: [feedback],
+    };
+    const encoded = encodeReviewDecisionDetails(details);
+    return persistence.persistDecision(transaction, {
+      target: locked.value,
+      decisionId: ids.decision,
+      auditEventId: ids.decisionAudit,
+      publication: null,
+      details,
+      detailsEnvelope: encoded.envelope,
+      detailsHash: encoded.sha256,
+      feedback: [{
+        value: feedback,
+        envelope: encodedFeedback.envelope,
+        hash: encodedFeedback.sha256,
+      }],
+    });
+  });
+}
+
 /**
  * `releaseProfile` is what the inherited release froze: profile v4 publishes
  * package-shared images; an older release (profile v3) keeps release-keyed ones.
@@ -690,6 +733,28 @@ async function seedInheritedReleaseAssetWithAdditiveBuildPlan(
   });
 
   return { assetId, assetUrl, inheritedSource };
+}
+
+type StoredBuildPlanEnvelope = Readonly<{
+  schemaVersion: number;
+  data: Readonly<Record<string, unknown>>;
+}>;
+
+/** Rewrites the inherited release's frozen plan and stores its recomputed hash. */
+async function rewriteInheritedReleasePlan(
+  rewrite: (plan: StoredBuildPlanEnvelope) => StoredBuildPlanEnvelope,
+) {
+  const { rows: [stored] } = await database.query<{ input_envelope: StoredBuildPlanEnvelope }>(`
+    select input_envelope from workshop_release_publications
+    where release_publication_id = $1
+  `, [ids.publication]);
+  if (!stored) throw new TypeError('Expected the inherited release publication');
+  const plan = rewrite(stored.input_envelope);
+  await withReplicaFixtureWrites(database, () => database.query(`
+    update workshop_release_publications
+    set input_envelope = $1::jsonb, input_hash = $2
+    where release_publication_id = $3
+  `, [JSON.stringify(plan), hashPersistedReviewEnvelope(plan), ids.publication]));
 }
 
 async function seedDraftPrivateAsset(options: {
@@ -1570,64 +1635,31 @@ describe('Drizzle Workshop review persistence', () => {
     ))).resolves.toEqual({ ok: false, code: 'REVIEW_DATA_INTEGRITY_FAILED' });
   });
 
-  it('reads an approved publication with verified additive build-plan wire fields', async () => {
+  it("reads an approved decision's publication without its frozen build plan", async () => {
     await expect(persistApproval()).resolves.toMatchObject({ ok: true });
-    const persisted = await database.query<{ input_envelope: unknown }>(`
-      select input_envelope
-      from workshop_release_publications
-      where release_publication_id = $1
-    `, [ids.publication]);
-    const inputEnvelope = persisted.rows[0]?.input_envelope as {
-      schemaVersion: number;
-      data: Record<string, unknown>;
-    };
-    const approvalCatalog = inputEnvelope.data.approvalCatalog as {
-      schemaVersion: number;
-      data: Record<string, unknown>;
-    };
-    const extendedCatalog = {
-      ...approvalCatalog,
-      additiveRoot: 'preserved-on-wire',
-      data: {
-        ...approvalCatalog.data,
-        additiveData: { capability: 'future-catalog-reader' },
-      },
-    };
-    const extendedInputEnvelope = {
-      ...inputEnvelope,
-      additiveRoot: 'preserved-on-wire',
-      data: {
-        ...inputEnvelope.data,
-        approvalCatalog: extendedCatalog,
-        approvalCatalogHash: hashPersistedReviewEnvelope(extendedCatalog),
-        additiveData: { capability: 'future-plan-reader' },
-      },
-    };
     await withReplicaFixtureWrites(database, async () => {
       await database.query(`
         update workshop_release_publications
-        set input_envelope = $1::jsonb, input_hash = $2
-        where release_publication_id = $3
-      `, [
-        JSON.stringify(extendedInputEnvelope),
-        hashPersistedReviewEnvelope(extendedInputEnvelope),
-        ids.publication,
-      ]);
+        set input_envelope = '{"schemaVersion":4,"data":{"poison":true}}'::jsonb
+        where release_publication_id = $1
+      `, [ids.publication]);
     });
+    const queries: QueryLogEntry[] = [];
 
-    const persistence = createTestReviewPersistence();
-    await expect(inTransaction((transaction) => persistence.readSubmission(
-      transaction,
-      ids.submission,
-    ))).resolves.toMatchObject({
+    const read = await inLoggedTransaction(database, queries, (transaction) => (
+      createTestReviewPersistence().readSubmission(transaction, ids.submission)
+    ));
+
+    expect(read).toMatchObject({
       ok: true,
       value: {
         decision: {
           outcome: 'approved',
-          releasePublication: { releasePublicationId: ids.publication },
+          releasePublication: { releasePublicationId: ids.publication, status: 'pending' },
         },
       },
     });
+    expect(queries.filter(({ query }) => /"input_envelope"/u.test(query))).toEqual([]);
   });
 
   it.each([
@@ -1665,6 +1697,71 @@ describe('Drizzle Workshop review persistence', () => {
         },
       },
     });
+  });
+
+  it('previews an inherited image without reading its release plan\'s approval catalog', async () => {
+    const fixture = await seedInheritedReleaseAssetWithAdditiveBuildPlan();
+    // The stored plan hash still names the original catalog.
+    await withReplicaFixtureWrites(database, () => database.query(`
+      update workshop_release_publications
+      set input_envelope = jsonb_set(input_envelope, '{data,approvalCatalog,data}', '{}'::jsonb)
+      where release_publication_id = $1
+    `, [ids.publication]));
+    const persistence = createTestReviewPersistence();
+
+    await expect(inTransaction((transaction) => readSubmissionAsset(persistence,
+      transaction, ids.submission, fixture.assetId,
+    ))).resolves.toMatchObject({
+      ok: true,
+      value: { source: { kind: 'release_asset', url: fixture.assetUrl } },
+    });
+  });
+
+  it('previews an inherited image without transferring its frozen plan or submission whole', async () => {
+    const fixture = await seedInheritedReleaseAssetWithAdditiveBuildPlan();
+    const persistence = createTestReviewPersistence();
+    const queries: QueryLogEntry[] = [];
+
+    await expect(inLoggedTransaction(database, queries, (transaction) => readSubmissionAsset(
+      persistence, transaction, ids.submission, fixture.assetId,
+    ))).resolves.toMatchObject({
+      ok: true,
+      value: { source: { kind: 'release_asset', url: fixture.assetUrl } },
+    });
+    expectEnvelopeColumnsAreProjected(queries, ['input_envelope', 'submission_candidate_envelope']);
+  });
+
+  it.each([
+    ['freezes compiler profile v3 while its image is package-shared', 'current', (plan: StoredBuildPlanEnvelope) => ({
+      ...plan, data: { ...plan.data, buildProfile: PUBLICATION_BUILD_PROFILE_V3 },
+    })],
+    ['freezes compiler profile v4 while its image is release-keyed', 'profile-v3', (plan: StoredBuildPlanEnvelope) => ({
+      ...plan, data: { ...plan.data, buildProfile: PUBLICATION_BUILD_PROFILE_V4 },
+    })],
+    ['names another public origin', 'current', (plan: StoredBuildPlanEnvelope) => ({
+      ...plan, data: { ...plan.data, publicOrigin: 'https://other-preview.public.blob.example.test' },
+    })],
+    ['names another submission', 'current', (plan: StoredBuildPlanEnvelope) => ({
+      ...plan,
+      data: {
+        ...plan.data,
+        sourceLineage: {
+          ...plan.data.sourceLineage as object,
+          submissionId: '019b1022-8a8e-7a86-96e8-3d458ac372ff',
+        },
+      },
+    })],
+    ['has an unknown envelope version', 'current', (plan: StoredBuildPlanEnvelope) => ({
+      ...plan, schemaVersion: 5,
+    })],
+  ] as const)('rejects an inherited image whose frozen plan %s', async (_case, releaseProfile, rewrite) => {
+    const fixture = await seedInheritedReleaseAssetWithAdditiveBuildPlan(releaseProfile);
+    await rewriteInheritedReleasePlan(rewrite);
+    const persistence = createTestReviewPersistence();
+
+    await expect(inTransaction((transaction) => readSubmissionAsset(persistence,
+      transaction, ids.submission, fixture.assetId,
+    ))).resolves.toMatchObject({ ok: false, code: 'REVIEW_DATA_INTEGRITY_FAILED' });
   });
 
   it.each([
@@ -1781,44 +1878,7 @@ describe('Drizzle Workshop review persistence', () => {
   });
 
   it('atomically persists rejection feedback without a publication', async () => {
-    const persistence = createTestReviewPersistence();
-    const decision = await inTransaction(async (transaction) => {
-      const locked = await persistence.lockDecisionTarget(transaction, {
-        actor: reviewer,
-        submissionId: ids.submission,
-        expectedSnapshotHash: snapshotHash,
-      });
-      if (!locked.ok) throw new Error(locked.code);
-      const feedback = reviewFeedbackSchemaV1.parse({
-        source: 'review',
-        feedbackId: ids.feedback,
-        code: 'review_feedback',
-        message: 'Clarify the summary.',
-        locator: { area: 'package', target: { kind: 'package' }, pointer: '/summary' },
-        relatedLocators: [],
-      });
-      const encodedFeedback = encodeReviewFeedback(feedback);
-      const details = {
-        outcome: 'rejected' as const,
-        reason: 'The summary needs clarification.',
-        feedback: [feedback],
-      };
-      const encoded = encodeReviewDecisionDetails(details);
-      return persistence.persistDecision(transaction, {
-        target: locked.value,
-        decisionId: ids.decision,
-        auditEventId: ids.decisionAudit,
-        publication: null,
-        details,
-        detailsEnvelope: encoded.envelope,
-        detailsHash: encoded.sha256,
-        feedback: [{
-          value: feedback,
-          envelope: encodedFeedback.envelope,
-          hash: encodedFeedback.sha256,
-        }],
-      });
-    });
+    const decision = await persistRejection();
     expect(decision).toMatchObject({
       ok: true,
       value: { outcome: 'rejected', feedback: [{ feedbackId: ids.feedback }] },
@@ -2037,6 +2097,273 @@ describe('Workshop review submission access gate', () => {
     });
     await expect(readAccess(reviewer)).resolves.toEqual({ ok: false, code: 'SUBMISSION_NOT_FOUND' });
     await expect(readAccess(admin)).resolves.toMatchObject({ ok: true });
+  });
+});
+
+describe('Workshop review section reads', () => {
+  const reads = createDrizzleWorkshopReviewReadOperations({
+    catalog: createWorkshopValidationCatalogPort(async () => snapshot.trustedCatalog.data),
+    entryContent: () => ({
+      read: async () => {
+        throw new Error('Section reads never read entry content');
+      },
+    }),
+  });
+  const envelopeColumns = {
+    content: '"submission_candidate_envelope"',
+    report: '"report_envelope"',
+    snapshot: '"content_envelope"',
+  } as const;
+
+  function readSection(
+    query: Parameters<typeof reads.getSubmissionSection>[3],
+    viewer: WorkshopActor = reviewer,
+  ) {
+    return inTransaction((transaction) => (
+      reads.getSubmissionSection(viewer, transaction, ids.submission, query)
+    ));
+  }
+
+  async function tamper(source: 'content' | 'report' | 'snapshot'): Promise<void> {
+    await withReplicaFixtureWrites(database, async () => {
+      if (source === 'content') {
+        await database.query(`
+          update workshop_validation_runs
+          set submission_candidate_envelope = '{"schemaVersion":1,"data":{"poison":true}}'::jsonb
+          where validation_run_id = $1
+        `, [ids.run]);
+      } else if (source === 'report') {
+        await database.query(`
+          update workshop_validation_runs
+          set report_envelope = '{"schemaVersion":1,"data":{"poison":true}}'::jsonb
+          where validation_run_id = $1
+        `, [ids.run]);
+      } else {
+        await database.query(`
+          update workshop_validation_snapshots
+          set content_envelope = jsonb_set(
+            content_envelope, '{data,draft,data,displayName}', '"tampered"'::jsonb
+          ) where snapshot_id = $1
+        `, [ids.snapshot]);
+      }
+    });
+  }
+
+  /** Each section's source, the envelope columns it never reads and the other sources it never verifies. */
+  const sectionSources = [
+    {
+      source: 'content',
+      query: { kind: 'package' },
+      tampered: ['report', 'snapshot'],
+      unread: [envelopeColumns.report, envelopeColumns.snapshot],
+      section: { kind: 'package', package: { id: packageId } },
+    },
+    {
+      source: 'validation',
+      query: { kind: 'validation', offset: 0 },
+      tampered: ['content', 'snapshot'],
+      unread: [envelopeColumns.content, envelopeColumns.snapshot],
+      section: { kind: 'validation', items: [] },
+    },
+    {
+      source: 'decision',
+      query: { kind: 'feedback', offset: 0 },
+      tampered: ['content', 'report', 'snapshot'],
+      unread: Object.values(envelopeColumns),
+      section: { kind: 'feedback', items: [{ feedbackId: ids.feedback }] },
+    },
+  ] as const;
+
+  it.each(sectionSources)('serves the $source section without reading another envelope', async ({
+    source, query, unread, section,
+  }) => {
+    if (source === 'decision') await expect(persistRejection()).resolves.toMatchObject({ ok: true });
+    const queries: QueryLogEntry[] = [];
+
+    await expect(inLoggedTransaction(database, queries, (transaction) => (
+      reads.getSubmissionSection(reviewer, transaction, ids.submission, query)
+    ))).resolves.toMatchObject(section);
+    expect(queries.filter(({ query: statement }) => (
+      unread.some((column) => statement.includes(column))
+    ))).toEqual([]);
+  });
+
+  it.each(sectionSources)('serves the $source section unchanged when the other sources are corrupt', async ({
+    source, query, tampered,
+  }) => {
+    if (source === 'decision') await expect(persistRejection()).resolves.toMatchObject({ ok: true });
+    const served = await readSection(query);
+
+    for (const other of tampered) await tamper(other);
+
+    await expect(readSection(query)).resolves.toEqual(served);
+    // The detail verifies every source, so its failure shows the corruption took effect.
+    await expect(inTransaction((transaction) => (
+      reads.getSubmission(reviewer, transaction, ids.submission)
+    ))).rejects.toMatchObject({ code: 'REVIEW_DATA_INTEGRITY_FAILED' });
+  });
+
+  it.each([
+    {
+      lineage: 'content identity',
+      query: { kind: 'package' },
+      drift: `update workshop_validation_runs
+        set submission_candidate_envelope = jsonb_set(
+          submission_candidate_envelope, '{data,package,displayName}', '"tampered"'::jsonb
+        ) where validation_run_id = '${ids.run}'`,
+    },
+    {
+      lineage: 'report hash',
+      query: { kind: 'validation', offset: 0 },
+      drift: `update workshop_validation_runs
+        set report_envelope = jsonb_set(
+          report_envelope, '{data,catalogHash}', '"${'e'.repeat(64)}"'::jsonb
+        ) where validation_run_id = '${ids.run}'`,
+    },
+    {
+      lineage: 'report draft',
+      query: { kind: 'validation', offset: 0 },
+      drift: `update workshop_validation_snapshots
+        set draft_id = '019b1022-8a8e-7a86-96e8-3d458ac372fe'
+        where snapshot_id = '${ids.snapshot}'`,
+    },
+    {
+      lineage: 'report revision',
+      query: { kind: 'validation', offset: 0 },
+      drift: `update workshop_validation_snapshots
+        set revision = 1
+        where snapshot_id = '${ids.snapshot}'`,
+    },
+    {
+      lineage: 'report source draft',
+      query: { kind: 'validation', offset: 0 },
+      drift: `update workshop_validation_snapshots
+        set source_draft_hash = '${'d'.repeat(64)}'
+        where snapshot_id = '${ids.snapshot}'`,
+    },
+    {
+      lineage: 'snapshot package',
+      query: { kind: 'validation', offset: 0 },
+      drift: `update workshop_validation_snapshots
+        set package_record_id = '019b1022-8a8e-7a86-96e8-3d458ac372fd'
+        where snapshot_id = '${ids.snapshot}'`,
+    },
+    {
+      lineage: 'snapshot work item',
+      query: { kind: 'validation', offset: 0 },
+      drift: `update workshop_validation_snapshots
+        set work_item_id = '019b1022-8a8e-7a86-96e8-3d458ac372fc'
+        where snapshot_id = '${ids.snapshot}'`,
+    },
+    {
+      lineage: 'decision details hash',
+      query: { kind: 'feedback', offset: 0 },
+      drift: `update workshop_review_decisions
+        set details_envelope = jsonb_set(
+          details_envelope, '{data,reason}', '"tampered"'::jsonb
+        ) where decision_id = '${ids.decision}'`,
+    },
+    {
+      lineage: 'decision workflow',
+      query: { kind: 'feedback', offset: 0 },
+      drift: `update workshop_package_version_workflows
+        set status = 'published'
+        where work_item_id = '${ids.workItem}'`,
+    },
+  ] as const)('rejects a section whose served source fails its $lineage', async ({ query, drift }) => {
+    if (query.kind === 'feedback') await expect(persistRejection()).resolves.toMatchObject({ ok: true });
+    await withReplicaFixtureWrites(database, async () => {
+      await database.query(drift);
+    });
+
+    await expect(readSection(query)).rejects.toMatchObject({ code: 'REVIEW_DATA_INTEGRITY_FAILED' });
+  });
+
+  // The fixture has no styles, so a style read that got past the gate would
+  // also fail as not found; reading no envelope shows the gate refused it.
+  it.each<Readonly<{
+    read: string;
+    run: (transaction: WorkshopDatabaseTransaction) => Promise<unknown>;
+  }>>([
+    {
+      read: 'package section',
+      run: (transaction) => reads.getSubmissionSection(reviewer, transaction, ids.submission, { kind: 'package' }),
+    },
+    {
+      read: 'validation section',
+      run: (transaction) => reads.getSubmissionSection(
+        reviewer, transaction, ids.submission, { kind: 'validation', offset: 0 },
+      ),
+    },
+    {
+      read: 'feedback section',
+      run: (transaction) => reads.getSubmissionSection(
+        reviewer, transaction, ids.submission, { kind: 'feedback', offset: 0 },
+      ),
+    },
+    {
+      read: 'README',
+      run: (transaction) => reads.getSubmissionReadme(reviewer, transaction, ids.submission),
+    },
+    {
+      read: 'style',
+      run: (transaction) => reads.getSubmissionStyle(reviewer, transaction, ids.submission, 'assets/theme.css'),
+    },
+  ])('conceals the $read of a deleted package before reading any source', async ({ run }) => {
+    await withReplicaFixtureWrites(database, async () => {
+      await database.query(`
+        update workshop_packages
+        set first_published_at = created_at,
+          deleted_at = statement_timestamp(),
+          deleted_by_profile_id = owner_profile_id,
+          availability_revision = 1,
+          availability_updated_at = statement_timestamp(),
+          updated_at = statement_timestamp()
+        where package_record_id = $1
+      `, [ids.packageRecord]);
+    });
+    const queries: QueryLogEntry[] = [];
+
+    await expect(inLoggedTransaction(database, queries, run))
+      .rejects.toMatchObject({ code: 'SUBMISSION_NOT_FOUND' });
+    expect(queries.length).toBeGreaterThan(0);
+    expect(queries.filter(({ query }) => /_envelope"/u.test(query))).toEqual([]);
+  });
+
+  it.each([
+    { kind: 'package' },
+    { kind: 'validation', offset: 0 },
+    { kind: 'feedback', offset: 0 },
+  ] as const)('hides the $kind section from a viewer who cannot review it before reading any source', async (query) => {
+    if (query.kind === 'feedback') await expect(persistRejection()).resolves.toMatchObject({ ok: true });
+    await withReplicaFixtureWrites(database, async () => {
+      await database.query(`
+        update workshop_packages
+        set type = 'dlc', owner_profile_id = null, publisher_id = null
+        where package_record_id = $1
+      `, [ids.packageRecord]);
+    });
+    const queries: QueryLogEntry[] = [];
+
+    await expect(inLoggedTransaction(database, queries, (transaction) => (
+      reads.getSubmissionSection(reviewer, transaction, ids.submission, query)
+    ))).rejects.toMatchObject({ code: 'SUBMISSION_NOT_FOUND' });
+    expect(queries.length).toBeGreaterThan(0);
+    expect(queries.filter(({ query }) => /_envelope"/u.test(query))).toEqual([]);
+  });
+
+  it('serves the entries and feedback sections exactly as the detail bundles them', async () => {
+    await expect(persistRejection()).resolves.toMatchObject({ ok: true });
+    const detail = await inTransaction((transaction) => (
+      reads.getSubmission(reviewer, transaction, ids.submission, { includeInitialSections: true })
+    ));
+    // The fixture has no README, assets, styles, presets or findings to bundle.
+    const kinds = ['entries', 'feedback'] as const;
+    expect(detail.initialSections?.map(({ kind }) => kind)).toEqual(kinds);
+
+    for (const [index, kind] of kinds.entries()) {
+      await expect(readSection({ kind, offset: 0 })).resolves.toEqual(detail.initialSections?.[index]);
+    }
   });
 });
 

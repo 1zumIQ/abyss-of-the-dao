@@ -348,9 +348,10 @@ describe('Workshop browser Registry snapshot acceptance', () => {
     const cause = new DOMException('private digest failure', 'OperationError');
     const digest = nativeSubtleForTest().digest.bind(nativeSubtleForTest());
     const spy = vi.spyOn(nativeSubtleForTest(), 'digest').mockImplementation((algorithm, bytes) => {
-      if (bytes instanceof ArrayBuffer && Buffer.from(bytes).equals(Buffer.from(chain.indexBytes))) {
-        return Promise.reject(cause);
-      }
+      const hashed = ArrayBuffer.isView(bytes)
+        ? Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+        : Buffer.from(bytes);
+      if (hashed.equals(Buffer.from(chain.indexBytes))) return Promise.reject(cause);
       return digest(algorithm, bytes);
     });
     try {
@@ -657,21 +658,12 @@ describe('Workshop browser Registry snapshot acceptance', () => {
     const chain = await createSignedChain();
     const storage = new BlockingRegistryCacheStorage();
     const expiresAt = Date.parse(chain.descriptor.expiresAt);
-    const acceptancePromise = createClient(chain, {
+    const acceptance = await createClient(chain, {
       storage,
       now: () => expiresAt - 1,
     }).load();
-    let timeout: ReturnType<typeof setTimeout> | undefined;
-    const outcome = await Promise.race([
-      acceptancePromise,
-      new Promise<'timeout'>((resolve) => {
-        timeout = setTimeout(() => resolve('timeout'), 100);
-      }),
-    ]);
-    if (timeout) clearTimeout(timeout);
 
-    expect(outcome).not.toBe('timeout');
-    expect(outcome).toMatchObject({ source: 'current' });
+    expect(acceptance.source).toBe('current');
     await storage.writeStarted;
   });
 

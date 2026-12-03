@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { z } from 'zod';
+import { parseLocale, type Locale } from '@daoyuan/i18n/core';
 import { encodeBase64Url } from '@daoyuan/schema/base64';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { normalizePortraitVariant, type PortraitVariant } from '@daoyuan/content/character/domain';
@@ -23,6 +24,12 @@ export type SharePayload = {
   portrait?: PortraitVariant;
   message?: string;
   fragment?: string;
+  /**
+   * The sharer's interface language, which the share's OG image renders in
+   * when its URL names none. Added within v2: records written before it have
+   * no locale and render in English.
+   */
+  locale?: Locale;
   createdAt: string;
 };
 
@@ -42,6 +49,7 @@ const shareDataSchema = z.object({
   portrait: z.unknown().optional(),
   message: z.unknown().optional(),
   fragment: z.unknown().optional(),
+  locale: z.unknown().optional(),
   createdAt: z.unknown(),
 }).transform((raw, context): SharePayload => {
   const name = typeof raw.name === 'string' ? raw.name.trim() : '';
@@ -64,6 +72,9 @@ const shareDataSchema = z.object({
   const portrait = normalizePortraitVariant(raw.portrait);
   const message = normalizeShareMessage(raw.message);
   const fragment = normalizeShareFragment(raw.fragment);
+  // An unsupported language only loses the share its preferred image
+  // language, never the share itself.
+  const locale = parseLocale(raw.locale);
   return {
     name,
     ...(version ? { version } : {}),
@@ -71,6 +82,7 @@ const shareDataSchema = z.object({
     ...(portrait ? { portrait } : {}),
     ...(message ? { message } : {}),
     ...(fragment ? { fragment } : {}),
+    ...(locale ? { locale } : {}),
     createdAt,
   };
 });

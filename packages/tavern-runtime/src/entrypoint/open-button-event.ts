@@ -17,7 +17,7 @@ type ButtonEventRegistration = Readonly<{
 export function registerWorkshopOpenButtonEvent(
   sourceWindow: Window,
   open: () => void,
-): void {
+): () => void {
   const frame = connectTavernFrame(sourceWindow);
   if (!frame.has('getButtonEvent') || !frame.has('eventOn') || !frame.has('eventRemoveListener')) {
     throw new WorkshopBootstrapError('button-api-missing', 'JS-Slash-Runner button event API is unavailable');
@@ -39,4 +39,10 @@ export function registerWorkshopOpenButtonEvent(
     WORKSHOP_OPEN_BUTTON_EVENT_REGISTRATION,
     registration,
   );
+  return () => {
+    if (Reflect.get(sourceWindow, WORKSHOP_OPEN_BUTTON_EVENT_REGISTRATION) === registration) {
+      Reflect.deleteProperty(sourceWindow, WORKSHOP_OPEN_BUTTON_EVENT_REGISTRATION);
+      frame.releaseEventListener(registration.event, registration.listener);
+    }
+  };
 }

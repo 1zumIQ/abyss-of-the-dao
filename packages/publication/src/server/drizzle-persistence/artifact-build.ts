@@ -34,6 +34,7 @@ import {
   failure,
   iso,
   lockPublication,
+  lockPublicationState,
   mapObject,
   success,
 } from './shared';
@@ -43,7 +44,7 @@ export async function readSealedBuild(
   transaction: WorkshopDatabaseTransaction,
   fence: SealPublicationBuildRecord['fence'],
 ): Promise<PublicationPersistenceResult<PublicationBuildState>> {
-  const publication = await lockPublication(transaction, fence.releasePublicationId);
+  const publication = await lockPublicationState(transaction, fence.releasePublicationId);
   if (!publication) return failure('not_found');
   if (!exactFence(publication, fence)) {
     return failure('fence_lost');

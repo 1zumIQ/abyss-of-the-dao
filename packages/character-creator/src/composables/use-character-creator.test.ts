@@ -4,7 +4,8 @@ import { createOpeningDraft, type OpeningDraft } from '@daoyuan/domain/opening/d
 import type { OpeningDirectoryV1 } from '@daoyuan/domain/opening/directory';
 import type { OpeningPresetData } from '@daoyuan/domain/opening/contracts';
 import type { CharacterCreatorHost } from '../host/character-creator-host';
-import type { OpeningChatDraft } from '../persistence/contracts';
+import { openingChatDraftCodec, type OpeningChatDraft } from '../persistence/contracts';
+import openingFixture from '../persistence/fixtures/chat-draft-v3-pending-5.3.0.json';
 import { OpeningStorageError } from '../persistence/chat-draft';
 import { CreatorError, type CreatorMessage } from '../i18n';
 import { OpeningRuleError } from '@daoyuan/domain/opening/issues';
@@ -18,7 +19,7 @@ function setup(initialDraft: OpeningChatDraft | null = null, initialError: Creat
     target: { avatar: 'lin.png', chatId: 'chat-a', characterName: '道渊', coreVersion: '5.3.0', messageId: 0, swipeId: 0 },
     initialDraft, initialError, initialSaveError: null,
     saveDraft: vi.fn(), start: vi.fn(async () => undefined), resume: vi.fn(async () => undefined), retryWithNewWorldbook: vi.fn(async () => undefined),
-    pending: () => null, inspectRecoveryAction: async () => 'continue', rawDraft: () => null, rawLegacyPresets: () => null, resetDraft: vi.fn(),
+    cancel: vi.fn(() => false), pending: () => initialDraft?.pending ?? null, inspectRecoveryAction: async () => 'continue', rawDraft: () => null, rawLegacyPresets: () => null, resetDraft: vi.fn(),
     reloadDraft: vi.fn(async () => initialDraft), maintainCompletedOpening: async () => {}, isCurrent: () => true, legacyPresets: () => ({ presets: [], warning: null }),
     subscribe: (next) => { listener = next; return () => { listener = undefined; }; }, dispose: vi.fn(),
   };
@@ -43,16 +44,26 @@ function preset(values: OpeningPresetData['values'], scope: 'complete' | 'partia
 }
 
 describe('character creator draft actions', () => {
+  it('keeps the draft saved when navigating an unfinished opening', () => {
+    vi.useFakeTimers();
+    const { state, host } = setup(openingChatDraftCodec.decode(openingFixture).data);
+    state.step.value = 1;
+    vi.advanceTimersByTime(500);
+    expect(state.saved.value).toBe(true);
+    expect(host.saveDraft).not.toHaveBeenCalled();
+  });
   it('debounces typing and reports saved only after the host accepts the current draft', () => {
     vi.useFakeTimers();
     const { state, host } = setup();
     state.edit((draft) => { draft.protagonist.name = '林青'; });
     state.edit((draft) => { draft.protagonist.race = '狐族'; });
+    expect(state.saving.value).toBe(true);
     expect(state.saved.value).toBe(false);
     vi.advanceTimersByTime(399); expect(host.saveDraft).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
     expect(host.saveDraft).toHaveBeenCalledWith(expect.objectContaining({ protagonist: expect.objectContaining({ name: '林青', race: '狐族' }) }), 0);
     expect(state.saved.value).toBe(true);
+    expect(state.saving.value).toBe(false);
     vi.mocked(host.saveDraft).mockImplementationOnce(() => { throw new OpeningStorageError('quota', 'Browser storage is full. Export the draft before retrying.'); });
     state.edit((draft) => { draft.protagonist.name = '林玄'; });
     vi.advanceTimersByTime(400); expect(state.saved.value).toBe(false); expect(state.saveError.value?.key).toBe('Browser storage is full. Export the draft before retrying.');
@@ -81,6 +92,12 @@ describe('character creator draft actions', () => {
     expect(state.draft.value.companions).toEqual([]);
     expect(state.draft.value.protagonist.name).toBe('新主角');
     state.undo(); expect(state.draft.value).toEqual(initial);
+  });
+
+  it('opens a draft saved on the former overview step at the last editing step', () => {
+    // Drafts written before the overview became a panel persist step 4.
+    const { state } = setup({ values: createOpeningDraft(), step: 4, pending: null });
+    expect(state.step.value).toBe(3);
   });
 
   it('keeps the last twenty explicit changes available to undo', () => {
@@ -114,7 +131,7 @@ describe('character creator draft actions', () => {
     vi.advanceTimersByTime(500); await state.run('start');
     expect(host.saveDraft).not.toHaveBeenCalled(); expect(host.start).not.toHaveBeenCalled();
     const clean = setup(); await clean.state.run('start'); expect(clean.host.start).not.toHaveBeenCalled();
-    expect(clean.state.step.value).toBe(4); expect(clean.state.issues.value.some((issue) => issue.field === 'protagonist.name')).toBe(true);
+    expect(clean.state.issues.value.some((issue) => issue.field === 'protagonist.name')).toBe(true);
   });
 
   it('freezes editing while the real host start is pending and submits only once', async () => {
@@ -125,9 +142,25 @@ describe('character creator draft actions', () => {
     const running = state.run('start');
     expect(state.canEdit.value).toBe(false);
     state.edit((draft: OpeningDraft) => { draft.protagonist.name = '不应改变'; });
+    state.reset();
+    expect(host.resetDraft).not.toHaveBeenCalled();
     await state.run('start'); expect(host.start).toHaveBeenCalledTimes(1);
     expect(state.draft.value.protagonist.name).toBe('林青');
     complete(); await running;
+  });
+  it('does not schedule a draft save when navigating during the first Start', async () => {
+    vi.useFakeTimers();
+    const { state, host } = setup();
+    state.edit((draft) => { draft.protagonist.name = 'Lin'; });
+    let finish!: () => void;
+    vi.mocked(host.start).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const running = state.run('start');
+    vi.mocked(host.saveDraft).mockClear();
+    state.step.value = 1;
+    expect(state.saving.value).toBe(false);
+    vi.advanceTimersByTime(500);
+    expect(host.saveDraft).not.toHaveBeenCalled();
+    finish(); await running;
   });
 });
 
@@ -143,7 +176,7 @@ describe('character creator failure outcomes', () => {
     });
     await state.run('start');
     expect(state.saveError.value).toMatchObject({ operation: 'save-draft', reason: 'storage.quota' });
-    expect(host.start).toHaveBeenCalledWith(expect.objectContaining({ protagonist: expect.objectContaining({ name: '林青' }) }), 4);
+    expect(host.start).toHaveBeenCalledWith(expect.objectContaining({ protagonist: expect.objectContaining({ name: '林青' }) }), state.step.value);
     expect(state.status.value).toMatchObject({ key: 'Opening completed. You can continue the story.' });
   });
   it('keeps a stable reason, the original cause and the unchanged chat outcome for a start that wrote nothing', async () => {

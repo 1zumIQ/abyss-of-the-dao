@@ -53,6 +53,7 @@ export async function generateMetadata({ params }: PackagePageProps): Promise<Me
       runtimeEnvironment: readWorkshopRuntimeEnvironment(process.env) ?? undefined,
     },
     workshopPackagePagePath(detail.packageId),
+    locale,
     {
       title: latestRelease?.displayName ?? workshopPackageLocalNameOf(detail.packageId),
       description: latestRelease?.summary

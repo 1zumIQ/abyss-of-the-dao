@@ -1,6 +1,7 @@
 'use client';
 
 import type { Route } from 'next';
+import { publicPathname } from '@daoyuan/i18n/routing';
 import { useRouter } from 'next/navigation';
 import {
   useCallback,
@@ -42,9 +43,13 @@ export function regionAnchorClickTarget(event: MouseEvent<HTMLElement>): AnchorC
   return { anchor, url };
 }
 
-/** Whether a URL only differs from the current location by its fragment. */
+/**
+ * Whether a URL only differs from the current location by its fragment. An
+ * unprefixed link names the page the visitor sees at its locale address.
+ */
 export function isCurrentDocumentLocation(url: URL): boolean {
-  return url.pathname === window.location.pathname && url.search === window.location.search;
+  return publicPathname(url.pathname) === publicPathname(window.location.pathname)
+    && url.search === window.location.search;
 }
 
 /**

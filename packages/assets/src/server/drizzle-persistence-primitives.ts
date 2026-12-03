@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import {
   normalizedPrivateImageMetadataSchemaV1,
   sameNormalizedPrivateImageMetadata,
@@ -51,6 +52,12 @@ export const failure = (code: WorkshopImageErrorCode): WorkshopImagePersistenceF
   ok: false,
   code,
 });
+
+// Other paths can map an integrity failure to the same public image code.
+export const rejection = (
+  code: 'ASSET_NOT_FOUND' | 'DRAFT_NOT_EDITABLE' | 'DRAFT_REVISION_CONFLICT'
+    | 'UPLOAD_INTENT_NOT_FOUND' | 'UPLOAD_INTENT_EXPIRED',
+): WorkshopImagePersistenceFailure => markExpectedRejection(failure(code));
 
 export function success<Value>(value: Value): WorkshopImagePersistenceResult<Value> {
   return { ok: true, value };
@@ -738,7 +745,7 @@ export function classifyPrivateImageGc(
 export function mapAuthoringFailure(
   code: string,
 ): WorkshopImagePersistenceFailure {
-  if (code === 'DRAFT_REVISION_CONFLICT') return failure('DRAFT_REVISION_CONFLICT');
+  if (code === 'DRAFT_REVISION_CONFLICT' || code === 'DRAFT_NOT_EDITABLE') return rejection(code);
   if (code === 'PROFILE_USAGE_NOT_FOUND') return failure('PRIVATE_IMAGE_NOT_AVAILABLE');
   return failure('DRAFT_NOT_EDITABLE');
 }

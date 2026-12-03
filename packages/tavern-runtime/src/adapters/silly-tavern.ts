@@ -32,9 +32,7 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
 import {
-  WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY,
-  WORKSHOP_TAVERN_ENTRY_EXTRA_KEY,
-  WORKSHOP_TAVERN_EXTRA_KEY,
+  WORKSHOP_TAVERN_WORLD_BOOK_EXTRA_KEYS,
   WORKSHOP_TAVERN_HOST_IDENTITY_LIMITS,
   WORKSHOP_TAVERN_WORLD_BOOK_PREFIX,
   controlEntryKindOf,
@@ -45,16 +43,15 @@ import {
 } from '../domain';
 
 import { withHostReadDeadline } from '../host-operations/deadline';
-import { WorkshopTavernHostError } from '../host-operations/errors';
+import { isMutationConflict, WorkshopTavernHostError } from '../host-operations/errors';
 import { createHostOperationScope } from '../host-operations/scope';
+import { isHostRecord as isRecord } from '../host-operations/values';
 import {
   diagnoseTavernHostFailure,
   workshopTavernMutationNotSubmittedSchema,
 } from '../shared/diagnostics';
 
 const OWNERSHIP_READ_CONCURRENCY = 4;
-const HOST_MUTATION_CONFLICT_CODE = 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT';
-const HOST_MUTATION_CONFLICT_OWNER = 'daoyuan-workshop-tavern-owner';
 const CHARACTER_REGEX_PLACEMENTS = new Set([1, 2, 3, 5, 6]);
 
 export const workshopTavernCharacterBindingsSchema = z.strictObject({
@@ -329,26 +326,31 @@ export type WorkshopTavernAdapter = ReadAdapter & Readonly<{
   /** Character Regex writes resolve after the owning host confirms persistence. */
   mutateCharacterRegexes(
     mutation: WorkshopTavernCharacterRegexMutation,
+    assertCanSubmit?: () => void,
   ): Promise<void>;
   /** Resolves after durable readback, before which Helper never runs the change. */
   mutateCharacterScripts(
     mutation: WorkshopTavernCharacterScriptMutation,
+    assertCanSubmit?: () => void,
   ): Promise<void>;
   /** Current Worldbook saves return `submitted`; final readback confirms them. */
   setWorldbookEntriesEnabled(
     name: string,
     changes: readonly WorkshopTavernWorldbookEnabledChange[],
     expected?: WorkshopTavernWorldbookProjection,
+    assertCanSubmit?: () => void,
   ): Promise<WorkshopTavernWriteResult>;
   replaceWorldbook(
     name: string,
     expected: WorkshopTavernWorldbookProjection | null,
     entries: readonly WorkshopTavernHostWorldbookEntry[],
+    assertCanSubmit?: () => void,
   ): Promise<WorkshopTavernWriteResult>;
   rebindCurrentCharacter(
     expectedCharacterId: string,
     expectedBindings: WorkshopTavernCharacterBindings,
     targetBindings: WorkshopTavernCharacterBindings,
+    assertCanSubmit?: () => void,
   ): Promise<void>;
   /**
    * Installation maintenance, or null when this adapter cannot inspect.
@@ -363,9 +365,17 @@ export type WorkshopTavernAdapter = ReadAdapter & Readonly<{
    * Removes only the Binding entries from a Workshop book the owner finds
    * still `expected`. Always `submitted`: the final inspection verifies it.
    */
-  detachWorldbookBinding(name: string, expected: WorkshopTavernWorldbookProjection): Promise<WorkshopTavernWriteResult>;
+  detachWorldbookBinding(
+    name: string,
+    expected: WorkshopTavernWorldbookProjection,
+    assertCanSubmit?: () => void,
+  ): Promise<WorkshopTavernWriteResult>;
   /** Deletes a whole Workshop book whose raw content the owner finds still `expected`. */
-  deleteWorldbook(name: string, expected: WorkshopTavernWorldbookProjection): Promise<void>;
+  deleteWorldbook(
+    name: string,
+    expected: WorkshopTavernWorldbookProjection,
+    assertCanSubmit?: () => void,
+  ): Promise<void>;
 }>;
 
 // Cards with saved Workshop links, and requested cards, are each bounded by
@@ -456,16 +466,6 @@ type SillyTavernHost = Readonly<{
   createOrReplaceWorldbook: HostFunction;
   rebindWorkshopCharacterWorldbooks: HostFunction;
 }>;
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function isHostMutationConflict(error: unknown): boolean {
-  return isRecord(error)
-    && error.code === HOST_MUTATION_CONFLICT_CODE
-    && error.owner === HOST_MUTATION_CONFLICT_OWNER;
-}
 
 /** SillyTavern reads additional books as a distinct, non-empty set. */
 function withDistinctAdditionalBindings(input: unknown): unknown {
@@ -564,20 +564,10 @@ function projectControlledWorldbookExtra(
 ): Readonly<Record<string, unknown>> | undefined {
   if (!isRecord(input)) return undefined;
 
-  const extra = {
-    ...(Object.hasOwn(input, WORKSHOP_TAVERN_ENTRY_EXTRA_KEY)
-      ? { [WORKSHOP_TAVERN_ENTRY_EXTRA_KEY]: input[WORKSHOP_TAVERN_ENTRY_EXTRA_KEY] }
-      : {}),
-    ...(Object.hasOwn(input, WORKSHOP_TAVERN_EXTRA_KEY)
-      ? { [WORKSHOP_TAVERN_EXTRA_KEY]: input[WORKSHOP_TAVERN_EXTRA_KEY] }
-      : {}),
-    ...(Object.hasOwn(input, WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY)
-      ? {
-          [WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY]:
-            input[WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY],
-        }
-      : {}),
-  };
+  const extra: Record<string, unknown> = {};
+  for (const key of WORKSHOP_TAVERN_WORLD_BOOK_EXTRA_KEYS) {
+    if (Object.hasOwn(input, key)) extra[key] = input[key];
+  }
   return Object.keys(extra).length === 0
     ? undefined
     : Object.freeze(extra);
@@ -1197,37 +1187,21 @@ function describeOwnedReads(describeReads: HostFunction | undefined): Readonly<{
   }
 }
 
-async function withMutationConflict<Value>(
+async function withDiagnostic<Value>(
+  diagnostic: WorkshopTavernFailureDiagnostic,
   operation: () => PromiseLike<Value> | Value,
 ): Promise<Value> {
   try {
     return await operation();
   } catch (error) {
-    if (isHostMutationConflict(error)) {
+    if (error instanceof WorkshopTavernAdapterError || error instanceof WorkshopTavernMutationConflictError) {
+      throw error;
+    }
+    if (diagnostic.stage === 'apply-write' && isMutationConflict(error)) {
       throw new WorkshopTavernMutationConflictError({ cause: error });
     }
-    throw error;
-  }
-}
-
-async function withDiagnostic<Value>(
-  diagnostic: WorkshopTavernFailureDiagnostic,
-  operation: () => Promise<Value>,
-  submission: 'not-submitted' | 'unknown' = 'unknown',
-): Promise<Value> {
-  try {
-    return await operation();
-  } catch (error) {
-    if (
-      (error instanceof WorkshopTavernAdapterError
-        && (submission === 'unknown' || error.submission === 'not-submitted'))
-      || error instanceof WorkshopTavernMutationConflictError
-    ) throw error;
-    const notSubmitted = submission === 'not-submitted'
-      || workshopTavernMutationNotSubmittedSchema.safeParse(error).success;
-    throw new WorkshopTavernAdapterError(
-      error instanceof WorkshopTavernAdapterError ? error.diagnostic : diagnostic, { cause: error },
-      notSubmitted ? 'not-submitted' : 'unknown');
+    const submission = workshopTavernMutationNotSubmittedSchema.safeParse(error).success ? 'not-submitted' : 'unknown';
+    throw new WorkshopTavernAdapterError(diagnostic, { cause: error }, submission);
   }
 }
 
@@ -1658,6 +1632,29 @@ export function createSillyTavernWorkshopAdapter(
   const host = requireHost(source);
   const reader = createReadAdapter(host);
 
+  // Both maintenance operations use the same captured file identity. Their
+  // owners reread that file before applying the detach or deletion.
+  async function mutateStoredWorldbook(
+    field: 'worldbook' | 'worldbook-control-entry',
+    mutate: HostFunction | undefined,
+    name: string,
+    expected: WorkshopTavernWorldbookProjection,
+    assertCanSubmit?: () => void,
+  ): Promise<void> {
+    await withDiagnostic({ stage: 'apply-write', field }, async () => {
+      if (mutate === undefined) {
+        throw new WorkshopTavernAdapterError({
+          stage: 'apply-write', field, reason: 'host-capability-unavailable',
+        }, undefined, 'not-submitted');
+      }
+      const parsedName = workshopTavernWorldbookNameSchema.parse(name);
+      if (!parsedName.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX) || expected.name !== parsedName) {
+        throw new WorkshopTavernMutationConflictError();
+      }
+      await mutate(parsedName, expected.rawFingerprint, assertCanSubmit);
+    });
+  }
+
   return Object.freeze({
     ...reader,
     createReadScope(options): ReadAdapter {
@@ -1719,6 +1716,7 @@ export function createSillyTavernWorkshopAdapter(
 
     async mutateCharacterRegexes(
       mutation: WorkshopTavernCharacterRegexMutation,
+      assertCanSubmit?: () => void,
     ): Promise<void> {
       await withDiagnostic(
         { stage: 'apply-write', field: 'regexes' },
@@ -1796,19 +1794,20 @@ export function createSillyTavernWorkshopAdapter(
           const managedOrderIds = z.array(z.string().min(1).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.identifier))
             .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries)
             .parse(mutation.managedOrderIds);
-          await withMutationConflict(() => host.mutateWorkshopCharacterRegexes({
+          await host.mutateWorkshopCharacterRegexes({
             target: characterRegexTargetSchema.parse(mutation.target),
             expectedRawRegexes: capture.rawRegexes,
             removals,
             updates,
             managedOrderIds,
-          }));
+          }, assertCanSubmit);
         },
       );
     },
 
     async mutateCharacterScripts(
       mutation: WorkshopTavernCharacterScriptMutation,
+      assertCanSubmit?: () => void,
     ): Promise<void> {
       const mutate = host.mutateWorkshopCharacterScripts;
       await withDiagnostic(
@@ -1835,12 +1834,12 @@ export function createSillyTavernWorkshopAdapter(
                   fields: toRawCharacterScript(update.script),
                 }
           ));
-          await withMutationConflict(() => mutate({
+          await mutate({
             target: characterRegexTargetSchema.parse(mutation.target),
             expectedRawTrees: capture,
             removals,
             updates,
-          }));
+          }, assertCanSubmit);
         },
       );
     },
@@ -1849,6 +1848,7 @@ export function createSillyTavernWorkshopAdapter(
       name: string,
       changes: readonly WorkshopTavernWorldbookEnabledChange[],
       expected?: WorkshopTavernWorldbookProjection,
+      assertCanSubmit?: () => void,
     ): Promise<WorkshopTavernWriteResult> {
       if (expected !== undefined && expected.name !== name) {
         throw new WorkshopTavernMutationConflictError();
@@ -1861,12 +1861,13 @@ export function createSillyTavernWorkshopAdapter(
       const applyWrites = expected === undefined ? undefined : host.applyWorldbookWrites;
       await withDiagnostic(
         { stage: 'apply-write', field: 'worldbook-entry' },
-        () => withMutationConflict(() => (applyWrites?.setWorkshopWorldbookEntriesEnabled
+        () => (applyWrites?.setWorkshopWorldbookEntriesEnabled
           ?? host.setWorkshopWorldbookEntriesEnabled)(
           workshopTavernWorldbookNameSchema.parse(name),
           parsedChanges,
           expected?.rawFingerprint,
-        )),
+          assertCanSubmit,
+        ),
       );
       return applyWrites === undefined ? undefined : 'submitted';
     },
@@ -1875,6 +1876,7 @@ export function createSillyTavernWorkshopAdapter(
       name: string,
       expected: WorkshopTavernWorldbookProjection | null,
       entries: readonly WorkshopTavernHostWorldbookEntry[],
+      assertCanSubmit?: () => void,
     ): Promise<WorkshopTavernWriteResult> {
       const parsedName = workshopTavernWorldbookNameSchema.parse(name);
       if (expected !== null && expected.name !== parsedName) {
@@ -1884,13 +1886,14 @@ export function createSillyTavernWorkshopAdapter(
       // independent precondition and durable-confirmation reads.
       await withDiagnostic(
         { stage: 'apply-write', field: 'worldbook-entry' },
-        () => withMutationConflict(() => (host.applyWorldbookWrites?.createOrReplaceWorldbook
+        () => (host.applyWorldbookWrites?.createOrReplaceWorldbook
           ?? host.createOrReplaceWorldbook)(
           parsedName,
           entries.map(toHostWorldbookEntry),
           { render: 'debounced' },
           expected?.rawFingerprint ?? null,
-        )),
+          assertCanSubmit,
+        ),
       );
       return host.applyWorldbookWrites === undefined ? undefined : 'submitted';
     },
@@ -1899,13 +1902,18 @@ export function createSillyTavernWorkshopAdapter(
       expectedCharacterId: string,
       expectedBindings: WorkshopTavernCharacterBindings,
       targetBindings: WorkshopTavernCharacterBindings,
+      assertCanSubmit?: () => void,
     ): Promise<void> {
-      await withMutationConflict(() => (host.applyWorldbookWrites?.rebindWorkshopCharacterWorldbooks
-        ?? host.rebindWorkshopCharacterWorldbooks)(
-        workshopTavernCharacterIdSchema.parse(expectedCharacterId),
-        workshopTavernCharacterBindingsSchema.parse(expectedBindings),
-        workshopTavernCharacterBindingsSchema.parse(targetBindings),
-      ));
+      await withDiagnostic(
+        { stage: 'apply-write', field: 'worldbook-bindings' },
+        () => (host.applyWorldbookWrites?.rebindWorkshopCharacterWorldbooks
+          ?? host.rebindWorkshopCharacterWorldbooks)(
+          workshopTavernCharacterIdSchema.parse(expectedCharacterId),
+          workshopTavernCharacterBindingsSchema.parse(expectedBindings),
+          workshopTavernCharacterBindingsSchema.parse(targetBindings),
+          assertCanSubmit,
+        ),
+      );
     },
 
     installationMaintenance: Object.freeze({
@@ -1914,56 +1922,13 @@ export function createSillyTavernWorkshopAdapter(
       deleteWorldbook: host.deleteWorldbook !== undefined,
     }),
 
-    async detachWorldbookBinding(
-      name: string,
-      expected: WorkshopTavernWorldbookProjection,
-    ): Promise<WorkshopTavernWriteResult> {
-      const detach = host.detachWorkshopWorldbookBinding;
-      return withDiagnostic(
-        { stage: 'apply-write', field: 'worldbook-control-entry' },
-        async () => {
-          if (detach === undefined) {
-            throw new WorkshopTavernAdapterError({
-              stage: 'apply-write',
-              field: 'worldbook-control-entry',
-              reason: 'host-capability-unavailable',
-            }, undefined, 'not-submitted');
-          }
-          const parsedName = workshopTavernWorldbookNameSchema.parse(name);
-          if (!parsedName.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX) || expected.name !== parsedName) {
-            throw new WorkshopTavernMutationConflictError();
-          }
-          // The owner rereads the raw book and edits it only while it is unchanged.
-          await withMutationConflict(() => detach(parsedName, expected.rawFingerprint));
-          // The owner drains the save event without rereading persistence.
-          return 'submitted' as const;
-        },
-      );
+    async detachWorldbookBinding(name, expected, assertCanSubmit?: () => void) {
+      await mutateStoredWorldbook('worldbook-control-entry', host.detachWorkshopWorldbookBinding, name, expected, assertCanSubmit);
+      return 'submitted' as const;
     },
 
-    async deleteWorldbook(
-      name: string,
-      expected: WorkshopTavernWorldbookProjection,
-    ): Promise<void> {
-      const remove = host.deleteWorldbook;
-      await withDiagnostic(
-        { stage: 'apply-write', field: 'worldbook' },
-        async () => {
-          if (remove === undefined) {
-            throw new WorkshopTavernAdapterError({
-              stage: 'apply-write',
-              field: 'worldbook',
-              reason: 'host-capability-unavailable',
-            }, undefined, 'not-submitted');
-          }
-          const parsedName = workshopTavernWorldbookNameSchema.parse(name);
-          if (!parsedName.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX) || expected.name !== parsedName) {
-            throw new WorkshopTavernMutationConflictError();
-          }
-          // The owner rereads the book and deletes it only while it is unchanged.
-          await withMutationConflict(() => remove(parsedName, expected.rawFingerprint));
-        },
-      );
+    deleteWorldbook(name, expected, assertCanSubmit?: () => void) {
+      return mutateStoredWorldbook('worldbook', host.deleteWorldbook, name, expected, assertCanSubmit);
     },
   });
 }

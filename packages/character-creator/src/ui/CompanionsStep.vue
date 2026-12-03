@@ -1,139 +1,185 @@
 <script setup lang="ts">
 import { ccText } from '../i18n';
 import { ref } from 'vue';
-import type { Companion, Fortune, Technique } from '@daoyuan/domain/opening/contracts';
+import type { Companion, Fortune, Mode, Technique } from '@daoyuan/domain/opening/contracts';
 import type { AtomicField } from '@daoyuan/domain/opening/directory';
 import type { OpeningDraft } from '@daoyuan/domain/opening/draft';
 import CcIcon from './CcIcon.vue';
-import PresetButton from './PresetButton.vue';
-import HelpHint from './HelpHint.vue';
-import NamedItemEditor from './NamedItemEditor.vue';
-import { summarizeValue } from './fields';
+import ItemEditorDialog from './ItemEditorDialog.vue';
+import { companionFields, modeLabels } from './fields';
+
 defineProps<{ draft: OpeningDraft; selected?: number; disabled: boolean }>();
-const emit = defineEmits<{ select: [index: number]; add: [item: Companion]; update: [item: Companion]; remove: [index: number]; field: [field: AtomicField, apply?: (value: unknown) => void] }>();
+const emit = defineEmits<{ select: [index: number]; add: [item: Companion]; update: [item: Companion]; remove: [index: number]; field: [field: AtomicField, apply?: (value: unknown) => void]; mode: [mode: Mode] }>();
 const adding = ref(false);
 const editing = ref(false);
+/** A card opens from its name line to every filled profile field, so a companion can be read without the editor.
+    Opening, editing or browsing presets for a card makes it the companion field presets apply to. */
+const openCard = ref<number | null>(null);
+const PROFILE = companionFields.filter((field) => 'multiline' in field);
+function profile(item: Companion) { return PROFILE.map((field) => ({ key: field.key, label: field.label, value: item[field.key as keyof Companion]?.trim() ?? '' })).filter((field) => field.value); }
 function save(item: Companion | Technique | Fortune) { if (adding.value) emit('add', item); else emit('update', item); adding.value = false; editing.value = false; }
+function meta(item: Companion) { return [item.gender, item.race, item.realm, item.age].filter((value) => value?.trim()).join(' · '); }
+function summary(item: Companion) { return [item.personality, item.backstory, item.abilities, item.appearance, item.clothing].find((value) => value?.trim()) ?? ''; }
+function toggle(index: number) { openCard.value = openCard.value === index ? null : index; emit('select', index); }
+function edit(index: number) { emit('select', index); adding.value = false; editing.value = true; }
+function close() { adding.value = false; editing.value = false; }
+function profilePresets(index: number) { emit('select', index); emit('field', 'companion'); }
 </script>
 
 <template>
-  <div class="cc-section-heading">
-    <h2>
-      {{ ccText('Companions') }} <span
-        v-if="draft.mode === 'simple'"
-        class="cc-count"
-      >{{ draft.companions.length }}</span>
-    </h2>
-    <div class="cc-item-actions">
-      <PresetButton
-        :disabled="disabled"
-        :label="ccText('Companion presets')"
-        @click="emit('field', 'companions')"
-      />
-      <button
-        v-if="draft.mode === 'simple'"
-        type="button"
-        class="cc-text-button"
-        :disabled="disabled"
-        :aria-label="ccText('Add companion')"
-        @click="adding = true; editing = false"
-      >
-        <CcIcon name="plus" />{{ ccText('Add') }}
-      </button>
-    </div>
-  </div>
-  <div
-    v-if="draft.mode !== 'simple'"
-    class="cc-note cc-note--inline"
-  >
-    <CcIcon name="alert" />
-    <span>{{ ccText('Companions are unavailable in this mode.') }}</span>
-    <HelpHint :label="ccText('Companion limits')">
-      {{ ccText('Normal and Hard modes do not allow companions. Switch to Easy to add them. You can still browse presets, but companion selections are skipped.') }}
-    </HelpHint>
-  </div>
   <template v-if="draft.mode === 'simple'">
     <div
-      v-if="draft.companions.length"
-      class="cc-companion-tabs"
+      class="cc-companions"
       role="group"
       :aria-label="ccText('Companion list')"
     >
-      <button
+      <article
         v-for="(item, index) in draft.companions"
         :key="index"
-        type="button"
-        :aria-pressed="selected === index && !adding"
-        @click="emit('select', index); adding = false; editing = false"
+        class="cc-companion"
+        :class="{ 'cc-companion--open': openCard === index }"
+        :aria-labelledby="`cc-companion-${index}-name`"
       >
-        {{ item.name }}
-      </button>
-    </div>
-    <div v-if="adding">
-      <h3>{{ ccText('Add companion') }}</h3>
-      <NamedItemEditor
-        kind="companion"
-        :disabled="disabled"
-        @save="save"
-        @cancel="adding = false"
-        @field="(field, apply) => emit('field', `companion.${field}` as AtomicField, apply)"
-      />
-    </div>
-    <template v-else-if="selected !== undefined && draft.companions[selected]">
-      <div class="cc-section-heading">
-        <h3>{{ draft.companions[selected]!.name }}</h3>
-        <div class="cc-item-actions">
-          <PresetButton
-            :disabled="disabled"
-            :label="ccText('Companion profile presets')"
-            @click="emit('field', 'companion')"
+        <button
+          type="button"
+          class="cc-companion__main"
+          :aria-expanded="openCard === index"
+          :aria-controls="`cc-companion-${index}-profile`"
+          :aria-labelledby="`cc-companion-${index}-name`"
+          :aria-describedby="meta(item) ? `cc-companion-${index}-meta` : undefined"
+          @click="toggle(index)"
+        >
+          <span class="cc-companion__title">
+            <span
+              :id="`cc-companion-${index}-name`"
+              class="cc-companion__name"
+            >{{ item.name }}</span>
+            <span
+              v-if="meta(item)"
+              :id="`cc-companion-${index}-meta`"
+              class="cc-companion__meta"
+            >{{ meta(item) }}</span>
+          </span>
+          <span
+            v-if="summary(item) && openCard !== index"
+            class="cc-companion__text"
+          >{{ summary(item) }}</span>
+          <CcIcon
+            class="cc-chevron"
+            name="chevron"
           />
+        </button>
+        <div class="cc-companion__actions">
           <button
             type="button"
-            class="cc-text-button"
+            class="cc-icon-button cc-icon-button--sm"
             :disabled="disabled"
-            :aria-label="editing ? ccText('Collapse editor') : `${ccText('Edit ')}${draft.companions[selected]!.name}`"
-            @click="editing = !editing"
+            :aria-label="ccText('Companion profile presets')"
+            :title="ccText('Companion profile presets')"
+            @click="profilePresets(index)"
           >
-            <CcIcon :name="editing ? 'chevron' : 'edit'" />{{ editing ? ccText('Collapse') : ccText('Edit ') }}
+            <CcIcon name="library" />
           </button>
           <button
             type="button"
-            class="cc-text-button"
+            class="cc-icon-button cc-icon-button--sm"
             :disabled="disabled"
-            :aria-label="`${ccText('Delete ')}${draft.companions[selected]!.name}`"
-            @click="emit('remove', selected)"
+            :aria-label="`${ccText('Edit ')}${item.name}`"
+            :title="`${ccText('Edit ')}${item.name}`"
+            @click="edit(index)"
           >
-            <CcIcon name="trash" />{{ ccText('Delete ') }}
+            <CcIcon name="edit" />
+          </button>
+          <button
+            type="button"
+            class="cc-icon-button cc-icon-button--sm"
+            :disabled="disabled"
+            :aria-label="`${ccText('Delete ')}${item.name}`"
+            :title="`${ccText('Delete ')}${item.name}`"
+            @click="emit('remove', index)"
+          >
+            <CcIcon name="trash" />
           </button>
         </div>
-      </div>
-      <NamedItemEditor
-        v-if="editing"
-        :key="selected"
-        kind="companion"
-        :item="draft.companions[selected]"
+        <p
+          v-if="openCard === index && !profile(item).length"
+          :id="`cc-companion-${index}-profile`"
+          class="cc-companion__profile cc-muted"
+        >
+          {{ ccText('No description') }}
+        </p>
+        <dl
+          v-else-if="openCard === index"
+          :id="`cc-companion-${index}-profile`"
+          class="cc-companion__profile"
+        >
+          <div
+            v-for="field in profile(item)"
+            :key="field.key"
+          >
+            <dt>{{ field.label }}</dt>
+            <dd>{{ field.value }}</dd>
+          </div>
+        </dl>
+      </article>
+      <button
+        type="button"
+        class="cc-companion cc-companion--add"
+        :aria-label="ccText('Add companion')"
         :disabled="disabled"
-        @save="save"
-        @cancel="editing = false"
-        @field="(field, apply) => emit('field', `companion.${field}` as AtomicField, apply)"
-      />
-      <p
-        v-else
-        class="cc-prose"
+        @click="adding = true; editing = false"
       >
-        {{ summarizeValue(draft.companions[selected]) }}
-      </p>
-    </template>
+        <span
+          class="cc-companion__plus"
+          aria-hidden="true"
+        ><CcIcon name="plus" /></span>
+        <span>
+          <span class="cc-companion__add-title">{{ ccText('Add companion') }}</span>
+          <span class="cc-companion__add-text">{{ ccText('Add a companion manually or select a companion preset.') }}</span>
+        </span>
+      </button>
+    </div>
+    <ItemEditorDialog
+      v-if="adding || (editing && selected !== undefined && draft.companions[selected])"
+      :key="adding ? 'new' : selected"
+      kind="companion"
+      :title="adding ? ccText('Add companion') : `${ccText('Edit ')}${draft.companions[selected!]!.name}`"
+      :item="adding ? undefined : draft.companions[selected!]"
+      :disabled="disabled"
+      @save="save"
+      @close="close"
+      @field="(field, apply) => emit('field', `companion.${field}` as AtomicField, apply)"
+    />
+  </template>
+  <template v-else>
     <div
-      v-else
-      class="cc-empty cc-empty--compact"
+      class="cc-banner"
+      role="note"
     >
-      <span aria-hidden="true">◇</span>
-      <p>{{ ccText('No companions yet.') }}</p>
-      <p class="cc-muted">
-        {{ ccText('Add a companion manually or select a companion preset.') }}
-      </p>
+      <CcIcon name="info" />
+      <div class="cc-banner__text">
+        <p class="cc-banner__title">
+          {{ ccText('{mode} mode does not allow companions', { mode: modeLabels[draft.mode] }) }}
+        </p>
+        <p class="cc-banner__body">
+          {{ ccText('Switch to Easy mode to add companions. Spirit roots and fortunes also become free choices, and rolled results are not kept.') }}
+        </p>
+      </div>
+      <button
+        type="button"
+        class="cc-button cc-button--outline cc-button--sm"
+        :disabled="disabled"
+        @click="emit('mode', 'simple')"
+      >
+        {{ ccText('Switch to Easy mode') }}
+      </button>
+    </div>
+    <div
+      class="cc-companions cc-companions--placeholder"
+      aria-hidden="true"
+    >
+      <span class="cc-companion" />
+      <span class="cc-companion" />
     </div>
   </template>
 </template>

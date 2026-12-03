@@ -118,13 +118,23 @@ describe('authenticated Preview closure resource fetch', () => {
     let active = 0;
     let maximumActive = 0;
     const releases: Array<() => void> = [];
+    let firstBatchStarted!: () => void;
+    const firstBatch = new Promise<void>((resolve) => { firstBatchStarted = resolve; });
+    let allFetchesStarted!: () => void;
+    const allFetches = new Promise<void>((resolve) => { allFetchesStarted = resolve; });
+    let fetchCount = 0;
     const fetchResource = vi.fn(async (input: RequestInfo | URL) => {
       const ordinal = Number(
         new URL(input.toString()).pathname.slice(1, -'.json'.length),
       );
+      fetchCount += 1;
       active += 1;
       maximumActive = Math.max(maximumActive, active);
-      await new Promise<void>((resolve) => releases.push(resolve));
+      await new Promise<void>((resolve) => {
+        releases.push(resolve);
+        if (fetchCount === RELEASE_DOCUMENT_FETCH_CONCURRENCY) firstBatchStarted();
+        if (fetchCount === 8) allFetchesStarted();
+      });
       active -= 1;
       return jsonResponse(new Uint8Array([ordinal + 1]));
     });
@@ -139,13 +149,11 @@ describe('authenticated Preview closure resource fetch', () => {
       signal: new AbortController().signal,
     });
 
-    await vi.waitFor(() => {
-      expect(fetchResource).toHaveBeenCalledTimes(
-        RELEASE_DOCUMENT_FETCH_CONCURRENCY,
-      );
-    });
+    await firstBatch;
+    expect(fetchResource).toHaveBeenCalledTimes(RELEASE_DOCUMENT_FETCH_CONCURRENCY);
     releases.splice(0).reverse().forEach((release) => release());
-    await vi.waitFor(() => expect(fetchResource).toHaveBeenCalledTimes(8));
+    await allFetches;
+    expect(fetchResource).toHaveBeenCalledTimes(8);
     releases.splice(0).reverse().forEach((release) => release());
 
     await expect(fetching).resolves.toEqual(resources.map(
@@ -199,21 +207,22 @@ describe('authenticated Preview closure resource fetch', () => {
 
   it('propagates an abort without awaiting hostile stream cancellation', async () => {
     const cancelled = vi.fn(() => new Promise<void>(() => undefined));
-    const reading = vi.fn();
+    let readingStarted!: () => void;
+    const started = new Promise<void>((resolve) => { readingStarted = resolve; });
     const response = new Response(new ReadableStream<Uint8Array>({
       pull() {
-        reading();
+        readingStarted();
         return new Promise<void>(() => undefined);
       },
       cancel: cancelled,
-    }), { headers: { 'Content-Type': 'application/json' } });
+    }, { highWaterMark: 0 }), { headers: { 'Content-Type': 'application/json' } });
     const port = createWorkshopPreviewRegistryResourceBytesPort({ fetch: async () => response });
     const controller = new AbortController();
     const failure = new Error('ReleaseDocument deadline exceeded');
     const result = port.fetchReleaseDocuments([{
       url: 'https://workshop-content.example/release.json', byteLength: 4,
     }], { signal: controller.signal });
-    await vi.waitFor(() => expect(reading).toHaveBeenCalled());
+    await started;
     controller.abort(failure);
     await expect(result).rejects.toMatchObject({ cause: failure });
     expect(cancelled).toHaveBeenCalled();
@@ -222,7 +231,12 @@ describe('authenticated Preview closure resource fetch', () => {
   it('preserves timeout cause and completed work without attaching document contents', async () => {
     const controller = new AbortController();
     const timeout = new Error('ReleaseDocument deadline exceeded');
+    let allFetchesStarted!: () => void;
+    const allFetches = new Promise<void>((resolve) => { allFetchesStarted = resolve; });
+    let fetchCount = 0;
     const fetchResource = vi.fn(async (input: RequestInfo | URL) => {
+      fetchCount += 1;
+      if (fetchCount === 7) allFetchesStarted();
       const index = Number(new URL(input.toString()).pathname.slice(1, -5));
       if (index === 0) return jsonResponse(new Uint8Array([1, 2]));
       return new Promise<Response>(() => undefined);
@@ -232,7 +246,8 @@ describe('authenticated Preview closure resource fetch', () => {
     }));
     const port = createWorkshopPreviewRegistryResourceBytesPort({ fetch: fetchResource });
     const reading = port.fetchReleaseDocuments(resources, { signal: controller.signal });
-    await vi.waitFor(() => expect(fetchResource).toHaveBeenCalledTimes(7));
+    await allFetches;
+    expect(fetchResource).toHaveBeenCalledTimes(7);
     controller.abort(timeout);
     await expect(reading).rejects.toMatchObject({
       cause: timeout,

@@ -24,13 +24,11 @@ import {
 import { scheduleAssetGcCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
 import { workshopPackageTagsSchema } from '@daoyuan/domain/dymod/package-tags';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
-import {
-  packageReleasePrivateDataSchema,
-  type PackageReleasePrivateData,
-  type PublicationBuildData,
+import type {
+  PackageReleasePrivateData,
+  PublicationBuildData,
 } from '@daoyuan/publication/domain';
-import { submissionContentCodec } from '@daoyuan/domain/submission/content';
-import { frozenRecordIdentityMatches } from '@daoyuan/domain/submission/legacy-entry-content-storage';
+import type { StoredSubmissionContentData } from '@daoyuan/domain/submission/content';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopPackageReleaseAssets,
@@ -49,14 +47,9 @@ import {
   workshopReleasePublicationObjects,
   workshopReleasePublications,
   workshopSubmissionPrivateImageReferences,
-  workshopSubmissionLineage,
   workshopUnpublishedQuotaAllocations,
 } from '@daoyuan/database/workshop/schema';
 
-import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
-import {
-  publicationCanonicalIdentity,
-} from '../canonical';
 import type {
   CompletePublicationFinalizationResult,
   MaterializeReleaseRecord,
@@ -64,35 +57,86 @@ import type {
   PublicationPersistenceResult,
   VerifiedPublicationEnvelope,
 } from '../persistence';
+import { projectPackageRelease } from '../release-projector';
 
-import { decodeBuildEnvelope } from './artifact-build';
 import {
   canonicalEqual,
-  decodePlanEnvelope,
   exactFence,
   failure,
   iso,
   lockAttempt,
-  lockPublication,
+  lockPublicationState,
   mapObject,
+  publicationPlanMatchesLineage,
   success,
   type AttemptRow,
   type ObjectRow,
-  type PublicationRow,
+  type PublicationStateRow,
 } from './shared';
 
+/**
+ * The existing release's replay identity. The build and plan envelopes are
+ * left out: the immutable rows they belong to are compared by hash.
+ */
+const existingReleaseReplayColumns = {
+  releaseId: workshopPackageReleaseLineage.releaseId,
+  releasePublicationId: workshopPackageReleaseLineage.releasePublicationId,
+  buildId: workshopPackageReleaseLineage.buildId,
+  approvalDecisionId: workshopPackageReleaseLineage.approvalDecisionId,
+  submissionId: workshopPackageReleaseLineage.submissionId,
+  packageRecordId: workshopPackageReleaseLineage.packageRecordId,
+  workItemId: workshopPackageReleaseLineage.workItemId,
+  snapshotId: workshopPackageReleaseLineage.snapshotId,
+  snapshotHash: workshopPackageReleaseLineage.snapshotHash,
+  validationRunId: workshopPackageReleaseLineage.validationRunId,
+  rulesetVersion: workshopPackageReleaseLineage.rulesetVersion,
+  reportHash: workshopPackageReleaseLineage.reportHash,
+  contentHash: workshopPackageReleaseLineage.contentHash,
+  packageId: workshopPackageReleaseLineage.packageId,
+  version: workshopPackageReleaseLineage.version,
+  displayName: workshopPackageReleaseLineage.displayName,
+  summary: workshopPackageReleaseLineage.summary,
+  tags: workshopPackageReleaseLineage.tags,
+  baseReleaseId: workshopPackageReleaseLineage.baseReleaseId,
+  environment: workshopPackageReleaseLineage.environment,
+  buildPlanHash: workshopPackageReleaseLineage.buildPlanHash,
+  buildHash: workshopPackageReleaseLineage.buildHash,
+  buildProfileHash: workshopPackageReleaseLineage.buildProfileHash,
+  authoringSnapshotHash: workshopPackageReleaseLineage.authoringSnapshotHash,
+  manifestEnvelope: workshopPackageReleaseLineage.manifestEnvelope,
+  manifestHash: workshopPackageReleaseLineage.manifestHash,
+  manifestByteLength: workshopPackageReleaseLineage.manifestByteLength,
+  signatureAlgorithm: workshopPackageReleaseLineage.signatureAlgorithm,
+  signingKeyId: workshopPackageReleaseLineage.signingKeyId,
+  trustDomain: workshopPackageReleaseLineage.trustDomain,
+  artifactObjectId: workshopPackageReleaseLineage.artifactObjectId,
+  artifactStore: workshopPackageReleaseLineage.artifactStore,
+  artifactStoreIdentity: workshopPackageReleaseLineage.artifactStoreIdentity,
+  artifactPathname: workshopPackageReleaseLineage.artifactPathname,
+  artifactDownloadUrl: workshopPackageReleaseLineage.artifactDownloadUrl,
+  artifactEtag: workshopPackageReleaseLineage.artifactEtag,
+  artifactSha256: workshopPackageReleaseLineage.artifactSha256,
+  artifactByteLength: workshopPackageReleaseLineage.artifactByteLength,
+  artifactContentType: workshopPackageReleaseLineage.artifactContentType,
+  publishedAt: workshopPackageReleaseLineage.publishedAt,
+};
+
+type ExistingReleaseReplayRow = Pick<
+  typeof workshopPackageReleaseLineage.$inferSelect,
+  keyof typeof existingReleaseReplayColumns
+>;
+
 function sameReleaseReplay(
-  row: typeof workshopPackageReleaseLineage.$inferSelect,
+  row: ExistingReleaseReplayRow,
   release: PackageReleasePrivateData,
   build: VerifiedPublicationEnvelope<PublicationBuildData>,
-  publication: PublicationRow,
+  publication: PublicationStateRow,
 ): boolean {
   const content = release.authoringSnapshot.data.content.data;
   const lineage = release.sourceLineage;
   const manifest = build.data.signedManifest;
   const buildWire = z.object({
     data: z.object({
-      buildPlan: z.unknown(),
       signedManifest: z.object({ manifest: z.unknown() }),
     }),
   }).safeParse(build.envelope);
@@ -119,9 +163,7 @@ function sameReleaseReplay(
     && canonicalEqual(persistedTags.data, content.tags)
     && row.baseReleaseId === lineage.baseReleaseId
     && row.environment === release.environment
-    && canonicalEqual(row.buildPlanEnvelope, buildWire.data.data.buildPlan)
     && row.buildPlanHash === publication.inputHash
-    && canonicalEqual(row.buildEnvelope, build.envelope)
     && row.buildHash === build.hash
     && row.buildProfileHash === build.data.buildProfileHash
     && row.authoringSnapshotHash === release.authoringSnapshotHash
@@ -148,10 +190,10 @@ function sameReleaseReplay(
 
 async function sameReleaseProjectionReplay(
   transaction: WorkshopDatabaseTransaction,
-  row: typeof workshopPackageReleaseLineage.$inferSelect,
+  row: ExistingReleaseReplayRow,
   release: PackageReleasePrivateData,
   build: VerifiedPublicationEnvelope<PublicationBuildData>,
-  publication: PublicationRow,
+  publication: PublicationStateRow,
 ): Promise<boolean> {
   if (!sameReleaseReplay(row, release, build, publication)) return false;
 
@@ -335,45 +377,24 @@ function sameVerifiedReleaseObjectInventory(
 type ReleaseFinalizationContext = Readonly<{
   release: PackageReleasePrivateData;
   packages: readonly (typeof workshopPackages.$inferSelect)[];
-  publication: PublicationRow;
+  publication: PublicationStateRow;
   attempt: AttemptRow;
   objects: readonly ObjectRow[];
-  existingRelease: typeof workshopPackageReleaseLineage.$inferSelect | null;
+  existingRelease: ExistingReleaseReplayRow | null;
   build: VerifiedPublicationEnvelope<PublicationBuildData>;
+  submissionAssets: StoredSubmissionContentData['assets'];
 }>;
 
 type SubmissionPrivateImageReleasePlan = readonly Readonly<{
   privateObjectId: string;
 }>[];
 
+/** `submissionAssets` are the frozen Submission's, verified by readFinalization. */
 async function lockSubmissionPrivateImageReleasePlan(
   transaction: WorkshopDatabaseTransaction,
   release: PackageReleasePrivateData,
-): Promise<PublicationPersistenceResult<SubmissionPrivateImageReleasePlan | null>> {
-  const [submission] = await transaction.select({
-    contentEnvelope: workshopSubmissionLineage.contentEnvelope,
-    contentHash: workshopSubmissionLineage.contentHash,
-    payloadBytes: workshopSubmissionLineage.payloadBytes,
-  }).from(workshopSubmissionLineage).where(eq(
-    workshopSubmissionLineage.submissionId,
-    release.sourceLineage.submissionId,
-  ));
-  if (
-    !submission?.contentEnvelope
-    || submission.payloadBytes === null
-    || submission.contentHash !== release.sourceLineage.contentHash
-  ) return success(null);
-  let submissionAssets: ReturnType<typeof submissionContentCodec.decode>['data']['assets'];
-  try {
-    if (!frozenRecordIdentityMatches(
-      submission.contentEnvelope,
-      publicationCanonicalIdentity(submission.contentEnvelope),
-      { sha256: submission.contentHash, payloadBytes: submission.payloadBytes },
-    )) return success(null);
-    submissionAssets = submissionContentCodec.decode(submission.contentEnvelope).data.assets;
-  } catch (cause) {
-    return failure('data_integrity', cause);
-  }
+  submissionAssets: StoredSubmissionContentData['assets'],
+): Promise<SubmissionPrivateImageReleasePlan | null> {
   const frozenPrivateAssets = Object.entries(submissionAssets).filter((entry): entry is [
     string,
     typeof entry[1] & Readonly<{
@@ -411,7 +432,7 @@ async function lockSubmissionPrivateImageReleasePlan(
     asc(workshopPrivateImageObjects.privateObjectId),
     asc(workshopSubmissionPrivateImageReferences.assetId),
   ).for('update', { of: workshopPrivateImageObjects });
-  if (references.length !== frozenPrivateAssets.length) return success(null);
+  if (references.length !== frozenPrivateAssets.length) return null;
 
   const referenceByAssetId = new Map(references.map((reference) => (
     [`asset_${reference.assetId}`, reference]
@@ -454,11 +475,11 @@ async function lockSubmissionPrivateImageReleasePlan(
         objectMetadata.data,
       )
       || !sameNormalizedPrivateImageMetadata(frozenAsset.source, publicAsset)
-    ) return success(null);
+    ) return null;
   }
-  return success(Object.freeze(references.map(({ privateObjectId }) => (
+  return Object.freeze(references.map(({ privateObjectId }) => (
     Object.freeze({ privateObjectId })
-  ))));
+  )));
 }
 
 async function releaseSubmissionPrivateImageOwners(
@@ -525,20 +546,17 @@ async function releaseSubmissionPrivateImageOwners(
   return Object.freeze(cleanupOutboxIds);
 }
 
-/** Acquires the shared package -> publication -> attempt -> object -> release -> build lock order. */
+/**
+ * Acquires the shared package -> publication -> attempt -> object -> release -> build lock order.
+ * `release` was projected from `record.finalization` in this call; the locked
+ * rows must still carry that read's immutable identities.
+ */
 async function lockReleaseFinalizationContext(
   transaction: WorkshopDatabaseTransaction,
   record: MaterializeReleaseRecord,
+  release: PackageReleasePrivateData,
 ): Promise<PublicationPersistenceResult<ReleaseFinalizationContext>> {
-  let release: PackageReleasePrivateData;
-  try {
-    release = packageReleasePrivateDataSchema.parse(record.release);
-    if (canonicalJsonSha256(release.authoringSnapshot) !== release.authoringSnapshotHash) {
-      return failure('data_integrity');
-    }
-  } catch (cause) {
-    return failure('data_integrity', cause);
-  }
+  const { finalization } = record;
   const targetPackageRecordIds = release.relations.flatMap((relation) => (
     relation.targetKind === 'package' ? [relation.targetPackageRecordId] : []
   ));
@@ -560,7 +578,7 @@ async function lockReleaseFinalizationContext(
     ))
   ) return failure('state_conflict');
 
-  const publication = await lockPublication(transaction, record.fence.releasePublicationId);
+  const publication = await lockPublicationState(transaction, record.fence.releasePublicationId);
   if (!publication) return failure('not_found');
   const attempt = await lockAttempt(
     transaction,
@@ -591,7 +609,9 @@ async function lockReleaseFinalizationContext(
     record.fence.releasePublicationId,
   )).for('update');
   const [existingRelease] = lockedExistingRelease
-    ? await transaction.select().from(workshopPackageReleaseLineage).where(eq(
+    ? await transaction.select(existingReleaseReplayColumns).from(
+        workshopPackageReleaseLineage,
+      ).where(eq(
         workshopPackageReleaseLineage.releaseId,
         lockedExistingRelease.releaseId,
       ))
@@ -602,29 +622,23 @@ async function lockReleaseFinalizationContext(
     && publication.status === 'succeeded'
     && attempt.status === 'succeeded'
   )) return failure('fence_lost');
-  const [persistedBuildRow] = await transaction.select().from(
-    workshopPublicationBuilds,
-  ).where(eq(
+  // Builds are insert-only (workshop_guard_publication_build), so the build
+  // readFinalization verified in full stands for the locked row it names.
+  const [lockedBuild] = await transaction.select({
+    buildId: workshopPublicationBuilds.buildId,
+    buildHash: workshopPublicationBuilds.buildHash,
+  }).from(workshopPublicationBuilds).where(eq(
     workshopPublicationBuilds.releasePublicationId,
     record.fence.releasePublicationId,
   )).for('update');
-  let build: VerifiedPublicationEnvelope<PublicationBuildData>;
-  try {
-    if (!persistedBuildRow) return failure('data_integrity');
-    build = decodeBuildEnvelope(persistedBuildRow);
-    const plan = decodePlanEnvelope(publication);
-    const buildWire = z.object({
-      data: z.object({ buildPlan: z.unknown() }),
-    }).parse(build.envelope);
-    if (
-      !canonicalEqual(build.data, release.build.data)
-      || !canonicalEqual(plan.envelope, buildWire.data.buildPlan)
-      || build.data.buildPlanHash !== publication.inputHash
-      || publication.plannedReleaseId !== release.releaseId
-    ) return failure('data_integrity');
-  } catch (cause) {
-    return failure('data_integrity', cause);
-  }
+  if (
+    lockedBuild?.buildHash !== finalization.build.hash
+    || lockedBuild.buildId !== finalization.build.data.buildId
+    || finalization.build.data.buildPlanHash !== publication.inputHash
+    || publication.plannedReleaseId !== release.releaseId
+    || !publicationPlanMatchesLineage(publication, finalization.build.data.buildPlan.data)
+    || finalization.submissionContent.hash !== publication.contentHash
+  ) return failure('data_integrity');
   return success(Object.freeze({
     release,
     packages,
@@ -632,7 +646,8 @@ async function lockReleaseFinalizationContext(
     attempt,
     objects,
     existingRelease: existingRelease ?? null,
-    build,
+    build: finalization.build,
+    submissionAssets: finalization.submissionContent.data.assets,
   }));
 }
 
@@ -822,9 +837,9 @@ async function completeVerifiedFinalization(
   const privateImageReleasePlan = await lockSubmissionPrivateImageReleasePlan(
     transaction,
     release,
+    context.submissionAssets,
   );
-  if (!privateImageReleasePlan.ok) return privateImageReleasePlan;
-  if (privateImageReleasePlan.value === null) return failure('data_integrity');
+  if (privateImageReleasePlan === null) return failure('data_integrity');
 
   const lineage = release.sourceLineage;
   const publishedAt = new Date(release.publishedAt);
@@ -871,7 +886,7 @@ async function completeVerifiedFinalization(
   const cleanupOutboxIds = await releaseSubmissionPrivateImageOwners(
     transaction,
     lineage.submissionId,
-    privateImageReleasePlan.value,
+    privateImageReleasePlan,
   );
   const [quotaReleased] = await transaction.delete(
     workshopUnpublishedQuotaAllocations,
@@ -892,9 +907,11 @@ async function completeVerifiedFinalization(
 }
 
 /**
- * Keeps the verified context inside this transaction/call. The callback may
- * finalize Registry ledgers only; it must not mutate core publication rows.
- * The caller must unwrap a failed result so the enclosing transaction rolls back.
+ * Keeps the verified context inside this transaction/call. The PackageRelease
+ * is projected here from the transaction's own readFinalization result; a
+ * projection error propagates as thrown. The callback may finalize Registry
+ * ledgers only; it must not mutate core publication rows. The caller must
+ * unwrap a failed result so the enclosing transaction rolls back.
  */
 export async function finalizeReleasePostCas<RegistryResult>(
   transaction: WorkshopDatabaseTransaction,
@@ -905,7 +922,8 @@ export async function finalizeReleasePostCas<RegistryResult>(
   registry: RegistryResult;
   completed: CompletePublicationFinalizationResult;
 }>>> {
-  const context = await lockReleaseFinalizationContext(transaction, record);
+  const release = projectPackageRelease(record.finalization, record.publishedAt);
+  const context = await lockReleaseFinalizationContext(transaction, record, release);
   if (!context.ok) return context;
   const materialized = await materializeVerifiedRelease(transaction, context.value);
   if (!materialized.ok) return materialized;

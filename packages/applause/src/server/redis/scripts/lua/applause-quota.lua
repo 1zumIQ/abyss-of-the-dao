@@ -1,4 +1,4 @@
-#!lua flags=allow-key-locking
+#!lua flags=no-writes,allow-key-locking
 local MAX_SAFE = 9007199254740991
 local SCRIPT_SCHEMA_VERSION = __APPLAUSE_REDIS_SCRIPT_SCHEMA_VERSION__
 local ACCOUNT_MAX_APPLIED = __APPLAUSE_DAILY_QUOTA_MAX_APPLIED__

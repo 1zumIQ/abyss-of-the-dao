@@ -32,7 +32,8 @@ import type { WikiDatasetId, WikiEntryKind } from '@daoyuan/content/wiki-dataset
  *
  * The pointer decides what is current on every resolution; the caller's
  * request scope may reuse one resolution for a whole render. A browser
- * resource URL may instead name a catalog or manifest revision directly.
+ * resource URL may instead name a catalog, a Dataset manifest or a resource
+ * revision directly.
  *
  * Two memos, neither of which can outlive the pointer that selected a value:
  * settled values reached through an immutable, content-derived revision stay
@@ -50,7 +51,9 @@ export type WikiDatasetReadStore = Readonly<{
   getReferenced(key: string): Promise<string | null>;
   /**
    * An immutable key that a request URL names. It may be past retention or
-   * may never have existed, so a store caches its absence only briefly.
+   * may never have existed, so a store caches its absence only briefly. A URL
+   * that names a key before it is published can therefore hide it from a
+   * later referenced read at that location for that brief time.
    */
   getRequested(key: string): Promise<string | null>;
 }>;
@@ -145,11 +148,14 @@ export type PinnedWikiCatalog = Readonly<{
    * catalog names no citation index. Decoded once per revision.
    */
   workshopCitations(): Promise<WikiWorkshopCitationIndex | null>;
-  /** The Workshop search resources' stored text; null when the catalog publishes no Workshop search. */
+  /**
+   * The catalog's Workshop search, named by its manifest revision; null when
+   * the catalog publishes none. The manifest's descriptors name its artifacts,
+   * which `WikiDatasetReader.searchArtifactAt` reads.
+   */
   workshopSearch: Readonly<{
+    manifestRevision: WikiResourceRevision;
     manifest(): Promise<string>;
-    /** A search artifact's stored text, or null when the search has none for that scope and kind. */
-    artifact(scope: string, kind: WikiDatasetSearchReference['kind']): Promise<string | null>;
   }> | null;
 }>;
 
@@ -167,6 +173,21 @@ export type WikiDatasetReader = Readonly<{
    * key holds no value.
    */
   datasetAt(revision: WikiResourceRevision): Promise<PinnedWikiDataset | null>;
+  /**
+   * A resource that a URL names by revision, read without the pointer or a
+   * catalog. Null when its key holds no value: the URL may name a resource
+   * past retention, or none. Every kind of named resource shares this key
+   * space, so the caller identifies the text, and nothing is kept for later
+   * requests. A URL naming a resource not yet published, such as a predictable
+   * Workshop index, briefly hides it from referenced reads at that location.
+   */
+  resourceAt(revision: WikiResourceRevision): Promise<string | null>;
+  /**
+   * A search artifact by the revision and scope a verified search manifest
+   * names. It was written before that manifest, so a missing value is
+   * unusable, like any referenced value.
+   */
+  searchArtifactAt(revision: WikiResourceRevision, scope: string): Promise<string>;
 }>;
 
 export type WikiDatasetReaderOptions = Readonly<{
@@ -300,8 +321,8 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
   function pinWorkshopSearch(search: WikiCatalog['workshopSearch']): PinnedWikiCatalog['workshopSearch'] {
     if (search === undefined) return null;
     return Object.freeze({
+      manifestRevision: search.manifest,
       manifest: () => readImmutable(wikiDatasetKeys.resource(search.manifest)),
-      artifact: searchArtifacts(search.artifacts),
     });
   }
 
@@ -466,5 +487,12 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
     },
     catalogAt: (revision: WikiResourceRevision) => loadCatalog(revision, 'requested'),
     datasetAt: (revision: WikiResourceRevision) => loadManifest(revision, 'requested'),
+    resourceAt(revision: WikiResourceRevision) {
+      const key = wikiDatasetKeys.resource(revision);
+      return shareInRequest(`requested:${key}`, () => readReached(key, 'requested'));
+    },
+    searchArtifactAt: (revision: WikiResourceRevision, scope: string) => (
+      readImmutable(wikiDatasetKeys.search(revision, scope))
+    ),
   });
 }

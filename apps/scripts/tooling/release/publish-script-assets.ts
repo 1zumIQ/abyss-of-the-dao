@@ -31,6 +31,7 @@ import {
   verifyPublishedLatestPackage,
   type VerifyPublishedLatestPackage,
 } from '../cdn/script-cdn-delivery';
+import { REGION_MARKER_KEY, REGION_MARKER_CACHE_CONTROL } from '../cdn/script-cdn-region-rules';
 import { readWranglerAuthToken } from '../cdn/script-cloudflare-auth';
 import { assertTermWidgetLoaderVariant } from '../build/script-loader-variant';
 
@@ -46,7 +47,7 @@ type ScriptUpload = {
   key: string;
   bytes: Buffer;
   contentType: 'application/javascript; charset=utf-8' | 'application/json; charset=utf-8';
-  cacheControl: typeof LATEST_CACHE_CONTROL | typeof RELEASE_CACHE_CONTROL;
+  cacheControl: typeof LATEST_CACHE_CONTROL | typeof RELEASE_CACHE_CONTROL | typeof REGION_MARKER_CACHE_CONTROL;
 };
 
 type PublishScriptArgs = {
@@ -187,7 +188,6 @@ export async function publishScriptAssets(options: PublishScriptAssetsOptions): 
       dryRun,
       log,
     });
-    progress.enter('latest_upload');
     await uploadLatestPackage({
       channel,
       files: filesWithManifest,
@@ -253,37 +253,19 @@ async function promoteRelease({
   }
   const relativePaths = manifestFilePaths(manifest);
   const promotedFiles: LocalPackageFile[] = [];
-  const pendingUploads: Array<{ sourceKey: string; upload: ScriptUpload }> = [];
   for (const relativePath of relativePaths) {
     const sourceKey = `${releasePrefix}/${relativePath}`;
     const sourceBytes = relativePath === 'manifest.json'
       ? manifestSource
       : await downloadObject(sourceKey);
     const bytes = normalizePromotedFile(relativePath, sourceBytes, manifest);
-    const upload: ScriptUpload = {
-      key: latestObjectKey(channel, relativePath),
-      bytes,
-      contentType: contentTypeForPath(relativePath),
-      cacheControl: LATEST_CACHE_CONTROL,
-    };
-    promotedFiles.push({
-      relativePath,
-      bytes,
-      contentType: upload.contentType,
-    });
-    pendingUploads.push({ sourceKey, upload });
+    promotedFiles.push({ relativePath, bytes, contentType: contentTypeForPath(relativePath) });
   }
 
   assertTermWidgetLoaderVariant(channel, promotedFiles);
-  progress.enter('latest_upload');
-  progress.latest = { completed: 0, total: pendingUploads.length };
-  for (const { sourceKey, upload } of pendingUploads) {
-    if (dryRun) {
-      log(`[publish:script] dry run: would promote ${sourceKey} -> ${upload.key}`);
-    } else {
-      await progress.upload('latest', upload.key, () => uploadObject(upload));
-    }
-  }
+  await uploadLatestPackage({
+    channel, files: promotedFiles, uploadObject, dryRun, log, progress, promotedFrom: releasePrefix,
+  });
 
   if (dryRun) {
     log(`[publish:script] dry run: would purge ${channel} latest prefix`);
@@ -366,6 +348,7 @@ async function uploadLatestPackage({
   dryRun,
   log,
   progress,
+  promotedFrom,
 }: {
   channel: ScriptChannel;
   files: LocalPackageFile[];
@@ -373,7 +356,22 @@ async function uploadLatestPackage({
   dryRun: boolean;
   log: (message: string) => void;
   progress: ScriptPublishProgress;
+  promotedFrom?: string;
 }): Promise<void> {
+  // This channel-independent object must exist before a new latest client can probe it.
+  progress.enter('policy_upload');
+  if (dryRun) {
+    log(`[publish:script] dry run: would upload ${REGION_MARKER_KEY}`);
+  } else {
+    progress.pendingKey = REGION_MARKER_KEY;
+    await uploadObject({
+      key: REGION_MARKER_KEY,
+      bytes: Buffer.from('{}\n'),
+      contentType: 'application/json; charset=utf-8',
+      cacheControl: REGION_MARKER_CACHE_CONTROL,
+    });
+  }
+  progress.enter('latest_upload');
   progress.latest = { completed: 0, total: files.length };
   for (const file of files) {
     const upload: ScriptUpload = {
@@ -383,7 +381,9 @@ async function uploadLatestPackage({
       cacheControl: LATEST_CACHE_CONTROL,
     };
     if (dryRun) {
-      log(`[publish:script] dry run: would upload ${upload.key}`);
+      log(promotedFrom
+        ? `[publish:script] dry run: would promote ${promotedFrom}/${file.relativePath} -> ${upload.key}`
+        : `[publish:script] dry run: would upload ${upload.key}`);
     } else {
       await progress.upload('latest', upload.key, () => uploadObject(upload));
     }

@@ -40,6 +40,7 @@ import {
   useReviewPublicationOperations,
   useReviewQueue,
 } from './hooks';
+import { reviewDataInvalidations } from './keys';
 import { ReviewFrameFailure } from './review-frame';
 
 /** Which desk tab a page shows, with that tab's query. */
@@ -204,11 +205,12 @@ function PublishingData({ packageType }: Readonly<{ packageType: 'all' | Worksho
   }>({
     initial: { operations: null },
   });
-  const operations = useReviewPublicationOperations({
+  const operationsQuery = {
     packageType,
     cursor: operationsPages.cursors.operations,
     limit: PUBLISHING_PAGE_LIMIT,
-  });
+  };
+  const operations = useReviewPublicationOperations(operationsQuery);
   const operationsNextCursor = operations.data?.nextCursor ?? null;
   const returnTo = reviewDeskViewPath('publishing', packageType);
 
@@ -237,7 +239,10 @@ function PublishingData({ packageType }: Readonly<{ packageType: 'all' | Worksho
               <PublicationRetry
                 disabled={Boolean(operations.error)}
                 key={operation.latestAttemptId}
-                onProjectionRefresh={operations.mutate}
+                // The retry's own invalidations already reload the shown first page.
+                onProjectionRefresh={reviewDataInvalidations.publicationRetryReloads(operationsQuery)
+                  ? undefined
+                  : operations.mutate}
                 releasePublicationId={operation.releasePublicationId}
                 targetLabel={`${approval.displayName} v${operation.version}`}
                 variant="row"

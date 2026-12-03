@@ -1,4 +1,5 @@
 import type { HostEventListener, HostEventSource } from './events';
+import { findSillyTavernContext, findTavernOwnerWindow, nativeTavernEvents, readTavernChatMessageSummary, type TavernChatMessageSummary } from './host-window';
 import { isHostRecord } from './values';
 
 type TavernHelperSubscribe = (event: string, listener: HostEventListener) => { stop?: () => void } | void;
@@ -16,6 +17,7 @@ export type TavernChatMessagesQuery = Readonly<{
 export type TavernHelperGlobals = {
   tavern_events?: Record<string, unknown>;
   eventOn?: TavernHelperSubscribe;
+  eventRemoveListener?: (event: string, listener: HostEventListener) => void;
   eventMakeFirst?: TavernHelperSubscribe;
   retrieveDisplayedMessage?: (messageId: number) => unknown;
   getChatMessages?: (messageId: number, query?: TavernChatMessagesQuery) => unknown;
@@ -32,6 +34,8 @@ export interface TavernHelperHost {
    * silent once removed, even when the host returned no way to unsubscribe it.
    */
   events(priority?: HostEventPriority): HostEventSource;
+  /** Reads native role and visibility. Only an unavailable native chat returns undefined. */
+  readChatMessageSummary(messageId: number): TavernChatMessageSummary | undefined;
   /** The rendered message, or undefined without Tavern Helper. Host errors propagate. */
   readDisplayedMessage(messageId: number): unknown;
   /** Chat messages matching `query`, or undefined without Tavern Helper. Host errors propagate. */
@@ -44,6 +48,9 @@ export function snapshotTavernHelperGlobals(sourceWindow: Window): TavernHelperG
   const globals: TavernHelperGlobals = {};
   if (typeof source.eventOn === 'function') {
     globals.eventOn = source.eventOn as TavernHelperSubscribe;
+  }
+  if (typeof source.eventRemoveListener === 'function') {
+    globals.eventRemoveListener = source.eventRemoveListener as TavernHelperGlobals['eventRemoveListener'];
   }
   if (typeof source.eventMakeFirst === 'function') {
     globals.eventMakeFirst = source.eventMakeFirst as TavernHelperSubscribe;
@@ -64,7 +71,11 @@ export function snapshotTavernHelperGlobals(sourceWindow: Window): TavernHelperG
  * Works with captured Tavern Helper globals. Each field is checked when used,
  * so globals captured by an older or newer script behave the same.
  */
-export function connectTavernHelper(globals: TavernHelperGlobals | undefined): TavernHelperHost {
+export function connectTavernHelper(
+  globals: TavernHelperGlobals | undefined,
+  options?: { hostWindow?: Window; fallbackEvents?: TavernHelperHost['events'] },
+): TavernHelperHost {
+  const host = options?.hostWindow && (findTavernOwnerWindow(options.hostWindow) ?? options.hostWindow);
   const subscriber = (priority: HostEventPriority): TavernHelperSubscribe | undefined => {
     const first = priority === 'first' ? globals?.eventMakeFirst : undefined;
     const subscribe = typeof first === 'function' ? first : globals?.eventOn;
@@ -73,20 +84,31 @@ export function connectTavernHelper(globals: TavernHelperGlobals | undefined): T
 
   return Object.freeze({
     events: (priority: HostEventPriority = 'normal'): HostEventSource => (key, listener) => {
+      const context = host && findSillyTavernContext(host);
+      const names = context?.eventTypes ?? context?.event_types ?? globals?.tavern_events;
+      const nativeEvent = isHostRecord(names) ? names[key] : undefined;
+      if (typeof nativeEvent === 'string') {
+        const native = nativeTavernEvents(context, priority === 'first');
+        if (native) return native(nativeEvent, listener);
+      }
+      if (options?.fallbackEvents) return options.fallbackEvents(priority)(key, listener);
       const subscribe = subscriber(priority);
       const events = globals?.tavern_events;
       const event = isHostRecord(events) ? events[key] : undefined;
       if (subscribe === undefined || typeof event !== 'string') return () => undefined;
       let live = true;
-      const subscription = subscribe.call(globals, event, (...args: unknown[]) => {
+      const wrapped = (...args: unknown[]) => {
         if (live) listener(...args);
-      });
+      };
+      const subscription = subscribe.call(globals, event, wrapped);
       return () => {
         if (!live) return;
         live = false;
-        subscription?.stop?.();
+        if (typeof globals?.eventRemoveListener === 'function') globals.eventRemoveListener(event, wrapped);
+        else subscription?.stop?.();
       };
     },
+    readChatMessageSummary: (messageId: number) => host && readTavernChatMessageSummary(host, messageId),
     readDisplayedMessage: (messageId: number) => (
       typeof globals?.retrieveDisplayedMessage === 'function'
         ? globals.retrieveDisplayedMessage(messageId)

@@ -25,6 +25,8 @@ import type {
 } from '@daoyuan/applause/client/store-contract';
 import { APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD } from '@daoyuan/applause/domain';
 
+import { exceedsApplausePressSlop } from '@daoyuan/applause/protocol';
+
 const LONG_PRESS_DELAY_MS = 400;
 const LONG_PRESS_INTERVAL_MS = 40;
 const LONG_PRESS_LIMIT = APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD;
@@ -616,9 +618,7 @@ export function useApplauseLongPress({
       || active.pointerId !== input.pointerId
       || stateRef.current !== 'arming'
     ) return;
-    const rootRem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-    const movement = Math.hypot(input.clientX - active.originX, input.clientY - active.originY);
-    if (movement < rootRem * 0.625) return;
+    if (!exceedsApplausePressSlop(input.clientX - active.originX, input.clientY - active.originY, document)) return;
     suppressNextClick(1000);
     stopGesture('cancel', false);
   }, [stopGesture, suppressNextClick]);

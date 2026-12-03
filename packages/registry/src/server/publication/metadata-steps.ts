@@ -250,7 +250,7 @@ export function createRegistryMetadataPublicationSteps<Transaction>(
         base: compositionBase.base,
         sourceEnvelope,
         expectedReleaseExecutionIdentity: null,
-        resolveOpeningDirectory: projectOpeningDirectory,
+        resolveOpeningDirectory: (index, previous) => projectOpeningDirectory(index, previous, undefined),
         frozenIndexIdentity: existingSnapshot?.status === 'building'
           ? { sha256: existingSnapshot.indexSha256, byteLength: existingSnapshot.indexByteLength }
           : undefined,

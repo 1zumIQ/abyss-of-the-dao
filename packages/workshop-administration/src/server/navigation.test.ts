@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
+import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
+import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
 import {
   WorkshopIdentityError,
   type WorkshopActor,
@@ -14,7 +17,10 @@ type Transaction = Readonly<{ name: 'transaction' }>;
 
 const transaction: Transaction = { name: 'transaction' };
 const request = new Request('https://daoyuan.example/workshop/api/admin/navigation');
-const environment = Object.freeze({ DAOYUAN_ENVIRONMENT: 'preview' });
+const environment = Object.freeze({
+  DAOYUAN_ENVIRONMENT: 'preview',
+  DAOYUAN_AUTH_SESSION_SECRET: Buffer.alloc(32, 4).toString('base64'),
+});
 const now = new Date('2026-11-15T12:00:00.000Z');
 
 function actor(roles: WorkshopActor['roles']): WorkshopActor {
@@ -91,6 +97,21 @@ describe('administration navigation read', () => {
     await expect(read(request, environment)).rejects.toMatchObject({
       constructor: WorkshopIdentityError,
       code: 'AUTHENTICATION_REQUIRED',
+    });
+  });
+
+  it('returns empty navigation for a verified session without a Workshop profile', async () => {
+    const { read } = setup(null);
+    const config = readAuthSessionRuntimeConfig(environment);
+    const { token } = await createDiscordSessionToken({
+      id: '123456789012345678', username: 'snow', displayName: 'Snow', avatarHash: null,
+    }, config, DAOYUAN_WIKI_LEGAL_VERSION);
+    const signedIn = new Request(request, { headers: { cookie: `${config.primaryCookieName}=${token}` } });
+
+    await expect(read(signedIn, environment)).resolves.toEqual({
+      access: 'none',
+      destinations: [],
+      counts: { pendingReviews: null, stalledCleanup: null, failedWikiRuns: null },
     });
   });
 });

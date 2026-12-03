@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import type { ScriptReviewComment } from '@daoyuan/script-review/domain/report';
 import { tavernHelperScriptModule } from '@daoyuan/rules/entry';
 
 import {
@@ -9,7 +10,7 @@ import {
 } from './sandbox';
 import {
   scriptReviewFindingKeys,
-  scriptReviewToolComments,
+  appendScriptReviewToolComments,
   type ScriptReviewScannedView,
 } from './tool-findings';
 
@@ -31,11 +32,17 @@ function original(content: string, warnings: Scan['warnings'], indicators: Scan[
   };
 }
 
+function commentsFor(view: ScriptReviewScannedView, reported = new Set<string>()) {
+  const comments: ScriptReviewComment[] = [];
+  if (!appendScriptReviewToolComments(view, comments, reported)) throw new Error('Too many findings');
+  return comments;
+}
+
 describe('Script Review tool findings', () => {
   it('locates findings in the authored content behind a host Markdown fence', () => {
     const content = '```js\r\nconst a = 1;\u2028eval(a);\r\n```\r\n';
     // JS-X-Ray counts U+2028 as a line break; the report counts only \n lines.
-    const [comment] = scriptReviewToolComments(original(content, [{
+    const [comment] = commentsFor(original(content, [{
       kind: 'unsafe-stmt',
       value: 'eval',
       severity: 'Warning',
@@ -50,7 +57,7 @@ describe('Script Review tool findings', () => {
 
   it('collapses repeats into one comment at the first occurrence with a count', () => {
     const content = "a('\\x41');\nb('\\x42');\nc('\\x43');\n";
-    const comments = scriptReviewToolComments(original(content, [
+    const comments = commentsFor(original(content, [
       { kind: 'encoded-literal', value: "'\\x42'", severity: 'Information', spans: [span(2, 2, 9)] },
       { kind: 'encoded-literal', value: "'\\x41'", severity: 'Information', spans: [span(1, 2, 9)] },
       { kind: 'encoded-literal', value: "'\\x43'", severity: 'Information', spans: [span(3, 2, 9)] },
@@ -68,7 +75,7 @@ describe('Script Review tool findings', () => {
   it('reports each literal once, through its most specific finding', () => {
     const content = "load('http://203.0.113.7/a.js');\n";
     const url = [span(1, 5, 30)];
-    const comments = scriptReviewToolComments(original(content, [
+    const comments = commentsFor(original(content, [
       { kind: 'shady-link', value: 'http://203.0.113.7/a.js', severity: 'Information', spans: url },
     ], [
       { kind: 'ip', value: '203.0.113.7', spans: url },
@@ -81,7 +88,7 @@ describe('Script Review tool findings', () => {
 
   it('anchors whole-view findings at the first code line and shortens long snippets', () => {
     const content = `\n\n${'x'.repeat(2_000)};\n`;
-    const [comment] = scriptReviewToolComments(original(content, [
+    const [comment] = commentsFor(original(content, [
       { kind: 'obfuscated-code', value: 'obfuscator.io', severity: 'Critical', spans: [] },
     ]));
 
@@ -98,6 +105,6 @@ describe('Script Review tool findings', () => {
   it('omits findings a script already reported in another view', () => {
     const view = original('eval(a);', [{ kind: 'unsafe-stmt', value: 'eval', severity: 'Warning', spans: [span(1, 0, 7)] }]);
 
-    expect(scriptReviewToolComments(view, scriptReviewFindingKeys(view.scan))).toEqual([]);
+    expect(commentsFor(view, scriptReviewFindingKeys(view.scan))).toEqual([]);
   });
 });

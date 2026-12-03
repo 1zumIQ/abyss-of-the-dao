@@ -7,7 +7,11 @@ import { dymodEntryDocumentSchema } from '@daoyuan/domain/dymod/manifest-wire';
 import type { DymodManifestVerifier } from '@daoyuan/domain/dymod/signing';
 import { normalizedTextSchema } from '@daoyuan/schema/text';
 import type { CompiledDymodContent } from '@daoyuan/domain/dymod/compiler';
-import type { PublicationFinalizationRead } from './persistence';
+import type {
+  PublicationFinalizationCheckpoint,
+  PublicationFinalizationIdentityFacts,
+  PublicationFinalizationRead,
+} from './persistence';
 import type { PublicationBuildData } from '@daoyuan/publication/domain';
 import { PublicationArtifactInputError } from './artifact-input-error';
 
@@ -81,7 +85,7 @@ export function readVerifiedPublicationArtifact(
 }
 
 /** Immutable identities sufficient to bind a projection to a later locked read. */
-export function publicationFinalizationIdentity(read: PublicationFinalizationRead): string {
+export function publicationFinalizationIdentity(read: PublicationFinalizationIdentityFacts): string {
   return createHash('sha256').update(requireCanonicalJson({
     buildHash: read.build.hash,
     contentHash: read.submissionContent.hash,
@@ -90,4 +94,55 @@ export function publicationFinalizationIdentity(read: PublicationFinalizationRea
     assets: [...read.assets].sort((left, right) => left.objectId < right.objectId ? -1 : 1),
     relationPackageRecords: read.relationPackageRecords,
   })).digest('hex');
+}
+
+function deepFreeze<Value>(value: Value): Value {
+  if (value === null || typeof value !== 'object' || Object.isFrozen(value)) {
+    return value;
+  }
+  for (const child of Object.values(value)) deepFreeze(child);
+  return Object.freeze(value);
+}
+
+/**
+ * Keeps only what the locked rechecks of this invocation need. It copies no
+ * envelope, catalog, submission or ledger, so the verified read it came from
+ * can be collected while later stages run.
+ */
+export function publicationFinalizationCheckpoint(
+  read: PublicationFinalizationRead,
+): PublicationFinalizationCheckpoint {
+  const build = read.build.data;
+  const plan = build.buildPlan.data;
+  const manifest = build.signedManifest.manifest.payload;
+  return deepFreeze(structuredClone({
+    build: {
+      hash: read.build.hash,
+      data: {
+        buildId: build.buildId,
+        buildPlanHash: build.buildPlanHash,
+        objectInventoryHash: build.objectInventoryHash,
+        artifactObjectId: build.artifactObjectId,
+        assetObjectIds: build.assetObjectIds,
+        artifact: build.artifact,
+        buildPlan: {
+          data: {
+            plannedReleaseId: plan.plannedReleaseId,
+            sourceLineage: plan.sourceLineage,
+          },
+        },
+        signedManifest: {
+          manifest: {
+            payload: {
+              package: manifest.package,
+              dependencies: manifest.dependencies,
+              conflicts: manifest.conflicts,
+            },
+          },
+        },
+      },
+    },
+    relationPackageRecords: read.relationPackageRecords,
+    identity: publicationFinalizationIdentity(read),
+  }));
 }

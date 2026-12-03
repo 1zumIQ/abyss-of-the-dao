@@ -5,7 +5,7 @@ import {
   listReviewDecisionsQuerySchemaV1,
   listReviewQueueQuerySchemaV1,
   reviewSubmissionEntryRawTransportSchemaV2,
-  reviewSubmissionIdSchema,
+  reviewSubmissionSectionQuerySchemaV2,
   WorkshopReviewError,
   type ListReviewDecisionsQueryV1,
   type ListReviewQueueQueryV1,
@@ -41,6 +41,8 @@ import {
 } from './submission-entry-source';
 import type {
   ReviewBaselinePort,
+  ReviewSubmissionAccessRead,
+  ReviewSubmissionContentRead,
   ReviewSubmissionRead,
   WorkshopReviewReadPersistence,
 } from './persistence';
@@ -48,17 +50,22 @@ import {
   allowedReviewPackageTypes,
   canReadSubmissionDiff,
   readReviewSubmission,
+  readReviewSubmissionAccess,
   readReviewSubmissionRejection,
   requireVisibleReviewAccess,
   reviewFailure,
   unwrapReviewPersistence,
 } from './review-access';
 import {
+  isReviewContentSectionQuery,
+  projectReviewContentSectionTransport,
   projectReviewDecisionsTransport,
   projectReviewDiffTransport,
+  projectReviewFeedbackSectionTransport,
   projectReviewQueueTransport,
   projectReviewSubmissionDetailTransport,
   projectReviewSubmissionSectionTransport,
+  projectReviewValidationSectionTransport,
 } from './transport';
 
 type WorkshopReviewReadOperations<Transaction> = Readonly<{
@@ -181,6 +188,32 @@ export function createWorkshopReviewReadOperations<Transaction>(
     return submission;
   }
 
+  /** Admits the actor to a live submission before any of its sources is read. */
+  async function readVisibleSubmissionAccess(
+    actor: WorkshopActor,
+    transaction: Transaction,
+    rawSubmissionId: unknown,
+  ): Promise<ReviewSubmissionAccessRead> {
+    const access = await readReviewSubmissionAccess(
+      options.persistence,
+      transaction,
+      rawSubmissionId,
+    );
+    requireVisibleReviewAccess(actor, access);
+    return access;
+  }
+
+  async function readVisibleContent(
+    actor: WorkshopActor,
+    transaction: Transaction,
+    rawSubmissionId: unknown,
+  ): Promise<ReviewSubmissionContentRead> {
+    return unwrapReviewPersistence(await options.persistence.readSubmissionContent(
+      transaction,
+      await readVisibleSubmissionAccess(actor, transaction, rawSubmissionId),
+    ));
+  }
+
   return Object.freeze({
     async listQueue(actor, transaction, rawQuery) {
       const query = listReviewQueueQuerySchemaV1.parse(rawQuery);
@@ -261,21 +294,39 @@ export function createWorkshopReviewReadOperations<Transaction>(
       });
     },
 
-    async getSubmissionSection(actor, transaction, submissionId, query) {
-      const submission = await readVisibleSubmission(actor, transaction, submissionId);
-      return projectReviewSubmissionSectionTransport({
-        content: submission.contentEnvelope,
-        validationReport: submission.validationReportEnvelope,
-        decision: submission.decision,
-      }, query);
+    // A section reads and verifies only the source it serves.
+    async getSubmissionSection(actor, transaction, submissionId, rawQuery) {
+      const query = reviewSubmissionSectionQuerySchemaV2.parse(rawQuery);
+      if (isReviewContentSectionQuery(query)) {
+        return projectReviewContentSectionTransport(
+          (await readVisibleContent(actor, transaction, submissionId)).contentEnvelope,
+          query,
+        );
+      }
+      const access = await readVisibleSubmissionAccess(actor, transaction, submissionId);
+      return query.kind === 'validation'
+        ? projectReviewValidationSectionTransport(
+          unwrapReviewPersistence(await options.persistence.readSubmissionValidationReport(
+            transaction,
+            access,
+          )),
+          query.offset,
+        )
+        : projectReviewFeedbackSectionTransport(
+          unwrapReviewPersistence(await options.persistence.readSubmissionDecision(
+            transaction,
+            access,
+          )),
+          query.offset,
+        );
     },
 
     async getSubmissionReadme(actor, transaction, submissionId) {
-      return (await readVisibleSubmission(actor, transaction, submissionId)).content.readme;
+      return (await readVisibleContent(actor, transaction, submissionId)).content.readme;
     },
 
     async openSubmissionEntry(actor, transaction, submissionId, entryId) {
-      const submission = await readVisibleSubmission(actor, transaction, submissionId);
+      const submission = await readVisibleContent(actor, transaction, submissionId);
       const { content } = submission;
       const entry = Object.hasOwn(content.entries, entryId) ? content.entries[entryId] : undefined;
       if (!entry) {
@@ -295,7 +346,7 @@ export function createWorkshopReviewReadOperations<Transaction>(
     },
 
     async getSubmissionStyle(actor, transaction, submissionId, path) {
-      const source = (await readVisibleSubmission(
+      const source = (await readVisibleContent(
         actor,
         transaction,
         submissionId,
@@ -330,11 +381,7 @@ export function createWorkshopReviewReadOperations<Transaction>(
     },
 
     async authorizeSubmissionAccess(actor, transaction, rawSubmissionId) {
-      const access = unwrapReviewPersistence(await options.persistence.readSubmissionAccess(
-        transaction,
-        reviewSubmissionIdSchema.parse(rawSubmissionId),
-      ));
-      requireVisibleReviewAccess(actor, access);
+      const access = await readVisibleSubmissionAccess(actor, transaction, rawSubmissionId);
       return Object.freeze({
         submissionId: access.queueItem.submissionId,
         snapshotHash: access.queueItem.snapshotHash,

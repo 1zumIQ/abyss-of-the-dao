@@ -7,5 +7,6 @@ export default {
     'packages/wiki-authoring/src/agent/sdk.ts': 'Wiki SDK publication manifest v1',
     'packages/wiki-authoring/src/publication/workflow-input.ts':
       'Wiki publication Workflow input v1',
+    'packages/wiki-authoring/src/publication/dataset-projection.ts': 'Wiki Workshop Dataset projection v1',
   },
 } satisfies WorkspaceFrozenFixtures;

@@ -7,6 +7,9 @@ import {
   encodeExternalAuthOpenRequest,
 } from '@daoyuan/auth/contracts';
 import { getApplauseCharacterById } from '@daoyuan/content/character/registry';
+import {
+  invalidateRegionalAvailability, probeRegionalAvailability, readCachedRegionalAvailability, REGIONAL_AVAILABILITY_HEADER,
+} from '@daoyuan/embed/host/regional-availability';
 import { getHostThemeObserver } from '@daoyuan/embed/protocol/host-theme';
 import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
@@ -49,9 +52,15 @@ import {
   workshopCharacterPoolReplaceString,
 } from '@daoyuan/domain/tavern/character-regex-contract';
 import { installWorkshopTavernHost } from './host';
+import { getHostLifecycle } from './host-lifecycle';
 import * as sentryReporter from './sentry-reporter';
 import { workshopTavernFailureReporter } from './console-diagnostics';
 import { createHostFailureReport } from '../host-operations/report';
+import { HOST_WRITE_TIMEOUT_MS } from '../host-operations/errors';
+import { tavernText } from '../messages';
+import { createWorkshopTavernOwnerBridge } from '../entrypoint/owner-bridge';
+import { createOwnerHost, jsonResponse } from '../entrypoint/__fixtures__/owner-host';
+import { persistedWorldbookEntry } from '../entrypoint/__fixtures__/worldbook-entry';
 import { historicalWorkshopRuntimes } from './__fixtures__/historical-runtimes';
 import { sentSentryEvent, type SentryDelivery } from './__fixtures__/sentry-delivery';
 
@@ -84,6 +93,7 @@ async function flushSentryDelivery(): Promise<void> {
 const enabledBuiltinEntryUids = Array.from({ length: 400 }, (_, uid) => uid);
 function runtimeContent(entities: readonly WorkshopRuntimeEntity[]) {
   return {
+    binding: { characterId: 'character.png', primary: 'Primary', additional: ['Managed'] },
     entities,
     enabledBuiltinEntryUids,
     builtinPrimaryKeys: new Map<number, readonly string[]>(),
@@ -195,17 +205,18 @@ function stubIframeWindow(iframe: HTMLIFrameElement): FakeFrameWindow {
   return frameWindow;
 }
 
-function installBridge(
-  onStop: () => void = () => undefined,
-  getCurrentCharacterId: () => unknown = () => 'character.png',
-  captureChatChanged: (listener: () => void) => void = () => undefined,
-  captureWorldbookChanged?: (listener: (name: unknown) => void) => void,
-  generationCapabilities: Readonly<Record<string, unknown>> = {},
-): void {
+function installBridge({
+  onStop, captureChatChanged, captureWorldbookChanged, ...capabilities
+}: Readonly<Record<string, unknown>> & {
+  getCurrentCharacterId?: () => unknown;
+  onStop?: () => void;
+  captureChatChanged?: (listener: () => void) => void;
+  captureWorldbookChanged?: (listener: (name: unknown) => void) => void;
+} = {}): void {
   const noArgs = () => undefined;
   Object.assign(window as unknown as Record<string, unknown>, {
     [WORKSHOP_TAVERN_BRIDGE_KEY]: {
-      getCurrentCharacterId,
+      getCurrentCharacterId: () => 'character.png',
       getCurrentCharacterName: () => 'Character',
       getWorldbookNames: () => [],
       getCharWorldbookNames: () => ({ primary: null, additional: [] }),
@@ -227,8 +238,8 @@ function installBridge(
       rebindWorkshopCharacterWorldbooks: noArgs,
       createOrReplaceWorldbook: noArgs,
       onChatChanged: (listener: () => void) => {
-        captureChatChanged(listener);
-        return { stop: onStop };
+        captureChatChanged?.(listener);
+        return { stop: onStop ?? noArgs };
       },
       ...(captureWorldbookChanged ? {
         onWorldbookChanged: (listener: (name: unknown) => void) => {
@@ -236,7 +247,7 @@ function installBridge(
           return { stop: () => captureWorldbookChanged(() => undefined) };
         },
       } : {}),
-      ...generationCapabilities,
+      ...capabilities,
     },
   });
 }
@@ -437,18 +448,53 @@ function readConnectionOffer(frameWindow: FakeFrameWindow) {
   return { offer, childPort };
 }
 
-function loadOpenModal() {
+function findWorkshopFrame() {
+  return vi.waitFor(() => screen.getByTitle<HTMLIFrameElement>('DaoYuan Workshop'), { interval: 1 });
+}
+
+async function loadOpenModal() {
   const modal = document.getElementById(modalId)!;
-  const iframe = screen.getByTitle('DaoYuan Workshop') as HTMLIFrameElement;
+  const iframe = await findWorkshopFrame();
   const frameWindow = stubIframeWindow(iframe);
   iframe.dispatchEvent(new Event('load'));
   return { modal, iframe, frameWindow, ...readConnectionOffer(frameWindow) };
 }
 
 async function connectOpenModal() {
-  const connection = loadOpenModal();
+  const connection = await loadOpenModal();
   await completeHandshake(connection.childPort, connection.offer);
   return connection;
+}
+
+async function openMaintenance(runtime: DaoyuanWorkshopRuntime) {
+  runtime.open();
+  const { modal, childPort, offer } = await connectOpenModal();
+  const base = { source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE, channelId: offer.channelId, sessionNonce: offer.sessionNonce } as const;
+  const replies: WorkshopTavernHostMessage[] = [];
+  childPort.addEventListener('message', (event) => {
+    replies.push(workshopTavernHostMessageCodec.decode((event as MessageEvent<unknown>).data).data);
+  });
+  childPort.postMessage(workshopTavernFrameMessageCodec.encode({
+    ...base, type: 'inspect-installations', actionId: 'action_inspect_0001',
+  }));
+  const { inspection } = await vi.waitUntil(() => replies.find((reply) => reply.type === 'installations'));
+  return { modal, childPort, offer, base, replies, inspection };
+}
+
+async function applyOfferedRepairs(
+  { childPort, base, replies, inspection }: Awaited<ReturnType<typeof openMaintenance>>,
+  op: 'delete' | 'detach',
+) {
+  childPort.postMessage(workshopTavernFrameMessageCodec.encode({
+    ...base, type: 'prepare-maintenance', actionId: 'action_prepare_0001', inspectionId: inspection.inspectionId,
+    repairs: inspection.records.filter(({ actions }) => actions.includes(op)).map(({ handle }) => ({ op, handle })),
+  }));
+  const { previewId, planHash } = await vi.waitUntil(() => replies.find((reply) => reply.type === 'maintenance-prepared'));
+  const terminal = waitForMutationTerminal(childPort);
+  childPort.postMessage(workshopTavernFrameMessageCodec.encode({
+    ...base, type: 'apply-maintenance', actionId: 'action_mutating_0123456789', previewId, planHash,
+  }));
+  return terminal;
 }
 
 function dispatchFrameMessage(frameWindow: FakeFrameWindow, data: unknown): void {
@@ -694,6 +740,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   vi.useRealTimers();
+  invalidateRegionalAvailability(window);
   resetMessageChannels();
   const api = (window as unknown as Record<string, unknown>)[
     WORKSHOP_TAVERN_RUNTIME_KEY
@@ -729,7 +776,7 @@ describe('Workshop Tavern parent host', () => {
       vi.spyOn(console, 'error').mockImplementation(() => undefined);
       const report = vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry').mockImplementation(() => undefined);
       const getCurrentCharacterId = vi.fn(() => 'character.png');
-      installBridge(undefined, getCurrentCharacterId);
+      installBridge({ getCurrentCharacterId });
       const api = installWorkshopTavernHost(registration('release-1'));
       api.open();
       const { childPort, offer } = await connectOpenModal();
@@ -874,7 +921,7 @@ describe('Workshop Tavern parent host', () => {
 
     api.open();
     const modalBeforeConnection = document.getElementById(modalId)!;
-    const frameBeforeConnection = modalBeforeConnection.querySelector('iframe')!;
+    const frameBeforeConnection = await findWorkshopFrame();
     expect(modalBeforeConnection.getAttribute('data-theme')).toBe('light');
     expect(new URL(frameBeforeConnection.src).searchParams.get('theme')).toBe('light');
     expect(new URL(frameBeforeConnection.src).searchParams.get('tavernSurface')).toBe('1');
@@ -906,7 +953,7 @@ describe('Workshop Tavern parent host', () => {
       api.open();
 
       const modal = document.getElementById(modalId)!;
-      const iframe = modal.querySelector('iframe')!;
+      const iframe = await findWorkshopFrame();
       const frameWindow = stubIframeWindow(iframe);
       iframe.dispatchEvent(new Event('load'));
 
@@ -1025,14 +1072,14 @@ describe('Workshop Tavern parent host', () => {
     expect(dialog?.closest<HTMLElement>(`#${modalId}`)?.hidden).toBe(false);
   });
 
-  it('isolates the frame behind compact host recovery until ready', () => {
+  it('isolates the frame behind compact host recovery until ready', async () => {
     installBridge();
     const api = installWorkshopTavernHost(registration('release-1'));
     api.open();
 
     const modal = document.getElementById(modalId)!;
     const dialog = modal.querySelector('[role="dialog"]')!;
-    const iframe = modal.querySelector('iframe')!;
+    const iframe = await findWorkshopFrame();
     const status = modal.querySelector('[role="status"]')!;
 
     expect(dialog.getAttribute('aria-label')).toBe('DaoYuan Workshop');
@@ -1345,8 +1392,7 @@ describe('Workshop Tavern parent host', () => {
       installBridge();
       const api = installWorkshopTavernHost(registration('release-1'));
       api.open();
-      const { modal, frameWindow, childPort, offer } = await connectOpenModal();
-      const iframe = modal.querySelector('iframe')!;
+      const { modal, iframe, frameWindow, childPort, offer } = await connectOpenModal();
       const closeButton = [...modal.querySelectorAll('button')]
         .find((button) => button.textContent === 'Close')!;
 
@@ -1473,7 +1519,7 @@ describe('Workshop Tavern parent host', () => {
       acknowledgeMutationTerminal(replay.childPort, replay.offer);
       await vi.waitFor(() => expect(reloadButton.disabled).toBe(false));
       reloadButton.click();
-      const reloadedFrame = modal.querySelector('iframe')!;
+      const reloadedFrame = await findWorkshopFrame();
       const frameWindow = stubIframeWindow(reloadedFrame);
       reloadedFrame.dispatchEvent(new Event('load'));
       const nextOffer = workshopTavernHostMessageCodec.decode(frameWindow.delivered[0]!.message).data;
@@ -1494,7 +1540,7 @@ describe('Workshop Tavern parent host', () => {
     api.open();
 
     const modal = document.getElementById(modalId)!;
-    const iframe = modal.querySelector('iframe')!;
+    const iframe = await findWorkshopFrame();
     const frameWindow = stubIframeWindow(iframe);
     iframe.dispatchEvent(new Event('load'));
 
@@ -1527,7 +1573,7 @@ describe('Workshop Tavern parent host', () => {
     api.open();
 
     const modal = document.getElementById(modalId)!;
-    const iframe = modal.querySelector('iframe')!;
+    const iframe = await findWorkshopFrame();
     const frameWindow = stubIframeWindow(iframe);
     iframe.dispatchEvent(new Event('load'));
     iframe.dispatchEvent(new Event('load'));
@@ -1548,8 +1594,7 @@ describe('Workshop Tavern parent host', () => {
     installBridge();
     const api = installWorkshopTavernHost(registration('release-1'));
     api.open();
-    const modal = document.getElementById(modalId)!;
-    const iframe = modal.querySelector('iframe')!;
+    const iframe = await findWorkshopFrame();
     const frameWindow = stubIframeWindow(iframe);
     requestConnection(frameWindow);
     iframe.dispatchEvent(new Event('load'));
@@ -1569,7 +1614,7 @@ describe('Workshop Tavern parent host', () => {
     installBridge();
     const api = installWorkshopTavernHost(registration('release-1'));
     api.open();
-    const { iframe, frameWindow } = loadOpenModal();
+    const { iframe, frameWindow } = await loadOpenModal();
     await vi.advanceTimersByTimeAsync(4_750);
     requestConnection(frameWindow);
     const { offer, childPort } = readConnectionOffer(frameWindow);
@@ -1584,7 +1629,7 @@ describe('Workshop Tavern parent host', () => {
     installBridge();
     const api = installWorkshopTavernHost(registration('release-1'));
     api.open();
-    const { frameWindow } = loadOpenModal();
+    const { frameWindow } = await loadOpenModal();
     requestConnection(frameWindow);
     await vi.advanceTimersByTimeAsync(19_999);
     requestConnection(frameWindow);
@@ -1600,7 +1645,7 @@ describe('Workshop Tavern parent host', () => {
     installBridge();
     const api = installWorkshopTavernHost(registration('release-1'));
     api.open();
-    const { iframe, frameWindow, offer: firstOffer } = loadOpenModal();
+    const { iframe, frameWindow, offer: firstOffer } = await loadOpenModal();
     window.dispatchEvent(new MessageEvent('message', {
       source: mismatch === 'source' ? window : frameWindow.asSource,
       origin: mismatch === 'origin' ? 'https://other.example' : window.location.origin,
@@ -1658,7 +1703,7 @@ describe('Workshop Tavern parent host', () => {
     const api = installWorkshopTavernHost(registration('release-1'));
     api.open();
     const modal = document.getElementById(modalId)!;
-    const iframe = modal.querySelector('iframe')!;
+    const iframe = await findWorkshopFrame();
     stubIframeWindow(iframe);
     iframe.dispatchEvent(new Event('load'));
 
@@ -1679,7 +1724,7 @@ describe('Workshop Tavern parent host', () => {
     api.open();
 
     const modal = document.getElementById(modalId)!;
-    const iframe = modal.querySelector('iframe')!;
+    const iframe = await findWorkshopFrame();
     stubIframeWindow(iframe);
     iframe.dispatchEvent(new Event('load'));
 
@@ -1717,13 +1762,13 @@ describe('Workshop Tavern parent host', () => {
     )).toHaveLength(1);
   });
 
-  it('reports the original iframe error event before connection recovery', () => {
+  it('reports the original iframe error event before connection recovery', async () => {
     installBridge();
     const api = installWorkshopTavernHost(registration('release-1'));
     api.open();
 
     const modal = document.getElementById(modalId)!;
-    const iframe = modal.querySelector('iframe')!;
+    const iframe = await findWorkshopFrame();
     const frameError = new Event('error');
     const consoleError = vi.spyOn(console, 'error')
       .mockImplementation(() => undefined);
@@ -1741,7 +1786,7 @@ describe('Workshop Tavern parent host', () => {
     );
   });
 
-  it('hides and reuses one network diagnostic when a failed session reloads', async () => {
+  it('removes diagnostic resources on reload and dismissal after connection failure', async () => {
     vi.useFakeTimers();
     const consoleError = vi.spyOn(console, 'error')
       .mockImplementation(() => undefined);
@@ -1759,17 +1804,98 @@ describe('Workshop Tavern parent host', () => {
     const reload = [...modal.querySelectorAll('button')]
       .find((button) => button.textContent === 'Reload')!;
     reload.click();
-    expect(diagnostics).not.toBeVisible();
-    expect(modal.querySelector('iframe[title="DaoYuan Workshop"]')).not.toBeNull();
+    expect(diagnostics).not.toBeInTheDocument();
+    expect(await findWorkshopFrame()).toBeInTheDocument();
 
     await vi.advanceTimersByTimeAsync(20_000);
-    expect(diagnostics).toBeVisible();
-    expect(modal.querySelectorAll('[aria-label="Service and network status"]'))
-      .toHaveLength(1);
+    expect(screen.getByLabelText('Service and network status')).toBeVisible();
+    api.close();
+    expect(modal.querySelector('iframe, img')).toBeNull();
     expect(consoleError.mock.calls.filter(
       ([label]) => typeof label === 'string'
         && label.includes('frame loading'),
     )).toHaveLength(2);
+  });
+
+  it('shares a pending regional check, keeps restriction local and retries on explicit reload', async () => {
+    const workshopOrigin = 'https://daoyuan.mayuworld.com';
+    const response = (value: string) => new Response(null, { headers: { [REGIONAL_AVAILABILITY_HEADER]: value } });
+    let finish!: (value: Response) => void;
+    const fetch = vi.fn()
+      .mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }))
+      .mockResolvedValue(response('available'));
+    vi.stubGlobal('fetch', fetch);
+    installBridge();
+    const runtime = installWorkshopTavernHost({ ...registration('release-1'), workshopOrigin });
+    runtime.open();
+    runtime.api.open();
+    expect(document.querySelector('iframe, img')).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    finish(response('restricted'));
+    await screen.findByText(/unavailable in your region/i);
+    expect(document.querySelector('iframe, img')).toBeNull();
+    expect(FakeMessageChannel.instances).toHaveLength(0);
+    runtime.close();
+    runtime.open();
+    expect(await screen.findByText(/unavailable in your region/i)).toBeVisible();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const sibling = probeRegionalAvailability(window, workshopOrigin, { forceRefresh: true });
+    screen.getByRole('button', { name: 'Reload' }).click();
+    await expect(sibling).resolves.toBe('available');
+    const frame = await screen.findByTitle('DaoYuan Workshop');
+    runtime.api.open();
+    expect(screen.getByTitle('DaoYuan Workshop')).toBe(frame);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('cancels a dismissed probe and bounds an unknown network attempt', async () => {
+    vi.useFakeTimers();
+    const signals: AbortSignal[] = [];
+    vi.stubGlobal('fetch', vi.fn((_url, init: RequestInit) => {
+      signals.push(init.signal!);
+      return new Promise<Response>(() => undefined);
+    }));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    installBridge();
+    const runtime = installWorkshopTavernHost({ ...registration('release-1'), workshopOrigin: 'https://daoyuan.mayuworld.com' });
+    runtime.open();
+    runtime.close();
+    expect(signals[0]?.aborted).toBe(true);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(document.querySelector('iframe')).toBeNull();
+    runtime.open();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(screen.getByTitle('DaoYuan Workshop')).toBeInTheDocument();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(screen.getByLabelText('Service and network status')).toBeVisible();
+    runtime.close();
+    expect(document.querySelector('iframe, img')).toBeNull();
+  });
+
+  it('accepts a pre-ready denial only from its own frame, origin and route, and stops offers', async () => {
+    vi.useFakeTimers();
+    installBridge();
+    const runtime = installWorkshopTavernHost(registration('release-1'));
+    runtime.open();
+    const { frameWindow } = await loadOpenModal();
+    const message = {
+      schemaVersion: 1,
+      data: { source: 'daoyuan-embed-unavailable', type: 'region-unavailable', route: 'workshop-configurations' },
+    };
+    window.dispatchEvent(new MessageEvent('message', { source: window, origin: location.origin, data: message }));
+    window.dispatchEvent(new MessageEvent('message', { source: frameWindow.asSource, origin: 'https://other.example', data: message }));
+    dispatchFrameMessage(frameWindow, { ...message, data: { ...message.data, route: 'opening-presets' } });
+    expect(screen.getByTitle('DaoYuan Workshop')).toBeInTheDocument();
+    runtime.open();
+    expect(FakeMessageChannel.instances).toHaveLength(1);
+    dispatchFrameMessage(frameWindow, message);
+    expect(readCachedRegionalAvailability(window, location.origin)?.state).toBe('restricted');
+    expect(screen.getByText(/unavailable in your region/i)).toBeVisible();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(FakeMessageChannel.instances).toHaveLength(1);
+    expect(document.querySelector('iframe, img')).toBeNull();
+    screen.getByRole('button', { name: 'Reload' }).click();
+    expect(await findWorkshopFrame()).toBeInTheDocument();
   });
 
   it('reports an undefined session-offer failure before connection recovery', async () => {
@@ -1780,7 +1906,7 @@ describe('Workshop Tavern parent host', () => {
     api.open();
 
     const modal = document.getElementById(modalId)!;
-    const iframe = modal.querySelector('iframe')!;
+    const iframe = await findWorkshopFrame();
     const frameWindow = stubIframeWindow(iframe);
     frameWindow.failNextPost(undefined);
     iframe.dispatchEvent(new Event('load'));
@@ -1801,18 +1927,12 @@ describe('Workshop Tavern parent host', () => {
     });
     const consoleError = vi.spyOn(console, 'error')
       .mockImplementation(() => undefined);
-    installBridge(
-      undefined,
-      () => 'character.png',
-      () => {
-        throw lifecycleError;
-      },
-    );
+    installBridge({ captureChatChanged: () => { throw lifecycleError; } });
     const api = installWorkshopTavernHost(registration('release-1'));
     api.open();
 
     const modal = document.getElementById(modalId)!;
-    const iframe = modal.querySelector('iframe')!;
+    const iframe = await findWorkshopFrame();
     const frameWindow = stubIframeWindow(iframe);
     iframe.dispatchEvent(new Event('load'));
     const { offer, childPort } = readConnectionOffer(frameWindow);
@@ -1847,11 +1967,11 @@ describe('Workshop Tavern parent host', () => {
     const character = new Promise<string>((resolve) => {
       resolveCharacter = resolve;
     });
-    installBridge(undefined, () => character);
+    installBridge({ getCurrentCharacterId: () => character });
     const api = installWorkshopTavernHost(registration('release-1'));
     api.open();
 
-    const { modal, iframe, frameWindow } = loadOpenModal();
+    const { modal, iframe, frameWindow } = await loadOpenModal();
     await vi.advanceTimersByTimeAsync(19_000);
     const { childPort, offer } = readConnectionOffer(frameWindow);
     sendHandshake(childPort, offer);
@@ -1874,10 +1994,10 @@ describe('Workshop Tavern parent host', () => {
   it('bounds controller readiness after receiving the handshake', async () => {
     vi.useFakeTimers();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    installBridge(undefined, () => new Promise<string>(() => undefined));
+    installBridge({ getCurrentCharacterId: () => new Promise<string>(() => undefined) });
     const api = installWorkshopTavernHost(registration('release-1'));
     api.open();
-    const { modal, childPort, offer } = loadOpenModal();
+    const { modal, childPort, offer } = await loadOpenModal();
     sendHandshake(childPort, offer);
 
     await vi.advanceTimersByTimeAsync(4_999);
@@ -1896,10 +2016,10 @@ describe('Workshop Tavern parent host', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     let resolveCharacter!: (value: string) => void;
     const character = new Promise<string>((resolve) => { resolveCharacter = resolve; });
-    installBridge(undefined, () => character);
+    installBridge({ getCurrentCharacterId: () => character });
     const api = installWorkshopTavernHost(registration('release-1'));
     api.open();
-    const { iframe, frameWindow } = loadOpenModal();
+    const { iframe, frameWindow } = await loadOpenModal();
     if (transition !== 'handshake navigation') requestConnection(frameWindow);
     const stale = readConnectionOffer(frameWindow);
     if (transition === 'handshake navigation') {
@@ -1915,7 +2035,7 @@ describe('Workshop Tavern parent host', () => {
       screen.getByRole('button', { name: 'Reload' }).click();
     }
 
-    const current = loadOpenModal();
+    const current = await loadOpenModal();
     sendHandshake(stale.childPort, stale.offer);
     resolveCharacter('character.png');
     await vi.advanceTimersByTimeAsync(0);
@@ -1930,7 +2050,7 @@ describe('Workshop Tavern parent host', () => {
     const reader = vi.spyOn(workshopController, 'readWorkshopTavernRuntimeContent')
       .mockImplementation(async () => content);
     let saved: (name: unknown) => void = () => undefined;
-    installBridge(undefined, undefined, undefined, (listener) => { saved = listener; });
+    installBridge({ captureWorldbookChanged: (listener) => { saved = listener; } });
     const runtime = installWorkshopTavernHost(registration('release-1'));
     const installedSeed = await findInstalledLegacySeed(runtime.characters, character.displayName);
     const before = await runtime.characters.randLegacy(installedSeed);
@@ -1966,7 +2086,7 @@ describe('Workshop Tavern parent host', () => {
       .mockReturnValueOnce(running)
       .mockResolvedValue(runtimeContent([runtimeCharacter('新角色', 'current')]));
     let saved: (name: unknown) => void = () => undefined;
-    installBridge(undefined, undefined, undefined, (listener) => { saved = listener; });
+    installBridge({ captureWorldbookChanged: (listener) => { saved = listener; } });
     const runtime = installWorkshopTavernHost(registration('release-1'));
     const waiter = runtime.api.getImages();
     saved('Primary');
@@ -2003,7 +2123,8 @@ describe('Workshop Tavern parent host', () => {
     let activated: (entries: unknown) => void = () => undefined;
     let lastMessageId = 0;
     let scanInput: string | null = null;
-    installBridge(undefined, undefined, undefined, (listener) => { saved = listener; }, {
+    installBridge({
+      captureWorldbookChanged: (listener) => { saved = listener; },
       onGenerationStart: (listener: (type: string, dryRun: boolean) => Promise<void>) => {
         startGeneration = listener;
         return { stop: () => undefined };
@@ -2072,7 +2193,7 @@ describe('Workshop Tavern parent host', () => {
       .mockResolvedValueOnce(runtimeContent([]))
       .mockResolvedValue(runtimeContent([character]));
     let saved: (name: unknown) => void = () => undefined;
-    installBridge(undefined, undefined, undefined, (listener) => { saved = listener; });
+    installBridge({ captureWorldbookChanged: (listener) => { saved = listener; } });
     const runtime = installWorkshopTavernHost(registration('release-1'));
     await runtime.api.getEntry();
     try {
@@ -2121,13 +2242,7 @@ describe('Workshop Tavern parent host', () => {
     let notifyChatChanged: () => void = () => {
       throw new TypeError('Character listener is unavailable');
     };
-    installBridge(
-      undefined,
-      undefined,
-      (listener) => {
-        notifyChatChanged = listener;
-      },
-    );
+    installBridge({ captureChatChanged: (listener) => { notifyChatChanged = listener; } });
     const runtime = installWorkshopTavernHost(registration('release-1'));
     const publicApi = runtime.api;
     const firstEntryWaiter = publicApi.getEntry();
@@ -2278,8 +2393,10 @@ describe('Workshop Tavern parent host', () => {
     };
     window.addEventListener(WORKSHOP_ENTRY_INDEX_STATE_EVENT, onEntryState);
     try {
-      installBridge(undefined, undefined, (listener) => {
-        notifyChatChanged = listener;
+      installBridge({
+        captureChatChanged(listener) {
+          notifyChatChanged = listener;
+        },
       });
       const runtime = installWorkshopTavernHost(registration('release-1'));
       const initialEntries = await runtime.api.getEntry();
@@ -2313,8 +2430,10 @@ describe('Workshop Tavern parent host', () => {
     const subscriptionError = new TypeError('fixture subscription failure');
     const consoleError = vi.spyOn(console, 'error')
       .mockImplementation(() => undefined);
-    installBridge(undefined, undefined, () => {
-      throw subscriptionError;
+    installBridge({
+      captureChatChanged() {
+        throw subscriptionError;
+      },
     });
 
     const runtime = installWorkshopTavernHost(registration('release-1'));
@@ -2341,7 +2460,7 @@ describe('Workshop Tavern parent host', () => {
       .mockResolvedValue(runtimeContent([]));
     let saved: (name: unknown) => void = () => undefined;
     try {
-      installBridge(undefined, undefined, undefined, (listener) => { saved = listener; });
+      installBridge({ captureWorldbookChanged: (listener) => { saved = listener; } });
       const runtime = installWorkshopTavernHost(registration('release-1'));
       await runtime.api.getEntry();
       runtime.open();
@@ -2387,7 +2506,7 @@ describe('Workshop Tavern parent host', () => {
     let saved: (name: unknown) => void = () => undefined;
     const invalidate = () => { saved(captured.worldbooks[0]!.name); };
     try {
-      installBridge(undefined, undefined, undefined, (listener) => { saved = listener; });
+      installBridge({ captureWorldbookChanged: (listener) => { saved = listener; } });
       const runtime = installWorkshopTavernHost(registration('release-1'));
       await runtime.api.getEntry();
       runtime.open();
@@ -2427,7 +2546,7 @@ describe('Workshop Tavern parent host', () => {
       vi.spyOn(workshopController.WorkshopTavernController.prototype, 'whenIdle')
         .mockReturnValue(new Promise<void>((resolve) => { idle = resolve; }));
       try {
-        installBridge(undefined, undefined, undefined, (listener) => { saved = listener; });
+        installBridge({ captureWorldbookChanged: (listener) => { saved = listener; } });
         const runtime = installWorkshopTavernHost(registration('release-1'));
         await runtime.api.getEntry();
         runtime.open();
@@ -2513,6 +2632,164 @@ describe('Workshop Tavern parent host', () => {
     }
   });
 
+  it.each([false, true])('retires a departed writer immediately and respects its latch (replacement %s)', async (replace) => {
+    const controller = deferControllerMutation();
+    const readback = captureApplyReadbackHooks();
+    const reader = vi.spyOn(workshopController, 'readWorkshopTavernRuntimeContent')
+      .mockResolvedValue(runtimeContent([]));
+    try {
+      installBridge();
+      const owner: unknown = Reflect.get(window, WORKSHOP_TAVERN_BRIDGE_KEY);
+      const runtime = installWorkshopTavernHost(registration('release-1'));
+      await runtime.api.getEntry();
+      runtime.open();
+      const { modal, childPort, offer } = await connectOpenModal();
+      beginDeferredMutation(childPort, offer);
+      await vi.waitFor(() => expect(closeButton(modal).disabled).toBe(true));
+      const lifecycle = getHostLifecycle(window, runtime)!;
+      lifecycle.retireBridge(owner);
+      await expect(runtime.api.getImages()).rejects.toMatchObject({ code: 'WORKSHOP_API_STALE' });
+      const terminal = waitForMutationTerminal(childPort);
+      if (replace) {
+        installBridge();
+        runtime.registerBridge(registration('release-1'));
+        lifecycle.retireBridge(owner); // Delayed departure cannot retire the queued replacement.
+      }
+      readback.start();
+      await readback.succeed(capturedRuntimeState(runtimeCharacter('Departed card', 'departed')));
+      controller.finishMutation();
+      await terminal;
+      expect(reader).toHaveBeenCalledOnce();
+      acknowledgeMutationTerminal(childPort, offer);
+      await vi.waitFor(() => expect(closeButton(modal).disabled).toBe(false));
+      if (replace) {
+        expect((await runtime.api.getEntry()).data.entries).toEqual([]);
+      } else {
+        await expect(runtime.api.getEntry()).rejects.toMatchObject({ code: 'WORKSHOP_API_STALE' });
+        expect(reader).toHaveBeenCalledOnce();
+      }
+    } finally {
+      controller.finishMutationIfPending();
+    }
+  });
+
+  it('drains a managed HTTP edit from a departed runner before admitting a replacement write', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const host = createOwnerHost();
+    const card = { avatar: 'character.png', name: 'Card', data: { extensions: {} } };
+    host.context.characterId = 0;
+    host.context.characters = [card];
+    host.page.bindings = { primary: null, additional: [] };
+    host.page.characterName = card.name;
+    for (const installationId of ['123e4567-e89b-42d3-a456-426614174001', '123e4567-e89b-42d3-a456-426614174002']) {
+      const binding = createWorkshopTavernControlEntry('binding', 1, {
+        kind: 'character-binding', installationId, characterId: card.avatar,
+      });
+      host.server.worldbooks.set(workshopTavernWorldbookName(installationId), {
+        entries: { 1: persistedWorldbookEntry({ comment: binding.name, disable: true, content: '', extra: binding.extra }) },
+      });
+    }
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    host.hooks.respond = async (request) => {
+      if (request.pathname === '/api/characters/get') return jsonResponse(card);
+      if (request.pathname === '/api/worldinfo/edit') await held;
+      return jsonResponse(host.persisted(request));
+    };
+    const publish = () => {
+      const bridge = createWorkshopTavernOwnerBridge(host.window, undefined, host.loadWorldInfoModule);
+      Reflect.set(window, WORKSHOP_TAVERN_BRIDGE_KEY, bridge);
+      return bridge;
+    };
+    const owner = publish();
+    const runtime = installWorkshopTavernHost(registration('release-1'));
+    const first = await openMaintenance(runtime);
+    vi.useFakeTimers();
+    try {
+      const terminal = applyOfferedRepairs(first, 'detach');
+      await vi.waitFor(() => expect(host.writesOf('editWorldbook')).toHaveLength(1));
+      getHostLifecycle(window, runtime)!.retireBridge(owner);
+      publish();
+      runtime.registerBridge(registration('release-1'));
+      await vi.advanceTimersByTimeAsync(HOST_WRITE_TIMEOUT_MS);
+      await expect(terminal).resolves.toMatchObject({ type: 'failure', partial: true });
+      acknowledgeMutationTerminal(first.childPort, first.offer);
+      await vi.advanceTimersByTimeAsync(0);
+      runtime.close();
+      runtime.open();
+      expect(screen.getByRole('button', { name: tavernText('Reload') })).toBeDisabled();
+      expect(host.writesOf('editWorldbook')).toHaveLength(1);
+
+      release();
+      await vi.waitFor(() => expect(screen.getByRole('button', { name: tavernText('Reload') })).toBeEnabled());
+      vi.useRealTimers();
+      const next = await openMaintenance(runtime);
+      expect(next.inspection.records.filter(({ actions }) => actions.includes('detach'))).toHaveLength(1);
+      await expect(applyOfferedRepairs(next, 'detach')).resolves.toMatchObject({ type: 'maintenance-result' });
+      acknowledgeMutationTerminal(next.childPort, next.offer);
+      expect([...host.server.worldbooks.values()]).toEqual([{ entries: {} }, { entries: {} }]);
+      expect(host.worldInfoCache).toEqual(host.server.worldbooks);
+    } finally {
+      release();
+    }
+  });
+
+  it.each(['owner stays', 'owner leaves', 'owner leaves after replacement queued'] as const)(
+    'finishes the admitted deletion and fences the next by runner lifetime (%s)',
+    async (scenario) => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const first = 'DaoYuan Workshop · First';
+      const second = 'DaoYuan Workshop · Second';
+      const books = new Set([first, second]);
+      const submitted: string[] = [];
+      let finishDelete!: () => void;
+      const pendingDelete = new Promise<void>((resolve) => { finishDelete = resolve; });
+      installBridge({
+        getWorldbookNames: () => [...books],
+        describeWorkshopCharacterLinks: () => ({ cards: [], complete: true }),
+        readWorkshopWorldbookSnapshot: (name: string) => books.has(name)
+          ? { status: 'present', raw: { entries: {} }, entries: [] }
+          : { status: 'absent' },
+        deleteWorldbook: async (name: string) => {
+          submitted.push(name);
+          if (name === first) await pendingDelete;
+          books.delete(name);
+        },
+      });
+      const owner: unknown = Reflect.get(window, WORKSHOP_TAVERN_BRIDGE_KEY);
+      const runtime = installWorkshopTavernHost(registration('release-1'));
+      const session = await openMaintenance(runtime);
+      const { modal, childPort, offer } = session;
+      const terminal = applyOfferedRepairs(session, 'delete');
+      try {
+        await vi.waitFor(() => expect(submitted).toEqual([first]));
+        if (scenario !== 'owner leaves') {
+          installBridge({ getCurrentCharacterName: () => 'Replacement' });
+          runtime.registerBridge(registration('release-1'));
+        }
+        if (scenario !== 'owner stays') getHostLifecycle(window, runtime)!.retireBridge(owner);
+        expect(closeButton(modal).disabled).toBe(true);
+        finishDelete();
+        if (scenario === 'owner stays') {
+          await expect(terminal).resolves.toMatchObject({ type: 'maintenance-result' });
+          expect([...books]).toEqual([]);
+        } else {
+          await expect(terminal).resolves.toMatchObject({ type: 'failure', code: 'partial-apply', partial: true });
+          expect([...books]).toEqual([second]);
+        }
+        expect(closeButton(modal).disabled).toBe(true);
+        acknowledgeMutationTerminal(childPort, offer);
+        await vi.waitFor(() => expect(closeButton(modal).disabled).toBe(false));
+        if (scenario === 'owner leaves after replacement queued') {
+          const next = await openMaintenance(runtime);
+          expect(next.inspection).toMatchObject({ currentCard: { displayName: 'Replacement' }, records: [] });
+        }
+      } finally {
+        finishDelete();
+      }
+    },
+  );
+
   it('supersedes content at mutation start and rescans after a partial failure', async () => {
     const controller = deferControllerMutation('partial-failure');
     const readback = captureApplyReadbackHooks();
@@ -2532,11 +2809,13 @@ describe('Workshop Tavern parent host', () => {
     let hostChatListenerCaptured = false;
     window.addEventListener(WORKSHOP_ENTRY_INDEX_STATE_EVENT, onEntryState);
     try {
-      installBridge(undefined, undefined, (listener) => {
-        if (!hostChatListenerCaptured) {
-          hostChatListenerCaptured = true;
-          notifyChatChanged = listener;
-        }
+      installBridge({
+        captureChatChanged(listener) {
+          if (!hostChatListenerCaptured) {
+            hostChatListenerCaptured = true;
+            notifyChatChanged = listener;
+          }
+        },
       });
       const runtime = installWorkshopTavernHost(registration('release-1'));
       const initialEntries = await runtime.api.getEntry();
@@ -2612,11 +2891,13 @@ describe('Workshop Tavern parent host', () => {
     const onEntryState = (event: Event) => { entryStates.push(event); };
     window.addEventListener(WORKSHOP_ENTRY_INDEX_STATE_EVENT, onEntryState);
     try {
-      installBridge(undefined, undefined, (listener) => {
-        if (!hostChatListenerCaptured) {
-          hostChatListenerCaptured = true;
-          notifyChatChanged = listener;
-        }
+      installBridge({
+        captureChatChanged(listener) {
+          if (!hostChatListenerCaptured) {
+            hostChatListenerCaptured = true;
+            notifyChatChanged = listener;
+          }
+        },
       });
       const runtime = installWorkshopTavernHost(registration('release-1'));
       const initialEntries = await runtime.api.getEntry();
@@ -2862,8 +3143,8 @@ describe('Workshop Tavern parent host', () => {
 
     replacement.close();
     replacement.open();
-    const frame = modal.querySelector('iframe');
-    expect(new URL(frame!.src).searchParams.get('theme')).toBe('dark');
+    const frame = await findWorkshopFrame();
+    expect(new URL(frame.src).searchParams.get('theme')).toBe('dark');
   });
 
   it('settles pending and future retained content reads on uninstall', async () => {
@@ -3042,11 +3323,11 @@ describe('Workshop Tavern parent host', () => {
     { releaseId: 'release-2' },
     { channel: 'prod' as const },
     { workshopOrigin: 'https://other.example.com' },
-  ])('rejects a different loaded identity before touching an open session: %j', (patch) => {
+  ])('rejects a different loaded identity before touching an open session: %j', async (patch) => {
     installBridge();
     const runtime = installWorkshopTavernHost(registration('release-1'));
     runtime.open();
-    const frame = document.querySelector(`#${modalId} iframe`);
+    const frame = await findWorkshopFrame();
     const incoming = { ...registration('release-1'), ...patch };
     expect(() => runtime.registerBridge(incoming))
       .toThrow(expect.objectContaining({ reason: 'different-release' }));
@@ -3056,12 +3337,12 @@ describe('Workshop Tavern parent host', () => {
     expect((window as unknown as Record<string, unknown>)[WORKSHOP_TAVERN_RUNTIME_KEY]).toBe(runtime);
   });
 
-  it('rejects a rebuilt local controller before changing its open session', () => {
+  it('rejects a rebuilt local controller before changing its open session', async () => {
     installBridge();
     const initial = { ...registration('local'), buildId: 'build-1' };
     const runtime = installWorkshopTavernHost(initial);
     runtime.open();
-    const frame = document.querySelector(`#${modalId} iframe`);
+    const frame = await findWorkshopFrame();
     initial.buildId = 'build-2';
     expect(runtime.lifecycle.registration.buildId).toBe('build-1');
     expect(Object.isFrozen(runtime.lifecycle.registration)).toBe(true);
@@ -3073,14 +3354,14 @@ describe('Workshop Tavern parent host', () => {
     expect((window as unknown as Record<string, unknown>)[WORKSHOP_TAVERN_RUNTIME_KEY]).toBe(runtime);
   });
 
-  it('keeps the loaded controller identity across same-release bootstrap reruns', () => {
+  it('keeps the loaded controller identity across same-release bootstrap reruns', async () => {
     installBridge();
     const api = installWorkshopTavernHost(registration('release-1'));
     api.open();
 
     const modal = document.getElementById(modalId);
     expect(modal?.hidden).toBe(false);
-    expect(modal?.querySelector('iframe')).not.toBeNull();
+    expect(await findWorkshopFrame()).toBeInTheDocument();
 
     api.registerBridge(registration('release-1'));
     expect(modal?.hidden).toBe(false);
@@ -3091,10 +3372,9 @@ describe('Workshop Tavern parent host', () => {
     expect(reload?.hidden).toBe(false);
 
     reload?.click();
-    const reloadedFrame = modal?.querySelector('iframe');
-    expect(reloadedFrame).not.toBeNull();
-    const frameWindow = stubIframeWindow(reloadedFrame!);
-    reloadedFrame?.dispatchEvent(new Event('load'));
+    const reloadedFrame = await findWorkshopFrame();
+    const frameWindow = stubIframeWindow(reloadedFrame);
+    reloadedFrame.dispatchEvent(new Event('load'));
     const offer = workshopTavernHostMessageCodec.decode(frameWindow.delivered[0]!.message).data;
     expect(offer).toMatchObject({
       type: 'ready',
@@ -3167,7 +3447,7 @@ describe('Workshop Tavern parent host', () => {
 
   it('cleans the connected character-change listener on hot reload', async () => {
     const stopped: string[] = [];
-    installBridge(() => stopped.push('stopped'));
+    installBridge({ onStop: () => stopped.push('stopped') });
     const api = installWorkshopTavernHost(registration('release-1'));
     api.open();
 

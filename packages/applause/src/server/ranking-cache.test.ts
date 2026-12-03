@@ -5,7 +5,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { RuntimeCache } from '@daoyuan/cache/contracts';
 import {
-  APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
   APPLAUSE_FULL_CHAIN_FRESH_MS,
   APPLAUSE_SCHEMA_VERSION,
   encodeApplauseRankingResponse,
@@ -128,7 +127,7 @@ describe('Applause ranking cache', () => {
   });
 
   it('caps full freshness at the first period boundary and preserves weekly freshness', async () => {
-    const boundaryAsOf = '2026-07-10T15:59:50.000Z';
+    const boundaryAsOf = '2026-07-10T15:59:50.500Z';
     const boundaryAtMs = Date.parse(boundaryAsOf);
     const runtime = fakeRuntimeCache();
     const cache = createApplauseRankingCache({
@@ -146,7 +145,7 @@ describe('Applause ranking cache', () => {
 
     await cache.setFull(full);
     await cache.setWeekly(weekly);
-    expect(runtime.set.mock.calls[0][2]).toEqual(expect.objectContaining({ ttl: 6 }));
+    expect(runtime.set.mock.calls[0][2]).toEqual(expect.objectContaining({ ttl: 5 }));
     expect(runtime.set.mock.calls[1][2]).toEqual(expect.objectContaining({ ttl: 11 }));
   });
 
@@ -202,24 +201,17 @@ describe('Applause ranking cache', () => {
     await expect(cache.getWeekly(PERIODS.week)).resolves.toBeUndefined();
   });
 
-  it('treats the final delivery headroom as a cache miss', async () => {
-    let nowMs = AS_OF_MS;
+  it('skips writes with less than one whole shareable second left', async () => {
     const runtime = fakeRuntimeCache();
     const cache = createApplauseRankingCache({
       environment: 'development',
       cache: runtime.boundary,
-      now: () => nowMs,
-      registryFingerprint: 'registry-fixture',
+      now: () => AS_OF_MS + 10_500,
     });
-    const weekly = weeklySnapshot();
-    const full = fullSnapshot();
 
-    await cache.setWeekly(weekly);
-    await cache.setFull(full);
-    nowMs += APPLAUSE_FULL_CHAIN_FRESH_MS - APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS;
-
-    await expect(cache.getWeekly(PERIODS.week)).resolves.toBeUndefined();
-    await expect(cache.getFull(PERIODS)).resolves.toBeUndefined();
+    await cache.setWeekly(weeklySnapshot());
+    await cache.setFull(fullSnapshot());
+    expect(runtime.set).not.toHaveBeenCalled();
   });
 
   it.each(['weekly', 'full'] as const)('keeps %s cache read/write failures best effort', async (kind) => {

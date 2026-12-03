@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import type { DaoyuanWorkshopPublicApi } from '@daoyuan/tavern-runtime/runtime';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
@@ -209,41 +210,47 @@ async function destroyScriptRunners(page: Page): Promise<void> {
   await page.evaluate(() => {
     document.querySelectorAll('iframe[data-js-slash-runner]')
       .forEach((runner) => runner.remove());
-    // JS-Slash-Runner disposes source-owned subscriptions with its iframe.
-    // All source frames are gone here, so the host adapter drops their callbacks.
-    const fixture = Reflect.get(window, '__workshopTavernFixture') as
-      TavernFixture & { listeners: Map<string, Set<(...args: unknown[]) => void>> };
-    fixture.listeners.clear();
-    delete fixture.slashCommands.dymod;
   });
   await expect(page.locator('iframe[data-js-slash-runner]')).toHaveCount(0);
 }
 
-async function expectRecoveryFromBothActions(page: Page): Promise<void> {
+async function expectRecoveryFromScriptButton(page: Page): Promise<void> {
+  const button = page.getByRole('button', { name: '道渊工坊', exact: true });
   const notice = page.getByRole('alert').filter({ hasText: recoveryFragment });
   await expect(notice).toBeVisible();
-  await page.getByRole('button', { name: '道渊工坊', exact: true }).click();
-  await page.getByRole('button', { name: 'Run /dymod' }).click();
+  await button.click();
   await expect(notice).toHaveCount(1);
   await expect(notice).toContainText(/refresh|check/iu);
   await notice.getByRole('button', { name: 'Dismiss notice' }).click();
   await expect(notice).toHaveCount(0);
-  await page.getByRole('button', { name: 'Run /dymod' }).click();
-  await expect(notice).toBeVisible();
-  await notice.getByRole('button', { name: 'Dismiss notice' }).click();
-  await page.getByRole('button', { name: '道渊工坊', exact: true }).click();
+  await button.click();
   await expect(notice).toBeVisible();
   await expect(page.getByRole('dialog')).toBeHidden();
   await expect(page.locator('#chat')).toHaveText('Tavern fixture chat');
 }
 
-async function expectCurrentOpen(page: Page): Promise<void> {
+async function expectNoSlashCommand(page: Page): Promise<void> {
+  expect(await page.evaluate(() => {
+    const fixture = Reflect.get(window, '__workshopTavernFixture') as TavernFixture;
+    return {
+      absent: fixture.slashCommands.dymod === undefined,
+      registrations: fixture.slashCommandRegistrations.length,
+    };
+  })).toEqual({ absent: true, registrations: 0 });
+}
+
+async function expectRecoveryWithoutController(page: Page): Promise<void> {
+  await expectRecoveryFromScriptButton(page);
+  await expectNoSlashCommand(page);
+}
+
+async function expectCurrentOpen(page: Page, actions = ['道渊工坊', 'Run /dymod']): Promise<void> {
   await expect.poll(() => page.evaluate(() => {
     const runtime = Reflect.get(window, '__DaoyuanWorkshopRuntime__') as
       | BrowserRuntime | undefined;
     return runtime?.lifecycle?.registration?.releaseId;
   })).toBe(currentRelease);
-  for (const name of ['道渊工坊', 'Run /dymod']) {
+  for (const name of actions) {
     await page.getByRole('button', { name, exact: true }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
     const frame = page.getByTitle('DaoYuan Workshop', { exact: true });
@@ -324,7 +331,7 @@ test('1.13 rejects a native module without refresh before installing a controlle
   }));
   await page.addScriptTag({ type: 'module', url: `${origin}/script.js` });
   await installWorkshopBootstrap(page, bootstrapUrl(), { nativeCharacterRefresh: true });
-  await expectRecoveryFromBothActions(page);
+  await expectRecoveryWithoutController(page);
   expect(controllerRequests).toHaveLength(0);
 });
 
@@ -334,7 +341,7 @@ for (const revision of historicalWorkshopRevisions) {
     await installHistoricalWorkshopRuntime(page, revision);
     await page.clock.install();
     await installWorkshopBootstrap(page, bootstrapUrl());
-    await expectRecoveryFromBothActions(page);
+    await expectRecoveryWithoutController(page);
     await expect(page.getByRole('alert')).toContainText(/refresh.*Tavern/iu);
     await page.clock.fastForward(6_000);
     await expect(page.getByRole('alert')).toContainText(recoveryFragment);
@@ -362,12 +369,15 @@ for (const variant of ['other-release', 'other-channel', 'other-origin']) {
       Reflect.set(window, '__initialRuntime', Reflect.get(window, '__DaoyuanWorkshopRuntime__'));
       Reflect.set(window, '__initialBridge', Reflect.get(window, '__DaoYuanWorkshopTavernBridge__'));
     });
-    await installWorkshopBootstrap(page, bootstrapUrl(variant));
-    await expectRecoveryFromBothActions(page);
+    await installWorkshopBootstrap(page, bootstrapUrl(variant), { newRunner: true });
+    await expectRecoveryFromScriptButton(page);
     expect(await page.evaluate(() => ({
       sameRuntime: Reflect.get(window, '__initialRuntime') === Reflect.get(window, '__DaoyuanWorkshopRuntime__'),
       sameBridge: Reflect.get(window, '__initialBridge') === Reflect.get(window, '__DaoYuanWorkshopTavernBridge__'),
-    }))).toEqual({ sameRuntime: true, sameBridge: true });
+      registrations: (Reflect.get(window, '__workshopTavernFixture') as TavernFixture).slashCommandRegistrations.length,
+    }))).toEqual({ sameRuntime: true, sameBridge: true, registrations: 1 });
+    await page.getByRole('alert').getByRole('button', { name: 'Dismiss notice' }).click();
+    await expectCurrentOpen(page, ['Run /dymod']);
     expect(controllerRequests).toHaveLength(1);
   });
 }
@@ -380,6 +390,7 @@ test('same-release inflight and repeated bootstraps share one real controller lo
     newRunner: true,
   });
   expect(controllerRequests).toHaveLength(1);
+  await expectNoSlashCommand(page);
   releaseDelayedController?.();
   await expectCurrentOpen(page);
   await installWorkshopBootstrap(page, bootstrapUrl('current', '?rerun=3'));
@@ -391,14 +402,7 @@ test('restarting a protected script preserves the ready parent controller and pu
   await openTavern(page);
   await installWorkshopBootstrap(page, bootstrapUrl());
   await expectCurrentOpen(page);
-  await page.evaluate(() => {
-    for (const [saved, current] of [
-      ['__initialRuntime', '__DaoyuanWorkshopRuntime__'],
-      ['__initialBridge', '__DaoYuanWorkshopTavernBridge__'],
-      ['__initialApi', 'DaoyuanWorkshopAPI'],
-    ] as const) {
-      Reflect.set(window, saved, Reflect.get(window, current));
-    }
+  const initial = await page.evaluateHandle(() => {
     const runner = document.querySelector<HTMLIFrameElement>('iframe[data-js-slash-runner]');
     const parent = runner?.contentWindow?.parent;
     if (!parent) throw new Error('Missing runner parent');
@@ -406,6 +410,17 @@ test('restarting a protected script preserves the ready parent controller and pu
     const temporary = parent.document.createElement('aside');
     temporary.textContent = 'Runner-owned temporary content';
     parent.document.body.append(temporary);
+    return {
+      runtime: Reflect.get(window, '__DaoyuanWorkshopRuntime__') as BrowserRuntime,
+      api: Reflect.get(window, 'DaoyuanWorkshopAPI') as DaoyuanWorkshopPublicApi,
+    };
+  });
+  expect(await initial.evaluate(({ runtime, api }) => ({
+    runtime: Object.keys(runtime),
+    api: Object.keys(api),
+  }))).toEqual({
+    runtime: ['registerBridge', 'open', 'close', 'uninstall', 'api', 'lifecycle', 'characters'],
+    api: ['open', 'getEntry', 'getImages'],
   });
   await expect(page.getByText('Runner-owned temporary content', { exact: true }))
     .toBeVisible();
@@ -414,19 +429,22 @@ test('restarting a protected script preserves the ready parent controller and pu
     .toHaveCount(0);
   expect(await page.evaluate(() => Object.hasOwn(window, '__runnerOwnedTemporaryValue')))
     .toBe(false);
-  expect(await page.evaluate(() => ({
-    sameRuntime: Reflect.get(window, '__initialRuntime') === Reflect.get(window, '__DaoyuanWorkshopRuntime__'),
-    sameBridge: Reflect.get(window, '__initialBridge') === Reflect.get(window, '__DaoYuanWorkshopTavernBridge__'),
-    sameApi: Reflect.get(window, '__initialApi') === Reflect.get(window, 'DaoyuanWorkshopAPI'),
-  }))).toEqual({ sameRuntime: true, sameBridge: true, sameApi: true });
+  expect(await initial.evaluate(async ({ runtime, api }) => ({
+    sameRuntime: runtime === Reflect.get(window, '__DaoyuanWorkshopRuntime__'),
+    sameApi: api === Reflect.get(window, 'DaoyuanWorkshopAPI'),
+    bridgeRetired: Reflect.get(window, '__DaoYuanWorkshopTavernBridge__') === undefined,
+    entryError: await api.getEntry().then(() => undefined, (error: { code: string }) => error.code),
+  }))).toEqual({ sameRuntime: true, sameApi: true, bridgeRetired: true, entryError: 'WORKSHOP_API_STALE' });
   await installWorkshopBootstrap(page, bootstrapUrl('current', '?restarted=1'), {
     newRunner: true,
   });
   await expectCurrentOpen(page);
-  expect(await page.evaluate(() => ({
-    sameRuntime: Reflect.get(window, '__initialRuntime') === Reflect.get(window, '__DaoyuanWorkshopRuntime__'),
-    sameApi: Reflect.get(window, '__initialApi') === Reflect.get(window, 'DaoyuanWorkshopAPI'),
-  }))).toEqual({ sameRuntime: true, sameApi: true });
+  expect(await initial.evaluate(async ({ runtime, api }) => ({
+    sameRuntime: runtime === Reflect.get(window, '__DaoyuanWorkshopRuntime__'),
+    sameApi: api === Reflect.get(window, 'DaoyuanWorkshopAPI'),
+    entries: (await api.getEntry()).data.entries,
+    registrations: (Reflect.get(window, '__workshopTavernFixture') as TavernFixture).slashCommandRegistrations.length,
+  }))).toEqual({ sameRuntime: true, sameApi: true, entries: [], registrations: 1 });
   expect(controllerRequests).toHaveLength(1);
 });
 
@@ -435,8 +453,8 @@ test('conflicting inflight bootstrap cannot replace the first bridge or load a c
   await installWorkshopBootstrap(page, bootstrapUrl('current', '?delayed=1'));
   await expect.poll(() => controllerRequests.length).toBe(1);
   await page.evaluate(() => Reflect.set(window, '__initialBridge', Reflect.get(window, '__DaoYuanWorkshopTavernBridge__')));
-  await installWorkshopBootstrap(page, bootstrapUrl('other-release'));
-  await expectRecoveryFromBothActions(page);
+  await installWorkshopBootstrap(page, bootstrapUrl('other-release'), { newRunner: true });
+  await expectRecoveryWithoutController(page);
   expect(await page.evaluate(() => Reflect.get(window, '__initialBridge') === Reflect.get(window, '__DaoYuanWorkshopTavernBridge__'))).toBe(true);
   expect(controllerRequests).toHaveLength(1);
   releaseDelayedController?.();
@@ -459,13 +477,13 @@ test('destroying the initiating iframe during load gives the next runner bounded
   await installWorkshopBootstrap(page, bootstrapUrl('current', '?replacement-runner=1'), {
     newRunner: true,
   });
-  await page.getByRole('button', { name: 'Run /dymod' }).click();
+  await page.getByRole('button', { name: '道渊工坊', exact: true }).click();
 
   // Use native browser time: installing a virtual clock before destroying the
   // first realm could keep its cancelled timers alive and conceal this defect.
   await expect(page.getByRole('alert').filter({ hasText: recoveryFragment }))
     .toBeVisible({ timeout: 22_000 });
-  await expectRecoveryFromBothActions(page);
+  await expectRecoveryWithoutController(page);
   expect(controllerRequests).toHaveLength(1);
   expect(await page.evaluate(() => Reflect.get(window, '__initialBridge')
     === Reflect.get(window, '__DaoYuanWorkshopTavernBridge__'))).toBe(true);
@@ -485,10 +503,10 @@ test('destroying the initiating iframe during load gives the next runner bounded
   await installWorkshopBootstrap(page, bootstrapUrl('current', '?replacement-runner=2'), {
     newRunner: true,
   });
-  await page.getByRole('button', { name: 'Run /dymod' }).click();
+  await page.getByRole('button', { name: '道渊工坊', exact: true }).click();
   await expect(page.getByRole('alert').filter({ hasText: recoveryFragment }))
     .toBeVisible({ timeout: 22_000 });
-  await expectRecoveryFromBothActions(page);
+  await expectRecoveryWithoutController(page);
   expect(controllerRequests).toHaveLength(1);
   expect(await page.evaluate(() => Reflect.get(window, '__initialBridge')
     === Reflect.get(window, '__DaoYuanWorkshopTavernBridge__'))).toBe(true);
@@ -499,7 +517,7 @@ test('destroying the initiating iframe during load gives the next runner bounded
 test('a controller bundle with a different release is never published as current', async ({ page }) => {
   await openTavern(page);
   await installWorkshopBootstrap(page, bootstrapUrl('skew'));
-  await expectRecoveryFromBothActions(page);
+  await expectRecoveryWithoutController(page);
   await expect(page.getByRole('alert')).toContainText(/refresh.*Tavern/iu);
   expect(await page.evaluate(() => Object.hasOwn(window, 'DaoyuanWorkshopAPI')))
     .toBe(false);

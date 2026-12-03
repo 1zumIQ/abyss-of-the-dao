@@ -12,10 +12,9 @@ entries or their image index. Its only own methods are `open()`, `getEntry()` an
 
 ## Discovery and runtime upgrades
 
-The user must install/enable Workshop and the script environment must provide
-JS-Slash-Runner's `waitGlobalInitialized()`. A fresh page without a loaded runtime
-has no API; an existing page can retain an older object. Callers that need bounded
-startup must provide their own timeout.
+When Workshop is a required dependency, enable it and use JS-Slash-Runner's
+`waitGlobalInitialized()`. A fresh page without a loaded runtime has no API.
+An existing page can retain an older object.
 
 ```javascript
 await waitGlobalInitialized('DaoyuanWorkshopAPI');
@@ -40,8 +39,115 @@ feedback. Workshop never automatically reloads or disables scripts. See
 On `WORKSHOP_API_STALE`, stop using that reference and use your own fallback.
 An old controller can retain the global while pending writes finish; immediate
 rediscovery can return the same invalid object. Rediscover after user recovery or
-page reinitialization. Do not delete globals, call internal unload methods or
-manipulate private lifecycle state.
+page reinitialization. When the last Workshop runner leaves a page, reads also
+reject with `WORKSHOP_API_STALE`. Enabling a compatible runner publishes the
+live facade again. A live character with no managed entries still returns an
+empty entry list. Do not delete globals or manipulate private lifecycle state.
+
+### Optional discovery (cancellable)
+
+A card can render its bundled image data immediately. This example adds an
+image-availability indicator to the card. Put the following element in the
+component and run the script once when mounting that component, either in a
+Helper message iframe or in the current Tavern page.
+
+```html
+<output id="card-images">Using bundled images</output>
+```
+
+```javascript
+function mountImageIndicator(owner, output) {
+  const mount = Symbol.for('example-card.workshop-image-indicator');
+  if (output[mount]) return output[mount];
+  output[mount] = dispose;
+  const fallback = output.textContent;
+  const ready = 'global_DaoyuanWorkshopAPI_initialized';
+  const changed = 'chat_id_changed';
+  let host = owner;
+  try {
+    while (host.parent !== host && !host.document.querySelector('#chat')) {
+      const parent = host.parent.document.defaultView;
+      if (!parent || parent === host) break;
+      host = parent;
+    }
+  } catch { /* The nearest accessible document is the lookup boundary. */ }
+
+  const helper = typeof owner.eventOn === 'function' && typeof owner.eventRemoveListener === 'function';
+  const native = helper ? undefined : host.SillyTavern?.getContext?.()?.eventSource;
+  const listen = helper ? owner.eventOn.bind(owner) : native?.on?.bind(native);
+  const remove = helper ? owner.eventRemoveListener.bind(owner) : native?.removeListener?.bind(native);
+  let live = true;
+  let waiting = false;
+  let reading = false;
+  let timer;
+
+  function stopWaiting() {
+    if (waiting) remove(ready, onReady);
+    waiting = false;
+    owner.clearTimeout(timer);
+  }
+
+  function dispose() {
+    if (!live) return;
+    live = false;
+    delete output[mount];
+    stopWaiting();
+    remove?.(changed, dispose);
+    owner.removeEventListener('pagehide', dispose);
+    output.textContent = fallback;
+  }
+
+  function onReady() {
+    if (!live || reading) return;
+    const api = host.DaoyuanWorkshopAPI ?? owner.DaoyuanWorkshopAPI;
+    if (typeof api?.getImages !== 'function') return;
+    reading = true;
+    stopWaiting();
+    // Stay in this component's lifecycle. The Tavern emitter awaits listener returns.
+    void (async () => {
+      try {
+        const index = await api.getImages();
+        if (live) output.textContent = Object.keys(index.data.entities).join(', ') || fallback;
+      } catch {
+        dispose(); // Includes a stale facade after the last provider left.
+      }
+    })();
+  }
+
+  owner.addEventListener('pagehide', dispose, { once: true });
+  if (listen && remove) listen(changed, dispose);
+  onReady();
+  if (live && !reading && listen && remove) {
+    waiting = true;
+    timer = owner.setTimeout(dispose, 3000);
+    listen(ready, onReady);
+    onReady(); // Publication could have occurred between lookup and registration.
+  }
+  return dispose;
+}
+
+// A single mount per component. On manual unmount, call this before removing the element.
+const disposeImageIndicator = mountImageIndicator(window, document.getElementById('card-images'));
+```
+
+The output and its lifetime belong to the mounting document. The parent lookup
+also works before Helper has installed a getter in the message iframe. Frame
+disposal, the discovery deadline, and chat replacement release the exact
+registered listener. A pending image read cannot update a disposed component.
+On a new chat, mount the new component with its own local data. Keep the
+chat-readiness callback synchronous and start optional work separately. Tavern
+awaits event callbacks, so returning a remote read or optional discovery promise
+can delay chat rendering.
+
+A timeout only measures elapsed time. Wrapping `waitGlobalInitialized()` in
+`Promise.race` leaves its one-shot listener registered. Helper 4.12.2 also
+wraps `eventOnce` callbacks in the native emitter. Use the removable pair above
+for optional dependencies. DOM ready (`$(() => ...)`), `APP_READY`, and the
+creation of a sibling iframe each describe their own lifecycle. Workshop can
+still be disabled or start later.
+
+Third-party cards and extensions can use this pattern to display bundled data
+while Workshop loads or when it is disabled.
 
 ## Opening Workshop
 

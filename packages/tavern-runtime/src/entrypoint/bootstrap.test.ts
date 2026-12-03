@@ -8,7 +8,7 @@ import {
 } from '../runtime/contracts';
 import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index';
 import { injectWindowModule } from '@daoyuan/embed/host/window-module';
-import { createWorkshopTavernOwnerBridge } from './owner-bridge';
+import { registerHostLifecycle } from '../runtime/host-lifecycle';
 import { resolveWorkshopTavernCharacterRefresh } from './character-refresh';
 
 import {
@@ -17,13 +17,8 @@ import {
   runWorkshopTavernBootstrap,
 } from './bootstrap';
 
-vi.mock('@daoyuan/embed/host/window-module', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@daoyuan/embed/host/window-module')>(),
+vi.mock('@daoyuan/embed/host/window-module', () => ({
   injectWindowModule: vi.fn(async () => undefined),
-}));
-
-vi.mock('./owner-bridge', () => ({
-  createWorkshopTavernOwnerBridge: vi.fn(() => Object.freeze({})),
 }));
 
 vi.mock('./character-refresh', () => ({
@@ -34,9 +29,7 @@ vi.mock('./open-button-event', () => ({
   registerWorkshopOpenButtonEvent: vi.fn(),
 }));
 
-vi.mock('./slash-command', () => ({
-  registerWorkshopSlashCommand: vi.fn(),
-}));
+const createBridge = vi.fn((sourceWindow: Window) => Object.freeze({ sourceWindow }));
 
 function registration() {
   return {
@@ -47,7 +40,7 @@ function registration() {
 }
 
 function sourceWindow(): Window {
-  return { parent: window } as unknown as Window;
+  return Object.assign(new EventTarget(), { parent: window }) as unknown as Window;
 }
 
 function ownedRuntime(): DaoyuanWorkshopRuntime {
@@ -72,6 +65,7 @@ function ownedRuntime(): DaoyuanWorkshopRuntime {
 }
 
 function mountRuntime(runtime: DaoyuanWorkshopRuntime): void {
+  registerHostLifecycle(window, { runtime, createBridge, retireBridge: vi.fn(), installSlashCommand: vi.fn() });
   (window as unknown as Record<string, unknown>)[
     WORKSHOP_TAVERN_RUNTIME_KEY
   ] = runtime;
@@ -89,6 +83,8 @@ afterEach(() => {
     DAOYUAN_WORKSHOP_PUBLIC_API_KEY
   ];
   Reflect.deleteProperty(window, Symbol.for('@daoyuan/workshop/tavern/controller-load'));
+  Reflect.deleteProperty(window, Symbol.for('@daoyuan/workshop/tavern/host-lifecycle'));
+  Reflect.deleteProperty(window, Symbol.for('@daoyuan/workshop/tavern/runners'));
   vi.useRealTimers();
   vi.clearAllMocks();
 });
@@ -148,7 +144,8 @@ describe('Workshop Tavern global discovery', () => {
       const runtime = ownedRuntime();
       mountRuntime(runtime);
       const existingBridge = Object.freeze({ source: 'resident' });
-      const newestBridge = Object.freeze({ source: 'newest-runner' });
+      const frames = [sourceWindow(), sourceWindow()];
+      const currentRunner = () => (Reflect.get(window, WORKSHOP_TAVERN_BRIDGE_KEY) as { sourceWindow?: Window }).sourceWindow;
       Reflect.set(window, WORKSHOP_TAVERN_BRIDGE_KEY, existingBridge);
       const completions: ((refresh: (avatar: string) => unknown) => void)[] = [];
       for (let index = 0; index < 2; index++) {
@@ -156,24 +153,17 @@ describe('Workshop Tavern global discovery', () => {
           new Promise((resolve) => { completions.push(resolve); })
         ));
       }
-      vi.mocked(createWorkshopTavernOwnerBridge).mockReturnValueOnce(newestBridge);
-      const publishers = [vi.fn(), vi.fn((name: string, value: unknown) => {
-        Reflect.set(window, name, value);
-      })];
-      const attempts = publishers.map((initializeGlobal) => bootstrapWorkshopTavern({
-        sourceWindow: sourceWindow(), moduleUrl: 'https://cdn.example.com/controller.js',
-        registration: registration(), initializeGlobal,
+      const attempts = frames.map((frame) => bootstrapWorkshopTavern({
+        sourceWindow: frame, moduleUrl: 'https://cdn.example.com/controller.js',
+        registration: registration(), initializeGlobal: (name: string, value: unknown) => Reflect.set(window, name, value),
       }));
       const first = order === 'older-first' ? 0 : 1;
       completions[first]!(async () => undefined);
       await attempts[first];
-      expect(Reflect.get(window, WORKSHOP_TAVERN_BRIDGE_KEY))
-        .toBe(first === 0 ? existingBridge : newestBridge);
+      expect(currentRunner()).toBe(frames[first]);
       completions[1 - first]!(async () => undefined);
       await attempts[1 - first];
-      expect(Reflect.get(window, WORKSHOP_TAVERN_BRIDGE_KEY)).toBe(newestBridge);
-      expect(runtime.registerBridge).toHaveBeenCalledOnce();
-      expect(publishers[0]).not.toHaveBeenCalled();
+      expect(currentRunner()).toBe(frames[1]);
       expect(Reflect.get(window, DAOYUAN_WORKSHOP_PUBLIC_API_KEY)).toBe(runtime.api);
     },
   );
@@ -273,6 +263,20 @@ describe('Workshop Tavern global discovery', () => {
 
   });
 
+  it('preserves a matching historical controller that cannot retire runner ownership', async () => {
+    document.body.innerHTML = '<main id="chat"></main>';
+    const old = ownedRuntime();
+    Reflect.set(window, WORKSHOP_TAVERN_RUNTIME_KEY, old);
+    const residentBridge = {};
+    Reflect.set(window, WORKSHOP_TAVERN_BRIDGE_KEY, residentBridge);
+    await expect(bootstrapWorkshopTavern({
+      sourceWindow: sourceWindow(), moduleUrl: 'https://cdn.example.com/controller.js',
+      registration: registration(), initializeGlobal: vi.fn(),
+    })).rejects.toMatchObject({ reason: 'incompatible' });
+    expect(Reflect.get(window, WORKSHOP_TAVERN_BRIDGE_KEY)).toBe(residentBridge);
+    expect(old.registerBridge).not.toHaveBeenCalled();
+  });
+
   it('rejects a different release before changing the resident bridge or public API', async () => {
     document.body.innerHTML = '<main id="chat"></main>';
     const runtime = ownedRuntime();
@@ -340,6 +344,51 @@ describe('Workshop Tavern global discovery', () => {
     expect(runtime.registerBridge).not.toHaveBeenCalled();
   });
 
+  it.each(['module first', 'join timeout first'] as const)(
+    'retains a late import after the initiating frame loses its timers (%s)', async (order) => {
+      vi.useFakeTimers();
+      document.body.innerHTML = '<main id="chat"></main>';
+      const start = (frame: Window) => bootstrapWorkshopTavern({
+        sourceWindow: frame, moduleUrl: 'https://cdn.example.com/controller.js',
+        registration: registration(), initializeGlobal: vi.fn(),
+      });
+      const first = sourceWindow();
+      const original = start(first).catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(0);
+      const key = Symbol.for('@daoyuan/workshop/tavern/controller-load');
+      const load = Reflect.get(window, key) as { complete(install: () => DaoyuanWorkshopRuntime, factory: typeof createBridge): void };
+      first.dispatchEvent(new Event('pagehide'));
+      // Blink can drop every timer scheduled by the removed iframe, even on the parent window.
+      vi.clearAllTimers();
+      await vi.advanceTimersByTimeAsync(12_000);
+
+      const joiningFrame = sourceWindow();
+      const rejected = vi.fn();
+      void start(joiningFrame).catch(rejected);
+      await vi.advanceTimersByTimeAsync(0);
+      const install = vi.fn(ownedRuntime);
+      // Deliver the import on either side of the host-clock deadline, independently of timer delivery.
+      const importTime = window.performance.now() + (order === 'module first' ? 8_001 : 7_999);
+      const clock = vi.spyOn(window.performance, 'now').mockReturnValue(importTime);
+      try {
+        if (order === 'join timeout first') {
+          await vi.advanceTimersByTimeAsync(8_000);
+          expect(rejected).toHaveBeenCalledWith(expect.objectContaining({ reason: 'incomplete' }));
+        }
+        load.complete(install, createBridge);
+        expect(install).not.toHaveBeenCalled();
+        expect(Reflect.get(window, key)).toBe(load);
+        await expect(start(sourceWindow())).rejects.toMatchObject({
+          reason: order === 'module first' ? 'controller-timeout' : 'incomplete',
+        });
+        expect(injectWindowModule).toHaveBeenCalledOnce();
+        await original;
+      } finally {
+        clock.mockRestore();
+      }
+    },
+  );
+
   it('does not invoke a foreign accessor installed at a runtime global', async () => {
     document.body.innerHTML = '<main id="chat"></main>';
     const getter = vi.fn(() => { throw new Error('foreign getter'); });
@@ -363,7 +412,7 @@ describe('Workshop Tavern global discovery', () => {
       initializeGlobal: undefined,
     })).rejects.toThrow('initializeGlobal');
 
-    expect(createWorkshopTavernOwnerBridge).not.toHaveBeenCalled();
+    expect(createBridge).not.toHaveBeenCalled();
     expect(runtime.registerBridge).not.toHaveBeenCalled();
     expect((window as unknown as Record<string, unknown>)[
       WORKSHOP_TAVERN_BRIDGE_KEY
@@ -387,7 +436,7 @@ describe('Workshop Tavern global discovery', () => {
       initializeGlobal,
     })).rejects.toMatchObject({ reason: 'foreign' });
 
-    expect(createWorkshopTavernOwnerBridge).not.toHaveBeenCalled();
+    expect(createBridge).not.toHaveBeenCalled();
     expect(runtime.registerBridge).not.toHaveBeenCalled();
     expect(initializeGlobal).not.toHaveBeenCalled();
     expect((window as unknown as Record<string, unknown>)[

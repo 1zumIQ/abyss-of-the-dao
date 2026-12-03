@@ -99,24 +99,16 @@ the Tavern frame directly.
   or when its owner ends, so no later stage starts. A **write deadline** bounds the
   caller's wait only: the write never receives a signal, and a write still pending
   at the deadline is handed back so its fence holds until it settles.
-- An **event watch** subscribes before the operation that should cause the event,
-  so a confirmation cannot be missed, and waits with a bound. An owner write whose
-  expected event never arrives fails at the write deadline and stops observing.
-  SillyTavern's emitter awaits listeners one at a time, so an earlier extension
-  listener that never settles would withhold the event from later ones. Owner
-  save confirmations (`worldinfo_updated`, `settings_updated`) therefore
-  register first with `eventMakeFirst`, falling back to `eventOn` on a Helper
-  without it. Their observers are synchronous, so delivering first delays no
-  other listener. Ordinary subscriptions keep `eventOn`. A first-delivered event
-  is still only accepted after submission started and for the exact target; it
-  never bypasses a native write that is still pending.
+- An **event watch** subscribes before the operation that should cause the event
+  and waits with a bound. Binding confirmation registers its synchronous
+  `settings_updated` observer through `ownerFirstEvents`. The parent page's
+  native `makeFirst` keeps the observer alive through Helper runner teardown
+  and delivers it before other listeners can block it. The fallback uses
+  Helper's `eventMakeFirst`, then `eventOn`.
 - Owner writes run as their own operations. Any pre-write and confirmation reads
-  an older owner owns are bounded and cancelled with them. A current apply
-  Worldbook writer reads neither before writing nor for confirmation, except
-  that the first binding keeps its settings confirmation; its matching save
-  event is only an acknowledgement, and the apply's one fresh final capture
-  supplies durable verification. Write admission, conflicts and partial
-  outcomes are unchanged.
+  an older owner owns are bounded and cancelled with them. The current Worldbook
+  writer awaits the parent page's [native save acknowledgement](./workshop-tavern-host-contract-failure-ownership.md#worldbook-mutation-reads).
+  Apply's final capture supplies the independent durable verification.
 
 ### Tavern host
 
@@ -151,11 +143,10 @@ the existing reply later.
 ### Tavern frame
 
 `connectTavernFrame(frame)` is how Runtime's bootstrap, owner bridge and capture
-reads reach the host. It binds every operation to one script
-frame, the frame that bootstrapped Runtime: Tavern Helper functions run on that
-frame and SillyTavern context methods on its context. HTTP uses the `fetch` of
-the Tavern page that owns the frame, the same window `connectTavernHost` uses,
-because that is the fetch SillyTavern itself requests through. TauriTavern has
+reads reach the host. Tavern Helper functions run on the script frame that
+bootstrapped Runtime. The parent Tavern page owns SillyTavern context calls,
+HTTP requests, native event subscriptions (`ownerEvents` and `ownerFirstEvents`)
+and Worldbook persistence. HTTP uses the parent page's `fetch`. TauriTavern has
 no HTTP server: it serves `/api` by patching `fetch`, always on the page. A
 script frame that navigates again is unpatched until its `load` event, and
 TauriTavern stops patching new frames after the page's first `beforeunload`,
@@ -167,7 +158,7 @@ outlives its frame, so reads rely on their signal and deadline. It
 names each capability Runtime uses (memory reads, Worldbook loads and saves,
 the Worldbook list reload,
 chat reload, character selection and refresh, settings saves, extension prompts,
-the Helper 4.9–4.11 binding and Worldbook writers, script trees, Helper events,
+the Helper 4.9–4.11 binding writer, Worldbook deletion, script trees, Helper events,
 the open button, the slash command, toasts and the character, settings and
 Worldbook HTTP reads and attribute merge) and holds no policy:
 

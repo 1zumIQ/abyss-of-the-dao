@@ -4,6 +4,7 @@ export default {
   packageEntries: { runtimeKind: 'widget', grouping: 'package' },
   allowedEdges: {
     'character-creator': [
+      'embed.host',
       'embed.protocol',
       'i18n.browser',
       'i18n.core',
@@ -15,6 +16,7 @@ export default {
       'content.workshop-identity',
       'ui.clipboard',
       'ui.tokens',
+      'ui.segmented-styles',
       'domain.opening',
       'card-data.opening',
       'card-data.opening-contracts',

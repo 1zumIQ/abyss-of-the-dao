@@ -2,6 +2,8 @@ import 'server-only';
 
 import { normalizePortraitVariant } from '@daoyuan/content/character/domain';
 import type { VersionKey } from '@daoyuan/content/versioning';
+import type { Locale } from '@daoyuan/i18n/core';
+import { localizedPathname } from '@daoyuan/i18n/routing';
 import {
   DEFAULT_SHARE_REV,
   normalizeShareFragment,
@@ -27,6 +29,8 @@ export type ShareSubjectResolver = (
 
 type CreateShareLinkOptions = {
   origin: string;
+  /** The sharer's interface language: the link opens in it and the record keeps it. */
+  locale: Locale;
   store: Pick<ShareStore, 'create'>;
   resolveSubject: ShareSubjectResolver;
   createId?: () => string;
@@ -37,6 +41,7 @@ export async function createShareLink(
   payload: CreateSharePayload,
   {
     origin,
+    locale,
     store,
     resolveSubject,
     createId = createShareId,
@@ -63,13 +68,14 @@ export async function createShareLink(
       ...(portrait ? { portrait } : {}),
       ...(message ? { message } : {}),
       ...(fragment ? { fragment } : {}),
+      locale,
       createdAt: now().toISOString(),
     };
     const created = await store.create(id, storePayload, SHARE_TTL_SECONDS);
     if (created) {
       return {
         id,
-        url: `${origin}/share/${id}`,
+        url: `${origin}${localizedPathname(`/share/${id}`, locale)}`,
         expiresInSeconds: SHARE_TTL_SECONDS,
       };
     }

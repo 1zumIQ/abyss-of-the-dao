@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { DEFAULT_LOCALE, parseLocale } from '@daoyuan/i18n/core';
 import {
   decodeCanonicalWorkshopRouteSegment,
   workshopExactReleasePagePath,
@@ -18,7 +19,7 @@ import {
 import { createWorkshopPageMetadata } from '../../../../../../../_lib/workshop-metadata';
 
 interface ExactReleasePageProps {
-  params: Promise<{ packageId: string; version: string }>;
+  params: Promise<{ locale: string; packageId: string; version: string }>;
 }
 
 export const revalidate = 31_536_000;
@@ -40,6 +41,7 @@ export async function generateMetadata({
   params,
 }: ExactReleasePageProps): Promise<Metadata> {
   const route = await params;
+  const locale = parseLocale(route.locale) ?? DEFAULT_LOCALE;
   const packageId = decodeCanonicalWorkshopRouteSegment(route.packageId);
   const version = decodeCanonicalWorkshopRouteSegment(route.version);
   if (packageId === null || version === null) notFound();
@@ -51,6 +53,7 @@ export async function generateMetadata({
       runtimeEnvironment: readWorkshopRuntimeEnvironment(process.env) ?? undefined,
     },
     workshopExactReleasePagePath(release.packageId, release.version),
+    locale,
     {
       title: `${release.displayName} v${release.version}`,
       description: release.summary,

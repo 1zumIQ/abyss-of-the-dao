@@ -184,10 +184,20 @@ afterEach(() => {
   installWorkshopFailureReporter(() => undefined);
 });
 
-it('hashes image bytes through the shared capability in the Worker runtime', async () => {
-  await expect(sha256(new TextEncoder().encode('abc'))).resolves.toBe(
-    'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
-  );
+const abcSha256 = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
+
+it.each([
+  ['a whole buffer', new TextEncoder().encode('abc')],
+  ['an offset view', new TextEncoder().encode('xabcx').subarray(1, 4)],
+] as const)('hashes exactly the image bytes of %s in the Worker runtime', async (_label, bytes) => {
+  await expect(sha256(bytes)).resolves.toBe(abcSha256);
+});
+
+it('hashes the image bytes it was called with when the caller then reuses its buffer in the Worker runtime', async () => {
+  const bytes = new TextEncoder().encode('abc');
+  const digest = sha256(bytes);
+  bytes.fill(0);
+  await expect(digest).resolves.toBe(abcSha256);
 });
 
 describe('Cloudflare image normalization', () => {
@@ -200,18 +210,21 @@ describe('Cloudflare image normalization', () => {
     const mainOutput = new Promise<ImageTransformationResult>((resolve) => {
       resolveMain = resolve;
     });
+    let bothOutputsStarted!: () => void;
+    const outputsStarted = new Promise<void>((resolve) => { bothOutputsStarted = resolve; });
     provider.output.mockReset()
       .mockReturnValueOnce(mainOutput)
-      .mockResolvedValueOnce(transformationResult(normalizedWebp));
+      .mockImplementationOnce(() => {
+        bothOutputsStarted();
+        return Promise.resolve(transformationResult(normalizedWebp));
+      });
     Object.assign(env, { IMAGES: provider.binding });
 
     const normalization = normalizeWorkshopImage({
       bytes: sourcePng,
       declaredMediaType: 'image/png',
     });
-    await vi.waitFor(() => {
-      expect(provider.output).toHaveBeenCalledTimes(2);
-    });
+    await outputsStarted;
     resolveMain(transformationResult(normalizedWebp));
     const normalized = await normalization;
 

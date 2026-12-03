@@ -19,6 +19,7 @@ import {
   privateStoreIdentityForEnvironment,
 } from '@daoyuan/publication/domain/shared';
 import { submissionContentCodec, submissionContentEnvelopeSchemaV1 } from '@daoyuan/domain/submission/content';
+import { legacyEntryContentMarker } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import {
   asServerOwnedPathname,
   buildPackageImageBlobPathname,
@@ -27,7 +28,12 @@ import {
   type ServerOwnedBlobPathname,
 } from '@daoyuan/blob/workshop';
 import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
-import { inLoggedTransaction, type QueryLogEntry } from '@daoyuan/database/testing/workshop/query-log';
+import {
+  inLoggedTransaction,
+  inRowCountedTransaction,
+  type QueryLogEntry,
+  type ReturnedRowsEntry,
+} from '@daoyuan/database/testing/workshop/query-log';
 import {
   classifyPublicationFailure,
   projectPackageRelease,
@@ -39,8 +45,13 @@ import {
   publicationCanonicalIdentity,
 } from '@daoyuan/publication/server/canonical';
 import {
+  type PublicationBuildFacts,
   type SealPublicationBuildRecord,
 } from '@daoyuan/publication/server/persistence';
+import {
+  publicationFinalizationCheckpoint,
+  publicationFinalizationIdentity,
+} from '@daoyuan/publication/server/verified-build-content';
 import {
   projectWorkshopPublicationError,
   unwrapPublicationPersistenceResult,
@@ -48,7 +59,10 @@ import {
 import { createPublicationAdministrationReads } from '@daoyuan/publication/server/administration-read';
 import { registerWorkshopPublicationManualRetry } from '@daoyuan/publication/server/manual-retry';
 import { createWorkshopPublicationReconciliationService } from './workflow-reconciliation';
-import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
+import type {
+  WorkshopDatabase,
+  WorkshopDatabaseTransaction,
+} from '@daoyuan/database/workshop/contract';
 import * as databaseSchema from '@daoyuan/database/workshop/schema';
 import {
   testDatabase,
@@ -80,6 +94,7 @@ import {
   seedPackageRelationPublication,
   relationTargetPackageId,
   actor,
+  regexEntryId,
   submissionEnvelope,
   sourceLineage,
   publicationAssetFacts,
@@ -174,6 +189,144 @@ async function readUnpublishedQuotaState() {
   return state.rows[0];
 }
 
+const frozenPayloadColumns = {
+  build: '"build_envelope"',
+  plan: '"input_envelope"',
+  submission: '"submission_candidate_envelope"',
+  report: '"report_envelope"',
+} as const;
+
+/** Rows returned by the selects that transfer each frozen payload column. */
+function frozenPayloadRowsRead(
+  entries: readonly ReturnedRowsEntry[],
+): Record<keyof typeof frozenPayloadColumns, number> {
+  const rowsTransferring = (column: string) => entries
+    .filter(({ query }) => query.startsWith('select ') && query.includes(column))
+    .reduce((total, { rowCount }) => total + rowCount, 0);
+  return {
+    build: rowsTransferring(frozenPayloadColumns.build),
+    plan: rowsTransferring(frozenPayloadColumns.plan),
+    submission: rowsTransferring(frozenPayloadColumns.submission),
+    report: rowsTransferring(frozenPayloadColumns.report),
+  };
+}
+
+/** The fixture publication with its artifact and every planned image verified. */
+async function sealFinalizablePublication() {
+  const services = createStepService();
+  const fence = initialPublicationAddress();
+  await services.registerAndClaimAttempt(fence);
+  await services.buildAndPublishArtifact(fence);
+  await publishPreparedAssets(services, fence);
+  return fence;
+}
+
+async function readFinalizationValue(fence: PublicationAddress) {
+  const read = await inTransaction((transaction) => (
+    createDrizzleWorkshopPublicationPersistence().readFinalization(transaction, fence)
+  ));
+  if (!read.ok) throw new Error(`Finalization read failed: ${read.code}`);
+  return read.value;
+}
+
+function relock(fence: PublicationAddress, build: PublicationBuildFacts) {
+  return inTransaction((transaction) => (
+    createDrizzleWorkshopPublicationPersistence().relockFinalization(transaction, fence, build)
+  ));
+}
+
+/** A finalization read and its lock's publication time, taken before a fixture drift. */
+async function readLockedFinalization(fence: PublicationAddress) {
+  const persistence = createDrizzleWorkshopPublicationPersistence();
+  return await inTransaction(async (transaction) => {
+    const finalization = unwrapPublicationPersistenceResult(
+      await persistence.readFinalization(transaction, fence),
+    );
+    const lock = unwrapPublicationPersistenceResult(
+      await persistence.lockFinalization(transaction, fence, finalization),
+    );
+    return { finalization, publishedAt: lock.publishedAt };
+  });
+}
+
+/**
+ * Runs one finalization operation after a fixture drift. The relock and
+ * post-CAS take the facts verified before it, as a later step of the same
+ * invocation would.
+ */
+function finalizeAfterDrift(
+  operation: 'readFinalization' | 'relockFinalization' | 'finalizeReleasePostCas',
+  fence: PublicationAddress,
+  verified: Awaited<ReturnType<typeof readLockedFinalization>>,
+) {
+  const persistence = createDrizzleWorkshopPublicationPersistence();
+  return inTransaction(async (transaction) => {
+    if (operation === 'readFinalization') return await persistence.readFinalization(transaction, fence);
+    if (operation === 'relockFinalization') {
+      return await persistence.relockFinalization(
+        transaction,
+        fence,
+        publicationFinalizationCheckpoint(verified.finalization).build,
+      );
+    }
+    return await persistence.finalizeReleasePostCas(
+      transaction,
+      { fence, ...verified },
+      async () => { throw new Error('Drifted facts reached Registry finalization'); },
+    );
+  });
+}
+
+/** Fails the attempt that sealed the build and claims a manual retry. */
+async function claimManualRetry(
+  services: ReturnType<typeof createStepService>,
+  failedFence: PublicationAddress,
+): Promise<PublicationAddress> {
+  const retryFence = {
+    releasePublicationId: ids.publication,
+    attemptId: ids.retryAttempt,
+  } as const;
+  await services.recordExecutionFailure({
+    phase: 'build_artifact',
+    address: failedFence,
+    failure: {
+      code: 'PUBLICATION_TEST_FAILURE',
+      classification: 'infrastructure',
+      retryable: true,
+      safeMessage: 'Publication integration failure',
+    },
+  });
+  await inTransaction((transaction) => (
+    registerWorkshopPublicationManualRetry(actor, transaction, {
+      releasePublicationId: ids.publication,
+      clientRequestId: ids.retryAttempt,
+    })
+  ));
+  await expect(services.registerAndClaimAttempt(retryFence)).resolves.toEqual({ status: 'acquired' });
+  return retryFence;
+}
+
+function isDeepFrozen(value: unknown): boolean {
+  return value === null || typeof value !== 'object'
+    || (Object.isFrozen(value) && Object.values(value).every(isDeepFrozen));
+}
+
+async function readReleaseCount(): Promise<number> {
+  const result = await testDatabase.database.query<{ count: number }>(
+    'select count(*)::int count from workshop_package_releases where release_publication_id = $1',
+    [ids.publication],
+  );
+  return result.rows[0]!.count;
+}
+
+async function readBuildHash(): Promise<string> {
+  const result = await testDatabase.database.query<{ build_hash: string }>(
+    'select build_hash from workshop_publication_builds where release_publication_id = $1',
+    [ids.publication],
+  );
+  return result.rows[0]!.build_hash;
+}
+
 beforeEach(openPublicationDatabase);
 afterEach(closePublicationDatabase);
 
@@ -184,6 +337,7 @@ describe('Drizzle Publication persistence', () => {
     { operation: 'listAssetTasks', relation: 'workshop_submission_lineage' },
     { operation: 'listAssetTasks', relation: 'workshop_private_image_objects' },
     { operation: 'readFinalization', relation: 'workshop_submission_lineage' },
+    { operation: 'relockFinalization', relation: 'workshop_submission_lineage' },
   ] as const)('keeps a failed $operation database read retryable ($relation)', async ({
     operation,
     relation,
@@ -197,7 +351,18 @@ describe('Drizzle Publication persistence', () => {
     const fence = initialPublicationAddress();
     await services.registerAndClaimAttempt(initialPublicationAddress());
     await services.buildAndPublishArtifact(fence);
-    if (operation === 'readFinalization') await publishPreparedAssets(services, fence);
+    if (operation === 'readFinalization' || operation === 'relockFinalization') {
+      await publishPreparedAssets(services, fence);
+    }
+    // A relock rechecks the build its invocation's full read verified.
+    const verifiedBuild = operation === 'relockFinalization'
+      ? publicationFinalizationCheckpoint(await readFinalizationValue(fence)).build
+      : undefined;
+    const read = async (transaction: WorkshopDatabaseTransaction) => (
+      operation === 'relockFinalization'
+        ? await persistence.relockFinalization(transaction, fence, verifiedBuild!)
+        : await persistence[operation](transaction, fence)
+    );
 
     // Inject a connection failure at the SQL execution boundary, after earlier
     // reads have succeeded, without replacing the persistence implementation.
@@ -210,9 +375,7 @@ describe('Drizzle Publication persistence', () => {
         }
       } },
     }) as unknown as WorkshopDatabase;
-    const error = await unavailableDatabase.transaction(async transaction => (
-      await persistence[operation](transaction, fence)
-    )).catch((failure: unknown) => failure);
+    const error = await unavailableDatabase.transaction(read).catch((failure: unknown) => failure);
     expect(error).toBeInstanceOf(Error);
     expect(classifyPublicationFailure('finalization', error).failure).toMatchObject({
       code: 'PUBLICATION_INFRASTRUCTURE_FAILED',
@@ -221,8 +384,7 @@ describe('Drizzle Publication persistence', () => {
     await expect(readPublicationStatus(ids.publication)).resolves.toMatchObject({
       status: 'running',
     });
-    await expect(inTransaction(async transaction => await persistence[operation](transaction, fence)))
-      .resolves.toMatchObject({ ok: true });
+    await expect(inTransaction(read)).resolves.toMatchObject({ ok: true });
   });
 
   it('rolls back a build seal after failed inventory readback and permits retry', async () => {
@@ -589,8 +751,9 @@ describe('Drizzle Publication persistence', () => {
       if (!read.ok) throw new Error(read.code);
       const lock = await persistence.lockFinalization(transaction, fence, read.value);
       if (!lock.ok) throw new Error(lock.code);
-      const release = projectPackageRelease(read.value, lock.value.publishedAt);
-      const finalized = await persistence.finalizeReleasePostCas(transaction, { fence, release }, async () => null);
+      const finalized = await persistence.finalizeReleasePostCas(transaction, {
+        fence, finalization: read.value, publishedAt: lock.value.publishedAt,
+      }, async () => null);
       if (!finalized.ok) throw new Error(finalized.code);
     });
     await expect(createWorkshopPublicationReconciliationService(
@@ -636,7 +799,38 @@ describe('Drizzle Publication persistence', () => {
     });
   });
 
-  it('fails closed when a canonical BuildPlan drifts from relational approval lineage', async () => {
+  it('reads publication status without reading its frozen build plan', async () => {
+    const publication = createDrizzleWorkshopPublicationPersistence();
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
+      await testDatabase.database.query(`
+        update workshop_release_publications
+        set input_envelope = '{"schemaVersion":4,"data":{"poison":true}}'::jsonb
+        where release_publication_id = $1
+      `, [ids.publication]);
+    });
+    const queries: QueryLogEntry[] = [];
+
+    const status = await inLoggedTransaction(testDatabase.database, queries, (transaction) => (
+      publication.readStatus(transaction, ids.publication)
+    ));
+
+    expect(status).toMatchObject({
+      ok: true,
+      value: {
+        status: 'pending',
+        canRetry: false,
+        packageId,
+        version: draft.version,
+        attempts: [{ status: 'pending' }],
+      },
+    });
+    expect(queries.filter(({ query }) => query.includes(frozenPayloadColumns.plan))).toEqual([]);
+    await expect(inTransaction(transaction => publication.claimAttempt(
+      transaction, initialPublicationAddress(),
+    ))).resolves.toMatchObject({ ok: false, code: 'data_integrity' });
+  });
+
+  it('fails execution closed when a canonical BuildPlan drifts from relational approval lineage and reports a non-retryable status', async () => {
     const publication = createDrizzleWorkshopPublicationPersistence();
     const driftedEnvelope = {
       ...buildPlanEnvelope,
@@ -661,18 +855,6 @@ describe('Drizzle Publication persistence', () => {
       ]);
     });
 
-    const result = await inTransaction((transaction) => publication.readStatus(
-      transaction,
-      ids.publication,
-    ));
-    expect(result).toMatchObject({
-      ok: false, code: 'data_integrity', cause: expect.any(TypeError),
-    });
-    if (result.ok) throw new Error('Expected invalid publication lineage');
-    expect(() => unwrapPublicationPersistenceResult(result)).toThrow(
-      expect.objectContaining({ cause: result.cause }),
-    );
-
     const address = initialPublicationAddress();
     await expect(inTransaction(transaction => publication.claimAttempt(
       transaction, address,
@@ -692,6 +874,13 @@ describe('Drizzle Publication persistence', () => {
       from workshop_publication_attempts where attempt_id = $1
     `, [address.attemptId])).resolves.toMatchObject({
       rows: [{ status: 'failed', started_at: null }],
+    });
+    await expect(readPublicationStatus(ids.publication)).resolves.toMatchObject({
+      status: 'failed',
+      canRetry: false,
+      attempts: [{
+        failure: { data: { code: 'PUBLICATION_INPUT_INVALID', retryable: false } },
+      }],
     });
   });
 
@@ -950,24 +1139,31 @@ describe('Drizzle Publication persistence', () => {
     await services.buildAndPublishArtifact(fence);
     await publishPreparedAssets(services, fence);
 
-    const release = await inTransaction(async (transaction) => {
+    const record = await inTransaction(async (transaction) => {
       const read = await persistence.readFinalization(transaction, fence);
       if (!read.ok) throw new Error(`Finalization read failed: ${read.code}`);
       const lock = await persistence.lockFinalization(transaction, fence, read.value);
       if (!lock.ok) throw new Error(`Finalization lock failed: ${lock.code}`);
-      return projectPackageRelease(read.value, lock.value.publishedAt);
+      return { fence, finalization: read.value, publishedAt: lock.value.publishedAt } as const;
     });
-    const record = { fence, release } as const;
+    // Projects a valid release that names an artifact the sealed inventory does not hold.
+    const differentArtifactEtag = {
+      ...record,
+      finalization: {
+        ...record.finalization,
+        artifact: {
+          ...record.finalization.artifact,
+          destination: {
+            ...record.finalization.artifact.destination,
+            etag: 'different-immutable-etag',
+          },
+        },
+      },
+    };
 
     await expect(inTransaction((transaction) => persistence.finalizeReleasePostCas(
       transaction,
-      {
-        fence,
-        release: {
-          ...release,
-          artifact: { ...release.artifact, etag: 'different-immutable-etag' },
-        },
-      },
+      differentArtifactEtag,
       async () => { throw new Error('Invalid release reached Registry finalization'); },
     ))).resolves.toEqual({ ok: false, code: 'data_integrity' });
 
@@ -1067,13 +1263,7 @@ describe('Drizzle Publication persistence', () => {
     });
     await expect(inTransaction((transaction) => persistence.finalizeReleasePostCas(
       transaction,
-      {
-        fence,
-        release: {
-          ...release,
-          artifact: { ...release.artifact, etag: 'different-immutable-etag' },
-        },
-      },
+      differentArtifactEtag,
       async () => { throw new Error('Invalid replay reached Registry finalization'); },
     ))).resolves.toEqual({ ok: false, code: 'data_integrity' });
     await expect(inTransaction(transaction => persistence.finalizeReleasePostCas(
@@ -1128,7 +1318,7 @@ describe('Drizzle Publication persistence', () => {
       returning package.deleted_at
     `, [relationTargetPackageRecordId, ids.profile])).rows;
 
-    const release = await inTransaction(async (transaction) => {
+    const record = await inTransaction(async (transaction) => {
       const read = await persistence.readFinalization(transaction, fence);
       if (!read.ok) throw new Error(`Finalization read failed: ${read.code}`);
       expect(read.value.relationPackageRecords).toEqual({
@@ -1136,8 +1326,9 @@ describe('Drizzle Publication persistence', () => {
       });
       const lock = await persistence.lockFinalization(transaction, fence, read.value);
       if (!lock.ok) throw new Error(`Finalization lock failed: ${lock.code}`);
-      return projectPackageRelease(read.value, lock.value.publishedAt);
+      return { fence, finalization: read.value, publishedAt: lock.value.publishedAt } as const;
     });
+    const release = projectPackageRelease(record.finalization, record.publishedAt);
     expect(release.relations).toEqual([{
       relationKind: 'dependency',
       targetKind: 'package',
@@ -1145,7 +1336,6 @@ describe('Drizzle Publication persistence', () => {
       targetPackageRecordId: relationTargetPackageRecordId,
       versionRange: '^1.0.0',
     }]);
-    const record = { fence, release } as const;
 
     const sourceDeletedAt = nextMillisecond(release.publishedAt);
     const sourceRestoredAt = nextMillisecond(sourceDeletedAt);
@@ -1226,7 +1416,7 @@ describe('Drizzle Publication persistence', () => {
     await services.registerAndClaimAttempt(initialFence);
     await services.buildAndPublishArtifact(initialFence);
     await publishPreparedAssets(services, initialFence);
-    const release = await inTransaction(async (transaction) => {
+    const { finalization, publishedAt } = await inTransaction(async (transaction) => {
       const read = await persistence.readFinalization(transaction, initialFence);
       if (!read.ok) throw new Error(`Finalization read failed: ${read.code}`);
       const lock = await persistence.lockFinalization(
@@ -1235,36 +1425,16 @@ describe('Drizzle Publication persistence', () => {
         read.value,
       );
       if (!lock.ok) throw new Error(`Finalization lock failed: ${lock.code}`);
-      return projectPackageRelease(read.value, lock.value.publishedAt);
+      return { finalization: read.value, publishedAt: lock.value.publishedAt };
     });
-    const retryFence = {
-      releasePublicationId: ids.publication,
-      attemptId: ids.retryAttempt,
-    } as const;
-    await services.recordExecutionFailure({
-      phase: 'build_artifact',
-      address: initialFence,
-      failure: {
-        code: 'PUBLICATION_TEST_FAILURE',
-        classification: 'infrastructure',
-        retryable: true,
-        safeMessage: 'Publication integration failure',
-      },
-    });
-    await inTransaction((transaction) => (
-      registerWorkshopPublicationManualRetry(actor, transaction, {
-        releasePublicationId: ids.publication,
-        clientRequestId: ids.retryAttempt,
-      })
-    ));
-    await expect(services.registerAndClaimAttempt(retryFence)).resolves.toEqual({ status: 'acquired' });
+    const retryFence = await claimManualRetry(services, initialFence);
 
     // The failed attempt it replaced can no longer finalize.
     await expect(inTransaction((transaction) => persistence.finalizeReleasePostCas(
-      transaction, { fence: initialFence, release }, async () => null,
+      transaction, { fence: initialFence, finalization, publishedAt }, async () => null,
     ))).resolves.toMatchObject({ ok: false, code: 'fence_lost' });
     await expect(inTransaction((transaction) => persistence.finalizeReleasePostCas(
-      transaction, { fence: retryFence, release }, async () => null,
+      transaction, { fence: retryFence, finalization, publishedAt }, async () => null,
     ))).resolves.toEqual({
       ok: true,
       value: {
@@ -1721,6 +1891,256 @@ describe('Drizzle Publication persistence', () => {
 
 });
 
+describe('Publication build replay reads', () => {
+  it.each([false, true])('checks for a sealed build without loading the frozen plan (sealed: %s)', async (sealed) => {
+    const services = createStepService();
+    const fence = initialPublicationAddress();
+    await services.registerAndClaimAttempt(fence);
+    if (sealed) await services.buildAndPublishArtifact(fence);
+    const statements: ReturnedRowsEntry[] = [];
+
+    const read = await inRowCountedTransaction(testDatabase.database, statements, (transaction) => (
+      createDrizzleWorkshopPublicationPersistence().readSealedBuild(transaction, fence)
+    ));
+
+    expect(frozenPayloadRowsRead(statements)).toMatchObject({ plan: 0, build: sealed ? 1 : 0 });
+    expect(read).toMatchObject({ ok: true, value: sealed ? { build: { hash: await readBuildHash() } } : null });
+  });
+});
+
+describe('Publication finalization reads', () => {
+  it('reads the sealed build and frozen submission once and never the frozen plan when reading finalization', async () => {
+    const fence = await sealFinalizablePublication();
+    const statements: ReturnedRowsEntry[] = [];
+
+    const read = await inRowCountedTransaction(testDatabase.database, statements, (transaction) => (
+      createDrizzleWorkshopPublicationPersistence().readFinalization(transaction, fence)
+    ));
+
+    expect(frozenPayloadRowsRead(statements)).toEqual({ build: 1, plan: 0, submission: 1, report: 0 });
+    expect(read).toMatchObject({ ok: true, value: { build: { hash: await readBuildHash() } } });
+  });
+
+  it('rechecks a verified finalization under lock without transferring a frozen payload', async () => {
+    const fence = await sealFinalizablePublication();
+    const checkpoint = publicationFinalizationCheckpoint(await readFinalizationValue(fence));
+    const statements: ReturnedRowsEntry[] = [];
+
+    const relocked = await inRowCountedTransaction(testDatabase.database, statements, (transaction) => (
+      createDrizzleWorkshopPublicationPersistence().relockFinalization(transaction, fence, checkpoint.build)
+    ));
+
+    if (!relocked.ok) throw new Error(`Finalization relock failed: ${relocked.code}`);
+    expect(publicationFinalizationIdentity(relocked.value)).toBe(checkpoint.identity);
+    expect(frozenPayloadRowsRead(statements)).toEqual({ build: 0, plan: 0, submission: 0, report: 0 });
+  });
+
+  it('keeps only the identity and lock facts in a finalization checkpoint', async () => {
+    const read = await readFinalizationValue(await sealFinalizablePublication());
+
+    const checkpoint = publicationFinalizationCheckpoint(read);
+
+    expect(isDeepFrozen(checkpoint)).toBe(true);
+    expect(checkpoint.build).not.toHaveProperty('envelope');
+    expect(checkpoint.build.data.buildPlan.data).not.toHaveProperty('approvalCatalog');
+    expect(Object.keys(checkpoint).sort()).toEqual(['build', 'identity', 'relationPackageRecords']);
+    expect(checkpoint.identity).toBe(publicationFinalizationIdentity(read));
+  });
+
+  it('reports a changed object ledger to the recheck', async () => {
+    const fence = await sealFinalizablePublication();
+    const checkpoint = publicationFinalizationCheckpoint(await readFinalizationValue(fence));
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
+      await testDatabase.database.query(`
+        update workshop_release_publication_objects
+        set etag = 'rewritten-artifact-etag'
+        where release_publication_id = $1 and kind = 'artifact'
+      `, [ids.publication]);
+    });
+
+    const relocked = await relock(fence, checkpoint.build);
+
+    if (!relocked.ok) throw new Error(`Finalization relock failed: ${relocked.code}`);
+    expect(publicationFinalizationIdentity(relocked.value)).not.toBe(checkpoint.identity);
+  });
+
+  it.each([
+    'relockFinalization',
+    'finalizeReleasePostCas',
+  ] as const)('fails closed when the locked build is not the verified build (%s)', async (operation) => {
+    const fence = await sealFinalizablePublication();
+    const verified = await readLockedFinalization(fence);
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
+      await testDatabase.database.query(`
+        update workshop_publication_builds set build_hash = $2
+        where release_publication_id = $1
+      `, [ids.publication, 'f'.repeat(64)]);
+    });
+
+    await expect(finalizeAfterDrift(operation, fence, verified))
+      .resolves.toEqual({ ok: false, code: 'data_integrity' });
+    await expect(readReleaseCount()).resolves.toBe(0);
+  });
+
+  it('keeps the execution fence on the recheck', async () => {
+    const services = createStepService();
+    const initialFence = initialPublicationAddress();
+    await services.registerAndClaimAttempt(initialFence);
+    await services.buildAndPublishArtifact(initialFence);
+    await publishPreparedAssets(services, initialFence);
+    const checkpoint = publicationFinalizationCheckpoint(await readFinalizationValue(initialFence));
+    await claimManualRetry(services, initialFence);
+
+    await expect(relock(initialFence, checkpoint.build))
+      .resolves.toEqual({ ok: false, code: 'fence_lost' });
+  });
+
+  it.each([
+    'readFinalization',
+    'relockFinalization',
+    'finalizeReleasePostCas',
+  ] as const)('fails closed when relational approval lineage drifts from the sealed build\'s plan (%s)', async (operation) => {
+    const fence = await sealFinalizablePublication();
+    const verified = await readLockedFinalization(fence);
+    // The plan and its hash stay untouched, so the build still names the plan.
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
+      await testDatabase.database.query(`
+        update workshop_package_version_workflows set base_release_id = $2
+        where work_item_id = $1
+      `, [ids.workItem, publicationFixtureUuid(0x758)]);
+    });
+
+    const result = await finalizeAfterDrift(operation, fence, verified);
+
+    expect(result).toMatchObject({ ok: false, code: 'data_integrity' });
+    await expect(readReleaseCount()).resolves.toBe(0);
+  });
+
+  it.each([
+    { operation: 'readFinalization', code: 'state_conflict' },
+    { operation: 'relockFinalization', code: 'state_conflict' },
+    { operation: 'finalizeReleasePostCas', code: 'data_integrity' },
+  ] as const)('fails closed when the frozen plan identity no longer matches the sealed build ($operation)', async ({
+    operation,
+    code,
+  }) => {
+    const fence = await sealFinalizablePublication();
+    const verified = await readLockedFinalization(fence);
+    // A coherent plan rewrite whose lineage still equals the relational columns.
+    const driftedEnvelope = {
+      ...buildPlanEnvelope,
+      data: { ...buildPlanEnvelope.data, frozenAt: '2026-07-19T00:00:01.000Z' },
+    };
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
+      await testDatabase.database.query(`
+        update workshop_release_publications
+        set input_envelope = $2::jsonb, input_hash = $3
+        where release_publication_id = $1
+      `, [ids.publication, JSON.stringify(driftedEnvelope), canonicalHash(driftedEnvelope)]);
+    });
+
+    await expect(finalizeAfterDrift(operation, fence, verified))
+      .resolves.toEqual({ ok: false, code });
+    await expect(readReleaseCount()).resolves.toBe(0);
+  });
+
+  it.each([
+    ['envelope', `submission_candidate_envelope = jsonb_set(
+      submission_candidate_envelope, '{data,summary}', '"Corrupted content"'::jsonb
+    )`],
+    ['payload bytes', 'submission_payload_bytes = submission_payload_bytes + 1'],
+  ] as const)('rejects a frozen Submission whose stored identity no longer matches when reading finalization (%s)', async (_label, assignment) => {
+    const fence = await sealFinalizablePublication();
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
+      await testDatabase.database.query(`
+        update workshop_validation_runs set ${assignment}
+        where validation_run_id = $1
+      `, [ids.validationRun]);
+    });
+
+    await expect(inTransaction((transaction) => (
+      createDrizzleWorkshopPublicationPersistence().readFinalization(transaction, fence)
+    ))).resolves.toEqual({ ok: false, code: 'data_integrity' });
+  });
+
+  it('accepts a backfilled frozen Submission that keeps its recorded identity when reading finalization', async () => {
+    const fence = await sealFinalizablePublication();
+    const unmarked = await readFinalizationValue(fence);
+    const stored = unmarked.submissionContent.data.entries[regexEntryId];
+    if (stored === undefined || !('source' in stored) || stored.source.kind !== 'draft_private') {
+      throw new Error('Expected a draft-private Regex reference fixture');
+    }
+    // The backfilled v3 form: only the moved body is a marker naming its resource.
+    const markedEnvelope = {
+      schemaVersion: 3,
+      data: {
+        ...submissionEnvelope.data,
+        entries: {
+          ...submissionEnvelope.data.entries,
+          [regexEntryId]: {
+            type: 'regex',
+            content: legacyEntryContentMarker(stored.source, {
+              name: stored.name,
+              enabled: stored.enabled,
+              localId: 'localId' in stored ? stored.localId : null,
+            }),
+          },
+        },
+      },
+    };
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
+      await testDatabase.database.query(`
+        update workshop_validation_runs set submission_candidate_envelope = $2::jsonb
+        where validation_run_id = $1
+      `, [ids.validationRun, JSON.stringify(markedEnvelope)]);
+    });
+
+    const read = await readFinalizationValue(fence);
+
+    expect(read.submissionContent).toMatchObject({
+      envelope: markedEnvelope,
+      hash: unmarked.submissionContent.hash,
+      payloadBytes: unmarked.submissionContent.payloadBytes,
+    });
+    expect(read.submissionContent.data).toEqual(unmarked.submissionContent.data);
+  });
+
+  it.each([
+    'materializes',
+    'replays',
+  ] as const)('completes post-CAS finalization from the transaction\'s verified read without re-reading frozen payloads (%s)', async (mode) => {
+    const persistence = createDrizzleWorkshopPublicationPersistence();
+    const fence = await sealFinalizablePublication();
+    const finalize = async (transaction: WorkshopDatabaseTransaction) => {
+      const read = unwrapPublicationPersistenceResult(
+        await persistence.readFinalization(transaction, fence),
+      );
+      const lock = unwrapPublicationPersistenceResult(
+        await persistence.lockFinalization(transaction, fence, read),
+      );
+      return unwrapPublicationPersistenceResult(await persistence.finalizeReleasePostCas(
+        transaction,
+        { fence, finalization: read, publishedAt: lock.publishedAt },
+        async () => null,
+      ));
+    };
+    if (mode === 'replays') await inTransaction(finalize);
+    const statements: ReturnedRowsEntry[] = [];
+
+    const finalized = await inRowCountedTransaction(testDatabase.database, statements, finalize);
+
+    const changed = mode === 'materializes';
+    expect(frozenPayloadRowsRead(statements)).toEqual({ build: 1, plan: 0, submission: 1, report: 0 });
+    expect(finalized).toMatchObject({
+      materialized: { releaseId: ids.plannedRelease, changed },
+      completed: { releaseId: ids.plannedRelease, changed, cleanupOutboxIds: [] },
+    });
+    await expect(readPublicationStatus(ids.publication)).resolves.toMatchObject({
+      status: 'succeeded', releaseId: ids.plannedRelease,
+    });
+  });
+});
+
 type PublicationAddress = Readonly<{
   releasePublicationId: string;
   attemptId: string;
@@ -1789,7 +2209,9 @@ async function finalizePublication(fence: PublicationAddress) {
     if (!lock.ok) throw new Error(`Finalization lock failed: ${lock.code}`);
     const release = projectPackageRelease(read.value, lock.value.publishedAt);
     const finalized = await persistence.finalizeReleasePostCas(
-      transaction, { fence, release }, () => recordRegistryReleaseHandoff(transaction, release),
+      transaction,
+      { fence, finalization: read.value, publishedAt: lock.value.publishedAt },
+      () => recordRegistryReleaseHandoff(transaction, release),
     );
     if (!finalized.ok) throw new Error(`Finalization failed: ${finalized.code}`);
     return release;

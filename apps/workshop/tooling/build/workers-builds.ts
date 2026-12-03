@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { runCommand } from '@daoyuan/cli/command';
 import { formatCliFailure } from '@daoyuan/cli/failure';
 import { withoutBuildCacheCredentials, workersBuildCache } from '@daoyuan/workers-builds/cache';
+import { assertWorkersBuildNodeRuntime } from '@daoyuan/workers-builds/node-runtime';
 import { readSentryUploadConfiguration, SENTRY_SOURCE_MAPS_ENV } from '@daoyuan/cli/sentry';
 
 import {
@@ -65,6 +66,7 @@ async function publish(
 }
 
 async function main(): Promise<void> {
+  assertWorkersBuildNodeRuntime(monorepoRoot);
   const action = actionSchema.parse(process.argv[2]);
   if (action === 'prepare') await prepare(process.env);
   else await publish(process.env, action);
