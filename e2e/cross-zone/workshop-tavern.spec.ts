@@ -24,7 +24,6 @@ import {
   WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
 } from '@daoyuan/domain/tavern';
 import { workshopShell as shell } from '../fixtures/app-copy';
-import { expectKnownProductBug } from '../fixtures/known-product-bugs';
 
 const packageId =
   'mod:pub_v1_0123456789abcdef0123456789abcdef.private_fetch';
@@ -903,8 +902,6 @@ test('the connected Workshop page recovers from runner reloads and character cha
     name: 'Read character',
     exact: true,
   });
-  // The development preview can fail while the connected Tavern shell remains usable.
-  expectKnownProductBug('workshopLocalPreviewDevCrash');
   await expect(captureAction).toHaveCount(1);
   await expect(captureAction).toBeVisible();
   const configurationHeading = surface.getByRole('heading', {
@@ -944,7 +941,9 @@ test('the connected Workshop page recovers from runner reloads and character cha
   await expect(modal).toBeVisible();
   await expect(pageCloseButton).toBeVisible();
   await expect(captureAction).toBeVisible();
-  await expect(surface.getByRole('alert')).toHaveCount(0);
+  // The router's route announcer is an empty alert region on every page; an
+  // error alert carries its message.
+  await expect(surface.getByRole('alert').filter({ hasText: /\S/u })).toHaveCount(0);
   await pageCloseButton.click();
   await expect(modal).toBeHidden();
   expect(await invokeWorkshopSlashCommand(page)).toBe('');
