@@ -4,6 +4,35 @@ Website: [daoyuan.mayuworld.com](https://daoyuan.mayuworld.com).
 These notes describe user-visible releases; current implementation and deployment
 contracts belong to architecture specifications and operational runbooks.
 
+## Production update — December 3, 2026
+
+- **Character Creator 1.1.0.** The opening editor brings fortunes, techniques
+  and companions into a consistent layout and makes large fortune lists easier
+  to browse. Recovering an interrupted opening now shows its progress and offers
+  Stop while generation is cancellable. The update also fixes first-turn
+  generation with affected non-streaming models and preserves the Creator
+  panel in TauriTavern.
+  [Opening recovery](https://github.com/1zumIQ/abyss-of-the-dao/pull/799),
+  [editor redesign](https://github.com/1zumIQ/abyss-of-the-dao/pull/800).
+- **Tavern and Workshop.** Restoring a chat stays responsive when the Wiki or
+  Workshop is unreachable. The Creator loads its online preset directory when
+  requested, and cold-start Applause preserves the first gesture. Workshop
+  detects conflicting managed Worldbook IDs before writing and keeps ownership
+  of an admitted save even if the Helper runner closes.
+  [Tavern startup](https://github.com/1zumIQ/abyss-of-the-dao/pull/792),
+  [Worldbook saves](https://github.com/1zumIQ/abyss-of-the-dao/pull/798).
+- **Chinese pages and sharing.** Wiki and Workshop have dedicated Chinese
+  addresses that search engines can index. Shared character links and their
+  previews follow the sharer's language.
+  [Locale URLs](https://github.com/1zumIQ/abyss-of-the-dao/pull/765).
+- **Publication and rankings.** Workshop reads less data during publication and
+  review, and Wiki refreshes use the affected catalog scope. The runtime update
+  improves cache refresh recovery, login retries, download counts and Applause
+  rankings.
+  [Publication and caching](https://github.com/1zumIQ/abyss-of-the-dao/pull/766),
+  [service fixes](https://github.com/1zumIQ/abyss-of-the-dao/pull/791),
+  [runtime upgrade](https://github.com/1zumIQ/abyss-of-the-dao/pull/793).
+
 ## V5.4-0917
 
 Updated v5.4 character portraits, including Yaoxi, Liweixi and Yefenyuan.
