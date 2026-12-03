@@ -26,8 +26,8 @@ import { isCreatorFailure, needsDraftReload } from '../diagnostics';
 const props = defineProps<{ options: CharacterCreatorOptions }>();
 const { host, directoryClient } = props.options;
 const {
-  draft, step, selectedCompanion, directory, saved, saveError, blockingError, status,
-  busy, pending, recoveryAction, canRun, targetChanged, externalChange, history, conflict, skipped, issues, canEdit,
+  draft, step, selectedCompanion, directory, saved, saving, saveError, blockingError, status,
+  busy, activeAction, canCancel, cancel, pending, recoveryAction, canRun, targetChanged, externalChange, history, conflict, skipped, issues, canEdit,
   edit, flush, applyPreset, applyAtom, resolveConflicts, changeMode, undo, run, reload, reset, reportError,
 } = useCharacterCreator(props.options);
 type PresetPage = { kind: 'gallery' } | { kind: 'atomic'; field: AtomicField; apply?: (value: unknown) => void };
@@ -42,13 +42,31 @@ const accessExpanded = ref(false);
 const accessContainer = ref<HTMLElement>();
 const accessClose = ref<HTMLButtonElement>();
 const globalError = computed(() => blockingError.value || saveError.value);
+const starting = computed(() => activeAction.value === 'start');
+const showPendingBanner = computed(() => Boolean(pending.value) && !starting.value);
+const showPendingStatus = computed(() => showPendingBanner.value && status.value !== globalError.value && (busy.value || isCreatorFailure(status.value)));
+const feedbackStatus = computed(() => starting.value || showPendingStatus.value || status.value === globalError.value ? null : status.value);
+const resumeLabel = computed(() => {
+  if (activeAction.value === 'resume') {
+    return ccText(recoveryAction.value === 'generate' ? 'Regenerating first turn…' : 'Continuing opening…');
+  }
+  return ccText(recoveryAction.value === 'generate' ? 'Regenerate first turn' : 'Continue opening');
+});
 const accessVisible = computed(() => accessExpanded.value && directory.value.status === 'access-required');
 let accessTrigger: HTMLElement | null = null;
 const editorHeading = ref<HTMLElement>();
 const content = ref<HTMLElement>();
 const stepNavigation = ref<HTMLElement>();
 const version = host.target?.coreVersion ?? DEFAULT_OPENING_CORE_VERSION;
-const saveLabel = computed(() => targetChanged.value ? ccText('Chat changed') : externalChange.value ? ccText('Another window has changes') : saveError.value || blockingError.value ? ccText('Draft could not be saved') : !host.target ? ccText('Editing on this page only') : saved.value ? ccText('Draft saved locally') : ccText('Saving draft…'));
+const saveLabel = computed(() => {
+  if (targetChanged.value) return ccText('Chat changed');
+  if (externalChange.value) return ccText('Another window has changes');
+  if (globalError.value) return ccText('Draft could not be saved');
+  if (pending.value) return ccText('Unfinished opening');
+  if (!host.target) return ccText('Editing on this page only');
+  if (saving.value) return ccText('Saving draft…');
+  return ccText(saved.value ? 'Draft saved locally' : 'Draft not saved yet');
+});
 let unmountAccess: (() => void) | undefined;
 let disconnectLocale: (() => void) | undefined;
 onMounted(() => { disconnectLocale = connectCreatorLocale(); });
@@ -297,19 +315,31 @@ function switchOpening(kind: 'fixed' | 'generated') {
         </button>
       </div>
       <section
-        v-if="pending"
+        v-if="showPendingBanner"
         class="cc-pending"
         aria-labelledby="cc-pending-heading"
       >
         <h2 id="cc-pending-heading">
           {{ ccText('The previous opening is incomplete') }}
         </h2>
-        <p v-if="recoveryAction === 'generate' && !(isCreatorFailure(status) && status.outcome === 'opening-awaiting-generation')">
+        <p v-if="activeAction !== 'resume' && activeAction !== 'retry' && recoveryAction === 'generate' && !(isCreatorFailure(status) && status.outcome === 'opening-awaiting-generation')">
           {{ ccText('Floor zero is saved. You can generate the first turn again.') }}
         </p>
-        <p v-else-if="pending.layout === 'two-message' && pending.values.opening.kind === 'generated' && pending.firstText !== null">
+        <p v-else-if="pending?.layout === 'two-message' && pending.values.opening.kind === 'generated' && pending.firstText !== null">
           {{ ccText('The first turn is ready. Continue to use the same text.') }}
         </p>
+        <div
+          v-if="showPendingStatus && status"
+          class="cc-pending__status"
+          role="status"
+          aria-live="polite"
+        >
+          <p>{{ ccText(status.key, status.params) }}</p>
+          <FailureDetails
+            v-if="!busy && isCreatorFailure(status)"
+            :failure="status"
+          />
+        </div>
         <div class="cc-editor-actions">
           <button
             type="button"
@@ -317,16 +347,24 @@ function switchOpening(kind: 'fixed' | 'generated') {
             :disabled="!canRun"
             @click="run('resume')"
           >
-            {{ ccText(recoveryAction === 'generate' ? 'Regenerate first turn' : 'Continue opening') }}
+            {{ resumeLabel }}
           </button>
           <button
-            v-if="recoveryAction === 'replace-worldbook'"
+            v-if="recoveryAction === 'replace-worldbook' || activeAction === 'retry'"
             type="button"
             class="cc-button cc-button--quiet"
             :disabled="!canRun"
             @click="run('retry')"
           >
-            {{ ccText('Retry with another worldbook') }}
+            {{ ccText(activeAction === 'retry' ? 'Retrying with another worldbook…' : 'Retry with another worldbook') }}
+          </button>
+          <button
+            v-if="busy && canCancel"
+            type="button"
+            class="cc-button cc-button--quiet"
+            @click="cancel"
+          >
+            {{ ccText('Stop') }}
           </button>
         </div>
       </section>
@@ -509,22 +547,25 @@ function switchOpening(kind: 'fixed' | 'generated') {
             v-else
             :draft="draft"
             :issues="issues"
+            :disabled="!canEdit"
+            :can-start="canRun && Boolean(host.target) && !pending"
+            :pending="Boolean(pending)"
             @edit="goToStep"
           />
         </main>
       </div>
       <div
-        v-if="status || skipped.length"
+        v-if="feedbackStatus || skipped.length"
         class="cc-feedback"
         aria-live="polite"
         aria-atomic="true"
       >
-        <p v-if="status">
-          {{ ccText(status.key, status.params) }}
+        <p v-if="feedbackStatus">
+          {{ ccText(feedbackStatus.key, feedbackStatus.params) }}
         </p>
         <FailureDetails
-          v-if="isCreatorFailure(status) && status !== globalError"
-          :failure="status"
+          v-if="isCreatorFailure(feedbackStatus)"
+          :failure="feedbackStatus"
         />
         <ul v-if="skipped.length">
           <li
@@ -547,7 +588,15 @@ function switchOpening(kind: 'fixed' | 'generated') {
     <footer class="cc-footer">
       <div class="cc-save-status">
         <span aria-hidden="true">{{ saved ? '✓' : '◇' }}</span>
-        <span>{{ saveLabel }}</span>
+        <span role="status">{{ starting ? ccText(status?.key ?? 'Starting story…', status?.params) : saveLabel }}</span>
+        <button
+          v-if="busy && canCancel && !showPendingBanner"
+          type="button"
+          class="cc-button cc-button--quiet"
+          @click="cancel"
+        >
+          {{ ccText('Stop') }}
+        </button>
       </div>
       <div
         v-if="!presetPage"
@@ -563,7 +612,7 @@ function switchOpening(kind: 'fixed' | 'generated') {
         </button>
         <span class="cc-footer__progress">0{{ step + 1 }} / 05</span>
         <button
-          v-if="step < 4"
+          v-if="step < 4 && !starting"
           type="button"
           class="cc-button cc-button--primary"
           :aria-label="`${ccText('Next: ')}${steps[step + 1]!.title}`"
@@ -578,7 +627,7 @@ function switchOpening(kind: 'fixed' | 'generated') {
           :disabled="!canRun || !host.target || Boolean(pending)"
           @click="run('start')"
         >
-          {{ busy ? ccText('Starting story…') : ccText('Start game') }} <CcIcon name="forward" />
+          {{ ccText(starting ? 'Starting story…' : 'Start game') }} <CcIcon name="forward" />
         </button>
       </div>
     </footer>
