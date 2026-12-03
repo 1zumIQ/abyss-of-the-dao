@@ -1,6 +1,6 @@
 import type { WorkshopTavernFailureDiagnostic } from '@daoyuan/domain/tavern';
 
-import { readProperty } from './values';
+import { isHostRecord, readProperty } from './values';
 
 /** How long a caller waits for one host read before it reports `host-operation-timeout`. */
 export const HOST_READ_TIMEOUT_MS = 30_000;
@@ -12,7 +12,24 @@ export type HostFailureReason = NonNullable<WorkshopTavernFailureDiagnostic['rea
 const HOST_FAILURE_CODE = 'DAOYUAN_WORKSHOP_HOST_FAILURE';
 export const HOST_FAILURE_OWNER = 'daoyuan-workshop-tavern-owner';
 export const MUTATION_NOT_SUBMITTED_CODE = 'DAOYUAN_WORKSHOP_MUTATION_NOT_SUBMITTED';
+const MUTATION_CONFLICT_CODE = 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT';
 const OPERATION_ENDED_CODE = 'DAOYUAN_TAVERN_OPERATION_ENDED';
+
+/** The bridge and its adapter may belong to different bundles. */
+export function isMutationConflict(error: unknown): boolean {
+  return isHostRecord(error) && error.code === MUTATION_CONFLICT_CODE && error.owner === HOST_FAILURE_OWNER;
+}
+
+export function throwMutationConflict(message: string): never {
+  throw Object.assign(new TypeError(message), { code: MUTATION_CONFLICT_CODE, owner: HOST_FAILURE_OWNER });
+}
+
+export function throwMutationNotSubmitted(cause: unknown): never {
+  throw Object.assign(new TypeError('SillyTavern persistence was not confirmed', { cause }), {
+    code: MUTATION_NOT_SUBMITTED_CODE,
+    owner: HOST_FAILURE_OWNER,
+  });
+}
 
 /**
  * Local typed cause. Separately built bundles run in the same Tavern window,

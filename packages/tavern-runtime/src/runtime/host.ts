@@ -1,5 +1,6 @@
 import { registerWorkshopSlashCommand, releaseWorkshopSlashCommand } from '../entrypoint/slash-command';
 import { registerHostLifecycle } from './host-lifecycle';
+import { createWorkshopTavernOwnerBridge } from '../entrypoint/owner-bridge';
 import { tavernText } from '../messages';
 import {
   isWorkshopTavernApplyPhaseDismissible,
@@ -148,6 +149,7 @@ function isApplyTerminal(message: WorkshopTavernHostMessage): message is ApplyTe
 
 type MutationLatch = Readonly<{
   session: ActiveSession;
+  bridge: unknown;
   actionId: string;
   terminal: ApplyTerminal | null;
   acknowledged: boolean;
@@ -1207,6 +1209,7 @@ function updateApplyState(
       if (mutation === null) {
         state.mutation = Object.freeze({
           session,
+          bridge: state.bridge,
           actionId: message.actionId,
           terminal: null,
           acknowledged: false,
@@ -2171,6 +2174,7 @@ function createRuntime(
       state.contentRefreshPending = false;
       state.opener = null;
       if (state.mutation !== null) {
+        state.mutation.session.attempt?.controller.invalidate();
         disposeExternalAuthBridge(state.mutation.session);
         if (state.modal !== null) {
           state.modal.root.hidden = true;
@@ -2195,15 +2199,21 @@ function createRuntime(
   state.runtime = runtime;
   const removeHostLifecycle = registerHostLifecycle(window, {
     runtime,
+    createBridge: createWorkshopTavernOwnerBridge,
     retireBridge(bridge) {
-      if (state.disposed || (state.deferredBridge ?? state).bridge !== bridge) return;
+      if (state.disposed) return;
+      const mutation = state.mutation;
+      if (mutation && mutation.bridge === bridge) {
+        // The current write may settle. This runner may submit no subsequent write.
+        mutation.session.attempt?.controller.invalidate();
+      }
+      if ((state.deferredBridge ?? state).bridge !== bridge) return;
       removeOwnedGlobal(WORKSHOP_TAVERN_BRIDGE_KEY, bridge);
       stopContentRuntimeRefresh(state);
       state.contentWorldbookNames = null;
       state.contentRefreshPending = false;
       state.bridge = undefined;
       const attempt = beginContentRuntimeAttempt(state);
-      const mutation = state.mutation;
       if (mutation) {
         // The writer keeps its adapter until terminal acknowledgement and idle.
         // A deferred absence also prevents its readback from publishing old data.

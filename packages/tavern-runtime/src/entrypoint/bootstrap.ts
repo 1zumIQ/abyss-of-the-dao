@@ -27,8 +27,8 @@ import {
 import { notifyWorkshopEntryIndexStateChanged } from '../runtime/entry-index-state';
 import { getHostLifecycle } from '../runtime/host-lifecycle';
 import { registerWorkshopOpenButtonEvent } from './open-button-event';
-import { createWorkshopTavernOwnerBridge } from './owner-bridge';
-import { resolveWorkshopTavernCharacterRefresh } from './character-refresh';
+import type { createWorkshopTavernOwnerBridge } from './owner-bridge';
+import { resolveWorkshopTavernCharacterRefresh, type WorkshopTavernCharacterRefresh } from './character-refresh';
 import { createHostOperationScope } from '../host-operations/scope';
 import { workshopTavernFailureReporter } from '../runtime/console-diagnostics';
 import { showWorkshopBootstrapFailure } from './bootstrap-notice';
@@ -37,6 +37,8 @@ const CONTROLLER_READY_TIMEOUT_MS = 20_000;
 const CONTROLLER_LOAD_KEY = Symbol.for('@daoyuan/workshop/tavern/controller-load');
 const RUNNERS = Symbol.for('@daoyuan/workshop/tavern/runners');
 type Runner = {
+  sourceWindow: Window;
+  refresh?: WorkshopTavernCharacterRefresh;
   bridge?: Readonly<Record<string, unknown>>;
   runtime?: DaoyuanWorkshopRuntime;
   publish(runtime: DaoyuanWorkshopRuntime): void;
@@ -92,10 +94,10 @@ function requireInitializeGlobal(value: unknown): InitializeGlobal {
   return value as InitializeGlobal;
 }
 
-function hostRuntime(
+function installedHost(
   target: Window,
   registration: WorkshopTavernRuntimeRegistration,
-): DaoyuanWorkshopRuntime | undefined {
+) {
   const inspection = inspectDaoyuanWorkshopRuntime(
     readWorkshopTavernGlobal(target, WORKSHOP_TAVERN_RUNTIME_KEY),
     readWorkshopTavernGlobal(target, DAOYUAN_WORKSHOP_PUBLIC_API_KEY),
@@ -103,10 +105,9 @@ function hostRuntime(
   if (inspection.kind === 'absent') return undefined;
   if (inspection.kind !== 'current') throw new WorkshopRuntimeAdmissionError(inspection.kind);
   requireMatchingWorkshopRuntime(inspection.runtime, registration);
-  if (!getHostLifecycle(target, inspection.runtime)) {
-    throw new WorkshopRuntimeAdmissionError('incompatible');
-  }
-  return inspection.runtime;
+  const lifecycle = getHostLifecycle(target, inspection.runtime);
+  if (!lifecycle) throw new WorkshopRuntimeAdmissionError('incompatible');
+  return lifecycle;
 }
 
 function publishPublicApi(
@@ -158,7 +159,7 @@ function loadController(
     expired = true;
     reject(error);
   };
-  const complete = (install: ControllerInstaller) => {
+  const complete = (install: ControllerInstaller, createBridge: typeof createWorkshopTavernOwnerBridge) => {
     if (expired || readWorkshopTavernGlobal(page, CONTROLLER_LOAD_KEY) !== record) return;
     // A detached runner's timeout may never fire. The parent clock survives it.
     if (page.performance.now() >= deadline) {
@@ -168,18 +169,29 @@ function loadController(
     try {
       // The initiating document can leave while the parent imports. Only a live
       // runner may supply the controller's initial bridge.
-      const runner = runners.find((candidate) => candidate.bridge && !candidate.runtime);
+      if (readWorkshopTavernGlobal(page, WORKSHOP_TAVERN_BRIDGE_KEY) !== undefined || installedHost(page, registration)) {
+        throw new WorkshopRuntimeAdmissionError('incomplete');
+      }
+      let initialFailure: unknown = new WorkshopRuntimeAdmissionError('disposed');
+      const runner = runners.find((candidate) => {
+        if (!candidate.refresh || candidate.runtime) return false;
+        try {
+          candidate.bridge = createBridge(candidate.sourceWindow, candidate.refresh);
+          return true;
+        } catch (error) {
+          // A runner without the required Helper APIs cannot block another live runner.
+          initialFailure = error;
+          return false;
+        }
+      });
       if (!runner) {
         Reflect.deleteProperty(page, CONTROLLER_LOAD_KEY);
-        throw new WorkshopRuntimeAdmissionError('disposed');
-      }
-      if (readWorkshopTavernGlobal(page, WORKSHOP_TAVERN_BRIDGE_KEY) !== undefined || hostRuntime(page, registration)) {
-        throw new WorkshopRuntimeAdmissionError('incomplete');
+        throw initialFailure;
       }
       Reflect.set(page, WORKSHOP_TAVERN_BRIDGE_KEY, runner.bridge);
       const runtime = install();
       runner.runtime = runtime;
-      if (hostRuntime(page, registration) !== runtime) throw new WorkshopRuntimeAdmissionError('foreign');
+      if (installedHost(page, registration)?.runtime !== runtime) throw new WorkshopRuntimeAdmissionError('foreign');
       Reflect.deleteProperty(page, CONTROLLER_LOAD_KEY);
       resolve(runtime);
     } catch (error) {
@@ -191,7 +203,7 @@ function loadController(
   const timeout = page.setTimeout(expire, CONTROLLER_READY_TIMEOUT_MS);
   void completion.then(() => page.clearTimeout(timeout), () => page.clearTimeout(timeout));
   void injectWindowModule(page,
-    `import { installWorkshopTavernController } from ${JSON.stringify(moduleUrl)}; window[Symbol.for('@daoyuan/workshop/tavern/controller-load')].complete(installWorkshopTavernController);`,
+    `import { installWorkshopTavernController, createWorkshopTavernOwnerBridge } from ${JSON.stringify(moduleUrl)}; window[Symbol.for('@daoyuan/workshop/tavern/controller-load')].complete(installWorkshopTavernController, createWorkshopTavernOwnerBridge);`,
     { daoyuanWorkshopController: '' },
   ).catch(reject);
   return record;
@@ -246,7 +258,7 @@ export async function bootstrapWorkshopTavern(
     if (load && !sameWorkshopTavernRegistration(load.registration, registration)) {
       throw new WorkshopRuntimeAdmissionError('different-release');
     }
-    const runtime = hostRuntime(page, registration);
+    const runtime = installedHost(page, registration)?.runtime;
     if (!runtime && !load && readWorkshopTavernGlobal(page, WORKSHOP_TAVERN_BRIDGE_KEY) !== undefined) {
       throw new WorkshopRuntimeAdmissionError('incomplete');
     }
@@ -254,7 +266,10 @@ export async function bootstrapWorkshopTavern(
   };
   const { runtime: resident } = inspectPage();
   const runners = page[RUNNERS] ??= [];
-  const runner: Runner = { publish: (runtime) => publishPublicApi(page, runtime, initializeGlobal) };
+  const runner: Runner = {
+    sourceWindow: options.sourceWindow,
+    publish: (runtime) => publishPublicApi(page, runtime, initializeGlobal),
+  };
   runners.unshift(runner);
   const release = () => {
     const index = runners.indexOf(runner);
@@ -266,13 +281,16 @@ export async function bootstrapWorkshopTavern(
     const lifecycle = runtime && getHostLifecycle(page, runtime);
     if (runtime && lifecycle && readWorkshopTavernGlobal(page, WORKSHOP_TAVERN_RUNTIME_KEY) === runtime) {
       const previous = runners.find((candidate) => candidate.runtime === runtime);
-      if (previous?.bridge && readWorkshopTavernGlobal(page, WORKSHOP_TAVERN_BRIDGE_KEY) === runner.bridge) {
-        Reflect.set(page, WORKSHOP_TAVERN_BRIDGE_KEY, previous.bridge);
-        runtime.registerBridge(registration);
-        if (readWorkshopTavernGlobal(page, DAOYUAN_WORKSHOP_PUBLIC_API_KEY) === undefined) previous.publish(runtime);
-        return;
+      try {
+        if (previous?.bridge && readWorkshopTavernGlobal(page, WORKSHOP_TAVERN_BRIDGE_KEY) === runner.bridge) {
+          Reflect.set(page, WORKSHOP_TAVERN_BRIDGE_KEY, previous.bridge);
+          runtime.registerBridge(registration);
+          if (readWorkshopTavernGlobal(page, DAOYUAN_WORKSHOP_PUBLIC_API_KEY) === undefined) previous.publish(runtime);
+        }
+      } finally {
+        // Retire the departing writer even if restoring its predecessor's API fails.
+        lifecycle.retireBridge(runner.bridge);
       }
-      lifecycle.retireBridge(runner.bridge);
     }
     if (readWorkshopTavernGlobal(page, WORKSHOP_TAVERN_BRIDGE_KEY) === runner.bridge) {
       Reflect.deleteProperty(page, WORKSHOP_TAVERN_BRIDGE_KEY);
@@ -287,12 +305,15 @@ export async function bootstrapWorkshopTavern(
     requireLive();
     let { runtime, load } = inspectPage();
     if (resident && runtime !== resident) throw new WorkshopRuntimeAdmissionError('foreign');
-    const bridge = createWorkshopTavernOwnerBridge(options.sourceWindow, refresh);
-    runner.bridge = bridge;
+    runner.refresh = refresh;
     if (!runtime && !load) load = loadController(page, options.moduleUrl, registration, runners);
     if (load) runtime = await joinControllerLoad(page, load);
     requireLive();
-    if (!runtime || hostRuntime(page, registration) !== runtime) throw new WorkshopRuntimeAdmissionError('foreign');
+    const lifecycle = runtime && installedHost(page, registration);
+    if (!lifecycle || lifecycle.runtime !== runtime) throw new WorkshopRuntimeAdmissionError('foreign');
+    // A bridge's functions execute in the controller's realm. Only its
+    // runner-specific Helper capabilities belong to the source window.
+    const bridge = runner.bridge ??= lifecycle.createBridge(runner.sourceWindow, refresh);
     runner.runtime = runtime;
     // Start order decides precedence even if another frame resolved its native import first.
     if (runners.find((candidate) => candidate.runtime === runtime) === runner) {
@@ -329,7 +350,7 @@ export function runWorkshopTavernBootstrap(options: BootstrapOptions): void {
     void ready.then((runtime) => {
       if (!live) return;
       const target = findParent(options.sourceWindow);
-      if (!target || hostRuntime(target, options.registration) !== runtime) {
+      if (!target || installedHost(target, options.registration)?.runtime !== runtime) {
         throw new WorkshopRuntimeAdmissionError('incomplete');
       }
       runtime.open();

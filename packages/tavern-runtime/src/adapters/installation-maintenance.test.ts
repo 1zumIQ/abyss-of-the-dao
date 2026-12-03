@@ -138,7 +138,7 @@ describe('SillyTavern installation maintenance reads and writes', () => {
     const adapter = createSillyTavernWorkshopAdapter({ ...host, deleteWorldbook: remove });
     const expected = { name: `${prefix}b`, entries: [], rawFingerprint: '{"entries":{}}', unusableItems: [] };
     await adapter.deleteWorldbook(`${prefix}b`, expected);
-    expect(remove).toHaveBeenCalledWith(`${prefix}b`, '{"entries":{}}');
+    expect(remove).toHaveBeenCalledWith(`${prefix}b`, '{"entries":{}}', undefined);
 
     await expect(adapter.deleteWorldbook('Personal notes', { ...expected, name: 'Personal notes' }))
       .rejects.toBeInstanceOf(WorkshopTavernMutationConflictError);
