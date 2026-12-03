@@ -125,6 +125,27 @@ export interface TavernHost {
 const LOCKS = Symbol.for('daoyuan.tavern.exclusive');
 type LockOwner = Window & { [LOCKS]?: Map<string, Promise<void>> };
 
+function replaceMessageContents(existing: unknown, message: unknown): boolean {
+  if (!isHostRecord(existing) || !isHostRecord(message) || !Object.isExtensible(existing)) return false;
+  const keys = Object.keys(existing);
+  if (keys.some((key) => !Object.getOwnPropertyDescriptor(existing, key)?.configurable)) return false;
+  // TauriTavern keys mounted rows by object identity; update plain message slots in place.
+  for (const key of keys) {
+    if (!Object.hasOwn(message, key)) Reflect.deleteProperty(existing, key);
+  }
+  Object.assign(existing, message);
+  return true;
+}
+
+const o1ChatSources = new Set(['openai', 'azure_openai', 'openrouter']);
+
+function usesNonStreamingO1(settings: unknown): boolean {
+  const source = readProperty(settings, 'chat_completion_source');
+  if (typeof source !== 'string' || !o1ChatSources.has(source)) return false;
+  const model = readProperty(settings, `${source}_model`);
+  return model === 'o1' || model === 'o1-2024-12-17';
+}
+
 /** Connects a script frame to its Tavern window, or throws `host-capability-unavailable`. */
 export function connectTavernHost(frameWindow: Window, options: TavernHostOptions = {}): TavernHost {
   const owner = findTavernOwnerWindow(frameWindow);
@@ -193,7 +214,7 @@ export function connectTavernHost(frameWindow: Window, options: TavernHostOption
     replaceChatMessage: (index: number, message: unknown) => {
       const chat = context().chat;
       if (!Array.isArray(chat)) throw hostCapabilityUnavailable('chat');
-      chat[index] = message;
+      if (!replaceMessageContents(chat[index], message)) chat[index] = message;
     },
     updateChatMetadata: (update: (live: Record<string, unknown>) => void) => {
       const metadata = context().chatMetadata;
@@ -227,24 +248,53 @@ export function connectTavernHost(frameWindow: Window, options: TavernHostOption
       request: Readonly<Record<string, unknown>>,
       options?: HostCallOptions,
     ) => runScopedHostRead(scope, { hostOperation: 'generate', ...options }, async (call) => {
-      const withdrawStop = call.defer(() => {
-        if (readHostOperationEnding(readAbortReason(call.signal)) !== 'completed') {
-          callHelper('stopGenerationById', generationId);
+      const originHelper = findTavernHelper(ownerWindow);
+      if (originHelper === null) throw hostCapabilityUnavailable('Helper');
+      let stopFinished = false;
+      const stopListeners: (() => void)[] = [];
+      const finishStop = () => {
+        stopFinished = true;
+        for (const remove of stopListeners.splice(0)) remove();
+      };
+      const stop = () => {
+        if (stopFinished) return;
+        try {
+          if (findTavernHelper(ownerWindow) === originHelper
+            && requireHostFunction(originHelper, 'stopGenerationById').call(ownerWindow, generationId) === false) return;
+        } catch {
+          // Helper teardown can remove the stop function or invalidate its controller.
+        }
+        finishStop();
+      };
+      call.defer(() => {
+        if (readHostOperationEnding(readAbortReason(call.signal)) === 'completed') return;
+        stop();
+        if (stopFinished) return;
+        // Helper awaits js_generation_requested before it registers the controller.
+        for (const event of ['GENERATION_AFTER_COMMANDS', 'generate_after_data', 'chat_completion_settings_ready']) {
+          stopListeners.push(events(event, stop, true));
         }
       });
       // Tavern awaits each listener. Observe Stop before another extension can delay its delivery.
       call.defer(events('generation_stopped', (id) => {
         if (id !== generationId) return;
-        withdrawStop(); // Helper already stopped this generation.
+        finishStop(); // Helper already stopped this generation.
         call.end('cancelled');
       }, true));
-      const stream = readProperty(context().chatCompletionSettings, 'stream_openai') === true;
       try {
-        return await callHelper('generate', { should_stream: stream, ...request, generation_id: generationId });
+        const settings = context().chatCompletionSettings;
+        const stream = request.should_stream !== undefined
+          ? request.should_stream === true
+          : (readProperty(settings, 'stream_openai') === true && !usesNonStreamingO1(settings));
+        return await requireHostFunction(originHelper, 'generate').call(ownerWindow, {
+          ...request, should_stream: stream, generation_id: generationId,
+        });
       } catch (error) {
         // The call records timing on the thrown object. Keep unannotatable rejections as causes.
         if (isHostRecord(error) && Object.isExtensible(error)) throw error;
         throw new Error('Tavern Helper generation failed', { cause: error });
+      } finally {
+        finishStop();
       }
     }),
     validateMvuCommands: async (
