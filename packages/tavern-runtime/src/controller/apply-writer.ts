@@ -9,7 +9,9 @@ import type { ApplyWriteRecord, ApplyWriteTarget } from './failure-diagnostic';
 
 /**
  * The host writes of one mutation, in order. Each write first rechecks that
- * its action is still current, then records what is known about it:
+ * its action is still current. A writer that awaits native reads or setup
+ * checks again immediately before submitting. The caller's deadline fences
+ * that first submission while an already submitted write can still settle.
  * `mutated` turns true once anything may have been written, so a later
  * failure is a partial apply. A write still pending at its deadline stays in
  * `pendingWrite`; the failure stops the remaining plan, but the writer is not
@@ -21,13 +23,15 @@ export function createApplyWriter(isCurrent: () => boolean) {
     pendingWrite: Promise<void> | undefined;
     readonly writes: ApplyWriteRecord[];
   } = { mutated: false, pendingWrite: undefined, writes: [] };
+  const assertCanSubmit = () => {
+    if (!isCurrent()) throw new TypeError('Controller session was invalidated');
+    if (state.pendingWrite !== undefined) throw new TypeError('Host write deadline expired before submission');
+  };
   const write = async (
     target: ApplyWriteTarget,
-    operation: () => Promise<WorkshopTavernWriteResult>,
+    operation: (assertCanSubmit: () => void) => Promise<WorkshopTavernWriteResult>,
   ): Promise<void> => {
-    if (!isCurrent()) {
-      throw new TypeError('Controller session was invalidated');
-    }
+    assertCanSubmit();
     const startedAt = performance.now();
     const record = (outcome: ApplyWriteRecord['outcome']) => {
       state.writes.push({ target, outcome, elapsedMs: Math.round(performance.now() - startedAt) });
@@ -36,7 +40,7 @@ export function createApplyWriter(isCurrent: () => boolean) {
       const result = await withHostWriteDeadline({
         writeTarget: target,
         onAbandoned: (pending) => { state.pendingWrite = pending.then(() => undefined); },
-      }, operation);
+      }, () => operation(assertCanSubmit));
       state.mutated = true;
       record(result === 'submitted' ? 'unknown' : 'confirmed');
     } catch (error) {
@@ -52,7 +56,7 @@ export function createApplyWriter(isCurrent: () => boolean) {
       throw error;
     }
   };
-  /** A native save event acknowledges submission; only a durable comparison confirms it. */
+  /** Called after the durable comparison matches the complete target. */
   const confirmSubmitted = () => {
     state.writes.forEach((entry, index) => {
       if (entry.outcome === 'unknown') state.writes[index] = { ...entry, outcome: 'confirmed' };

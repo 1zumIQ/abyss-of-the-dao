@@ -197,6 +197,7 @@ export async function postTavernJson(
   body: Readonly<Record<string, unknown>>,
   signal?: AbortSignal,
   onResponse?: TavernResponseObserver,
+  onSubmissionStarted?: () => void,
 ): Promise<unknown> {
   const startedAt = performance.now();
   const response = await postTavern(
@@ -205,6 +206,7 @@ export async function postTavernJson(
     pathname,
     body,
     signal,
+    onSubmissionStarted,
   );
   const progress = readFramingHeaders(response);
   // Separates waiting for SillyTavern from reading and parsing its body.

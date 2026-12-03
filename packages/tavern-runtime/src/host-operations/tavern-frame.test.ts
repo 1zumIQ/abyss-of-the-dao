@@ -61,13 +61,13 @@ const noop = () => undefined;
 describe('Tavern frame capabilities', () => {
   it('probes fetch, context members and Helper functions by kind', () => {
     const { window } = tavernFrame(
-      { saveWorldInfo: noop, extensionPrompts: {}, loadWorldInfo: 'not a function' },
+      { selectCharacterById: noop, extensionPrompts: {}, loadWorldInfo: 'not a function' },
       { fetch: noop, eventOn: noop, getScriptTrees: {} },
     );
     const frame = connectTavernFrame(window);
 
     expect(frame.has('fetch')).toBe(true);
-    expect(frame.has('saveWorldInfo')).toBe(true);
+    expect(frame.has('selectCharacterById')).toBe(true);
     expect(frame.has('extensionPrompts')).toBe(true);
     expect(frame.has('loadWorldInfo')).toBe(false);
     expect(frame.has('reloadCurrentChat')).toBe(false);
@@ -85,7 +85,7 @@ describe('Tavern frame capabilities', () => {
   it('throws for a context member without a context, but probes the frame without one', () => {
     const frame = connectTavernFrame(tavernFrame(null, { fetch: noop, eventOn: noop }).window);
 
-    expect(() => frame.has('saveWorldInfo')).toThrow(new TypeError('SillyTavern context is unavailable'));
+    expect(() => frame.has('loadWorldInfo')).toThrow(new TypeError('SillyTavern context is unavailable'));
     expect(frame.has('fetch')).toBe(true);
     expect(frame.has('eventOn')).toBe(true);
   });
@@ -244,41 +244,6 @@ describe('Tavern frame SillyTavern memory', () => {
 });
 
 describe('Tavern frame Worldbook writer', () => {
-  it('saves with exactly the name and data after the submission hook', async () => {
-    const log = hostLog();
-    const context: HostRecord = { saveWorldInfo: log.fn('saveWorldInfo', async () => undefined) };
-    const frame = connectTavernFrame(tavernFrame(context).window);
-
-    await frame.saveWorldbook('book', { entries: {} }, { onSubmissionStarted: log.fn('submitted') });
-
-    expect(log.calls).toMatchObject([
-      { name: 'submitted' },
-      { name: 'saveWorldInfo', receiver: context, args: ['book', { entries: {} }] },
-    ]);
-  });
-
-  it('proves nothing was submitted when saveWorldInfo or the context is missing', async () => {
-    const log = hostLog();
-    const onSubmissionStarted = log.fn('submitted');
-
-    await expect(connectTavernFrame(tavernFrame({}).window).saveWorldbook('book', {}, { onSubmissionStarted }))
-      .rejects.toEqual(unavailable('saveWorldInfo'));
-    await expect(connectTavernFrame(tavernFrame(null).window).saveWorldbook('book', {}, { onSubmissionStarted }))
-      .rejects.toThrow('SillyTavern context is unavailable');
-    expect(log.calls).toEqual([]);
-  });
-
-  it('propagates a save failure after the hook', async () => {
-    const failure = new Error('disk full');
-    const log = hostLog();
-    const context = { saveWorldInfo: log.fn('saveWorldInfo', async () => { throw failure; }) };
-
-    await expect(connectTavernFrame(tavernFrame(context).window).saveWorldbook('book', {}, {
-      onSubmissionStarted: log.fn('submitted'),
-    })).rejects.toBe(failure);
-    expect(log.names()).toEqual(['submitted', 'saveWorldInfo']);
-  });
-
   it('requests an editor reload as best effort', async () => {
     const log = hostLog();
     const context: HostRecord = { reloadWorldInfoEditor: log.fn('reloadWorldInfoEditor') };
@@ -357,28 +322,11 @@ describe('Tavern frame Helper functions', () => {
     ]);
   });
 
-  it('writes a Worldbook once after the hook and resolves with the raw result', async () => {
-    const log = hostLog();
-    const { window } = tavernFrame({});
-    Object.assign(window, { createOrReplaceWorldbook: log.fn('createOrReplaceWorldbook', async () => ({ raw: true })) });
-
-    await expect(connectTavernFrame(window).writeWorldbook('book', [{ uid: 1 }], { render: 'debounced' }, {
-      onSubmissionStarted: log.fn('submitted'),
-    })).resolves.toEqual({ raw: true });
-
-    expect(log.calls).toMatchObject([
-      { name: 'submitted' },
-      { name: 'createOrReplaceWorldbook', receiver: window, args: ['book', [{ uid: 1 }], { render: 'debounced' }] },
-    ]);
-  });
-
   it('proves nothing was submitted when a Helper writer vanished', async () => {
     const frame = connectTavernFrame(tavernFrame({}).window);
     const log = hostLog();
     const onSubmissionStarted = log.fn('submitted');
 
-    await expect(frame.writeWorldbook('book', [], {}, { onSubmissionStarted }))
-      .rejects.toEqual(unavailable('createOrReplaceWorldbook'));
     await expect(frame.setCharacterAdditionalWorldbooks([], { onSubmissionStarted }))
       .rejects.toEqual(unavailable('setCurrentCharLorebooks'));
     expect(log.calls).toEqual([]);
@@ -401,32 +349,37 @@ describe('Tavern frame Helper functions', () => {
     ]);
   });
 
-  it('registers first-delivery listeners with eventMakeFirst and removes them by identity', () => {
+  it('prefers parent native makeFirst for ownerFirstEvents and falls back to Helper eventMakeFirst or eventOn', () => {
     const log = hostLog();
-    const { window } = tavernFrame({});
+    const eventSource = { makeFirst: log.fn('makeFirst'), removeListener: log.fn('removeListener') };
+    const { window } = tavernFrame({ eventSource });
     Object.assign(window, {
       eventOn: log.fn('eventOn'), eventMakeFirst: log.fn('eventMakeFirst'), eventRemoveListener: log.fn('eventRemoveListener'),
     });
     const frame = connectTavernFrame(window);
     const listener: HostEventListener = noop;
 
-    frame.firstEvents('worldinfo_updated', listener)();
-
-    expect(log.calls).toEqual([
-      { name: 'eventMakeFirst', receiver: window, args: ['worldinfo_updated', listener] },
-      { name: 'eventRemoveListener', receiver: window, args: ['worldinfo_updated', listener] },
+    frame.ownerFirstEvents('settings_updated', listener)();
+    expect(log.calls.map(({ name, receiver }) => [name, receiver])).toEqual([
+      ['makeFirst', eventSource],
+      ['removeListener', eventSource],
     ]);
-  });
 
-  it('falls back to eventOn for first-delivery listeners on a Helper without eventMakeFirst', () => {
-    const log = hostLog();
-    const { window } = tavernFrame({});
-    Object.assign(window, { eventOn: log.fn('eventOn'), eventRemoveListener: log.fn('eventRemoveListener') });
-    const frame = connectTavernFrame(window);
-    const listener: HostEventListener = noop;
+    log.calls.length = 0;
+    const helperOnly = tavernFrame({}).window;
+    Object.assign(helperOnly, {
+      eventOn: log.fn('eventOn'), eventMakeFirst: log.fn('eventMakeFirst'), eventRemoveListener: log.fn('eventRemoveListener'),
+    });
+    connectTavernFrame(helperOnly).ownerFirstEvents('worldinfo_updated', listener)();
+    expect(log.calls).toEqual([
+      { name: 'eventMakeFirst', receiver: helperOnly, args: ['worldinfo_updated', listener] },
+      { name: 'eventRemoveListener', receiver: helperOnly, args: ['worldinfo_updated', listener] },
+    ]);
 
-    frame.firstEvents('settings_updated', listener)();
-
+    log.calls.length = 0;
+    const legacyHelper = tavernFrame({}).window;
+    Object.assign(legacyHelper, { eventOn: log.fn('eventOn'), eventRemoveListener: log.fn('eventRemoveListener') });
+    connectTavernFrame(legacyHelper).ownerFirstEvents('settings_updated', listener)();
     expect(log.calls.map(({ name, args }) => [name, ...args])).toEqual([
       ['eventOn', 'settings_updated', listener],
       ['eventRemoveListener', 'settings_updated', listener],

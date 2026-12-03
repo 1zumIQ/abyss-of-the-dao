@@ -16,7 +16,7 @@ import type {
   WorkshopTavernOwnershipScan,
   WorkshopTavernWorldbookProjection,
 } from '../../adapters';
-import { WorkshopTavernMutationConflictError } from '../../adapters';
+import { createSillyTavernWorkshopAdapter, WorkshopTavernMutationConflictError } from '../../adapters';
 import {
   WORKSHOP_TAVERN_BINDING_ENTRY_NAME,
   WORKSHOP_TAVERN_LEDGER_ENTRY_NAME,
@@ -26,6 +26,8 @@ import {
 } from '../../domain';
 import { WorkshopTavernController } from '../controller';
 import { WorkshopTavernHostError } from '../../host-operations/errors';
+import { createWorkshopTavernOwnerBridge } from '../../entrypoint/owner-bridge';
+import { createOwnerHost } from '../../entrypoint/__fixtures__/owner-host';
 
 import { inspectCurrentCardOwnership } from './classify';
 
@@ -175,19 +177,6 @@ class MaintenanceAdapter implements WorkshopTavernAdapter {
     return { name, entries: clone(entries), rawFingerprint: rawFingerprint(entries), unusableItems: [] };
   }
 
-  async replaceWorldbook(
-    name: string,
-    expected: WorkshopTavernWorldbookProjection | null,
-    entries: readonly WorkshopTavernHostWorldbookEntry[],
-  ) {
-    this.calls.push(`replace:${name}`);
-    await this.onWrite?.(`replace:${name}`);
-    if (expected === null || this.rawFingerprintOf(name) !== expected.rawFingerprint) {
-      throw new WorkshopTavernMutationConflictError();
-    }
-    this.books.set(name, clone([...entries]));
-  }
-
   /** Removes only the Binding entries, as the owner does on the raw book. */
   async detachWorldbookBinding(name: string, expected: WorkshopTavernWorldbookProjection) {
     this.calls.push(`detach:${name}`);
@@ -232,8 +221,8 @@ class MaintenanceAdapter implements WorkshopTavernAdapter {
     this.books.delete(name);
   }
 
-  // Capture and apply reads are outside these tests.
-  readWorldbookUnused = null;
+  // Installation maintenance uses only the read and mutation methods above.
+  async replaceWorldbook(): Promise<never> { throw new Error('unused'); }
   async captureCharacterRegexes(): Promise<never> { throw new Error('unused'); }
   async readCharacterRegexes(): Promise<never> { throw new Error('unused'); }
   async captureCharacterScripts(): Promise<never> { throw new Error('unused'); }
@@ -302,7 +291,7 @@ function twoClaimants(): MaintenanceAdapter {
 async function prepareRepairs(
   harness: Awaited<ReturnType<typeof connect>>,
   inspection: WorkshopTavernInstallationInspectionV1,
-  repairs: readonly Readonly<{ op: 'bind' | 'unbind' | 'detach' | 'delete'; worldbookName: string }>[],
+  repairs: readonly RepairByName[],
 ) {
   return harness.send({
     type: 'prepare-maintenance',
@@ -833,6 +822,51 @@ describe('Workshop Tavern installation maintenance', () => {
       partial: true,
     }));
     expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern prepared maintenance failed'), expect.anything());
+  });
+
+  it.each(['delete', 'bind'] as const)('does not submit a %s after closing during its final host read', async (op) => {
+    const adapter = new MaintenanceAdapter();
+    adapter.books.set(names.b, [binding(ids.b, 'alice.png'), ledger(ids.b)]);
+    const harness = await connect(adapter);
+    const prepared = await prepareRepairs(harness, await harness.inspect(), [{ op, worldbookName: names.b }]);
+    if (prepared.type !== 'maintenance-prepared') throw new TypeError(JSON.stringify(prepared));
+
+    const host = createOwnerHost();
+    const raw: unknown = JSON.parse(adapter.rawFingerprintOf(names.b)!);
+    host.server.worldbooks.set(names.b, raw);
+    host.page.characterId = adapter.characterId;
+    host.page.bindings = adapter.bindings;
+    host.globals.deleteWorldbook = (name: string) => host.server.worldbooks.delete(name);
+    if (op === 'delete') {
+      host.page.listedWorldbooks = [names.b];
+      host.hooks.respond = ({ pathname }) => {
+        if (pathname === '/api/worldinfo/get') harness.controller.invalidate();
+        return undefined; // Let the persisted read finish normally.
+      };
+    } else {
+      host.page.listedWorldbooks = [];
+      host.hooks.reloadWorldbookList = async () => {
+        harness.controller.invalidate();
+        host.page.listedWorldbooks = [names.b];
+      };
+    }
+    const owner = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge(host.window));
+    adapter.deleteWorldbook = owner.deleteWorldbook;
+    adapter.rebindCurrentCharacter = owner.rebindCurrentCharacter;
+    expect(await harness.send({
+      type: 'apply-maintenance',
+      actionId: 'action_repair_before_close',
+      previewId: prepared.previewId,
+      planHash: prepared.planHash,
+    })).toMatchObject({
+      type: 'failure', code: 'session-invalid', partial: false,
+      evidence: { persistence: { writes: [{
+        target: op === 'delete' ? 'worldbook-deletion' : 'character-binding',
+        outcome: 'not-submitted',
+      }] } },
+    });
+    if (op === 'delete') expect(host.server.worldbooks.has(names.b)).toBe(true);
+    else expect(host.writesOf('setCurrentCharLorebooks')).toEqual([]);
   });
 
   it('holds the single writer against every other business action', async () => {

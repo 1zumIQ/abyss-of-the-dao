@@ -200,7 +200,22 @@ function buildComponentSelection(
   };
 }
 
-function buildManagedWorldbook(prepared: PreparedPlan): readonly WorkshopTavernHostWorldbookEntry[] {
+/** The native encoder joins retained host-only fields by UID. */
+function uniqueWorldbookUids(entries: readonly WorkshopTavernHostWorldbookEntry[]): Set<number> {
+  const uids = new Set(entries.map(({ uid }) => uid));
+  if (uids.size !== entries.length) {
+    targetMaterializationFailure(
+      'worldbook',
+      'target-worldbook-entry-not-writable',
+      'Managed Worldbook contains duplicate entry UIDs',
+    );
+  }
+  return uids;
+}
+
+function buildManagedWorldbook(
+  prepared: PreparedPlan,
+): readonly WorkshopTavernHostWorldbookEntry[] {
   const { capture, target } = prepared;
   const existing = capture.managedWorldbook;
   const entries = target.worldbookEntries.map(({ entry }) => {
@@ -214,13 +229,16 @@ function buildManagedWorldbook(prepared: PreparedPlan): readonly WorkshopTavernH
     }
     return entry;
   });
-  const used = new Set(entries.map(({ uid }) => uid));
-  for (const entry of findWorldbook(
-    prepared.capture.state,
-    target.managedName,
-  )?.entries ?? []) used.add(entry.uid);
-  const bindingUid = existing?.bindingEntry.uid ?? nextFreeUid(used);
-  const ledgerUid = existing?.ledgerEntry.uid ?? nextFreeUid(used);
+  let bindingUid: number;
+  let ledgerUid: number;
+  if (existing) {
+    bindingUid = existing.bindingEntry.uid;
+    ledgerUid = existing.ledgerEntry.uid;
+  } else {
+    const used = uniqueWorldbookUids(entries);
+    bindingUid = nextFreeUid(used);
+    ledgerUid = nextFreeUid(used);
+  }
   const binding: WorkshopTavernCharacterBindingV1 = {
     kind: 'character-binding',
     installationId: prepared.capture.installationId,
@@ -232,11 +250,13 @@ function buildManagedWorldbook(prepared: PreparedPlan): readonly WorkshopTavernH
     buildLedger(prepared),
     buildComponentSelection(prepared) ?? undefined,
   );
-  return Object.freeze([
+  const plannedEntries = [
     ...entries,
     createWorkshopTavernControlEntry('binding', bindingUid, binding),
     ledgerEntry,
-  ]);
+  ];
+  if (existing) uniqueWorldbookUids(plannedEntries);
+  return Object.freeze(plannedEntries);
 }
 
 function requireUniqueRegexLocator(

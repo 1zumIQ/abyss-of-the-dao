@@ -4,9 +4,20 @@ import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-e
 import { z } from 'zod';
 import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 
-import type { WorkshopTavernHostWorldbookEntry } from './durable-state';
+import {
+  WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY,
+  WORKSHOP_TAVERN_EXTRA_KEY,
+  type WorkshopTavernHostWorldbookEntry,
+} from './durable-state';
 
 export const WORKSHOP_TAVERN_ENTRY_EXTRA_KEY = 'daoyuanWorkshopEntry' as const;
+
+/** Capture and whole-book replacement agree on which entry metadata Workshop owns. */
+export const WORKSHOP_TAVERN_WORLD_BOOK_EXTRA_KEYS = Object.freeze([
+  WORKSHOP_TAVERN_ENTRY_EXTRA_KEY,
+  WORKSHOP_TAVERN_EXTRA_KEY,
+  WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY,
+]);
 
 const identityFields = workshopTavernSnapshotWorldbookEntrySchemaV2
   .shape.managed.unwrap().shape;
