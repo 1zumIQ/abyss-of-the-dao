@@ -207,6 +207,7 @@
 .cc-note--inline > .cc-icon { color: var(--primary); }
 .cc-global-note { margin: 1rem 2rem 0; }
 .cc-pending { margin: 1.5rem 2rem 0; padding: 1.5rem; }
+.cc-pending__status { margin-block-start: .75rem; }
 .cc-validation { margin-block-end: 2rem; }
 .cc-validation h2 { font-size: 1.35rem; }
 .cc-validation ul { padding-inline-start: 1.2rem; margin-block-start: .6rem; }

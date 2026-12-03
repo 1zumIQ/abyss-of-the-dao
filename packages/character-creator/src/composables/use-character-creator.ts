@@ -22,6 +22,7 @@ import { creatorFailureOf, draftSaveOutcome, isCreatorFailure, type CreatorFailu
 export type CharacterCreatorOptions = { host: CharacterCreatorHost; directoryClient: OpeningDirectoryClient; workshopOrigin: string };
 type Proposal = (resolutions?: OpeningApplyOptions['resolutions']) => OpeningApplyResult;
 type ChangeLabel = 'Opening loaded' | 'Combination applied' | 'Preset content selected' | 'Mode changed';
+type OpeningAction = 'start' | 'resume' | 'retry';
 
 export function useCharacterCreator(options: CharacterCreatorOptions) {
   const { host, directoryClient } = options;
@@ -30,16 +31,23 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
   const selectedCompanion = ref<number | undefined>(draft.value.companions.length ? 0 : undefined);
   const directory = shallowRef(directoryClient.getSnapshot());
   const saved = ref(Boolean(host.initialDraft));
+  const saving = ref(false);
   const saveError = ref<CreatorFeedback | null>(host.initialSaveError ?? host.initialError);
   const blockingError = ref<CreatorFeedback | null>(host.initialError);
   const status = ref<CreatorFeedback | null>(null);
   const busy = ref(false);
+  const activeAction = ref<OpeningAction | null>(null);
+  const canCancel = ref(false);
   const pending = shallowRef(host.pending());
   const recoveryAction = ref<OpeningRecoveryAction>('continue');
-  watch(pending, async (record, _, onCleanup) => {
+  watch([pending, busy], async ([record, running], _, onCleanup) => {
+    if (running) {
+      if (record?.layout === 'two-message' && record.firstText !== null) recoveryAction.value = 'continue';
+      return;
+    }
     recoveryAction.value = 'continue';
     if (!record) return;
-    if (isCreatorFailure(status.value) && status.value.outcome === 'opening-awaiting-generation') {
+    if (record.firstText === null && isCreatorFailure(status.value) && status.value.outcome === 'opening-awaiting-generation') {
       recoveryAction.value = 'generate';
       return;
     }
@@ -63,6 +71,7 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
     ...validateOpeningRandomState(host.target?.coreVersion ?? DEFAULT_OPENING_CORE_VERSION, draft.value),
   ]);
   const canEdit = computed(() => !busy.value && !pending.value && !targetChanged.value);
+  const canSaveDraft = computed(() => Boolean(host.target) && canRun.value && !pending.value);
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const subject = () => ({ coreVersion: host.target?.coreVersion, step: step.value });
@@ -71,9 +80,13 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
   }
   /** Editing and file failures leave the in-memory draft as it was. */
   function reportError(error: unknown, operation: CreatorOperation = 'edit-draft') { status.value = failure(error, operation, 'draft-unchanged'); }
-  function flush() {
+  function cancelScheduledSave() {
     clearTimeout(timer);
-    if (!host.target || blockingError.value || externalChange.value || targetChanged.value || pending.value) return;
+    saving.value = false;
+  }
+  function flush() {
+    cancelScheduledSave();
+    if (!canSaveDraft.value) return;
     try { host.saveDraft(draft.value, step.value); saved.value = true; saveError.value = null; }
     catch (error) { saved.value = false; saveError.value = failure(error, 'save-draft', draftSaveOutcome(error), 'The draft is not saved. Export a backup.'); }
   }
@@ -140,27 +153,32 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
     skipped.value = [];
     flush();
   }
-  async function run(action: 'start' | 'resume' | 'retry') {
+  async function run(action: OpeningAction) {
     if (!canRun.value) return;
     if (action === 'start') {
       step.value = 4;
       if (issues.value.length) { status.value = { key: 'Complete the missing details in the overview first.' }; return; }
     }
     flush();
+    status.value = null;
+    activeAction.value = action;
     busy.value = true;
     try {
       if (action === 'start') await host.start(draft.value, step.value);
       else if (action === 'resume') await host.resume();
       else await host.retryWithNewWorldbook();
-      pending.value = null;
-      status.value = { key: 'Opening completed. You can continue the story.' };
+      pending.value = host.pending();
+      if (!externalChange.value && !targetChanged.value) status.value = { key: 'Opening completed. You can continue the story.' };
     } catch (error) {
       pending.value = host.pending();
-      status.value = failure(error, `${action}-opening`, pending.value ? 'opening-pending' : 'chat-unchanged');
-    } finally { busy.value = false; }
+      if (!externalChange.value && !targetChanged.value) {
+        status.value = failure(error, `${action}-opening`, pending.value ? 'opening-pending' : 'chat-unchanged');
+      }
+    } finally { activeAction.value = null; canCancel.value = false; busy.value = false; }
   }
   async function reload() {
     if (busy.value || targetChanged.value) return;
+    cancelScheduledSave();
     busy.value = true;
     try {
       const restored = await host.reloadDraft();
@@ -169,12 +187,14 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
       step.value = restored?.step ?? 0;
       pending.value = host.pending();
       history.value = [];
-      externalChange.value = false; blockingError.value = null; saveError.value = null;
+      externalChange.value = false; blockingError.value = null; saveError.value = host.initialSaveError;
       saved.value = Boolean(restored); status.value = { key: 'This chat’s draft was reloaded.' };
     } catch (error) { reportError(error, 'reload-draft'); }
     finally { busy.value = false; }
   }
   function reset() {
+    if (!canEdit.value) return;
+    cancelScheduledSave();
     try {
       host.resetDraft();
       blockingError.value = null; saveError.value = null; externalChange.value = false;
@@ -182,15 +202,29 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
       status.value = { key: 'The current chat draft was reset.' }; flush();
     } catch (error) { reportError(error, 'reset-draft'); }
   }
-  watch([draft, step], () => { saved.value = false; clearTimeout(timer); timer = setTimeout(flush, 400); }, { flush: 'sync' });
+  watch([draft, step], () => {
+    if (!canSaveDraft.value) return;
+    saved.value = false; saving.value = true; clearTimeout(timer); timer = setTimeout(flush, 400);
+  }, { flush: 'sync' });
   const unwatchDirectory = directoryClient.subscribe((state) => { directory.value = state; });
   const unwatchHost = host.subscribe((event) => {
-    status.value = event.message;
-    if (event.type === 'target-changed') { targetChanged.value = true; clearTimeout(timer); conflict.value = null; }
-    if (event.type === 'storage-conflict') { externalChange.value = true; saved.value = false; clearTimeout(timer); }
+    if (event.type === 'pending-changed') {
+      pending.value = host.pending();
+      if (pending.value) cancelScheduledSave();
+      return;
+    }
+    if (event.type === 'operation-state') { canCancel.value = event.cancellable; return; }
+    if (event.type === 'progress') { status.value = event.message; return; }
+    cancelScheduledSave();
+    status.value = null;
+    if (event.type === 'target-changed') { targetChanged.value = true; conflict.value = null; }
+    if (event.type === 'storage-conflict') {
+      externalChange.value = true; saved.value = false;
+      if (host.initialSaveError) saveError.value = host.initialSaveError;
+    }
   });
-  onBeforeUnmount(() => { clearTimeout(timer); flush(); unwatchDirectory(); unwatchHost(); });
-  return { draft, step, selectedCompanion, directory, saved, saveError, blockingError, status,
-    busy, pending, recoveryAction, canRun, targetChanged, externalChange, history, conflict, skipped, issues, canEdit,
+  onBeforeUnmount(() => { if (saving.value) flush(); unwatchDirectory(); unwatchHost(); });
+  return { draft, step, selectedCompanion, directory, saved, saving, saveError, blockingError, status,
+    busy, activeAction, canCancel, cancel: () => { host.cancel?.(); }, pending, recoveryAction, canRun, targetChanged, externalChange, history, conflict, skipped, issues, canEdit,
     edit, flush, applyPreset, applyAtom, resolveConflicts, changeMode, undo, run, reload, reset, reportError };
 }

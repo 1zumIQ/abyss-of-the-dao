@@ -6,7 +6,7 @@ import { type OpeningDraft } from '@daoyuan/domain/opening/draft';
 import CcIcon from './CcIcon.vue';
 import { fieldStep, modeLabels, steps } from './fields';
 import PresetValueDetails from './PresetValueDetails.vue';
-const props = defineProps<{ draft: OpeningDraft; issues: readonly OpeningIssue[] }>();
+const props = defineProps<{ draft: OpeningDraft; issues: readonly OpeningIssue[]; disabled?: boolean; canStart: boolean; pending?: boolean }>();
 const emit = defineEmits<{ edit: [step: number, field?: string] }>();
 const issueId = useId();
 const fortunes = computed(() => getOpeningEffectiveFortunes(props.draft));
@@ -36,6 +36,7 @@ const profile = computed(() => ({
           <button
             type="button"
             class="cc-text-button"
+            :disabled="disabled"
             :aria-label="ccText('Complete {section}', { section: steps[fieldStep(issue.field)]!.title })"
             :aria-describedby="`${issueId}-${index}`"
             @click="emit('edit', fieldStep(issue.field), issue.field)"
@@ -46,7 +47,13 @@ const profile = computed(() => ({
       </ul>
     </div>
     <p
-      v-else
+      v-if="pending"
+      class="cc-note"
+    >
+      {{ ccText('Complete the unfinished opening above before editing or starting again.') }}
+    </p>
+    <p
+      v-else-if="!issues.length && canStart"
       class="cc-ready"
     >
       <CcIcon name="check" /> {{ ccText('Setup is complete. You can start the game.') }}
@@ -57,6 +64,7 @@ const profile = computed(() => ({
         <button
           type="button"
           class="cc-text-button"
+          :disabled="disabled"
           :aria-label="ccText('Edit character')"
           @click="emit('edit', 0)"
         >
@@ -74,6 +82,7 @@ const profile = computed(() => ({
         <button
           type="button"
           class="cc-text-button"
+          :disabled="disabled"
           :aria-label="ccText('Edit training')"
           @click="emit('edit', 1)"
         >
@@ -116,6 +125,7 @@ const profile = computed(() => ({
         <button
           type="button"
           class="cc-text-button"
+          :disabled="disabled"
           :aria-label="ccText('Edit companions')"
           @click="emit('edit', 2)"
         >
@@ -145,6 +155,7 @@ const profile = computed(() => ({
         <button
           type="button"
           class="cc-text-button"
+          :disabled="disabled"
           :aria-label="ccText('Edit opening')"
           @click="emit('edit', 3)"
         >

@@ -1,5 +1,6 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { ccText, changeCreatorLocale } from '../i18n';
+import { HostOperationEndedError } from '@daoyuan/tavern-runtime/host-operations';
 import { createApp, nextTick, type Component } from 'vue';
 import { fireEvent, waitFor, within } from '@testing-library/react';
 import type { OpeningDirectoryV1 } from '@daoyuan/domain/opening/directory';
@@ -16,7 +17,7 @@ import { createOpeningDirectoryClient, type OpeningDirectoryClientState } from '
 import type { CharacterCreatorOptions } from '../composables/use-character-creator';
 import { creatorFailureOf } from '../diagnostics';
 import { OpeningStorageError } from '../persistence/chat-draft';
-import { openingPendingSchema } from '../persistence/contracts';
+import { openingPendingSchema, openingTargetSchema } from '../persistence/contracts';
 import openingFixture from '../persistence/fixtures/chat-draft-v3-pending-5.3.0.json';
 
 const cleanup: (() => void)[] = [];
@@ -114,7 +115,7 @@ function renderCreator(draft?: OpeningDraft, presets = directory, hostOverrides:
     workshopOrigin: 'https://workshop.example',
     host: {
       target: null, initialDraft: draft ? { values: draft, step: 0, pending: null } : null, initialError: null, initialSaveError: null,
-      pending: () => null, subscribe: () => () => undefined, maintainCompletedOpening: async () => {}, legacyPresets: () => ({ presets: [], warning: null }),
+      cancel: vi.fn(() => false), saveDraft: vi.fn(), pending: () => null, subscribe: () => () => undefined, maintainCompletedOpening: async () => {}, legacyPresets: () => ({ presets: [], warning: null }),
       ...hostOverrides,
     },
     directoryClient: {
@@ -215,7 +216,139 @@ describe('character creator preset connection', () => {
   });
 });
 
-describe('character creator secondary preset pages', () => {
+describe('character creator opening recovery', () => {
+  function renderRecovery(name = 'Lin') {
+    const values = createOpeningDraft();
+    values.protagonist.name = name;
+    const record = openingPendingSchema.parse({ ...openingFixture.data.pending, layout: 'two-message', values, firstText: null, setupText: 'Lin' });
+    let pending: typeof record | null = record;
+    let notify!: Parameters<CharacterCreatorHost['subscribe']>[0];
+    let finish!: () => void;
+    let stop!: (error: HostOperationEndedError) => void;
+    const held = new Promise<void>((resolve, reject) => { finish = resolve; stop = reject; });
+    const view = renderCreator(values, directory, {
+      target: record.target, initialDraft: { values, step: 0, pending: record }, pending: () => pending,
+      subscribe: (listener) => { notify = listener; return () => undefined; },
+      cancel: () => { stop(new HostOperationEndedError('cancelled')); return true; },
+      inspectRecoveryAction: async () => pending?.firstText === null ? 'generate' : 'continue',
+      resume: async () => { await held; pending = null; },
+      reloadDraft: async () => { await held; return { values, step: 0, pending }; },
+    });
+    const banner = within(view.getByRole('region', { name: ccText('The previous opening is incomplete') }));
+    return { view, banner, notify, finish, saveFirstTurn() {
+      pending = { ...record, firstText: 'The gate opens.' };
+      notify({ type: 'pending-changed' });
+    } };
+  }
+
+  it('shows progress and lets the user stop regeneration inside the recovery banner', async () => {
+    const { view, banner, notify } = renderRecovery();
+    await clickAndRender(await banner.findByRole('button', { name: ccText('Regenerate first turn') }));
+    notify({ type: 'progress', message: { key: 'Preparing the first story turn.' } });
+    notify({ type: 'operation-state', cancellable: true });
+    await nextTick();
+    expect(banner.getByRole('button', { name: ccText('Regenerating first turn…') }).hasAttribute('disabled')).toBe(true);
+    expect(banner.getByRole('status').textContent).toBe(ccText('Preparing the first story turn.'));
+    expect(view.getAllByText(ccText('Preparing the first story turn.'))).toHaveLength(1);
+    await clickAndRender(banner.getByRole('button', { name: ccText('Stop') }));
+    expect(await banner.findByText(ccText('The operation was stopped.'))).toBeTruthy();
+    expect((await banner.findByRole('button', { name: ccText('Regenerate first turn') })).hasAttribute('disabled')).toBe(false);
+    expect(banner.queryByRole('button', { name: ccText('Stop') })).toBeNull();
+  });
+
+  it('shows the saved first turn as soon as regeneration advances to continuation', async () => {
+    const { banner, saveFirstTurn, finish } = renderRecovery();
+    await clickAndRender(await banner.findByRole('button', { name: ccText('Regenerate first turn') }));
+    saveFirstTurn(); await nextTick();
+    expect(banner.getByRole('button', { name: ccText('Continuing opening…') })).toBeTruthy();
+    expect(banner.getByText(ccText('The first turn is ready. Continue to use the same text.'))).toBeTruthy();
+    finish(); await nextTick();
+  });
+
+  it('keeps the overview locked and identifies the unfinished opening when switching steps', async () => {
+    const { view } = renderRecovery('');
+    await clickAndRender(view.getByRole('button', { name: `05 ${ccText('Opening overview')}` }));
+    const footer = within(view.getByRole('contentinfo'));
+    expect(footer.getByText(ccText('Unfinished opening'))).toBeTruthy();
+    expect(view.getByText(ccText('Complete the unfinished opening above before editing or starting again.'))).toBeTruthy();
+    expect(view.getByRole('button', { name: ccText('Complete {section}', { section: ccText('Character and mode') }) }).hasAttribute('disabled')).toBe(true);
+    expect(view.queryByText(ccText('Setup is complete. You can start the game.'))).toBeNull();
+    for (const key of ['Edit character', 'Edit training', 'Edit companions', 'Edit opening'] as const) {
+      expect(view.getByRole('button', { name: ccText(key) }).hasAttribute('disabled')).toBe(true);
+    }
+  });
+
+  it('keeps Start progress and Stop in the footer after the first checkpoint', async () => {
+    const values = createOpeningDraft(); values.protagonist.name = 'Lin';
+    const record = openingPendingSchema.parse({ ...openingFixture.data.pending, layout: 'two-message', values, firstText: null, setupText: 'Lin' });
+    let notify!: Parameters<CharacterCreatorHost['subscribe']>[0];
+    let pending: ReturnType<CharacterCreatorHost['pending']> = null;
+    let finish!: () => void;
+    const view = renderCreator(values, directory, {
+      target: record.target, initialDraft: { values, step: 4, pending }, pending: () => pending,
+      subscribe: (listener) => { notify = listener; return () => {}; },
+      start: () => new Promise((resolve) => { finish = resolve; }),
+    });
+    const footer = within(view.getByRole('contentinfo'));
+    await clickAndRender(footer.getByRole('button', { name: ccText('Start game') }));
+    pending = record; notify({ type: 'pending-changed' });
+    notify({ type: 'progress', message: { key: 'Preparing the first story turn.' } });
+    notify({ type: 'operation-state', cancellable: true }); await nextTick();
+    expect(footer.getByRole('status').textContent).toBe(ccText('Preparing the first story turn.'));
+    expect(footer.getByRole('button', { name: ccText('Starting story…') }).hasAttribute('disabled')).toBe(true);
+    expect(footer.getByRole('button', { name: ccText('Stop') })).toBeTruthy();
+    expect(view.queryByRole('region', { name: ccText('The previous opening is incomplete') })).toBeNull();
+    pending = null; finish(); await nextTick();
+  });
+
+  it('disables draft reset while the first Start is waiting for its checkpoint', async () => {
+    enableDialogs();
+    const values = createOpeningDraft(); values.protagonist.name = 'Lin';
+    let finish!: () => void;
+    const view = renderCreator(values, directory, {
+      target: openingTargetSchema.parse(openingFixture.data.pending.target), initialDraft: { values, step: 4, pending: null },
+      saveDraft: () => { throw new OpeningStorageError('quota', 'Browser storage is full. Export the draft before retrying.'); },
+      start: () => new Promise((resolve) => { finish = resolve; }),
+    });
+    await clickAndRender(view.getByRole('button', { name: ccText('Start game') }));
+    const header = within(view.getByRole('banner'));
+    await clickAndRender(header.getByRole('button', { name: ccText('Save and import') }));
+    expect(view.getByRole('button', { name: ccText('Reset draft') }).hasAttribute('disabled')).toBe(true);
+    expect(view.queryByRole('button', { name: ccText('Confirm reset') })).toBeNull();
+    finish(); await nextTick();
+  });
+
+  it('keeps the idle recovery label while reloading an unfinished opening', async () => {
+    const { banner, view, notify, finish } = renderRecovery();
+    await banner.findByRole('button', { name: ccText('Regenerate first turn') });
+    notify({ type: 'storage-conflict', message: { key: 'Another window changed this draft. Your edits are preserved. Reload to continue.' } });
+    await nextTick();
+    expect(view.queryByText(ccText('Another window changed this draft. Your edits are preserved. Reload to continue.'))).toBeNull();
+    await clickAndRender(view.getByRole('button', { name: ccText('Reload draft') }));
+    expect(banner.getByRole('button', { name: ccText('Regenerate first turn') }).hasAttribute('disabled')).toBe(true);
+    expect(banner.queryByRole('button', { name: ccText('Regenerating first turn…') })).toBeNull();
+    finish(); await nextTick();
+  });
+
+  it('shows an unsaved idle draft after reloading a draft deleted by another window', async () => {
+    let notify!: Parameters<CharacterCreatorHost['subscribe']>[0];
+    const view = renderCreator(createOpeningDraft(), directory, {
+      target: openingTargetSchema.parse(openingFixture.data.pending.target),
+      subscribe: (listener) => { notify = listener; return () => {}; }, reloadDraft: async () => null,
+    });
+    notify({ type: 'storage-conflict', message: { key: 'Another window changed the draft. Reload to continue.' } });
+    await nextTick(); await clickAndRender(view.getByRole('button', { name: ccText('Reload draft') }));
+    expect(await view.findByText(ccText('Draft not saved yet'))).toBeTruthy();
+  });
+
+  it('hides the ready notice when a complete draft has no target chat', async () => {
+    const values = createOpeningDraft(); values.protagonist.name = 'Lin';
+    const view = renderCreator(values);
+    await clickAndRender(view.getByRole('button', { name: `05 ${ccText('Opening overview')}` }));
+    expect(view.getByRole('button', { name: ccText('Start game') }).hasAttribute('disabled')).toBe(true);
+    expect(view.queryByText(ccText('Setup is complete. You can start the game.'))).toBeNull();
+  });
+
   it('offers another generation after a Tavern failure and keeps the existing worldbook', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
     const draft = createOpeningDraft();
@@ -231,15 +364,20 @@ describe('character creator secondary preset pages', () => {
       pending: () => hasRecovery ? pending : null,
       saveDraft: () => {}, resume,
     });
-    await clickAndRender(view.getByRole('button', { name: /开局总览/ }));
+    await clickAndRender(view.getByRole('button', { name: `05 ${ccText('Opening overview')}` }));
     await clickAndRender(view.getByRole('button', { name: ccText('Start game') }));
     const retry = await view.findByRole('button', { name: ccText('Regenerate first turn') });
     expect(view.queryByRole('button', { name: ccText('Retry with another worldbook') })).toBeNull();
-    expect(view.getByText(/reason: host\.generate/u).textContent).toContain('outcome: opening-awaiting-generation');
+    const banner = within(view.getByRole('region', { name: ccText('The previous opening is incomplete') }));
+    expect(banner.getByText(/reason: host\.generate/u).textContent).toContain('outcome: opening-awaiting-generation');
+    expect(view.getAllByText(ccText('Tavern could not generate the first turn.'))).toHaveLength(1);
     await clickAndRender(retry);
     expect(resume).toHaveBeenCalledOnce();
     errors.mockRestore();
   });
+});
+
+describe('character creator secondary preset pages', () => {
   it('switches English and Chinese controls without changing character content', async () => {
     changeCreatorLocale('en');
     const draft = createOpeningDraft();
@@ -298,7 +436,7 @@ describe('character creator secondary preset pages', () => {
       workshopOrigin: 'https://workshop.example',
       host: {
         target: null, initialDraft: null, initialError: null, initialSaveError: null,
-        pending: () => null, subscribe: () => () => undefined, maintainCompletedOpening: async () => {}, legacyPresets: () => ({ presets: [], warning: null }),
+        cancel: vi.fn(() => false), pending: () => null, subscribe: () => () => undefined, maintainCompletedOpening: async () => {}, legacyPresets: () => ({ presets: [], warning: null }),
       },
       directoryClient: {
         getSnapshot: () => state,
