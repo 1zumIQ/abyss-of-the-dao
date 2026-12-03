@@ -22,6 +22,7 @@ import {
   workshopTavernWorldbookName,
 } from '../domain/durable-state';
 
+import { createSillyTavernEmitter } from '../host-operations/__fixtures__/silly-tavern-emitter';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
 import { persistedWorldbookEntry } from './__fixtures__/worldbook-entry';
 
@@ -119,10 +120,7 @@ function createTavern(fixtureOptions: Readonly<{
   };
   // SillyTavern's worldInfoCache: a hit returns a clone; a miss fetches and caches.
   const hostCache = new Map<string, unknown>();
-  const listeners = new Map<string, Set<(...args: unknown[]) => unknown>>();
-  const emit = (event: string, ...args: unknown[]) => {
-    for (const listener of listeners.get(event) ?? []) listener(...args);
-  };
+  const events = createSillyTavernEmitter();
   const loadWorldInfo = async (name: string): Promise<unknown> => {
     if (hostCache.has(name)) return structuredClone(hostCache.get(name));
     const response = await (source.fetch as unknown as (
@@ -166,10 +164,8 @@ function createTavern(fixtureOptions: Readonly<{
     selectCharacterById: async () => undefined,
     reloadCurrentChat: async () => undefined,
     saveSettingsDebounced: () => undefined,
-    saveWorldInfo: async (name: string, data: unknown) => {
-      await source.fetch('/api/worldinfo/edit', { body: JSON.stringify({ name, data }) });
-      emit('worldinfo_updated', name, data);
-    },
+    saveWorldInfo: () => { throw new Error('Unexpected shared save queue call'); },
+    eventSource: { emit: events.emit },
     reloadWorldInfoEditor: () => undefined,
   };
   const editor = document.createElement('input');
@@ -203,7 +199,7 @@ function createTavern(fixtureOptions: Readonly<{
         if (!state.ignoreWorldbookWrites) {
           state.worldbooks.set(String(body.name), structuredClone(body.data) as FixtureWorldbook);
         }
-        payload = {};
+        payload = { ok: true };
       } else if (pathname === '/api/settings/save') {
         state.additional = [...memory.additional];
         payload = {};
@@ -215,14 +211,8 @@ function createTavern(fixtureOptions: Readonly<{
       return fixtureOptions.respond?.(pathname, JSON.stringify(response), signal)
         ?? { ok: true, json: async () => response };
     },
-    eventOn: (event: string, listener: (...args: unknown[]) => unknown) => {
-      const subscribers = listeners.get(event) ?? new Set();
-      subscribers.add(listener);
-      listeners.set(event, subscribers);
-    },
-    eventRemoveListener: (event: string, listener: (...args: unknown[]) => unknown) => {
-      listeners.get(event)?.delete(listener);
-    },
+    eventOn: events.on,
+    eventRemoveListener: events.removeListener,
     getCurrentCharacterId: () => memory.characters[1].avatar,
     getCurrentCharacterName: () => 'Character',
     getCharWorldbookNames: () => ({
@@ -233,34 +223,20 @@ function createTavern(fixtureOptions: Readonly<{
     ...(fixtureOptions.sessionNamesAvailable === false ? {} : {
       getWorldbookNames: () => [...(memory.worldbookNames ?? fixtureOptions.worldbookNames ?? state.worldbooks.keys())],
     }),
-    createOrReplaceWorldbook: async (name: string, entries: readonly {
-      uid: number; name: string; enabled: boolean; content: string; extra?: unknown;
-    }[]) => {
-      // This fixture installs only the two control entries; the native suites
-      // cover Helper's conversion of ordinary signed package content.
-      const data = {
-        entries: Object.fromEntries(entries.map((entry) => [entry.uid, persistedWorldbookEntry({
-          uid: entry.uid, comment: entry.name, disable: !entry.enabled,
-          key: [], content: entry.content, probability: 0,
-          excludeRecursion: true, preventRecursion: true, extra: entry.extra,
-        })])),
-      };
-      await memory.saveWorldInfo(name, data);
-    },
     setCurrentCharLorebooks: async (bindings: { additional: readonly string[] }) => {
       memory.additional = [...bindings.additional];
       await source.fetch('/api/settings/save', { body: '{}' });
-      emit('settings_updated');
+      await events.emit('settings_updated');
     },
     SillyTavern: { getContext: () => memory },
   } as unknown as Window;
-  const bridge = createWorkshopTavernOwnerBridge(source);
+  const bridge = createWorkshopTavernOwnerBridge(source, undefined, async () => ({ loadWorldInfo, worldInfoCache: hostCache }));
   const adapter = createSillyTavernWorkshopAdapter({
     ...bridge,
     applyWorldbookWrites: fixtureOptions.legacyWrites ? undefined : bridge.applyWorldbookWrites,
   });
   return {
-    adapter, bridge, state, memory, requests, hostCache, source, emit,
+    adapter, bridge, state, memory, requests, hostCache, source, emit: events.emit,
     get writes() { return requests.filter(({ pathname }) => !pathname.endsWith('/get')); },
     syncCharacter: () => {
       const character = memory.characters[1];
@@ -1901,15 +1877,15 @@ describe('Workshop Tavern ownership discovery from the host cache', () => {
     window.addEventListener(WORKSHOP_ENTRY_INDEX_STATE_EVENT, notified);
     try {
       expect((await runtime.api.getEntry()).data.entries).toEqual([]);
-      tavern.emit('settings_updated');
+      await tavern.emit('settings_updated');
       await runtime.api.getEntry();
       expect(tavern.count('worldinfo', 'First')).toBe(1);
       primary = 'Second';
-      tavern.emit('character_edited');
+      await tavern.emit('character_edited');
       const reading = runtime.api.getEntry();
       await vi.waitFor(() => expect(tavern.count('worldinfo', 'Second')).toBe(1));
       primary = null;
-      tavern.emit('settings_updated');
+      await tavern.emit('settings_updated');
       expect((await reading).data.entries).toEqual([]);
       expect(tavern.signals('worldinfo').at(-1)?.aborted).toBe(true);
       finish();
@@ -1918,13 +1894,13 @@ describe('Workshop Tavern ownership discovery from the host cache', () => {
       notified.mockClear();
       const failure = vi.spyOn(console, 'error').mockImplementation(() => undefined);
       additional = [currentName];
-      tavern.emit('settings_updated');
+      await tavern.emit('settings_updated');
       await expect(runtime.api.getEntry()).rejects.toMatchObject({ code: 'WORKSHOP_ENTRIES_READ_FAILED' });
       expect(failure).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ diagnostic: expect.objectContaining({ reason: 'worldbook-binding-missing' }) }));
       failure.mockRestore();
       expect(notified).toHaveBeenCalled();
       additional = [];
-      tavern.emit('character_edited');
+      await tavern.emit('character_edited');
       expect((await runtime.api.getEntry()).data.entries).toEqual([]);
     } finally {
       finish();
