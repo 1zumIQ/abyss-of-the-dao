@@ -5,7 +5,6 @@ import { translate } from '@daoyuan/i18n/core';
 import { localizedPathname, type LocaleBasePath } from '@daoyuan/i18n/routing';
 import { registryMessages } from '@daoyuan/registry/messages';
 import { wikiRouteZh, workshopApplicationZh } from './fixtures/app-copy';
-import { expectKnownProductBug } from './fixtures/known-product-bugs';
 
 type Locale = 'en' | 'zh';
 type LocaleText = Record<Locale, string>;
@@ -35,13 +34,6 @@ const localeCookie = 'daoyuan.locale';
 // those hydrate. With every suite worker loading pages from the same
 // development servers, a fresh Workshop document can outlast the default 10 s.
 const workshopDocumentHydration = 20_000;
-// A test marked with a known product bug passes only when it fails an
-// assertion; Playwright reports a test that runs out of time as a real
-// failure. The Workshop hydration budget and the 10 s of the assertion the
-// bug breaks add up to the default 30 s test timeout, so the marked tests
-// take a timeout that leaves the assertion room to fail. Remove it with the
-// mark.
-const knownBugTestTimeout = 60_000;
 const frameStorageKey = 'daoyuan.e2e.locale-frames';
 const settings = { en: 'Settings', zh: '设置' } as const;
 const sectionToggle = { en: /^Switch section:/u, zh: /^切换栏目：/u } as const;
@@ -234,11 +226,6 @@ for (const zone of zones) {
     });
 
     test('replaces stale English history through forward, back, and refresh', async ({ page, context, baseURL }) => {
-      // The Workshop's second route is its local preview.
-      if (zone === workshop) {
-        expectKnownProductBug('workshopLocalPreviewDevCrash');
-        test.setTimeout(knownBugTestTimeout);
-      }
       await recordLocaleFrames(page);
       await page.goto(zone.routes[0].path);
       await expectRoute(page, zone, zone.routes[0], 'en');
@@ -288,8 +275,6 @@ test.describe('cross-zone and modal locale routing', () => {
   });
 
   test('preserves Chinese and public URLs across Wiki and Workshop', async ({ page, context, baseURL }) => {
-    expectKnownProductBug('workshopLocalPreviewDevCrash');
-    test.setTimeout(knownBugTestTimeout);
     const origin = new URL(baseURL!).origin;
     await setLocaleCookie(context, baseURL!, 'zh');
     await recordLocaleFrames(page);
