@@ -6,7 +6,7 @@ contracts belong to architecture specifications and operational runbooks.
 
 ## Production update — December 3, 2026
 
-- **Character Creator 1.0.19.** The opening editor brings fortunes, techniques
+- **Character Creator 1.1.0.** The opening editor brings fortunes, techniques
   and companions into a consistent layout and makes large fortune lists easier
   to browse. Recovering an interrupted opening now shows its progress and offers
   Stop while generation is cancellable. The update also fixes first-turn
