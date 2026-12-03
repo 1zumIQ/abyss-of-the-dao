@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ccText } from '../i18n';
+import { ref } from 'vue';
 import {
   OPENING_LINE_MAX_LENGTH,
   OPENING_NAME_MAX_LENGTH,
@@ -10,159 +11,227 @@ import type { OpeningCoreVersion } from '@daoyuan/content/versioning/cards';
 import type { AtomicField } from '@daoyuan/domain/opening/directory';
 import { OPENING_NORMAL_REALMS } from '@daoyuan/rules/opening';
 import { type OpeningDraft } from '@daoyuan/domain/opening/draft';
-import PresetButton from './PresetButton.vue';
-import HelpHint from './HelpHint.vue';
-import RandomTools from './RandomTools.vue';
-import PresetField from './PresetField.vue';
-import { modeDescriptions, modeLabels } from './fields';
+import CcIcon from './CcIcon.vue';
+import ModeLedger from './ModeLedger.vue';
+import SheetCell from './SheetCell.vue';
+import SpiritRootRoll from './SpiritRootRoll.vue';
+import LongTextDialog from './LongTextDialog.vue';
+import { vAutosize } from './autosize';
+
+type TextField = 'name' | 'gender' | 'race' | 'identity' | 'realm' | 'spiritRoot' | 'appearance';
 defineProps<{ draft: OpeningDraft; version: OpeningCoreVersion; disabled: boolean }>();
-const emit = defineEmits<{ mode: [mode: Mode]; field: [field: AtomicField]; input: [field: 'name' | 'gender' | 'race' | 'identity' | 'realm' | 'spiritRoot' | 'appearance', value: string]; random: [draft: OpeningDraft, rolled: boolean]; error: [error: unknown] }>();
-const fields = [ {key:'name',get label() { return ccText('Name'); },max:OPENING_NAME_MAX_LENGTH}, {key:'gender',get label() { return ccText('Gender'); },max:OPENING_LINE_MAX_LENGTH}, {key:'race',get label() { return ccText('Race'); },max:OPENING_LINE_MAX_LENGTH}, {key:'identity',get label() { return ccText('Identity'); },max:OPENING_PARAGRAPH_MAX_LENGTH} ] as const;
+const emit = defineEmits<{ mode: [mode: Mode]; field: [field: AtomicField]; input: [field: TextField, value: string]; random: [draft: OpeningDraft, rolled: boolean]; error: [error: unknown] }>();
+function input(field: TextField, event: Event) {
+  emit('input', field, (event.target as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement).value);
+}
+/** The long fields can open in a larger editor. */
+const expanded = ref<'identity' | 'appearance' | null>(null);
+const expandedLabel = () => expanded.value === 'identity' ? ccText('Identity') : ccText('Appearance description');
 </script>
 
 <template>
-  <div class="cc-mode">
-    <span class="cc-mode__label">
-      {{ ccText('Mode') }}
-      <HelpHint :label="ccText('Opening mode')">
-        <template
-          v-for="(label, mode, index) in modeLabels"
-          :key="mode"
-        ><br v-if="index">{{ ccText('{mode}: {description}', { mode: label, description: modeDescriptions[mode] }) }}</template>
-      </HelpHint>
-    </span>
-    <div
-      class="cc-segmented"
-      role="group"
-      :aria-label="ccText('Opening mode')"
-    >
-      <button
-        v-for="(label, mode) in modeLabels"
-        :key="mode"
-        type="button"
-        :aria-pressed="draft.mode === mode"
-        :disabled="disabled"
-        @click="emit('mode', mode)"
-      >
-        {{ label }}
-      </button>
-    </div>
-  </div>
-  <div class="cc-form-grid cc-protagonist-form">
-    <PresetField
-      v-for="field in fields"
-      :key="field.key"
-      :label="field.label"
-      :input-id="`cc-${field.key}`"
-      :required="field.key === 'name'"
+  <ModeLedger
+    :mode="draft.mode"
+    :disabled="disabled"
+    @mode="emit('mode', $event)"
+  />
+  <div
+    class="cc-sheet"
+    role="group"
+    :aria-label="ccText('Character profile')"
+  >
+    <SheetCell
+      v-slot="{ id }"
+      :label="ccText('Name')"
+      input-id="cc-name"
+      :span="3"
+      required
+      preset
       :disabled="disabled"
-      @preset="emit('field', `protagonist.${field.key}`)"
+      @preset="emit('field', 'protagonist.name')"
     >
-      <textarea
-        v-if="field.key === 'identity'"
-        :id="`cc-${field.key}`"
-        :value="draft.protagonist[field.key]"
-        :maxlength="field.max"
-        rows="2"
-        :disabled="disabled"
-        @input="emit('input', field.key, ($event.target as HTMLTextAreaElement).value)"
-      />
       <input
-        v-else
-        :id="`cc-${field.key}`"
-        :value="draft.protagonist[field.key]"
-        :maxlength="field.max"
-        :required="field.key === 'name'"
+        :id="id"
+        class="cc-cell__input cc-cell__input--name"
+        :value="draft.protagonist.name"
+        :maxlength="OPENING_NAME_MAX_LENGTH"
+        required
         :disabled="disabled"
-        :list="field.key === 'gender' ? 'cc-genders' : undefined"
-        @input="emit('input', field.key, ($event.target as HTMLInputElement).value)"
+        @input="input('name', $event)"
       >
-    </PresetField>
-    <PresetField
+    </SheetCell>
+    <SheetCell
+      v-slot="{ id }"
+      :label="ccText('Gender')"
+      input-id="cc-gender"
+      :span="1"
+      preset
+      :disabled="disabled"
+      @preset="emit('field', 'protagonist.gender')"
+    >
+      <input
+        :id="id"
+        class="cc-cell__input"
+        :value="draft.protagonist.gender"
+        :maxlength="OPENING_LINE_MAX_LENGTH"
+        list="cc-genders"
+        :disabled="disabled"
+        @input="input('gender', $event)"
+      >
+    </SheetCell>
+    <SheetCell
+      v-slot="{ id }"
+      :label="ccText('Race')"
+      input-id="cc-race"
+      :span="2"
+      preset
+      :disabled="disabled"
+      @preset="emit('field', 'protagonist.race')"
+    >
+      <input
+        :id="id"
+        class="cc-cell__input"
+        :value="draft.protagonist.race"
+        :maxlength="OPENING_LINE_MAX_LENGTH"
+        :disabled="disabled"
+        @input="input('race', $event)"
+      >
+    </SheetCell>
+    <SheetCell
+      v-slot="{ id }"
       :label="ccText('Realm')"
       input-id="cc-realm"
+      :span="2"
+      phone-full
+      preset
       :disabled="disabled"
       @preset="emit('field', 'protagonist.realm')"
     >
-      <select
+      <span
         v-if="draft.mode === 'normal'"
-        id="cc-realm"
-        :value="draft.protagonist.realm"
-        :disabled="disabled"
-        @change="emit('input', 'realm', ($event.target as HTMLSelectElement).value)"
+        class="cc-cell__select"
       >
-        <option
-          v-for="realm in OPENING_NORMAL_REALMS"
-          :key="realm"
+        <select
+          :id="id"
+          class="cc-cell__input"
+          :value="draft.protagonist.realm"
+          :disabled="disabled"
+          @change="input('realm', $event)"
         >
-          {{ realm }}
-        </option>
-      </select>
+          <option
+            v-for="realm in OPENING_NORMAL_REALMS"
+            :key="realm"
+          >
+            {{ realm }}
+          </option>
+        </select>
+        <CcIcon name="chevron" />
+      </span>
       <input
         v-else
-        id="cc-realm"
+        :id="id"
+        class="cc-cell__input"
         :value="draft.protagonist.realm"
         :maxlength="OPENING_LINE_MAX_LENGTH"
         :disabled="disabled || draft.mode === 'hard'"
-        @input="emit('input', 'realm', ($event.target as HTMLInputElement).value)"
+        @input="input('realm', $event)"
       >
-    </PresetField>
-    <PresetField
+    </SheetCell>
+    <SheetCell
       v-if="draft.mode === 'simple'"
+      v-slot="{ id }"
       :label="ccText('Spirit root')"
       input-id="cc-spiritRoot"
+      :span="4"
+      preset
       :disabled="disabled"
       @preset="emit('field', 'protagonist.spiritRoot')"
     >
       <textarea
-        id="cc-spiritRoot"
+        :id="id"
+        v-autosize
+        class="cc-cell__input cc-cell__input--grow"
         :value="draft.protagonist.spiritRoot"
         :maxlength="OPENING_PARAGRAPH_MAX_LENGTH"
-        rows="2"
+        rows="1"
         :disabled="disabled"
-        @input="emit('input', 'spiritRoot', ($event.target as HTMLTextAreaElement).value)"
+        @input="input('spiritRoot', $event)"
       />
-    </PresetField>
-    <div
+    </SheetCell>
+    <SheetCell
       v-else
-      class="cc-field cc-field--full"
+      :label="ccText('Spirit root')"
+      label-id="cc-spiritRoot-label"
+      :span="4"
+      :missing="!draft.random.spiritRootResult"
+      preset
+      :disabled="disabled"
+      @preset="emit('field', 'protagonist.spiritRoot')"
     >
-      <div class="cc-field__heading">
-        <span>{{ ccText('Spirit root') }}</span>
-        <PresetButton
-          :label="ccText('Select spirit root preset')"
-          icon-only
-          :disabled="disabled"
-          @click="emit('field', 'protagonist.spiritRoot')"
-        />
-      </div>
-      <RandomTools
+      <SpiritRootRoll
         :draft="draft"
         :version="version"
-        kind="root"
         :disabled="disabled"
+        labelledby="cc-spiritRoot-label"
         @change="(next, rolled) => emit('random', next, rolled)"
         @error="emit('error', $event)"
       />
-    </div>
-    <PresetField
-      class="cc-field--full"
-      :label="ccText('Appearance description')"
-      input-id="cc-appearance"
+    </SheetCell>
+    <SheetCell
+      v-slot="{ id }"
+      :label="ccText('Identity')"
+      input-id="cc-identity"
+      :span="6"
+      preset
+      expand
       :disabled="disabled"
-      @preset="emit('field', 'protagonist.appearance')"
+      @preset="emit('field', 'protagonist.identity')"
+      @expand="expanded = 'identity'"
     >
       <textarea
-        id="cc-appearance"
+        :id="id"
+        v-autosize
+        class="cc-cell__input cc-cell__input--grow"
+        :value="draft.protagonist.identity"
+        :maxlength="OPENING_PARAGRAPH_MAX_LENGTH"
+        rows="1"
+        :disabled="disabled"
+        @input="input('identity', $event)"
+      />
+    </SheetCell>
+    <SheetCell
+      v-slot="{ id }"
+      :label="ccText('Appearance description')"
+      input-id="cc-appearance"
+      :span="6"
+      preset
+      :count="`${draft.protagonist.appearance.length} / ${OPENING_PARAGRAPH_MAX_LENGTH}`"
+      expand
+      :disabled="disabled"
+      @preset="emit('field', 'protagonist.appearance')"
+      @expand="expanded = 'appearance'"
+    >
+      <textarea
+        :id="id"
+        v-autosize
+        class="cc-cell__input cc-cell__input--prose"
         :value="draft.protagonist.appearance"
         :maxlength="OPENING_PARAGRAPH_MAX_LENGTH"
         rows="3"
         :disabled="disabled"
-        @input="emit('input', 'appearance', ($event.target as HTMLTextAreaElement).value)"
+        @input="input('appearance', $event)"
       />
-      <small>{{ draft.protagonist.appearance.length }} / {{ OPENING_PARAGRAPH_MAX_LENGTH }}</small>
-    </PresetField>
+    </SheetCell>
   </div>
+  <LongTextDialog
+    v-if="expanded"
+    :title="expandedLabel()"
+    :value="draft.protagonist[expanded]"
+    :max="OPENING_PARAGRAPH_MAX_LENGTH"
+    :disabled="disabled"
+    @input="emit('input', expanded!, $event)"
+    @close="expanded = null"
+  />
   <datalist id="cc-genders">
     <option
       value="女"
