@@ -93,10 +93,11 @@ export function createWorkshopPageMetadata(
 
 function absoluteLocaleAlternates(pathname: string, locale: Locale, origin: URL) {
   const { canonical, languages } = localeAlternates(pathname, locale, '/workshop');
+  // The metadata renderers can treat URL objects as bases for the current request path.
   return {
-    canonical: new URL(canonical, origin),
+    canonical: new URL(canonical, origin).href,
     languages: Object.fromEntries(
-      Object.entries(languages).map(([language, path]) => [language, new URL(path, origin)]),
-    ) as Record<keyof typeof languages, URL>,
+      Object.entries(languages).map(([language, path]) => [language, new URL(path, origin).href]),
+    ),
   };
 }
