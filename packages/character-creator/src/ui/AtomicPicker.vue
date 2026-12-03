@@ -6,7 +6,10 @@ import type { Mode } from '@daoyuan/domain/opening/contracts';
 import type { OpeningDirectoryClientState } from '../directory/client';
 import CcIcon from './CcIcon.vue';
 import DirectoryStatus from './DirectoryStatus.vue';
+import EmptyState from './EmptyState.vue';
 import PresetValueDetails from './PresetValueDetails.vue';
+import ShowMore from './ShowMore.vue';
+import { usePaged } from './paged';
 import { atomicLabels, summarizeValue } from './fields';
 const props = defineProps<{ state: OpeningDirectoryClientState; step: number; mode: Mode; field: AtomicField; targetName?: string; disabled: boolean; sourceUrl: (packageId: string, version: string) => string }>();
 const emit = defineEmits<{ select: [field: AtomicField, value: unknown]; refresh: []; access: [] }>();
@@ -30,6 +33,7 @@ const candidates = computed(() => {
     return { key: `${field}:${index}:${typeof coordinate === 'number' ? '' : coordinate.itemIndex}`, preset, source, value, title, summary };
   })).filter((candidate) => `${candidate.title} ${candidate.summary} ${candidate.preset.displayName} ${candidate.source.displayName}`.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase()));
 });
+const { visible, remaining, size, more } = usePaged(candidates, [search, () => props.field], 20);
 const adds = computed(() => ['protagonist.techniques', 'protagonist.fortunes', 'companions'].includes(props.field));
 const limitation = computed(() => props.mode === 'simple' ? '' : props.field === 'protagonist.spiritRoot' ? ccText('This mode requires random spirit root rolls. Selected spirit root presets do not apply.') : props.field === 'protagonist.fortunes' ? ccText('This mode uses the original fortune rolls. Added fortunes do not apply.') : props.field.startsWith('companion') || props.step === 2 ? ccText('This mode does not allow companions. Selected companion content does not apply.') : '');
 </script>
@@ -72,14 +76,13 @@ const limitation = computed(() => props.mode === 'simple' ? '' : props.field ===
       <CcIcon name="alert" />
       <span>{{ limitation }}</span>
     </p>
-    <p
+    <EmptyState
       v-if="state.directory && !candidates.length"
-      class="cc-picker__empty"
-    >
-      {{ search ? ccText('No matching options. Try another search.') : ccText('The directory has no presets of this type yet. Enter the values manually.') }}
-    </p>
+      :icon="search ? 'search' : 'library'"
+      :text="search ? ccText('No matching options. Try another search.') : ccText('The directory has no presets of this type yet. Enter the values manually.')"
+    />
     <article
-      v-for="candidate in candidates"
+      v-for="candidate in visible"
       :key="candidate.key"
       class="cc-candidate"
       :aria-label="candidate.title"
@@ -126,6 +129,13 @@ const limitation = computed(() => props.mode === 'simple' ? '' : props.field ===
         />
       </div>
     </article>
+    <ShowMore
+      v-if="remaining > 0"
+      :shown="visible.length"
+      :total="candidates.length"
+      :step="size"
+      @more="more"
+    />
     <div class="cc-gallery__footer">
       <span>{{ ccText('Total:') }} {{ candidates.length }} {{ ccText('items') }}</span>
       <button

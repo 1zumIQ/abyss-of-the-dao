@@ -6,6 +6,7 @@ import CharacterCreatorApp from './ui/CharacterCreatorApp.vue';
 import { ccText, creatorMessageOf } from './i18n';
 import { connectCharacterCreatorTheme } from './host/theme';
 import '@daoyuan/ui/tokens.css';
+import '@daoyuan/ui/segmented.css';
 import './ui/character-creator.css';
 
 export function mountCharacterCreator(element: HTMLElement, options: CharacterCreatorOptions) {

@@ -32,9 +32,11 @@ export async function workshopEntryRouteMetadata(
   params: Promise<WorkshopEntryRouteParams>,
   kind: WikiEntryKind,
 ): Promise<Metadata> {
-  const { entryId } = await params;
+  const { locale: rawLocale, entryId } = await params;
+  const locale = parseLocale(rawLocale);
+  if (!locale) return {};
   const entry = await wikiWorkshopDatasets.findEntry(entryId, kind);
-  return entry ? workshopEntryMetadata(workshopEntryView(entry)) : {};
+  return entry ? workshopEntryMetadata(workshopEntryView(entry), locale) : {};
 }
 
 /**

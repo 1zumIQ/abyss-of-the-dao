@@ -150,9 +150,9 @@ describe('Registry failures through Local Preview startup and browser delivery',
     const sentry = await import('@sentry/browser');
     window.localStorage.clear();
     writeErrorReportingPreference(true);
-    loadWorkshopBrowserObservability('true', 'https://public@sentry.example/42', 'preview');
-    await vi.waitFor(() => expect(sentry.getClient()).toBeDefined());
     try {
+      loadWorkshopBrowserObservability('true', 'https://public@sentry.example/42', 'preview');
+      await vi.dynamicImportSettled();
       const cause = new TypeError('Descriptor connection interrupted');
       const original = new fixture.WorkshopRegistrySnapshotUnavailableError('DESCRIPTOR_SOURCE_UNAVAILABLE', { cause });
       original.diagnostic = { phase: 'descriptor-fetch' };
@@ -162,7 +162,6 @@ describe('Registry failures through Local Preview startup and browser delivery',
       await expect(fixture.sendWorkshopClientFailure(wrapper, {
         failureId: original.failureId, subsystem: 'registry', operation: 'local_preview_start',
       })).resolves.toBe('sent');
-      await sentry.getClient()!.flush(1_000);
       const events = delivered.flatMap(([, items]) => items
         .filter(([header]) => header.type === 'event')
         .map(([, event]) => event as ErrorEvent));

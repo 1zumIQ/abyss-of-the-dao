@@ -74,7 +74,11 @@ type RegistryIndexCompositionInputV1 = Readonly<{
   base: RegistryIndexCompositionBaseV1;
   sourceEnvelope: unknown;
   expectedReleaseExecutionIdentity: RegistryReleaseExecutionIdentityV1 | null;
-  resolveOpeningDirectory?: (index: RegistryIndex) => Promise<VerifiedOpeningDirectoryV1>;
+  /**
+   * `previous` is the verified Index `index` overlays, or null for a bootstrap base. A resolver may
+   * reuse what `previous` pins, but must return exactly the directory of `index`.
+   */
+  resolveOpeningDirectory?: (index: RegistryIndex, previous: RegistryIndex | null) => Promise<VerifiedOpeningDirectoryV1>;
   /** Recovery only: an existing building plan, never a new writer choice. */
   frozenIndexIdentity?: Pick<RegistryCanonicalIdentity, 'sha256' | 'byteLength'>;
 }>;
@@ -281,6 +285,11 @@ function overlayReleasePublished(
     if (existing.releases.some(({ version }) => version === mutation.release.version)) {
       fail('release-version-already-published');
     }
+    // Package authority (readPackageBase in drizzle-governance-producer.ts)
+    // projects earlier releases from the newest succeeded source's
+    // targetPackage. This match makes that target carry every published
+    // release with its published tombstone fields, so relaxing it requires
+    // revisiting that reader.
     const historicalTarget = targetHistoryWithoutNewRelease(mutation);
     if (historicalTarget === null) fail('restored-package-history-mismatch');
     const existingHistory = existing.availability === 'available'
@@ -614,9 +623,10 @@ export async function composeRegistryIndexPublicationV1(
     : requirePreviousIndex(input.base);
   const target = overlayMutation(previous, source);
   const sourceVersion = z.object({ schemaVersion: z.number() }).parse(input.sourceEnvelope).schemaVersion;
-  const scriptlessTarget = asEntryContentV1Index(target);
   if (input.frozenIndexIdentity && sourceVersion === 1
     && target.packages.every(pkg => pkg.availability === 'withdrawn' || pkg.releases.every(release => release.counts.openingPresets === 0))) {
+    // Built only for frozen replay: a fresh composition never reads it.
+    const scriptlessTarget = asEntryContentV1Index(target);
     const historical = registryIndexWireSchemaV1.safeParse({
       schemaVersion: 1, cardManifests: scriptlessTarget.cardManifests,
       packages: scriptlessTarget.packages.map(pkg => pkg.availability === 'withdrawn' ? pkg : {
@@ -636,14 +646,14 @@ export async function composeRegistryIndexPublicationV1(
     }
   }
   const openingDirectory = input.resolveOpeningDirectory
-    ? await input.resolveOpeningDirectory(target)
+    ? await input.resolveOpeningDirectory(target, input.base.kind === 'previous' ? previous : null)
     : await identifyOpeningDirectory({schemaVersion: 1, data: {sources: [], presets: [], atoms: {}}});
   if (!input.resolveOpeningDirectory && target.packages.some(pkg => pkg.availability === 'available' && pkg.releases.some(release => release.counts.openingPresets > 0))) fail('composed-index-invalid');
   if (input.frozenIndexIdentity !== undefined) {
     // A committed plan owns exact bytes. A historical source may already have
     // produced a current plan, so select by its persisted identity, not source version.
     const current = { ...target, openingDirectory: openingDirectoryLocator(openingDirectory) };
-    const historical = { ...scriptlessTarget, openingDirectory: current.openingDirectory };
+    const historical = { ...asEntryContentV1Index(target), openingDirectory: current.openingDirectory };
     // Try historical bytes before constructing compact wires: a compact
     // representation must not become a new prerequisite for recovering an
     // older frozen plan. Compact plans replay each registered version

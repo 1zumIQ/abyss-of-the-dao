@@ -6,7 +6,6 @@ import { createHash } from 'node:crypto';
 import type { PublicationArtifactContent } from '@daoyuan/publication/server/verified-build-content';
 import { sameNormalizedPrivateImageMetadata } from '@daoyuan/domain/assets';
 import type {
-  PublicationBuildData,
   PublicationObjectLedger,
   VerifiedPublicationObjectLedger,
 } from '@daoyuan/publication/domain';
@@ -25,16 +24,8 @@ import {
 import { cardComponentIdSchema } from '@daoyuan/domain/card-manifest';
 import { lowerWorkshopEntryOrdering, normalizeWorkshopEntryOrdering } from '@daoyuan/domain/entry-content';
 import { workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
-import type { StoredSubmissionContentData } from '@daoyuan/domain/submission/content';
-import { frozenRecordIdentityMatches } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 
 export type RegistryReleaseDocumentPublicationPort = Readonly<{
-  decodeBuild(input: unknown, expectedHash: string): PublicationBuildData;
-  canonicalIdentity(value: unknown): Readonly<{
-    sha256: string;
-    payloadBytes: number;
-  }>;
-  parseSubmissionContentEnvelope(input: unknown): StoredSubmissionContentData;
   parseObjectLedger(input: unknown): PublicationObjectLedger;
   privateStoreIdentityForEnvironment(
     environment: 'preview' | 'production',
@@ -98,37 +89,24 @@ function exactSet(left: readonly string[], right: readonly string[]): boolean {
     && [...leftSet].every((value) => rightSet.has(value));
 }
 
+/**
+ * `read` is a PublicationFinalizationRead: readFinalization identity-checked
+ * and decoded its build and submission envelopes (VerifiedPublicationEnvelope)
+ * in the same projectReleasePublication call. This projector checks those
+ * facts against one another, not the envelopes against their data.
+ */
 function requireFrozenPublicationFacts(
   read: PublicationFinalizationRead,
   publication: RegistryReleaseDocumentPublicationPort,
 ): PublicationFinalizationRead {
-  const build = publication.decodeBuild(
-    read.build.envelope,
-    read.build.hash,
-  );
-  if (!equalCanonical(build, read.build.data)) return fail();
-
+  const build = read.build.data;
   const plan = build.buildPlan.data;
   const lineage = plan.sourceLineage;
-  // A backfilled submission keeps its original identity. The projector reads
-  // no bodies: the signed artifact built from the verified reconstruction
-  // supplies them, so the narrow check is the full check this boundary needs.
-  if (
-    !frozenRecordIdentityMatches(
-      read.submissionContent.envelope,
-      publication.canonicalIdentity(read.submissionContent.envelope),
-      { sha256: read.submissionContent.hash, payloadBytes: read.submissionContent.payloadBytes },
-    )
-    || read.submissionContent.hash !== lineage.contentHash
-  ) {
-    return fail();
-  }
-  const frozenSubmissionContent = publication.parseSubmissionContentEnvelope(
-    read.submissionContent.envelope,
-  );
-  if (!equalCanonical(frozenSubmissionContent, read.submissionContent.data)) {
-    return fail();
-  }
+  // A backfilled submission keeps its original identity, which the read
+  // verified. The projector reads no bodies: the signed artifact built from
+  // the verified reconstruction supplies them.
+  if (read.submissionContent.hash !== lineage.contentHash) return fail();
+  const content = read.submissionContent.data;
 
   const artifact = parseVerifiedArtifact(read.artifact, publication);
   const assets = Object.freeze(
@@ -143,7 +121,7 @@ function requireFrozenPublicationFacts(
     !exactSet(ledgers.map(({ objectId }) => objectId), expectedObjectIds)
     || !exactSet(
       assets.map(({ object }) => object.assetId),
-      Object.keys(read.submissionContent.data.assets),
+      Object.keys(content.assets),
     )
   ) {
     return fail();
@@ -152,7 +130,7 @@ function requireFrozenPublicationFacts(
   const assetsByOrdinal = [...assets].sort((left, right) => (
     left.ordinal - right.ordinal
   ));
-  const expectedAssetIds = Object.keys(read.submissionContent.data.assets).sort();
+  const expectedAssetIds = Object.keys(content.assets).sort();
   if (
     assetsByOrdinal.some((ledger, ordinal) => (
       ledger.ordinal !== ordinal
@@ -184,7 +162,6 @@ function requireFrozenPublicationFacts(
   }
 
   const manifest = build.signedManifest.manifest.payload;
-  const content = frozenSubmissionContent;
   if (artifact.object.sha256 !== build.artifact.sha256
     || artifact.object.byteLength !== build.artifact.byteLength
     || !equalCanonical(content.package, manifest.package)
@@ -224,16 +201,7 @@ function requireFrozenPublicationFacts(
     return fail();
   }
 
-  return Object.freeze({
-    ...read,
-    build: Object.freeze({ ...read.build, data: build }),
-    submissionContent: Object.freeze({
-      ...read.submissionContent,
-      data: frozenSubmissionContent,
-    }),
-    artifact,
-    assets,
-  });
+  return Object.freeze({ ...read, artifact, assets });
 }
 
 /**

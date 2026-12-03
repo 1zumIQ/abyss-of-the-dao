@@ -4,6 +4,7 @@ import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/dom
 import type { WorkshopDatabase, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { workshopProfileUsage } from '@daoyuan/database/workshop/schema';
 import { runWorkshopTransaction } from '@daoyuan/database/workshop/server';
+import { isExpectedRejection, markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import { transferFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { eq } from 'drizzle-orm';
 
@@ -21,6 +22,7 @@ class WorkshopProfileMutationRollback extends Error {
   constructor(readonly reason: unknown, options?: ErrorOptions) {
     super('Workshop profile mutation requested a transaction rollback', options);
     this.name = 'WorkshopProfileMutationRollback';
+    if (isExpectedRejection(reason)) markExpectedRejection(this);
   }
 }
 

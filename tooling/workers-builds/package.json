@@ -6,6 +6,7 @@
   "exports": {
     "./artifact": "./src/artifact.ts",
     "./cache": "./src/cache.ts",
+    "./node-runtime": "./src/node-runtime.mjs",
     "./environment": "./src/environment.ts",
     "./wrangler-source": "./src/wrangler-source.ts",
     "./worker-classes": "./src/worker-classes.ts",

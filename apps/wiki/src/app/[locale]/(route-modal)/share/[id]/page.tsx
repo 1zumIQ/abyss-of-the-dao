@@ -24,16 +24,16 @@ async function resolveShareIdPage(params: Promise<ShareIdPageParams>) {
   const { id } = await params;
   const normalizedId = normalizeShareId(id);
   return {
-    canonicalPath: normalizedId ? `/share/${encodeURIComponent(normalizedId)}` : '/share',
+    sharePath: normalizedId ? `/share/${encodeURIComponent(normalizedId)}` : '/share',
     result: await resolveCachedShortShareLanding(id),
   };
 }
 
 export async function generateMetadata({ params }: ShareIdPageProps) {
-  const { canonicalPath, result } = await resolveShareIdPage(params);
+  const { sharePath, result } = await resolveShareIdPage(params);
   if (result.kind === 'invalid') notFound();
   const locale = parseLocale((await params).locale) ?? DEFAULT_LOCALE;
-  return metadataFromShareLanding(result, canonicalPath, locale);
+  return metadataFromShareLanding(result, sharePath, locale);
 }
 
 export default async function ShareIdPage({ params }: ShareIdPageProps) {

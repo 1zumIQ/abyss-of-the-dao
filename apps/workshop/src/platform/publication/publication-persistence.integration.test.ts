@@ -40,7 +40,10 @@ import {
 import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
 import {
   completeCleanupItemRowsRead,
+  expectEnvelopeColumnsAreProjected,
+  inLoggedTransaction,
   inRowCountedTransaction,
+  type QueryLogEntry,
   type ReturnedRowsEntry,
 } from '@daoyuan/database/testing/workshop/query-log';
 import { deleteWorkshopUnpublishedPackage } from '@daoyuan/editor/authoring/server/package-mutations';
@@ -50,9 +53,7 @@ import {
 import {
   createDrizzleWorkshopPublicationPersistence,
 } from '@daoyuan/publication/server/drizzle-persistence';
-import {
-  projectPackageRelease,
-} from '@daoyuan/publication/server';
+import type { MaterializeReleaseRecord } from '@daoyuan/publication/server/persistence';
 import {
   workshopRegistryPublicationBusinessPort,
 } from '@daoyuan/publication/server/registry-publication-business-port';
@@ -347,6 +348,57 @@ async function prepareRegistrySnapshotFixture() {
   });
 }
 
+/**
+ * Publishes the fixture release with its one Submission private image and
+ * finalizes it twice, so the second pass changes nothing.
+ */
+async function publishFixtureRelease() {
+  const facts = await seedPublicationAsset();
+  const services = createStepService(
+    [ids.assetObject, ids.artifactObject, ids.build],
+    { pathname: facts.sourcePathname, bytes: facts.sourceBytes },
+  );
+  const persistence = createDrizzleWorkshopPublicationPersistence();
+  const fence = initialPublicationAddress();
+  await expect(services.registerAndClaimAttempt(initialPublicationAddress())).resolves.toEqual({ status: 'acquired' });
+  await services.buildAndPublishArtifact(fence);
+  await publishPreparedAssets(services, fence);
+
+  const record = await inTransaction(async (transaction) => {
+    const read = await persistence.readFinalization(transaction, fence);
+    if (!read.ok) throw new Error(`Finalization read failed: ${read.code}`);
+    const lock = await persistence.lockFinalization(transaction, fence, read.value);
+    if (!lock.ok) throw new Error(`Finalization lock failed: ${lock.code}`);
+    return { fence, finalization: read.value, publishedAt: lock.value.publishedAt } as const;
+  });
+  await seedSucceededRegistryAuditEvidence();
+
+  const finalize = () => inTransaction(async (transaction) => unwrapPublicationPersistenceResult(
+    await persistence.finalizeReleasePostCas(transaction, record, async () => null),
+  ).completed);
+  const completed = await finalize();
+  expect(completed).toEqual({
+    releaseId: ids.plannedRelease,
+    changed: true,
+    cleanupOutboxIds: [expect.any(String)],
+  });
+  await expect(finalize()).resolves.toEqual({
+    releaseId: ids.plannedRelease,
+    changed: false,
+    cleanupOutboxIds: [],
+  });
+  return Object.freeze({ facts, completed });
+}
+
+function readDraftAssetPreview(assetId: string, run: typeof inTransaction = inTransaction) {
+  return run((transaction) => (
+    createDrizzleWorkshopImagePreviewPersistence().getDraftAssetPreviewDescriptor(
+      transaction,
+      { actor, environment: 'preview', draftId: ids.draft, assetId },
+    )
+  ));
+}
+
 vi.mock('@/platform/database', () => ({
   withWorkshopDb: (operation: Parameters<typeof testDatabase.execute>[0]) => testDatabase.execute(operation),
 }));
@@ -413,7 +465,7 @@ describe('Workshop publication composition', () => {
       );
       unwrapPublicationPersistenceResult(await persistence.finalizeReleasePostCas(
         transaction,
-        { fence, release: projectPackageRelease(finalization, lock.publishedAt) },
+        { fence, finalization, publishedAt: lock.publishedAt },
         async () => null,
       ));
     });
@@ -837,40 +889,7 @@ describe('Workshop publication composition', () => {
   });
 
   it('releases a successful Submission private owner through the existing Asset GC lane', async () => {
-    const facts = await seedPublicationAsset();
-    const services = createStepService(
-      [ids.assetObject, ids.artifactObject, ids.build],
-      { pathname: facts.sourcePathname, bytes: facts.sourceBytes },
-    );
-    const persistence = createDrizzleWorkshopPublicationPersistence();
-    const fence = initialPublicationAddress();
-    await expect(services.registerAndClaimAttempt(initialPublicationAddress())).resolves.toEqual({ status: 'acquired' });
-    await services.buildAndPublishArtifact(fence);
-    await publishPreparedAssets(services, fence);
-
-    const release = await inTransaction(async (transaction) => {
-      const read = await persistence.readFinalization(transaction, fence);
-      if (!read.ok) throw new Error(`Finalization read failed: ${read.code}`);
-      const lock = await persistence.lockFinalization(transaction, fence, read.value);
-      if (!lock.ok) throw new Error(`Finalization lock failed: ${lock.code}`);
-      return projectPackageRelease(read.value, lock.value.publishedAt);
-    });
-    await seedSucceededRegistryAuditEvidence();
-
-    const finalize = () => inTransaction(async (transaction) => unwrapPublicationPersistenceResult(
-      await persistence.finalizeReleasePostCas(transaction, { fence, release }, async () => null),
-    ).completed);
-    const completed = await finalize();
-    expect(completed).toEqual({
-      releaseId: ids.plannedRelease,
-      changed: true,
-      cleanupOutboxIds: [expect.any(String)],
-    });
-    await expect(finalize()).resolves.toEqual({
-      releaseId: ids.plannedRelease,
-      changed: false,
-      cleanupOutboxIds: [],
-    });
+    const { facts, completed } = await publishFixtureRelease();
 
     const retained = await testDatabase.database.query<{
       reference_count: number;
@@ -953,17 +972,7 @@ describe('Workshop publication composition', () => {
         },
       },
     });
-    await expect(inTransaction((transaction) => (
-      createDrizzleWorkshopImagePreviewPersistence().getDraftAssetPreviewDescriptor(
-        transaction,
-        {
-          actor,
-          environment: 'preview',
-          draftId: ids.draft,
-          assetId: facts.assetId,
-        },
-      )
-    ))).resolves.toMatchObject({
+    await expect(readDraftAssetPreview(facts.assetId)).resolves.toMatchObject({
       ok: true,
       value: {
         store: 'public',
@@ -979,17 +988,76 @@ describe('Workshop publication composition', () => {
         where release_publication_id = $1 and asset_id = $2
       `, [ids.publication, ids.asset]);
     });
-    await expect(inTransaction((transaction) => (
-      createDrizzleWorkshopImagePreviewPersistence().getDraftAssetPreviewDescriptor(
-        transaction,
-        {
-          actor,
-          environment: 'preview',
-          draftId: ids.draft,
-          assetId: facts.assetId,
-        },
-      )
-    ))).resolves.toEqual({ ok: false, code: 'ASSET_NOT_FOUND' });
+    await expect(readDraftAssetPreview(facts.assetId))
+      .resolves.toEqual({ ok: false, code: 'ASSET_NOT_FOUND' });
+  });
+
+  it.each([
+    ['an unrelated Draft base field', `
+      update workshop_authoring_drafts
+      set content_envelope = jsonb_set(content_envelope, '{data,readme}', '42'::jsonb)
+      where draft_id = $1
+    `, [ids.draft]],
+    ['the rest of the frozen submission', `
+      update workshop_validation_runs
+      set submission_candidate_envelope = jsonb_set(
+        submission_candidate_envelope, '{data,package,displayName}', '42'::jsonb
+      ) where validation_run_id = $1
+    `, [ids.validationRun]],
+    ['the plan\'s approval catalog', `
+      update workshop_release_publications
+      set input_envelope = jsonb_set(input_envelope, '{data,approvalCatalog,data}', '{}'::jsonb)
+      where release_publication_id = $1
+    `, [ids.publication]],
+  ])('previews a published Draft image while %s is corrupt', async (_case, corruption, parameters) => {
+    const { facts } = await publishFixtureRelease();
+    // Stored hashes are left stale: the preview neither hashes nor parses this data.
+    await withReplicaFixtureWrites(testDatabase.database, () => (
+      testDatabase.database.query(corruption, parameters)
+    ));
+
+    await expect(readDraftAssetPreview(facts.assetId)).resolves.toMatchObject({
+      ok: true,
+      value: {
+        store: 'public',
+        blobId: facts.metadata.blobId,
+        sha256: facts.metadata.sha256,
+        byteLength: facts.metadata.byteLength,
+      },
+    });
+  });
+
+  it('previews a published Draft image without transferring its frozen plan or submission whole', async () => {
+    const { facts } = await publishFixtureRelease();
+    const queries: QueryLogEntry[] = [];
+
+    await expect(readDraftAssetPreview(facts.assetId, (operation) => (
+      inLoggedTransaction(testDatabase.database, queries, operation)
+    ))).resolves.toMatchObject({
+      ok: true,
+      value: { store: 'public', blobId: facts.metadata.blobId },
+    });
+    expectEnvelopeColumnsAreProjected(queries, ['input_envelope', 'submission_candidate_envelope']);
+  });
+
+  it.each([
+    ['is in an unknown envelope version', () => `jsonb_set(
+      submission_candidate_envelope, '{schemaVersion}', '5'::jsonb
+    )`],
+    ['names another blob than its source', (assetId: string) => `jsonb_set(
+      submission_candidate_envelope, '{data,assets,${assetId},blobId}', '"sha256:${'f'.repeat(64)}"'::jsonb
+    )`],
+    ['is missing', (assetId: string) => `submission_candidate_envelope #- '{data,assets,${assetId}}'`],
+  ])('does not preview a published Draft image whose frozen entry %s', async (_case, tampered) => {
+    const { facts } = await publishFixtureRelease();
+    await withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`
+      update workshop_validation_runs
+      set submission_candidate_envelope = ${tampered(facts.assetId)}
+      where validation_run_id = $1
+    `, [ids.validationRun]));
+
+    await expect(readDraftAssetPreview(facts.assetId))
+      .resolves.toEqual({ ok: false, code: 'ASSET_NOT_FOUND' });
   });
 
   it('blocks Registry preparation after the MOD owner is banned', async () => {
@@ -1135,38 +1203,63 @@ describe('Workshop publication composition', () => {
     });
   });
 
-  it.each(['object', 'submission'] as const)(
-    'retains finalization %s decode causes and the non-retryable integrity boundary',
-    async (source) => {
+  const submissionCause = new TypeError('Frozen submission schema is not supported');
+  it.each([
+    {
+      // The ledger readback after the read: the post-CAS inventory check decodes it.
+      source: 'object',
+      corrupt: () => withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`
+        update workshop_release_publication_objects set url = 'invalid-object-url'
+        where release_publication_id = $1
+      `, [ids.publication])),
+      act: (
+        persistence: ReturnType<typeof createDrizzleWorkshopPublicationPersistence>,
+        transaction: WorkshopDatabaseTransaction,
+        record: MaterializeReleaseRecord,
+      ) => persistence.finalizeReleasePostCas(transaction, record, async () => null),
+    },
+    {
+      // A reader rejecting a formerly supported frozen submission: the post-CAS
+      // transaction's readFinalization is now the submission's only reader.
+      source: 'submission',
+      corrupt: async () => {
+        vi.spyOn(submissionContentCodec.decodedSchema, 'parse').mockImplementationOnce(() => {
+          throw submissionCause;
+        });
+      },
+      act: async (
+        persistence: ReturnType<typeof createDrizzleWorkshopPublicationPersistence>,
+        transaction: WorkshopDatabaseTransaction,
+        record: MaterializeReleaseRecord,
+      ) => {
+        const read = await persistence.readFinalization(transaction, record.fence);
+        if (!read.ok) return read;
+        return await persistence.finalizeReleasePostCas(
+          transaction,
+          { ...record, finalization: read.value },
+          async () => null,
+        );
+      },
+    },
+  ] as const)(
+    'retains finalization $source decode causes and the non-retryable integrity boundary',
+    async ({ source, corrupt, act }) => {
       const services = createStepService();
       const persistence = createDrizzleWorkshopPublicationPersistence();
       const fence = initialPublicationAddress();
       await services.registerAndClaimAttempt(fence);
       await services.buildAndPublishArtifact(fence);
       await publishPreparedAssets(services, fence);
-      const release = await inTransaction(async (transaction) => {
+      const record = await inTransaction(async (transaction) => {
         const read = unwrapPublicationPersistenceResult(await persistence.readFinalization(transaction, fence));
         const lock = unwrapPublicationPersistenceResult(await persistence.lockFinalization(transaction, fence, read));
-        return projectPackageRelease(read, lock.publishedAt);
+        return { fence, finalization: read, publishedAt: lock.publishedAt };
       });
-      const submissionCause = new TypeError('Frozen submission schema is not supported');
-      if (source === 'object') {
-        await withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`
-          update workshop_release_publication_objects set url = 'invalid-object-url'
-          where release_publication_id = $1
-        `, [ids.publication]));
-      } else {
-        // Simulate a reader rejecting a formerly supported frozen submission.
-        vi.spyOn(submissionContentCodec.decodedSchema, 'parse').mockImplementationOnce(() => {
-          throw submissionCause;
-        });
-      }
+      await corrupt();
       const ownerError = await inTransaction(async (transaction) => {
-        const result = await persistence.finalizeReleasePostCas(
-          transaction, { fence, release }, async () => null,
-        );
+        const result = await act(persistence, transaction, record);
         expect(result).toMatchObject({ ok: false, code: 'data_integrity', cause: expect.any(Error) });
-        return unwrapPublicationPersistenceResult(result);
+        return unwrapPublicationPersistenceResult<unknown>(result);
       }).catch((error: unknown) => error);
       expect(ownerError).toMatchObject({
         cause: source === 'submission'

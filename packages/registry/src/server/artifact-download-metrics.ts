@@ -6,16 +6,23 @@ import { z } from 'zod';
 
 import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import { sha256Schema, packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
-import type { RedisScriptRunner } from '@daoyuan/redis/server';
+import type { RedisStore } from '@daoyuan/redis/server';
 
 const redisIntegerSchema = z.union([
   z.number(),
   z.string().regex(/^(?:0|[1-9]\d*)$/u).transform(Number),
 ]).pipe(z.number().int().safe().nonnegative());
 
-const countResultSchemaV1 = z.strictObject({
-  schemaVersion: z.literal(1),
-  data: z.strictObject({ kind: z.enum(['success', 'failure']) }),
+const countResultSchemaV2 = z.strictObject({
+  schemaVersion: z.literal(2),
+  data: z.discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal('success') }),
+    z.strictObject({ kind: z.literal('day-mismatch'), day: z.number().int().nonnegative() }),
+    z.strictObject({
+      kind: z.literal('failure'),
+      reason: z.enum(['invalid-command', 'invalid-time', 'corrupt-marker', 'invalid-count']),
+    }),
+  ]),
 });
 
 const countSnapshotResultSchemaV1 = z.strictObject({
@@ -34,8 +41,8 @@ const COUNT_SCRIPT = String.raw`#!lua flags=allow-key-locking
 local MAX_SAFE = 9007199254740991
 local BEIJING_OFFSET_MS = 28800000
 local DAY_MS = 86400000
-local function result(data) return cjson.encode({schemaVersion=1,data=data}) end
-local function failure() return result({kind="failure"}) end
+local function result(data) return cjson.encode({schemaVersion=2,data=data}) end
+local function failure(reason) return result({kind="failure",reason=reason}) end
 local function canonical_integer(raw)
   if raw == false or raw == nil then return 0 end
   if type(raw) ~= "string"
@@ -44,36 +51,38 @@ local function canonical_integer(raw)
   if value == nil or value < 0 or value > MAX_SAFE or value % 1 ~= 0 then return nil end
   return value
 end
-if #KEYS ~= 2 or #ARGV ~= 2 then return failure() end
+if #KEYS ~= 2 or #ARGV ~= 2 then return failure("invalid-command") end
 local expected_day = canonical_integer(ARGV[1])
 if expected_day == nil or type(ARGV[2]) ~= "string" or string.len(ARGV[2]) < 1 then
-  return failure()
+  return failure("invalid-command")
 end
 local time = redis.call("TIME")
-if type(time) ~= "table" or #time ~= 2 then return failure() end
+if type(time) ~= "table" or #time ~= 2 then return failure("invalid-time") end
 local seconds = tonumber(time[1])
 local micros = tonumber(time[2])
 if seconds == nil or micros == nil or seconds < 0 or micros < 0 or micros > 999999 then
-  return failure()
+  return failure("invalid-time")
 end
 local now = seconds * 1000 + math.floor(micros / 1000)
 local day = math.floor((now + BEIJING_OFFSET_MS) / DAY_MS)
-if now > MAX_SAFE or day ~= expected_day then return failure() end
+if now > MAX_SAFE then return failure("invalid-time") end
+-- The caller may retry on this result because neither key has been touched.
+if day ~= expected_day then return result({kind="day-mismatch",day=day}) end
 local marker = redis.call("GET", KEYS[1])
-if marker ~= false and marker ~= nil then
-  if marker ~= "1" then return failure() end
+if marker then
+  if marker ~= "1" then return failure("corrupt-marker") end
   return result({kind="success"})
 end
 local old = canonical_integer(redis.call("HGET", KEYS[2], ARGV[2]))
-if old == nil or old >= MAX_SAFE then return failure() end
+if old == nil or old >= MAX_SAFE then return failure("invalid-count") end
 local ttl = (day + 1) * DAY_MS - BEIJING_OFFSET_MS - now + 1000
-if ttl < 1 then return failure() end
+if ttl < 1 then return failure("invalid-time") end
 redis.call("SET", KEYS[1], "1", "PX", ttl)
 redis.call("HSET", KEYS[2], ARGV[2], old + 1)
 return result({kind="success"})
 `;
 
-const SNAPSHOT_SCRIPT = String.raw`#!lua flags=no-writes
+const SNAPSHOT_SCRIPT = String.raw`#!lua flags=no-writes,allow-key-locking
 local function result(data) return cjson.encode({schemaVersion=1,data=data}) end
 local function failure() return result({kind="failure"}) end
 if #KEYS ~= 1 or #ARGV ~= 0 then return failure() end
@@ -136,7 +145,7 @@ function decodeScriptJson(value: unknown): unknown {
 
 export function createRedisArtifactDownloadCounts(options: Readonly<{
   environment: 'preview' | 'production';
-  redis: RedisScriptRunner;
+  redis: Pick<RedisStore, 'createScript' | 'runOperation'>;
 }>): ArtifactDownloadCountAuthority {
   const countScript = options.redis.createScript(COUNT_SCRIPT);
   const snapshotScript = options.redis.createScript(SNAPSHOT_SCRIPT);
@@ -144,31 +153,34 @@ export function createRedisArtifactDownloadCounts(options: Readonly<{
   const countsKey = `${namespace}:counts`;
 
   return Object.freeze({
-    async record(rawInput: ArtifactDownloadCountInput) {
-      const input = {
-        identifier: requireIdentifier(rawInput.identifier),
-        packageId: packageIdSchemaV1.parse(rawInput.packageId),
-        version: packageVersionSchema.parse(rawInput.version),
-        artifactSha256: sha256Schema.parse(rawInput.artifactSha256),
-        now: rawInput.now,
-      };
-      const day = beijingDayBucket(input.now);
-      const eventIdentity = createHash('sha256').update([
-        input.identifier,
-        input.packageId,
-        input.version,
-        input.artifactSha256,
-        String(day),
-      ].join('\0'), 'utf8').digest('hex');
-      const decoded = countResultSchemaV1.parse(decodeScriptJson(
-        await countScript.execute(
+    async record(input: ArtifactDownloadCountInput) {
+      const identifier = requireIdentifier(input.identifier);
+      const packageId = packageIdSchemaV1.parse(input.packageId);
+      const version = packageVersionSchema.parse(input.version);
+      const artifactSha256 = sha256Schema.parse(input.artifactSha256);
+      const issuanceDay = beijingDayBucket(input.now);
+
+      async function recordDay(day: number) {
+        const eventIdentity = createHash('sha256').update(
+          [identifier, packageId, version, artifactSha256, String(day)].join('\0'), 'utf8',
+        ).digest('hex');
+        const response = await countScript.execute(
           [`${namespace}:dedupe:${day}:${eventIdentity}`, countsKey],
-          [String(day), input.packageId],
-        ),
-      ));
-      if (decoded.data.kind === 'failure') {
-        throw new Error('Artifact download count authority is unavailable');
+          [String(day), packageId],
+        );
+        return countResultSchemaV2.parse(decodeScriptJson(response)).data;
       }
+
+      await options.redis.runOperation(async () => {
+        let result = await recordDay(issuanceDay);
+        if (result.kind === 'day-mismatch' && result.day !== issuanceDay) {
+          result = await recordDay(result.day);
+        }
+        if (result.kind !== 'success') {
+          const reason = result.kind === 'failure' ? result.reason : result.kind;
+          throw Object.assign(new Error(`Artifact download count rejected: ${reason}`), { reason });
+        }
+      });
     },
     async readSnapshot() {
       let response: unknown;

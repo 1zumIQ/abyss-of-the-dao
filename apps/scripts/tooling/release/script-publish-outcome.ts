@@ -4,6 +4,7 @@ export type ScriptPublishPhase =
   | 'release_upload'
   | 'release_verify'
   | 'promote_read'
+  | 'policy_upload'
   | 'latest_upload'
   | 'cdn_purge'
   | 'latest_verify';
@@ -46,6 +47,7 @@ function remoteState(progress: ScriptPublishProgress): string {
   switch (progress.phase) {
     case 'release_upload':
     case 'release_verify':
+    case 'policy_upload':
     case 'promote_read':
       return `${latest} unchanged`;
     case 'latest_upload':

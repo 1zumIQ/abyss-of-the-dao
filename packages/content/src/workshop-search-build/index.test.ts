@@ -113,6 +113,19 @@ describe('buildWorkshopSearch', () => {
     expect(await collectSearch(forward)).toEqual(await collectSearch([...forward].reverse()));
   });
 
+  it('publishes identical bytes whatever order a character\'s extras arrive in', async () => {
+    const [character] = entries;
+    // PostgreSQL's JSONB orders keys by length, canonical JSON by code unit.
+    const byLength = { ...character!, extras: { 灵根: '木', 境界修为: '筑基' } };
+    const byCodeUnit = { ...character!, extras: { 境界修为: '筑基', 灵根: '木' } };
+
+    const left = await collectSearch([byLength, entries[1]!]);
+    const right = await collectSearch([byCodeUnit, entries[1]!]);
+
+    expect(left.manifest).toBe(right.manifest);
+    expect(left.artifacts).toEqual(right.artifacts);
+  });
+
   it('builds an empty scope', async () => {
     const built = await collectSearch(entries.slice(0, 1));
     expect(workshopSearchManifestCodec.decodeJson(built.manifest).data.scopes.lore?.documentCount).toBe(0);

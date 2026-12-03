@@ -47,6 +47,8 @@ import { createLargePublicationRead } from './large-publication-fixture';
 import { createReleasePublicationProjector } from '../src/server/publication/release-projection';
 import { publishReleaseDocumentObjectV1 } from '../src/server/publication/object-publisher';
 import { workshopRegistryPublicationBusinessPort as business } from '@daoyuan/publication/server/registry-publication-business-port';
+import { projectPackageRelease } from '@daoyuan/publication/server/release-projector';
+import { publicationCanonicalIdentity } from '@daoyuan/publication/server/canonical';
 import { publicationBuildCodec } from '@daoyuan/publication/domain';
 import { putImmutablePrivatePublicationObject } from '@daoyuan/publication/server/object-storage';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
@@ -105,13 +107,14 @@ export default { async fetch(request, env) {
   const stored = await (await env.OBJECTS.get('source.json')).json();
   const read = { ...stored, build: { ...stored.build, data: publicationBuildCodec.decode(stored.build.envelope).data },
     submissionContent: { ...stored.submissionContent, data: submissionContentCodec.decode(stored.submissionContent.envelope).data } };
-  if (business.canonicalIdentity(read.submissionContent.envelope).sha256 !== read.submissionContent.hash) throw new Error('Source hash changed');
+  if (publicationCanonicalIdentity(read.submissionContent.envelope).sha256 !== read.submissionContent.hash) throw new Error('Source hash changed');
   const plan = read.build.data.buildPlan.data;
   const pkg = read.submissionContent.data.package;
   const publisher = pkg.type === 'dlc' ? null : { publisherId: pkg.publisherId, currentDisplayName: 'Memory fixture', currentAvatarUrl: null };
   const context = {
     runTransaction: async operation => { locked = true; try { return await operation({}); } finally { locked = false; } },
     publicationPersistence: { readFinalization: async () => ({ ok: true, value: read }),
+      relockFinalization: async () => ({ ok: true, value: read }),
       lockCurrentEligibility: async () => ({ ok: true, value: { state: 'eligible' } }),
       lockFinalization: async () => ({ ok: true, value: { publishedAt: read.build.data.builtAt } }) },
     registryPersistence: { readReleasePackageProjection: async () => ({
@@ -126,7 +129,7 @@ export default { async fetch(request, env) {
     attemptId: '01890d57-02d8-7cc1-98a1-00000000c004' };
   const projector = createReleasePublicationProjector(context);
   if (url.pathname === '/finalize') {
-    const release = business.projectPackageRelease(read, read.build.data.builtAt);
+    const release = projectPackageRelease(read, read.build.data.builtAt);
     checkpoint({ read, release });
     return Response.json({ releaseId: release.releaseId, entries: release.entries.length });
   }
@@ -135,7 +138,7 @@ export default { async fetch(request, env) {
   const published = await publishReleaseDocumentObjectV1({ store: context.blobPlatform.publicStore,
     pathname: source.release.releaseDocument.pathname, verifiedDocument: projection.verifiedDocument,
     indexPackage: source.targetPackage, releaseVersion: source.release.version });
-  const checked = await context.runTransaction(tx => projector.recheckReleasePublication(tx, fence, projection.finalizationIdentity));
+  const checked = await context.runTransaction(tx => projector.recheckReleasePublication(tx, fence, projection.finalization));
   checkpoint({ read, projection, checked });
   return Response.json({ documentBytes: published.identity.byteLength, hash: published.identity.sha256 });
 } };

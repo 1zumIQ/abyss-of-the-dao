@@ -12,6 +12,7 @@ import { RuntimeChrome } from '@/features/preferences/RuntimeChrome';
 import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import { CatalogClientComposition } from '../composition/CatalogClientComposition';
+import { WikiLocaleAddress } from '../composition/WikiLocaleAddress';
 import { WikiLocaleProvider } from '../composition/WikiLocaleProvider';
 import { WikiMobileShell } from '../composition/WikiMobileShell';
 import { WikiScrollbarCompatibility } from '../composition/WikiScrollbarCompatibility';
@@ -19,7 +20,7 @@ import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 import { WikiPlatformAnalytics } from '#wiki/provider/analytics';
 import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
 import { WikiAgentKnowledgeWebMcp } from '@daoyuan/publishing/agent-knowledge/ui';
-import { WIKI_SITE_NAME } from '@/platform/publishing/metadata';
+import { WIKI_SITE_NAME, wikiOpenGraphSite } from '@/platform/publishing/metadata';
 import { messages } from '../composition/route-messages';
 import '../globals.css';
 
@@ -55,6 +56,9 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
     referrer: 'same-origin',
     title: WIKI_SITE_NAME,
     description: translate(messages, locale, 'siteDescription'),
+    // Canonical and hreflang alternates belong to each page: a layout's would
+    // be inherited by every page that names none of its own.
+    openGraph: wikiOpenGraphSite(locale),
     icons: {
       icon: '/favicon.ico',
       apple: '/apple-touch-icon.png',
@@ -120,6 +124,7 @@ export default async function RootLayout({
                           {children}
                         </WikiMobileShell>
                         <RuntimeChrome />
+                        <WikiLocaleAddress locale={locale} />
                       </RouteModalCoordinatorProvider>
                     </ModalInteractionProvider>
                   </CatalogClientComposition>

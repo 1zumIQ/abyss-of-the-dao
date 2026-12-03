@@ -100,7 +100,8 @@ async function reportAndCopy(error: WorkshopTavernApplyPlanError) {
 beforeAll(async () => {
   writeErrorReportingPreference(true);
   loadWorkshopBrowserObservability('true', 'https://public@sentry.example/42', 'preview');
-  await vi.waitFor(() => expect(getClient()).toBeDefined());
+  await vi.dynamicImportSettled();
+  expect(getClient()).toBeDefined();
 });
 
 beforeEach(() => {

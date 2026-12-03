@@ -594,6 +594,7 @@ describe('SillyTavern Workshop adapter', () => {
       })],
       { render: 'debounced' },
       expect.any(String),
+      undefined,
     );
     const writtenEntries = replaceWorldbook.mock.calls[0]?.[1];
     expect(writtenEntries?.[0]?.extra).not.toHaveProperty('anotherExtension');
@@ -635,6 +636,7 @@ describe('SillyTavern Workshop adapter', () => {
       [expect.objectContaining(hiddenFields)],
       { render: 'debounced' },
       expect.any(String),
+      undefined,
     );
   });
 
@@ -949,7 +951,7 @@ describe('SillyTavern Workshop adapter', () => {
         fields: { disabled: true },
       }],
       managedOrderIds: [],
-    });
+    }, undefined);
 
     mutate.mockImplementationOnce(() => {
       throw Object.assign(new TypeError('target changed'), {
@@ -1044,9 +1046,10 @@ describe('SillyTavern Workshop adapter', () => {
       expect.any(Array),
       { render: 'debounced' },
       expected.rawFingerprint,
+      undefined,
     );
     await adapter.replaceWorldbook('Created', null, []);
-    expect(replace).toHaveBeenLastCalledWith('Created', [], { render: 'debounced' }, null);
+    expect(replace).toHaveBeenLastCalledWith('Created', [], { render: 'debounced' }, null, undefined);
     expect(readSnapshot).not.toHaveBeenCalled();
 
     const expectedBindings = { primary: 'Current', additional: [] };
@@ -1063,6 +1066,7 @@ describe('SillyTavern Workshop adapter', () => {
       'character.png',
       expectedBindings,
       targetBindings,
+      undefined,
     );
 
     // A capture of another book is not a precondition for this one.

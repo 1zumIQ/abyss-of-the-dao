@@ -4,7 +4,6 @@ import type { DymodSigningKeyring } from '@daoyuan/domain/dymod/signing';
 import type { DymodTrustedPublicKeyRegistry } from '@daoyuan/domain/dymod/signing';
 import type {
   ClassifiedPublicationWorkflowFailure,
-  PackageReleasePrivateData,
 } from '@daoyuan/publication/domain';
 import type {
   PublicationExecutionFenceV1,
@@ -13,7 +12,6 @@ import type {
   PublicationFailureV1,
 } from '@daoyuan/publication/domain/shared';
 import type {
-  PublicationFinalizationRead,
   WorkshopPublicationPersistence,
   WorkshopPublicationTransactionRunner,
 } from '@daoyuan/publication/server/persistence';
@@ -34,10 +32,6 @@ RegistryReleaseDocumentPublicationPort & Readonly<{
   classifyFinalizationFailure(
     error: unknown,
   ): ClassifiedPublicationWorkflowFailure;
-  projectPackageRelease(
-    read: PublicationFinalizationRead,
-    publishedAt: string,
-  ): PackageReleasePrivateData;
 }>;
 
 /** Dependencies shared by every Registry publication workflow in this directory. */
@@ -49,6 +43,7 @@ export type RegistryPublicationContext<Transaction> = Readonly<{
     | 'readFinalization'
     | 'lockCurrentEligibility'
     | 'lockFinalization'
+    | 'relockFinalization'
     | 'finalizeReleasePostCas'
     | 'recordFailure'
   >;

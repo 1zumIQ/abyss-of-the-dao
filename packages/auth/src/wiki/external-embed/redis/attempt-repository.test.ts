@@ -64,6 +64,9 @@ describe('Redis external embed Auth attempt repository', () => {
       [`daoyuan:auth:preview:external-embed-attempt:v2:${attemptId}`],
       [JSON.stringify({ ok: true, sessionToken: 'encrypted-session' })],
     );
+    for (const [script] of store.createScript.mock.calls) {
+      expect(script).toMatch(/^#!lua flags=allow-key-locking\n/u);
+    }
 
     store.getAndDelete.mockResolvedValueOnce({
       schemaVersion: 2,

@@ -26,6 +26,7 @@ describe('createShareLink', () => {
       fragment: '  功法/能力：空明幻体  ',
     }, {
       origin: 'https://example.test',
+      locale: 'en',
       store: { create },
       createId: () => ids.shift() ?? 'unexpected000',
       now: () => new Date('2026-06-08T00:00:00.000Z'),
@@ -44,8 +45,27 @@ describe('createShareLink', () => {
       portrait: 'female',
       message: '这段很关键',
       fragment: '功法/能力：空明幻体',
+      locale: 'en',
       createdAt: '2026-06-08T00:00:00.000Z',
     }, 2_592_000);
+  });
+
+  it.each([
+    ['en', 'https://example.test/share/created00001'],
+    ['zh', 'https://example.test/zh/share/created00001'],
+  ] as const)('links a %s sharer to the share in their language and stores it', async (locale, url) => {
+    const create = vi.fn(async () => true);
+
+    const result = await createShareLink({ name: '林若悠', version: 'v51' }, {
+      origin: 'https://example.test',
+      locale,
+      store: { create },
+      createId: () => 'created00001',
+      resolveSubject: resolveLin,
+    });
+
+    expect(result.url).toBe(url);
+    expect(create).toHaveBeenCalledWith('created00001', expect.objectContaining({ locale }), 2_592_000);
   });
 
   it('stops after three id collisions', async () => {
@@ -53,6 +73,7 @@ describe('createShareLink', () => {
 
     await expect(createShareLink({ name: '林若悠', version: 'v51' }, {
       origin: 'https://example.test',
+      locale: 'en',
       store: { create },
       createId: () => 'collision001',
       resolveSubject: resolveLin,

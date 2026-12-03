@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { runCommand } from '@daoyuan/cli/command';
 import { formatCliFailure } from '@daoyuan/cli/failure';
 import { withoutApplicationVariables } from '@daoyuan/workers-builds/environment';
+import { assertWorkersBuildNodeRuntime } from '@daoyuan/workers-builds/node-runtime';
 import { readWranglerSource, wranglerTargetEnvironment } from '@daoyuan/workers-builds/wrangler-source';
 import { z } from 'zod';
 
@@ -59,6 +60,7 @@ async function publish(target: WorkersBuildTarget, action: 'deploy' | 'upload'):
 }
 
 async function main(): Promise<void> {
+  assertWorkersBuildNodeRuntime(monorepoRoot);
   const action = actionSchema.parse(process.argv[2]);
   const target = parseWorkersBuildTarget(process.env);
   if (action === 'prepare') await prepare(target);

@@ -82,28 +82,50 @@ export function completeCleanupItemRowsRead(entries: readonly ReturnedRowsEntry[
     .reduce((total, { rowCount }) => total + rowCount, 0);
 }
 
+/** Every reference to one column, and whether a JSON operator projects it. */
+function columnReferences(
+  queries: readonly QueryLogEntry[],
+  column: string,
+): readonly Readonly<{ reference: string; projected: boolean }>[] {
+  const pattern = new RegExp(`"${column}"\\s*(->>?|#>>?|#-)?`, 'gu');
+  return queries.flatMap(({ query }) => [...query.matchAll(pattern)].map((match) => ({
+    reference: match[0],
+    projected: match[1] !== undefined,
+  })));
+}
+
+/**
+ * Requires a request to read each named envelope column, and only through a
+ * JSON operator, so no statement transfers the whole stored envelope.
+ *
+ * Matching is by column name across every statement, because Drizzle omits
+ * the table qualifier whenever a statement has no join, and a view exposes its
+ * source column's name — a qualifier-anchored check would silently pass over
+ * exactly those statements, and over aliased ones.
+ */
+export function expectEnvelopeColumnsAreProjected(
+  entries: readonly QueryLogEntry[],
+  columns: readonly string[],
+): void {
+  for (const column of columns) {
+    const references = columnReferences(entries, column);
+    expect(references.length, `"${column}" is never read`).toBeGreaterThan(0);
+    expect(references.filter(({ projected }) => !projected), `"${column}" is read whole`)
+      .toEqual([]);
+  }
+}
+
 const SNAPSHOT_TABLE = 'workshop_validation_snapshots';
 
 /**
  * A request that asserts snapshot lineage must not transfer the sealed snapshot:
- * every reference to the envelope column has to be a JSON path projection.
- *
- * Matching is by column name inside the statements that touch the snapshot
- * table, because Drizzle omits the table qualifier whenever a statement has no
- * join — a qualifier-anchored check would silently pass over exactly those
- * statements, and over aliased ones.
+ * every reference to the envelope column inside the statements that touch the
+ * snapshot table has to be a JSON operator projection.
  */
 export function expectValidationSnapshotEnvelopesAreProjected(
   entries: readonly QueryLogEntry[],
 ): void {
   const snapshotQueries = entries.filter(({ query }) => query.includes(SNAPSHOT_TABLE));
   expect(snapshotQueries.length).toBeGreaterThan(0);
-
-  const references = snapshotQueries.flatMap(({ query }) => (
-    query.match(/"content_envelope"\s*(#>>?)?/gu) ?? []
-  ));
-  const projected = references.filter((reference) => reference.includes('#>'));
-
-  expect(projected.length).toBeGreaterThan(0);
-  expect(references).toHaveLength(projected.length);
+  expectEnvelopeColumnsAreProjected(snapshotQueries, ['content_envelope']);
 }

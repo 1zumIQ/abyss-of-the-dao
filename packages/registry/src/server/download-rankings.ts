@@ -131,6 +131,25 @@ function cacheFresh(
     && sharedMaxAgeSeconds(authorityMs, nowMs) > 0;
 }
 
+function isNewerSnapshot(
+  candidate: DownloadRankingSnapshotDataV2,
+  current: DownloadRankingSnapshotDataV2,
+): boolean {
+  const candidateMs = Date.parse(candidate.asOf);
+  const currentMs = Date.parse(current.asOf);
+  if (candidateMs !== currentMs) return candidateMs > currentMs;
+
+  // The same Index has the same visible packages. Atomic Redis reads in one
+  // millisecond can differ only by increments between the two reads.
+  let increased = false;
+  for (const [packageId, count] of Object.entries(current.visiblePackageCounts)) {
+    const next = candidate.visiblePackageCounts[packageId];
+    if (next === undefined || next < count) return false;
+    if (next > count) increased = true;
+  }
+  return increased;
+}
+
 function cacheMetadata(
   snapshot: DownloadRankingSnapshotDataV2,
   environment: 'preview' | 'production',
@@ -154,7 +173,6 @@ export function createDownloadRankingService(options: Readonly<{
   now?: () => number;
 }>): DownloadRankingService {
   const now = options.now ?? Date.now;
-  const flights = new Map<string, Promise<DownloadRankingSnapshotDataV2>>();
   // The last snapshot this isolate validated from the Runtime Cache or
   // projected itself. Reusing it is a Runtime Cache hit without the read and
   // full-snapshot validation: the same freshness rule binds it to the current
@@ -162,44 +180,42 @@ export function createDownloadRankingService(options: Readonly<{
   let latest: DownloadRankingSnapshotDataV2 | undefined;
 
   function freshLatest(registryIdentity: string, nowMs: number) {
-    return latest !== undefined && cacheFresh(latest, registryIdentity, nowMs) ? latest : undefined;
+    return latest && cacheFresh(latest, registryIdentity, nowMs) ? latest : undefined;
   }
 
-  function fillSnapshot(
+  async function fillSnapshot(
     key: string,
     registry: MaterializedRegistrySnapshot,
   ): Promise<DownloadRankingSnapshotDataV2> {
-    const flight = runFailurePhase('download_counts_snapshot', () => (
-      options.counts.readSnapshot()
-    )).then((counts) => {
-      const envelope = runFailurePhaseSync('download_counts_projection', () => (
-        projectSnapshot(registry, counts)
-      ));
-      latest = envelope.data;
-      const metadata = cacheMetadata(envelope.data, options.environment, now());
-      if (metadata.sharedMaxAgeSeconds > 0) {
-        try {
-          options.background.schedule(async () => {
-            try {
-              await options.cache.set(key, envelope, {
-                name: 'workshop-artifact-download-rankings',
-                tags: [metadata.cacheTag],
-                ttl: metadata.sharedMaxAgeSeconds,
-              });
-            } catch {
-              // A failed cache write never changes a successful authority read.
-            }
-          });
-        } catch {
-          // Scheduling is best effort.
-        }
+    const counts = await runFailurePhase('download_counts_snapshot', () => options.counts.readSnapshot());
+    const envelope = runFailurePhaseSync('download_counts_projection', () => (
+      projectSnapshot(registry, counts)
+    ));
+    const nowMs = now();
+    const settled = freshLatest(registry.descriptor.indexSha256, nowMs);
+    if (settled && !isNewerSnapshot(envelope.data, settled)) return settled;
+    latest = envelope.data;
+    if (sharedMaxAgeSeconds(Date.parse(envelope.data.asOf), nowMs) > 0) {
+      try {
+        options.background.schedule(async () => {
+          try {
+            if (latest !== envelope.data) return;
+            const metadata = cacheMetadata(envelope.data, options.environment, now());
+            if (metadata.sharedMaxAgeSeconds <= 0) return;
+            await options.cache.set(key, envelope, {
+              name: 'workshop-artifact-download-rankings',
+              tags: [metadata.cacheTag],
+              ttl: metadata.sharedMaxAgeSeconds,
+            });
+          } catch {
+            // A failed cache write never changes a successful authority read.
+          }
+        });
+      } catch {
+        // Scheduling is best effort.
       }
-      return envelope.data;
-    }).finally(() => {
-      if (flights.get(key) === flight) flights.delete(key);
-    });
-    flights.set(key, flight);
-    return flight;
+    }
+    return envelope.data;
   }
 
   async function loadSnapshot(): Promise<DownloadRankingSnapshotRead> {
@@ -224,6 +240,8 @@ export function createDownloadRankingService(options: Readonly<{
       );
       nowMs = now();
       if (cached.success && cacheFresh(cached.data.data, registryIdentity, nowMs)) {
+        const settled = freshLatest(registryIdentity, nowMs);
+        if (settled && !isNewerSnapshot(cached.data.data, settled)) return served(settled, nowMs, true);
         latest = cached.data.data;
         return served(cached.data.data, nowMs, true);
       }
@@ -231,24 +249,13 @@ export function createDownloadRankingService(options: Readonly<{
       // Runtime Cache is a disposable read optimization.
     }
 
-    let flight = flights.get(key);
-    if (!flight) {
-      const registry = await runFailurePhase('registry_read', current.loadSnapshot);
-      // A concurrent reader of the same verified Index may have filled the projection meanwhile.
-      nowMs = now();
-      const filled = freshLatest(registryIdentity, nowMs);
-      if (filled) return served(filled, nowMs, false);
-      flight = flights.get(key) ?? fillSnapshot(key, registry);
-    }
-    let snapshot: DownloadRankingSnapshotDataV2;
-    try {
-      snapshot = await flight;
-    } catch (cause) {
-      // Each caller needs its own report identity even when the authority read
-      // was shared; the shared cause keeps the original diagnostics and phase.
-      throw new Error('Download count snapshot is unavailable', { cause });
-    }
-    return served(snapshot, now(), false);
+    const registry = await runFailurePhase('registry_read', current.loadSnapshot);
+    // Another request may have finished its projection while the Index was loading.
+    nowMs = now();
+    const filled = freshLatest(registryIdentity, nowMs);
+    if (filled) return served(filled, nowMs, false);
+
+    return served(await fillSnapshot(key, registry), now(), false);
   }
 
   return Object.freeze({

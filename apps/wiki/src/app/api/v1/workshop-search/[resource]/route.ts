@@ -6,8 +6,8 @@ type WorkshopSearchRouteContext = Readonly<{
   params: Promise<{ resource: string }>;
 }>;
 
-// The catalog's Workshop search resources, named by the catalog revision
-// alone, and outside `/workshop*`, which the Workshop Worker owns.
+// The catalog's Workshop search resources, named by the search manifest
+// revision alone, and outside `/workshop*`, which the Workshop Worker owns.
 export async function GET(
   request: Request,
   context: WorkshopSearchRouteContext,

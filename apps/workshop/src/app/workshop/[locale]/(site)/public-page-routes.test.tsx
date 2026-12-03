@@ -67,7 +67,7 @@ describe('Workshop public page routes', () => {
       .toEqual(staticParams);
   });
 
-  it('uses the route language for directory metadata while preserving its public canonical URL', async () => {
+  it('uses the route language for directory metadata and names each language address', async () => {
     vi.stubEnv('PUBLIC_SITE_ORIGIN', 'https://daoyuan.example');
     try {
       const english = await workshopDirectoryRoute.generateMetadata({
@@ -81,7 +81,8 @@ describe('Workshop public page routes', () => {
       expect(chinese.title).toContain('目录');
       expect(chinese.description).toContain('浏览');
       expect(english.alternates?.canonical?.toString()).toBe('https://daoyuan.example/workshop');
-      expect(chinese.alternates).toEqual(english.alternates);
+      expect(chinese.alternates?.canonical?.toString()).toBe('https://daoyuan.example/workshop/zh');
+      expect(chinese.alternates?.languages).toEqual(english.alternates?.languages);
     } finally {
       vi.unstubAllEnvs();
     }
@@ -146,6 +147,7 @@ describe('Workshop public page routes', () => {
   it('terminates a missing exact release with notFound', async () => {
     await expect(ExactReleasePage({
       params: Promise.resolve({
+        locale: 'en',
         packageId: 'missing-package',
         version: '1.0.0',
       }),
@@ -163,6 +165,7 @@ describe('Workshop public page routes', () => {
 
     await expect(ExactReleasePage({
       params: Promise.resolve({
+        locale: 'en',
         packageId: encodeURIComponent(packageId),
         version: '1.0.0',
       }),

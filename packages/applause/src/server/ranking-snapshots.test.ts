@@ -3,10 +3,8 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import {
-  APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
-  APPLAUSE_FULL_CHAIN_FRESH_MS,
-} from '@daoyuan/applause/protocol';
+import { APPLAUSE_FULL_CHAIN_FRESH_MS } from '@daoyuan/applause/protocol';
+import { createApplauseHandlers } from '@daoyuan/applause/server/http';
 import {
   ACTIVE_APPLAUSE_CHARACTERS,
 } from '@daoyuan/content/character/registry';
@@ -243,7 +241,44 @@ describe('ApplauseRankingSnapshotService', () => {
     await expect(service.readFull(new Date(AS_OF_MS))).resolves.toMatchObject({ asOf: AS_OF });
   });
 
-  it('regenerates a full snapshot instead of returning the final cache-guard second', async () => {
+  it.each([
+    {
+      scenario: 'serves a cached week with one whole shareable second left',
+      responseAt: '2026-07-10T12:00:10.000Z', cached: true, cacheControl: 'public, s-maxage=1',
+    },
+    {
+      scenario: 'refreshes a cached week with half a shareable second left',
+      responseAt: '2026-07-10T12:00:10.500Z', cached: false, cacheControl: 'public, s-maxage=11',
+    },
+    {
+      scenario: 'returns no-store for a fresh weekly snapshot just before rollover',
+      responseAt: '2026-07-12T15:59:55.500Z', cached: false, cacheControl: 'no-store',
+    },
+  ])('$scenario', async ({ responseAt, cached, cacheControl }) => {
+    let nowMs = AS_OF_MS;
+    const repository = createRepository();
+    const service = new ApplauseRankingSnapshotService(
+      repository, createCache(() => nowMs), IMMEDIATE_BACKGROUND_TASKS,
+    );
+    await service.readWeekly(new Date(nowMs));
+    nowMs = Date.parse(responseAt);
+    const handlers = createApplauseHandlers({
+      now: () => new Date(nowMs),
+      getRankingServices: () => ({ config: { environment: 'development' }, rankingSnapshots: service }),
+      cdnCacheHeaders: (value) => ({ 'CDN-Cache-Control': value }),
+      getRuntimeServices: () => { throw new Error('Unexpected write service access'); },
+      isAttestedBrowserWrite: () => false,
+      logFailure: vi.fn(),
+    });
+    const response = await handlers.weeklyGet(new Request('https://example.test/api/v1/characters/applause/rankings/weekly'));
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('CDN-Cache-Control')).toBe(cacheControl);
+    expect(await response.json()).toMatchObject({ data: { asOf: cached ? AS_OF : responseAt } });
+    expect(repository.readPeriodRankings).toHaveBeenCalledTimes(cached ? 1 : 2);
+  });
+
+  it('regenerates a full snapshot with half a shareable second left', async () => {
     let nowMs = AS_OF_MS;
     const cache = createCache(() => nowMs);
     const repository = createRepository();
@@ -256,7 +291,7 @@ describe('ApplauseRankingSnapshotService', () => {
 
     await service.readFull(new Date(nowMs));
     await backgroundTasks.flush();
-    nowMs += APPLAUSE_FULL_CHAIN_FRESH_MS - APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS;
+    nowMs += 10_500;
     const refreshed = await service.readFull(new Date(nowMs));
 
     expect(refreshed.asOf).toBe(new Date(nowMs).toISOString());
@@ -275,7 +310,7 @@ describe('ApplauseRankingSnapshotService', () => {
     expect(closed.asOf).toBe(new Date(rollover).toISOString());
     // A different service instance reuses the cached count projection.
     const other = new ApplauseRankingSnapshotService(repository, cache, IMMEDIATE_BACKGROUND_TASKS);
-    nowMs += 1_000;
+    nowMs += 10_500;
     await expect(other.readWeekly(new Date(nowMs), live.periods.week)).resolves.toEqual(closed);
     expect(repository.readPeriodRankings).toHaveBeenCalledTimes(2);
     nowMs = rollover + APPLAUSE_FULL_CHAIN_FRESH_MS;

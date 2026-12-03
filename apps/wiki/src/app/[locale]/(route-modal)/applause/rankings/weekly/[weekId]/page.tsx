@@ -2,8 +2,9 @@ import { enumerateWeeklyBoardParams } from '@/features/rankings/rankings-board';
 
 import { rankingsPeriodMetadata, rankingsPeriodPage } from '../../_components/period-board';
 
-export function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
-  return rankingsPeriodMetadata('weekly', params);
+export async function generateMetadata({ params }: { params: Promise<{ locale: string; weekId: string }> }) {
+  const { locale, weekId } = await params;
+  return rankingsPeriodMetadata('weekly', locale, weekId);
 }
 
 // Weekly boards are immutable once the week closes; the weekly cron keeps the

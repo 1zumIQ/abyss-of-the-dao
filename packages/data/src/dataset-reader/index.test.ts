@@ -215,10 +215,9 @@ describe('Wiki Dataset reader', () => {
     await expect(catalog.workshopCharacters()).resolves.toEqual(characters);
     await expect(catalog.workshopLore()).resolves.toEqual(lore);
     expect(memory.reads.length).toBe(reads);
+    expect(catalog.workshopSearch).toMatchObject({ manifestRevision: manifest });
     await expect(catalog.workshopSearch?.manifest()).resolves.toBe('{"manifest":true}');
-    await expect(catalog.workshopSearch?.artifact('lore', 'orama')).resolves.toBe('{"orama":true}');
-    await expect(catalog.workshopSearch?.artifact('lore', 'documents')).resolves.toBeNull();
-    await expect(catalog.workshopSearch?.artifact('characters', 'orama')).resolves.toBeNull();
+    await expect(reader.searchArtifactAt(artifact.resource, artifact.scope)).resolves.toBe('{"orama":true}');
 
     // A catalog without Workshop Datasets names no Workshop resource.
     memory.publish([]);
@@ -484,24 +483,59 @@ describe('Wiki Dataset reader revisions pinned by a URL', () => {
     expect(memory.reads).not.toContain(wikiDatasetKeys.catalog(catalogRevision));
   });
 
+  it('reads a resource and a search artifact by revision without the pointer or a catalog', async () => {
+    const memory = createMemoryStore();
+    const resource = 'c'.repeat(64);
+    const artifact = 'd'.repeat(64);
+    memory.values.set(wikiDatasetKeys.resource(resource), '{"manifest":true}');
+    memory.values.set(wikiDatasetKeys.search(artifact, 'lore'), '{"orama":true}');
+    const reader = createWikiDatasetReader({ store: memory });
+
+    await expect(reader.resourceAt(resource)).resolves.toBe('{"manifest":true}');
+    await expect(reader.searchArtifactAt(artifact, 'lore')).resolves.toBe('{"orama":true}');
+    expect(memory.pointerReads).toBe(0);
+    // Only the URL-named resource is a requested read; the artifact a verified manifest names is not.
+    expect(memory.requestedReads).toEqual([wikiDatasetKeys.resource(resource)]);
+    expect(memory.reads).toEqual([wikiDatasetKeys.search(artifact, 'lore')]);
+  });
+
   it('answers a missing revision with null and does not remember that it was missing', async () => {
     const memory = createMemoryStore();
     const seeded = seedSmallDataset(memory);
     const catalogRevision = memory.publish([seeded.listed]);
     const catalogKey = wikiDatasetKeys.catalog(catalogRevision);
     const manifestKey = wikiDatasetKeys.dataset(seeded.listed.manifest);
+    const resource = 'a'.repeat(64);
+    const resourceKey = wikiDatasetKeys.resource(resource);
     const catalogText = memory.values.get(catalogKey)!;
     const manifestText = memory.values.get(manifestKey)!;
+    const resourceText = memory.values.get(resourceKey)!;
     memory.values.delete(catalogKey);
     memory.values.delete(manifestKey);
+    memory.values.delete(resourceKey);
     const reader = createWikiDatasetReader({ store: memory });
 
     await expect(reader.catalogAt(catalogRevision)).resolves.toBeNull();
     await expect(reader.datasetAt(seeded.listed.manifest)).resolves.toBeNull();
+    await expect(reader.resourceAt(resource)).resolves.toBeNull();
     memory.values.set(catalogKey, catalogText);
     memory.values.set(manifestKey, manifestText);
+    memory.values.set(resourceKey, resourceText);
     await expect(reader.catalogAt(catalogRevision)).resolves.toMatchObject({ revision: catalogRevision });
     await expect(reader.datasetAt(seeded.listed.manifest)).resolves.toMatchObject({ datasetId: 'builtin:v55' });
+    await expect(reader.resourceAt(resource)).resolves.toBe(resourceText);
+  });
+
+  it('keeps no resource text for later requests', async () => {
+    const memory = createMemoryStore();
+    const resource = 'c'.repeat(64);
+    memory.values.set(wikiDatasetKeys.resource(resource), '{"manifest":true}');
+    const reader = createWikiDatasetReader({ store: memory });
+    await expect(reader.resourceAt(resource)).resolves.toBe('{"manifest":true}');
+
+    memory.values.delete(wikiDatasetKeys.resource(resource));
+
+    await expect(reader.resourceAt(resource)).resolves.toBeNull();
   });
 
   it('keeps failed reads, undecodable bytes and missing references retryable', async () => {
@@ -514,6 +548,8 @@ describe('Wiki Dataset reader revisions pinned by a URL', () => {
     });
     await expect(failing.datasetAt(seeded.listed.manifest))
       .rejects.toMatchObject({ name: 'WikiDatasetUnavailableError', cause: failure });
+    await expect(failing.resourceAt('a'.repeat(64)))
+      .rejects.toMatchObject({ name: 'WikiDatasetUnavailableError', cause: failure });
 
     const undecodable = 'c'.repeat(64);
     memory.values.set(wikiDatasetKeys.dataset(undecodable), '{"schemaVersion":1}');
@@ -524,6 +560,10 @@ describe('Wiki Dataset reader revisions pinned by a URL', () => {
     const dangling = memory.publish([{ ...seeded.listed, manifest: 'd'.repeat(64) }], 'e'.repeat(64));
     const catalog = await reader.catalogAt(dangling);
     await expect(catalog?.dataset('builtin:v55')).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
+    // So must a verified search manifest reach every artifact it names.
+    const missing = wikiDatasetKeys.search('e'.repeat(64), 'lore');
+    await expect(reader.searchArtifactAt('e'.repeat(64), 'lore'))
+      .rejects.toMatchObject({ name: 'WikiDatasetUnavailableError', key: missing });
   });
 
   it('shares revision-keyed values between pinned and current reads but checks a listed ID', async () => {

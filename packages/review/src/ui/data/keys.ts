@@ -108,6 +108,17 @@ export const reviewDataKeys = Object.freeze({
   ),
 });
 
+/** The task-list first pages a publication retry reloads, one per package-type filter. */
+const publicationRetryFirstPages = Object.freeze(
+  (['all', ...WORKSHOP_PACKAGE_TYPES] as const).map((packageType) => (
+    reviewDataKeys.publicationOperations({
+      packageType,
+      cursor: null,
+      limit: 20,
+    })
+  )),
+);
+
 /**
  * Successful Review command handlers revalidate only these exact
  * resources, keeping each operation's invalidations beside its keys.
@@ -119,13 +130,15 @@ export const reviewDataInvalidations = Object.freeze({
   publicationRetried: (releasePublicationId: string) => (
     [
       reviewDataKeys.publication(releasePublicationId),
-      ...(['all', ...WORKSHOP_PACKAGE_TYPES] as const).map((packageType) => (
-        reviewDataKeys.publicationOperations({
-          packageType,
-          cursor: null,
-          limit: 20,
-        })
-      )),
+      ...publicationRetryFirstPages,
     ] as const
   ),
+  /** Whether `publicationRetried` already reloads this task-list page, by its whole key. */
+  publicationRetryReloads: (query: ReviewPublicationOperationsIdentity) => {
+    const key = reviewDataKeys.publicationOperations(query);
+    return publicationRetryFirstPages.some((firstPage) => (
+      firstPage.length === key.length
+      && firstPage.every((segment, index) => segment === key[index])
+    ));
+  },
 });

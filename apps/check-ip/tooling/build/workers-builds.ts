@@ -5,6 +5,7 @@ import { runCommand } from '@daoyuan/cli/command';
 import { formatCliFailure } from '@daoyuan/cli/failure';
 import { assertWorkersBuildArtifact, workersDeployArguments } from '@daoyuan/workers-builds/artifact';
 import { workersBuildEnvironment, wranglerPublishEnvironment } from '@daoyuan/workers-builds/environment';
+import { assertWorkersBuildNodeRuntime } from '@daoyuan/workers-builds/node-runtime';
 import { readWranglerWorkerNames } from '@daoyuan/workers-builds/wrangler-source';
 import { z } from 'zod';
 
@@ -68,6 +69,7 @@ async function publish(): Promise<void> {
 }
 
 async function main(): Promise<void> {
+  assertWorkersBuildNodeRuntime(monorepoRoot);
   const action = actionSchema.parse(process.argv[2]);
   const target = parseCheckIpWorkersBuildInput(process.env);
   if (action === 'prepare') {

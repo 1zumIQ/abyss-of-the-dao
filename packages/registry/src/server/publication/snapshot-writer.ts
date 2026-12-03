@@ -8,9 +8,15 @@ import {
   type RegistrySnapshotDescriptorWireV1,
 } from '@daoyuan/domain/registry/authority';
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
-import { openingDirectoryLocator, verifyOpeningDirectoryCanonicalBytes, type VerifiedOpeningDirectoryV1 } from '@daoyuan/domain/registry/opening-directory';
+import {
+  openingDirectoryLocator,
+  verifyOpeningDirectoryCanonicalBytes,
+  verifyWriterOpeningDirectoryCanonicalBytes,
+  type VerifiedOpeningDirectoryV1,
+} from '@daoyuan/domain/registry/opening-directory';
 import {
   readWorkshopBlobWithinLimit,
+  WorkshopBlobReadLimitError,
   type ServerOwnedBlobPathname,
 } from '@daoyuan/blob/workshop';
 
@@ -46,6 +52,8 @@ import {
 } from './verified-current';
 
 const REGISTRY_CURRENT_CACHE_MAX_AGE_SECONDS = 60;
+
+type OpeningDirectoryLocator = NonNullable<RegistryIndex['openingDirectory']>;
 
 function planMatchesCompositionBase(
   plan: PlanRegistryIndexSnapshotResult,
@@ -140,13 +148,47 @@ export function createRegistrySnapshotWriter<Transaction>(
     });
   }
 
+  /** Null when no object is stored at the pathname. */
+  async function readPublishedOpeningDirectoryBytes(
+    locator: Readonly<{ pathname: string; byteLength: number }>,
+  ): Promise<Uint8Array | null> {
+    const object = await blobPlatform.publicStore.get(locator.pathname as ServerOwnedBlobPathname, {bodyTimeoutMs: 45_000});
+    return object === null ? null : readWorkshopBlobWithinLimit(object, locator.byteLength);
+  }
+
+  /** The writer-version directory the previous Index pins, or null when it is absent or not authentic. */
+  async function readReusableOpeningDirectory(
+    locator: OpeningDirectoryLocator,
+  ): Promise<VerifiedOpeningDirectoryV1 | null> {
+    let bytes: Uint8Array | null;
+    try {
+      bytes = await readPublishedOpeningDirectoryBytes(locator);
+    } catch (error) {
+      // An object declared larger than the pinned directory is not the authentic object.
+      if (error instanceof WorkshopBlobReadLimitError && error.declaredSizeInBytes > error.maximumSizeInBytes) return null;
+      // Transport, including a stream that runs past its declared size: keep
+      // today's retry semantics; never switch paths on a transient failure.
+      throw error;
+    }
+    if (bytes === null) return null;
+    try {
+      return await verifyWriterOpeningDirectoryCanonicalBytes(bytes, locator);
+    } catch {
+      // A damaged or other-version accelerator: rebuild from exact ReleaseDocuments.
+      return null;
+    }
+  }
+
+  /** `previous` is the verified Index `index` overlays, or null for a bootstrap base. */
   async function projectOpeningDirectory(
     index: RegistryIndex,
-    incoming?: ReleasePublicationProjection,
+    previous: RegistryIndex | null,
+    incoming: ReleasePublicationProjection | undefined,
   ): Promise<VerifiedOpeningDirectoryV1> {
     return composeRegistryOpeningDirectory({
       index,
       incoming: incoming === undefined ? undefined : {packageId: incoming.source.package.packageId, version: incoming.source.release.version, get bytes() { return incoming.verifiedDocument.identity.bytes; }},
+      previous: previous === null ? undefined : { index: previous, readOpeningDirectory: readReusableOpeningDirectory },
       readReleaseDocument: async pathname => {
         const object = await blobPlatform.publicStore.get(pathname as ServerOwnedBlobPathname, {bodyTimeoutMs: 45_000});
         if (object === null) throw serviceError('REGISTRY_OPENING_DIRECTORY_SOURCE_UNAVAILABLE', 'source_integrity', true, 'An exact opening directory release is unavailable');
@@ -194,9 +236,9 @@ export function createRegistrySnapshotWriter<Transaction>(
       if (composition.kind !== 'snapshot_renewal' || directoryObject.status !== 'verified') {
         let directory: VerifiedOpeningDirectoryV1;
         if (composition.kind === 'snapshot_renewal') {
-          const object = await blobPlatform.publicStore.get(directoryObject.pathname as ServerOwnedBlobPathname, {bodyTimeoutMs: 45_000});
-          if (!object) throw serviceError('REGISTRY_OPENING_DIRECTORY_SOURCE_UNAVAILABLE', 'source_integrity', true, 'Opening directory is unavailable');
-          directory = await verifyOpeningDirectoryCanonicalBytes(await readWorkshopBlobWithinLimit(object, directoryObject.canonicalByteLength), {sha256: directoryObject.canonicalSha256, byteLength: directoryObject.canonicalByteLength});
+          const bytes = await readPublishedOpeningDirectoryBytes({pathname: directoryObject.pathname, byteLength: directoryObject.canonicalByteLength});
+          if (bytes === null) throw serviceError('REGISTRY_OPENING_DIRECTORY_SOURCE_UNAVAILABLE', 'source_integrity', true, 'Opening directory is unavailable');
+          directory = await verifyOpeningDirectoryCanonicalBytes(bytes, {sha256: directoryObject.canonicalSha256, byteLength: directoryObject.canonicalByteLength});
         } else {
           if (composition.openingDirectory === null) throw serviceError('REGISTRY_OPENING_DIRECTORY_SOURCE_INVALID', 'source_integrity', false, 'Opening directory is missing from the composition');
           directory = composition.openingDirectory;

@@ -6,12 +6,12 @@ import {
 } from '@daoyuan/domain/opening/contracts';
 import type { AtomicField } from '@daoyuan/domain/opening/directory';
 
+/** The four editing steps; the overview sits beside them instead of being a step. */
 export const steps = [
-  { get title() { return ccText('Character and mode'); }, get shortTitle() { return ccText('Profile'); } },
-  { get title() { return ccText('Training and fortune'); }, get shortTitle() { return ccText('Training'); } },
-  { get title() { return ccText('Companions'); }, get shortTitle() { return ccText('Partners'); } },
-  { get title() { return ccText('Scene and opening'); }, get shortTitle() { return ccText('Opening'); } },
-  { get title() { return ccText('Opening overview'); }, get shortTitle() { return ccText('Review'); } },
+  { get title() { return ccText('Character and mode'); }, get shortTitle() { return ccText('Profile'); }, get lede() { return ccText('The mode decides whether spirit roots, fortunes and companions are chosen or rolled.'); } },
+  { get title() { return ccText('Training and fortune'); }, get shortTitle() { return ccText('Training'); }, get lede() { return ccText('Fortunes follow the mode’s rules. Techniques can change at any time.'); } },
+  { get title() { return ccText('Companions'); }, get shortTitle() { return ccText('Partners'); }, get lede() { return ccText('Written into the opening with your character. Easy mode only.'); } },
+  { get title() { return ccText('Scene and opening'); }, get shortTitle() { return ccText('Opening'); }, get lede() { return ccText('The first turn starts here.'); } },
 ] as const;
 export const modeLabels = { get simple() { return ccText('Easy'); }, get normal() { return ccText('Normal'); }, get hard() { return ccText('Hard'); } } as const;
 export const modeDescriptions = {

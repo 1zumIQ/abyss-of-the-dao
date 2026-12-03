@@ -6,7 +6,7 @@ import {
   WIKI_DATASET_RESOURCES,
   WIKI_DATASET_SEARCH_KIND_OF_ARTIFACT,
   wikiDatasetKeys,
-  type WikiDatasetSearchKind,
+  type WikiResourceRevision,
 } from '@daoyuan/content/wiki-dataset';
 import { builtinWikiDatasetId } from '@daoyuan/content/wiki-dataset/identity';
 import { WORKSHOP_SEARCH_SOURCE } from '@daoyuan/content/workshop-search';
@@ -14,7 +14,6 @@ import { BUILTIN_WIKI_DATASET_ID_PREFIX } from '@daoyuan/content/workshop-identi
 import {
   WikiDatasetNotListedError,
   WikiDatasetUnavailableError,
-  type PinnedWikiCatalog,
   type PinnedWikiDataset,
   type WikiDatasetReader,
 } from '@daoyuan/data/dataset-reader';
@@ -23,6 +22,8 @@ import { searchShardPrefixes, type CatalogSearchManifest } from '@daoyuan/search
 import {
   decodeCatalogSearchArtifactResource,
   decodeCatalogSearchManifestResource,
+  hashSearchResourceBytes,
+  type CatalogSearchArtifactKind,
   type CatalogSearchResource,
 } from '@daoyuan/search/resource';
 
@@ -39,19 +40,26 @@ import { catalogRequestLoads } from './request-scope';
 const utf8 = new TextEncoder();
 
 /**
- * One published search in the builtin formats: a builtin Dataset's, or the
- * catalog's Workshop search. `owner` is the pinned value that references it,
- * so a verified manifest is kept as long as that value.
+ * One published search in the builtin formats: a builtin Dataset's, or a
+ * Workshop search. `owner` keys its verified manifest: for a Dataset's or a
+ * catalog's search it is the pinned value that references it, so the manifest
+ * is kept as long as that value; for a search a URL names it is an object of
+ * that request alone, so nothing outlives the request.
  */
 type PublishedSearch = Readonly<{
   owner: object;
   source: CatalogSearchSource;
-  /** The key of the value that references the search, which an unusable resource reports. */
+  /** The key of the value that names the search, which an unusable resource reports. */
   key: string;
   description: string;
+  /**
+   * The resource revision the manifest's bytes must hash to, when one names
+   * the manifest itself; null when a Dataset manifest names it by resource name.
+   */
+  manifestRevision: WikiResourceRevision | null;
   /** The manifest's stored text; null when none is published. */
   manifest(): Promise<string | null>;
-  artifact(scope: string, kind: WikiDatasetSearchKind): Promise<string | null>;
+  artifact(scope: string, kind: CatalogSearchArtifactKind): Promise<string | null>;
 }>;
 
 function unusable(search: PublishedSearch, message: string, cause?: unknown): WikiDatasetUnavailableError {
@@ -65,21 +73,9 @@ function builtinDatasetSearch(dataset: PinnedWikiDataset): PublishedSearch {
     source: dataset.datasetId.slice(BUILTIN_WIKI_DATASET_ID_PREFIX.length) as ConcreteVersionKey,
     key: wikiDatasetKeys.dataset(dataset.manifestRevision),
     description: dataset.datasetId,
+    manifestRevision: null,
     manifest: () => dataset.resource(WIKI_DATASET_RESOURCES.searchManifest),
-    artifact: (scope, kind) => dataset.search(scope, kind),
-  };
-}
-
-/** The search of every Workshop entry a catalog publishes; null when it publishes none. */
-function catalogWorkshopSearch(catalog: PinnedWikiCatalog): PublishedSearch | null {
-  const search = catalog.workshopSearch;
-  return search === null ? null : {
-    owner: search,
-    source: WORKSHOP_SEARCH_SOURCE,
-    key: wikiDatasetKeys.catalog(catalog.revision),
-    description: 'the catalog\'s Workshop search',
-    manifest: search.manifest,
-    artifact: search.artifact,
+    artifact: (scope, kind) => dataset.search(scope, WIKI_DATASET_SEARCH_KIND_OF_ARTIFACT[kind]),
   };
 }
 
@@ -88,24 +84,39 @@ type VerifiedSearchManifest = Readonly<{ manifest: CatalogSearchManifest; resour
 const searchManifests = new WeakMap<object, VerifiedSearchManifest | null>();
 
 /**
- * A search manifest, read, hashed and decoded under its source's admission,
- * and verified as every search provider verifies one: its search revision is
- * the one its own descriptor hashes to. Null when no manifest is published.
- * Pinned owners outlive requests, so they keep only a verified result; a read
- * in progress is shared within its own request.
+ * A search manifest hashed and decoded under its source's admission, and
+ * verified as every search provider verifies one: its search revision is the
+ * one its own descriptor hashes to.
+ */
+function verifySearchManifest(source: CatalogSearchSource, bytes: Uint8Array<ArrayBuffer>): Promise<VerifiedSearchManifest> {
+  return decodeCatalogSearchManifestResource(source, null, bytes, catalogSearchPolicyOf(source));
+}
+
+/**
+ * Checks the bytes stored under a resource revision. Every named resource is
+ * stored under the SHA-256 of its bytes, so other bytes are unusable: the
+ * retryable reader error, wherever the revision came from.
+ */
+async function requireRevisionBytes(revision: WikiResourceRevision, bytes: Uint8Array<ArrayBuffer>): Promise<void> {
+  if (await hashSearchResourceBytes(bytes) === `sha256:${revision}`) return;
+  const key = wikiDatasetKeys.resource(revision);
+  throw new WikiDatasetUnavailableError(`${key} does not hold the bytes its revision names`, { key });
+}
+
+/**
+ * A search manifest, read and verified. Null when no manifest is published.
+ * An owner may outlive its request, so it keeps only a verified result; a
+ * read in progress is shared within its own request.
  */
 async function publishedSearchManifest(search: PublishedSearch): Promise<VerifiedSearchManifest | null> {
   if (searchManifests.has(search.owner)) return searchManifests.get(search.owner) ?? null;
   const verified = await catalogRequestLoads(`search-manifest:${search.key}`, async () => {
     const text = await search.manifest();
     if (text === null) return null;
+    const bytes = utf8.encode(text);
+    if (search.manifestRevision !== null) await requireRevisionBytes(search.manifestRevision, bytes);
     try {
-      return await decodeCatalogSearchManifestResource(
-        search.source,
-        null,
-        utf8.encode(text),
-        catalogSearchPolicyOf(search.source),
-      );
+      return await verifySearchManifest(search.source, bytes);
     } catch (error) {
       throw unusable(search, `Search manifest is not a verified ${search.source} manifest`, error);
     }
@@ -119,6 +130,33 @@ async function requiredSearchManifest(search: PublishedSearch): Promise<Verified
   const manifest = await publishedSearchManifest(search);
   if (manifest === null) throw unusable(search, 'Missing search manifest');
   return manifest;
+}
+
+/**
+ * A Workshop search, named by its manifest revision: the catalog's, or one a
+ * URL names. Its artifacts are those its verified manifest describes, which
+ * are the ones the publishing catalog references and retention keeps.
+ */
+function workshopSearch(
+  reader: WikiDatasetReader,
+  owner: object,
+  manifestRevision: WikiResourceRevision,
+  manifest: () => Promise<string>,
+): PublishedSearch {
+  const search: PublishedSearch = {
+    owner,
+    source: WORKSHOP_SEARCH_SOURCE,
+    key: wikiDatasetKeys.resource(manifestRevision),
+    description: 'the Workshop search',
+    manifestRevision,
+    manifest,
+    async artifact(scope, kind) {
+      const { scopes } = (await requiredSearchManifest(search)).manifest.data;
+      if (!Object.hasOwn(scopes, scope)) return null;
+      return reader.searchArtifactAt(scopes[scope]!.artifacts[kind].sha256.slice('sha256:'.length), scope);
+    },
+  };
+  return search;
 }
 
 /** The verified search revision of a search that must be published. */
@@ -140,7 +178,7 @@ function publishedSearchResources(search: PublishedSearch): SearchResources {
     async loadArtifact(scope, kind, _request, manifest) {
       const [loadedManifest, text] = await Promise.all([
         manifest ?? requiredSearchManifest(search).then((loaded) => loaded.manifest),
-        search.artifact(scope, WIKI_DATASET_SEARCH_KIND_OF_ARTIFACT[kind]),
+        search.artifact(scope, kind),
       ]);
       if (text === null) throw unusable(search, `Missing ${scope}.${kind} search artifact`);
       try {
@@ -207,17 +245,39 @@ export function createDatasetSearchResourceLocator(reader: WikiDatasetReader): C
 }
 
 /**
- * Workshop search resources named by a catalog revision. The revision may be
- * past retention (`410`) or name a catalog that publishes no Workshop search
- * (`404`); otherwise every resource comes from that catalog, whatever the
- * pointer names now.
+ * The Workshop search a URL token names: the manifest stored under that
+ * revision. `410` when the key holds no value (past retention, or never
+ * published); `404` when the bytes are another kind of resource. Bytes that
+ * do not hash to the token are unusable: the retryable reader error, as on
+ * the page that handed the token out.
+ */
+async function locateWorkshopSearch(reader: WikiDatasetReader, token: string): Promise<PublishedSearch | 404 | 410> {
+  const text = await reader.resourceAt(token);
+  if (text === null) return 410;
+  const bytes = utf8.encode(text);
+  // Checked before decoding, so unusable bytes never answer 404.
+  await requireRevisionBytes(token, bytes);
+  let verified: VerifiedSearchManifest;
+  try {
+    verified = await verifySearchManifest(WORKSHOP_SEARCH_SOURCE, bytes);
+  } catch {
+    return 404;
+  }
+  // A fresh owner: URL-named text is never kept beyond its request.
+  const owner = {};
+  searchManifests.set(owner, verified);
+  return workshopSearch(reader, owner, token, async () => text);
+}
+
+/**
+ * Workshop search resources named by a search manifest revision. Every
+ * resource comes from that manifest, whatever the pointer names now and
+ * whichever catalogs still reference it.
  */
 export function createWorkshopSearchResourceLocator(reader: WikiDatasetReader): SearchResourceLocator {
   return async (token, scope) => {
-    const catalog = await reader.catalogAt(token);
-    if (catalog === null) return 410;
-    const search = catalogWorkshopSearch(catalog);
-    if (search === null) return 404;
+    const search = await locateWorkshopSearch(reader, token);
+    if (search === 404 || search === 410) return search;
     if (scope !== undefined && !Object.hasOwn((await requiredSearchManifest(search)).manifest.data.scopes, scope)) return 404;
     return publishedSearchResources(search);
   };
@@ -235,15 +295,15 @@ export async function loadDatasetSearchSession(
 
 /**
  * The Workshop search session of the request's catalog: its verified search
- * revision and the catalog revision, when this scope was published.
+ * revision and its manifest revision, when this scope was published.
  */
 export async function loadCatalogWorkshopSearchSession(reader: WikiDatasetReader, scope: WikiEntrySearchScope): Promise<CatalogSearchSession | null> {
-  const catalog = await reader.catalog();
-  const search = catalogWorkshopSearch(catalog);
-  if (search === null) return null;
+  const pinned = (await reader.catalog()).workshopSearch;
+  if (pinned === null) return null;
+  const search = workshopSearch(reader, pinned, pinned.manifestRevision, pinned.manifest);
   const { manifest } = await requiredSearchManifest(search);
   const available = searchShardPrefixes(scope, Object.keys(manifest.data.scopes)).length > 0;
   return available
-    ? { sourceVersion: search.source, searchRevision: manifest.data.searchRevision as `sha256:${string}`, token: catalog.revision }
+    ? { sourceVersion: search.source, searchRevision: manifest.data.searchRevision as `sha256:${string}`, token: pinned.manifestRevision }
     : null;
 }

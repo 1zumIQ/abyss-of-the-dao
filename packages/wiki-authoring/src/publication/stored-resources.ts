@@ -7,6 +7,7 @@ import {
   type WikiCatalog,
   type WikiDatasetManifest,
 } from '@daoyuan/content/wiki-dataset';
+import { sha256Utf8 } from '@daoyuan/schema/canonical-json-identity';
 
 import type { WikiCatalogPointerPort } from './pointer';
 import type { WikiDatasetStore } from './store';
@@ -43,6 +44,22 @@ export async function readStored<Data>(
 ): Promise<Data | null> {
   const json = await store.get(key);
   if (json === null) return null;
+  const decoded = codec.safeDecodeJson(json);
+  return decoded.success ? decoded.data.data : null;
+}
+
+/**
+ * A content-addressed Envelope's data, or null when the key is absent, its
+ * bytes do not hash to `revision`, or they cannot be decoded.
+ */
+export async function readVerifiedStored<Data>(
+  store: WikiDatasetStore,
+  key: string,
+  revision: string,
+  codec: StoredCodec<Data>,
+): Promise<Data | null> {
+  const json = await store.get(key);
+  if (json === null || sha256Utf8(json) !== revision) return null;
   const decoded = codec.safeDecodeJson(json);
   return decoded.success ? decoded.data.data : null;
 }
@@ -99,7 +116,11 @@ export function catalogManifestKeys(catalog: WikiCatalog): string[] {
   return catalog.datasets.map(({ manifest }) => wikiDatasetKeys.dataset(manifest));
 }
 
-/** The keys of the Workshop resources a catalog references besides its Dataset manifests. */
+/**
+ * The keys of the Workshop resources a catalog references besides its Dataset
+ * manifests: its Workshop indexes and search, and each Workshop Dataset's
+ * stored projection.
+ */
 export function workshopResourceKeys(catalog: WikiCatalog): string[] {
   const { workshopSearch } = catalog;
   return [
@@ -109,6 +130,7 @@ export function workshopResourceKeys(catalog: WikiCatalog): string[] {
       catalog.workshopLore,
       catalog.workshopCitations,
       workshopSearch?.manifest,
+      ...catalog.datasets.map(({ projection }) => projection),
     ].flatMap((revision) => revision === undefined ? [] : [wikiDatasetKeys.resource(revision)]),
     ...(workshopSearch?.artifacts ?? []).map(({ resource, scope }) => wikiDatasetKeys.search(resource, scope)),
   ];

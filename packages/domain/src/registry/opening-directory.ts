@@ -1,4 +1,4 @@
-import { openingDirectorySchemaV1, type OpeningDirectoryV1 } from '@daoyuan/domain/opening/directory';
+import { openingDirectoryCodec, openingDirectorySchemaV1, type OpeningDirectoryV1 } from '@daoyuan/domain/opening/directory';
 
 import { registryOpeningDirectoryPathnameV1 } from '@daoyuan/domain/registry/authority';
 import type { RegistryIndex } from '@daoyuan/domain/registry/snapshot';
@@ -8,6 +8,7 @@ import {
   registryOpeningDirectoryLocatorSchemaV1,
   authenticateRegistryCanonicalWireBytes,
   encodeRegistryCanonicalJson,
+  verifyRegistryCanonicalWireBytes,
   type AuthenticatedRegistryWireBytes,
   type VerifiedRegistryCanonicalWireBytes,
 } from '@daoyuan/domain/registry/snapshot';
@@ -21,6 +22,25 @@ export function authenticateOpeningDirectoryCanonicalBytes(bytes: Uint8Array, ex
 
 export async function verifyOpeningDirectoryCanonicalBytes(bytes: Uint8Array, expectedIdentity?: Readonly<{sha256: string; byteLength: number}>): Promise<VerifiedOpeningDirectoryV1> {
   return (await authenticateOpeningDirectoryCanonicalBytes(bytes, expectedIdentity)).decode();
+}
+
+/**
+ * Accepts exactly the version `buildOpeningDirectory` writes, even after the lineage reader
+ * (`verifyOpeningDirectoryCanonicalBytes`) admits historical versions. Only this reader may supply
+ * slices that stand in for ReleaseDocument reads.
+ */
+export function verifyWriterOpeningDirectoryCanonicalBytes(
+  bytes: Uint8Array,
+  expectedIdentity: Readonly<{ sha256: string; byteLength: number }>,
+): Promise<VerifiedOpeningDirectoryV1> {
+  return verifyRegistryCanonicalWireBytes({
+    lineage: 'opening-directory',
+    currentSchemaVersion: openingDirectoryCodec.schemaVersion,
+    schema: openingDirectoryCodec.currentSchema,
+    bytes,
+    expectedIdentity,
+    maxCanonicalByteLength: OPENING_DIRECTORY_MAX_CANONICAL_BYTES,
+  });
 }
 
 export async function identifyOpeningDirectory(input: unknown): Promise<VerifiedOpeningDirectoryV1> {

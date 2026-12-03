@@ -273,11 +273,12 @@ describe('Workshop browser error reporting', () => {
   });
 
   it('honors opt-out while the optional bootstrap is still loading', async () => {
-    let requested = false;
+    let requestedBootstrap!: () => void;
+    const bootstrapRequested = new Promise<void>(resolve => { requestedBootstrap = resolve; });
     let release!: () => void;
     const gate = new Promise<void>(resolve => { release = resolve; });
     vi.doMock('./bootstrap', async () => {
-      requested = true;
+      requestedBootstrap();
       await gate;
       return vi.importActual<typeof import('./bootstrap')>('./bootstrap');
     });
@@ -285,17 +286,17 @@ describe('Workshop browser error reporting', () => {
       const fixture = await createFixture();
       fixture.loadWorkshopBrowserObservability('true', dsn, 'preview');
       fixture.writeErrorReportingPreference(true);
-      await vi.waitFor(() => expect(requested).toBe(true));
+      await bootstrapRequested;
       fixture.writeErrorReportingPreference(false);
       release();
       await vi.dynamicImportSettled();
       expect(getClient()).toBeUndefined();
       fixture.writeErrorReportingPreference(true);
       await vi.dynamicImportSettled();
-      await vi.waitFor(() => expect(getClient()).toBeDefined());
-      const client = getClient()!;
+      const client = getClient();
+      expect(client).toBeDefined();
       raise(new Error('after delayed opt-in'));
-      await client.flush(1_000);
+      await client!.flush(1_000);
       expect(delivered).toHaveLength(1);
     } finally {
       release();

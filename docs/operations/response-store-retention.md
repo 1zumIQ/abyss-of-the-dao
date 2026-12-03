@@ -2,21 +2,26 @@
 
 Wiki and Workshop use Vinext's self-contained Response Store
 (`responseStoreAdapter({ mode: 'self-contained' })` in each app's `vite.config.ts`,
-`@cloudflare/workers-response-store` 1.1.5). Every deployed Worker version starts
+`@cloudflare/workers-response-store` 1.2.1). Every deployed Worker version starts
 with its own cold cache. Neither the store nor Vinext removes a version's data
 when it leaves traffic. This runbook retires the data of versions that can no
 longer serve and keeps everything that still can.
 
 Upstream references are pinned to the
-[`vinext@1.4.3` release](https://github.com/cloudflare/vinext/blob/vinext@1.4.3/packages/workers-response-store/README.md),
-which includes the installed Response Store 1.1.5. Its version-scoped R2 layout,
+[`vinext@1.4.7` release](https://github.com/cloudflare/vinext/blob/vinext@1.4.7/packages/workers-response-store/README.md),
+which includes the installed Response Store 1.2.1. Its version-scoped R2 layout,
 reservation retention and cleanup sequence retain the same operational contract.
+The local patch stores an eight-byte revision prefix inside each active object.
+A purge or stale rewrite replaces the prefix, changing the body ETag used for
+conditional R2 writes. Retention still operates on the version prefix. The
+[upgrade record](../development/vinext-patch-regression-tracking.md#vinext-147-upgrade)
+identifies the installed bytes and the local R2 and SQLite regressions.
 
 ## Three retention clocks
 
 | Clock | Owner | What it controls | What it does not do |
 | --- | --- | --- | --- |
-| Content freshness | Route `revalidate`/cache headers, tag and path invalidation ([Vinext caching guide](https://vinext.dev/docs/guides/caching), [freshness and tags](https://github.com/cloudflare/vinext/blob/vinext@1.4.3/packages/workers-response-store/README.md#freshness-and-tags)) | Whether an entry is fresh, may be served stale while it regenerates, or is hard-expired | Delete R2 objects. Regenerating a key replaces that version's `active` object in place. |
+| Content freshness | Route `revalidate`/cache headers, tag and path invalidation ([Vinext caching guide](https://vinext.dev/docs/guides/caching), [freshness and tags](https://github.com/cloudflare/vinext/blob/vinext@1.4.7/packages/workers-response-store/README.md#freshness-and-tags)) | Whether an entry is fresh, may be served stale while it regenerates, or is hard-expired | Delete R2 objects. Regenerating a key replaces that version's `active` object in place. |
 | R2 retention | This runbook | Objects under `runtime-cache/<version-id>/` in each `CACHE_BODIES` bucket | Change freshness. The buckets have no expiration rule, only the default seven-day abort of incomplete multipart uploads. |
 | Durable Object retention | `CacheMetadata` SQLite objects in each Worker's namespace | Revisions, write reservations, tombstones and tag timestamps of one version and layout | Cross-version cleanup. The store's alarm only fences abandoned reservations and drains tombstones. |
 
@@ -24,7 +29,7 @@ An [R2 lifecycle rule](https://developers.cloudflare.com/r2/buckets/object-lifec
 is a storage-retention mechanism, not an ISR timer. Do not add an age rule on
 `runtime-cache/`. Wiki entries can stay fresh for a year, so an age rule would
 delete valid data of the active version and of rollback targets
-([upstream guidance](https://github.com/cloudflare/vinext/blob/vinext@1.4.3/packages/workers-response-store/README.md#version-retention-and-cleanup)).
+([upstream guidance](https://github.com/cloudflare/vinext/blob/vinext@1.4.7/packages/workers-response-store/README.md#version-retention-and-cleanup)).
 Do not shorten ISR freshness or share a version ID between deployments to reclaim
 storage.
 
@@ -94,7 +99,7 @@ from the repository root.
 
 ## Following the upstream retirement sequence
 
-Upstream's [cleanup sequence](https://github.com/cloudflare/vinext/blob/vinext@1.4.3/packages/workers-response-store/README.md#version-retention-and-cleanup)
+Upstream's [cleanup sequence](https://github.com/cloudflare/vinext/blob/vinext@1.4.7/packages/workers-response-store/README.md#version-retention-and-cleanup)
 has three steps. This workflow applies them as follows.
 
 1. **Purge through the retired version: not performed.** No application-owned
@@ -102,7 +107,7 @@ has three steps. This workflow applies them as follows.
    version-scoped: the store tags edge entries `runtime-cache-<key-hash>` for every
    version, so the purge would also evict the active version's edge copies and
    force a refill. The purge also writes tombstones, which
-   [fence delayed writes](https://github.com/cloudflare/vinext/blob/vinext@1.4.3/packages/workers-response-store/README.md#storage-and-operational-behavior)
+   [fence delayed writes](https://github.com/cloudflare/vinext/blob/vinext@1.4.7/packages/workers-response-store/README.md#storage-and-operational-behavior)
    only for the version that serves them. A retired version receives no
    deployment traffic. Both apps keep `preview_urls: true`, so a request to a
    retired version's preview URL can still miss, refill and write under that

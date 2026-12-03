@@ -110,8 +110,16 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
     if (!settings.world_names.includes(name)) return null;
     return worldbookSchema.parse(await host.readWorldbook(scope, name));
   };
+  const setMetadata = (metadata: OpeningCapture['metadata']) => {
+    // Keep later native saves from restoring stale metadata. Preserve live
+    // display-only fields; the opening writer may remove its own binding.
+    host.updateChatMetadata((live) => {
+      if (!Object.hasOwn(metadata, 'world_info')) delete live.world_info;
+      Object.defineProperties(live, Object.getOwnPropertyDescriptors(metadata));
+    });
+  };
   return {
-    sourceWindow: host.window, identifyTarget: () => currentChat().target, capture, readChat, readWorldbook,
+    sourceWindow: host.window, setMetadata, identifyTarget: () => currentChat().target, capture, readChat, readWorldbook,
     mvuReplyReady: () => hasMvuReplyData(hostListSchema.parse(host.readChatState().chat)[1]),
     completedOpening: () => {
       const message = z.array(z.unknown()).parse(host.readChatState().chat)[0];
@@ -137,11 +145,11 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
         });
       }
     },
-    generate: async (scope: HostOperationScope, attemptId: string, userInput: string, setting: string): Promise<string> => {
+    generate: async (scope: HostOperationScope, generationId: string, userInput: string, setting: string): Promise<string> => {
       // Project the saved narrator summary without its temporary recovery UI.
       // The native history contains the creator marker until the opening ends,
       // and ending the opening stops this generation.
-      return z.string().parse(await host.generate(scope, attemptId, {
+      return z.string().parse(await host.generate(scope, generationId, {
         preset_name: 'in_use', user_input: userInput,
         overrides: { chat_history: { prompts: [{ role: 'system', content: setting }] } },
       }));
@@ -182,14 +190,7 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
       await host.createAssistantMessage(scope, text, extra, { timeoutMs: REPLY_CONFIRMATION_TIMEOUT_MS });
     },
     saveChat: async (scope: HostOperationScope, metadata?: OpeningCapture['metadata']): Promise<void> => {
-      if (metadata) {
-        // Keep later native saves from restoring stale metadata. Preserve live
-        // display-only fields; the opening writer may remove its own binding.
-        host.updateChatMetadata((live) => {
-          if (!Object.hasOwn(metadata, 'world_info')) delete live.world_info;
-          Object.defineProperties(live, Object.getOwnPropertyDescriptors(metadata));
-        });
-      }
+      if (metadata) setMetadata(metadata);
       await host.saveChat(scope);
     },
     chatChanged: (scope: HostOperationScope, listener: () => void): void => { host.onChatChanged(scope, listener); },

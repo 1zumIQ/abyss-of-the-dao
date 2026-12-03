@@ -1,9 +1,12 @@
 import { Suspense } from 'react';
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
+import { normalizeVersionKey, PUBLISHED_VERSION_KEYS, versionPath } from '@daoyuan/content/versioning';
+import { parseLocale } from '@daoyuan/i18n/core';
 import { VersionGallery } from '@/app/composition/VersionGallery';
 import { GalleryLoadingState } from '@/features/gallery/components/GalleryLoadingState';
 import { publishedVersionOfStaticRoute } from '@/platform/catalog';
+import { localizedPageMetadata } from '@/platform/publishing/metadata';
 
 export const dynamicParams = false;
 // Upstash intentionally performs an uncached fetch while Gallery regenerates;
@@ -17,6 +20,13 @@ export const revalidate = 31_536_000;
 
 export function generateStaticParams() {
   return PUBLISHED_VERSION_KEYS.map((version) => ({ version }));
+}
+
+export async function generateMetadata({ params }: { params: Promise<{ locale: string; version: string }> }): Promise<Metadata> {
+  const { locale: rawLocale, version: rawVersion } = await params;
+  const locale = parseLocale(rawLocale);
+  const version = normalizeVersionKey(rawVersion);
+  return locale && version ? localizedPageMetadata(versionPath(version), locale) : {};
 }
 
 /**

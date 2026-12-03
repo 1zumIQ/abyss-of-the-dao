@@ -1,4 +1,5 @@
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
+import type { RuntimeCache } from '@daoyuan/cache/contracts';
 
 import { describe, expect, it, vi } from 'vitest';
 import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
@@ -22,6 +23,12 @@ const allYankedPackageId = `mod:${publisherId}.yanked`;
 const withdrawnPackageId = `mod:${publisherId}.withdrawn`;
 const sha = (character: string) => character.repeat(64);
 const authorityNow = Date.parse('2026-07-24T12:00:00.000Z');
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>(done => { resolve = done; });
+  return { promise, resolve };
+}
 
 function release(
   recordId: string,
@@ -131,22 +138,16 @@ function registrySnapshot(): MaterializedRegistrySnapshot {
 }
 
 function createFixture(options: Readonly<{
+  cache?: RuntimeCache;
   cacheValue?: unknown;
   cacheGetError?: Error;
   cacheSetError?: Error;
-  deferCounts?: boolean;
   now?: () => number;
 }> = {}) {
   const snapshot = registrySnapshot();
-  let resolveCounts: (() => void) | undefined;
   const counts = {
     record: vi.fn(),
     readSnapshot: vi.fn(async () => {
-      if (options.deferCounts) {
-        await new Promise<void>((resolve) => {
-          resolveCounts = resolve;
-        });
-      }
       return {
         asOf: new Date(authorityNow).toISOString(),
         counts: new Map([
@@ -158,14 +159,16 @@ function createFixture(options: Readonly<{
       };
     }),
   };
+  let cacheValue = options.cacheValue;
   const cache = {
-    get: vi.fn(async () => {
+    get: vi.fn(options.cache?.get ?? (async () => {
       if (options.cacheGetError) throw options.cacheGetError;
-      return options.cacheValue ?? null;
-    }),
-    set: vi.fn(async () => {
+      return cacheValue ?? null;
+    })),
+    set: vi.fn(options.cache?.set ?? (async (_key, value) => {
       if (options.cacheSetError) throw options.cacheSetError;
-    }),
+      cacheValue = value;
+    })),
   };
   const backgroundTasks: Array<() => Promise<void>> = [];
   const loadRegistry = vi.fn(async () => snapshot);
@@ -192,7 +195,6 @@ function createFixture(options: Readonly<{
     counts,
     loadRegistry,
     readCurrent,
-    resolveCounts: () => resolveCounts?.(),
     service,
     snapshot,
   };
@@ -411,30 +413,83 @@ describe('download ranking service', () => {
     expect(fixture.cache.get.mock.calls[0]).not.toEqual(fixture.cache.get.mock.calls[1]);
   });
 
-  it('serves concurrent misses during the authority read and cache put without waiting for the put', async () => {
-    const fixture = createFixture({ deferCounts: true });
-    let finishPut!: () => void;
-    fixture.cache.set.mockReturnValueOnce(new Promise<void>((resolve) => {
-      finishPut = resolve;
+  it('serves and caches a second request while the first authority read is still pending', async () => {
+    const fixture = createFixture();
+    let rejectFirst!: (cause: Error) => void;
+    fixture.counts.readSnapshot.mockReturnValueOnce(new Promise<never>((_resolve, reject) => {
+      rejectFirst = reject;
     }));
     const first = fixture.service.readPage({ pageNumber: 1, pageSize: 1 });
-    const second = fixture.service.readPackage(alphaPackageId);
-    await vi.waitFor(() => {
-      expect(fixture.counts.readSnapshot).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(fixture.counts.readSnapshot).toHaveBeenCalledOnce());
+    await expect(fixture.service.readPackage(alphaPackageId)).resolves.toMatchObject({
+      data: { downloadCount: 5 },
     });
-    fixture.resolveCounts();
-    await expect(Promise.all([first, second])).resolves.toHaveLength(2);
-    const writing = fixture.backgroundTasks[0]!();
-    try {
-      await expect(fixture.service.readPackages([alphaPackageId])).resolves.toMatchObject({
-        data: { items: [{ packageId: alphaPackageId, downloadCount: 5 }] },
-      });
-      expect(fixture.counts.readSnapshot).toHaveBeenCalledOnce();
-      expect(fixture.cache.set).toHaveBeenCalledOnce();
-    } finally {
-      finishPut();
-      await writing;
-    }
+
+    const canceled = new DOMException('Request canceled', 'AbortError');
+    rejectFirst(canceled);
+    await expect(first).rejects.toBe(canceled);
+    await expect(fixture.service.readPackages([alphaPackageId])).resolves.toMatchObject({
+      data: { items: [{ packageId: alphaPackageId, downloadCount: 5 }] },
+    });
+    expect(fixture.counts.readSnapshot).toHaveBeenCalledTimes(2);
+    expect(fixture.cache.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the Redis fill when an older Runtime Cache hit arrives last', async () => {
+    const fixture = createFixture();
+    const delayedHit = deferred<unknown>();
+    fixture.cache.get.mockReturnValueOnce(delayedHit.promise);
+    const first = fixture.service.readPackage(alphaPackageId);
+    await vi.waitFor(() => expect(fixture.cache.get).toHaveBeenCalledOnce());
+    await fixture.service.readPackage(alphaPackageId);
+    delayedHit.resolve(downloadRankingSnapshotCodec.encode({
+      asOf: new Date(authorityNow - 1).toISOString(),
+      registryIdentity: fixture.snapshot.descriptor.indexSha256,
+      rankedPackageIds: [alphaPackageId],
+      visiblePackageCounts: { [alphaPackageId]: 4 },
+    }));
+
+    expect((await first).data.downloadCount).toBe(5);
+    expect((await fixture.service.readPackage(alphaPackageId)).data.downloadCount).toBe(5);
+  });
+
+  it.each([1_000, 0])('keeps the increment when a Redis reply %i ms older arrives last', async (ageMs) => {
+    const fixture = createFixture();
+    const older = deferred<Awaited<ReturnType<typeof fixture.counts.readSnapshot>>>();
+    fixture.counts.readSnapshot.mockReturnValueOnce(older.promise);
+    const first = fixture.service.readPackage(alphaPackageId);
+    await vi.waitFor(() => expect(fixture.counts.readSnapshot).toHaveBeenCalledOnce());
+    await fixture.service.readPackage(alphaPackageId);
+    older.resolve({ asOf: new Date(authorityNow - ageMs).toISOString(), counts: new Map([[alphaPackageId, 4]]) });
+
+    expect((await first).data.downloadCount).toBe(5);
+    expect((await fixture.service.readPackage(alphaPackageId)).data.downloadCount).toBe(5);
+    expect(fixture.backgroundTasks).toHaveLength(1);
+    await fixture.backgroundTasks[0]!();
+    const cold = createFixture({ cache: fixture.cache });
+    expect((await cold.service.readPackage(alphaPackageId)).data.downloadCount).toBe(5);
+    expect(cold.counts.readSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('skips the superseded background write and caches the newer count once', async () => {
+    const fixture = createFixture();
+    const increment = deferred<Awaited<ReturnType<typeof fixture.counts.readSnapshot>>>();
+    fixture.counts.readSnapshot.mockReturnValueOnce(increment.promise);
+    const second = fixture.service.readPackage(alphaPackageId);
+    await vi.waitFor(() => expect(fixture.counts.readSnapshot).toHaveBeenCalledOnce());
+
+    const asOf = new Date(authorityNow).toISOString();
+    fixture.counts.readSnapshot.mockResolvedValueOnce({ asOf, counts: new Map([[alphaPackageId, 4]]) });
+    await fixture.service.readPackage(alphaPackageId);
+    increment.resolve({ asOf, counts: new Map([[alphaPackageId, 5]]) });
+    await second;
+
+    await fixture.backgroundTasks[0]!();
+    expect(fixture.cache.set).not.toHaveBeenCalled();
+    await fixture.backgroundTasks[1]!();
+    expect(fixture.cache.set.mock.calls.map(([, envelope]) => envelope)).toMatchObject([
+      { data: { visiblePackageCounts: { [alphaPackageId]: 5 } } },
+    ]);
   });
 
   it('rejects unsafe paging before reading Registry or counts', async () => {

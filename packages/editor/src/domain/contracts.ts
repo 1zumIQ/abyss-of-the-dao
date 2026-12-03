@@ -1,3 +1,4 @@
+import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import { z } from 'zod';
 
 import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
@@ -119,6 +120,18 @@ export type WorkshopAuthoringCheck = Readonly<{
   observed: Readonly<Record<string, WorkshopAuthoringCheckOperand>>;
 }>;
 
+// Some public conflicts also hide integrity failures, such as a generated identity collision
+// or an unavailable private image reported as an upload state conflict.
+const expectedAuthoringRejections = new Set<WorkshopAuthoringErrorCode>([
+  'DRAFT_NOT_FOUND', 'DRAFT_NOT_EDITABLE', 'DRAFT_REVISION_CONFLICT',
+  'ENTRY_NOT_FOUND', 'ENTRY_CONVERSION_INVALID', 'ENTRY_ORDER_INVALID', 'ENTRY_CONTENT_RESOURCE_REQUIRED',
+  'SCRIPT_AUTHORING_UNAVAILABLE', 'UPLOAD_INTENT_NOT_FOUND', 'UPLOAD_INTENT_EXPIRED',
+  'RELATION_TARGET_UNAVAILABLE', 'STYLE_NOT_FOUND', 'STYLE_PATH_CONFLICT', 'STYLE_ORDER_INVALID',
+  'ASSET_NOT_FOUND', 'ASSET_PATH_CONFLICT', 'ASSET_REFERENCE_PARSE_FAILED', 'AUTHORING_SECTION_TOO_LARGE',
+  'MUTABLE_DRAFT_QUOTA_EXCEEDED', 'PACKAGE_NOT_FOUND', 'PACKAGE_RELEASE_NOT_FOUND', 'PACKAGE_WORKFLOW_ACTIVE',
+  'PACKAGE_ALREADY_PUBLISHED', 'PACKAGE_SLUG_CONFLICT', 'CREATE_REQUEST_CONFLICT',
+]);
+
 export class WorkshopAuthoringError extends Error {
   readonly check: WorkshopAuthoringCheck | undefined;
 
@@ -129,6 +142,7 @@ export class WorkshopAuthoringError extends Error {
   ) {
     super(message, options);
     this.name = 'WorkshopAuthoringError';
+    if (expectedAuthoringRejections.has(code)) markExpectedRejection(this);
     this.check = options?.check;
   }
 }

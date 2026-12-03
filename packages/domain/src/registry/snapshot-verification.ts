@@ -153,6 +153,26 @@ function expectedPackageIdentity(
     : shared;
 }
 
+type IndexReleaseSelection = Readonly<{
+  pkg: RegistryAvailablePackageV6;
+  release: RegistryAvailablePackageReleaseV6;
+}>;
+
+/**
+ * True when every Index fact the ReleaseDocument cross-check reads is unchanged between two
+ * selections of the same release, so a projection verified against `previous` holds for `next`.
+ * Extend it whenever assertDecodedReleaseDocumentMatchesIndexRelease starts reading another fact.
+ */
+export function releaseDocumentLinkageUnchangedV1(
+  previous: IndexReleaseSelection,
+  next: IndexReleaseSelection,
+): boolean {
+  return canonicalValuesEqual(
+    { package: expectedPackageIdentity(previous.pkg, previous.release), release: previous.release },
+    { package: expectedPackageIdentity(next.pkg, next.release), release: next.release },
+  );
+}
+
 /** Decodes external wires once; normalized historical data is not a new wire representation. */
 export function assertReleaseDocumentMatchesIndexReleaseV1(
   packageInput: unknown,

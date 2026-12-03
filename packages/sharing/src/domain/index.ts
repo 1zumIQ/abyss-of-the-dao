@@ -1,11 +1,10 @@
 export {
-  DEFAULT_SHARE_MESSAGE,
   DEFAULT_SHARE_REV,
   LEGACY_SHARE_VERSION_KEY,
   SHARE_FRAGMENT_MAX_LENGTH,
   SHARE_MESSAGE_MAX_LENGTH,
   SHARE_MODAL_PENDING_TARGET_STORAGE_KEY,
-  getShareMessageDisplayText,
+  SHARE_OG_LOCALE_PARAM,
   normalizeShareFragment,
   normalizeShareId,
   normalizeShareLandingPayload,

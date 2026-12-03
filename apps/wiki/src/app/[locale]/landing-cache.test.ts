@@ -83,9 +83,12 @@ function fixture() {
   stages.response.mockImplementation((request, props) => runWithHeadersContext(
     headersContextFromRequest(request),
     async () => {
-      const { searchParams } = new URL(props.resolvedUrl, request.url);
+      const { pathname, searchParams } = new URL(props.resolvedUrl, request.url);
       try {
-        await LandingPage({ searchParams: Promise.resolve(Object.fromEntries(searchParams)) });
+        await LandingPage({
+          params: Promise.resolve({ locale: pathname.split('/')[1] ?? '' }),
+          searchParams: Promise.resolve(Object.fromEntries(searchParams)),
+        });
       } catch (error) {
         const redirect = parseNextRedirectDigest(getNextErrorDigest(error) ?? '');
         if (redirect) return new Response(null, { status: redirect.status, headers: { Location: redirect.url } });
@@ -117,13 +120,15 @@ beforeEach(() => {
 afterEach(() => setCdnCacheAdapter(previousAdapter));
 
 it.each([
-  ['an anonymous visitor', {}, `${versionPath(DEFAULT_VERSION_KEY)}?fromHome=true`],
-  ['a saved published version', { Cookie: `default-version=${savedVersion}` }, versionPath(savedVersion)],
-])('redirects %s without reading or writing the Response Store', async (_visitor, headers, location) => {
+  ['an anonymous visitor', '/', {}, `${versionPath(DEFAULT_VERSION_KEY)}?fromHome=true`],
+  ['a saved published version', '/', { Cookie: `default-version=${savedVersion}` }, versionPath(savedVersion)],
+  ['a Chinese preference', '/', { Cookie: 'daoyuan.locale=zh' }, `/zh${versionPath(DEFAULT_VERSION_KEY)}?fromHome=true`],
+  ['an explicit Chinese address', '/zh', { 'Accept-Language': 'en' }, `/zh${versionPath(DEFAULT_VERSION_KEY)}?fromHome=true`],
+])('redirects %s without reading or writing the Response Store', async (_visitor, path, headers, location) => {
   const { request, storeOperations } = fixture();
 
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    const response = await request('/', headers);
+    const response = await request(path, headers);
     expect(response.status).toBe(307);
     expect(response.headers.get('Location')).toBe(location);
   }

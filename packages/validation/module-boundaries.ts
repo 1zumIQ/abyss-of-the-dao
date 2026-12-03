@@ -57,6 +57,7 @@ export default {
       'workshop-observability.server',
     ],
     'validation.domain': [
+      'monitoring.expected-rejection',
       'domain.dymod',
       'domain.mod-content',
       'rule-engine.engine',

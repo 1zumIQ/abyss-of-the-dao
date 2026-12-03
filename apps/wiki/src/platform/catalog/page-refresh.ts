@@ -85,6 +85,11 @@ class PageSet {
       }
     }
   }
+
+  /** An entry's own page. Its embed and Modal transport render the entry alone. */
+  detail(kind: WikiEntryKind, id: string): void {
+    this.pages.add(workshopEntryPath(kind, id));
+  }
 }
 
 /**
@@ -113,10 +118,11 @@ async function planTransition(
     after.workshopLore(),
   ]);
   const charactersChanged = JSON.stringify(charactersBefore) !== JSON.stringify(charactersAfter);
-  // The search session pins the whole catalog, even when the index bytes are unchanged.
-  const searchPinChanged = previous !== current && (before.workshopSearch !== null || after.workshopSearch !== null);
-  const loreChanged = JSON.stringify(loreBefore) !== JSON.stringify(loreAfter) || searchPinChanged;
-  if (changed.length === 0 && !charactersChanged && !loreChanged) return true;
+  const loreDirectoryChanged = JSON.stringify(loreBefore) !== JSON.stringify(loreAfter);
+  // Lore entry pages and both lists pin the Workshop search by its manifest revision.
+  const searchChanged = (before.workshopSearch?.manifestRevision ?? null)
+    !== (after.workshopSearch?.manifestRevision ?? null);
+  if (changed.length === 0 && !charactersChanged && !loreDirectoryChanged && !searchChanged) return true;
 
   // Both lists and both sitemaps show every published Workshop entry.
   for (const kind of WIKI_ENTRY_KINDS) pages.pages.add(workshopListPath(kind));
@@ -138,15 +144,17 @@ async function planTransition(
     }
   }
 
-  // A Lore entry page renders beside the whole Workshop Lore directory and its search.
-  if (loreChanged) {
-    for (const { id } of [...loreBefore?.lore ?? [], ...loreAfter?.lore ?? []]) pages.entry('lore', id, []);
+  // A Lore entry's page renders beside the whole Workshop Lore directory and
+  // pins the Workshop search; its embed and Modal transport render the entry alone.
+  if (loreDirectoryChanged || searchChanged) {
+    for (const { id } of [...loreBefore?.lore ?? [], ...loreAfter?.lore ?? []]) pages.detail('lore', id);
   }
 
-  // A character page links its neighbours in the character index by title.
+  // A character's page links its neighbours in the character index by title;
+  // its embed and Modal transport do not.
   if (charactersChanged) {
     for (const { id } of [...charactersBefore?.characters ?? [], ...charactersAfter?.characters ?? []]) {
-      if (neighbourFacts(charactersBefore, id) !== neighbourFacts(charactersAfter, id)) pages.entry('character', id, []);
+      if (neighbourFacts(charactersBefore, id) !== neighbourFacts(charactersAfter, id)) pages.detail('character', id);
     }
   }
 

@@ -61,6 +61,12 @@ export function getApplauseRankingSnapshotFreshUntilMs(snapshot: RankingSnapshot
   return weekEndMs === null ? null : Math.min(freshUntilMs, weekEndMs);
 }
 
+/** Live snapshots can be shared only for whole seconds left after delivery headroom. */
+export function getApplauseRankingSharedMaxAgeSeconds(freshUntilMs: number, nowMs: number): number {
+  const remainingMs = Math.min(freshUntilMs - nowMs, APPLAUSE_FULL_CHAIN_FRESH_MS);
+  return Math.max(0, Math.floor((remainingMs - APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS) / 1_000));
+}
+
 export function getApplauseRankingCacheTag(environment: ApplauseEnvironment): string {
   return `${CACHE_TAG_ROOT}:${environment}`;
 }
@@ -91,24 +97,19 @@ export function createApplauseRankingCache(options: {
     return [keyPrefix, 'full', periods.day, periods.week, periods.month, periods.year].join(':');
   }
 
-  function freshUntil(snapshot: RankingSnapshot, closed: boolean): number | null {
-    if (!closed) return getApplauseRankingSnapshotFreshUntilMs(snapshot);
+  function cacheTtlSeconds(snapshot: RankingSnapshot, closed = false): number {
     const asOf = parseCanonicalIsoTimestamp(snapshot.asOf);
-    const end = getApplausePeriodEndMs('week', snapshot.periods.week);
-    return asOf !== null && end !== null && asOf >= end ? asOf + APPLAUSE_FULL_CHAIN_FRESH_MS : null;
-  }
-
-  function isFresh(snapshot: RankingSnapshot, closed = false): boolean {
-    const authorityAtMs = parseCanonicalIsoTimestamp(snapshot.asOf);
-    const freshUntilMs = freshUntil(snapshot, closed);
     const nowMs = now();
-    return authorityAtMs !== null
-      && authorityAtMs <= nowMs
-      && freshUntilMs !== null
-      // Do not surface a cache entry during the final integer-second guard.
-      // Its response headers could otherwise make the client conservatively
-      // reject the already-near-expired 15s authority budget.
-      && freshUntilMs - nowMs > APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS;
+    if (asOf === null || asOf > nowMs) return 0;
+    if (closed) {
+      // Closed-week boards can reuse counts throughout the correction window.
+      const end = getApplausePeriodEndMs('week', snapshot.periods.week);
+      if (end === null || asOf < end) return 0;
+      const remainingMs = asOf + APPLAUSE_FULL_CHAIN_FRESH_MS - APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS - nowMs;
+      return Math.max(0, Math.ceil(remainingMs / 1_000));
+    }
+    const freshUntilMs = getApplauseRankingSnapshotFreshUntilMs(snapshot);
+    return freshUntilMs === null ? 0 : getApplauseRankingSharedMaxAgeSeconds(freshUntilMs, nowMs);
   }
 
   async function set(
@@ -118,14 +119,8 @@ export function createApplauseRankingCache(options: {
     tags: string[],
     closed = false,
   ): Promise<void> {
-    const authorityAtMs = parseCanonicalIsoTimestamp(snapshot.asOf);
-    const freshUntilMs = freshUntil(snapshot, closed);
-    const nowMs = now();
-    const remainingMs = authorityAtMs === null || authorityAtMs > nowMs || freshUntilMs === null
-      ? 0
-      : freshUntilMs - nowMs;
-    const cacheableRemainingMs = remainingMs - APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS;
-    if (cacheableRemainingMs <= 0) return;
+    const ttl = cacheTtlSeconds(snapshot, closed);
+    if (ttl < 1) return;
     try {
       const encoded = isFullSnapshot(snapshot)
         ? encodeApplauseRankingResponse(snapshot)
@@ -133,7 +128,7 @@ export function createApplauseRankingCache(options: {
       await options.cache.set(key, encoded, {
         name,
         tags,
-        ttl: Math.ceil(cacheableRemainingMs / 1_000),
+        ttl,
       });
     } catch {
       // Runtime Cache is a cost optimization, never an availability dependency.
@@ -145,7 +140,7 @@ export function createApplauseRankingCache(options: {
       try {
         const value = await options.cache.get(weeklyKey(weekId));
         const snapshot = closed ? decodeApplauseWeeklySnapshot(value) : parseApplauseWeeklyResponse(value);
-        return snapshot?.periods.week === weekId && isFresh(snapshot, closed) ? snapshot : undefined;
+        return snapshot?.periods.week === weekId && cacheTtlSeconds(snapshot, closed) >= 1 ? snapshot : undefined;
       } catch {
         return undefined;
       }
@@ -167,7 +162,7 @@ export function createApplauseRankingCache(options: {
       try {
         const value = await options.cache.get(fullKey(periods));
         const snapshot = parseApplauseRankingResponse(value);
-        return snapshot && periodsEqual(snapshot.periods, periods) && isFresh(snapshot)
+        return snapshot && periodsEqual(snapshot.periods, periods) && cacheTtlSeconds(snapshot) >= 1
           ? snapshot
           : undefined;
       } catch {

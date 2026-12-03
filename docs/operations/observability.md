@@ -432,13 +432,20 @@ conditional imports select Cloudflare's native `tracing.enterSpan()` under the
 `workerd` condition. Vercel and Node tooling use the default implementation;
 selecting Cloudflare app adapters alone does not load Worker-only APIs into Node.
 Business modules do not import providers or native Span types.
-Rejected Cloudflare operations set span status to `error` and record the
+Unexpected Cloudflare operation failures set span status to `error` and record the
 exception's name, message and stack with the native `recordException`; tracing
 does not log, classify exceptions or install another SDK.
 Next.js navigation control flow (`redirect()`, `notFound()`, `forbidden()`,
 `unauthorized()` and dynamic-rendering bailouts, recognised by their stable
 `digest`) is not a failure: it leaves the span status unset and records no
-failure phase. An optional third argument sets fixed attributes known before the
+failure phase. Workshop producers use `@daoyuan/monitoring/expected-rejection`
+for known business rejections. Their spans keep an unset status and record no
+exception. The original rejection still triggers rollback and reaches the HTTP
+reporter with its warning, failure ID and phase diagnostics. A separate storage
+or rollback error still marks its own span as failed. Vinext also excludes valid
+navigation signals from framework spans around operations such as metadata lookup.
+
+An optional third argument sets fixed attributes known before the
 operation starts: `daoyuan.attempt` for Queue deliveries and publication step
 attempts, and for Script Review stage steps the correlation identities its
 failure records also carry, `daoyuan.action_id` (the analysis attempt),

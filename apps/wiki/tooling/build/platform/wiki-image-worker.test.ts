@@ -20,6 +20,20 @@ const png = Buffer.from(
   'base64',
 );
 
+async function dispatchFixedWindowBatch(
+  periodSeconds: 10 | 60,
+  requests: readonly (() => Promise<MiniflareResponse>)[],
+): Promise<MiniflareResponse[]> {
+  const periodMilliseconds = periodSeconds * 1_000;
+  const firstWindow = Math.floor(Date.now() / periodMilliseconds);
+  const responses = await Promise.all(requests.map((request) => request()));
+  const lastWindow = Math.floor(Date.now() / periodMilliseconds);
+  const admissions = responses.filter((response) => response.status === 202);
+  expect(admissions.length).toBeGreaterThan(0);
+  expect(admissions.length).toBeLessThanOrEqual(lastWindow - firstWindow + 1);
+  return responses;
+}
+
 // Miniflare exercises the production Worker and Images binding, but does not
 // implement per-entrypoint Workers Cache. Cache HIT requires edge verification.
 describe('Wiki image worker runtime', () => {
@@ -107,21 +121,41 @@ describe('Wiki image worker runtime', () => {
       `https://wiki.example/api/v1/characters/applause${suffix}`,
       { method, headers: { 'CF-Connecting-IP': ip } },
     );
-    expect((await request('/quota/?characterIds=1', 'GET')).status).toBe(202);
-    const head = await request('/rankings/weekly/', 'HEAD');
-    expect(head.status).toBe(429);
-    expect(head.headers.get('retry-after')).toBe('10');
-    expect(await head.text()).toBe('');
-    const read = await request('/rankings', 'GET');
-    expect(applauseHttpResponseSchema.parse(await read.json())).toMatchObject({
+
+    // Miniflare aligns fixed windows to the wall clock. This batch may cross a
+    // boundary, so bound admissions by the number of windows it actually spans
+    // instead of requiring two adjacent requests to use the same window.
+    const readResponses = await dispatchFixedWindowBatch(10, [
+      () => request('/quota/?characterIds=1', 'GET'),
+      () => request('/rankings/weekly/', 'GET'),
+      () => request('/rankings', 'GET'),
+      () => request('/quota/?characterIds=1', 'HEAD'),
+      () => request('/rankings/weekly/', 'HEAD'),
+      () => request('/rankings', 'HEAD'),
+    ]);
+    const reads = readResponses.slice(0, 3);
+    const heads = readResponses.slice(3);
+
+    const head = heads.find((response) => response.status === 429);
+    expect(head).toBeDefined();
+    expect(head!.headers.get('retry-after')).toBe('10');
+    expect(await head!.text()).toBe('');
+    const read = reads.find((response) => response.status === 429);
+    expect(read).toBeDefined();
+    expect(applauseHttpResponseSchema.parse(await read!.json())).toMatchObject({
       data: { error: { code: 'RATE_LIMITED', retryAfterSeconds: 10 } },
     });
     expect((await request('/rankings', 'GET', '192.0.2.11')).status).toBe(202);
-    expect((await request('/', 'POST')).status).toBe(202);
-    const write = await request('', 'POST');
-    expect(write.status).toBe(429);
-    expect(write.headers.get('cache-control')).toBe('no-store');
-    expect(write.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
+
+    const writes = await dispatchFixedWindowBatch(10, [
+      () => request('/', 'POST'),
+      () => request('', 'POST'),
+      () => request('/', 'POST'),
+    ]);
+    const write = writes.find((response) => response.status === 429);
+    expect(write).toBeDefined();
+    expect(write!.headers.get('cache-control')).toBe('no-store');
+    expect(write!.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
     for (const [suffix, method] of [
       ['/rankings/future', 'GET'],
       ['/rankings', 'POST'],
@@ -139,18 +173,38 @@ describe('Wiki image worker runtime', () => {
       `https://wiki.example${path}`,
       { method, headers: { 'CF-Connecting-IP': ip, ...extra } },
     );
-    expect((await request('/api/og?name=a&version=v51', 'GET')).status).toBe(202);
-    const head = await request('/api/og/?expired=1', 'HEAD');
-    expect(head.status).toBe(429);
-    expect(head.headers.get('retry-after')).toBe('10');
-    expect(await head.text()).toBe('');
-    expect(head.headers.get('cache-control')).toBe('no-store');
-    expect(head.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
+
+    const imageResponses = await dispatchFixedWindowBatch(10, [
+      () => request('/api/og?name=a&version=v51', 'GET'),
+      () => request('/api/og/?expired=1', 'GET'),
+      () => request('/api/og?share=fixture', 'GET'),
+      () => request('/api/og?name=a&version=v51', 'HEAD'),
+      () => request('/api/og/?expired=1', 'HEAD'),
+      () => request('/api/og?share=fixture', 'HEAD'),
+    ]);
+    const imageHeads = imageResponses.slice(3);
+    const head = imageHeads.find((response) => response.status === 429);
+    expect(head).toBeDefined();
+    expect(head!.headers.get('retry-after')).toBe('10');
+    expect(await head!.text()).toBe('');
+    expect(head!.headers.get('cache-control')).toBe('no-store');
+    expect(head!.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
     expect((await request('/api/og?name=a&version=v51', 'GET', '192.0.2.21')).status).toBe(202);
-    expect((await request('/v53', 'POST', '192.0.2.20', { 'x-rsc-action': 'share' })).status).toBe(202);
-    const create = await request('/v53', 'POST', '192.0.2.20', { 'next-action': 'share' });
-    expect(create.status).toBe(429);
-    expect(create.headers.get('retry-after')).toBe('60');
+
+    const createResponses = await dispatchFixedWindowBatch(60, [
+      () => request('/v53', 'POST', '192.0.2.20', { 'x-rsc-action': 'share' }),
+      () => request('/v53', 'POST', '192.0.2.20', { 'x-rsc-action': 'share' }),
+      () => request('/v53', 'POST', '192.0.2.20', { 'x-rsc-action': 'share' }),
+      () => request('/v53', 'POST', '192.0.2.20', { 'next-action': 'share' }),
+      () => request('/v53', 'POST', '192.0.2.20', { 'next-action': 'share' }),
+      () => request('/v53', 'POST', '192.0.2.20', { 'next-action': 'share' }),
+    ]);
+    const xRscCreates = createResponses.slice(0, 3);
+    const nextCreates = createResponses.slice(3);
+    expect(xRscCreates.some((response) => response.status === 429)).toBe(true);
+    const create = nextCreates.find((response) => response.status === 429);
+    expect(create).toBeDefined();
+    expect(create!.headers.get('retry-after')).toBe('60');
     for (const [path, method, extra] of [
       ['/v53', 'POST', {}],
       ['/api/og/extra', 'GET', {}],

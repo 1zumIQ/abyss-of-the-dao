@@ -610,13 +610,14 @@ export class WorkshopTavernController {
       throw new WorkshopTavernHostError('character-changed', 'Workshop Tavern session character changed');
     }
     const ownership = inspectManagedWorldbook(scan);
+    const managedName = ownership.managed?.name;
     const projectedWorldbookNames = new Set<string>();
-    const primaryWorldbookMissing = isPrimaryWorldbookMissing(scan, ownership.managed?.name);
+    const primaryWorldbookMissing = isPrimaryWorldbookMissing(scan, managedName);
     if (scan.bindings.primary !== null && !primaryWorldbookMissing) {
       projectedWorldbookNames.add(scan.bindings.primary);
     }
-    if (ownership.managed !== null) {
-      projectedWorldbookNames.add(ownership.managed.name);
+    if (managedName !== undefined) {
+      projectedWorldbookNames.add(managedName);
     }
     for (const name of projectedWorldbookNames) {
       if (!scan.worldbookNames.includes(name)) {
@@ -635,7 +636,7 @@ export class WorkshopTavernController {
       optionalCaptures,
     ] = await Promise.all([
       Promise.all([...projectedWorldbookNames].map(
-        (name) => readCharacterWorldbook(reader, name, ownership.managed?.name),
+        (name) => readCharacterWorldbook(reader, name, managedName),
       )),
       reader.captureCharacterRegexes(),
       // Required content when the host can install scripts, like character Regex.
@@ -657,6 +658,13 @@ export class WorkshopTavernController {
         reader.readEnvironment(),
       ] as const),
     ]);
+    const managedBook = worldbooks.find(({ name }) => name === managedName);
+    if (managedBook && new Set(managedBook.entries.map(({ uid }) => uid)).size !== managedBook.entries.length) {
+      throw new WorkshopTavernAdapterError(
+        { stage: 'content-projection', field: 'worldbook', reason: 'worldbook-entry-invalid' },
+        { cause: new TypeError('Managed Worldbook contains duplicate entry UIDs') },
+      );
+    }
     const [globalRegexCapture, presetRegexCapture, environmentCapture] =
       optionalCaptures;
     if (
@@ -1042,10 +1050,18 @@ export class WorkshopTavernController {
     let finalCaptureFailed = false;
     const writer = createApplyWriter(() => this.#isActionCurrent(actionEpoch));
     const { writes } = writer.state;
-    const writeMutation = writer.write;
     let failureDiagnostic: WorkshopTavernFailureDiagnostic = {
       stage: 'apply-preflight',
       field: 'snapshot',
+    };
+    const writeMutation = (
+      field: NonNullable<WorkshopTavernFailureDiagnostic['field']>,
+      ...args: Parameters<typeof writer.write>
+    ) => {
+      // A close during the preceding write belongs to that write's diagnostic.
+      if (this.#closed) throw new TypeError('Controller session was invalidated');
+      failureDiagnostic = { stage: 'apply-write', field };
+      return writer.write(...args);
     };
     try {
       const preflight = await this.#captureCurrent(
@@ -1123,68 +1139,60 @@ export class WorkshopTavernController {
       }
 
       if (regexMutationChangesState(preflight, regexMutation)) {
-        failureDiagnostic = { stage: 'apply-write', field: 'regexes' };
         await writeMutation(
-          'character-regexes',
-          () => this.#adapter.mutateCharacterRegexes(regexMutation),
+          'regexes', 'character-regexes',
+          (assertCanSubmit) => this.#adapter.mutateCharacterRegexes(regexMutation, assertCanSubmit),
         );
-        if (this.#closed) throw new TypeError('Controller session was invalidated');
       }
 
       // Character content first: the script writer confirms persistence and
       // only then lets Tavern Helper start, restart or stop the scripts.
       if (scriptMutation !== null && scriptMutationChangesState(scriptMutation)) {
-        failureDiagnostic = { stage: 'apply-write', field: 'character-scripts' };
         await writeMutation(
-          'character-scripts',
-          () => this.#adapter.mutateCharacterScripts(scriptMutation),
+          'character-scripts', 'character-scripts',
+          (assertCanSubmit) => this.#adapter.mutateCharacterScripts(scriptMutation, assertCanSubmit),
         );
-        if (this.#closed) throw new TypeError('Controller session was invalidated');
       }
 
       for (const [name, changes] of primarySwitches) {
         if (changes.every((change) => change.expectedEnabled === change.enabled)) {
           continue;
         }
-        failureDiagnostic = { stage: 'apply-write', field: 'worldbook' };
         await writeMutation(
-          'primary-worldbook',
-          () => this.#adapter.setWorldbookEntriesEnabled(
+          'worldbook', 'primary-worldbook',
+          (assertCanSubmit) => this.#adapter.setWorldbookEntriesEnabled(
             name,
             changes,
             findWorldbook(preflight.state, name),
+            assertCanSubmit,
           ),
         );
-        if (this.#closed) throw new TypeError('Controller session was invalidated');
       }
 
       const managedTarget = prepared.targetState.managedWorldbook!;
       if (managedTarget !== prepared.sourceState.managedWorldbook) {
         const expectedManagedWorldbook = findWorldbook(preflight.state, managedTarget.name) ?? null;
-        failureDiagnostic = { stage: 'apply-write', field: 'worldbook' };
         await writeMutation(
-          'managed-worldbook',
-          () => this.#adapter.replaceWorldbook(managedTarget.name, expectedManagedWorldbook, managedTarget.entries),
+          'worldbook', 'managed-worldbook',
+          (assertCanSubmit) => this.#adapter.replaceWorldbook(
+            managedTarget.name, expectedManagedWorldbook, managedTarget.entries, assertCanSubmit,
+          ),
         );
-        if (this.#closed) throw new TypeError('Controller session was invalidated');
       }
 
       if (prepared.capture.managedWorldbook?.bound !== true) {
-        failureDiagnostic = {
-          stage: 'apply-write',
-          field: 'worldbook-bindings',
-        };
         await writeMutation(
-          'character-binding',
-          () => this.#adapter.rebindCurrentCharacter(
+          'worldbook-bindings', 'character-binding',
+          (assertCanSubmit) => this.#adapter.rebindCurrentCharacter(
             prepared.capture.characterId,
             preflight.state.bindings,
             prepared.targetState.bindings,
+            assertCanSubmit,
           ),
         );
-        if (this.#closed) throw new TypeError('Controller session was invalidated');
       }
 
+      if (this.#closed) throw new TypeError('Controller session was invalidated');
       this.#emit(emit, {
         type: 'apply-state',
         actionId: message.actionId,
@@ -1219,8 +1227,7 @@ export class WorkshopTavernController {
       }
       assertFinalReadbackMatchesTarget(prepared, finalCapture);
       const snapshotBytes = encodeAdmittedWorkshopTavernSnapshot(finalCapture.snapshot);
-      // A native save event acknowledges submission, not persistence. Only the
-      // complete durable comparison can confirm those Worldbook writes.
+      // The complete durable comparison confirms the submitted Worldbook writes.
       writer.confirmSubmitted();
       this.#capture = finalCapture;
       const outcome: ApplyOutcome = {

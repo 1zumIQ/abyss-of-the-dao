@@ -1,7 +1,6 @@
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { createStoredSubmissionContent } from '@daoyuan/domain/submission/testing/validation-fixtures';
 import { submissionContentCodec, type SubmissionContentData } from '@daoyuan/domain/submission/content';
-import { legacyEntryContentMarker } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import { WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE } from '@daoyuan/domain/normalized-image';
@@ -1055,113 +1054,6 @@ describe('ReleaseDocument publication projector', () => {
   });
 
   it.each([
-    ['summary', (input: PublicationFinalizationRead) => ({
-      ...input,
-      submissionContent: {
-        ...input.submissionContent,
-        data: {
-          ...input.submissionContent.data,
-          summary: 'Hostile mutable summary',
-        },
-      },
-    })],
-    ['README', (input: PublicationFinalizationRead) => ({
-      ...input,
-      submissionContent: {
-        ...input.submissionContent,
-        data: {
-          ...input.submissionContent.data,
-          readme: '# Hostile mutable README',
-        },
-      },
-    })],
-    ['CSS body', (input: PublicationFinalizationRead) => ({
-      ...input,
-      submissionContent: {
-        ...input.submissionContent,
-        data: {
-          ...input.submissionContent.data,
-          styles: { 'assets/theme.css': '.hostile { display: block; }\n' },
-        },
-      },
-    })],
-    ['entry body', (input: PublicationFinalizationRead) => {
-      const entry = input.submissionContent.data.entries[worldbookEntryId];
-      if (entry?.type !== 'worldbook') throw new Error('Expected Worldbook fixture');
-      return {
-        ...input,
-        submissionContent: {
-          ...input.submissionContent,
-          data: {
-            ...input.submissionContent.data,
-            entries: {
-              ...input.submissionContent.data.entries,
-              [worldbookEntryId]: {
-                ...entry,
-                content: {
-                  ...entry.content,
-                  worldbook: { ...entry.content.worldbook, content: 'Hostile mutable body' },
-                },
-              },
-            },
-          },
-        },
-      };
-    }],
-  ])('rejects a mutable %s that differs from the frozen envelope', (_label, mutate) => {
-    expect(() => projectFixture(mutate(fixture())))
-      .toThrow(RegistryReleaseDocumentProjectionError);
-  });
-
-  it('accepts a backfilled submission envelope that keeps its recorded identity', () => {
-    const input = fixture();
-    const stored = input.submissionContent.data.entries[regexEntryId];
-    if (stored === undefined || !('source' in stored) || stored.source.kind !== 'draft_private') {
-      throw new Error('Expected a draft-private Regex reference fixture');
-    }
-    // The backfilled v3 form: only the moved body is a marker naming its resource.
-    const markedEnvelope = {
-      schemaVersion: 3,
-      data: {
-        ...submissionEnvelope.data,
-        entries: {
-          ...submissionEnvelope.data.entries,
-          [regexEntryId]: {
-            type: 'regex',
-            content: legacyEntryContentMarker(stored.source, {
-              name: stored.name,
-              enabled: stored.enabled,
-              localId: 'localId' in stored ? stored.localId : null,
-            }),
-          },
-        },
-      },
-    };
-    const marked = {
-      ...input,
-      submissionContent: { ...input.submissionContent, envelope: markedEnvelope },
-    };
-    expect(canonicalIdentity(markedEnvelope).hash).not.toBe(input.submissionContent.hash);
-
-    expect(projectFixture(marked)).toEqual(projectFixture(input));
-    expect(() => projectFixture({
-      ...marked,
-      submissionContent: { ...marked.submissionContent, hash: 'f'.repeat(64) },
-    })).toThrow(RegistryReleaseDocumentProjectionError);
-  });
-
-  it('rejects an unmarked submission envelope whose hash differs from its record', () => {
-    const input = fixture();
-    expect(() => projectFixture({
-      ...input,
-      submissionContent: {
-        ...input.submissionContent,
-        envelope: { ...submissionEnvelope, data: { ...submissionEnvelope.data, summary: 'Rewritten summary' } },
-      },
-    })).toThrow(RegistryReleaseDocumentProjectionError);
-  });
-
-  it.each([
     ['publication lineage', (input: PublicationFinalizationRead) => ({
       ...input,
       submissionContent: {
@@ -1223,12 +1115,9 @@ describe('ReleaseDocument publication projector', () => {
         object: { ...input.artifact.object, sha256: 'f'.repeat(64) },
       },
     })],
-    ['verified submission identity', (input: PublicationFinalizationRead) => ({
+    ['recorded submission hash', (input: PublicationFinalizationRead) => ({
       ...input,
-      submissionContent: {
-        ...input.submissionContent,
-        payloadBytes: input.submissionContent.payloadBytes + 1,
-      },
+      submissionContent: { ...input.submissionContent, hash: 'f'.repeat(64) },
     })],
   ])('fails closed on a %s mismatch', (_label, mutate) => {
     expect(() => projectFixture(mutate(fixture())))

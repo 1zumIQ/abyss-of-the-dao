@@ -19,17 +19,39 @@ import { WikiCatalogPointer } from '.';
 
 const revision = (letter: string) => letter.repeat(64);
 
+/** What the fake storage throws for an alarm write it loses. */
+const alarmWriteLost = new Error('The alarm could not be set');
+
+type ContextOptions = Readonly<{
+  stored?: ReadonlyMap<string, unknown>;
+  /** The alarm already set when the object starts. */
+  alarm?: number | null;
+  /** How many of the next alarm writes fail without setting the alarm. */
+  lostAlarmWrites?: number;
+}>;
+
 /** A Durable Object context over memory, with the refresh entrypoint stubbed. */
-function createContext(stored: ReadonlyMap<string, unknown> = new Map()) {
-  const values = new Map<string, unknown>(stored);
+function createContext(options: ContextOptions = {}) {
+  const values = new Map<string, unknown>(options.stored);
   let ready: Promise<void> = Promise.resolve();
   const context = {
-    alarm: null as number | null,
+    alarm: options.alarm ?? null,
+    /** Every alarm time this context set, in order. */
+    alarmWrites: [] as number[],
+    lostAlarmWrites: options.lostAlarmWrites ?? 0,
     refresh: vi.fn(async (_target: string) => undefined),
     storage: {
       get: async (key: string) => structuredClone(values.get(key)),
       put: async (key: string, value: unknown) => { values.set(key, structuredClone(value)); },
-      setAlarm: async (at: number) => { context.alarm = at; },
+      getAlarm: async () => context.alarm,
+      setAlarm: async (at: number) => {
+        if (context.lostAlarmWrites > 0) {
+          context.lostAlarmWrites -= 1;
+          throw alarmWriteLost;
+        }
+        context.alarm = at;
+        context.alarmWrites.push(at);
+      },
       deleteAlarm: async () => { context.alarm = null; },
     },
     blockConcurrencyWhile: (callback: () => Promise<void>) => {
@@ -44,8 +66,8 @@ function createContext(stored: ReadonlyMap<string, unknown> = new Map()) {
   return context;
 }
 
-async function createPointer(options: Readonly<{ copy?: string; stored?: ReadonlyMap<string, unknown> }> = {}) {
-  const context = createContext(options.stored);
+async function createPointer(options: ContextOptions & Readonly<{ copy?: string }> = {}) {
+  const context = createContext(options);
   const namespace = {
     get: vi.fn(async (key: string) => (
       key === wikiDatasetKeys.current && options.copy !== undefined
@@ -66,9 +88,45 @@ async function advance(pointer: WikiCatalogPointer, from: string | null, to: str
   return wikiCatalogPointerAdvanceResultCodec.decodeJson(answer).data;
 }
 
-const refreshed = (context: ReturnType<typeof createContext>) => (
+type Context = ReturnType<typeof createContext>;
+type Created = Awaited<ReturnType<typeof createPointer>>;
+
+/**
+ * Delivers the alarm as the runtime does: a delivered alarm is no longer set,
+ * so it reads as unset while the handler runs, until the handler sets another.
+ */
+async function fire(pointer: WikiCatalogPointer, context: Context) {
+  context.alarm = null;
+  await pointer.alarm();
+}
+
+const refreshed = (context: Context) => (
   context.refresh.mock.calls.map(([target]) => JSON.parse(target) as unknown)
 );
+
+/** The refresh target of one transition between the catalogs these letters name. */
+const transition = (previous: string, current: string) => ({
+  kind: 'transitions',
+  transitions: [{ previous: revision(previous), current: revision(current) }],
+});
+
+/** What a restarted object finds in storage. */
+const storedState = async (context: Context) => new Map([['state', await context.storage.get('state')]]);
+
+/** The error records the object wrote. */
+const loggedErrors = () => (
+  vi.mocked(console.error).mock.calls.map(([record]) => JSON.parse(String(record)) as unknown)
+);
+
+/**
+ * Captures the warning records the object writes from here to the end of the
+ * test. The shared console guard fails a test on any warning it does not
+ * capture, so a test that captures none expects none.
+ */
+function captureWarnings() {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  return () => warn.mock.calls.map(([record]) => JSON.parse(String(record)) as unknown);
+}
 
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date('2026-11-12T00:00:00.000Z') });
@@ -117,27 +175,25 @@ describe('WikiCatalogPointer', () => {
     await advance(pointer, revision('a'), revision('b'));
     expect(context.alarm).toBe(Date.now());
 
-    await pointer.alarm();
-    const transition = { kind: 'transitions', transitions: [{ previous: revision('a'), current: revision('b') }] };
-    expect(refreshed(context)).toEqual([transition]);
+    await fire(pointer, context);
+    expect(refreshed(context)).toEqual([transition('a', 'b')]);
     const settleAt = context.alarm!;
     expect(settleAt).toBeGreaterThan(Date.now());
 
     // An alarm before the settle time purges nothing.
-    await pointer.alarm();
+    await fire(pointer, context);
     expect(refreshed(context)).toHaveLength(1);
     vi.setSystemTime(settleAt);
-    await pointer.alarm();
-    expect(refreshed(context)).toEqual([transition, transition]);
+    await fire(pointer, context);
+    expect(refreshed(context)).toEqual([transition('a', 'b'), transition('a', 'b')]);
     expect(context.alarm).toBeNull();
   });
 
   it('keeps its state across a restart', async () => {
     const first = await createPointer({ copy: revision('a') });
     await advance(first.pointer, revision('a'), revision('b'));
-    const stored = new Map([['state', await first.context.storage.get('state')]]);
 
-    const { pointer } = await createPointer({ copy: revision('a'), stored });
+    const { pointer } = await createPointer({ copy: revision('a'), stored: await storedState(first.context) });
 
     expect(pointer.read()).toBe(wikiCurrentPointerCodec.encodeJson({ catalog: revision('b') }));
   });
@@ -150,7 +206,7 @@ describe('WikiCatalogPointer', () => {
 
     expect(pointer.read()).toBe(wikiCurrentPointerCodec.encodeJson({ catalog: revision('b') }));
     expect(context.alarm).toBe(Date.now());
-    await pointer.alarm();
+    await fire(pointer, context);
     expect(refreshed(context)).toEqual([{ kind: 'all' }]);
   });
 
@@ -158,7 +214,7 @@ describe('WikiCatalogPointer', () => {
     const { pointer, context } = await createPointer();
     await advance(pointer, null, revision('a'));
 
-    await pointer.alarm();
+    await fire(pointer, context);
 
     expect(refreshed(context)).toEqual([{ kind: 'all' }]);
   });
@@ -168,7 +224,7 @@ describe('WikiCatalogPointer', () => {
     await advance(pointer, revision('a'), revision('b'));
     await advance(pointer, revision('b'), revision('c'));
 
-    await pointer.alarm();
+    await fire(pointer, context);
 
     expect(refreshed(context)).toEqual([{
       kind: 'transitions',
@@ -186,9 +242,9 @@ describe('WikiCatalogPointer', () => {
       await advance(pointer, revision('b'), revision('c'));
     });
 
-    await pointer.alarm();
+    await fire(pointer, context);
     expect(context.alarm).toBe(Date.now());
-    await pointer.alarm();
+    await fire(pointer, context);
 
     expect(refreshed(context).at(-1)).toEqual({
       kind: 'transitions',
@@ -206,24 +262,185 @@ describe('WikiCatalogPointer', () => {
       .mockRejectedValueOnce(new Error('The Response Store is unavailable'))
       .mockRejectedValueOnce(new Error('The Response Store is unavailable'));
 
-    await pointer.alarm();
+    await fire(pointer, context);
     const firstRetry = context.alarm! - Date.now();
-    await pointer.alarm();
+    await fire(pointer, context);
     const secondRetry = context.alarm! - Date.now();
     expect(firstRetry).toBeGreaterThan(0);
     expect(secondRetry).toBeGreaterThan(firstRetry);
-    await pointer.alarm();
+    await fire(pointer, context);
 
     // The third attempt purged, so what remains is the settle repeat.
-    expect(refreshed(context).at(-1)).toEqual({
-      kind: 'transitions',
-      transitions: [{ previous: revision('a'), current: revision('b') }],
-    });
+    expect(refreshed(context).at(-1)).toEqual(transition('a', 'b'));
     expect(context.alarm).toBeGreaterThan(Date.now());
-    const records = vi.mocked(console.error).mock.calls.map(([record]) => JSON.parse(String(record)) as unknown);
-    expect(records).toMatchObject([
+    expect(loggedErrors()).toMatchObject([
       { event: 'wiki_page_refresh_failure', stage: 'refresh', attempt: 1 },
       { event: 'wiki_page_refresh_failure', stage: 'refresh', attempt: 2 },
     ]);
+  });
+
+  it.each([
+    ['the same advance', 'a', 'b', 'current'],
+    ['an advance to the served catalog', 'b', 'b', 'current'],
+    ['a stale advance', 'c', 'd', 'conflict'],
+  ] as const)('restores the refresh whose alarm write failed on %s', async (_name, from, to, outcome) => {
+    const { pointer, context } = await createPointer({ copy: revision('a'), lostAlarmWrites: 1 });
+    await expect(advance(pointer, revision('a'), revision('b'))).rejects.toBe(alarmWriteLost);
+    expect(context.alarm).toBeNull();
+    const warnings = captureWarnings();
+
+    await expect(advance(pointer, revision(from), revision(to))).resolves.toEqual({ outcome, catalog: revision('b') });
+
+    expect(context.alarm).toBe(Date.now());
+    await fire(pointer, context);
+    expect(refreshed(context)).toEqual([transition('a', 'b')]);
+    expect(warnings()).toMatchObject([{ event: 'wiki_catalog_pointer_alarm_restored' }]);
+  });
+
+  it.each([
+    ['refresh', 'an advance', async ({ pointer, context }: Created) => {
+      context.lostAlarmWrites = 1;
+      await expect(advance(pointer, revision('a'), revision('b'))).rejects.toBe(alarmWriteLost);
+    }],
+    ['settle', 'the alarm handler', async ({ pointer, context }: Created) => {
+      await advance(pointer, revision('a'), revision('b'));
+      context.lostAlarmWrites = 1;
+      await expect(fire(pointer, context)).rejects.toBe(alarmWriteLost);
+    }],
+  ] as const)('reports a restored %s alarm that %s lost', async (stage, _writer, loseAlarm) => {
+    const created = await createPointer({ copy: revision('a') });
+    await loseAlarm(created);
+    const warnings = captureWarnings();
+
+    await advance(created.pointer, revision('a'), revision('b'));
+
+    expect(warnings()).toMatchObject([
+      { event: 'wiki_catalog_pointer_alarm_restored', stage, scope: 'transitions' },
+    ]);
+  });
+
+  it('rejects an advance that moves nothing when it cannot restore the alarm, so the run retries', async () => {
+    const { pointer, context } = await createPointer({ copy: revision('a'), lostAlarmWrites: 2 });
+    await expect(advance(pointer, revision('a'), revision('b'))).rejects.toBe(alarmWriteLost);
+    const warnings = captureWarnings();
+
+    await expect(advance(pointer, revision('a'), revision('b'))).rejects.toBe(alarmWriteLost);
+
+    expect(context.alarm).toBeNull();
+    expect(warnings()).toEqual([]);
+  });
+
+  it.each([
+    ['an advance to the served catalog', 'b', 'b', 'current'],
+    ['a stale advance', 'c', 'd', 'conflict'],
+  ] as const)('sets no alarm on %s once its refresh has settled', async (_name, from, to, outcome) => {
+    const { pointer, context } = await createPointer({ copy: revision('a') });
+    await advance(pointer, revision('a'), revision('b'));
+    await fire(pointer, context);
+    vi.setSystemTime(context.alarm!);
+    await fire(pointer, context);
+    const warnings = captureWarnings();
+
+    await expect(advance(pointer, revision(from), revision(to))).resolves.toEqual({ outcome, catalog: revision('b') });
+
+    expect(context.alarm).toBeNull();
+    expect(warnings()).toEqual([]);
+  });
+
+  it.each([
+    ['the settle repeat', (_context: Context) => undefined],
+    ['the retry of a failed refresh', (context: Context) => {
+      context.refresh.mockRejectedValueOnce(new Error('The Response Store is unavailable'));
+    }],
+  ] as const)('restores %s after the alarm handler lost its own alarm write', async (_name, prepare) => {
+    const { pointer, context } = await createPointer({ copy: revision('a') });
+    await advance(pointer, revision('a'), revision('b'));
+    prepare(context);
+    context.lostAlarmWrites = 1;
+    await expect(fire(pointer, context)).rejects.toBe(alarmWriteLost);
+    expect(context.alarm).toBeNull();
+    const warnings = captureWarnings();
+
+    await advance(pointer, revision('a'), revision('b'));
+
+    // The restored alarm, once due, runs the stored work.
+    vi.setSystemTime(context.alarm!);
+    await fire(pointer, context);
+    expect(refreshed(context)).toEqual([transition('a', 'b'), transition('a', 'b')]);
+    expect(warnings()).toMatchObject([{ event: 'wiki_catalog_pointer_alarm_restored' }]);
+  });
+
+  it('restores the alarm of a pending refresh when the object restarts', async () => {
+    const first = await createPointer({ copy: revision('a'), lostAlarmWrites: 1 });
+    await expect(advance(first.pointer, revision('a'), revision('b'))).rejects.toBe(alarmWriteLost);
+
+    const { pointer, context } = await createPointer({ stored: await storedState(first.context) });
+
+    expect(context.alarm).toBe(Date.now());
+    await fire(pointer, context);
+    expect(refreshed(context)).toEqual([transition('a', 'b')]);
+  });
+
+  it('restores a settling purge at its settle time when the object restarts', async () => {
+    const first = await createPointer({ copy: revision('a') });
+    await advance(first.pointer, revision('a'), revision('b'));
+    await fire(first.pointer, first.context);
+    const settleAt = first.context.alarm;
+    expect(settleAt).toBeGreaterThan(Date.now());
+
+    const { context } = await createPointer({ stored: await storedState(first.context) });
+
+    expect(context.alarm).toBe(settleAt);
+  });
+
+  it.each([
+    ['a replayed advance', async (first: Created) => {
+      await advance(first.pointer, revision('a'), revision('b'));
+      return first.context;
+    }],
+    ['a restart', async (first: Created) => {
+      const restarted = await createPointer({ stored: await storedState(first.context), alarm: first.context.alarm });
+      return restarted.context;
+    }],
+  ] as const)('keeps the time of a retry waiting out its backoff across %s', async (_name, act) => {
+    const first = await createPointer({ copy: revision('a') });
+    await advance(first.pointer, revision('a'), revision('b'));
+    first.context.refresh.mockRejectedValueOnce(new Error('The Response Store is unavailable'));
+    await fire(first.pointer, first.context);
+    const retryAt = first.context.alarm!;
+    expect(retryAt).toBeGreaterThan(Date.now());
+
+    const context = await act(first);
+
+    expect(context.alarm).toBe(retryAt);
+  });
+
+  it('leaves the next alarm to a refresh that is running', async () => {
+    const { pointer, context } = await createPointer({ copy: revision('a') });
+    await advance(pointer, revision('a'), revision('b'));
+    context.refresh.mockImplementationOnce(async () => {
+      await advance(pointer, revision('a'), revision('b'));
+    });
+    const warnings = captureWarnings();
+
+    await fire(pointer, context);
+
+    // The advance's immediate alarm, then the handler's settle repeat: the
+    // replay during the purge wrote none.
+    expect(context.alarmWrites).toHaveLength(2);
+    expect(context.alarm).toBeGreaterThan(Date.now());
+    expect(warnings()).toEqual([]);
+  });
+
+  it('keeps serving the pointer when its alarm cannot be restored at start', async () => {
+    const first = await createPointer({ copy: revision('a'), lostAlarmWrites: 1 });
+    await expect(advance(first.pointer, revision('a'), revision('b'))).rejects.toBe(alarmWriteLost);
+
+    // Resolves only once the object started without being reset.
+    const { pointer, context } = await createPointer({ stored: await storedState(first.context), lostAlarmWrites: 1 });
+
+    expect(pointer.read()).toBe(wikiCurrentPointerCodec.encodeJson({ catalog: revision('b') }));
+    expect(context.alarm).toBeNull();
+    expect(loggedErrors()).toMatchObject([{ event: 'wiki_catalog_pointer_alarm_restore_failure' }]);
   });
 });

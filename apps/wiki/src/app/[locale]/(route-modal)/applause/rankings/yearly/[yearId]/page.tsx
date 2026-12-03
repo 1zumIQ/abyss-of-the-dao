@@ -2,8 +2,9 @@ import { enumerateYearlyBoardParams } from '@/features/rankings/rankings-board';
 
 import { rankingsPeriodMetadata, rankingsPeriodPage } from '../../_components/period-board';
 
-export function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
-  return rankingsPeriodMetadata('yearly', params);
+export async function generateMetadata({ params }: { params: Promise<{ locale: string; yearId: string }> }) {
+  const { locale, yearId } = await params;
+  return rankingsPeriodMetadata('yearly', locale, yearId);
 }
 
 // The yearly board is a year-to-date cumulative view while the year is open.

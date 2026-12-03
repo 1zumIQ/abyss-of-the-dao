@@ -24,6 +24,7 @@ export async function generateMetadata({ params }: {
       runtimeEnvironment: readWorkshopRuntimeEnvironment(process.env) ?? undefined,
     },
     '/workshop',
+    locale,
     {
       title: translate(messages, locale, 'metadata.publicDirectory'),
       description: translate(messages, locale, 'metadata.publicDirectoryDescription'),

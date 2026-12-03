@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getOpeningAtomicValue, openingDirectorySchemaV1 } from '@daoyuan/domain/opening/directory';
-import { buildOpeningDirectory, type OpeningDirectoryRelease } from './directory-projection';
+import { buildOpeningDirectory, openingDirectoryReleasesOf, type OpeningDirectoryRelease } from './directory-projection';
 
 const completeId = 'entry_00000000-0000-7000-8000-000000000001';
 const partialId = 'entry_00000000-0000-7000-8000-000000000002';
@@ -74,6 +74,15 @@ describe('opening publication and author-preview projection', () => {
     const injected = release();
     Reflect.set(injected.openingPresets[completeId]!, 'source', 42);
     expect(() => buildOpeningDirectory([injected])).toThrow(zodIssue([], 'unrecognized_keys', { keys: ['source'] }));
+  });
+  it('inverts a directory into releases that rebuild it exactly', () => {
+    const first = release();
+    const second = { ...release(), packageId: packageId.replace('.openings', '.zeta'), version: '2.0.0', openingPresetOrder: [partialId, completeId] };
+    const directory = buildOpeningDirectory([second, first]);
+    const releases = openingDirectoryReleasesOf(directory);
+    expect(buildOpeningDirectory([...releases.values()])).toEqual(directory);
+    expect(releases.get(first.packageId)?.openingPresetOrder).toEqual(first.openingPresetOrder);
+    expect(releases.get(second.packageId)?.openingPresetOrder).toEqual(second.openingPresetOrder);
   });
   it('publishes a legal empty directory when the selected latest release has no presets', () => {
     expect(buildOpeningDirectory([{ ...release(), openingPresets: {}, openingPresetOrder: [] }])).toEqual({ schemaVersion: 1, data: { sources: [], presets: [], atoms: {} } });

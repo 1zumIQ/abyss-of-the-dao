@@ -21,7 +21,7 @@ function createNavigationHeaders() {
 }
 
 describe('vinext canonical RSC requests', () => {
-  it('shares a complete navigation URL without carrying the visible route state', async () => {
+  it('shares a complete navigation URL while retaining mounted layouts for the renderer', async () => {
     const headers = createNavigationHeaders();
 
     expect(canonicalizePrewarmableRscRequestHeaders(headers)).toBe(true);
@@ -29,6 +29,7 @@ describe('vinext canonical RSC requests', () => {
     expect(Object.fromEntries(headers)).toEqual({
       accept: 'text/x-component',
       rsc: '1',
+      'x-vinext-mounted-layouts': 'visible-layouts',
     });
     expect(await createRscRequestUrl('/v53/lore?q=%E6%9C%9F#directory', headers))
       .toBe('/v53/lore?q=%E6%9C%9F&_rsc');

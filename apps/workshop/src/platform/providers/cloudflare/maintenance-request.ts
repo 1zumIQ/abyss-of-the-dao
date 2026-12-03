@@ -47,6 +47,8 @@ const errorProjections = new WeakMap<object, SanitizedWorkshopError>();
 
 class WorkshopCloudflareMaintenanceRequestError extends Error {
   readonly code = 'WORKSHOP_CLOUDFLARE_MAINTENANCE_REQUEST_FAILED';
+  readonly reason: MaintenanceRequestFailureReason;
+  readonly providerStatus: number | undefined;
 
   constructor(
     reason: MaintenanceRequestFailureReason,
@@ -55,6 +57,8 @@ class WorkshopCloudflareMaintenanceRequestError extends Error {
   ) {
     super('Workshop Cloudflare maintenance request failed', options);
     this.name = 'WorkshopCloudflareMaintenanceRequestError';
+    this.reason = reason;
+    this.providerStatus = providerStatus;
     const projection = sanitizedWorkshopErrorSchema.safeParse({
       kind: 'WorkshopCloudflareMaintenanceRequestError',
       code: this.code,
@@ -171,7 +175,18 @@ async function performConsumerCacheRefresh(
   }
 }
 
-/** Scoped invalidation is an optimization; retry without a target to retain full-refresh correctness. */
+/** A receiver rejects with 400 only a scope header it cannot decode. */
+function isUndecodableScope(error: unknown): boolean {
+  return error instanceof WorkshopCloudflareMaintenanceRequestError
+    && error.reason === 'response_rejected'
+    && error.providerStatus === 400;
+}
+
+/**
+ * A receiver that cannot decode the scope answers 400; only that falls back to
+ * one full refresh. Any other failure reaches the caller's retry with the same
+ * scope.
+ */
 export async function refreshWorkshopConsumerPages(
   dispatch: WorkshopMaintenanceRequestDispatch,
   environment: WorkshopCloudflareMaintenanceRequestEnvironment,
@@ -180,7 +195,7 @@ export async function refreshWorkshopConsumerPages(
   try {
     await performConsumerCacheRefresh(dispatch, environment, target);
   } catch (error) {
-    if (target === undefined) throw error;
+    if (target === undefined || !isUndecodableScope(error)) throw error;
     // Report the recovered failure so a broken scoped path cannot silently
     // turn every refresh into a full purge.
     reportWorkshopFailure(error, {

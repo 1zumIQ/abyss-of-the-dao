@@ -76,6 +76,9 @@ describe('Redis DPoP attempt repository', () => {
         JSON.stringify({ ok: true, grant: 'grant.payload.signature' }),
       ],
     );
+    for (const [script] of store.createScript.mock.calls) {
+      expect(script).toMatch(/^#!lua flags=allow-key-locking\n/u);
+    }
   });
 
   it('reads the shipped v2 attempt state and nested binding Envelope as frozen bytes', async () => {

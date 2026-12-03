@@ -2,11 +2,13 @@
 
 import { describe, expect, it, vi } from 'vitest';
 
+import { runWithExecutionContext } from '../../../node_modules/vinext/dist/shims/request-context.js';
 import {
   ensureAppRouteModulesLoaded,
   loadAppInterceptLayouts,
   loadAppInterceptNotFound,
   loadAppInterceptPage,
+  loadAppInterceptOwnerDefault,
 } from '../../../node_modules/vinext/dist/server/app-route-module-loader.js';
 
 /**
@@ -42,9 +44,22 @@ describe('vinext route module loads', () => {
     expect(loadPage).toHaveBeenCalledTimes(1);
   });
 
+  it('loads the whole intercepting route after a previous request stranded its slot import', async () => {
+    const route = { slots: { modal: { layout: null, __loadLayout: strandedFirstImport(layoutModule) } } };
+    const options = { rendersInterceptionSource: true, rendersWholeInterceptingRoute: true, interceptSlotKey: 'modal' };
+    const waitUntil = vi.fn();
+    void runWithExecutionContext({ waitUntil }, () => ensureAppRouteModulesLoaded(route, options));
+    await expect(ensureAppRouteModulesLoaded(route, options)).resolves.toMatchObject({
+      slots: { modal: { layout: layoutModule } },
+    });
+    expect(waitUntil).not.toHaveBeenCalled();
+  });
+
   type Intercept = {
     page?: unknown;
     __pageLoader?: () => Promise<unknown>;
+    ownerDefault?: unknown;
+    __loadOwnerDefault?: () => Promise<unknown>;
     notFound?: unknown;
     __loadNotFound?: () => Promise<unknown>;
     interceptLayouts?: unknown[];
@@ -64,6 +79,12 @@ describe('vinext route module loads', () => {
       load: (intercept: Intercept) => loadAppInterceptNotFound(intercept),
       intercept: (load: () => Promise<unknown>): Intercept => ({ notFound: null, __loadNotFound: load, __loadState: { page: null, notFound: null } }),
       loaded: (intercept: Intercept) => intercept.notFound,
+    },
+    {
+      part: 'owner default',
+      load: (intercept: Intercept) => loadAppInterceptOwnerDefault(intercept),
+      intercept: (load: () => Promise<unknown>): Intercept => ({ ownerDefault: null, __loadOwnerDefault: load, __loadState: { page: null, notFound: null } }),
+      loaded: (intercept: Intercept) => intercept.ownerDefault,
     },
     {
       part: 'layout',

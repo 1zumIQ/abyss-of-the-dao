@@ -7,6 +7,8 @@ import {
   decodeApplauseEmbedMessage,
   encodeApplauseHostMessage,
   hasApplauseEmbedMessageSource,
+  isApplauseGestureStart,
+  PendingApplauseGesture,
   type ApplauseEmbedAnchor,
   type ApplauseEmbedGestureIntent,
   type ApplauseEmbedMessage,
@@ -24,6 +26,15 @@ import { withEmbedThemeQuery } from '@daoyuan/embed/protocol/theme';
 import { createEmbedRandomId } from '@daoyuan/embed/host/random-id';
 import { getHostThemeObserver } from '@daoyuan/embed/protocol/host-theme';
 
+import {
+  invalidateRegionalAvailability,
+  probeRegionalAvailability,
+  readCachedRegionalAvailability,
+  recordRegionalAvailability,
+} from '@daoyuan/embed/host/regional-availability';
+import { decodeEmbedRegionUnavailableMessage } from '@daoyuan/embed/protocol/regional-denial';
+
+const PASSIVE_FAILURE_COOLDOWN_MS = 15_000;
 export const DAOYUAN_APPLAUSE_READY_TIMEOUT_MS = 12_000;
 export const DEFAULT_APPLAUSE_APP_ORIGIN = 'https://daoyuan.mayuworld.com';
 
@@ -70,9 +81,9 @@ function ownerKey({ ownerId, revision }: Readonly<{ ownerId: string; revision: n
   return `${ownerId}:${revision}`;
 }
 
-type PendingGesture = {
-  messages: ApplauseHostMessage[];
-  queuedAt: number;
+type Preparation = {
+  mode: 'passive' | 'active';
+  gestureCancelled?: boolean;
 };
 
 interface PopoverHost extends HTMLDivElement {
@@ -177,7 +188,9 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
   private frame?: HTMLIFrameElement;
   private loadEventFired = false;
   private host?: PopoverHost;
-  private pending?: PendingGesture;
+  private pending?: PendingApplauseGesture;
+  private preparation?: Preparation;
+  private passiveRetryAt = 0;
   private readyTimer?: number;
   private restoreFocusTo?: DaoyuanApplauseElementPort;
   private state: ApplauseRuntimeState = 'idle';
@@ -191,6 +204,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
 
   register(element: DaoyuanApplauseElementPort): void {
     if (this.elements.size === 0) {
+      this.surfaceWindow.addEventListener('online', this.clearPassiveCooldown);
       this.surfaceWindow.addEventListener('message', this.handleMessage);
       this.surfaceWindow.addEventListener('resize', this.publishAnchor, { passive: true });
       this.surfaceWindow.addEventListener('scroll', this.publishAnchor, { capture: true, passive: true });
@@ -212,54 +226,52 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     return this.state;
   }
 
+  private readonly clearPassiveCooldown = () => {
+    this.passiveRetryAt = 0;
+  };
+
   prewarm(): void {
-    if (this.elements.size > 0 && this.state !== 'error') this.ensureFrame();
+    this.discardDetachedFrame();
+    if (this.preparation || this.frame?.isConnected || !this.hasEligibleElement()) return;
+    this.prepare('passive');
   }
 
   retry(): void {
-    if (this.state !== 'error') return;
-    this.teardownFrame();
-    this.setState('idle');
-    this.ensureFrame();
+    this.discardDetachedFrame();
+    if (this.preparation || this.frame?.isConnected || !this.hasEligibleElement()) return;
+    this.clearPassiveCooldown();
+    invalidateRegionalAvailability(this.surfaceWindow, this.appOrigin);
+    this.prepare('active');
   }
 
   beginGesture(
     element: DaoyuanApplauseElementPort,
     intent: ApplauseEmbedGestureIntent,
   ): void {
-    if (!this.elements.has(element)) return;
-    const config = element.getConfig();
-    if (!config || element.isInteractionDisabled()) return;
-    if (!this.ensureFrame()) return;
+    if (!element.isConnected || !this.elements.has(element)
+      || element.isInteractionDisabled() || !isApplauseGestureStart(intent)) return;
+    this.discardDetachedFrame();
+    if (this.pending || this.preparation?.gestureCancelled) return;
 
-    if (
-      this.active
-      && (
-        this.active.element !== element
-        || this.active.revision !== element.revision
-      )
-    ) this.releaseActive(true);
-
+    if (this.active && !this.isActive(element)) this.releaseActive(true);
     if (!this.active) {
-      const revision = element.beginInteractionRevision();
       this.active = {
         element,
         ownerId: element.ownerId,
-        revision,
+        revision: element.beginInteractionRevision(),
         surface: 'closed',
       };
       this.syncBlockedState();
     }
 
-    const active = this.active;
-    this.sendOrQueue(createApplauseHostMessage(this.owner(active), {
-      type: 'gesture',
-      payload: {
-        anchor: this.getAnchor(element),
-        intent: this.getIntent(element, intent),
-        ...(gestureStarts(intent) ? { target: toTarget(config) } : {}),
-      },
-    }));
+    if (this.state === 'ready') {
+      this.postGesture(element, intent);
+      return;
+    }
+
+    this.pending = new PendingApplauseGesture(intent);
+    element.dataset.holdState = 'arming';
+    this.prepare('active');
   }
 
   continueGesture(
@@ -267,28 +279,82 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     intent: ApplauseEmbedGestureIntent,
   ): void {
     if (!this.isActive(element)) return;
-    this.sendOrQueue(createApplauseHostMessage(this.owner(element), {
+    if (this.pending) {
+      const result = this.pending.update(intent, element.ownerDocument);
+      if (result === 'cancelled') {
+        if (this.preparation) this.preparation.gestureCancelled = true;
+        this.releaseActive(false);
+      }
+      if (result === 'released') element.dataset.holdState = 'idle';
+    } else if (this.state === 'ready') {
+      this.postGesture(element, intent);
+    }
+  }
+
+  private postGesture(element: DaoyuanApplauseElementPort, intent: ApplauseEmbedGestureIntent): void {
+    const config = element.getConfig();
+    if (!config) return;
+    this.post(createApplauseHostMessage(this.owner(element), {
       type: 'gesture',
       payload: {
         anchor: this.getAnchor(element),
         intent: this.getIntent(element, intent),
+        ...(isApplauseGestureStart(intent) ? { target: toTarget(config) } : {}),
       },
     }));
   }
 
   cancelFor(element: DaoyuanApplauseElementPort): void {
     if (!this.isActive(element)) return;
-    this.post(createApplauseHostMessage(this.owner(element), { type: 'dismiss' }));
-    this.hideSurface();
+    if (this.state === 'ready') this.post(createApplauseHostMessage(this.owner(element), { type: 'dismiss' }));
     this.releaseActive(false);
   }
 
-  private ensureFrame(): boolean {
-    if (this.frame && this.host?.isConnected) return this.state !== 'error';
-    if (this.frame) {
+  private hasEligibleElement(): boolean {
+    return this.liveElements().some((element) => element.isConnected && !element.isInteractionDisabled());
+  }
+
+  private discardDetachedFrame(): void {
+    if (this.frame && !this.frame.isConnected) {
+      this.releaseActive(false);
       this.teardownFrame();
       this.setState('idle');
     }
+  }
+
+  private prepare(mode: Preparation['mode']): void {
+    const cached = readCachedRegionalAvailability(this.surfaceWindow, this.appOrigin);
+    if (mode === 'passive') {
+      if (cached && cached.state !== 'available') return;
+      if (now() < this.passiveRetryAt) return;
+    }
+    const inFlight = this.preparation;
+    const attempt = inFlight ?? { mode };
+    attempt.mode = mode;
+    this.preparation = attempt;
+    if (mode === 'active') {
+      this.setState('loading');
+      if (cached?.state === 'restricted') {
+        this.failRegionUnavailable();
+        return;
+      }
+      this.startReadyDeadline();
+    }
+    if (inFlight) return;
+    void probeRegionalAvailability(this.surfaceWindow, this.appOrigin).then((state) => {
+      if (this.preparation !== attempt) return;
+      if (!this.hasEligibleElement() || (attempt.mode === 'passive' && state !== 'available')) {
+        this.teardownFrame();
+        this.setState('idle');
+      } else if (state === 'restricted') {
+        this.failRegionUnavailable();
+      } else {
+        this.createFrame();
+      }
+    });
+  }
+
+  private createFrame(): void {
     if (!supportsTopLayer(this.surfaceWindow)) {
       this.failRuntime(
         'unsupported-top-layer',
@@ -296,7 +362,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
         false,
         { stage: 'install' },
       );
-      return false;
+      return;
     }
 
     const host = this.surfaceDocument.createElement('div') as PopoverHost;
@@ -356,6 +422,11 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
       });
     }
     this.setState('loading');
+    if (this.readyTimer === undefined) this.startReadyDeadline();
+  }
+
+  private startReadyDeadline(): void {
+    this.clearReadyTimer();
     this.readyTimer = this.surfaceWindow.setTimeout(() => {
       // Browsers fire `load` for network, CSP and error pages too, so this is
       // a raw fact, not proof that the applause page arrived.
@@ -364,14 +435,24 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
         timeoutMs: DAOYUAN_APPLAUSE_READY_TIMEOUT_MS,
       });
     }, DAOYUAN_APPLAUSE_READY_TIMEOUT_MS);
-    return true;
   }
 
   private readonly handleMessage = (event: MessageEvent<unknown>) => {
     if (
-      event.origin !== this.appOrigin
+      !event.source
+      || event.origin !== this.appOrigin
       || event.source !== this.frame?.contentWindow
     ) return;
+    this.discardDetachedFrame();
+    if (!this.frame) return;
+    if (this.preparation) {
+      const denial = decodeEmbedRegionUnavailableMessage(event.data);
+      if (denial?.route === 'applause' && denial.channelId === this.channelId) {
+        recordRegionalAvailability(this.surfaceWindow, this.appOrigin, 'restricted');
+        this.failRegionUnavailable();
+        return;
+      }
+    }
     const message = decodeApplauseEmbedMessage(event.data);
     if (!message) {
       if (hasApplauseEmbedMessageSource(event.data)) {
@@ -386,11 +467,14 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     if (message.type === 'ready') {
       if (this.state === 'ready') return;
       this.clearReadyTimer();
+      this.preparation = undefined;
+      this.clearPassiveCooldown();
       this.setState('ready');
       this.externalAuthBridge?.announce();
       this.flushPending();
       return;
     }
+    if (this.state !== 'ready') return;
 
     const active = this.active;
     if (
@@ -455,50 +539,12 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     }
   }
 
-  private sendOrQueue(message: ApplauseHostMessage): void {
-    if (this.state === 'ready') {
-      this.post(message);
-      return;
-    }
-    if (!this.pending) {
-      this.pending = { messages: [message], queuedAt: now() };
-      return;
-    }
-    if (message.type !== 'gesture') return;
-    const messages = this.pending.messages;
-    const last = messages.at(-1);
-    if (
-      message.payload.intent.kind === 'pointer-move'
-      && last?.type === 'gesture'
-      && last.payload.intent.kind === 'pointer-move'
-    ) {
-      messages[messages.length - 1] = message;
-      return;
-    }
-    if (messages.length < 4) messages.push(message);
-  }
-
   private flushPending(): void {
     const pending = this.pending;
+    const active = this.active;
     this.pending = undefined;
-    if (!pending || !this.active) return;
-    const elapsed = Math.max(0, now() - pending.queuedAt);
-    for (const message of pending.messages) {
-      if (message.type === 'gesture') {
-        const intent = message.payload.intent;
-        if (intent.kind === 'pointer-start' || intent.kind === 'key-start') {
-          this.post({
-            ...message,
-            payload: {
-              ...message.payload,
-              intent: { ...intent, elapsedMs: intent.elapsedMs + elapsed },
-            },
-          });
-          continue;
-        }
-      }
-      this.post(message);
-    }
+    if (!pending || !active || !this.isActive(active.element) || !active.element.isConnected) return;
+    for (const intent of pending.replay()) this.postGesture(active.element, intent);
   }
 
   private post(message: ApplauseHostMessage): void {
@@ -545,8 +591,12 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
   private releaseActive(notifyFrame: boolean, restoreFocus = true): void {
     const active = this.active;
     if (!active) return;
-    if (notifyFrame) {
+    if (notifyFrame && this.state === 'ready') {
       this.post(createApplauseHostMessage(this.owner(active), { type: 'release' }));
+    }
+    if (this.pending) {
+      active.element.dataset.holdState = 'idle';
+      if (this.preparation) this.preparation.mode = 'passive';
     }
     this.pending = undefined;
     this.active = undefined;
@@ -585,15 +635,24 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     for (const element of this.liveElements()) element.receiveRuntimeState(state);
   }
 
+  private failRegionUnavailable(): void {
+    this.failRuntime('iframe-load-failed', 'Applause is unavailable in this region.', true);
+  }
+
   private failRuntime(
     code: string,
     message: string,
     retryable: boolean,
     evidence?: ApplauseErrorEvidence,
   ): void {
-    this.clearReadyTimer();
+    const passive = this.preparation?.mode === 'passive';
+    this.passiveRetryAt = now() + PASSIVE_FAILURE_COOLDOWN_MS;
     this.releaseActive(false);
     this.teardownFrame();
+    if (passive) {
+      this.setState('idle');
+      return;
+    }
     this.setState('error');
     // The widget has no remote reporter; the console keeps evidence for hosts
     // that do not listen to `daoyuan-applause-error`.
@@ -613,7 +672,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
    * detached elements discovered during iteration. This prevents operating on
    * elements from destroyed iframes and avoids mutating the Set mid-iteration.
    */
-  private liveElements(): Iterable<DaoyuanApplauseElementPort> {
+  private liveElements(): DaoyuanApplauseElementPort[] {
     const live: DaoyuanApplauseElementPort[] = [];
     const dead: DaoyuanApplauseElementPort[] = [];
     for (const element of this.elements) {
@@ -643,6 +702,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     if (this.elements.size === 0) {
       this.teardownFrame();
       this.state = 'idle';
+      this.surfaceWindow.removeEventListener('online', this.clearPassiveCooldown);
       this.surfaceWindow.removeEventListener('message', this.handleMessage);
       this.surfaceWindow.removeEventListener('resize', this.publishAnchor);
       this.surfaceWindow.removeEventListener('scroll', this.publishAnchor, true);
@@ -650,6 +710,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
   }
 
   private teardownFrame(): void {
+    this.preparation = undefined;
     this.clearReadyTimer();
     this.externalAuthBridge?.dispose();
     this.externalAuthBridge = undefined;
@@ -789,10 +850,6 @@ function sourceWindowFor(
   fallback: Window,
 ): Window {
   return element.ownerDocument.defaultView ?? fallback;
-}
-
-function gestureStarts(intent: ApplauseEmbedGestureIntent): boolean {
-  return intent.kind === 'pointer-start' || intent.kind === 'key-start';
 }
 
 function toTarget(config: ApplauseElementConfig): ApplauseEmbedTarget {

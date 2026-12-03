@@ -208,18 +208,22 @@ test.describe('production Wiki prefetch budget', { tag: '@production-artifact' }
     await page.goto(`/applause/rankings/weekly/${latestWeekId}`);
     await expect(page.getByRole('heading', { name: "Rankings", level: 1 })).toBeVisible();
     // Rankings registers this mobile back link from an effect, including on desktop.
-    await expect(page.getByRole('banner', { includeHidden: true })
-      .getByRole('link', { includeHidden: true }).and(page.locator('a[href^="/v"]'))).toBeAttached();
+    const mobileBack = page.getByRole('link', { name: 'Back to characters', exact: true, includeHidden: true })
+      .filter({ visible: false });
+    await expect(mobileBack).toHaveAttribute('href', /^\/v\d+$/u);
     await waitForSettledPage(page);
 
     expect(requests).toEqual([]);
 
+    const beforeGalleryWeekId = getPreviousBeijingWeekId(new Date());
     await page.goto('/v53');
+    const afterGalleryWeekId = getPreviousBeijingWeekId(new Date());
     await expect(page.getByRole('heading', { name: "Daoyuan character catalog" })).toBeVisible();
-    await expect(page.getByRole('link', { name: "Rankings" })).toHaveAttribute(
-      'href',
-      `/applause/rankings/weekly/${latestWeekId}`,
-    );
+    const rankingsHref = await page.getByRole('link', { name: "Rankings" }).getAttribute('href');
+    expect([
+      `/applause/rankings/weekly/${beforeGalleryWeekId}`,
+      `/applause/rankings/weekly/${afterGalleryWeekId}`,
+    ]).toContain(rankingsHref);
   });
 
   test('lore directory intent prefetches the entry once and the click reuses it', async ({ page }) => {

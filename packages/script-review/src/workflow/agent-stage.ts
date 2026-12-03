@@ -71,6 +71,9 @@ const FAILURES = {
   derivedViewMissing: failed('DERIVED_VIEW_MISSING', true, 'A webcrack output view is missing from the review workspace'),
 } as const;
 
+/** A view promised by the workspace is gone. The Agent cannot correct its citation. */
+class MissingDerivedViewError extends Error {}
+
 function unavailable({ failure }: Failed): ScriptReviewAgentConfiguration {
   return { kind: 'unavailable', failure };
 }
@@ -107,32 +110,43 @@ export function createScriptReviewAgentStage<Transaction>(
 ): Pick<ScriptReviewStages, 'configureAgent' | 'reviewWithAgent'> {
   const { runtime } = options;
 
+  async function readCitedOriginals(
+    input: Parameters<ScriptReviewStages['reviewWithAgent']>[0],
+    comments: ScriptReviewAgentAnswer['comments'],
+  ) {
+    const subject = await readScriptReviewSubject(options, input);
+    if (subject === null) return null;
+    const cited = new Set(comments.filter(comment => comment.view.kind === 'original').map(comment => comment.entryId));
+    return new Map(subject.scripts.filter(script => cited.has(script.entryId)).map(script => [script.entryId, script.content]));
+  }
+
   /** Whether the answer passes, with its comments' cited code: problems go back to the Agent, other failures stand. */
   async function gateAnswer(
     input: Parameters<ScriptReviewStages['reviewWithAgent']>[0],
     answer: ScriptReviewAgentAnswer,
   ): Promise<AgentAnswerVerdict<ScriptReviewStageResult<ScriptReviewAgentReview>>> {
-    const subject = await readScriptReviewSubject(options, input);
-    if (subject === null) return { accepted: { outcome: 'failed', failure: SCRIPT_REVIEW_SOURCE_UNAVAILABLE } };
-    const originals = new Map(subject.scripts.map(({ entryId, content }) => [entryId, content]));
-    const derived = new Map<string, string | null>();
-    for (const { entryId, view } of answer.comments) {
-      if (view.kind !== 'derived') continue;
-      const known = input.evidence.derivedViews.find((candidate) => (
+    const originals = await readCitedOriginals(input, answer.comments);
+    if (originals === null) return { accepted: { outcome: 'failed', failure: SCRIPT_REVIEW_SOURCE_UNAVAILABLE } };
+    const readView: ScriptReviewAgentViewReader = async (entryId, view) => {
+      if (view.kind === 'original') {
+        const text = originals.get(entryId);
+        originals.delete(entryId);
+        return text ?? null;
+      }
+      const known = input.evidence.derivedViews.find(candidate => (
         candidate.entryId === entryId && candidate.derivedViewId === view.derivedViewId
       ));
-      if (known === undefined) continue;
-      const key = JSON.stringify([entryId, view.derivedViewId]);
-      if (!derived.has(key)) derived.set(key, await options.derivedViews.read(known));
-      // The review workspace lost the view, which the Agent cannot correct.
-      if (derived.get(key) === null) return { accepted: FAILURES.derivedViewMissing };
-    }
-    const readView: ScriptReviewAgentViewReader = async (entryId, view) => (
-      view.kind === 'original'
-        ? originals.get(entryId)
-        : derived.get(JSON.stringify([entryId, view.derivedViewId]))
-    ) ?? null;
-    const { comments, problems } = await resolveScriptReviewAgentComments(answer.comments, readView);
+      if (known === undefined) return null;
+      const text = await options.derivedViews.read(known);
+      if (text === null) throw new MissingDerivedViewError();
+      return text;
+    };
+    const result = await resolveScriptReviewAgentComments(answer.comments, readView).catch((error: unknown) => {
+      if (error instanceof MissingDerivedViewError) return null;
+      throw error;
+    });
+    if (result === null) return { accepted: FAILURES.derivedViewMissing };
+    const { comments, problems } = result;
     const [first] = problems;
     if (first !== undefined) {
       return {

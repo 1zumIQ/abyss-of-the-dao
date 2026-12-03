@@ -33,11 +33,12 @@ function publish(store: MemoryWikiDatasetStore, days: number, texts: readonly st
   });
 }
 
-/** The keys of a catalog's Workshop indexes and search, as its fields name them. */
+/** The keys of a catalog's Workshop indexes, search and Dataset projections, as its fields name them. */
 function workshopKeys(catalog: WikiCatalog): string[] {
   const search = catalog.workshopSearch;
   return [
     ...[catalog.workshopEntries, catalog.workshopCharacters, catalog.workshopLore, catalog.workshopCitations, search?.manifest]
+      .concat(catalog.datasets.map(({ projection }) => projection))
       .filter((revision) => revision !== undefined)
       .map(wikiDatasetKeys.resource),
     ...(search?.artifacts ?? []).map(({ resource, scope }) => wikiDatasetKeys.search(resource, scope)),
@@ -69,8 +70,9 @@ describe('retainWikiDatasets', () => {
     // the same index and document set of the empty character scope.
     const shared = new Set([wikiDatasetKeys.current, ...await currentWorkshopKeys(store)]);
     const superseded = first.filter((key) => !shared.has(key));
-    // The entry, the manifest, the Lore search scope's two artifacts, the search manifest and the catalog.
-    expect(superseded).toHaveLength(6);
+    // The entry, the manifest, the Dataset projection, the Lore search scope's
+    // two artifacts, the search manifest and the catalog.
+    expect(superseded).toHaveLength(7);
     expect(superseded.filter((key) => key.startsWith('wiki:search:'))).toHaveLength(2);
 
     const early = await retainWikiDatasets({ store, pointer: store.pointer, now: at(26) });
@@ -87,8 +89,9 @@ describe('retainWikiDatasets', () => {
     const store = createMemoryWikiDatasetStore();
     await publish(store, 0, ['only']);
     const workshop = await currentWorkshopKeys(store);
-    // The entry, character, Lore and citation indexes, the search manifest and four search artifacts.
-    expect(workshop).toHaveLength(9);
+    // The entry, character, Lore and citation indexes, the search manifest,
+    // four search artifacts and the Dataset projection.
+    expect(workshop).toHaveLength(10);
     await publishWikiCatalog({
       store,
       pointer: store.pointer, now: at(20), ...selectionReaders({ builtin: [], entries: [] }),
@@ -108,9 +111,10 @@ describe('retainWikiDatasets', () => {
 
     await retainWikiDatasets({ store, pointer: store.pointer, now: at(400) });
 
-    // Only the first catalog, its manifest, the replaced document and the
-    // Lore search built from it (search manifest, index and document set) left.
-    expect([...before].filter((key) => !store.values.has(key))).toHaveLength(6);
+    // Only the first catalog, its manifest, its Dataset projection, the replaced
+    // document and the Lore search built from it (search manifest, index and
+    // document set) left.
+    expect([...before].filter((key) => !store.values.has(key))).toHaveLength(7);
     expect((await currentWorkshopKeys(store)).every((key) => store.values.has(key))).toBe(true);
     const current = await readCurrentWikiCatalog({ store, pointer: store.pointer });
     const manifest = wikiDatasetManifestCodec.safeDecodeJson(
@@ -120,6 +124,36 @@ describe('retainWikiDatasets', () => {
     expect(documents).toHaveLength(2);
     expect(documents.every(({ document }) => store.values.has(wikiDatasetKeys.entry(document))))
       .toBe(true);
+  });
+
+  it('keeps the Dataset projection the current catalog names, however old', async () => {
+    const store = createMemoryWikiDatasetStore();
+    const other = { packageId: 'dlc:daoyuan.other', packageTitle: 'Other' };
+    const publishBoth = (days: number, otherSummary: string) => publishWikiCatalog({
+      store,
+      pointer: store.pointer,
+      now: at(days),
+      ...selectionReaders({
+        builtin: [],
+        entries: [
+          selectedEntry(1),
+          selectedEntry(9, { ...other, summary: otherSummary, revisionId: `0198c0de-3333-7000-8000-${String(days).padStart(12, '0')}` }),
+        ],
+      }),
+    });
+    const projectionOf = async (datasetId: string) => {
+      const current = await readCurrentWikiCatalog({ store, pointer: store.pointer });
+      return wikiDatasetKeys.resource(current!.catalog.datasets.find((dataset) => dataset.datasetId === datasetId)!.projection!);
+    };
+    await publishBoth(0, 'first');
+    const [kept, replaced] = await Promise.all(['workshop:dlc:daoyuan.pack', 'workshop:dlc:daoyuan.other'].map(projectionOf));
+    await publishBoth(1, 'second');
+
+    await retainWikiDatasets({ store, pointer: store.pointer, now: at(400) });
+
+    expect(await projectionOf('workshop:dlc:daoyuan.pack')).toBe(kept);
+    expect(store.values.has(kept!)).toBe(true);
+    expect(store.values.has(replaced!)).toBe(false);
   });
 
   it('keeps the editions the current catalog lists, however old', async () => {
@@ -202,9 +236,9 @@ describe('retainWikiDatasets', () => {
     await publish(store, 1, ['d', 'e', 'f']);
 
     const first = await retainWikiDatasets({ store, pointer: store.pointer, now: at(30), maxDeletes: 2 });
-    expect(first).toMatchObject({ deleted: 2, remaining: 6 });
+    expect(first).toMatchObject({ deleted: 2, remaining: 7 });
     const second = await retainWikiDatasets({ store, pointer: store.pointer, now: at(30) });
-    expect(second).toMatchObject({ deleted: 6, remaining: 0 });
+    expect(second).toMatchObject({ deleted: 7, remaining: 0 });
   });
 
   it('deletes expired keys concurrently, at most eight at a time', async () => {
@@ -224,8 +258,10 @@ describe('retainWikiDatasets', () => {
       },
     };
 
+    // Three entries, the manifest, the Dataset projection, the Lore search
+    // index and document set, the search manifest and the catalog.
     expect(await retainWikiDatasets({ store: counted, pointer: store.pointer, now: at(30) }))
-      .toMatchObject({ deleted: 8 });
+      .toMatchObject({ deleted: 9 });
     expect(maxInFlight).toBeGreaterThan(1);
     expect(maxInFlight).toBeLessThanOrEqual(8);
   });

@@ -30,6 +30,8 @@ import { CATALOG_SEARCH_FORMAT } from '@daoyuan/search/contracts';
 import { canonicalJsonIdentity, canonicalJsonSha256, sha256Utf8 } from '@daoyuan/schema/canonical-json-identity';
 import { compareUtf16CodeUnits as compareText } from '@daoyuan/schema/text';
 
+import { wikiWorkshopDatasetProjectionCodec, type WikiProjectedEntry } from './dataset-projection';
+
 /**
  * The shape this build projects Workshop content in: Dataset entry summaries,
  * the documents they reference and the catalog's Workshop resources. Bump it
@@ -41,6 +43,12 @@ import { compareUtf16CodeUnits as compareText } from '@daoyuan/schema/text';
  * entry's editions of earlier releases. 6: the catalog names the citation index.
  * 7: character and Lore search partition independently on stable document keys.
  * 8: smaller multi-document leaves bound index construction in the publishing Worker.
+ *
+ * Each Workshop Dataset's selection hash also covers it, so a bump stops every
+ * stored Dataset projection (`dataset-projection.ts`) from being reused. Bump
+ * it also when `indexEntry` or the stored projection's fields change:
+ * otherwise Datasets whose selections do not change keep serving the old
+ * shape.
  */
 const WIKI_WORKSHOP_PROJECTION_FORMAT = 8;
 
@@ -86,6 +94,12 @@ type WikiPlannedWorkshopDataset<Entry extends WikiFingerprintEntry = WikiSelecte
   packageId: string;
   title: string;
   entries: readonly Entry[];
+  /**
+   * Hash of everything this Dataset's projection reads: the Workshop
+   * projection format, its ID and title, and each entry's selected revision
+   * and edition revisions in plan order.
+   */
+  selection: WikiResourceRevision;
 }>;
 
 type WikiPublicationPlan<Entry extends WikiFingerprintEntry> = Readonly<{
@@ -107,6 +121,21 @@ export class WikiPublicationSourceError extends Error {
     super(message, options);
     this.name = 'WikiPublicationSourceError';
   }
+}
+
+/** What the selection fingerprint hashes of one planned Workshop Dataset. */
+function datasetSelection(
+  dataset: Pick<WikiPlannedWorkshopDataset<WikiFingerprintEntry>, 'datasetId' | 'title' | 'entries'>,
+) {
+  return {
+    datasetId: dataset.datasetId,
+    title: dataset.title,
+    entries: dataset.entries.map((entry) => ({
+      id: workshopWikiEntryId(entry.entryId),
+      revision: entry.revisionId,
+      editions: entry.editions.map(({ revisionId }) => revisionId),
+    })),
+  };
 }
 
 /**
@@ -134,11 +163,18 @@ export function planWikiPublication<Entry extends WikiFingerprintEntry>(
   const workshop = [...byPackage].map(([packageId, entries]): WikiPlannedWorkshopDataset<Entry> => {
     const [first] = entries;
     if (first === undefined) throw new TypeError('A planned Dataset has no entry');
-    return {
+    const planned = {
       datasetId: workshopWikiDatasetId(packageId),
       packageId,
       title: first.packageTitle,
       entries: [...entries].sort((left, right) => compareText(left.entryId, right.entryId)),
+    };
+    return {
+      ...planned,
+      selection: canonicalJsonSha256({
+        workshopProjectionFormat: WIKI_WORKSHOP_PROJECTION_FORMAT,
+        ...datasetSelection(planned),
+      }),
     };
   }).sort((left, right) => compareText(left.datasetId, right.datasetId));
 
@@ -149,15 +185,7 @@ export function planWikiPublication<Entry extends WikiFingerprintEntry>(
       workshopProjectionFormat: WIKI_WORKSHOP_PROJECTION_FORMAT,
       workshopSearchFormat: CATALOG_SEARCH_FORMAT,
     }),
-    workshop: workshop.map((dataset) => ({
-      datasetId: dataset.datasetId,
-      title: dataset.title,
-      entries: dataset.entries.map((entry) => ({
-        id: workshopWikiEntryId(entry.entryId),
-        revision: entry.revisionId,
-        editions: entry.editions.map(({ revisionId }) => revisionId),
-      })),
-    })),
+    workshop: workshop.map(datasetSelection),
   });
   return { fingerprint, builtin, workshop };
 }
@@ -241,12 +269,23 @@ function projectRevision(entryId: string, revision: WikiSelectedRevision): Reado
 
 type CitationDocument = Pick<WikiEntryDocument, 'id' | 'kind' | 'sources'>;
 
-/** List, citation and search indexes share these fields. The body and other images stay in the immutable document. */
-function indexEntry(data: WikiEntryDocument) {
+/**
+ * List, citation and search indexes share these fields, which a stored Dataset
+ * projection keeps. The body and other images stay in the immutable document.
+ * Absent values are left out, as canonical JSON requires.
+ */
+function indexEntry(data: WikiEntryDocument): WikiProjectedEntry {
   const { id, title, aliases, keywords, summary, sources } = data;
   const common = { id, title, aliases, keywords, summary, sources };
   if (data.kind === 'lore') return { ...common, kind: data.kind, category: data.category };
-  return { ...common, kind: data.kind, facets: data.facets, extras: data.extras, image: data.images[0] };
+  const [image] = data.images;
+  return {
+    ...common,
+    kind: data.kind,
+    facets: data.facets,
+    ...(data.extras === undefined ? {} : { extras: data.extras }),
+    ...(image === undefined ? {} : { image }),
+  };
 }
 
 function projectEntry(entry: WikiSelectedEntry) {
@@ -282,19 +321,23 @@ function projectEntry(entry: WikiSelectedEntry) {
 export type WikiProjectedWorkshopDataset = Readonly<{
   datasetId: WikiDatasetId;
   presentation: Extract<WikiDatasetPresentation, { kind: 'workshop' }>;
-  entries: readonly ReturnType<typeof indexEntry>[];
+  entries: readonly WikiProjectedEntry[];
   editions: readonly CitationDocument[];
 }>;
 
 const DOCUMENT_BATCH_SIZE = 64;
 
-/** Write each batch of immutable documents before loading the next one. */
+/**
+ * Write each batch of immutable documents before loading the next one. Also
+ * returns the Dataset's manifest and its stored projection, which a later run
+ * reuses while the Dataset's selections stay the same.
+ */
 export async function projectWorkshopDataset(
   dataset: WikiPlannedWorkshopDataset<WikiSelectedEntryMetadata>,
   readEntries: (selections: readonly WikiSelectedEntryMetadata[]) => Promise<readonly WikiSelectedEntry[]>,
   writeDocuments: (documents: readonly WikiResource[]) => Promise<void>,
 ) {
-  const entries: ReturnType<typeof indexEntry>[] = [];
+  const entries: WikiProjectedEntry[] = [];
   const editions: CitationDocument[] = [];
   const summaries: WikiDatasetEntrySummary[] = [];
   for (let start = 0; start < dataset.entries.length; start += DOCUMENT_BATCH_SIZE) {
@@ -314,7 +357,12 @@ export async function projectWorkshopDataset(
   const manifest = resource(wikiDatasetKeys.dataset, wikiDatasetManifestCodec.encode({
     datasetId, presentation, entries: summaries, resources: [], search: [],
   }));
-  return { manifest, index: { datasetId, presentation, entries, editions } };
+  // Entries in manifest order and editions in produced order, so a reused
+  // projection equals a fresh one byte for byte.
+  const projection = resource(wikiDatasetKeys.resource, wikiWorkshopDatasetProjectionCodec.encode({
+    selection: dataset.selection, manifest: manifest.revision, entries, editions,
+  }));
+  return { manifest, projection, index: { datasetId, presentation, entries, editions } };
 }
 
 /** The Dataset of every planned Workshop entry, or null when no Workshop Dataset is planned. */
@@ -335,7 +383,7 @@ export function projectWorkshopEntryIndex(
  */
 function workshopIndex<Summary extends Readonly<{ packageId: string }>>(
   projected: readonly WikiProjectedWorkshopDataset[],
-  summarize: (entry: ReturnType<typeof indexEntry>, packageId: string) => Summary | null,
+  summarize: (entry: WikiProjectedEntry, packageId: string) => Summary | null,
 ) {
   const summaries = projected.flatMap(({ presentation, entries }) => entries.flatMap((entry) => (
     summarize(entry, presentation.packageId) ?? []

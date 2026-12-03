@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { createSillyTavernEmitter } from './__fixtures__/silly-tavern-emitter';
 import { waitForHostState } from './deadline';
 import { createHostOperationScope } from './scope';
 import { connectTavernHost } from './tavern-host';
@@ -18,24 +19,15 @@ function deferred<T = void>() {
   return { promise, resolve };
 }
 
-function installTavern() {
-  const listeners = new Map<string, Set<(...args: unknown[]) => void>>();
+function installTavern(page: Window = window) {
+  const events = createSillyTavernEmitter();
   const context = {
     chat: [] as unknown[],
     chatMetadata: {} as Record<string, unknown>,
     chatCompletionSettings: { stream_openai: false },
     getCurrentChatId: () => 'chat-one',
     getRequestHeaders: () => ({ 'Content-Type': 'application/json' }),
-    eventSource: {
-      on: (event: string, listener: (...args: unknown[]) => void) => {
-        const set = listeners.get(event) ?? new Set();
-        set.add(listener); listeners.set(event, set);
-      },
-      makeFirst: (event: string, listener: (...args: unknown[]) => void) => {
-        listeners.set(event, new Set([listener, ...listeners.get(event) ?? []]));
-      },
-      removeListener: (event: string, listener: (...args: unknown[]) => void) => { listeners.get(event)?.delete(listener); },
-    },
+    eventSource: events,
     saveChat: vi.fn(async (): Promise<void> => undefined),
   };
   const helper = {
@@ -44,8 +36,8 @@ function installTavern() {
   };
   const eventEmit = vi.fn(async () => undefined);
   const fetch = vi.fn((_path: string, _init: RequestInit): Promise<Response> => new Promise(() => undefined));
-  Object.assign(window, { SillyTavern: { getContext: () => context }, TavernHelper: helper, eventEmit, fetch });
-  return { context, helper, eventEmit, fetch, listeners };
+  Object.assign(page, { SillyTavern: { getContext: () => context }, TavernHelper: helper, eventEmit, fetch });
+  return { context, helper, eventEmit, fetch, events };
 }
 
 describe('Tavern host connection', () => {
@@ -57,7 +49,9 @@ describe('Tavern host connection', () => {
     // Tavern Helper projects SillyTavern into each message iframe.
     Object.assign(frame, { SillyTavern: Reflect.get(window, 'SillyTavern') });
     // Vitest's global differs from the jsdom window a frame reaches as its parent.
-    Object.assign(frame.parent, { SillyTavern: Reflect.get(window, 'SillyTavern') });
+    const parent = frame.parent;
+    Object.assign(parent, { SillyTavern: Reflect.get(window, 'SillyTavern') });
+    onTestFinished(() => { Reflect.deleteProperty(parent, 'SillyTavern'); });
 
     // The owner is the page's own view; jsdom names it differently from `frame.parent`, a browser does not.
     expect(connectTavernHost(frame).window === frame.parent.document.defaultView).toBe(true);
@@ -110,6 +104,39 @@ describe('Tavern host connection', () => {
     expect(() => connectTavernHost(window)).toThrow(expect.objectContaining({ reason: 'host-capability-unavailable' }));
   });
 
+  it('replaces the contents of a mounted Tavern page message without changing its identity', () => {
+    const frame = document.createElement('iframe');
+    document.body.append(frame);
+    const page = frame.contentDocument!.defaultView!;
+    const { context } = installTavern(page);
+    const mounted = page.Object.fromEntries([['mes', 'creator'], ['swipes', ['old']]] as const);
+    context.chat.push(mounted);
+
+    connectTavernHost(page).replaceChatMessage(0, { mes: 'narrator', is_system: true });
+
+    expect(context.chat[0]).toBe(mounted);
+    expect(mounted).toEqual({ mes: 'narrator', is_system: true });
+  });
+
+  it.each([
+    ['non-extensible', Object.preventExtensions({ swipes: ['old'], mes: 'creator' })],
+    ['non-configurable', Object.defineProperty({ swipes: ['old'] }, 'mes', { value: 'creator', enumerable: true })],
+  ])('replaces a %s message without modifying the original', (_kind, original) => {
+    const { context } = installTavern();
+    context.chat.push(original);
+    const replacement = { mes: 'narrator' };
+    connectTavernHost(window).replaceChatMessage(0, replacement);
+    expect(context.chat[0]).toBe(replacement);
+    expect(original).toEqual({ swipes: ['old'], mes: 'creator' });
+  });
+
+  it('fills an empty chat slot with the supplied message', () => {
+    const { context } = installTavern();
+    const message = { mes: 'narrator' };
+    connectTavernHost(window).replaceChatMessage(0, message);
+    expect(context.chat[0]).toBe(message);
+  });
+
   it('names each read in its timeout and cancels the request', async () => {
     vi.useFakeTimers();
     const tavern = installTavern();
@@ -155,6 +182,106 @@ describe('Tavern host connection', () => {
     expect(tavern.helper.stopGenerationById).not.toHaveBeenCalled();
   });
 
+  it.each(['GENERATION_AFTER_COMMANDS', 'generate_after_data', 'chat_completion_settings_ready'])(
+    'stops a cancelled generation when %s fires after controller registration', async (event) => {
+      const tavern = installTavern();
+      const reply = deferred<string>();
+      const controllers = new Map<string, AbortController>();
+      tavern.helper.generate.mockReturnValueOnce(reply.promise);
+      tavern.helper.stopGenerationById.mockImplementation((id: string) => {
+        const controller = controllers.get(id);
+        if (!controller) return false;
+        controller.abort();
+        return true;
+      });
+      const scope = createHostOperationScope({ operation: 'opening start' });
+      const generation = connectTavernHost(window).generate(scope, 'mine', {});
+      scope.end('disposed');
+      await expect(generation).rejects.toMatchObject({ ending: 'disposed' });
+
+      const controller = new AbortController();
+      controllers.set('mine', controller);
+      await tavern.events.emit(event);
+      expect(controller.signal.aborted).toBe(true);
+      expect(tavern.events.subscribed()).toEqual([]);
+      reply.resolve('');
+    },
+  );
+
+  it.each(['removed', 'replaced', 'missing its stop method', 'throwing on stop'])(
+    'releases pending stop listeners when the originating Helper is %s', async (state) => {
+      const tavern = installTavern();
+      const reply = deferred<string>();
+      tavern.helper.generate.mockReturnValueOnce(reply.promise);
+      tavern.helper.stopGenerationById.mockReturnValue(false);
+      const scope = createHostOperationScope({ operation: 'opening start' });
+      const generation = connectTavernHost(window).generate(scope, 'mine', {});
+      scope.end('disposed');
+      await expect(generation).rejects.toMatchObject({ ending: 'disposed' });
+
+      const replacementStop = vi.fn();
+      if (state === 'removed') Reflect.deleteProperty(window, 'TavernHelper');
+      if (state === 'replaced') Object.assign(window, { TavernHelper: { stopGenerationById: replacementStop } });
+      if (state === 'missing its stop method') Reflect.deleteProperty(tavern.helper, 'stopGenerationById');
+      if (state === 'throwing on stop') tavern.helper.stopGenerationById.mockImplementation(() => { throw new Error(); });
+      await tavern.events.emit('generate_after_data');
+
+      expect(tavern.events.subscribed()).toEqual([]);
+      expect(replacementStop).not.toHaveBeenCalled();
+      reply.resolve('');
+    },
+  );
+
+  it('releases pending stop listeners if Helper rejects before registering a controller', async () => {
+    const tavern = installTavern();
+    const registration = deferred();
+    const error = new Error('registration failed');
+    const reply = registration.promise.then(() => { throw error; });
+    tavern.helper.generate.mockReturnValueOnce(reply);
+    tavern.helper.stopGenerationById.mockReturnValue(false);
+    const scope = createHostOperationScope({ operation: 'opening start' });
+    const generation = connectTavernHost(window).generate(scope, 'mine', {});
+    scope.end('disposed');
+    await expect(generation).rejects.toMatchObject({ ending: 'disposed' });
+
+    registration.resolve();
+    await expect(reply).rejects.toBe(error);
+    expect(tavern.events.subscribed()).toEqual([]);
+  });
+
+  it.each([
+    ['openai', { openai_model: 'o1' }, false],
+    ['azure_openai', { azure_openai_model: 'o1-2024-12-17' }, false],
+    ['openrouter', { openrouter_model: 'o1', openai_model: 'gpt-4o' }, false],
+    ['openrouter', { openrouter_model: 'gpt-4o', openai_model: 'o1' }, true],
+    ['custom', { custom_model: 'o1' }, true],
+  ] as const)('uses the active %s model to choose the initial response format', async (source, models, stream) => {
+    const tavern = installTavern();
+    Object.assign(tavern.context.chatCompletionSettings, { chat_completion_source: source, stream_openai: true }, models);
+    await connectTavernHost(window).generate(createHostOperationScope({ operation: 'opening start' }), 'mine', {});
+    expect(tavern.helper.generate).toHaveBeenCalledWith(expect.objectContaining({ generation_id: 'mine', should_stream: stream }));
+  });
+
+  it('honors an explicit streaming flag even when page settings select o1', async () => {
+    const tavern = installTavern();
+    Object.assign(tavern.context.chatCompletionSettings, { chat_completion_source: 'openai', openai_model: 'o1', stream_openai: true });
+    await connectTavernHost(window).generate(createHostOperationScope({ operation: 'opening start' }), 'mine', { should_stream: true });
+    expect(tavern.helper.generate).toHaveBeenCalledWith(expect.objectContaining({ generation_id: 'mine', should_stream: true }));
+  });
+
+  it('returns an empty response once even if another request disables streaming', async () => {
+    const tavern = installTavern();
+    tavern.context.chatCompletionSettings.stream_openai = true;
+    const reply = deferred<string>();
+    tavern.helper.generate.mockReturnValueOnce(reply.promise);
+    const generation = connectTavernHost(window).generate(createHostOperationScope({ operation: 'opening start' }), 'mine', {});
+    await tavern.events.emit('chat_completion_settings_ready', { stream: false });
+    reply.resolve('');
+
+    await expect(generation).resolves.toBe('');
+    expect(tavern.helper.generate).toHaveBeenCalledOnce();
+  });
+
   it('discards a late partial reply after the user stops its generation', async () => {
     const tavern = installTavern();
     const extension = deferred();
@@ -162,9 +289,7 @@ describe('Tavern host connection', () => {
     const reply = deferred<string>();
     tavern.helper.generate.mockReturnValueOnce(reply.promise);
     const generation = connectTavernHost(window).generate(createHostOperationScope({ operation: 'opening start' }), 'mine', {});
-    const stopped = (async () => {
-      for (const listener of [...tavern.listeners.get('generation_stopped') ?? []]) await listener('mine');
-    })();
+    const stopped = tavern.events.emit('generation_stopped', 'mine');
     reply.resolve('partial story');
     await expect(generation).rejects.toMatchObject({ ending: 'cancelled' });
     expect(tavern.helper.stopGenerationById).not.toHaveBeenCalled();
@@ -219,16 +344,16 @@ describe('Tavern host connection', () => {
     expect(tavern.eventEmit).toHaveBeenCalledWith('mag_command_parsed_for_zod', variables, commands);
   });
 
-  it('observes chat changes only while its operation lasts', () => {
+  it('observes chat changes only while its operation lasts', async () => {
     const tavern = installTavern();
     const host = connectTavernHost(window);
     const scope = createHostOperationScope({ operation: 'creator session' });
     const listener = vi.fn();
     host.onChatChanged(scope, listener);
-    for (const notify of tavern.listeners.get('chat_id_changed') ?? []) notify();
+    await tavern.events.emit('chat_id_changed');
     scope.end('disposed');
     expect(listener).toHaveBeenCalledTimes(1);
-    expect(tavern.listeners.get('chat_id_changed')?.size).toBe(0);
+    expect(tavern.events.count('chat_id_changed')).toBe(0);
   });
 });
 

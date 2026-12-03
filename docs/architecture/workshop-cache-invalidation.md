@@ -317,8 +317,11 @@ projections, not interchangeable names for one query.
 
 ## Mutation effects
 
-Scope comes from the persisted Registry request/publication and the verified
-Index, not from an untrusted caller's list of arbitrary URLs or tags. A retry
+Scope comes from the persisted Registry request plus the package and release
+rows committed with the Registry head, not from an untrusted caller's list of
+arbitrary URLs or tags. The planner reads identities and versions only; it
+neither decodes the frozen source nor loads the signed Index. Stored facts that
+fail validation leave the scope unknown, which means a full refresh. A retry
 rebuilds the plan from the same durable identity. Mutation identity, not a
 `changed` boolean, establishes which previously committed content needs refresh.
 
@@ -331,13 +334,13 @@ rebuilds the plan from the same durable identity. Mutation identity, not a
 | CardManifest content changed in an ordinary Registry request | None: page projections do not embed CardManifest or resolved target graphs. | Targets only. | Directory, package/publisher pages and other APIs, including opening directory. |
 | Descriptor-only snapshot renewal | None. | None of the long-lived published projections. Current-pointer TTL/ETag remains independent. | All published projection caches; renewed descriptor references the same Index bytes. |
 | Explicit `card_manifest_reconciliation` deployment/operator request | All mutable Registry pages: directory, package/exact-release pages and publisher pages. | All `R`-tagged published projections, even when reconciliation finds no content drift. | Configuration and embed shells, private APIs/pages, immutable objects and independent TTL reads. |
-| Legacy maintenance GET without scope header, or recovery with no safely recoverable mutation scope | Same explicit mutable Registry full refresh. | All `R`-tagged published projections. | The same independent surfaces above. |
+| Unknown scope: a maintenance GET without scope header, an undecodable header (400), a missing, unsucceeded or foreign request, invalid stored scope facts, or a scoped refresh still refused from the sixth delivery | Same explicit mutable Registry full refresh. | All `R`-tagged published projections. | The same independent surfaces above. |
 
 The explicit reconciliation message intentionally combines drift reconciliation
 with an operator full refresh. It is used after active deployment and by the
 cache smoke. Ordinary `card_manifests_changed` mutation handling remains scoped
 to Targets; these two intents are distinct even if they share a publication
-service. Scheduled first deliveries that find no content changes or only renew a
+service. Scheduled deliveries that find no content changes or only renew a
 descriptor retain caches.
 
 A same-package new version changes historical **pages** through latest/history,
@@ -356,9 +359,14 @@ The Registry Queue consumer commits a request before refreshing its affected
 pages and acknowledges the message after refresh. A pointer already switched
 in R2 is finalized in PostgreSQL on redelivery, then refreshed by the same
 consumer. The authenticated internal maintenance GET returns 204 after
-backing-store and edge invalidation. A rejected scoped refresh reports
-`refresh_scoped_consumer_cache` and falls back to one full refresh. If that
-fails, Queue redelivers.
+backing-store and edge invalidation. Only a receiver that cannot decode the
+scope (400) makes the transport report `refresh_scoped_consumer_cache` and fall
+back to one full refresh. Any other refusal, whether a dispatch failure, a 5xx,
+a redirect or a refused purge, redelivers after a minute with the same scope.
+From the sixth delivery (`REGISTRY_SCOPED_REFRESH_FALLBACK_ATTEMPT`), a refused
+scoped refresh reports `consume_registry_metadata_scoped_refresh` and falls back
+to one full refresh in that delivery. If the full refresh fails, Queue
+redelivers.
 
 The optional `X-DaoYuan-Registry-Cache-Refresh` header carries strict plain
 JSON, without an Envelope, with bounded Registry request IDs. The consumer uses those IDs for releases
@@ -387,15 +395,18 @@ redelivered empty-queue cases. `changed: false` can mean that the pointer/ledger
 already committed, while the prior cache acknowledgement was lost. The owning
 recovery path must still finish refresh. Publication retries retain their durable
 publication/attempt or committed request identity and can rebuild the same narrow
-scope. Queue envelopes only wake the FIFO drainer: a `request_committed` message
-can drain a different, older request whose original wake-up was lost. Every Queue
-redelivery therefore uses the full fallback, even when the envelope names a
-request or the new drain succeeds. Neither identity proves which request an
-earlier delivery committed before losing its refresh acknowledgement. First
-deliveries scope successful drains to both the actual committed request and any
-named request, deduplicated. The latter may have been settled by release recovery
-before this delivery drained later metadata. An empty first delivery can resolve
-its named, already-completed request.
+scope. A delivery starts only its named request, after finalizing any snapshot
+an earlier delivery left `ready`. First deliveries scope the refresh to the
+recovered and the named request, deduplicated. A redelivery rebuilds the named
+request's scope: once its ledger has finalized, the writer answers with its
+`refreshRequestId`. A request another delivery recovered still has its own
+unacknowledged wake-up, because a snapshot becomes `ready` only inside a delivery
+that addresses its request, and that delivery acknowledges only after
+finalizing; that wake-up rebuilds its scope on redelivery. Maintenance snapshots
+are covered by the explicit full reconciliation or need no refresh. Only a
+dead-lettered wake-up whose recovering delivery's refresh also failed loses its
+scope; the post-deployment forced reconciliation or an operator full refresh
+covers it.
 
 The HTML/RSC operational smoke warms both representations, each in its own
 baseline POP, publishes one forced reconciliation message, and observes each
@@ -437,8 +448,12 @@ Response Store versions.
 The App maps those requests to its configured routes and cache headers.
 `@daoyuan/publication` preserves commit -> refresh -> workflow completion;
 metadata Queue consumption preserves commit/recovery -> refresh -> acknowledge.
-The Cloudflare provider awaits the Response Store's backing-store and edge purge.
-It must not add a second cache, purge retry loop or independent edge purge owner.
+The Cloudflare provider awaits the Response Store's backing-store and edge
+purge; the patched store acknowledges only after its shard's queued tombstones,
+including those of an earlier refused refresh, are accepted, and adds no retry
+owner.
+The provider must not add a second cache, purge retry loop or independent edge
+purge owner.
 
 Implicit page tags include route ancestors and isolate page branches. Published
 API scope tags cover all admitted variants of the same logical read. Tag matching

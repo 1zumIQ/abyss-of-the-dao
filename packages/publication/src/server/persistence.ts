@@ -10,7 +10,6 @@ import type {
   FrozenPublicationPlan,
 } from '@daoyuan/publication/domain/build-plan';
 import type {
-  PackageReleasePrivateData,
   PublicationBuildData,
   PublicationObjectDescriptor,
   PublicationObjectDestination,
@@ -173,6 +172,56 @@ export type PublicationFinalizationRead = Readonly<{
   relationPackageRecords: Readonly<Record<string, string>>;
 }>;
 
+/**
+ * Build facts that locked rechecks and eligibility need; never the envelope or
+ * the frozen catalog. Only a readFinalization of the same invocation (or its
+ * checkpoint) produces them.
+ */
+export type PublicationBuildFacts = Readonly<{
+  hash: string;
+  data: Readonly<Pick<PublicationBuildData,
+    | 'buildId'
+    | 'buildPlanHash'
+    | 'objectInventoryHash'
+    | 'artifactObjectId'
+    | 'assetObjectIds'
+    | 'artifact'
+  > & {
+    buildPlan: Readonly<{
+      data: Pick<PublicationBuildData['buildPlan']['data'], 'plannedReleaseId' | 'sourceLineage'>;
+    }>;
+    signedManifest: Readonly<{
+      manifest: Readonly<{
+        payload: Pick<
+          PublicationBuildData['signedManifest']['manifest']['payload'],
+          'package' | 'dependencies' | 'conflicts'
+        >;
+      }>;
+    }>;
+  }>;
+}>;
+
+export type PublicationFinalizationFacts = Readonly<{
+  build: PublicationBuildFacts;
+  relationPackageRecords: PublicationFinalizationRead['relationPackageRecords'];
+}>;
+
+/** What publicationFinalizationIdentity hashes. */
+export type PublicationFinalizationIdentityFacts = Readonly<{
+  build: Readonly<{ hash: string }>;
+  submissionContent: Readonly<{ hash: string; payloadBytes: number }>;
+  artifact: PublicationFinalizationRead['artifact'];
+  assets: PublicationFinalizationRead['assets'];
+  relationPackageRecords: PublicationFinalizationRead['relationPackageRecords'];
+}>;
+
+/**
+ * In-memory only: the immutable identity a projection read, plus the facts its
+ * rechecks need. It never holds a frozen payload, so it can cross awaits.
+ */
+export type PublicationFinalizationCheckpoint = PublicationFinalizationFacts
+  & Readonly<{ identity: string }>;
+
 export type PublicationFinalizationLock = Readonly<{
   publishedAt: string;
 }>;
@@ -181,9 +230,15 @@ export type PublicationCurrentEligibilityLock = Readonly<{
   state: 'eligible';
 }>;
 
+/**
+ * `finalization` is the readFinalization result of the same transaction (it
+ * holds the package/publication/build locks). Immutable identities are
+ * rechecked under lock; the PackageRelease is projected from it here.
+ */
 export type MaterializeReleaseRecord = Readonly<{
   fence: PublicationFence;
-  release: PackageReleasePrivateData;
+  finalization: PublicationFinalizationRead;
+  publishedAt: string;
 }>;
 
 export type MaterializeReleaseResult = Readonly<{
@@ -281,7 +336,7 @@ export interface WorkshopPublicationPersistence<Transaction> {
   lockCurrentEligibility(
     transaction: Transaction,
     fence: PublicationFence,
-    read: PublicationFinalizationRead,
+    read: PublicationFinalizationFacts,
   ): Promise<PublicationPersistenceResult<PublicationCurrentEligibilityLock>>;
   /**
    * Locks source and dependency packages before renewing the publication
@@ -290,12 +345,26 @@ export interface WorkshopPublicationPersistence<Transaction> {
   lockFinalization(
     transaction: Transaction,
     fence: PublicationFence,
-    read: PublicationFinalizationRead,
+    read: PublicationFinalizationFacts,
   ): Promise<PublicationPersistenceResult<PublicationFinalizationLock>>;
+  /**
+   * Re-takes readFinalization's locks in the same order and rechecks the fence
+   * and every immutable identity with narrow locked reads. It never transfers a
+   * frozen payload. `build` must come from a readFinalization of this
+   * invocation (or its checkpoint). Callers compare
+   * publicationFinalizationIdentity(result) with the identity they hold.
+   */
+  relockFinalization(
+    transaction: Transaction,
+    fence: PublicationFence,
+    build: PublicationBuildFacts,
+  ): Promise<PublicationPersistenceResult<PublicationFinalizationIdentityFacts>>;
   /** Internal: call only after the exact public Registry CAS has committed. */
   /**
    * Materialize core -> finalize Registry -> complete core under one transaction.
    * The callback only mutates Registry ledgers. Unwrap failures to roll back.
+   * The PackageRelease is projected from `record.finalization` inside the call;
+   * a projection failure is thrown, not returned as a result.
    */
   finalizeReleasePostCas<RegistryResult>(
     transaction: Transaction,

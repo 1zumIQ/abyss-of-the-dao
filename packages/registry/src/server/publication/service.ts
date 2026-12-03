@@ -71,10 +71,6 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     trustDomain: context.signingKeys.trustDomain,
     registryPersistence: context.registryPersistence,
     runTransaction: context.runTransaction,
-    readCurrentIndex: async () => {
-      const current = await reader.readVerifiedCurrentOrEmpty();
-      return current.kind === 'current' ? current.verifiedIndex.current : null;
-    },
   });
 
   const { registryPersistence, runTransaction, blobPlatform } = context;

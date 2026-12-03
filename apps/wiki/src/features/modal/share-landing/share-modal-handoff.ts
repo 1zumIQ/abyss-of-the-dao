@@ -1,8 +1,11 @@
 import { decodeInternalRoutePath, internalRoutePathStorageCodec } from '@/features/modal/navigation/route-path';
+import { publicPathname } from '@daoyuan/i18n/routing';
 import { SHARE_MODAL_PENDING_TARGET_STORAGE_KEY } from '@daoyuan/sharing/domain';
 
+/** Whether an address, unprefixed or at a locale (`/zh/share/...`), is a share landing. */
 export function isShareEntryPath(pathname: string): boolean {
-  return pathname === '/share' || pathname.startsWith('/share/');
+  const route = publicPathname(pathname);
+  return route === '/share' || route.startsWith('/share/');
 }
 
 export function writeShareModalPendingTarget(path: string) {

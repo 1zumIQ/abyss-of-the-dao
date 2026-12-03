@@ -59,6 +59,7 @@ import {
 } from '@daoyuan/publication/server/service';
 import {
   decodePersistedPublicationBuild,
+  decodePersistedPublicationBuildPlan,
   publicationCanonicalIdentity,
 } from '@daoyuan/publication/server/canonical';
 import {
@@ -1143,6 +1144,86 @@ async function seedPublicationAsset(
   return facts;
 }
 
+/**
+ * One synthetic v1 catalog package: four available releases of forty
+ * worldbook entries each, so the padding is as object-dense as a production
+ * catalog rather than one large string.
+ */
+function catalogPaddingPackage(index: number) {
+  const entries = Array.from({ length: 40 }, (_, entry) => ({
+    entryId: `entry_${publicationFixtureUuid(0x100000 + index * 64 + entry)}`,
+    kind: 'worldbook',
+    defaultEnabled: true,
+  }));
+  const digest = (value: string) => createHash('sha256').update(value).digest('hex');
+  return {
+    availability: 'available',
+    id: `mod:${publisherId}.catalog_padding_${index}`,
+    type: 'mod',
+    releases: ['1.0.0', '1.0.1', '1.0.2', '1.0.3'].map((version) => ({
+      availability: 'available',
+      version,
+      artifactSha256: digest(`catalog-padding-${index}-${version}`),
+      blobIds: [0, 1, 2].map((blob) => `sha256:${digest(`catalog-padding-${index}-${version}-${blob}`)}`),
+      dependencies: { 'daoyuan.core': '^5.2.0' },
+      conflicts: {},
+      entries,
+    })),
+  };
+}
+
+type StoredPlanEnvelope = Readonly<{
+  data: Readonly<{
+    approvalCatalog: Readonly<{
+      data: Readonly<{ packages: readonly unknown[] }>;
+    }>;
+  }>;
+}>;
+
+/**
+ * Pads the stored plan's frozen approval catalog with synthetic packages until
+ * its canonical JSON reaches `minimumApprovalCatalogBytes`, as a production
+ * catalog dominates its plan and build. The card manifests are unchanged, so
+ * the Draft resolves, and its artifact builds, as before. It rewrites whatever
+ * plan is stored, so call it after seedPublicationAsset.
+ */
+async function seedCatalogHeavyApprovalPlan(
+  options: Readonly<{ minimumApprovalCatalogBytes: number }>,
+): Promise<Readonly<{ approvalCatalogBytes: number }>> {
+  const database = testDatabase.database;
+  const { rows: [stored] } = await database.query<{ input_envelope: StoredPlanEnvelope }>(`
+    select input_envelope from workshop_release_publications
+    where release_publication_id = $1
+  `, [ids.publication]);
+  if (!stored) throw new Error('The publication fixture has no stored plan');
+  const plan = stored.input_envelope;
+  const catalog = plan.data.approvalCatalog;
+  const packages = [...catalog.data.packages];
+  // Canonical array bytes grow by each element and, after the first, a comma.
+  let approvalCatalogBytes = canonicalBytes(catalog);
+  while (approvalCatalogBytes < options.minimumApprovalCatalogBytes) {
+    const padding = catalogPaddingPackage(packages.length);
+    approvalCatalogBytes += canonicalBytes(padding) + (packages.length === 0 ? 0 : 1);
+    packages.push(padding);
+  }
+  const approvalCatalog = { ...catalog, data: { ...catalog.data, packages } };
+  const planEnvelope = {
+    ...plan,
+    data: { ...plan.data, approvalCatalog, approvalCatalogHash: canonicalHash(approvalCatalog) },
+  };
+  const inputHash = canonicalHash(planEnvelope);
+  decodePersistedPublicationBuildPlan(planEnvelope, inputHash);
+  await withReplicaFixtureWrites(database, async () => {
+    await database.query(`
+      update workshop_release_publications
+      set input_envelope = $2::jsonb,
+        input_hash = $3
+      where release_publication_id = $1
+    `, [ids.publication, JSON.stringify(planEnvelope), inputHash]);
+  });
+  return Object.freeze({ approvalCatalogBytes: canonicalBytes(approvalCatalog) });
+}
+
 async function seedRelationTargetRelease(
   version: string,
   identitySeed: number,
@@ -1427,7 +1508,7 @@ function createObservableStepService(options: StepServiceOptions = {}) {
       return id;
     },
   });
-  return Object.freeze({ services, blobPlatform, signatureVerifier, signingKeyId });
+  return Object.freeze({ services, blobPlatform, signatureVerifier, signingKeyId, publicKey });
 }
 
 function createStepService(
@@ -1603,6 +1684,7 @@ export {
   testDatabase,
   fixtureEntryContentBytes,
   seedPublicationAsset,
+  seedCatalogHeavyApprovalPlan,
   seedStoredSharedImage,
   recordRegistryReleaseHandoff,
   createStepService,

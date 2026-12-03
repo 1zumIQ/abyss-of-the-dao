@@ -1,0 +1,752 @@
+diff --git a/dist/binding.d.ts b/dist/binding.d.ts
+index 6ad8cd3..654bf42 100644
+--- a/dist/binding.d.ts
++++ b/dist/binding.d.ts
+@@ -185,7 +185,6 @@ export declare class ResponseStoreBinding extends WorkerEntrypoint<WorkersRespon
+    */
+   purgeR2TombstoneEdges(entries: PurgedEntry[]): Promise<PurgedEntry[]>;
+   private updateEntryEdges;
+-  private purgePendingEdgeEntries;
+   private objectKeyRoot;
+   private objectKeyPrefix;
+   private r2ObjectKey;
+@@ -214,13 +213,23 @@ export declare class ResponseStoreBinding extends WorkerEntrypoint<WorkersRespon
+    * regenerates them, instead of `refresh()` regenerating every match now.
+    */
+   invalidate(options: ResponseStoreInvalidateOptions): Promise<ResponseStoreMutationResult>;
+-  /** Write each shard's queued R2 tombstones and stale rewrites in bounded batches. */
++  /**
++   * Write each shard's queued R2 tombstones and stale rewrites in bounded batches.
++   * Patched (#755): serves `purgeEverything` only; scoped calls use `settleReservations`.
++   */
+   private drainReservations;
+   /**
+-   * Update the edge responses of drained entries, collecting failures. With `purgeBatchWindow`, a
+-   * metadata DO that scheduled its alarm sends its own with the window's batch instead.
++   * Patched (#755): settle each shard that answered. Its CacheMetadata writes
++   * and sends everything queued when the settlement's first page starts, so an
++   * acknowledgement also covers tombstones an earlier refused or interrupted
++   * call left, which a same-scope retry can no longer match.
++   */
++  private settleReservations;
++  /**
++   * Patched (#755): ask one shard for settlement pages until it reports done.
++   * Each page is its own Durable Object call, bounded like one alarm retry.
+    */
+-  private updatePendingEdges;
++  private settleShard;
+   purge(options: ResponseStorePurgeOptions): Promise<ResponseStoreMutationResult>;
+ }
+ export {};
+\ No newline at end of file
+diff --git a/dist/binding.js b/dist/binding.js
+index 062aaa8..aed86d7 100644
+--- a/dist/binding.js
++++ b/dist/binding.js
+@@ -1,3 +1,4 @@
++import { REVISION_BYTES, replaceRevisionPrefix, revisionPrefix } from "./r2-revision.js";
+ import { deriveCachePolicy, edgeCacheControl, representationAge } from "./cache-policy.js";
+ import { IsolateNegativeCache } from "./isolate-negative-cache.js";
+ import { isRetryableR2Error, waitBeforeR2Retry } from "./r2-concurrency.js";
+@@ -176,8 +177,7 @@ function generatedAtFromResponse(response) {
+ 	return Number.isSafeInteger(value) && value > 0 ? Math.min(value, Date.now()) : void 0;
+ }
+ const STORAGE_LAYOUT_VERSION = "r2-v2";
+-const pendingPuts = /* @__PURE__ */ new Map();
+-const pendingR2Reads = /* @__PURE__ */ new Map();
++let writeGeneration = 0;
+ const entryReads = new IsolateNegativeCache(ISOLATE_MISS_CACHE_CAPACITY, ISOLATE_MISS_CACHE_TTL_MS);
+ function validateResponseStorePurgeBatchWindow(purgeBatchWindow) {
+ 	if (purgeBatchWindow !== void 0 && (!Number.isSafeInteger(purgeBatchWindow) || purgeBatchWindow <= 0)) throw new TypeError("Workers Response Store purgeBatchWindow must be a positive integer");
+@@ -360,7 +360,7 @@ var ResponseStoreBinding = class extends WorkerEntrypoint {
+ 	invalidateEntryRead(keyHash) {
+ 		const key = this.entryReadKey(keyHash);
+ 		entryReads.delete(key);
+-		pendingR2Reads.delete(key);
++		writeGeneration++;
+ 	}
+ 	getTagMetadata(tags) {
+ 		const shards = this.shardCount;
+@@ -426,15 +426,6 @@ var ResponseStoreBinding = class extends WorkerEntrypoint {
+ 		for (const batch of batches(entries, CACHE_PURGE_BATCH_SIZE)) if (await this.updateEdgeCache({ tags: batch.map(purgeTagForEntry) }, operation)) accepted.push(...batch);
+ 		return accepted;
+ 	}
+-	async purgePendingEdgeEntries(metadata, tombstoneSequence) {
+-		for (;;) {
+-			const entries = await metadata.listPendingEdgePurges(PURGE_TOMBSTONE_BATCH_SIZE, tombstoneSequence);
+-			if (!entries.length) return true;
+-			const accepted = await this.purgeR2TombstoneEdges(entries);
+-			if (accepted.length) await metadata.markTombstonesEdgePurged(accepted);
+-			if (accepted.length < entries.length) return false;
+-		}
+-	}
+ 	objectKeyRoot() {
+ 		const shards = this.shardCount;
+ 		return [
+@@ -452,13 +443,13 @@ var ResponseStoreBinding = class extends WorkerEntrypoint {
+ 	}
+ 	entryFromR2Metadata(keyHash, cacheKey, object) {
+ 		const metadata = object?.customMetadata;
+-		if (!metadata || metadata.tombstoned === "1") return null;
++		if (metadata?.revisionPrefix !== "1" || object.size < REVISION_BYTES || metadata.tombstoned === "1") return null;
+ 		const latestRevision = metadataInteger(metadata.latestRevision);
+ 		const freshUntil = metadataInteger(metadata.freshUntil);
+ 		const swrUntil = metadataInteger(metadata.swrUntil);
+ 		const responseMetadataBytes = metadataInteger(metadata.responseMetadataBytes);
+ 		const responseHeaders = metadataJson(metadata.responseHeaders);
+-		const hasResponseMetadataPrefix = responseMetadataBytes !== void 0 && responseMetadataBytes > 0 && responseMetadataBytes <= object.size;
++		const hasResponseMetadataPrefix = responseMetadataBytes !== void 0 && responseMetadataBytes > 0 && responseMetadataBytes <= object.size - REVISION_BYTES;
+ 		if (latestRevision === void 0 || freshUntil === void 0 || swrUntil === void 0 || !hasResponseMetadataPrefix && (typeof metadata.statusText !== "string" || !isHeaderEntries(responseHeaders))) return null;
+ 		return {
+ 			keyHash,
+@@ -490,26 +481,11 @@ var ResponseStoreBinding = class extends WorkerEntrypoint {
+ 	async readR2MetadataCached(cacheKey) {
+ 		const readKey = this.entryReadKey(cacheKey.keyHash);
+ 		if (entryReads.has(readKey)) return { entry: null };
+-		const existing = pendingR2Reads.get(readKey);
+-		if (existing && !await existing) return { entry: null };
+-		const read = this.readR2Metadata(cacheKey);
+-		if (existing) return read;
+-		let pending;
+-		pending = read.then(({ entry }) => {
+-			if (!entry && pendingR2Reads.get(readKey) === pending) entryReads.add(readKey);
+-			return entry !== null;
+-		}, () => true);
+-		pendingR2Reads.set(readKey, pending);
+-		let cleared;
+-		this.ctx.waitUntil(new Promise((resolve) => {
+-			cleared = resolve;
+-		}));
+-		try {
+-			return await read;
+-		} finally {
+-			if (pendingR2Reads.get(readKey) === pending) pendingR2Reads.delete(readKey);
+-			cleared();
+-		}
++		// An overlapping fill can finish after R2 took the miss snapshot.
++		const generation = writeGeneration;
++		const result = await this.readR2Metadata(cacheKey);
++		if (!result.entry && generation === writeGeneration) entryReads.add(readKey);
++		return result;
+ 	}
+ 	async writeR2Revision(objectKey, revision, body, customMetadata, expectedEtag) {
+ 		let etag = expectedEtag;
+@@ -542,7 +518,7 @@ var ResponseStoreBinding = class extends WorkerEntrypoint {
+ 		this.invalidateEntryRead(entry.keyHash);
+ 		try {
+ 			const responseHeaders = JSON.stringify(entry.responseHeaders);
+-			let storedBody = body;
++			const parts = [revisionPrefix(entry.activeRevision)];
+ 			let customMetadata = {
+ 				status: String(status),
+ 				createdAt: String(createdAt),
+@@ -551,6 +527,7 @@ var ResponseStoreBinding = class extends WorkerEntrypoint {
+ 				responseHeaders,
+ 				freshUntil: String(entry.freshUntil),
+ 				swrUntil: String(entry.swrUntil),
++				revisionPrefix: "1",
+ 				latestRevision: String(entry.activeRevision),
+ 				...entry.expiryBehavior === "miss" ? { expiryBehavior: "miss" } : {},
+ 				...hasRevalidator(entry) ? {} : { noRevalidator: "1" }
+@@ -560,7 +537,7 @@ var ResponseStoreBinding = class extends WorkerEntrypoint {
+ 					statusText: entry.statusText,
+ 					responseHeaders: entry.responseHeaders
+ 				}));
+-				storedBody = new Blob([responseMetadata, body]);
++				parts.push(responseMetadata);
+ 				customMetadata = {
+ 					status: String(status),
+ 					createdAt: String(createdAt),
+@@ -568,12 +545,13 @@ var ResponseStoreBinding = class extends WorkerEntrypoint {
+ 					responseMetadataBytes: String(responseMetadata.byteLength),
+ 					freshUntil: String(entry.freshUntil),
+ 					swrUntil: String(entry.swrUntil),
++					revisionPrefix: "1",
+ 					latestRevision: String(entry.activeRevision),
+ 					...entry.expiryBehavior === "miss" ? { expiryBehavior: "miss" } : {},
+ 					...hasRevalidator(entry) ? {} : { noRevalidator: "1" }
+ 				};
+ 			}
+-			return await this.writeR2Revision(this.r2ObjectKey(entry.keyHash), entry.activeRevision, storedBody, customMetadata, expectedEtag);
++			return await this.writeR2Revision(this.r2ObjectKey(entry.keyHash), entry.activeRevision, new Blob([...parts, body]), customMetadata, expectedEtag);
+ 		} finally {
+ 			this.invalidateEntryRead(entry.keyHash);
+ 		}
+@@ -630,7 +608,7 @@ var ResponseStoreBinding = class extends WorkerEntrypoint {
+ 			return null;
+ 		}
+ 		let storedEntry = entry;
+-		let storedBody = object.body;
++		let storedBody = await replaceRevisionPrefix(object);
+ 		const responseMetadataBytes = metadataInteger(object.customMetadata?.responseMetadataBytes);
+ 		if (responseMetadataBytes !== void 0) try {
+ 			const { prefix, remainder } = await readBodyPrefix(storedBody, responseMetadataBytes);
+@@ -841,7 +819,6 @@ var ResponseStoreBinding = class extends WorkerEntrypoint {
+ 		const { keyHash } = cacheKey;
+ 		const metadata = this.getMetadata(keyHash);
+ 		const cacheTags = cacheTagsFromResponse(response);
+-		const pendingPutKey = `${this.getVersionId()}:${this.shardCount}:${keyHash}:${Boolean(options.purgeExisting)}`;
+ 		const tagExpiration = options.replacesTagExpiration;
+ 		const validTagExpiration = tagExpiration === void 0 || Array.isArray(tagExpiration?.tags) && tagExpiration.tags.every((tag) => typeof tag === "string") && Number.isFinite(tagExpiration.expiration);
+ 		const replacesRevision = Number.isSafeInteger(options.replacesRevision) && options.replacesRevision >= 0 && validTagExpiration ? options.replacesRevision : void 0;
+@@ -852,71 +829,16 @@ var ResponseStoreBinding = class extends WorkerEntrypoint {
+ 				tagExpiration: tagExpiration.expiration
+ 			} : {}
+ 		};
+-		let reservation;
+-		if (options.coalesce) for (;;) {
+-			const pending = pendingPuts.get(pendingPutKey);
+-			if (!pending) break;
+-			reservation ??= await this.reserveWrite(metadata, cacheKey, cacheTags);
+-			let result;
+-			try {
+-				result = await pending;
+-			} catch (error) {
+-				if (error instanceof R2PublicationError && reservation) {
+-					const replacement = await metadata.replaceFailedWrite(keyHash, cacheKey.cacheKey, this.objectKeyPrefix(keyHash), reservation.objectKey, cacheTags, Date.now());
+-					reservation = replacement ? {
+-						...cacheKey,
+-						fenceTags: cacheTags,
+-						...replacement
+-					} : void 0;
+-				}
+-				if (pendingPuts.get(pendingPutKey) === pending) pendingPuts.delete(pendingPutKey);
+-				if (error instanceof R2PublicationError && !reservation) {
+-					response.body?.cancel().catch(() => {});
+-					return {
+-						backingStoreUpdated: false,
+-						edgePurgeAccepted: false
+-					};
+-				}
+-				continue;
+-			}
+-			if (result?.published && result.entry) {
+-				if (replaces !== void 0 && (result.entry.activeRevision <= replaces.revision || result.replacedRevision === replaces.revision)) break;
+-				if ((result.publishedStale || (result.policyFreshUntil ?? Number.POSITIVE_INFINITY) <= Date.now()) && (generatedAt !== void 0 || result.generatedAt !== void 0) && (generatedAt ?? Number.POSITIVE_INFINITY) > (result.generatedAt ?? result.publishedAt ?? Number.POSITIVE_INFINITY)) break;
+-				const objectKey = reservation.objectKey;
+-				await metadata.finishPendingObjects([objectKey]).catch((error) => this.logCleanupFailure(objectKey, error));
+-				response.body?.cancel().catch(() => {});
+-				return {
+-					backingStoreUpdated: true,
+-					edgePurgeAccepted: options.purgeExisting && result.edgePurgeRequired ? await this.purgeReplacedEdgeCopy(metadata, result.entry) : true
+-				};
+-			}
+-			if (pendingPuts.get(pendingPutKey) === pending) pendingPuts.delete(pendingPutKey);
+-		}
+-		const write = (async () => {
+-			reservation ??= await this.reserveWrite(metadata, cacheKey, cacheTags);
+-			return this.storeResponse(metadata, request, response, options.revalidator, options.expiryBehavior === "miss" ? "miss" : "regenerate", reservation, cacheTags, void 0, replaces, generatedAt);
+-		})();
+-		let cleared = () => {};
+-		if (options.coalesce) {
+-			pendingPuts.set(pendingPutKey, write);
+-			this.ctx.waitUntil(new Promise((resolve) => {
+-				cleared = resolve;
+-			}));
+-		}
+-		try {
+-			const result = await write;
+-			if (!result.published || !result.entry) return {
+-				backingStoreUpdated: false,
+-				edgePurgeAccepted: false
+-			};
+-			return {
+-				backingStoreUpdated: true,
+-				edgePurgeAccepted: options.purgeExisting && result.edgePurgeRequired ? await this.purgeReplacedEdgeCopy(metadata, result.entry) : true
+-			};
+-		} finally {
+-			if (options.coalesce && pendingPuts.get(pendingPutKey) === write) pendingPuts.delete(pendingPutKey);
+-			cleared();
+-		}
++		const reservation = await this.reserveWrite(metadata, cacheKey, cacheTags);
++		const result = await this.storeResponse(metadata, request, response, options.revalidator, options.expiryBehavior === "miss" ? "miss" : "regenerate", reservation, cacheTags, void 0, replaces, generatedAt);
++		if (!result.published || !result.entry) return {
++			backingStoreUpdated: false,
++			edgePurgeAccepted: false
++		};
++		return {
++			backingStoreUpdated: true,
++			edgePurgeAccepted: options.purgeExisting && result.edgePurgeRequired ? await this.purgeReplacedEdgeCopy(metadata, result.entry) : true
++		};
+ 	}
+ 	async refresh(options) {
+ 		if (!options.tags?.length && !options.pathPrefixes?.length) throw new TypeError("refresh() requires tags or pathPrefixes");
+@@ -973,15 +895,18 @@ var ResponseStoreBinding = class extends WorkerEntrypoint {
+ 			pathPrefixes: options.pathPrefixes
+ 		};
+ 		const edgeFlushAt = this.edgeFlushAt();
+-		const { failures, reservations } = await this.drainReservations(await Promise.allSettled(this.getMetadataShards().map((metadata) => metadata.invalidateMatching(selectors, invalidatedAt, expiresAt, edgeFlushAt))));
+-		const edgePurgeAccepted = await this.updatePendingEdges(reservations, failures);
++		// Patched (#755): each shard settles everything queued on it, not only these matches.
++		const { edgePurgeAccepted, failures, reservations } = await this.settleReservations(await Promise.allSettled(this.getMetadataShards().map((metadata) => metadata.invalidateMatching(selectors, invalidatedAt, expiresAt, edgeFlushAt))), edgeFlushAt);
+ 		if (failures.length) throw new AggregateError(failures, "One or more metadata shards failed to invalidate");
+ 		return {
+ 			backingStoreUpdated: reservations.some(({ reservation }) => reservation.backingStoreUpdated),
+ 			edgePurgeAccepted
+ 		};
+ 	}
+-	/** Write each shard's queued R2 tombstones and stale rewrites in bounded batches. */
++	/**
++	* Write each shard's queued R2 tombstones and stale rewrites in bounded batches.
++	* Patched (#755): serves `purgeEverything` only; scoped calls use `settleReservations`.
++	*/
+ 	async drainReservations(settled) {
+ 		const failures = settled.flatMap((result) => result.status === "rejected" ? [result.reason] : []);
+ 		const reservations = settled.flatMap((result, index) => result.status === "fulfilled" ? [{
+@@ -1005,23 +930,60 @@ var ResponseStoreBinding = class extends WorkerEntrypoint {
+ 		};
+ 	}
+ 	/**
+-	* Update the edge responses of drained entries, collecting failures. With `purgeBatchWindow`, a
+-	* metadata DO that scheduled its alarm sends its own with the window's batch instead.
++	* Patched (#755): settle each shard that answered. Its CacheMetadata writes
++	* and sends everything queued when the settlement's first page starts, so an
++	* acknowledgement also covers tombstones an earlier refused or interrupted
++	* call left, which a same-scope retry can no longer match.
+ 	*/
+-	async updatePendingEdges(reservations, failures) {
++	async settleReservations(settled, edgeFlushAt) {
++		const failures = settled.flatMap((result) => result.status === "rejected" ? [result.reason] : []);
++		const reservations = settled.flatMap((result, index) => result.status === "fulfilled" ? [{
++			metadata: this.getMetadataShard(index),
++			reservation: result.value
++		}] : []);
+ 		let edgePurgeAccepted = true;
+-		const acknowledged = await Promise.allSettled(reservations.filter(({ reservation }) => reservation.pendingTombstones > 0 && !reservation.edgeFlushScheduled).map(({ metadata, reservation }) => this.purgePendingEdgeEntries(metadata, reservation.tombstoneSequence)));
+-		for (const result of acknowledged) if (result.status === "rejected") failures.push(result.reason);
+-		else if (!result.value) edgePurgeAccepted = false;
+-		return edgePurgeAccepted;
++		const settlements = await Promise.allSettled(reservations.map(({ metadata }) => this.settleShard(metadata, edgeFlushAt)));
++		for (const result of settlements) if (result.status === "rejected") failures.push(result.reason);
++		else {
++			failures.push(...result.value.failures.map((failure) => new Error(failure)));
++			if (!result.value.edgePurgeAccepted) edgePurgeAccepted = false;
++		}
++		return {
++			edgePurgeAccepted,
++			failures,
++			reservations
++		};
++	}
++	/**
++	* Patched (#755): ask one shard for settlement pages until it reports done.
++	* Each page is its own Durable Object call, bounded like one alarm retry.
++	*/
++	async settleShard(metadata, edgeFlushAt) {
++		let throughSequence;
++		for (;;) {
++			const page = await metadata.settleTombstones(throughSequence, edgeFlushAt);
++			if (page.done) return page;
++			throughSequence = page.throughSequence;
++		}
+ 	}
+ 	async purge(options) {
+ 		if (!options.purgeEverything && !options.tags?.length && !options.pathPrefixes?.length) throw new TypeError("purge() requires tags, pathPrefixes, or purgeEverything");
+ 		const invalidatedAt = Date.now();
+ 		const edgeFlushAt = options.purgeEverything ? void 0 : this.edgeFlushAt();
+-		const { failures, reservations } = await this.drainReservations(await Promise.allSettled(this.getMetadataShards().map((metadata) => metadata.purgeMatching(options, invalidatedAt, edgeFlushAt))));
+-		let edgePurgeAccepted = true;
+-		if (options.purgeEverything && failures.length === 0) try {
++		const matched = await Promise.allSettled(this.getMetadataShards().map((metadata) => metadata.purgeMatching(options, invalidatedAt, edgeFlushAt)));
++		// Patched (#755): a scoped purge settles everything queued on its shards, not only these matches.
++		if (!options.purgeEverything) {
++			const { edgePurgeAccepted, failures, reservations } = await this.settleReservations(matched, edgeFlushAt);
++			if (failures.length) throw new AggregateError(failures, "One or more metadata shards failed to purge");
++			return {
++				backingStoreUpdated: reservations.some(({ reservation }) => reservation.backingStoreUpdated || reservation.pendingTombstones > 0),
++				edgePurgeAccepted
++			};
++		}
++		// Patched (#755): purgeEverything keeps upstream acknowledgement; no application calls it.
++		const { failures, reservations } = await this.drainReservations(matched);
++		let edgePurgeAccepted = false;
++		if (failures.length === 0) try {
+ 			edgePurgeAccepted = await this.updateEdgeCache({ purgeEverything: true });
+ 			if (edgePurgeAccepted) {
+ 				const acknowledged = await Promise.allSettled(reservations.map(({ metadata, reservation }) => metadata.markTombstonesEdgePurgedThrough(reservation.tombstoneSequence)));
+@@ -1031,7 +993,8 @@ var ResponseStoreBinding = class extends WorkerEntrypoint {
+ 			edgePurgeAccepted = false;
+ 			failures.push(error);
+ 		}
+-		else edgePurgeAccepted = await this.updatePendingEdges(reservations, failures) && !options.purgeEverything;
++		// Patched (#755): a drain failure throws without upstream's per-row edge
++		// flush; the alarm retries those rows.
+ 		if (failures.length) throw new AggregateError(failures, "One or more metadata shards failed to purge");
+ 		return {
+ 			backingStoreUpdated: reservations.some(({ reservation }) => reservation.backingStoreUpdated || reservation.pendingTombstones > 0),
+diff --git a/dist/metadata-do.d.ts b/dist/metadata-do.d.ts
+index b67a1b2..ea93bf3 100644
+--- a/dist/metadata-do.d.ts
++++ b/dist/metadata-do.d.ts
+@@ -46,6 +46,15 @@ export type TombstoneDrainResult = {
+   pending: PurgedEntry[];
+   purged: PurgedEntry[];
+ };
++/** Patched (#755): the outcome of one page of settling the tombstones queued on one object. */
++export type TombstoneSettlement = {
++  /** False while the settlement has more pages; ask again with `throughSequence`. */
++  done: boolean;
++  edgePurgeAccepted: boolean;
++  failures: string[];
++  /** The settlement's snapshot of the object's tombstone sequence. */
++  throughSequence?: number;
++};
+ export type CacheMetadataStub = DurableObjectStub & {
+   reserveWrite(keyHash: string, cacheKey: string, objectKeyPrefix: string, createdAt: number): Promise<WriteReservation>;
+   replaceFailedWrite(keyHash: string, cacheKey: string, objectKeyPrefix: string, failedObjectKey: string, fenceTags: string[], createdAt: number): Promise<WriteReservation | null>;
+@@ -66,17 +75,20 @@ export type CacheMetadataStub = DurableObjectStub & {
+   findRefreshCandidates(options: ResponseStoreRefreshOptions, projection: "reservation"): Promise<RefreshCandidate[]>;
+   purgeMatching(options: ResponseStorePurgeOptions, invalidatedAt?: number, edgeFlushAt?: number): Promise<PurgeReservation>;
+   invalidateMatching(options: Pick<ResponseStoreInvalidateOptions, "tags" | "pathPrefixes">, invalidatedAt: number, expiresAt?: number, edgeFlushAt?: number): Promise<PurgeReservation>;
+-  drainPendingTombstones(limit: number, keyHash?: string, afterKeyHash?: string, tombstoneSequence?: number): Promise<TombstoneDrainResult>;
++  drainPendingTombstones(limit: number, keyHash?: string, afterKeyHash?: string, tombstoneSequence?: number, throughSequence?: number): Promise<TombstoneDrainResult>;
+   retryPendingTombstones(): Promise<boolean>;
+-  listPendingEdgePurges(limit: number, tombstoneSequence?: number): Promise<PurgedEntry[]>;
++  listPendingEdgePurges(limit: number, tombstoneSequence?: number, throughSequence?: number, edgeInvalidate?: 0 | 1): Promise<PurgedEntry[]>;
+   markTombstonesEdgePurged(entries: PurgedEntry[]): Promise<void>;
+   markTombstonesEdgePurgedThrough(tombstoneSequence: number): Promise<void>;
++  /** Drain a settlement page. When scheduled, the alarm sends its edge updates. */
++  settleTombstones(throughSequence?: number, edgeFlushAt?: number): Promise<TombstoneSettlement>;
+   inspect(): Promise<StoredEntry[]>;
+ };
+ type CacheMetadataEnv = {
+   CACHE_BODIES: R2Bucket;
+ };
+ export declare class CacheMetadata extends DurableObject<CacheMetadataEnv> {
++  #private;
+   private cleanupAlarmKnown;
+   constructor(ctx: DurableObjectState, env: CacheMetadataEnv);
+   private ensureCleanupAlarm;
+@@ -145,10 +157,12 @@ export declare class CacheMetadata extends DurableObject<CacheMetadataEnv> {
+   invalidateMatching(options: Pick<ResponseStoreInvalidateOptions, "tags" | "pathPrefixes">, invalidatedAt: number, expiresAt?: number, edgeFlushAt?: number): Promise<PurgeReservation>;
+   private writeR2Update;
+   private finishCompletedTombstones;
+-  drainPendingTombstones(limit: number, keyHash?: string, afterKeyHash?: string, tombstoneSequence?: number): Promise<TombstoneDrainResult>;
+-  listPendingEdgePurges(limit: number, tombstoneSequence?: number): PurgedEntry[];
++  drainPendingTombstones(limit: number, keyHash?: string, afterKeyHash?: string, tombstoneSequence?: number, throughSequence?: number): Promise<TombstoneDrainResult>;
++  listPendingEdgePurges(limit: number, tombstoneSequence?: number, throughSequence?: number, edgeInvalidate?: 0 | 1): PurgedEntry[];
+   markTombstonesEdgePurged(entries: PurgedEntry[]): void;
+   markTombstonesEdgePurgedThrough(tombstoneSequence: number): void;
++  /** Drain a settlement page. When scheduled, the alarm sends its edge updates. */
++  settleTombstones(throughSequence?: number, edgeFlushAt?: number): Promise<TombstoneSettlement>;
+   inspect(): StoredEntry[];
+ }
+ export {};
+\ No newline at end of file
+diff --git a/dist/metadata-do.js b/dist/metadata-do.js
+index 0b4c4df..5e272e8 100644
+--- a/dist/metadata-do.js
++++ b/dist/metadata-do.js
+@@ -1,3 +1,4 @@
++import { REVISION_BYTES, replaceRevisionPrefix, revisionPrefix } from "./r2-revision.js";
+ import { isRetryableR2Error, mapSettledWithR2Concurrency, waitBeforeR2Retry } from "./r2-concurrency.js";
+ import { DurableObject } from "cloudflare:workers";
+ // src/metadata-do.ts
+@@ -11,6 +12,14 @@ const ORPHAN_CLEANUP_LIMIT = 100;
+ const ORPHAN_CLEANUP_RETRY_MS = 6e4;
+ const PENDING_TOMBSTONE_FLUSH_LIMIT = 400;
+ const EDGE_FLUSH_BACKLOG_KEY = "edgeFlushBacklog";
++// Patched (#755): a settlement page does at most what one alarm retry does,
++// 400 R2 tombstones and 400 edge rows per operation, so each Durable Object call stays within
++// its subrequest budget. An edge request carries at most 100 tags of one kind
++// (the binding's CACHE_PURGE_BATCH_SIZE), so each accepted request is recorded at once.
++const SETTLE_EDGE_BATCH_SIZE = 100;
++// Patched (#755): an edge request with no answer by then counts as refused,
++// so one hung request cannot hold this object's tombstone queue.
++const SETTLE_EDGE_TIMEOUT_MS = 6e4;
+ function metadataInteger(value) {
+ 	if (value === void 0 || !/^\d+$/.test(value)) return void 0;
+ 	const parsed = Number(value);
+@@ -62,6 +71,12 @@ function storedEntriesFromRows(rows) {
+ }
+ var CacheMetadata = class extends DurableObject {
+ 	cleanupAlarmKnown = false;
++	/** Patched (#755): tombstone work runs one task at a time. */
++	#tombstoneWork = Promise.resolve();
++	/** Patched (#755): queued pages with the same snapshot and edge flush deadline share one settlement. */
++	#queuedPages = new Map();
++	/** Patched (#755): whether either operation was refused in the last edge flush. */
++	#edgeRefused = false;
+ 	constructor(ctx, env) {
+ 		super(ctx, env);
+ 		ctx.blockConcurrencyWhile(async () => {
+@@ -376,35 +391,28 @@ var CacheMetadata = class extends DurableObject {
+ 		return (await this.flushPendingTombstones()).state !== "none";
+ 	}
+ 	/** Whether R2 or edge work is left once this run's batch is flushed, and why. */
+-	async flushPendingTombstones() {
+-		const backlog = await this.ctx.storage.get(EDGE_FLUSH_BACKLOG_KEY);
+-		const queuedThrough = backlog?.queuedThrough ?? this.tombstoneSequence();
+-		const drained = await this.drainPendingTombstones(PENDING_TOMBSTONE_FLUSH_LIMIT);
+-		if (drained.failures.length) throw new AggregateError(drained.failures.map((failure) => new Error(failure)), "R2 tombstone cleanup failed");
+-		const edgeBatches = [0, 1].map((edgeInvalidate) => this.ctx.storage.sql.exec(`SELECT * FROM pending_r2_tombstones
+-          WHERE r2_complete = 1 AND edge_purge_complete = 0 AND edge_invalidate = ?
+-            AND tombstone_sequence <= ?
+-          ORDER BY key_hash LIMIT ?`, edgeInvalidate, queuedThrough, PENDING_TOMBSTONE_FLUSH_LIMIT).toArray().map(pendingEntryFromRow));
+-		const edgeEntries = edgeBatches.flat();
+-		if (edgeEntries.length) {
+-			const accepted = await this.getR2TombstoneEdgePurger().purgeR2TombstoneEdges(edgeEntries);
+-			if (accepted.length) this.markTombstonesEdgePurged(accepted);
+-			if (accepted.length < edgeEntries.length) throw new Error("Workers Response Store cache purge is unavailable");
+-		}
+-		if (drained.pending.length === PENDING_TOMBSTONE_FLUSH_LIMIT || edgeBatches.some((batch) => batch.length === PENDING_TOMBSTONE_FLUSH_LIMIT)) {
+-			const scheduled = await this.ctx.storage.getAlarm() ?? Infinity;
+-			const flushAt = Math.min(backlog?.flushAt ?? Infinity, scheduled);
+-			await this.ctx.storage.put(EDGE_FLUSH_BACKLOG_KEY, {
+-				queuedThrough,
+-				...flushAt === Infinity ? {} : { flushAt }
+-			});
+-			return { state: "backlog" };
+-		}
+-		if (backlog) await this.ctx.storage.delete(EDGE_FLUSH_BACKLOG_KEY);
+-		return {
+-			state: this.ctx.storage.sql.exec("SELECT EXISTS(SELECT 1 FROM pending_r2_tombstones) AS pending").one().pending === 1 ? "queued" : "none",
+-			...backlog?.flushAt === void 0 ? {} : { flushAt: backlog.flushAt }
+-		};
++	flushPendingTombstones() {
++		return this.#exclusive(async () => {
++			const backlog = await this.ctx.storage.get(EDGE_FLUSH_BACKLOG_KEY);
++			const queuedThrough = backlog?.queuedThrough ?? this.tombstoneSequence();
++			const drained = await this.drainPendingTombstones(PENDING_TOMBSTONE_FLUSH_LIMIT);
++			if (drained.failures.length) throw new AggregateError(drained.failures.map((failure) => new Error(failure)), "R2 tombstone cleanup failed");
++			if (!await this.#flushEdgePurges(queuedThrough, PENDING_TOMBSTONE_FLUSH_LIMIT)) throw new Error("Workers Response Store cache purge is unavailable");
++			if (drained.pending.length === PENDING_TOMBSTONE_FLUSH_LIMIT || this.listPendingEdgePurges(1, void 0, queuedThrough).length > 0) {
++				const scheduled = await this.ctx.storage.getAlarm() ?? Infinity;
++				const flushAt = Math.min(backlog?.flushAt ?? Infinity, scheduled);
++				await this.ctx.storage.put(EDGE_FLUSH_BACKLOG_KEY, {
++					queuedThrough,
++					...flushAt === Infinity ? {} : { flushAt }
++				});
++				return { state: "backlog" };
++			}
++			if (backlog) await this.ctx.storage.delete(EDGE_FLUSH_BACKLOG_KEY);
++			return {
++				state: this.#hasPendingTombstones() ? "queued" : "none",
++				...backlog?.flushAt === void 0 ? {} : { flushAt: backlog.flushAt }
++			};
++		});
+ 	}
+ 	async claimRevalidation(keyHash, activeRevision, cacheKey, objectKeyPrefix, now, leaseMs) {
+ 		const claim = this.ctx.storage.transactionSync(() => {
+@@ -853,16 +861,20 @@ var CacheMetadata = class extends DurableObject {
+ 					await object?.body.cancel();
+ 					return completed(tombstoned);
+ 				}
+-				const restale = stale !== void 0 && !tombstoned && currentRevision !== void 0 && currentRevision >= stale.sourceRevision;
++				const restale = stale !== void 0 && !tombstoned
++					&& object?.customMetadata?.revisionPrefix === "1" && object.size >= REVISION_BYTES
++					&& currentRevision !== void 0 && currentRevision >= stale.sourceRevision;
+ 				if (object && !restale) await object.body.cancel();
+-				if (await this.env.CACHE_BODIES.put(entry.objectKey, restale && object ? object.body : /* @__PURE__ */ new Uint8Array(), {
++				const prefix = revisionPrefix(entry.revision);
++				if (await this.env.CACHE_BODIES.put(entry.objectKey, restale ? await replaceRevisionPrefix(object, prefix) : prefix, {
+ 					onlyIf: current ? { etagMatches: current.etag } : { etagDoesNotMatch: "*" },
+-					customMetadata: restale && object ? {
++					customMetadata: restale ? {
+ 						...object.customMetadata,
+ 						latestRevision: String(entry.revision),
+ 						freshUntil: String(stale.freshUntil),
+ 						swrUntil: String(stale.swrUntil)
+ 					} : {
++						revisionPrefix: "1",
+ 						latestRevision: String(entry.revision),
+ 						tombstoned: "1"
+ 					}
+@@ -883,7 +895,8 @@ var CacheMetadata = class extends DurableObject {
+ 		for (const batch of batches(entries, MAX_SQL_PARAMETERS / 2)) this.ctx.storage.sql.exec(`DELETE FROM pending_r2_tombstones
+         WHERE r2_complete = 1 AND edge_purge_complete = 1 AND (${batch.map(() => "(key_hash = ? AND revision = ?)").join(" OR ")})`, ...batch.flatMap((entry) => [entry.keyHash, entry.revision]));
+ 	}
+-	async drainPendingTombstones(limit, keyHash, afterKeyHash, tombstoneSequence) {
++	/** Patched (#755): `throughSequence` bounds a settlement's drain to its snapshot. */
++	async drainPendingTombstones(limit, keyHash, afterKeyHash, tombstoneSequence, throughSequence) {
+ 		const filters = ["r2_complete = 0"];
+ 		const parameters = [];
+ 		if (keyHash !== void 0) {
+@@ -898,6 +911,11 @@ var CacheMetadata = class extends DurableObject {
+ 			filters.push("tombstone_sequence = ?");
+ 			parameters.push(tombstoneSequence);
+ 		}
++		// Patched (#755): a settlement drains everything queued up to its snapshot.
++		if (throughSequence !== void 0) {
++			filters.push("tombstone_sequence <= ?");
++			parameters.push(throughSequence);
++		}
+ 		parameters.push(limit);
+ 		const rows = this.ctx.storage.sql.exec(`SELECT * FROM pending_r2_tombstones
+         WHERE ${filters.join(" AND ")}
+@@ -930,11 +948,25 @@ var CacheMetadata = class extends DurableObject {
+ 			purged
+ 		};
+ 	}
+-	listPendingEdgePurges(limit, tombstoneSequence) {
+-		const sequenceFilter = tombstoneSequence === void 0 ? "" : " AND tombstone_sequence = ?";
++	/** Patched (#755): `throughSequence` lists everything queued up to a settlement's snapshot. */
++	listPendingEdgePurges(limit, tombstoneSequence, throughSequence, edgeInvalidate) {
++		const filters = ["r2_complete = 1", "edge_purge_complete = 0"];
++		const parameters = [];
++		if (tombstoneSequence !== void 0) {
++			filters.push("tombstone_sequence = ?");
++			parameters.push(tombstoneSequence);
++		}
++		if (throughSequence !== void 0) {
++			filters.push("tombstone_sequence <= ?");
++			parameters.push(throughSequence);
++		}
++		if (edgeInvalidate !== void 0) {
++			filters.push("edge_invalidate = ?");
++			parameters.push(edgeInvalidate);
++		}
+ 		return this.ctx.storage.sql.exec(`SELECT * FROM pending_r2_tombstones
+-        WHERE r2_complete = 1 AND edge_purge_complete = 0${sequenceFilter}
+-        ORDER BY key_hash LIMIT ?`, ...tombstoneSequence === void 0 ? [] : [tombstoneSequence], limit).toArray().map(pendingEntryFromRow);
++        WHERE ${filters.join(" AND ")}
++        ORDER BY key_hash LIMIT ?`, ...parameters, limit).toArray().map(pendingEntryFromRow);
+ 	}
+ 	markTombstonesEdgePurged(entries) {
+ 		this.ctx.storage.transactionSync(() => {
+@@ -946,6 +978,115 @@ var CacheMetadata = class extends DurableObject {
+ 		this.ctx.storage.sql.exec(`DELETE FROM pending_r2_tombstones
+       WHERE r2_complete = 1 AND edge_purge_complete = 0 AND tombstone_sequence <= ?`, tombstoneSequence);
+ 	}
++	/**
++	* Patched (#755): settle one page of this object's tombstones for a purge or
++	* invalidate. A settlement covers everything queued here when its first page
++	* starts: the caller's own tombstones, and any an earlier refused or
++	* interrupted call left, which a same-scope retry can no longer match. A page
++	* writes at most 400 R2 tombstones, then sends at most 400 edge updates per operation, like
++	* one alarm retry; the caller passes `throughSequence` back for the next page
++	* until `done`. Callers asking for a page before it starts share it, and
++	* pages never overlap each other or the alarm's retry, so they never send
++	* a row twice at once. Two paths outside this queue can still repeat a
++	* row's edge update alongside a page: the binding's write-failure
++	* reconciliation (`invalidatePublishedRevision`), which drains and purges
++	* one key itself, and an edge request abandoned after
++	* `SETTLE_EDGE_TIMEOUT_MS`, which may still be in flight when a later page
++	* or the alarm resends its rows. Both repeat only an idempotent edge update.
++	* A refused edge request does not stop the R2 updates: R2 answers every
++	* edge miss, so the settlement's later pages still write every R2 update
++	* up to the snapshot. If either operation was refused in the last flush, those later pages write R2 only; a first page always sends.
++	* `edgePurgeAccepted` is true only when nothing up to the snapshot is still
++	* pending, or its edge work is scheduled and all R2 writes succeeded.
++	*/
++	async settleTombstones(throughSequence, edgeFlushAt) {
++		if (!this.#hasPendingTombstones(throughSequence)) return {
++			done: true,
++			edgePurgeAccepted: true,
++			failures: []
++		};
++		const pageKey = `${throughSequence}:${edgeFlushAt ?? "inline"}`;
++		let page = this.#queuedPages.get(pageKey);
++		if (!page) {
++			page = this.#exclusive(() => {
++				this.#queuedPages.delete(pageKey);
++				return this.#settlePage(throughSequence ?? this.tombstoneSequence(), throughSequence !== void 0, edgeFlushAt);
++			});
++			this.#queuedPages.set(pageKey, page);
++		}
++		return page;
++	}
++	#hasPendingTombstones(throughSequence) {
++		return (throughSequence === void 0 ? this.ctx.storage.sql.exec("SELECT EXISTS(SELECT 1 FROM pending_r2_tombstones) AS pending") : this.ctx.storage.sql.exec("SELECT EXISTS(SELECT 1 FROM pending_r2_tombstones WHERE tombstone_sequence <= ?) AS pending", throughSequence)).one().pending === 1;
++	}
++	#exclusive(task) {
++		const run = this.#tombstoneWork.then(task);
++		this.#tombstoneWork = run.then(() => {}, () => {});
++		return run;
++	}
++	async #settlePage(throughSequence, continued, edgeFlushAt) {
++		if (!this.#hasPendingTombstones(throughSequence)) return {
++			done: true,
++			edgePurgeAccepted: true,
++			failures: [],
++			throughSequence
++		};
++		const { failures } = await this.drainPendingTombstones(PENDING_TOMBSTONE_FLUSH_LIMIT, void 0, void 0, void 0, throughSequence);
++		if (edgeFlushAt !== void 0 && await this.scheduleEdgeFlush(edgeFlushAt)) return {
++			done: failures.length > 0 || !this.#hasPendingR2Updates(throughSequence),
++			edgePurgeAccepted: failures.length === 0,
++			failures,
++			throughSequence
++		};
++		let flushed = false;
++		if (!continued || !this.#edgeRefused) try {
++			flushed = await this.#flushEdgePurges(throughSequence, PENDING_TOMBSTONE_FLUSH_LIMIT);
++		} catch (error) {
++			failures.push(error instanceof Error ? error.message : String(error));
++		}
++		const pending = this.#hasPendingTombstones(throughSequence);
++		return {
++			// A refused or skipped edge flush ends the settlement only once no R2 update up to the snapshot is left.
++			done: failures.length > 0 || !pending || !flushed && !this.#hasPendingR2Updates(throughSequence),
++			edgePurgeAccepted: flushed && !pending,
++			failures,
++			throughSequence
++		};
++	}
++	#hasPendingR2Updates(throughSequence) {
++		return this.ctx.storage.sql.exec("SELECT EXISTS(SELECT 1 FROM pending_r2_tombstones WHERE r2_complete = 0 AND tombstone_sequence <= ?) AS pending", throughSequence).one().pending === 1;
++	}
++	/** Flush up to `limit` rows per operation. A refusal leaves only that operation's remaining batches for retry. */
++	async #flushEdgePurges(throughSequence, limit) {
++		let anyRefused = false;
++		for (const edgeInvalidate of [0, 1]) {
++			for (let sent = 0; sent < limit;) {
++				const batch = this.listPendingEdgePurges(Math.min(SETTLE_EDGE_BATCH_SIZE, limit - sent), void 0, throughSequence, edgeInvalidate);
++				if (!batch.length) break;
++				if (!await this.#purgeEdges(batch)) {
++					anyRefused = true;
++					break;
++				}
++				this.markTombstonesEdgePurged(batch);
++				sent += batch.length;
++			}
++		}
++		this.#edgeRefused = anyRefused;
++		return !anyRefused;
++	}
++	async #purgeEdges(entries) {
++		const request = this.getR2TombstoneEdgePurger().purgeR2TombstoneEdges(entries);
++		request.catch(() => {});
++		let timer;
++		const timedOut = new Promise((resolve) => {
++			timer = setTimeout(() => resolve([]), SETTLE_EDGE_TIMEOUT_MS);
++		});
++		try {
++			return (await Promise.race([request, timedOut])).length === entries.length;
++		} finally {
++			clearTimeout(timer);
++		}
++	}
+ 	inspect() {
+ 		return storedEntriesFromRows(this.ctx.storage.sql.exec("SELECT * FROM entries ORDER BY cache_key").toArray());
+ 	}
+diff --git a/dist/r2-revision.js b/dist/r2-revision.js
+new file mode 100644
+index 0000000..493e1bc
+--- /dev/null
++++ b/dist/r2-revision.js
+@@ -0,0 +1,24 @@
++// R2 conditions compare body ETags. Include the SQLite revision even when
++// only freshness or tombstone metadata changes on the active object.
++const REVISION_BYTES = 8;
++function revisionPrefix(revision) {
++	const bytes = new Uint8Array(REVISION_BYTES);
++	new DataView(bytes.buffer).setBigUint64(0, BigInt(revision));
++	return bytes;
++}
++// Return a fresh stream with the old prefix removed and, for a stale rewrite,
++// the replacement prepended. R2 PUT requires a stream with a known length.
++async function replaceRevisionPrefix(object, prefix) {
++	const reader = object.body.getReader({ mode: "byob" });
++	try {
++		const { value } = await reader.readAtLeast(REVISION_BYTES, new Uint8Array(REVISION_BYTES));
++		if (value.byteLength !== REVISION_BYTES) throw new Error("R2 revision prefix is incomplete");
++	} finally {
++		reader.releaseLock();
++	}
++	const body = prefix ? object.body.pipeThrough(new TransformStream({
++		start(controller) { controller.enqueue(prefix); }
++	})) : object.body;
++	return body.pipeThrough(new FixedLengthStream(object.size - REVISION_BYTES + (prefix?.byteLength ?? 0)));
++}
++export { REVISION_BYTES, replaceRevisionPrefix, revisionPrefix };

@@ -4,7 +4,7 @@ export default {
   packageEntries: {
     runtimeKind: (key) => key === './sentry' || key === './sentry-error-data' || key === './redaction'
       || key === './browser-failure-channel' || key === './request-lifetime' || key === './failure-limits'
-      || key === './production-readiness-secret'
+      || key === './expected-rejection' || key === './production-readiness-secret'
       ? 'browser-safe'
       : key.startsWith('./browser-sentry') || key === './error-reporting-preference' ? 'client' : 'server',
     // Test fakes are test-support entries, which only unit tests may import.
@@ -21,7 +21,7 @@ export default {
   allowedEdges: {
     'monitoring.failure-phase': ['monitoring.failure-limits', 'monitoring.redaction', 'monitoring.tracing'],
     'monitoring.response-lifecycle': ['monitoring.failure-phase'],
-    'monitoring.tracing': ['monitoring.redaction'],
+    'monitoring.tracing': ['monitoring.expected-rejection', 'monitoring.redaction'],
     'monitoring.sentry': ['crypto.native', 'monitoring.redaction'],
     'monitoring.sentry-error-data': ['monitoring.failure-limits', 'monitoring.redaction'],
     'monitoring.cloudflare-sentry': ['monitoring.failure-limits', 'monitoring.sentry-error-data'],

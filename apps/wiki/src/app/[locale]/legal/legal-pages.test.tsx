@@ -56,6 +56,15 @@ describe('disclaimer legal page', () => {
     expect(screen.getByRole('link', { name: '联系 Discord 隐私团队' })).toHaveAttribute('href', 'mailto:privacy@discord.com');
   });
 
+  it('names the Chinese legal document address canonical with both languages as alternates', async () => {
+    const metadata = await generateMetadata({ params: Promise.resolve({ locale: 'zh' }) });
+
+    expect(metadata.alternates).toEqual({
+      canonical: '/zh/legal/disclaimer',
+      languages: { en: '/legal/disclaimer', zh: '/zh/legal/disclaimer', 'x-default': '/legal/disclaimer' },
+    });
+  });
+
   it('links the header navigation to the canonical legal document', () => {
     render(<LegalLayout><div>content</div></LegalLayout>);
 

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { workshopRegistryPublicationBusinessPort } from '@daoyuan/publication/server/registry-publication-business-port';
+import { projectPackageRelease } from '@daoyuan/publication/server/release-projector';
 import { registryAvailablePackageSchemaV6 } from '@daoyuan/domain/registry/snapshot';
 import { decodeReleaseDocumentWire, releaseDocumentCounts } from '@daoyuan/domain/registry/release-document';
 import { readVerifiedPublicationArtifact } from '@daoyuan/publication/server/verified-build-content';
@@ -14,15 +15,11 @@ import { encodeProjectedReleaseDocument } from '../src/server/publication/projec
 import { projectReleaseDocumentWireV1 } from '../src/server/publication/release-document-projector';
 import { publishReleaseDocumentObjectV1 } from '../src/server/publication/object-publisher';
 import { createLargePublicationRead } from './large-publication-fixture';
+import { createMemoryProbeSamples } from './memory-probe-samples';
 
 const shape = process.argv[2];
 assert(shape === 'dense' || shape === 'prose' || shape === 'unsplittable' || shape === 'script');
-const samples: Array<{ stage: string; heap: number; arrayBuffers: number }> = [];
-function sample(stage: string) {
-  const { heapUsed, arrayBuffers } = process.memoryUsage();
-  samples.push({ stage, heap: heapUsed, arrayBuffers });
-  if (process.env.DAOYUAN_MEMORY_PROBE_VERBOSE === 'true') process.stderr.write(`${JSON.stringify(samples.at(-1))}\n`);
-}
+const { samples, sample } = createMemoryProbeSamples();
 
 async function buildAndProject(shape: Parameters<typeof createLargePublicationRead>[0]) {
   const { read, bytes, signatureVerifier } = await createLargePublicationRead(shape);
@@ -93,7 +90,7 @@ try {
 } finally {
   await rm(directory, { recursive: true });
 }
-const release = workshopRegistryPublicationBusinessPort.projectPackageRelease(read, read.build.data.builtAt);
+const release = projectPackageRelease(read, read.build.data.builtAt);
 assert.equal(release.artifact.sha256, read.build.data.artifact.sha256);
 assert.equal(release.authoringSnapshot.data.sourceContentHash, read.submissionContent.hash);
 sample('private-release');

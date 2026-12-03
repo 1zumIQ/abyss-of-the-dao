@@ -14,6 +14,7 @@ import {
 import {
   useApplauseCharacterConsumer,
   useApplauseStore,
+  useApplauseStoreReady,
 } from '@daoyuan/applause/client/provider';
 import type {
   ApplauseActionFailure,
@@ -26,6 +27,8 @@ import {
   createApplauseEmbedReadyMessage,
   decodeApplauseHostMessage,
   encodeApplauseEmbedMessage,
+  isApplauseGestureStart,
+  PendingApplauseGesture,
   type ApplauseEmbedAnchor,
   type ApplauseEmbedGestureIntent,
   type ApplauseEmbedMessage,
@@ -45,11 +48,6 @@ type ActiveOwner = {
   ownerId: string;
   revision: number;
   target: ApplauseEmbedTarget;
-};
-
-type QueuedGestureSequence = {
-  active: ActiveOwner;
-  intents: ApplauseEmbedGestureIntent[];
 };
 
 const CHANNEL_PATTERN = /^[a-z0-9_-]{16,128}$/i;
@@ -125,11 +123,11 @@ export function ApplauseEmbedClient({
   const parentOriginRef = useRef<string | undefined>(undefined);
   /** The interaction that last applauded each character, for results that settle later. */
   const store = useApplauseStore();
+  const storeReady = useApplauseStoreReady();
   const writeOwnersRef = useRef(new Map<number, WriteOwners[]>());
   const activeRef = useRef<ActiveOwner | undefined>(undefined);
   const controllerRef = useRef<ApplauseGestureController | undefined>(undefined);
-  const queuedGestureRef = useRef<QueuedGestureSequence | undefined>(undefined);
-  const queuedGestureClearTimerRef = useRef<number | undefined>(undefined);
+  const queuedGestureRef = useRef<PendingApplauseGesture | undefined>(undefined);
   const lastSurfaceRef = useRef<ApplauseEmbedSurface>('closed');
   const feedbackOpenRef = useRef(false);
   const [active, setActive] = useState<ActiveOwner | undefined>(undefined);
@@ -168,47 +166,14 @@ export function ApplauseEmbedClient({
     publishForActive({ type: 'surface', payload: { surface: nextSurface } });
   }, [publishForActive]);
 
-  const clearQueuedGesture = useCallback(() => {
-    if (queuedGestureClearTimerRef.current !== undefined) {
-      window.clearTimeout(queuedGestureClearTimerRef.current);
-      queuedGestureClearTimerRef.current = undefined;
-    }
-    queuedGestureRef.current = undefined;
-  }, []);
-
   const dismissSurface = useCallback(() => {
     controllerRef.current?.cancel();
-    clearQueuedGesture();
+    queuedGestureRef.current = undefined;
     dismissPrompt();
     document.dispatchEvent(new CustomEvent('daoyuan:applause-feedback-close'));
     feedbackOpenRef.current = false;
     publishSurface('closed');
-  }, [clearQueuedGesture, dismissPrompt, publishSurface]);
-
-  const applyGesture = useCallback((intent: ApplauseEmbedGestureIntent): boolean => {
-    const controller = controllerRef.current;
-    if (!controller) return false;
-    switch (intent.kind) {
-      case 'pointer-start':
-        controller.startPointer(intent);
-        return true;
-      case 'pointer-move':
-        controller.movePointer(intent);
-        return true;
-      case 'pointer-end':
-        controller.endPointer(intent.pointerId);
-        return true;
-      case 'pointer-cancel':
-        controller.cancelPointer(intent.pointerId);
-        return true;
-      case 'key-start':
-        controller.startKey(intent);
-        return true;
-      case 'key-end':
-        controller.endKey(intent.key);
-        return true;
-    }
-  }, []);
+  }, [dismissPrompt, publishSurface]);
 
   const replaceActive = useCallback((next: ActiveOwner) => {
     const current = activeRef.current;
@@ -218,7 +183,7 @@ export function ApplauseEmbedClient({
     ) {
       controllerRef.current?.cancel();
       controllerRef.current = undefined;
-      clearQueuedGesture();
+      queuedGestureRef.current = undefined;
       dismissPrompt();
       feedbackOpenRef.current = false;
       lastSurfaceRef.current = 'closed';
@@ -226,7 +191,7 @@ export function ApplauseEmbedClient({
     }
     activeRef.current = next;
     setActive(next);
-  }, [clearQueuedGesture, dismissPrompt]);
+  }, [dismissPrompt]);
 
   useEffect(() => {
     if (!channelId) return undefined;
@@ -253,12 +218,14 @@ export function ApplauseEmbedClient({
           target,
         } satisfies ActiveOwner;
         replaceActive(next);
-        if (!applyGesture(message.payload.intent)) {
-          queuedGestureRef.current = appendQueuedGesture(
-            queuedGestureRef.current,
-            next,
-            message.payload.intent,
-          );
+        const intent = message.payload.intent;
+        const queued = queuedGestureRef.current;
+        if (queued) {
+          queued.update(intent, document);
+        } else if (controllerRef.current) {
+          applyGesture(controllerRef.current, intent);
+        } else if (isApplauseGestureStart(intent)) {
+          queuedGestureRef.current = new PendingApplauseGesture(intent);
         }
         return;
       }
@@ -276,25 +243,23 @@ export function ApplauseEmbedClient({
       dismissSurface();
       if (message.type === 'release') {
         activeRef.current = undefined;
-        clearQueuedGesture();
+        controllerRef.current = undefined;
         setActive(undefined);
       }
     };
 
     window.addEventListener('message', onMessage);
-    post(createApplauseEmbedReadyMessage(channelId));
     return () => window.removeEventListener('message', onMessage);
   }, [
-    applyGesture,
     channelId,
-    clearQueuedGesture,
     dismissSurface,
     isAllowedVersion,
-    post,
     replaceActive,
   ]);
 
-  useEffect(() => clearQueuedGesture, [clearQueuedGesture]);
+  useEffect(() => {
+    if (channelId && storeReady) post(createApplauseEmbedReadyMessage(channelId));
+  }, [channelId, post, storeReady]);
 
   useEffect(() => {
     document.documentElement.dataset.embed = 'applause';
@@ -331,24 +296,16 @@ export function ApplauseEmbedClient({
 
   const handleControllerChange = useCallback((controller: ApplauseGestureController | null) => {
     controllerRef.current = controller ?? undefined;
-    const queued = queuedGestureRef.current;
-    const current = activeRef.current;
-    if (
-      !controller
-      || !queued
-      || !current
-      || queued.active.ownerId !== current.ownerId
-      || queued.active.revision !== current.revision
-    ) return;
-    for (const intent of queued.intents) applyGesture(intent);
-    if (queuedGestureClearTimerRef.current !== undefined) {
-      window.clearTimeout(queuedGestureClearTimerRef.current);
-    }
-    queuedGestureClearTimerRef.current = window.setTimeout(() => {
-      queuedGestureClearTimerRef.current = undefined;
-      if (queuedGestureRef.current === queued) queuedGestureRef.current = undefined;
-    }, 0);
-  }, [applyGesture]);
+    if (!controller || !queuedGestureRef.current) return;
+    // Let the control finish mounting (including Strict Mode's effect replay)
+    // before delivering input to its authorization and hold lifecycle.
+    queueMicrotask(() => {
+      if (controllerRef.current !== controller) return;
+      const queued = queuedGestureRef.current;
+      queuedGestureRef.current = undefined;
+      if (queued) for (const intent of queued.replay()) applyGesture(controller, intent);
+    });
+  }, []);
 
   const handleFeedbackPresentation = useCallback((
     presentation: ApplauseFeedbackPresentation | null,
@@ -364,14 +321,13 @@ export function ApplauseEmbedClient({
   }, [publishForActive]);
 
   const handleAction = useCallback((count: number, continuous: boolean) => {
-    clearQueuedGesture();
     const current = activeRef.current;
     // A write settles later, possibly after this owner was released or replaced.
     if (current) {
       recordWriteOwner(writeOwnersRef.current, current, store.currentWriteSequence());
     }
     publishForActive({ type: 'action', payload: { count, continuous } });
-  }, [clearQueuedGesture, publishForActive, store]);
+  }, [publishForActive, store]);
 
   useEffect(() => store.subscribeActionFailures((failure: ApplauseActionFailure) => {
     const owners = new Map<string, ActiveOwner>();
@@ -415,7 +371,7 @@ export function ApplauseEmbedClient({
       {surface !== 'closed' ? (
         <ApplauseSurfaceBackdrop onDismiss={dismissSurface} />
       ) : null}
-      {active ? (
+      {active && storeReady ? (
         <ApplauseControl
           key={`${active.ownerId}:${active.revision}`}
           character={{ id: active.target.characterId, name: active.target.label }}
@@ -486,27 +442,27 @@ function readChannelId(): string | undefined {
   return value && CHANNEL_PATTERN.test(value) ? value : undefined;
 }
 
-function appendQueuedGesture(
-  queued: QueuedGestureSequence | undefined,
-  active: ActiveOwner,
-  intent: ApplauseEmbedGestureIntent,
-): QueuedGestureSequence {
-  if (
-    !queued
-    || queued.active.ownerId !== active.ownerId
-    || queued.active.revision !== active.revision
-  ) {
-    return { active, intents: [intent] };
+function applyGesture(controller: ApplauseGestureController, intent: ApplauseEmbedGestureIntent): void {
+  switch (intent.kind) {
+    case 'pointer-start':
+      controller.startPointer(intent);
+      return;
+    case 'pointer-move':
+      controller.movePointer(intent);
+      return;
+    case 'pointer-end':
+      controller.endPointer(intent.pointerId);
+      return;
+    case 'pointer-cancel':
+      controller.cancelPointer(intent.pointerId);
+      return;
+    case 'key-start':
+      controller.startKey(intent);
+      return;
+    case 'key-end':
+      controller.endKey(intent.key);
+      return;
   }
-
-  const intents = [...queued.intents];
-  const previous = intents.at(-1);
-  if (intent.kind === 'pointer-move' && previous?.kind === 'pointer-move') {
-    intents[intents.length - 1] = intent;
-  } else {
-    intents.push(intent);
-  }
-  return { active, intents };
 }
 
 function subscribeToChannel(onStoreChange: () => void): () => void {

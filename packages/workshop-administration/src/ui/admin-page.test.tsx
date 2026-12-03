@@ -53,7 +53,7 @@ function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
 function renderAdminPage(
   section: 'card-manifests' | 'cleanup' | 'packages' | 'publishers',
   search?: ComponentProps<typeof AdministrationPage>['search'],
-  navigation?: WorkshopAdministrationNavigationViewV1,
+  navigation: WorkshopAdministrationNavigationViewV1 = administrator,
 ) {
   return render(
     <MobileShell
@@ -84,7 +84,7 @@ const reviewer: WorkshopAdministrationNavigationViewV1 = {
 const administrator: WorkshopAdministrationNavigationViewV1 = {
   access: 'administrator',
   destinations: ['review', 'packages', 'wiki', 'card-manifests', 'publishers', 'cleanup', 'notifications'],
-  counts: { pendingReviews: 0, stalledCleanup: 100, failedWikiRuns: null },
+  counts: { pendingReviews: 0, stalledCleanup: 0, failedWikiRuns: 0 },
 };
 
 async function openMobileMenu() {
@@ -230,7 +230,9 @@ describe('AdministrationPage', () => {
   });
 
   it('counts only queues with something waiting and caps a long one', () => {
-    renderAdminPage('cleanup', undefined, administrator);
+    renderAdminPage('cleanup', undefined, {
+      ...administrator, counts: { pendingReviews: 0, stalledCleanup: 100, failedWikiRuns: null },
+    });
 
     expect(within(rail()).getByRole('link', { name: REVIEW_DESK })).toBeVisible();
     expect(within(rail()).getByRole('link', {

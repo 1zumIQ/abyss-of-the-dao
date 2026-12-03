@@ -81,6 +81,7 @@ import {
   projectWorkshopTavernRuntimeContent,
 } from './inventory';
 import { createWorkshopTavernOwnerBridge } from '../entrypoint/owner-bridge';
+import { createOwnerHost } from '../entrypoint/__fixtures__/owner-host';
 import type { HostFailureReport, HostFailureReporter } from '../host-operations/report';
 import {
   createTavernHelperHostFixture,
@@ -955,6 +956,7 @@ function plan(
     installationOwnership = 'manual',
     bodyMode = 'restore-signed',
     entryKind = 'worldbook',
+    entryIds = [entryId],
   }: Readonly<{
     version?: string;
     sha256?: string;
@@ -964,6 +966,7 @@ function plan(
     installationOwnership?: 'manual' | 'automatic';
     bodyMode?: 'preserve-current' | 'restore-signed';
     entryKind?: 'worldbook' | 'character';
+    entryIds?: readonly string[];
   }> = {},
 ): WorkshopTavernApplyPlanV2 {
   const snapshot = capturedSnapshot(snapshotId);
@@ -1005,19 +1008,20 @@ function plan(
         ? [{
             release: planRelease(selectedRelease),
             installationOwnership,
-            entries: [{
+            entries: entryIds.map((entryId) => ({
               entryId,
               kind: entryKind,
               enabled,
               body: { mode: bodyMode },
-            }],
+            })),
           }]
         : [],
       cardRegexes: [],
       primaryWorldbooks: [],
     },
   });
-  if (installed) {
+  if (!installed) return selectedPlan;
+  for (const entryId of entryIds) {
     registerSignedEntry(selectedPlan.target.packages[0]!.release, entryId, {
       entryId,
       kind: entryKind,
@@ -1861,20 +1865,9 @@ describe('Workshop Tavern controller', () => {
   it('keeps same-named entries distinct and preserves brackets in their titles', async () => {
     const harness = createHarness();
     const initial = await capture(harness);
-    const originalPlan = plan(initial.snapshotId);
-    const originalPackage = originalPlan.target.packages[0]!;
     const entryIds = [entryId, managedRegexEntryIds[0]];
-    const selectedPlan = currentPlan({
-      ...originalPlan,
-      target: {
-        ...originalPlan.target,
-        packages: [{
-          ...originalPackage,
-          entries: entryIds.map((entryId) => ({ ...originalPackage.entries[0]!, entryId })),
-        }],
-      },
-    });
-    for (const entryId of entryIds) registerSignedEntry(originalPackage.release, entryId, {
+    const selectedPlan = plan(initial.snapshotId, { entryIds });
+    for (const entryId of entryIds) registerSignedEntry(selectedPlan.target.packages[0]!.release, entryId, {
       entryId, kind: 'worldbook', defaultEnabled: true,
       content: { displayName: '示例[同名]', images: [], worldbook: signedWorldbook() },
     });
@@ -2749,6 +2742,82 @@ describe('Workshop Tavern controller', () => {
 
     expect(adapter.state.regexes).toEqual([{ ...ordinaryRegex, enabled: false }]);
     expect(adapter.state.worldbooks).toEqual(before);
+  });
+
+  describe('duplicate UIDs in a managed Worldbook', () => {
+    const regex = builtinRegex(0, 'ordinary-target');
+    let harness: ReturnType<typeof createHarness>;
+
+    beforeEach(async () => {
+      harness = createHarness();
+      const { adapter } = harness;
+      adapter.state = { ...adapter.state, regexes: [regex] };
+      const initial = await capture(harness);
+      await apply(harness, plan(initial.snapshotId, {
+        entryIds: [entryId, 'entry_01890d57-02d8-7cc1-98a1-123456789abd'],
+      }), 'action_install_before_uid_collision');
+      adapter.calls.length = 0;
+    });
+
+    function shareUid(from: 'ordinary' | 'Binding', to: 'Binding' | 'Ledger' | 'second ordinary') {
+      const { adapter } = harness;
+      const book = adapter.state.worldbooks[0]!;
+      const [first, second] = book.entries.filter(({ name }) => name.startsWith('[MOD]'));
+      const entries = {
+        ordinary: first!,
+        'second ordinary': second!,
+        Binding: book.entries.find(({ name }) => name === WORKSHOP_TAVERN_BINDING_ENTRY_NAME)!,
+        Ledger: book.entries.find(({ name }) => name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME)!,
+      };
+      adapter.state = {
+        ...adapter.state,
+        worldbooks: [{
+          ...book,
+          entries: book.entries.map((entry) => entry === entries[to] ? { ...entry, uid: entries[from].uid } : entry),
+        }],
+      };
+    }
+
+    it.each([
+      ['ordinary', 'Binding'], ['ordinary', 'Ledger'], ['Binding', 'Ledger'], ['ordinary', 'second ordinary'],
+    ] as const)('rejects capture when %s and %s share a UID', async (from, to) => {
+      shareUid(from, to);
+      await harness.send({ ...frameBase(), type: 'capture-snapshot', actionId: 'capture_duplicate_uid' });
+
+      expect(harness.emitted.at(-1)).toMatchObject({
+        type: 'failure', code: 'host-incompatible', partial: false,
+        diagnostic: { stage: 'content-projection', field: 'worldbook', reason: 'worldbook-entry-invalid' },
+      });
+      expect(harness.adapter.calls).toEqual([]);
+    });
+
+    it.each([
+      ['ordinary', 'Binding', 'Regex switch'], ['Binding', 'Ledger', 'uninstall'],
+    ] as const)('rejects a new %s/%s collision before a prepared %s', async (from, to, operation) => {
+      const { adapter } = harness;
+      const snapshot = await capture(harness);
+      const prepared = await prepare(harness, withCardRegexes(
+        removalPlan(snapshot.snapshotId, operation === 'uninstall' ? [packageId] : []),
+        [ordinaryRegexChange(snapshot, regex, false)],
+      ));
+      shareUid(from, to);
+      const before = clone(adapter.state);
+
+      await harness.send({
+        ...frameBase(),
+        type: 'apply-prepared',
+        actionId: 'apply_duplicate_uid',
+        previewId: prepared.previewId,
+      });
+
+      expect(harness.emitted.at(-1)).toMatchObject({
+        type: 'failure', code: 'write-failed', partial: false,
+        diagnostic: { stage: 'apply-preflight', field: 'worldbook', reason: 'worldbook-entry-invalid' },
+      });
+      expect(adapter.calls).toEqual([]);
+      expect(adapter.state.regexes).toEqual(before.regexes);
+      expect(adapter.state.worldbooks).toEqual(before.worldbooks);
+    });
   });
 
   it('rejects a binding above the current character Worldbook capacity before any write', async () => {
@@ -5799,6 +5868,31 @@ describe('Workshop Tavern controller', () => {
       vi.restoreAllMocks();
     });
 
+    it.each(['deadline', 'session close'] as const)(
+      'does not submit a Worldbook edit when its native module loads after %s',
+      async (stop) => {
+        const { adapter, harness, applyMessage } = await prepareApply();
+        const host = createOwnerHost({ nativeWorldbooks: true });
+        vi.useFakeTimers();
+        const bridge = createWorkshopTavernOwnerBridge(host.window, undefined, async () => {
+          if (stop === 'deadline') await vi.advanceTimersByTimeAsync(60_000);
+          else harness.controller.invalidate();
+          return host.loadWorldInfoModule();
+        });
+        adapter.replaceWorldbook = createSillyTavernWorkshopAdapter(bridge).replaceWorldbook;
+        await harness.send(applyMessage('action_apply_load_worldbook'));
+
+        expect(host.writesOf('editWorldbook')).toEqual([]);
+        expect(harness.emitted.at(-1)).toMatchObject({
+          type: 'failure',
+          code: stop === 'deadline' ? 'partial-apply' : 'session-invalid',
+          evidence: { persistence: { writes: [{
+            target: 'managed-worldbook', outcome: stop === 'deadline' ? 'unknown' : 'not-submitted',
+          }] } },
+        });
+      },
+    );
+
     it.each(['before persistence', 'during confirmation'] as const)(
       'reports a timeout %s and fences late completion without continuing the plan',
       async (stage) => {
@@ -5865,8 +5959,11 @@ describe('Workshop Tavern controller', () => {
         expect(harness.emitted.filter(event => event.actionId === actionId
           && (event.type === 'failure' || event.type === 'result'))).toEqual([failure]);
         expect(harness.runtimeRefreshes).toEqual([]);
-        await harness.send({ ...frameBase(), type: 'capture-snapshot', actionId: 'action_recovered_capture_0123456789' });
-        expect(harness.emitted.at(-1)?.type).toBe('snapshot');
+        const recovered = await capture(harness);
+        expect(recovered.worldbookEntries).toMatchObject([{ entry: { enabled: true } }]);
+        await apply(harness, plan(recovered.snapshotId, { enabled: false }), 'action_apply_after_timeout');
+        expect(adapter.state.worldbooks[0]!.entries.find(({ name }) => name.startsWith('[MOD]')))
+          .toMatchObject({ enabled: false });
       },
     );
 

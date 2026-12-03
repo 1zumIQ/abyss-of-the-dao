@@ -67,10 +67,9 @@ const submissionEntrySchemaV1 = workshopEntryUnion(1, 'released');
 
 /**
  * The shipped SubmissionContent envelope versions. Each keeps its
- * `data.assets` members in `submissionAssetSchemaV1`, so a narrow reader that
- * checks the envelope's version can decode a single member on its own.
+ * `data.assets` members in `submissionAssetSchemaV1`.
  */
-export const submissionContentSchemaVersionSchema = z.union([
+const submissionContentSchemaVersionSchema = z.union([
   z.literal(1),
   z.literal(2),
   z.literal(3),
@@ -78,12 +77,35 @@ export const submissionContentSchemaVersionSchema = z.union([
 ]);
 
 /** One frozen asset entry, the same in every shipped SubmissionContent version. */
-export const submissionAssetSchemaV1 = z.strictObject({
+const submissionAssetSchemaV1 = z.strictObject({
   label: displayLabelSchema,
   path: assetPathSchemaV1,
   blobId: blobIdSchema,
   source: validationAssetSourceSchemaV1,
 });
+
+/**
+ * Decodes one `data.assets` member that a narrow reader selected by path,
+ * beside its envelope's `schemaVersion`, without the rest of the
+ * SubmissionContent. Only shipped envelope versions keep that layout (legacy
+ * entry-content markers never touch `data.assets`), and the entry and its
+ * source must name the same blob, as publication planning requires.
+ */
+export function decodeFrozenSubmissionAssetEntry(
+  schemaVersion: unknown,
+  entry: unknown,
+):
+  | Readonly<{ ok: true; asset: z.infer<typeof submissionAssetSchemaV1> }>
+  | Readonly<{ ok: false; reason: 'absent' }>
+  | Readonly<{ ok: false; reason: 'unknown_version' | 'invalid'; error?: z.ZodError }> {
+  const version = submissionContentSchemaVersionSchema.safeParse(schemaVersion);
+  if (!version.success) return Object.freeze({ ok: false, reason: 'unknown_version', error: version.error });
+  if (entry === null || entry === undefined) return Object.freeze({ ok: false, reason: 'absent' });
+  const asset = submissionAssetSchemaV1.safeParse(entry);
+  if (!asset.success) return Object.freeze({ ok: false, reason: 'invalid', error: asset.error });
+  if (asset.data.blobId !== asset.data.source.blobId) return Object.freeze({ ok: false, reason: 'invalid' });
+  return Object.freeze({ ok: true, asset: asset.data });
+}
 
 export const submissionContentDataSchemaV1 = z.object({
   package: packageIdentitySchemaV1,

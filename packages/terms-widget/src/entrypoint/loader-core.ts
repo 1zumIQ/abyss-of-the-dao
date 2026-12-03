@@ -8,6 +8,8 @@ import {
 import { findAccessibleParentWindow, isTavernChatWindow } from '@daoyuan/embed/host/parent-window';
 import { injectWindowModule } from '@daoyuan/embed/host/window-module';
 import {
+  DEFAULT_OWNER_KEY,
+  clearInstalledTavernBridge,
   installTavernBridge,
   type TavernBridge,
 } from '../adapters/silly-tavern/tavern-window-bridge';
@@ -119,8 +121,17 @@ export async function loadTermWidget({
     ...dependencyOverrides,
   };
   const lifetime = createHostOperationScope({ operation: 'term widget loader' });
-  const endWithFrame = (): void => {
+  const endWithFrame = (event: PageTransitionEvent): void => {
     lifetime.end('disposed');
+    if (!event.persisted) return;
+
+    const frame = sourceWindow.frameElement;
+    const suspendedDocument = sourceWindow.document;
+    sourceWindow.addEventListener('pageshow', (shown) => {
+      if (!shown.persisted || sourceWindow.document !== suspendedDocument || frame?.isConnected === false) return;
+      void loadTermWidget({ sourceWindow, runtimeUrl, observer, runtimeReadyTimeoutMs, dependencies })
+        .catch((error: unknown) => notify(observer, { type: 'install-failed', error }));
+    }, { once: true });
   };
   sourceWindow.addEventListener('pagehide', endWithFrame, { once: true });
   lifetime.defer(() => {
@@ -144,7 +155,8 @@ async function loadInFrame(
     runtimeReadyTimeoutMs,
   }: FrameLoad,
 ): Promise<TermWidgetLoaderResult> {
-  const parentWindow = dependencies.findParentWindow(sourceWindow);
+  const parent = dependencies.findParentWindow(sourceWindow);
+  const parentWindow = parent?.document?.defaultView ?? parent;
   const targetWindow = parentWindow ?? sourceWindow;
   const target: TermWidgetLoaderTarget = parentWindow ? 'parent-tavern' : 'current-window';
   notify(observer, {
@@ -155,15 +167,13 @@ async function loadInFrame(
 
   const bridge = parentWindow ? dependencies.createBridge(sourceWindow) : undefined;
   const bridgeKeys = bridge ? Object.keys(bridge) : [];
-  if (parentWindow) {
-    dependencies.installBridge(parentWindow, bridge);
-  }
-  notify(observer, {
-    type: 'bridge-installed',
-    keys: bridgeKeys,
-  });
-
   const existingApi = runtimeApiFrom(targetWindow);
+  // Independently released older runtimes read the bridge from their window.
+  if (parentWindow && !getDefaultOwnerCoordinator(parentWindow, existingApi)) {
+    dependencies.installBridge(parentWindow, bridge);
+    lifetime.defer(() => clearInstalledTavernBridge(parentWindow, bridge));
+  }
+  notify(observer, { type: 'bridge-installed', keys: bridgeKeys });
   let runtimeMode: TermWidgetRuntimeLoadMode;
   let runtimeApi: DaoYuanTermWidgetApi;
 
@@ -208,10 +218,28 @@ async function loadInFrame(
     type: 'runtime-ready',
     mode: runtimeMode,
   });
+  lifetime.throwIfEnded();
+  const lease = getDefaultOwnerCoordinator(targetWindow, runtimeApi)?.acquire(bridge);
+  if (lease) lifetime.defer(lease.release);
   notify(observer, { type: 'install-started' });
-  const instance = adopt(lifetime, await runtimeApi.autoInstall(observer ? {
-    onInstallFailure: (error) => notify(observer, { type: 'install-failed', error }),
-  } : undefined));
+  lifetime.throwIfEnded();
+  const options = observer ? {
+    onInstallFailure: (error: unknown) => {
+      if (!lifetime.ended) notify(observer, { type: 'install-failed', error });
+    },
+  } : undefined;
+  const installed = await (lease ?? runtimeApi).autoInstall(options);
+  let instance: WidgetInstance | undefined;
+  if (!lease) {
+    instance = adopt(lifetime, installed);
+  } else if (installed && !lifetime.ended) {
+    instance = {
+      id: installed.id,
+      refresh: () => { if (!lifetime.ended) installed.refresh(); },
+      uninstall: () => lifetime.end('disposed'),
+    };
+  }
+  if (!instance) lifetime.end('completed');
   notify(observer, {
     type: 'install-completed',
     instance,
@@ -231,10 +259,7 @@ async function loadInFrame(
  * arrives after the frame ended is uninstalled at once.
  */
 function adopt(lifetime: HostOperationScope, instance: WidgetInstance | undefined): WidgetInstance | undefined {
-  if (!instance) {
-    lifetime.end('completed');
-    return undefined;
-  }
+  if (!instance) return undefined;
   if (lifetime.ended) {
     instance.uninstall();
     return undefined;
@@ -267,6 +292,12 @@ async function waitForRuntimeApi(
 function runtimeApiFrom(targetWindow: Window): DaoYuanTermWidgetApi | undefined {
   const api = targetWindow.DaoYuanTermWidget;
   return typeof api?.autoInstall === 'function' ? api : undefined;
+}
+
+function getDefaultOwnerCoordinator(targetWindow: Window, api: DaoYuanTermWidgetApi | undefined) {
+  // An older runtime can replace the public API without clearing this key.
+  const coordinator = targetWindow[DEFAULT_OWNER_KEY];
+  return coordinator?.api === api ? coordinator : undefined;
 }
 
 function runtimeApiForAutoInstall(

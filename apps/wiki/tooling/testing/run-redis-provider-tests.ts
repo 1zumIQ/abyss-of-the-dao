@@ -6,12 +6,13 @@ import { parseRedisRestConfigSchema } from '@daoyuan/redis/config';
 import { loadProjectRuntimeEnv } from '../runtime/runtime-env-loader';
 
 /**
- * Wiki binds these Redis-backed capabilities; each workspace runs its own
- * provider contract suites with its Vitest configuration.
+ * Use the provider-test credentials for disposable keys. Each workspace
+ * runs its own provider contract suites with its Vitest configuration.
  */
 const PROVIDER_TEST_WORKSPACES = [
   '../../packages/auth',
   '../../packages/redis',
+  '../../packages/registry',
   '../../packages/applause',
   '../../packages/sharing',
 ] as const;

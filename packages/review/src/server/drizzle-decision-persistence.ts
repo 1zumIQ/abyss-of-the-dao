@@ -440,7 +440,6 @@ async function persistDecision(
       packageId: lineage.packageId,
       version: lineage.version,
     }),
-    record.target.baseReleaseId,
   );
   if (!persisted.ok) return persisted;
   return persisted.value === null

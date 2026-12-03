@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
+import { wikiGallery, wikiGalleryState } from './fixtures/app-copy';
 import { waitForSettledPage } from './fixtures/settle';
 
 const defaultGalleryPath = `/${DEFAULT_VERSION_KEY}`;
@@ -65,13 +66,33 @@ function maximumBackgroundScrollDelta(
   ]));
 }
 
-// Hover intent prefetches the loading shell only in a production build; a
-// development server never prefetches.
-test('gallery loading stays viewport-aligned without replaying the previous scroll position', {
+test('gallery loading stays aligned with the hydrated desktop filters', { tag: '@production-artifact' }, async ({ page }) => {
+  await page.setViewportSize({ width: 2_048, height: 1_100 });
+  let hydrate!: () => void;
+  const scriptsHeld = new Promise<void>((resolve) => { hydrate = resolve; });
+  await page.route('**/*.js', async (route) => {
+    await scriptsHeld;
+    await route.continue();
+  });
+
+  // The page owns its Suspense fallback. Observe the rendered filters before hydration.
+  const loading = page.getByRole('region', { name: wikiGalleryState('loadingCharacterFilters') });
+  const filters = page.getByRole('region', { name: wikiGallery('characterFilters') });
+  await page.goto(defaultGalleryPath, { waitUntil: 'commit' });
+  let bounds;
+  try {
+    await expect(loading).toBeInViewport({ ratio: 1 });
+    bounds = await loading.boundingBox();
+  } finally {
+    hydrate();
+  }
+  await expect(filters).toBeVisible();
+  await expect.poll(() => filters.boundingBox()).toEqual(bounds);
+});
+
+test('Gallery navigation keeps the scrolled Changelog until the destination commits', {
   tag: '@production-artifact',
-}, async ({
-  page,
-}) => {
+}, async ({ page }) => {
   let navigationStarted = false;
   let releaseNavigation!: () => void;
   const navigationHeld = new Promise<void>((resolve) => { releaseNavigation = resolve; });
@@ -116,53 +137,10 @@ test('gallery loading stays viewport-aligned without replaying the previous scro
   try {
     await gallery.click({ noWaitAfter: true });
     await expect.poll(() => heldNavigations).toBeGreaterThan(0);
-    const loadingFilter = page.locator('.c-filter-panel--loading');
-    await expect(loadingFilter).toBeVisible();
-
-    const filterGeometry = await loadingFilter.evaluate((filter) => {
-      const rect = filter.getBoundingClientRect();
-      const style = getComputedStyle(filter);
-      return {
-        left: rect.left,
-        top: rect.top,
-        viewportBottom: window.innerHeight - rect.bottom,
-        expectedLeft: Number.parseFloat(style.left),
-        expectedTop: Number.parseFloat(style.top),
-        expectedBottom: Number.parseFloat(style.bottom),
-      };
-    });
-    expect(Math.abs(filterGeometry.left - filterGeometry.expectedLeft)).toBeLessThanOrEqual(1);
-    expect(Math.abs(filterGeometry.top - filterGeometry.expectedTop)).toBeLessThanOrEqual(1);
-    expect(
-      Math.abs(filterGeometry.viewportBottom - filterGeometry.expectedBottom),
-    ).toBeLessThanOrEqual(1);
-
-    const transitionFrames = await page.evaluate(async () => {
-      const frames: Array<{ loadingTop: number | null; scrollY: number }> = [];
-      const captureFrame = () => {
-        const loading = document.querySelector<HTMLElement>('.c-gallery-loading');
-        frames.push({
-          loadingTop: loading?.getBoundingClientRect().top ?? null,
-          scrollY: window.scrollY,
-        });
-      };
-
-      captureFrame();
-      for (let frame = 0; frame < 12; frame += 1) {
-        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-        captureFrame();
-      }
-      return frames;
-    });
-    expect(Math.max(...transitionFrames.map(({ scrollY }) => Math.abs(scrollY)))).toBeLessThanOrEqual(1);
-    expect(Math.max(
-      0,
-      ...transitionFrames
-        .map(({ loadingTop }) => loadingTop)
-        .filter((loadingTop): loadingTop is number => loadingTop !== null)
-        .map(Math.abs),
-    )).toBeLessThanOrEqual(1);
-
+    // Gallery has no segment loading boundary, so its tree-only prefetch leaves
+    // the source visible at its reading position until the full response arrives.
+    await expect(page.getByRole('main', { name: 'Changelog' })).toBeVisible();
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(1_000);
   } finally {
     releaseNavigation();
   }

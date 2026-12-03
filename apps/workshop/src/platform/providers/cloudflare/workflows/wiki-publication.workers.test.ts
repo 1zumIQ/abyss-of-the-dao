@@ -165,7 +165,7 @@ it('publishes current selections and moves the pointer in one step', async () =>
 
   const { harness, result } = run(publish, environment);
 
-  await expect(result).resolves.toMatchObject({ status: 'published', writes: 13, withoutSearch: false });
+  await expect(result).resolves.toMatchObject({ status: 'published', writes: 14, withoutSearch: false, projectedDatasets: 1 });
   expect(harness.stepNames()).toEqual(['publish wiki catalog']);
   expect(mocks.withWorkshopDb).toHaveBeenCalledTimes(1);
   const pointer = wikiCurrentPointerCodec.safeDecodeJson(
@@ -216,6 +216,25 @@ it('retries a run whose pointer advance failed and reads the pointer again', asy
   await expect(result).resolves.toMatchObject({ status: 'published' });
   expect(harness.calls).toEqual([{ name: 'publish wiki catalog', attempts: 2, delays: [2_000] }]);
   expect(pointer.read).toHaveBeenCalledTimes(2);
+});
+
+it('replays the advance to the served catalog when a retried run finds it published', async () => {
+  const { pointer, environment } = createNamespace();
+  const apply = pointer.advance.getMockImplementation()!;
+  pointer.advance.mockImplementationOnce(async (request) => {
+    await apply(request);
+    throw new Error('The Wiki answer was lost');
+  });
+  mocks.readSelections.mockResolvedValue(selections('first'));
+
+  const { harness, result } = run(publish, environment);
+
+  const retried = await result;
+  if (retried.task !== 'publish') throw new Error('Expected a publish run');
+  expect(retried).toMatchObject({ status: 'unchanged' });
+  expect(harness.calls).toEqual([{ name: 'publish wiki catalog', attempts: 2, delays: [2_000] }]);
+  expect(pointer.advance.mock.calls.map(([request]) => wikiCatalogPointerAdvanceCodec.decodeJson(request).data))
+    .toEqual([{ from: null, to: retried.catalog }, { from: retried.catalog, to: retried.catalog }]);
 });
 
 it('rereads selections when a throttled write is retried', async () => {
@@ -311,7 +330,7 @@ it('records every run, and warns when the scheduled run or a late run had to pub
   await run(publish, environment).result;
   await run(scheduledPublish, environment).result;
   expect(runs()).toMatchObject([
-    { event: 'wiki.publication_run', task: 'publish', origin: 'editor', status: 'published', writes: 13 },
+    { event: 'wiki.publication_run', task: 'publish', origin: 'editor', status: 'published', writes: 14, projectedDatasets: 1 },
     { event: 'wiki.publication_run', task: 'publish', origin: 'scheduled', status: 'unchanged' },
   ]);
   expect(runs()[0]).toMatchObject({ executionId: 'wf-wiki-publication-workers-test', lagMs: expect.any(Number) });

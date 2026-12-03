@@ -1,10 +1,12 @@
 /** @vitest-environment jsdom */
 
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { SWRConfig } from 'swr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
 
 import type {
   ReviewDecisionsTransportV1,
@@ -28,6 +30,9 @@ const tu = (key: keyof typeof uiMessages.en, parameters?: MessageParameters) => 
 );
 const tc = (key: keyof typeof clientMessages.en, parameters?: MessageParameters) => (
   translate(clientMessages, 'en', key, parameters)
+);
+const shell = (key: keyof typeof workshopShellMessages.en, parameters?: MessageParameters) => (
+  translate(workshopShellMessages, 'en', key, parameters)
 );
 
 vi.mock('next/link', () => ({
@@ -105,14 +110,34 @@ function task(index: number, status: 'failed' | 'running'): ReviewPublicationTas
   };
 }
 
+/** A failed task whose attempt the reviewer may retry. */
+function retryableTask(index: number): ReviewPublicationTaskV1 {
+  const failed = task(index, 'failed');
+  if (failed.operation.status !== 'failed') throw new TypeError('Expected a failed publication task');
+  return {
+    ...failed,
+    operation: {
+      ...failed.operation,
+      canRetry: true,
+      failure: { ...failed.operation.failure, retryable: true },
+    },
+  };
+}
+
 type Reply = Readonly<{ status: number; body?: unknown }> | 'pending';
 
-/** The review API as the browser reaches it, replying by path without its query. */
-function serve(replies: Readonly<Record<string, Reply>>) {
-  const fetchStub = vi.fn(async (input: RequestInfo | URL) => {
-    const href = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-    const reply = replies[new URL(href, window.location.origin).pathname]
-      ?? { status: 500, body: { schemaVersion: 1, data: { code: 'UNEXPECTED_REQUEST', message: href } } };
+const requestUrl = (input: RequestInfo | URL) => new URL(
+  typeof input === 'string' ? input : input instanceof URL ? input.href : input.url,
+  window.location.origin,
+);
+
+/** The review API as the browser reaches it, replying by path, or by the whole URL where a reply needs it. */
+function serve(replies: Readonly<Record<string, Reply | ((url: URL) => Reply)>>) {
+  const fetchStub = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+    const url = requestUrl(input);
+    const route = replies[url.pathname];
+    const reply = (typeof route === 'function' ? route(url) : route)
+      ?? { status: 500, body: { schemaVersion: 1, data: { code: 'UNEXPECTED_REQUEST', message: url.href } } };
     if (reply === 'pending') return new Promise<Response>(() => undefined);
     return new Response(JSON.stringify(reply.body), {
       status: reply.status,
@@ -213,6 +238,77 @@ describe('Review desk frame', () => {
     expect(screen.getByRole('navigation', { name: 'Administration navigation' })).toBeVisible();
     expect(screen.getByRole('heading', { level: 1, name: t('reviewqueuedatapage.reviewQueue') })).toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: tu('desktabs.reviewDesk') })).not.toBeInTheDocument();
+  });
+});
+
+describe('Review desk Publishing retry', () => {
+  const retried = retryableTask(1);
+  const attemptsPath = `${operationsPath}/${retried.operation.releasePublicationId}/attempts`;
+  const receipt = ok({
+    releasePublicationId: retried.operation.releasePublicationId,
+    attemptId: '01890d57-02d8-7cc1-98a1-123456789a04',
+    changed: true,
+  });
+
+  /** The task-list reads sent after the retry's POST. */
+  function operationsReadsAfterRetry(fetchStub: ReturnType<typeof serve>): URL[] {
+    const requests = fetchStub.mock.calls.map(([input, init]) => ({
+      url: requestUrl(input),
+      method: init?.method ?? 'GET',
+    }));
+    const retry = requests.findIndex(({ method }) => method === 'POST');
+    if (retry === -1) return [];
+    return requests.slice(retry + 1)
+      .filter(({ url, method }) => method === 'GET' && url.pathname === operationsPath)
+      .map(({ url }) => url);
+  }
+
+  async function retryRow(fetchStub: ReturnType<typeof serve>) {
+    fireEvent.click(await screen.findByRole('button', {
+      name: tc('publicationretry.retryPublicationOf', {
+        value1: `${retried.approval.displayName} v${retried.operation.version}`,
+      }),
+    }));
+    fireEvent.click(screen.getByRole('button', {
+      name: tc('publicationretryconfirmationpolicy.confirmPublicationRetry'),
+    }));
+    expect(await screen.findByText(tc('publicationretry.publicationRetryRegistered'))).toBeVisible();
+    // Both refreshes are dispatched together, so a second read is already recorded by now.
+    await waitFor(() => expect(operationsReadsAfterRetry(fetchStub)).not.toHaveLength(0));
+  }
+
+  it('a retry on the shown first page reloads it once', async () => {
+    const fetchStub = serve({
+      [operationsPath]: ok({ items: [retried], nextCursor: null }),
+      [attemptsPath]: receipt,
+    });
+    renderDesk({ view: 'publishing', packageType: 'all' });
+
+    await retryRow(fetchStub);
+
+    expect(operationsReadsAfterRetry(fetchStub)).toHaveLength(1);
+  });
+
+  it('a retry on a later page reloads that page once', async () => {
+    const fetchStub = serve({
+      [operationsPath]: (url) => (url.searchParams.has('cursor')
+        ? ok({ items: [retried], nextCursor: null })
+        : ok({
+          items: [task(2, 'running')],
+          nextCursor: {
+            updatedAt: task(2, 'running').operation.updatedAt,
+            releasePublicationId: task(2, 'running').operation.releasePublicationId,
+          },
+        })),
+      [attemptsPath]: receipt,
+    });
+    renderDesk({ view: 'publishing', packageType: 'all' });
+    fireEvent.click(await screen.findByRole('button', { name: shell('pagerlabels.nextPage') }));
+
+    await retryRow(fetchStub);
+
+    expect(operationsReadsAfterRetry(fetchStub).map((url) => url.searchParams.has('cursor')))
+      .toEqual([true]);
   });
 });
 

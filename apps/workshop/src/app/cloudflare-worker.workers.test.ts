@@ -358,7 +358,7 @@ it.each([
 it.each([
   { kind: 'card_manifest_reconciliation', attempts: 1, refresh: true },
   { kind: 'scheduled_reconciliation', attempts: 1, refresh: false },
-  { kind: 'scheduled_reconciliation', attempts: 2, refresh: true },
+  { kind: 'scheduled_reconciliation', attempts: 2, refresh: false },
 ] as const)('refreshes receiving-scope page and API responses before ack: $kind attempt $attempts', async ({
   kind, attempts, refresh,
 }) => {

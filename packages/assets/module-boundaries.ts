@@ -18,6 +18,7 @@ export default {
   ],
   allowedEdges: {
     'assets.server': [
+      'monitoring.expected-rejection',
       'domain.entry-content.resource',
       'schema.canonical-json',
       'blob.workshop',

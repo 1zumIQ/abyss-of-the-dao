@@ -34,7 +34,7 @@ describe('scan eligibility', () => {
     expect(isEligibleScanRoot(
       root as HTMLElement,
       'tavern-assistant-message',
-      connectTavernHelper(tavernBridge),
+      (row) => getMetadataMessageEligibility(row, connectTavernHelper(tavernBridge)),
     )).toBe(true);
   });
 
@@ -61,6 +61,15 @@ describe('scan eligibility', () => {
     expect(getMetadataMessageEligibility(message as HTMLElement, connectTavernHelper(tavernBridge))).toBe(true);
     expect(tavernBridge.getChatMessages).toHaveBeenCalledWith(5, { role: 'assistant', hide_state: 'unhidden' });
     expect(tavernBridge.getChatMessages).toHaveBeenCalledWith(5, { role: 'all' });
+  });
+
+  it('excludes a stale DOM ID when an older Helper clamps its lookup to the last assistant row', () => {
+    const row = document.createElement('div');
+    row.setAttribute('mesid', '100');
+    const host = connectTavernHelper({
+      getChatMessages: () => [{ message_id: 99, role: 'assistant', is_hidden: false }],
+    });
+    expect(getMetadataMessageEligibility(row, host)).toBe(false);
   });
 
   it('falls back to DOM visibility and role checks when metadata is missing', () => {

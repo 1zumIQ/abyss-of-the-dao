@@ -1,80 +1,89 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { buildOpeningDirectory } from '@daoyuan/domain/opening/directory-projection';
-import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
 import {
-  decodeRegistryIndexWire,
+  buildOpeningDirectory,
+  openingDirectoryReleasesOf,
+  type OpeningDirectoryRelease,
+} from '@daoyuan/domain/opening/directory-projection';
+import { identifyOpeningDirectory, type VerifiedOpeningDirectoryV1 } from '@daoyuan/domain/registry/opening-directory';
+import {
   registryIndexWireSchemaV1,
-  registryIndexWireSchemaV3,
   type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
-import { releaseDocumentWireSchemaV1, releaseDocumentWireSchemaV2, identifyReleaseDocument } from '@daoyuan/domain/registry/release-document';
+import { releaseDocumentWireSchemaV1 } from '@daoyuan/domain/registry/release-document';
+import {
+  createOpeningCatalog,
+  openingEntryId as entryId,
+  openingPackageId,
+  publishOpeningCatalogIndex,
+  type OpeningCatalog,
+} from '../../../testing/opening-catalog-fixture';
 import { composeRegistryOpeningDirectory } from './opening-directory-composer';
 
-const packageId = 'dlc:daoyuan.opening_fixture';
-const packageRecordId = '018f0000-0000-7000-8000-000000000001';
-const entryId = (number: number) => `entry_018f0000-0000-7000-8000-${number.toString(16).padStart(12, '0')}`;
-const preset = (name: string) => ({displayName: name, scope: 'partial' as const, values: {protagonist: {name}}});
+const packageId = openingPackageId(0);
+// Documents this size outweigh a directory of the catalog's small presets.
+const PADDED_README_BYTES = 4_096;
 
-async function fixture() {
-  const documents = new Map<string, Uint8Array>();
-  const releases = await Promise.all(['2.0.0', '1.0.0'].map(async version => {
-    const openingPresets = {[entryId(1)]: preset(`First ${version}`), [entryId(2)]: preset(`Second ${version}`)};
-    const document = releaseDocumentWireSchemaV2.parse({
-      schemaVersion: 2, package: {type: 'dlc', id: packageId, name: 'daoyuan.opening_fixture', version, displayName: '开局合集'},
-      summary: 'Opening preset fixture', tags: [], artifact: {sha256: 'a'.repeat(64), byteLength: 256, mediaType: 'application/vnd.daoyuan.dymod+zip'},
-      dependencies: {}, conflicts: {}, entries: {}, openingPresets,
-      ordering: {worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [entryId(2), entryId(1)]},
-      readme: null, styles: {}, assets: {},
-    });
-    const identity = await identifyReleaseDocument(document);
-    const pathname = `packages/${packageRecordId}/releases/${version}/release-document.json`;
-    documents.set(pathname, identity.bytes);
-    return {
-      version, displayName: document.package.displayName, summary: 'Opening preset fixture', tags: [], publishedAt: '2026-09-06T00:00:00.000Z', availability: 'available',
-      artifact: document.artifact, dependencies: {}, conflicts: {}, thumbnail: null,
-      releaseDocument: {pathname, sha256: identity.sha256, byteLength: identity.byteLength, mediaType: 'application/json'},
-      counts: {dependencies: 0, conflicts: 0, worldbookEntries: 0, characterEntries: 0, regexEntries: 0, styles: 0, assets: 0, openingPresets: 2},
-    };
-  }));
-  const empty = await identifyOpeningDirectory(buildOpeningDirectory([]));
-  const index = decodeRegistryIndexWire(registryIndexWireSchemaV3.parse({schemaVersion: 3, cardManifests: [], openingDirectory: openingDirectoryLocator(empty), packages: [{packageId, type: 'dlc', publisher: null, availability: 'available', releases}]}));
-  const readReleaseDocument = vi.fn(async (pathname: string) => {
+function documentReader(documents: ReadonlyMap<string, Uint8Array>) {
+  return vi.fn(async (pathname: string) => {
     const bytes = documents.get(pathname);
     if (!bytes) throw new Error('Missing exact document');
     return bytes;
   });
-  return {index, documents, readReleaseDocument};
 }
 
-async function multiPackageFixture(count: number) {
-  const input = await fixture();
-  const template = availablePackage(input.index);
-  const documents = new Map<string, Uint8Array>();
-  const packages = await Promise.all(Array.from({ length: count }, async (_, index) => {
-    const id = `dlc:daoyuan.opening_${index}`;
-    const releases = await Promise.all(template.releases.map(async release => {
-      const original = JSON.parse(new TextDecoder().decode(input.documents.get(release.releaseDocument.pathname)!));
-      const document = releaseDocumentWireSchemaV2.parse({ ...original, package: {
-        ...original.package, id, name: `daoyuan.opening_${index}`,
-      } });
-      const identity = await identifyReleaseDocument(document);
-      const recordId = `018f0000-0000-7000-8000-${(index + 1).toString(16).padStart(12, '0')}`;
-      const pathname = `packages/${recordId}/releases/${release.version}/release-document.json`;
-      documents.set(pathname, identity.bytes);
-      return { ...release, releaseDocument: { ...release.releaseDocument, pathname, sha256: identity.sha256, byteLength: identity.byteLength } };
-    }));
-    return { ...template, packageId: id, releases };
-  }));
-  const index: RegistryIndex = { ...input.index, packages };
-  return { index, documents };
+async function fixture() {
+  const { index, documents } = await createOpeningCatalog({ packages: 1 });
+  return { index, documents, readReleaseDocument: documentReader(documents) };
 }
 
-function availablePackage(index: RegistryIndex) {
-  const pkg = index.packages[0];
-  if (pkg.availability !== 'available') throw new Error('Expected available fixture');
+function multiPackageFixture(count: number) {
+  return createOpeningCatalog({ packages: count });
+}
+
+function availablePackage(index: RegistryIndex, position = 0) {
+  const pkg = index.packages[position];
+  if (pkg?.availability !== 'available') throw new Error('Expected available fixture');
   return pkg;
+}
+
+/** `index` with the package at `position` replaced by `change(pkg)`. */
+function withPackage(
+  index: RegistryIndex,
+  position: number,
+  change: (pkg: ReturnType<typeof availablePackage>) => RegistryIndex['packages'][number],
+): RegistryIndex {
+  return { ...index, packages: index.packages.map((pkg, candidate) => (
+    candidate === position ? change(availablePackage(index, position)) : pkg
+  )) };
+}
+
+function yankNewest(index: RegistryIndex, position: number): RegistryIndex {
+  return withPackage(index, position, (pkg) => ({
+    ...pkg, releases: [{ ...pkg.releases[0]!, availability: 'yanked' }, ...pkg.releases.slice(1)],
+  }));
+}
+
+/** The authoritative full-read composition, which reuse must reproduce exactly. */
+async function fullRead(
+  catalog: Pick<OpeningCatalog, 'documents'>,
+  index: RegistryIndex,
+  incoming?: Parameters<typeof composeRegistryOpeningDirectory>[0]['incoming'],
+) {
+  return (await composeRegistryOpeningDirectory({
+    index, incoming, readReleaseDocument: documentReader(catalog.documents),
+  })).identity.sha256;
+}
+
+function previousOf(index: RegistryIndex, directory: VerifiedOpeningDirectoryV1 | null | Error) {
+  return {
+    index,
+    readOpeningDirectory: vi.fn(async () => {
+      if (directory instanceof Error) throw directory;
+      return directory;
+    }),
+  };
 }
 
 describe('Registry opening directory publication projection', () => {
@@ -192,5 +201,194 @@ describe('Registry opening directory publication projection', () => {
       name: 'ZodError',
       issues: [expect.objectContaining({ code: 'custom', path: ['data'] })],
     }));
+  });
+});
+
+describe('Registry opening directory reuse of the previous composition', () => {
+  const paddedCatalog = () => createOpeningCatalog({ packages: 3, readmeBytes: PADDED_README_BYTES });
+  const pathnameOf = (index: RegistryIndex, position: number, release: number) => (
+    availablePackage(index, position).releases[release]!.releaseDocument.pathname
+  );
+
+  it('reuses unchanged sources from the previous directory', async () => {
+    const catalog = await paddedCatalog();
+    const target = yankNewest(catalog.index, 1);
+    const readReleaseDocument = documentReader(catalog.documents);
+
+    const directory = await composeRegistryOpeningDirectory({
+      index: target, readReleaseDocument, previous: previousOf(catalog.index, catalog.directory),
+    });
+
+    expect(directory.wire.data.sources).toEqual([
+      { packageId: openingPackageId(0), version: '2.0.0', displayName: '开局合集' },
+      { packageId: openingPackageId(1), version: '1.0.0', displayName: '开局合集' },
+      { packageId: openingPackageId(2), version: '2.0.0', displayName: '开局合集' },
+    ]);
+    expect(directory.wire.data.presets.map(({ source, displayName }) => [source, displayName])).toEqual([
+      [0, 'Second 2.0.0'], [0, 'First 2.0.0'],
+      [1, 'Second 1.0.0'], [1, 'First 1.0.0'],
+      [2, 'Second 2.0.0'], [2, 'First 2.0.0'],
+    ]);
+    expect(directory.identity.sha256).toBe(await fullRead(catalog, target));
+    expect(readReleaseDocument.mock.calls).toEqual([[pathnameOf(catalog.index, 1, 1)]]);
+  });
+
+  it('rebuilds the previous directory without reading documents when no opening input changed', async () => {
+    const catalog = await paddedCatalog();
+    const readReleaseDocument = documentReader(catalog.documents);
+
+    const directory = await composeRegistryOpeningDirectory({
+      index: catalog.index, readReleaseDocument, previous: previousOf(catalog.index, catalog.directory),
+    });
+
+    expect(readReleaseDocument).not.toHaveBeenCalled();
+    expect(directory.identity.sha256).toBe(catalog.directory.identity.sha256);
+    expect(directory.identity.sha256).toBe(await fullRead(catalog, catalog.index));
+  });
+
+  type IndexRelease = ReturnType<typeof availablePackage>['releases'][number];
+  it.each<Readonly<{ fact: string; change: (release: IndexRelease) => IndexRelease; reason: string }>>([
+    { fact: 'summary', change: (release) => ({ ...release, summary: 'Changed summary' }), reason: 'release-presentation-mismatch' },
+    { fact: 'displayName', change: (release) => ({ ...release, displayName: 'Changed display name' }), reason: 'package-identity-mismatch' },
+    {
+      fact: 'ReleaseDocument SHA-256',
+      change: (release) => ({ ...release, releaseDocument: { ...release.releaseDocument, sha256: '0'.repeat(64) } }),
+      reason: 'sha256-mismatch',
+    },
+  ])('rereads and verifies a source whose Index $fact changed', async ({ change, reason }) => {
+    const catalog = await paddedCatalog();
+    // The document bytes stay as published, so only a reread can reject them.
+    const target = withPackage(catalog.index, 1, (pkg) => ({
+      ...pkg, releases: [change(pkg.releases[0]!), ...pkg.releases.slice(1)],
+    }));
+
+    await expect(composeRegistryOpeningDirectory({
+      index: target,
+      readReleaseDocument: documentReader(catalog.documents),
+      previous: previousOf(catalog.index, catalog.directory),
+    })).rejects.toMatchObject({ reason });
+  });
+
+  it('falls back to every candidate document when the previous directory is unavailable', async () => {
+    const catalog = await paddedCatalog();
+    const readReleaseDocument = documentReader(catalog.documents);
+
+    const directory = await composeRegistryOpeningDirectory({
+      index: catalog.index, readReleaseDocument, previous: previousOf(catalog.index, null),
+    });
+
+    expect(readReleaseDocument.mock.calls.map(([pathname]) => pathname).sort())
+      .toEqual([0, 1, 2].map((position) => pathnameOf(catalog.index, position, 0)).sort());
+    expect(directory.identity.sha256).toBe(await fullRead(catalog, catalog.index));
+  });
+
+  it('propagates a failure to fetch the previous directory', async () => {
+    const catalog = await paddedCatalog();
+    const failure = new Error('Previous directory transport failed');
+    const readReleaseDocument = documentReader(catalog.documents);
+
+    await expect(composeRegistryOpeningDirectory({
+      index: catalog.index, readReleaseDocument, previous: previousOf(catalog.index, failure),
+    })).rejects.toBe(failure);
+    expect(readReleaseDocument).not.toHaveBeenCalled();
+  });
+
+  type Incoming = Parameters<typeof composeRegistryOpeningDirectory>[0]['incoming'];
+  it.each<Readonly<{
+    name: string;
+    setup: () => Promise<Readonly<{ catalog: OpeningCatalog; target: RegistryIndex; previousIndex: RegistryIndex; incoming?: Incoming }>>;
+  }>>([
+    {
+      name: 'the previous Index pins no directory',
+      setup: async () => {
+        const catalog = await paddedCatalog();
+        return { catalog, target: catalog.index, previousIndex: { ...catalog.index, openingDirectory: null } };
+      },
+    },
+    {
+      name: 'no selected source is unchanged',
+      setup: async () => {
+        const catalog = await paddedCatalog();
+        return { catalog, target: [0, 1, 2].reduce(yankNewest, catalog.index), previousIndex: catalog.index };
+      },
+    },
+    {
+      name: 'only the incoming release is selected',
+      setup: async () => {
+        const catalog = await createOpeningCatalog({ packages: 1, readmeBytes: PADDED_README_BYTES });
+        const release = availablePackage(catalog.index).releases[0]!;
+        const incoming = { packageId, version: release.version, bytes: catalog.documents.get(release.releaseDocument.pathname)! };
+        return { catalog, target: catalog.index, previousIndex: catalog.index, incoming };
+      },
+    },
+    {
+      name: 'the reusable documents weigh no more than the directory',
+      setup: async () => {
+        const catalog = await createOpeningCatalog({ packages: 3, largePresetsPackage: 0 });
+        return { catalog, target: yankNewest(catalog.index, 0), previousIndex: catalog.index };
+      },
+    },
+  ])('does not read the previous directory when $name', async ({ setup }) => {
+    const { catalog, target, previousIndex, incoming } = await setup();
+    const previous = previousOf(previousIndex, catalog.directory);
+
+    const directory = await composeRegistryOpeningDirectory({
+      index: target, incoming, readReleaseDocument: documentReader(catalog.documents), previous,
+    });
+
+    expect(previous.readOpeningDirectory).not.toHaveBeenCalled();
+    expect(directory.identity.sha256).toBe(await fullRead(catalog, target, incoming));
+  });
+
+  it('uses incoming bytes for a new version and reuses the other packages', async () => {
+    const catalog = await paddedCatalog();
+    // Before the release, package 0 has only its 1.0.0 release.
+    const before = await publishOpeningCatalogIndex(
+      withPackage(catalog.index, 0, (pkg) => ({ ...pkg, releases: pkg.releases.slice(1) })),
+      catalog.documents,
+    );
+    const pathname = pathnameOf(catalog.index, 0, 0);
+    const incoming = { packageId, version: '2.0.0', bytes: catalog.documents.get(pathname)! };
+    const readReleaseDocument = documentReader(catalog.documents);
+    const previous = previousOf(before.index, before.directory);
+
+    const directory = await composeRegistryOpeningDirectory({
+      index: catalog.index, incoming, readReleaseDocument, previous,
+    });
+
+    expect(readReleaseDocument).not.toHaveBeenCalled();
+    expect(previous.readOpeningDirectory).toHaveBeenCalledOnce();
+    expect(directory.identity.sha256).toBe(await fullRead(catalog, catalog.index, incoming));
+  });
+
+  it.each<Readonly<{ field: string; change: (slice: OpeningDirectoryRelease) => OpeningDirectoryRelease }>>([
+    { field: 'version', change: (slice) => ({ ...slice, version: '1.0.0' }) },
+    { field: 'source displayName', change: (slice) => ({ ...slice, displayName: 'Another collection' }) },
+    {
+      field: 'preset count',
+      change: (slice) => {
+        const openingPresetOrder = slice.openingPresetOrder.slice(1);
+        return {
+          ...slice,
+          openingPresetOrder,
+          openingPresets: Object.fromEntries(openingPresetOrder.map((id) => [id, slice.openingPresets[id]!])),
+        };
+      },
+    },
+  ])('rereads a source whose directory slice disagrees with the Index on $field', async ({ change }) => {
+    const catalog = await paddedCatalog();
+    // The published directory with package 1's slice changed in that one field.
+    const slices = openingDirectoryReleasesOf(catalog.directory.wire);
+    const disagreeing = await identifyOpeningDirectory(buildOpeningDirectory([...slices.values()].map((slice) => (
+      slice.packageId === openingPackageId(1) ? change(slice) : slice
+    ))));
+    const readReleaseDocument = documentReader(catalog.documents);
+
+    const directory = await composeRegistryOpeningDirectory({
+      index: catalog.index, readReleaseDocument, previous: previousOf(catalog.index, disagreeing),
+    });
+
+    expect(readReleaseDocument.mock.calls).toEqual([[pathnameOf(catalog.index, 1, 0)]]);
+    expect(directory.identity.sha256).toBe(await fullRead(catalog, catalog.index));
   });
 });

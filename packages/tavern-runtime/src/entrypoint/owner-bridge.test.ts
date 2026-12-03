@@ -25,7 +25,7 @@ function operations(value: unknown): Operations {
 
 /** The owner bridge over `host`, with its operations callable. */
 function ownerBridge(host: OwnerHost): Operations {
-  return operations(createWorkshopTavernOwnerBridge(host.window));
+  return operations(createWorkshopTavernOwnerBridge(host.window, undefined, host.loadWorldInfoModule));
 }
 
 /** The bridge's own writers, or the apply submission writers it publishes. */
@@ -76,7 +76,6 @@ function ownerSource(overrides: Readonly<Record<string, unknown>>): Window {
     getCharWorldbookNames: () => undefined,
     getWorldbook: () => undefined,
     getTavernRegexes: () => undefined,
-    createOrReplaceWorldbook: () => undefined,
     rebindCharWorldbooks: () => undefined,
     builtin: { saveSettings: async () => undefined },
     ...overrides,
@@ -147,28 +146,6 @@ afterEach(() => {
 });
 
 describe('Workshop apply Worldbook submissions', () => {
-  it.each(['managed', 'primary'])('bounds the %s commit event wait without persistence reads', async (kind) => {
-    vi.useFakeTimers();
-    const host = createOwnerHost({ nativeWorldbooks: true });
-    // Neither writer's save is ever announced.
-    host.hooks.writeWorldbook = () => true;
-    host.hooks.saveWorldbook = () => undefined;
-    const writers = writersOf(host, 'apply');
-    const raw = { entries: { target: { uid: 7, disable: false } } };
-    const outcome = Promise.resolve(kind === 'managed'
-      ? writers.createOrReplaceWorldbook!('Managed', [], { render: 'debounced' }, null)
-      : writers.setWorkshopWorldbookEntriesEnabled!('Primary', [{ uid: 7, expectedEnabled: true, enabled: false }], requireCanonicalJson(raw)))
-      .catch((error: unknown) => error);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(host.events.listening('worldinfo_updated')).toBe(1);
-
-    await vi.advanceTimersByTimeAsync(HOST_WRITE_TIMEOUT_MS);
-    expect(await outcome).toMatchObject({ reason: 'host-operation-timeout', timeoutMs: HOST_WRITE_TIMEOUT_MS });
-    expect(host.requests).toEqual([]);
-    expect(host.events.listening('worldinfo_updated')).toBe(0);
-    expect(vi.getTimerCount()).toBe(0);
-  });
-
   it.each([
     ['invalid JSON', '{', 'DAOYUAN_WORKSHOP_MUTATION_NOT_SUBMITTED'],
     ['invalid book shape', '[]', 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT'],
@@ -176,7 +153,7 @@ describe('Workshop apply Worldbook submissions', () => {
     ['duplicate UID', requireCanonicalJson({ entries: { a: { uid: 7 }, b: { uid: 7 } } }), 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT'],
     ['stale switch', requireCanonicalJson({ entries: { a: { uid: 7, disable: true } } }), 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT'],
   ])('rejects primary preflight raw with %s before submission', async (_label, raw, code) => {
-    const host = createOwnerHost({ nativeWorldbooks: true });
+    const host = createOwnerHost();
     const writers = writersOf(host, 'apply');
 
     await expect(writers.setWorkshopWorldbookEntriesEnabled!(
@@ -186,40 +163,139 @@ describe('Workshop apply Worldbook submissions', () => {
     expect(host.requests).toEqual([]);
   });
 
-  it('reports a managed writer removed before submission without issuing reads', async () => {
+  it('fails before submitting a write when the host Worldbook module is unavailable', async () => {
     const host = createOwnerHost();
-    const writers = writersOf(host, 'apply');
-    delete host.globals.createOrReplaceWorldbook;
-
+    const bridge = createWorkshopTavernOwnerBridge(host.window, undefined, async () => ({}));
+    const writers = operations(bridge.applyWorldbookWrites);
     await expect(writers.createOrReplaceWorldbook!('Managed', [], {}, null)).rejects.toMatchObject(NOT_SUBMITTED);
-    expect(host.requests).toEqual([]);
+    expect(host.requestPaths()).toEqual(['/api/settings/get']);
+  });
+
+  it('holds a timed-out edit until it reaches disk, then keeps the next confirmed revision', async () => {
+    vi.useFakeTimers();
+    const name = 'Managed';
+    const original = { entries: { 1: persistedWorldbookEntry() } };
+    const host = worldbookHost(name, original);
+    host.worldInfoCache.set(name, original);
+    const adapter = createSillyTavernWorkshopAdapter(ownerBridge(host));
+    const before = await adapter.readWorldbook(name);
+    let commit!: () => void;
+    host.hooks.respond = (request) => {
+      if (request.pathname !== '/api/worldinfo/edit') return undefined;
+      host.hooks.respond = undefined;
+      return new Promise((resolve) => { commit = () => resolve(jsonResponse(host.persisted(request))); });
+    };
+    const writer = createApplyWriter(() => true);
+    const terminal = writer.write('managed-worldbook', (guard) => adapter.replaceWorldbook(name, before, [], guard))
+      .catch((error: unknown) => error);
+
+    await vi.advanceTimersByTimeAsync(HOST_WRITE_TIMEOUT_MS);
+    expect(await terminal).toMatchObject({ reason: 'host-operation-timeout' });
+    expect(writer.state.writes).toMatchObject([{ target: 'managed-worldbook', outcome: 'unknown' }]);
+    expect(host.server.worldbooks.get(name)).toEqual(original);
+    await expect(writer.write('managed-worldbook', (guard) => adapter.replaceWorldbook(name, before, [], guard)))
+      .rejects.toBeInstanceOf(TypeError);
+    expect(host.writesOf('editWorldbook')).toHaveLength(1);
+
+    commit();
+    await writer.state.pendingWrite;
+    const first = await adapter.readWorldbook(name);
+    expect(first.entries).toEqual([]);
+    const second = [{ ...before.entries[0]!, content: 'Confirmed second revision' }];
+    await adapter.replaceWorldbook(name, first, second);
+    expect((await adapter.readWorldbook(name)).entries).toMatchObject([{ content: 'Confirmed second revision' }]);
+    expect(host.worldInfoCache.get(name)).toEqual(host.server.worldbooks.get(name));
+  });
+
+  it('replaces an absent-file cache placeholder after creating the book', async () => {
+    const host = createOwnerHost();
+    // SillyTavern caches this response when /api/worldinfo/get reads a missing file.
+    host.worldInfoCache.set('Managed', { entries: {} });
+    await writersOf(host, 'apply').createOrReplaceWorldbook!('Managed', [projectedWorldbookEntry()], {}, null);
+
+    const persisted = host.server.worldbooks.get('Managed');
+    expect(persisted).toMatchObject({ entries: { 1: { content: 'Persisted content' } } });
+    expect(host.worldInfoCache.get('Managed')).toEqual(persisted);
+  });
+
+  it('refuses to create over an unsaved working copy', async () => {
+    const host = createOwnerHost();
+    host.worldInfoCache.set('Managed', { entries: { 1: persistedWorldbookEntry() } });
+    await expect(writersOf(host, 'apply').createOrReplaceWorldbook!('Managed', [], {}, null))
+      .rejects.toMatchObject(MUTATION_CONFLICT);
+    expect(host.server.worldbooks.has('Managed')).toBe(false);
+  });
+
+  it('resolves a committed creation without waiting on a failing or stalled host list refresh', async () => {
+    const host = createOwnerHost();
+    host.hooks.reloadWorldbookList = async () => { throw new Error('List unavailable'); };
+    await expect(writersOf(host, 'apply').createOrReplaceWorldbook!('Managed', [], {}, null)).resolves.toBe(true);
+    expect(host.server.worldbooks.get('Managed')).toEqual({ entries: {} });
+
+    const stalled = createOwnerHost();
+    let releaseList!: () => void;
+    stalled.hooks.reloadWorldbookList = () => new Promise<void>((resolve) => { releaseList = resolve; });
+    try {
+      await expect(writersOf(stalled, 'apply').createOrReplaceWorldbook!('Managed', [], {}, null)).resolves.toBe(true);
+      expect(stalled.server.worldbooks.get('Managed')).toEqual({ entries: {} });
+    } finally {
+      releaseList?.();
+    }
+  });
+
+  it.each(['MANAGED', 'Mánaged'])('refuses to create Managed over the existing file %s', async (existingName) => {
+    const host = createOwnerHost();
+    const original = { entries: { 1: persistedWorldbookEntry() } };
+    host.server.worldbooks.set(existingName, original);
+    host.page.listedWorldbooks = [];
+
+    await expect(writersOf(host, 'apply').createOrReplaceWorldbook!('Managed', [], {}, null))
+      .rejects.toMatchObject(MUTATION_CONFLICT);
+    expect(host.requestPaths()).toEqual(['/api/settings/get']);
+    expect([...host.server.worldbooks]).toEqual([[existingName, original]]);
+  });
+
+  it('replaces the managed book with one complete edit even when the page list is stale', async () => {
+    const host = createOwnerHost();
+    const before = { entries: { 1: persistedWorldbookEntry({ content: 'old' }) }, metadata: { value: null } };
+    host.server.worldbooks.set('Managed', before);
+    host.worldInfoCache.set('Managed', { ...before, metadata: { value: NaN, draft: undefined } });
+    host.page.listedWorldbooks = [];
+    const writer = writersOf(host, 'apply');
+    await expect(writer.createOrReplaceWorldbook!(
+      'Managed', [projectedWorldbookEntry({ content: 'new' })], { render: 'debounced' }, requireCanonicalJson(before),
+    )).resolves.toBe(false);
+    expect(host.requestPaths()).toEqual(['/api/worldinfo/edit']);
+    const saved = host.server.worldbooks.get('Managed');
+    expect(saved).toMatchObject({ entries: { 1: { content: 'new' } }, metadata: { value: null } });
+    expect(host.worldInfoCache.get('Managed')).toEqual(saved);
   });
 });
 
 describe('Workshop Tavern lifecycle bridge', () => {
-  it('forwards saved Worldbook events and unsubscribes on teardown', () => {
+  it('forwards saved Worldbook events and unsubscribes on teardown', async () => {
     const host = createOwnerHost();
     const changed: string[] = [];
     const subscription = ownerBridge(host).onWorldbookChanged!((name: string) => changed.push(name)) as { stop(): void };
 
-    host.events.emit('worldinfo_updated', 'Primary', { entries: {} });
+    await host.events.emit('worldinfo_updated', 'Primary', { entries: {} });
     expect(changed).toEqual(['Primary']);
     subscription.stop();
     subscription.stop();
-    host.events.emit('worldinfo_updated', 'Primary', { entries: {} });
+    await host.events.emit('worldinfo_updated', 'Primary', { entries: {} });
     expect(changed).toEqual(['Primary']);
-    expect(host.events.listening('worldinfo_updated')).toBe(0);
+    expect(host.events.count('worldinfo_updated')).toBe(0);
   });
 
-  it('subscribes to chat changes until the first stop', () => {
+  it('subscribes to chat changes until the first stop', async () => {
     const host = createOwnerHost();
     let changes = 0;
     const subscription = ownerBridge(host).onChatChanged!(() => { changes += 1; }) as { stop(): void };
 
-    host.events.emit('chat_id_changed');
+    await host.events.emit('chat_id_changed');
     subscription.stop();
     subscription.stop();
-    host.events.emit('chat_id_changed');
+    await host.events.emit('chat_id_changed');
     expect(changes).toBe(1);
     expect(host.events.subscribed()).toEqual([]);
   });
@@ -257,14 +333,10 @@ describe('Workshop Tavern lifecycle bridge', () => {
   });
 
   it.each([
-    ['window', 'createOrReplaceWorldbook'],
-    ['context', 'getOneCharacter'],
-    ['context', 'selectCharacterById'],
-    ['context', 'reloadCurrentChat'],
-    ['context', 'saveSettingsDebounced'],
-  ] as const)('classifies a missing %s %s by name instead of as an unknown error', (owner, capability) => {
+    'getOneCharacter', 'selectCharacterById', 'reloadCurrentChat', 'saveSettingsDebounced',
+  ] as const)('identifies the missing SillyTavern context function %s', (capability) => {
     const host = createOwnerHost();
-    delete (owner === 'window' ? host.globals : host.context)[capability];
+    delete host.context[capability];
 
     let failure: unknown;
     try {
@@ -312,6 +384,27 @@ describe('Workshop Tavern lifecycle bridge', () => {
       // Helper's immediate saveSettings would submit the same settings a second time.
       { operation: 'saveSettingsDebounced', args: [] },
     ]);
+    expect(host.persistedAdditional()).toEqual(targetBindings.additional);
+  });
+
+  it('confirms a binding save after Helper removes its runner listeners', async () => {
+    vi.useFakeTimers();
+    const host = bindingsHost();
+    host.context.eventSource = host.events;
+    host.hooks.settingsSave = 'deferred';
+    let removeRunnerListeners = () => {};
+    host.globals.eventMakeFirst = (...args: Parameters<typeof host.events.makeFirst>) => {
+      host.events.makeFirst(...args);
+      removeRunnerListeners = () => host.events.removeListener(...args);
+    };
+    const confirmed = vi.fn();
+    const saving = rebind(writersOf(host, 'apply')).then(confirmed);
+    await vi.advanceTimersByTimeAsync(0);
+    removeRunnerListeners();
+
+    await vi.advanceTimersByTimeAsync(SETTINGS_SAVE_DELAY_MS);
+    expect(confirmed).toHaveBeenCalledOnce();
+    await saving;
     expect(host.persistedAdditional()).toEqual(targetBindings.additional);
   });
 
@@ -387,7 +480,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
         { length: (path === 'legacy' ? 1 : 0) + (save === 'stale-save' ? 2 : 1) },
         () => '/api/settings/get',
       ));
-      expect(host.events.listening('settings_updated')).toBe(0);
+      expect(host.events.count('settings_updated')).toBe(0);
     },
   );
 
@@ -400,7 +493,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
     host.hooks.respond = (request) => new Promise<HostResponse>((resolve) => {
       setTimeout(() => resolve(jsonResponse(host.persisted(request))), 2_000);
     });
-    const saves = setInterval(() => host.events.emit('settings_updated'), 1_000);
+    const saves = setInterval(() => { void host.events.emit('settings_updated'); }, 1_000);
     try {
       let settled = false;
       const outcome = rebind(writersOf(host, path)).catch((error: unknown) => error).finally(() => { settled = true; });
@@ -408,7 +501,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       await vi.advanceTimersByTimeAsync(HOST_READ_TIMEOUT_MS + 10_000);
       expect(settled).toBe(true);
       expect(diagnoseTavernHostFailure(await outcome)).toEqual({ reason: 'readback-mismatch' });
-      expect(host.events.listening('settings_updated')).toBe(0);
+      expect(host.events.count('settings_updated')).toBe(0);
     } finally {
       clearInterval(saves);
     }
@@ -1327,12 +1420,6 @@ describe('Workshop Tavern lifecycle bridge', () => {
     const target = { entries: { 1: persistedWorldbookEntry({ content: 'target' }) } };
     const host = createOwnerHost();
     host.server.worldbooks.set('Managed', target);
-    host.hooks.writeWorldbook = (name) => {
-      host.server.worldNames = ['Managed'];
-      host.server.worldbooks.set('Managed', target);
-      host.events.emit('worldinfo_updated', name, target);
-      return undefined;
-    };
     if (foreign) host.hooks.respond = (request) => jsonResponse(runInNewContext(`(${JSON.stringify(host.persisted(request))})`));
     const adapter = legacyOwnerAdapter(ownerBridge(host));
     const { entries } = await adapter.readWorldbook('Managed');
@@ -1350,7 +1437,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
     if (written) await expect(outcome).resolves.toBeUndefined();
     else if (race === 'duplicate') await expect(outcome).rejects.toMatchObject({ submission: 'not-submitted' });
     else await expect(outcome).rejects.toThrow(WorkshopTavernMutationConflictError);
-    expect(host.writesOf('createOrReplaceWorldbook')).toHaveLength(written ? 1 : 0);
+    expect(host.requestPaths().filter((path) => path === '/api/worldinfo/edit')).toHaveLength(written ? 1 : 0);
     // Index and content are each read once before the write; durable
     // confirmation then rereads only the saved content.
     const paths = host.requestPaths();
@@ -1359,11 +1446,19 @@ describe('Workshop Tavern lifecycle bridge', () => {
     if (written) expect(paths.at(-1)).toBe('/api/worldinfo/get');
   });
 
-  it('bounds the one pre-write read and reports its expiry as not submitted', async () => {
+  it('reports an expired replacement precheck as not submitted and ignores the late book index', async () => {
     vi.useFakeTimers();
-    const host = createOwnerHost();
-    host.hooks.respond = () => new Promise<never>(() => undefined);
-    const outcome = legacyOwnerAdapter(ownerBridge(host)).replaceWorldbook('Managed', null, []).catch((error: unknown) => error);
+    const host = worldbookHost('Managed', { entries: { 1: persistedWorldbookEntry() } });
+    const adapter = legacyOwnerAdapter(ownerBridge(host));
+    const expected = await adapter.readWorldbook('Managed');
+    host.requests.length = 0;
+    let answerSettings!: () => void;
+    // This host still delivers its index after cancellation. Only a live
+    // replacement precheck may use that index to start reading the body.
+    host.hooks.respond = (request) => request.pathname === '/api/settings/get'
+      ? new Promise<HostResponse>((resolve) => { answerSettings = () => resolve(jsonResponse(host.persisted(request))); })
+      : undefined;
+    const outcome = adapter.replaceWorldbook('Managed', expected, []).catch((error: unknown) => error);
     await vi.advanceTimersByTimeAsync(HOST_READ_TIMEOUT_MS);
 
     expect(await outcome).toMatchObject({
@@ -1371,51 +1466,10 @@ describe('Workshop Tavern lifecycle bridge', () => {
       diagnostic: { stage: 'apply-write', field: 'worldbook-entry', reason: 'host-operation-timeout' },
       cause: { cause: { hostOperation: 'readWorkshopWorldbookSnapshot', worldbookName: 'Managed', timeoutMs: HOST_READ_TIMEOUT_MS } },
     });
-    expect(host.writes).toEqual([]);
-  });
-
-  it('cancels an expired pre-write read so a late index starts no Worldbook request', async () => {
-    vi.useFakeTimers();
-    const host = createOwnerHost();
-    host.server.worldNames = ['Managed'];
-    let answerSettings!: () => void;
-    // The index arrives only after the caller's deadline, unless the read was cancelled.
-    host.hooks.respond = (request) => (request.pathname !== '/api/settings/get'
-      ? new Promise<never>(() => undefined)
-      : new Promise<HostResponse>((resolve, reject) => {
-        request.signal?.addEventListener('abort', () => reject(request.signal!.reason), { once: true });
-        answerSettings = () => resolve(jsonResponse(host.persisted(request)));
-      }));
-    const outcome = legacyOwnerAdapter(ownerBridge(host)).replaceWorldbook('Managed', null, []).catch((error: unknown) => error);
-    await vi.advanceTimersByTimeAsync(HOST_READ_TIMEOUT_MS);
-    expect(await outcome).toMatchObject({ submission: 'not-submitted' });
-    expect(host.requests).toEqual([
-      { pathname: '/api/settings/get', body: {}, signal: expect.objectContaining({ aborted: true }) },
-    ]);
-
+    expect(host.requests[0]?.signal?.aborted).toBe(true);
     answerSettings();
-    await vi.advanceTimersByTimeAsync(HOST_READ_TIMEOUT_MS);
-    expect(host.requestPaths()).toEqual(['/api/settings/get']);
-    expect(host.writes).toEqual([]);
-    expect(vi.getTimerCount()).toBe(0);
-  });
-
-  it('fails an unconfirmed Worldbook save at the write deadline and stops observing it', async () => {
-    vi.useFakeTimers();
-    const host = createOwnerHost();
-    // SillyTavern never announces the save, so its outcome stays unknown.
-    host.hooks.writeWorldbook = () => true;
-    const outcome = legacyOwnerAdapter(ownerBridge(host)).replaceWorldbook('Managed', null, []).catch((error: unknown) => error);
     await vi.advanceTimersByTimeAsync(0);
-    expect(host.events.listening('worldinfo_updated')).toBe(1);
-
-    await vi.advanceTimersByTimeAsync(HOST_WRITE_TIMEOUT_MS);
-    expect(await outcome).toMatchObject({
-      submission: 'unknown',
-      cause: { reason: 'host-operation-timeout', timeoutMs: HOST_WRITE_TIMEOUT_MS },
-    });
-    expect(host.events.listening('worldinfo_updated')).toBe(0);
-    expect(vi.getTimerCount()).toBe(0);
+    expect(host.requestPaths()).toEqual(['/api/settings/get']);
   });
 
   it.each(['replace', 'enabled'].flatMap(mutation => ['http', 'network', 'json'].map(failure => ({ mutation, failure }))))(
@@ -1892,15 +1946,16 @@ describe('Workshop Tavern lifecycle bridge', () => {
     });
     expect(Object.keys(saved.entries)).toEqual(Object.keys(before.entries));
     expect(host.writes.map(({ operation, args }) => [operation, args[0]])).toEqual([
-      ['saveWorldInfo', 'Primary'],
+      ['editWorldbook', 'Primary'],
       ['reloadWorldInfoEditor', 'Primary'],
     ]);
     // The precheck proves the index entry once; the durable readback rereads content.
     expect(host.requestPaths()).toEqual(path === 'legacy' ? [
       '/api/settings/get',
       '/api/worldinfo/get',
+      '/api/worldinfo/edit',
       '/api/worldinfo/get',
-    ] : []);
+    ] : ['/api/worldinfo/edit']);
     expect(host.events.subscribed()).toEqual([]);
   });
 
@@ -1920,56 +1975,6 @@ describe('Workshop Tavern lifecycle bridge', () => {
     expect(host.writes).toEqual([]);
   });
 
-  /** Starts a managed write and resolves once Helper has received it. */
-  async function submittedWrite(host: OwnerHost, write: () => unknown) {
-    let settled = false;
-    const pending = Promise.resolve(write()).then((result) => {
-      settled = true;
-      return result;
-    });
-    await vi.waitFor(() => expect(host.writesOf('createOrReplaceWorldbook')).toHaveLength(1));
-    return { pending, settled: () => settled, readsBeforeCommit: host.requests.length };
-  }
-
-  it('waits for the exact Worldbook persistence event before completing a write', async () => {
-    const groupFields = {
-      selective: false,
-      keysecondary: ['must-not-reactivate-selective-matching'],
-      outletName: '剧情出口',
-      group: 'weighted-group',
-      groupOverride: true,
-      groupWeight: 250,
-      useGroupScoring: true,
-      matchWholeWords: true,
-      caseSensitive: false,
-      automationId: 'automation-1',
-      matchPersonaDescription: true,
-      matchCharacterDescription: true,
-      matchCharacterPersonality: true,
-      matchCharacterDepthPrompt: true,
-      matchScenario: true,
-      matchCreatorNotes: true,
-      triggers: ['normal', 'continue'],
-      ignoreBudget: true,
-    };
-    const persistedData = { entries: { 1: persistedWorldbookEntry(groupFields) } };
-    const host = worldbookHost('Primary', persistedData);
-    const bridge = ownerBridge(host);
-
-    const write = await submittedWrite(host, () => bridge.createOrReplaceWorldbook!(
-      'Primary', [projectedWorldbookEntry(groupFields)], { render: 'debounced' }, persistedData,
-    ));
-    host.events.emit('worldinfo_updated', 'Other', {});
-    await Promise.resolve();
-    expect(write.settled()).toBe(false);
-    expect(host.requests).toHaveLength(write.readsBeforeCommit);
-
-    host.events.emit('worldinfo_updated', 'Primary', persistedData);
-    await expect(write.pending).resolves.toBe(false);
-    expect(host.requestPaths().slice(write.readsBeforeCommit)).toEqual(['/api/worldinfo/get']);
-    expect(host.events.listening('worldinfo_updated')).toBe(0);
-  });
-
   it.each([
     [true, 1],
     [1, 1],
@@ -1980,150 +1985,50 @@ describe('Workshop Tavern lifecycle bridge', () => {
   ) => {
     const before = { entries: { 1: persistedWorldbookEntry({ delayUntilRecursion }) } };
     const host = worldbookHost('Primary', before);
-    // JS-Slash-Runner's writer persists `recursion.delay_until ?? false`.
-    host.hooks.writeWorldbook = (name, entries) => {
-      const [entry] = entries as readonly Readonly<{ recursion: Readonly<{ delay_until: number | null }> }>[];
-      host.server.worldbooks.set(name, {
-        entries: { 1: persistedWorldbookEntry({ delayUntilRecursion: entry?.recursion.delay_until ?? false }) },
-      });
-      return false;
-    };
     const bridge = ownerBridge(host);
 
     const captured = await bridge.getWorldbook!('Primary');
     expect(captured).toMatchObject([{ recursion: { delay_until: level } }]);
-    const write = await submittedWrite(host, () => bridge.createOrReplaceWorldbook!(
+    await expect(bridge.createOrReplaceWorldbook!(
       'Primary', captured, { render: 'debounced' }, before,
-    ));
-    host.events.emit('worldinfo_updated', 'Primary', host.server.worldbooks.get('Primary'));
-
-    await expect(write.pending).resolves.toBe(false);
+    )).resolves.toBe(false);
     expect(host.server.worldbooks.get('Primary')).toMatchObject({ entries: { 1: { delayUntilRecursion: level } } });
     await expect(bridge.getWorldbook!('Primary')).resolves.toEqual(captured);
   });
 
-  it.each([
-    ['legacy', 'constant'],
-    ['legacy', 'vectorized'],
-    ['legacy', 'selective'],
-    ['apply', 'constant'],
-    ['apply', 'vectorized'],
-    ['apply', 'selective'],
-  ] as const)('confirms a %s %s target with secondary keys from the Helper raw save', async (path, type) => {
-    const before = { entries: { 1: persistedWorldbookEntry({ content: 'before' }) } };
-    type HelperEntry = Readonly<{
-      content: string;
-      strategy: Readonly<{ type: string; keys_secondary: Readonly<{ keys: readonly string[] }> }>;
-    }>;
-    // JS-Slash-Runner's raw conversion: `selective` follows the strategy
-    // type while `keysecondary` keeps the submitted array.
-    const toHelperRaw = (entry: HelperEntry) => persistedWorldbookEntry({
-      content: entry.content,
-      constant: entry.strategy.type === 'constant',
-      vectorized: entry.strategy.type === 'vectorized',
-      selective: entry.strategy.type === 'selective',
-      keysecondary: [...entry.strategy.keys_secondary.keys],
-    });
+  it.each(['constant', 'vectorized', 'selective'])('preserves secondary key storage and the observable %s strategy', async (type) => {
+    const before = { entries: { 1: persistedWorldbookEntry() } };
     const host = worldbookHost('Primary', before);
-    host.hooks.writeWorldbook = (name, entries) => {
-      host.server.worldbooks.set(name, { entries: { 1: toHelperRaw(entries[0] as HelperEntry) } });
-      return false;
-    };
-    const projected = projectedWorldbookEntry({ content: 'target' }) as Readonly<{
-      content: string;
-      strategy: Readonly<Record<string, unknown>>;
-    }>;
-    const target = {
-      ...projected,
-      strategy: { ...projected.strategy, type, keys_secondary: { logic: 'and_any', keys: ['secondary'] } },
-    };
-
-    const write = await submittedWrite(host, () => writersOf(host, path).createOrReplaceWorldbook!(
-      'Primary', [target], { render: 'debounced' }, before,
-    ));
-    // The submitted entry keeps its secondary keys; only the comparison is normalized.
-    expect(host.writesOf('createOrReplaceWorldbook')[0]?.[1]).toEqual([target]);
-
-    // Genuinely different content or another book still confirms nothing.
-    host.events.emit('worldinfo_updated', 'Primary', { entries: { 1: toHelperRaw({ ...target, content: 'stale' }) } });
-    host.events.emit('worldinfo_updated', 'Other', host.server.worldbooks.get('Primary'));
-    await Promise.resolve();
-    expect(write.settled()).toBe(false);
-
-    host.events.emit('worldinfo_updated', 'Primary', host.server.worldbooks.get('Primary'));
-    await expect(write.pending).resolves.toBe(false);
-    expect(host.events.listening('worldinfo_updated')).toBe(0);
+    const projected = projectedWorldbookEntry();
+    const target = { ...projected, strategy: {
+      type, keys: ['first'], keys_secondary: { logic: 'and_any', keys: ['secondary'] }, scan_depth: 'same_as_global',
+    } };
+    await ownerBridge(host).createOrReplaceWorldbook!('Primary', [target], { render: 'debounced' }, before);
+    expect(host.server.worldbooks.get('Primary')).toMatchObject({ entries: { 1: { keysecondary: ['secondary'] } } });
     await expect(ownerBridge(host).getWorldbook!('Primary')).resolves.toMatchObject([{
       strategy: { type, keys_secondary: { keys: type === 'selective' ? ['secondary'] : [] } },
     }]);
   });
 
-  it('waits through the real debounced Worldbook save ordering', async () => {
-    const before = { entries: { 1: persistedWorldbookEntry({ content: 'before' }) } };
-    const target = { entries: { 1: persistedWorldbookEntry({ content: 'target' }) } };
-    const host = worldbookHost('Primary', before);
-    const bridge = ownerBridge(host);
-
-    const write = await submittedWrite(host, () => bridge.createOrReplaceWorldbook!(
-      'Primary', [projectedWorldbookEntry({ content: 'target' })], { render: 'debounced' }, before,
-    ));
-    await Promise.resolve();
-    expect(write.settled()).toBe(false);
-
-    host.server.worldbooks.set('Primary', target);
-    host.events.emit('worldinfo_updated', 'Primary', target);
-    await expect(write.pending).resolves.toBe(false);
-    expect(host.requests).toHaveLength(write.readsBeforeCommit + 1);
-    expect(host.events.listening('worldinfo_updated')).toBe(0);
-  });
-
-  it.each(['legacy', 'apply'])('ignores early and stale same-name events through %s writers', async (path) => {
-    const createdData = { entries: {} };
-    const staleData = { entries: { 1: persistedWorldbookEntry({ content: 'stale' }) } };
-    const targetData = { entries: { 1: persistedWorldbookEntry({ content: 'target' }) } };
-    const host = worldbookHost('Managed', targetData);
-    // Helper announces the created, still empty book before the content save.
-    host.hooks.writeWorldbook = () => {
-      host.events.emit('worldinfo_updated', 'Managed', createdData);
-      return true;
-    };
-
-    const write = await submittedWrite(host, () => writersOf(host, path).createOrReplaceWorldbook!(
-      'Managed', [projectedWorldbookEntry({ content: 'target' })], { render: 'debounced' }, targetData,
-    ));
-    expect(write.settled()).toBe(false);
-
-    host.events.emit('worldinfo_updated', 'Managed', staleData);
-    await Promise.resolve();
-    expect(write.settled()).toBe(false);
-    expect(host.requests).toHaveLength(write.readsBeforeCommit);
-
-    host.events.emit('worldinfo_updated', 'Managed', targetData);
-    await expect(write.pending).resolves.toBe(true);
-    // Apply writers confirm from the event alone; legacy ones reread the saved content.
-    expect(host.requests).toHaveLength(path === 'legacy' ? write.readsBeforeCommit + 1 : 0);
-    expect(host.events.listening('worldinfo_updated')).toBe(0);
-  });
-
-  it('fails closed when the persisted Worldbook cannot be read back', async () => {
+  it.each(['unreadable', 'changed'])('rejects a historical save whose persisted content is %s', async (outcome) => {
     const persistedData = { entries: { 1: persistedWorldbookEntry() } };
     const host = worldbookHost('Primary', persistedData);
     let worldbookReads = 0;
     host.hooks.respond = (request) => {
       if (request.pathname !== '/api/worldinfo/get') return undefined;
       worldbookReads += 1;
-      return worldbookReads === 1 ? undefined : { ok: false };
+      if (worldbookReads === 1) return undefined;
+      return outcome === 'unreadable' ? { ok: false, status: 503 } : jsonResponse({ entries: {} });
     };
     const bridge = ownerBridge(host);
 
-    const write = await submittedWrite(host, () => bridge.createOrReplaceWorldbook!(
+    await expect(bridge.createOrReplaceWorldbook!(
       'Primary', [projectedWorldbookEntry()], { render: 'debounced' }, persistedData,
-    ));
-    host.events.emit('worldinfo_updated', 'Primary', persistedData);
-    await expect(write.pending).rejects.toThrow('Worldbook persistence read failed');
-    expect(host.writesOf('createOrReplaceWorldbook')).toHaveLength(1);
+    )).rejects.toMatchObject(outcome === 'unreadable'
+      ? { reason: 'host-http-error', providerStatus: 503 }
+      : { reason: 'readback-mismatch' });
+    expect(host.requestPaths().filter((path) => path === '/api/worldinfo/edit')).toHaveLength(1);
     expect(worldbookReads).toBe(2);
-    expect(host.events.listening('worldinfo_updated')).toBe(0);
   });
 });
 
@@ -2594,11 +2499,11 @@ describe('Workshop character-pool generation bridge', () => {
     const activated: unknown[] = [];
     const activation = bridge.onWorldInfoActivated!((entries: unknown) => { activated.push(entries); }) as { stop(): void };
     const accepted = [{ world: 'Managed', uid: 1, content: 'Character lore' }];
-    host.events.emit('world_info_activated', accepted);
+    await host.events.emit('world_info_activated', accepted);
     expect(activated).toEqual([accepted]);
 
     let hostResumed = false;
-    const hostWait = Promise.all(host.events.emit('GENERATION_AFTER_COMMANDS', 'normal', {}, false)).then(() => {
+    const hostWait = host.events.emit('GENERATION_AFTER_COMMANDS', 'normal', {}, false).then(() => {
       hostResumed = true;
     });
     expect(started).toEqual([['normal', false, false]]);
@@ -2613,8 +2518,8 @@ describe('Workshop character-pool generation bridge', () => {
     delete document.body.dataset.generating;
     expect(started).toEqual([['normal', false, false], ['swipe', true, true]]);
 
-    host.events.emit('generation_ended', 3);
-    host.events.emit('generation_stopped');
+    await host.events.emit('generation_ended', 3);
+    await host.events.emit('generation_stopped');
     expect(ended).toBe(2);
     start.stop();
     end.stop();
@@ -2675,63 +2580,28 @@ describe('Workshop Tavern owner bridge host lookup', () => {
     host.page.characterId = 'first.png';
     host.page.characterName = 'First';
     const bridge = ownerBridge(host);
-    const replacedWrites: unknown[][] = [];
     Object.assign(host.globals, {
       getCurrentCharacterId: () => 'second.png',
       getCurrentCharacterName: () => 'Second',
-      createOrReplaceWorldbook: async (name: string, ...rest: unknown[]) => {
-        replacedWrites.push([name, ...rest]);
-        host.server.worldbooks.set(name, { entries: {} });
-        host.events.emit('worldinfo_updated', name, { entries: {} });
-      },
     });
 
     expect(bridge.getCurrentCharacterId!()).toBe('second.png');
     expect(bridge.getCurrentCharacterName!()).toBe('Second');
-    await bridge.createOrReplaceWorldbook!('Managed', [], {}, null);
-    expect(replacedWrites).toEqual([['Managed', [], {}]]);
-    expect(host.writes).toEqual([]);
   });
 
-  it('reports a Worldbook writer that disappeared after bridge creation as not submitted', async () => {
-    const host = createOwnerHost();
-    const bridge = ownerBridge(host);
-    delete host.globals.createOrReplaceWorldbook;
-
-    const failure = await Promise.resolve(bridge.createOrReplaceWorldbook!('Managed', [], {}, null))
-      .catch((error: unknown) => error);
-    expect(failure).toMatchObject({ ...NOT_SUBMITTED, cause: { reason: 'host-capability-unavailable' } });
-  });
-
-  it('reports a native Worldbook save that disappeared after its probe as not submitted', async () => {
-    const host = worldbookHost('Primary', { entries: { primary: { uid: 7, disable: false } } }, { nativeWorldbooks: true });
-    const bridge = ownerBridge(host);
-    // The probe passes; the write that follows finds no writer.
-    const { saveWorldInfo, ...withoutSave } = host.context;
-    let probed = false;
-    host.globals.SillyTavern = {
-      getContext: () => {
-        const context = probed ? withoutSave : { ...withoutSave, saveWorldInfo };
-        probed = true;
-        return context;
-      },
-    };
-
-    const failure = await Promise.resolve(bridge.setWorkshopWorldbookEntriesEnabled!(
-      'Primary', [{ uid: 7, expectedEnabled: true, enabled: false }],
-    )).catch((error: unknown) => error);
-    expect(failure).toMatchObject({ ...NOT_SUBMITTED, cause: { reason: 'host-capability-unavailable' } });
-    expect(host.writes).toEqual([]);
-  });
-
-  it('classifies a settings save that disappeared before a rebind as an unavailable capability', async () => {
+  it.each([
+    ['setCurrentCharLorebooks', 'not-submitted', 0],
+    ['saveSettingsDebounced', 'unknown', 1],
+  ] as const)('reports the binding submission outcome when %s disappears during the precheck', async (capability, submission, writes) => {
     const host = bindingsHost();
-    const bridge = ownerBridge(host);
-    delete host.context.saveSettingsDebounced;
-
-    const failure = await rebind(bridge).catch((error: unknown) => error);
-    // The bindings were already submitted when the save turned out to be missing.
-    expect(host.writesOf('setCurrentCharLorebooks')).toHaveLength(1);
-    expect(diagnoseTavernHostFailure(failure)).toEqual({ reason: 'host-capability-unavailable' });
+    const adapter = legacyOwnerAdapter(ownerBridge(host));
+    host.hooks.respond = () => {
+      delete (capability === 'setCurrentCharLorebooks' ? host.globals : host.context)[capability];
+      return undefined;
+    };
+    await expect(adapter.rebindCurrentCharacter('character.png', currentBindings, targetBindings)).rejects.toMatchObject({
+      submission, diagnostic: { reason: 'host-capability-unavailable' },
+    });
+    expect(host.writesOf('setCurrentCharLorebooks')).toHaveLength(writes);
   });
 });

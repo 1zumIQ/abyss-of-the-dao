@@ -670,12 +670,23 @@ export async function readPostCasReconciliationState(
   });
 }
 
+/**
+ * `lockedState` is this transaction's readPostCasReconciliationState of the
+ * same request. Every write below stays CAS-guarded on the rows it read.
+ */
 export async function finalizePostCas(
   transaction: WorkshopDatabaseTransaction,
   inputValue: FinalizeRegistryPostCasInput,
+  lockedState?: RegistryPostCasReconciliationState,
 ): Promise<FinalizeRegistryPostCasResult> {
   const input = parseInput(finalizePostCasInputSchema, inputValue);
-  const state = await readPostCasReconciliationState(transaction, input.requestId);
+  const state = lockedState ?? await readPostCasReconciliationState(transaction, input.requestId);
+  if (state.request.requestId !== input.requestId) {
+    throw persistenceError(
+      'data_integrity',
+      'Registry reconciliation state belongs to another request',
+    );
+  }
   if (state.snapshot.snapshotId !== input.snapshotId) {
     throw persistenceError(
       'state_conflict',

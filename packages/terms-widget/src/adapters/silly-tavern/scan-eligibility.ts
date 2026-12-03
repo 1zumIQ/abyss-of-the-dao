@@ -4,7 +4,7 @@ import type { ScanRootEligibility } from '../../highlighting/scan-rules';
 export function isEligibleScanRoot(
   element: Element,
   eligibility: ScanRootEligibility,
-  tavernHelper?: TavernHelperHost,
+  readMetadata: (row: Element) => boolean | undefined = () => undefined,
 ): boolean {
   if (eligibility === 'any') {
     return true;
@@ -15,7 +15,7 @@ export function isEligibleScanRoot(
     return false;
   }
 
-  const metadataEligibility = getMetadataMessageEligibility(messageElement, tavernHelper);
+  const metadataEligibility = readMetadata(messageElement);
   if (metadataEligibility !== undefined) {
     return metadataEligibility;
   }
@@ -37,23 +37,26 @@ export function getMetadataMessageEligibility(
   }
 
   try {
+    const summary = tavernHelper.readChatMessageSummary?.(messageId);
+    if (summary) return summary.role === 'assistant' && !summary.isHidden;
+
     const strictMessages = readTavernMessages(tavernHelper, messageId, {
       role: 'assistant',
       hide_state: 'unhidden',
     });
-    const strictEligibility = getBridgeMessagesEligibility(strictMessages);
+    const strictEligibility = getBridgeMessagesEligibility(strictMessages, messageId);
     if (strictEligibility !== undefined) {
       return strictEligibility;
     }
 
     const broadMessages = readTavernMessages(tavernHelper, messageId, { role: 'all' });
-    const broadEligibility = getBridgeMessagesEligibility(broadMessages);
+    const broadEligibility = getBridgeMessagesEligibility(broadMessages, messageId);
     if (broadEligibility !== undefined) {
       return broadEligibility;
     }
 
     const unfilteredMessages = readTavernMessages(tavernHelper, messageId);
-    const unfilteredEligibility = getBridgeMessagesEligibility(unfilteredMessages);
+    const unfilteredEligibility = getBridgeMessagesEligibility(unfilteredMessages, messageId);
     if (unfilteredEligibility !== undefined) {
       return unfilteredEligibility;
     }
@@ -101,13 +104,15 @@ function readTavernMessages(
   }
 }
 
-function getBridgeMessagesEligibility(messages: unknown[] | undefined): boolean | undefined {
+function getBridgeMessagesEligibility(messages: unknown[] | undefined, messageId: number): boolean | undefined {
   if (!messages || messages.length === 0) {
     return undefined;
   }
 
   return messages.some((message) => (
     isRecord(message)
+    // Helper clamps out-of-range and relative IDs to a different chat row.
+    && (message.message_id === undefined || message.message_id === messageId)
     && message.role === 'assistant'
     && message.is_hidden !== true
   ));

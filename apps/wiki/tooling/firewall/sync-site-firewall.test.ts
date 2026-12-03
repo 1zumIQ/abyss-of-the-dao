@@ -42,6 +42,8 @@ describe('site firewall synchronization', () => {
     const { dependencies, rulesets } = phaseBoundary();
 
     await syncCloudflareWafPhases(true, dependencies, siteCloudflareWafScope);
+    const nextPlan = await syncCloudflareWafPhases(false, dependencies, siteCloudflareWafScope);
+    expect(nextPlan.changes).toEqual([]);
 
     expect([...rulesets.keys()]).toEqual([CLOUDFLARE_WAF_PHASES.redirect]);
     expect(rulesets.get(CLOUDFLARE_WAF_PHASES.redirect)?.rules).toEqual([

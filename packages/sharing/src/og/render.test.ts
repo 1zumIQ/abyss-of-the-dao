@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { __ogLayoutForTest } from './render';
+import { translate, type Locale } from '@daoyuan/i18n/core';
+import { generatedCatalogSource } from '@daoyuan/data/server';
+import { findCharacterByName } from '@daoyuan/data/server/catalog';
+import type { SharePayload } from '@daoyuan/sharing/server';
+import { ogMessages } from './messages';
+import { __ogLayoutForTest, createShareOgHandler } from './render';
 
 type TestFragmentLine = Parameters<typeof __ogLayoutForTest.getFragmentLineLayout>[0];
 
@@ -79,3 +84,73 @@ describe('OG fragment context layout', () => {
   });
 
 });
+
+describe('OG image language', () => {
+  const siteName = 'Daoyuan WIKI';
+  const storedShare = (locale?: Locale): SharePayload => ({
+    name: '林若悠',
+    version: 'v51',
+    ...(locale ? { locale } : {}),
+    createdAt: '2026-06-10T00:00:00.000Z',
+  });
+
+  async function renderOg(url: string, stored: SharePayload | null, headers?: HeadersInit): Promise<string> {
+    const rendered: unknown[] = [];
+    class FakeImageResponse extends Response {
+      constructor(element: unknown) {
+        rendered.push(element);
+        super('image');
+      }
+    }
+    const handler = createShareOgHandler({
+      ImageResponse: FakeImageResponse,
+      store: { get: async () => stored },
+      loadFonts: async () => [],
+      findCharacter: (version, name) => findCharacterByName(generatedCatalogSource, version, name),
+      resolveOrigin: () => 'https://example.test',
+      siteName,
+      siteAvatarUrl: 'data:image/png;base64,test',
+      responseHeaders: { success: {}, error: {} },
+    });
+    const response = await handler.GET(new Request(url, { headers }));
+    expect(response.ok).toBe(true);
+    return collectText(rendered[0]);
+  }
+
+  it.each([
+    ['the explicit language of a direct share', '/api/og?name=林若悠&version=v51&lang=zh', null, 'zh'],
+    ['the stored sharer language', '/api/og?share=share00001', storedShare('zh'), 'zh'],
+    ['the explicit language over the stored one', '/api/og?share=share00001&lang=en', storedShare('zh'), 'en'],
+    ['English for records without a stored language', '/api/og?share=share00001', storedShare(), 'en'],
+  ] as const)('renders %s', async (_case, path, stored, locale) => {
+    const text = await renderOg(`https://example.test${path}`, stored);
+
+    expect(text).toContain(translate(ogMessages, locale, 'sharedFrom', { siteName }));
+    expect(text).toContain(translate(ogMessages, locale, 'defaultShareMessage'));
+    expect(text).toContain('林若悠');
+  });
+
+  it('ignores the crawler language headers so one image URL renders one image', async () => {
+    const text = await renderOg('https://example.test/api/og?share=share00001', storedShare(), {
+      'accept-language': 'zh-CN,zh;q=0.9',
+      cookie: 'daoyuan.locale=zh',
+    });
+
+    expect(text).toContain(translate(ogMessages, 'en', 'sharedFrom', { siteName }));
+  });
+
+  it.each(['en', 'zh'] as const)('renders an expired share in %s', async (locale) => {
+    const text = await renderOg(`https://example.test/api/og?share=expired001&lang=${locale}`, null);
+
+    expect(text).toContain(translate(ogMessages, locale, 'shareExpired'));
+    expect(text).toContain(translate(ogMessages, locale, 'expiredContinue', { siteName }));
+  });
+});
+
+function collectText(value: unknown): string {
+  if (typeof value === 'string' || typeof value === 'number') return String(value);
+  if (!value || typeof value !== 'object') return '';
+  if (Array.isArray(value)) return value.map(collectText).join('');
+  const node = value as { props?: { children?: unknown } };
+  return collectText(node.props?.children);
+}

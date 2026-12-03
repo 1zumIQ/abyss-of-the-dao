@@ -59,14 +59,15 @@ describe('lore index route', () => {
   });
 
   it.each([
-    { locale: 'en', title: 'Lore', description: 'Worlds, factions' },
-    { locale: 'zh', title: '设定集', description: '世界观' },
-  ])('generates $locale metadata for the lore index with public canonical URLs', async ({ locale, title, description }) => {
+    { locale: 'en', title: 'Lore', description: 'Worlds, factions', canonical: '/v51/lore' },
+    { locale: 'zh', title: '设定集', description: '世界观', canonical: '/zh/v51/lore' },
+  ])('generates $locale metadata for the lore index at its language address', async ({ locale, title, description, canonical }) => {
     const metadata = await generateMetadata({ params: Promise.resolve({ locale, version: 'v51' }) });
 
     expect(metadata.title).toBe(`${title} - 5.1 - Daoyuan WIKI`);
     expect(metadata.description).toContain(description);
-    expect(metadata.alternates?.canonical).toBe('/v51/lore');
-    expect(metadata.openGraph?.url).toBe('/v51/lore');
+    expect(metadata.alternates?.canonical).toBe(canonical);
+    expect(metadata.alternates?.languages).toEqual({ en: '/v51/lore', zh: '/zh/v51/lore', 'x-default': '/v51/lore' });
+    expect(metadata.openGraph?.url).toBe(canonical);
   });
 });

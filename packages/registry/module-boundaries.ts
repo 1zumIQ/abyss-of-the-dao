@@ -179,7 +179,6 @@ export default {
       'domain.registry',
       'domain.registry-limits',
       'domain.resolution',
-      'domain.submission',
       'monitoring.failure-phase',
       'publication.domain',
       'publication.server',

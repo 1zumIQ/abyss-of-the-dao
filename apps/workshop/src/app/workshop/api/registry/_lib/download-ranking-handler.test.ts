@@ -215,7 +215,7 @@ function createAuthorityHandlers(options: Readonly<{
   const identity = 'c'.repeat(64);
   const counts = createRedisArtifactDownloadCounts({
     environment: 'preview',
-    redis: { createScript: () => ({ execute: options.evaluate }) },
+    redis: { createScript: () => ({ execute: options.evaluate }), runOperation: (operation) => operation() },
   });
   const service = createDownloadRankingService({
     environment: 'preview',
@@ -261,7 +261,6 @@ describe('download count failure tracing', () => {
     ));
   });
   afterEach(() => {
-    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -279,32 +278,25 @@ describe('download count failure tracing', () => {
     });
   }
 
-  it('correlates each concurrent HTTP failure to a shared Redis timeout and recovers on the next read', async () => {
-    vi.useFakeTimers();
+  it('reports independent failure IDs for concurrent Redis timeouts and recovers on the next read', async () => {
     const failures = captureFailures();
-    let rejectSnapshot: ((cause: unknown) => void) | undefined;
-    const snapshotRead = new Promise<never>((_resolve, reject) => {
-      rejectSnapshot = reject;
-    });
+    const timeout = new DOMException('Redis operation timed out', 'TimeoutError');
     const evaluate = vi.fn<() => Promise<unknown>>()
-      .mockReturnValueOnce(snapshotRead)
+      .mockRejectedValueOnce(timeout)
+      .mockRejectedValueOnce(timeout)
       .mockResolvedValue(JSON.stringify({
         schemaVersion: 1,
         data: { kind: 'snapshot', redisNowMs: Date.parse(asOf), counts: [] },
       }));
     const handlers = createAuthorityHandlers({ evaluate });
-    const pending = Promise.all([
+    const responses = await Promise.all([
       handlers.packageCounts(countsRequest()),
       handlers.packageCounts(countsRequest()),
     ]);
 
-    await vi.advanceTimersByTimeAsync(0);
-    if (!rejectSnapshot) throw new Error('Snapshot read did not start');
-    rejectSnapshot(new DOMException('Redis operation timed out', 'TimeoutError'));
-    const responses = await pending;
     const logs = failures();
 
-    expect(evaluate).toHaveBeenCalledOnce();
+    expect(evaluate).toHaveBeenCalledTimes(2);
     expect(logs).toHaveLength(2);
     const ids = responses.map((response) => readWorkshopFailureId(response.headers));
     expect(new Set(ids).size).toBe(2);
@@ -340,7 +332,7 @@ describe('download count failure tracing', () => {
     const recovered = await handlers.packageCounts(countsRequest());
     expect(recovered.status).toBe(200);
     expect(packageDownloadCountsCodec.decode(await recovered.json()).data.items).toEqual([]);
-    expect(evaluate).toHaveBeenCalledTimes(2);
+    expect(evaluate).toHaveBeenCalledTimes(3);
     expect(failures()).toHaveLength(2);
   });
 

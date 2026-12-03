@@ -4,6 +4,8 @@ import { getHostLocale } from '@daoyuan/i18n/browser';
 /** Tavern Workshop host, bootstrap and controller notices. */
 const tavernMessages = defineMessages({
   en: {
+    "Workshop is unavailable in your region.": "Workshop is unavailable in your region. If your network changes, reload to try again.",
+    "Enable the Workshop script to open Workshop.": "Enable the Workshop script to open Workshop.",
     "The controller reloaded. Waiting for the current changes to finish.": "Workshop reloaded. Waiting for changes to finish.",
     "The controller reloaded. Reload this session to continue.": "Workshop reloaded. Reload the session to continue.",
     "The current character changed. Load the current character to continue.": "Character changed. Load the current character to continue.",
@@ -77,6 +79,8 @@ const tavernMessages = defineMessages({
     "If Workshop still does not open, report this notice and the [DaoYuan Workshop] error details from the console.": "If Workshop still won't open, report this notice and the [DaoYuan Workshop] console errors.",
   },
   zh: {
+    "Workshop is unavailable in your region.": "工坊在你所在的地区不可用。更换网络后，可以重新加载。",
+    "Enable the Workshop script to open Workshop.": "请启用工坊脚本后再打开工坊。",
     "The controller reloaded. Waiting for the current changes to finish.": "工坊已重新加载，正在等待更改完成。",
     "The controller reloaded. Reload this session to continue.": "工坊已重新加载，请重新加载会话后继续。",
     "The current character changed. Load the current character to continue.": "角色已切换，请加载当前角色后继续。",

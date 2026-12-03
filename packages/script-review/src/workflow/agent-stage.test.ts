@@ -316,7 +316,8 @@ describe('Script Review Agent stage', () => {
   it('fails when a cited derived view is gone from the workspace', async () => {
     const { stage } = harness({ derived: null });
     const comment = agentComment({ entryId: scriptA, view: { kind: 'derived', derivedViewId: 'webcrack' } });
-    const fake = fakeStep(answer([comment]));
+    const invalid = agentComment({ location: { startLine: 90, startColumn: 1, endLine: 90, endColumn: 4 } });
+    const fake = fakeStep(answer([invalid, comment]));
     await expect(review(stage, fake.step)).resolves.toMatchObject({
       failure: { code: 'SCRIPT_REVIEW_DERIVED_VIEW_MISSING', retryable: true },
     });

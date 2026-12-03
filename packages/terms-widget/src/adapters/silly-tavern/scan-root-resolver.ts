@@ -1,5 +1,5 @@
 import type { TavernHelperHost } from '@daoyuan/tavern-runtime/host-operations';
-import { isEligibleScanRoot, messageIdForElement } from './scan-eligibility';
+import { findTavernMessageElement, getMetadataMessageEligibility, isEligibleScanRoot, messageIdForElement } from './scan-eligibility';
 import {
   scanBoundaryContains,
   type CompiledRootMatch,
@@ -18,8 +18,10 @@ export type ScanScope = Readonly<{
 }>;
 
 /** Resolves eligible scan roots inside one widget's boundary. */
-type ScanRootResolver = Readonly<{
+export type ScanRootResolver = Readonly<{
   all(): Element[];
+  invalidate(): void;
+  invalidateMessage(messageId: number): Element[];
   closestTo(element: Element): Element | undefined;
   affectedBy(mutationRecords: MutationRecord[]): Set<Element>;
   messageBody(messageId: number): Element | undefined;
@@ -30,9 +32,20 @@ export function createScanRootResolver({
   scanRules,
   tavernHelper,
 }: ScanScope): ScanRootResolver {
-  const isEligible = (match: CompiledRootMatch): boolean => (
-    isEligibleScanRoot(match.element, match.rule.eligibility, tavernHelper)
-  );
+  // Rows may be reused for another ID. Keep only metadata, so a DOM fallback
+  // always reflects the row's current visibility attributes.
+  let facts = new WeakMap<Element, { id: number; eligible?: boolean }>();
+  const isEligible = (match: CompiledRootMatch, batch?: Map<number, boolean | undefined>): boolean =>
+    isEligibleScanRoot(match.element, match.rule.eligibility, (row) => {
+      const id = messageIdForElement(row);
+      if (id === undefined) return undefined;
+      const previous = facts.get(row);
+      if (previous?.id === id) return previous.eligible;
+      const eligible = batch?.has(id) ? batch.get(id) : getMetadataMessageEligibility(row, tavernHelper);
+      batch?.set(id, eligible);
+      facts.set(row, { id, eligible });
+      return eligible;
+    });
 
   const closestTo = (element: Element): Element | undefined => {
     const match = scanRules.findClosestRoot(element, root);
@@ -47,55 +60,71 @@ export function createScanRootResolver({
     closestTo(element) ?? scanRules.queryRoots(element).find(isEligibleInScope)?.element
   );
 
-  const addAffectedRoot = (roots: Set<Element>, node: Node): void => {
+  const addAffectedRoot = (roots: Map<Element, CompiledRootMatch>, node: Node): void => {
     const element = node instanceof Element ? node : node.parentElement;
     if (!element || !scanBoundaryContains(root, element)) {
       return;
     }
 
-    const scanRoot = closestTo(element);
-    if (scanRoot) {
-      roots.add(scanRoot);
-    }
+    const match = scanRules.findClosestRoot(element, root);
+    if (match) roots.set(match.element, match);
   };
 
-  const messageBodyByDomId = (messageId: number): Element | undefined => {
-    const candidates = root instanceof Element && root.matches('.mes')
-      ? [root]
-      : Array.from(root.querySelectorAll('.mes'));
-    const messageElement = candidates.find((element) => messageIdForElement(element) === messageId);
+  const mountedRows = (): Element[] => root instanceof Element && root.matches('.mes')
+    ? [root]
+    : Array.from(root.querySelectorAll('.mes'));
 
-    return messageElement ? resolveMessageRoot(messageElement) : undefined;
+  const messageBodyByDomId = (messageId: number): Element | undefined => {
+    const row = mountedRows().find((element) => messageIdForElement(element) === messageId);
+    return row ? resolveMessageRoot(row) : undefined;
   };
 
   return Object.freeze({
+    invalidate() {
+      facts = new WeakMap();
+    },
+    invalidateMessage(messageId) {
+      const rows = mountedRows().filter((row) => messageIdForElement(row) === messageId);
+      for (const row of rows) facts.delete(row);
+      return rows;
+    },
     all() {
+      const batch = new Map<number, boolean | undefined>();
       return scanRules.queryRoots(root)
-        .filter(isEligible)
+        .filter((match) => isEligible(match, batch))
         .map(({ element }) => element);
     },
     closestTo,
     affectedBy(mutationRecords) {
-      const roots = new Set<Element>();
+      const candidates = new Map<Element, CompiledRootMatch>();
 
       for (const mutationRecord of mutationRecords) {
         if (isWidgetOwnedMutationRecord(mutationRecord)) {
           continue;
         }
 
-        addAffectedRoot(roots, mutationRecord.target);
+        addAffectedRoot(candidates, mutationRecord.target);
         mutationRecord.addedNodes.forEach((node) => {
-          addAffectedRoot(roots, node);
+          addAffectedRoot(candidates, node);
           if (node instanceof Element) {
             for (const match of scanRules.queryRoots(node)) {
-              if (isEligibleInScope(match)) {
-                roots.add(match.element);
+              if (scanBoundaryContains(root, match.element)) {
+                candidates.set(match.element, match);
               }
             }
           }
         });
       }
 
+      for (const element of candidates.keys()) {
+        const row = findTavernMessageElement(element);
+        if (row) facts.delete(row);
+      }
+      const roots = new Set<Element>();
+      const batch = new Map<number, boolean | undefined>();
+      for (const match of candidates.values()) {
+        if (isEligible(match, batch)) roots.add(match.element);
+      }
       // Processed markers are migration-shim only; the streaming pipeline keys state by messageId.
       roots.forEach((element) => element.removeAttribute(PROCESSED_ATTRIBUTE));
       return roots;

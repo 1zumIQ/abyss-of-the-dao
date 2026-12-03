@@ -58,6 +58,12 @@ function stubServer(listResponses: readonly (() => Response)[]) {
   let reads = 0;
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), window.location.origin);
+    if (url.pathname === '/workshop/api/admin/navigation') {
+      return Response.json({ schemaVersion: 1, data: {
+        access: 'reviewer', destinations: ['review', 'packages', 'wiki'],
+        counts: { pendingReviews: 0, stalledCleanup: null, failedWikiRuns: 0 },
+      } });
+    }
     if (init?.method === 'DELETE') {
       const command = JSON.parse(String(init.body)) as { data: { mutationId: string } };
       const updatedAt = '2026-07-21T00:00:00.000Z';

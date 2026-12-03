@@ -36,7 +36,7 @@ describe('character detail route', () => {
   it('generates metadata for canonical character pages', async () => {
     vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://test-daoyuan.vercel.app');
 
-    const metadata = await generateMetadata({ params: Promise.resolve({ version: 'v51', name: '林若悠' }) });
+    const metadata = await generateMetadata({ params: Promise.resolve({ locale: 'en', version: 'v51', name: '林若悠' }) });
 
     expect(metadata.title).toBe('林若悠 - 5.1 - Daoyuan WIKI');
     expect(metadata.description).toBe('玉灵宫圣女，空明幻体令她虚实难测，迷糊又常迷路。');
@@ -47,7 +47,7 @@ describe('character detail route', () => {
     expect(metadata.openGraph?.url).toBe('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
     expect(metadata.openGraph?.images).toEqual([
       {
-        url: '/api/og?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v51',
+        url: '/api/og?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v51&lang=en',
         width: 1200,
         height: 630,
         alt: '林若悠 - Daoyuan WIKI',
@@ -61,7 +61,7 @@ describe('character detail route', () => {
     vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://test-daoyuan.vercel.app');
     vi.stubEnv('DAOYUAN_ENABLE_AGENT_FRIENDLY', 'false');
 
-    const metadata = await generateMetadata({ params: Promise.resolve({ version: 'v51', name: '林若悠' }) });
+    const metadata = await generateMetadata({ params: Promise.resolve({ locale: 'en', version: 'v51', name: '林若悠' }) });
 
     expect(metadata.alternates?.canonical).toBe('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
     expect(metadata.alternates?.types).toBeUndefined();
@@ -71,7 +71,7 @@ describe('character detail route', () => {
   it('canonicalizes alias metadata URLs without exposing alias paths', async () => {
     vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://test-daoyuan.vercel.app');
 
-    const metadata = await generateMetadata({ params: Promise.resolve({ version: 'v51', name: '玉灵宫圣女' }) });
+    const metadata = await generateMetadata({ params: Promise.resolve({ locale: 'en', version: 'v51', name: '玉灵宫圣女' }) });
 
     expect(metadata.alternates?.canonical).toBe('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
     expect(metadata.alternates?.types).toEqual({
@@ -80,9 +80,31 @@ describe('character detail route', () => {
     expect(metadata.openGraph?.url).toBe('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
     expect(metadata.openGraph?.images).toEqual([
       expect.objectContaining({
-        url: '/api/og?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v51',
+        url: '/api/og?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v51&lang=en',
         alt: '林若悠 - Daoyuan WIKI',
       }),
     ]);
+  });
+
+  it.each([
+    { locale: 'en', canonical: '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', ogLocale: 'en_US', ogAlternate: 'zh_CN' },
+    { locale: 'zh', canonical: '/zh/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', ogLocale: 'zh_CN', ogAlternate: 'en_US' },
+  ])('names the $locale address canonical and both languages as hreflang alternates', async ({ locale, canonical, ogLocale, ogAlternate }) => {
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://test-daoyuan.vercel.app');
+
+    const metadata = await generateMetadata({ params: Promise.resolve({ locale, version: 'v51', name: '林若悠' }) });
+
+    expect(metadata.alternates?.canonical).toBe(canonical);
+    expect(metadata.alternates?.languages).toEqual({
+      en: '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+      zh: '/zh/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+      'x-default': '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+    });
+    expect(metadata.openGraph).toMatchObject({
+      url: canonical,
+      siteName: 'Daoyuan WIKI',
+      locale: ogLocale,
+      alternateLocale: [ogAlternate],
+    });
   });
 });

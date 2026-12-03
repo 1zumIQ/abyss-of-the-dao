@@ -385,7 +385,7 @@ test('a downloads-sorted deep link hydrates on the loading shell and then reveal
   expect(browserErrors).toEqual([]);
 });
 
-test('returning from a package page shows the directory in its chosen sort at once', async ({
+test('returning from a package page restores the scrolled directory in its chosen sort at once', async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop-config');
@@ -406,7 +406,13 @@ test('returning from a package page shows the directory in its chosen sort at on
   await expect(latest).toBeChecked();
   await expect(page).toHaveURL(/[?&]sort=latest/u);
 
-  await content.locator('a[href*="/workshop/packages/"]').first().click();
+  const packageHref = await content.locator('a[href*="/workshop/packages/"]').last().getAttribute('href');
+  if (!packageHref) throw new Error('Expected a package in the sorted directory');
+  const selected = content.locator(`a[href="${packageHref}"]`).first();
+  await selected.scrollIntoViewIfNeeded();
+  const scrollBeforeOpening = await page.evaluate(() => window.scrollY);
+  expect(scrollBeforeOpening).toBeGreaterThan(0);
+  await selected.click();
   await expect(page).toHaveURL(/\/workshop\/packages\//u);
   await expect(content).toHaveCount(0);
 
@@ -437,7 +443,8 @@ test('returning from a package page shows the directory in its chosen sort at on
   });
   await page.goBack();
   await expect(latest).toBeChecked();
-  await expect(content.getByRole('article').first()).toBeVisible();
+  await expect(selected).toBeInViewport();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(scrollBeforeOpening);
   expect(await page.evaluate(() => [
     ...((window as Window & { __checkedSorts?: Set<string> }).__checkedSorts ?? []),
   ])).toEqual(['Sort by publication date']);

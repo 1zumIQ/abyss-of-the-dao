@@ -3,8 +3,10 @@ import {
   AUTH_FAILURE_ID_HEADER,
   DAOYUAN_WIKI_LEGAL_VERSION,
   EMBED_COOKIE_PROBE_SCHEMA_VERSION,
+  WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   encodeAuthSessionResponse,
   encodeDiscordAuthStartRequest,
+  encodeDpopTokenExchangeError,
   encodeEmbedCookieProbeRequest,
   encodeEmbedCookieProbeResponse,
   type DiscordAuthStartRequest,
@@ -174,6 +176,79 @@ describe('default embed Cookie probe HTTP adapter', () => {
       expect(result.failure.diagnostics?.error).toBeInstanceOf(Error);
       if (response instanceof Error) expect(result.failure.diagnostics?.error).toBe(response);
     }
+  });
+});
+
+function exchangeDpopToken(signal?: AbortSignal) {
+  return createDefaultBrowserAuthPorts().http.exchangeDpopToken({
+    consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+    grant: 'grant.payload.signature',
+  }, 'proof.payload.signature', signal);
+}
+
+describe.each([
+  { stage: 'session-confirmation', request: (signal?: AbortSignal) => createDefaultBrowserAuthPorts().http.readSession(signal) },
+  { stage: 'grant-exchange', request: exchangeDpopToken },
+])('$stage response body', ({ stage, request }) => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('returns a retryable network failure when the body transfer is interrupted', async () => {
+    const error = new TypeError('Failed to fetch');
+    const failureId = 'd98249f0-385e-4242-a3b9-1a1f9f143c8a';
+    const stream = new ReadableStream({
+      pull(controller) { controller.error(error); },
+    }, { highWaterMark: 0 });
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(stream, {
+      status: 200, headers: { [AUTH_FAILURE_ID_HEADER]: failureId },
+    }));
+
+    const result = await request();
+    expect(result).toMatchObject({
+      kind: 'failure',
+      failure: { kind: 'retryable', stage, reason: 'network', diagnostics: { status: 200, failureId } },
+    });
+    expect(result.kind === 'failure' && result.failure.diagnostics?.error).toBe(error);
+  });
+
+  it('propagates caller cancellation during the body read', async () => {
+    const caller = new AbortController();
+    const reason = new DOMException('Cancelled', 'AbortError');
+    const stream = new ReadableStream({
+      pull(controller) {
+        caller.abort(reason);
+        controller.error(caller.signal.reason);
+      },
+    }, { highWaterMark: 0 });
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(stream));
+
+    await expect(request(caller.signal)).rejects.toBe(reason);
+  });
+
+  it('returns a terminal syntax error for a complete malformed JSON body', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"authenticated":'));
+
+    await expect(request()).resolves.toMatchObject({
+      kind: 'failure',
+      failure: {
+        kind: 'terminal', stage, reason: 'response-not-json',
+        diagnostics: { status: 200, error: expect.any(SyntaxError) },
+      },
+    });
+  });
+});
+
+describe('default DPoP token exchange HTTP adapter', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('reads the OAuth rate-limit error and retry delay from an HTTP 429 response', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(
+      encodeDpopTokenExchangeError({ error: 'rate-limited' }),
+      { status: 429, headers: { 'Retry-After': '12' } },
+    ));
+
+    await expect(exchangeDpopToken()).resolves.toEqual({
+      kind: 'error', error: 'rate-limited', status: 429, retryAfterSeconds: 12,
+    });
   });
 });
 

@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { sha256Utf8 } from '@daoyuan/schema/canonical-json-identity';
-import type { ScriptReviewComment } from '@daoyuan/script-review/domain/report';
+import { SCRIPT_REVIEW_REPORT_MAX_COMMENTS, type ScriptReviewComment } from '@daoyuan/script-review/domain/report';
 
 import type { ScriptReviewRunnerSpan, ScriptReviewScanResult } from './sandbox';
 import { clipUtf8, lastIndexAtOrBefore, lineStarts } from './source-text';
@@ -113,29 +113,20 @@ function locator(view: ScriptReviewScannedView) {
   };
 }
 
-/**
- * Collapses one view's results: one finding per kind and value, and one for
- * all encoded literals, whose count otherwise grows with obfuscation.
- */
-function findingsOf(scan: ScriptReviewScanResult): readonly Finding[] {
-  const groups = new Map<string, { finding: Omit<Finding, 'spans'>; spans: ScriptReviewRunnerSpan[]; count: number }>();
-  const add = (finding: Omit<Finding, 'spans'>, spans: readonly ScriptReviewRunnerSpan[]) => {
-    const group = groups.get(finding.key) ?? { finding, spans: [], count: 0 };
-    for (const span of spans) group.spans.push(span);
-    group.count += Math.max(spans.length, 1);
-    groups.set(finding.key, group);
-  };
+function* findingsOf(scan: ScriptReviewScanResult): Generator<Finding> {
   for (const warning of scan.warnings) {
     const [title, description] = WARNINGS[warning.kind] ?? [`JS-X-Ray ${warning.kind}`, 'JS-X-Ray reports this pattern.'];
     const collapsed = warning.kind === 'encoded-literal';
-    add({
+    yield {
       key: JSON.stringify(['warning', warning.kind, collapsed ? null : warning.value]),
       title,
       description,
       value: collapsed ? null : warning.value,
       riskLevel: RISK_LEVELS[warning.severity],
-    }, warning.spans);
+      spans: warning.spans,
+    };
   }
+  if (scan.indicators.length === 0) return;
   // A literal a warning already reports, or an IP inside a reported URL, needs no indicator comment.
   const spanKey = ({ start, end }: ScriptReviewRunnerSpan) => `${start.line}:${start.column}-${end.line}:${end.column}`;
   const reported = new Set(scan.warnings.flatMap(({ spans }) => spans.map(spanKey)));
@@ -145,69 +136,82 @@ function findingsOf(scan: ScriptReviewScanResult): readonly Finding[] {
     if (spans.length === 0) continue;
     for (const span of spans) reported.add(spanKey(span));
     const [title, description] = INDICATORS[indicator.kind];
-    add({
+    yield {
       key: JSON.stringify(['indicator', indicator.kind, indicator.value]),
       title,
       description,
       value: indicator.value,
       riskLevel: 'low',
-    }, spans);
+      spans,
+    };
   }
-  return [...groups.values()].map(({ finding, spans, count }) => ({
-    ...finding,
-    spans,
-    description: count > 1
-      ? `${finding.description} Found ${count} times in this view; the first is shown.`
-      : finding.description,
-  }));
-}
-
-/** A finding's comparable key; a digest, since a finding's value is unbounded. */
-function findingKey({ key }: Pick<Finding, 'key'>): string {
-  return sha256Utf8(key);
 }
 
 /** Keys of a view's findings, which the derived scan compares against. */
-export function scriptReviewFindingKeys(scan: ScriptReviewScanResult): ReadonlySet<string> {
-  return new Set(findingsOf(scan).map(findingKey));
+export function scriptReviewFindingKeys(scan: ScriptReviewScanResult): Set<string> {
+  const keys = new Set<string>();
+  for (const finding of findingsOf(scan)) keys.add(finding.key);
+  return new Set(Array.from(keys, key => sha256Utf8(key)));
 }
 
 /**
- * Comments for one scanned view, located in its own text. `exclude` drops
- * findings already reported for the same script, so a derived view reports
- * only what deobfuscation revealed.
+ * Appends the view's new findings in source order and records their keys for
+ * later views. Returns false as soon as another comment would exceed the report limit.
  */
-export function scriptReviewToolComments(
+export function appendScriptReviewToolComments(
   view: ScriptReviewScannedView,
-  exclude: ReadonlySet<string> = new Set(),
-): readonly ScriptReviewComment[] {
+  comments: ScriptReviewComment[],
+  reported: Set<string>,
+): boolean {
+  const groups = new Map<string, { finding: Finding; first?: ScriptReviewRunnerSpan; count: number }>();
+  const skipped = new Set<string>();
+  for (const finding of findingsOf(view.scan)) {
+    let group = groups.get(finding.key);
+    if (group === undefined) {
+      if (skipped.has(finding.key)) continue;
+      const key = sha256Utf8(finding.key);
+      if (reported.has(key)) {
+        skipped.add(finding.key);
+        continue;
+      }
+      if (comments.length + groups.size >= SCRIPT_REVIEW_REPORT_MAX_COMMENTS) return false;
+      reported.add(key);
+      group = { finding, count: 0 };
+      groups.set(finding.key, group);
+    }
+    group.count += Math.max(1, finding.spans.length);
+    for (const span of finding.spans) {
+      const first = group.first?.start;
+      if (first === undefined || span.start.line < first.line
+        || (span.start.line === first.line && span.start.column < first.column)) group.first = span;
+    }
+  }
+
+  if (groups.size === 0) return true;
   const locate = locator(view);
-  return findingsOf(view.scan)
-    .filter((finding) => !exclude.has(findingKey(finding)))
-    .map((finding) => {
-      const first = [...finding.spans].sort((left, right) => left.start.line - right.start.line
-        || left.start.column - right.start.column)[0];
-      const { location, snippet, clipped } = locate(first);
-      const notes = [
-        finding.description,
-        ...(finding.value === null ? [] : [`Value: ${clipUtf8(finding.value, VALUE_MAX_BYTES)}`]),
-        ...(first === undefined ? ['It concerns the whole view.'] : []),
-        ...(view.view.kind === 'derived' ? ['Only the webcrack output shows it.'] : []),
-        ...(clipped ? ['The snippet is shortened.'] : []),
-      ];
-      return {
-        title: finding.title,
-        riskLevel: finding.riskLevel,
-        entryId: view.entryId,
-        view: view.view,
-        location,
-        snippet,
-        explanation: notes.join(' '),
-        source: 'js-x-ray',
-        evidence: 'demonstrated',
-      } satisfies ScriptReviewComment;
-    })
-    .sort((left, right) => left.location.startLine - right.location.startLine
-      || left.location.startColumn - right.location.startColumn
-      || left.title.localeCompare(right.title));
+  const added = Array.from(groups.values(), ({ finding, first, count }) => {
+    const { location, snippet, clipped } = locate(first);
+    const notes = [
+      count > 1 ? `${finding.description} Found ${count} times in this view; the first is shown.` : finding.description,
+      ...(finding.value === null ? [] : [`Value: ${clipUtf8(finding.value, VALUE_MAX_BYTES)}`]),
+      ...(first === undefined ? ['It concerns the whole view.'] : []),
+      ...(view.view.kind === 'derived' ? ['Only the webcrack output shows it.'] : []),
+      ...(clipped ? ['The snippet is shortened.'] : []),
+    ];
+    return {
+      title: finding.title,
+      riskLevel: finding.riskLevel,
+      entryId: view.entryId,
+      view: view.view,
+      location,
+      snippet,
+      explanation: notes.join(' '),
+      source: 'js-x-ray',
+      evidence: 'demonstrated',
+    } satisfies ScriptReviewComment;
+  });
+  comments.push(...added.sort((left, right) => left.location.startLine - right.location.startLine
+    || left.location.startColumn - right.location.startColumn
+    || left.title.localeCompare(right.title)));
+  return true;
 }

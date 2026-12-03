@@ -8,7 +8,13 @@ import { localPreviewExplorerMessages } from '@daoyuan/previewer/ui/explorer-mes
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { X } from 'lucide-react';
-import { addTransitionType, startTransition, useEffect, useId, useState } from 'react';
+// addTransitionType stays off the named import: when a named react import
+// lists it, vinext's dev server sends every react import in the module to its
+// canary shim, which keeps only ViewTransition and addTransitionType in the
+// browser, so startTransition and the hooks arrived undefined and
+// /workshop/configurations crashed. The shim's regex reads comments too.
+import * as React from 'react';
+import { startTransition, useEffect, useId, useState } from 'react';
 
 import {
   localPreviewInteractionEntryContentDetailSchemaV1,
@@ -157,7 +163,7 @@ export function LocalPreviewEntryContentDiff({
         if (controller.signal.aborted) return;
         const parsed = localPreviewInteractionEntryContentDetailSchemaV1.safeParse(detail);
         startTransition(() => {
-          addTransitionType('preview-entry');
+          React.addTransitionType('preview-entry');
           setState(parsed.success
             ? { requestKey, status: 'ready', detail: parsed.data }
             : { requestKey, status: 'failed', detail: null });
@@ -166,7 +172,7 @@ export function LocalPreviewEntryContentDiff({
       () => {
         if (!controller.signal.aborted) {
           startTransition(() => {
-            addTransitionType('preview-entry');
+            React.addTransitionType('preview-entry');
             setState({ requestKey, status: 'failed', detail: null });
           });
         }

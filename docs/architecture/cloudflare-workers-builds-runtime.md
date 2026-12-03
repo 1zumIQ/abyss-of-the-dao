@@ -39,7 +39,8 @@ Apply the shared list to Production and active Preview triggers. Shared CLI exec
 without an app or lockfile edit. Runtime version is rooted in package.json
 devEngines.runtime and lockfile, not retired .node-version. Changed Dashboard
 bootstrap values need explicit operation; local declarations alone do not update
-them.
+them. Each hosted Workers Builds entrypoint checks its running Node.js version
+against the root pin before preparing, uploading or deploying an artifact.
 
 ## Configuration planes
 

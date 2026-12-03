@@ -119,6 +119,25 @@ describe('stored share payload parsing', () => {
     });
   });
 
+  it.each([
+    ['records written before the sharer locale', undefined, undefined],
+    ['a Chinese sharer', 'zh', 'zh'],
+    ['an English sharer', 'en', 'en'],
+    ['an unsupported language', 'fr', undefined],
+  ])('reads the sharer locale of %s', (_case, storedLocale, locale) => {
+    // Literal v2 bytes; the locale field was added within v2.
+    const json = storedLocale === undefined
+      ? '{"schemaVersion":2,"data":{"name":"韩立","version":"v52","createdAt":"2026-06-08T00:00:00.000Z"}}'
+      : `{"schemaVersion":2,"data":{"name":"韩立","version":"v52","locale":"${storedLocale}","createdAt":"2026-06-08T00:00:00.000Z"}}`;
+
+    expect(parseStoredSharePayload(JSON.parse(json))).toEqual({
+      name: '韩立',
+      version: 'v52',
+      ...(locale ? { locale } : {}),
+      createdAt: '2026-06-08T00:00:00.000Z',
+    });
+  });
+
   it('reads current envelopes, strips additive fields, and rejects future versions', () => {
     expect(parseStoredSharePayload({
       schemaVersion: SHARE_SCHEMA_VERSION,

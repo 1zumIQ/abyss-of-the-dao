@@ -3,7 +3,6 @@ import { wikiAvatarUrl } from './og-assets';
 import { createOgHandler } from './og';
 import { characterPrimaryPortraitFor } from '@daoyuan/content/character/domain';
 import type { ShareReader } from '@daoyuan/sharing/server';
-import { DEFAULT_SHARE_MESSAGE } from '@daoyuan/sharing/domain';
 import { wikiCatalog } from '@/platform/catalog';
 
 describe('OG route', () => {
@@ -287,7 +286,7 @@ describe('OG route', () => {
 
     expect(response.status).toBe(200);
     expect(renderedText).toContain('林若悠');
-    expect(renderedText).toContain(DEFAULT_SHARE_MESSAGE);
+    expect(renderedText).not.toContain('query-message');
     expect(renderedText).not.toContain('query-fragment');
   });
 

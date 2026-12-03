@@ -27,6 +27,7 @@
     "./server/publication-review-authorization": "./src/server/publication-review-authorization.ts",
     "./server/registry-publication-business-port": "./src/server/registry-publication-business-port.ts",
     "./server/release-asset-identity": "./src/server/release-asset-identity.ts",
+    "./server/release-projector": "./src/server/release-projector.ts",
     "./server/service": "./src/server/service.ts",
     "./server/verified-build-content": "./src/server/verified-build-content.ts",
     "./server/workflow-attempt": "./src/server/workflow-attempt.ts",

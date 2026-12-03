@@ -15,6 +15,7 @@ import {
 
 import { logNotificationFailure } from './diagnostics';
 import { NotificationFeed, notificationAccountKey } from './feed';
+import { forwardFeedResult } from './feed-result';
 import { CONNECT_ACCOUNT_HEADER, CONNECT_EXPIRES_HEADER, CONNECT_PROTOCOL_HEADER } from './socket-object';
 import { issueNotificationTicket, verifyNotificationTicket } from './ticket';
 import { NotificationUser } from './user';
@@ -122,16 +123,16 @@ function feedOf(environment: NotificationWorkerEnvironment) {
  */
 export class NotificationAdministration extends WorkerEntrypoint<NotificationWorkerEnvironment> {
   /** The shipped page-numbered list, kept for Workshop deployments that still call it. */
-  list(page: number): Promise<unknown> { return feedOf(this.env).adminList(page) as Promise<unknown>; }
-  announcements(query: unknown): Promise<unknown> { return feedOf(this.env).adminAnnouncements(query) as Promise<unknown>; }
-  messages(query: unknown): Promise<unknown> { return feedOf(this.env).adminMessages(query) as Promise<unknown>; }
-  send(request: unknown): Promise<unknown> { return feedOf(this.env).adminSend(request) as Promise<unknown>; }
-  retract(request: unknown): Promise<unknown> { return feedOf(this.env).adminRetract(request) as Promise<unknown>; }
-  senders(): Promise<unknown> { return feedOf(this.env).adminSenders() as Promise<unknown>; }
-  pauseSender(command: unknown): Promise<unknown> { return feedOf(this.env).adminPauseSender(command) as Promise<unknown>; }
-  get(id: string): Promise<unknown> { return feedOf(this.env).adminGet(id) as Promise<unknown>; }
+  list(page: number): Promise<unknown> { return forwardFeedResult(feedOf(this.env).adminList(page)); }
+  announcements(query: unknown): Promise<unknown> { return forwardFeedResult(feedOf(this.env).adminAnnouncements(query)); }
+  messages(query: unknown): Promise<unknown> { return forwardFeedResult(feedOf(this.env).adminMessages(query)); }
+  send(request: unknown): Promise<unknown> { return forwardFeedResult(feedOf(this.env).adminSend(request)); }
+  retract(request: unknown): Promise<unknown> { return forwardFeedResult(feedOf(this.env).adminRetract(request)); }
+  senders(): Promise<unknown> { return forwardFeedResult(feedOf(this.env).adminSenders()); }
+  pauseSender(command: unknown): Promise<unknown> { return forwardFeedResult(feedOf(this.env).adminPauseSender(command)); }
+  get(id: string): Promise<unknown> { return forwardFeedResult(feedOf(this.env).adminGet(id)); }
   /** The shipped single-notice create, kept for Workshop deployments that still call it; it records no sender. */
-  create(command: unknown): Promise<unknown> { return feedOf(this.env).adminCreate(command) as Promise<unknown>; }
-  edit(id: string, command: unknown): Promise<unknown> { return feedOf(this.env).adminEdit(id, command) as Promise<unknown>; }
-  remove(id: string, command: unknown): Promise<unknown> { return feedOf(this.env).adminRemove(id, command) as Promise<unknown>; }
+  create(command: unknown): Promise<unknown> { return forwardFeedResult(feedOf(this.env).adminCreate(command)); }
+  edit(id: string, command: unknown): Promise<unknown> { return forwardFeedResult(feedOf(this.env).adminEdit(id, command)); }
+  remove(id: string, command: unknown): Promise<unknown> { return forwardFeedResult(feedOf(this.env).adminRemove(id, command)); }
 }

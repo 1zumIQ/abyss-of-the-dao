@@ -6,7 +6,7 @@ import { Badge } from '@daoyuan/ui/badge';
 import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
 import { getPublishedChangelog, projectChangelogNavigation } from '@/app/[locale]/(route-modal)/changelog/_lib/changelog-projection';
 import { ChangelogTimeline } from '@/app/[locale]/(route-modal)/changelog/_components/ChangelogTimeline';
-import { formatWikiTitle } from '@/platform/publishing/metadata';
+import { formatWikiTitle, localizedPageMetadata } from '@/platform/publishing/metadata';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
@@ -16,6 +16,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   return {
     title: formatWikiTitle(translate(messages, locale, 'versionChangelog')),
     description: translate(messages, locale, 'versionChangelogDescription'),
+    ...localizedPageMetadata('/changelog', locale),
   };
 }
 

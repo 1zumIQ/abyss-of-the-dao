@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyCommittedSpans } from './dom-applier';
-import { createMessageBindingResolver } from '../adapters/silly-tavern/message-binding-resolver';
 import {
   createStreamingHighlightController,
   type StreamingHighlightControllerOptions,
@@ -132,11 +131,6 @@ function createController(
     scanRules: rules,
     matcher: createTermMatcher(termIndex),
     tavernHelper,
-    binding: createMessageBindingResolver({
-      root: document.body,
-      scanRules: rules,
-      tavernHelper,
-    }),
     eventBridge: createTavernEventBridge(createHostOperationScope({ operation: 'test instance' }), tavernHelper),
     ...overrides,
   });

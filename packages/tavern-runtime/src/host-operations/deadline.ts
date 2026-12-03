@@ -38,7 +38,7 @@ function readFacts(deadline: HostDeadline): Readonly<Record<string, unknown>> {
 }
 
 /** A `host-operation-timeout` that names its timing, including how late the timer fired. */
-export function createHostTimeoutError(
+function createHostTimeoutError(
   message: string,
   timeoutMs: number,
   startedAt: number,

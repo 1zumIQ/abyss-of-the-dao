@@ -4,7 +4,7 @@ import {
   NAVIGATION_RUNTIME_KEY,
   registerNavigationRuntimeBootstrap,
 } from '../../../node_modules/vinext/dist/client/navigation-runtime.js';
-import { getPrefetchInterceptionContext } from '../../../node_modules/vinext/dist/shims/navigation.js';
+import { getPrefetchInterceptionContext } from '../../../node_modules/vinext/dist/shims/app-router-navigation.js';
 
 import {
   resolveManifestNavigationInterceptionContext,

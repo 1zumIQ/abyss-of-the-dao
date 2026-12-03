@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -284,14 +285,17 @@ describe('Workshop list pages', () => {
     expect(cacheLife).not.toHaveBeenCalled();
   });
 
-  it('describe the lists and entries with canonical URLs and a Markdown alternate', async () => {
+  it('describe the lists and entries at their language addresses with a Markdown alternate', async () => {
     await expect(galleryMetadata(listParams)).resolves.toMatchObject({
       title: 'Workshop characters - Daoyuan WIKI',
       alternates: { canonical: '/characters/workshop' },
     });
     await expect(loreListMetadata({ params: Promise.resolve({ locale: 'zh' }) })).resolves.toMatchObject({
       title: '工坊设定 - Daoyuan WIKI',
-      alternates: { canonical: '/lore/workshop' },
+      alternates: {
+        canonical: '/zh/lore/workshop',
+        languages: { en: '/lore/workshop', zh: '/zh/lore/workshop', 'x-default': '/lore/workshop' },
+      },
     });
 
     const character = await characterMetadata({ params: Promise.resolve({ locale: 'zh', entryId: workshopEntryUuid(1) }) });
@@ -299,9 +303,15 @@ describe('Workshop list pages', () => {
       title: 'Lin - Template Characters - Daoyuan WIKI',
       description: 'A swordswoman of the sky city.',
       alternates: {
-        canonical: `/characters/workshop/${workshopEntryUuid(1)}`,
+        canonical: `/zh/characters/workshop/${workshopEntryUuid(1)}`,
+        languages: {
+          en: `/characters/workshop/${workshopEntryUuid(1)}`,
+          zh: `/zh/characters/workshop/${workshopEntryUuid(1)}`,
+          'x-default': `/characters/workshop/${workshopEntryUuid(1)}`,
+        },
         types: { 'text/markdown': `${SITE}/md/characters/workshop/${workshopEntryUuid(1)}` },
       },
+      openGraph: { url: `/zh/characters/workshop/${workshopEntryUuid(1)}`, locale: 'zh_CN' },
     });
     await expect(characterMetadata({ params: Promise.resolve({ locale: 'en', entryId: workshopEntryUuid(2) }) }))
       .resolves.toEqual({});
@@ -396,10 +406,14 @@ describe('Workshop entry editions', () => {
 describe('Workshop search', () => {
   it('hands both lists the session of the catalog\'s search, whose token names its resources', async () => {
     const search = await buildFixtureWorkshopSearch([template]);
-    const catalog = publishWorkshopDatasets(harness.store!, [template], { search });
+    publishWorkshopDatasets(harness.store!, [template], { search });
 
     const { session } = await renderedGallery();
-    expect(session).toEqual({ sourceVersion: 'workshop', searchRevision: search.searchRevision, token: catalog });
+    expect(session).toEqual({
+      sourceVersion: 'workshop',
+      searchRevision: search.searchRevision,
+      token: createHash('sha256').update(search.manifest).digest('hex'),
+    });
     await expect(renderedLoreList()).resolves.toMatchObject({ session });
 
     const response = await getWorkshopSearchResource(
@@ -515,19 +529,14 @@ describe('Workshop search', () => {
     });
   });
 
-  it('hands no session for a catalog published without Workshop search, whose resources answer 404', async () => {
-    const catalog = publishWorkshopDatasets(harness.store!, [template]);
+  it('hands no session for a catalog published without Workshop search', async () => {
+    publishWorkshopDatasets(harness.store!, [template]);
 
     await expect(renderedGallery()).resolves.toMatchObject({ session: null });
     await expect(renderedLoreList()).resolves.toMatchObject({ session: null });
-    const response = await getWorkshopSearchResource(
-      new Request(SITE),
-      { params: Promise.resolve({ resource: `manifest.${catalog}.json` }) },
-    );
-    expect(response.status).toBe(404);
   });
 
-  it('answers a catalog revision past retention with 410', async () => {
+  it('answers a search manifest revision past retention with 410', async () => {
     const response = await getWorkshopSearchResource(
       new Request(SITE),
       { params: Promise.resolve({ resource: `manifest.${'e'.repeat(64)}.json` }) },

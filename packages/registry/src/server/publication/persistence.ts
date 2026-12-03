@@ -321,6 +321,41 @@ export type RegistryReleasePackageProjectionRead =
     }>;
   }>;
 
+type ConsumerCacheRequestBase = Readonly<{
+  requestId: string;
+  environment: RegistryPublicationEnvironment;
+  trustDomain: RegistryPublicationEnvironment;
+  status: RegistryPublicationRequestStatus;
+}>;
+
+/**
+ * The scope facts of one request: its kind and the identities its kind names.
+ * Package kinds carry the package record's identity, yank and restore the
+ * version of their release row, and a profile change its publisher.
+ */
+export type RegistryConsumerCacheRequestRead = ConsumerCacheRequestBase & (
+  | Readonly<{ kind: 'card_manifests_changed' | 'snapshot_renewal' }>
+  | Readonly<{ kind: 'publisher_profile_changed'; publisherId: string }>
+  | Readonly<{
+    kind: 'release_published' | 'package_withdrawn' | 'package_restored';
+    packageRecordId: string;
+    packageId: string;
+  }>
+  | Readonly<{
+    kind: 'release_yanked' | 'release_restored';
+    packageRecordId: string;
+    packageId: string;
+    version: string;
+  }>
+);
+
+/** A package's identity and the versions of all its release rows in one environment. */
+export type RegistryConsumerCachePackageRead = Readonly<{
+  packageRecordId: string;
+  packageId: string;
+  versions: readonly string[];
+}>;
+
 export type FinalizeRegistryPostCasInput = Readonly<{
   requestId: string;
   snapshotId: string;
@@ -469,12 +504,39 @@ export interface RegistryPublicationPersistence<Transaction> {
   ): Promise<RegistryPackageWithdrawalReservationRead>;
   hasPublishedReleases(transaction: Transaction): Promise<boolean>;
   /**
+   * Reads the consumer-cache scope facts of the named requests from their rows
+   * and the package and release rows they reference, without decoding their
+   * frozen sources. Rows for IDs that do not exist are absent.
+   */
+  readConsumerCacheRequests(
+    transaction: Transaction,
+    requestIds: readonly string[],
+  ): Promise<readonly RegistryConsumerCacheRequestRead[]>;
+  /**
+   * Reads the named package records, plus every first-published MOD package of
+   * the named publishers, withdrawn ones included. Versions are the release
+   * rows of `environment`, yanked ones included.
+   */
+  readConsumerCachePackages(
+    transaction: Transaction,
+    input: Readonly<{
+      environment: RegistryPublicationEnvironment;
+      packageRecordIds: readonly string[];
+      publisherIds: readonly string[];
+    }>,
+  ): Promise<readonly RegistryConsumerCachePackageRead[]>;
+  /**
    * Advances snapshot/head/request facts after the exact descriptor is proven
    * at the private origin. The caller must compose this in the same transaction
    * as PackageRelease materialization and core publication completion.
+   *
+   * When the caller already read readPostCasReconciliationState in this
+   * transaction (its request, snapshot and head rows stay locked), it passes
+   * that state and the facts are not read again.
    */
   finalizePostCas(
     transaction: Transaction,
     input: FinalizeRegistryPostCasInput,
+    lockedState?: RegistryPostCasReconciliationState,
   ): Promise<FinalizeRegistryPostCasResult>;
 }

@@ -4,9 +4,6 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
-  decodePersistedPublicationBuildPlan,
-} from '@daoyuan/publication/server/canonical';
-import {
   reviewDecisionDetailsCodec,
   reviewDecisionReadModelSchemaV1,
   reviewQueueItemSchemaV1,
@@ -65,7 +62,7 @@ import {
   sql,
   type SQL,
 } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/pg-core';
+import { alias, type SelectedFields } from 'drizzle-orm/pg-core';
 
 import { hashPersistedReviewEnvelope } from './canonical';
 import { presentReviewersSql } from './presence';
@@ -73,6 +70,7 @@ import { waitingSubmissionCondition, waitingSubmissionWorkflowJoin } from './wai
 import type {
   ReviewPersistenceResult,
   ReviewSubmissionAccessRead,
+  ReviewSubmissionContentRead,
   ReviewSubmissionRead,
   WorkshopReviewReadPersistence,
 } from './persistence';
@@ -203,7 +201,56 @@ async function readSubmissionAccess(
   }));
 }
 
-function submissionLineage(row: SubmissionRow): ReviewSubmissionLineageV1 | null {
+/** A submission's relational lineage, as every review read binds its sources to it. */
+const reviewSubmissionLineageColumns = {
+  submissionId: workshopSubmissions.submissionId,
+  packageRecordId: workshopSubmissions.packageRecordId,
+  workItemId: workshopSubmissions.workItemId,
+  snapshotId: workshopValidationRuns.snapshotId,
+  snapshotHash: workshopValidationSnapshots.snapshotHash,
+  validationRunId: workshopSubmissions.validationRunId,
+  rulesetVersion: workshopValidationRuns.rulesetVersion,
+  reportHash: workshopValidationRuns.reportHash,
+  contentHash: workshopSubmissions.contentHash,
+  packageId: workshopSubmissions.packageId,
+  version: workshopSubmissions.version,
+};
+
+/**
+ * One submission's lineage with the source columns one scoped read serves,
+ * over the same validation run, snapshot and version workflow rows the full
+ * read and `readSubmissionAccess` join.
+ */
+async function readSubmissionSource<Fields extends SelectedFields>(
+  transaction: WorkshopDatabaseTransaction,
+  submissionId: string,
+  fields: Fields,
+) {
+  const [row] = await transaction.select({
+    ...reviewSubmissionLineageColumns,
+    ...fields,
+  }).from(workshopSubmissions).innerJoin(
+    workshopValidationRuns,
+    eq(workshopValidationRuns.validationRunId, workshopSubmissions.validationRunId),
+  ).innerJoin(
+    workshopValidationSnapshots,
+    eq(workshopValidationSnapshots.snapshotId, workshopValidationRuns.snapshotId),
+  ).innerJoin(
+    workshopPackageVersionWorkflows,
+    and(
+      eq(workshopPackageVersionWorkflows.workItemId, workshopSubmissions.workItemId),
+      eq(
+        workshopPackageVersionWorkflows.packageRecordId,
+        workshopSubmissions.packageRecordId,
+      ),
+    ),
+  ).where(eq(workshopSubmissions.submissionId, submissionId));
+  return row;
+}
+
+function submissionLineage(
+  row: Pick<SubmissionRow, keyof typeof reviewSubmissionLineageColumns>,
+): ReviewSubmissionLineageV1 | null {
   const parsed = reviewSubmissionLineageSchemaV1.safeParse({
     submissionId: row.submissionId,
     packageRecordId: row.packageRecordId,
@@ -223,7 +270,6 @@ function submissionLineage(row: SubmissionRow): ReviewSubmissionLineageV1 | null
 export async function readPersistedReviewDecision(
   transaction: WorkshopDatabaseTransaction,
   lineage: ReviewSubmissionLineageV1,
-  baseReleaseId: string | null,
 ): Promise<ReviewPersistenceResult<ReviewDecisionReadModelV1 | null>> {
   const [decision] = await transaction.select().from(
     workshopReviewDecisions,
@@ -239,9 +285,14 @@ export async function readPersistedReviewDecision(
     workshopPackageAuditEvents.eventId,
     decision.auditEventId,
   ));
-  const [publication] = await transaction.select().from(
-    workshopReleasePublications,
-  ).where(eq(
+  // The decision exposes the publication's identity and status only. Its
+  // frozen plan stays with the execution steps that verify and use it.
+  const [publication] = await transaction.select({
+    releasePublicationId: workshopReleasePublications.releasePublicationId,
+    approvalDecisionId: workshopReleasePublications.approvalDecisionId,
+    decisionOutcome: workshopReleasePublications.decisionOutcome,
+    status: workshopReleasePublications.status,
+  }).from(workshopReleasePublications).where(eq(
     workshopReleasePublications.submissionId,
     lineage.submissionId,
   ));
@@ -296,39 +347,6 @@ export async function readPersistedReviewDecision(
     ) {
       return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
     }
-    const input = decodePersistedPublicationBuildPlan(
-      publication.inputEnvelope,
-      publication.inputHash,
-    ).data;
-    if (
-      input.configuration !== 'configured'
-      || publication.plannedReleaseId !== input.plannedReleaseId
-      || input.sourceLineage.baseReleaseId !== baseReleaseId
-    ) {
-      return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
-    }
-    const sourceLineage = input.sourceLineage;
-    if (!canonicalReviewValueEqual({
-      releasePublicationId: sourceLineage.releasePublicationId,
-      approvalDecisionId: sourceLineage.approvalDecisionId,
-      submissionId: sourceLineage.submissionId,
-      packageRecordId: sourceLineage.packageRecordId,
-      workItemId: sourceLineage.workItemId,
-      snapshotId: sourceLineage.snapshotId,
-      snapshotHash: sourceLineage.snapshotHash,
-      validationRunId: sourceLineage.validationRunId,
-      rulesetVersion: sourceLineage.rulesetVersion,
-      reportHash: sourceLineage.reportHash,
-      contentHash: sourceLineage.contentHash,
-      packageId: sourceLineage.packageId,
-      version: sourceLineage.version,
-    }, {
-      releasePublicationId: publication.releasePublicationId,
-      approvalDecisionId: decision.decisionId,
-      ...lineage,
-    })) {
-      return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
-    }
     return reviewPersistenceSuccess(reviewDecisionReadModelSchemaV1.parse({
       ...identity,
       outcome: 'approved',
@@ -357,6 +375,101 @@ function decisionMatchesWorkflow(
     : workflowStatus === 'approved';
 }
 
+/**
+ * Verifies the frozen submission content against its recorded identity and
+ * its package. Decoding throws; the caller maps that to an integrity failure.
+ */
+function verifyFrozenSubmissionContent(
+  row: Pick<SubmissionRow, 'contentEnvelope' | 'payloadBytes' | 'contentHash' | 'packageId' | 'version'>,
+  packageType: WorkshopPackageType,
+): ReviewPersistenceResult<Pick<ReviewSubmissionRead, 'contentEnvelope' | 'content' | 'storedContent'>> {
+  if (row.contentEnvelope === null || row.payloadBytes === null) return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+  const persistedContent = sha256CanonicalJson(row.contentEnvelope);
+  if (!frozenRecordIdentityMatches(
+    row.contentEnvelope,
+    { sha256: persistedContent.sha256, payloadBytes: Buffer.byteLength(persistedContent.canonicalJson, 'utf8') },
+    { sha256: row.contentHash, payloadBytes: row.payloadBytes },
+  )) {
+    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+  }
+  const contentEnvelope = submissionContentCodec.decode(row.contentEnvelope);
+  const content = contentEnvelope.data;
+  if (
+    content.package.id !== row.packageId
+    || content.package.version !== row.version
+    || content.package.type !== packageType
+  ) {
+    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+  }
+  return reviewPersistenceSuccess({
+    contentEnvelope,
+    content,
+    storedContent: Object.freeze({
+      envelope: row.contentEnvelope,
+      sha256: row.contentHash,
+      payloadBytes: row.payloadBytes,
+    }),
+  });
+}
+
+/**
+ * Verifies a completed, passing validation report against its run and the
+ * relational identity of the snapshot it validated. Decoding throws; the
+ * caller maps that to an integrity failure.
+ */
+function verifyCompletedValidationReport(
+  row: Pick<
+    SubmissionRow,
+    | 'reportEnvelope'
+    | 'reportHash'
+    | 'validationStatus'
+    | 'validationRunId'
+    | 'snapshotId'
+    | 'snapshotHash'
+    | 'rulesetVersion'
+    | 'snapshotDraftId'
+    | 'snapshotRevision'
+    | 'snapshotSourceDraftHash'
+    | 'packageRecordId'
+    | 'workItemId'
+    | 'snapshotPackageRecordId'
+    | 'snapshotWorkItemId'
+  >,
+): ReviewPersistenceResult<ReviewSubmissionRead['validationReportEnvelope']> {
+  // The report carries no package identity, so the snapshot's relational
+  // columns bind it to this submission's package and work item.
+  if (
+    !row.reportEnvelope
+    || !row.reportHash
+    || row.validationStatus !== 'completed'
+    || row.snapshotPackageRecordId !== row.packageRecordId
+    || row.snapshotWorkItemId !== row.workItemId
+  ) {
+    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+  }
+  const validationReportEnvelope = decodeValidationExecutionReport(
+    row.reportEnvelope,
+    row.reportHash,
+  ).envelope;
+  const report = validationReportEnvelope.data;
+  if (
+    report.status !== 'completed'
+    || report.summary.gate !== 'passed'
+    || report.validationRunId !== row.validationRunId
+    || report.snapshotId !== row.snapshotId
+    || report.snapshotHash !== row.snapshotHash
+    || report.rulesetVersion !== row.rulesetVersion
+    || report.draftId !== row.snapshotDraftId
+    || report.revision !== row.snapshotRevision
+    || report.sourceDraftHash !== row.snapshotSourceDraftHash
+  ) {
+    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+  }
+  return reviewPersistenceSuccess(
+    validationReportEnvelope as ReviewSubmissionRead['validationReportEnvelope'],
+  );
+}
+
 export async function projectPersistedReviewSubmission(
   transaction: WorkshopDatabaseTransaction,
   context: ReviewSubmissionContextRows,
@@ -370,55 +483,18 @@ export async function projectPersistedReviewSubmission(
   ) {
     return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
   }
-  const decisionResult = await readPersistedReviewDecision(
-    transaction,
-    lineage,
-    context.baseReleaseId,
-  );
+  const decisionResult = await readPersistedReviewDecision(transaction, lineage);
   if (!decisionResult.ok) return decisionResult;
   const decision = decisionResult.value;
 
   try {
-    if (row.contentEnvelope === null || row.payloadBytes === null) return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
-    const persistedContent = sha256CanonicalJson(row.contentEnvelope);
-    if (!frozenRecordIdentityMatches(
-      row.contentEnvelope,
-      { sha256: persistedContent.sha256, payloadBytes: Buffer.byteLength(persistedContent.canonicalJson, 'utf8') },
-      { sha256: row.contentHash, payloadBytes: row.payloadBytes },
-    )) {
-      return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
-    }
-    const contentEnvelope = submissionContentCodec.decode(row.contentEnvelope);
-    const content = contentEnvelope.data;
-    if (
-      content.package.id !== row.packageId
-      || content.package.version !== row.version
-      || content.package.type !== context.packageType
-    ) {
-      return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
-    }
-    if (
-      !row.reportEnvelope
-      || !row.reportHash
-      || row.validationStatus !== 'completed'
-    ) {
-      return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
-    }
-    const validationReportEnvelope = decodeValidationExecutionReport(
-      row.reportEnvelope,
-      row.reportHash,
-    ).envelope;
+    const verifiedContent = verifyFrozenSubmissionContent(row, context.packageType);
+    if (!verifiedContent.ok) return verifiedContent;
+    const { contentEnvelope, content, storedContent } = verifiedContent.value;
+    const verifiedReport = verifyCompletedValidationReport(row);
+    if (!verifiedReport.ok) return verifiedReport;
+    const validationReportEnvelope = verifiedReport.value;
     const report = validationReportEnvelope.data;
-    if (
-      report.status !== 'completed'
-      || report.summary.gate !== 'passed'
-      || report.validationRunId !== row.validationRunId
-      || report.snapshotId !== row.snapshotId
-      || report.snapshotHash !== row.snapshotHash
-      || report.rulesetVersion !== row.rulesetVersion
-    ) {
-      return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
-    }
     const validationSnapshot = decodeValidationSnapshotWithLineage(
       row.snapshotEnvelope,
       {
@@ -466,14 +542,9 @@ export async function projectPersistedReviewSubmission(
       workflowStatus: context.workflowStatus,
       contentEnvelope,
       content,
-      storedContent: Object.freeze({
-        envelope: row.contentEnvelope,
-        sha256: row.contentHash,
-        payloadBytes: row.payloadBytes,
-      }),
+      storedContent,
       validationSnapshot,
-      validationReportEnvelope: validationReportEnvelope as
-        ReviewSubmissionRead['validationReportEnvelope'],
+      validationReportEnvelope,
       decision,
     }));
   } catch (cause) {
@@ -900,6 +971,75 @@ export async function readReviewPublicationApprovals(
   });
 }
 
+async function readSubmissionContent(
+  transaction: WorkshopDatabaseTransaction,
+  submission: ReviewSubmissionAccessRead,
+): Promise<ReviewPersistenceResult<ReviewSubmissionContentRead>> {
+  const row = await readSubmissionSource(transaction, submission.queueItem.submissionId, {
+    contentEnvelope: workshopValidationRuns.submissionCandidateEnvelope,
+    payloadBytes: workshopValidationRuns.submissionPayloadBytes,
+  });
+  // The caller found this submission in the same snapshot, so a missing row is drift.
+  const lineage = row ? submissionLineage(row) : null;
+  if (!row || !lineage) return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+  try {
+    const verified = verifyFrozenSubmissionContent(row, submission.queueItem.packageType);
+    if (!verified.ok) return verified;
+    return reviewPersistenceSuccess(Object.freeze({
+      queueItem: Object.freeze({
+        submissionId: lineage.submissionId,
+        packageRecordId: lineage.packageRecordId,
+      }),
+      ...verified.value,
+    }));
+  } catch (cause) {
+    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED', cause);
+  }
+}
+
+async function readSubmissionValidationReport(
+  transaction: WorkshopDatabaseTransaction,
+  submission: ReviewSubmissionAccessRead,
+): Promise<ReviewPersistenceResult<ReviewSubmissionRead['validationReportEnvelope']>> {
+  // The snapshot's relational identity, never its body.
+  const row = await readSubmissionSource(transaction, submission.queueItem.submissionId, {
+    reportEnvelope: workshopValidationRuns.reportEnvelope,
+    validationStatus: workshopValidationRuns.status,
+    snapshotPackageRecordId: workshopValidationSnapshots.packageRecordId,
+    snapshotWorkItemId: workshopValidationSnapshots.workItemId,
+    snapshotDraftId: workshopValidationSnapshots.draftId,
+    snapshotRevision: workshopValidationSnapshots.revision,
+    snapshotSourceDraftHash: workshopValidationSnapshots.sourceDraftHash,
+  });
+  if (!row || !submissionLineage(row)) return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+  try {
+    return verifyCompletedValidationReport(row);
+  } catch (cause) {
+    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED', cause);
+  }
+}
+
+async function readSubmissionDecision(
+  transaction: WorkshopDatabaseTransaction,
+  submission: ReviewSubmissionAccessRead,
+): Promise<ReviewPersistenceResult<ReviewDecisionReadModelV1 | null>> {
+  const row = await readSubmissionSource(transaction, submission.queueItem.submissionId, {
+    workflowStatus: workshopPackageVersionWorkflows.status,
+  });
+  const lineage = row ? submissionLineage(row) : null;
+  if (!row || !lineage) return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+  const decision = await readPersistedReviewDecision(transaction, lineage);
+  if (!decision.ok) return decision;
+  if (decision.value !== null && !decisionMatchesWorkflow(
+    decision.value,
+    row.workflowStatus,
+    submission.queueItem.packageType,
+  )) {
+    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+  }
+  return decision;
+}
+
 export function createDrizzleWorkshopReviewReadPersistence():
 WorkshopReviewReadPersistence<WorkshopDatabaseTransaction> {
   return Object.freeze({
@@ -916,5 +1056,8 @@ WorkshopReviewReadPersistence<WorkshopDatabaseTransaction> {
       return projectPersistedReviewSubmission(transaction, context);
     },
     readSubmissionAccess,
+    readSubmissionContent,
+    readSubmissionValidationReport,
+    readSubmissionDecision,
   });
 }

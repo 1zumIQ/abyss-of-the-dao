@@ -34,8 +34,8 @@ import {
   type ApplauseActionButtonComponent,
 } from './ui-dependencies';
 
-const isolatedApplauseStore = new InertApplauseStore();
-const ApplauseContext = createContext<ApplauseStorePort>(isolatedApplauseStore);
+const isolatedApplauseStore: ApplauseStorePort = new InertApplauseStore();
+const ApplauseContext = createContext({ store: isolatedApplauseStore, ready: false });
 const ApplauseActivationContext = createContext<ActivateApplauseStore>(
   () => isolatedApplauseStore,
 );
@@ -55,15 +55,17 @@ export function ApplauseProvider({
   ActionButton?: ApplauseActionButtonComponent;
   onNotice?: (message: ReactNode) => void;
 }) {
-  const [store, setStore] = useState<ApplauseStorePort>(
-    () => providedStore ?? new InertApplauseStore(),
-  );
+  const [context, setContext] = useState(() => ({
+    store: providedStore ?? new InertApplauseStore(),
+    ready: providedStore !== undefined,
+  }));
+  const { store } = context;
   const activeStoreRef = useRef<ApplauseStorePort | undefined>(providedStore);
   const activate = useCallback<ActivateApplauseStore>((factory) => {
     if (activeStoreRef.current) return activeStoreRef.current;
     const activeStore = factory();
     activeStoreRef.current = activeStore;
-    setStore(activeStore);
+    setContext({ store: activeStore, ready: true });
     return activeStore;
   }, []);
 
@@ -73,7 +75,7 @@ export function ApplauseProvider({
 
   return (
     <ApplauseActivationContext.Provider value={activate}>
-      <ApplauseContext.Provider value={store}>
+      <ApplauseContext.Provider value={context}>
         <ApplauseActionButtonProvider value={ActionButton ?? FallbackApplauseActionButton}>
           {children}
           <ApplauseFeedbackLiveRegion />
@@ -113,7 +115,11 @@ function ApplauseFeedbackLiveRegion() {
 }
 
 export function useApplauseStore(): ApplauseStorePort {
-  return useContext(ApplauseContext);
+  return useContext(ApplauseContext).store;
+}
+
+export function useApplauseStoreReady(): boolean {
+  return useContext(ApplauseContext).ready;
 }
 
 export function useApplauseCharacter(characterId: number): ApplauseCharacterSnapshot {

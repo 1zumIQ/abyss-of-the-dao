@@ -2,9 +2,9 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
 import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 import { translate } from '@daoyuan/i18n/core';
+import { localizedPathname, type LocaleBasePath } from '@daoyuan/i18n/routing';
 import { registryMessages } from '@daoyuan/registry/messages';
 import { wikiRouteZh, workshopApplicationZh } from './fixtures/app-copy';
-import { expectKnownProductBug } from './fixtures/known-product-bugs';
 
 type Locale = 'en' | 'zh';
 type LocaleText = Record<Locale, string>;
@@ -19,6 +19,7 @@ type LocaleFrame = { path: string; lang: string; heading: string };
 type Zone = {
   name: string;
   baseURL: string;
+  basePath: LocaleBasePath;
   routes: readonly [PageRoute, PageRoute];
   noJavaScript: { browserLocale: string; cookie: Locale };
   navigation: { name: LocaleText; target: LocaleText };
@@ -33,13 +34,6 @@ const localeCookie = 'daoyuan.locale';
 // those hydrate. With every suite worker loading pages from the same
 // development servers, a fresh Workshop document can outlast the default 10 s.
 const workshopDocumentHydration = 20_000;
-// A test marked with a known product bug passes only when it fails an
-// assertion; Playwright reports a test that runs out of time as a real
-// failure. The Workshop hydration budget and the 10 s of the assertion the
-// bug breaks add up to the default 30 s test timeout, so the marked tests
-// take a timeout that leaves the assertion room to fail. Remove it with the
-// mark.
-const knownBugTestTimeout = 60_000;
 const frameStorageKey = 'daoyuan.e2e.locale-frames';
 const settings = { en: 'Settings', zh: '设置' } as const;
 const sectionToggle = { en: /^Switch section:/u, zh: /^切换栏目：/u } as const;
@@ -47,6 +41,7 @@ const zones: readonly [Zone, Zone] = [
   {
     name: 'Wiki',
     baseURL: process.env.WIKI_PLAYWRIGHT_BASE_URL ?? process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:3000',
+    basePath: '',
     routes: [
       { path: '/v54', heading: { en: 'Daoyuan character catalog', zh: '《道渊》人物小全' }, loading: { en: 'Loading characters…', zh: '人物加载中…' } },
       { path: '/changelog', heading: { en: 'Version changelog', zh: '版本更新日志' } },
@@ -62,6 +57,7 @@ const zones: readonly [Zone, Zone] = [
   {
     name: 'Workshop',
     baseURL: process.env.WORKSHOP_PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:3001',
+    basePath: '/workshop',
     routes: [
       { path: '/workshop', heading: { en: 'Public directory', zh: '公开目录' }, hydrationTimeout: workshopDocumentHydration },
       { path: '/workshop/configurations', heading: { en: 'Configuration', zh: '配置' } },
@@ -98,8 +94,10 @@ async function setLocaleCookie(context: BrowserContext, baseURL: string, locale:
   await context.addCookies([{ name: localeCookie, value: locale, url: baseURL }]);
 }
 
+/** A page shows its locale's address: Chinese at `/zh/...`, English unprefixed. */
 async function expectRoute(page: Page, zone: Zone, route: PageRoute, locale: Locale) {
-  await expect.poll(() => new URL(page.url()).pathname.replace(/\/$/u, '')).toBe(route.path);
+  await expect.poll(() => new URL(page.url()).pathname.replace(/\/$/u, ''))
+    .toBe(localizedPathname(route.path, locale, zone.basePath));
   await expect(page.locator('html')).toHaveAttribute('lang', locale);
   await expect(page.getByRole('heading', { level: 1, name: route.heading[locale], exact: true }))
     .toBeVisible({ timeout: route.hydrationTimeout });
@@ -206,12 +204,28 @@ for (const zone of zones) {
       }
     });
 
-    test('replaces stale English history through forward, back, and refresh', async ({ page, context, baseURL }) => {
-      // The Workshop's second route is its local preview.
-      if (zone === workshop) {
-        expectKnownProductBug('workshopLocalPreviewDevCrash');
-        test.setTimeout(knownBugTestTimeout);
+    test('renders an explicit Chinese address for a crawler without JavaScript or a preference', async ({ browser }) => {
+      const context = await browser.newContext({ baseURL: zone.baseURL, javaScriptEnabled: false, locale: 'en-US' });
+      try {
+        const page = await context.newPage();
+        const path = localizedPathname(zone.routes[0].path, 'zh', zone.basePath);
+        const response = await page.goto(path, { waitUntil: 'domcontentloaded' });
+        expect(response?.status()).toBe(200);
+        expect(response?.request().redirectedFrom()).toBeNull();
+        expect(new URL(page.url()).pathname).toBe(path);
+        await expect(page.locator('html')).toHaveAttribute('lang', 'zh');
+        if (zone === wiki) {
+          // Alternates resolve against the configured site origin, which need not be the test host.
+          const zhAlternate = await page.locator('link[rel="alternate"][hreflang="zh"]').getAttribute('href');
+          expect(new URL(zhAlternate ?? '', zone.baseURL).pathname).toBe(path);
+        }
+        expect((await context.cookies()).find(({ name }) => name === localeCookie)).toBeUndefined();
+      } finally {
+        await context.close();
       }
+    });
+
+    test('replaces stale English history through forward, back, and refresh', async ({ page, context, baseURL }) => {
       await recordLocaleFrames(page);
       await page.goto(zone.routes[0].path);
       await expectRoute(page, zone, zone.routes[0], 'en');
@@ -261,8 +275,6 @@ test.describe('cross-zone and modal locale routing', () => {
   });
 
   test('preserves Chinese and public URLs across Wiki and Workshop', async ({ page, context, baseURL }) => {
-    expectKnownProductBug('workshopLocalPreviewDevCrash');
-    test.setTimeout(knownBugTestTimeout);
     const origin = new URL(baseURL!).origin;
     await setLocaleCookie(context, baseURL!, 'zh');
     await recordLocaleFrames(page);
@@ -279,11 +291,12 @@ test.describe('cross-zone and modal locale routing', () => {
     await expectRoute(page, wiki, homeRoute, 'zh');
     await expectLocaleFrames(page, 'zh', [wiki.routes[0], homeRoute, ...workshop.routes]);
     expect(new URL(page.url()).origin).toBe(origin);
+    // English is never addressed by prefix; Chinese pages carry `/zh`.
     expect((await readFrames(page)).map(({ path }) => path))
-      .not.toContainEqual(expect.stringMatching(/^\/(?:en|zh)(?:\/|$)|^\/workshop\/(?:en|zh)(?:\/|$)/u));
+      .not.toContainEqual(expect.stringMatching(/^\/en(?:\/|$)|^\/workshop\/en(?:\/|$)/u));
   });
 
-  test('keeps Chinese modal open, close, and back navigation on public paths', async ({ page, context, baseURL }) => {
+  test('keeps Chinese modal open, close, and back navigation on locale addresses', async ({ page, context, baseURL }) => {
     const modal = page.getByRole('dialog').and(page.locator('[aria-modal="true"]'));
     await setLocaleCookie(context, baseURL!, 'zh');
     await page.goto(wiki.routes[0].path);

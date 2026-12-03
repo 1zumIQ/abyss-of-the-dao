@@ -1,5 +1,7 @@
 import { DEFAULT_LOCALE, parseLocale, type Locale } from '@daoyuan/i18n/core';
 
+import { pathnameLocale, type LocaleBasePath } from '@daoyuan/i18n/routing';
+
 import { readLocaleCookie, serializeLocaleCookie } from './cookie';
 
 const LOCALE_CHANGE_EVENT = 'daoyuan:locale-change';
@@ -23,10 +25,18 @@ export function getHostLocale(
   return parseLocale(hostDocument?.documentElement.lang.toLowerCase().split('-')[0]) ?? getClientLocale();
 }
 
-/** Request-rendered pages reuse their server choice instead of detecting it again. */
-export function getClientLocale(initialLocale?: Locale): Locale {
+/**
+ * Request-rendered pages reuse their server choice instead of detecting it again.
+ * A page whose address carries its locale (`addressBasePath` given) reads an
+ * explicit `/zh/...` prefix before the saved preference, as the server did.
+ */
+export function getClientLocale(initialLocale?: Locale, addressBasePath?: LocaleBasePath): Locale {
   if (typeof window === 'undefined') return initialLocale ?? DEFAULT_LOCALE;
   if (pageLocale) return pageLocale;
+  const addressLocale = addressBasePath === undefined
+    ? null
+    : pathnameLocale(window.location.pathname, addressBasePath);
+  if (addressLocale) return addressLocale;
   try {
     const cookieLocale = readLocaleCookie(document.cookie);
     if (cookieLocale) return cookieLocale;
@@ -50,6 +60,16 @@ export function setClientLocale(locale: Locale): boolean {
   }
   window.dispatchEvent(new Event(LOCALE_CHANGE_EVENT));
   return persisted;
+}
+
+/** The saved preference, or `null` when the visitor never chose one or cookies are blocked. */
+export function getSavedClientLocale(): Locale | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return readLocaleCookie(document.cookie);
+  } catch {
+    return null;
+  }
 }
 
 export function subscribeClientLocale(listener: () => void): () => void {

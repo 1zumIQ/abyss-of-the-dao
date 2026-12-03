@@ -3,9 +3,8 @@ import type { WorkshopTavernFailureDiagnostic } from '@daoyuan/domain/tavern';
 import type {
   WorkshopTavernAdapter,
   WorkshopTavernCharacterBindings,
-  WorkshopTavernWriteResult,
 } from '../../adapters';
-import type { ApplyWriteTarget } from '../failure-diagnostic';
+import type { createApplyWriter } from '../apply-writer';
 
 import { inspectCurrentCardOwnership } from './classify';
 import type { MaintenanceRead, MaintenanceRepairPlan } from './repair-plan';
@@ -28,11 +27,6 @@ function sameBindings(a: WorkshopTavernCharacterBindings, b: WorkshopTavernChara
     && a.additional.every((name, index) => b.additional[index] === name);
 }
 
-type Write = (
-  target: ApplyWriteTarget,
-  operation: () => Promise<WorkshopTavernWriteResult>,
-) => Promise<void>;
-
 /**
  * Persists a prepared plan from its admitted preflight, in the plan's fixed
  * order: detach, rebind, delete. `write` fences and records every host call;
@@ -42,7 +36,7 @@ export async function persistMaintenancePlan(input: Readonly<{
   adapter: WorkshopTavernAdapter;
   plan: MaintenanceRepairPlan;
   preflight: MaintenanceRead;
-  write: Write;
+  write: ReturnType<typeof createApplyWriter>['write'];
   stage: (diagnostic: WorkshopTavernFailureDiagnostic) => void;
 }>): Promise<void> {
   const { adapter, plan, preflight, write, stage } = input;
@@ -56,21 +50,19 @@ export async function persistMaintenancePlan(input: Readonly<{
     stage({ stage: 'apply-write', field: 'worldbook-control-entry' });
     // The owner removes only the Binding from the raw book: the Ledger, user
     // entries and unmodelled fields stay as stored.
-    await write('managed-worldbook', () => adapter.detachWorldbookBinding(name, book));
+    await write('managed-worldbook', (assertCanSubmit) => adapter.detachWorldbookBinding(name, book, assertCanSubmit));
   }
   if (!sameBindings(plan.bindings, plan.targetBindings)) {
     stage({ stage: 'apply-write', field: 'worldbook-bindings' });
-    await write('character-binding', async () => {
-      await adapter.rebindCurrentCharacter(plan.characterId, preflight.view.observation.scan.bindings, plan.targetBindings);
-    });
+    await write('character-binding', (assertCanSubmit) => adapter.rebindCurrentCharacter(
+      plan.characterId, preflight.view.observation.scan.bindings, plan.targetBindings, assertCanSubmit,
+    ));
   }
   for (const name of plan.deletes) {
     const book = expected(name);
     stage({ stage: 'apply-write', field: 'worldbook' });
     // The owner rereads the book right before deleting it.
-    await write('worldbook-deletion', async () => {
-      await adapter.deleteWorldbook(name, book);
-    });
+    await write('worldbook-deletion', (assertCanSubmit) => adapter.deleteWorldbook(name, book, assertCanSubmit));
   }
 }
 

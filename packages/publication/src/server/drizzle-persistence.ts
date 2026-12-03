@@ -26,6 +26,7 @@ import {
   lockCurrentEligibility,
   lockFinalization,
   readFinalization,
+  relockFinalization,
 } from './drizzle-persistence/finalization-read';
 import { finalizeReleasePostCas } from './drizzle-persistence/release-finalization';
 import { readStatementTimestamp } from './drizzle-persistence/shared';
@@ -49,6 +50,7 @@ WorkshopPublicationPersistence<WorkshopDatabaseTransaction> {
     readFinalization,
     lockCurrentEligibility,
     lockFinalization,
+    relockFinalization,
     finalizeReleasePostCas,
     recordFailure,
   });

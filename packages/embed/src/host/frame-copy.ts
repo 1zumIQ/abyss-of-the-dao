@@ -2,6 +2,7 @@
 export type EmbedFrameFallbackReason =
   | 'missing-source'
   | 'untrusted-source'
+  | 'region-unavailable'
   | 'load-error'
   | 'embed-error'
   | 'load-timeout'
@@ -12,6 +13,7 @@ export type EmbedFrameCopy = {
   closeFrameLabel: string;
   loadingLabel: string;
   closeLabel: string;
+  retryLabel: string;
   fallbackTitle: string;
   diagnosticsLabel: string;
   wikiStatusLabel: string;
@@ -25,6 +27,7 @@ const CHINESE_EMBED_FRAME_COPY: EmbedFrameCopy = {
   closeFrameLabel: '关闭道渊内容窗口',
   loadingLabel: '正在加载道渊…',
   closeLabel: '关闭',
+  retryLabel: '重试',
   fallbackTitle: '内容加载失败',
   diagnosticsLabel: '服务与网络状态',
   wikiStatusLabel: 'WIKI 运行状态：',
@@ -33,6 +36,7 @@ const CHINESE_EMBED_FRAME_COPY: EmbedFrameCopy = {
   fallbackReasons: {
     'missing-source': '未提供内容地址。',
     'untrusted-source': '不是受信任的道渊页面。',
+    'region-unavailable': '当前网络环境下无法访问详情页，请切换网络后重试。',
     'load-error': '浏览器无法加载页面。',
     'embed-error': '页面报告了加载错误。',
     'load-timeout': '页面未能及时响应。',
@@ -45,6 +49,7 @@ const DEFAULT_EMBED_FRAME_COPY: EmbedFrameCopy = {
   closeFrameLabel: 'Close DaoYuan content frame',
   loadingLabel: 'Loading DaoYuan…',
   closeLabel: 'Close',
+  retryLabel: 'Retry',
   fallbackTitle: 'Couldn’t load content',
   diagnosticsLabel: 'Service and network status',
   wikiStatusLabel: 'WIKI status:',
@@ -53,6 +58,7 @@ const DEFAULT_EMBED_FRAME_COPY: EmbedFrameCopy = {
   fallbackReasons: {
     'missing-source': 'No content address provided.',
     'untrusted-source': 'Not a trusted DaoYuan page.',
+    'region-unavailable': 'This detail page is unavailable on your current network. Switch networks and retry.',
     'load-error': 'The browser couldn’t load the page.',
     'embed-error': 'The page reported a loading error.',
     'load-timeout': 'The page did not respond in time.',

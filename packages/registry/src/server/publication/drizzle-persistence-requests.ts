@@ -340,6 +340,11 @@ export async function prepareRequest(
       publisher: current.publisher,
       releases: [normalizedRelease, ...current.releases],
     });
+    // Package authority (readPackageBase in drizzle-governance-producer.ts)
+    // projects earlier releases from the newest succeeded source's
+    // targetPackage, and no release row checks their counts, contentVersion,
+    // thumbnail or relations. This whole-target equality does, so narrowing it
+    // requires revisiting that reader.
     if (
       !canonicalEqual(source.package, currentPackage)
       || !canonicalEqual(

@@ -23,7 +23,7 @@ vi.mock('next/navigation', async () => {
 });
 
 import { RankingsPeriodBoard } from '../../_components/period-board';
-import { generateStaticParams } from './page';
+import { generateMetadata, generateStaticParams } from './page';
 
 function mockBoardReady() {
   tryResolveRankingsBoardMock.mockImplementation(async (_kind: string, weekId: string) => ({
@@ -60,6 +60,19 @@ describe('weekly rankings board page', () => {
 
   it('maps enumerated weeks to static params', () => {
     expect(generateStaticParams()).toEqual([{ weekId: '2026-W27' }]);
+  });
+
+  it('names the Chinese board address canonical with both languages as alternates', async () => {
+    const metadata = await generateMetadata({ params: Promise.resolve({ locale: 'zh', weekId: '2026-W27' }) });
+
+    expect(metadata.alternates).toEqual({
+      canonical: '/zh/applause/rankings/weekly/2026-W27',
+      languages: {
+        en: '/applause/rankings/weekly/2026-W27',
+        zh: '/zh/applause/rankings/weekly/2026-W27',
+        'x-default': '/applause/rankings/weekly/2026-W27',
+      },
+    });
   });
 
   it('renders the podium board for a period outside generateStaticParams on first visit', async () => {

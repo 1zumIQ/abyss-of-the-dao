@@ -11,6 +11,7 @@ import {
   publicationObjectLedgerSchema,
   type PublicationObjectLedger,
 } from '@daoyuan/publication/domain';
+import type { FrozenPublicationPlan } from '@daoyuan/publication/domain/build-plan';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopPublicationAttempts,
@@ -78,6 +79,8 @@ const publicationStateColumns = {
   objectPlanHash: workshopReleasePublicationLineage.objectPlanHash,
   objectPlanCount: workshopReleasePublicationLineage.objectPlanCount,
   inputHash: workshopReleasePublicationLineage.inputHash,
+  plannedReleaseId: workshopReleasePublicationLineage.plannedReleaseId,
+  approvalDecisionId: workshopReleasePublicationLineage.approvalDecisionId,
   submissionId: workshopReleasePublicationLineage.submissionId,
   packageRecordId: workshopReleasePublicationLineage.packageRecordId,
   workItemId: workshopReleasePublicationLineage.workItemId,
@@ -89,33 +92,58 @@ const publicationStateColumns = {
   contentHash: workshopReleasePublicationLineage.contentHash,
   packageId: workshopReleasePublicationLineage.packageId,
   version: workshopReleasePublicationLineage.version,
+  baseReleaseId: workshopReleasePublicationLineage.baseReleaseId,
 };
 export type PublicationStateRow = Pick<PublicationRow, keyof typeof publicationStateColumns>;
 export type AttemptRow = typeof workshopPublicationAttempts.$inferSelect;
 export type ObjectRow = typeof workshopReleasePublicationObjectLineage.$inferSelect;
+
+type PublicationLineageColumns = Pick<PublicationRow,
+  | 'plannedReleaseId'
+  | 'releasePublicationId'
+  | 'approvalDecisionId'
+  | 'submissionId'
+  | 'packageRecordId'
+  | 'workItemId'
+  | 'snapshotId'
+  | 'snapshotHash'
+  | 'validationRunId'
+  | 'rulesetVersion'
+  | 'reportHash'
+  | 'contentHash'
+  | 'packageId'
+  | 'version'
+  | 'baseReleaseId'
+>;
+
+/** Whether a frozen plan names exactly the publication's relational approval lineage. */
+export function publicationPlanMatchesLineage(
+  row: PublicationLineageColumns,
+  plan: Pick<FrozenPublicationPlan, 'plannedReleaseId' | 'sourceLineage'>,
+): boolean {
+  return row.plannedReleaseId === plan.plannedReleaseId
+    && row.releasePublicationId === plan.sourceLineage.releasePublicationId
+    && row.approvalDecisionId === plan.sourceLineage.approvalDecisionId
+    && row.submissionId === plan.sourceLineage.submissionId
+    && row.packageRecordId === plan.sourceLineage.packageRecordId
+    && row.workItemId === plan.sourceLineage.workItemId
+    && row.snapshotId === plan.sourceLineage.snapshotId
+    && row.snapshotHash === plan.sourceLineage.snapshotHash
+    && row.validationRunId === plan.sourceLineage.validationRunId
+    && row.rulesetVersion === plan.sourceLineage.rulesetVersion
+    && row.reportHash === plan.sourceLineage.reportHash
+    && row.contentHash === plan.sourceLineage.contentHash
+    && row.packageId === plan.sourceLineage.packageId
+    && row.version === plan.sourceLineage.version
+    && row.baseReleaseId === plan.sourceLineage.baseReleaseId;
+}
 
 export function decodePlanEnvelope(row: PublicationRow): PublicationPlanningRead['buildPlan'] {
   const plan = decodePersistedPublicationBuildPlan(
     row.inputEnvelope,
     row.inputHash,
   ).data;
-  if (
-    row.plannedReleaseId !== plan.plannedReleaseId
-    || row.releasePublicationId !== plan.sourceLineage.releasePublicationId
-    || row.approvalDecisionId !== plan.sourceLineage.approvalDecisionId
-    || row.submissionId !== plan.sourceLineage.submissionId
-    || row.packageRecordId !== plan.sourceLineage.packageRecordId
-    || row.workItemId !== plan.sourceLineage.workItemId
-    || row.snapshotId !== plan.sourceLineage.snapshotId
-    || row.snapshotHash !== plan.sourceLineage.snapshotHash
-    || row.validationRunId !== plan.sourceLineage.validationRunId
-    || row.rulesetVersion !== plan.sourceLineage.rulesetVersion
-    || row.reportHash !== plan.sourceLineage.reportHash
-    || row.contentHash !== plan.sourceLineage.contentHash
-    || row.packageId !== plan.sourceLineage.packageId
-    || row.version !== plan.sourceLineage.version
-    || row.baseReleaseId !== plan.sourceLineage.baseReleaseId
-  ) {
+  if (!publicationPlanMatchesLineage(row, plan)) {
     throw new TypeError('Publication build plan lineage is invalid');
   }
   return Object.freeze({

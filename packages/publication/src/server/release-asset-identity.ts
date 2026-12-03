@@ -15,6 +15,7 @@ import {
   type PublicationImagePathnameVersion,
 } from '@daoyuan/publication/domain/shared';
 import {
+  publicationBuildPlanWithoutCatalogWireSchema,
   publicationImagePathnameVersion,
 } from '@daoyuan/publication/domain/build-plan';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -27,9 +28,7 @@ import {
   buildPackageImageBlobPathname,
   buildReleaseImageBlobPathname,
 } from '@daoyuan/blob/workshop';
-import { and, eq } from 'drizzle-orm';
-
-import { decodePersistedPublicationBuildPlan } from './canonical';
+import { and, eq, sql } from 'drizzle-orm';
 
 export type PersistedPackageReleaseAssetIdentity = Readonly<{
   packageRecordId: string;
@@ -212,8 +211,9 @@ export async function readVerifiedPackageReleaseAssetIdentity(
     version: workshopPackageReleases.version,
     publicationStatus: workshopReleasePublications.status,
     plannedReleaseId: workshopReleasePublications.plannedReleaseId,
-    buildPlanEnvelope: workshopReleasePublications.inputEnvelope,
-    buildPlanHash: workshopReleasePublications.inputHash,
+    // One operator, so PostgreSQL detoasts the plan once and returns only the
+    // few-KB remainder; separate `->`/`#>` paths would each detoast it again.
+    buildPlan: sql<unknown>`${workshopReleasePublications.inputEnvelope} #- '{data,approvalCatalog}'`,
   }).from(workshopPackageReleaseAssetLineage).innerJoin(
     workshopPackageReleases,
     and(
@@ -254,29 +254,24 @@ export async function readVerifiedPackageReleaseAssetIdentity(
     || releaseAsset.etag === null
   ) return null;
 
-  let expectedPublicOrigin: string;
-  let expectedPathnameVersion: PublicationImagePathnameVersion;
-  try {
-    const buildPlan = decodePersistedPublicationBuildPlan(
-      releaseAsset.buildPlanEnvelope,
-      releaseAsset.buildPlanHash,
-    ).data;
-    if (
-      buildPlan.configuration !== 'configured'
-      || buildPlan.plannedReleaseId !== releaseAsset.releaseId
-      || buildPlan.sourceLineage.releasePublicationId
-        !== releaseAsset.releasePublicationId
-      || buildPlan.sourceLineage.submissionId !== releaseAsset.submissionId
-      || buildPlan.sourceLineage.packageRecordId !== input.packageRecordId
-      || buildPlan.sourceLineage.version !== releaseAsset.version
-      || buildPlan.environment !== releaseAsset.environment
-      || buildPlan.publicStoreIdentity !== releaseAsset.storeIdentity
-    ) return null;
-    expectedPublicOrigin = buildPlan.publicOrigin;
-    expectedPathnameVersion = publicationImagePathnameVersion(buildPlan.buildProfile);
-  } catch {
-    return null;
-  }
+  const { buildPlan: buildPlanEnvelope, ...persistedRow } = releaseAsset;
+  // The image needs the plan's lineage, origin and profile, never its catalog.
+  const decodedPlan = publicationBuildPlanWithoutCatalogWireSchema.safeParse(buildPlanEnvelope);
+  if (!decodedPlan.success) return null;
+  const buildPlan = decodedPlan.data.data;
+  if (
+    buildPlan.configuration !== 'configured'
+    || buildPlan.plannedReleaseId !== releaseAsset.releaseId
+    || buildPlan.sourceLineage.releasePublicationId
+      !== releaseAsset.releasePublicationId
+    || buildPlan.sourceLineage.submissionId !== releaseAsset.submissionId
+    || buildPlan.sourceLineage.packageRecordId !== input.packageRecordId
+    || buildPlan.sourceLineage.version !== releaseAsset.version
+    || buildPlan.environment !== releaseAsset.environment
+    || buildPlan.publicStoreIdentity !== releaseAsset.storeIdentity
+  ) return null;
+  const expectedPublicOrigin = buildPlan.publicOrigin;
+  const expectedPathnameVersion = publicationImagePathnameVersion(buildPlan.buildProfile);
   return projectVerifiedPackageReleaseAssetIdentity({
     expectedPackageRecordId: input.packageRecordId,
     expectedReleaseId: input.releaseId,
@@ -286,7 +281,7 @@ export async function readVerifiedPackageReleaseAssetIdentity(
     expectedPathnameVersion,
     frozen: input.frozen,
     persisted: {
-      ...releaseAsset,
+      ...persistedRow,
       blobId: releaseAsset.blobId,
       sha256: releaseAsset.sha256,
       normalizerVersion: releaseAsset.normalizerVersion,

@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { ccText } from '../i18n';
 import { computed, ref } from 'vue';
+import ShowMore from './ShowMore.vue';
+import { usePaged } from './paged';
 import type { OpeningPresetData } from '@daoyuan/domain/opening/contracts';
 import { getOpeningDirectoryPreset } from '@daoyuan/domain/opening/directory';
 import type { OpeningDirectoryClientState } from '../directory/client';
 import { modeLabels, summarizeValue } from './fields';
 import CcIcon from './CcIcon.vue';
 import DirectoryStatus from './DirectoryStatus.vue';
+import EmptyState from './EmptyState.vue';
 import PresetValueDetails from './PresetValueDetails.vue';
 const props = defineProps<{ state: OpeningDirectoryClientState; disabled: boolean; sourceUrl: (packageId: string, version: string) => string }>();
 const emit = defineEmits<{ select: [preset: OpeningPresetData]; refresh: []; access: [] }>();
@@ -18,6 +21,7 @@ const filtered = computed(() => all.value.filter((preset) => {
   const source = props.state.directory?.data.sources[preset.source];
   return preset.scope === scope.value && `${preset.displayName} ${summarizeValue(preset.values.protagonist)} ${(preset.values.companions ?? []).map(summarizeValue).join(' ')} ${source?.displayName ?? ''} ${source?.packageId ?? ''}`.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase());
 }));
+const { visible, remaining, size, more } = usePaged(filtered, [search, scope], 20);
 function toggle(key: string) { const next = new Set(expanded.value); if (next.has(key)) next.delete(key); else next.add(key); expanded.value = next; }
 function identityOf(preset: OpeningPresetData) {
   return [preset.values.protagonist?.name, preset.values.protagonist?.race, preset.values.protagonist?.gender, preset.values.protagonist?.realm].filter(Boolean).join(' · ');
@@ -70,22 +74,19 @@ function summaryOf(preset: OpeningPresetData) {
       @retry="emit('refresh')"
       @access="emit('access')"
     />
-    <div
+    <EmptyState
       v-if="state.directory && !all.length"
-      class="cc-empty"
-    >
-      <span aria-hidden="true">◇</span>
-      <h2>{{ ccText('No published presets yet') }}</h2>
-      <p>{{ ccText('Return to enter values manually.') }}</p>
-    </div>
-    <p
+      icon="library"
+      :title="ccText('No published presets yet')"
+      :text="ccText('Return to enter values manually.')"
+    />
+    <EmptyState
       v-else-if="state.directory && !filtered.length"
-      class="cc-empty"
-    >
-      {{ search ? ccText('No matching presets. Try another search.') : scope === 'complete' ? ccText('No complete opening presets yet.') : ccText('No partial combination presets yet.') }}
-    </p>
+      :icon="search ? 'search' : 'library'"
+      :text="search ? ccText('No matching presets. Try another search.') : scope === 'complete' ? ccText('No complete opening presets yet.') : ccText('No partial combination presets yet.')"
+    />
     <article
-      v-for="preset in filtered"
+      v-for="preset in visible"
       :key="`${preset.source}:${preset.entryId}`"
       class="cc-preset"
       :aria-label="preset.displayName"
@@ -142,11 +143,14 @@ function summaryOf(preset: OpeningPresetData) {
         </button>
         <button
           type="button"
-          class="cc-text-button cc-details-toggle"
+          class="cc-button cc-button--outline cc-button--sm"
           :aria-expanded="expanded.has(`${preset.source}:${preset.entryId}`)"
           @click="toggle(`${preset.source}:${preset.entryId}`)"
         >
-          <CcIcon name="chevron" />{{ ccText('Details') }}
+          {{ ccText('Details') }}<CcIcon
+            class="cc-chevron"
+            name="chevron"
+          />
         </button>
       </div>
       <div
@@ -198,6 +202,13 @@ function summaryOf(preset: OpeningPresetData) {
         </section>
       </div>
     </article>
+    <ShowMore
+      v-if="remaining > 0"
+      :shown="visible.length"
+      :total="filtered.length"
+      :step="size"
+      @more="more"
+    />
     <footer class="cc-gallery__footer">
       <span>{{ ccText('Presets shown: {shown} / {total}', { shown: filtered.length, total: all.length }) }}</span>
       <button

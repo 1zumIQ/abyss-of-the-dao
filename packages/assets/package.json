@@ -43,6 +43,7 @@
     "@daoyuan/data": "workspace:*",
     "@daoyuan/database": "workspace:*",
     "@daoyuan/domain": "workspace:*",
+    "@daoyuan/monitoring": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@daoyuan/workshop-governance": "workspace:*",
     "drizzle-orm": "catalog:",

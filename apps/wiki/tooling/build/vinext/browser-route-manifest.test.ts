@@ -224,7 +224,7 @@ describe('Vinext browser route manifest', () => {
       basePath: '', href: '/first', routeManifest: loadProjectedManifest(manifest),
       interceptionContext: null, mountedSlotsHeader: null,
       elements: {
-        __route: 'route:/first', __rootLayout: null,
+        __route: 'route:/first', __routeGraphId: browserRouteId, __rootLayout: null,
         'route:/first': createElement(Suspense, { fallback: 'Loading' }, 'Page'),
         'page:/first': 'Page',
       },
@@ -265,7 +265,7 @@ describe('Vinext browser route manifest', () => {
       basePath: '', href: '/v53/fortunes', routeManifest,
       interceptionContext: null, mountedSlotsHeader: null,
       elements: {
-        __route: 'route:/en/v53/fortunes', __rootLayout: null,
+        __route: 'route:/en/v53/fortunes', __routeGraphId: browserRouteId, __rootLayout: null,
         __prefetchLoadingShell: 'LoadingBoundary',
         __bfcacheSegmentIdentities: { [layoutId]: identity('v53') },
         'route:/en/v53/fortunes': 'Loading',

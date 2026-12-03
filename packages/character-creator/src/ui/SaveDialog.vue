@@ -2,7 +2,7 @@
 import { ccText, CreatorError } from '../i18n';
 import { creatorFailureOf, isCreatorFailure, type CreatorFeedback } from '../diagnostics';
 import FailureDetails from './FailureDetails.vue';
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import { v7 as uuidv7 } from 'uuid';
 import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images/limits';
 import { encodeOpeningPreset, encodeOpeningPresetCollection, type OpeningPresetData } from '@daoyuan/domain/opening/contracts';
@@ -17,6 +17,7 @@ const label = ref(props.draft.protagonist.name ? `${props.draft.protagonist.name
 const imported = ref<OpeningPresetData[]>([]);
 const error = ref<CreatorFeedback | null>(null);
 const resetRequested = ref(false);
+watch(() => props.disabled, (disabled) => { if (disabled) resetRequested.value = false; });
 const legacy = props.host.legacyPresets();
 function download(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json;charset=utf-8' }));
@@ -203,6 +204,7 @@ function select(preset: OpeningPresetData) { emit('close'); emit('select', prese
         <button
           type="button"
           class="cc-button cc-button--quiet"
+          :disabled="disabled"
           @click="resetRequested = true"
         >
           {{ ccText('Reset draft') }}
@@ -216,6 +218,7 @@ function select(preset: OpeningPresetData) { emit('close'); emit('select', prese
         <button
           type="button"
           class="cc-button"
+          :disabled="disabled"
           @click="emit('reset'); resetRequested = false; emit('close')"
         >
           {{ ccText('Confirm reset') }}

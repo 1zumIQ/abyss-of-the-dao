@@ -41,7 +41,9 @@ async function creatorFrame(page: Page): Promise<Frame> {
     return false;
   }).toBe(true);
   if (!result) throw new Error('The real creator did not render.');
+  await result.getByRole('button', { name: /^(?:More options|更多选项)$/u }).click();
   await result.getByRole('combobox', { name: /Language|语言/u, exact: true }).selectOption('zh');
+  await result.getByRole('combobox', { name: '语言', exact: true }).press('Escape');
   return result;
 }
 async function setMvuMode(page: Page, mode: '随AI输出' | '额外模型解析'): Promise<void> {
@@ -178,7 +180,9 @@ test('real creator selects uninstalled directory sources and reuses one director
   await creator.getByRole('button', { name: /^选用沈知微，来自/u }).press('Enter');
   await expect(creator.getByRole('button', { name: '沈知微', exact: true })).toBeVisible();
   await creator.getByRole('button', { name: '04 情景与开场', exact: true }).press('Enter');
-  await creator.getByRole('button', { name: '05 开局总览', exact: true }).press('Enter');
+  // A narrow chat column keeps the overview in a sheet opened from the dock.
+  const openOverview = creator.getByRole('button', { name: '打开开局总览', exact: true });
+  if (await openOverview.isVisible()) await openOverview.press('Enter');
   await expect(creator.getByText('剑心通明', { exact: true })).toBeVisible();
   const after = await metrics();
   for (const key of ['apiRequests', 'pointerReads', 'indexReads', 'directoryReads']) expect(after[key], key).toBe(loaded[key]);
@@ -218,14 +222,13 @@ for (const version of OPENING_CORE_VERSIONS) {
       await creator.getByLabel('身份', { exact: true }).fill(kind === 'fixed'
         ? '山门前的游方散修 {{setvar::opening_e2e_probe::changed}} <b>原始资料</b>' : '山门前的游方散修');
       await creator.getByRole('region', { name: 'Reshape Your Fate', exact: true }).screenshot({ path: testInfo.outputPath('creator-profile.png') });
-      await creator.getByRole('button', { name: /情景与开场/u }).press('Enter');
+      await creator.getByRole('button', { name: '04 情景与开场', exact: true }).press('Enter');
       if (kind === 'fixed') {
         await creator.getByRole('button', { name: '固定开场', exact: true }).press('Enter');
         await creator.getByRole('textbox', { name: /首轮正文/u }).fill(fixture.scenario.firstText);
       } else {
         await creator.getByRole('textbox', { name: /开场情景/u }).fill('青石山门，清晨启程。');
       }
-      await creator.getByRole('button', { name: '下一步：开局总览', exact: true }).press('Enter');
       const baselineChat = z.array(object).parse(await post(page.request, '/api/chats/get', { ch_name: descriptor.name, file_name: chatName, avatar_url: descriptor.avatar }));
       await creator.getByRole('region', { name: 'Reshape Your Fate', exact: true }).screenshot({ path: testInfo.outputPath('creator-overview.png') });
       await creator.getByRole('button', { name: /开始游戏/u }).press('Enter');
@@ -336,7 +339,6 @@ test('native extra-model analysis processes the opening reply at floor one', asy
   await creator.getByRole('textbox', { name: '姓名', exact: true }).fill('青禾');
   await creator.getByRole('button', { name: '04 情景与开场', exact: true }).press('Enter');
   await creator.getByRole('textbox', { name: /开场情景/u }).fill('青石山门，清晨启程。');
-  await creator.getByRole('button', { name: '05 开局总览', exact: true }).press('Enter');
   await creator.getByRole('button', { name: '开始游戏', exact: true }).press('Enter');
   await expect.poll(async () => {
     const chat = z.array(object).parse(await post(page.request, '/api/chats/get', requestBody));
@@ -365,7 +367,8 @@ test('failed worldbook persistence resumes after refresh without regenerating th
   const creator = await creatorFrame(page);
   await creator.getByRole('link', { name: '重塑仙缘，返回人物与模式' }).press('Enter');
   await creator.getByRole('textbox', { name: '姓名', exact: true }).fill('青禾');
-  await creator.getByRole('button', { name: '05 开局总览', exact: true }).press('Enter');
+  // Start game sits in the overview on wide frames and in the dock on the last step otherwise.
+  await creator.getByRole('button', { name: '04 情景与开场', exact: true }).press('Enter');
   const beforeRequests = await modelRequests();
   const beforeChat = z.array(object).parse(await post(page.request, '/api/chats/get', requestBody));
   const beforeBook = await post(page.request, '/api/worldinfo/get', { name: fixture.sharedWorldbook });
@@ -441,7 +444,7 @@ test('native timed worldbook metadata can change while generating the opening', 
   const creator = await creatorFrame(page);
   await creator.getByRole('link', { name: '重塑仙缘，返回人物与模式' }).press('Enter');
   await creator.getByRole('textbox', { name: '姓名', exact: true }).fill('青禾');
-  await creator.getByRole('button', { name: '05 开局总览', exact: true }).press('Enter');
+  await creator.getByRole('button', { name: '04 情景与开场', exact: true }).press('Enter');
   await creator.getByRole('button', { name: '开始游戏', exact: true }).press('Enter');
   await expect(page.getByText(fixture.scenario.firstText, { exact: true }).filter({ visible: true })).toBeVisible();
   const chat = await readCompletedChat(page.request, {

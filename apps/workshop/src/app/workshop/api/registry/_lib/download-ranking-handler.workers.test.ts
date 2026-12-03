@@ -108,7 +108,7 @@ function createPackageCountWorker(bucket: R2Bucket) {
   });
   const counts = createRedisArtifactDownloadCounts({
     environment: 'preview',
-    redis: { createScript: () => ({ execute: vi.fn() }) },
+    redis: { createScript: () => ({ execute: vi.fn() }), runOperation: (operation) => operation() },
   });
   const handlers = createDownloadRankingHttpHandlers({
     environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },

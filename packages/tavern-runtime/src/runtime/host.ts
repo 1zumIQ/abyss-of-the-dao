@@ -1,3 +1,6 @@
+import { registerWorkshopSlashCommand, releaseWorkshopSlashCommand } from '../entrypoint/slash-command';
+import { registerHostLifecycle } from './host-lifecycle';
+import { createWorkshopTavernOwnerBridge } from '../entrypoint/owner-bridge';
 import { tavernText } from '../messages';
 import {
   isWorkshopTavernApplyPhaseDismissible,
@@ -16,6 +19,10 @@ import {
   withEmbedThemeQuery,
   type EmbedTheme,
 } from '@daoyuan/embed/protocol/theme';
+import {
+  probeRegionalAvailability, recordRegionalAvailability,
+} from '@daoyuan/embed/host/regional-availability';
+import { decodeEmbedRegionUnavailableMessage } from '@daoyuan/embed/protocol/regional-denial';
 import { createSillyTavernWorkshopAdapter } from '../adapters';
 import { projectWorkshopTavernRuntimeContent } from '../controller/inventory';
 import {
@@ -142,6 +149,7 @@ function isApplyTerminal(message: WorkshopTavernHostMessage): message is ApplyTe
 
 type MutationLatch = Readonly<{
   session: ActiveSession;
+  bridge: unknown;
   actionId: string;
   terminal: ApplyTerminal | null;
   acknowledged: boolean;
@@ -191,6 +199,7 @@ type HostState = {
   active: ActiveSession | null;
   modal: ModalElements | null;
   opener: HTMLElement | null;
+  regionalProbe: AbortController | null;
   dismissible: boolean;
   mutation: MutationLatch | null;
   bridge: unknown;
@@ -205,6 +214,7 @@ type HostState = {
   entryIndexStateKey: string | null;
   contentRefreshPending: boolean;
   contentWorldbookNames: readonly string[] | null;
+  bindingKey: string | null | undefined;
   stopCharacterRefresh: (() => void) | null;
   characterPoolPreparation: CharacterPoolPreparation | null;
   disposed: boolean;
@@ -212,6 +222,8 @@ type HostState = {
 
 type WorkshopTavernLifecycleBridge = Readonly<{
   onChatChanged(listener: () => void): Readonly<{ stop(): void }>;
+  readCurrentBindingIdentity?(): WorkshopTavernRuntimeContent['binding'] | null;
+  onBindingCandidatesChanged?(listener: () => void): Readonly<{ stop(): void }>;
   // Older bootstraps can still register their chat-only lifecycle bridge.
   onWorldbookChanged?(listener: (name: unknown) => void): Readonly<{ stop(): void }>;
 }>;
@@ -444,7 +456,7 @@ function createModal(document: Document, state: HostState): ModalElements {
   reloadButton.className = 'daoyuan-workshop-host-control';
   reloadButton.textContent = tavernText("Reload");
   reloadButton.hidden = true;
-  reloadButton.addEventListener('click', () => startSession(state));
+  reloadButton.addEventListener('click', () => startSession(state, true));
   const closeButton = document.createElement('button');
   closeButton.type = 'button';
   closeButton.className = 'daoyuan-workshop-host-control';
@@ -504,6 +516,7 @@ function showRecovery(
   modal.status.textContent = message;
   modal.status.hidden = false;
   modal.failureDetails.hidden = true;
+  modal.diagnostics.replaceChildren();
   modal.diagnostics.hidden = true;
   modal.recovery.hidden = false;
   modal.frameSlot.hidden = true;
@@ -536,12 +549,10 @@ function showConnectionFailure(
   );
   modal.failureBrowser.textContent = document.defaultView?.navigator?.userAgent ?? tavernText("Unknown");
   modal.failureDetails.hidden = false;
-  if (modal.diagnostics.childElementCount === 0) {
-    modal.diagnostics.append(createEmbedFrameDiagnostics(
-      document,
-      resolveEmbedFrameCopy(document.documentElement.lang),
-    ));
-  }
+  modal.diagnostics.append(createEmbedFrameDiagnostics(
+    document,
+    resolveEmbedFrameCopy(document.documentElement.lang),
+  ));
   modal.diagnostics.hidden = false;
 }
 
@@ -549,6 +560,7 @@ function revealFrame(
   modal: ModalElements,
   iframe: HTMLIFrameElement,
 ): void {
+  modal.diagnostics.replaceChildren();
   modal.recovery.hidden = true;
   modal.status.hidden = true;
   modal.frameSlot.hidden = false;
@@ -558,7 +570,7 @@ function revealFrame(
   iframe.focus({ preventScroll: true });
 }
 
-function closeAttemptTransport(attempt: ConnectionAttempt | null): void {
+function stopAttemptCharacterChange(attempt: ConnectionAttempt | null): void {
   if (!attempt) return;
   try {
     attempt.stopCharacterChange();
@@ -566,6 +578,11 @@ function closeAttemptTransport(attempt: ConnectionAttempt | null): void {
     // Lifecycle cleanup is best-effort per resource; never expose host errors.
   }
   attempt.stopCharacterChange = () => undefined;
+}
+
+function closeAttemptTransport(attempt: ConnectionAttempt | null): void {
+  if (!attempt) return;
+  stopAttemptCharacterChange(attempt);
   try {
     attempt.port.close();
   } catch {
@@ -601,9 +618,10 @@ function disposeSession(session: ActiveSession): void {
 
 function terminateSession(state: HostState, reason: 'closed' | 'reloaded'): void {
   if (state.mutation !== null) return;
-  const session = state.active;
-  if (!session) return;
-  disposeSession(session);
+  if (!state.active && !state.regionalProbe) return;
+  state.regionalProbe?.abort();
+  state.regionalProbe = null;
+  if (state.active) disposeSession(state.active);
   state.active = null;
   if (reason === 'reloaded' && state.modal) {
     showRecovery(
@@ -619,6 +637,7 @@ function closeModal(state: HostState): void {
   // An acknowledged failure may be hidden while its host call still settles.
   // Keep that session and writer alive; reopening cannot start a second one.
   if (state.mutation === null) terminateSession(state, 'closed');
+  state.modal.diagnostics.replaceChildren();
   state.modal.root.hidden = true;
   state.opener?.focus();
   state.opener = null;
@@ -627,7 +646,12 @@ function closeModal(state: HostState): void {
 function openModal(state: HostState): void {
   state.modal ??= createModal(document, state);
   state.modal.root.hidden = false;
+  if (state.active?.phase === 'handshake-confirmed' && !state.active.recovery) {
+    state.active.iframe.focus();
+    return;
+  }
   state.modal.closeButton.focus();
+  if (state.regionalProbe || (state.active && !state.active.recovery)) return;
   startSession(state);
 }
 
@@ -719,6 +743,13 @@ function receiveLifecycleMessage(
   ) {
     return;
   }
+  if ((session.phase === 'frame-loading' || session.phase === 'offer-sent')
+    && decodeEmbedRegionUnavailableMessage(event.data)?.route === 'workshop-configurations') {
+    recordRegionalAvailability(window, state.registration.workshopOrigin, 'restricted');
+    terminateSession(state, 'closed');
+    if (state.modal) showRegionalRestriction(state.modal);
+    return;
+  }
   const requested = workshopTavernConnectionRequestCodec.safeDecode(event.data);
   if (requested.success) {
     if (
@@ -794,6 +825,7 @@ function enterSessionRecovery(
 ): void {
   setWorkshopTavernReportingConsent(false);
   session.recovery = recovery;
+  stopAttemptCharacterChange(session.attempt);
   disposeExternalAuthBridge(session);
   isolateFrame(session.iframe);
   setDismissible(state, true);
@@ -887,6 +919,10 @@ function invalidateContentRuntimeSnapshot(state: HostState): void {
   beginContentRuntimeAttempt(state);
 }
 
+function bindingKey(binding: WorkshopTavernRuntimeContent['binding'] | null | undefined): string | null | undefined {
+  return binding && JSON.stringify([binding.characterId, binding.primary, binding.additional]);
+}
+
 function activateBridge(state: HostState, bridge: unknown): void {
   stopContentRuntimeRefresh(state);
   state.contentRefreshPending = false;
@@ -911,11 +947,30 @@ function activateBridge(state: HostState, bridge: unknown): void {
       refreshContentRuntimeInBackground(state, target);
     };
     const lifecycle = lifecycleBridge(bridge);
+    const bindingIdentity = () => {
+      try {
+        return bindingKey(lifecycle.readCurrentBindingIdentity?.());
+      } catch {
+        // A failed identity probe must allow a fresh capture to report the host error.
+        return undefined;
+      }
+    };
+    state.bindingKey = bindingIdentity();
     const subscriptions = [lifecycle.onChatChanged(() => {
+      state.bindingKey = bindingIdentity();
       state.contentWorldbookNames = null;
       requestRefresh('changed');
     })];
     state.stopCharacterRefresh = () => subscriptions.forEach((subscription) => subscription.stop());
+    if (lifecycle.onBindingCandidatesChanged && lifecycle.readCurrentBindingIdentity) {
+      subscriptions.push(lifecycle.onBindingCandidatesChanged(() => {
+        const next = bindingIdentity();
+        if (next !== undefined && next === state.bindingKey) return;
+        state.bindingKey = next;
+        state.contentWorldbookNames = null;
+        requestRefresh('changed');
+      }));
+    }
     if (lifecycle.onWorldbookChanged) {
       subscriptions.push(lifecycle.onWorldbookChanged((name) => {
         if (typeof name !== 'string') return;
@@ -966,7 +1021,7 @@ function failHostOperation(operation: WorkshopTavernFailureOperation, error: unk
 type ContentRefreshTarget = 'same' | 'changed';
 
 async function refreshContentRuntime(state: HostState, target: ContentRefreshTarget): Promise<void> {
-  if (state.disposed) return;
+  if (state.disposed || state.bridge === undefined) return;
   if (target === 'same' && runningContentRead(state) !== null) return;
   const attempt = beginContentRuntimeAttempt(state, true);
   const { operation } = attempt;
@@ -1013,6 +1068,7 @@ function publishContentRuntime(
       content.builtinPrimaryKeys,
     );
     state.contentWorldbookNames = content.worldbookNames;
+    state.bindingKey = bindingKey(content.binding);
     settleContentRuntimeAttempt(
       state,
       attempt,
@@ -1132,7 +1188,7 @@ function finishSessionRecovery(
   const deferredBridge = state.deferredBridge;
   if (deferredBridge !== null) {
     state.deferredBridge = null;
-    activateBridge(state, deferredBridge.bridge);
+    if (deferredBridge.bridge !== undefined) activateBridge(state, deferredBridge.bridge);
   }
   setDismissible(state, true);
   if (state.modal) {
@@ -1153,6 +1209,7 @@ function updateApplyState(
       if (mutation === null) {
         state.mutation = Object.freeze({
           session,
+          bridge: state.bridge,
           actionId: message.actionId,
           terminal: null,
           acknowledged: false,
@@ -1505,20 +1562,7 @@ function failConnection(
     if (session.deadlineTimer !== null) clearTimeout(session.deadlineTimer);
     session.retryTimer = null;
     session.deadlineTimer = null;
-    const attempt = session.attempt;
-    if (attempt) {
-      try {
-        attempt.stopCharacterChange();
-      } catch {
-        // Preserve the mutation latch even when optional lifecycle cleanup fails.
-      }
-      attempt.stopCharacterChange = () => undefined;
-      try {
-        attempt.port.close();
-      } catch {
-        // The business transport is already unusable; controller settlement remains local.
-      }
-    }
+    closeAttemptTransport(session.attempt);
     enterSessionRecovery(state, session, {
       message: tavernText("The connection was interrupted. Waiting for the current changes to finish."),
       reloadLabel: tavernText("Reload"),
@@ -1878,7 +1922,11 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
   }
 }
 
-function startSession(state: HostState): void {
+function showRegionalRestriction(modal: ModalElements): void {
+  showRecovery(modal, tavernText("Workshop is unavailable in your region."), tavernText("Reload"));
+}
+
+function startSession(state: HostState, reload = false): void {
   const modal = state.modal;
   if (!modal || modal.root.hidden || state.mutation !== null) return;
   setWorkshopTavernReportingConsent(false);
@@ -1887,6 +1935,22 @@ function startSession(state: HostState): void {
   modal.reloadButton.textContent = tavernText("Reload");
   updateDismissibilityControls(state, true);
 
+  if (state.bridge === undefined) {
+    showRecovery(modal, tavernText("Enable the Workshop script to open Workshop."));
+    return;
+  }
+  const origin = state.registration.workshopOrigin;
+  const probe = new AbortController();
+  state.regionalProbe = probe;
+  void probeRegionalAvailability(window, origin, { forceRefresh: reload, signal: probe.signal }).then((result) => {
+    if (state.regionalProbe !== probe) return;
+    state.regionalProbe = null;
+    if (result === 'restricted') showRegionalRestriction(modal);
+    else loadSessionFrame(state, modal);
+  });
+}
+
+function loadSessionFrame(state: HostState, modal: ModalElements): void {
   const iframe = document.createElement('iframe');
   iframe.className = 'daoyuan-workshop-host-frame';
   iframe.title = tavernText("DaoYuan Workshop");
@@ -1965,9 +2029,9 @@ function createRuntime(
   const contentRuntime = createWorkshopContentRuntime();
   function open(): void {
     if (state.disposed) return;
-    state.opener = document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : null;
+    if (!state.modal || state.modal.root.hidden) {
+      state.opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    }
     openModal(state);
   }
   async function getEntry() {
@@ -2019,6 +2083,7 @@ function createRuntime(
     active: null,
     modal: null,
     opener: null,
+    regionalProbe: null,
     dismissible: true,
     mutation: null,
     bridge: undefined,
@@ -2033,6 +2098,7 @@ function createRuntime(
     entryIndexStateKey: null,
     contentRefreshPending: false,
     contentWorldbookNames: null,
+    bindingKey: undefined,
     stopCharacterRefresh: null,
     characterPoolPreparation: null,
     disposed: false,
@@ -2073,9 +2139,13 @@ function createRuntime(
         });
         return;
       }
+      const wasAbsent = state.bridge === undefined;
       state.deferredBridge = null;
       activateBridge(state, bridge);
-      if (state.active) terminateSession(state, 'reloaded');
+      terminateSession(state, 'reloaded');
+      if (wasAbsent && state.modal && !state.modal.root.hidden) {
+        showRecovery(state.modal, tavernText("The controller reloaded. Reload this session to continue."), tavernText("Reload"));
+      }
     },
     open,
     close(): void {
@@ -2084,6 +2154,11 @@ function createRuntime(
     uninstall(): void {
       if (state.disposed) return;
       state.disposed = true;
+      removeHostLifecycle();
+      releaseWorkshopSlashCommand(window, open);
+      state.regionalProbe?.abort();
+      state.regionalProbe = null;
+      state.modal?.diagnostics.replaceChildren();
       removeWorkshopTavernSentryBridge();
       window.removeEventListener('pagehide', revokeOnPageHide);
       stopContentRuntimeRefresh(state);
@@ -2099,6 +2174,7 @@ function createRuntime(
       state.contentRefreshPending = false;
       state.opener = null;
       if (state.mutation !== null) {
+        state.mutation.session.attempt?.controller.invalidate();
         disposeExternalAuthBridge(state.mutation.session);
         if (state.modal !== null) {
           state.modal.root.hidden = true;
@@ -2121,6 +2197,42 @@ function createRuntime(
   };
   const runtime = Object.freeze(runtimeValue) as DaoyuanWorkshopRuntime;
   state.runtime = runtime;
+  const removeHostLifecycle = registerHostLifecycle(window, {
+    runtime,
+    createBridge: createWorkshopTavernOwnerBridge,
+    retireBridge(bridge) {
+      if (state.disposed) return;
+      const mutation = state.mutation;
+      if (mutation && mutation.bridge === bridge) {
+        // The current write may settle. This runner may submit no subsequent write.
+        mutation.session.attempt?.controller.invalidate();
+      }
+      if ((state.deferredBridge ?? state).bridge !== bridge) return;
+      removeOwnedGlobal(WORKSHOP_TAVERN_BRIDGE_KEY, bridge);
+      stopContentRuntimeRefresh(state);
+      state.contentWorldbookNames = null;
+      state.contentRefreshPending = false;
+      state.bridge = undefined;
+      const attempt = beginContentRuntimeAttempt(state);
+      if (mutation) {
+        // The writer keeps its adapter until terminal acknowledgement and idle.
+        // A deferred absence also prevents its readback from publishing old data.
+        state.deferredBridge = { bridge: undefined };
+        enterSessionRecovery(state, mutation.session, {
+          message: tavernText("Enable the Workshop script to open Workshop."),
+          reloadLabel: tavernText("Reload"),
+        });
+      } else {
+        state.deferredBridge = null;
+        terminateSession(state, 'closed');
+        if (state.modal) showRecovery(state.modal, tavernText("Enable the Workshop script to open Workshop."));
+      }
+      settleContentRuntimeAttempt(state, attempt, { status: 'api-stale' });
+    },
+    installSlashCommand() {
+      registerWorkshopSlashCommand(window, open);
+    },
+  });
 
   ensureStyles(document);
   ensureLifecycleListener(state);

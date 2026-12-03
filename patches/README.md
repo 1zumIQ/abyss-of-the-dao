@@ -36,13 +36,13 @@ MutationObserver measurements keep upstream behavior.
 Remove after an upstream release provides equivalent behavior and the mobile
 WebKit directory regression passes.
 
-## Vinext 1.4.3
+## Vinext 1.4.7
 
 The [design and regression tracking document](../docs/development/vinext-patch-regression-tracking.md)
 records each capability's original problem, Git provenance, retained boundaries,
 cross-capability interactions, regression owners, and dated verification limits.
 
-`vinext@1.4.3` carries fourteen repository-owned capabilities:
+`vinext@1.4.7` carries fourteen repository-owned capabilities:
 
 - Exit only active request scopes: HMR leaves inactive module-local AsyncLocalStorage instances in
   vinext’s global registry; nesting exits for every historical instance overflows the call stack.
@@ -72,10 +72,6 @@ cross-capability interactions, regression owners, and dated verification limits.
   through only React fragments and the framework's redirect/segment wrappers. Pending or rejected
   Flight nodes, arbitrary client components and nonempty slots remain contextual. Preserve slot
   payloads and navigation/history semantics; do not remove server-side mounted-slot cache vetoes.
-- Allow a rewritten interception source and target to advertise different response `Vary`
-  fields. Upstream now mirrors middleware response headers onto requests, so comparing that
-  response negotiation header as request identity incorrectly rejects Gallery-to-detail modals.
-  Retain every other source header comparison, cookie check and source authorization check.
 - Commit the browser URL state before a restored history entry renders when that entry's URL was
   written through the History API (a shallow query update). Upstream renders the restored tree
   with the pathname and query cached from the page being left and corrects them afterwards, so
@@ -92,7 +88,10 @@ cross-capability interactions, regression owners, and dated verification limits.
   initialization. workerd ties a dynamic `import()` to the request that starts it; in Production
   a canceled creator left the isolate's shared load pending despite `waitUntil()`, and every later
   request awaiting it failed ([#692](https://github.com/1zumIQ/abyss-of-the-dao/issues/692)). A
-  request that finds a load incomplete runs its own imports.
+  request that finds a load incomplete runs its own imports, including the slot owner's default
+  and the modules used to render a whole intercepting route.
+- Leave framework spans free of exceptions and error status when route code throws a valid
+  navigation signal. Metadata lookups still propagate the signal to the route handler.
 
 Wiki also relies on unpatched vinext behaviour that an upgrade must re-verify: `cacheLife()`
 outside a "use cache" scope keeps a render out of the response cache (the Wiki Datasets
@@ -107,9 +106,14 @@ metadata before a rewritten navigation can use it. Empty-slot classification doe
 those checks. Ordinary prefetches without a loading boundary now return only the route tree,
 without rendering layouts or storing a shell; do not restore the old cached-shell workaround.
 
-The upgrade retires `browser-search-params-identity`: upstream
+Vinext 1.4.7 retires V15, `interception-source-response-vary`. Source middleware
+runs in its own request context, so a locale-rewritten Gallery and its modal target
+can negotiate different response headers. The installed request-stage Vary regression
+covers this upstream behavior. [cloudflare/vinext#4650](https://github.com/cloudflare/vinext/pull/4650)
+
+Vinext 1.4.3 retired `browser-search-params-identity`: upstream
 [#4250](https://github.com/cloudflare/vinext/pull/4250) reads the committed browser query after
-hydration while preserving hydration snapshot identity. It also retires `context-free-rsc-cache`:
+hydration while preserving hydration snapshot identity. It also retired `context-free-rsc-cache`:
 upstream [#4253](https://github.com/cloudflare/vinext/pull/4253) normalizes rewritten RSC requests,
 and [#4501](https://github.com/cloudflare/vinext/pull/4501) replaces no-loading-boundary shell
 renders with the route-tree-only path. Locale, query and loading regressions remain.
@@ -140,7 +144,7 @@ Response Store adapter owns shared response admission, persistent data caching, 
 fill, and revalidation. Do not restore the old middleware helper, static RSC header patch,
 or parallel-route implementation.
 
-`@vinext/cloudflare@1.3.3` needs corrections at its existing store boundaries:
+`@vinext/cloudflare@1.5.0` needs corrections at its existing store boundaries:
 propagate a rejected edge invalidation (`edgePurgeAccepted: false`) to the existing caller
 retry boundary. Both purge and SWR invalidation return an explicit acceptance result.
 `backingStoreUpdated: false` alone is a valid empty match set, not an error. Vinext logs,
@@ -163,7 +167,7 @@ Application-owned validators, other handler preconditions and GET `Range` still 
 The ownership header stays internal; older unmarked entries keep handler validation. Stale and
 edge `UPDATING` responses cannot validate a handler request from the store.
 `Range` on HEAD and `If-Range` without `Range` are ignored for them too. Upstream excludes a
-standalone 304 from full-response admission; the patch also excludes 206. Regressions use the
+standalone 304 and a Range request's 206 from full-response admission. The patch excludes every 206, including one returned without a Range request. Regressions use the
 installed adapters and substitute only storage/render stages; the Workshop Cloudflare preview
 checks the same rows against the real Response Store's validator.
 
@@ -175,11 +179,77 @@ authored length separately from the empty body stored for HEAD.
 The capability manifest is current-only installation metadata: pnpm atomically installs
 its package bytes, patch, and manifest from the lockfile. It is not shipped as application
 storage or consumed from historical browser/Worker versions; mismatches require reinstalling.
-Schema 19 identifies this release's fourteen capabilities; it does not version the framework's
-browser wire format or an application storage schema.
+Schema 21 identifies this release's fourteen capabilities. The [upgrade record](../docs/development/vinext-patch-regression-tracking.md#vinext-147-upgrade) records the three patch hashes and local verification.
 
 See the [Wiki cache plane](../docs/architecture/wiki-cloudflare-runtime.md#6-cache-plane)
 for the cache topology and deployment boundary.
+
+## Workers Response Store purge acknowledgement
+
+`@cloudflare/workers-response-store@1.1.5` acknowledged a scoped `purge()` from only the
+tombstones that call created ([#755](https://github.com/1zumIQ/abyss-of-the-dao/issues/755)).
+The Wiki and Workshop now use the patched 1.2.1 release pinned by `@vinext/cloudflare@1.5.0`. A scoped purge removes its matches' tag index in the same transaction. After an edge
+refusal (code `1134`), a same-scope retry therefore matched nothing and returned
+`edgePurgeAccepted: true` without an edge request, while the earlier tombstones waited for the
+`CacheMetadata` alarm. Three other cases ended the same way:
+
+- A partially refused purge: one refused 100-tag request left its whole 400-row group queued,
+  including tags the edge had accepted, and every later group with it.
+- A retry after some purged pages were stored again: it sent only the refilled keys.
+- A purge whose R2 tombstone write failed: the retry succeeded while R2 still served the purged
+  body.
+
+The patch makes each shard's `CacheMetadata` settle its whole queue for every scoped `purge()`
+and `invalidate()`. A settlement snapshots the shard's tombstone sequence when its first page
+starts and covers everything queued up to it. Each Durable Object call writes up to 400 R2
+updates. An inline flush can send up to 400 purges and 400 invalidations in batches of 100.
+The binding requests pages until the snapshot is settled. With `purgeBatchWindow`, each page
+confirms or schedules an alarm for its edge work, including when the caller matched no new rows.
+An earlier alarm keeps its deadline. If scheduling succeeds, the caller returns success once all
+R2 updates finish. If scheduling fails, the page flushes inline. R2 write failures propagate to
+the caller. Queued pages with the same snapshot and deadline share their work. Pages run one at a
+time, and the alarm's retry joins the same queue, so pages and the alarm never send a row twice at once. Two
+paths can still repeat a row's edge update alongside a page: the store's write-failure
+reconciliation (`invalidatePublishedRevision`), which still drains and purges one key outside the
+queue, and an edge request abandoned after the 60-second timeout below, which may still be in
+flight when a later page or the alarm resends its rows. Both repeat only an idempotent edge
+update. Each accepted batch is recorded immediately. A refusal stops further batches of that
+operation for this flush. The other operation still runs, so an unavailable purge endpoint cannot
+starve invalidations. After a refusal, continuation pages finish outstanding R2 writes, and the
+next settlement or alarm retries the remaining edge rows. An edge request unanswered after 60 seconds counts as refused. A shard with
+nothing queued answers at once. The adapter correction
+[A01](../docs/development/vinext-patch-regression-tracking.md#a01--propagate-unsuccessful-invalidation)
+then throws on `false` to the existing caller retry boundary; no retry owner is added.
+[A04](../docs/development/vinext-patch-regression-tracking.md#a04--settle-queued-response-store-tombstones-before-acknowledging)
+records the design and its regression evidence.
+
+Acknowledgement is shard-wide, not tag-precise: queued rows keep no tags, so a call waits for,
+and fails on, everything queued on its shard when it settles, including other scopes' refused
+work. This deliberately departs from upstream's snapshot-only draining (its end-to-end case
+"purge only drains R2 and edge work from its snapshot"). The data cache's read path makes one
+such call: when a stored data entry fails to deserialize, `@vinext/cloudflare` awaits a
+`pathPrefixes` purge of it during the render. That read now waits for the shard's settlement and
+can hold the render while a large backlog settles; the handler still treats a failure as a miss.
+It needs a corrupt entry of the same version, so it has no separate path. `purgeEverything`,
+which no application calls, keeps upstream's acknowledgement, except that an R2 drain failure
+now throws without first sending the drained rows' edge purges; the alarm retries them.
+Miniflare provides no `ctx.cache`, so locally every purge on a store fails once one purge with
+matches has run there. Local workerd enforces neither the per-invocation subrequest budget nor
+the service-binding invocation cap, so the page bound has no local test, and whether that cap
+counts the object's loopback calls to `ResponseStoreBinding` is not verified. Alarm and inline
+serialization, a call joining another call's queued page, the 60-second edge timeout and
+`purgeEverything`'s change on an R2 drain failure have no test either; A04 gives the reasons.
+
+`apps/wiki/tooling/build/vinext/response-store-purge-retry.test.ts` runs the installed store in
+workerd with real SQLite metadata and R2 and a stubbed edge. Remove the purge correction when an upstream
+release no longer acknowledges a purge or invalidate while earlier tombstones are queued in R2 or
+at the edge, never lets concurrent settlements or alarm retries send a queued row twice at once,
+keeps each Durable Object call bounded, and passes that test without the patch.
+
+The same patch also scopes reads and writes to their binding invocation and
+includes the revision in active R2 object bytes. A missing marker or a
+truncated revision prefix is a cache miss. See the retirement criteria in
+[A05](../docs/development/vinext-patch-regression-tracking.md#a05--isolate-response-store-io-and-fence-r2-revisions).
 
 ## zod size bounds before elements
 

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
+import { localeAlternates, openGraphLocale } from '@daoyuan/i18n/routing';
 
 import { messages } from '@/app/workshop/_lib/application-messages';
 
@@ -51,20 +52,51 @@ export function createWorkshopRootMetadata(
     },
     description: translate(messages, locale, 'metadata.workshopDescription'),
     applicationName: translate(messages, locale, 'metadata.workshopName'),
+    openGraph: workshopOpenGraphSite(locale),
     robots: indexable
       ? { index: true, follow: true }
       : { index: false, follow: false, noarchive: true },
   };
 }
 
+function workshopOpenGraphSite(locale: Locale) {
+  return { siteName: translate(messages, locale, 'metadata.workshopName'), ...openGraphLocale(locale) };
+}
+
+/**
+ * A public Workshop page rendered in `locale`. With a canonical public origin
+ * it names its own locale's address as canonical and every locale as an
+ * `hreflang` alternate, English being `x-default`; without one it names no
+ * address at all. A child's `openGraph` replaces the root's, so the site and
+ * locale are repeated here.
+ */
 export function createWorkshopPageMetadata(
   environment: WorkshopMetadataEnvironment,
   pathname: string,
+  locale: Locale,
   metadata: Pick<Metadata, 'title' | 'description'>,
 ): Metadata {
   const origin = resolveWorkshopPublicOrigin(environment.publicSiteOrigin);
+  const addresses = origin ? absoluteLocaleAlternates(pathname, locale, origin) : undefined;
+  const openGraph = {
+    ...workshopOpenGraphSite(locale),
+    ...(typeof metadata.title === 'string' ? { title: metadata.title } : {}),
+    ...(metadata.description ? { description: metadata.description } : {}),
+    ...(addresses ? { url: addresses.canonical } : {}),
+  };
   return {
     ...metadata,
-    ...(origin ? { alternates: { canonical: new URL(pathname, origin) } } : {}),
+    ...(addresses ? { alternates: addresses } : {}),
+    openGraph,
+  };
+}
+
+function absoluteLocaleAlternates(pathname: string, locale: Locale, origin: URL) {
+  const { canonical, languages } = localeAlternates(pathname, locale, '/workshop');
+  return {
+    canonical: new URL(canonical, origin),
+    languages: Object.fromEntries(
+      Object.entries(languages).map(([language, path]) => [language, new URL(path, origin)]),
+    ) as Record<keyof typeof languages, URL>,
   };
 }

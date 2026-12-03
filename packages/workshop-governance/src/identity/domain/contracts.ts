@@ -1,3 +1,4 @@
+import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
 import { discordPublicDisplayNameSchema } from '@daoyuan/auth/contracts';
 import { z } from 'zod';
@@ -69,6 +70,9 @@ export class WorkshopIdentityError extends Error {
   ) {
     super(message, options);
     this.name = 'WorkshopIdentityError';
+    if (code === 'AUTHENTICATION_REQUIRED' || code === 'PROFILE_BANNED' || code === 'FORBIDDEN') {
+      markExpectedRejection(this);
+    }
     workshopIdentityErrorIdentities.add(this);
   }
 }

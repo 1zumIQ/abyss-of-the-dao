@@ -56,4 +56,22 @@ describe('Review SWR resource keys', () => {
         )),
       ]);
   });
+
+  it.each(['all', 'mod', 'dlc'] as const)(
+    'names the %s first page as a page a publication retry reloads',
+    (packageType) => {
+      expect(reviewDataInvalidations.publicationRetryReloads({ packageType, cursor: null, limit: 20 }))
+        .toBe(true);
+      expect(reviewDataInvalidations.publicationRetryReloads({
+        packageType,
+        cursor: {
+          updatedAt: '2026-08-20T01:00:00.000Z',
+          releasePublicationId: '01890d57-02d8-7cc1-98a1-123456789001',
+        },
+        limit: 20,
+      })).toBe(false);
+      expect(reviewDataInvalidations.publicationRetryReloads({ packageType, cursor: null, limit: 30 }))
+        .toBe(false);
+    },
+  );
 });

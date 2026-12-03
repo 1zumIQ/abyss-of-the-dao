@@ -6,18 +6,19 @@ import {
   workshopPackageTypeOf,
   workshopPublisherIdOf,
 } from '@daoyuan/content/workshop-identity';
-import type { RegistryIndex, RegistryPackageV3 } from '@daoyuan/domain/registry/snapshot';
 import type {
   RegistryConsumerCacheInvalidation,
   RegistryConsumerCacheRefreshTarget,
 } from '@daoyuan/registry/domain/consumer-cache-invalidation';
 import type { RegistryPublicCacheScope } from '@daoyuan/registry/domain/public-cache-policy';
 import { workshopPublisherPagePath } from '@daoyuan/registry/domain/routes';
-import type { RegistrySnapshotPublicationSourceReadData } from '@daoyuan/registry/domain/snapshot-publication';
-import type {
-  RegistryPublicationEnvironment,
-  RegistryPublicationPersistence,
-  RegistryPublicationRequestRead,
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
+import {
+  RegistryPublicationPersistenceError,
+  type RegistryConsumerCachePackageRead,
+  type RegistryConsumerCacheRequestRead,
+  type RegistryPublicationEnvironment,
+  type RegistryPublicationPersistence,
 } from './persistence';
 import type { WorkshopPublicationTransactionRunner } from '@daoyuan/publication/server/persistence';
 
@@ -35,9 +36,10 @@ function packagePublisherId(packageId: string): string | null {
 
 /** Projects only mutable read dependencies; it does not purge or create another cache. */
 function planInvalidation(
-  sources: readonly RegistrySnapshotPublicationSourceReadData[],
-  index: RegistryIndex | null,
+  requests: readonly RegistryConsumerCacheRequestRead[],
+  packages: readonly RegistryConsumerCachePackageRead[],
 ): RegistryConsumerCacheInvalidation {
+  const byRecord = new Map(packages.map(pkg => [pkg.packageRecordId, pkg]));
   const pagePaths = new Set<string>();
   const apiScopes = new Map<string, RegistryPublicCacheScope>();
   const addScope = (scope: RegistryPublicCacheScope) => {
@@ -46,15 +48,15 @@ function planInvalidation(
   const addPublisherPage = (publisherId: string | null) => {
     if (publisherId !== null) pagePaths.add(workshopPublisherPagePath(publisherId));
   };
-  const addPackagePages = (pkg: RegistryPackageV3) => {
+  const addPackagePages = (pkg: RegistryConsumerCachePackageRead) => {
     pagePaths.add(workshopPackagePagePath(pkg.packageId));
-    for (const release of pkg.releases) {
-      pagePaths.add(workshopExactReleasePagePath(pkg.packageId, release.version));
+    for (const version of pkg.versions) {
+      pagePaths.add(workshopExactReleasePagePath(pkg.packageId, version));
     }
   };
   const addPublisherFamily = (publisherId: string) => {
     addPublisherPage(publisherId);
-    for (const pkg of index!.packages) {
+    for (const pkg of packages) {
       if (packagePublisherId(pkg.packageId) === publisherId) addPackagePages(pkg);
     }
   };
@@ -74,23 +76,21 @@ function planInvalidation(
     addScope({ kind: 'publisher-packages', publisherId });
   };
 
-  for (const source of sources) {
-    if (source.kind === 'snapshot_renewal') continue;
-    if (source.kind === 'card_manifests_changed') {
-      addScope({ kind: 'targets' });
-      continue;
-    }
-    // A lost/retired Index cannot safely enumerate historical pages for recovery.
-    if (index === null) return { kind: 'all' };
-    switch (source.kind) {
+  for (const request of requests) {
+    switch (request.kind) {
+      case 'snapshot_renewal':
+        break;
+      case 'card_manifests_changed':
+        addScope({ kind: 'targets' });
+        break;
       case 'release_published': {
-        const packageId = source.package.packageId;
-        const publisherId = packagePublisherId(packageId);
+        // Without its package rows the historical pages cannot be enumerated.
+        const pkg = byRecord.get(request.packageRecordId);
+        if (pkg === undefined) return { kind: 'all' };
+        const publisherId = packagePublisherId(pkg.packageId);
         addCollections();
-        addPackageSelection(packageId);
-        addPackagePages(source.targetPackage);
-        const current = index.packages.find(pkg => pkg.packageId === packageId);
-        if (current !== undefined) addPackagePages(current);
+        addPackageSelection(pkg.packageId);
+        addPackagePages(pkg);
         if (publisherId !== null) {
           // Publication also converges this publisher's frozen public projection.
           addPublisherFamily(publisherId);
@@ -102,35 +102,34 @@ function planInvalidation(
         pagePaths.add('/workshop');
         addScope({ kind: 'directory' });
         addScope({ kind: 'targets' });
-        addPublisherFamily(source.publisherId);
-        addPublisherReads(source.publisherId, true);
+        addPublisherFamily(request.publisherId);
+        addPublisherReads(request.publisherId, true);
         break;
       case 'package_withdrawn':
       case 'package_restored': {
-        const packageId = source.package.packageId;
-        const publisherId = packagePublisherId(packageId);
+        const pkg = byRecord.get(request.packageRecordId);
+        if (pkg === undefined) return { kind: 'all' };
+        const publisherId = packagePublisherId(pkg.packageId);
         addCollections();
-        addScope({ kind: 'package', packageId });
-        addPackagePages(source.package);
-        const current = index.packages.find(pkg => pkg.packageId === packageId);
-        if (current !== undefined) addPackagePages(current);
+        addScope({ kind: 'package', packageId: pkg.packageId });
+        addPackagePages(pkg);
         addPublisherPage(publisherId);
         addPublisherReads(publisherId, true);
         break;
       }
       case 'release_yanked':
       case 'release_restored': {
-        const current = index.packages.find(pkg => pkg.packageId === source.packageId);
-        if (current === undefined) return { kind: 'all' };
+        const pkg = byRecord.get(request.packageRecordId);
+        if (pkg === undefined) return { kind: 'all' };
         addCollections();
-        addPackageSelection(source.packageId);
+        addPackageSelection(pkg.packageId);
         addScope({
           kind: 'release-availability',
-          packageId: source.packageId,
-          version: source.version,
+          packageId: pkg.packageId,
+          version: request.version,
         });
-        addPackagePages(current);
-        const publisherId = packagePublisherId(source.packageId);
+        addPackagePages(pkg);
+        const publisherId = packagePublisherId(pkg.packageId);
         addPublisherPage(publisherId);
         addPublisherReads(publisherId, false);
         break;
@@ -148,39 +147,64 @@ function planInvalidation(
 type InvalidationServiceOptions<Transaction> = Readonly<{
   environment: RegistryPublicationEnvironment;
   trustDomain: RegistryPublicationEnvironment;
-  registryPersistence: Pick<RegistryPublicationPersistence<Transaction>, 'readRequest'>;
+  registryPersistence: Pick<
+    RegistryPublicationPersistence<Transaction>,
+    'readConsumerCacheRequests' | 'readConsumerCachePackages'
+  >;
   runTransaction: WorkshopPublicationTransactionRunner<Transaction>;
-  readCurrentIndex: () => Promise<RegistryIndex | null>;
 }>;
 
 export function createRegistryConsumerCacheInvalidationService<Transaction>(
   options: InvalidationServiceOptions<Transaction>,
 ): WorkshopRegistryConsumerCacheInvalidationService {
+  const { registryPersistence } = options;
   return {
     async resolveConsumerCacheInvalidation(target) {
-      const requests = await options.runTransaction(async (transaction) => {
-        // One transaction owns one database client; read its requests in order.
-        const reads: Array<RegistryPublicationRequestRead | null> = [];
-        for (const requestId of new Set(target.requestIds)) {
-          reads.push(await options.registryPersistence.readRequest(transaction, requestId));
+      try {
+        // One transaction owns one database client; its reads run in order.
+        return await options.runTransaction(async (transaction) => {
+          const requestIds = [...new Set(target.requestIds)];
+          const requests = await registryPersistence.readConsumerCacheRequests(transaction, requestIds);
+          if (
+            requests.length !== requestIds.length
+            || requests.some(request => (
+              request.status !== 'succeeded'
+              || request.environment !== options.environment
+              || request.trustDomain !== options.trustDomain
+            ))
+          ) return { kind: 'all' };
+          const packageRecordIds: string[] = [];
+          const publisherIds: string[] = [];
+          for (const request of requests) {
+            if (request.kind === 'publisher_profile_changed') publisherIds.push(request.publisherId);
+            if (!('packageRecordId' in request)) continue;
+            packageRecordIds.push(request.packageRecordId);
+            const publisherId = packagePublisherId(request.packageId);
+            if (request.kind === 'release_published' && publisherId !== null) publisherIds.push(publisherId);
+          }
+          const packages = packageRecordIds.length === 0 && publisherIds.length === 0
+            ? []
+            : await registryPersistence.readConsumerCachePackages(transaction, {
+              environment: options.environment,
+              packageRecordIds: [...new Set(packageRecordIds)],
+              publisherIds: [...new Set(publisherIds)],
+            });
+          return planInvalidation(requests, packages);
+        });
+      } catch (error) {
+        if (!(error instanceof RegistryPublicationPersistenceError) || error.code !== 'data_integrity') {
+          throw error;
         }
-        return reads;
-      });
-      const completed: RegistryPublicationRequestRead[] = [];
-      for (const request of requests) {
-        if (
-          request === null
-          || request.status !== 'succeeded'
-          || request.environment !== options.environment
-          || request.trustDomain !== options.trustDomain
-        ) return { kind: 'all' };
-        completed.push(request);
+        // Stored scope facts that fail validation leave the scope unknown.
+        reportWorkshopFailure(error, {
+          level: 'warning',
+          boundary: 'maintenance',
+          subsystem: 'registry',
+          operation: 'resolve_consumer_cache_scope',
+          retryable: false,
+        });
+        return { kind: 'all' };
       }
-      const sources = completed.map(request => request.source);
-      const needsPages = sources.some(({ kind }) => (
-        kind !== 'snapshot_renewal' && kind !== 'card_manifests_changed'
-      ));
-      return planInvalidation(sources, needsPages ? await options.readCurrentIndex() : null);
     },
   };
 }

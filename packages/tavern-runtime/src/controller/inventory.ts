@@ -526,6 +526,7 @@ export class WorkshopTavernRuntimeEntitiesInvalidError extends Error {
 }
 
 export type WorkshopTavernRuntimeContent = Readonly<{
+  binding: Readonly<{ characterId: string; primary: string | null; additional: readonly string[] }>;
   entities: readonly WorkshopRuntimeEntity[];
   enabledBuiltinEntryUids: readonly number[];
   /** Authored primary keys of the enabled built-in entries, by entry UID. */
@@ -599,7 +600,7 @@ async function readRuntimeContent(
   if (worldbook !== null && inventory !== null && !validateWorldbookInventory(worldbook, inventory)) {
     throw new WorkshopTavernRuntimeEntitiesInvalidError();
   }
-  return projectRuntimeContent(primary, managed, worldbook, inventory);
+  return projectRuntimeContent(scan, primary, managed, worldbook, inventory);
 }
 
 /** Projects verified captured bytes without opening another host read scope. */
@@ -610,15 +611,17 @@ export function projectWorkshopTavernRuntimeContent(
   const primary = primaryName === null || isPrimaryWorldbookMissing(state, managed?.name)
     ? null : findWorldbook(state, primaryName);
   const worldbook = managed === null ? null : findWorldbook(state, managed.name);
-  return projectRuntimeContent(primary ?? null, managed, worldbook ?? null, inventory);
+  return projectRuntimeContent(state, primary ?? null, managed, worldbook ?? null, inventory);
 }
 
 function projectRuntimeContent(
+  { characterId, bindings }: Pick<WorkshopTavernOwnershipScan, 'characterId' | 'bindings'>,
   primary: WorkshopTavernWorldbookProjection | null,
   managed: ManagedWorldbook | null,
   worldbook: WorkshopTavernWorldbookProjection | null,
   inventoryIndex: ReturnType<typeof inventoryMaps> | null,
 ): WorkshopTavernRuntimeContent {
+  const binding = { characterId, ...bindings };
   const enabledBuiltinEntries = primary?.entries.filter((entry) => entry.enabled) ?? [];
   const enabledBuiltinEntryUids = enabledBuiltinEntries.map((entry) => entry.uid);
   const builtinPrimaryKeys = new Map(enabledBuiltinEntries.map((entry) => [
@@ -630,7 +633,7 @@ function projectRuntimeContent(
     ...(managed === null ? [] : [managed.name]),
   ];
   if (!managed) {
-    return { entities: [], enabledBuiltinEntryUids, builtinPrimaryKeys, worldbookNames };
+    return { binding, entities: [], enabledBuiltinEntryUids, builtinPrimaryKeys, worldbookNames };
   }
   // The runtime reader validates these; successful apply already verified its capture.
   const { entries, releases } = inventoryIndex!;
@@ -674,6 +677,7 @@ function projectRuntimeContent(
                 : 0
   ));
   return {
+    binding,
     entities: Object.freeze(entities),
     enabledBuiltinEntryUids,
     builtinPrimaryKeys,

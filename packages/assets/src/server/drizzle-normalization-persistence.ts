@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import {
   WORKSHOP_IMAGE_NORMALIZATION_ACCOUNT_CONCURRENCY,
   WORKSHOP_IMAGE_NORMALIZATION_GLOBAL_CONCURRENCY,
@@ -21,6 +22,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import {
   activatePlannedObject,
   failure,
+  rejection,
   effectivePrivateResourceOwner,
   lockClaimIntent,
   lockClaimLineage,
@@ -56,18 +58,16 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
           eq(workshopImageUploadIntents.resourceKind, 'image'),
           eq(workshopImageUploadIntents.environment, record.environment),
         ));
-      if (!preliminaryIntent) return failure('UPLOAD_INTENT_NOT_FOUND');
-      if (preliminaryIntent.packageRecordId === null || preliminaryIntent.draftId === null) {
-        return failure('DRAFT_NOT_EDITABLE');
-      }
+      if (!preliminaryIntent) return rejection('UPLOAD_INTENT_NOT_FOUND');
+      // Deleting a draft clears the intent's draft foreign key.
+      if (preliminaryIntent.draftId === null) return rejection('DRAFT_NOT_EDITABLE');
       const scope = await lockEditableDraftScope(
         transaction,
         record.actor,
         preliminaryIntent.draftId,
       );
-      if (!scope || scope.packageRecordId !== preliminaryIntent.packageRecordId) {
-        return failure('DRAFT_NOT_EDITABLE');
-      }
+      if (!scope) return rejection('DRAFT_NOT_EDITABLE');
+      if (scope.packageRecordId !== preliminaryIntent.packageRecordId) return failure('DRAFT_NOT_EDITABLE');
       const ownerProfileId = effectivePrivateResourceOwner(record.actor, scope);
       const [intent] = await transaction
         .select()
@@ -80,9 +80,9 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
           eq(workshopImageUploadIntents.draftId, preliminaryIntent.draftId),
         ))
         .for('update');
-      if (!intent) return failure('DRAFT_NOT_EDITABLE');
+      if (!intent) return rejection('DRAFT_NOT_EDITABLE');
       if (intent.uploadDeadlineAt <= record.authorizedAt) {
-        return failure('UPLOAD_INTENT_EXPIRED');
+        return rejection('UPLOAD_INTENT_EXPIRED');
       }
       if (intent.state !== 'reserved' || intent.quotaReleasedAt !== null) {
         return failure('UPLOAD_INTENT_STATE_CONFLICT');
@@ -107,9 +107,10 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
           eq(workshopImageUploadIntents.resourceKind, 'image'),
           eq(workshopImageUploadIntents.environment, record.environment),
         ));
-      if (!preliminaryIntent?.draftId) return failure('UPLOAD_INTENT_NOT_FOUND');
+      if (!preliminaryIntent?.draftId) return rejection('UPLOAD_INTENT_NOT_FOUND');
       const scope = await readAuthorizedDraftPackageScope(transaction, record.actor, preliminaryIntent.draftId);
-      if (!scope || scope.packageRecordId !== preliminaryIntent.packageRecordId) return failure('UPLOAD_INTENT_NOT_FOUND');
+      if (!scope) return rejection('UPLOAD_INTENT_NOT_FOUND');
+      if (scope.packageRecordId !== preliminaryIntent.packageRecordId) return failure('DRAFT_NOT_EDITABLE');
       const result = await expireDrizzleWorkshopImageUpload(transaction, {
         environment: record.environment,
         uploadIntentId: record.uploadIntentId,
@@ -119,7 +120,7 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
         ownerProfileId: effectivePrivateResourceOwner(record.actor, scope),
         expectedStates: ['reserved'],
       });
-      if (result.status === 'not_found') return failure('UPLOAD_INTENT_NOT_FOUND');
+      if (result.status === 'not_found') return rejection('UPLOAD_INTENT_NOT_FOUND');
       if (result.status !== 'completed') return failure('UPLOAD_INTENT_STATE_CONFLICT');
       return success(Object.freeze({ gcOutboxId: result.gcOutboxId }));
     },
@@ -133,10 +134,8 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
           eq(workshopImageUploadIntents.resourceKind, 'image'),
           eq(workshopImageUploadIntents.environment, record.environment),
         ));
-      if (!preliminaryIntent) return failure('UPLOAD_INTENT_NOT_FOUND');
-      if (preliminaryIntent.packageRecordId === null || preliminaryIntent.draftId === null) {
-        return failure('DRAFT_NOT_EDITABLE');
-      }
+      if (!preliminaryIntent) return rejection('UPLOAD_INTENT_NOT_FOUND');
+      if (preliminaryIntent.draftId === null) return rejection('DRAFT_NOT_EDITABLE');
       let usage: Awaited<ReturnType<typeof lockUsage>> | undefined;
       const scope = await lockEditableDraftScope(
         transaction,
@@ -166,9 +165,9 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
           eq(workshopImageUploadIntents.draftId, preliminaryIntent.draftId),
         ))
         .for('update');
-      if (!intent) return failure('DRAFT_NOT_EDITABLE');
+      if (!intent) return rejection('DRAFT_NOT_EDITABLE');
       if (intent.uploadDeadlineAt <= record.claimedAt) {
-        return failure('UPLOAD_INTENT_EXPIRED');
+        return rejection('UPLOAD_INTENT_EXPIRED');
       }
       if (intent.state !== 'reserved' || intent.quotaReleasedAt !== null) {
         return failure('UPLOAD_INTENT_STATE_CONFLICT');
@@ -347,7 +346,7 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
         record.completedAt >= intent.uploadDeadlineAt
         || deadline?.open !== true
       ) {
-        return failure('UPLOAD_INTENT_EXPIRED');
+        return rejection('UPLOAD_INTENT_EXPIRED');
       }
       const [object] = await transaction
         .select()
@@ -386,10 +385,12 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
         activatedAt: record.completedAt,
       });
       if (!activated) return failure('UPLOAD_INTENT_STATE_CONFLICT');
-      if (!await markIntentReady(transaction, record.claim, record.completedAt)) throw new WorkshopImageError(
-        'UPLOAD_INTENT_EXPIRED',
-        'The normalized image upload expired before finalization committed',
-      );
+      if (!await markIntentReady(transaction, record.claim, record.completedAt)) {
+        throw markExpectedRejection(new WorkshopImageError(
+          'UPLOAD_INTENT_EXPIRED',
+          'The normalized image upload expired before finalization committed',
+        ));
+      }
       return success(Object.freeze({
         metadata: mapPrivateObject(activated).metadata,
       }));

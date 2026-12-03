@@ -11,7 +11,7 @@ import {
 import { CatalogShellLoadingState } from '@/app/composition/CatalogRouteLoading';
 import { LoreIndexRouteContent } from '@/app/composition/lore/LoreIndexRouteContent';
 import { loreIndexPath } from '@daoyuan/content/lore/routes';
-import { formatWikiTitle } from '@/platform/publishing/metadata';
+import { formatWikiTitle, localizedPageMetadata } from '@/platform/publishing/metadata';
 
 type LoreIndexPageParams = {
   version: string;
@@ -34,17 +34,15 @@ export async function generateMetadata({ params }: { params: Promise<LoreIndexPa
   const version = normalizeVersionKey(rawVersion);
   if (!locale || !version) return {};
 
-  const url = loreIndexPath(version);
+  const page = localizedPageMetadata(loreIndexPath(version), locale);
   return {
     title: formatWikiTitle(translate(messages, locale, 'lore'), VERSION_LABELS[version]),
     description: translate(messages, locale, 'loreDescription', { p0: VERSION_LABELS[version] }),
-    alternates: {
-      canonical: url,
-    },
+    alternates: page.alternates,
     openGraph: {
+      ...page.openGraph,
       title: formatWikiTitle(translate(messages, locale, 'lore')),
       description: translate(messages, locale, 'browseLore', { p0: VERSION_LABELS[version] }),
-      url,
     },
   };
 }

@@ -8,10 +8,12 @@ import {
   companionSchema, fortuneSchema, techniqueSchema, type Companion, type Fortune, type Technique,
 } from '@daoyuan/domain/opening/contracts';
 import PresetField from './PresetField.vue';
+import { vAutosize } from './autosize';
 import { companionFields } from './fields';
 type Item = Companion | Technique | Fortune;
-const props = defineProps<{ kind: 'technique' | 'fortune' | 'companion'; item?: Item; disabled?: boolean }>();
-const emit = defineEmits<{ save: [item: Item]; cancel: []; field: [field: string, apply: (value: unknown) => void] }>();
+/** The fields of one technique, fortune or companion. The surrounding dialog owns the submit button. */
+const props = defineProps<{ kind: 'technique' | 'fortune' | 'companion'; item?: Item; disabled?: boolean; formId: string }>();
+const emit = defineEmits<{ save: [item: Item]; field: [field: string, apply: (value: unknown) => void] }>();
 const fields = ref<Record<string, string>>({});
 const error = ref('');
 watch(() => [props.item, props.kind] as const, () => {
@@ -38,7 +40,9 @@ function submit() {
 
 <template>
   <form
+    :id="formId"
     class="cc-item-editor"
+    novalidate
     @submit.prevent="submit"
   >
     <div
@@ -52,13 +56,15 @@ function submit() {
         :label="field.label"
         :required="field.key === 'name'"
         :disabled="disabled"
-        :class="{ 'cc-field--full': 'multiline' in field }"
+        :class="{ 'cc-field--full': 'multiline' in field || field.key === 'name' }"
         @preset="selectField(field.key)"
       >
         <textarea
           v-if="'multiline' in field"
           :id="id"
           v-model="fields[field.key]"
+          v-autosize
+          class="cc-textarea"
           :maxlength="field.max"
           rows="3"
           :disabled="disabled"
@@ -74,29 +80,19 @@ function submit() {
     </div>
     <div
       v-else
-      class="cc-form-grid"
+      class="cc-form-grid cc-form-grid--item"
     >
       <label class="cc-field cc-field--full">
-        <span>{{ kind === 'technique' ? ccText('Technique name') : ccText('Fortune name') }}<span class="cc-required">{{ ccText('Required') }}</span>
-        </span>
+        <span class="cc-field__heading">{{ kind === 'technique' ? ccText('Technique name') : ccText('Fortune name') }}<span class="cc-required">{{ ccText('Required') }}</span></span>
         <input
           v-model="fields.name"
           :maxlength="OPENING_NAME_MAX_LENGTH"
           :disabled="disabled"
         >
       </label>
-      <label class="cc-field cc-field--full">
-        <span>{{ kind === 'technique' ? ccText('Technique description') : ccText('Fortune effect') }}</span>
-        <textarea
-          v-model="fields.description"
-          :maxlength="OPENING_PARAGRAPH_MAX_LENGTH"
-          rows="4"
-          :disabled="disabled"
-        />
-      </label>
       <template v-if="kind === 'technique'">
         <label class="cc-field">
-          <span>{{ ccText('Type') }}</span>
+          <span class="cc-field__heading">{{ ccText('Type') }}</span>
           <input
             v-model="fields.type"
             :maxlength="OPENING_LINE_MAX_LENGTH"
@@ -104,7 +100,7 @@ function submit() {
           >
         </label>
         <label class="cc-field">
-          <span>{{ ccText('Technique realm') }}</span>
+          <span class="cc-field__heading">{{ ccText('Technique realm') }}</span>
           <input
             v-model="fields.realm"
             :maxlength="OPENING_LINE_MAX_LENGTH"
@@ -112,7 +108,7 @@ function submit() {
           >
         </label>
         <label class="cc-field">
-          <span>{{ ccText('Proficiency (%)') }}</span>
+          <span class="cc-field__heading">{{ ccText('Proficiency (%)') }}</span>
           <input
             :value="fields.proficiency"
             type="number"
@@ -124,6 +120,18 @@ function submit() {
           >
         </label>
       </template>
+      <div class="cc-field cc-field--full">
+        <span class="cc-field__heading"><label :for="`${formId}-description`">{{ kind === 'technique' ? ccText('Technique description') : ccText('Fortune effect') }}</label><span class="cc-field__count">{{ (fields.description ?? '').length }} / {{ OPENING_PARAGRAPH_MAX_LENGTH }}</span></span>
+        <textarea
+          :id="`${formId}-description`"
+          v-model="fields.description"
+          v-autosize
+          class="cc-textarea cc-textarea--tall"
+          :maxlength="OPENING_PARAGRAPH_MAX_LENGTH"
+          rows="6"
+          :disabled="disabled"
+        />
+      </div>
     </div>
     <p
       v-if="error"
@@ -132,21 +140,5 @@ function submit() {
     >
       {{ error }}
     </p>
-    <div class="cc-editor-actions">
-      <button
-        type="submit"
-        class="cc-button cc-button--primary"
-        :disabled="disabled"
-      >
-        {{ item ? ccText('Save changes') : ccText('Add') }}
-      </button>
-      <button
-        type="button"
-        class="cc-button cc-button--quiet"
-        @click="emit('cancel')"
-      >
-        {{ ccText('Cancel') }}
-      </button>
-    </div>
   </form>
 </template>

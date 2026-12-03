@@ -11,6 +11,8 @@
 > Platform amendment, 2026-08-14: Vercel Blob/private-access and project-edge details below describe the historical Vercel implementation. Cloudflare completed delivery using environment-isolated R2 buckets and exact-object presigned capabilities; see [migration](./2026-07-30-workshop-vinext-cloudflare.md) and [runtime specification](../architecture/workshop-cloudflare-runtime.md), sections 5.4/16.
 >
 > Product amendment, 2026-09-17: Decision 19's unchanged default sort is historical. The directory now exposes client-side `sort=latest|random|downloads`, defaulting to random. Three query APIs, no separate ranking page, and no hidden popularity score remain the contract; see [content platform](../architecture/workshop-content-platform.md), section 7.
+>
+> Cloudflare amendment, 2026-12-01. For decision 18, a pre-write Beijing-day mismatch allows one count attempt with Redis's day under the original deadline. For decision 20, each request owns its Redis read on a cache miss. Requests may share fresh, settled snapshots in isolate memory and the Runtime Cache.
 
 ## Context
 

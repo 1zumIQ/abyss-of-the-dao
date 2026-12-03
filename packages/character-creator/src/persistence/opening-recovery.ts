@@ -3,6 +3,7 @@ import { openingRecoveryCodec } from './contracts';
 
 const databaseName = 'daoyuan-opening';
 const storeName = 'recovery';
+const UNREADABLE = Symbol('unreadable');
 
 function openDatabase(window: Window): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -19,7 +20,8 @@ function openDatabase(window: Window): Promise<IDBDatabase> {
 
 /** One committed checkpoint per chat, using the Tavern owner's storage. */
 export function createOpeningRecoveryStore(window: Window, key: string) {
-  let observed: unknown;
+  let observed: unknown = UNREADABLE;
+  let rawBytes: string | null = null;
 
   async function access(next?: string | null): Promise<unknown> {
     const database = await openDatabase(window);
@@ -52,6 +54,7 @@ export function createOpeningRecoveryStore(window: Window, key: string) {
     try {
       await access(raw);
       observed = raw ?? undefined;
+      rawBytes = raw;
     } catch (error) {
       throw recoveryWriteError(error);
     }
@@ -59,16 +62,20 @@ export function createOpeningRecoveryStore(window: Window, key: string) {
 
   return {
     async load() {
+      rawBytes = null;
       try {
-        observed = await access();
-        if (observed === undefined) return null;
-        if (typeof observed !== 'string') throw new Error('Opening recovery record is not JSON text.');
-        return openingRecoveryCodec.decodeJson(observed).data;
+        const loaded = await access();
+        rawBytes = typeof loaded === 'string' ? loaded : null;
+        if (loaded !== undefined && typeof loaded !== 'string') throw new Error('Opening recovery record is not JSON text.');
+        const record = loaded === undefined ? null : openingRecoveryCodec.decodeJson(loaded).data;
+        observed = loaded;
+        return record;
       } catch (error) {
+        observed = UNREADABLE;
         throw new OpeningStorageError('unavailable', 'Could not read opening recovery in this browser. Reload and retry.', { cause: error });
       }
     },
-    raw: () => typeof observed === 'string' ? observed : null,
+    raw: () => rawBytes,
     save: (value: Parameters<typeof openingRecoveryCodec.encode>[0]) => write(openingRecoveryCodec.encodeJson(value)),
     clear: () => write(null),
   };

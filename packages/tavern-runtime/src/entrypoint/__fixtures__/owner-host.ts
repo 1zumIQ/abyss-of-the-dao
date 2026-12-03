@@ -1,3 +1,5 @@
+import { createSillyTavernEmitter } from '../../host-operations/__fixtures__/silly-tavern-emitter';
+
 /**
  * A SillyTavern page running Tavern Helper, as the Workshop owner bridge sees
  * it. State lives in three places a test reads and changes directly:
@@ -12,32 +14,6 @@
  * `requests`; those logs are the side-effect contract a test asserts.
  * `hooks` replace the few host behaviours that differ between scenarios.
  */
-
-type Listener = (...args: unknown[]) => unknown;
-
-/** Tavern Helper's `eventOn` and `eventRemoveListener` over one listener registry. */
-function createTavernEvents() {
-  const listeners = new Map<string, Set<Listener>>();
-  return {
-    eventOn(event: string, listener: Listener): void {
-      listeners.set(event, (listeners.get(event) ?? new Set()).add(listener));
-    },
-    eventRemoveListener(event: string, listener: Listener): void {
-      listeners.get(event)?.delete(listener);
-    },
-    /** Delivers an event to the listeners registered now and returns their results. */
-    emit(event: string, ...args: unknown[]): unknown[] {
-      return [...listeners.get(event) ?? []].map((listener) => listener(...args));
-    },
-    listening(event: string): number {
-      return listeners.get(event)?.size ?? 0;
-    },
-    /** Events that still have a listener. */
-    subscribed(): string[] {
-      return [...listeners].filter(([, registered]) => registered.size > 0).map(([event]) => event);
-    },
-  };
-}
 
 export type HostResponse = Readonly<{ ok: boolean; status?: number; json?: () => Promise<unknown> }>;
 type HostRequest = Readonly<{ pathname: string; body: unknown; signal: AbortSignal | undefined }>;
@@ -57,7 +33,7 @@ type SettingsSave = 'persist' | 'drop' | 'deferred' | 'stale-then-deferred';
 export const SETTINGS_SAVE_DELAY_MS = 1_000;
 
 type OwnerHostOptions = Readonly<{
-  /** Adds SillyTavern's own `loadWorldInfo`, `saveWorldInfo` and `reloadWorldInfoEditor`. */
+  /** Adds the native editor refresh capability. */
   nativeWorldbooks?: boolean;
 }>;
 
@@ -67,7 +43,7 @@ function charLoreName(characterId: unknown): string {
 }
 
 export function createOwnerHost(options: OwnerHostOptions = {}) {
-  const events = createTavernEvents();
+  const events = createSillyTavernEmitter();
   const server = {
     worldbooks: new Map<string, unknown>(),
     /** The persisted Worldbook index; defaults to the stored books' names. */
@@ -89,13 +65,6 @@ export function createOwnerHost(options: OwnerHostOptions = {}) {
   const hooks = {
     /** Answers a request instead of the persisted state; undefined falls through. */
     respond: undefined as ((request: HostRequest) => HostResponse | Promise<HostResponse> | undefined) | undefined,
-    /** Helper's `createOrReplaceWorldbook` effect after it is recorded. */
-    writeWorldbook: ((_name: string, _entries: readonly unknown[]): unknown => false),
-    /** SillyTavern's `saveWorldInfo` effect after it is recorded. */
-    saveWorldbook: (name: string, data: unknown): void => {
-      server.worldbooks.set(name, data);
-      events.emit('worldinfo_updated', name, data);
-    },
     settingsSave: 'persist' as SettingsSave,
     /** SillyTavern's `updateWorldInfoList`; absent unless a test models it. */
     reloadWorldbookList: undefined as (() => Promise<void>) | undefined,
@@ -108,7 +77,7 @@ export function createOwnerHost(options: OwnerHostOptions = {}) {
     const name = charLoreName(page.characterId);
     const extraBooks = page.pendingAdditional ?? [];
     server.charLore = [...server.charLore.filter((entry) => (entry as { name?: unknown }).name !== name), { name, extraBooks }];
-    events.emit('settings_updated');
+    void events.emit('settings_updated');
   };
   const saveSettingsDebounced = () => {
     record('saveSettingsDebounced');
@@ -117,11 +86,15 @@ export function createOwnerHost(options: OwnerHostOptions = {}) {
       persistPendingBindings();
       return;
     }
-    if (hooks.settingsSave === 'stale-then-deferred') events.emit('settings_updated');
+    if (hooks.settingsSave === 'stale-then-deferred') void events.emit('settings_updated');
     setTimeout(persistPendingBindings, SETTINGS_SAVE_DELAY_MS);
   };
 
+  const worldInfoCache = new Map<string, unknown>();
+  const loadWorldInfo = async (name: string) => worldInfoCache.get(name) ?? server.worldbooks.get(name) ?? null;
   const context: Record<string, unknown> = {
+    eventSource: { emit: events.emit },
+    loadWorldInfo,
     getRequestHeaders: () => ({}),
     getPresetManager: () => null,
     getOneCharacter: async () => undefined,
@@ -132,25 +105,24 @@ export function createOwnerHost(options: OwnerHostOptions = {}) {
       return hooks.reloadWorldbookList;
     },
     ...(options.nativeWorldbooks ? {
-      loadWorldInfo: async (name: string) => server.worldbooks.get(name) ?? null,
-      saveWorldInfo: async (name: string, data: unknown) => {
-        record('saveWorldInfo', name, data);
-        hooks.saveWorldbook(name, data);
-      },
+      saveWorldInfo: () => { throw new Error('Unexpected shared save queue call'); },
       reloadWorldInfoEditor: (name: string) => {
         record('reloadWorldInfoEditor', name);
       },
     } : {}),
   };
 
-  const settingsDocument = () => ({
-    settings: server.settingsJson ?? JSON.stringify({ world_info_settings: { world_info: { charLore: server.charLore } } }),
-    world_names: server.worldNames ?? [...server.worldbooks.keys()],
-  });
-
   /** The persisted state SillyTavern answers a request with. */
   const persisted = (request: HostRequest): unknown => {
-    if (request.pathname === '/api/settings/get') return settingsDocument();
+    if (request.pathname === '/api/settings/get') return {
+      settings: server.settingsJson ?? JSON.stringify({ world_info_settings: { world_info: { charLore: server.charLore } } }),
+      world_names: server.worldNames ?? [...server.worldbooks.keys()],
+    };
+    if (request.pathname === '/api/worldinfo/edit') {
+      const { name, data } = request.body as { name: string; data: unknown };
+      server.worldbooks.set(name, structuredClone(data));
+      return { ok: true };
+    }
     if (request.pathname === '/api/worldinfo/get') {
       return server.worldbooks.get((request.body as { name: string }).name) ?? null;
     }
@@ -163,21 +135,21 @@ export function createOwnerHost(options: OwnerHostOptions = {}) {
       const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
       const request: HostRequest = { pathname, body, signal: init?.signal ?? undefined };
       requests.push(request);
+      if (pathname === '/api/worldinfo/edit') {
+        const { name, data } = body as { name: string; data: unknown };
+        record('editWorldbook', name, data);
+      }
       const answer = hooks.respond?.(request);
       return answer ?? jsonResponse(persisted(request));
     },
-    eventOn: events.eventOn,
-    eventRemoveListener: events.eventRemoveListener,
+    eventOn: events.on,
+    eventRemoveListener: events.removeListener,
     getCurrentCharacterId: () => page.characterId,
     getCurrentCharacterName: () => page.characterName,
     getWorldbookNames: () => page.listedWorldbooks && [...page.listedWorldbooks],
     getCharWorldbookNames: () => page.bindings,
     getWorldbook: () => undefined,
     getTavernRegexes: () => undefined,
-    createOrReplaceWorldbook: async (name: string, entries: readonly unknown[], writeOptions: unknown) => {
-      record('createOrReplaceWorldbook', name, entries, writeOptions);
-      return hooks.writeWorldbook(name, entries);
-    },
     rebindCharWorldbooks: () => undefined,
     // Tavern Helper binds only books SillyTavern's list names; the host
     // keeps the distinct, non-empty set it reads back.
@@ -200,6 +172,8 @@ export function createOwnerHost(options: OwnerHostOptions = {}) {
     window: window as unknown as Window,
     /** The same window as a record, to add, replace or delete host functions. */
     globals: window,
+    loadWorldInfoModule: async () => ({ loadWorldInfo, worldInfoCache }),
+    worldInfoCache,
     context,
     events,
     server,
@@ -208,7 +182,6 @@ export function createOwnerHost(options: OwnerHostOptions = {}) {
     requests,
     writes,
     persisted,
-    settingsDocument,
     /** The recorded writes of one host operation, as their arguments. */
     writesOf(operation: string): (readonly unknown[])[] {
       return writes.filter((write) => write.operation === operation).map((write) => write.args);

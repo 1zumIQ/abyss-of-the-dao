@@ -74,6 +74,18 @@ type ReleaseRow = Readonly<{
   availabilityUpdatedAt: Date;
 }>;
 
+type FrozenReleaseSource = Extract<RegistrySnapshotPublicationSourceReadData, {
+  kind: 'release_published';
+}>;
+
+/** The frozen release facts a current release projection is checked against. */
+type FrozenRelease = Readonly<{
+  releasePublicationId: string;
+  plannedReleaseId: string;
+  package: Readonly<{ packageRecordId: string; packageId: string }>;
+  release: RegistryAvailablePackageReleaseV6;
+}>;
+
 function fail(
   code: 'not_found' | 'state_conflict' | 'data_integrity',
   message: string,
@@ -89,9 +101,7 @@ function fail(
 function parseFrozenReleaseSource(
   envelope: unknown,
   expectedHash: string,
-): Extract<RegistrySnapshotPublicationSourceReadData, {
-  kind: 'release_published';
-}> {
+): FrozenReleaseSource {
   try {
     if (canonicalJsonSha256(envelope) !== expectedHash) {
       throw new TypeError('Registry source hash mismatch');
@@ -106,11 +116,38 @@ function parseFrozenReleaseSource(
   }
 }
 
+/**
+ * Reads succeeded release sources by request, each after the source hash its
+ * published snapshot bound.
+ */
+async function readFrozenReleaseSources(
+  transaction: WorkshopDatabaseTransaction,
+  requests: readonly Readonly<{ requestId: string; sourceHash: string }>[],
+): Promise<ReadonlyMap<string, FrozenReleaseSource>> {
+  const rows = await transaction.select({
+    requestId: workshopRegistryPublicationRequests.requestId,
+    sourceEnvelope: workshopRegistryPublicationRequests.sourceEnvelope,
+    sourceHash: workshopRegistryPublicationRequests.sourceHash,
+  }).from(workshopRegistryPublicationRequests).where(inArray(
+    workshopRegistryPublicationRequests.requestId,
+    requests.map(({ requestId }) => requestId),
+  ));
+  const rowByRequestId = new Map(rows.map((row) => [row.requestId, row]));
+  return new Map(requests.map((request) => {
+    const row = rowByRequestId.get(request.requestId);
+    if (row === undefined || row.sourceHash !== request.sourceHash) {
+      fail('data_integrity', 'Registry release source history is invalid');
+    }
+    return [
+      request.requestId,
+      parseFrozenReleaseSource(row.sourceEnvelope, request.sourceHash),
+    ] as const;
+  }));
+}
+
 function projectCurrentRelease(
   row: ReleaseRow,
-  frozen: Extract<RegistrySnapshotPublicationSourceReadData, {
-    kind: 'release_published';
-  }>,
+  frozen: FrozenRelease,
 ): RegistryAvailablePackageReleaseV6 {
   const source = frozen.release;
   const tags = workshopPackageTagsSchema.safeParse(row.tags);
@@ -356,7 +393,6 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
       releasePublicationId: workshopRegistryPublicationRequests.releasePublicationId,
       plannedReleaseId: workshopRegistryPublicationRequests.plannedReleaseId,
       sourceChangedAt: workshopRegistryPublicationRequests.sourceChangedAt,
-      sourceEnvelope: workshopRegistryPublicationRequests.sourceEnvelope,
       sourceHash: workshopRegistryPublicationRequests.sourceHash,
       allocatedGeneration: workshopRegistryPublicationRequests.allocatedGeneration,
     }).from(workshopRegistryPublicationRequests).where(and(
@@ -421,7 +457,7 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
       fail('data_integrity', 'Registry release publication closure is incomplete');
     }
 
-    const projectedReleases = releases.map((release) => {
+    const ledger = releases.map((release) => {
       if (
         release.artifactSha256 === null
         || release.artifactByteLength === null
@@ -461,10 +497,59 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
       ) {
         fail('data_integrity', 'Registry release ledger is incomplete');
       }
-      const frozen = parseFrozenReleaseSource(
-        request.sourceEnvelope,
-        request.sourceHash,
-      );
+      const row: ReleaseRow = {
+        ...release,
+        artifactSha256: release.artifactSha256,
+        artifactByteLength: release.artifactByteLength,
+        artifactStorageContentType: release.artifactStorageContentType,
+      };
+      return { row, request, object, generation: request.allocatedGeneration };
+    });
+
+    // History is rebuilt from the newest succeeded release source, read after
+    // its original database source hash and complete decode. Preparation
+    // stored that source only when its frozen target equalled this reader's
+    // projection, and Index composition published it only when its history
+    // matched the published Index. Its target therefore carries every earlier
+    // release as this reader would derive it from that release's own source;
+    // only availability is current, and it comes from the row. A release the
+    // target does not carry is read from its own source, and every release is
+    // still checked against its row and ledger. A source version that stops
+    // freezing the complete targetPackage must revisit this reader.
+    const newest = ledger.reduce((latest, entry) => (
+      entry.generation > latest.generation ? entry : latest
+    ));
+    const newestSource = (await readFrozenReleaseSources(
+      transaction,
+      [newest.request],
+    )).get(newest.request.requestId)!;
+    const carried = new Map(newestSource.targetPackage.releases.map(
+      (release) => [release.version, release] as const,
+    ));
+    const uncarried = ledger.filter((entry) => (
+      entry !== newest && !carried.has(entry.row.version)
+    ));
+    const ownSources = uncarried.length === 0
+      ? new Map<string, FrozenReleaseSource>()
+      : await readFrozenReleaseSources(
+          transaction,
+          uncarried.map(({ request }) => request),
+        );
+
+    const projectedReleases = ledger.map(({ row, request, object }) => {
+      const carriedRelease = carried.get(row.version);
+      const frozen: FrozenRelease = request === newest.request
+        ? newestSource
+        : carriedRelease === undefined
+          ? ownSources.get(request.requestId)!
+          : {
+              // The ledger pass bound these to the request columns, which the
+              // request CHECK binds to that request's own source.
+              releasePublicationId: row.releasePublicationId,
+              plannedReleaseId: row.releaseId,
+              package: newestSource.package,
+              release: { ...carriedRelease, availability: 'available' },
+            };
       if (
         object.pathname !== frozen.release.releaseDocument.pathname
         || object.canonicalSha256 !== frozen.release.releaseDocument.sha256
@@ -474,12 +559,7 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
       ) {
         fail('data_integrity', 'Registry ReleaseDocument ledger diverged');
       }
-      return projectCurrentRelease({
-        ...release,
-        artifactSha256: release.artifactSha256,
-        artifactByteLength: release.artifactByteLength,
-        artifactStorageContentType: release.artifactStorageContentType,
-      }, frozen);
+      return projectCurrentRelease(row, frozen);
     }).sort((left, right) => semver.rcompare(left.version, right.version));
 
     return Object.freeze({
