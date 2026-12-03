@@ -21,13 +21,16 @@ import { creatorFailureOf, draftSaveOutcome, isCreatorFailure, type CreatorFailu
 
 export type CharacterCreatorOptions = { host: CharacterCreatorHost; directoryClient: OpeningDirectoryClient; workshopOrigin: string };
 type Proposal = (resolutions?: OpeningApplyOptions['resolutions']) => OpeningApplyResult;
+/** Index of the last of the four editing steps. */
+export const LAST_STEP = 3;
 type ChangeLabel = 'Opening loaded' | 'Combination applied' | 'Preset content selected' | 'Mode changed';
 type OpeningAction = 'start' | 'resume' | 'retry';
 
 export function useCharacterCreator(options: CharacterCreatorOptions) {
   const { host, directoryClient } = options;
   const draft = shallowRef<OpeningDraft>(host.initialDraft?.values ?? createOpeningDraft());
-  const step = ref(host.initialDraft?.step ?? 0);
+  // Drafts saved before the overview left the steps may still name step 4.
+  const step = ref(Math.min(host.initialDraft?.step ?? 0, LAST_STEP));
   const selectedCompanion = ref<number | undefined>(draft.value.companions.length ? 0 : undefined);
   const directory = shallowRef(directoryClient.getSnapshot());
   const saved = ref(Boolean(host.initialDraft));
@@ -155,10 +158,7 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
   }
   async function run(action: OpeningAction) {
     if (!canRun.value) return;
-    if (action === 'start') {
-      step.value = 4;
-      if (issues.value.length) { status.value = { key: 'Complete the missing details in the overview first.' }; return; }
-    }
+    if (action === 'start' && issues.value.length) { status.value = { key: 'Complete the missing details in the overview first.' }; return; }
     flush();
     status.value = null;
     activeAction.value = action;
@@ -184,7 +184,7 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
       const restored = await host.reloadDraft();
       if (targetChanged.value) return;
       draft.value = restored?.values ?? createOpeningDraft();
-      step.value = restored?.step ?? 0;
+      step.value = Math.min(restored?.step ?? 0, LAST_STEP);
       pending.value = host.pending();
       history.value = [];
       externalChange.value = false; blockingError.value = null; saveError.value = host.initialSaveError;

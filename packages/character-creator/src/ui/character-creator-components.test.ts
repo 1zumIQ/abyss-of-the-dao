@@ -6,7 +6,7 @@ import { fireEvent, waitFor, within } from '@testing-library/react';
 import type { OpeningDirectoryV1 } from '@daoyuan/domain/opening/directory';
 import PresetGallery from './PresetGallery.vue';
 import AtomicPicker from './AtomicPicker.vue';
-import NamedItemEditor from './NamedItemEditor.vue';
+import ItemEditorDialog from './ItemEditorDialog.vue';
 import ConflictDialog from './ConflictDialog.vue';
 import CharacterCreatorApp from './CharacterCreatorApp.vue';
 import type { CharacterCreatorHost } from '../host/character-creator-host';
@@ -15,6 +15,7 @@ import { encodeOpeningDirectoryBridgeMessage, openingDirectoryBridgeMessageSchem
 import { invalidateRegionalAvailability } from '@daoyuan/embed/host/regional-availability';
 import { createOpeningDirectoryClient, type OpeningDirectoryClientState } from '../directory/client';
 import type { CharacterCreatorOptions } from '../composables/use-character-creator';
+import { OPENING_MODE_RULES } from '@daoyuan/rules/opening';
 import { creatorFailureOf } from '../diagnostics';
 import { OpeningStorageError } from '../persistence/chat-draft';
 import { openingPendingSchema, openingTargetSchema } from '../persistence/contracts';
@@ -78,8 +79,9 @@ describe('character creator accessible controls', () => {
   });
 
   it('validates a named business item before adding and retains zero proficiency', async () => {
+    enableDialogs();
     const save = vi.fn();
-    const view = render(NamedItemEditor, { kind: 'technique', onSave: save });
+    const view = render(ItemEditorDialog, { kind: 'technique', title: '添加功法', onSave: save });
     fireEvent.click(view.getByRole('button', { name: '添加' })); await nextTick();
     expect(view.getByRole('alert').textContent).toContain('填写名称'); expect(save).not.toHaveBeenCalled();
     fireEvent.input(view.getByLabelText(/功法名称/), { target: { value: '归元诀' } });
@@ -265,38 +267,37 @@ describe('character creator opening recovery', () => {
     finish(); await nextTick();
   });
 
-  it('keeps the overview locked and identifies the unfinished opening when switching steps', async () => {
+  it('keeps the overview locked and identifies the unfinished opening', async () => {
     const { view } = renderRecovery('');
-    await clickAndRender(view.getByRole('button', { name: `05 ${ccText('Opening overview')}` }));
-    const footer = within(view.getByRole('contentinfo'));
-    expect(footer.getByText(ccText('Unfinished opening'))).toBeTruthy();
-    expect(view.getByText(ccText('Complete the unfinished opening above before editing or starting again.'))).toBeTruthy();
-    expect(view.getByRole('button', { name: ccText('Complete {section}', { section: ccText('Character and mode') }) }).hasAttribute('disabled')).toBe(true);
-    expect(view.queryByText(ccText('Setup is complete. You can start the game.'))).toBeNull();
-    for (const key of ['Edit character', 'Edit training', 'Edit companions', 'Edit opening'] as const) {
-      expect(view.getByRole('button', { name: ccText(key) }).hasAttribute('disabled')).toBe(true);
+    expect(within(view.getByRole('banner')).getByText(ccText('Unfinished opening'))).toBeTruthy();
+    const overview = within(view.getByRole('complementary'));
+    expect(overview.getByText(ccText('Complete the unfinished opening above before editing or starting again.'))).toBeTruthy();
+    expect(overview.getByRole('button', { name: ccText('Complete {section}', { section: ccText('Character and mode') }) }).hasAttribute('disabled')).toBe(true);
+    expect(overview.queryByText(ccText('Setup is complete. You can start the game.'))).toBeNull();
+    for (const key of ['Edit fortunes', 'Edit techniques', 'Edit companions', 'Edit opening'] as const) {
+      expect(overview.getByRole('button', { name: ccText(key) }).hasAttribute('disabled')).toBe(true);
     }
   });
 
-  it('keeps Start progress and Stop in the footer after the first checkpoint', async () => {
+  it('keeps Start progress in the top bar and Stop beside Start after the first checkpoint', async () => {
     const values = createOpeningDraft(); values.protagonist.name = 'Lin';
     const record = openingPendingSchema.parse({ ...openingFixture.data.pending, layout: 'two-message', values, firstText: null, setupText: 'Lin' });
     let notify!: Parameters<CharacterCreatorHost['subscribe']>[0];
     let pending: ReturnType<CharacterCreatorHost['pending']> = null;
     let finish!: () => void;
     const view = renderCreator(values, directory, {
-      target: record.target, initialDraft: { values, step: 4, pending }, pending: () => pending,
+      target: record.target, initialDraft: { values, step: 3, pending }, pending: () => pending,
       subscribe: (listener) => { notify = listener; return () => {}; },
       start: () => new Promise((resolve) => { finish = resolve; }),
     });
-    const footer = within(view.getByRole('contentinfo'));
-    await clickAndRender(footer.getByRole('button', { name: ccText('Start game') }));
+    const overview = within(view.getByRole('complementary'));
+    await clickAndRender(overview.getByRole('button', { name: ccText('Start game') }));
     pending = record; notify({ type: 'pending-changed' });
     notify({ type: 'progress', message: { key: 'Preparing the first story turn.' } });
     notify({ type: 'operation-state', cancellable: true }); await nextTick();
-    expect(footer.getByRole('status').textContent).toBe(ccText('Preparing the first story turn.'));
-    expect(footer.getByRole('button', { name: ccText('Starting story…') }).hasAttribute('disabled')).toBe(true);
-    expect(footer.getByRole('button', { name: ccText('Stop') })).toBeTruthy();
+    expect(within(view.getByRole('banner')).getAllByRole('status')[0]!.textContent).toBe(ccText('Preparing the first story turn.'));
+    expect(overview.getByRole('button', { name: ccText('Starting story…') }).hasAttribute('disabled')).toBe(true);
+    expect(overview.getByRole('button', { name: ccText('Stop') })).toBeTruthy();
     expect(view.queryByRole('region', { name: ccText('The previous opening is incomplete') })).toBeNull();
     pending = null; finish(); await nextTick();
   });
@@ -306,7 +307,7 @@ describe('character creator opening recovery', () => {
     const values = createOpeningDraft(); values.protagonist.name = 'Lin';
     let finish!: () => void;
     const view = renderCreator(values, directory, {
-      target: openingTargetSchema.parse(openingFixture.data.pending.target), initialDraft: { values, step: 4, pending: null },
+      target: openingTargetSchema.parse(openingFixture.data.pending.target), initialDraft: { values, step: 3, pending: null },
       saveDraft: () => { throw new OpeningStorageError('quota', 'Browser storage is full. Export the draft before retrying.'); },
       start: () => new Promise((resolve) => { finish = resolve; }),
     });
@@ -338,13 +339,14 @@ describe('character creator opening recovery', () => {
     });
     notify({ type: 'storage-conflict', message: { key: 'Another window changed the draft. Reload to continue.' } });
     await nextTick(); await clickAndRender(view.getByRole('button', { name: ccText('Reload draft') }));
-    expect(await view.findByText(ccText('Draft not saved yet'))).toBeTruthy();
+    // The reload message takes the top bar's status; the save state stays on its tooltip.
+    expect(await within(view.getByRole('banner')).findByText(ccText('This chat’s draft was reloaded.'))).toBeTruthy();
+    expect(view.getByTitle(ccText('Draft not saved yet'))).toBeTruthy();
   });
 
   it('hides the ready notice when a complete draft has no target chat', async () => {
     const values = createOpeningDraft(); values.protagonist.name = 'Lin';
     const view = renderCreator(values);
-    await clickAndRender(view.getByRole('button', { name: `05 ${ccText('Opening overview')}` }));
     expect(view.getByRole('button', { name: ccText('Start game') }).hasAttribute('disabled')).toBe(true);
     expect(view.queryByText(ccText('Setup is complete. You can start the game.'))).toBeNull();
   });
@@ -364,7 +366,6 @@ describe('character creator opening recovery', () => {
       pending: () => hasRecovery ? pending : null,
       saveDraft: () => {}, resume,
     });
-    await clickAndRender(view.getByRole('button', { name: `05 ${ccText('Opening overview')}` }));
     await clickAndRender(view.getByRole('button', { name: ccText('Start game') }));
     const retry = await view.findByRole('button', { name: ccText('Regenerate first turn') });
     expect(view.queryByRole('button', { name: ccText('Retry with another worldbook') })).toBeNull();
@@ -385,23 +386,25 @@ describe('character creator secondary preset pages', () => {
     const view = renderCreator(draft);
     expect(view.getByRole('textbox', { name: /^Name/ }).getAttribute('value') ?? (view.getByRole('textbox', { name: /^Name/ }) as HTMLInputElement).value).toBe('林青');
     expect(document.documentElement.lang).toBe('en');
-    expect(view.getByRole('button', { name: /^Next:/ })).toBeTruthy();
+    expect(within(view.getByRole('navigation', { name: 'Opening setup steps' })).getByRole('button', { name: '02 Training and fortune' })).toBeTruthy();
+    await clickAndRender(view.getByRole('button', { name: 'More options' }));
     fireEvent.change(view.getByRole('combobox', { name: 'Language' }), { target: { value: 'zh' } });
     await nextTick();
     expect(document.documentElement.lang).toBe('zh');
-    expect(view.getByRole('button', { name: /^下一步：/ })).toBeTruthy();
+    expect(within(view.getByRole('navigation', { name: '开局创建步骤' })).getByRole('button', { name: '02 修行与气运' })).toBeTruthy();
     expect((view.getByRole('textbox', { name: /^姓名/ }) as HTMLInputElement).value).toBe('林青');
   });
   it('shows localized missing details and a complete mode label in the overview', async () => {
     const view = renderCreator(createOpeningDraft('normal'));
-    await clickAndRender(within(view.getByRole('navigation', { name: '开局创建步骤' })).getByRole('button', { name: /开局总览/ }));
-    expect(view.getByText(/请填写人物姓名/)).toBeTruthy();
+    const overview = within(view.getByRole('complementary', { name: '未填写姓名' }));
+    expect(overview.getByText(/请填写人物姓名/)).toBeTruthy();
+    expect(overview.getByRole('button', { name: '开始游戏' })).toHaveProperty('disabled', true);
     expect(view.getByText(/请先抽取灵根/)).toBeTruthy();
     await clickAndRender(view.getByRole('button', { name: '去完善人物与模式', description: /请填写人物姓名/ }));
     expect(view.getByRole('textbox', { name: /^姓名/ })).toBe(document.activeElement);
+    await clickAndRender(view.getByRole('button', { name: '更多选项' }));
     fireEvent.change(view.getByRole('combobox', { name: '语言' }), { target: { value: 'en' } });
     await nextTick();
-    await clickAndRender(within(view.getByRole('navigation', { name: 'Opening setup steps' })).getByRole('button', { name: /Opening overview/ }));
     expect(view.getByText(/Normal mode/)).toBeTruthy();
     expect(view.getByRole('button', { name: 'Complete Character and mode', description: /character’s name/ })).toBeTruthy();
   });
@@ -494,7 +497,7 @@ describe('character creator secondary preset pages', () => {
     const draft = createOpeningDraft();
     draft.companions = [{ name: '旧同行', race: '旧族' }];
     const view = renderCreator(draft);
-    await clickAndRender(view.getByRole('button', { name: /03\s*道侣/u }));
+    await clickAndRender(within(view.getByRole('navigation', { name: '开局创建步骤' })).getByRole('button', { name: '03 道侣' }));
     await clickAndRender(view.getByRole('button', { name: '添加道侣' }));
     fireEvent.input(view.getByRole('textbox', { name: '姓名' }), { target: { value: '新同行' } });
     const trigger = view.getByRole('button', { name: '选择种族预设' });
@@ -502,7 +505,7 @@ describe('character creator secondary preset pages', () => {
     await clickAndRender(view.getByRole('button', { name: '保存与导入' }));
     await nextTick();
     expect(view.getByRole('dialog', { name: '保存与导入' })).toBeTruthy();
-    await clickAndRender(view.getByRole('button', { name: '关闭' }));
+    await clickAndRender(within(view.getByRole('dialog', { name: '保存与导入' })).getByRole('button', { name: '关闭' }));
     expect(view.queryByRole('heading', { name: '种族预设' })).toBeNull();
     expect((view.getByRole('textbox', { name: '姓名' }) as HTMLInputElement).value).toBe('新同行');
     await clickAndRender(trigger);
@@ -513,7 +516,8 @@ describe('character creator secondary preset pages', () => {
     await clickAndRender(view.getByRole('button', { name: '添加' }));
     expect(view.getByRole('button', { name: '新同行' })).toBeTruthy();
     await clickAndRender(view.getByRole('button', { name: '旧同行' }));
-    expect(view.getByText('旧同行 · 旧族')).toBeTruthy();
+    expect(view.getByRole('button', { name: '旧同行' }).getAttribute('aria-expanded')).toBe('true');
+    expect(view.getByRole('button', { name: '新同行' }).getAttribute('aria-expanded')).toBe('false');
   });
   it('keeps the directory after cancelling a conflict, then applies one explicit replacement and returns', async () => {
     enableDialogs();
@@ -544,6 +548,7 @@ describe('character creator secondary preset pages', () => {
   });
 
   it('closes a field directory before reloading an externally changed draft', async () => {
+    enableDialogs();
     const draft = createOpeningDraft();
     draft.companions = [{ name: '旧同行' }];
     let notify: Parameters<CharacterCreatorHost['subscribe']>[0] = () => undefined;
@@ -553,7 +558,7 @@ describe('character creator secondary preset pages', () => {
       subscribe: (listener) => { notify = listener; return () => undefined; },
       reloadDraft: async () => ({ values: replacement, step: 0, pending: null }),
     });
-    await clickAndRender(view.getByRole('button', { name: /03\s*道侣/u }));
+    await clickAndRender(within(view.getByRole('navigation', { name: '开局创建步骤' })).getByRole('button', { name: '03 道侣' }));
     await clickAndRender(view.getByRole('button', { name: '编辑旧同行' }));
     await clickAndRender(view.getByRole('button', { name: '选择种族预设' }));
     notify({ type: 'storage-conflict', message: { key: 'Another window changed the draft. Reload to continue.' } });
@@ -564,6 +569,150 @@ describe('character creator secondary preset pages', () => {
     expect((view.getByRole('textbox', { name: '姓名' }) as HTMLInputElement).value).toBe('重新载入的人物');
   });
 
+});
+
+describe('character creator redesigned workspace', () => {
+  it('selects a mode from the ledger and describes its rules', async () => {
+    const view = renderCreator(createOpeningDraft('simple'));
+    const modes = within(view.getByRole('group', { name: ccText('Opening mode') }));
+    await clickAndRender(modes.getByRole('button', { name: ccText('Hard') }));
+    const hard = modes.getByRole('button', { name: ccText('Hard') });
+    expect(hard.getAttribute('aria-pressed')).toBe('true');
+    expect(modes.getByRole('button', { name: ccText('Easy') }).getAttribute('aria-pressed')).toBe('false');
+    expect(document.getElementById(hard.getAttribute('aria-describedby')!)?.textContent)
+      .toContain(ccText('{count} rolls', { count: OPENING_MODE_RULES.hard.spiritRootRolls }));
+  });
+
+  it('edits a long sheet field in the larger editor and keeps the text in the sheet', async () => {
+    enableDialogs();
+    const view = renderCreator(createOpeningDraft('simple'));
+    const label = ccText('Appearance description');
+    const text = '白衣胜雪，眉间一点朱砂。';
+    const trigger = view.getByRole('button', { name: ccText('Expand {label}', { label }) });
+    await clickAndRender(trigger);
+    const editor = within(view.getByRole('dialog', { name: label }));
+    fireEvent.input(editor.getByRole('textbox', { name: label }), { target: { value: text } });
+    await nextTick();
+    expect(editor.getByText(new RegExp(`^${text.length} / `, 'u'))).toBeTruthy();
+    await clickAndRender(editor.getByRole('button', { name: ccText('Done') }));
+    expect(view.queryByRole('dialog', { name: label })).toBeNull();
+    expect((view.getByRole('textbox', { name: label }) as HTMLTextAreaElement).value).toBe(text);
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('undoes a mode change from the top bar', async () => {
+    const view = renderCreator(createOpeningDraft('simple'));
+    const undo = view.getByRole('button', { name: ccText('Undo') });
+    expect(undo).toHaveProperty('disabled', true);
+    await clickAndRender(within(view.getByRole('group', { name: ccText('Opening mode') })).getByRole('button', { name: ccText('Normal') }));
+    await clickAndRender(view.getByRole('button', { name: ccText('Undo') }));
+    expect(within(view.getByRole('group', { name: ccText('Opening mode') })).getByRole('button', { name: ccText('Easy') }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('rolls the spirit root inside the character sheet and clears the start issue', async () => {
+    const draft = createOpeningDraft('normal');
+    draft.protagonist.name = '林青';
+    const view = renderCreator(draft);
+    const overview = within(view.getByRole('complementary', { name: '林青' }));
+    expect(overview.getByText(ccText('spiritRootRollMissing'))).toBeTruthy();
+    await clickAndRender(view.getByRole('button', { name: ccText('Roll spirit root') }));
+    expect(view.getByRole('button', { name: ccText('Reroll spirit root') })).toBeTruthy();
+    expect(overview.queryByText(ccText('spiritRootRollMissing'))).toBeNull();
+    expect(view.getByRole('img', { name: ccText('Rolled {used} of {limit}', { used: 1, limit: OPENING_MODE_RULES.normal.spiritRootRolls }) })).toBeTruthy();
+  });
+
+  it('reads a candidate in full, picks it, and keeps it with its full text in the chosen area', async () => {
+    const view = renderCreator(createOpeningDraft('normal'));
+    await clickAndRender(within(view.getByRole('navigation', { name: ccText('Opening setup steps') })).getByRole('button', { name: `02 ${ccText('Training and fortune')}` }));
+    await clickAndRender(view.getByRole('button', { name: ccText('Roll fortunes') }));
+    const list = within(view.getByRole('list', { name: ccText('Fortune candidates') }));
+    const row = list.getAllByRole('button', { expanded: false })[0]!;
+    const name = document.getElementById(row.getAttribute('aria-labelledby')!)!.textContent!.trim();
+    const description = document.getElementById(row.getAttribute('aria-controls')!)!.textContent!.trim();
+    await clickAndRender(row);
+    expect(row.getAttribute('aria-expanded')).toBe('true');
+    const pickButton = list.getByRole('button', { name: ccText('Select {name}', { name }) });
+    await clickAndRender(pickButton);
+    expect(pickButton.getAttribute('aria-pressed')).toBe('true');
+    const chosen = within(view.getByRole('region', { name: new RegExp(`^${ccText('Chosen fortunes')}`, 'u') }));
+    expect(chosen.getByText(description)).toBeTruthy();
+    expect(within(view.getByRole('button', { name: ccText('Edit fortunes') })).getByText(name)).toBeTruthy();
+    // A reroll keeps the chosen fortune, and the chosen area still removes it.
+    await clickAndRender(view.getByRole('button', { name: ccText('Reroll fortunes') }));
+    await clickAndRender(chosen.getByRole('button', { name: ccText('Remove {name}', { name }) }));
+    expect(chosen.queryByText(description)).toBeNull();
+    expect(chosen.getByText(ccText('Not chosen yet. Pick one from the candidates below.'))).toBeTruthy();
+  });
+
+  it('pages a free selection of hundreds and finds chosen fortunes without scrolling the pool', async () => {
+    const draft = createOpeningDraft('simple');
+    draft.random.customSelection = true;
+    draft.random.ero = true;
+    const view = renderCreator(draft);
+    await clickAndRender(within(view.getByRole('navigation', { name: ccText('Opening setup steps') })).getByRole('button', { name: `02 ${ccText('Training and fortune')}` }));
+    const pool = () => within(view.getByRole('list', { name: ccText('Original fortunes') }));
+    const total = Number(view.getByRole('button', { name: new RegExp(`^${ccText('All')}`, 'u') }).textContent!.replace(/\D/gu, ''));
+    expect(total).toBeGreaterThan(100);
+    expect(pool().getAllByRole('listitem')).toHaveLength(30);
+    await clickAndRender(view.getByRole('button', { name: ccText('Show {count} more', { count: 30 }) }));
+    expect(pool().getAllByRole('listitem')).toHaveLength(60);
+    const last = pool().getAllByRole('button', { name: new RegExp(`^${ccText('Select {name}', { name: '' })}`, 'u') })[59]!;
+    const name = last.getAttribute('aria-label')!.slice(ccText('Select {name}', { name: '' }).length);
+    await clickAndRender(last);
+    fireEvent.input(view.getByRole('searchbox', { name: ccText('Search original fortunes') }), { target: { value: 'no such fortune' } });
+    await nextTick();
+    expect(view.getByText(ccText('No matching original fortunes.'))).toBeTruthy();
+    fireEvent.input(view.getByRole('searchbox', { name: ccText('Search original fortunes') }), { target: { value: '' } });
+    await clickAndRender(view.getByRole('button', { name: new RegExp(`^${ccText('Chosen')}`, 'u') }));
+    expect(pool().getAllByRole('listitem')).toHaveLength(1);
+    expect(pool().getByRole('button', { name: ccText('Select {name}', { name }) }).getAttribute('aria-pressed')).toBe('true');
+    const chosen = within(view.getByRole('region', { name: new RegExp(`^${ccText('Chosen fortunes')}`, 'u') }));
+    await clickAndRender(chosen.getByRole('button', { name: ccText('Remove {name}', { name }) }));
+    expect(view.getByText(ccText('Nothing chosen yet. Pick as many as you like from the list below.'), { selector: '.cc-empty__text' })).toBeTruthy();
+  });
+
+  it('opens a technique row and a companion card to their full text', async () => {
+    const draft = createOpeningDraft('simple');
+    draft.protagonist.techniques = [{ name: '归元诀', description: '引天地水气入体，周天运转一次可平复心火。' }];
+    draft.companions = [{ name: '苏清寒', personality: '外冷内热。', backstory: '青云宗外门弟子。' }];
+    const view = renderCreator(draft);
+    await clickAndRender(within(view.getByRole('navigation', { name: ccText('Opening setup steps') })).getByRole('button', { name: `02 ${ccText('Training and fortune')}` }));
+    const row = view.getByRole('button', { name: /归元诀/u, expanded: false });
+    await clickAndRender(row);
+    expect(row.getAttribute('aria-expanded')).toBe('true');
+    await clickAndRender(within(view.getByRole('navigation', { name: ccText('Opening setup steps') })).getByRole('button', { name: `03 ${ccText('Companions')}` }));
+    // The name line opens the card in place; its actions stay on that line.
+    const card = view.getByRole('button', { name: '苏清寒', expanded: false });
+    await clickAndRender(card);
+    expect(card.getAttribute('aria-expanded')).toBe('true');
+    expect(view.getByText('青云宗外门弟子。')).toBeTruthy();
+    expect(view.getByText(ccText('Backstory'))).toBeTruthy();
+  });
+
+  it('opens the overview as a sheet from the dock on a narrow frame and returns focus when closed', async () => {
+    const original = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      constructor(private readonly callback: ResizeObserverCallback) {}
+      observe() { this.callback([{ contentRect: { width: 390 } } as ResizeObserverEntry], this as unknown as ResizeObserver); }
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    cleanup.push(() => { globalThis.ResizeObserver = original; });
+    const draft = createOpeningDraft();
+    draft.protagonist.name = '林青';
+    const view = renderCreator(draft);
+    await nextTick();
+    expect(view.queryByRole('complementary')).toBeNull();
+    const trigger = view.getByRole('button', { name: ccText('Open opening overview') });
+    await clickAndRender(trigger);
+    const sheet = view.getByRole('dialog', { name: '林青' });
+    await nextTick();
+    expect(document.activeElement).toBe(within(sheet).getByRole('button', { name: ccText('Close opening overview') }));
+    fireEvent.keyDown(sheet, { key: 'Escape' });
+    await nextTick(); await nextTick();
+    expect(view.queryByRole('dialog', { name: '林青' })).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
 });
 
 describe('character creator failure diagnostics', () => {
