@@ -27,6 +27,7 @@ import {
   type WorkshopTavernClientFailureOperation,
 } from '@daoyuan/previewer/workshop/client/tavern-diagnostics';
 import { settleBeforeAbort } from '@daoyuan/previewer/workshop/client/settle-before-abort';
+import { loadWorkshopTavernBridge } from '@daoyuan/previewer/workshop/client/tavern-bridge-startup';
 import type { WorkshopPreviewSession } from '@daoyuan/previewer/workshop/client/session';
 import {
   WorkshopPreviewActionSupersededError,
@@ -253,9 +254,7 @@ export class WorkshopTavernApplyController<
   async #getActivatedBridge(): Promise<WorkshopTavernBridgeClient> {
     if (this.#bridgePromise) return this.#bridgePromise;
 
-    const bridgePromise = import(
-      '@daoyuan/previewer/workshop/client/tavern-bridge'
-    ).then((tavernBridge) => {
+    const bridgePromise = loadWorkshopTavernBridge().then((tavernBridge) => {
       if (this.#host.isDocumentActive()) {
         tavernBridge.activateBrowserWorkshopTavernBridgeForDocument(this.#reportingAvailable);
       }

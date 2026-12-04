@@ -156,6 +156,13 @@ made at load misses it. The real host must offer again to the replacement's own
 request ([#812](https://github.com/1zumIQ/abyss-of-the-dao/issues/812)); before
 that fix the frame stayed hidden until the `frame startup` timeout.
 
+Its host fixture, `fixtures/frame-startup-host.ts`, also serves the Workshop
+Cloudflare preview suite's `tavern-startup.spec.ts`. That suite opens the
+production-built configuration page in the real host, once healthy and once with
+only the emitted bridge chunk blocked, which the host must present as a
+`frame-startup-failed` reload recovery rather than a timeout
+([#807](https://github.com/1zumIQ/abyss-of-the-dao/issues/807)).
+
 ### Reproduced failure and evidence limits
 
 On 2026-11-01, before the cancellation fix, a slower variant used 16 KiB chunks
