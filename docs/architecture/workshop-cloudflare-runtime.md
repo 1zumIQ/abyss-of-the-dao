@@ -51,6 +51,14 @@ operation. Approval addresses the initial attempt; retry and redrive name the
 exact attempt. Publication finalization runs through the Registry Queue's
 single post-CAS transaction.
 
+Retry follows only a retryable failure. A reviewer recovers an approved
+version whose latest attempt failed for good, such as an integrity failure
+whose cause was since removed, with the same command naming that failed
+attempt. The new attempt re-runs the frozen plan with every verification, the
+failed attempt stays on record, and a package audit event records the restart.
+The approved version's work item stays the package's one active work until
+that version publishes.
+
 Workflow steps have stable names, because Workflows persists each step's
 result under its name, and use provider retries and timeouts. Publication's
 orchestration names each of its steps and the operation it runs, and
