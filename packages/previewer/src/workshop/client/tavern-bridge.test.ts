@@ -313,6 +313,116 @@ function registrySnapshot(): WorkshopTavernRegistrySnapshotTransferV1 {
   };
 }
 
+function applyResult(actionId: string) {
+  return workshopTavernHostMessageCodec.encode({
+    source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+    channelId,
+    sessionNonce,
+    type: 'result',
+    actionId,
+    sourceSnapshotId: 'snapshot_0123456789',
+    snapshotId: 'snapshot_replayed_0123456789',
+    snapshotBytes: snapshotBytes('snapshot_replayed_0123456789'),
+    partial: false,
+  });
+}
+
+/** A ready bridge whose pending apply the host admitted and is still writing. */
+async function startAdmittedApply(actionId: string) {
+  const harness = createWindowHarness();
+  const { bridge, disconnect, channel } = createBridgeHarness(harness, {
+    createActionId: () => actionId,
+  });
+  channel.port2.addEventListener('message', (event) => {
+    const decoded = workshopTavernFrameMessageCodec.decode(event.data);
+    if (decoded.data.type === 'handshake') {
+      channel.port2.postMessage(ready(decoded.data.actionId));
+    } else if (decoded.data.type === 'apply-prepared') {
+      channel.port2.postMessage(workshopTavernHostMessageCodec.encode({
+        source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+        channelId,
+        sessionNonce,
+        type: 'apply-state',
+        actionId,
+        state: 'mutating',
+      }));
+    }
+  });
+  channel.port2.start();
+  harness.dispatch('message', {
+    source: harness.parent,
+    origin: 'https://tavern.example',
+    ports: [channel.port1],
+    data: ready(),
+  } as unknown as MessageEvent<unknown>);
+  await waitForBridgeStatus(bridge, 'ready');
+  let admit!: () => void;
+  const admitted = new Promise<void>((resolve) => {
+    admit = resolve;
+  });
+  const settlements: unknown[] = [];
+  const outcome = bridge.applyPrepared('preview_0123456789', () => admit()).then(
+    (result) => {
+      settlements.push(result);
+      return result;
+    },
+    (error: unknown) => {
+      settlements.push(error);
+      return error;
+    },
+  );
+  await admitted;
+  return {
+    harness,
+    bridge,
+    channel,
+    outcome,
+    settlements,
+    close() {
+      disconnect();
+      channel.port2.close();
+    },
+  };
+}
+
+/**
+ * Offers a terminal-only replay port as the host does and answers its
+ * handshake with `terminal-ready` and the retained result.
+ */
+function offerTerminalReplay(
+  harness: ReturnType<typeof createWindowHarness>,
+  terminalActionId: string,
+) {
+  const replay = new MessageChannel();
+  const received: string[] = [];
+  const acknowledged = new Promise<void>((resolve) => {
+    replay.port2.addEventListener('message', (event) => {
+      const decoded = workshopTavernFrameMessageCodec.decode(event.data);
+      received.push(decoded.data.type);
+      if (decoded.data.type === 'handshake') {
+        replay.port2.postMessage(terminalReady(terminalActionId, decoded.data.actionId));
+        replay.port2.postMessage(applyResult(terminalActionId));
+      } else if (decoded.data.type === 'terminal-ack') {
+        resolve();
+      }
+    });
+  });
+  replay.port2.start();
+  harness.dispatch('message', {
+    source: harness.parent,
+    origin: 'https://tavern.example',
+    ports: [replay.port1],
+    data: terminalReady(terminalActionId),
+  } as unknown as MessageEvent<unknown>);
+  return {
+    received,
+    acknowledged,
+    close() {
+      replay.port2.close();
+    },
+  };
+}
+
 describe('Workshop Tavern iframe bridge', () => {
   it('renders as unavailable without touching window during SSR', async () => {
     const bridge = getBrowserWorkshopTavernBridgeClient(false);
@@ -2004,6 +2114,42 @@ describe('Workshop Tavern iframe bridge', () => {
 
     disconnect();
     channel.port2.close();
+  });
+
+  it.each([
+    ['after a frame port error', (channel: MessageChannel) => {
+      channel.port1.dispatchEvent(new MessageEvent('messageerror'));
+    }],
+    ['in place of the business port', () => undefined],
+  ])('sends no business request through a terminal-only port %s', async (_, loseBusinessPort) => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const actionId = 'apply_terminal_only_0123456789';
+    const apply = await startAdmittedApply(actionId);
+    const statuses: string[] = [];
+    const reads: Promise<unknown>[] = [];
+    const read = () => {
+      reads.push(apply.bridge.captureSnapshot().catch((error: unknown) => error));
+    };
+    apply.bridge.subscribe(() => {
+      statuses.push(apply.bridge.getSnapshot().status);
+      read();
+    });
+
+    loseBusinessPort(apply.channel);
+    const replay = offerTerminalReplay(apply.harness, actionId);
+    read();
+    await replay.acknowledged;
+
+    expect(replay.received).toEqual(['handshake', 'terminal-ack']);
+    await expect(apply.outcome).resolves.toMatchObject({
+      snapshotId: 'snapshot_replayed_0123456789',
+    });
+    expect(statuses).toEqual(['connecting', 'invalidated']);
+    const unavailable = expect.objectContaining({ operation: 'capture', reason: 'unavailable' });
+    await expect(Promise.all(reads)).resolves.toEqual([unavailable, unavailable, unavailable]);
+
+    apply.close();
+    replay.close();
   });
 
   it('settles the active apply before publishing a deferred session invalidation', async () => {
