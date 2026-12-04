@@ -113,16 +113,20 @@ describe('InfoGrid', () => {
     expect(announcements()).toEqual([]);
   });
 
-  it('copies an alias and announces it until it clears', async () => {
+  it.each([
+    ['an alias', '广寒宫之主'],
+    // 68 code units without a break, within the Wiki's alias limit (WIKI_ENTRY_TEXT_LIMITS.name).
+    ['a long alias whole', 'LinXianyiOfTheAzureWood'.repeat(3).slice(0, 68)],
+  ])('copies %s and announces it until it clears', async (_, alias) => {
     vi.useFakeTimers();
     writeClipboardText.mockResolvedValue({ ok: true, method: 'clipboard-api' });
-    render(<InfoGrid character={yaoxi} />);
+    render(<InfoGrid character={{ ...yaoxi, aliases: ['瑶汐宫主', alias] }} />);
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: t('copyAlias', { p0: '广寒宫之主' }) }));
+      fireEvent.click(screen.getByRole('button', { name: t('copyAlias', { p0: alias }) }));
     });
 
-    expect(writeClipboardText).toHaveBeenCalledWith('广寒宫之主', { operation: 'copy-character-alias' });
+    expect(writeClipboardText).toHaveBeenCalledWith(alias, { operation: 'copy-character-alias' });
     expect(announcements()).toEqual([t('aliasCopied')]);
     act(() => {
       vi.advanceTimersByTime(1600);

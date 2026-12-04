@@ -65,7 +65,7 @@ onMounted(async () => { if (props.sheet) { await nextTick(); close.value?.focus(
           <span
             v-if="people"
             class="cc-badge"
-          >{{ people }}</span>
+          ><span class="cc-badge__text">{{ people }}</span></span>
         </p>
       </div>
       <div

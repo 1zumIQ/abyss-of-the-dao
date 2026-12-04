@@ -50,6 +50,7 @@
     "./ui/review-queue": "./src/ui/review-queue.tsx",
     "./ui/review.css": "./src/ui/review.css",
     "./ui/routes": "./src/ui/routes/index.ts",
+    "./testing/layout-fixtures": "./testing/layout-fixtures.ts",
     "./testing/messages": "./testing/messages.ts",
     "./ui/text-diff-scope-hint": "./src/ui/text-diff-scope-hint.tsx"
   },
