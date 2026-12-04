@@ -658,7 +658,7 @@ export function ConfigurationMap({
         {focus && !(phone && legendOpen) ? (
           <div className={styles.focusChip} role="status">
             <span>
-              <b>{focus.name}</b>
+              <b title={focus.name}>{focus.name}</b>
               {' · '}
               {t(phone ? 'phone.focusShown' : 'map.focusShown', { shown: focus.shown, total: focus.total })}
             </span>
