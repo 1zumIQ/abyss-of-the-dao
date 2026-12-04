@@ -44,6 +44,7 @@ export function createPreviewContextFixture(
       analysis: { status: 'no-verdict', verdict: null, reason: 'pending-card-context' },
       readOnly: false,
       card: null,
+      baseline: 0,
       undoDepth: 0,
       packageIntentDirection: null,
       projection: createEmptyLocalPreviewProjectionV1(),

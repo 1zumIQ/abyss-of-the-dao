@@ -185,6 +185,7 @@ const READY_STATE = workshopPreviewWorkerViewStateSchema.parse({
   },
   readOnly: false,
   card: null,
+  baseline: 0,
   undoDepth: 0,
   packageIntentDirection: null,
   projection: createEmptyLocalPreviewProjectionV1(),
@@ -1011,6 +1012,85 @@ describe('Workshop preview package commands', () => {
 
     fireEvent.click(retryButton()!);
     await waitFor(() => expect(pinSelect()).toHaveValue(''));
+  });
+
+  describe('across a replacement card', () => {
+    const replacementCard = { size: 1, arrayBuffer: async () => Uint8Array.of(1).buffer };
+    const acceptedReplacement = { ...READY_STATE, baseline: READY_STATE.baseline + 1 };
+
+    function renderReplaceableCard(item: PackageIntentItem, overrides: Partial<TestPreviewSessionPort>) {
+      const session = createObservableSessionPort(overrides);
+      renderWithNotices(boundary(() => session.port, <>
+        <PreviewConsumer />
+        <PackageIntentCard item={item} />
+      </>));
+      return session;
+    }
+
+    it('stops offering a failed command once the Worker accepts the replacement', async () => {
+      const item = packageItem('dlc:daoyuan.session_replaced_retry');
+      const setPackageIntent = vi.fn(async () => {
+        throw selectionInvalid();
+      });
+      const session = renderReplaceableCard(item, {
+        setPackageIntent,
+        importCardFile: async () => {
+          await session.publish(acceptedReplacement);
+          return acceptedReplacement;
+        },
+      });
+      fireEvent.change(pinSelect(), { target: { value: '1.0.0' } });
+      await waitFor(() => expect(retryButton()).toBeInTheDocument());
+
+      run((actions) => actions.importCardFile(replacementCard));
+
+      await waitFor(() => expect(retryButton()).not.toBeInTheDocument());
+      expect(pinSelect()).toHaveValue('');
+      expect(setPackageIntent).toHaveBeenCalledOnce();
+    });
+
+    it('keeps a failed command retryable when the replacement is not accepted', async () => {
+      const item = packageItem('dlc:daoyuan.session_aborted_replacement');
+      const setPackageIntent = vi.fn()
+        .mockRejectedValueOnce(selectionInvalid())
+        .mockResolvedValueOnce(READY_STATE);
+      const session = renderReplaceableCard(item, {
+        setPackageIntent,
+        importCardFile: async () => {
+          // The Worker restores the original card, so its baseline stays.
+          await session.publish({
+            ...READY_STATE,
+            analysis: { status: 'no-verdict', verdict: null, reason: 'check-incomplete' },
+          });
+          throw new WorkshopPreviewWorkerActionError({ category: 'input', code: 'CARD_INVALID', stage: null });
+        },
+      });
+      fireEvent.click(installButton());
+      await waitFor(() => expect(retryButton()).toBeInTheDocument());
+      run((actions) => actions.importCardFile(replacementCard));
+      await waitFor(() => expect(shownError()).toMatchObject({ code: 'card-invalid' }));
+
+      fireEvent.click(retryButton()!);
+
+      await waitFor(() => expect(setPackageIntent).toHaveBeenCalledTimes(2));
+      expect(setPackageIntent).toHaveBeenLastCalledWith(item.packageId, { operation: 'add-unlocked' });
+    });
+
+    it('does not offer a command that fails after a Tavern read replaced its card', async () => {
+      const item = packageItem('dlc:daoyuan.session_replaced_in_flight');
+      const pendingIntent = deferred<WorkshopPreviewWorkerViewState>();
+      const session = renderReplaceableCard(item, { setPackageIntent: () => pendingIntent.promise });
+      fireEvent.click(installButton());
+      await waitFor(() => expect(installButton()).toHaveAttribute('aria-busy', 'true'));
+
+      await session.publish(acceptedReplacement);
+      await act(async () => {
+        pendingIntent.reject(selectionInvalid());
+      });
+
+      expect(retryButton()).not.toBeInTheDocument();
+      expect(installButton()).toBeEnabled();
+    });
   });
 
   it('resets a failed pin choice after a different intent succeeds', async () => {

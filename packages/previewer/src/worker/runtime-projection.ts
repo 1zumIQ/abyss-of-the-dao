@@ -95,6 +95,7 @@ export function createWorkshopPreviewViewState(
   state: WorkshopPreviewProjectionState & Readonly<{
     binding: LocalCardManifestBindingV1 | null;
     registryAttempted: boolean;
+    baseline: number;
     undoDepth: number;
     lastStableProjection: LocalPreviewProjectionV1;
   }>,
@@ -138,6 +139,7 @@ export function createWorkshopPreviewViewState(
     analysis,
     readOnly: state.readOnly,
     card,
+    baseline: state.baseline,
     undoDepth: state.undoDepth,
     packageIntentDirection,
     projection,
