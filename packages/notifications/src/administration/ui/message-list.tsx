@@ -47,6 +47,8 @@ import { messages } from './messages';
 
 type Message = AdminMessageList['items'][number];
 type Retraction = Readonly<{ target: RetractNotificationsCommand['target']; count: number }>;
+/** A page of messages with the scope and filter it was read for, so its rows and total name what they count. */
+type LoadedMessages = Readonly<{ scope: string; filter: AdminMessageFilter; list: AdminMessageList }>;
 
 /** The list opens on the last seven days; older messages are one filter away. */
 const DEFAULT_SENT = '7d';
@@ -198,20 +200,25 @@ export function MessageList({ url, busy, onOpen, renderTabs, onAccessFailure }: 
   };
   const queryKey = JSON.stringify(filter);
   const pages = useCursorPages<AdminNotificationCursor>(queryKey);
+  const scope = `${queryKey}|${JSON.stringify(pages.cursor)}`;
   const state = useSWR(
     ['notification-administration', 'messages', queryKey, pages.cursor],
-    () => client.loadMessages({ ...filter, cursor: pages.cursor }),
+    async (): Promise<LoadedMessages> => ({ scope, filter, list: await client.loadMessages({ ...filter, cursor: pages.cursor }) }),
     { refreshInterval: 0, shouldRetryOnError: false, revalidateOnFocus: false, keepPreviousData: true },
   );
-  const selectionKey = `${queryKey}|${JSON.stringify(pages.cursor)}`;
-  const [selection, setSelection] = useState<Readonly<{ key: string; ids: ReadonlySet<string>; all: boolean }>>({ key: selectionKey, ids: new Set(), all: false });
-  const selected = selection.key === selectionKey ? selection : { key: selectionKey, ids: new Set<string>(), all: false };
+  const loaded = state.data;
+  // While another filter or page loads, the previous rows and total stay on screen. Only rows read
+  // for the scope now chosen may back a selection, so a filter-wide retraction always pairs the
+  // filter with the total that filter produced.
+  const verified = loaded?.scope === scope;
+  const [selection, setSelection] = useState<Readonly<{ key: string; ids: ReadonlySet<string>; all: boolean }>>({ key: scope, ids: new Set(), all: false });
+  const selected = verified && selection.key === scope ? selection : { key: scope, ids: new Set<string>(), all: false };
   const [drawer, setDrawer] = useState<Message | null>(null);
   const [retraction, setRetraction] = useState<Retraction | null>(null);
   const [retracting, setRetracting] = useState(false);
   const [retractError, setRetractError] = useState<unknown>(null);
   const [retracted, setRetracted] = useState<number | null>(null);
-  const data = state.data;
+  const data = loaded?.list;
   const narrowed = filter.search !== '' || filter.sender !== null || filter.read !== 'any';
   const filtered = narrowed || filter.sent !== 'all';
   const pageIds = data?.items.map((item) => item.id) ?? [];
@@ -219,7 +226,7 @@ export function MessageList({ url, busy, onOpen, renderTabs, onAccessFailure }: 
   const selectionCount = selected.all ? data?.total ?? 0 : selected.ids.size;
 
   function select(ids: ReadonlySet<string>, all = false) {
-    setSelection({ key: selectionKey, ids, all });
+    setSelection({ key: scope, ids, all });
   }
 
   function askRetract(target: Retraction['target'], count: number) {
@@ -308,7 +315,7 @@ export function MessageList({ url, busy, onOpen, renderTabs, onAccessFailure }: 
           : null}
         <div className="c-admin-bulkbar__actions">
           <Button size="sm" variant="destructive" disabled={busy} onClick={() => askRetract(
-            selected.all ? { type: 'filter', filter } : { type: 'ids', ids: [...selected.ids] },
+            selected.all ? { type: 'filter', filter: loaded!.filter } : { type: 'ids', ids: [...selected.ids] },
             selectionCount,
           )}>{copy('retractAction')}</Button>
           <Button size="sm" variant="ghost" onClick={() => select(new Set())}>{copy('clear')}</Button>
@@ -326,6 +333,7 @@ export function MessageList({ url, busy, onOpen, renderTabs, onAccessFailure }: 
                 aria-label={copy('selectPage')}
                 checked={pageChecked || selected.all}
                 className="c-admin-check"
+                disabled={!verified}
                 type="checkbox"
                 onChange={() => select(pageChecked || selected.all ? new Set() : new Set(pageIds))}
               />
@@ -348,6 +356,7 @@ export function MessageList({ url, busy, onOpen, renderTabs, onAccessFailure }: 
                   aria-label={copy('selectMessage', { title: message.title, recipient })}
                   checked={checked}
                   className="c-admin-check"
+                  disabled={!verified}
                   type="checkbox"
                   onChange={() => {
                     const ids = new Set(selected.all ? pageIds : selected.ids);
