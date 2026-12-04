@@ -142,6 +142,8 @@ export type DraftCoordinatorSnapshot = Readonly<{
 type MutableSection = {
   adapter: DraftSectionAdapter<unknown>;
   value: unknown;
+  /** The last value this tab read or saved; unsaved local edits are measured from it. */
+  acknowledgedValue: unknown;
   generation: number;
   savedGeneration: number;
   state: DraftSaveState;
@@ -177,6 +179,28 @@ function defaultEqual(left: unknown, right: unknown): boolean {
   } catch {
     return false;
   }
+}
+
+function isPlainRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+  const prototype: unknown = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+/**
+ * Replays unsaved local edits onto a fresher read. A field the author changed
+ * since the acknowledged value keeps its local value; every other field takes
+ * the fresh read. Arrays are replaced whole.
+ */
+function rebaseLocalEdits(acknowledged: unknown, local: unknown, fresh: unknown): unknown {
+  if (defaultEqual(local, acknowledged)) return fresh;
+  if (!isPlainRecord(acknowledged) || !isPlainRecord(local) || !isPlainRecord(fresh)) return local;
+  const rebased: Record<string, unknown> = {};
+  for (const key of new Set([...Object.keys(fresh), ...Object.keys(local)])) {
+    const value = rebaseLocalEdits(acknowledged[key], local[key], fresh[key]);
+    if (value !== undefined) rebased[key] = value;
+  }
+  return rebased;
 }
 
 /**
@@ -243,6 +267,7 @@ export class DraftMutationCoordinator {
       current.adapter = adapter as DraftSectionAdapter<unknown>;
       if (current.generation === current.savedGeneration && read.revision >= this.#revision) {
         current.value = read.value;
+        current.acknowledgedValue = read.value;
         current.state = 'clean';
         resetDiagnostics(current);
         delete current.dirtyOrigin;
@@ -257,6 +282,7 @@ export class DraftMutationCoordinator {
     this.#sections.set(sectionId, {
       adapter: adapter as DraftSectionAdapter<unknown>,
       value: read.value,
+      acknowledgedValue: read.value,
       generation: 0,
       savedGeneration: 0,
       state: 'clean',
@@ -430,6 +456,7 @@ export class DraftMutationCoordinator {
         const result = await section.adapter.save(sentValue, this.#revision);
         this.#acceptRevision(result.revision, sectionId);
         section.savedGeneration = sentGeneration;
+        section.acknowledgedValue = sentValue;
         if (section.generation === sentGeneration) delete section.dirtyOrigin;
       } catch (error) {
         Object.assign(section, getWorkshopAuthoringFailureDetails(error));
@@ -486,6 +513,7 @@ export class DraftMutationCoordinator {
       }
       this.#revision = loaded.revision;
       section.savedGeneration = sentGeneration;
+      section.acknowledgedValue = loaded.value;
       if (section.generation === sentGeneration) delete section.dirtyOrigin;
       section.state = section.generation === sentGeneration ? 'clean' : 'dirty';
       resetDiagnostics(section);
@@ -602,7 +630,16 @@ export class DraftMutationCoordinator {
           if (reloadSection.generation === reloadSection.savedGeneration) {
             reloadSection.value = loaded.value;
             delete reloadSection.dirtyOrigin;
+          } else {
+            // The next save pairs this value with the mutation's revision, so
+            // the edits made meanwhile must not carry fields from before it.
+            reloadSection.value = rebaseLocalEdits(
+              reloadSection.acknowledgedValue,
+              reloadSection.value,
+              loaded.value,
+            );
           }
+          reloadSection.acknowledgedValue = loaded.value;
           reloadSection.state = reloadSection.generation === reloadSection.savedGeneration
             ? 'clean'
             : 'dirty';
