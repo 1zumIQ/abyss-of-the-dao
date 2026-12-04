@@ -317,6 +317,9 @@ export function createDownloadRankingService(options: Readonly<{
         throw new TypeError('Package download count selection is invalid');
       }
       const cache = await loadSnapshot();
+      // The current Index decides which packages have a count. A package a
+      // browser's pinned, older generation still lists but the current one
+      // withdrew is left out of a successful response, never counted as zero.
       const items = packageIds.flatMap((packageId) => {
         const downloadCount = cache.snapshot.visiblePackageCounts[packageId];
         return downloadCount === undefined
