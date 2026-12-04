@@ -13,6 +13,7 @@ import { ApplauseCoreBoundary } from '@daoyuan/applause/client/core-boundary';
 import { ApplauseProvider, useApplauseCharacterConsumer } from '@daoyuan/applause/client/provider';
 import { ApplauseStatsPopover } from '@daoyuan/applause/ui';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry';
+import { isAliasCategory, sharedAliasEntries, sharedLoreAlias } from './wiki-modal-overlays-terms';
 
 // Current v54 ambiguity: Lore 175 mentions 东极青木域, which is both Lore 89 and a 苏琉璃 term.
 const characterLink = {
@@ -30,6 +31,16 @@ const loreLink = {
   },
 };
 const shareCharacterName = new URLSearchParams(location.search).get('characterName') ?? '苏琉璃';
+const aliasCategory = new URLSearchParams(location.search).get('aliasCategory');
+// A Workshop body whose alias two Lore entries share, or the v54 body above.
+const body = isAliasCategory(aliasCategory)
+  ? {
+      sourceKind: 'workshop' as const,
+      value: `蓬莱仙岛远在${sharedLoreAlias}之外。`,
+      characterLinks: [],
+      loreLinks: sharedAliasEntries(aliasCategory).map(({ link }) => link),
+    }
+  : { value: '蓬莱仙岛远在东极青木域之外。', characterLinks: [characterLink], loreLinks: [loreLink] };
 
 function Fixture() {
   const [open, setOpen] = useState(true);
@@ -47,11 +58,9 @@ function Fixture() {
       </>}
     >
       <MarkdownSection
-        value="蓬莱仙岛远在东极青木域之外。"
+        {...body}
         characterNames={[]}
         excludeNames={[]}
-        characterLinks={[characterLink]}
-        loreLinks={[loreLink]}
         onNavigateCharacterLink={(link) => setStatus(`Opened ${link.href}`)}
         onNavigateLoreLink={(link) => setStatus(`Opened ${link.href}`)}
       />
