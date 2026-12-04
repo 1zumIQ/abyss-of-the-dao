@@ -563,7 +563,10 @@ export class DraftMutationCoordinator {
         if (section.generation === section.savedGeneration) {
           section.value = loaded.value;
           delete section.dirtyOrigin;
+        } else {
+          section.value = rebaseLocalEdits(section.acknowledgedValue, section.value, loaded.value);
         }
+        section.acknowledgedValue = loaded.value;
         section.state = section.generation === section.savedGeneration ? 'clean' : 'dirty';
         resetDiagnostics(section);
         this.#publish();
