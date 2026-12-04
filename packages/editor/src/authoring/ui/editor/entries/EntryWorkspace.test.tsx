@@ -1129,6 +1129,34 @@ describe('EntryWorkspace entry images', () => {
     })));
   });
 
+  it('keeps the image that takes a deleted image’s place when the deleted image’s dropped upload finishes', async () => {
+    preparePortraitUpload();
+    const upload = deferred<unknown>();
+    api.uploadAndAttachImage.mockReturnValueOnce(upload.promise);
+    renderWorkspace({ initialEntry: entryWithImages() });
+    fireEvent.drop(imageCard(1), {
+      dataTransfer: { files: [new File(['portrait'], 'portrait.png', { type: 'image/png' })] },
+    });
+    await waitFor(() => expect(api.uploadAndAttachImage).toHaveBeenCalledOnce());
+    fireEvent.click(screen.getByRole('button', { name: t('entryimageseditor.deleteImage', { value1: 1 }) }));
+
+    await act(async () => upload.resolve({
+      normalized: {},
+      attached: { draftId, assetId: portraitAssetId, revision: 2, status: 'attached' },
+    }));
+    await waitFor(() => expect(api.getAssets).toHaveBeenCalled());
+    fireEvent.click(saveNow());
+
+    await waitFor(() => expect(savedStatus()).toBeInTheDocument());
+    expect(api.updateEntry).toHaveBeenLastCalledWith(expect.objectContaining({
+      entry: expect.objectContaining({
+        content: expect.objectContaining({
+          images: [{ assetId: null, theme: 'night', tags: ['dark'], comment: 'Night scene' }],
+        }),
+      }),
+    }));
+  });
+
   it('shows only the current image card, starting at the first', () => {
     renderWorkspace({ initialEntry: entryWithImages() });
 

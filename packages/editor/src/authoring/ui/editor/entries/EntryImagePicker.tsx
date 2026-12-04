@@ -35,24 +35,27 @@ type FailureMessage = AuthoringFailureNotice<keyof typeof messages.en>;
 
 type EntryImagePickerVariant = 'media' | 'add-tile' | 'add-block';
 
-export interface EntryImagePickerProps {
+export interface EntryImagePickerProps<Slot = never> {
   ariaLabel: string;
   assets: readonly WorkshopAuthoringAssetDescriptorV1[];
   dialogTitle?: string;
   disabled: boolean;
   id: string;
   labelledBy?: string;
-  onChange: (assetId: string | null) => void;
+  /** A direct-drop upload finishing later names the slot it was dropped on. */
+  onChange: (assetId: string | null, droppedOn?: Slot) => void;
   onDirectUploadChange?: () => Promise<void>;
   onQuickUpload?: (
     file: File,
     onProgress: (percentage: number) => void,
   ) => Promise<string>;
+  /** What this picker currently edits; a direct drop reports it back with its late result. */
+  slot?: Slot;
   value: string | null;
   variant?: EntryImagePickerVariant;
 }
 
-export function EntryImagePicker({
+export function EntryImagePicker<Slot = never>({
   ariaLabel,
   assets,
   dialogTitle,
@@ -62,9 +65,10 @@ export function EntryImagePicker({
   onChange,
   onDirectUploadChange,
   onQuickUpload,
+  slot,
   value,
   variant = 'media',
-}: EntryImagePickerProps) {
+}: EntryImagePickerProps<Slot>) {
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
   dialogTitle ??= translateCopy("entryimagepicker.selectImage");
@@ -125,6 +129,7 @@ export function EntryImagePicker({
 
   async function uploadDropped(file: File) {
     if (!onQuickUpload || disabled || dropPending) return;
+    const droppedOn = slot;
     setDropPending(true);
     setDropProgress(0);
     setDropError(null);
@@ -133,7 +138,7 @@ export function EntryImagePicker({
         if (mountedRef.current) setDropProgress(nextProgress);
       });
       if (!mountedRef.current) return;
-      onChangeRef.current(assetId);
+      onChangeRef.current(assetId, droppedOn);
       await onDirectUploadChangeRef.current?.();
     } catch (error) {
       if (!mountedRef.current) return;
