@@ -1,6 +1,6 @@
 import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-  workshopTavernHostMessageDataSchemaV5,
+  workshopTavernHostMessageDataSchemaV6,
   type WorkshopTavernFrameMessage,
   type WorkshopTavernHostMessage,
   type WorkshopTavernInstallationInspectionV1,
@@ -260,7 +260,7 @@ async function connect(adapter: MaintenanceAdapter) {
   });
   const emitted: WorkshopTavernHostMessage[] = [];
   const emit = (message: WorkshopTavernHostMessage) => {
-    emitted.push(workshopTavernHostMessageDataSchemaV5.parse(message));
+    emitted.push(workshopTavernHostMessageDataSchemaV6.parse(message));
   };
   const send = async (message: FrameBody) => {
     await controller.handle({ ...frame(), ...message } as WorkshopTavernFrameMessage, emit);

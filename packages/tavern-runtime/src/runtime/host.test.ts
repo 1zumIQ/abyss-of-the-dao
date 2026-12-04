@@ -13,7 +13,6 @@ import {
 import { getHostThemeObserver } from '@daoyuan/embed/protocol/host-theme';
 import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-  WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   workshopTavernConnectionRequestCodec,
   workshopTavernFrameMessageCodec,
@@ -1334,7 +1333,7 @@ describe('Workshop Tavern parent host', () => {
     }
   });
 
-  it('sends failure evidence in the current host message version', async () => {
+  it('sends failure evidence in the lowest host message version that holds it', async () => {
     const controller = deferControllerMutation('partial-failure');
     try {
       installBridge();
@@ -1348,7 +1347,8 @@ describe('Workshop Tavern parent host', () => {
       controller.finishMutation();
       const terminal = await raw;
 
-      expect(terminal.schemaVersion).toBe(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION);
+      // Every page since host v9 reads it; only a named write conflict needs v10.
+      expect(terminal.schemaVersion).toBe(9);
       expect(workshopTavernHostMessageCodec.decode(terminal).data).toMatchObject({
         type: 'failure',
         partial: true,

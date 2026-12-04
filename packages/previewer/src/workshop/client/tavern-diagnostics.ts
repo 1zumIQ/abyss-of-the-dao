@@ -1,7 +1,7 @@
 'use client';
 
 import {
-  workshopTavernFailureDiagnosticSchemaV4,
+  workshopTavernFailureDiagnosticSchemaV5,
   workshopTavernFailureEvidenceSchemaV2,
   type WorkshopTavernFailureEvidenceV2,
 } from '@daoyuan/domain/tavern';
@@ -141,7 +141,7 @@ export class WorkshopTavernClientRuntimeError extends Error {
 /** One projection feeds both copyable details and the existing remote reporter. */
 export function describeWorkshopTavernClientFailure(error: unknown): WorkshopFailureDetailsData {
   if (error instanceof WorkshopTavernBridgeActionError) {
-    const parsed = workshopTavernFailureDiagnosticSchemaV4.safeParse(error.diagnostic);
+    const parsed = workshopTavernFailureDiagnosticSchemaV5.safeParse(error.diagnostic);
     return {
       code: error.controllerCode,
       actionId: error.actionId,
@@ -365,6 +365,8 @@ export type WorkshopLocalPreviewFailureDetails = WorkshopFailureDetailsData & Re
   evidenceOmission?: WorkshopTavernApplyEvidenceOmissionV1;
   /** The Tavern runtime's failure evidence; null when the host could not send it. */
   hostEvidence?: WorkshopTavernFailureEvidenceV2 | null;
+  /** The Tavern Scripts release the connected host announced, when it was connected. */
+  hostRelease?: string;
 }>;
 
 /** One copied report: audited labels first, then the comparison evidence. */
@@ -372,8 +374,9 @@ export function formatWorkshopLocalPreviewFailureDetails(
   failures: readonly WorkshopLocalPreviewFailureDetails[],
 ): string {
   return failures
-    .map(({ evidence, evidenceOmission, hostEvidence, ...details }) => [
+    .map(({ evidence, evidenceOmission, hostEvidence, hostRelease, ...details }) => [
       formatWorkshopFailureDetails(details),
+      hostRelease === undefined ? '' : `Tavern Scripts release: ${value(hostRelease)}`,
       formatWorkshopTavernApplyEvidence(evidence, evidenceOmission),
       formatWorkshopTavernHostEvidence(hostEvidence),
     ].filter(Boolean).join('\n'))

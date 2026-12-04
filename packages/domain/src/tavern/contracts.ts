@@ -80,7 +80,7 @@ export * from './maintenance';
 // independently deployed Workshop and Scripts applications.
 export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 1 as const;
 const WORKSHOP_TAVERN_FRAME_MESSAGE_SCHEMA_VERSION = 2 as const;
-export const WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION = 9 as const;
+export const WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION = 10 as const;
 export const WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION = 6 as const;
 export const WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE =
   'daoyuan-workshop-tavern-frame' as const;
@@ -2253,6 +2253,24 @@ export const workshopTavernFailureDiagnosticSchemaV4 = z.strictObject({
   ]).optional(),
 });
 
+/**
+ * Host v10 names the owner comparison that refused a write before anything
+ * was submitted: a host working copy that differs from the admitted document,
+ * a target to create that already exists, or a stored target that changed.
+ * `conflict-unclassified` is a refusal from an owner released before it
+ * named its comparison.
+ */
+export const workshopTavernFailureDiagnosticSchemaV5 = z.strictObject({
+  ...workshopTavernFailureDiagnosticSchemaV4.shape,
+  reason: z.enum([
+    ...workshopTavernFailureDiagnosticSchemaV4.shape.reason.unwrap().options,
+    'conflict-cache-diverged',
+    'conflict-target-exists',
+    'conflict-target-changed',
+    'conflict-unclassified',
+  ]).optional(),
+});
+
 /** At most this many apply writes or owned host requests; the rest are counted. */
 export const WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT = 16;
 
@@ -2708,6 +2726,15 @@ export const workshopTavernHostMessageDataSchemaV5 = z.discriminatedUnion('type'
   }),
 ]);
 
+/** Host v10 adds the write-conflict reasons; v9 decodes unchanged. */
+export const workshopTavernHostMessageDataSchemaV6 = z.discriminatedUnion('type', [
+  ...workshopTavernHostNonFailureMessagesV2,
+  workshopTavernHostFailureMessageSchemaV1.extend({
+    diagnostic: workshopTavernFailureDiagnosticSchemaV5.optional(),
+    evidence: workshopTavernFailureEvidenceSchemaV2.nullable(),
+  }),
+]);
+
 const workshopTavernFrameMessageEnvelopeSchemaV1 = createEnvelopeSchema(
   WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
   workshopTavernFrameMessageDataSchemaV1,
@@ -2820,13 +2847,24 @@ const workshopTavernHostMessageEnvelopeSchemaV8 = createEnvelopeSchema(
 );
 
 const workshopTavernHostMessageEnvelopeSchemaV9 = createEnvelopeSchema(
-  WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
+  9,
   workshopTavernHostMessageDataSchemaV5,
 );
 
+const workshopTavernHostMessageEnvelopeSchemaV10 = createEnvelopeSchema(
+  WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
+  workshopTavernHostMessageDataSchemaV6,
+);
+
+/**
+ * Scripts writes the lowest version that represents a message exactly: v9,
+ * which every Workshop page since installation maintenance reads, for all
+ * but a failure that names its write conflict, which only v10 can hold. A
+ * page that reads only v9 fails the connection on that one terminal.
+ */
 export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
-  dataSchema: workshopTavernHostMessageDataSchemaV5,
+  dataSchema: workshopTavernHostMessageDataSchemaV6,
   persistedSchema: z.discriminatedUnion('schemaVersion', [
     workshopTavernHostMessageEnvelopeSchemaV1,
     workshopTavernHostMessageEnvelopeSchemaV2,
@@ -2837,14 +2875,20 @@ export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
     workshopTavernHostMessageEnvelopeSchemaV7,
     workshopTavernHostMessageEnvelopeSchemaV8,
     workshopTavernHostMessageEnvelopeSchemaV9,
+    workshopTavernHostMessageEnvelopeSchemaV10,
   ]),
   // A v1-v7 host could not send failure evidence: unavailable, never empty.
-  // V8 vocabulary and evidence are subsets of v9's.
+  // V8 and v9 vocabulary and evidence are subsets of v10's.
   migrate: (persisted): WorkshopTavernHostMessage => {
-    if (persisted.schemaVersion === 8) return persisted.data;
+    if (persisted.schemaVersion === 8 || persisted.schemaVersion === 9) return persisted.data;
     const data = persisted.data;
     return data.type === 'failure' ? { ...data, evidence: null } : data;
   },
+  downlevel: [{
+    schemaVersion: 9,
+    envelopeSchema: workshopTavernHostMessageEnvelopeSchemaV9,
+    lower: (message: WorkshopTavernHostMessage) => message,
+  }],
 });
 
 export type WorkshopTavernRegistryIdentityV1 = z.infer<
@@ -2943,10 +2987,10 @@ export type WorkshopTavernFrameMessageV2 = z.infer<
 >;
 export type WorkshopTavernFrameMessage = WorkshopTavernFrameMessageV2;
 export type WorkshopTavernFailureDiagnostic = z.infer<
-  typeof workshopTavernFailureDiagnosticSchemaV4
+  typeof workshopTavernFailureDiagnosticSchemaV5
 >;
 export type WorkshopTavernHostMessage = z.infer<
-  typeof workshopTavernHostMessageDataSchemaV5
+  typeof workshopTavernHostMessageDataSchemaV6
 >;
 export type WorkshopTavernInstallationRecordV1 = z.infer<
   typeof workshopTavernInstallationRecordSchemaV1
