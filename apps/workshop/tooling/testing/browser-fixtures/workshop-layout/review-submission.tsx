@@ -25,6 +25,7 @@ import { RelationsPanel } from '@daoyuan/review/ui/display/RelationsPanel';
 import { ResolutionEvidence } from '@daoyuan/review/ui/display/ResolutionEvidence';
 import { ReviewSection } from '@daoyuan/review/ui/display/ReviewSection';
 import { reviewPublicationPagePath } from '@daoyuan/review/ui/routes';
+import { reviewDependencyFixtures, reviewLinkSummary } from '@daoyuan/review/testing/layout-fixtures';
 import { ScriptReviewAnalysisSection } from '@daoyuan/script-review/ui/AnalysisSection';
 import {
   availableAnalysisViewFixture,
@@ -36,6 +37,7 @@ import {
 const submissionId = '01890d57-02d8-7cc1-98a1-123456789a01';
 const longComments = new URLSearchParams(window.location.search).has('long-comments');
 const longEntries = new URLSearchParams(window.location.search).has('long-entries');
+const longValues = new URLSearchParams(window.location.search).has('long-values');
 const scriptReport = completedScriptReviewReport();
 if (longComments) {
   scriptReport.comments = scriptReport.comments.map((comment) => ({
@@ -159,7 +161,7 @@ export function ReviewSubmissionFixture() {
       checks={(
         <>
           <RelationsPanel relations={{
-            dependencies: [{ relation: 'dependency', targetId: 'daoyuan.regex.workshop_character_injection', range: '^5.4.2' }],
+            dependencies: [reviewDependencyFixtures[longValues ? 'long' : 'short']],
             conflicts: [],
           }} variant="flat" />
           <ResolutionEvidence evidence={{
@@ -181,7 +183,7 @@ export function ReviewSubmissionFixture() {
       <Hero
         decision={publication === null ? null : approvedDecision}
         submission={submission}
-        summary={summary}
+        summary={longValues ? reviewLinkSummary : summary}
         tags={['story', 'visual']}
       />
       <IndexNav

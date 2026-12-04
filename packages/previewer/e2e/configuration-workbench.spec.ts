@@ -7,10 +7,12 @@ import {
   expectAbove,
   expectAligned,
   expectContained,
+  expectNoOverflow,
   expectNoPageOverflow,
   settleAnimations,
   type Box,
 } from '@daoyuan/config/testing/browser-geometry';
+import { workshopDymodPackageDisplayNameSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
 import { translate, type LocalizedMessages, type MessageParameters } from '@daoyuan/i18n/core';
 import { uiMessages } from '@daoyuan/ui/messages';
 
@@ -57,6 +59,11 @@ const group = '182 MODs';
 const query = '青云';
 const unread = 3;
 const modCategory = workbench('group.code.mod');
+// The longest package name a MOD may publish, as one unbroken word; 青云宗扩展 takes it through the fixture's URL.
+const longPackageName = workshopDymodPackageDisplayNameSchemaV1.parse(
+  'W'.repeat(workshopDymodPackageDisplayNameSchemaV1.maxLength!),
+);
+const focusNames = [['long', longPackageName], ['short', qingyun]] as const;
 
 const mapName = workbench('map.label');
 const inspectorName = workbench('inspector.label');
@@ -123,6 +130,25 @@ async function covered(locator: Locator): Promise<string | null> {
     const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
     return top && (top === element || element.contains(top)) ? null : (top?.className.toString() ?? 'nothing');
   });
+}
+
+/**
+ * With an item focused under `name`, the strip over the map keeps the whole name in its text and its way back to
+ * the overview whole inside the map, uncovered and focusable; a press there returns to the overview.
+ */
+async function expectOverviewInReach(page: Page, name: string, back: string) {
+  const canvas = map(page, true);
+  const strip = canvas.getByRole('status', { includeHidden: true }).filter({ hasText: name });
+  const action = strip.getByRole('button', { name: back, includeHidden: true });
+  await expect(action).toBeInViewport({ ratio: 1 });
+  await expectContained(strip, canvas);
+  await expectContained(action, strip);
+  await expectNoOverflow(strip);
+  expect(await covered(action)).toBeNull();
+  await action.focus();
+  await expect(action).toBeFocused();
+  await action.click();
+  await expect(strip).toHaveCount(0);
 }
 
 /** The toast layer; a toast stays out of the accessibility tree until it is announced. */
@@ -310,6 +336,16 @@ test('between 40rem and 64rem the desktop workbench keeps one line with the rail
   await expectFlatAndStill(page);
   await shot(page, 'tablet-768');
 });
+
+// A laptop, where a long name once pushed the strip and its way back past the map's clipped edge.
+for (const [length, name] of focusNames) {
+  test(`a ${length} package name keeps the way back to the overview inside the map at 1280px`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`${fixture.origin}/?page=1&mode=file&qingyun=${encodeURIComponent(name)}`);
+    await node(page, name).click();
+    await expectOverviewInReach(page, name, workbench('map.backToOverview'));
+  });
+}
 
 /** Focus 青云宗扩展 from the map, with its details loaded. */
 async function focusQingyun(page: Page) {
@@ -512,6 +548,16 @@ test.describe('phone', () => {
     await sheet.getByRole('button', { name: workbench('phone.closeSheet', { title: qingyun }) }).click();
     await expect(sheet).toBeHidden();
   });
+
+  for (const [length, name] of focusNames) {
+    test(`a ${length} package name keeps Overview on the map above the item sheet`, async ({ page }) => {
+      await page.goto(`${fixture.origin}/?page=1&layout=phone&mode=file&qingyun=${encodeURIComponent(name)}`);
+      await node(page, name).click();
+      await expect(sheetFor(page, name)).toBeVisible();
+      await settleAnimations(page);
+      await expectOverviewInReach(page, name, workbench('map.overview'));
+    });
+  }
 
   test('Checks and Adjustments open from the status line with their actions in the header', async ({ page }) => {
     await page.goto(`${fixture.origin}/?page=1&layout=phone&mode=tavern&step=loaded`);

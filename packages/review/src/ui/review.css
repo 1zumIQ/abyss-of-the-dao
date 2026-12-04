@@ -854,12 +854,16 @@
   margin: 0;
 }
 
+/*
+ * The target fills the row and its range sits at the end. A range that would leave the target less than a short
+ * identifier's width wraps below it instead, and either value breaks anywhere once it alone exceeds the row.
+ */
 .c-review-relations__row {
-  display: grid;
+  display: flex;
   min-width: 0;
-  grid-template-columns: minmax(0, 1fr) auto;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--space-3);
+  gap: var(--space-1) var(--space-3);
   padding-block: var(--space-2);
   border-block-end: 0.0625rem solid var(--line);
 }
@@ -870,14 +874,16 @@
 
 .c-review-relations__row dt {
   min-width: 0;
+  flex: 1 1 6rem;
   overflow-wrap: anywhere;
 }
 
 .c-review-relations__row dd {
+  min-width: 0;
   margin: 0;
   color: var(--success);
   font-size: var(--text-sm);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .c-review-relations__empty {
