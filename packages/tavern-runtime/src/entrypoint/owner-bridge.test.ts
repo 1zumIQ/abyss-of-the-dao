@@ -437,6 +437,29 @@ describe('Workshop Tavern lifecycle bridge', () => {
     expect(host.persistedAdditional()).toEqual(targetBindings.additional);
   });
 
+  it('keeps the links of a card selected while the host Worldbook list reloads', async () => {
+    const host = bindingsHost();
+    host.page.listedWorldbooks = ['Existing'];
+    let finishReload: (() => void) | undefined;
+    host.hooks.reloadWorldbookList = () => new Promise<void>((resolve) => {
+      finishReload = () => {
+        host.page.listedWorldbooks?.push('Managed');
+        resolve();
+      };
+    });
+    const binding = rebind(writersOf(host, 'apply'));
+    await vi.waitFor(() => expect(finishReload).toBeDefined());
+    // SillyTavern selects the card before it announces the chat change.
+    host.page.characterId = 'other.png';
+    host.page.bindings = { primary: 'Other', additional: ['Other link'] };
+    host.setPersistedAdditional(['Other link']);
+    finishReload!();
+
+    await expect(binding).rejects.toMatchObject(MUTATION_CONFLICT);
+    expect(host.writesOf('setCurrentCharLorebooks')).toEqual([]);
+    expect(host.persistedAdditional()).toEqual(['Other link']);
+  });
+
   it('submits the target bindings once through the debounced settings save', async () => {
     const host = bindingsHost();
     // The adapter observes additional books as SillyTavern reads them: distinct and non-empty.

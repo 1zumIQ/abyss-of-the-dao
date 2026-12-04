@@ -6,6 +6,8 @@ JS-Slash-Runner `saveSettings()` is `() => Promise<void>`. Successful completion
 
 Helper's `setCurrentCharLorebooks({ additional })` (JS-Slash-Runner 4.9-4.11) changes `world_info.charLore` in memory and always schedules both `saveSettingsDebounced` and `saveCharacterDebounced`. The binding write schedules the same public `getContext().saveSettingsDebounced` (SillyTavern 1.18 and 1.19) instead of calling saveSettings, so the one debounced timer submits settings once whatever the setter does. The character save stays: neither host exposes `cancelDebounce`, `saveCharacterDebounced` or a settings-only charLore setter, and the binding writer leaves the host’s shared timers alone. Removing it needs a JS-Slash-Runner setter that skips the character save for an additional-only change, or a cancellable or settings-only binding setter.
 
+The setter replaces the links of whichever card is current when it runs, and SillyTavern selects another card before it announces the chat change. After its last asynchronous admission step, the Worldbook list reload, the binding write checks the current card and its bindings again as it calls the setter. A card selected meanwhile is a conflict, and nothing is submitted for it.
+
 ## Failure presentation
 
 Provider owns session/prepared/baseline lifecycle. It forwards prepare/apply Tavern action failures to Picker after clearing owned state; it does not reinterpret Controller failures through the Worker/Resolver policy. Picker uses exhaustive Controller code, partial flag and bounded diagnostics. Expected cancellation/staleness/session invalidation is quiet; actionable input/host/write/readback, partial apply and unknown outcomes are reported once. Real Worker/Resolver/Registry failures keep their existing policy.
