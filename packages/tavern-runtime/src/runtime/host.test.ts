@@ -8,7 +8,7 @@ import {
 } from '@daoyuan/auth/contracts';
 import { getApplauseCharacterById } from '@daoyuan/content/character/registry';
 import {
-  invalidateRegionalAvailability, probeRegionalAvailability, readCachedRegionalAvailability, REGIONAL_AVAILABILITY_HEADER,
+  invalidateRegionalAvailability, readCachedRegionalAvailability, REGIONAL_AVAILABILITY_HEADER,
 } from '@daoyuan/embed/host/regional-availability';
 import { getHostThemeObserver } from '@daoyuan/embed/protocol/host-theme';
 import {
@@ -1899,34 +1899,43 @@ describe('Workshop Tavern parent host', () => {
     )).toHaveLength(2);
   });
 
-  it('shares a pending regional check, keeps restriction local and retries on explicit reload', async () => {
+  // The CDN marker sees the CDN request's egress; Workshop may see another one.
+  it('shares a pending marker check and still opens Workshop when only the CDN marker is restricted', async () => {
     const workshopOrigin = 'https://daoyuan.mayuworld.com';
-    const response = (value: string) => new Response(null, { headers: { [REGIONAL_AVAILABILITY_HEADER]: value } });
     let finish!: (value: Response) => void;
-    const fetch = vi.fn()
-      .mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }))
-      .mockResolvedValue(response('available'));
+    const fetch = vi.fn(() => new Promise<Response>((resolve) => { finish = resolve; }));
     vi.stubGlobal('fetch', fetch);
     installBridge();
     const runtime = installWorkshopTavernHost({ ...registration('release-1'), workshopOrigin });
     runtime.open();
     runtime.api.open();
     expect(document.querySelector('iframe, img')).toBeNull();
+    finish(new Response(null, { headers: { [REGIONAL_AVAILABILITY_HEADER]: 'restricted' } }));
+    const frame = await findWorkshopFrame();
+    expect(new URL(frame.src).origin).toBe(workshopOrigin);
     expect(fetch).toHaveBeenCalledTimes(1);
-    finish(response('restricted'));
-    await screen.findByText(/unavailable in your region/i);
-    expect(document.querySelector('iframe, img')).toBeNull();
-    expect(FakeMessageChannel.instances).toHaveLength(0);
+    expect(screen.queryByText(tavernText('Workshop is unavailable in your region.'))).toBeNull();
+  });
+
+  it('keeps Workshop\'s own regional denial for a later open until an explicit reload', async () => {
+    const workshopOrigin = 'https://daoyuan.mayuworld.com';
+    const fetch = vi.fn(async () => new Response(null, { headers: { [REGIONAL_AVAILABILITY_HEADER]: 'available' } }));
+    vi.stubGlobal('fetch', fetch);
+    installBridge();
+    const runtime = installWorkshopTavernHost({ ...registration('release-1'), workshopOrigin });
+    runtime.open();
+    const frameWindow = stubIframeWindow(await findWorkshopFrame());
+    window.dispatchEvent(new MessageEvent('message', {
+      origin: workshopOrigin, source: frameWindow.asSource,
+      data: { schemaVersion: 1, data: { source: 'daoyuan-embed-unavailable', type: 'region-unavailable', route: 'workshop-configurations' } },
+    }));
     runtime.close();
     runtime.open();
-    expect(await screen.findByText(/unavailable in your region/i)).toBeVisible();
+    expect(await screen.findByText(tavernText('Workshop is unavailable in your region.'))).toBeVisible();
+    expect(document.querySelector('iframe, img')).toBeNull();
     expect(fetch).toHaveBeenCalledTimes(1);
-    const sibling = probeRegionalAvailability(window, workshopOrigin, { forceRefresh: true });
-    screen.getByRole('button', { name: 'Reload' }).click();
-    await expect(sibling).resolves.toBe('available');
-    const frame = await screen.findByTitle('DaoYuan Workshop');
-    runtime.api.open();
-    expect(screen.getByTitle('DaoYuan Workshop')).toBe(frame);
+    screen.getByRole('button', { name: tavernText('Reload') }).click();
+    expect(await findWorkshopFrame()).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
