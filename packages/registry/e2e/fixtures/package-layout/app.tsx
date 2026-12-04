@@ -12,8 +12,12 @@ import { createWorkshopModalTestDocument } from '../../../testing/modal-asset-fi
 
 import { ReleaseView } from '../../../src/ui/client/release/ReleaseView';
 import { WorkshopConsumerRegistryContext, type WorkshopConsumerRegistryContextValue } from '../../../src/ui/client/session/WorkshopConsumerRegistryContext';
+import { coreDependencies, fixtureInstallLabel, isCoreDependencyRange, summaries } from './values';
 
 const parameters = new URLSearchParams(window.location.search);
+const range = parameters.get('range');
+const dependencies = isCoreDependencyRange(range) ? [coreDependencies[range]] : [];
+const summary = parameters.get('summary') === 'link' ? summaries.link : summaries.short;
 const packageId = 'mod:pub_v1_0c5522ff738afa3499f16d8a1daafe79.character_01a09038b611709b8f4e3e157aa49c2d';
 const coverUrl = 'data:image/webp;base64,UklGRjYDAABXRUJQVlA4ICoDAACwHQCdASqWAMgAPpFEnEulo6KhpHDpkLASCWlu3lFw5X1dmwDtY8xI7rAHygVnJ7YzErx5PidRO0Tnd9GZMfa2fyUS1vBtNOtP2mnV46OMc7/fR0kMVI49uNm0FPKdLCS3F2mWDuucv49DB94BuV9BceAiXV4qY62Fs2Zc6b8/97YP1HyWqMkNn+74Cz+ZqYLL/Oif/Co5g/hV37usJiMX7caoh0NAkdWVXi/8fmNIDJZXUZPxzIGzeQqr7hzCSqmdwCDNVlm3mpGxLiLSXaMuSx3VpBY4oITz0aHQFNcZA+FaNLRWSWL0G0aP9HKDK3ZFsXCgaRAA/vacM4j5V60T3062DtRWGuSC/FlNZQjvfOdtHkwF8FfdpDIa7XOKpKDsufs6uqcbD+Yn3xTMzzsmnXOytAChAiyrUgHFhfEDVBmpNjXmyukdcGgK1woXzrE22UX7Hcy0YNLULquzQPMlux6g+twnZiXyvfqIF+yToAd4aSpncoR/xjEZpDNNfiWPB37iu5YtYGUXFd4iQwg3FexdkKcBe5vsmn766rJSfhs3wAMPpN8VGw7Ak6EFADnAEA34V/v6/cXVCSCZBOV0zFYjCNLMpsJUIruCYbVRJyA3cvOrnMJhxtjnncsGIMEkjH+GAkYkUx1vhL3RkC0km85i6bNYeVi4MwQ9oLXY/LVvY304rW3wkEwlkGRc7+pJGajDJO02BOoh2JsDRax0PQL3hXOguaZg46zpk2HqVXiBfUEwDHdILan/DZR9u/9jspEqDm6DrX0r/PusTw02YJ5nPCUIg6TvdNnRalmUpo/JzeYCUrnOw30LsSgOhXdF0w58xKyHWuzxOw05mxVd82mLsX5cXuHYD5YQRcUADFfvs5lpNMeojty7aFOz++6hB8Zlq9SjwQbTcEN7mA6wLX2YJGfmzeo4gEAYvhmMsCsNWk1ytVumqy7KRgFay1yrMD+YYKGsStIsmFB7QMG+bEr1dE8Cc1qlvwsfrQEJAJBop8GiueOvE8lXtUygYTbTSMwbmy0eKSnjYfpffGAEAHyndmRnRXhXToAAXTuGnIiAAAUcAAAAAAA=';
 
@@ -25,13 +29,13 @@ const release: ConsumerExactReleaseV1 = {
   displayName: '工坊角色：快速上传测试',
   summary: parameters.has('long')
     ? '测试用小鲸鱼。较长的作品介绍用于检查平板宽度下，文字换行后封面、安装操作和内容导航仍然完整地留在卡片内部。'.repeat(3)
-    : '测试用小鲸鱼',
+    : summary,
   tags: [],
   publishedAt: '2026-10-22T12:00:00.000Z',
   availability: 'available',
   contentCounts: { worldbook: 1, character: 1, regex: 0, script: 0, styles: 0, assets: 1, openingPresets: 0 },
-  relationCounts: { dependencies: 0, conflicts: 0 },
-  relations: { dependencies: [], conflicts: [], totalCount: 0, truncated: false },
+  relationCounts: { dependencies: dependencies.length, conflicts: 0 },
+  relations: { dependencies, conflicts: [], totalCount: dependencies.length, truncated: false },
   artifact: { sha256: 'a'.repeat(64), byteLength: 3277, mediaType: DYMOD_ARTIFACT_MEDIA_TYPE },
 };
 
@@ -87,7 +91,7 @@ function FixtureActions() {
   const { locale } = useLocale();
   return <div className="c-pub-release-actions">
     <div className="c-pub-release-actions__buttons" role="group" aria-label="Installation plan">
-      <Button size="lg">{locale === 'zh' ? '安装' : 'Install'}</Button>
+      <Button size="lg">{fixtureInstallLabel[locale]}</Button>
     </div>
     <p className="c-pub-action-status" role="status">{locale === 'zh' ? '未安装' : 'Not installed'}</p>
   </div>;

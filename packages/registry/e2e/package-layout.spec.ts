@@ -1,7 +1,15 @@
 import { expect, test } from '@playwright/test';
 import { compileFixtureStyles, startStaticReactSpa, type StaticReactSpa } from '@daoyuan/config/testing/browser-fixture';
+import {
+  bounds,
+  expectAbove,
+  expectContained,
+  expectNoOverflow,
+  expectNoPageOverflow,
+} from '@daoyuan/config/testing/browser-geometry';
 import { translate } from '@daoyuan/i18n/core';
 import { registryMessages } from '@daoyuan/registry/messages';
+import { coreDependencies, fixtureInstallLabel, summaries } from './fixtures/package-layout/values';
 
 let fixture: StaticReactSpa;
 test.beforeAll(async () => {
@@ -56,3 +64,61 @@ test('mobile installation status sits beside the install button', async ({ page 
   expect(statusBounds.y + statusBounds.height / 2).toBeGreaterThanOrEqual(buttonBounds.y);
   expect(statusBounds.y + statusBounds.height / 2).toBeLessThanOrEqual(buttonBounds.y + buttonBounds.height);
 });
+
+// The hero summary breaks inside an unbroken link instead of running past the card, and the install action stays.
+for (const width of [360, 1330]) {
+  for (const kind of ['short', 'link'] as const) {
+    test(`release hero keeps a ${kind} summary whole inside the card at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto(`${fixture.origin}/?locale=en&summary=${kind}`);
+      const hero = page.getByRole('banner');
+      const summary = hero.getByText(summaries[kind], { exact: true });
+      await expect(summary).toBeVisible();
+      await expectNoOverflow(summary);
+      await expectContained(summary, hero);
+      const install = hero.getByRole('button', { name: fixtureInstallLabel.en, exact: true });
+      await expect(install).toBeVisible();
+      await expectContained(install, hero);
+      await expectNoPageOverflow(page);
+    });
+  }
+}
+
+// A short range sits beside its target; one too long for the row wraps below it. Neither value is squeezed or cut.
+for (const width of [390, 1330]) {
+  for (const { range, placement } of [
+    { range: 'short', placement: 'beside' },
+    { range: 'long', placement: 'below' },
+  ] as const) {
+    test(`release relations keep the target and its ${range} range readable at ${width}px`, async ({ page }) => {
+      const dependency = coreDependencies[range];
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto(`${fixture.origin}/?locale=en&range=${range}`);
+      const relations = page.getByRole('region', {
+        name: translate(registryMessages, 'en', 'dependencies_and_conflicts'),
+        exact: true,
+      });
+      const target = relations.getByRole('term');
+      const version = relations.getByRole('definition');
+      await expect(target).toHaveText(dependency.targetId);
+      await expect(version).toHaveText(dependency.range);
+      // A description list groups each term with its definition; that group is the row.
+      const row = target.locator('xpath=parent::div');
+      for (const value of [target, version]) {
+        expect((await bounds(value)).width, 'value keeps its width').toBeGreaterThan(0);
+        await expectContained(value, row);
+        await expectNoOverflow(value);
+      }
+      const [targetBox, versionBox] = [await bounds(target), await bounds(version)];
+      if (placement === 'beside') {
+        expect(versionBox.x, 'range follows the target').toBeGreaterThanOrEqual(targetBox.x + targetBox.width);
+        expect(versionBox.y, 'range shares the target line').toBeLessThan(targetBox.y + targetBox.height);
+      } else {
+        expectAbove(targetBox, versionBox);
+      }
+      await expectNoPageOverflow(page);
+    });
+  }
+}
