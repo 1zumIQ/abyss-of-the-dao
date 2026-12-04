@@ -28,6 +28,7 @@ import {
   type WorkshopEntryContentVersion,
 } from '@daoyuan/domain/entry-content';
 import { workshopTavernObservedScriptSchemaV1 } from './helper-script';
+import { WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE } from './discovery';
 import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   boundedIdentifierSchema,
@@ -75,6 +76,7 @@ export {
   workshopTavernRegexSchemaV2,
 } from './regex';
 export * from './maintenance';
+export * from './discovery';
 
 // This published v1 protocol is a compatibility boundary shared by the
 // independently deployed Workshop and Scripts applications.
@@ -82,8 +84,6 @@ export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 1 as const;
 const WORKSHOP_TAVERN_FRAME_MESSAGE_SCHEMA_VERSION = 2 as const;
 export const WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION = 9 as const;
 export const WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION = 6 as const;
-export const WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE =
-  'daoyuan-workshop-tavern-frame' as const;
 export const WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE =
   'daoyuan-workshop-tavern-host' as const;
 
@@ -106,16 +106,6 @@ const actionIdSchema = safeTokenSchema;
  * actions allocate their own action IDs only after that three-message closure.
  */
 const connectionAttemptIdSchema = actionIdSchema;
-
-// Portless discovery is independent of the shipped business-message lineages.
-// Older hosts ignore it and continue sending unsolicited ready offers.
-export const workshopTavernConnectionRequestCodec = createCurrentVersionedEnvelopeCodec({
-  schemaVersion: 1,
-  dataSchema: z.object({
-    source: z.literal(WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE),
-    type: z.literal('request-connection'),
-  }),
-});
 
 const lowercaseSha256Schema = z.string().regex(/^[0-9a-f]{64}$/u);
 const cardComponentIdSchema = boundedIdentifierSchema.regex(

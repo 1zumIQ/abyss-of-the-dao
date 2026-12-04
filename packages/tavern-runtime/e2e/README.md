@@ -146,6 +146,16 @@ finish in about 3.3 seconds if left alone. The test does not inject a permanentl
 pending host function or a lost response.
 `pnpm verify:local` runs it through `pnpm test:e2e:tavern-transport`.
 
+### Frame startup regressions
+
+`frame-startup.spec.ts` runs in the same transport suite. It serves two
+same-origin HTTP 200 frame documents: the first starts Workshop's real frame
+bridge, requests a connection before iframe `load` and replaces itself while a
+held image keeps it loading; the second listens only after load, so the offer
+made at load misses it. The real host must offer again to the replacement's own
+request ([#812](https://github.com/1zumIQ/abyss-of-the-dao/issues/812)); before
+that fix the frame stayed hidden until the `frame startup` timeout.
+
 ### Reproduced failure and evidence limits
 
 On 2026-11-01, before the cancellation fix, a slower variant used 16 KiB chunks

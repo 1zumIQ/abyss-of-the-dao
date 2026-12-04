@@ -506,10 +506,12 @@ function dispatchFrameMessage(frameWindow: FakeFrameWindow, data: unknown): void
   }));
 }
 
-function requestConnection(frameWindow: FakeFrameWindow): void {
+/** A shipped page's request names no document; a current page names its own. */
+function requestConnection(frameWindow: FakeFrameWindow, documentId?: string): void {
   dispatchFrameMessage(frameWindow, workshopTavernConnectionRequestCodec.encode({
     source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
     type: 'request-connection',
+    ...(documentId === undefined ? {} : { documentId }),
   }));
 }
 
@@ -1670,7 +1672,10 @@ describe('Workshop Tavern parent host', () => {
     expect(iframe.hasAttribute('inert')).toBe(false);
   });
 
-  it('latches a pre-load request and preserves its port through slow and duplicate requests', async () => {
+  it.each([
+    ['a shipped page', undefined],
+    ['a current page', 'document_0123456789'],
+  ] as const)('latches a pre-load request of %s and preserves its port through slow and duplicate requests', async (_page, documentId) => {
     vi.useFakeTimers();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     installBridge();
@@ -1678,16 +1683,39 @@ describe('Workshop Tavern parent host', () => {
     api.open();
     const iframe = await findWorkshopFrame();
     const frameWindow = stubIframeWindow(iframe);
-    requestConnection(frameWindow);
+    requestConnection(frameWindow, documentId);
     iframe.dispatchEvent(new Event('load'));
     const { offer, childPort } = readConnectionOffer(frameWindow);
 
     await vi.advanceTimersByTimeAsync(6_100);
-    requestConnection(frameWindow);
+    requestConnection(frameWindow, documentId);
     const connected = completeHandshake(childPort, offer);
     await vi.advanceTimersByTimeAsync(0);
+    expect(frameWindow.hostMessagesOf('ready')).toHaveLength(1);
     expect(screen.getByTitle('DaoYuan Workshop')).toBeVisible();
     await connected;
+  });
+
+  // A same-origin replacement before load keeps the frame window, so the
+  // offer made at load can reach the replacement before it listens.
+  it('offers again to a document that replaced the pre-load requester', async () => {
+    vi.useFakeTimers();
+    installBridge();
+    const api = installWorkshopTavernHost(registration('release-1'));
+    api.open();
+    const iframe = await findWorkshopFrame();
+    const frameWindow = stubIframeWindow(iframe);
+    requestConnection(frameWindow, 'document_replaced_0123');
+    iframe.dispatchEvent(new Event('load'));
+    const missed = readConnectionOffer(frameWindow);
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    requestConnection(frameWindow, 'document_final_0123456');
+    const { offer, childPort } = readConnectionOffer(frameWindow);
+    expect(offer.actionId).not.toBe(missed.offer.actionId);
+    expect(FakeMessageChannel.instances[0]!.port1.closed).toBe(true);
+    await completeHandshake(childPort, offer);
+    expect(iframe).toBeVisible();
   });
 
   it('immediately answers a late listener request without waiting for the next legacy offer', async () => {
@@ -1705,16 +1733,19 @@ describe('Workshop Tavern parent host', () => {
     expect(iframe).toBeVisible();
   });
 
-  it('bounds a requested handshake without letting duplicate requests renew startup', async () => {
+  it.each([
+    ['a repeated request', 'document_0123456789'],
+    ['a replacement document', 'document_9876543210'],
+  ] as const)('bounds a requested handshake without letting %s renew startup', async (_request, laterDocumentId) => {
     vi.useFakeTimers();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     installBridge();
     const api = installWorkshopTavernHost(registration('release-1'));
     api.open();
     const { frameWindow } = await loadOpenModal();
-    requestConnection(frameWindow);
+    requestConnection(frameWindow, 'document_0123456789');
     await vi.advanceTimersByTimeAsync(19_999);
-    requestConnection(frameWindow);
+    requestConnection(frameWindow, laterDocumentId);
     expect(screen.getByRole('status')).toHaveTextContent(/Connecting/u);
     await vi.advanceTimersByTimeAsync(1);
     expect(screen.queryByTitle('DaoYuan Workshop')).toBeNull();
