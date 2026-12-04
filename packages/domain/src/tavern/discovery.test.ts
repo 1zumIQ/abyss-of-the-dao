@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { workshopTavernConnectionRequestCodec } from './discovery';
+import { workshopTavernFrameMessageCodec, workshopTavernHostMessageCodec } from './contracts';
+import {
+  workshopTavernConnectionRequestCodec,
+  workshopTavernStartupFailureCodec,
+} from './discovery';
 
 const request = {
   schemaVersion: 1,
@@ -27,6 +31,38 @@ describe('Workshop Tavern connection discovery', () => {
     expect(workshopTavernConnectionRequestCodec.safeDecode({
       ...request,
       data: { ...request.data, documentId },
+    }).success).toBe(false);
+  });
+});
+
+describe('Workshop Tavern startup failure', () => {
+  const failure = {
+    schemaVersion: 1,
+    data: {
+      source: 'daoyuan-workshop-tavern-frame',
+      type: 'startup-failed',
+      reason: 'bridge-unavailable',
+    },
+  } as const;
+
+  it.each(['bridge-unavailable', 'bridge-activation-failed'] as const)(
+    'carries the %s reason outside discovery and the business protocols',
+    (reason) => {
+      const signal = { ...failure, data: { ...failure.data, reason } };
+      expect(workshopTavernStartupFailureCodec.decode(signal).data.reason).toBe(reason);
+      expect(workshopTavernConnectionRequestCodec.safeDecode(signal).success).toBe(false);
+      expect(workshopTavernFrameMessageCodec.safeDecode(signal).success).toBe(false);
+      expect(workshopTavernHostMessageCodec.safeDecode(signal).success).toBe(false);
+    },
+  );
+
+  it.each([
+    ['an unbounded reason', { reason: 'TypeError: Failed to fetch dynamically imported module' }],
+    ['a foreign source', { source: 'daoyuan-workshop-tavern-host' }],
+  ])('rejects %s', (_label, data) => {
+    expect(workshopTavernStartupFailureCodec.safeDecode({
+      ...failure,
+      data: { ...failure.data, ...data },
     }).success).toBe(false);
   });
 });

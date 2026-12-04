@@ -19,9 +19,11 @@ import {
   workshopTavernConnectionRequestCodec,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
+  workshopTavernStartupFailureCodec,
   type WorkshopTavernFailureEvidenceV2,
   type WorkshopTavernFrameMessage,
   type WorkshopTavernHostMessage,
+  type WorkshopTavernStartupFailureReason,
 } from '@daoyuan/domain/tavern';
 import {
   WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
@@ -512,6 +514,17 @@ function requestConnection(frameWindow: FakeFrameWindow, documentId?: string): v
     source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
     type: 'request-connection',
     ...(documentId === undefined ? {} : { documentId }),
+  }));
+}
+
+function reportStartupFailure(
+  frameWindow: FakeFrameWindow,
+  reason: WorkshopTavernStartupFailureReason,
+): void {
+  dispatchFrameMessage(frameWindow, workshopTavernStartupFailureCodec.encode({
+    source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+    type: 'startup-failed',
+    reason,
   }));
 }
 
@@ -1773,6 +1786,97 @@ describe('Workshop Tavern parent host', () => {
     const { offer, childPort } = readConnectionOffer(frameWindow);
     await completeHandshake(childPort, offer);
     expect(iframe).toBeVisible();
+  });
+
+  it.each([
+    'bridge-unavailable', 'bridge-activation-failed',
+  ] as const)('offers a reload as soon as the loaded frame reports %s', async (reason) => {
+    vi.useFakeTimers();
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    installBridge();
+    const api = installWorkshopTavernHost(registration('release-1'));
+    api.open();
+    const { frameWindow } = await loadOpenModal();
+
+    reportStartupFailure(frameWindow, reason);
+
+    const dialog = screen.getByRole('dialog');
+    expect(screen.getByRole('status')).toHaveTextContent(
+      tavernText("Workshop did not finish loading. Check your connection, then reload."),
+    );
+    expect(dialog).toHaveTextContent('frame-startup-failed');
+    expect(dialog).toHaveTextContent('frame startup');
+    expect(dialog).toHaveTextContent(reason);
+    expect(screen.getByRole('button', { name: tavernText("Reload") })).toBeVisible();
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('frame startup'),
+      expect.objectContaining({ code: 'frame-startup-failed' }),
+    );
+  });
+
+  it('applies a startup failure reported before load once the frame loads', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    installBridge();
+    const api = installWorkshopTavernHost(registration('release-1'));
+    api.open();
+    const iframe = await findWorkshopFrame();
+    const frameWindow = stubIframeWindow(iframe);
+    reportStartupFailure(frameWindow, 'bridge-unavailable');
+    expect(screen.getByRole('status')).toHaveTextContent(/Connecting/u);
+
+    iframe.dispatchEvent(new Event('load'));
+
+    expect(screen.getByRole('dialog')).toHaveTextContent('frame-startup-failed');
+    expect(frameWindow.hostMessagesOf('ready')).toEqual([]);
+  });
+
+  it('connects a newer document that requested after an earlier document reported a startup failure', async () => {
+    vi.useFakeTimers();
+    installBridge();
+    const api = installWorkshopTavernHost(registration('release-1'));
+    api.open();
+    const iframe = await findWorkshopFrame();
+    const frameWindow = stubIframeWindow(iframe);
+    reportStartupFailure(frameWindow, 'bridge-unavailable');
+    requestConnection(frameWindow, 'document_0123456789');
+    iframe.dispatchEvent(new Event('load'));
+
+    const { offer, childPort } = readConnectionOffer(frameWindow);
+    await completeHandshake(childPort, offer);
+    expect(iframe).toBeVisible();
+  });
+
+  it.each(['source', 'origin'] as const)('ignores a startup failure with the wrong %s', async (mismatch) => {
+    vi.useFakeTimers();
+    installBridge();
+    const api = installWorkshopTavernHost(registration('release-1'));
+    api.open();
+    const { iframe, frameWindow, offer, childPort } = await loadOpenModal();
+    window.dispatchEvent(new MessageEvent('message', {
+      source: mismatch === 'source' ? window : frameWindow.asSource,
+      origin: mismatch === 'origin' ? 'https://other.example' : window.location.origin,
+      data: workshopTavernStartupFailureCodec.encode({
+        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+        type: 'startup-failed',
+        reason: 'bridge-unavailable',
+      }),
+    }));
+    expect(screen.getByRole('status')).toHaveTextContent(/Connecting/u);
+    await completeHandshake(childPort, offer);
+    expect(iframe).toBeVisible();
+  });
+
+  it('keeps a connected frame when a startup failure arrives after its handshake', async () => {
+    installBridge();
+    const api = installWorkshopTavernHost(registration('release-1'));
+    api.open();
+    const { iframe, frameWindow } = await connectOpenModal();
+
+    reportStartupFailure(frameWindow, 'bridge-activation-failed');
+
+    expect(iframe).toBeVisible();
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('frame-startup-failed');
   });
 
   it('allows a cold frame load to complete before starting the connection deadline', async () => {
