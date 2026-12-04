@@ -12,7 +12,10 @@
         "!src/**/*.test.*",
         "e2e/transport.config.ts",
         "e2e/refresh-read-cancellation.spec.ts",
+        "e2e/runner-lifecycle.spec.ts",
         "e2e/fixtures/refresh-read-host.ts",
+        "$TURBO_ROOT$/apps/scripts/src/entrypoints/workshop-bootstrap.ts",
+        "$TURBO_ROOT$/apps/scripts/src/entrypoints/workshop-controller.ts",
         "!**/README.md"
       ],
       "outputs": []

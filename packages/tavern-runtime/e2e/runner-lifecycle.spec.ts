@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
+import { tavernText } from '../src/messages';
 import type { DaoyuanWorkshopPublicApi } from '../src/runtime/contracts';
 
 type HostPage = Window & {
@@ -208,6 +209,61 @@ for (const departing of ['global-runner', 'character-runner']) {
     expect(await page.evaluate(async () => (await window.DaoyuanWorkshopAPI.getEntry()).data.entries)).toEqual([]);
   });
 }
+
+// The page's import reports these after the injected script was inserted; the
+// notice must name the load failure, not the 20-second ready deadline.
+const loadFailureNotice = tavernText("The Workshop controller script could not be downloaded or run. Check your network and script loading, save your work, and refresh the Tavern page to retry.");
+const controllerLoadFailures = [
+  ['its fetch', (route: Route) => route.fulfill({ status: 404 })],
+  ['an imported module’s fetch', (route: Route) => route.fulfill({
+    contentType: 'text/javascript',
+    body: "import './missing-dependency.js'; export function installWorkshopTavernController() {} export function createWorkshopTavernOwnerBridge() {}",
+  })],
+  ['its evaluation', (route: Route) => route.fulfill({
+    contentType: 'text/javascript',
+    body: "throw new Error('controller evaluation failed');",
+  })],
+] as const;
+
+for (const [failure, respond] of controllerLoadFailures) {
+  test(`fails the controller step at once when ${failure} fails`, async ({ page }) => {
+    await page.route('**/daoyuan-workshop-controller.js', respond);
+    await page.evaluate(() => window.fixture.add('character-runner', false));
+    await expect.poll(() => page.evaluate(() => window.fixture.state.notices))
+      .toEqual([expect.stringContaining(loadFailureNotice)]);
+    expect(await page.evaluate(() => window.fixture.state.publications)).toBe(0);
+  });
+}
+
+test('hands a pending parent import’s load failure to a live runner after its initiating iframe leaves', async ({ page }) => {
+  let finish!: () => void;
+  const gate = new Promise<void>((resolve) => { finish = resolve; });
+  let imports = 0;
+  await page.route('**/daoyuan-workshop-controller.js', async (route) => {
+    imports++;
+    await gate;
+    await route.fulfill({ status: 404 });
+  });
+  try {
+    await page.evaluate(() => {
+      window.fixture.state.primary = null;
+      window.fixture.add('first', false);
+    });
+    await expect.poll(() => imports).toBe(1);
+    await page.evaluate(() => {
+      window.fixture.add('second', false);
+      document.getElementById('first')!.remove();
+    });
+    await expect.poll(() => page.evaluate(() => window.fixture.activeListeners())).toBe(1);
+    finish();
+    await expect.poll(() => page.evaluate(() => window.fixture.state.notices))
+      .toEqual([expect.stringContaining(loadFailureNotice)]);
+    expect(await page.evaluate(() => window.fixture.state.publications)).toBe(0);
+    expect(imports).toBe(1);
+  } finally {
+    finish();
+  }
+});
 
 test('hands a pending parent import to a live runner after its initiating iframe leaves', async ({ page }) => {
   let finish!: () => void;
