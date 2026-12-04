@@ -1,4 +1,8 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { expectContained, expectNoOverflow, expectNoPageOverflow } from '@daoyuan/config/testing/browser-geometry';
+import { workshopDymodVersionSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
+import { OPENING_LINE_MAX_LENGTH } from '@daoyuan/domain/opening/contracts';
+import { ccText, creatorLocale, type CreatorMessageKey } from '../src/i18n';
 
 // The compiled debug document mounts the production Vue SFC with explicit
 // read-only demonstration data. Actual Tavern writes have a separate suite.
@@ -390,4 +394,134 @@ test('touch users open, read and toggle a fortune and open the overview sheet', 
     await expect(dock).toBeFocused();
     expect(observations.errors).toEqual([]);
   } finally { await context.close(); }
+});
+
+test.describe('accepted values at their limits keep the controls inside the frame', () => {
+  // The page runs in English; names come from the same catalog.
+  test.use({ locale: 'en-US' });
+  test.beforeAll(() => { creatorLocale.value = 'en'; });
+
+  /** A one-line attribute at its limit, in CJK text with no break opportunity between its words. */
+  const longLine = '太虚剑意'.repeat(OPENING_LINE_MAX_LENGTH).slice(0, OPENING_LINE_MAX_LENGTH);
+  /** The longest stable version the Workshop accepts: every component at the largest safe integer. */
+  const longestVersion = workshopDymodVersionSchemaV1.parse(Array(3).fill(Number.MAX_SAFE_INTEGER).join('.'));
+
+  /** These layouts change at the phone and wide breakpoints only, so each check runs at the widths it names. */
+  function runAt(testInfo: TestInfo, projects: readonly string[]) {
+    test.skip(!projects.includes(testInfo.project.name), `Covered at ${projects.join(', ')}.`);
+  }
+
+  async function openEditor(page: Page) {
+    await page.goto('');
+    await expect(page.getByRole('heading', { name: ccText('Character and mode'), level: 1 })).toBeVisible();
+  }
+
+  async function openStep(page: Page, title: CreatorMessageKey) {
+    await page.getByRole('navigation', { name: ccText('Opening setup steps') }).getByRole('button', { name: ccText(title) }).click();
+    await expect(page.getByRole('heading', { name: ccText(title), level: 1 })).toBeVisible();
+  }
+
+  for (const [length, race, gender] of [['long', longLine, longLine], ['short', '狐族', '女']] as const) {
+    test(`a ${length} race and gender keep the editor and the overview inside the frame`, async ({ page }, testInfo) => {
+      runAt(testInfo, ['mobile-390', 'desktop-1440']);
+      await openEditor(page);
+      const raceField = page.getByLabel(ccText('Race'), { exact: true });
+      await raceField.fill(race);
+      await page.getByLabel(ccText('Gender'), { exact: true }).fill(gender);
+      // A real pointer still reaches the field, so the editor kept its width, and the draft keeps the whole value.
+      await raceField.click();
+      await expect(raceField).toBeFocused();
+      await expect(raceField).toHaveValue(race);
+      // Wide frames show the overview beside the editor; narrow ones open it as a sheet from the dock.
+      let overview = page.getByRole('complementary');
+      if (testInfo.project.name !== 'desktop-1440') {
+        await page.getByRole('button', { name: ccText('Open opening overview') }).click();
+        overview = page.getByRole('dialog');
+      }
+      await expectContained(overview, { x: 0, y: 0, ...page.viewportSize()! });
+      await expectContained(overview.getByText(`${race} · ${gender}`, { exact: true }), overview);
+      await expect(overview.getByRole('button', { name: ccText('Start game') })).toBeInViewport({ ratio: 1 });
+      await expectNoPageOverflow(page);
+    });
+  }
+
+  const items = [
+    { kind: 'technique', step: 'Training and fortune', add: 'Add technique', name: '青灯丹诀', nameField: 'Technique name', attribute: 'Type', short: '心法' },
+    { kind: 'companion', step: 'Companions', add: 'Add companion', name: '苏晚', nameField: 'Name', attribute: 'Race', short: '人族' },
+  ] as const;
+  for (const item of items) {
+    for (const length of ['long', 'short'] as const) {
+      test(`a ${length} ${item.kind} ${item.attribute.toLowerCase()} stays inside its item and keeps the item's actions reachable`, async ({ page }, testInfo) => {
+        runAt(testInfo, ['mobile-390', 'desktop-1440']);
+        const value = length === 'long' ? longLine : item.short;
+        await openEditor(page);
+        await openStep(page, item.step);
+        await page.getByRole('button', { name: ccText(item.add), exact: true }).click();
+        const form = page.getByRole('dialog', { name: ccText(item.add) });
+        await form.getByRole('textbox', { name: ccText(item.nameField) }).fill(item.name);
+        await form.getByLabel(ccText(item.attribute), { exact: true }).fill(value);
+        await form.getByRole('button', { name: ccText('Add'), exact: true }).click();
+        const entry = page.getByRole('article').filter({ has: page.getByRole('button', { name: item.name, exact: true }) });
+        const attribute = entry.getByText(value);
+        // The text fits its own line box as well as the item, so none of it runs past the item's edge.
+        await expectNoOverflow(attribute);
+        await expectContained(attribute, entry);
+        await expectNoOverflow(page.getByRole('main'));
+        const edit = entry.getByRole('button', { name: `${ccText('Edit ')}${item.name}`, exact: true });
+        await expectContained(edit, entry);
+        await edit.click();
+        await expect(page.getByRole('dialog').getByLabel(ccText(item.attribute), { exact: true })).toHaveValue(value);
+      });
+    }
+  }
+
+  /**
+   * The demo's directory client stands in for the Workshop network boundary. Before the creator mounts, every
+   * source it lists takes `version`, as a directory listing those packages at that version would.
+   */
+  async function listSourcesAt(page: Page, version: string) {
+    await page.addInitScript((sourceVersion) => {
+      type Mount = (element: HTMLElement, options: { directoryClient: { getSnapshot(): { directory: { data: { sources: { version: string }[] } } | null } } }) => unknown;
+      let creator: { mountCharacterCreator: Mount } | undefined;
+      Object.defineProperty(window, 'DaoYuanCharacterCreator', {
+        configurable: true,
+        get: () => creator,
+        set(value: { mountCharacterCreator: Mount }) {
+          const mount = value.mountCharacterCreator;
+          value.mountCharacterCreator = (element, options) => {
+            for (const source of options.directoryClient.getSnapshot().directory?.data.sources ?? []) source.version = sourceVersion;
+            return mount(element, options);
+          };
+          creator = value;
+        },
+      });
+    }, version);
+  }
+
+  for (const [length, version] of [['the longest accepted', longestVersion], ['a short', '1.0.0']] as const) {
+    test(`View source stays reachable beside ${length} source version`, async ({ page }, testInfo) => {
+      runAt(testInfo, ['message-280', 'mobile-390', 'desktop-1440']);
+      await listSourcesAt(page, version);
+      await openEditor(page);
+      await page.getByRole('button', { name: ccText('Workshop presets'), exact: true }).click();
+      const preset = page.getByRole('region', { name: ccText('Complete openings and partial combinations') }).getByRole('article').first();
+      const source = preset.getByRole('link', { name: ccText('View source') });
+      const shown = preset.getByText(version, { exact: true });
+      await expectContained(shown, preset);
+      // The whole version is shown: no part of it is clipped or scrolled away.
+      await expectNoOverflow(shown);
+      const load = preset.getByRole('button', { name: ccText('Load opening') });
+      for (const action of [source, load, preset.getByRole('button', { name: ccText('Details') })]) await expectContained(action, preset);
+      await load.focus();
+      await page.keyboard.press('Shift+Tab');
+      await expect(source).toBeFocused();
+      // A real pointer click opens the source page; the test answers it locally.
+      const address = await source.getAttribute('href');
+      await page.context().route(address!, (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Source</title>' }));
+      const opened = page.waitForEvent('popup');
+      await source.click();
+      await expect(await opened).toHaveURL(address!);
+      await expectNoPageOverflow(page);
+    });
+  }
 });
