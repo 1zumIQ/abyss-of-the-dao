@@ -202,6 +202,74 @@ export function samePersistedHostValue(left: unknown, right: unknown): boolean {
   return sameHostValue(persisted[0], persisted[1]);
 }
 
+const AT_DEPTH_POSITION = WORLD_BOOK_POSITION_TYPES.indexOf('at_depth');
+/** SillyTavern skips a timed effect whose value is falsy. */
+const isNoTimedEffect = (value: unknown) => value === undefined || value === null || value === 0;
+/** SillyTavern filters by an inclusive filter only once it names a character or tag. */
+const isNoCharacterFilter = (value: unknown) => value === undefined || (
+  isRecord(value)
+  && !value.isExclude
+  && Array.isArray(value.names) && value.names.length === 0
+  && Array.isArray(value.tags) && value.tags.length === 0
+);
+
+/**
+ * Values SillyTavern's World Info editor writes into the entries it displays
+ * without saving them: `getWorldEntry` fires each control's `input` event with
+ * `noSave` (SillyTavern 1.18–1.19, TauriTavern 2.x). Each accepted value is
+ * the persisted value's host-equivalent form or what a hidden control always
+ * holds, so no edit a person makes differs from the stored entry only here.
+ */
+const unsavedEditorValues: ReadonlyMap<string, (
+  value: unknown,
+  persisted: Readonly<Record<string, unknown>>,
+) => boolean> = new Map([
+  ['sticky', (value, persisted) => isNoTimedEffect(value) && isNoTimedEffect(persisted.sticky)],
+  ['cooldown', (value, persisted) => isNoTimedEffect(value) && isNoTimedEffect(persisted.cooldown)],
+  ['delay', (value, persisted) => isNoTimedEffect(value) && isNoTimedEffect(persisted.delay)],
+  // The position control keeps a role only at depth, where none means system.
+  ['role', (value, persisted) => value === (
+    persisted.position === AT_DEPTH_POSITION ? persisted.role ?? 0 : null
+  )],
+  ['selective', (value) => value === true],
+  ['addMemo', (value) => value === true],
+  ['useProbability', (value) => value === true],
+  ['characterFilter', (value, persisted) => isNoCharacterFilter(value) && isNoCharacterFilter(persisted.characterFilter)],
+]);
+
+/**
+ * Whether a page's working copy of a Worldbook still holds the persisted
+ * book. A cold SillyTavern load caches the very document it returns, so the
+ * editor's display initialization changes the cached copy without an edit or
+ * a save. Those values are tolerated; any other difference is an edit.
+ */
+export function sameWorldbookWorkingCopy(working: unknown, persisted: unknown): boolean {
+  let copy: unknown;
+  let book: unknown;
+  try {
+    copy = JSON.parse(JSON.stringify(working)) as unknown;
+    book = JSON.parse(JSON.stringify(persisted)) as unknown;
+  } catch {
+    return false;
+  }
+  if (!isRecord(copy) || !isRecord(book) || !isRecord(copy.entries) || !isRecord(book.entries)) return false;
+  const { entries: copyEntries, ...copyFields } = copy;
+  const { entries: bookEntries, ...bookFields } = book;
+  const keys = Object.keys(bookEntries);
+  return sameHostValue(copyFields, bookFields)
+    && Object.keys(copyEntries).length === keys.length
+    && keys.every((key) => {
+      if (!Object.hasOwn(copyEntries, key)) return false;
+      const entry = copyEntries[key];
+      const stored = bookEntries[key];
+      if (!isRecord(entry) || !isRecord(stored)) return sameHostValue(entry, stored);
+      return [...new Set([...Object.keys(entry), ...Object.keys(stored)])].every((field) => (
+        sameHostValue(entry[field], stored[field])
+        || unsavedEditorValues.get(field)?.(entry[field], stored) === true
+      ));
+    });
+}
+
 export function parseCharacterWorldbookBindings(
   input: unknown,
 ): CharacterWorldbookBindings {

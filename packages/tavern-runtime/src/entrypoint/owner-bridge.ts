@@ -54,6 +54,7 @@ import {
   getCurrentCharacterRegexState,
   sameHostValue,
   samePersistedHostValue,
+  sameWorldbookWorkingCopy,
   parseCharacterWorldbookBindings,
   createPersistedWorldbookStore,
   readWorkshopWorldbookState,
@@ -747,7 +748,7 @@ async function saveWorkshopWorldbook(
 ): Promise<void> {
   const { name, data, expectedRaw } = target;
   await withMutationSubmission(target.assertCanSubmit, (onSubmissionStarted) => frame.saveWorldbook(name, data, {
-    matchesCached: (cached) => matchesExpectedWorldbookRaw(cached, expectedRaw ?? { entries: {} }),
+    matchesCached: (cached) => matchesCachedWorldbookRaw(cached, expectedRaw ?? { entries: {} }),
     onSubmissionStarted,
     scope: write,
   }));
@@ -793,6 +794,20 @@ function matchesExpectedWorldbookRaw(
     } catch {
       return false;
     }
+  }
+}
+
+/**
+ * Whether the page's cached working copy holds `expected` without an unsaved
+ * edit. Persistence comparisons stay exact; only the cache may also hold the
+ * values SillyTavern's editor writes without saving.
+ */
+function matchesCachedWorldbookRaw(cached: unknown, expected: unknown): boolean {
+  if (matchesExpectedWorldbookRaw(cached, expected)) return true;
+  try {
+    return sameWorldbookWorkingCopy(cached, typeof expected === 'string' ? JSON.parse(expected) : expected);
+  } catch {
+    return false;
   }
 }
 
