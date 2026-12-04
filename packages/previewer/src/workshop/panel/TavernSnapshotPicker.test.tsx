@@ -140,6 +140,29 @@ describe('TavernSnapshotPicker capture', () => {
     await waitFor(() => expect(preview.actions.activateTavernBridge).toHaveBeenCalled());
   });
 
+  it('tells the Tavern host when bridge activation fails', async () => {
+    const postMessage = vi.fn();
+    const ownParent = Object.getOwnPropertyDescriptor(window, 'parent');
+    Object.defineProperty(window, 'parent', { configurable: true, value: { postMessage } });
+    try {
+      const preview = createPreview();
+      vi.mocked(preview.actions.activateTavernBridge)
+        .mockRejectedValue(new TypeError('Listener registration failed'));
+      renderPicker(preview);
+      await waitFor(() => expect(postMessage).toHaveBeenCalledWith({
+        schemaVersion: 1,
+        data: {
+          source: 'daoyuan-workshop-tavern-frame',
+          type: 'startup-failed',
+          reason: 'bridge-activation-failed',
+        },
+      }, '*'));
+    } finally {
+      if (ownParent) Object.defineProperty(window, 'parent', ownParent);
+      else Reflect.deleteProperty(window, 'parent');
+    }
+  });
+
   it('does not capture while Preview is initializing or checking', async () => {
     const starting = createPreview({ analysis: INITIALIZING });
     const view = renderStrictAction(starting);

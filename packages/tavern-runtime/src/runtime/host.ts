@@ -8,6 +8,8 @@ import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_STARTUP_TIMEOUT_MS,
   workshopTavernConnectionRequestCodec,
+  workshopTavernStartupFailureCodec,
+  type WorkshopTavernStartupFailureReason,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
   type WorkshopTavernHostMessage,
@@ -129,6 +131,8 @@ type ActiveSession = {
    * from a repeat of the first; shipped pages send none.
    */
   connectionRequest: Readonly<{ documentId: string | null }> | null;
+  /** A startup failure the frame reported before load, applied at load. */
+  startupFailure: WorkshopTavernStartupFailureReason | null;
   externalAuthBridge: ExternalAuthHostBridge | undefined;
   recovery: SessionRecovery | null;
   retryTimer: ReturnType<typeof setTimeout> | null;
@@ -545,7 +549,13 @@ function showConnectionFailure(
   modal: ModalElements,
   failure: WorkshopTavernFailurePresentation,
 ): void {
-  showRecovery(modal, tavernText("The local controller connection failed. Please reload."), tavernText("Reload"));
+  showRecovery(
+    modal,
+    failure.code === 'frame-startup-failed'
+      ? tavernText("Workshop did not finish loading. Check your connection, then reload.")
+      : tavernText("The local controller connection failed. Please reload."),
+    tavernText("Reload"),
+  );
   modal.failureCode.textContent = failure.code;
   modal.failureOperation.textContent = failure.operation;
   modal.failureContent.textContent = failure.details;
@@ -769,9 +779,26 @@ function receiveLifecycleMessage(
       || (accepted !== null && (documentId === null || documentId === accepted.documentId))
     ) return;
     session.connectionRequest = Object.freeze({ documentId });
+    // A page whose startup failed never requests afterwards: this one is newer.
+    session.startupFailure = null;
     // A listener may start before load. The initial document's load still owns
     // navigation completion; a request can only accelerate an already loaded frame.
     if (session.phase === 'offer-sent') startConnectionAttempt(state, session);
+    return;
+  }
+  const startupFailure = workshopTavernStartupFailureCodec.safeDecode(event.data);
+  if (startupFailure.success) {
+    if (
+      event.ports.length !== 0
+      || state.mutation !== null
+      || session.attempt?.handshakeReceived
+      || (session.phase !== 'frame-loading' && session.phase !== 'offer-sent')
+    ) return;
+    const { reason } = startupFailure.data.data;
+    // Like a request, a report before load may come from a document that is
+    // still replaced; load applies it unless a newer document requests first.
+    if (session.phase === 'frame-loading') session.startupFailure = reason;
+    else failFrameStartup(state, session, reason);
     return;
   }
   const attempt = session.attempt;
@@ -1587,6 +1614,20 @@ function failConnection(
   showConnectionFailure(modal, presentWorkshopTavernFailure(operation, error));
 }
 
+/** The frame reported why its bridge cannot start; waiting longer cannot help. */
+function failFrameStartup(
+  state: HostState,
+  session: ActiveSession,
+  reason: WorkshopTavernStartupFailureReason,
+): void {
+  failConnection(
+    state,
+    session,
+    'frame startup',
+    new WorkshopTavernRuntimeError('frame-startup-failed', { cause: reason }),
+  );
+}
+
 function startSessionDeadline(
   state: HostState,
   session: ActiveSession,
@@ -1976,6 +2017,7 @@ function loadSessionFrame(state: HostState, modal: ModalElements): void {
     phase: 'frame-loading',
     attempt: null,
     connectionRequest: null,
+    startupFailure: null,
     externalAuthBridge: undefined,
     recovery: null,
     retryTimer: null,
@@ -2005,6 +2047,10 @@ function loadSessionFrame(state: HostState, modal: ModalElements): void {
       return;
     }
     if (session.phase === 'frame-loading') {
+      if (session.startupFailure !== null) {
+        failFrameStartup(state, session, session.startupFailure);
+        return;
+      }
       // Load does not imply that hydration or the lazy bridge has finished.
       // Repeated loads cannot renew this document's finite startup budget.
       startSessionDeadline(state, session, 'frame startup');
