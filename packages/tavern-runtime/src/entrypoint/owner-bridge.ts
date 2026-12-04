@@ -730,6 +730,23 @@ async function rereadWorkshopWorldbook(
 }
 
 /**
+ * The last acknowledged Workshop write of each Worldbook on a Tavern page, as
+ * canonical JSON: the revision it replaced and the revision it wrote. Bridges
+ * this module creates for the page share it.
+ */
+type AcknowledgedWorldbookWrite = Readonly<{ replaced: string; written: string }>;
+const acknowledgedWorldbookWrites = new WeakMap<Window, Map<string, AcknowledgedWorldbookWrite>>();
+
+function worldbookFingerprint(raw: unknown): string | undefined {
+  if (typeof raw === 'string') return raw;
+  try {
+    return requireCanonicalJson(JSON.parse(JSON.stringify(raw)));
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * The native write stays pending until persistence settles. The controller owns
  * the user-visible deadline and retains its writer across a timeout. Historical
  * bridge callers also require an independent comparison with the stored file.
@@ -746,12 +763,25 @@ async function saveWorkshopWorldbook(
     assertCanSubmit?: () => void;
   }>,
 ): Promise<void> {
-  const { name, data, expectedRaw } = target;
+  const { name, data } = target;
+  const expectedRaw = target.expectedRaw ?? { entries: {} };
+  const acknowledged = acknowledgedWorldbookWrites.get(frame.ownerWindow) ?? new Map<string, AcknowledgedWorldbookWrite>();
+  acknowledgedWorldbookWrites.set(frame.ownerWindow, acknowledged);
+  const expected = worldbookFingerprint(expectedRaw);
+  const previous = acknowledged.get(name);
+  // A native read that began before this page's last acknowledged write can
+  // still cache the revision that write replaced when it resolves. While
+  // persistence holds the written revision, that cached copy is not an edit.
+  const superseded = previous !== undefined && previous.written === expected ? previous.replaced : undefined;
   await withMutationSubmission(target.assertCanSubmit, (onSubmissionStarted) => frame.saveWorldbook(name, data, {
-    matchesCached: (cached) => matchesCachedWorldbookRaw(cached, expectedRaw ?? { entries: {} }),
+    matchesCached: (cached) => matchesCachedWorldbookRaw(cached, expectedRaw)
+      || (superseded !== undefined && matchesCachedWorldbookRaw(cached, superseded)),
     onSubmissionStarted,
     scope: write,
   }));
+  const written = worldbookFingerprint(data);
+  if (expected === undefined || written === undefined) acknowledged.delete(name);
+  else acknowledged.set(name, { replaced: expected, written });
   if (target.verifyPersistence) {
     const persisted = await rereadWorkshopWorldbook(write, store, name, data);
     if (!sameHostValue(persisted, data)) {
