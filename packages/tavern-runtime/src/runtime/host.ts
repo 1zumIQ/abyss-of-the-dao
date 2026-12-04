@@ -20,7 +20,7 @@ import {
   type EmbedTheme,
 } from '@daoyuan/embed/protocol/theme';
 import {
-  probeRegionalAvailability, recordRegionalAvailability,
+  isRegionalDenialConfirmed, probeRegionalAvailability, recordRegionalAvailability,
 } from '@daoyuan/embed/host/regional-availability';
 import { decodeEmbedRegionUnavailableMessage } from '@daoyuan/embed/protocol/regional-denial';
 import { createSillyTavernWorkshopAdapter } from '../adapters';
@@ -1939,10 +1939,11 @@ function startSession(state: HostState, reload = false): void {
   const origin = state.registration.workshopOrigin;
   const probe = new AbortController();
   state.regionalProbe = probe;
-  void probeRegionalAvailability(window, origin, { forceRefresh: reload, signal: probe.signal }).then((result) => {
+  void probeRegionalAvailability(window, origin, { forceRefresh: reload, signal: probe.signal }).then(() => {
     if (state.regionalProbe !== probe) return;
     state.regionalProbe = null;
-    if (result === 'restricted') showRegionalRestriction(modal);
+    // The CDN marker is advisory: only Workshop's own denial ends an open here.
+    if (isRegionalDenialConfirmed(window, origin)) showRegionalRestriction(modal);
     else loadSessionFrame(state, modal);
   });
 }
