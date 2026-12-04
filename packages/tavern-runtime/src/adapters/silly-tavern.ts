@@ -13,7 +13,7 @@ import {
   type WorkshopTavernEnvironmentV2,
   type WorkshopTavernExternalRegexV1,
   type WorkshopTavernFailureDiagnostic,
-  workshopTavernFailureDiagnosticSchemaV4,
+  workshopTavernFailureDiagnosticSchemaV5,
   type WorkshopTavernObservedRegexV1,
   type WorkshopTavernSnapshotCoverageV2,
   type WorkshopTavernSnapshotUnusableItemV1,
@@ -43,7 +43,12 @@ import {
 } from '../domain';
 
 import { withHostReadDeadline } from '../host-operations/deadline';
-import { isMutationConflict, WorkshopTavernHostError } from '../host-operations/errors';
+import {
+  isMutationConflict,
+  readMutationConflict,
+  WorkshopTavernHostError,
+  type MutationConflict,
+} from '../host-operations/errors';
 import { createHostOperationScope } from '../host-operations/scope';
 import { isHostRecord as isRecord } from '../host-operations/values';
 import {
@@ -388,7 +393,7 @@ const characterLinksSchema = z.strictObject({
     worldbookNames: z.array(workshopTavernWorldbookNameSchema).max(WORKSHOP_TAVERN_READ_LIMITS.worldbooks),
   })).max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.linkingCards * 2),
   complete: z.boolean(),
-  diagnostic: workshopTavernFailureDiagnosticSchemaV4.optional(),
+  diagnostic: workshopTavernFailureDiagnosticSchemaV5.optional(),
 });
 
 function adapterFailureMessage(reason: WorkshopTavernFailureDiagnostic['reason']): string {
@@ -423,10 +428,17 @@ export class WorkshopTavernAdapterError extends Error {
   }
 }
 
+export type WorkshopTavernMutationConflict = MutationConflict;
+
+/** A write refused before submission because its admitted target no longer holds. */
 export class WorkshopTavernMutationConflictError extends Error {
-  constructor(options?: ErrorOptions) {
+  /** The comparison that refused it; null when an owner from an older bundle did not name one. */
+  readonly conflict: WorkshopTavernMutationConflict | null;
+
+  constructor(options?: ErrorOptions & Readonly<{ conflict?: WorkshopTavernMutationConflict }>) {
     super('Workshop Tavern mutation target changed', options);
     this.name = 'WorkshopTavernMutationConflictError';
+    this.conflict = options?.conflict ?? readMutationConflict(options?.cause);
   }
 }
 
@@ -1649,7 +1661,7 @@ export function createSillyTavernWorkshopAdapter(
       }
       const parsedName = workshopTavernWorldbookNameSchema.parse(name);
       if (!parsedName.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX) || expected.name !== parsedName) {
-        throw new WorkshopTavernMutationConflictError();
+        throw new WorkshopTavernMutationConflictError({ conflict: 'target-changed' });
       }
       await mutate(parsedName, expected.rawFingerprint, assertCanSubmit);
     });
@@ -1746,7 +1758,7 @@ export function createSillyTavernWorkshopAdapter(
               || observed.scriptName !== expected.scriptName
               || !sameObservedRegex(observed, expected)
             ) {
-              throw new WorkshopTavernMutationConflictError();
+              throw new WorkshopTavernMutationConflictError({ conflict: 'target-changed' });
             }
             return { expected, raw: capture.observedRawRegexes[index] };
           };
@@ -1780,7 +1792,7 @@ export function createSillyTavernWorkshopAdapter(
                 candidate.id === regex.id
               ))
             ) {
-              throw new WorkshopTavernMutationConflictError();
+              throw new WorkshopTavernMutationConflictError({ conflict: 'target-exists' });
             }
             return {
               id: regex.id,
@@ -1851,7 +1863,7 @@ export function createSillyTavernWorkshopAdapter(
       assertCanSubmit?: () => void,
     ): Promise<WorkshopTavernWriteResult> {
       if (expected !== undefined && expected.name !== name) {
-        throw new WorkshopTavernMutationConflictError();
+        throw new WorkshopTavernMutationConflictError({ conflict: 'target-changed' });
       }
       const parsedChanges = z.array(z.strictObject({
         uid: z.number().int().nonnegative().safe(),
@@ -1880,7 +1892,7 @@ export function createSillyTavernWorkshopAdapter(
     ): Promise<WorkshopTavernWriteResult> {
       const parsedName = workshopTavernWorldbookNameSchema.parse(name);
       if (expected !== null && expected.name !== parsedName) {
-        throw new WorkshopTavernMutationConflictError();
+        throw new WorkshopTavernMutationConflictError({ conflict: 'target-changed' });
       }
       // Apply preflight already read the target. Older owners retain their
       // independent precondition and durable-confirmation reads.

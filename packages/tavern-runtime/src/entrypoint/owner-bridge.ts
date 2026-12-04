@@ -356,7 +356,7 @@ function applyCharacterScriptMutation(
   for (const update of mutation.updates) {
     if (update.mode === 'replace' && !update.existing) {
       if (counts.has(update.id)) {
-        throwMutationConflict('Workshop character script target changed');
+        throwMutationConflict('Workshop character script target changed', 'target-exists');
       }
       appended.push(update.fields);
       continue;
@@ -429,7 +429,7 @@ async function mutateWorkshopCharacterScripts(
     // A Helper save still in flight would later overwrite this write with the
     // collection it loaded, so the loaded card must equal persistence exactly.
     if (!sameHostValue(readCharacterScriptTrees(writeState.character), stored)) {
-      throwMutationConflict('Tavern Helper character scripts have unsaved changes');
+      throwMutationConflict('Tavern Helper character scripts have unsaved changes', 'cache-diverged');
     }
     const rawTarget = applyCharacterScriptMutation(stored, mutation);
     const target = toPersistedJsonValue(
@@ -836,7 +836,7 @@ function durableWorldbookWriter(
           const nameKey = (name: string) => name.normalize('NFD').replace(/[\u0300-\u036f]/gu, '').toLowerCase();
           const key = nameKey(worldbookName);
           if (names.some((name) => nameKey(name) === key)) {
-            throwMutationConflict('Workshop Worldbook name already exists');
+            throwMutationConflict('Workshop Worldbook name already exists', 'target-exists');
           }
         } else if (!applyPreflightCaptured) {
           const state = await readWorldbookBeforeWrite(write, store, worldbookName);
@@ -1258,7 +1258,7 @@ async function mutateWorkshopCharacterRegexes(
         if (
           existing !== undefined
         ) {
-          throwMutationConflict('Workshop character Regex mutation is incompatible');
+          throwMutationConflict('Workshop character Regex mutation is incompatible', 'target-exists');
         }
       } else if (
         existing === undefined
