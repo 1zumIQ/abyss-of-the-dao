@@ -177,6 +177,7 @@ function CleanupRow({
         <div className="c-admin-table__actions">
           <CleanupReprocessAction
             disabled={actionsDisabled}
+            latestFailureAt={failure?.latestFailureAt ?? null}
             onReadModelChanged={onReadModelChanged}
             pathname={pathname}
             responseSchema={reprocessResponseSchema}
