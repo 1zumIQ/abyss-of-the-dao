@@ -827,9 +827,10 @@ describe('VersionSubmissionWorkspace release command failures', () => {
     });
   });
 
-  // An unconfirmed 503: validation turns out committed on reload; submission recovery also fails.
+  // An unconfirmed 503 that no read can attribute: the validation committed and
+  // the submission did not, but both confirming reads fail.
   const unconfirmed = [
-    ['Validate', releaseAction.Validate, { committed: true }, null],
+    ['Validate', releaseAction.Validate, { committed: true }, 'network'],
     ['Submit', releaseAction.Submit, { committed: false }, 'network'],
   ] as const;
 
@@ -862,6 +863,45 @@ describe('VersionSubmissionWorkspace release command failures', () => {
     const report = within(await openNoticeDetails()).getByText(new RegExp(failureId, 'u'));
     expect(report).toHaveTextContent(action.operation);
     expect(report).toHaveTextContent('SERVICE_UNAVAILABLE');
+  });
+
+  describe('a committed validation whose response was lost', () => {
+    async function renderAndLoseValidationResponse() {
+      await renderWorkspace();
+      server.fail('startValidation', { status: 503, code: 'SERVICE_UNAVAILABLE', failureId, committed: true });
+    }
+
+    it('adopts the committed run without blocking the draft', async () => {
+      await renderAndLoseValidationResponse();
+
+      await click(validateButton());
+
+      expect(await screen.findByText(t('validationstatus.queued'))).toBeInTheDocument();
+      expect(retryValidationButton()).toBeEnabled();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('blocks the draft when another page changed it after the run started', async () => {
+      await renderAndLoseValidationResponse();
+      const releaseValidationResponse = server.hold('startValidation');
+      await click(validateButton());
+      server.update((editor) => ({
+        ...editor,
+        draft: { ...editor.draft, revision: 8 },
+        validation: {
+          ...editor.validation!,
+          matchesDraftRevision: false,
+          staleReasons: ['revision_changed'],
+          isStale: true,
+        },
+      }));
+
+      await releaseValidationResponse();
+      await settle();
+      await openSaveFailureDetails();
+
+      expect(screen.getByRole('dialog', { name: t('autosavestatus.reloadTheDraft') })).toBeVisible();
+    });
   });
 
   it('shows reload diagnostics and applied-changes guidance when the reload after an accepted validation fails', async () => {
