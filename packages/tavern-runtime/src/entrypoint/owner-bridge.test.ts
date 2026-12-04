@@ -301,6 +301,40 @@ describe('Workshop apply Worldbook submissions', () => {
     expect(host.server.worldbooks.get('Managed')).toMatchObject({ entries: { 1: { content: persisted } } });
     expect(host.worldInfoCache.get('Managed')).toMatchObject({ entries: { 1: { content: cached } } });
   });
+
+  it.each([
+    { outcome: 'admits', change: 'is unchanged', edit: () => {}, settled: { value: false }, persisted: 'C', cached: 'C' },
+    {
+      outcome: 'refuses', change: 'holds a local edit',
+      edit: (entry: Record<string, unknown>) => Object.assign(entry, { content: 'edited in Tavern' }),
+      settled: { error: MUTATION_CONFLICT }, persisted: 'B', cached: 'edited in Tavern',
+    },
+  ])('$outcome the next write over a late native read of the replaced book that $change', async ({ edit, settled, persisted, cached }) => {
+    const before = { entries: { 1: persistedWorldbookEntry({ content: 'A' }) } };
+    const host = worldbookHost('Managed', before);
+    let respond!: () => void;
+    host.hooks.respond = (request) => {
+      if (request.pathname !== '/api/worldinfo/get') return undefined;
+      host.hooks.respond = undefined;
+      const response = jsonResponse(host.persisted(request));
+      return new Promise((resolve) => { respond = () => resolve(response); });
+    };
+    // The native read starts with A on disk and answers after Workshop wrote B.
+    const nativeRead = host.loadWorldInfo('Managed');
+    const writers = writersOf(host, 'apply');
+    await writers.createOrReplaceWorldbook!(
+      'Managed', [projectedWorldbookEntry({ content: 'B' })], {}, requireCanonicalJson(before),
+    );
+    const written = host.server.worldbooks.get('Managed');
+    respond();
+    edit((await nativeRead as { entries: Record<string, Record<string, unknown>> }).entries[1]!);
+
+    await expect(settle(writers.createOrReplaceWorldbook!(
+      'Managed', [projectedWorldbookEntry({ content: 'C' })], {}, requireCanonicalJson(written),
+    ))).resolves.toMatchObject(settled);
+    expect(host.server.worldbooks.get('Managed')).toMatchObject({ entries: { 1: { content: persisted } } });
+    expect(await host.loadWorldInfo('Managed')).toMatchObject({ entries: { 1: { content: cached } } });
+  });
 });
 
 describe('Workshop Tavern lifecycle bridge', () => {
