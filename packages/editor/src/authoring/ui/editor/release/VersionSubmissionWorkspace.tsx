@@ -1,5 +1,6 @@
 'use client';
 import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
@@ -45,6 +46,8 @@ import {
   useDraftEditorLifecycle,
   useDraftSection,
   type DraftDiagnosticOperation,
+  type DraftSectionRead,
+  type DraftStructuralMutationResult,
 } from '../../state';
 import { useDraftWebMcpStructuralAnchor } from '../../webmcp/DraftWebMcpProvider';
 import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
@@ -88,6 +91,30 @@ function releaseWorkflowValue(editor: WorkshopAuthoringEditorReadModelV1): Relea
     rejection: editor.rejection,
     publication: editor.publication,
   };
+}
+
+/**
+ * Validate changes nothing but the Draft's current validation. At an unchanged
+ * revision the server answers every Validate with the one current draft-gate
+ * run for that revision and ruleset, created or reused, so a read whose only
+ * release change is such a run carries this command's committed outcome. Any
+ * other change leaves the outcome unconfirmed.
+ */
+function committedValidationOutcome(
+  read: DraftSectionRead<ReleaseWorkflowValue>,
+  before: DraftSectionRead<ReleaseWorkflowValue>,
+): DraftStructuralMutationResult | null {
+  const run = read.value.validation;
+  const otherReleaseStateUnchanged = canonicalizeJson({ ...read.value, validation: null })
+    === canonicalizeJson({ ...before.value, validation: null });
+  return read.revision === before.revision
+    && otherReleaseStateUnchanged
+    && run?.purpose === 'draft_gate'
+    && run.revision === before.revision
+    && run.matchesDraftRevision
+    && !run.isStale
+    ? { revision: read.revision }
+    : null;
 }
 
 function validationStatus(
@@ -444,7 +471,7 @@ export function VersionSubmissionWorkspace({
         const nextRun = await startValidation(editor.draft.draftId, expectedRevision);
         applyReleaseCommand({ command: 'validate_draft', run: nextRun });
         return { revision: nextRun.revision };
-      });
+      }, undefined, committedValidationOutcome);
     } catch (error) {
       setNotice({
         tone: 'error',

@@ -52,6 +52,17 @@ export type DraftStructuralMutationResult = Readonly<{
   revision: number;
 }>;
 
+/**
+ * Recognizes, in a fresh read of the mutating section taken after a lost
+ * response, the committed outcome of exactly this command. Returns the result
+ * a successful response would have carried, or null when the read's changes
+ * cannot be attributed to the command.
+ */
+export type DraftCommittedOutcomeMatcher<Value = unknown> = (
+  read: DraftSectionRead<Value>,
+  before: DraftSectionRead<Value>,
+) => DraftStructuralMutationResult | null;
+
 type DraftDirtyOrigin = 'human' | 'agent';
 
 export type DraftStructuralOperation =
@@ -342,11 +353,12 @@ export class DraftMutationCoordinator {
     return flushing;
   }
 
-  async structural(
+  async structural<Value = unknown>(
     sectionId: string,
     operation: DraftStructuralOperation,
     mutate: (expectedRevision: number) => Promise<DraftStructuralMutationResult>,
     reloadSectionIds: readonly string[] = [sectionId],
+    matchCommitted?: DraftCommittedOutcomeMatcher<Value>,
   ): Promise<void> {
     await this.flush(sectionId);
     await this.#enqueue(() => this.#structuralNow(
@@ -354,6 +366,7 @@ export class DraftMutationCoordinator {
       mutate,
       reloadSectionIds,
       operation,
+      matchCommitted as DraftCommittedOutcomeMatcher | undefined,
     ));
   }
 
@@ -484,11 +497,15 @@ export class DraftMutationCoordinator {
     }
   }
 
-  async #reconcileUncertainStructural(
+  async #reconcileUncertainStructural<Result extends DraftStructuralMutationResult>(
     sectionId: string,
     revisionBeforeMutation: number,
     valueBeforeMutation: unknown,
-  ): Promise<void> {
+    matchCommitted?: (
+      read: DraftSectionRead<unknown>,
+      before: DraftSectionRead<unknown>,
+    ) => Result | null,
+  ): Promise<Result | null> {
     const section = this.#requireSection(sectionId);
     section.state = 'reconciling';
     section.message = { messageKey: 'draftsave.confirmingAction' };
@@ -504,7 +521,25 @@ export class DraftMutationCoordinator {
         if (section.state === 'clean') delete section.dirtyOrigin;
         section.message = null;
         this.#publish();
-        return;
+        return null;
+      }
+      const committed = matchCommitted?.(
+        loaded,
+        { revision: revisionBeforeMutation, value: valueBeforeMutation },
+      ) ?? null;
+      if (committed !== null) {
+        // The read carries this command's committed outcome: accept its result
+        // and the read as the reload a delivered response would have started.
+        this.#acceptRevision(committed.revision, sectionId);
+        this.#acceptRevision(loaded.revision, sectionId);
+        if (section.generation === section.savedGeneration) {
+          section.value = loaded.value;
+          delete section.dirtyOrigin;
+        }
+        section.state = section.generation === section.savedGeneration ? 'clean' : 'dirty';
+        resetDiagnostics(section);
+        this.#publish();
+        return committed;
       }
       this.#conflict(sectionId, 'presentworkshopauthoringfailure.theActionOutcomeIsUnconfirmedReloadTheLatestState');
     } catch (reconcileError) {
@@ -538,6 +573,10 @@ export class DraftMutationCoordinator {
     mutate: (expectedRevision: number) => Promise<Result>,
     reloadSectionIds: readonly string[],
     operation: DraftStructuralOperation,
+    matchCommitted?: (
+      read: DraftSectionRead<unknown>,
+      before: DraftSectionRead<unknown>,
+    ) => Result | null,
   ): Promise<DraftStructuralExecution<Result>> {
     if (this.#blocked) throw new DraftRevisionConflictError();
     const section = this.#requireSection(sectionId);
@@ -589,11 +628,13 @@ export class DraftMutationCoordinator {
         this.#conflict(sectionId, 'presentworkshopauthoringfailure.theDraftWasUpdatedOnAnotherPageReloadThe');
       }
       if (error instanceof DraftMutationRequestError && error.uncertain) {
-        await this.#reconcileUncertainStructural(
+        const committed = await this.#reconcileUncertainStructural(
           sectionId,
           revisionBeforeMutation,
           valueBeforeMutation,
+          matchCommitted,
         );
+        if (committed !== null) return { result: committed, reloadFailed: false };
       }
       section.state = section.generation === section.savedGeneration ? 'error' : 'dirty';
       if (section.state === 'error') delete section.dirtyOrigin;
