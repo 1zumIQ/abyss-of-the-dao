@@ -17,6 +17,7 @@ import type {
 } from '@daoyuan/publication/domain/browser-transport';
 import {
   shouldWithdrawWorkshopData,
+  useWorkshopDataReload,
 } from '@daoyuan/workshop-client/data';
 import { useCursorPages } from '@daoyuan/workshop-client/shell/use-cursor-pages';
 import { DeskTabs } from '@daoyuan/review/ui/desk-list';
@@ -40,7 +41,7 @@ import {
   useReviewPublicationOperations,
   useReviewQueue,
 } from './hooks';
-import { reviewDataInvalidations } from './keys';
+import { reviewDataInvalidations, reviewDataKeys } from './keys';
 import { ReviewFrameFailure } from './review-frame';
 
 /** Which desk tab a page shows, with that tab's query. */
@@ -199,6 +200,7 @@ function WaitingData({ query }: Readonly<{ query: ListReviewQueueQueryV1 }>) {
 
 function PublishingData({ packageType }: Readonly<{ packageType: 'all' | WorkshopPackageType }>) {
   const translateCopy = useTranslations(messages);
+  const reload = useWorkshopDataReload();
   // Publication tasks are a live queue with pagination kept in memory.
   const operationsPages = useCursorPages<{
     operations: WorkshopPublicationOperationsQuery['cursor'];
@@ -242,7 +244,7 @@ function PublishingData({ packageType }: Readonly<{ packageType: 'all' | Worksho
                 // The retry's own invalidations already reload the shown first page.
                 onProjectionRefresh={reviewDataInvalidations.publicationRetryReloads(operationsQuery)
                   ? undefined
-                  : operations.mutate}
+                  : () => reload([reviewDataKeys.publicationOperations(operationsQuery)])}
                 releasePublicationId={operation.releasePublicationId}
                 targetLabel={`${approval.displayName} v${operation.version}`}
                 variant="row"
