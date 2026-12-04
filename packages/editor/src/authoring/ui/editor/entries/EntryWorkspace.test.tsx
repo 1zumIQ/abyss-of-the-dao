@@ -1226,6 +1226,29 @@ describe('EntryWorkspace ordering coordination', () => {
     });
   });
 
+  it('keeps the draft editable when its own reorder save overtakes an entry read', async () => {
+    const user = userEvent.setup();
+    const staleRead = deferred<WorkshopAuthoringEntryReadModel>();
+    api.getEntry
+      .mockReturnValueOnce(staleRead.promise)
+      .mockResolvedValueOnce(entryReadModel(entryC, 'C', 2));
+    api.updateEntry.mockResolvedValue({ revision: 3, changed: true });
+    renderWorkspace();
+    await user.click(moveDown('A'));
+    await user.click(entrySelectionButton('C'));
+    await user.click(saveNow());
+    await waitFor(() => expect(savedStatus()).toBeInTheDocument());
+
+    await act(async () => staleRead.resolve(entryReadModel(entryC, 'C', 1)));
+    await user.type(await screen.findByRole('textbox', { name: t('entryeditor.worldbookName') }), ' edited');
+    await user.click(saveNow());
+
+    await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
+      entryId: entryC,
+      expectedRevision: 2,
+    })));
+  });
+
   describe('after an ordering revision conflict', () => {
     const onNavigate = vi.fn((event: React.MouseEvent<HTMLAnchorElement>) => {
       event.preventDefault();
