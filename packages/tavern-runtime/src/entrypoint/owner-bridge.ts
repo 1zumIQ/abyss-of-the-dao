@@ -1625,12 +1625,24 @@ async function rebindWorkshopCharacterWorldbooks(
     } catch (error) {
       throwMutationNotSubmitted(error);
     }
+    // Helper's setter replaces the links of whichever card is current when it
+    // runs, and SillyTavern selects another card before it announces the chat
+    // change, so the target is checked again as the setter is called.
+    const assertTargetCanSubmit = () => {
+      assertCanSubmit?.();
+      if (
+        frame.readCurrentCharacterId() !== expectedCharacterId
+        || !sameHostValue(distinctBindings(frame.readCharacterWorldbooks()), expectedBindings)
+      ) {
+        throwMutationConflict('Workshop character binding target changed');
+      }
+    };
     await saveAndConfirmAdditionalBindings(
       write,
       frame,
       expectedCharacterId,
       targetBindings.additional,
-      assertCanSubmit,
+      assertTargetCanSubmit,
     );
   });
 }
