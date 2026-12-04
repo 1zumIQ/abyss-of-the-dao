@@ -41,6 +41,7 @@ const preview: PreviewPanelContentProps['preview'] = {
       : { status: 'verdict', verdict: configuration ? 'invalid' : 'valid', reason: null },
     readOnly: false,
     card: emptyPreview ? null : { status: 'exact', coreVersion: configuration ? '5.5.0' : '51.0.0' },
+    baseline: 0,
     undoDepth: configuration ? 3 : 0,
     packageIntentDirection: null,
     projection: emptyPreview ? createEmptyLocalPreviewProjectionV1()

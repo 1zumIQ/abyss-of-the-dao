@@ -126,7 +126,7 @@ function releasePlanWorker(): WorkshopPreviewWorkerLike {
           kind: 'state', sessionRevision: request.sessionRevision, actionId: request.actionId,
           state: {
             analysis: { status: 'no-verdict', verdict: null, reason: 'pending-card-context' },
-            readOnly: false, card: null, undoDepth: 0, packageIntentDirection: null,
+            readOnly: false, card: null, baseline: 0, undoDepth: 0, packageIntentDirection: null,
             projection: createEmptyWorkshopPreviewWorkerProjection(),
           },
         }
