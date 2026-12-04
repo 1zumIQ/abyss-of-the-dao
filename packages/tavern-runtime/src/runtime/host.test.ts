@@ -1427,6 +1427,45 @@ describe('Workshop Tavern parent host', () => {
     }
   });
 
+  it('keeps delivering a terminal when a page reads through its replay port', async () => {
+    vi.useFakeTimers();
+    const controller = deferControllerMutation();
+    try {
+      installBridge();
+      const api = installWorkshopTavernHost(registration('release-1'));
+      api.open();
+      const { modal, frameWindow, childPort, offer } = await connectOpenModal();
+      beginDeferredMutation(childPort, offer);
+      await vi.waitFor(() => expect(closeButton(modal).disabled).toBe(true));
+      const firstDelivery = waitForMutationTerminal(childPort);
+      controller.finishMutation();
+      await firstDelivery;
+      await vi.advanceTimersByTimeAsync(750);
+
+      const replay = await connectTerminalReplay(frameWindow);
+      const replayed = waitForMutationTerminal(replay.childPort);
+      // A shipped page reports ready on terminal-ready, so it may read at once.
+      replay.childPort.postMessage(workshopTavernFrameMessageCodec.encode({
+        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+        channelId: replay.offer.channelId,
+        sessionNonce: replay.offer.sessionNonce,
+        type: 'capture-snapshot',
+        actionId: 'action_capture_0123456789',
+      }));
+      await replayed;
+      acknowledgeMutationTerminal(replay.childPort, replay.offer);
+
+      await vi.waitFor(() => {
+        expect(screen.getByRole('button', { name: tavernText('Reload') })).toBeEnabled();
+      });
+      expect(frameWindow.hostMessagesOf('terminal-ready')).toHaveLength(1);
+      expect(controller.handle.mock.calls.map(([input]) => (input as WorkshopTavernFrameMessage).type))
+        .not.toContain('capture-snapshot');
+    } finally {
+      controller.finishMutationIfPending();
+    }
+  });
+
   it('keeps invalidated-session recovery locked until the terminal ACK', async () => {
     const controller = deferControllerMutation();
     try {
