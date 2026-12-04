@@ -27,7 +27,7 @@ import {
 import { WorkshopTavernController } from '../controller';
 import { WorkshopTavernHostError } from '../../host-operations/errors';
 import { createWorkshopTavernOwnerBridge } from '../../entrypoint/owner-bridge';
-import { createOwnerHost } from '../../entrypoint/__fixtures__/owner-host';
+import { createOwnerHost, jsonResponse } from '../../entrypoint/__fixtures__/owner-host';
 
 import { inspectCurrentCardOwnership } from './classify';
 
@@ -100,8 +100,11 @@ class MaintenanceAdapter implements WorkshopTavernAdapter {
   ignoreRebind = false;
   detachDropsLedger = false;
 
-  createReadScope() {
-    return this;
+  /** Reads a capture through instead of this fixture, such as a real owner. */
+  readScope: WorkshopTavernAdapter['createReadScope'] | null = null;
+
+  createReadScope(options?: Parameters<WorkshopTavernAdapter['createReadScope']>[0]) {
+    return this.readScope?.(options) ?? this;
   }
 
   close() {}
@@ -495,7 +498,8 @@ describe('Workshop Tavern installation maintenance', () => {
     const { inspect } = await connect(adapter);
 
     const inspection = await inspect();
-    expect(inspection.coverage).toEqual({ worldbooksComplete: true, omittedWorldbookCount: 0, characterLinks: 'all-cards' });
+    // The unreadable book is listed, but its ownership was never checked.
+    expect(inspection.coverage).toEqual({ worldbooksComplete: false, omittedWorldbookCount: 0, characterLinks: 'all-cards' });
     expect(inspection.currentCard).toMatchObject({ displayName: 'Alice', ownershipBlocked: true });
     expect(inspection.currentCard.managedHandle).toBe(recordOf(inspection, names.a).handle);
     expect(recordOf(inspection, names.a)).toMatchObject({
@@ -539,6 +543,71 @@ describe('Workshop Tavern installation maintenance', () => {
     expect(inspection.records.slice(0, 3).map(({ worldbookName }) => worldbookName))
       .toEqual([names.a, 'DaoYuan Workshop · invalid', dangling]);
     expect(JSON.stringify(inspection)).not.toMatch(/alice\.png|bob\.png|carol\.png/u);
+  });
+
+  /**
+   * One host, read by an ordinary capture and by maintenance: the card's
+   * bound installation is healthy and an unlinked Workshop book answers HTTP
+   * 500. The previewer's doctor-model.test.ts mirrors this inspection.
+   */
+  async function unreadableCandidateHost() {
+    const adapter = new MaintenanceAdapter();
+    const unreadable = names.c;
+    adapter.bindings = { primary: null, additional: [names.a] };
+    const host = createOwnerHost();
+    host.page.characterId = adapter.characterId;
+    host.page.characterName = 'Alice';
+    host.page.bindings = adapter.bindings;
+    host.setPersistedAdditional([names.a]);
+    Object.assign(host.context, {
+      characterId: 0,
+      characters: { 0: { avatar: adapter.characterId, name: 'Alice', data: { extensions: {} } } },
+    });
+    host.hooks.respond = ({ pathname, body }) => {
+      if (pathname === '/api/characters/get') return jsonResponse({ data: { extensions: {} } });
+      return pathname === '/api/worldinfo/get' && (body as { name?: unknown }).name === unreadable
+        ? { ok: false, status: 500 }
+        : undefined;
+    };
+    const owner = createSillyTavernWorkshopAdapter(
+      createWorkshopTavernOwnerBridge(host.window, undefined, host.loadWorldInfoModule),
+    );
+    // The bound installation is saved the way an apply saves it.
+    await owner.replaceWorldbook(names.a, null, [binding(ids.a, 'alice.png'), ledger(ids.a)]);
+    // SillyTavern lists the other book, but every read of it fails: its native
+    // loader caches nothing and returns null, and the persisted read is a 500.
+    host.server.worldNames = [names.a, unreadable];
+    host.page.listedWorldbooks = [names.a, unreadable];
+    adapter.readScope = (options) => owner.createReadScope(options);
+    adapter.scanInstallations = () => owner.scanInstallations();
+    return { harness: await connect(adapter), unreadable };
+  }
+
+  it('keeps refusing an ordinary capture while an unlinked Workshop book is unreadable', async () => {
+    const errors = captureConsoleErrors();
+    const { harness } = await unreadableCandidateHost();
+    expect(await harness.send({ type: 'capture-snapshot', actionId: 'action_capture_0001' })).toMatchObject({
+      type: 'failure',
+      code: 'host-incompatible',
+      partial: false,
+      // The candidate whose Workshop controls could not be read, whatever the read path.
+      diagnostic: { stage: 'ownership-scan', field: 'worldbook-control-entry' },
+    });
+    expect(errors).toHaveBeenCalledOnce();
+  });
+
+  it('reports the readable installation and an incomplete ownership check for the same host', async () => {
+    const { harness, unreadable } = await unreadableCandidateHost();
+    const inspection = await harness.inspect();
+    expect(inspection.coverage.worldbooksComplete).toBe(false);
+    expect(inspection.currentCard).toMatchObject({ managedHandle: recordOf(inspection, names.a).handle });
+    expect(recordOf(inspection, names.a)).toMatchObject({ status: 'bound', owner: { relation: 'current' } });
+    expect(recordOf(inspection, unreadable)).toMatchObject({
+      status: 'unreadable',
+      owner: { relation: 'unknown', linkedByCurrentCard: false },
+      diagnostic: { reason: 'host-http-error', providerStatus: 500 },
+      actions: [],
+    });
   });
 
   it('narrows to the current card and blocks deletion without every card\'s links', async () => {
