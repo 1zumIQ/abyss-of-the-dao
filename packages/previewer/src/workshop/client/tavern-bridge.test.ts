@@ -3,6 +3,8 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import {
   encodeWorkshopTavernSnapshotBytesV1,
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+  WORKSHOP_TAVERN_HANDSHAKE_TIMEOUT_MS,
+  WORKSHOP_TAVERN_OPERATION_TIMEOUT_MS,
   WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   workshopTavernConnectionRequestCodec,
@@ -143,11 +145,11 @@ function ready(actionId = 'connect_0123456789') {
 function terminalReady(
   terminalActionId: string,
   actionId = 'connect_0123456789',
+  identity: Readonly<{ channelId: string; sessionNonce: string }> = { channelId, sessionNonce },
 ) {
   return workshopTavernHostMessageCodec.encode({
     source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
-    channelId,
-    sessionNonce,
+    ...identity,
     type: 'terminal-ready',
     actionId,
     releaseId: 'release-1',
@@ -327,25 +329,35 @@ function applyResult(actionId: string) {
   });
 }
 
-/** A ready bridge whose pending apply the host admitted and is still writing. */
-async function startAdmittedApply(actionId: string) {
+/**
+ * A ready bridge with one pending apply the host received and, when
+ * `admitted`, acknowledged as writing.
+ */
+async function startApply(actionId: string, admitted = true) {
   const harness = createWindowHarness();
   const { bridge, disconnect, channel } = createBridgeHarness(harness, {
     createActionId: () => actionId,
+  });
+  let deliver!: () => void;
+  const delivered = new Promise<void>((resolve) => {
+    deliver = resolve;
   });
   channel.port2.addEventListener('message', (event) => {
     const decoded = workshopTavernFrameMessageCodec.decode(event.data);
     if (decoded.data.type === 'handshake') {
       channel.port2.postMessage(ready(decoded.data.actionId));
     } else if (decoded.data.type === 'apply-prepared') {
-      channel.port2.postMessage(workshopTavernHostMessageCodec.encode({
-        source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
-        channelId,
-        sessionNonce,
-        type: 'apply-state',
-        actionId,
-        state: 'mutating',
-      }));
+      if (admitted) {
+        channel.port2.postMessage(workshopTavernHostMessageCodec.encode({
+          source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+          channelId,
+          sessionNonce,
+          type: 'apply-state',
+          actionId,
+          state: 'mutating',
+        }));
+      }
+      deliver();
     }
   });
   channel.port2.start();
@@ -357,7 +369,7 @@ async function startAdmittedApply(actionId: string) {
   } as unknown as MessageEvent<unknown>);
   await waitForBridgeStatus(bridge, 'ready');
   let admit!: () => void;
-  const admitted = new Promise<void>((resolve) => {
+  const admission = new Promise<void>((resolve) => {
     admit = resolve;
   });
   const settlements: unknown[] = [];
@@ -371,7 +383,8 @@ async function startAdmittedApply(actionId: string) {
       return error;
     },
   );
-  await admitted;
+  await delivered;
+  if (admitted) await admission;
   return {
     harness,
     bridge,
@@ -2124,7 +2137,7 @@ describe('Workshop Tavern iframe bridge', () => {
   ])('sends no business request through a terminal-only port %s', async (_, loseBusinessPort) => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const actionId = 'apply_terminal_only_0123456789';
-    const apply = await startAdmittedApply(actionId);
+    const apply = await startApply(actionId);
     const statuses: string[] = [];
     const reads: Promise<unknown>[] = [];
     const read = () => {
@@ -2150,6 +2163,84 @@ describe('Workshop Tavern iframe bridge', () => {
 
     apply.close();
     replay.close();
+  });
+
+  it.each([
+    {
+      deadline: 'the terminal-recovery deadline',
+      admitted: true,
+      wait: WORKSHOP_TAVERN_HANDSHAKE_TIMEOUT_MS,
+      reported: { interruptedOperation: 'apply' },
+    },
+    {
+      deadline: 'the operation deadline',
+      admitted: false,
+      wait: WORKSHOP_TAVERN_OPERATION_TIMEOUT_MS,
+      reported: { controllerCode: 'apply-outcome-unknown' },
+    },
+  ])('acknowledges its terminal after $deadline without settling the apply again', async ({
+    admitted,
+    wait,
+    reported,
+  }) => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const actionId = 'apply_late_terminal_0123456789';
+    const apply = await startApply(actionId, admitted);
+    // Only an admitted apply waits through terminal recovery after a port error.
+    if (admitted) apply.channel.port1.dispatchEvent(new MessageEvent('messageerror'));
+    await vi.advanceTimersByTimeAsync(wait);
+    await expect(apply.outcome).resolves.toMatchObject(reported);
+    const ended = apply.bridge.getSnapshot();
+
+    const replay = offerTerminalReplay(apply.harness, actionId);
+    await replay.acknowledged;
+
+    expect(replay.received).toEqual(['handshake', 'terminal-ack']);
+    expect(apply.settlements).toHaveLength(1);
+    expect(apply.bridge.getSnapshot()).toBe(ended);
+
+    apply.close();
+    replay.close();
+  });
+
+  const staleActionId = 'apply_stale_terminal_0123456789';
+  it.each([
+    { other: 'action', terminalActionId: 'apply_other_0123456789', channelId, sessionNonce },
+    { other: 'channel', terminalActionId: staleActionId, channelId: 'channel_other_0123456789', sessionNonce },
+    { other: 'session', terminalActionId: staleActionId, channelId, sessionNonce: 'session_other_0123456789' },
+  ])('refuses a late terminal offer for another $other', async ({
+    terminalActionId,
+    channelId: offeredChannelId,
+    sessionNonce: offeredSessionNonce,
+  }) => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const apply = await startApply(staleActionId);
+    apply.channel.port1.dispatchEvent(new MessageEvent('messageerror'));
+    await vi.advanceTimersByTimeAsync(WORKSHOP_TAVERN_HANDSHAKE_TIMEOUT_MS);
+    const ended = apply.bridge.getSnapshot();
+    const stale = new MessageChannel();
+    const closeStalePort = vi.spyOn(stale.port1, 'close');
+    const handshake = vi.spyOn(stale.port1, 'postMessage');
+
+    apply.harness.dispatch('message', {
+      source: apply.harness.parent,
+      origin: 'https://tavern.example',
+      ports: [stale.port1],
+      data: terminalReady(terminalActionId, 'connect_0123456789', {
+        channelId: offeredChannelId,
+        sessionNonce: offeredSessionNonce,
+      }),
+    } as unknown as MessageEvent<unknown>);
+
+    expect(closeStalePort).toHaveBeenCalledOnce();
+    expect(handshake).not.toHaveBeenCalled();
+    expect(apply.bridge.getSnapshot()).toBe(ended);
+    expect(apply.settlements).toHaveLength(1);
+
+    apply.close();
+    stale.port2.close();
   });
 
   it('settles the active apply before publishing a deferred session invalidation', async () => {

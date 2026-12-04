@@ -194,6 +194,7 @@ type PendingAction =
     resolve(result: WorkshopTavernApplyResultV1): void;
     onState?: (state: WorkshopTavernApplyStateV1) => void;
     admitted: boolean;
+    terminal?: ConsumedApplyTerminal;
   })
   | (PendingActionBase & Readonly<{
     kind: 'cancel';
@@ -212,6 +213,7 @@ type PendingAction =
     resolve(result: WorkshopTavernMaintenanceResultV1): void;
     onState?: (state: WorkshopTavernApplyStateV1) => void;
     admitted: boolean;
+    terminal?: ConsumedApplyTerminal;
   });
 
 type MutationPendingAction = Extract<PendingAction, { kind: 'apply' | 'apply-maintenance' }>;
@@ -237,6 +239,12 @@ type ActionDelivery = Readonly<{
   transfer?: Transferable[];
 }>;
 
+/**
+ * A mutation terminal the frame no longer waits for: one it received, or one
+ * whose caller it already settled as possibly written. The host keeps its
+ * writer latch until that terminal is acknowledged, so a replay of it is
+ * acknowledged again without settling the caller twice.
+ */
 type ConsumedApplyTerminal = Readonly<{
   actionId: string;
   channelId: string;
@@ -407,15 +415,27 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     return true;
   }
 
+  /**
+   * A mutation settled here without its terminal may still be writing; the
+   * host releases its writer only after that terminal's ACK, which may now
+   * arrive after this frame stopped waiting.
+   */
+  function retainUnreceivedTerminal(pending: PendingAction): void {
+    if (isMutationPending(pending) && pending.terminal) {
+      consumedApplyTerminal = pending.terminal;
+    }
+  }
+
   function rejectPending(): void {
     deferredInvalidation = null;
     for (const [actionId, pending] of [...pendingActions]) {
-      settlePending(actionId, pending, (current) => {
+      const settled = settlePending(actionId, pending, (current) => {
         // A pending apply may already have written to Tavern.
         current.reject(new WorkshopTavernSessionTerminatedError({
           interruptedOperation: current.kind,
         }));
       });
+      if (settled) retainUnreceivedTerminal(pending);
     }
   }
 
@@ -501,6 +521,13 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     const startedAt = performance.now();
     return new Promise<TResult>((resolve, reject) => {
       const pending = createPending(resolve, reject);
+      if (isMutationPending(pending)) {
+        pending.terminal = Object.freeze({
+          actionId,
+          channelId: active.channelId,
+          sessionNonce: active.sessionNonce,
+        });
+      }
       pendingActions.set(actionId, pending);
       try {
         pending.timer = setTimer(() => {
@@ -635,11 +662,14 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         ) {
           return;
         }
-        closeConnection({
-          status: 'invalidated',
-          reason: 'reloaded',
-          dismissible: false,
-        });
+        // A frame that already reported its session ended keeps that report.
+        closeConnection(state.status === 'failed' || state.status === 'invalidated'
+          ? state
+          : {
+              status: 'invalidated',
+              reason: 'reloaded',
+              dismissible: false,
+            });
       });
     }
   }
@@ -676,6 +706,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     });
     if (settled) {
       notifyMutationTerminal({ kind: mutationTerminalKind(pending), outcome: 'unknown' });
+      retainUnreceivedTerminal(pending);
     }
     applyOutcomeUnknown = true;
     setModalDismissible(false);
@@ -961,6 +992,13 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     );
   }
 
+  function offersConsumedTerminal(message: WorkshopTavernHostMessage): boolean {
+    return message.type === 'terminal-ready'
+      && consumedApplyTerminal?.actionId === message.terminalActionId
+      && consumedApplyTerminal.channelId === message.channelId
+      && consumedApplyTerminal.sessionNonce === message.sessionNonce;
+  }
+
   function receiveWindowMessage(event: MessageEvent<unknown>): void {
     if (
       leases === 0
@@ -1006,7 +1044,11 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       event.ports[0].close();
       return;
     }
-    if (applyOutcomeUnknown) {
+    if (
+      applyOutcomeUnknown
+      && !(decoded.success && offersConsumedTerminal(decoded.data.data))
+    ) {
+      // Only the unknown mutation's own terminal may still be acknowledged.
       event.ports[0]?.close();
       return;
     }
@@ -1036,11 +1078,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     const terminalRecoveryOffer = ready.type === 'terminal-ready'
       && (
         isMutationPending(pendingTerminal)
-        || (
-          consumedApplyTerminal?.actionId === ready.terminalActionId
-          && consumedApplyTerminal.channelId === ready.channelId
-          && consumedApplyTerminal.sessionNonce === ready.sessionNonce
-        )
+        || offersConsumedTerminal(ready)
         || state.status === 'connecting'
       );
     if (state.status !== 'connecting' && !terminalRecoveryOffer) {
