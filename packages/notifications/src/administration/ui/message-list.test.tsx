@@ -36,18 +36,18 @@ function personal(items: AdminMessageList['items'], total = items.length): Respo
 
 type Call = Readonly<{ url: URL; method: string; body: unknown }>;
 
-function serve(respond: (call: Call) => Response | undefined) {
+function serve(respond: (call: Call) => Response | Promise<Response> | undefined) {
   const calls: Call[] = [];
   vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
     const call = { url: new URL(path, 'https://admin.test'), method: init?.method ?? 'GET', body: init?.body ? JSON.parse(String(init.body)) as unknown : undefined };
     calls.push(call);
-    return respond(call) ?? personal([approved, legacy, welcome], 6_912);
+    return await respond(call) ?? personal([approved, legacy, welcome], 6_912);
   });
   return calls;
 }
 
-function mount() {
-  return render(<AdministrationTestHost searchParams="?tab=personal"><NotificationAdministrationPage /></AdministrationTestHost>);
+function mount(searchParams = '?tab=personal') {
+  return render(<AdministrationTestHost searchParams={searchParams}><NotificationAdministrationPage /></AdministrationTestHost>);
 }
 
 /** The cell of `row` under the column headed `column`. */
@@ -180,6 +180,52 @@ describe('personal notifications', () => {
     expect(post.url.pathname).toBe(`${ADMINISTRATION_TEST_API_PATH}/retractions`);
     expect(retractNotificationsCommandCodec.decode(post.body).data.target)
       .toEqual({ type: 'filter', filter: { search: '', sender: null, sent: '7d', read: 'any' } });
+  });
+
+  describe('after widening a filter while its rows load', () => {
+    /**
+     * Opens the list narrowed to one sender, then picks any sender while the wider read is held
+     * on the network; `release` answers it with the wider total.
+     */
+    async function widen() {
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => { release = resolve; });
+      const calls = serve((call) => {
+        if (call.method === 'POST') return Response.json(retractNotificationsResultCodec.encode({ retracted: 6_912, remaining: false }));
+        if (call.url.searchParams.has('sender')) return personal([approved], 1);
+        return held.then(() => personal([approved, legacy, welcome], 6_912));
+      });
+      mount(`?tab=personal&sender=${encodeURIComponent(review.key)}`);
+      await openTable();
+      fireEvent.pointerDown(screen.getByRole('button', { name: chip(t('senderColumn'), review.name) }), { button: 0, ctrlKey: false });
+      fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitemradio', { name: t('any') }));
+      await waitFor(() => expect(lists(calls).at(-1)!.url.searchParams.has('sender')).toBe(false));
+      return { calls, release };
+    }
+
+    it('holds selection on the narrower filter’s rows until the wider rows arrive', async () => {
+      await widen();
+
+      expect(screen.getByRole('checkbox', { name: t('selectMessage', { title: approved.title, recipient: '清风' }) })).toBeDisabled();
+      expect(screen.getByRole('checkbox', { name: t('selectPage') })).toBeDisabled();
+    });
+
+    it('retracts the wider filter by its own total once its rows arrive', async () => {
+      const { calls, release } = await widen();
+
+      release();
+      await waitFor(() => expect(screen.getByRole('checkbox', { name: t('selectPage') })).toBeEnabled());
+      fireEvent.click(screen.getByRole('checkbox', { name: t('selectPage') }));
+      const bar = screen.getByRole('region', { name: t('selection') });
+      fireEvent.click(within(bar).getByRole('button', { name: t('selectAll', { count: '6,912' }) }));
+      fireEvent.click(within(bar).getByRole('button', { name: t('retractAction') }));
+      fireEvent.click(within(await screen.findByRole('dialog', { name: t('retractHeading', { count: '6,912' }) }))
+        .getByRole('button', { name: t('retract') }));
+
+      await waitFor(() => expect(calls.some((call) => call.method === 'POST')).toBe(true));
+      expect(retractNotificationsCommandCodec.decode(calls.find((call) => call.method === 'POST')!.body).data.target)
+        .toEqual({ type: 'filter', filter: { search: '', sender: null, sent: '7d', read: 'any' } });
+    });
   });
 
   it('retracts picked rows by ID and repeats until nothing remains', async () => {
