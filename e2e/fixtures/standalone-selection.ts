@@ -9,6 +9,7 @@ const standaloneSpecs = new Set([
   'fortune-category-contrast.spec.ts',
   'mobile-controls.spec.ts',
   'mobile-filters.spec.ts',
+  'wiki-detail-long-values.spec.ts',
   'wiki-modal-overlays.spec.ts',
 ]);
 
