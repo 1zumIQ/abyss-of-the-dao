@@ -1502,14 +1502,11 @@ function startTerminalReplayAttempt(
     }
     if (message.type === 'terminal-ack') {
       finishMutationTerminal(state, session, message.actionId);
-      return;
     }
-    failConnection(
-      state,
-      session,
-      'frame message sequencing',
-      new WorkshopTavernRuntimeError('frame-message-out-of-order'),
-    );
+    // Like a business port in recovery, this port resumes no capability. A
+    // shipped page may still send a business request on it after replay
+    // reports ready; dropping that request keeps the terminal and its ACK on
+    // this port instead of interrupting delivery for another replay round.
   };
   portChannel.port1.addEventListener('message', onMessage);
   portChannel.port1.addEventListener('messageerror', () => {

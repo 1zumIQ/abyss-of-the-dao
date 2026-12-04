@@ -11,6 +11,7 @@ import {
   type WorkshopTavernApplyPlanV2,
   type WorkshopTavernApplyPhaseV1,
   type WorkshopTavernArtifactTransferV1,
+  type WorkshopTavernHostMessage,
   type WorkshopTavernInstallationInspectionV1,
   type WorkshopTavernMaintenanceRepairV1,
   type WorkshopTavernMaintenanceSummaryV1,
@@ -242,6 +243,12 @@ type ConsumedApplyTerminal = Readonly<{
   sessionNonce: string;
 }>;
 
+function isMutationTerminalMessage(message: WorkshopTavernHostMessage): boolean {
+  return message.type === 'result'
+    || message.type === 'maintenance-result'
+    || message.type === 'failure';
+}
+
 const UNAVAILABLE_STATE: WorkshopTavernBridgeState =
   Object.freeze({ status: 'unavailable' });
 const CONNECTING_STATE: WorkshopTavernBridgeState =
@@ -439,6 +446,9 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     const active = connection;
     if (
       !active
+      || !active.ready
+      // A terminal-only recovery port resumes no business capability.
+      || active.terminalActionId !== null
       || state.status !== 'ready'
       || deferredInvalidation !== null
     ) {
@@ -594,11 +604,11 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   function acknowledgeApplyTerminal(
     active: Connection,
     actionId: string,
-    replay: boolean,
   ): void {
     // Promise settlement is deliberately complete before this function runs.
     // Keeping the consumed identity lets a replay receive another ACK without
     // ever resolving or rejecting the same action twice.
+    const replay = active.terminalActionId !== null;
     consumedApplyTerminal = Object.freeze({
       actionId,
       channelId: active.channelId,
@@ -727,6 +737,10 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         sessionNonce: active.sessionNonce,
         dismissible,
       });
+      // A terminal-only recovery port delivers one retained terminal. It
+      // never becomes the business-ready session, so neither the connected
+      // state nor any action can reach the host through it.
+      if (active.terminalActionId !== null) return;
       publish({
         status: 'ready',
         releaseId: message.releaseId,
@@ -737,7 +751,18 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       synchronizeReportingConsent();
       return;
     }
-    if (!active.ready || state.status !== 'ready') {
+    const terminalOnly = active.terminalActionId !== null;
+    if (
+      !active.ready
+      || (terminalOnly
+        // A terminal-only port carries its retained terminal, plus any live
+        // host theme for a business session it never resumes.
+        ? message.type !== 'theme' && (
+          !isMutationTerminalMessage(message)
+          || message.actionId !== active.terminalActionId
+        )
+        : state.status !== 'ready')
+    ) {
       failConnection(
         'port_message_sequencing',
         new WorkshopTavernClientRuntimeError('port-message-out-of-order'),
@@ -773,7 +798,9 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         );
         return;
       }
-      publish({ ...state, theme: message.theme });
+      if (!terminalOnly && state.status === 'ready') {
+        publish({ ...state, theme: message.theme });
+      }
       return;
     }
     if (message.type === 'modal-state') {
@@ -797,12 +824,12 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         });
         if (settled) {
           notifyMutationTerminal({ kind: 'apply', outcome: 'result' });
-          acknowledgeApplyTerminal(active, message.actionId, false);
+          acknowledgeApplyTerminal(active, message.actionId);
         }
         return;
       }
       if (active.terminalActionId === message.actionId) {
-        acknowledgeApplyTerminal(active, message.actionId, true);
+        acknowledgeApplyTerminal(active, message.actionId);
       }
       return;
     }
@@ -817,12 +844,12 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         });
         if (settled) {
           notifyMutationTerminal({ kind: 'maintenance', outcome: 'result' });
-          acknowledgeApplyTerminal(active, message.actionId, false);
+          acknowledgeApplyTerminal(active, message.actionId);
         }
         return;
       }
       if (active.terminalActionId === message.actionId) {
-        acknowledgeApplyTerminal(active, message.actionId, true);
+        acknowledgeApplyTerminal(active, message.actionId);
       }
       return;
     }
@@ -838,14 +865,14 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       });
       if (settled) {
         notifyMutationTerminal({ kind: mutationTerminalKind(pending), outcome: 'failure' });
-        acknowledgeApplyTerminal(active, message.actionId, false);
+        acknowledgeApplyTerminal(active, message.actionId);
       }
       return;
     }
     if (!pending) {
       if (message.type === 'failure') {
         if (active.terminalActionId === message.actionId) {
-          acknowledgeApplyTerminal(active, message.actionId, true);
+          acknowledgeApplyTerminal(active, message.actionId);
         }
         return;
       }
@@ -1032,6 +1059,10 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       cancelConnectionDeadline();
     }
     discardAttempt();
+    if (ready.type === 'terminal-ready' && state.status === 'ready') {
+      // The business port just closed; its replacement only replays a terminal.
+      publish(CONNECTING_STATE);
+    }
     const port = event.ports[0];
     const attempt: Connection = {
       attemptId: ready.actionId,
