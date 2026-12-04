@@ -411,6 +411,18 @@ function DoctorView({
       {doctor.healthy ? (
         <EmptyState description={t('doctor.healthy')} icon={<ShieldCheck />} title={t('doctor.healthyTitle')} />
       ) : null}
+      {doctor.unchecked.length > 0 ? (
+        <Group
+          description={t('doctor.uncheckedDescription', { count: doctor.unchecked.length })}
+          title={t('doctor.uncheckedTitle')}
+        >
+          <ul className={styles.rows}>
+            {doctor.unchecked.map((record) => (
+              <RecordRow cardName={cardName} current={false} key={record.handle} record={record} t={t} />
+            ))}
+          </ul>
+        </Group>
+      ) : null}
       {problems.length > 0 ? (
         <Group title={t('doctor.problems')}>
           <ul className={styles.rows}>
@@ -817,8 +829,10 @@ function CoverageNotices({ inspection, busy, onRetry, onContinue, t }: Readonly<
 }>) {
   const { coverage, omittedRecordCount } = inspection;
   const diagnostic = inspection.records.find((record) => record.diagnostic?.field === 'worldbook-bindings')?.diagnostic;
+  const unreadable = inspection.records.filter((record) => record.status === 'unreadable').length;
   const notes = [
-    coverage.worldbooksComplete ? null : t('coverage.omittedWorldbooks', { count: coverage.omittedWorldbookCount }),
+    coverage.omittedWorldbookCount === 0 ? null : t('coverage.omittedWorldbooks', { count: coverage.omittedWorldbookCount }),
+    unreadable === 0 ? null : t('coverage.unreadableWorldbooks', { count: unreadable }),
     coverage.characterLinks === 'all-cards' ? null : t('coverage.linksCurrentOnly'),
     coverage.characterLinks === 'all-cards' ? null : characterLinkFailureText(diagnostic, t),
     omittedRecordCount === 0 ? null : t('coverage.omittedRecords', { count: omittedRecordCount }),
