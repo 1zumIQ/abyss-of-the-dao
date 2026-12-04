@@ -143,6 +143,17 @@ describe('Workshop publication HTTP contracts', () => {
     }).success).toBe(false);
   });
 
+  it('names the terminal attempt a recovery acknowledges', () => {
+    expect(retryWorkshopPublicationCommandSchemaV1.parse({
+      schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
+      data: { clientRequestId: ids.clientRequest, terminalAttemptId: ids.attempt },
+    }).data).toEqual({ clientRequestId: ids.clientRequest, terminalAttemptId: ids.attempt });
+    expect(retryWorkshopPublicationCommandSchemaV1.safeParse({
+      schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
+      data: { clientRequestId: ids.clientRequest, terminalAttemptId: 'latest' },
+    }).success).toBe(false);
+  });
+
   it('binds a manual retry to a versioned UUIDv7 idempotency command', () => {
     expect(retryWorkshopPublicationCommandSchemaV1.parse({
       schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
