@@ -307,15 +307,32 @@ describe('Opening directory client', () => {
     await rejected;
   });
 
-  it('keeps access prompts free of failure diagnostics', async () => {
+  it.each([
+    { code: 'unauthenticated', httpStatus: 401 },
+    { code: 'forbidden', httpStatus: 403 },
+  ] as const)('reveals the access gate without failure diagnostics for a structured $code reply', async ({ code, httpStatus }) => {
     const harness = createHarness();
     const loading = harness.client.load().catch(() => undefined);
     await harness.ready();
     const { nonce, requestId } = harness.latestLoad();
-    harness.message({ type: 'error', nonce, requestId, code: 'unauthenticated', reason: 'http-status', httpStatus: 401 });
+    harness.message({ type: 'error', nonce, requestId, code, reason: 'http-status', httpStatus });
     await loading;
-    expect(harness.client.getSnapshot()).toMatchObject({ status: 'access-required', error: { code: 'unauthenticated' } });
+    expect(harness.client.getSnapshot()).toMatchObject({ status: 'access-required', error: { code } });
     expect(harness.client.getSnapshot().error?.failure).toBeUndefined();
+    expect(harness.iframe.hidden).toBe(false);
+  });
+
+  it('keeps the loaded directory and copyable HTTP 403 evidence when a proxy rejects a refresh', async () => {
+    const harness = createHarness();
+    const initial = harness.client.load();
+    await harness.ready(); harness.result(directory()); await initial;
+    const refresh = harness.client.refresh();
+    await vi.advanceTimersByTimeAsync(0);
+    const rejected = expect(refresh).rejects.toMatchObject(directoryFailure(UNAVAILABLE, 'HTTP 403'));
+    harness.message({ ...harness.latestLoad(), type: 'error', code: 'unavailable', reason: 'http-status', httpStatus: 403 });
+    await rejected;
+    expect(harness.client.getSnapshot()).toMatchObject({ status: 'error', directory: directory(), error: { code: 'unavailable' } });
+    expect(harness.client.getSnapshot().error?.failure?.diagnostic).toContain('HTTP 403');
   });
 
   it('times out an unanswered request and releases its timer', async () => {
