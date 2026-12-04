@@ -2594,7 +2594,10 @@ export const workshopTavernInstallationRecordSchemaV1 = z.strictObject({
 export const workshopTavernInstallationInspectionSchemaV1 = z.strictObject({
   inspectionId: opaqueIdSchema,
   coverage: z.strictObject({
-    /** False when unreadable names or budgets left Workshop books unlisted. */
+    /**
+     * False when unreadable names or budgets left Workshop books unlisted, or
+     * a listed book could not be read and its ownership is unknown.
+     */
     worldbooksComplete: z.boolean(),
     omittedWorldbookCount: z.number().int().min(0).max(WORKSHOP_TAVERN_READ_LIMITS.worldbookNames),
     /** `current-card` when other cards' saved links could not be read. */
