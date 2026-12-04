@@ -47,7 +47,7 @@ export async function persistWorldbook(
   const matchesPreflight = () => matchesCached(get.call(cache, name));
   const assertCacheMatches = () => {
     const cached = hasWorkingCopy();
-    if (cached && !matchesPreflight()) throwMutationConflict('Workshop Worldbook has a different local edit');
+    if (cached && !matchesPreflight()) throwMutationConflict('Workshop Worldbook has a different local edit', 'cache-diverged');
     return cached;
   };
   let wasCached = assertCacheMatches();
