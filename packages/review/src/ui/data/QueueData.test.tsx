@@ -310,6 +310,41 @@ describe('Review desk Publishing retry', () => {
     expect(operationsReadsAfterRetry(fetchStub).map((url) => url.searchParams.has('cursor')))
       .toEqual([true]);
   });
+
+  it.each([
+    ['the shown first page', false],
+    ['a later page', true],
+  ])('a retry whose reload of %s fails stays registered over the older list', async (_page, later) => {
+    let registered = false;
+    const unavailable: Reply = {
+      status: 503,
+      body: { schemaVersion: 1, data: { code: 'REVIEW_INFRASTRUCTURE_FAILED', message: 'Private detail' } },
+    };
+    const running = task(2, 'running');
+    const fetchStub = serve({
+      [operationsPath]: (url) => {
+        if (registered) return unavailable;
+        if (!later || url.searchParams.has('cursor')) return ok({ items: [retried], nextCursor: null });
+        return ok({
+          items: [running],
+          nextCursor: { updatedAt: running.operation.updatedAt, releasePublicationId: running.operation.releasePublicationId },
+        });
+      },
+      [attemptsPath]: () => {
+        registered = true;
+        return receipt;
+      },
+    });
+    renderDesk({ view: 'publishing', packageType: 'all' });
+    if (later) fireEvent.click(await screen.findByRole('button', { name: shell('pagerlabels.nextPage') }));
+
+    await retryRow(fetchStub);
+
+    expect(await screen.findByText(tc('publicationretry.theLatestStateCouldNotBeLoadedReloadOnly', {
+      value1: tc('publicationretry.retryRegisteredPublicationContinuesFromCurrentProgress'),
+    }))).toBeVisible();
+    expect(fetchStub.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
+  });
 });
 
 describe('Review desk Decided tab', () => {
