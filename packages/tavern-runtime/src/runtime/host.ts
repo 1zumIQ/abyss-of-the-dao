@@ -123,7 +123,12 @@ type ActiveSession = {
     | 'mutation-settling'
     | 'failed';
   attempt: ConnectionAttempt | null;
-  connectionRequested: boolean;
+  /**
+   * The accepted discovery request. A same-origin replacement keeps the frame
+   * window and origin, so only its `documentId` tells a replacement document
+   * from a repeat of the first; shipped pages send none.
+   */
+  connectionRequest: Readonly<{ documentId: string | null }> | null;
   externalAuthBridge: ExternalAuthHostBridge | undefined;
   recovery: SessionRecovery | null;
   retryTimer: ReturnType<typeof setTimeout> | null;
@@ -752,14 +757,18 @@ function receiveLifecycleMessage(
   }
   const requested = workshopTavernConnectionRequestCodec.safeDecode(event.data);
   if (requested.success) {
+    const documentId = requested.data.data.documentId ?? null;
+    const accepted = session.connectionRequest;
     if (
       event.ports.length !== 0
       || state.mutation !== null
-      || session.connectionRequested
       || session.attempt?.handshakeReceived
       || (session.phase !== 'frame-loading' && session.phase !== 'offer-sent')
+      // Repeats keep their document's offer. Only a request naming another
+      // document, sent after its predecessor was replaced, needs a new one.
+      || (accepted !== null && (documentId === null || documentId === accepted.documentId))
     ) return;
-    session.connectionRequested = true;
+    session.connectionRequest = Object.freeze({ documentId });
     // A listener may start before load. The initial document's load still owns
     // navigation completion; a request can only accelerate an already loaded frame.
     if (session.phase === 'offer-sent') startConnectionAttempt(state, session);
@@ -1909,12 +1918,12 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
     failConnection(state, session, 'session offer delivery', error);
     return;
   }
-  if (!session.connectionRequested) {
+  if (session.connectionRequest === null) {
     // Shipped clients cannot request an offer; preserve their discovery cadence.
     // A requested offer is the final window message in this ordered stream and
     // remains usable until handshake or the document's bounded startup deadline.
     session.retryTimer = setTimeout(() => {
-      if (!session.connectionRequested) startConnectionAttempt(state, session);
+      if (session.connectionRequest === null) startConnectionAttempt(state, session);
     }, WORKSHOP_TAVERN_LEGACY_OFFER_RETRY_MS);
   }
 }
@@ -1966,7 +1975,7 @@ function loadSessionFrame(state: HostState, modal: ModalElements): void {
     iframe,
     phase: 'frame-loading',
     attempt: null,
-    connectionRequested: false,
+    connectionRequest: null,
     externalAuthBridge: undefined,
     recovery: null,
     retryTimer: null,
@@ -1983,7 +1992,7 @@ function loadSessionFrame(state: HostState, modal: ModalElements): void {
     if (state.active !== session || iframe.contentWindow === null) return;
     const isInitialDocumentLoad = session.phase === 'frame-loading'
       || (session.phase === 'offer-sent'
-        && !session.connectionRequested
+        && session.connectionRequest === null
         && !session.attempt?.handshakeReceived
         && state.mutation === null);
     if (!isInitialDocumentLoad) {

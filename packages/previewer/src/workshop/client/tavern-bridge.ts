@@ -270,6 +270,15 @@ function randomActionId(): string {
     .join('')}`;
 }
 
+/** Names this document in discovery, so a host can tell it from a document it replaced. */
+function randomDocumentId(): string {
+  const bytes = new Uint8Array(18);
+  globalThis.crypto.getRandomValues(bytes);
+  return `document_${[...bytes]
+    .map((value) => value.toString(16).padStart(2, '0'))
+    .join('')}`;
+}
+
 export function createWorkshopTavernBridgeClient(options: Readonly<{
   targetWindow: WorkshopTavernWindowPort;
   reportingAvailable: boolean;
@@ -278,6 +287,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   clearTimer?: TimeoutCanceller;
 }>): WorkshopTavernBridgeClient {
   const createActionId = options.createActionId ?? randomActionId;
+  const documentId = randomDocumentId();
   const setTimer = options.setTimer ?? scheduleGlobalTimeout;
   const clearTimer = options.clearTimer ?? cancelGlobalTimeout;
   const listeners = new Set<() => void>();
@@ -1227,6 +1237,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
               workshopTavernConnectionRequestCodec.encode({
                 source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
                 type: 'request-connection',
+                documentId,
               }),
               '*',
             );

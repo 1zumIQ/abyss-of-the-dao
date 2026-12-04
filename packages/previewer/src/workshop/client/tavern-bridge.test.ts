@@ -2442,6 +2442,22 @@ describe('Workshop Tavern iframe bridge', () => {
     vi.useRealTimers();
   });
 
+  it('names its own document in every discovery request', () => {
+    const harness = createWindowHarness();
+    const requestedDocuments = () => parentMessageCalls(harness, workshopTavernConnectionRequestCodec)
+      .map(([message]) => workshopTavernConnectionRequestCodec.decode(message).data.documentId);
+    const page = createWorkshopTavernBridgeClient({ reportingAvailable: false, targetWindow: harness.target });
+    page.connect()();
+    page.connect()();
+    const [first, repeated] = requestedDocuments();
+    expect(repeated).toBe(first);
+
+    // A replacement document evaluates its own bridge module.
+    const replacement = createWorkshopTavernBridgeClient({ reportingAvailable: false, targetWindow: harness.target });
+    replacement.connect()();
+    expect(requestedDocuments()[2]).not.toBe(first);
+  });
+
   it('holds one lazy document lease until persisted pagehide', async () => {
     const harness = createWindowHarness();
     vi.stubGlobal('window', harness.target);
@@ -2453,7 +2469,11 @@ describe('Workshop Tavern iframe bridge', () => {
       expect(parentMessageCalls(harness, workshopTavernConnectionRequestCodec)).toEqual([[
         {
           schemaVersion: 1,
-          data: { source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE, type: 'request-connection' },
+          data: {
+            source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+            type: 'request-connection',
+            documentId: expect.stringMatching(/^document_[0-9a-f]{36}$/u),
+          },
         },
         '*',
       ]]);
