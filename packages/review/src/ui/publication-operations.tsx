@@ -119,7 +119,7 @@ export function PublicationOperations({
                       value1: failureSummary(failure),
                       value2: operation.failure.retryable
                         ? translateCopy('publicationoperations.canBeRetried')
-                        : translateCopy('publicationoperations.needsANewSubmission'),
+                        : translateCopy('publicationoperations.canBeRestartedFromItsRecord'),
                     })
                     : null;
                   return (
