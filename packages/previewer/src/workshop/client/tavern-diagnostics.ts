@@ -34,8 +34,8 @@ import {
  * `partially-written` when some writes were confirmed and the failed one is
  * known not to have been applied, or when every write was confirmed but the
  * final readback proved the saved state differs from the target;
- * `possibly-partial` after a failed write whose completion is unknown (or a
- * host that could not say); and `written-unverified` when every submitted
+ * `possibly-partial` when some writes were confirmed and another's
+ * completion is unknown (or a host that could not say); and `written-unverified` when every submitted
  * write was confirmed but final verification could not compare the saved
  * state with the target. `unknown`: no write is known to have completed, but
  * one may have.
@@ -71,16 +71,20 @@ export function workshopTavernStateOutcome(error: unknown): WorkshopTavernStateO
   if (error instanceof WorkshopTavernBridgeActionError) {
     if (error.controllerCode === 'apply-outcome-unknown') return 'unknown';
     if (!error.partial) return 'not-modified';
-    // The saved state was read and is not the target, so it was not committed.
-    if (isWorkshopTavernFinalReadbackDrift(error)) return 'partially-written';
+    // The host's write completion comes first: a final readback mismatch
+    // proves the saved state is not the target, not that a write took effect.
     switch (workshopTavernApplyCompletion(error)?.completion) {
       case 'partial-confirmed': return 'partially-written';
       case 'partial-unknown': return 'possibly-partial';
       case 'unknown': return 'unknown';
-      case 'confirmed': return 'written-unverified';
+      case 'confirmed':
+        // The saved state was read and is not the target, so it was not committed.
+        return isWorkshopTavernFinalReadbackDrift(error) ? 'partially-written' : 'written-unverified';
       default:
         // A v1-v7 host sends only `partial`: a known partial change cannot
-        // be told from an unknown completion.
+        // be told from an unknown completion. Such a host confirmed every
+        // write before final verification, so a mismatch there is a change.
+        if (isWorkshopTavernFinalReadbackDrift(error)) return 'partially-written';
         return error.diagnostic?.stage === 'apply-final-verification'
           ? 'written-unverified'
           : 'possibly-partial';
