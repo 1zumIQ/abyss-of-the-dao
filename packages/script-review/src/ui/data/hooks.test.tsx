@@ -16,7 +16,11 @@ import {
   scriptReviewViewTokenFixture as viewToken,
 } from '@daoyuan/script-review/testing/report-fixtures';
 
-import { scriptReviewAnalysisRefreshInterval, useScriptReviewAnalysis } from './hooks';
+import {
+  SCRIPT_REVIEW_ADMISSION_READS,
+  scriptReviewAnalysisRefreshInterval,
+  useScriptReviewAnalysis,
+} from './hooks';
 
 const { attemptId, submissionId } = scriptReviewReportFixtureIds;
 
@@ -45,6 +49,14 @@ function wrapper({ children }: Readonly<{ children: ReactNode }>) {
   );
 }
 
+/** Lets `intervals` polling intervals pass, rendering after each as a page would. */
+async function pollFor(intervals: number): Promise<void> {
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  for (let interval = 0; interval < intervals; interval += 1) {
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+  }
+}
+
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -55,9 +67,13 @@ describe('Script Review analysis polling', () => {
     expect(scriptReviewAnalysisRefreshInterval(view(status))).toBe(5_000);
   });
 
+  it('polls a script submission without an attempt only while admission may still record one', () => {
+    expect(scriptReviewAnalysisRefreshInterval(view(null), SCRIPT_REVIEW_ADMISSION_READS - 1)).toBe(5_000);
+    expect(scriptReviewAnalysisRefreshInterval(view(null), SCRIPT_REVIEW_ADMISSION_READS)).toBe(0);
+  });
+
   it.each([
     ['a completed attempt', view('completed')],
-    ['a script submission without an attempt', view(null)],
     ['a scriptless submission', { state: 'not_applicable' } as const],
     ['unreadable attempts', { state: 'unavailable', viewToken, decisionRecord: null } as const],
     ['no loaded view', undefined],
@@ -79,6 +95,46 @@ describe('Script Review analysis polling', () => {
     expect(result.current.view).toEqual(view('completed'));
     await act(() => vi.advanceTimersByTimeAsync(15_000));
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows the first attempt once admission queues it after the review opened', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(envelope(view(null)))
+      .mockResolvedValueOnce(envelope(view('pending')));
+    vi.stubGlobal('fetch', fetch);
+    const { result } = renderHook(() => useScriptReviewAnalysis(submissionId), { wrapper });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(result.current.view).toEqual(view(null));
+
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+
+    expect(result.current.view).toEqual(view('pending'));
+  });
+
+  it('stops looking for a first attempt after the admission window', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const fetch = vi.fn(async () => envelope(view(null)));
+    vi.stubGlobal('fetch', fetch);
+    renderHook(() => useScriptReviewAnalysis(submissionId), { wrapper });
+
+    await pollFor(SCRIPT_REVIEW_ADMISSION_READS + 5);
+
+    expect(fetch).toHaveBeenCalledTimes(SCRIPT_REVIEW_ADMISSION_READS);
+  });
+
+  it('looks for a first attempt again after a reload past the admission window', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const fetch = vi.fn(async () => envelope(view(null)));
+    vi.stubGlobal('fetch', fetch);
+    const { result } = renderHook(() => useScriptReviewAnalysis(submissionId), { wrapper });
+    await pollFor(SCRIPT_REVIEW_ADMISSION_READS + 5);
+
+    await act(() => result.current.reload());
+    fetch.mockImplementation(async () => envelope(view('pending')));
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+
+    expect(result.current.view).toEqual(view('pending'));
   });
 
   it('starts polling when a reload shows a newly queued attempt', async () => {
