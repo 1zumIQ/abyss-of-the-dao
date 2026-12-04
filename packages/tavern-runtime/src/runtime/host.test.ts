@@ -13,6 +13,7 @@ import {
 import { getHostThemeObserver } from '@daoyuan/embed/protocol/host-theme';
 import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+  WORKSHOP_TAVERN_HANDSHAKE_TIMEOUT_MS,
   WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   workshopTavernConnectionRequestCodec,
@@ -1461,6 +1462,48 @@ describe('Workshop Tavern parent host', () => {
       expect(frameWindow.hostMessagesOf('terminal-ready')).toHaveLength(1);
       expect(controller.handle.mock.calls.map(([input]) => (input as WorkshopTavernFrameMessage).type))
         .not.toContain('capture-snapshot');
+    } finally {
+      controller.finishMutationIfPending();
+    }
+  });
+
+  it('releases its writer on a late matching ACK without starting another', async () => {
+    vi.useFakeTimers();
+    const controller = deferControllerMutation();
+    try {
+      installBridge();
+      const api = installWorkshopTavernHost(registration('release-1'));
+      api.open();
+      const { modal, frameWindow, childPort, offer } = await connectOpenModal();
+      beginDeferredMutation(childPort, offer);
+      await vi.waitFor(() => expect(closeButton(modal).disabled).toBe(true));
+      // The page dropped its port after an error and stopped waiting.
+      childPort.close();
+      await vi.advanceTimersByTimeAsync(WORKSHOP_TAVERN_HANDSHAKE_TIMEOUT_MS);
+      controller.finishMutation();
+      await vi.advanceTimersByTimeAsync(3 * 750);
+      frameWindow.forgetDelivered();
+      await vi.advanceTimersByTimeAsync(750);
+
+      const replay = await connectTerminalReplay(frameWindow);
+      await waitForMutationTerminal(replay.childPort);
+      replay.childPort.postMessage(workshopTavernFrameMessageCodec.encode({
+        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+        channelId: replay.offer.channelId,
+        sessionNonce: replay.offer.sessionNonce,
+        type: 'terminal-ack',
+        actionId: 'action_stale_0123456789',
+      }));
+      await vi.advanceTimersByTimeAsync(0);
+      const reload = screen.getByRole('button', { name: tavernText('Reload') });
+      expect(reload).toBeDisabled();
+      acknowledgeMutationTerminal(replay.childPort, replay.offer);
+
+      await vi.waitFor(() => expect(reload).toBeEnabled());
+      expect(closeButton(modal)).toBeEnabled();
+      expect(controller.handle.mock.calls.filter(([input]) => (
+        (input as WorkshopTavernFrameMessage).type === 'apply-prepared'
+      ))).toHaveLength(1);
     } finally {
       controller.finishMutationIfPending();
     }
