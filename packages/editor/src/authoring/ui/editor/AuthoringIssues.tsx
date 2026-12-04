@@ -126,6 +126,26 @@ type AuthoringValidationState = Readonly<{
   value: AuthoringValidationView | null;
 }>;
 
+/** A run only moves forward: queued, then running, then completed or failed. */
+const VALIDATION_RUN_PROGRESS = { queued: 0, running: 1, completed: 2, failed: 2 } as const;
+
+/**
+ * Reads of one run can arrive out of order: an editor read can capture a run
+ * as queued and arrive after its poll reported the result. An earlier state of
+ * the run already shown never replaces it; any other run does.
+ */
+function laterValidation(
+  current: AuthoringValidationView | null,
+  next: AuthoringValidationView | null,
+): AuthoringValidationView | null {
+  return current !== null
+    && next !== null
+    && next.validationRunId === current.validationRunId
+    && VALIDATION_RUN_PROGRESS[next.status] < VALIDATION_RUN_PROGRESS[current.status]
+    ? current
+    : next;
+}
+
 /**
  * Owns the unified issue list (validation findings + review feedback) for the
  * draft editor. Rendering lives in AuthoringIssuesDrawer; workspaces consume
@@ -150,13 +170,16 @@ export function AuthoringIssuesProvider({
     setValidationState({
       observedEditorValidation: editor.validation,
       observedCommittedRun: committedRun,
-      value: editor.validation,
+      value: laterValidation(validationState.value, editor.validation),
     });
   } else if (validationState.observedCommittedRun !== committedRun && committedRun !== null) {
     setValidationState({
       ...validationState,
       observedCommittedRun: committedRun,
-      value: authoringValidationFromRun(committedRun.run).validation,
+      value: laterValidation(
+        validationState.value,
+        authoringValidationFromRun(committedRun.run).validation,
+      ),
     });
   }
   const validation = validationState.value;

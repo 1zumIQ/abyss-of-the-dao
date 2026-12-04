@@ -66,6 +66,7 @@ const runId = '01890d57-02d8-7cc1-98a1-123456789a02';
 const evidenceRunId = '01890d57-02d8-7cc1-98a1-123456789a03';
 const submissionId = '01890d57-02d8-7cc1-98a1-123456789a04';
 const nextDraftId = '01890d57-02d8-7cc1-98a1-123456789a05';
+const laterRunId = '01890d57-02d8-7cc1-98a1-123456789a08';
 const failureId = '01890d57-02d8-7cc1-98a1-123456789aff';
 const submittedAt = '2026-07-19T10:00:00.000Z';
 const uuidV7Pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
@@ -352,6 +353,8 @@ function createWorkshopServer(initial: Editor) {
     get inFlight() { return inFlight; },
     get editor() { return editor; },
     update(change: (current: Editor) => Editor) { editor = change(editor); },
+    /** Stores a run state as the Draft's current validation, as the runner or another page would. */
+    recordValidation,
     setFindings(next: readonly ValidationFindingV1[]) { findings = next; },
     failValidationService() { validationService = 'failing'; },
     fail(route: RouteName, failure: Failure) { failures.set(route, failure); },
@@ -653,6 +656,34 @@ describe('VersionSubmissionWorkspace validation', () => {
 
     expect(screen.getByText(t('validationstatus.queued'))).toBeInTheDocument();
     expect(retryValidationButton()).toBeEnabled();
+    expect(submitButton()).toBeDisabled();
+  });
+
+  it('keeps a completed run when a slower shell read that saw it queued arrives later', async () => {
+    vi.useFakeTimers();
+    await renderWorkspace();
+    const releaseShellRead = server.hold('editor');
+    await click(validateButton());
+
+    server.recordValidation(passedValidation);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_500);
+    });
+    await releaseShellRead();
+    await settle();
+
+    expect(screen.getByText(t('validationstatus.validationPassed'))).toBeInTheDocument();
+    expect(submitButton()).toBeEnabled();
+  });
+
+  it('adopts a new run that a later shell read reports', async () => {
+    await renderWorkspace(editorModel({ validation: passedValidation }));
+    server.recordValidation({ ...queuedValidation, validationRunId: laterRunId });
+
+    window.dispatchEvent(new Event('focus'));
+    await settle();
+
+    expect(screen.getByText(t('validationstatus.queued'))).toBeInTheDocument();
     expect(submitButton()).toBeDisabled();
   });
 
