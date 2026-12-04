@@ -826,6 +826,40 @@ describe('EntryWorkspace entry fields', () => {
     expect(screen.getByRole('checkbox', { name: t('worldbookfields.stopScanningAfterActivation') })).toBeChecked();
   });
 
+  it('saves both the disabled recursion and text typed while it was being disabled for every entry', async () => {
+    const user = userEvent.setup();
+    const model = recursiveEntryReadModel();
+    const closedModel = structuredClone(model);
+    if (closedModel.entry.type !== 'worldbook') throw new TypeError('Expected worldbook fixture');
+    closedModel.entry.content.worldbook.extensions.exclude_recursion = true;
+    closedModel.entry.content.worldbook.extensions.prevent_recursion = true;
+    closedModel.revision = 3;
+    const bulkWrite = deferred<{ revision: number; changed: boolean }>();
+    api.disableEntryRecursion.mockReturnValueOnce(bulkWrite.promise);
+    api.getEntry.mockResolvedValue(closedModel);
+    api.updateEntry.mockResolvedValue({ revision: 4, changed: true });
+    renderWorkspace({ initialEntry: model });
+    const editor = screen.getByRole('article', { name: 'A' });
+    await user.click(within(editor).getByRole('button', { name: t('entryeditor.disableRecursionForAllEntries') }));
+    await user.type(nameField(), ' edited');
+
+    await act(async () => bulkWrite.resolve({ revision: 3, changed: true }));
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: t('worldbookfields.stopScanningAfterActivation') })).toBeChecked());
+    await user.click(saveNow());
+
+    await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
+      expectedRevision: 3,
+      entry: expect.objectContaining({
+        content: expect.objectContaining({
+          displayName: 'A edited',
+          worldbook: expect.objectContaining({
+            extensions: expect.objectContaining({ exclude_recursion: true, prevent_recursion: true }),
+          }),
+        }),
+      }),
+    })));
+  });
+
   describe('character names', () => {
     const invalidNameIssue = () => presentFindingCode('character_name_contains_forbidden_character', 'en');
     const characterName = () => screen.getByRole('textbox', { name: t('entryeditor.characterName') });
