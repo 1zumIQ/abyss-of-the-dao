@@ -90,8 +90,23 @@ export function createOwnerHost(options: OwnerHostOptions = {}) {
     setTimeout(persistPendingBindings, SETTINGS_SAVE_DELAY_MS);
   };
 
+  // SillyTavern's worldInfoCache answers clones but stores what it is given.
   const worldInfoCache = new Map<string, unknown>();
-  const loadWorldInfo = async (name: string) => worldInfoCache.get(name) ?? server.worldbooks.get(name) ?? null;
+  Object.defineProperty(worldInfoCache, 'get', {
+    value: (key: string): unknown => structuredClone(Map.prototype.get.call(worldInfoCache, key)),
+  });
+  // SillyTavern's loadWorldInfo checks the cache before its request and caches
+  // the very document it returns when the response arrives.
+  const loadWorldInfo = async (name: string) => {
+    if (worldInfoCache.has(name)) return worldInfoCache.get(name);
+    const response = await (window.fetch as typeof fetch)('/api/worldinfo/get', {
+      method: 'POST', body: JSON.stringify({ name }),
+    });
+    if (!response.ok) return null;
+    const data: unknown = await response.json();
+    worldInfoCache.set(name, data);
+    return data;
+  };
   const context: Record<string, unknown> = {
     eventSource: { emit: events.emit },
     loadWorldInfo,
@@ -124,7 +139,8 @@ export function createOwnerHost(options: OwnerHostOptions = {}) {
       return { ok: true };
     }
     if (request.pathname === '/api/worldinfo/get') {
-      return server.worldbooks.get((request.body as { name: string }).name) ?? null;
+      // Each response body parses into a new document.
+      return structuredClone(server.worldbooks.get((request.body as { name: string }).name) ?? null);
     }
     throw new TypeError(`Unexpected test request: ${request.pathname}`);
   };
@@ -173,6 +189,8 @@ export function createOwnerHost(options: OwnerHostOptions = {}) {
     /** The same window as a record, to add, replace or delete host functions. */
     globals: window,
     loadWorldInfoModule: async () => ({ loadWorldInfo, worldInfoCache }),
+    /** SillyTavern's loadWorldInfo, as the page's World Info editor calls it. */
+    loadWorldInfo,
     worldInfoCache,
     context,
     events,
