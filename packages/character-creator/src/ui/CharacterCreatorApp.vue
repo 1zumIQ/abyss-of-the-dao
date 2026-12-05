@@ -18,7 +18,7 @@ import OpeningStep from './OpeningStep.vue';
 import OverviewPanel from './OverviewPanel.vue';
 import PresetGallery from './PresetGallery.vue';
 import ProtagonistForm from './ProtagonistForm.vue';
-import SaveDialog from './SaveDialog.vue';
+import SaveDialog, { type DraftBackup } from './SaveDialog.vue';
 import TrainingStep from './TrainingStep.vue';
 import { steps, presetTitleFor } from './fields';
 import { openingStepStates } from './step-states';
@@ -47,9 +47,14 @@ const accessExpanded = ref(false);
 const accessContainer = ref<HTMLElement>();
 const accessClose = ref<HTMLButtonElement>();
 const globalError = computed(() => blockingError.value || saveError.value);
-// A readable stored draft is behind a failed save: its backup is an older copy than the edits on this page.
-const unsavedEdits = computed(() => !blockingError.value && isCreatorFailure(saveError.value) && saveError.value.operation === 'save-draft'
-  && saveError.value.reason !== 'storage.corrupt' && saveError.value.reason !== 'storage.future');
+// What the stored draft, and so its backup, holds next to the edits on this page.
+const DEFINITE_NON_WRITES = new Set(['storage.quota', 'storage.unavailable', 'storage.conflict']);
+const draftBackup = computed<DraftBackup>(() => {
+  const failure = saveError.value;
+  if (blockingError.value || !isCreatorFailure(failure) || failure.operation !== 'save-draft'
+    || failure.reason === 'storage.corrupt' || failure.reason === 'storage.future') return 'original';
+  return DEFINITE_NON_WRITES.has(failure.reason) ? 'earlier' : 'uncertain';
+});
 const starting = computed(() => activeAction.value === 'start');
 const showPendingBanner = computed(() => Boolean(pending.value) && !starting.value);
 const showPendingStatus = computed(() => showPendingBanner.value && status.value !== globalError.value && (busy.value || isCreatorFailure(status.value)));
@@ -63,6 +68,8 @@ const resumeLabel = computed(() => {
 const accessVisible = computed(() => accessExpanded.value && directory.value.status === 'access-required');
 let accessTrigger: HTMLElement | null = null;
 const editorHeading = ref<HTMLElement>();
+const pendingStatus = ref<HTMLElement>();
+const feedback = ref<HTMLElement>();
 const content = ref<HTMLElement>();
 const stepNavigation = ref<HTMLElement>();
 const version = host.target?.coreVersion ?? DEFAULT_OPENING_CORE_VERSION;
@@ -114,6 +121,17 @@ watch(overviewSheet, (open, _, onCleanup) => {
   document.addEventListener('keydown', escapeOverview);
   onCleanup(() => document.removeEventListener('keydown', escapeOverview));
 });
+// Start from the sheet closes it first: the status and failures behind it are inert while it is open.
+// A failure then takes focus, unless the player has moved on meanwhile.
+async function startFromOverview() {
+  if (!overviewSheet.value) { void run('start'); return; }
+  await closeOverview();
+  const origin = document.activeElement;
+  await run('start');
+  await nextTick();
+  if (!isCreatorFailure(status.value) || (document.activeElement !== origin && document.activeElement !== document.body)) return;
+  (pendingStatus.value ?? feedback.value)?.focus();
+}
 let unmountAccess: (() => void) | undefined;
 let disconnectLocale: (() => void) | undefined;
 onMounted(() => { disconnectLocale = connectCreatorLocale(); });
@@ -427,9 +445,11 @@ function switchOpening(kind: 'fixed' | 'generated') {
           </p>
           <div
             v-if="showPendingStatus && status"
+            ref="pendingStatus"
             class="cc-pending__status"
             role="status"
             aria-live="polite"
+            tabindex="-1"
           >
             <p>{{ ccText(status.key, status.params) }}</p>
             <FailureDetails
@@ -621,9 +641,11 @@ function switchOpening(kind: 'fixed' | 'generated') {
           </main>
           <div
             v-if="isCreatorFailure(feedbackStatus) || skipped.length"
+            ref="feedback"
             class="cc-feedback"
             aria-live="polite"
             aria-atomic="true"
+            tabindex="-1"
           >
             <p v-if="isCreatorFailure(feedbackStatus)">
               {{ ccText(feedbackStatus.key, feedbackStatus.params) }}
@@ -662,7 +684,7 @@ function switchOpening(kind: 'fixed' | 'generated') {
         :pending="Boolean(pending)"
         :can-stop="busy && canCancel && !showPendingBanner"
         @edit="goToStep"
-        @start="run('start')"
+        @start="startFromOverview"
         @stop="cancel"
         @close="closeOverview"
       />
@@ -735,7 +757,7 @@ function switchOpening(kind: 'fixed' | 'generated') {
       :host="host"
       :disabled="!canEdit"
       :has-error="Boolean(blockingError || saveError)"
-      :unsaved-edits="unsavedEdits"
+      :draft-backup="draftBackup"
       @close="saveDialog = false"
       @select="applyPreset"
       @reset="reset"

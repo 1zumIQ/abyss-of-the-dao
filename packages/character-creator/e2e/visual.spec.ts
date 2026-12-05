@@ -404,12 +404,14 @@ test('the narrow overview sheet keeps keyboard and pointer input inside it', asy
   const typed = await name.inputValue();
   const next = page.getByRole('button', { name: /^下一步/u });
   const nextBox = (await next.boundingBox())!;
+  const saveBox = (await page.getByRole('button', { name: '保存与导入', exact: true }).boundingBox())!;
   const dock = page.getByRole('button', { name: '打开开局总览', exact: true });
   await dock.click();
-  const sheet = page.getByRole('dialog');
-  await expect(sheet.getByRole('button', { name: '关闭开局总览', exact: true })).toBeFocused();
-  // Focus may leave the document, never land on the editor or dock behind the sheet.
-  const focusStaysInSheet = () => sheet.evaluate((element) => document.activeElement === document.body || element.contains(document.activeElement));
+  const close = page.getByRole('button', { name: '关闭开局总览', exact: true });
+  const sheet = page.getByRole('dialog').filter({ has: close });
+  await expect(close).toBeFocused();
+  // Tab and Shift+Tab wrap inside the sheet: focus never reaches the top bar, editor or dock, nor leaves the frame.
+  const focusStaysInSheet = () => sheet.evaluate((element) => element.contains(document.activeElement));
   await page.keyboard.press('Shift+Tab');
   expect(await focusStaysInSheet(), 'Shift+Tab from the first control').toBe(true);
   await page.keyboard.type('青禾');
@@ -418,8 +420,9 @@ test('the narrow overview sheet keeps keyboard and pointer input inside it', asy
     await page.keyboard.press('Tab');
     expect(await focusStaysInSheet(), `Tab ${press + 1}`).toBe(true);
   }
-  // A tap where the dock's Next action sits reaches nothing behind the sheet.
-  await page.mouse.click(nextBox.x + nextBox.width / 2, nextBox.y + nextBox.height / 2);
+  // Taps where the top bar's Save and import and the dock's Next action sit reach nothing behind the sheet.
+  for (const box of [saveBox, nextBox]) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.getByRole('dialog', { name: '保存与导入', exact: true })).toHaveCount(0);
   await expect(sheet).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(sheet).toHaveCount(0);

@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
-import { ccText, changeCreatorLocale } from '../i18n';
+import { ccText, changeCreatorLocale, CreatorError } from '../i18n';
 import { HostOperationEndedError } from '@daoyuan/tavern-runtime/host-operations';
 import { createApp, nextTick, type Component } from 'vue';
 import { fireEvent, waitFor, within } from '@testing-library/react';
@@ -19,7 +19,7 @@ import type { CharacterCreatorOptions } from '../composables/use-character-creat
 import { OPENING_MODE_RULES } from '@daoyuan/rules/opening';
 import { creatorFailureOf } from '../diagnostics';
 import { OpeningStorageError } from '../persistence/chat-draft';
-import { openingPendingSchema, openingTargetSchema } from '../persistence/contracts';
+import { openingChatDraftCodec, openingPendingSchema, openingTargetSchema } from '../persistence/contracts';
 import openingFixture from '../persistence/fixtures/chat-draft-v3-pending-5.3.0.json';
 
 const cleanup: (() => void)[] = [];
@@ -734,6 +734,40 @@ describe('character creator redesigned workspace', () => {
     expect(document.activeElement).toBe(view.getByRole('textbox', { name: new RegExp(`^${ccText('Name')}`, 'u') }));
   });
 
+  it('wraps Tab and Shift+Tab at the edges of the sheet', async () => {
+    useNarrowFrame();
+    const draft = createOpeningDraft(); draft.protagonist.name = '林青';
+    const view = renderCreator(draft);
+    await nextTick();
+    await clickAndRender(view.getByRole('button', { name: ccText('Open opening overview') }));
+    const sheet = within(view.getByRole('dialog', { name: '林青' }));
+    const first = sheet.getByRole('button', { name: ccText('Close opening overview') });
+    const last = sheet.getAllByRole('button').filter((button) => !(button as HTMLButtonElement).disabled).at(-1)!;
+    last.focus();
+    fireEvent.keyDown(last, { key: 'Tab' });
+    expect(document.activeElement).toBe(first);
+    fireEvent.keyDown(first, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(last);
+  });
+
+  it('closes the sheet when Start begins and moves focus to a Start failure', async () => {
+    useNarrowFrame();
+    const values = createOpeningDraft(); values.protagonist.name = 'Lin';
+    const refusal = 'The initial message cannot be replaced safely. The opening was stopped.';
+    let refuse!: (error: unknown) => void;
+    const view = renderCreator(values, directory, {
+      target: openingTargetSchema.parse(openingFixture.data.pending.target), initialDraft: { values, step: 3, pending: null },
+      start: () => new Promise((_, reject) => { refuse = reject; }),
+    });
+    await nextTick();
+    await clickAndRender(view.getByRole('button', { name: ccText('Open opening overview') }));
+    await clickAndRender(within(view.getByRole('dialog')).getByRole('button', { name: ccText('Start game') }));
+    await waitFor(() => expect(view.queryByRole('dialog')).toBeNull());
+    expect(within(view.getByRole('banner')).getAllByRole('status')[0]!.textContent).toBe(ccText('Starting story…'));
+    refuse(new CreatorError(refusal));
+    await waitFor(() => expect(document.activeElement?.textContent).toContain(ccText(refusal)));
+  });
+
   it('closes the sheet on Escape after a tap outside it has moved focus to the page', async () => {
     useNarrowFrame();
     const view = renderCreator(createOpeningDraft());
@@ -834,19 +868,49 @@ describe('character creator fixed first turn corrections', () => {
     expect(alert).toContain(ccText('fixedOpeningFormat'));
   });
 
-  it.each([
-    ['a failed save of readable edits', quota, 'The edits on this page are not saved and are not in the draft backup, which holds the copy last saved in this browser. Export the current configuration to keep them.'],
-    ['an unreadable stored draft', corrupt, 'The unreadable draft’s original content is preserved. Export a backup before confirming a reset.'],
-  ] as const)('says which copy the draft backup holds after %s', async (_, failure, description) => {
+  /** Files the dialog hands to the browser to download, as Blobs. */
+  function captureDownloads() {
+    const files: Blob[] = [];
+    const { createObjectURL, revokeObjectURL } = URL;
+    URL.createObjectURL = (file: Blob) => { files.push(file); return `blob:download-${files.length}`; };
+    URL.revokeObjectURL = () => undefined;
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    cleanup.push(() => { URL.createObjectURL = createObjectURL; URL.revokeObjectURL = revokeObjectURL; click.mockRestore(); });
+    return files;
+  }
+  /** A stored draft named 林青, a later unsaved rename to 青禾, and the Save dialog opened over the failed save. */
+  async function failSaveAndOpenDialog(failure: () => Error, stored: string | null) {
     enableDialogs();
     const values = createOpeningDraft(); values.protagonist.name = '林青';
     const view = renderCreator(values, directory, {
       target: openingTargetSchema.parse(openingFixture.data.pending.target), initialDraft: { values, step: 0, pending: null },
-      saveDraft: () => { throw failure(); }, rawDraft: () => '{}', rawLegacyPresets: () => null,
+      saveDraft: () => { throw failure(); }, rawDraft: () => stored, rawLegacyPresets: () => null,
     });
     fireEvent.input(view.getByRole('textbox', { name: new RegExp(`^${ccText('Name')}`, 'u') }), { target: { value: '青禾' } });
     await clickAndRender(within(view.getByRole('banner')).getByRole('button', { name: ccText('Save and import') }));
+    return view;
+  }
+  const unconfirmed = () => new OpeningStorageError('unconfirmed', 'The browser did not confirm that the draft was saved. Export a backup before retrying.');
+
+  it.each([
+    ['a refused write', quota, 'The edits on this page are not saved and are not in the draft backup, which holds the copy last saved in this browser. Export the current configuration to keep them.'],
+    ['an unconfirmed write', unconfirmed, 'Your latest edits may not be in the draft backup, which holds what this browser last stored for this chat. Export the current configuration to keep them.'],
+    ['an unreadable stored draft', corrupt, 'The unreadable draft’s original content is preserved. Export a backup before confirming a reset.'],
+  ] as const)('exports the stored draft and says what it holds after %s', async (_, failure, description) => {
+    const files = captureDownloads();
+    const stored = openingChatDraftCodec.encodeJson({ values: { ...createOpeningDraft(), protagonist: { ...createOpeningDraft().protagonist, name: '林青' } }, step: 0, pending: null });
+    const view = await failSaveAndOpenDialog(failure, stored);
     const backup = view.getByRole('button', { name: ccText('Export draft backup') });
     expect(document.getElementById(backup.getAttribute('aria-describedby')!)?.textContent).toContain(ccText(description));
+    await clickAndRender(backup);
+    expect(await files[0]!.text()).toBe(stored);
+  });
+
+  it('offers no draft backup when nothing is stored for the chat', async () => {
+    const files = captureDownloads();
+    const view = await failSaveAndOpenDialog(quota, null);
+    expect(view.queryByRole('button', { name: ccText('Export draft backup') })).toBeNull();
+    expect(view.getByText(ccText('Nothing is saved for this chat in this browser yet, so there is no draft backup. Export the current configuration to keep your edits.'))).toBeTruthy();
+    expect(files).toEqual([]);
   });
 });
