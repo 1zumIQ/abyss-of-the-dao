@@ -24,6 +24,10 @@ host window, keyed by target app origin. A recognized result or an explicit
 iframe denial lives for 60 seconds. An unknown response lives for 15 seconds.
 Network changes clear both. Only the Production and Preview app origins use
 the CDN marker. Other origins open directly unless an iframe has reported a denial.
+The marker reflects the CDN request's egress, so its `restricted` lets passive
+work skip but never ends an explicit attempt: `isRegionalDenialConfirmed` is
+true only for a denial the target origin's own iframe reported, and a forced
+recheck replaces it.
 
 ## Wire lineages
 

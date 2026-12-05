@@ -247,6 +247,19 @@ export function createOAuthCallbackPages(noStoreHeaders: NoStoreHeaders) {
     }, script);
   }
 
+  /**
+   * A DPoP or external relay whose attempt store could neither confirm nor rule
+   * out the stored success. The page stays open, even for a DPoP popup that
+   * closes on a definite result, because the polling frame may never learn more.
+   */
+  function createOAuthUnconfirmedRelayResponse(): Response {
+    return renderCallbackPage(noStoreHeaders, {
+      title: 'unconfirmed',
+      description: 'unconfirmedReturn',
+      succeeded: false,
+    }, "document.documentElement.dataset.complete = 'true';", 503);
+  }
+
   function createOAuthStartErrorResponse(status: 400 | 403 | 503): Response {
     return renderCallbackPage(noStoreHeaders, {
       title: 'startFailed',
@@ -276,5 +289,6 @@ export function createOAuthCallbackPages(noStoreHeaders: NoStoreHeaders) {
     createOAuthCallbackResponse,
     createOAuthRecoveryResponse,
     createOAuthStartErrorResponse,
+    createOAuthUnconfirmedRelayResponse,
   });
 }

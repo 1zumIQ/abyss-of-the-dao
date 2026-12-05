@@ -1,4 +1,5 @@
 import { errors } from '@upstash/redis';
+import { readRuntimeFailureFacts } from '@daoyuan/monitoring/failure-phase';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const connection = {
@@ -177,6 +178,17 @@ describe('site request quota', () => {
 
     await expect(admission).rejects.toBeInstanceOf(error);
     expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it('reports a Redis error without the subject its quota key carries', async () => {
+    const echoedSubject = '5ec7e75a'.repeat(8);
+    upstash().mockResolvedValueOnce(Response.json({ error: 'WRONGPASS invalid password' }, { status: 401 }));
+    const failure: unknown = await (await siteRateLimiter())(echoedSubject).catch((thrown: unknown) => thrown);
+    const facts = readRuntimeFailureFacts(failure);
+
+    expect(failure).toBeInstanceOf(errors.UpstashError);
+    expect(facts.exception?.message).toContain('WRONGPASS invalid password');
+    expect(JSON.stringify(facts)).not.toContain(echoedSubject);
   });
 
   it('runs the quota script after Redis reports a NOSCRIPT miss', async () => {

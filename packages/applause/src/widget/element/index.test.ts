@@ -712,7 +712,8 @@ describe('regional applause prewarm', () => {
     },
   );
 
-  it('shares one restricted marker across visible message frames without navigating', async () => {
+  // The CDN marker sees the CDN request's egress; the applause page may see another one.
+  it('skips passive prewarm on one shared restricted marker but lets a press reach the applause frame', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     invalidateRegionalAvailability(window, DEFAULT_APPLAUSE_APP_ORIGIN);
     const fetch = vi.fn(async () => markerResponse('restricted'));
@@ -731,17 +732,40 @@ describe('regional applause prewarm', () => {
       expect(fetch).toHaveBeenCalledTimes(1);
       expect(document.querySelector(runtimeSelector)).toBeNull();
       expect(runtime.getState()).toBe('idle');
-      expect(warn).not.toHaveBeenCalled();
       const button = mountButton();
-      const errors = vi.fn();
-      button.addEventListener('daoyuan-applause-error', errors);
       button.dispatchEvent(pointerEvent('pointerdown'));
-      expect(button.dataset.errorCode).toBe('iframe-load-failed');
-      expect(errors).toHaveBeenCalledWith(expect.objectContaining({ detail: regionalError }));
-      expect(document.querySelector(runtimeSelector)).toBeNull();
+      const frame = await getRuntimeFrame();
+      const { postMessage } = installFrameWindow(frame);
+      dispatchFrameMessage(frame, createApplauseEmbedReadyMessage(getChannelId(frame)));
+      expect(postedHostMessages(postMessage)).toContainEqual(expect.objectContaining({ type: 'gesture' }));
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(warn).not.toHaveBeenCalled();
     } finally {
       for (const owner of owners) runtime.unregister(owner);
     }
+  });
+
+  it('ends a later press on the applause page\'s own denial without a frame until retry', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const button = mountButton();
+    const frame = await getRuntimeFrame();
+    installFrameWindow(frame);
+    window.dispatchEvent(new MessageEvent('message', {
+      source: frame.contentWindow,
+      origin: new URL(frame.src).origin,
+      data: {
+        schemaVersion: 1,
+        data: { source: 'daoyuan-embed-unavailable', type: 'region-unavailable', route: 'applause', channelId: getChannelId(frame) },
+      },
+    }));
+    expect(frame.isConnected).toBe(false);
+    const errors = vi.fn();
+    button.addEventListener('daoyuan-applause-error', errors);
+    button.dispatchEvent(pointerEvent('pointerdown'));
+    expect(errors).toHaveBeenCalledWith(expect.objectContaining({ detail: regionalError }));
+    expect(document.querySelector(runtimeSelector)).toBeNull();
+    button.retry();
+    expect((await getRuntimeFrame()).isConnected).toBe(true);
   });
 
   it.each(['disabled', 'removed'])('rechecks eligibility when the healthy probe outlives a %s button', async (reason) => {
