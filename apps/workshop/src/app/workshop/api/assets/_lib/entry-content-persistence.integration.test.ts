@@ -12,6 +12,7 @@ import {
 } from '@daoyuan/assets/server/drizzle-normalization-persistence';
 import { createWorkshopEntryContentOperations } from '@daoyuan/assets/server/entry-content-operations';
 import { createWorkshopImageAssetMaintenanceOperations } from '@daoyuan/assets/server/maintenance-operations';
+import { drizzleDraftAdmission } from '@daoyuan/editor/authoring/server/drizzle-draft-admission';
 import { attachWorkshopDraftEntryContent } from '@daoyuan/editor/authoring/server/prepared-entry-content';
 import { createWorkshopPackageDraft } from '@daoyuan/editor/authoring/server/package-create';
 import {
@@ -141,7 +142,7 @@ function createTestOperations(options: Readonly<{
   };
   const now = options.now ?? (() => new Date());
   const operations = createWorkshopEntryContentOperations({
-    persistence: createDrizzleWorkshopEntryContentPersistence(),
+    persistence: createDrizzleWorkshopEntryContentPersistence(drizzleDraftAdmission),
     applyPreparedContent: attachWorkshopDraftEntryContent,
     requestIdentity,
     blobPlatform: { environment: 'preview', privateStore },
@@ -474,7 +475,7 @@ describe('Regex/script entry-content resources on the asset lifecycle', () => {
       data: { draftId, clientRequestId: uuidV7(), resourceKind: 'regex', declaredByteLength: 10 },
     });
     expect(await usage()).toMatchObject({ private_blob_reserved_bytes: 10 });
-    const normalization = createDrizzleWorkshopImageNormalizationPersistence();
+    const normalization = createDrizzleWorkshopImageNormalizationPersistence(drizzleDraftAdmission);
     await expect(inTransaction((transaction) => normalization.authorizeNormalization(transaction, {
       actor,
       environment: 'preview',
