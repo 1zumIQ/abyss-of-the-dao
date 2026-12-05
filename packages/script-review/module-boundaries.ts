@@ -46,6 +46,7 @@ export default {
     'script-review.agent': [
       'agent-runtime.attempt-agent',
       'agent-runtime.model-access',
+      'agent-runtime.prompt-deadline',
       'agent-runtime.sandbox',
       'agent-runtime.workspace',
       'script-review.domain',
