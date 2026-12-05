@@ -580,7 +580,7 @@ index b67a1b24702dddacc94792880c79d52652589fd1..ecc6fca53afc4b84e47725042d942041
  export {};
 \ No newline at end of file
 diff --git a/dist/metadata-do.js b/dist/metadata-do.js
-index 0b4c4dfd12514a9ea01724f3b191dbb5a4c8682a..9ce91d85a9af1d62e3d475a00e0afba806c3673c 100644
+index 0b4c4dfd12514a9ea01724f3b191dbb5a4c8682a..519231535875c7a4bd64426ac5a57ad5c40b0392 100644
 --- a/dist/metadata-do.js
 +++ b/dist/metadata-do.js
 @@ -1,4 +1,6 @@
@@ -605,7 +605,7 @@ index 0b4c4dfd12514a9ea01724f3b191dbb5a4c8682a..9ce91d85a9af1d62e3d475a00e0afba8
  function metadataInteger(value) {
  	if (value === void 0 || !/^\d+$/.test(value)) return void 0;
  	const parsed = Number(value);
-@@ -23,6 +33,100 @@ function normalizeTags(tags) {
+@@ -23,6 +33,101 @@ function normalizeTags(tags) {
  function* batches(values, size) {
  	for (let offset = 0; offset < values.length; offset += size) yield values.slice(offset, offset + size);
  }
@@ -629,7 +629,7 @@ index 0b4c4dfd12514a9ea01724f3b191dbb5a4c8682a..9ce91d85a9af1d62e3d475a00e0afba8
 +		if (unknown.length) throw new Error(`Workers Response Store metadata has DaoYuan patch migrations this build does not know: ${unknown.join(", ")}`);
 +		if (!applied.has("edge-tag-purge-1")) {
 +			ctx.storage.sql.exec(`
-+          ALTER TABLE entries ADD COLUMN daoyuan_durable_edge_tags INTEGER;
++          ALTER TABLE entries ADD COLUMN daoyuan_durable_edge_tags_revision INTEGER;
 +          ALTER TABLE pending_r2_tombstones ADD COLUMN daoyuan_edge_tag_sequence INTEGER;
 +          ALTER TABLE pending_r2_tombstones ADD COLUMN daoyuan_r2_failures INTEGER NOT NULL DEFAULT 0;
 +          CREATE TABLE daoyuan_edge_tag_purges (
@@ -655,8 +655,9 @@ index 0b4c4dfd12514a9ea01724f3b191dbb5a4c8682a..9ce91d85a9af1d62e3d475a00e0afba8
 +* takes at most 100 tags per purge request, and every Worker's purges share the Free plan's rate
 +* limit (a burst of 25 requests, then 5 a minute). One tag per matched response therefore let a
 +* purge of a few thousand responses outrun it. A response is covered by a tag only when its
-+* active revision stored its edge tags in R2 (`daoyuan_durable_edge_tags`), so every copy filled
-+* from that revision carries them, and the tag is among them. Tags are taken greedily, each covering at least two responses not yet covered, so the
++* active revision is the one this patch published with its edge tags in R2
++* (`daoyuan_durable_edge_tags_revision`), so every copy filled from it carries them, and the tag
++* is among them. A revision another build published leaves the column naming an older one. Tags are taken greedily, each covering at least two responses not yet covered, so the
 +* purge never sends more requests than one tag per response would. Uncovered responses keep their own tag.
 +*/
 +function planEdgeTagPurge(purgeTags, matches) {
@@ -668,7 +669,7 @@ index 0b4c4dfd12514a9ea01724f3b191dbb5a4c8682a..9ce91d85a9af1d62e3d475a00e0afba8
 +	if (!originals.size) return null;
 +	const covering = /* @__PURE__ */ new Map();
 +	for (const row of matches) {
-+		if (row.object_key === null || row.daoyuan_durable_edge_tags !== 1) continue;
++		if (row.object_key === null || row.daoyuan_durable_edge_tags_revision === null || row.daoyuan_durable_edge_tags_revision !== row.active_revision) continue;
 +		const carried = edgeCacheTags({
 +			keyHash: row.key_hash,
 +			cacheTags: JSON.parse(row.cache_tags ?? "[]")
@@ -706,7 +707,7 @@ index 0b4c4dfd12514a9ea01724f3b191dbb5a4c8682a..9ce91d85a9af1d62e3d475a00e0afba8
  function storedEntryFromRow(row) {
  	if (row.tombstoned || row.active_revision === null || row.object_key === null || row.response_headers === null || row.fresh_until === null || row.swr_until === null) return null;
  	return {
-@@ -62,6 +166,12 @@ function storedEntriesFromRows(rows) {
+@@ -62,6 +167,12 @@ function storedEntriesFromRows(rows) {
  }
  var CacheMetadata = class extends DurableObject {
  	cleanupAlarmKnown = false;
@@ -719,7 +720,7 @@ index 0b4c4dfd12514a9ea01724f3b191dbb5a4c8682a..9ce91d85a9af1d62e3d475a00e0afba8
  	constructor(ctx, env) {
  		super(ctx, env);
  		ctx.blockConcurrencyWhile(async () => {
-@@ -214,6 +324,7 @@ var CacheMetadata = class extends DurableObject {
+@@ -214,6 +325,7 @@ var CacheMetadata = class extends DurableObject {
            ON pending_r2_tombstones(tombstone_sequence, key_hash)
            WHERE r2_complete = 1 AND edge_purge_complete = 0;
        `);
@@ -727,16 +728,16 @@ index 0b4c4dfd12514a9ea01724f3b191dbb5a4c8682a..9ce91d85a9af1d62e3d475a00e0afba8
  		});
  	}
  	async ensureCleanupAlarm(createdAt) {
-@@ -288,7 +399,7 @@ var CacheMetadata = class extends DurableObject {
+@@ -288,7 +400,7 @@ var CacheMetadata = class extends DurableObject {
  		if (projection === "entry") conditions.push("tombstoned = 0 AND active_revision IS NOT NULL");
  		if (projection === "refresh") conditions.push(REFRESHABLE_ENTRY);
  		if (!options.purgeEverything) conditions.push(`(${selectors.join(" OR ")})`);
 -		return this.ctx.storage.sql.exec(`SELECT ${projection === "purge" ? "key_hash, cache_key, latest_revision, object_key" : projection === "refresh" || projection === "invalidate" ? `key_hash, cache_key, active_revision, latest_revision, object_key, fresh_until, swr_until, revalidator_id IS NOT NULL AS has_revalidator${projection === "invalidate" ? `, ${REFRESHABLE_ENTRY} AS refreshable` : ""}` : "*"} FROM entries ${conditions.length ? `WHERE ${conditions.join(" AND ")}` : ""}`, ...parameters).toArray();
-+		return this.ctx.storage.sql.exec(`SELECT ${projection === "purge" ? "key_hash, cache_key, latest_revision, object_key, cache_tags, daoyuan_durable_edge_tags" : projection === "refresh" || projection === "invalidate" ? `key_hash, cache_key, active_revision, latest_revision, object_key, fresh_until, swr_until, revalidator_id IS NOT NULL AS has_revalidator${projection === "invalidate" ? `, ${REFRESHABLE_ENTRY} AS refreshable` : ""}` : "*"} FROM entries ${conditions.length ? `WHERE ${conditions.join(" AND ")}` : ""}`, ...parameters).toArray();
++		return this.ctx.storage.sql.exec(`SELECT ${projection === "purge" ? "key_hash, cache_key, active_revision, latest_revision, object_key, cache_tags, daoyuan_durable_edge_tags_revision" : projection === "refresh" || projection === "invalidate" ? `key_hash, cache_key, active_revision, latest_revision, object_key, fresh_until, swr_until, revalidator_id IS NOT NULL AS has_revalidator${projection === "invalidate" ? `, ${REFRESHABLE_ENTRY} AS refreshable` : ""}` : "*"} FROM entries ${conditions.length ? `WHERE ${conditions.join(" AND ")}` : ""}`, ...parameters).toArray();
  	}
  	replaceEntryTags(keyHash, tags) {
  		this.ctx.storage.sql.exec("DELETE FROM entry_tags WHERE key_hash = ?", keyHash);
-@@ -376,35 +487,28 @@ var CacheMetadata = class extends DurableObject {
+@@ -376,35 +488,28 @@ var CacheMetadata = class extends DurableObject {
  		return (await this.flushPendingTombstones()).state !== "none";
  	}
  	/** Whether R2 or edge work is left once this run's batch is flushed, and why. */
@@ -794,15 +795,23 @@ index 0b4c4dfd12514a9ea01724f3b191dbb5a4c8682a..9ce91d85a9af1d62e3d475a00e0afba8
  	}
  	async claimRevalidation(keyHash, activeRevision, cacheKey, objectKeyPrefix, now, leaseMs) {
  		const claim = this.ctx.storage.transactionSync(() => {
-@@ -550,6 +654,7 @@ var CacheMetadata = class extends DurableObject {
+@@ -550,13 +655,14 @@ var CacheMetadata = class extends DurableObject {
            fresh_until = ?, swr_until = ?,
            revalidator_id = ?, revalidator_args = ?, expiry_behavior = ?, cache_tags = ?, tombstoned = 0,
            replaced_revision = ?,
-+          daoyuan_durable_edge_tags = 1,
++          daoyuan_durable_edge_tags_revision = ?,
            invalidated_revision = CASE invalidated_revision
              WHEN ${PRE_UPGRADE_INVALIDATED_REVISION} THEN active_revision
              ELSE invalidated_revision
-@@ -635,6 +740,7 @@ var CacheMetadata = class extends DurableObject {
+           END
+         WHERE key_hash = ? AND latest_revision >= ?
+           AND (active_revision IS NULL OR active_revision < ?)
+-        RETURNING key_hash`, revision, metadata.objectKey, metadata.statusText, JSON.stringify(metadata.responseHeaders), freshUntil, swrUntil, metadata.revalidator?.id ?? null, metadata.revalidator ? JSON.stringify(metadata.revalidator.args) : null, metadata.expiryBehavior === "miss" ? "miss" : null, JSON.stringify(metadata.cacheTags), replaces !== void 0 && replaces.revision <= (current.active_revision ?? 0) ? replaces.revision : null, keyHash, revision, revision).toArray().length === 1;
++        RETURNING key_hash`, revision, metadata.objectKey, metadata.statusText, JSON.stringify(metadata.responseHeaders), freshUntil, swrUntil, metadata.revalidator?.id ?? null, metadata.revalidator ? JSON.stringify(metadata.revalidator.args) : null, metadata.expiryBehavior === "miss" ? "miss" : null, JSON.stringify(metadata.cacheTags), replaces !== void 0 && replaces.revision <= (current.active_revision ?? 0) ? replaces.revision : null, revision, keyHash, revision, revision).toArray().length === 1;
+ 			if (published) this.replaceEntryTags(keyHash, metadata.cacheTags);
+ 			this.ctx.storage.sql.exec("DELETE FROM pending_objects WHERE object_key = ?", reservationObjectKey);
+ 			if (claimId) this.ctx.storage.sql.exec("DELETE FROM revalidation_claims WHERE key_hash = ? AND claim_id = ?", keyHash, claimId);
+@@ -635,6 +741,7 @@ var CacheMetadata = class extends DurableObject {
            ELSE pending_r2_tombstones.tombstone_sequence
          END,
          edge_invalidate = 0,
@@ -810,7 +819,7 @@ index 0b4c4dfd12514a9ea01724f3b191dbb5a4c8682a..9ce91d85a9af1d62e3d475a00e0afba8
          edge_purge_complete = 0`, revision, this.tombstoneSequence(true), keyHash));
  		return this.scheduleEdgeFlush(edgeFlushAt);
  	}
-@@ -719,15 +825,19 @@ var CacheMetadata = class extends DurableObject {
+@@ -719,15 +826,19 @@ var CacheMetadata = class extends DurableObject {
  			const tombstoneSequence = this.tombstoneSequence(matches.some((row) => row.object_key !== null));
  			const tags = normalizeTags(options.tags ?? []);
  			this.recordInvalidations(matches.map((row) => row.key_hash), tags, invalidatedAt, invalidatedAt, 0);
@@ -833,7 +842,7 @@ index 0b4c4dfd12514a9ea01724f3b191dbb5a4c8682a..9ce91d85a9af1d62e3d475a00e0afba8
  				]));
  				const keyHashes = batch.map((row) => row.key_hash);
  				const placeholders = keyHashes.map(() => "?").join(", ");
-@@ -798,6 +908,8 @@ var CacheMetadata = class extends DurableObject {
+@@ -798,6 +909,8 @@ var CacheMetadata = class extends DurableObject {
              fresh_until = excluded.fresh_until,
              swr_until = excluded.swr_until,
              edge_invalidate = MIN(pending_r2_tombstones.edge_invalidate, excluded.edge_invalidate),
@@ -842,7 +851,19 @@ index 0b4c4dfd12514a9ea01724f3b191dbb5a4c8682a..9ce91d85a9af1d62e3d475a00e0afba8
              r2_complete = 0,
              edge_purge_complete = 0`, ...batch.flatMap((row) => [
  				row.key_hash,
-@@ -853,16 +965,20 @@ var CacheMetadata = class extends DurableObject {
+@@ -818,7 +931,10 @@ var CacheMetadata = class extends DurableObject {
+             active_revision = latest_revision + 1,
+             fresh_until = MIN(fresh_until, ?),
+             swr_until = MIN(swr_until, COALESCE(?, swr_until)),
+-            invalidated_revision = latest_revision + 1
++            invalidated_revision = latest_revision + 1,
++            daoyuan_durable_edge_tags_revision = CASE
++              WHEN daoyuan_durable_edge_tags_revision = active_revision THEN latest_revision + 1
++            END
+           WHERE key_hash IN (${placeholders})`, invalidatedAt, expiresAt ?? null, ...keyHashes);
+ 				this.ctx.storage.sql.exec(`DELETE FROM revalidation_claims WHERE key_hash IN (${placeholders})`, ...keyHashes);
+ 			}
+@@ -853,16 +969,20 @@ var CacheMetadata = class extends DurableObject {
  					await object?.body.cancel();
  					return completed(tombstoned);
  				}
@@ -866,7 +887,7 @@ index 0b4c4dfd12514a9ea01724f3b191dbb5a4c8682a..9ce91d85a9af1d62e3d475a00e0afba8
  						latestRevision: String(entry.revision),
  						tombstoned: "1"
  					}
-@@ -883,7 +999,8 @@ var CacheMetadata = class extends DurableObject {
+@@ -883,7 +1003,8 @@ var CacheMetadata = class extends DurableObject {
  		for (const batch of batches(entries, MAX_SQL_PARAMETERS / 2)) this.ctx.storage.sql.exec(`DELETE FROM pending_r2_tombstones
          WHERE r2_complete = 1 AND edge_purge_complete = 1 AND (${batch.map(() => "(key_hash = ? AND revision = ?)").join(" OR ")})`, ...batch.flatMap((entry) => [entry.keyHash, entry.revision]));
  	}
@@ -876,7 +897,7 @@ index 0b4c4dfd12514a9ea01724f3b191dbb5a4c8682a..9ce91d85a9af1d62e3d475a00e0afba8
  		const filters = ["r2_complete = 0"];
  		const parameters = [];
  		if (keyHash !== void 0) {
-@@ -898,6 +1015,11 @@ var CacheMetadata = class extends DurableObject {
+@@ -898,6 +1019,11 @@ var CacheMetadata = class extends DurableObject {
  			filters.push("tombstone_sequence = ?");
  			parameters.push(tombstoneSequence);
  		}
@@ -888,7 +909,7 @@ index 0b4c4dfd12514a9ea01724f3b191dbb5a4c8682a..9ce91d85a9af1d62e3d475a00e0afba8
  		parameters.push(limit);
  		const rows = this.ctx.storage.sql.exec(`SELECT * FROM pending_r2_tombstones
          WHERE ${filters.join(" AND ")}
-@@ -921,6 +1043,12 @@ var CacheMetadata = class extends DurableObject {
+@@ -921,6 +1047,12 @@ var CacheMetadata = class extends DurableObject {
  			}
  			this.finishCompletedTombstones(purged);
  		});
@@ -901,7 +922,7 @@ index 0b4c4dfd12514a9ea01724f3b191dbb5a4c8682a..9ce91d85a9af1d62e3d475a00e0afba8
  		const failures = settled.flatMap((result) => result.status === "rejected" ? [result.reason instanceof Error ? result.reason.message : String(result.reason)] : []);
  		if (failures.length) await this.scheduleCleanupAlarm(Date.now() + ORPHAN_CLEANUP_RETRY_MS).catch((error) => this.logCleanupFailure(error));
  		return {
-@@ -930,11 +1058,29 @@ var CacheMetadata = class extends DurableObject {
+@@ -930,11 +1062,29 @@ var CacheMetadata = class extends DurableObject {
  			purged
  		};
  	}
@@ -935,7 +956,7 @@ index 0b4c4dfd12514a9ea01724f3b191dbb5a4c8682a..9ce91d85a9af1d62e3d475a00e0afba8
  	}
  	markTombstonesEdgePurged(entries) {
  		this.ctx.storage.transactionSync(() => {
-@@ -945,6 +1091,187 @@ var CacheMetadata = class extends DurableObject {
+@@ -945,6 +1095,187 @@ var CacheMetadata = class extends DurableObject {
  	markTombstonesEdgePurgedThrough(tombstoneSequence) {
  		this.ctx.storage.sql.exec(`DELETE FROM pending_r2_tombstones
        WHERE r2_complete = 1 AND edge_purge_complete = 0 AND tombstone_sequence <= ?`, tombstoneSequence);
