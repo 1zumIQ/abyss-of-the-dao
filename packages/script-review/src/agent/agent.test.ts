@@ -235,6 +235,13 @@ it('reads scratch and reference paths while original reads and citations stay on
   await expect(execute('check_review_answer', { answer })).resolves.toEqual({ ok: true, citedCode: ['original'] });
 });
 
+it('opens the review conversation\'s budget, which its corrections and restart share, when it prepares the review', async () => {
+  const { agent } = preparedAgent();
+  await expect(agent.readConversationBudget()).resolves.toBeNull();
+  await agent.prepareReview({ settings, answerContext, files: [], classifies: false });
+  await expect(agent.readConversationBudget()).resolves.toMatchObject({ modelSteps: 240, spentSteps: 0, spentTokens: 0 });
+});
+
 it('offers a review turn only its tools, with the prepared model, budget and instructions', async () => {
   const { agent } = preparedAgent();
   const model = { modelId: 'openai/gpt-5.5' };

@@ -396,6 +396,41 @@ test('touch users open, read and toggle a fortune and open the overview sheet', 
   } finally { await context.close(); }
 });
 
+test('the narrow overview sheet keeps keyboard and pointer input inside it', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile-390', 'One phone width covers the modal sheet; wide frames show the overview beside the editor.');
+  const observations = await openDemo(page);
+  const heading = page.getByRole('heading', { name: '人物与模式', exact: true, level: 1 });
+  const name = page.getByRole('textbox', { name: '姓名', exact: true });
+  const typed = await name.inputValue();
+  const next = page.getByRole('button', { name: /^下一步/u });
+  const nextBox = (await next.boundingBox())!;
+  const saveBox = (await page.getByRole('button', { name: '保存与导入', exact: true }).boundingBox())!;
+  const dock = page.getByRole('button', { name: '打开开局总览', exact: true });
+  await dock.click();
+  const close = page.getByRole('button', { name: '关闭开局总览', exact: true });
+  const sheet = page.getByRole('dialog').filter({ has: close });
+  await expect(close).toBeFocused();
+  // Tab and Shift+Tab wrap inside the sheet: focus never reaches the top bar, editor or dock, nor leaves the frame.
+  const focusStaysInSheet = () => sheet.evaluate((element) => element.contains(document.activeElement));
+  await page.keyboard.press('Shift+Tab');
+  expect(await focusStaysInSheet(), 'Shift+Tab from the first control').toBe(true);
+  await page.keyboard.type('青禾');
+  await expect(name).toHaveValue(typed);
+  for (let press = 0; press < 16; press += 1) {
+    await page.keyboard.press('Tab');
+    expect(await focusStaysInSheet(), `Tab ${press + 1}`).toBe(true);
+  }
+  // Taps where the top bar's Save and import and the dock's Next action sit reach nothing behind the sheet.
+  for (const box of [saveBox, nextBox]) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.getByRole('dialog', { name: '保存与导入', exact: true })).toHaveCount(0);
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await expect(dock).toBeFocused();
+  await expect(heading).toBeVisible();
+  expect(observations.errors).toEqual([]);
+});
+
 test.describe('accepted values at their limits keep the controls inside the frame', () => {
   // The page runs in English; names come from the same catalog.
   test.use({ locale: 'en-US' });

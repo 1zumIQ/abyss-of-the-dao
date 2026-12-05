@@ -429,7 +429,7 @@ async function mutateWorkshopCharacterScripts(
     }
     // A Helper save still in flight would later overwrite this write with the
     // collection it loaded, so the loaded card must equal persistence exactly.
-    if (!sameHostValue(readCharacterScriptTrees(writeState.character), stored)) {
+    if (!samePersistedHostValue(readCharacterScriptTrees(writeState.character), stored)) {
       throwMutationConflict('Tavern Helper character scripts have unsaved changes', 'cache-diverged');
     }
     const rawTarget = applyCharacterScriptMutation(stored, mutation);
