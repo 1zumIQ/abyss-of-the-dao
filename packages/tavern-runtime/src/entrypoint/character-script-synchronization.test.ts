@@ -137,6 +137,18 @@ describe('Workshop Tavern character script synchronization', () => {
     expect(captured.synchronization).toEqual({ loaded, storedItemCount: 1, helperSavesCurrentCard: true });
   });
 
+  it('keeps a lazily loaded card with no stored scripts synchronized', async () => {
+    const { host, capture } = hostWith([]);
+    host.context.characters[0] = {
+      shallow: true, name: 'Character', avatar: 'character-avatar.png', data: { extensions: { fav: false, world: '' } },
+    } as never;
+
+    await expect(capture()).resolves.toMatchObject({
+      synchronized: true,
+      synchronization: { loaded: 'compared', storedItemCount: 0, loadedItemCount: 0, differences: [] },
+    });
+  });
+
   it.each([
     ['4.10.0', 'character-avatar.png', false],
     ['4.10.0', 'Character.png', true],

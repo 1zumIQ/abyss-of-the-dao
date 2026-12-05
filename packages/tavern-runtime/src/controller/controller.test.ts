@@ -8025,6 +8025,79 @@ describe('Workshop Tavern controller character scripts', () => {
     expect(storedScripts(host)[0]).toMatchObject({ id: unrelatedId, enabled: false });
   });
 
+  /** Applies a prepared script plan and returns its terminal and the failure it reported. */
+  async function applyPrepared(harness: ReturnType<typeof createHarness>, previewId: string, actionId: string) {
+    await harness.send({ ...frameBase(), type: 'apply-prepared', actionId, previewId });
+    return { terminal: harness.emitted.at(-1), reported: failureReports.at(-1)?.error };
+  }
+  const unsynchronized = {
+    type: 'failure',
+    partial: false,
+    diagnostic: { field: 'character-scripts', reason: 'character-scripts-unsynchronized' },
+  };
+
+  it('refuses a script write when Helper cannot load the scripts SillyTavern holds', async () => {
+    const { host, harness } = scriptHarness({ tavernHelper: unrelatedSettings });
+    const initial = await capture(harness);
+    const prepared = await prepare(harness, scriptPlan(initial.snapshotId, [{ index: 0 }]));
+    (host.context.characters[0] as unknown as { data: { extensions: Record<string, unknown> } })
+      .data.extensions.tavern_helper = { scripts: 'none' };
+
+    const { terminal, reported } = await applyPrepared(harness, prepared.previewId, 'action_scripts_unreadable_01');
+
+    expect(terminal).toMatchObject(unsynchronized);
+    expect(reported).toMatchObject({
+      message: expect.stringContaining('unreadable'),
+      evidence: { kind: 'script-synchronization', loaded: 'invalid', storedItemCount: 2 },
+    });
+    expect(host.merges).toEqual([]);
+  });
+
+  it('refuses a script write without evidence from an owner bridge that predates it', async () => {
+    const { adapter, host, harness } = scriptHarness({ tavernHelper: unrelatedSettings });
+    const bridge = createWorkshopTavernOwnerBridge(host.window) as Record<string, unknown>;
+    const captureScripts = bridge.captureWorkshopCharacterScripts as (options?: unknown) => Promise<Record<string, unknown>>;
+    adapter.scriptHost = createSillyTavernWorkshopAdapter({
+      ...bridge,
+      captureWorkshopCharacterScripts: async (options?: unknown) => {
+        const { synchronization: _synchronization, ...earlier } = await captureScripts(options);
+        return earlier;
+      },
+    } as never);
+    const initial = await capture(harness);
+    const prepared = await prepare(harness, scriptPlan(initial.snapshotId, [{ index: 0 }]));
+    const release = host.helper.holdSaves();
+    host.helper.setEnabled(unrelatedId, false);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const { terminal, reported } = await applyPrepared(harness, prepared.previewId, 'action_scripts_no_evidence_01');
+    release();
+    await host.helper.settle();
+
+    expect(terminal).toMatchObject(unsynchronized);
+    expect(reported).toMatchObject({ reason: 'character-scripts-unsynchronized', evidence: undefined });
+    expect(host.merges).toEqual([]);
+  });
+
+  it('reports a switch Helper 4.10 saved into another file as never reaching the card', async () => {
+    // The card's display name is "Character"; Helper 4.10 saves to "Character.png".
+    const { host, harness } = scriptHarness({ tavernHelper: unrelatedSettings, helperVersion: '4.10.0' });
+    const initial = await capture(harness);
+    const prepared = await prepare(harness, scriptPlan(initial.snapshotId, [{ index: 0 }]));
+    host.helper.setEnabled(unrelatedId, false);
+    await host.helper.settle();
+
+    const { terminal, reported } = await applyPrepared(harness, prepared.previewId, 'action_scripts_save_target_01');
+
+    expect(terminal).toMatchObject(unsynchronized);
+    expect(reported).toMatchObject({
+      evidence: { kind: 'script-synchronization', differences: ['enabled'], helperSavesCurrentCard: false },
+    });
+    expect(host.merges).toEqual([]);
+    expect(storedScripts(host)[0]).toMatchObject({ id: unrelatedId, enabled: true });
+  });
+
   it.each([
     ['an undefined value', { notes: ['keep'], pending: undefined }],
     ['a non-finite number', { notes: ['keep'], ratio: Number.NaN }],
