@@ -18,8 +18,6 @@ import {
 } from '@daoyuan/domain/submission/validation-snapshot';
 import { hasLegacyEntryContentMarkers } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import {
-  workshopAuthoringDrafts,
-  workshopDraftPrivateImageReferences,
   workshopPackageVersionWorkflows,
   workshopPackages,
   workshopPrivateImageObjects,
@@ -57,6 +55,7 @@ import {
   validationSnapshotIdentitySelection,
 } from './canonical';
 import { loadInheritedReleaseValidationProjection } from './drizzle-inherited-release-source';
+import type { ValidationDraftPort } from './draft-port';
 import {
   decodePersistedValidationRun as decodePersistedRun,
   readDrizzleValidationRun,
@@ -91,8 +90,11 @@ export type { DrizzleWorkshopValidationPersistenceOptions };
 
 async function readReusableValidationRunCandidate(
   transaction: WorkshopDatabaseTransaction,
+  drafts: ValidationDraftPort,
   identity: ValidationRunPreparationAdmissionInput,
 ) {
+  const draft = await drafts.readDraftState(transaction, identity.draftId);
+  if (!draft || draft.revision !== identity.expectedRevision || draft.frozen) return null;
   const candidates = await transaction.select({
     ...validationSnapshotIdentitySelection,
     validationRunId: workshopValidationRuns.validationRunId,
@@ -108,12 +110,6 @@ async function readReusableValidationRunCandidate(
     eq(
       workshopValidationSnapshots.snapshotId,
       workshopValidationRuns.snapshotId,
-    ),
-  ).innerJoin(
-    workshopAuthoringDrafts,
-    and(
-      eq(workshopAuthoringDrafts.draftId, workshopValidationSnapshots.draftId),
-      eq(workshopAuthoringDrafts.workItemId, workshopValidationSnapshots.workItemId),
     ),
   ).innerJoin(
     workshopPackageVersionWorkflows,
@@ -135,15 +131,11 @@ async function readReusableValidationRunCandidate(
     ),
   ).where(and(
     eq(workshopValidationSnapshots.draftId, identity.draftId),
+    eq(workshopValidationSnapshots.workItemId, draft.workItemId),
     eq(workshopValidationSnapshots.revision, identity.expectedRevision),
     eq(workshopValidationRuns.rulesetVersion, identity.rulesetVersion),
     inArray(workshopValidationRuns.status, ['queued', 'running', 'completed']),
-    eq(workshopAuthoringDrafts.revision, identity.expectedRevision),
-    eq(
-      workshopValidationSnapshots.sourceDraftHash,
-      workshopAuthoringDrafts.contentHash,
-    ),
-    isNull(workshopAuthoringDrafts.frozenAt),
+    eq(workshopValidationSnapshots.sourceDraftHash, draft.contentHash),
     eq(workshopPackageVersionWorkflows.status, 'draft'),
     isNull(workshopPackages.deletedAt),
   )).orderBy(desc(workshopValidationRuns.createdAt)).limit(
@@ -176,16 +168,18 @@ async function readReusableValidationRunCandidate(
 
 async function findExactReusableValidationRun(
   transaction: WorkshopDatabaseTransaction,
+  drafts: ValidationDraftPort,
   identity: ValidationRunPreparationIdentity & Readonly<{ catalogHash: string }>,
 ): Promise<ValidationPersistenceResult<PreparedValidationRun | null>> {
   const candidate = await readReusableValidationRunCandidate(
     transaction,
+    drafts,
     identity,
   );
   if (candidate === null) return success(null);
   const run = await readRunRow(transaction, candidate.validationRunId);
   if (!run) return failure('VALIDATION_INFRASTRUCTURE_FAILED');
-  const decoded = await decodePersistedRun(transaction, run);
+  const decoded = await decodePersistedRun(transaction, drafts, run);
   if (!decoded.ok) return decoded;
   const persisted = decoded.value;
   if (
@@ -217,12 +211,14 @@ function matchesValidationPreparationAdmission(
 
 async function admitValidationPreparation(
   transaction: WorkshopDatabaseTransaction,
+  drafts: ValidationDraftPort,
   identity: ValidationRunPreparationAdmissionInput,
 ): Promise<ValidationPersistenceResult<ValidationRunPreparationDecision>> {
   const { actor } = identity;
   if (identity.catalogHash === undefined) {
     const candidate = await readReusableValidationRunCandidate(
       transaction,
+      drafts,
       identity,
     );
     if (candidate !== null) {
@@ -231,6 +227,7 @@ async function admitValidationPreparation(
   } else {
     const reusable = await findExactReusableValidationRun(
       transaction,
+      drafts,
       identity as ValidationRunPreparationIdentity & { catalogHash: string },
     );
     if (!reusable.ok) return reusable;
@@ -242,24 +239,27 @@ async function admitValidationPreparation(
     }
   }
 
-  const [retention] = await transaction.select({
+  // Only snapshots of editable Drafts count toward the actor's retention.
+  const retainedByDraft = await transaction.select({
+    draftId: workshopValidationSnapshots.draftId,
     count: sql<number>`count(*)::integer`,
     payloadBytes: sql<number>`
       coalesce(sum(${workshopValidationSnapshots.payloadBytes}), 0)::double precision
     `,
-  }).from(workshopValidationSnapshots).innerJoin(
-    workshopAuthoringDrafts,
-    eq(workshopAuthoringDrafts.draftId, workshopValidationSnapshots.draftId),
-  ).innerJoin(
-    workshopPackageVersionWorkflows,
-    eq(workshopPackageVersionWorkflows.workItemId, workshopValidationSnapshots.workItemId),
-  ).where(and(
-    eq(workshopValidationSnapshots.createdByProfileId, actor.profileId),
-    isNull(workshopAuthoringDrafts.frozenAt),
-    eq(workshopPackageVersionWorkflows.status, 'draft'),
-  ));
-  let retainedCount = retention?.count ?? 0;
-  let retainedBytes = retention?.payloadBytes ?? 0;
+  }).from(workshopValidationSnapshots)
+    .where(eq(workshopValidationSnapshots.createdByProfileId, actor.profileId))
+    .groupBy(workshopValidationSnapshots.draftId);
+  const editableDraftIds = await drafts.readEditableDraftIds(
+    transaction,
+    retainedByDraft.map(({ draftId }) => draftId),
+  );
+  let retainedCount = 0;
+  let retainedBytes = 0;
+  for (const retained of retainedByDraft) {
+    if (!editableDraftIds.has(retained.draftId)) continue;
+    retainedCount += retained.count;
+    retainedBytes += retained.payloadBytes;
+  }
   const aboveRetentionTarget = retainedCount >=
       WORKSHOP_VALIDATION_RETENTION_TARGET_SNAPSHOTS_PER_PROFILE
     || retainedBytes + WORKSHOP_VALIDATION_MAX_SNAPSHOT_BYTES >
@@ -267,17 +267,8 @@ async function admitValidationPreparation(
   const retentionAge = sql.raw(
     `interval '${WORKSHOP_VALIDATION_RETENTION_DAYS} days'`,
   );
-  const eligible = sql<boolean>`(
-    exists (
-      select 1
-      from workshop_authoring_drafts as retention_draft
-      join workshop_package_version_workflows as retention_workflow
-        on retention_workflow.work_item_id = retention_draft.work_item_id
-      where retention_draft.draft_id = ${workshopValidationSnapshots.draftId}
-        and retention_draft.frozen_at is null
-        and retention_workflow.status = 'draft'
-    )
-    and not exists (
+  const releasable = sql<boolean>`(
+    not exists (
       select 1
       from workshop_submissions as retained_submission
       join workshop_validation_runs as retained_submission_run
@@ -296,31 +287,25 @@ async function admitValidationPreparation(
   // the Drafts it prunes and skips those another transaction holds. This
   // Draft's package goes first, in the package -> Draft order its preparation
   // keeps, so these locks never precede a wait on that package.
-  await transaction.select({ packageRecordId: workshopPackages.packageRecordId })
-    .from(workshopPackages)
-    .where(inArray(
-      workshopPackages.packageRecordId,
-      transaction.select({
-        packageRecordId: workshopPackageVersionWorkflows.packageRecordId,
-      }).from(workshopAuthoringDrafts).innerJoin(
-        workshopPackageVersionWorkflows,
-        eq(workshopPackageVersionWorkflows.workItemId, workshopAuthoringDrafts.workItemId),
-      ).where(eq(workshopAuthoringDrafts.draftId, identity.draftId)),
-    ))
-    .for('update');
-  const candidates = await transaction.select({
+  const located = await drafts.locateDraft(transaction, identity.draftId);
+  if (located) {
+    await transaction.select({ packageRecordId: workshopPackages.packageRecordId })
+      .from(workshopPackages)
+      .where(eq(workshopPackages.packageRecordId, located.packageRecordId))
+      .for('update');
+  }
+  const eligible = editableDraftIds.size === 0 ? [] : await transaction.select({
     snapshotId: workshopValidationSnapshots.snapshotId,
+    draftId: workshopValidationSnapshots.draftId,
     payloadBytes: workshopValidationSnapshots.payloadBytes,
     expired: sql<boolean>`
       ${workshopValidationSnapshots.createdAt}
         <= statement_timestamp() - ${retentionAge}
     `,
-  }).from(workshopValidationSnapshots).innerJoin(
-    workshopAuthoringDrafts,
-    eq(workshopAuthoringDrafts.draftId, workshopValidationSnapshots.draftId),
-  ).where(and(
+  }).from(workshopValidationSnapshots).where(and(
     eq(workshopValidationSnapshots.createdByProfileId, actor.profileId),
-    eligible,
+    inArray(workshopValidationSnapshots.draftId, [...editableDraftIds]),
+    releasable,
     aboveRetentionTarget
       ? undefined
       : lte(
@@ -330,8 +315,32 @@ async function admitValidationPreparation(
   )).orderBy(
     asc(workshopValidationSnapshots.createdAt),
     asc(workshopValidationSnapshots.snapshotId),
-  ).limit(WORKSHOP_VALIDATION_RETENTION_CLEANUP_BATCH_SIZE)
-    .for('update', { of: workshopAuthoringDrafts, skipLocked: true });
+  );
+  // Eligible snapshots are the actor's retained ones, which admission keeps
+  // near the retention limit. The batch is the first of them whose Draft this
+  // transaction holds; each window tries only the Drafts of the snapshots it
+  // still needs, as a skip-locked scan with that limit would.
+  const lockedDraftIds = new Set<string>();
+  const candidates: typeof eligible = [];
+  let scanned = 0;
+  while (
+    candidates.length < WORKSHOP_VALIDATION_RETENTION_CLEANUP_BATCH_SIZE
+    && scanned < eligible.length
+  ) {
+    const window = eligible.slice(
+      scanned,
+      scanned + WORKSHOP_VALIDATION_RETENTION_CLEANUP_BATCH_SIZE - candidates.length,
+    );
+    scanned += window.length;
+    const unlocked = [...new Set(window.map(({ draftId }) => draftId))]
+      .filter((draftId) => !lockedDraftIds.has(draftId));
+    if (unlocked.length > 0) {
+      for (const draftId of await drafts.tryLockEditableDrafts(transaction, unlocked)) {
+        lockedDraftIds.add(draftId);
+      }
+    }
+    candidates.push(...window.filter(({ draftId }) => lockedDraftIds.has(draftId)));
+  }
 
   const deleteSnapshotIds: string[] = [];
   let remainingCount = retainedCount;
@@ -355,10 +364,11 @@ async function admitValidationPreparation(
       deleteSnapshotIds,
     ));
     // A fresh statement under the Draft locks also sees runs and submissions
-    // that committed before those locks were granted.
+    // that committed before those locks were granted. The locked Drafts stay
+    // editable until this transaction ends.
     const pruned = await transaction.delete(workshopValidationSnapshots).where(and(
       inArray(workshopValidationSnapshots.snapshotId, deleteSnapshotIds),
-      eligible,
+      releasable,
     )).returning({
       snapshotId: workshopValidationSnapshots.snapshotId,
       payloadBytes: workshopValidationSnapshots.payloadBytes,
@@ -392,11 +402,47 @@ async function admitValidationPreparation(
   }));
 }
 
+/** The Draft's private image references, ordered by asset, with the image objects they still find. */
+async function readDraftPrivateImageSources(
+  transaction: WorkshopDatabaseTransaction,
+  drafts: ValidationDraftPort,
+  draftId: string,
+) {
+  const references = await drafts.readPrivateImageReferences(transaction, draftId);
+  if (references.length === 0) return [];
+  const objects = await transaction.select({
+    privateObjectId: workshopPrivateImageObjects.privateObjectId,
+    objectPackageRecordId: workshopPrivateImageObjects.packageRecordId,
+    objectOwnerProfileId: workshopPrivateImageObjects.ownerProfileId,
+    environment: workshopPrivateImageObjects.environment,
+    state: workshopPrivateImageObjects.state,
+    blobId: workshopPrivateImageObjects.blobId,
+    sha256: workshopPrivateImageObjects.sha256,
+    mimeType: workshopPrivateImageObjects.mimeType,
+    normalizerVersion: workshopPrivateImageObjects.normalizerVersion,
+    width: workshopPrivateImageObjects.width,
+    height: workshopPrivateImageObjects.height,
+    byteLength: workshopPrivateImageObjects.byteLength,
+    blurDataUrl: workshopPrivateImageObjects.blurDataUrl,
+    quotaReleasedAt: workshopPrivateImageObjects.quotaReleasedAt,
+  }).from(workshopPrivateImageObjects).where(inArray(
+    workshopPrivateImageObjects.privateObjectId,
+    [...new Set(references.map(({ privateObjectId }) => privateObjectId))],
+  ));
+  const objectsById = new Map(objects.map((object) => [object.privateObjectId, object]));
+  return references.flatMap((reference) => {
+    const object = objectsById.get(reference.privateObjectId);
+    return object === undefined ? [] : [{ ...object, ...reference }];
+  });
+}
+
 export function createDrizzleWorkshopValidationPersistence(
   options: DrizzleWorkshopValidationPersistenceOptions,
 ): WorkshopValidationPersistence<WorkshopDatabaseTransaction> {
   const persistence: WorkshopValidationPersistence<WorkshopDatabaseTransaction> = {
-    admitRunPreparation: admitValidationPreparation,
+    admitRunPreparation: (transaction, identity) => (
+      admitValidationPreparation(transaction, options.drafts, identity)
+    ),
 
     async prepareRun(transaction, record) {
       const identity: ValidationRunPreparationIdentity = {
@@ -410,33 +456,10 @@ export function createDrizzleWorkshopValidationPersistence(
       ) {
         return failure('VALIDATION_INFRASTRUCTURE_FAILED');
       }
-      const [lookup] = await transaction.select({
-        packageRecordId: workshopPackages.packageRecordId,
-        workItemId: workshopPackageVersionWorkflows.workItemId,
-      }).from(workshopAuthoringDrafts).innerJoin(
-        workshopPackageVersionWorkflows,
-        eq(
-          workshopPackageVersionWorkflows.workItemId,
-          workshopAuthoringDrafts.workItemId,
-        ),
-      ).innerJoin(
-        workshopPackages,
-        eq(
-          workshopPackages.packageRecordId,
-          workshopPackageVersionWorkflows.packageRecordId,
-        ),
-      ).where(eq(workshopAuthoringDrafts.draftId, record.draftId));
-      if (!lookup) return failure('DRAFT_NOT_FOUND');
-
-      const [packageRow] = await transaction.select({
-        packageRecordId: workshopPackages.packageRecordId,
-        packageId: workshopPackages.packageId,
-        packageType: workshopPackages.type,
-        ownerProfileId: workshopPackages.ownerProfileId,
-      }).from(workshopPackages).where(and(
-        eq(workshopPackages.packageRecordId, lookup.packageRecordId),
-        isNull(workshopPackages.deletedAt),
-      )).for('update');
+      const { drafts } = options;
+      const located = await drafts.locateDraft(transaction, record.draftId);
+      if (!located) return failure('DRAFT_NOT_FOUND');
+      const packageRow = await drafts.lockDraftPackage(transaction, located);
       if (
         !packageRow?.packageId
         || !hasWorkshopPackageMutationCapability(
@@ -448,43 +471,18 @@ export function createDrizzleWorkshopValidationPersistence(
       ) {
         return failure('DRAFT_NOT_FOUND');
       }
-
-      const [workflow] = await transaction.select({
-        workItemId: workshopPackageVersionWorkflows.workItemId,
-        status: workshopPackageVersionWorkflows.status,
-        baseReleaseId: workshopPackageVersionWorkflows.baseReleaseId,
-      }).from(workshopPackageVersionWorkflows).where(and(
-        eq(workshopPackageVersionWorkflows.workItemId, lookup.workItemId),
-        eq(
-          workshopPackageVersionWorkflows.packageRecordId,
-          packageRow.packageRecordId,
-        ),
-      )).for('update');
-      if (!workflow) return failure('DRAFT_NOT_FOUND');
-
-      const [draft] = await transaction.select({
-        draftId: workshopAuthoringDrafts.draftId,
-        revision: workshopAuthoringDrafts.revision,
-        contentEnvelope: workshopAuthoringDrafts.contentEnvelope,
-        contentHash: workshopAuthoringDrafts.contentHash,
-        payloadBytes: workshopAuthoringDrafts.payloadBytes,
-        baseContentHash: workshopAuthoringDrafts.baseContentHash,
-        basePayloadBytes: workshopAuthoringDrafts.basePayloadBytes,
-        frozenAt: workshopAuthoringDrafts.frozenAt,
-      }).from(workshopAuthoringDrafts).where(and(
-        eq(workshopAuthoringDrafts.draftId, record.draftId),
-        eq(workshopAuthoringDrafts.workItemId, workflow.workItemId),
-      )).for('update');
-      if (!draft) return failure('DRAFT_NOT_FOUND');
-      if (workflow.status !== 'draft' || draft.frozenAt !== null) {
+      const locked = await drafts.lockDraftWorkItem(transaction, located, packageRow);
+      if (!locked) return failure('DRAFT_NOT_FOUND');
+      const { workflow, draft } = locked;
+      if (workflow.status !== 'draft' || draft.frozen) {
         return failure('DRAFT_NOT_EDITABLE');
       }
       if (draft.revision !== record.expectedRevision) {
         return failure('DRAFT_REVISION_CONFLICT');
       }
-      let decodedDraft: Awaited<ReturnType<typeof options.readMaterializedDraft>>;
+      let decodedDraft: Awaited<ReturnType<typeof drafts.readMaterializedDraft>>;
       try {
-        decodedDraft = await options.readMaterializedDraft(transaction, draft);
+        decodedDraft = await drafts.readMaterializedDraft(transaction, record.draftId);
       } catch (cause) {
         return failure('SOURCE_BINDING_INVALID', undefined, cause);
       }
@@ -510,33 +508,11 @@ export function createDrizzleWorkshopValidationPersistence(
         inheritedAssetSources = inherited.assetSources;
       }
 
-      const privateReferences = await transaction.select({
-        assetId: workshopDraftPrivateImageReferences.assetId,
-        packageRecordId: workshopDraftPrivateImageReferences.packageRecordId,
-        privateObjectId: workshopDraftPrivateImageReferences.privateObjectId,
-        objectPackageRecordId: workshopPrivateImageObjects.packageRecordId,
-        objectOwnerProfileId: workshopPrivateImageObjects.ownerProfileId,
-        environment: workshopPrivateImageObjects.environment,
-        state: workshopPrivateImageObjects.state,
-        blobId: workshopPrivateImageObjects.blobId,
-        sha256: workshopPrivateImageObjects.sha256,
-        mimeType: workshopPrivateImageObjects.mimeType,
-        normalizerVersion: workshopPrivateImageObjects.normalizerVersion,
-        width: workshopPrivateImageObjects.width,
-        height: workshopPrivateImageObjects.height,
-        byteLength: workshopPrivateImageObjects.byteLength,
-        blurDataUrl: workshopPrivateImageObjects.blurDataUrl,
-        quotaReleasedAt: workshopPrivateImageObjects.quotaReleasedAt,
-      }).from(workshopDraftPrivateImageReferences).innerJoin(
-        workshopPrivateImageObjects,
-        eq(
-          workshopPrivateImageObjects.privateObjectId,
-          workshopDraftPrivateImageReferences.privateObjectId,
-        ),
-      ).where(eq(
-        workshopDraftPrivateImageReferences.draftId,
+      const privateReferences = await readDraftPrivateImageSources(
+        transaction,
+        drafts,
         record.draftId,
-      )).orderBy(asc(workshopDraftPrivateImageReferences.assetId));
+      );
 
       const draftAssets = decodedDraft.data.assets;
       const assetSources: Record<string, ValidationAssetSourceV1> = {
@@ -671,7 +647,7 @@ export function createDrizzleWorkshopValidationPersistence(
           reusable.validationRunId,
         );
         if (reusableRow === undefined) return failure('VALIDATION_INFRASTRUCTURE_FAILED');
-        const reusableRun = await decodePersistedRun(transaction, reusableRow);
+        const reusableRun = await decodePersistedRun(transaction, options.drafts, reusableRow);
         return reusableRun.ok
           ? success({
               validationRunId: reusable.validationRunId,
@@ -688,7 +664,7 @@ export function createDrizzleWorkshopValidationPersistence(
         createdByProfileId: record.actor.profileId,
       }).returning();
       if (!insertedRun) return failure('VALIDATION_INFRASTRUCTURE_FAILED');
-      const preparedRun = await decodePersistedRun(transaction, insertedRun);
+      const preparedRun = await decodePersistedRun(transaction, options.drafts, insertedRun);
       return preparedRun.ok
         ? success({
             validationRunId: record.validationRunId,
@@ -702,7 +678,7 @@ export function createDrizzleWorkshopValidationPersistence(
       const run = await readRunRow(transaction, validationRunId, true);
       if (!run) return success({ kind: 'obsolete' as const });
       if (run.status === 'completed' || run.status === 'failed') {
-        const settled = await decodePersistedRun(transaction, run);
+        const settled = await decodePersistedRun(transaction, options.drafts, run);
         return settled.ok
           ? success({ kind: 'settled' as const, run: settled.value })
           : settled;
@@ -774,7 +750,7 @@ export function createDrizzleWorkshopValidationPersistence(
       const activeRun = await readRunRow(transaction, validationRunId, true);
       if (!activeRun) return success(null);
       if (activeRun.status === 'completed' || activeRun.status === 'failed') {
-        return decodePersistedRun(transaction, activeRun);
+        return decodePersistedRun(transaction, options.drafts, activeRun);
       }
       if (activeRun.snapshotId !== snapshotId || activeRun.status !== 'running') {
         return failure('VALIDATION_INFRASTRUCTURE_FAILED');
@@ -882,12 +858,16 @@ export function createDrizzleWorkshopValidationPersistence(
           : undefined,
       )).returning(validationRunColumns);
       if (!updated) return failure('VALIDATION_INFRASTRUCTURE_FAILED');
-      return decodePersistedRun(transaction, updated);
+      return decodePersistedRun(transaction, options.drafts, updated);
     },
 
-    readRun: readDrizzleValidationRun,
+    readRun: (transaction, record) => (
+      readDrizzleValidationRun(transaction, options.drafts, record)
+    ),
 
-    beginSubmission,
+    beginSubmission: (transaction, record) => (
+      beginSubmission(options, transaction, record)
+    ),
     loadSubmissionCandidate,
     promoteSubmission: (transaction, record) => (
       promoteSubmission(options, transaction, record)
