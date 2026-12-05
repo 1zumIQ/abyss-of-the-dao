@@ -11,6 +11,7 @@ import { catalogDataPath } from '@daoyuan/data/paths';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 import {
+  CardManifestSourceCoverageError,
   CardManifestSourceMappingError,
   buildCardManifestFromSource,
   type CardManifestSourcePlan,
@@ -164,6 +165,18 @@ const fullSourcePlan: CardManifestSourcePlan = {
 };
 
 describe('CardManifest source builder', () => {
+  it('requires a reviewed identity for an unnamed Worldbook with content', () => {
+    const source = structuredClone(fullSourceFixture);
+    source.data.character_book.entries.push(worldbookSource({
+      id: 76,
+      comment: '',
+      constant: false,
+    }));
+
+    expect(() => buildCardManifestFromSource(source, fullSourcePlan))
+      .toThrow(CardManifestSourceCoverageError);
+  });
+
   it('derives exact bindings and default states only with full source coverage', () => {
     const built = buildCardManifestFromSource(fullSourceFixture, fullSourcePlan);
 

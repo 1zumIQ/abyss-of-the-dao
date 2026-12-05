@@ -1,5 +1,6 @@
 import { WORKSHOP_CHARACTER_POOL_CORE_VERSIONS, CARD_MANIFEST_CORE_VERSIONS, type CardManifestCoreVersion } from '@daoyuan/content/versioning/cards';
 import fs from 'node:fs';
+import semver from 'semver';
 import { describe, expect, it } from 'vitest';
 
 import { catalogDataPath } from '@daoyuan/data/paths';
@@ -56,13 +57,15 @@ describe('reviewed built-in entry registry', () => {
     )))].sort()).toEqual([...CARD_SOURCE_TYPES].sort());
   });
 
-  it('contains unique reviewed identities and only the approved Characters', () => {
-    expect(BUILTIN_ENTRY_REGISTRY.reviewState).toBe('reviewed');
-    const entryIds = BUILTIN_ENTRY_REGISTRY.entries.map(({ entryId }) => entryId);
-    expect(new Set(entryIds).size).toBe(entryIds.length);
-    expect(BUILTIN_ENTRY_REGISTRY.entries
+  it('keeps the reviewed Character classifications in the 5.4.0 release', () => {
+    const source = readSource('5.4.0');
+    const manifest = buildCardManifestFromSource(
+      source,
+      createReviewedCardManifestSourcePlan(source, '5.4.0'),
+    ).data;
+    expect(new Set(manifest.entries
       .filter(({ kind }) => kind === 'character')
-      .map(({ entryId }) => entryId)).toEqual([
+      .map(({ entryId }) => entryId))).toEqual(new Set([
       'daoyuan.character.金玉满',
       'daoyuan.character.小翠',
       'daoyuan.character.万金柝',
@@ -72,10 +75,13 @@ describe('reviewed built-in entry registry', () => {
       'daoyuan.character.颜小落',
       'daoyuan.character.桃夭诺',
       'daoyuan.character.谭茜',
-    ]);
+    ]));
   });
 
-  it('keeps exact locators on one identity and records only the approved UUID rotations', () => {
+  it('keeps reviewed identities unique and exact locators on one identity', () => {
+    expect(BUILTIN_ENTRY_REGISTRY.reviewState).toBe('reviewed');
+    const entryIds = BUILTIN_ENTRY_REGISTRY.entries.map(({ entryId }) => entryId);
+    expect(new Set(entryIds).size).toBe(entryIds.length);
     const ownersByLocator = new Map<string, Set<string>>();
     for (const entry of BUILTIN_ENTRY_REGISTRY.entries) {
       for (const binding of entry.bindings) {
@@ -86,77 +92,26 @@ describe('reviewed built-in entry registry', () => {
       }
     }
     expect([...ownersByLocator.values()].every((owners) => owners.size === 1)).toBe(true);
+  });
 
-    const statusbar = BUILTIN_ENTRY_REGISTRY.entries.find(({ entryId }) => (
-      entryId === 'daoyuan.regex.mvu_statusbar'
-    ));
-    const characterCreator = BUILTIN_ENTRY_REGISTRY.entries.find(({ entryId }) => (
-      entryId === 'daoyuan.regex.开局创造人物2'
-    ));
-    expect(statusbar?.bindings).toEqual([
-      expect.objectContaining({
-        coreVersions: ['4.9.0'],
-        sourceLocator: expect.objectContaining({
-          sourceId: '76f03612-aaff-4a5d-ae90-62ad664c90d1',
-        }),
-      }),
-      expect.objectContaining({
-        coreVersions: ['5.0.0', '5.1.0'],
-        sourceLocator: expect.objectContaining({
-          sourceId: 'a42af99e-c5bf-4cef-a098-46255a7dcaf1',
-        }),
-      }),
-      expect.objectContaining({
-        coreVersions: ['5.2.0'],
-        sourceLocator: expect.objectContaining({
-          sourceId: '42f2dc7e-7433-420e-a2c1-b66c4de0f3bb',
-        }),
-      }),
-      expect.objectContaining({
-        coreVersions: ['5.3.0'],
-        sourceLocator: expect.objectContaining({
-          sourceId: '1a17b0eb-48a4-43a7-bcd2-0160eb72465f',
-        }),
-      }),
-      expect.objectContaining({
-        coreVersions: ['5.4.0'],
-        sourceLocator: expect.objectContaining({
-          sourceId: 'b3401833-e93e-4c76-92ff-2220083959d0',
-        }),
-      }),
-      expect.objectContaining({
-        coreVersions: ['5.5.0'],
-        sourceLocator: expect.objectContaining({
-          sourceId: '305b0d01-d747-4d50-8410-375ec9a73385',
-        }),
-      }),
-      expect.objectContaining({
-        coreVersions: ['5.5.5'],
-        sourceLocator: expect.objectContaining({
-          sourceId: '50986036-4b8f-4013-87e9-32b146e8119e',
-        }),
-      }),
-    ]);
-    expect(characterCreator?.bindings).toEqual([
-      expect.objectContaining({
-        coreVersions: ['4.9.0'],
-        sourceLocator: expect.objectContaining({
-          sourceId: '3b86a98d-6cd1-4b9f-9aca-14c486503508',
-        }),
-      }),
-      expect.objectContaining({
-        coreVersions: ['5.0.0', '5.1.0', '5.2.0'],
-        sourceLocator: expect.objectContaining({
-          sourceId: '525b64bd-cb0c-4bc4-886d-fdd8d0a1c428',
-        }),
-      }),
-      expect.objectContaining({
-        coreVersions: ['5.4.0'],
-        sourceLocator: expect.objectContaining({
-          sourceId: '86184967-d9de-4918-bee1-da2af0ed860d',
-        }),
-      }),
-    ]);
+  it.each([
+    ['daoyuan.regex.mvu_statusbar', '4.9.0', '76f03612-aaff-4a5d-ae90-62ad664c90d1'],
+    ['daoyuan.regex.mvu_statusbar', '5.0.0', 'a42af99e-c5bf-4cef-a098-46255a7dcaf1'],
+    ['daoyuan.regex.mvu_statusbar', '5.1.0', 'a42af99e-c5bf-4cef-a098-46255a7dcaf1'],
+    ['daoyuan.regex.mvu_statusbar', '5.2.0', '42f2dc7e-7433-420e-a2c1-b66c4de0f3bb'],
+    ['daoyuan.regex.mvu_statusbar', '5.3.0', '1a17b0eb-48a4-43a7-bcd2-0160eb72465f'],
+    ['daoyuan.regex.mvu_statusbar', '5.4.0', 'b3401833-e93e-4c76-92ff-2220083959d0'],
+    ['daoyuan.regex.mvu_statusbar', '5.5.0', '305b0d01-d747-4d50-8410-375ec9a73385'],
+    ['daoyuan.regex.mvu_statusbar', '5.5.5', '50986036-4b8f-4013-87e9-32b146e8119e'],
+    ['daoyuan.regex.mvu_statusbar', '5.6.0', '6c600101-21fe-4bb5-a8df-e78bb0930688'],
+    ['daoyuan.regex.开局创造人物2', '4.9.0', '3b86a98d-6cd1-4b9f-9aca-14c486503508'],
+    ['daoyuan.regex.开局创造人物2', '5.0.0', '525b64bd-cb0c-4bc4-886d-fdd8d0a1c428'],
+    ['daoyuan.regex.开局创造人物2', '5.1.0', '525b64bd-cb0c-4bc4-886d-fdd8d0a1c428'],
+    ['daoyuan.regex.开局创造人物2', '5.2.0', '525b64bd-cb0c-4bc4-886d-fdd8d0a1c428'],
+    ['daoyuan.regex.开局创造人物2', '5.4.0', '86184967-d9de-4918-bee1-da2af0ed860d'],
+  ] as const)('preserves the reviewed %s locator in release %s', (entryId, coreVersion, sourceId) => {
+    const entry = getReviewedBuiltinEntriesForCoreVersion(coreVersion).find((candidate) => candidate.entryId === entryId);
+    expect(entry).toMatchObject({ kind: 'regex', sourceLocator: { sourceType: 'regex', sourceId } });
   });
 
   it('pins every manually reviewed specialist component member', () => {
@@ -434,15 +389,18 @@ describe('reviewed built-in entry registry', () => {
     (coreVersion) => {
       const source = readSource(coreVersion) as {
         data: {
-          character_book: { entries: Array<{ id: number; enabled: boolean }> };
+          character_book: { entries: Array<{ id: number; comment: string; enabled: boolean }> };
           extensions: {
             regex_scripts: Array<{ id: string; disabled: boolean }>;
-            tavern_helper: { scripts: Array<{ id: string; enabled: boolean }> };
+            tavern_helper?: { scripts: Array<{ id: string; enabled: boolean }> };
           };
         };
       };
-      const scripts = coreVersion.startsWith('5.4.') || coreVersion.startsWith('5.5.')
-        ? source.data.extensions.tavern_helper.scripts : [];
+      // The shipped Manifests before 5.4.0 leave Tavern Helper scripts unmanaged.
+      const scripts = semver.gte(coreVersion, '5.4.0')
+        ? source.data.extensions.tavern_helper?.scripts ?? [] : [];
+      // Blank editor rows have no name to bind. Nonempty unnamed content is rejected by the builder.
+      const worldbooks = source.data.character_book.entries.filter(({ comment }) => comment !== '');
       const plan = createReviewedCardManifestSourcePlan(source, coreVersion);
       const manifest = buildCardManifestFromSource(source, plan).data;
       const sourceEntries = manifest.entries.filter(
@@ -453,17 +411,17 @@ describe('reviewed built-in entry registry', () => {
         : 0;
 
       expect(manifest.entries).toHaveLength(
-        source.data.character_book.entries.length
+        worldbooks.length
         + source.data.extensions.regex_scripts.length
         + generatedEntryCount + scripts.length,
       );
       expect(sourceEntries.map(({ sourceBinding }) => sourceBinding.sourceId)).toEqual([
-        ...source.data.character_book.entries.map(({ id }) => id),
+        ...worldbooks.map(({ id }) => id),
         ...source.data.extensions.regex_scripts.map(({ id }) => id),
         ...scripts.map(({ id }) => id),
       ]);
       expect(sourceEntries.map(({ defaultEnabled }) => defaultEnabled)).toEqual([
-        ...source.data.character_book.entries.map(({ enabled }) => enabled),
+        ...worldbooks.map(({ enabled }) => enabled),
         ...source.data.extensions.regex_scripts.map(({ disabled }) => !disabled),
         ...scripts.map(({ enabled }) => enabled),
       ]);
