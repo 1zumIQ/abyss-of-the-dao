@@ -482,6 +482,25 @@ describe('browser Auth facade login', () => {
     expect(results).toMatchObject([{ kind: 'authenticated', context: { transport: 'embed-cookie' } }]);
   });
 
+  it.each([
+    { draw: 0, nextPollAt: 500 + 500 },
+    { draw: 0.999, nextPollAt: 500 + 1_000 },
+  ])('waits between half and all of the backoff before the next poll (draw $draw)', async ({ draw, nextPollAt }) => {
+    vi.spyOn(Math, 'random').mockReturnValue(draw);
+    const harness = createHarness();
+    harness.signOut();
+    harness.setExternalBridge(EXTERNAL_BRIDGE);
+    harness.fail('external-poll', POLL_UNAVAILABLE);
+    const { facade } = startFacade(harness, 'wiki-iframe');
+
+    facade.startLogin('prompt', { returnTo: '/embed/applause' });
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(nextPollAt - 1);
+    expect(harness.requests('external-poll')).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(harness.requests('external-poll')).toHaveLength(2);
+  });
+
   it('ends an external attempt at once on a terminal poll failure', async () => {
     const harness = createHarness();
     harness.signOut();
