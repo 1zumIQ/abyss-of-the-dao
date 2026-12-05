@@ -22,6 +22,10 @@ import {
   stopStartedFacades,
 } from './__fixtures__/browser-auth-fake';
 
+const POLL_UNAVAILABLE = {
+  kind: 'retryable', stage: 'result-poll', reason: 'server-unavailable',
+} as const satisfies AuthAdapterFailure;
+
 describe('browser Auth facade login', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -460,6 +464,52 @@ describe('browser Auth facade login', () => {
       kind: 'authenticated',
       context: { transport: 'embed-cookie' },
     });
+  });
+
+  it('keeps polling an external attempt through a retryable poll failure', async () => {
+    const harness = createHarness();
+    harness.signOut();
+    harness.sessionAfter('external-poll');
+    harness.setExternalBridge(EXTERNAL_BRIDGE);
+    harness.respondOnce('external-poll', async () => ({ kind: 'failure', failure: POLL_UNAVAILABLE }));
+    const { facade, results } = startFacade(harness, 'wiki-iframe');
+
+    facade.startLogin('prompt', { returnTo: '/embed/applause' });
+    await vi.advanceTimersByTimeAsync(500 + 1_000);
+    await flushMicrotasks();
+
+    expect(harness.requests('external-poll')).toHaveLength(2);
+    expect(results).toMatchObject([{ kind: 'authenticated', context: { transport: 'embed-cookie' } }]);
+  });
+
+  it('ends an external attempt at once on a terminal poll failure', async () => {
+    const harness = createHarness();
+    harness.signOut();
+    harness.setExternalBridge(EXTERNAL_BRIDGE);
+    harness.fail('external-poll', { kind: 'terminal', stage: 'result-poll', reason: 'unauthorized' });
+    const { facade, results } = startFacade(harness, 'wiki-iframe');
+
+    facade.startLogin('prompt', { returnTo: '/embed/applause' });
+    await vi.advanceTimersByTimeAsync(500 + 2_000);
+    await flushMicrotasks();
+
+    expect(harness.requests('external-poll')).toHaveLength(1);
+    expect(results).toMatchObject([{ kind: 'failure', failure: { kind: 'terminal', reason: 'unauthorized' } }]);
+  });
+
+  it('reports the outstanding poll failure when an outage outlasts the external attempt', async () => {
+    const harness = createHarness();
+    harness.signOut();
+    harness.setExternalBridge(EXTERNAL_BRIDGE);
+    harness.fail('external-poll', POLL_UNAVAILABLE);
+    const { facade, results } = startFacade(harness, 'wiki-iframe');
+
+    facade.startLogin('prompt', { returnTo: '/embed/applause' });
+    await vi.advanceTimersByTimeAsync(AUTH_ATTEMPT_TIMEOUT_MS);
+    await flushMicrotasks();
+
+    expect(harness.requests('external-poll').length).toBeGreaterThan(1);
+    expect(results).toEqual([expect.objectContaining({ kind: 'failure', failure: POLL_UNAVAILABLE })]);
   });
 
   it('cancels the active generation and ignores its late popup result', async () => {

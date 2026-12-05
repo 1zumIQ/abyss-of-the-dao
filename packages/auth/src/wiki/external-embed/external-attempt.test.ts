@@ -183,6 +183,62 @@ describe('external embed Auth attempt', () => {
     expect(failingCreate).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    { state: 'pending', completion: null, polled: { kind: 'pending' } },
+    {
+      state: 'completed',
+      completion: { ok: true, sessionToken: 'encrypted-session' },
+      polled: { kind: 'completed', result: { ok: true, sessionToken: 'encrypted-session' } },
+    },
+  ] as const)('leaves a $state attempt for the next poll when its read times out', async ({ completion, polled }) => {
+    const repository = new MemoryRepository();
+    const created = await createExternalEmbedAuthAttempt(
+      '/embed/applause',
+      DAOYUAN_WIKI_LEGAL_VERSION,
+      'https://daoyuan.example',
+      repository,
+      NOW,
+    );
+    await claimExternalEmbedAuthAttempt(created.attemptId, CLAIM_DIGEST, repository);
+    if (completion) await completeExternalEmbedAuthAttempt(created.attemptId, completion, repository);
+    const timeout = new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    vi.spyOn(repository, 'read').mockRejectedValueOnce(timeout);
+
+    await expect(pollExternalEmbedAuthAttempt(created.attemptId, created.pollSecret, repository))
+      .rejects.toBe(timeout);
+    expect(repository.consumed).toEqual([]);
+    await expect(pollExternalEmbedAuthAttempt(created.attemptId, created.pollSecret, repository))
+      .resolves.toEqual(polled);
+  });
+
+  it('refuses a completion whose consuming reply was lost instead of delivering it twice', async () => {
+    const repository = new MemoryRepository();
+    const created = await createExternalEmbedAuthAttempt(
+      '/embed/applause',
+      DAOYUAN_WIKI_LEGAL_VERSION,
+      'https://daoyuan.example',
+      repository,
+      NOW,
+    );
+    await claimExternalEmbedAuthAttempt(created.attemptId, CLAIM_DIGEST, repository);
+    await completeExternalEmbedAuthAttempt(
+      created.attemptId,
+      { ok: true, sessionToken: 'encrypted-session' },
+      repository,
+    );
+    const timeout = new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    const consume = repository.consume.bind(repository);
+    vi.spyOn(repository, 'consume').mockImplementationOnce(async (attemptId) => {
+      await consume(attemptId);
+      throw timeout;
+    });
+
+    await expect(pollExternalEmbedAuthAttempt(created.attemptId, created.pollSecret, repository))
+      .rejects.toBe(timeout);
+    await expect(pollExternalEmbedAuthAttempt(created.attemptId, created.pollSecret, repository))
+      .resolves.toEqual({ kind: 'invalid' });
+  });
+
   it('claims and completes only once, then consumes a matching result once', async () => {
     const repository = new MemoryRepository();
     const created = await createExternalEmbedAuthAttempt(
