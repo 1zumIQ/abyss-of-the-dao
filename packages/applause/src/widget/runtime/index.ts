@@ -28,6 +28,7 @@ import { getHostThemeObserver } from '@daoyuan/embed/protocol/host-theme';
 
 import {
   invalidateRegionalAvailability,
+  isRegionalDenialConfirmed,
   probeRegionalAvailability,
   readCachedRegionalAvailability,
   recordRegionalAvailability,
@@ -334,7 +335,9 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     this.preparation = attempt;
     if (mode === 'active') {
       this.setState('loading');
-      if (cached?.state === 'restricted') {
+      // The CDN marker is advisory: a press ends regionally only on the
+      // applause page's own denial, which the host remembers per origin.
+      if (isRegionalDenialConfirmed(this.surfaceWindow, this.appOrigin)) {
         this.failRegionUnavailable();
         return;
       }
@@ -346,7 +349,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
       if (!this.hasEligibleElement() || (attempt.mode === 'passive' && state !== 'available')) {
         this.teardownFrame();
         this.setState('idle');
-      } else if (state === 'restricted') {
+      } else if (isRegionalDenialConfirmed(this.surfaceWindow, this.appOrigin)) {
         this.failRegionUnavailable();
       } else {
         this.createFrame();

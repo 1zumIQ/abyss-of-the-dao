@@ -52,6 +52,22 @@ A missing header, redirect, error or timeout is unknown. The probe is advisory.
 The main-site Worker evaluates its own request even when the CDN saw another
 network egress.
 
+Passive work, such as Applause prewarm and the Wiki detail warmup, starts only
+after `available`. An explicit user attempt (opening Workshop configurations,
+the Character Creator preset picker, an applause press or a Wiki detail) still
+opens its main-site iframe after `restricted` or `unknown`. Only the main
+site's own denial document, accepted from the exact frame, origin and route
+(and, for Applause, the channel), ends an attempt with the regional message.
+The host remembers that denial per main-site origin until it expires, the
+network changes or the user deliberately retries or reloads. The Wiki detail
+route has no denial document: on a denying network its iframe follows the
+ordinary redirect and stays silent. When such a detail frame fails before it
+hears from the main site (its bounded ready deadline or a load error) while
+the marker cached for that origin reads `restricted`, the widget shows its
+regional explanation with Retry instead of the generic failure. That
+explanation records no confirmed denial; a frame that becomes ready opens
+normally.
+
 ## Deployment order and acceptance
 
 1. Deploy both Wiki and Workshop Workers to Preview and Production while the
