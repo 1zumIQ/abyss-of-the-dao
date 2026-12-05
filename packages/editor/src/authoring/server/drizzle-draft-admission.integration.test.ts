@@ -68,8 +68,34 @@ function freeze(target: typeof editable, change: Partial<{ revision: number; con
   }));
 }
 
+/**
+ * The database never moves a workflow out of draft without freezing its
+ * Draft; with the workflow guards off, this builds that state anyway.
+ */
+async function leaveDraftWorkflow(target: typeof editable) {
+  await testDatabase.database.exec(`
+    alter table workshop_package_version_workflows disable trigger user;
+    update workshop_package_version_workflows set status = 'awaiting_review'
+    where work_item_id = '${target.workItemId}';
+    alter table workshop_package_version_workflows enable trigger user;
+  `);
+}
+
+/**
+ * Holds the Draft's row lock in a prepared transaction, which keeps it after
+ * this single-connection database moves on, as another transaction would.
+ */
+async function holdDraftLock(target: typeof editable) {
+  await testDatabase.database.exec(`
+    begin;
+    select draft_id from workshop_authoring_drafts
+    where draft_id = '${target.draftId}' for update;
+    prepare transaction 'held_draft';
+  `);
+}
+
 beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
+  testDatabase = await createWorkshopPGliteTestDatabase({ preparedTransactions: true });
   await transaction((tx) => tx.insert(workshopPublisherProfiles).values({
     profileId: ownerProfileId, discordSubjectKey: `dsk_v1_${'1'.repeat(64)}`, publisherId,
     lastKnownUsername: 'owner', lastKnownDisplayName: 'Owner', publicDisplayName: 'Owner',
@@ -122,13 +148,26 @@ describe('Draft admission', () => {
     });
   });
 
-  it.each(['readEditableDraftIds', 'tryLockEditableDrafts'] as const)(
-    '%s answers only Drafts no Submission froze',
-    async (operation) => {
-      await freeze(other);
-      await expect(transaction((tx) => drafts[operation](
-        tx, [editable.draftId, other.draftId, fixtureId(0x99)],
+  it.each([
+    { state: 'a Submission froze it', change: (target: typeof editable) => freeze(target) },
+    { state: 'its workflow left draft', change: leaveDraftWorkflow },
+  ].flatMap((setup) => (['readEditableDraftIds', 'tryLockEditableDrafts'] as const).map((operation) => ({
+    ...setup, operation,
+  }))))('$operation passes over a Draft once $state', async ({ change, operation }) => {
+    await change(other);
+    await expect(transaction((tx) => drafts[operation](
+      tx, [editable.draftId, other.draftId, fixtureId(0x99)],
+    ))).resolves.toEqual(new Set([editable.draftId]));
+  });
+
+  it('skips an editable Draft another transaction holds', async () => {
+    await holdDraftLock(other);
+    try {
+      await expect(transaction((tx) => drafts.tryLockEditableDrafts(
+        tx, [editable.draftId, other.draftId],
       ))).resolves.toEqual(new Set([editable.draftId]));
-    },
-  );
+    } finally {
+      await testDatabase.database.exec("rollback prepared 'held_draft'");
+    }
+  });
 });
