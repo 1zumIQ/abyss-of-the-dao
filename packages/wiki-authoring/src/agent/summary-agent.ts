@@ -43,11 +43,23 @@ import {
 const CONTEXT_KEY = 'context';
 /** The entries the current turn writes: the group, narrowed by each correction. */
 const GROUP_KEY = 'group';
+/** Who reported the lane's usage, so it is reported once. */
+const USAGE_REPORTER_KEY = 'usage-reporter';
+/**
+ * The input and output tokens one group's conversation may spend, its
+ * corrections and restart included. The one completed Production lane on
+ * record wrote 38 entries in 12 requests and 841,146 tokens, cache reads
+ * included, so a 64-entry group at that rate needs about 1.4 million; this
+ * leaves about seventeen times that, where 800 steps of 200,000-token requests
+ * would allow 160 million.
+ */
+const WIKI_GROUP_CONVERSATION_TOKENS = 24_000_000;
 const WIKI_SUMMARY_AGENT_TASK = Object.freeze({
   storagePrefix: 'wiki-summary',
   work: 'generation',
-  answerNow: 'The turn\'s step or time budget is spent, so no other tool can run. Give your final answer now with '
+  answerNow: 'The turn\'s step, token or time budget is spent, so no other tool can run. Give your final answer now with '
     + 'the documents you finished; the entries you did not finish are asked for again.',
+  conversationTokens: WIKI_GROUP_CONVERSATION_TOKENS,
 });
 
 /** What the App configures for the WikiSummaryAgent, beyond what every attempt Agent needs. */
@@ -119,10 +131,16 @@ export abstract class WikiSummaryAgent<Env extends Cloudflare.Env & AgentModelEn
     return this.prepareSandbox(manifest);
   }
 
-  /** Starts a new conversation for this group. */
+  /**
+   * Starts a new conversation for this group, under its own step budget that
+   * its corrections and restart share. An Agent that lost its settings opens
+   * none, and its turn fails before it reaches the model.
+   */
   async beginGroup(entryIds: readonly string[]): Promise<void> {
     await this.clearMessages();
     this.ctx.storage.kv.put(this.storageKey(GROUP_KEY), [...entryIds]);
+    const settings = await this.readTurnSettings();
+    if (settings !== undefined) this.openConversationBudget(settings);
   }
 
   /** The Wiki reference tree can be reconstructed from the pinned SDK without replaying a group's work. */
@@ -137,8 +155,20 @@ export abstract class WikiSummaryAgent<Env extends Cloudflare.Env & AgentModelEn
     this.ctx.storage.kv.put(this.storageKey(GROUP_KEY), [...entryIds]);
   }
 
-  /** What the lane's turns spent; the attempt Agent counts every step under `wiki-summary:usage`. */
-  async readUsage(): Promise<WikiGenerationUsage> {
+  /**
+   * What the lane's turns spent, for one reporter: the lane's Workflow or the
+   * reconciliation that settles a lane its Workflow left. The first reporter
+   * to ask is recorded, and only it is answered again, so a replayed step
+   * reads the same usage and the other reporter reads `null`. An Agent that
+   * holds no settings, released or never given any, has nothing to report.
+   */
+  async claimUsageReport(reporter: 'lane' | 'reconciliation'): Promise<WikiGenerationUsage | null> {
+    if (await this.readTurnSettings() === undefined) return null;
+    const { kv } = this.ctx.storage;
+    const key = this.storageKey(USAGE_REPORTER_KEY);
+    const claimed = kv.get<string>(key);
+    if (claimed !== undefined && claimed !== reporter) return null;
+    kv.put(key, reporter);
     return this.readModelUsage();
   }
 
