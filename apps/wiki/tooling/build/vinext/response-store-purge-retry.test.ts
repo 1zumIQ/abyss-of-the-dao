@@ -10,30 +10,46 @@ import { z } from 'zod';
 
 /**
  * The Response Store both Workers install, with real SQLite `CacheMetadata`
- * and R2. Only the two provider boundaries are stand-ins: Workers Cache's edge
- * (`ctx.cache`, which Miniflare does not provide), whose acceptance the test
- * sets per request, and R2 writes from `CacheMetadata`, which the test can
- * refuse. The Durable Object and the entrypoints share this module, and with
- * it the faults the test sets.
+ * and R2. Only the two provider boundaries are stand-ins. Workers Cache's edge
+ * (`ctx.cache`, which Miniflare does not provide) is a model: it keeps a copy of
+ * each successful `ResponseStoreBinding.fetch()` response under its path with
+ * that response's `Cache-Tag`, evicts copies by tag when it accepts a purge or
+ * invalidation, and accepts or refuses each request as the test sets. R2 writes
+ * from `CacheMetadata` can be refused, for every object or for one path. The
+ * Durable Object and the entrypoints share this module, and with it the faults
+ * and the edge model.
  */
 const PROBE_WORKER = `
 import { createWorkersResponseStore } from '@cloudflare/workers-response-store';
 
-const regenerate = async () => new Response('regenerated');
+const faults = {
+  r2WritesFail: false, r2FailingKeys: [], purge: 'accept', invalidate: 'accept', edgeAcceptsLeft: 0,
+  edgeDelayMs: 10, onEdgeRequest: undefined, loseTagPurgeAnswer: false, regenerateHeaders: {},
+};
+let edgeRequests = [];
+/** The edge model: each path's cached copy and the lowercase tags it carries. */
+const edgeCopies = new Map();
+
+const regenerate = async () => new Response('regenerated', { headers: faults.regenerateHeaders });
 const store = createWorkersResponseStore({ regenerate });
 const batchedStore = createWorkersResponseStore({ regenerate, purgeBatchWindow: 3600 });
 
-const faults = { r2WritesFail: false, purge: 'accept', invalidate: 'accept', edgeAcceptsLeft: 0 };
-let edgeRequests = [];
+const keyHashOf = async (path) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(path)))]
+  .map((byte) => byte.toString(16).padStart(2, '0')).join('');
 
-/** Answers after a short delay, so concurrent requests overlap. */
+/** Accepts or refuses when sent, evicting at once, and answers after a delay so requests overlap. */
 function edgeUpdate(operation, { tags }) {
   const accepted = faults.edgeAcceptsLeft > 0 ? (faults.edgeAcceptsLeft -= 1, true) : faults[operation] === 'accept';
   edgeRequests.push({ operation, tags, accepted });
+  if (accepted) {
+    const purged = new Set(tags.map((tag) => tag.toLowerCase()));
+    for (const [path, copyTags] of edgeCopies) if (copyTags.some((tag) => purged.has(tag))) edgeCopies.delete(path);
+  }
+  faults.onEdgeRequest?.();
   return new Promise((resolve) => {
     setTimeout(() => resolve(accepted
       ? { success: true, errors: [] }
-      : { success: false, errors: [{ code: 1134, message: 'rate limited' }] }), 10);
+      : { success: false, errors: [{ code: 1134, message: 'rate limited' }] }), faults.edgeDelayMs);
   });
 }
 
@@ -41,12 +57,25 @@ export class CacheMetadata extends store.entrypoints.CacheMetadata {
   constructor(ctx, env) {
     const bodies = new Proxy(env.CACHE_BODIES, {
       get(bucket, property) {
-        if (property === 'put' && faults.r2WritesFail) return () => Promise.reject(new Error('R2 write refused'));
+        if (property === 'put') return (key, ...rest) => faults.r2WritesFail || faults.r2FailingKeys.some((hash) => key.includes(hash))
+          ? Promise.reject(new Error('R2 write refused'))
+          : bucket.put(key, ...rest);
         const value = Reflect.get(bucket, property);
         return typeof value === 'function' ? value.bind(bucket) : value;
       },
     });
     super(ctx, { ...env, CACHE_BODIES: bodies });
+  }
+
+  /** Records a migration as code this patch was not ported to would. */
+  recordForeignMigration({ upstream, patch }) {
+    if (upstream !== undefined) this.ctx.storage.sql.exec('INSERT INTO metadata_schema_migrations (version) VALUES (?)', upstream);
+    if (patch !== undefined) this.ctx.storage.sql.exec('INSERT INTO daoyuan_patch_migrations (name) VALUES (?)', patch);
+  }
+
+  /** Marks the stored revision as one written before revisions stored their edge tags. */
+  forgetDurableEdgeTags(cacheKey) {
+    this.ctx.storage.sql.exec('UPDATE entries SET daoyuan_durable_edge_tags = NULL WHERE cache_key = ?', cacheKey);
   }
 }
 
@@ -58,14 +87,46 @@ export class ResponseStoreBinding extends store.entrypoints.ResponseStoreBinding
       invalidate: (request) => edgeUpdate('invalidate', request),
     } });
   }
+
+  async fetch(request) {
+    const response = await super.fetch(request);
+    if (response.status === 200) {
+      const tags = (response.headers.get('Cache-Tag') ?? '').split(',').map((tag) => tag.trim().toLowerCase()).filter(Boolean);
+      edgeCopies.set(new URL(request.url).pathname, tags);
+    }
+    return response;
+  }
+
+  /** With \`loseTagPurgeAnswer\`, the edge accepts the next tag purge but its answer never arrives. */
+  async purgeEdgeTags(tags) {
+    const accepted = await super.purgeEdgeTags(tags);
+    if (accepted && faults.loseTagPurgeAnswer) {
+      faults.loseTagPurgeAnswer = false;
+      throw new Error('The tag purge answer was lost');
+    }
+    return accepted;
+  }
 }
 
 export const ResponseStoreRevalidator = store.entrypoints.ResponseStoreRevalidator;
 
 const rejected = (error) => ({ rejected: true, name: error?.name });
 
+async function put({ path, tag, body = 'original', revalidator, cacheControl = 'public, max-age=3600' }) {
+  const stored = await store.put(new Request('https://probe.example' + path), new Response(body, {
+    headers: { 'Cache-Control': cacheControl, 'Cache-Tag': tag },
+  }), { revalidator });
+  if (!stored.backingStoreUpdated) throw new Error('The response was not stored');
+}
+
+async function read(path) {
+  const response = await store.fetch(new Request('https://probe.example' + path));
+  await response.body?.cancel();
+  return { status: response.status, store: response.headers.get('X-Workers-Response-Store') };
+}
+
 export default {
-  async fetch(request) {
+  async fetch(request, env) {
     const url = new URL(request.url);
     const input = request.method === 'POST' ? await request.json() : {};
     switch (request.method + ' ' + url.pathname) {
@@ -73,37 +134,64 @@ export default {
         faults.purge = input.mode;
         faults.invalidate = input.invalidate ?? input.mode;
         faults.edgeAcceptsLeft = input.acceptFirst ?? 0;
+        faults.loseTagPurgeAnswer = input.loseTagPurgeAnswer ?? false;
         return Response.json(null);
       case 'POST /r2-writes':
         faults.r2WritesFail = input.fail;
+        faults.r2FailingKeys = await Promise.all((input.failingPaths ?? []).map(keyHashOf));
+        return Response.json(null);
+      case 'POST /regenerate-headers':
+        faults.regenerateHeaders = input.headers;
         return Response.json(null);
       case 'GET /edge-requests': {
         const recorded = edgeRequests;
         edgeRequests = [];
         return Response.json(recorded);
       }
+      case 'POST /edge-copies':
+        return Response.json(Object.fromEntries(input.paths.filter((path) => edgeCopies.has(path)).map((path) => [path, edgeCopies.get(path)])));
       case 'POST /put':
-        for (const path of input.paths) {
-          const stored = await store.put(new Request('https://probe.example' + path), new Response(input.body, {
-            headers: { 'Cache-Control': 'public, max-age=3600', 'Cache-Tag': input.tag },
-          }), { revalidator: input.revalidator });
-          if (!stored.backingStoreUpdated) throw new Error('The response was not stored');
-        }
+        for (const path of input.paths) await put({ ...input, path });
         return Response.json(null);
+      case 'POST /put-each':
+        for (const response of input.responses) await put(response);
+        return Response.json(null);
+      // Rewrites a stored revision's R2 object as one written before revisions stored their edge tags.
+      case 'POST /forget-r2-edge-tags': {
+        const keyHash = await keyHashOf(input.path);
+        const { objects } = await env.CACHE_BODIES.list({ prefix: 'runtime-cache/' });
+        const key = objects.map((object) => object.key).find((name) => name.endsWith('/' + keyHash + '/active'));
+        const object = await env.CACHE_BODIES.get(key);
+        const { daoyuanEdgeTags, ...customMetadata } = object.customMetadata;
+        if (daoyuanEdgeTags === undefined) throw new Error('The revision stored no edge tags to forget');
+        await env.CACHE_BODIES.put(key, await object.arrayBuffer(), { customMetadata });
+        return Response.json(null);
+      }
       case 'POST /batched-invalidate':
         return Response.json(await batchedStore.invalidate({ tags: input.tags }));
       case 'POST /batched-purge':
         return Response.json(await batchedStore.purge(input.scope));
       case 'POST /purge':
         return Response.json(await Promise.all(input.scopes.map((scope) => store.purge(scope).catch(rejected))));
+      // While the tag purge's edge request is in flight, stores \`path\` again, reads it, and purges it by path.
+      case 'POST /purge-requeued-in-flight': {
+        let sent;
+        const inFlight = new Promise((resolve) => { sent = resolve; });
+        faults.edgeDelayMs = 300;
+        faults.onEdgeRequest = sent;
+        const tagPurge = store.purge({ tags: input.tags }).catch(rejected);
+        await inFlight;
+        faults.onEdgeRequest = undefined;
+        faults.edgeDelayMs = 10;
+        await put({ path: input.path, tag: input.tag, body: 'refilled' });
+        await read(input.path);
+        const pathPurge = store.purge({ pathPrefixes: [input.path] }).catch(rejected);
+        return Response.json(await Promise.all([tagPurge, pathPurge]));
+      }
       case 'POST /invalidate':
         return Response.json(await store.invalidate({ tags: input.tags, expire: input.expire }).catch(rejected));
       case 'POST /read':
-        return Response.json(await Promise.all(input.paths.map(async (path) => {
-          const response = await store.fetch(new Request('https://probe.example' + path));
-          await response.body?.cancel();
-          return { status: response.status, store: response.headers.get('X-Workers-Response-Store') };
-        })));
+        return Response.json(await Promise.all(input.paths.map(read)));
       default:
         return new Response(null, { status: 404 });
     }
@@ -138,7 +226,13 @@ beforeAll(async () => {
 
 // Settlement covers everything queued on the store's shard, so each test starts empty.
 beforeEach(async () => {
-  runtime = new Miniflare({
+  runtime = new Miniflare(runtimeOptions());
+  await runtime.ready;
+});
+
+/** A restart with the same options keeps the store's Durable Object and R2 data. */
+function runtimeOptions(): ConstructorParameters<typeof Miniflare>[0] {
+  return {
     cf: false,
     telemetry: { enabled: false },
     // The store logs every refused edge request; the tests refuse them on purpose and assert results.
@@ -161,9 +255,8 @@ beforeEach(async () => {
         },
       },
     }],
-  });
-  await runtime.ready;
-});
+  };
+}
 
 afterEach(async () => {
   await runtime.dispose();
@@ -181,7 +274,11 @@ async function probe(path: string, body?: unknown): Promise<unknown> {
 async function metadataShard() {
   const [id] = await runtime.listDurableObjectIds('CacheMetadata');
   const namespace = await runtime.getDurableObjectNamespace('CACHE_METADATA');
-  return namespace.get(namespace.idFromString(id!)) as unknown as { retryPendingTombstones(): Promise<boolean> };
+  return namespace.get(namespace.idFromString(id!)) as unknown as {
+    retryPendingTombstones(): Promise<boolean>;
+    forgetDurableEdgeTags(cacheKey: string): Promise<void>;
+    recordForeignMigration(migration: { upstream?: number; patch?: string }): Promise<void>;
+  };
 }
 
 const pagePaths = (tag: string, count: number) => Array.from({ length: count }, (_, index) => `/${tag}/${index}`);
@@ -203,6 +300,11 @@ const takeEdgeRequests = async () => edgeRequestsSchema.parse(await probe('/edge
 /** The distinct `status store` answers for reads of `paths`. */
 const servedAs = async (paths: readonly string[]) =>
   new Set(readsSchema.parse(await probe('/read', { paths })).map(({ status, store }) => `${status} ${store}`));
+
+/** The edge model's copies among `paths`, with the lowercase tags each carries. */
+const edgeCopies = async (paths: readonly string[]) =>
+  z.record(z.string(), z.array(z.string())).parse(await probe('/edge-copies', { paths }));
+const putEach = (responses: { path: string; tag: string }[]) => probe('/put-each', { responses });
 
 const sentTags = (requests: EdgeRequests) => requests.flatMap(({ tags }) => tags);
 const refusedTags = (requests: EdgeRequests) => sentTags(requests.filter(({ accepted }) => !accepted));
@@ -380,66 +482,174 @@ describe('Workers Response Store purge retries', () => {
 
 // Workers Cache takes at most 100 tags per purge request, and a Worker's purges share the Free
 // plan's rate limit (a burst of 25 requests, then 5 a minute). One edge tag per response let a
-// Wiki refresh of a few thousand responses outrun it (#123).
+// Wiki refresh of a few thousand responses outrun it (#123). The edge model keeps each copy the
+// binding serves with its Cache-Tag, so these cases check which copies a purge leaves behind.
 describe('Workers Response Store purges by its own tags at the edge', () => {
   const tagPurge = (tags: string[], accepted = true) => ({ operation: 'purge', tags, accepted });
 
-  it('purges the edge once by its own tag for 401 responses whose copies carry it', async () => {
+  it('purges every copy filled on a miss once by its own tag for 401 responses', async () => {
     const paths = pagePaths('lore', 401);
     await put('lore', paths);
+    await servedAs(paths);
+    expect(Object.values(await edgeCopies(paths))).toEqual(paths.map(() => expect.arrayContaining(['lore'])));
     expect(await purge(['lore'])).toEqual([acknowledged(true)]);
     expect(await takeEdgeRequests()).toEqual([tagPurge(['lore'])]);
+    expect(await edgeCopies(paths)).toEqual({});
     expect(await servedAs(paths)).toEqual(new Set(['404 MISS']));
+  });
+
+  it('purges copies a regeneration filled by its own tag', async () => {
+    const paths = pagePaths('lore', 2);
+    await probe('/put', { tag: 'lore', paths, body: 'original', revalidator: { id: 'page', args: [] }, cacheControl: 'public, max-age=1' });
+    await probe('/regenerate-headers', { headers: { 'Cache-Control': 'public, max-age=3600', 'Cache-Tag': 'lore' } });
+    // Past max-age without stale-while-revalidate, a read regenerates and serves the new revision.
+    await new Promise((resolve) => setTimeout(resolve, 1_100));
+    expect(await servedAs(paths)).toEqual(new Set(['200 BLOB-FRESH']));
+    expect(Object.values(await edgeCopies(paths))).toEqual(paths.map(() => expect.arrayContaining(['lore'])));
+    expect(await purge(['lore'])).toEqual([acknowledged(true)]);
+    expect(await takeEdgeRequests()).toEqual([tagPurge(['lore'])]);
+    expect(await edgeCopies(paths)).toEqual({});
+  });
+
+  it('keeps one edge tag for a revision written before revisions stored their edge tags', async () => {
+    const paths = pagePaths('lore', 101);
+    await put('lore', [...paths, '/old']);
+    await probe('/forget-r2-edge-tags', { path: '/old' });
+    await (await metadataShard()).forgetDurableEdgeTags('/old');
+    await servedAs([...paths, '/old']);
+    // An object without stored tags reads as having none.
+    expect((await edgeCopies(['/old']))['/old']).toHaveLength(1);
+    expect(await purge(['lore'])).toEqual([acknowledged(true)]);
+    const [covered, ...perResponse] = await takeEdgeRequests();
+    expect(covered).toEqual(tagPurge(['lore']));
+    expect(sentTags(perResponse)).toHaveLength(1);
+    expect(await edgeCopies([...paths, '/old'])).toEqual({});
   });
 
   // Only printable, comma-free tags reach the edge copy's Cache-Tag header.
   it('keeps one edge tag for each response whose copy does not carry the purge tag', async () => {
-    await put('gallery', pagePaths('gallery', 101));
+    const gallery = pagePaths('gallery', 101);
+    await put('gallery', gallery);
     await put('lore page', ['/a', '/b']);
+    await servedAs([...gallery, '/a', '/b']);
     expect(await purge(['gallery', 'lore page'])).toEqual([acknowledged(true)]);
     const [covered, ...perResponse] = await takeEdgeRequests();
     expect(covered).toEqual(tagPurge(['gallery']));
     expect(sentTags(perResponse)).toHaveLength(2);
     expect(sentTags(perResponse)).not.toContain('lore page');
+    expect(await edgeCopies([...gallery, '/a', '/b'])).toEqual({});
   });
 
   it.each([
     { name: 'the same tag', retry: () => purge(['lore']), retried: 0 },
     { name: 'another tag', retry: () => purge(['gallery']), retried: 1 },
   ])('resends a refused tag purge, not one tag per response, on a retry by $name', async ({ retry, retried }) => {
-    await put('lore', pagePaths('lore', 101));
+    const paths = pagePaths('lore', 101);
+    await put('lore', paths);
     await put('gallery', ['/gallery/0']);
+    await servedAs([...paths, '/gallery/0']);
     await setEdge('refuse');
     expect(await purge(['lore'])).toEqual([acknowledged(false)]);
     expect(await takeEdgeRequests()).toEqual([tagPurge(['lore'], false)]);
+    expect(Object.keys(await edgeCopies(paths))).toHaveLength(101);
     await setEdge('accept');
     expect(await retry()).toEqual([acknowledged(true)]);
     const [resent, ...rest] = await takeEdgeRequests();
     expect(resent).toEqual(tagPurge(['lore']));
     // A retry by another tag also sends that purge's single response under its own edge tag.
     expect(sentTags(rest)).toHaveLength(retried);
+    expect(await edgeCopies(paths)).toEqual({});
+  });
+
+  // The edge accepted the request, but the object never learned it, as when it restarts first.
+  it('resends a tag purge whose acceptance was not recorded', async () => {
+    const paths = pagePaths('lore', 101);
+    await put('lore', paths);
+    await servedAs(paths);
+    await probe('/edge', { mode: 'accept', loseTagPurgeAnswer: true });
+    // A failed edge call rejects the purge, as it does for one tag per response.
+    expect(await purge(['lore'])).toEqual([{ rejected: true, name: 'AggregateError' }]);
+    expect(await purge(['lore'])).toEqual([acknowledged(true)]);
+    expect(await takeEdgeRequests()).toEqual([tagPurge(['lore']), tagPurge(['lore'])]);
+    expect(await edgeCopies(paths)).toEqual({});
   });
 
   // R2 answers every edge miss, so a tag purge sent first would refill the edge with a purged body.
   it('sends a tag purge only once every response it covers has its R2 tombstone', async () => {
     const paths = pagePaths('lore', 101);
     await put('lore', paths);
+    await servedAs(paths);
     await setR2WritesFail(true);
     expect(await purge(['lore'])).toEqual([{ rejected: true, name: 'AggregateError' }]);
     expect(await takeEdgeRequests()).toEqual([]);
     await setR2WritesFail(false);
     expect(await purge(['lore'])).toEqual([acknowledged(true)]);
     expect(await takeEdgeRequests()).toEqual([tagPurge(['lore'])]);
+    expect(await edgeCopies(paths)).toEqual({});
     expect(await servedAs(paths)).toEqual(new Set(['404 MISS']));
   });
 
+  it('stops holding covered responses back once one R2 tombstone has failed three times', async () => {
+    const paths = pagePaths('lore', 101);
+    const [failing, ...others] = paths;
+    await put('lore', paths);
+    await servedAs(paths);
+    await probe('/r2-writes', { fail: false, failingPaths: [failing] });
+    const failedPurge = [{ rejected: true, name: 'AggregateError' }];
+    expect(await purge(['lore'])).toEqual(failedPurge);
+    expect(await purge(['lore'])).toEqual(failedPurge);
+    expect(await takeEdgeRequests()).toEqual([]);
+    // The third failure releases the others to one edge tag each.
+    expect(await purge(['lore'])).toEqual(failedPurge);
+    const released = await takeEdgeRequests();
+    expect(sentTags(released)).toHaveLength(100);
+    expect(sentTags(released)).not.toContain('lore');
+    expect(await edgeCopies(others)).toEqual({});
+    // The failing response's copy waits for its own tombstone.
+    expect(Object.keys(await edgeCopies([failing!]))).toEqual([failing]);
+    await setR2WritesFail(false);
+    expect(await purge(['lore'])).toEqual([acknowledged(true)]);
+    expect(sentTags(await takeEdgeRequests())).toHaveLength(1);
+    expect(await edgeCopies(paths)).toEqual({});
+  });
+
+  it('carries tags past four requests over to the next page', async () => {
+    const tags = Array.from({ length: 401 }, (_, index) => `pair-${index}`);
+    const responses = tags.flatMap((tag) => [{ path: `/${tag}/a`, tag }, { path: `/${tag}/b`, tag }]);
+    const paths = responses.map(({ path }) => path);
+    await putEach(responses);
+    await servedAs(paths);
+    expect(await purge(tags)).toEqual([acknowledged(true)]);
+    const requests = await takeEdgeRequests();
+    // Each tag is sent once; a page sends four requests and the next one carries on.
+    expect(requests.map(({ tags: sent }) => sent.length)).toEqual([100, 100, 100, 100, 1]);
+    expect(new Set(sentTags(requests))).toEqual(new Set(tags));
+    expect(await edgeCopies(paths)).toEqual({});
+  });
+
+  it('sends its own edge tag for a response queued again while a tag purge is in flight', async () => {
+    const paths = pagePaths('lore', 101);
+    await put('lore', paths);
+    await servedAs(paths);
+    const outcomes = z.array(outcomeSchema).parse(await probe('/purge-requeued-in-flight', { tags: ['lore'], path: paths[0], tag: 'lore' }));
+    expect(outcomes).toEqual([acknowledged(true), acknowledged(true)]);
+    const [covered, ...perResponse] = await takeEdgeRequests();
+    expect(covered).toEqual(tagPurge(['lore']));
+    expect(sentTags(perResponse)).toHaveLength(1);
+    // The copy filled from the refilled revision after the tag purge went out is purged by its own tag.
+    expect(await edgeCopies(paths)).toEqual({});
+  });
+
   it('sends a batched tag purge from the scheduled flush as one request', async () => {
-    await put('lore', pagePaths('lore', 101));
+    const paths = pagePaths('lore', 101);
+    await put('lore', paths);
+    await servedAs(paths);
     expect(await batchedPurge(LORE_TAG)).toEqual(acknowledged(true));
     expect(await takeEdgeRequests()).toEqual([]);
     const shard = await metadataShard();
     expect(await shard.retryPendingTombstones()).toBe(false);
     expect(await takeEdgeRequests()).toEqual([tagPurge(['lore'])]);
+    expect(await edgeCopies(paths)).toEqual({});
   });
 
   it('gives a response stored again after a refused tag purge its own edge tag on the retry', async () => {
@@ -449,11 +659,28 @@ describe('Workers Response Store purges by its own tags at the edge', () => {
     expect(await purge(['lore'])).toEqual([acknowledged(false)]);
     await takeEdgeRequests();
     await put('lore', paths.slice(0, 1), 'refilled');
+    await servedAs(paths.slice(0, 1));
     await setEdge('accept');
     expect(await purge(['lore'])).toEqual([acknowledged(true)]);
     const [covered, ...perResponse] = await takeEdgeRequests();
     expect(covered).toEqual(tagPurge(['lore']));
     expect(sentTags(perResponse)).toHaveLength(1);
+    expect(await edgeCopies(paths)).toEqual({});
     expect(await servedAs(paths)).toEqual(new Set(['404 MISS']));
+  });
+});
+
+// The patch keeps its schema out of upstream's numbered migrations. An object that another build
+// migrated could mean anything to this one, so it must refuse to start (#123).
+describe('Workers Response Store patch migrations', () => {
+  it.each([
+    { name: 'a newer upstream migration', migration: { upstream: 11 }, message: /newer than the DaoYuan patch's base 10/ },
+    { name: 'an unknown patch migration', migration: { patch: 'edge-tag-purge-2' }, message: /does not know: edge-tag-purge-2/ },
+  ])('refuses to start an object that records $name', async ({ migration, message }) => {
+    await put('lore', ['/r']);
+    await (await metadataShard()).recordForeignMigration(migration);
+    await runtime.setOptions(runtimeOptions());
+    // The proxied stub can reject while the call is being made, so the whole call is awaited here.
+    await expect(async () => (await metadataShard()).retryPendingTombstones()).rejects.toThrow(message);
   });
 });
