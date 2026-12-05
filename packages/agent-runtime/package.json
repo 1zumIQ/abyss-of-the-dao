@@ -9,6 +9,7 @@
     "./model": "./src/model.ts",
     "./model-access": "./src/model-access.ts",
     "./model-retry": "./src/model-retry.ts",
+    "./prompt-deadline": "./src/prompt-deadline.ts",
     "./published-sdk": "./src/published-sdk.ts",
     "./sandbox": "./src/sandbox.ts",
     "./sdk": "./src/sdk.ts",
