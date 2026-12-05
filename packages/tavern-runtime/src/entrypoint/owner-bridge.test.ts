@@ -245,6 +245,41 @@ describe('Workshop apply Worldbook submissions', () => {
     expect(host.server.worldbooks.get('Other')).toEqual(other);
   });
 
+  it.each(['succeeds', 'loses its response'])(
+    'keeps the revision a native save posted during a timed-out edit that later %s',
+    async (late) => {
+      vi.useFakeTimers();
+      const host = worldbookHost('Managed', { entries: { 1: persistedWorldbookEntry({ content: 'A' }) } });
+      const shown = await host.loadWorldInfo('Managed');
+      await host.saveWorldInfo('Managed', shown);
+      const adapter = createSillyTavernWorkshopAdapter(ownerBridge(host));
+      const captured = await adapter.readWorldbook('Managed');
+      let settle!: () => void;
+      host.hooks.respond = (request) => {
+        if (request.pathname !== '/api/worldinfo/edit') return undefined;
+        host.hooks.respond = undefined;
+        const answer = jsonResponse(host.persisted(request));
+        return new Promise((resolve, reject) => {
+          settle = late === 'succeeds' ? () => resolve(answer) : () => reject(new TypeError('Failed to fetch'));
+        });
+      };
+      const writer = createApplyWriter(() => true);
+      const terminal = writer.write('managed-worldbook', (guard) => adapter.replaceWorldbook(
+        'Managed', captured, [{ ...captured.entries[0]!, content: 'B' }], guard,
+      )).catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(HOST_WRITE_TIMEOUT_MS);
+      expect(await terminal).toMatchObject({ reason: 'host-operation-timeout' });
+      settle();
+      await writer.state.pendingWrite?.catch(() => undefined);
+      // The editor saves its working copy again.
+      await host.saveWorldInfo('Managed', shown);
+      await vi.advanceTimersByTimeAsync(NATIVE_WORLDBOOK_SAVE_DELAY_MS);
+
+      expect(host.server.worldbooks.get('Managed')).toMatchObject({ entries: { 1: { content: 'B' } } });
+      expect(host.worldInfoCache.get('Managed')).toEqual(host.server.worldbooks.get('Managed'));
+    },
+  );
+
   it('replaces an absent-file cache placeholder after creating the book', async () => {
     const host = createOwnerHost();
     // SillyTavern caches this response when /api/worldinfo/get reads a missing file.
