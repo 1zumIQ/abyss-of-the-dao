@@ -14,9 +14,11 @@ const baseline = { entries: {} };
 const localEdit = { entries: { '3': { uid: 3, content: 'edited in Tavern' } } };
 const book = 'Managed';
 const updated = 'worldinfo_updated';
-const matchesCached = (raw: unknown) => isDeepStrictEqual(raw, baseline);
 
-function page(nativeModule: Record<string, unknown> = {}) {
+/** The preflight document the cache must hold, and the document Workshop writes. */
+type Documents = Readonly<{ preflight?: unknown; written?: Readonly<Record<string, unknown>> }>;
+
+function page(nativeModule: Record<string, unknown> = {}, { preflight = baseline, written = target }: Documents = {}) {
   const eventSource = createSillyTavernEmitter();
   const saveWorldInfo = vi.fn<(_name: string, _raw: unknown, _immediately?: boolean) => Promise<void>>(async () => {});
   const context = {
@@ -39,15 +41,15 @@ function page(nativeModule: Record<string, unknown> = {}) {
     loadWorldInfo: context.loadWorldInfo, worldInfoCache: cache, ...nativeModule,
   }));
   const submitted = vi.fn();
-  const save = (scope?: HostOperationScope) => frame.saveWorldbook(book, target, {
-    matchesCached, onSubmissionStarted: submitted, scope,
+  const save = (scope?: HostOperationScope) => frame.saveWorldbook(book, written, {
+    matchesCached: (raw) => isDeepStrictEqual(raw, preflight), onSubmissionStarted: submitted, scope,
   });
   return { cache, disk, eventSource, fetch, saveWorldInfo, submitted, save };
 }
 
 /** A SillyTavern page whose own saves go through its shared native debounce. */
-function sillyTavernPage() {
-  const host = page();
+function sillyTavernPage(documents?: Documents) {
+  const host = page({}, documents);
   const nativeSave = createNativeWorldbookSave({ cache: host.cache, fetch: host.fetch, emit: host.eventSource.emit });
   return { ...host, nativeSave };
 }
@@ -88,19 +90,32 @@ describe('native Worldbook persistence', () => {
     expect(observed).toHaveBeenCalledWith(book, target, target);
   });
 
-  it.each([
-    ['host-http-error', () => new Response(null, { status: 500 })],
-    ['host-response-invalid', () => Response.json({ ok: false })],
-  ] as const)('keeps the old document and sends no notification after %s', async (reason, response) => {
+  it.each([400, 403, 413])('keeps the old document and sends no notification after the host refuses the edit with %i', async (status) => {
     const { save, fetch, cache, eventSource, submitted } = page();
     cache.set(book, structuredClone(baseline));
-    fetch.mockResolvedValue(response());
+    fetch.mockResolvedValue(new Response(null, { status }));
+    const notified = vi.fn();
+    eventSource.on(updated, notified);
+
+    await expect(save()).rejects.toMatchObject({ reason: 'host-http-error' });
+    expect(submitted).toHaveBeenCalledOnce();
+    expect(cache.get(book)).toEqual(baseline);
+    expect(notified).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { outcome: 'a server error', reason: 'host-http-error', answer: async () => new Response(null, { status: 502 }) },
+    { outcome: 'an unconfirmed answer', reason: 'host-response-invalid', answer: async () => Response.json({ ok: false }) },
+    { outcome: 'a lost response', reason: 'host-request-failed', answer: async () => { throw new TypeError('Failed to fetch'); } },
+  ])('keeps the Workshop document without a notification after $outcome', async ({ reason, answer }) => {
+    const { save, fetch, cache, eventSource } = page();
+    cache.set(book, structuredClone(baseline));
+    fetch.mockImplementation(answer);
     const notified = vi.fn();
     eventSource.on(updated, notified);
 
     await expect(save()).rejects.toMatchObject({ reason });
-    expect(submitted).toHaveBeenCalledOnce();
-    expect(cache.get(book)).toEqual(baseline);
+    expect(cache.get(book)).toEqual(target);
     expect(notified).not.toHaveBeenCalled();
   });
 
@@ -191,11 +206,11 @@ describe('native Worldbook persistence', () => {
     expect(host.cache.get(book)).toEqual(target);
   });
 
-  it('leaves a queued SillyTavern save of the book with the old document after a rejected edit', async () => {
+  it('leaves a queued SillyTavern save of the book with the old document after a refused edit', async () => {
     vi.useFakeTimers();
     const host = sillyTavernPage();
     await host.nativeSave(book, structuredClone(baseline));
-    host.fetch.mockResolvedValueOnce(new Response(null, { status: 500 }));
+    host.fetch.mockResolvedValueOnce(new Response(null, { status: 400 }));
     await expect(host.save()).rejects.toMatchObject({ reason: 'host-http-error' });
     await vi.runAllTimersAsync();
 
@@ -203,7 +218,7 @@ describe('native Worldbook persistence', () => {
     expect(host.cache.get(book)).toEqual(baseline);
   });
 
-  it('keeps a change the editor saved on top of the Workshop document during a rejected edit', async () => {
+  it('keeps a change the editor saved on top of the Workshop document during a refused edit', async () => {
     vi.useFakeTimers();
     const host = sillyTavernPage();
     const working = structuredClone(baseline) as { entries: Record<string, unknown> };
@@ -215,11 +230,104 @@ describe('native Worldbook persistence', () => {
     // The editor's next change goes through the working copy it holds.
     working.entries['4'] = { uid: 4 };
     await host.nativeSave(book, working);
-    respond(new Response(null, { status: 500 }));
+    respond(new Response(null, { status: 400 }));
     expect(await saving).toMatchObject({ reason: 'host-http-error' });
     await vi.runAllTimersAsync();
 
     expect(host.disk.get(book)).toEqual({ entries: { ...target.entries, '4': { uid: 4 } } });
+  });
+
+  it('keeps the Workshop document a native save posted during an edit whose response is lost', async () => {
+    vi.useFakeTimers();
+    const host = sillyTavernPage();
+    const working = structuredClone(baseline);
+    await host.nativeSave(book, working);
+    let lose!: () => void;
+    // The server commits the Workshop edit, but its response never arrives.
+    host.fetch.mockImplementationOnce(async (_path, init) => {
+      const { name, data } = JSON.parse(String(init.body)) as { name: string; data: unknown };
+      host.disk.set(name, data);
+      await new Promise<void>((resolve) => { lose = resolve; });
+      throw new TypeError('Failed to fetch');
+    });
+    const saving = host.save().catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(NATIVE_WORLDBOOK_SAVE_DELAY_MS);
+    lose();
+    expect(await saving).toMatchObject({ reason: 'host-request-failed' });
+    // The editor saves its working copy again.
+    await host.nativeSave(book, working);
+    await vi.runAllTimersAsync();
+
+    expect(host.disk.get(book)).toEqual(target);
+    expect(host.cache.get(book)).toEqual(target);
+  });
+
+  it('restores the old document when the host refuses the edit and the native save that carried it', async () => {
+    vi.useFakeTimers();
+    const host = sillyTavernPage();
+    const working = structuredClone(baseline);
+    await host.nativeSave(book, working);
+    let refuse!: () => void;
+    host.fetch.mockImplementationOnce(() => new Promise((resolve) => {
+      refuse = () => resolve(new Response(null, { status: 413 }));
+    }));
+    // The same body meets the same refusal when the native save posts it.
+    host.fetch.mockResolvedValueOnce(new Response(null, { status: 413 }));
+    const saving = host.save().catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(NATIVE_WORLDBOOK_SAVE_DELAY_MS);
+    expect(host.fetch).toHaveBeenCalledTimes(2);
+    refuse();
+    expect(await saving).toMatchObject({ reason: 'host-http-error' });
+
+    expect(host.disk.has(book)).toBe(false);
+    expect(working).toEqual(baseline);
+    expect(host.cache.get(book)).toEqual(baseline);
+  });
+
+  describe('with the editor holding entries of its working copy', () => {
+    const preflight = { entries: { '3': { uid: 3, content: 'old' }, '5': { uid: 5, content: 'removed' } } };
+    const written = { entries: { '3': { uid: 3, content: 'new' }, '6': { uid: 6, content: 'added' } } };
+
+    /** The editor's working copy, cached by its own unchanged save, and the request held open. */
+    async function editorDuringEdit(status: number) {
+      const host = sillyTavernPage({ preflight, written });
+      const working = structuredClone(preflight) as { entries: Record<string, Record<string, unknown>> };
+      await host.nativeSave(book, working);
+      let respond!: () => void;
+      host.fetch.mockImplementationOnce(() => new Promise((resolve) => {
+        respond = () => resolve(status === 200 ? Response.json({ ok: true }) : new Response(null, { status }));
+      }));
+      const kept = working.entries['3']!;
+      const orphan = working.entries['5']!;
+      const saving = host.save().catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(0);
+      return { host, working, kept, orphan, saving, respond };
+    }
+
+    it('keeps a surviving entry attached to the working copy with the Workshop fields', async () => {
+      vi.useFakeTimers();
+      const { host, working, kept, saving, respond } = await editorDuringEdit(200);
+
+      expect(working.entries['3']).toBe(kept);
+      expect(working).toEqual(written);
+      kept.content = 'edited in Tavern';
+      expect(host.cache.get(book)).toEqual(preflight);
+      respond();
+      await saving;
+      expect(host.cache.get(book)).toMatchObject({ entries: { '3': { content: 'edited in Tavern' } } });
+    });
+
+    it('restores the old document unaffected by changes to an entry the Workshop document removed', async () => {
+      vi.useFakeTimers();
+      const { host, working, orphan, saving, respond } = await editorDuringEdit(400);
+      orphan.content = 'edited in Tavern';
+      expect(host.cache.get(book)).toEqual(preflight);
+      respond();
+      expect(await saving).toMatchObject({ reason: 'host-http-error' });
+
+      expect(working).toEqual(preflight);
+      expect(host.cache.get(book)).toEqual(preflight);
+    });
   });
 
   it('flushes a pending TauriTavern edit before posting the Workshop book', async () => {
@@ -228,6 +336,19 @@ describe('native Worldbook persistence', () => {
     await host.save();
 
     expect([...host.disk]).toEqual([['Other', localEdit], [book, target]]);
+  });
+
+  it('posts a queued TauriTavern save of the book before the Workshop edit and leaves its object alone', async () => {
+    const host = tauriPage();
+    const working = structuredClone(baseline);
+    await host.saveWorldInfo(book, working);
+    await host.save();
+    await host.flushWorldInfoSaves();
+
+    expect(host.fetch).toHaveBeenCalledTimes(2);
+    expect(host.disk.get(book)).toEqual(target);
+    expect(working).toEqual(baseline);
+    expect(host.cache.get(book)).toEqual(target);
   });
 
   it('leaves no rejected Workshop revision for a later native flush to persist', async () => {
