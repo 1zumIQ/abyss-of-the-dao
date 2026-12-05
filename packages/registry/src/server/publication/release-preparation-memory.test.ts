@@ -23,6 +23,8 @@ import {
   testDatabase,
 } from '@daoyuan/publication/testing/persistence-fixture';
 
+import { registryPublicationHandoff } from './handoff';
+
 let directory: string;
 let probe: string;
 let approvalCatalogBytes: number;
@@ -59,6 +61,7 @@ beforeAll(async () => {
     const asset = await seedPublicationAsset();
     ({ approvalCatalogBytes } = await seedCatalogHeavyApprovalPlan({ minimumApprovalCatalogBytes: 4_800_000 }));
     const { services, blobPlatform, publicKey, signingKeyId } = createObservableStepService({
+      registryHandoff: registryPublicationHandoff,
       generatedObjectIds: [ids.assetObject, ids.artifactObject, ids.build],
       privateSource: { pathname: asset.sourcePathname, bytes: asset.sourceBytes },
     });
