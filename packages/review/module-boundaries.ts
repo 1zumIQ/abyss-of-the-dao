@@ -5,8 +5,8 @@ const root = 'packages/review';
 export default {
   packageEntries: {
     // Review contracts, feedback and route builders are browser-safe; review
-    // and queue views are client code; the content diff, decision and read
-    // operations run on the server.
+    // and queue views are client code; the decision and read operations run
+    // on the server.
     runtimeKind: (key, target) => key.startsWith('./domain') || key === './ui/routes' ? 'browser-safe'
       : target.includes('/src/ui/') ? 'client'
         : 'server',
@@ -15,7 +15,6 @@ export default {
     skip: (key) => key.startsWith('./testing/'),
     grouping: 'directory',
     areaRoots: [
-      `${root}/src/content-diff`,
       `${root}/src/domain`,
       `${root}/src/server`,
       `${root}/src/ui`,
@@ -112,6 +111,7 @@ export default {
       'database.workshop.schema',
       'domain.assets',
       'domain.content-diff',
+      'domain.content-diff.computation',
       'domain.entry-content.facts',
       'domain.entry-content.resource',
       'domain.mod-content',
@@ -120,7 +120,6 @@ export default {
       'publication.domain',
       'publication.server',
       'registry.domain',
-      'review.content-diff',
       'review.domain',
       'review.ui.kinds.labels',
       'rules.findings',
@@ -131,20 +130,6 @@ export default {
       'validation.server',
       'workshop-governance.identity.domain',
       'workshop-governance.identity.server',
-    ],
-    'review.content-diff': [
-      'database.workshop.contract',
-      'domain.entry-content.resource',
-      'database.workshop.schema',
-      'domain.content-diff',
-      'domain.dymod',
-      'domain.entry-content',
-      'domain.entry-content.facts',
-      'domain.mod-content',
-      'domain.opening',
-      'domain.submission',
-      'schema.canonical-json-identity',
-      'schema.text',
     ],
     'review.ui.client': [
       'modal.entry',

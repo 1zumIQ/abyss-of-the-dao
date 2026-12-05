@@ -12,7 +12,7 @@ import {
 } from '@daoyuan/database/workshop/schema';
 import { and, eq } from 'drizzle-orm';
 
-import type { ContentDiffBaselinePort } from './persistence';
+import type { ReviewBaselinePort } from './persistence';
 
 /**
  * Resolves a review baseline only from the immutable authoring snapshot that
@@ -20,7 +20,7 @@ import type { ContentDiffBaselinePort } from './persistence';
  * intentionally never used to reconstruct editable content.
  */
 export function createDrizzleWorkshopContentDiffBaselinePort():
-ContentDiffBaselinePort<WorkshopDatabaseTransaction> {
+ReviewBaselinePort<WorkshopDatabaseTransaction> {
   return Object.freeze({
     async readBaseline(transaction, address) {
       const [row] = await transaction.select({
