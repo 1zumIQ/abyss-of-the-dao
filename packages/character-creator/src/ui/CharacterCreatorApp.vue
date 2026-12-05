@@ -47,6 +47,9 @@ const accessExpanded = ref(false);
 const accessContainer = ref<HTMLElement>();
 const accessClose = ref<HTMLButtonElement>();
 const globalError = computed(() => blockingError.value || saveError.value);
+// A readable stored draft is behind a failed save: its backup is an older copy than the edits on this page.
+const unsavedEdits = computed(() => !blockingError.value && isCreatorFailure(saveError.value) && saveError.value.operation === 'save-draft'
+  && saveError.value.reason !== 'storage.corrupt' && saveError.value.reason !== 'storage.future');
 const starting = computed(() => activeAction.value === 'start');
 const showPendingBanner = computed(() => Boolean(pending.value) && !starting.value);
 const showPendingStatus = computed(() => showPendingBanner.value && status.value !== globalError.value && (busy.value || isCreatorFailure(status.value)));
@@ -137,7 +140,8 @@ async function closeAccess() {
 async function goToStep(index: number, problemField?: string) {
   step.value = index; presetPage.value = null; accessExpanded.value = false; overviewOpen.value = false;
   await nextTick();
-  const fieldId = problemField?.startsWith('protagonist.') ? `cc-${problemField.slice('protagonist.'.length)}` : undefined;
+  const fieldId = problemField?.startsWith('protagonist.') ? `cc-${problemField.slice('protagonist.'.length)}`
+    : problemField === 'opening' || problemField?.startsWith('opening.') ? 'cc-opening-text' : undefined;
   const input = fieldId ? document.getElementById(fieldId) : null;
   (input ?? editorHeading.value)?.focus({ preventScroll: true });
   if (input) input.scrollIntoView({ block: 'nearest', behavior: 'instant' });
@@ -731,6 +735,7 @@ function switchOpening(kind: 'fixed' | 'generated') {
       :host="host"
       :disabled="!canEdit"
       :has-error="Boolean(blockingError || saveError)"
+      :unsaved-edits="unsavedEdits"
       @close="saveDialog = false"
       @select="applyPreset"
       @reset="reset"
