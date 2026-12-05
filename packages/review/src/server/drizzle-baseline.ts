@@ -1,11 +1,7 @@
 import 'server-only';
 
-import {
-  packageReleaseAuthoringSnapshotCodec,
-} from '@daoyuan/domain/submission/published-authoring-snapshot';
+import { verifiedReleaseBaselineContent } from '@daoyuan/domain/content-diff/computation';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import { frozenRecordHashMatches } from '@daoyuan/domain/submission/legacy-entry-content-storage';
-import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import {
   workshopPackageReleaseAuthoringSnapshots,
   workshopPackageReleaseLineage,
@@ -15,9 +11,8 @@ import { and, eq } from 'drizzle-orm';
 import type { ReviewBaselinePort } from './persistence';
 
 /**
- * Resolves a review baseline only from the immutable authoring snapshot that
- * belongs to the exact package + release address. Compiled artifact output is
- * intentionally never used to reconstruct editable content.
+ * Reads a review baseline from the authoring snapshot of the exact package +
+ * release address; Domain verifies the row and decodes its content.
  */
 export function createDrizzleWorkshopContentDiffBaselinePort():
 ReviewBaselinePort<WorkshopDatabaseTransaction> {
@@ -53,36 +48,7 @@ ReviewBaselinePort<WorkshopDatabaseTransaction> {
           address.baseReleaseId,
         ),
       ));
-      if (!row) return null;
-
-      try {
-        if (
-          !frozenRecordHashMatches(row.snapshotEnvelope, canonicalJsonSha256(row.snapshotEnvelope), row.snapshotHash)
-          || row.sourceSubmissionId !== row.releaseSubmissionId
-          || row.sourceContentHash !== row.releaseContentHash
-        ) {
-          return null;
-        }
-        const snapshot = packageReleaseAuthoringSnapshotCodec.decode(
-          row.snapshotEnvelope,
-        ).data;
-        if (
-          snapshot.releaseId !== row.releaseId
-          || snapshot.releaseId !== address.baseReleaseId
-          || snapshot.packageRecordId !== row.packageRecordId
-          || snapshot.packageRecordId !== address.packageRecordId
-          || snapshot.sourceSubmissionId !== row.sourceSubmissionId
-          || snapshot.sourceContentHash !== row.sourceContentHash
-          || snapshot.packageId !== row.releasePackageId
-          || snapshot.version !== row.releaseVersion
-          || snapshot.environment !== row.releaseEnvironment
-        ) {
-          return null;
-        }
-        return snapshot.content.data;
-      } catch {
-        return null;
-      }
+      return verifiedReleaseBaselineContent(row, address);
     },
   });
 }
