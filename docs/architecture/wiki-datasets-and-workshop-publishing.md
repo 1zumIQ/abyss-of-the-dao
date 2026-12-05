@@ -644,7 +644,13 @@ them and the Gallery as before. Freshness comes from the pointer:
    ([plan](../../apps/wiki/src/platform/catalog/page-refresh.ts)) and purges
    them in one awaited Response Store call, which also clears their edge copies.
    A plan that cannot read its catalogs is a full refresh: a purge only makes the
-   next request render again.
+   next request render again. Each stored revision keeps its cache tags in R2,
+   so every edge copy of it carries them. The store clears those copies with the
+   plan's own tags, at most 100 per request. Before, it sent one tag per stored
+   response. Workers Cache purges always have the Free plan's
+   rate limit, a burst of 25 requests and then 5 a minute. A refresh matching a
+   few thousand responses therefore outran it
+   ([#123](https://github.com/1zumIQ/abyss-of-the-dao/issues/123)).
 4. Thirty seconds later the alarm repeats the purge. It catches a render that
    read the old pointer before the advance and stored its page after the first
    purge.
