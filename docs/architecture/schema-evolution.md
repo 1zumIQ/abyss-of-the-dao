@@ -294,6 +294,7 @@ projection. Raising a floor follows reader retirement.
 | Package Installation Ledger | v2 for a legacy entity/Regex inventory, v3 with scripts, v4 with Character injection metadata | An earlier Scripts runtime after a rollback |
 | DPoP IndexedDB state | v2 when the state has no Ed25519 fallback key | A cached page or rollback build that reads only v2 and would erase any other record |
 | Host messages | v9 unless a failure names the write conflict that refused it | A Workshop page released since host v9 that has not reloaded since the Workshop deploy |
+| Opening chat draft | v4 unless a fixed first turn breaks the fixed-opening format rules | A Character Creator release that reads only v4, after a rollback or in an older card |
 
 The host snapshot registers nothing: snapshot v6 is always written. Host
 messages register v9 below v10, so a page that reads v9 fails the connection

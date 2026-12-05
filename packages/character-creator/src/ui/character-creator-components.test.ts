@@ -8,6 +8,7 @@ import PresetGallery from './PresetGallery.vue';
 import AtomicPicker from './AtomicPicker.vue';
 import ItemEditorDialog from './ItemEditorDialog.vue';
 import ConflictDialog from './ConflictDialog.vue';
+import SaveDialog from './SaveDialog.vue';
 import CharacterCreatorApp from './CharacterCreatorApp.vue';
 import type { CharacterCreatorHost } from '../host/character-creator-host';
 import { createOpeningDraft, type OpeningDraft } from '@daoyuan/domain/opening/draft';
@@ -795,5 +796,57 @@ describe('character creator failure diagnostics', () => {
     expect(view.getByText('Can’t copy. Select the text instead.')).toBeTruthy();
     expect(view.getByLabelText('Diagnostic details').textContent).toContain('operation: load-draft');
     expect(warnings).toHaveBeenCalledWith('Clipboard write failed', expect.objectContaining({ operation: 'copy-creator-diagnostics' }));
+  });
+});
+
+describe('character creator fixed first turn corrections', () => {
+  function pastedFirstTurn() {
+    const draft = createOpeningDraft(); draft.protagonist.name = '林青';
+    draft.opening = { kind: 'fixed', text: '<p>A traveler reaches the gate.</p>' };
+    return draft;
+  }
+  const quota = () => new OpeningStorageError('quota', 'Browser storage is full. Export the draft before retrying.');
+  const corrupt = () => new OpeningStorageError('corrupt', 'The original draft cannot be read. Export it before explicitly resetting it.');
+
+  it('names what Start refuses in a written fixed first turn at the field', async () => {
+    const view = renderCreator(pastedFirstTurn());
+    await clickAndRender(within(view.getByRole('navigation', { name: ccText('Opening setup steps') })).getByRole('button', { name: `04 ${ccText('Scene and opening')}` }));
+    const field = view.getByRole('textbox', { name: ccText('First turn text') });
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(field.getAttribute('aria-describedby')!)?.textContent).toContain(ccText('openingTextHtml'));
+  });
+
+  it('moves focus from the overview to the first turn that needs correction', async () => {
+    const view = renderCreator(pastedFirstTurn());
+    const overview = within(view.getByRole('complementary'));
+    await clickAndRender(overview.getByRole('button', { name: ccText('Complete {section}', { section: ccText('Scene and opening') }) }));
+    await nextTick();
+    expect(document.activeElement).toBe(view.getByRole('textbox', { name: ccText('First turn text') }));
+  });
+
+  it('names the section and rule to correct when the current configuration cannot be exported', async () => {
+    enableDialogs();
+    const host = { target: null, legacyPresets: () => ({ presets: [], warning: null }), rawDraft: () => null, rawLegacyPresets: () => null };
+    const view = render(SaveDialog, { draft: pastedFirstTurn(), host, disabled: false, hasError: false });
+    await clickAndRender(view.getByRole('button', { name: ccText('Export current configuration') }));
+    const alert = view.getByRole('alert').textContent;
+    expect(alert).toContain(ccText('Scene and opening'));
+    expect(alert).toContain(ccText('fixedOpeningFormat'));
+  });
+
+  it.each([
+    ['a failed save of readable edits', quota, 'The edits on this page are not saved and are not in the draft backup, which holds the copy last saved in this browser. Export the current configuration to keep them.'],
+    ['an unreadable stored draft', corrupt, 'The unreadable draft’s original content is preserved. Export a backup before confirming a reset.'],
+  ] as const)('says which copy the draft backup holds after %s', async (_, failure, description) => {
+    enableDialogs();
+    const values = createOpeningDraft(); values.protagonist.name = '林青';
+    const view = renderCreator(values, directory, {
+      target: openingTargetSchema.parse(openingFixture.data.pending.target), initialDraft: { values, step: 0, pending: null },
+      saveDraft: () => { throw failure(); }, rawDraft: () => '{}', rawLegacyPresets: () => null,
+    });
+    fireEvent.input(view.getByRole('textbox', { name: new RegExp(`^${ccText('Name')}`, 'u') }), { target: { value: '青禾' } });
+    await clickAndRender(within(view.getByRole('banner')).getByRole('button', { name: ccText('Save and import') }));
+    const backup = view.getByRole('button', { name: ccText('Export draft backup') });
+    expect(document.getElementById(backup.getAttribute('aria-describedby')!)?.textContent).toContain(ccText(description));
   });
 });

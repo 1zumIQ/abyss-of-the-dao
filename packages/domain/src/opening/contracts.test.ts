@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   OPENING_LINE_MAX_LENGTH, OPENING_NAME_MAX_LENGTH, OPENING_PARAGRAPH_MAX_LENGTH, OPENING_PRESET_MAX_BYTES, OPENING_TEXT_MAX_LENGTH,
-  decodeLegacyOpeningPresets, openingPresetDataSchema, openingPresetSchemaV1,
-  openingPresetCollectionSchemaV1, openingPresetContentMapSchema, validateOpeningFirstText,
+  decodeLegacyOpeningPresets, openingEditableSchema, openingPresetDataSchema, openingPresetSchemaV1,
+  openingPresetCollectionSchemaV1, openingPresetContentMapSchema, openingSchema, validateOpeningFirstText,
 } from './contracts';
 
 const entryId = 'entry_00000000-0000-7000-8000-000000000001';
@@ -75,6 +75,13 @@ describe('opening preset wire contracts', () => {
     for (const text of ['<UpdateVariable>更新</UpdateVariable>', '<div>开场</div>', '```text\n开场\n```', '{{setvar::x::1}}', '[重塑仙缘]', '']) {
       expect(validateOpeningFirstText(text).length).toBeGreaterThan(0);
     }
+  });
+  it('keeps a fixed first turn being edited that the fixed-opening format rejects, within the same bounds', () => {
+    const pasted = { kind: 'fixed', text: '<p>A traveler reaches the gate.</p>' };
+    expect(openingSchema.safeParse(pasted).error?.issues[0]).toMatchObject({ path: ['text'], params: { openingIssue: 'fixedOpeningFormat' } });
+    expect(openingEditableSchema.parse(pasted)).toEqual(pasted);
+    expect(() => openingEditableSchema.parse({ kind: 'fixed', text: '字'.repeat(OPENING_TEXT_MAX_LENGTH + 1) })).toThrow(zodIssue(['text'], 'too_big'));
+    expect(() => openingEditableSchema.parse({ kind: 'fixed', text: '\uD800' })).toThrow(zodIssue(['text'], 'custom', { params: { openingIssue: 'malformedText' } }));
   });
   it('accepts generated Tavern formatting while rejecting empty, oversized and placeholder replies', () => {
     for (const text of ['<UpdateVariable>[]</UpdateVariable>', '<div>开场</div>', '```html\n<div>开场</div>\n```', '{{user}}在山门前。']) {
