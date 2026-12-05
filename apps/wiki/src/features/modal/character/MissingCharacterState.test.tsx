@@ -1,4 +1,4 @@
-import { VERSION_LABELS, type VersionKey } from '@daoyuan/content/versioning';
+import { PUBLISHED_VERSION_KEYS, VERSION_LABELS, type VersionKey } from '@daoyuan/content/versioning';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +10,7 @@ import { MissingCharacterState, missingCharacterVersionTrack } from './MissingCh
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) => translate(messages, 'en', key, parameters);
 
 const AVAILABLE: VersionKey[] = ['v50', 'v51', 'v52', 'v53', 'v54', 'v55'];
+const LATER_PUBLISHED_VERSIONS = PUBLISHED_VERSION_KEYS.slice(PUBLISHED_VERSION_KEYS.indexOf('v55') + 1);
 
 afterEach(cleanup);
 
@@ -23,6 +24,7 @@ describe('missingCharacterVersionTrack', () => {
       { version: 'v53', state: 'available', note: null },
       { version: 'v54', state: 'available', note: null },
       { version: 'v55', state: 'available', note: 'latest' },
+      ...LATER_PUBLISHED_VERSIONS.map((version) => ({ version, state: 'absent', note: null })),
     ]);
   });
 
@@ -35,6 +37,7 @@ describe('missingCharacterVersionTrack', () => {
       ['v53', 'absent'],
       ['v54', 'absent'],
       ['v55', 'available'],
+      ...LATER_PUBLISHED_VERSIONS.map((version) => [version, 'absent']),
     ]);
   });
 });

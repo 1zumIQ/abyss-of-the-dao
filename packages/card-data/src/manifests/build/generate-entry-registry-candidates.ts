@@ -12,7 +12,7 @@ import type {
   ManagedEntryDefinitionV1,
   WorldbookSourceBindingV1,
 } from '@daoyuan/domain/card-manifest';
-import { cardSourceJsonSchema } from './source-builder';
+import { cardSourceJsonSchema, isBlankSourceWorldbookPlaceholder } from './source-builder';
 import { BUILTIN_ENTRY_REGISTRY } from './builtin-entry-registry';
 
 const CHARACTER_ENTRY_IDS = new Map<string, string>([
@@ -238,6 +238,7 @@ export function generateBuiltinEntryRegistryCandidate(): unknown {
   for (const coreVersion of CARD_MANIFEST_CORE_VERSIONS) {
     const source = readSource(coreVersion);
     for (const entry of source.data.character_book.entries) {
+      if (isBlankSourceWorldbookPlaceholder(entry)) continue;
       const sourceLocator = {
         sourceType: 'worldbook' as const,
         sourceId: entry.id,

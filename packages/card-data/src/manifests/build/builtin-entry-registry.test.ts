@@ -1,5 +1,6 @@
 import { WORKSHOP_CHARACTER_POOL_CORE_VERSIONS, CARD_MANIFEST_CORE_VERSIONS, type CardManifestCoreVersion } from '@daoyuan/content/versioning/cards';
 import fs from 'node:fs';
+import semver from 'semver';
 import { describe, expect, it } from 'vitest';
 
 import { catalogDataPath } from '@daoyuan/data/paths';
@@ -134,6 +135,12 @@ describe('reviewed built-in entry registry', () => {
         coreVersions: ['5.5.5'],
         sourceLocator: expect.objectContaining({
           sourceId: '50986036-4b8f-4013-87e9-32b146e8119e',
+        }),
+      }),
+      expect.objectContaining({
+        coreVersions: ['5.6.0'],
+        sourceLocator: expect.objectContaining({
+          sourceId: '6c600101-21fe-4bb5-a8df-e78bb0930688',
         }),
       }),
     ]);
@@ -441,8 +448,12 @@ describe('reviewed built-in entry registry', () => {
           };
         };
       };
-      const scripts = coreVersion.startsWith('5.4.') || coreVersion.startsWith('5.5.')
+      const scripts = semver.gte(coreVersion, '5.4.0')
         ? source.data.extensions.tavern_helper.scripts : [];
+      // V5.6 source row 76 is a blank editor placeholder with no managed identity.
+      const worldbooks = source.data.character_book.entries.filter(
+        ({ id }) => coreVersion !== '5.6.0' || id !== 76,
+      );
       const plan = createReviewedCardManifestSourcePlan(source, coreVersion);
       const manifest = buildCardManifestFromSource(source, plan).data;
       const sourceEntries = manifest.entries.filter(
@@ -453,17 +464,17 @@ describe('reviewed built-in entry registry', () => {
         : 0;
 
       expect(manifest.entries).toHaveLength(
-        source.data.character_book.entries.length
+        worldbooks.length
         + source.data.extensions.regex_scripts.length
         + generatedEntryCount + scripts.length,
       );
       expect(sourceEntries.map(({ sourceBinding }) => sourceBinding.sourceId)).toEqual([
-        ...source.data.character_book.entries.map(({ id }) => id),
+        ...worldbooks.map(({ id }) => id),
         ...source.data.extensions.regex_scripts.map(({ id }) => id),
         ...scripts.map(({ id }) => id),
       ]);
       expect(sourceEntries.map(({ defaultEnabled }) => defaultEnabled)).toEqual([
-        ...source.data.character_book.entries.map(({ enabled }) => enabled),
+        ...worldbooks.map(({ enabled }) => enabled),
         ...source.data.extensions.regex_scripts.map(({ disabled }) => !disabled),
         ...scripts.map(({ enabled }) => enabled),
       ]);

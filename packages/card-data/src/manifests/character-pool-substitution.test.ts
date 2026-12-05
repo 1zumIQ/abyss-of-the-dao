@@ -136,7 +136,7 @@ describe.each(coreVersions)('generated character-pool Regex for core %s', (coreV
   it('preserves the authored source Regex match scope', async () => {
     const [sourceNpc] = await loadScripts(coreVersion, 'source-backed');
     const sourceResult = runRegexScript(sourceNpc!, '[RANDOM_NPC] and [RANDOM_NPC]');
-    if (coreVersion === '5.5.6' || coreVersion === '5.5.7') {
+    if (['5.5.6', '5.5.7', '5.6.0'].includes(coreVersion)) {
       expect(sourceResult.match(/\[RANDOM_NPC\]/gu)).toBeNull();
     } else {
       expect(sourceResult.match(/\[RANDOM_NPC\]/gu)).toHaveLength(1);
