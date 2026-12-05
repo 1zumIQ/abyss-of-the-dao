@@ -16,7 +16,7 @@ import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { resolveRovingFocusIndex } from '@daoyuan/workshop-client/shell/roving-focus';
 import { Check, X } from 'lucide-react';
 import { type KeyboardEvent, useRef, useState } from 'react';
-import { useSWRConfig } from 'swr';
+import { useWorkshopDataReload } from '@daoyuan/workshop-client/data';
 
 import { reviewDecisionTransportCodec } from '@daoyuan/review/domain';
 
@@ -87,7 +87,7 @@ export function ReviewDecisionForm({
 }: ReviewDecisionFormProps) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
-  const { mutate } = useSWRConfig();
+  const reload = useWorkshopDataReload();
   const approveTrigger = useRef<HTMLButtonElement>(null);
   const rejectTrigger = useRef<HTMLButtonElement>(null);
   const decisionTabRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -102,8 +102,7 @@ export function ReviewDecisionForm({
   const command = useWorkshopCommand<'approve' | 'reject'>({
     disabled,
     refreshProjections: () => Promise.all([
-      ...reviewDataInvalidations.decisionChanged(submissionId)
-        .map((key) => mutate(key)),
+      reload(reviewDataInvalidations.decisionChanged(submissionId)),
       // Analysis is advisory: its refresh failing leaves the decision projection current.
       refreshWorkshopProjection(onDecisionCommitted),
     ]),

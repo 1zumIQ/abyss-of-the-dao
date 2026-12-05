@@ -344,14 +344,25 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
       setSelected(null);
       setLoading(true);
       setMessage(null);
-      const nextEntry = await getEntry(initialList.draftId, entryId);
-      if (requestSequence === entryRequestSequence.current) {
-        setSelected(nextEntry);
-        replaceEntryUrlParam(entryId);
-        window.requestAnimationFrame(() => {
-          document.getElementById('entry-editor-title')?.focus({ preventScroll: true });
-        });
-      }
+      let nextEntry: WorkshopAuthoringEntryReadModel;
+      let revisionBeforeRead: number;
+      do {
+        revisionBeforeRead = coordinator.getSnapshot().revision;
+        nextEntry = await getEntry(initialList.draftId, entryId);
+        if (requestSequence !== entryRequestSequence.current) return;
+        // A save from this tab can commit while the read is in flight. Read
+        // again instead of mounting content older than that acknowledged
+        // revision; a read already older when it started still meets the
+        // coordinator's conflict check.
+      } while (
+        nextEntry.revision >= revisionBeforeRead
+        && nextEntry.revision < coordinator.getSnapshot().revision
+      );
+      setSelected(nextEntry);
+      replaceEntryUrlParam(entryId);
+      window.requestAnimationFrame(() => {
+        document.getElementById('entry-editor-title')?.focus({ preventScroll: true });
+      });
     } catch (error) {
       if (requestSequence === entryRequestSequence.current) {
         setMessage({ error, fallbackKey: "entryworkspace.theEntryCouldNotBeLoaded", operation: 'read_draft_entry' });

@@ -1,6 +1,9 @@
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { registryArtifactDownloadApiPath } from '@daoyuan/domain/registry/artifact-download';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
+import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
 
 import {
   DYMOD_ARTIFACT_MEDIA_TYPE,
@@ -258,6 +261,33 @@ describe('Workshop private artifact client', () => {
         reason,
         stage: 'capability',
       });
+    },
+  );
+
+  it.each([404, 410] as const)(
+    'reports a %s signed object after a valid capability as a delivery failure',
+    async (status) => {
+      const data = await fixture();
+      const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
+      setWorkshopClientRemoteReporter(reporter);
+      try {
+        const client = createWorkshopPrivateArtifactClient({
+          origin,
+          fetchCapability: async () => response(data.capabilityBytes, 'application/json'),
+          fetch: async () => new Response('private', { status }),
+          now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+        });
+
+        const error = await client.download(data).catch((caught: unknown) => caught);
+
+        expect(error).toMatchObject({ reason: 'temporarily-unavailable', stage: 'artifact', status });
+        expect(console.error).toHaveBeenCalledWith(expect.any(String), error);
+        await vi.waitFor(() => expect(reporter.reports).toHaveLength(1));
+        expect(reporter.reports[0]?.failure.error).toMatchObject({ phase: 'artifact', providerStatus: status });
+        expect(JSON.stringify(reporter.reports[0]?.failure)).not.toContain(signingUrl);
+      } finally {
+        setWorkshopClientRemoteReporter(createFakeBrowserFailureReporter('rejected'));
+      }
     },
   );
 

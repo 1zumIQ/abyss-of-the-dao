@@ -1472,6 +1472,8 @@ describe('Workshop preview Worker runtime', () => {
     });
     const firstState = finalState(firstImport);
 
+    // The first card keeps the intents made before it, so it starts no new baseline.
+    expect(firstState.baseline).toBe(finalState(stagedIntent).baseline);
     expect(packageIntentSelections(firstState)).toHaveLength(1);
     expect(installedPackageSelections(firstState)).toEqual([expect.objectContaining({
       packageId,
@@ -1507,6 +1509,7 @@ describe('Workshop preview Worker runtime', () => {
     if (replacementProgress?.kind !== 'progress') throw new TypeError('Expected progress');
     expect(replacementProgress.state.card).toEqual(firstState.card);
     expect(replacementProgress.state.projection).toEqual(firstState.projection);
+    expect(replacementProgress.state.baseline).toBe(firstState.baseline);
     expect(failedReplacement.at(-1)).toEqual(expect.objectContaining({
       kind: 'error',
       failure: expect.objectContaining({ code: 'CARD_INVALID' }),
@@ -1519,6 +1522,7 @@ describe('Workshop preview Worker runtime', () => {
     const nextState = finalState(nextImport);
     expect(nextState).toEqual(expect.objectContaining({
       undoDepth: 0,
+      baseline: firstState.baseline + 1,
     }));
     expect(packageIntentSelections(nextState)).toEqual([]);
     expect(firstMerge).toHaveBeenCalledTimes(1);
@@ -2877,6 +2881,7 @@ describe('Workshop preview Worker runtime', () => {
       packageId,
       intent: { operation: 'remove' },
     }));
+    expect(afterRemoval.baseline).toBe(initial.baseline);
     expect(installedPackageSelections(afterRemoval)).toEqual([
       expect.objectContaining({
         packageId,

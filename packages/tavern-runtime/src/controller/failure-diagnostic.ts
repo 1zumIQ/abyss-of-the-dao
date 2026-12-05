@@ -7,7 +7,11 @@ import {
 } from '@daoyuan/domain/tavern';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 
-import { WorkshopTavernAdapterError } from '../adapters';
+import {
+  WorkshopTavernAdapterError,
+  WorkshopTavernMutationConflictError,
+  type WorkshopTavernMutationConflict,
+} from '../adapters';
 import { diagnoseTavernHostFailure } from '../shared/diagnostics';
 
 import {
@@ -51,6 +55,13 @@ const readbackSlotFields = {
   blocked: 'snapshot-blocked',
 } as const satisfies Readonly<Record<ApplyReadbackSlot, FailureField>>;
 
+/** The wire reason naming each owner comparison that refuses a write. */
+const conflictReasons = {
+  'cache-diverged': 'conflict-cache-diverged',
+  'target-exists': 'conflict-target-exists',
+  'target-changed': 'conflict-target-changed',
+} as const satisfies Readonly<Record<WorkshopTavernMutationConflict, FailureReason>>;
+
 const sessionInvalidationReasons = {
   'character-changed': 'character-changed',
   closed: 'session-closed',
@@ -86,6 +97,14 @@ export function safeFailureDiagnostic(
       stage: fallback.stage,
       field: fallback.field ?? 'snapshot',
       reason: sessionInvalidationReasons[error.invalidation],
+    };
+  }
+  if (error instanceof WorkshopTavernMutationConflictError) {
+    // An expected refusal names its comparison, never an unexpected error.
+    return {
+      stage: fallback.stage,
+      ...(fallback.field === undefined ? {} : { field: fallback.field }),
+      reason: error.conflict === null ? 'conflict-unclassified' : conflictReasons[error.conflict],
     };
   }
   if (!(error instanceof WorkshopTavernAdapterError)) return { ...diagnoseTavernHostFailure(error), ...fallback };

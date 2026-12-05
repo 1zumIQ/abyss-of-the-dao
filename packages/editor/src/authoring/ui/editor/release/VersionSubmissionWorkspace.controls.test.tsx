@@ -66,6 +66,7 @@ const runId = '01890d57-02d8-7cc1-98a1-123456789a02';
 const evidenceRunId = '01890d57-02d8-7cc1-98a1-123456789a03';
 const submissionId = '01890d57-02d8-7cc1-98a1-123456789a04';
 const nextDraftId = '01890d57-02d8-7cc1-98a1-123456789a05';
+const laterRunId = '01890d57-02d8-7cc1-98a1-123456789a08';
 const failureId = '01890d57-02d8-7cc1-98a1-123456789aff';
 const submittedAt = '2026-07-19T10:00:00.000Z';
 const uuidV7Pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
@@ -352,6 +353,8 @@ function createWorkshopServer(initial: Editor) {
     get inFlight() { return inFlight; },
     get editor() { return editor; },
     update(change: (current: Editor) => Editor) { editor = change(editor); },
+    /** Stores a run state as the Draft's current validation, as the runner or another page would. */
+    recordValidation,
     setFindings(next: readonly ValidationFindingV1[]) { findings = next; },
     failValidationService() { validationService = 'failing'; },
     fail(route: RouteName, failure: Failure) { failures.set(route, failure); },
@@ -656,6 +659,34 @@ describe('VersionSubmissionWorkspace validation', () => {
     expect(submitButton()).toBeDisabled();
   });
 
+  it('keeps a completed run when a slower shell read that saw it queued arrives later', async () => {
+    vi.useFakeTimers();
+    await renderWorkspace();
+    const releaseShellRead = server.hold('editor');
+    await click(validateButton());
+
+    server.recordValidation(passedValidation);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_500);
+    });
+    await releaseShellRead();
+    await settle();
+
+    expect(screen.getByText(t('validationstatus.validationPassed'))).toBeInTheDocument();
+    expect(submitButton()).toBeEnabled();
+  });
+
+  it('adopts a new run that a later shell read reports', async () => {
+    await renderWorkspace(editorModel({ validation: passedValidation }));
+    server.recordValidation({ ...queuedValidation, validationRunId: laterRunId });
+
+    window.dispatchEvent(new Event('focus'));
+    await settle();
+
+    expect(screen.getByText(t('validationstatus.queued'))).toBeInTheDocument();
+    expect(submitButton()).toBeDisabled();
+  });
+
   it('lists findings from a completed report with localized copy and a locator link', async () => {
     await renderWorkspace(editorModel({ validation: passedValidation }), (workshop) => {
       workshop.setFindings([summaryFinding]);
@@ -796,9 +827,10 @@ describe('VersionSubmissionWorkspace release command failures', () => {
     });
   });
 
-  // An unconfirmed 503: validation turns out committed on reload; submission recovery also fails.
+  // An unconfirmed 503 that no read can attribute: the validation committed and
+  // the submission did not, but both confirming reads fail.
   const unconfirmed = [
-    ['Validate', releaseAction.Validate, { committed: true }, null],
+    ['Validate', releaseAction.Validate, { committed: true }, 'network'],
     ['Submit', releaseAction.Submit, { committed: false }, 'network'],
   ] as const;
 
@@ -831,6 +863,45 @@ describe('VersionSubmissionWorkspace release command failures', () => {
     const report = within(await openNoticeDetails()).getByText(new RegExp(failureId, 'u'));
     expect(report).toHaveTextContent(action.operation);
     expect(report).toHaveTextContent('SERVICE_UNAVAILABLE');
+  });
+
+  describe('a committed validation whose response was lost', () => {
+    async function renderAndLoseValidationResponse() {
+      await renderWorkspace();
+      server.fail('startValidation', { status: 503, code: 'SERVICE_UNAVAILABLE', failureId, committed: true });
+    }
+
+    it('adopts the committed run without blocking the draft', async () => {
+      await renderAndLoseValidationResponse();
+
+      await click(validateButton());
+
+      expect(await screen.findByText(t('validationstatus.queued'))).toBeInTheDocument();
+      expect(retryValidationButton()).toBeEnabled();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('blocks the draft when another page changed it after the run started', async () => {
+      await renderAndLoseValidationResponse();
+      const releaseValidationResponse = server.hold('startValidation');
+      await click(validateButton());
+      server.update((editor) => ({
+        ...editor,
+        draft: { ...editor.draft, revision: 8 },
+        validation: {
+          ...editor.validation!,
+          matchesDraftRevision: false,
+          staleReasons: ['revision_changed'],
+          isStale: true,
+        },
+      }));
+
+      await releaseValidationResponse();
+      await settle();
+      await openSaveFailureDetails();
+
+      expect(screen.getByRole('dialog', { name: t('autosavestatus.reloadTheDraft') })).toBeVisible();
+    });
   });
 
   it('shows reload diagnostics and applied-changes guidance when the reload after an accepted validation fails', async () => {

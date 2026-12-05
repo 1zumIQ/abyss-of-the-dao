@@ -335,12 +335,14 @@ export class WorkshopTavernApplyController<
       }
       failure = { error };
       const outcome = workshopTavernStateOutcome(error);
+      const bridgeState = (this.#activeBridge ?? this.#bridgeClient)?.getSnapshot();
       diagnostic = {
         ...describeWorkshopTavernClientFailure(error),
         failureId,
         operation: TAVERN_FAILURE_OPERATIONS[action],
         ...(outcome === null ? {} : { outcome }),
         ...(error instanceof WorkshopTavernBridgeActionError ? { hostEvidence: error.evidence } : {}),
+        ...(bridgeState?.status === 'ready' ? { hostRelease: bridgeState.releaseId } : {}),
       };
     } else {
       const reported = this.#host.reportFailure(error, operation);

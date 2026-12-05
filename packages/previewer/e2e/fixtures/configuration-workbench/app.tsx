@@ -132,6 +132,7 @@ function createPreview(mode: string, step: string, session: string): WorkshopPre
       analysis: { status: 'verdict', verdict: 'invalid', reason: null },
       readOnly: false,
       card: hasCard ? { status: 'exact', coreVersion: '5.5.0' } : null,
+      baseline: 0,
       undoDepth: hasCard ? 3 : 0,
       packageIntentDirection: null,
       projection: hasCard ? {
