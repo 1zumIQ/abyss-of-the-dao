@@ -10,7 +10,7 @@ import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   workshopTavernApplyPlanSchemaV2,
   workshopTavernFrameMessageCodec,
-  workshopTavernHostMessageDataSchemaV6,
+  workshopTavernHostMessageDataSchemaV7,
   type WorkshopTavernApplyPlanV2,
   type WorkshopTavernCardRegexStateV1,
   type WorkshopTavernPlanReleaseV1,
@@ -6938,7 +6938,7 @@ describe('Workshop Tavern controller', () => {
         partial: false,
         diagnostic: { stage: 'artifact-verification', field: stage },
       });
-      expect(workshopTavernHostMessageDataSchemaV6.safeParse(failure).success).toBe(true);
+      expect(workshopTavernHostMessageDataSchemaV7.safeParse(failure).success).toBe(true);
       expect(JSON.stringify(failure)).not.toContain('private browser detail');
       expect(harness.adapter.calls).toEqual([]);
       expect(harness.emitted.some((message) => message.type === 'prepared')).toBe(false);
@@ -8077,6 +8077,59 @@ describe('Workshop Tavern controller character scripts', () => {
 
     expect(terminal).toMatchObject(unsynchronized);
     expect(reported).toMatchObject({ reason: 'character-scripts-unsynchronized', evidence: undefined });
+    expect(host.merges).toEqual([]);
+  });
+
+  const namesakeRefusal = {
+    field: 'character-scripts',
+    reason: 'character-scripts-namesake',
+  };
+
+  it('refuses to prepare a script change that Helper 4.9 could save into a namesake', async () => {
+    const { host, harness } = scriptHarness({
+      tavernHelper: unrelatedSettings,
+      helperVersion: '4.9.3',
+      otherCharacters: [{ name: 'Character', avatar: 'character-namesake.png' }],
+    });
+    const initial = await capture(harness);
+    const selected = scriptPlan(initial.snapshotId, [{ index: 0 }]);
+
+    await harness.send({
+      ...frameBase(),
+      type: 'prepare-apply',
+      actionId: 'action_scripts_namesake_01',
+      plan: selected,
+      registrySnapshot: registrySnapshotTransfer(),
+      artifacts: selected.evidence.map((release) => ({
+        release: clone(release),
+        releaseDocumentBytes: new Uint8Array([1, 2, 3]),
+        artifactBytes: new Uint8Array([4, 5, 6, 7]),
+      })),
+    });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      partial: false,
+      diagnostic: { stage: 'target-materialization', ...namesakeRefusal },
+    });
+    expect(host.merges).toEqual([]);
+  });
+
+  it('refuses before any write when a namesake appears after preparation', async () => {
+    const { adapter, host, harness } = scriptHarness({ tavernHelper: unrelatedSettings, helperVersion: '4.9.3' });
+    const initial = await capture(harness);
+    const prepared = await prepare(harness, scriptPlan(initial.snapshotId, [{ index: 0 }]));
+    const characters = host.context.characters as unknown as Record<string, unknown>[];
+    characters.push({ ...characters[0], avatar: 'character-namesake.png' });
+
+    const { terminal } = await applyPrepared(harness, prepared.previewId, 'action_scripts_namesake_02');
+
+    expect(terminal).toMatchObject({
+      type: 'failure',
+      partial: false,
+      diagnostic: { stage: 'apply-preflight', ...namesakeRefusal },
+    });
+    expect(adapter.calls).toEqual([]);
     expect(host.merges).toEqual([]);
   });
 

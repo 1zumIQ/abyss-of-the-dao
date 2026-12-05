@@ -13,7 +13,7 @@ import {
   type WorkshopTavernEnvironmentV2,
   type WorkshopTavernExternalRegexV1,
   type WorkshopTavernFailureDiagnostic,
-  workshopTavernFailureDiagnosticSchemaV5,
+  workshopTavernFailureDiagnosticSchemaV6,
   type WorkshopTavernObservedRegexV1,
   type WorkshopTavernSnapshotCoverageV2,
   type WorkshopTavernSnapshotUnusableItemV1,
@@ -91,6 +91,8 @@ const characterScriptCaptureSchema = z.object({
   // Evidence only: an older bridge omits it, and a shape this reader cannot
   // decode is dropped rather than failing the capture.
   synchronization: characterScriptSynchronizationSchema.optional().catch(undefined),
+  // An older bridge, or one that cannot read Helper's version, omits it.
+  helperIdentifiesCharacter: z.boolean().optional(),
 });
 /**
  * Bounded owner-bridge request timing attached to a read timeout. Times are
@@ -226,6 +228,13 @@ export type WorkshopTavernCharacterScriptCapture = TavernHelperScriptObservation
   synchronized: boolean;
   /** How the loaded scripts compared with storage; absent from an older owner bridge. */
   synchronization?: CharacterScriptSynchronization;
+  /**
+   * False when the installed Tavern Helper keys character scripts by display
+   * name (before 4.11.0) and another card shares this one's name, so its
+   * save could reach the namesake. Absent when unknown: an older owner
+   * bridge or an unstated Helper version, where the owner's write decides.
+   */
+  helperIdentifiesCharacter?: boolean;
 }>;
 export type CapturedWorkshopTavernState =
   WorkshopTavernOwnershipScan & Readonly<{
@@ -400,7 +409,7 @@ const characterLinksSchema = z.strictObject({
     worldbookNames: z.array(workshopTavernWorldbookNameSchema).max(WORKSHOP_TAVERN_READ_LIMITS.worldbooks),
   })).max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.linkingCards * 2),
   complete: z.boolean(),
-  diagnostic: workshopTavernFailureDiagnosticSchemaV5.optional(),
+  diagnostic: workshopTavernFailureDiagnosticSchemaV6.optional(),
 });
 
 function adapterFailureMessage(reason: WorkshopTavernFailureDiagnostic['reason']): string {
@@ -1031,6 +1040,9 @@ function normalizeCharacterScriptCapture(
     ...(capture.synchronization === undefined
       ? {}
       : { synchronization: Object.freeze({ ...capture.synchronization }) }),
+    ...(capture.helperIdentifiesCharacter === undefined
+      ? {}
+      : { helperIdentifiesCharacter: capture.helperIdentifiesCharacter }),
   });
 }
 
