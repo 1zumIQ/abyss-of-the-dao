@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v56",
+    "character": {
+      "id": 81,
+      "name": "姬紫月",
+      "aliases": [
+        "永宁公主",
+        "神策军监军",
+        "紫色帝气",
+        "紫绶仙衣",
+        "大周皇室明珠",
+        "淡紫色流仙裙",
+        "流云丝带",
+        "古灵精怪",
+        "紫衣女侠",
+        "溜出神都游历江湖",
+        "惩治恶少",
+        "向往宗门逍遥"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详细：姬紫月",
+      "affiliation": "大周仙朝",
+      "affiliations": [
+        "大周仙朝"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "化神中期",
+      "realmTier": "化神期",
+      "rawText": "姬紫月:\n基本信息:\n姓名: 姬紫月\n灵根品级: 天品\n灵根属性: 五行土、金双属性灵根\n代号/别名: 永宁公主、紫衣女侠、神策军监军、姬昊天之女、冰凤之女\n身份: 大周仙朝皇帝姬昊天之女，神策军监军。名义上是深受宠爱的帝女，实质上在大周皇室与天下宗门的博弈中，常被视作稳固皇权气运的棋子，肩负着监视边境军权与宗门动向的职责。\n境界/实力: 化神中期。天生拥有紫薇帝气，气运深厚。擅长净化、防御与气运流转类神通，身法诡异。短板在于缺乏爆发性的毁灭杀伐手段，且正面死斗经验弱于同阶散修。\n\n外貌:\n身高一米七零，头颅乌黑如云，发髻遍缀紫花鎏金饰件，额间凝着浅淡花钿，面庞柔媚妍丽，眼波流转温婉含情，身姿窈窕绰约，神色嫣然浅笑，兼具贵胄温婉与执掌军权的飒爽英锐气度。\n身着淡紫薄纱绣金长裙，衣料轻盈莹润，金纹缕络点缀裙衫，华美珠饰垂坠耳畔，风姿兼具皇家贵气与江湖侠女的洒脱。\n\n核心能力:\n血脉/天赋: 【紫色帝气】，天生拥有紫薇气运加持，万邪难侵，对天地灵力的亲和度极高，修炼几乎无瓶颈。本能副作用：气运虽强，但容易招致心怀叵测之人的觊觎与掠夺，且容易因过于顺遂而低估人心险恶。\n神通/招式:\n- 紫薇护命: 消耗三成灵力与两成神识，引动紫薇帝气结成护体金芒。效果：硬抗一次致命的物理或神魂攻击，并将攻击者震退十丈。代价：施展后自身气运在接下来的三天内陷入低谷，极易遭遇意外倒霉事件。\n- 紫霞万丈: 消耗两成灵力，释放万道紫色霞光。效果：净化方圆百里内的魔气与毒瘴，压制敌方两成灵力运转。消耗：每次维持需要消耗半成灵力/十个呼吸。\n- 帝星临世: 消耗四成灵力，在头顶凝聚帝星虚影。效果：临时提升一个小境界的战力，并豁免一切化神期以下的精神控制。限制：持续时间仅限半个时辰，事后虚弱三个时辰。\n- 流云幻步: 消耗一成灵力。效果：肉身融入天地灵气，化作一道紫云，瞬息挪移至五百里之外，无视大部分物理障碍。代价：在空间不稳定的区域施展容易遭到空间乱流割伤。\n- 紫绶封天: 催动紫绶仙衣。效果：释放出紫色禁制，锁死方圆十里内的空间，封禁元婴期以下修士的遁术。消耗：每维持十个呼吸消耗一成灵力。\n- 福缘天佑: 被动神通。效果：在遭遇生死危机时，直觉会产生强烈预警，并引导其在千钧一发之际寻得生路。\n器物:\n名称: 紫绶仙衣\n等级: 极品通天灵宝\n类型: 防御、辅助、辟邪\n效果: 由皇室秘法用万年冰蚕丝与紫薇帝气淬炼而成。佩戴时可水火不侵、万邪难侵。能够自主吸收外界灵力抵消受到的法术伤害，并能源源不断地滋养修士的元神。\n\n性格与行为习惯:\n核心性格矛盾: 外在活泼随性，不喜皇家繁文缛节，游历民间时毫无架子，极易与散修、凡人打成一片，向往自由自在的江湖生活；内心却有着根深蒂固的皇族骄傲与责任感。她既眷恋江湖的自由，又无法割舍大周帝女的身份。一旦涉及大周尊严与社稷安危，便会展露不容置疑的威仪与冷酷手腕。\n性格缺陷: 骄傲好胜，不喜欢被人轻视，尤其厌恶别人将她视作需要保护的花瓶；偶尔任性，习惯了身份带来的便利，有时难以意识到他人无法拒绝她的要求。她自认看人通透，却因成长环境过于顺遂而缺乏对复杂人心的真正理解。面对自身无法解决的情感问题，常以皇室责任作为回避的借口。\n个人原则: 不允许别人替自己决定人生，也不愿轻易向命运低头。她可以为了大周承担责任，却不接受自己的未来被当作皇室利益交换的筹码。尊重真正有本事的人，但绝不意味着容忍冒犯与践踏。\n内在矛盾: 她厌恶自己被皇室当作棋子，却身处权力中心，时常也会将他人视作达成目的的手段。她渴望自由，却拥有支配他人的权力；希望别人尊重自己的选择，却未必总能理解别人的选择。这份矛盾会随着经历与抉择逐渐改变，而非固定不变。\n爱好、小怪癖、私人执念: 喜欢化名“紫衣女侠”在茶馆听说书人讲江湖逸闻；讨厌别人弄脏她的流仙裙；喜欢收集各种民间精巧机关木偶，并在夜深人静时独自拆解研究。私下最大的愿望是有朝一日能够不带护卫、不用化名，以自己的身份自由游历天下，不必时时顾及帝女的责任与身份。\n\n过往&动机:\n过往经历: 幼时天生紫薇帝气，被皇室寄予厚望，也因此失去了童年的自由，常年被圈禁在钦天监与深宫中修炼。少年时曾偷偷溜出神都，化名“紫衣女侠”惩治恶徒，第一次体会到不受身份约束的生活。后被召回，任命为神策军监军，开始接触大周残酷的边境战争与朝堂算计。几次血腥叛乱平定后，她逐渐明白权力既能庇护众生，也能成为束缚众生的枷锁。她依然珍视皇室与亲人，却不愿一生只做一枚听从安排的棋子。\n核心目标: 突破至炼虚期，掌握真正的天地法则，以此获得在大周皇室中足够的话语权，摆脱沦为联姻工具的命运，掌握自己的人生。\n次要目标: 护持神策军边境安宁，寻找能够彻底净化体内帝气胀痛隐疾的古方；有朝一日卸下身份带来的束缚，真正完成一次属于自己的天下游历。\n\n当前处境&立场:\n阵营态度: 对大周仙朝与父皇姬昊天、母后冰凤忠诚，但忠诚不代表盲从；对昆仑道门与蜀山剑门等游离于皇权之外的宗门持戒备与监视态度，同时认可真正值得尊重的强者；对魔修与邪祟持坚决斩杀立场。\n日常状态: 游走于神策军大营与神都之间，偶尔化装成散修前往中州各处坊市，暗中打探宗门动向，寻找传说中的古丹方。闲暇时喜欢听书、研究机关木偶，享受短暂而难得的自由。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E7%B4%AB%E6%9C%88.image.699d2d847d.webp",
+          "width": 1199,
+          "height": 1312,
+          "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAAAQAgCdASoJAAoAAkA4JYgC7AEPAaCVTVUAAP71+ZLwgIzpnkHXf438Zz3DYfHWmJX0ts5+37nbmA5A4Tb8TYTGztbIujjwZUjVpQAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E7%B4%AB%E6%9C%88.og.a906a300f9.jpg",
+            "width": 512,
+            "height": 560
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E7%B4%AB%E6%9C%88.image.615f86a05f.webp",
+          "width": 1149,
+          "height": 1369,
+          "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADQAQCdASoIAAoAAkA4JQBdgB6TO1smAAD+C6+HXq5n56aQz4YJOZNI6kQ81nDBW54UYJ9dIZXr0Pge/+nA96hzvMtBrU5ZAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E7%B4%AB%E6%9C%88.og.4321db7d3a.jpg",
+            "width": 512,
+            "height": 610
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E7%B4%AB%E6%9C%88.image.492a42d589.webp",
+          "width": 880,
+          "height": 1184,
+          "blurDataURL": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAADQAQCdASoHAAoAAkA4JbACdAEO6nFyQAD+8zgkaDKrKVHnnJQm4+0BxhmAzasDZ4KIGPvk62agtdkg2evWmEURr/8byAX3L/8qw7B/O7M63AAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E7%B4%AB%E6%9C%88.og.39aebbfc20.jpg",
+            "width": 512,
+            "height": 689
+          },
+          "theme": "wedding",
+          "tags": [
+            "WIKI-2026-W32",
+            "VOTE"
+          ],
+          "comment": "婚纱"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E7%B4%AB%E6%9C%88.image.03731db556.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAAAQAgCdASoHAAoAAkA4JaACdAEegcWVCpwgAP7m9+ZK3Bt1Q6+5prQ0wCRW8vOi98ve3BAjwl9uMudjRyI5+7BkHK8c9LqRQN5mhVEtfTmuoTRg2gAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E7%B4%AB%E6%9C%88.og.46958d9db9.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E7%B4%AB%E6%9C%88.image.57071f6688.webp",
+          "width": 1086,
+          "height": 1448,
+          "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAAAQAgCdASoHAAoAAkA4JYwCdAEXfrI+Z28AAP7qOWq5ei52K6n4dCyYbaB5EULWMgZsQfK50kpYvhRMySsCyAyMem8cjGSDLbT4AAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E7%B4%AB%E6%9C%88.og.41403b0b26.jpg",
+            "width": 512,
+            "height": 683
+          },
+          "theme": "magical-girl",
+          "tags": [
+            "WIKI-2026-W38",
+            "VOTE"
+          ],
+          "comment": "魔法少女"
+        }
+      ]
+    }
+  }
+}

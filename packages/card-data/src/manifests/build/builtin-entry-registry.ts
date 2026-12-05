@@ -102,6 +102,9 @@ const registryEntrySchema = z.discriminatedUnion('kind', [
 
 const APPROVED_MULTI_LOCATOR_ENTRY_IDS = new Set<string>([
   'daoyuan.script.phone',
+  // v5.6 restores the tribulation realm and splits difficulty into two tiers.
+  'daoyuan.worldbook.渡劫期',
+  'daoyuan.worldbook.困难模式',
   // v5.5.5 retains the battle judgment identity after its Regex UUID rotates.
   'daoyuan.regex.天道战斗判定',
   // v5.5 plot-only prefixes and the corrected character name retain identity.

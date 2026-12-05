@@ -14,7 +14,7 @@ import { SortModeControl } from '@/features/gallery/components/FilterPanel';
 import { VersionControl } from '@/features/gallery/components/VersionControl';
 import { VersionMenuGroup } from '@/shared/shell/VersionSelect';
 import { ModalVersionSelect } from '@/features/modal/character/ModalVersionSelect';
-import { VERSION_LABELS, type VersionKey } from '@daoyuan/content/versioning';
+import { PUBLISHED_VERSION_KEYS, VERSION_LABELS, type VersionKey } from '@daoyuan/content/versioning';
 import { FavoritesOnlyButton, PortraitVariantButton, SpecialPortraitButton } from '@/features/gallery/components/GalleryQuickToggles';
 import type { BuiltinGalleryCharacter, GalleryOrderMode } from '@/features/gallery/gallery';
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
@@ -26,6 +26,8 @@ import { CharacterCard } from '@/features/gallery/components/CharacterCard';
 const parameters = new URLSearchParams(window.location.search);
 const locale = parameters.get('locale') === 'zh' ? 'zh' : 'en';
 const topbarPreview = parameters.has('topbar');
+const [oldestVersion, , initialDetailVersion] = PUBLISHED_VERSION_KEYS;
+const detailVersionsWithEntry = [oldestVersion, initialDetailVersion] as const;
 setClientLocale(locale);
 document.documentElement.lang = locale === 'zh' ? 'zh-CN' : 'en';
 
@@ -113,8 +115,8 @@ function App() {
   const [light, setLight] = useState(false);
   const [query, setQuery] = useState('');
   const [view, setView] = useState<MarkdownView>('source');
-  const [version, setVersion] = useState<VersionKey>('v55');
-  const [detailVersion, setDetailVersion] = useState<VersionKey>('v51');
+  const [version, setVersion] = useState<VersionKey>(PUBLISHED_VERSION_KEYS.at(-1)!);
+  const [detailVersion, setDetailVersion] = useState<VersionKey>(initialDetailVersion);
   useEffect(() => {
     document.documentElement.dataset.theme = light ? 'light' : 'dark';
   }, [light]);
@@ -176,7 +178,7 @@ function App() {
         {topbarPreview ? <p aria-live="polite">{preview('current', { version: VERSION_LABELS[version] })}</p> : <MarkdownViewTabs label="Text view" value={view} onChange={setView} />}
         <section aria-label="Version selectors" style={{ display: 'flex', alignItems: 'center', gap: '2rem', marginBlock: '2rem' }}>
           {topbarPreview ? <span>{preview('details')}</span> : <VersionControl version={version} onVersionChange={setVersion} />}
-          <ModalVersionSelect version={detailVersion} onVersionChange={setDetailVersion} availableVersions={['v49', 'v51', 'v54', 'v55']} />
+          <ModalVersionSelect version={detailVersion} onVersionChange={setDetailVersion} availableVersions={detailVersionsWithEntry} />
         </section>
         {topbarPreview ? <a href={`/?locale=${locale}`}>{preview('mobile')}</a> : null}
         </>}
