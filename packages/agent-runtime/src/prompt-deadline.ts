@@ -29,7 +29,19 @@ function durationMs(duration: AgentDuration): number {
  * next replay waits for it again. So Think never cancels here. The Workflow
  * records the deadline in its own step, just before Think's submission step,
  * so it never falls later than the wait's own timeout, and cancels only when
- * the wait ends at or after it. Either way the caller gets Think's error.
+ * the wait ends at or after it.
+ *
+ * Think's submission step, with any retry of it, lies between the recorded
+ * deadline and the start of the wait. A shutdown after the deadline but
+ * before the wait's own timeout therefore still cancels. The deadline and the
+ * check read the clocks of the hosts that ran them; skew between those larger
+ * than that gap can let a real timeout pass without a cancellation.
+ *
+ * Either way the caller gets Think's error unchanged, as before this wrapper:
+ * a wait that ended before the deadline still reads as a timeout. The steps
+ * that settle it are expected not to persist, because the invocation is
+ * shutting down. #861's shut-down Script Review and Wiki Generation waits all
+ * completed on their replay.
  */
 export async function promptWithDeadline<Schema extends z.ZodObject>(
   step: ThinkWorkflowStep,
@@ -43,8 +55,11 @@ export async function promptWithDeadline<Schema extends z.ZodObject>(
   } catch (error) {
     if (agentPromptTimedOut(error) && Date.now() >= deadline) {
       const { submissionId } = error as Error & Readonly<{ submissionId: string }>;
-      // As in Think, a cancellation that fails still leaves the timeout to the caller.
-      await agent.cancelSubmission(submissionId, AGENT_PROMPT_DEADLINE_REASON).catch(() => undefined);
+      try {
+        await agent.cancelSubmission(submissionId, AGENT_PROMPT_DEADLINE_REASON);
+      } catch {
+        // As in Think, a cancellation that fails, even before it returns, still leaves the timeout to the caller.
+      }
     }
     throw error;
   }
