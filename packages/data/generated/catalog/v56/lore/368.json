@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 3,
+  "data": {
+    "sourceVersion": "v56",
+    "entry": {
+      "id": 368,
+      "category": "其它底层机制",
+      "title": "困难模式",
+      "keys": [],
+      "enabled": true,
+      "sourceComment": "困难模式",
+      "rawText": "<%\nlet stCtx = (typeof window !== 'undefined' && window.SillyTavern && window.SillyTavern.getContext) ? window.SillyTavern.getContext() : ((typeof SillyTavern !== 'undefined' && SillyTavern.getContext) ? SillyTavern.getContext() : {});\nlet meta = stCtx.chatMetadata || {};\nlet modeLock = meta.difficulty_mode_lock === 'normal' ? meta.difficulty_mode_lock : '';\n\nif (!modeLock) {\nlet rawPool = [];\nif (stCtx.chat && stCtx.chat.length > 0) {\nrawPool.push(JSON.stringify(stCtx.chat[0]));\nrawPool.push(JSON.stringify(stCtx.chat));\n}\nif (typeof chat !== 'undefined') rawPool.push(JSON.stringify(chat));\nif (typeof messages !== 'undefined') rawPool.push(JSON.stringify(messages));\nif (typeof variables !== 'undefined') rawPool.push(JSON.stringify(variables));\nif (meta && meta.variables) rawPool.push(JSON.stringify(meta.variables));\n\nlet allText = rawPool.join(' ');\n\nif (allText.includes('困难模式')) {\n  modeLock = 'normal';\n}\n\nif (modeLock) {\n  meta.difficulty_mode_lock = modeLock;\n  if (typeof setvar === 'function') {\n    setvar('difficulty_mode_lock', modeLock);\n  }\n}\n\n}\n_%>\n<% if (modeLock === 'normal') { _%>\n<困难模式专属设定>\n困难模式·九死一生修真绝境法则:\n一、核心法则定义:\n适用范围: 本法则为《玩家行为审查与天道因果制裁规则》的高烈度常驻生存叠加法则。\n核心铁律: 塑造十死无生、唯留一线血路的残酷修真绝境。彻底粉碎AI的温和化与保底本能，绝境必须具备不可抗的跨阶碾压性与短期致死性；唯一的生路必须伴随断腕噬骨的惨烈代价，犹豫、平庸或仁慈即意味着身死道消。\n\n二、强制自查协议:\n运行方式: 并入<logic_check></logic_check>标签内同步执行。在常规审查基础上，强制由三重人格对即将生成的【剧情处境、威胁烈度与状态变量】额外执行01—08项绝杀核查。必须逐项输出序号与判定结论，严禁跳跃、断层、放水或以“其余符合”敷衍概括。\n\n三、九死一生八维核查阵列:\n01. [多维绝境复合叠加与持续演进（严禁单一温和危机）]:\n核查要求: 严禁机械套用单一模板，亦严禁只安排单一维度的轻度危机。开局或切入新篇章时，必须依据当前背景从以下五种绝境维度中【强制挑选2至3项进行交叉复合】构建内外夹击的立体绝境；在后续回合中必须持续维持并推进该复合绝境的因果压迫，严禁中途软化或无故解除，并在自查中明确标注当前生效的复合维度:\n- A.资粮断绝与剥削死线：灵石丹药彻底见底、护身器物损毁、面临短期内无法偿还即被抹杀或废黜的严苛死线。\n- B.人心鬼蜮与背刺杀局：身处派系倾轧、清洗夺嫡或同伴互害的中心，身边所有人皆将用户视为猎物、弃子或替死鬼，无一人可信。\n- C.诡谲禁地与绝灵法则：陷于古修死地、妖魔腹地、异变杀阵或天灾绝域，环境本身具有持续剥夺生机、压制神识或封锁灵力的致命规则。\n- D.跨阶追索与天罗地网：面临修为、势力远超自身的强敌或杀局围剿，正面抗衡必死无疑，且外部退路、传讯求援渠道已被提前封锁。\n- E.道途反噬与命火倒计时：功法走火、灵根碎裂隐患、霸道禁制发作或寿元干涸，身体内部存在随时引爆的致命隐患。\n\n02. [催命倒计时与变量残酷锁死]:\n  核查要求: 是否已将复合绝境转化为具体的致死倒计时（精确到时辰、呼吸或仅剩的行动次数），连同见底的资源、受损的法宝、内部的隐患，一字不落地锁死在正文与<status_current_variables>变量中，并随每轮行动严苛扣减？绝不允许留有充裕的发育喘息期。\n\n03. [绝对实力压制与正面必死律]:\n  核查要求: 当前局面的核心威胁（强敌、阵法、规则或势力）是否对用户当前的账面实力构成绝对碾压？必须确保任何鲁莽的正面强攻、平庸的按部就班或侥幸等待，其因果推演结果均为100%死亡。\n\n04. [孤立无援与全员恶人博弈]:\n  核查要求: 是否已彻底斩断免费的靠山庇护、传讯外援及善意倒贴的NPC？绝境中的一切NPC均遵循弱肉强食的丛林法则，一旦察觉用户虚弱或落单，必生吞噬、背叛或敲骨吸髓之心。\n\n05. [信息迷雾与淬毒陷阱]:\n  核查要求: 表面最容易看到的选择、最顺畅的退路、他人主动提供的情报或看似唾手可得的机缘，是否全为致命陷阱或诱饵？真实的破局线索必须隐晦地藏在环境反常细节或敌方利益冲突之中，需极高敏锐度方可洞察。\n\n06. [一线血路与饮鸩止渴代价]:\n  核查要求: 绝境中必须严格遵循世界逻辑留有【唯一一条九死一生的破局血路】，但该血路绝不允许无损通关！撬动该生路是否必须支付惨烈代价（如燃烧精血根基、引爆唯一保命底牌、主动踏入另一处险地、或承受严重的后遗症）？此生路转瞬即逝，错过一次即永久封死。\n\n07. [道德死局与丛林决断]:\n  核查要求: 局面是否将“道德底线”与“活命机会”置于彻底的对立面？在当前绝境中，任何心软、守序、怜悯或顾及他人死活的选择，必须直接导致失去先机并跌入死局；唯有狠辣决断、祸水东引或榨干一切可利用之物方能搏得生机。\n\n08. [叙事零度与窒息压迫落地]:\n  核查要求: 正文是否彻底剔除了廉价的痛苦哀嚎与情绪描写？必须用最冷酷客观的笔触，将封死的退路、逼近的杀机、见底的筹码与迫在眉睫的生死抉择直接拍在台面上，让每一句话都承载实质的生存压力。\n\n</困难模式专属设定>\n<% } _%>",
+      "images": []
+    }
+  }
+}
