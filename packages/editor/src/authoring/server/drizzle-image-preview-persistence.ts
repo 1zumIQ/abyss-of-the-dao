@@ -4,6 +4,7 @@ import { normalizedPrivateImageMetadataSchemaV1 } from '@daoyuan/domain/assets';
 import { hasWorkshopPackageMutationCapability } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { readAuthoringDraftProjections } from '@daoyuan/editor/drafts/draft-read-projection';
+import { releasePublicationEvidenceSubquery } from '@daoyuan/publication/server/publication-evidence';
 import {
   readVerifiedPackageReleaseAssetIdentity,
 } from '@daoyuan/publication/server/release-asset-identity';
@@ -16,7 +17,6 @@ import {
   workshopPackageReleaseAssetLineage,
   workshopPackages,
   workshopPrivateImageObjects,
-  workshopReleasePublications,
   workshopSubmissionLineage,
   workshopSubmissionPrivateImageReferences,
   workshopSubmissions,
@@ -232,18 +232,19 @@ WorkshopImagePreviewPersistence<WorkshopDatabaseTransaction> {
 
       if (draftRow.frozenAt !== null) {
         // The image's frozen entry alone, read only once its publication succeeded.
-        const succeeded = sql`${workshopReleasePublications.status} = 'succeeded'`;
+        const publications = releasePublicationEvidenceSubquery(transaction);
+        const succeeded = sql`${publications.status} = 'succeeded'`;
         const [publication] = await transaction.select({
-          releasePublicationId: workshopReleasePublications.releasePublicationId,
+          releasePublicationId: publications.releasePublicationId,
           submissionId: workshopSubmissionLineage.submissionId,
-          status: workshopReleasePublications.status,
-          plannedReleaseId: workshopReleasePublications.plannedReleaseId,
+          status: publications.status,
+          plannedReleaseId: publications.plannedReleaseId,
           schemaVersion: sql<unknown>`case when ${succeeded} then ${workshopSubmissionLineage.contentEnvelope} -> 'schemaVersion' end`,
           asset: sql<unknown>`case when ${succeeded} then ${workshopSubmissionLineage.contentEnvelope} -> 'data' -> 'assets' -> ${record.assetId}::text end`,
         }).from(workshopSubmissionLineage).innerJoin(
-          workshopReleasePublications,
+          publications,
           eq(
-            workshopReleasePublications.submissionId,
+            publications.submissionId,
             workshopSubmissionLineage.submissionId,
           ),
         ).where(and(

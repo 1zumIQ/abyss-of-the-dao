@@ -31,10 +31,16 @@ import {
 import { workshopAuthoringDrafts, workshopPackageVersionWorkflows } from '@daoyuan/database/workshop/schema';
 import { workshopPackages } from '@daoyuan/database/workshop/schema';
 import { workshopProfileUsage } from '@daoyuan/database/workshop/schema';
-import { workshopPackageReleases, workshopPublicationAttempts, workshopReleasePublications } from '@daoyuan/database/workshop/schema';
+import { workshopPackageReleases } from '@daoyuan/database/workshop/schema';
 import { workshopSubmissionLineage, workshopValidationRunLineage } from '@daoyuan/database/workshop/schema';
-import { workshopReviewDecisions } from '@daoyuan/database/workshop/schema';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import {
+  latestPublicationAttemptSubquery,
+  publicationEvidenceSelection,
+  releasePublicationEvidenceSubquery,
+  type PublicationEvidenceRow,
+} from '@daoyuan/publication/server/publication-evidence';
+import { reviewDecisionEvidenceSubquery } from '@daoyuan/review/decision-evidence';
 import { and, asc, desc, eq, inArray, ne, sql, type SQL } from 'drizzle-orm';
 import { workshopAuthoringDashboardPageSchemaV1, type WorkshopAuthoringDashboardQueryV1 } from '@daoyuan/editor/authoring/domain/dashboard-page';
 import { z } from 'zod';
@@ -47,11 +53,8 @@ import {
   type AuthoringWorkItemStatus,
 } from './draft-read-context';
 import {
-  authoringPublicationEvidenceSelection,
-  latestAuthoringPublicationAttemptSubquery,
   latestAuthoringValidationSubquery,
   projectAuthoringPublication,
-  type AuthoringPublicationEvidenceRow,
 } from './publication-read-evidence';
 import { projectAuthorPublicationStage } from './publication-projection';
 import { decodeAuthoringRejection } from './rejection-read-evidence';
@@ -109,7 +112,7 @@ type DashboardRow = Readonly<{
   latestReleaseId: string | null;
   latestReleaseVersion: string | null;
   latestReleasePublishedAt: Date | null;
-}> & AuthoringPublicationEvidenceRow;
+}> & PublicationEvidenceRow;
 
 function maximumTimestamp(...values: readonly (Date | null | undefined)[]): string {
   const dates = values.filter((value): value is Date => value instanceof Date);
@@ -475,17 +478,11 @@ export async function readAuthoringDashboardPage(
     accessiblePackages,
   ));
   const workItemRelease = authoringWorkItemReleaseSubquery(transaction);
-  const latestAttempt = latestAuthoringPublicationAttemptSubquery(transaction, inArray(
-    workshopPublicationAttempts.releasePublicationId,
-    transaction.select({
-      releasePublicationId: workshopReleasePublications.releasePublicationId,
-    }).from(workshopReleasePublications).where(inArray(
-      workshopReleasePublications.packageRecordId,
-      accessiblePackages,
-    )),
-  ));
+  const publications = releasePublicationEvidenceSubquery(transaction);
+  const latestAttempt = latestPublicationAttemptSubquery(transaction, accessiblePackages);
+  const decisions = reviewDecisionEvidenceSubquery(transaction, 'authoring_review_decisions');
 
-  const publication = authoringPublicationEvidenceSelection(latestAttempt);
+  const publication = publicationEvidenceSelection(publications, latestAttempt);
   const fields = {
     packageRecordId: workshopPackages.packageRecordId,
     packageId: workshopPackages.packageId,
@@ -531,11 +528,11 @@ export async function readAuthoringDashboardPage(
     submissionPayloadBytes: workshopSubmissionLineage.payloadBytes,
     submissionVersion: workshopSubmissionLineage.version,
     submittedAt: workshopSubmissionLineage.submittedAt,
-    decisionId: workshopReviewDecisions.decisionId,
-    decisionOutcome: workshopReviewDecisions.outcome,
-    decisionDetailsEnvelope: workshopReviewDecisions.detailsEnvelope,
-    decisionDetailsHash: workshopReviewDecisions.detailsHash,
-    decidedAt: workshopReviewDecisions.decidedAt,
+    decisionId: decisions.decisionId,
+    decisionOutcome: decisions.outcome,
+    decisionDetailsEnvelope: decisions.detailsEnvelope,
+    decisionDetailsHash: decisions.detailsHash,
+    decidedAt: decisions.decidedAt,
     ...publication,
     workItemReleaseId: workItemRelease.releaseId,
     latestReleaseId: latestRelease.releaseId,
@@ -549,8 +546,8 @@ export async function readAuthoringDashboardPage(
       and ${latestValidation.revision} = ${workshopAuthoringDrafts.revision}
       and ${latestValidation.status} in ('queued', 'running') then 'validating'
     when ${selectedWorkflow.status} in ('approved', 'published') then case
-      when ${workshopReleasePublications.status} = 'running' then 'publishing'
-      when ${workshopReleasePublications.status} = 'succeeded' then 'published'
+      when ${publications.status} = 'running' then 'publishing'
+      when ${publications.status} = 'succeeded' then 'published'
       when ${latestAttempt.status} = 'failed' then 'publish_failed'
       else 'approved' end
     else ${selectedWorkflow.status}::text end`;
@@ -558,7 +555,7 @@ export async function readAuthoringDashboardPage(
     ${workshopPackages.createdAt}, ${workshopPackages.updatedAt},
     ${selectedWorkflow.updatedAt}, ${selectedWorkflow.completedAt}, ${workshopAuthoringDrafts.updatedAt},
     ${latestValidation.createdAt}, ${latestValidation.startedAt}, ${latestValidation.completedAt}, ${latestValidation.updatedAt},
-    ${workshopSubmissionLineage.submittedAt}, ${workshopReviewDecisions.decidedAt},
+    ${workshopSubmissionLineage.submittedAt}, ${decisions.decidedAt},
     ${publication.publicationActivityUpdatedAt}, ${latestRelease.publishedAt}, ${workshopPackages.deletedAt}
   )`;
   const select = (includeName = false) => transaction.select({
@@ -588,17 +585,17 @@ export async function readAuthoringDashboardPage(
       workshopSubmissionLineage,
       eq(workshopSubmissionLineage.workItemId, selectedWorkflow.workItemId),
     ).leftJoin(
-      workshopReviewDecisions,
-      eq(workshopReviewDecisions.submissionId, workshopSubmissionLineage.submissionId),
+      decisions,
+      eq(decisions.submissionId, workshopSubmissionLineage.submissionId),
     ).leftJoin(
-      workshopReleasePublications,
-      eq(workshopReleasePublications.submissionId, workshopSubmissionLineage.submissionId),
+      publications,
+      eq(publications.submissionId, workshopSubmissionLineage.submissionId),
     ).leftJoin(
       latestAttempt,
       and(
         eq(
           latestAttempt.releasePublicationId,
-          workshopReleasePublications.releasePublicationId,
+          publications.releasePublicationId,
         ),
         eq(latestAttempt.selectionRank, 1),
       ),

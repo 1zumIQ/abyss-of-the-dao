@@ -16,12 +16,14 @@ export async function startCommittedPublicationWorkflow(
     const pending = await withWorkshopDb((database) => readPendingPublicationAttempt(database, target), environment);
     if (!pending) return;
     if (environment.DAOYUAN_ENVIRONMENT === 'development') {
-      const { createWorkshopPublicationReconciliationService } = await import(
-        '@daoyuan/publication/server/workflow-reconciliation'
-      );
+      const [{ createWorkshopPublicationReconciliationService }, { registryPublicationHandoff }] = await Promise.all([
+        import('@daoyuan/publication/server/workflow-reconciliation'),
+        import('@daoyuan/registry/server/publication/handoff'),
+      ]);
       const publication = createWorkshopPublicationReconciliationService(
         'development',
         (operation) => withWorkshopDb((database) => database.transaction(operation), environment),
+        registryPublicationHandoff,
       );
       await publication.settleTerminal({ ...pending, attemptStatus: 'pending' }, 'development_unsupported');
       return;

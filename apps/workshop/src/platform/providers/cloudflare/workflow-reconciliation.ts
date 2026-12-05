@@ -5,6 +5,7 @@ import { getAgentByName } from 'agents';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import { createWorkshopPublicationReconciliationService } from '@daoyuan/publication/server/workflow-reconciliation';
+import { registryPublicationHandoff } from '@daoyuan/registry/server/publication/handoff';
 import { createScriptReviewExecutionRecovery } from '@daoyuan/script-review/server/execution-recovery';
 import { createWorkshopValidationReconciler } from '@daoyuan/validation/server/workflow-start';
 import {
@@ -104,7 +105,11 @@ export async function reconcileWorkshopWorkflows(
   const runTransaction = <Result>(
     operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
   ) => withWorkshopDb((database) => database.transaction(operation), envConfig);
-  const publication = createWorkshopPublicationReconciliationService(environment, runTransaction);
+  const publication = createWorkshopPublicationReconciliationService(
+    environment,
+    runTransaction,
+    registryPublicationHandoff,
+  );
   const validation = createWorkshopValidationReconciler({
     runDatabaseOperation: withWorkshopDb,
     environment: envConfig,

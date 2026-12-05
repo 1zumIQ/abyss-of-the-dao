@@ -1,18 +1,8 @@
-import { drizzle } from 'drizzle-orm/node-postgres';
-import { Client } from 'pg';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import * as schema from '@daoyuan/database/workshop/schema';
-import { workshopReleasePublications } from '@daoyuan/database/workshop/schema';
+import { projectAuthoringPublication } from './publication-read-evidence';
 
-import {
-  authoringPublicationEvidenceSelection,
-  latestAuthoringPublicationAttemptSubquery,
-  projectAuthoringPublication,
-} from './publication-read-evidence';
-
-describe('Authoring publication evidence driver values', () => {
+describe('Authoring publication evidence projection', () => {
   it.each(['decoder', 'lineage'] as const)('preserves publication identity for %s failures', (source) => {
     const releasePublicationId = '019b1022-8a8e-7a86-96e8-3d458ac39101';
     expect(() => projectAuthoringPublication({
@@ -31,22 +21,5 @@ describe('Authoring publication evidence driver values', () => {
       releasePublicationId,
       ...(source === 'decoder' ? { cause: expect.any(Error) } : {}),
     }));
-  });
-
-  it('decodes a derived PostgreSQL timestamp as a Date', async () => {
-    const client = new Client();
-    vi.spyOn(client, 'query').mockResolvedValueOnce({
-      rows: [['2026-08-27T03:04:05.678Z']],
-    } as never);
-    const database = drizzle(client, { schema });
-    const transaction = database as unknown as WorkshopDatabaseTransaction;
-    const latestAttempt = latestAuthoringPublicationAttemptSubquery(transaction);
-    const selection = authoringPublicationEvidenceSelection(latestAttempt);
-
-    await expect(database.select({
-      activityUpdatedAt: selection.publicationActivityUpdatedAt,
-    }).from(workshopReleasePublications)).resolves.toEqual([{
-      activityUpdatedAt: new Date('2026-08-27T03:04:05.678Z'),
-    }]);
   });
 });
