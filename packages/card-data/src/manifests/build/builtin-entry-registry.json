@@ -2225,6 +2225,16 @@
             "sourceId": 107,
             "sourceName": "渡劫期"
           }
+        },
+        {
+          "coreVersions": [
+            "5.6.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 367,
+            "sourceName": "渡劫期"
+          }
         }
       ]
     },
@@ -2584,6 +2594,16 @@
             "sourceType": "worldbook",
             "sourceId": 121,
             "sourceName": "困难模式"
+          }
+        },
+        {
+          "coreVersions": [
+            "5.6.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 121,
+            "sourceName": "困难模式加强版"
           }
         }
       ]
@@ -6561,6 +6581,16 @@
             "sourceId": "50986036-4b8f-4013-87e9-32b146e8119e",
             "sourceName": "MVU状态栏"
           }
+        },
+        {
+          "coreVersions": [
+            "5.6.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "6c600101-21fe-4bb5-a8df-e78bb0930688",
+            "sourceName": "MVU状态栏"
+          }
         }
       ]
     },
@@ -8931,6 +8961,278 @@
             "sourceType": "script",
             "sourceId": "526fcb99-f259-477b-a13a-545ba85d2197",
             "sourceName": "变量压缩黑科技"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.法器",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "coreVersions": [
+            "5.6.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 13,
+            "sourceName": "法器"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.法宝",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "coreVersions": [
+            "5.6.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 107,
+            "sourceName": "法宝"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.古宝",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "coreVersions": [
+            "5.6.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 307,
+            "sourceName": "古宝"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.通天灵宝_仿制灵宝",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "coreVersions": [
+            "5.6.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 308,
+            "sourceName": "通天灵宝/仿制灵宝"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.先天灵宝",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "coreVersions": [
+            "5.6.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 356,
+            "sourceName": "先天灵宝"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.仙器胚子与伪仙器",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "coreVersions": [
+            "5.6.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 357,
+            "sourceName": "仙器胚子与伪仙器"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.仙器",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "coreVersions": [
+            "5.6.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 358,
+            "sourceName": "仙器"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.法衣与护身防具",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "coreVersions": [
+            "5.6.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 359,
+            "sourceName": "法衣与护身防具"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.储物器具",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "coreVersions": [
+            "5.6.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 360,
+            "sourceName": "储物器具"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.遁行与代步器具",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "coreVersions": [
+            "5.6.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 361,
+            "sourceName": "遁行与代步器具"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.符箓与阵盘",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "coreVersions": [
+            "5.6.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 362,
+            "sourceName": "符箓与阵盘"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.玉简与日常灵器",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "coreVersions": [
+            "5.6.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 363,
+            "sourceName": "玉简与日常灵器"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.炼制与御兽器具",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "coreVersions": [
+            "5.6.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 364,
+            "sourceName": "炼制与御兽器具"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.物价基准锚定表",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "coreVersions": [
+            "5.6.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 365,
+            "sourceName": "物价基准锚定表"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.商铺交易与经济暗面",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "coreVersions": [
+            "5.6.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 366,
+            "sourceName": "商铺交易与经济暗面"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.困难模式_标准",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "coreVersions": [
+            "5.6.0"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 368,
+            "sourceName": "困难模式"
           }
         }
       ]

@@ -67,6 +67,13 @@
           "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A8%8A%E6%9C%88%E6%B1%90.image.02781685bb.webp"
         ]
       }
+    },
+    "v56": {
+      "special": {
+        "樊月汐": [
+          "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A8%8A%E6%9C%88%E6%B1%90.image.02781685bb.webp"
+        ]
+      }
     }
   },
   "$historyImages": {
@@ -114,6 +121,13 @@
       }
     },
     "v55": {
+      "default": {
+        "檀虹羽": [
+          "https://i.postimg.cc/hjLYtgx9/Image-1788869404730-672.png"
+        ]
+      }
+    },
+    "v56": {
       "default": {
         "檀虹羽": [
           "https://i.postimg.cc/hjLYtgx9/Image-1788869404730-672.png"
@@ -572,6 +586,42 @@
     "白玖": {
       "realm": "炼气三层",
       "realmTier": "炼气期"
+    },
+    "姬昊天": {
+      "realm": "大乘后期"
+    },
+    "尹熙雯": {
+      "affiliations": ["大周仙朝", "散修"]
+    }
+  },
+  "v56": {
+    "岚清影": {
+      "realm": "炼虚期圆满",
+      "world": "玄天界"
+    },
+    "岚德": {
+      "realm": "炼气三层",
+      "world": "玄天界"
+    },
+    "毋忘": {
+      "realm": "金丹中期"
+    },
+    "苏半夏": {
+      "realm": "凡人"
+    },
+    "洛挽心": {
+      "realm": "凡人"
+    },
+    "叶云娇": {
+      "realm": "炼气九层"
+    },
+    "艾瑟莉雅": {
+      "affiliations": ["散修"],
+      "gender": "女",
+      "realm": "无常规修士境界"
+    },
+    "夜魅魇": {
+      "affiliations": ["散修"]
     },
     "姬昊天": {
       "realm": "大乘后期"
