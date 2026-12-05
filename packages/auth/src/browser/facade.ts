@@ -260,6 +260,19 @@ function sameBoundDpopAttempt(
     && decoded.legalVersion === expected.legalVersion;
 }
 
+/**
+ * The wait before a bound attempt's next poll: a random share of the backoff
+ * between half and all of it, never under the first delay. Embeds that saw the
+ * same outage therefore spread their polls instead of retrying in lockstep,
+ * within the unchanged first and maximum delays.
+ */
+function jitteredPollDelay(backoffMs: number): number {
+  return Math.max(
+    EMBED_AUTH_RESULT_POLL_INITIAL_DELAY_MS,
+    Math.round(backoffMs / 2 + Math.random() * (backoffMs / 2)),
+  );
+}
+
 function validFutureDeadline(
   value: string,
   now: number,
@@ -1215,7 +1228,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
 
       let delayMs = EMBED_AUTH_RESULT_POLL_INITIAL_DELAY_MS;
       while (flow.isActive()) {
-        await this.#ports.clock.delay(delayMs, flow.signal);
+        await this.#ports.clock.delay(jitteredPollDelay(delayMs), flow.signal);
         if (!flow.isActive()) return;
         const polled = await this.#ports.http.pollDpopAttempt(
           boundAttempt,
@@ -1651,7 +1664,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
 
         let delayMs = EMBED_AUTH_RESULT_POLL_INITIAL_DELAY_MS;
         while (flow.isActive()) {
-          await this.#ports.clock.delay(delayMs, flow.signal);
+          await this.#ports.clock.delay(jitteredPollDelay(delayMs), flow.signal);
           if (!flow.isActive()) return;
           const polled = await this.#ports.http.pollExternalAttempt(
             created.attemptId,
