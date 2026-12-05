@@ -31,7 +31,7 @@ const requestId = '019b1022-8a8e-7a86-96e8-3d458ac38501';
 async function claimAndScan() {
   const fence = initialPublicationAddress();
   const recovery = createWorkshopPublicationReconciliationService('preview', inTransaction, registryPublicationHandoff);
-  await expect(createStepService().registerAndClaimAttempt(fence)).resolves.toEqual({ status: 'acquired' });
+  await expect(createStepService(registryPublicationHandoff).registerAndClaimAttempt(fence)).resolves.toEqual({ status: 'acquired' });
   const [candidate] = await recovery.listUnsettled();
   expect(candidate).toEqual({ ...fence, attemptStatus: 'running' });
   return Object.freeze({ fence, recovery, candidate: candidate! });

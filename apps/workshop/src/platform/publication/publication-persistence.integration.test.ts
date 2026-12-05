@@ -114,7 +114,7 @@ async function settleUnstartedPublication() {
 
 async function prepareCurrentEligibilityFixture() {
   await seedPackageRelationPublication();
-  const services = createStepService();
+  const services = createStepService(registryPublicationHandoff);
   const persistence = createDrizzleWorkshopPublicationPersistence(registryPublicationHandoff);
   const fence = initialPublicationAddress();
   await services.registerAndClaimAttempt(initialPublicationAddress());
@@ -356,6 +356,7 @@ async function prepareRegistrySnapshotFixture() {
 async function publishFixtureRelease() {
   const facts = await seedPublicationAsset();
   const services = createStepService(
+    registryPublicationHandoff,
     [ids.assetObject, ids.artifactObject, ids.build],
     { pathname: facts.sourcePathname, bytes: facts.sourceBytes },
   );
@@ -417,7 +418,7 @@ afterEach(async () => {
 
 describe('Workshop publication composition', () => {
   it('publishes worldbook, Regex and script entries to a verified artifact, ReleaseDocument, Index and release rows', async () => {
-    const { services, blobPlatform, signatureVerifier, signingKeyId } = createObservableStepService();
+    const { services, blobPlatform, signatureVerifier, signingKeyId } = createObservableStepService({ registryHandoff: registryPublicationHandoff });
     const persistence = createDrizzleWorkshopPublicationPersistence(registryPublicationHandoff);
     const fence = initialPublicationAddress();
     await expect(services.registerAndClaimAttempt(fence)).resolves.toEqual({ status: 'acquired' });
@@ -589,7 +590,7 @@ describe('Workshop publication composition', () => {
     await expect(inTransaction((transaction) => (
       createDrizzleWorkshopPublicationPersistence(registryPublicationHandoff).sealBuild(transaction, record)
     ))).resolves.toMatchObject({ ok: true });
-    await createStepService().recordExecutionFailure({
+    await createStepService(registryPublicationHandoff).recordExecutionFailure({
       phase: 'build_artifact',
       address: record.fence,
       failure: {
@@ -1245,7 +1246,7 @@ describe('Workshop publication composition', () => {
   ] as const)(
     'retains finalization $source decode causes and the non-retryable integrity boundary',
     async ({ source, corrupt, act }) => {
-      const services = createStepService();
+      const services = createStepService(registryPublicationHandoff);
       const persistence = createDrizzleWorkshopPublicationPersistence(registryPublicationHandoff);
       const fence = initialPublicationAddress();
       await services.registerAndClaimAttempt(fence);
@@ -1293,7 +1294,7 @@ describe('Workshop publication composition', () => {
     });
 
     const fence = initialPublicationAddress();
-    const service = createStepService();
+    const service = createStepService(registryPublicationHandoff);
     await expect(service.registerAndClaimAttempt(fence)).resolves.toEqual({ status: 'acquired' });
     await expect(recovery.settleTerminal(pending)).resolves.toBe('stale');
     await expect(service.recordExecutionFailure({
@@ -1351,9 +1352,7 @@ describe('Workshop publication composition', () => {
     await prepareRegistryRequestFixture();
     await expect(recovery.listUnsettled()).resolves.toEqual([]);
     await expect(recovery.settleTerminal(running)).resolves.toBe('handed_off');
-    await expect(createObservableStepService({
-      persistence: publication.persistence,
-    }).services.recordExecutionFailure({
+    await expect(createStepService(registryPublicationHandoff).recordExecutionFailure({
       address: publication.fence,
       phase: 'build_artifact',
       failure: {
@@ -1417,7 +1416,7 @@ describe('Workshop publication manual retry', () => {
       releasePublicationId: ids.publication,
       attemptId: ids.retryAttempt,
     }]);
-    await createStepService().registerAndClaimAttempt({
+    await createStepService(registryPublicationHandoff).registerAndClaimAttempt({
       releasePublicationId: ids.publication,
       attemptId: ids.retryAttempt,
     });

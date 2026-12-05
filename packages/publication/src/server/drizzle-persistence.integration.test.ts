@@ -116,6 +116,7 @@ async function sealPublicationAssetLedger(
   fence: Readonly<{ attemptId: string }>,
 ): Promise<void> {
   const services = createStepService(
+    registryWithoutHandoff,
     [ids.assetObject, ids.artifactObject, ids.build],
     { pathname: facts.sourcePathname, bytes: facts.sourceBytes },
   );
@@ -216,7 +217,7 @@ function frozenPayloadRowsRead(
 
 /** The fixture publication with its artifact and every planned image verified. */
 async function sealFinalizablePublication() {
-  const services = createStepService();
+  const services = createStepService(registryWithoutHandoff);
   const fence = initialPublicationAddress();
   await services.registerAndClaimAttempt(fence);
   await services.buildAndPublishArtifact(fence);
@@ -347,6 +348,7 @@ describe('Drizzle Publication persistence', () => {
   }) => {
     const facts = await seedPublicationAsset();
     const services = createStepService(
+      registryWithoutHandoff,
       [ids.assetObject, ids.artifactObject, ids.build],
       { pathname: facts.sourcePathname, bytes: facts.sourceBytes },
     );
@@ -405,6 +407,7 @@ describe('Drizzle Publication persistence', () => {
       } },
     }) as unknown as WorkshopDatabase;
     const services = createStepService(
+      registryWithoutHandoff,
       [ids.artifactObject, ids.build, ids.artifactObject, ids.build],
       undefined,
       undefined,
@@ -588,7 +591,7 @@ describe('Drizzle Publication persistence', () => {
   });
 
   it('continues to reject corrupted frozen Submission content', async () => {
-    const services = createStepService();
+    const services = createStepService(registryWithoutHandoff);
     const fence = initialPublicationAddress();
     await services.registerAndClaimAttempt(initialPublicationAddress());
     await withReplicaFixtureWrites(testDatabase.database, async () => {
@@ -690,7 +693,7 @@ describe('Drizzle Publication persistence', () => {
       });
     }
     await replaceSubmission(mixedContent);
-    const services = createStepService();
+    const services = createStepService(registryWithoutHandoff);
     const fence = initialPublicationAddress();
     await services.registerAndClaimAttempt(initialPublicationAddress());
     const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
@@ -737,7 +740,7 @@ describe('Drizzle Publication persistence', () => {
     const readStatusSnapshot = (releasePublicationId: string) => createPublicationAdministrationReads(
       testDatabase.execute,
     ).readPublicationStatus(releasePublicationId, { environment: {} });
-    const service = createStepService();
+    const service = createStepService(registryWithoutHandoff);
     expect(await readStatusSnapshot(ids.publication)).toMatchObject({
       status: 'pending', attempts: [{ status: 'pending' }],
     });
@@ -769,7 +772,7 @@ describe('Drizzle Publication persistence', () => {
   });
 
   it('fails list and detail closed when the aggregate fences another attempt', async () => {
-    const services = createStepService();
+    const services = createStepService(registryWithoutHandoff);
     const publication = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
     await expect(services.registerAndClaimAttempt(initialPublicationAddress()))
       .resolves.toEqual({ status: 'acquired' });
@@ -862,7 +865,7 @@ describe('Drizzle Publication persistence', () => {
     await expect(inTransaction(transaction => publication.claimAttempt(
       transaction, address,
     ))).resolves.toMatchObject({ ok: false, code: 'data_integrity' });
-    await createStepService().recordExecutionFailure({
+    await createStepService(registryWithoutHandoff).recordExecutionFailure({
       address,
       phase: 'register_attempt',
       failure: {
@@ -889,7 +892,7 @@ describe('Drizzle Publication persistence', () => {
 
   it('enumerates and reads only unverified asset work by stable object identity', async () => {
     const facts = await seedPublicationAsset();
-    const services = createStepService();
+    const services = createStepService(registryWithoutHandoff);
     const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
     const fence = initialPublicationAddress();
     await expect(services.registerAndClaimAttempt(initialPublicationAddress())).resolves.toEqual({ status: 'acquired' });
@@ -980,7 +983,7 @@ describe('Drizzle Publication persistence', () => {
 
   it('commits both object ledger transitions atomically and keeps exact replay fenced', async () => {
     const facts = await seedPublicationAsset();
-    const service = createStepService();
+    const service = createStepService(registryWithoutHandoff);
     const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
     const fence = initialPublicationAddress();
     await service.registerAndClaimAttempt(initialPublicationAddress());
@@ -1022,6 +1025,7 @@ describe('Drizzle Publication persistence', () => {
   it('retains Submission private assets while publication is pending or failed', async () => {
     const facts = await seedPublicationAsset();
     const services = createStepService(
+      registryWithoutHandoff,
       [ids.assetObject, ids.artifactObject, ids.build],
       { pathname: facts.sourcePathname, bytes: facts.sourceBytes },
     );
@@ -1090,7 +1094,7 @@ describe('Drizzle Publication persistence', () => {
   ] as const)('keeps the PostgreSQL %s asset pathname CHECK in parity with the public builder', async (_layout, buildProfile) => {
     const facts = await seedPublicationAsset({ buildProfile });
     const fence = initialPublicationAddress();
-    await expect(createStepService().registerAndClaimAttempt(initialPublicationAddress())).resolves.toEqual({ status: 'acquired' });
+    await expect(createStepService(registryWithoutHandoff).registerAndClaimAttempt(initialPublicationAddress())).resolves.toEqual({ status: 'acquired' });
     await sealPublicationAssetLedger(facts, fence);
     const canonicalPathname = buildProfile === undefined
       ? buildPackageImageBlobPathname({ packageRecordId: ids.packageRecord, sha256: facts.metadata.sha256 })
@@ -1135,7 +1139,7 @@ describe('Drizzle Publication persistence', () => {
   });
 
   it('materializes the exact release before atomically completing success state', async () => {
-    const services = createStepService();
+    const services = createStepService(registryWithoutHandoff);
     const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
     const fence = initialPublicationAddress();
     await expect(services.registerAndClaimAttempt(fence)).resolves.toEqual({ status: 'acquired' });
@@ -1290,7 +1294,7 @@ describe('Drizzle Publication persistence', () => {
 
   it('finalizes a frozen package relation after its target is withdrawn', async () => {
     await seedPackageRelationPublication();
-    const services = createStepService();
+    const services = createStepService(registryWithoutHandoff);
     const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
     const fence = initialPublicationAddress();
     await expect(services.registerAndClaimAttempt(fence)).resolves.toEqual({ status: 'acquired' });
@@ -1413,7 +1417,7 @@ describe('Drizzle Publication persistence', () => {
   });
 
   it('finalizes from frozen publication facts after a manual retry', async () => {
-    const services = createStepService();
+    const services = createStepService(registryWithoutHandoff);
     const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
     const initialFence = initialPublicationAddress();
     await services.registerAndClaimAttempt(initialFence);
@@ -1525,7 +1529,7 @@ describe('Drizzle Publication persistence', () => {
   });
 
   it('keeps workflow lifecycle atomic across failure and manual retry', async () => {
-    const services = createStepService();
+    const services = createStepService(registryWithoutHandoff);
     const initialQuota = await readUnpublishedQuotaState();
     expect(initialQuota).toEqual({
       unpublished_content_bytes: canonicalBytes(submissionEnvelope),
@@ -1629,7 +1633,7 @@ describe('Drizzle Publication persistence', () => {
     });
 
     let writes = 0;
-    const services = createStepService([ids.artifactObject, ids.build, publicationFixtureUuid(0x421)], undefined, () => {
+    const services = createStepService(registryWithoutHandoff, [ids.artifactObject, ids.build, publicationFixtureUuid(0x421)], undefined, () => {
       writes += 1;
       if (writes === 1) throw new Error('Interrupted private upload after sealing');
     });
@@ -1680,7 +1684,7 @@ describe('Drizzle Publication persistence', () => {
     const facts = await seedPublicationAsset();
     let privatePutCount = 0;
     let cryptoResolveCount = 0;
-    const services = createStepService([
+    const services = createStepService(registryWithoutHandoff, [
       ids.assetObject,
       ids.artifactObject,
       ids.build,
@@ -1758,7 +1762,7 @@ describe('Drizzle Publication persistence', () => {
 
   it('rejects every canonical dimension of a drifted complete build replay', async () => {
     const facts = await seedPublicationAsset();
-    const initialServices = createStepService([
+    const initialServices = createStepService(registryWithoutHandoff, [
       ids.assetObject,
       ids.artifactObject,
       ids.build,
@@ -1900,9 +1904,7 @@ describe('Registry handoff stage', () => {
   /** Claims the initial attempt with Publication bound to a Registry that has not accepted it yet. */
   async function claimBeforeHandoff() {
     const registry = createRegistryHandoffFake();
-    const { services } = createObservableStepService({
-      persistence: createDrizzleWorkshopPublicationPersistence(registry.handoff),
-    });
+    const { services } = createObservableStepService({ registryHandoff: registry.handoff });
     await services.registerAndClaimAttempt(initialPublicationAddress());
     const recovery = createWorkshopPublicationReconciliationService('preview', inTransaction, registry.handoff);
     return Object.freeze({ registry, services, recovery });
@@ -1954,7 +1956,7 @@ describe('Registry handoff stage', () => {
 
 describe('Publication build replay reads', () => {
   it.each([false, true])('checks for a sealed build without loading the frozen plan (sealed: %s)', async (sealed) => {
-    const services = createStepService();
+    const services = createStepService(registryWithoutHandoff);
     const fence = initialPublicationAddress();
     await services.registerAndClaimAttempt(fence);
     if (sealed) await services.buildAndPublishArtifact(fence);
@@ -2044,7 +2046,7 @@ describe('Publication finalization reads', () => {
   });
 
   it('keeps the execution fence on the recheck', async () => {
-    const services = createStepService();
+    const services = createStepService(registryWithoutHandoff);
     const initialFence = initialPublicationAddress();
     await services.registerAndClaimAttempt(initialFence);
     await services.buildAndPublishArtifact(initialFence);
@@ -2245,6 +2247,7 @@ async function imageRow(objectId: string): Promise<ImageRow> {
 async function sealSharedImagePublication() {
   const facts = await seedPublicationAsset();
   const observable = createObservableStepService({
+    registryHandoff: registryWithoutHandoff,
     generatedObjectIds: [
       ids.assetObject, ids.artifactObject, ids.build,
       publicationFixtureUuid(0x441), publicationFixtureUuid(0x442), publicationFixtureUuid(0x443),
@@ -2487,7 +2490,7 @@ const recoveryAuditEventId = publicationFixtureUuid(0x7b0);
 async function failInitialAttempt(
   failure: typeof terminalIntegrityFailure | typeof retryableFailure,
 ) {
-  const services = createStepService();
+  const services = createStepService(registryWithoutHandoff);
   await services.registerAndClaimAttempt(initialPublicationAddress());
   await services.recordExecutionFailure({
     phase: 'build_artifact',
