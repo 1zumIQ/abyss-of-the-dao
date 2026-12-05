@@ -36,6 +36,7 @@ import {
 import {
   workshopAuthoringDrafts,
   workshopPackageVersionWorkflows,
+  workshopUnpublishedQuotaAllocations,
 } from '@daoyuan/database/workshop/schema';
 import { workshopReleasePublications } from '@daoyuan/database/workshop/schema';
 import { workshopSubmissionLineage } from '@daoyuan/database/workshop/schema';
@@ -115,6 +116,8 @@ type EditorEvidenceRow = Readonly<{
   revisedDecisionDetailsEnvelope: unknown;
   revisedDecisionDetailsHash: string | null;
   revisedDecidedAt: Date | null;
+  /** The work item holding the package's unpublished quota allocation, if any. */
+  allocationWorkItemId: string | null;
 }> & PublicationEvidenceRow & ValidationSnapshotIdentityRow;
 
 type EditorContextRow = DraftContextRow & EditorEvidenceRow;
@@ -479,6 +482,7 @@ async function loadEditorEvidence(
     revisedDecisionDetailsEnvelope: revisedDecision.detailsEnvelope,
     revisedDecisionDetailsHash: revisedDecision.detailsHash,
     revisedDecidedAt: revisedDecision.decidedAt,
+    allocationWorkItemId: workshopUnpublishedQuotaAllocations.workItemId,
     ...publicationEvidenceSelection(latestAttempt),
   }).from(workshopAuthoringDrafts).innerJoin(
     workshopPackageVersionWorkflows,
@@ -523,6 +527,12 @@ async function loadEditorEvidence(
         workshopReleasePublications.releasePublicationId,
       ),
       eq(latestAttempt.selectionRank, 1),
+    ),
+  ).leftJoin(
+    workshopUnpublishedQuotaAllocations,
+    eq(
+      workshopUnpublishedQuotaAllocations.packageRecordId,
+      workshopPackageVersionWorkflows.packageRecordId,
     ),
   ).where(and(
     eq(workshopAuthoringDrafts.draftId, context.row.draftId),
@@ -574,14 +584,22 @@ async function loadEditorContext(
   };
 }
 
-function editorPermissions(context: LoadedDraftContext) {
+function canEditDraft(context: LoadedDraftContext): boolean {
+  const { actor, row } = context;
+  return row.deletedAt === null
+    && row.workflowStatus === 'draft'
+    && row.frozenAt === null
+    && canMutatePackage(actor, row.packageType);
+}
+
+function editorPermissions(context: LoadedEditorContext) {
   const { actor, row } = context;
   const removed = row.deletedAt !== null;
   const canMutate = canMutatePackage(actor, row.packageType);
-  const editable = !removed
-    && row.workflowStatus === 'draft'
-    && row.frozenAt === null
-    && canMutate;
+  const editable = canEditDraft(context);
+  // With no active work, a retained allocation belongs to rejected work that
+  // persistence lets only "revise rejected submission" take over.
+  const packageIdle = row.activeWorkItemId === null;
   return {
     canEdit: editable,
     canValidate: editable,
@@ -594,11 +612,13 @@ function editorPermissions(context: LoadedDraftContext) {
     canCreateRejectedRevision: !removed
       && canMutate
       && row.workflowStatus === 'rejected'
-      && row.activeWorkItemId === null,
+      && packageIdle
+      && row.allocationWorkItemId === row.workItemId,
     canCreateNextVersion: !removed
       && canMutate
-      && context.row.latestReleaseId !== null
-      && row.activeWorkItemId === null,
+      && row.latestReleaseId !== null
+      && packageIdle
+      && row.allocationWorkItemId === null,
     canViewPrivateAssets: true,
   };
 }
@@ -753,7 +773,7 @@ export async function readAuthoringEditorPageBundle(
   const common = {
     authoringMode: context.row.authoringMode,
     packageId: context.row.packageId ?? integrityFailure('Workshop package ID is missing'),
-    editable: editorPermissions(context).canEdit,
+    editable: canEditDraft(context),
     redirectSection: shownSection === request.section ? null : shownSection,
   };
   switch (request.section) {
