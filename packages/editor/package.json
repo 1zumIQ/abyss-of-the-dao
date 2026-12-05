@@ -95,6 +95,7 @@
     "@daoyuan/publication": "workspace:*",
     "@daoyuan/publishing": "workspace:*",
     "@daoyuan/registry": "workspace:*",
+    "@daoyuan/release-presentation": "workspace:*",
     "@daoyuan/review": "workspace:*",
     "@daoyuan/rule-engine": "workspace:*",
     "@daoyuan/rules": "workspace:*",

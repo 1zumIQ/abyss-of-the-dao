@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from '@daoyuan/i18n/react';
-import { registryMessages } from '@daoyuan/registry/messages';
+import { releasePresentationMessages } from '@daoyuan/release-presentation/messages';
 
 import { memo, useMemo, type ComponentProps } from 'react';
 import { prepareTemplateMarkdown } from '@daoyuan/content/template-markdown';
@@ -9,7 +9,7 @@ import type { MarkdownComponents } from '@daoyuan/ui/markdown';
 import { TemplateMarkdown } from '@daoyuan/ui/template-markdown';
 import type { PluggableList } from 'unified';
 
-import { MAX_SAFE_MARKDOWN_AST_NODES } from '@daoyuan/registry/domain/contracts';
+import { MAX_SAFE_MARKDOWN_AST_NODES } from '@daoyuan/domain/readme-preview/limits';
 
 function isExternalLink(href: string | undefined): boolean {
   return /^(?:https?:)?\/\//iu.test(href ?? '');
@@ -18,7 +18,7 @@ function isExternalLink(href: string | undefined): boolean {
 type SafeLinkProps = ComponentProps<'a'> & { node?: unknown };
 
 function SafeLink({ node: _node, href, children, ...props }: SafeLinkProps) {
-  const t = useTranslations(registryMessages);
+  const t = useTranslations(releasePresentationMessages);
   const external = isExternalLink(href);
   return (
     <a
@@ -36,7 +36,7 @@ function OmittedImage({
   alt,
   fallback,
 }: ComponentProps<'img'> & { fallback: string }) {
-  const t = useTranslations(registryMessages);
+  const t = useTranslations(releasePresentationMessages);
   return (
     <span className="c-pub-markdown-image-note" role="note">
       {alt ? t("image_value", { value1: alt }) : fallback}
@@ -249,7 +249,7 @@ export const SafeMarkdown = memo(function SafeMarkdown({
   hiddenImageLabel: suppliedHiddenImageLabel,
   source,
 }: SafeMarkdownProps) {
-  const t = useTranslations(registryMessages);
+  const t = useTranslations(releasePresentationMessages);
   const hiddenImageLabel = suppliedHiddenImageLabel ?? t("image_hidden");
   const components = useMemo<MarkdownComponents>(() => {
     const allowedImageUrlSet = new Set(

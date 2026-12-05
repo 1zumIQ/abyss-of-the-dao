@@ -651,7 +651,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'packages/blob/',
       'packages/database/',
       'packages/publication/',
-      'packages/registry/src/server/',
+      'packages/registry/',
       'packages/rules/',
       'packages/script-review/src/agent/',
       'packages/script-review/src/sandbox/',

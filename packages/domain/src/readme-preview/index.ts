@@ -6,7 +6,7 @@ import { unified } from 'unified';
 import {
   MAX_SAFE_MARKDOWN_AST_NODES,
   MAX_README_PREVIEW_BYTES,
-} from './contracts';
+} from './limits';
 
 const utf8Decoder = new TextDecoder('utf-8', {
   fatal: true,

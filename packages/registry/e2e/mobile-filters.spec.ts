@@ -4,7 +4,7 @@ import { bounds, expectAligned } from '@daoyuan/config/testing/browser-geometry'
 import { translate } from '@daoyuan/i18n/core';
 import { uiMessages } from '@daoyuan/ui/messages';
 
-import { workshopPackageTagLabel } from '../src/domain/package-tags';
+import { workshopPackageTagLabel } from '@daoyuan/release-presentation/domain/package-tags';
 import { registryMessages } from '../src/messages/index';
 
 let fixture: StaticReactSpa;

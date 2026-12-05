@@ -4,13 +4,13 @@ import { render, screen, within } from '@testing-library/react';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { describe, expect, it } from 'vitest';
 
-import { registryMessages } from '@daoyuan/registry/messages';
+import { releasePresentationMessages } from '@daoyuan/release-presentation/messages';
 
 import { isAllowedReadmeImageUrl } from './SafeMarkdown';
 import { SafeReadme } from './SafeReadme';
 
-const t = (key: keyof typeof registryMessages.en, parameters?: MessageParameters) =>
-  translate(registryMessages, 'en', key, parameters);
+const t = (key: keyof typeof releasePresentationMessages.en, parameters?: MessageParameters) =>
+  translate(releasePresentationMessages, 'en', key, parameters);
 
 const allowedImageUrl = 'https://assets.example/packages/snow.webp';
 

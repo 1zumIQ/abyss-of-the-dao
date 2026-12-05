@@ -25,7 +25,7 @@ const numbered = (kind: 'portrait' | 'image', index: number) =>
 
 beforeAll(async () => {
   // Compile the real Markdown renderer before DOM wait timers start.
-  await import('@daoyuan/registry/ui/SafeMarkdown');
+  await import('@daoyuan/release-presentation/ui/SafeMarkdown');
 });
 
 function themedImage(theme: string, comment: string) {

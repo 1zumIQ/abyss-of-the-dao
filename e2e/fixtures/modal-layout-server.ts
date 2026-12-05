@@ -37,7 +37,7 @@ export async function startModalLayoutServer() {
     await readFile(wikiGlobalsPath, 'utf8'), { from: wikiGlobalsPath },
   );
   const workshopAdapterStyles = await readFile(
-    `${root}packages/registry/src/ui/workshop-modal.css`, 'utf8',
+    `${root}packages/release-presentation/src/ui/workshop-modal.css`, 'utf8',
   );
   const fixtureBackdropStyles = `
     body:has(.c-mobile-topbar) {

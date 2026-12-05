@@ -27,7 +27,7 @@ import {
 } from './OpeningListFields';
 import { OpeningCompanionFields, OpeningProtagonistFields } from './OpeningTextFields';
 
-import { OPENING_MODE_LABELS, openingModeLabel } from '@daoyuan/registry/domain/opening-preset-fields';
+import { OPENING_MODE_LABELS, openingModeLabel } from '@daoyuan/release-presentation/domain/opening-preset-fields';
 
 function openingFieldId(entryId: string, pointer: string | null): string | null {
   if (!pointer) return null;

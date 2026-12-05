@@ -3,7 +3,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AuthoringMarkdownPreview } from './AuthoringMarkdownPreview';
-import { SafeMarkdown } from '@daoyuan/registry/ui/SafeMarkdown';
+import { SafeMarkdown } from '@daoyuan/release-presentation/ui/SafeMarkdown';
 
 afterEach(cleanup);
 

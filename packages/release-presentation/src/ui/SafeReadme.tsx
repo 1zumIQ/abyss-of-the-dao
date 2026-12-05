@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from '@daoyuan/i18n/react';
-import { registryMessages } from '@daoyuan/registry/messages';
+import { releasePresentationMessages } from '@daoyuan/release-presentation/messages';
 
 import { SafeMarkdown } from './SafeMarkdown';
 
@@ -12,7 +12,7 @@ interface SafeReadmeProps {
 
 /** Render release notes using the safe Markdown pipeline with README-specific anchors and placeholders. */
 export function SafeReadme({ source, allowedImageUrls }: SafeReadmeProps) {
-  const t = useTranslations(registryMessages);
+  const t = useTranslations(releasePresentationMessages);
   return (
     <SafeMarkdown
       fragmentIdPrefix="readme-"

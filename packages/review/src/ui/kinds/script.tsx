@@ -5,8 +5,8 @@ import {
   scriptEntrySchemaV1,
   type ScriptEntryV1,
 } from '@daoyuan/domain/entry-content/kind-content';
-import { entryEnabledBadgeVariant } from '@daoyuan/registry/ui/entry-badge-tones';
-import { ScriptEntryDetails } from '@daoyuan/registry/ui/ScriptEntryDetails';
+import { entryEnabledBadgeVariant } from '@daoyuan/release-presentation/ui/entry-badge-tones';
+import { ScriptEntryDetails } from '@daoyuan/release-presentation/ui/ScriptEntryDetails';
 import { Badge } from '@daoyuan/ui/badge';
 
 import { messages as modalMessages } from '../client/messages';

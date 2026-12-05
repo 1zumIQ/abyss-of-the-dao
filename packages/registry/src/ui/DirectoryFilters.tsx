@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import type { PublicDirectoryQuery } from '@daoyuan/registry/domain/presentation';
 import type { PackageListQueryScopeV1 } from '@daoyuan/registry/domain/contracts';
-import { getWorkshopPackageTagDefinitions } from '@daoyuan/registry/domain/package-tags';
+import { getWorkshopPackageTagDefinitions } from '@daoyuan/release-presentation/domain/package-tags';
 import { type WorkshopPackageTagId } from '@daoyuan/domain/dymod/package-tags';
 
 /** The public directory's type filters: official DLC before community MODs. */

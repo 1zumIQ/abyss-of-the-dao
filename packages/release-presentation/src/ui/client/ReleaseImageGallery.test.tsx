@@ -5,11 +5,11 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import { registryMessages } from '@daoyuan/registry/messages';
+import { releasePresentationMessages } from '@daoyuan/release-presentation/messages';
 
 import { ReleaseImageGallery } from './ReleaseImageGallery';
 
-const t = (key: keyof typeof registryMessages.en) => translate(registryMessages, 'en', key);
+const t = (key: keyof typeof releasePresentationMessages.en) => translate(releasePresentationMessages, 'en', key);
 
 const images = [
   {

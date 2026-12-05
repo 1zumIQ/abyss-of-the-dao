@@ -9,7 +9,7 @@ import { LocaleProvider } from '@daoyuan/i18n/react';
 
 import { registryMessages } from '@daoyuan/registry/messages';
 
-import { workshopPackageTagLabel } from '@daoyuan/registry/domain/package-tags';
+import { workshopPackageTagLabel } from '@daoyuan/release-presentation/domain/package-tags';
 
 import { DirectoryFilters } from './DirectoryFilters';
 

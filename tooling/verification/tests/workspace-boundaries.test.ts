@@ -131,6 +131,7 @@ const PRESENTATION_WORKSPACES = [
   '@daoyuan/ui',
   '@daoyuan/modal',
   '@daoyuan/term-popover',
+  '@daoyuan/release-presentation',
   '@daoyuan/workshop-client',
   '@daoyuan/workshop-administration',
 ] as const;
@@ -154,6 +155,17 @@ const PRESENTATION_FREE_WORKSPACES = [
   '@daoyuan/wiki-authoring',
   '@daoyuan/workshop-governance',
   '@daoyuan/workshop-observability',
+] as const;
+
+/**
+ * Workspaces that render release content through Release Presentation rather
+ * than Registry, so Registry's index, signing and persistence changes never
+ * rerun their tasks.
+ */
+const REGISTRY_FREE_WORKSPACES = [
+  '@daoyuan/release-presentation',
+  '@daoyuan/review',
+  '@daoyuan/script-review',
 ] as const;
 
 /** Operator tooling: the App manifest contract, the CLI SDK and the CLI. */
@@ -210,6 +222,13 @@ describe('workspace dependency closures', () => {
     expect(
       pathsToExcluded(dirOf(name), PRESENTATION_WORKSPACES),
       `${name} reaches presentation workspaces through these dependency paths`,
+    ).toEqual([]);
+  });
+
+  it.each(REGISTRY_FREE_WORKSPACES)('keeps Registry out of the %s closure', (name) => {
+    expect(
+      pathsToExcluded(dirOf(name), ['@daoyuan/registry']),
+      `${name} reaches Registry through these dependency paths`,
     ).toEqual([]);
   });
 
