@@ -32,6 +32,7 @@ import {
   authorRejectionCasTokenMatches,
   projectAuthorRejectedRevisionTransport,
 } from '@daoyuan/review/server/transport';
+import { lockSubmissionReviewDecision } from '@daoyuan/review/decision-evidence';
 import {
   submissionContentCodec,
   type StoredSubmissionContentData,
@@ -45,7 +46,6 @@ import {
   workshopPackages,
   workshopPackageVersionWorkflows,
   workshopPrivateImageObjects,
-  workshopReviewDecisions,
   workshopSubmissionPrivateImageReferences,
   workshopSubmissionLineage,
   workshopSubmissions,
@@ -278,15 +278,10 @@ async function createDraftFromRejectedSubmissionInSavepoint(
     || submission.payloadBytes === null
   ) return failure('SUBMISSION_NOT_FOUND');
 
-  const [decision] = await transaction.select({
-    decisionId: workshopReviewDecisions.decisionId,
-    submissionId: workshopReviewDecisions.submissionId,
-    packageRecordId: workshopReviewDecisions.packageRecordId,
-    outcome: workshopReviewDecisions.outcome,
-  }).from(workshopReviewDecisions).where(and(
-    eq(workshopReviewDecisions.submissionId, submission.submissionId),
-    eq(workshopReviewDecisions.packageRecordId, lockedPackage.packageRecordId),
-  )).for('update');
+  const decision = await lockSubmissionReviewDecision(transaction, {
+    submissionId: submission.submissionId,
+    packageRecordId: lockedPackage.packageRecordId,
+  });
   if (
     sourceWorkflow.status !== 'rejected'
     || sourceWorkflow.completedAt === null

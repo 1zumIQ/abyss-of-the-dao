@@ -6,6 +6,7 @@
   "exports": {
     "./content-diff": "./src/content-diff/index.ts",
     "./content-diff/drizzle-baseline": "./src/content-diff/drizzle-baseline.ts",
+    "./decision-evidence": "./src/decision-evidence/index.ts",
     "./domain": "./src/domain/index.ts",
     "./domain/feedback": "./src/domain/feedback.ts",
     "./server/asset-preview": "./src/server/asset-preview.ts",

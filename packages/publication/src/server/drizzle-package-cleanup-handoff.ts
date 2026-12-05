@@ -3,9 +3,6 @@ import 'server-only';
 import { publicationWorkflowRunId } from '@daoyuan/publication/domain/attempt';
 import { privateStoreIdentityForEnvironment } from '@daoyuan/publication/domain/shared';
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
-import {
-  decodePersistedPublicationBuildPlan,
-} from '@daoyuan/publication/server/canonical';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopBlobCleanupBatches,
@@ -18,6 +15,8 @@ import {
 } from '@daoyuan/database/workshop/schema';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
+
+import { decodePersistedPublicationBuildPlan } from './canonical';
 
 const cleanupRecordIdSchema = z.uuidv7();
 
@@ -258,4 +257,117 @@ export async function persistPublicationCleanupHandoff(
         ${workshopReleasePublicationObjects.ordinal}
     `);
   }
+}
+
+/** A Registry ReleaseDocument object, locked by Registry, that cleanup takes over. */
+type RegistryReleaseDocumentCleanupObject = Readonly<{
+  objectId: string;
+  releasePublicationId: string;
+  status: 'planned' | 'written' | 'verified';
+  environment: 'preview' | 'production';
+  storeIdentity: 'workshop-blob-public' | 'workshop-preview-blob-public';
+  packageRecordId: string;
+  packageId: string;
+  version: string;
+  publicOrigin: string;
+  pathname: string;
+  destination: Readonly<{
+    url: string;
+    downloadUrl: string;
+    etag: string;
+  }> | null;
+  sha256: string;
+  byteLength: number;
+}>;
+
+/**
+ * Adds Registry's ReleaseDocument objects to the package's cleanup batch,
+ * creating the batch unless the publication handoff already did
+ * (`existingBatch`). Returns whether it recorded any object.
+ */
+export async function persistRegistryReleaseDocumentCleanup(
+  transaction: WorkshopDatabaseTransaction,
+  input: Readonly<{
+    handoff: Readonly<{
+      objects: readonly RegistryReleaseDocumentCleanupObject[];
+      environment: 'preview' | 'production';
+      storeIdentity: 'workshop-blob-public' | 'workshop-preview-blob-public';
+    }>;
+    cleanupBatchId: string;
+    packageRecordId: string;
+    requestedAt: Date;
+    existingBatch: boolean;
+    generateCleanupRecordId: () => string;
+  }>,
+): Promise<boolean> {
+  if (input.handoff.objects.length === 0) return false;
+  const sourcePublicationIds = [...new Set(input.handoff.objects.map(
+    ({ releasePublicationId }) => releasePublicationId,
+  ))].sort();
+  if (!input.existingBatch) {
+    await transaction.insert(workshopBlobCleanupBatches).values({
+      cleanupBatchId: input.cleanupBatchId,
+      sourcePackageRecordId: input.packageRecordId,
+      environment: input.handoff.environment,
+      store: 'public',
+      storeIdentity: input.handoff.storeIdentity,
+      status: 'pending',
+      sourcePublicationCount: sourcePublicationIds.length,
+      itemCount: input.handoff.objects.length,
+      requestedAt: input.requestedAt,
+      updatedAt: input.requestedAt,
+    });
+  }
+
+  const insertedSources = await transaction.insert(workshopBlobCleanupSources).values(
+    sourcePublicationIds.map((sourceReleasePublicationId) => ({
+      cleanupBatchId: input.cleanupBatchId,
+      sourceReleasePublicationId,
+    })),
+  ).onConflictDoNothing().returning({
+    sourceReleasePublicationId: workshopBlobCleanupSources.sourceReleasePublicationId,
+  });
+  const items = input.handoff.objects.map((object) => ({
+    cleanupItemId: cleanupRecordIdSchema.parse(input.generateCleanupRecordId()),
+    cleanupBatchId: input.cleanupBatchId,
+    sourceReleasePublicationId: object.releasePublicationId,
+    sourceObjectId: object.objectId,
+    sourceObjectStatus: object.status,
+    ordinal: 101,
+    buildPlanHash: null,
+    objectInventoryHash: null,
+    ownerPackageRecordId: object.packageRecordId,
+    ownerPackageId: object.packageId,
+    ownerVersion: object.version,
+    kind: 'registry_release_document' as const,
+    assetId: null,
+    environment: object.environment,
+    store: 'public',
+    storeIdentity: object.storeIdentity,
+    publicOrigin: object.publicOrigin,
+    pathname: object.pathname,
+    url: object.destination?.url ?? null,
+    downloadUrl: object.destination?.downloadUrl ?? null,
+    etag: object.destination?.etag ?? null,
+    blobId: null,
+    sha256: object.sha256,
+    byteLength: object.byteLength,
+    normalizerVersion: null,
+    mimeType: 'application/json',
+    contentType: object.destination === null ? null : 'application/json',
+    width: null,
+    height: null,
+    createdAt: input.requestedAt,
+    updatedAt: input.requestedAt,
+  }));
+  await transaction.insert(workshopBlobCleanupItems).values(items);
+  if (input.existingBatch) {
+    await transaction.update(workshopBlobCleanupBatches).set({
+      sourcePublicationCount: sql`${workshopBlobCleanupBatches.sourcePublicationCount}
+        + ${insertedSources.length}`,
+      itemCount: sql`${workshopBlobCleanupBatches.itemCount} + ${items.length}`,
+      updatedAt: input.requestedAt,
+    }).where(eq(workshopBlobCleanupBatches.cleanupBatchId, input.cleanupBatchId));
+  }
+  return true;
 }
