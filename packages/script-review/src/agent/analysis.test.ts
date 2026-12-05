@@ -57,7 +57,7 @@ const policy: ScriptReviewStepPolicy = {
 /** Behaves as the runtime's RPC step does: its methods can be called, but not bound. */
 function createStep() {
   const step = {
-    do: vi.fn(async (_name: string, _config: unknown, callback: () => Promise<unknown>) => callback()),
+    do: vi.fn(async (_name: string, ...rest: unknown[]) => (rest.at(-1) as () => Promise<unknown>)()),
     prompt: vi.fn(async () => ({ reviewed: true })),
   };
   Object.defineProperty(step.do, 'bind', {
@@ -77,6 +77,7 @@ function createRuntime() {
     clearMessages: vi.fn(async () => undefined),
     readModelUsage: vi.fn(async () => NO_AGENT_MODEL_USAGE),
     releaseReview: vi.fn(async () => undefined),
+    cancelSubmission: vi.fn(async (submissionId: string) => ({ outcome: 'not_found' as const, submissionId })),
   };
   const settings = {
     readSettings: vi.fn(async () => ({ agent: null, providers: [] })),
@@ -115,8 +116,12 @@ it('hands the durable input, its run ID and the Workflow step to the analysis co
   await expect(createScriptReviewAgentAnalysis(createRuntime().runtime)(run, step as unknown as ThinkWorkflowStep))
     .resolves.toBe(outcome);
   expect(mocks.analyse).toHaveBeenCalledExactlyOnceWith(run, expect.anything());
-  expect(step.do.mock.calls.map(([name, config]) => [name, config])).toEqual([['first', policy], ['second', policy]]);
-  expect(step.prompt).toHaveBeenCalledExactlyOnceWith('review', { prompt: 'Review the scripts', output, timeout: '30 minutes' });
+  expect(step.do).toHaveBeenCalledWith('first', policy, expect.any(Function));
+  expect(step.do).toHaveBeenCalledWith('second', policy, expect.any(Function));
+  // The review's own deadline, not Think, decides when the Agent's submission is cancelled.
+  expect(step.prompt).toHaveBeenCalledExactlyOnceWith('review', {
+    prompt: 'Review the scripts', output, timeout: '30 minutes', cancelOnTimeout: false,
+  });
 });
 
 it('records the configured tools and models, and releases the attempt\'s Agent', async () => {

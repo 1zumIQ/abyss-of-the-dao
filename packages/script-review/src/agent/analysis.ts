@@ -3,6 +3,7 @@ import 'server-only';
 import type { ThinkWorkflowStep } from '@cloudflare/think/workflows';
 
 import type { AgentModelEnv } from '@daoyuan/agent-runtime/model-access';
+import { promptWithDeadline, type AgentPromptSubmissions } from '@daoyuan/agent-runtime/prompt-deadline';
 import type { ScriptReviewAttemptPersistence } from '@daoyuan/script-review/server/persistence';
 import type { ScriptReviewReportStore } from '@daoyuan/script-review/server/report-storage';
 import { createScriptReviewAgentStage, type ScriptReviewAgentRuntime } from '@daoyuan/script-review/workflow/agent-stage';
@@ -27,7 +28,8 @@ import type { ScriptReviewAgent } from './agent';
 /** The attempt's Agent as its Workflow reaches it, through the Agent's stub. */
 export type ScriptReviewAgentStub = Pick<
   ScriptReviewAgent<Cloudflare.Env & AgentModelEnv>,
-  'clearDerivedViews' | 'writeDerivedView' | 'readDerivedView' | 'prepareReview' | 'clearMessages' | 'readModelUsage' | 'releaseReview'
+  | 'clearDerivedViews' | 'writeDerivedView' | 'readDerivedView' | 'prepareReview' | 'clearMessages' | 'readModelUsage'
+  | 'releaseReview' | 'cancelSubmission'
 >;
 
 /** What the App binds for one analysis run. */
@@ -45,15 +47,16 @@ export type ScriptReviewAgentAnalysisRuntime<Transaction> = Readonly<{
 /**
  * Analysis step results are plain data, so the core's step drops only the
  * SDK's compile-time serializability constraint. The runtime's step is an RPC
- * stub, whose methods can only be called, never bound.
+ * stub, whose methods can only be called, never bound. The Agent's submission
+ * is cancelled only once the review's deadline has passed.
  */
-function analysisStep(step: ThinkWorkflowStep): ScriptReviewWorkflowStep {
+function analysisStep(step: ThinkWorkflowStep, agent: AgentPromptSubmissions): ScriptReviewWorkflowStep {
   const stepDo = (name: string, policy: Parameters<ScriptReviewWorkflowStep['do']>[1], callback: () => Promise<never>) => (
     step.do(name, policy, callback)
   );
   return Object.freeze({
     do: stepDo as ScriptReviewWorkflowStep['do'],
-    prompt: (name, options) => step.prompt(name, options),
+    prompt: (name, options) => promptWithDeadline(step, agent, name, options),
   });
 }
 
@@ -96,5 +99,5 @@ export function createScriptReviewAgentAnalysis<Transaction>(runtime: ScriptRevi
     },
     releaseAgent: () => agent.releaseReview(),
   });
-  return (run, step) => analyse(run, analysisStep(step));
+  return (run, step) => analyse(run, analysisStep(step, agent));
 }
