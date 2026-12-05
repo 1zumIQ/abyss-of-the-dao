@@ -36,6 +36,7 @@ import { decryptOAuthState } from '@daoyuan/auth/wiki/discord-oauth';
 
 const ORIGIN = 'https://daoyuan.mayuworld.com';
 const ATTEMPT_ID = 'a'.repeat(32);
+const CLAIM_DIGEST = /^[a-f0-9]{64}$/u;
 const DPOP_ATTEMPT = encodeBoundDpopAttempt({
   attemptId: ATTEMPT_ID,
   consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
@@ -43,10 +44,10 @@ const DPOP_ATTEMPT = encodeBoundDpopAttempt({
   legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
 });
 
-function getRequest(query: Record<string, string>): NextRequest {
+function getRequest(query: Record<string, string>, cookie?: string): NextRequest {
   const url = new URL('/api/auth/discord/start', ORIGIN);
   for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value);
-  return new NextRequest(url);
+  return new NextRequest(url, cookie === undefined ? {} : { headers: { Cookie: cookie } });
 }
 
 function postRequest(body: unknown, attested = true): NextRequest {
@@ -215,6 +216,30 @@ describe('/api/auth/discord/start', () => {
     expect(JSON.stringify(errors.mock.calls)).not.toContain(ATTEMPT_ID);
   });
 
+  it('keeps the claim token on an unsettled claim so the retry presents the same claim', async () => {
+    using errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const query = { surface: 'embed', mode: 'external', returnTo: '/embed/applause', attemptId: ATTEMPT_ID };
+    repository.claim.mockRejectedValueOnce(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
+    const failed = await GET(getRequest(query));
+
+    expect(failed.status).toBe(503);
+    expect(failed.headers.get(AUTH_FAILURE_ID_HEADER)).toBe(JSON.parse(String(errors.mock.calls[0]?.[0])).failureId);
+    const [claimCookie] = failed.headers.getSetCookie();
+    expect(claimCookie).toMatch(/^__Host-daoyuan-oauth-claim-[\w-]+=[\w-]{43};/u);
+    expect(claimCookie!.toLowerCase()).toEqual(expect.stringContaining('httponly'));
+    expect(claimCookie!.toLowerCase()).toEqual(expect.stringContaining('samesite=lax'));
+    const presented = claimCookie!.split(';', 1)[0]!;
+    expect(JSON.stringify(errors.mock.calls)).not.toContain(presented.split('=', 2)[1]);
+
+    const retried = await GET(getRequest(query, presented));
+    expect(retried.status).toBe(302);
+    const [firstDigest, secondDigest] = repository.claim.mock.calls.map(([, digest]) => digest);
+    expect(secondDigest).toBe(firstDigest);
+    expect(retried.headers.getSetCookie()).toContainEqual(
+      expect.stringMatching(new RegExp(`^${presented.split('=', 1)[0]}=;.*Max-Age=0`, 'u')),
+    );
+  });
+
   it('claims a version-bound external attempt before redirecting to Discord', async () => {
     const response = await GET(getRequest({
       surface: 'embed',
@@ -226,7 +251,7 @@ describe('/api/auth/discord/start', () => {
     expect(response.status).toBe(302);
     expect(new URL(response.headers.get('location')!).origin).toBe('https://discord.com');
     expect(response.headers.get('referrer-policy')).toBe('no-referrer');
-    expect(repository.claim).toHaveBeenCalledWith(ATTEMPT_ID);
+    expect(repository.claim).toHaveBeenCalledWith(ATTEMPT_ID, expect.stringMatching(CLAIM_DIGEST));
   });
 
   it('fails closed when an external attempt was already claimed or expired', async () => {
@@ -247,7 +272,7 @@ describe('/api/auth/discord/start', () => {
     const response = await GET(getRequest({ mode: 'dpop', attemptId: ATTEMPT_ID }));
 
     expect(response.status).toBe(302);
-    expect(dpopRepository.claim).toHaveBeenCalledWith(ATTEMPT_ID);
+    expect(dpopRepository.claim).toHaveBeenCalledWith(ATTEMPT_ID, expect.stringMatching(CLAIM_DIGEST));
     expect(repository.claim).not.toHaveBeenCalled();
     expect(response.headers.get('set-cookie')).toContain('__Host-daoyuan-oauth-');
   });
