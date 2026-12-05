@@ -1,8 +1,15 @@
+<script lang="ts">
+/** What the stored draft holds next to the edits on the page. */
+export type DraftBackup = 'original' | 'earlier' | 'uncertain';
+</script>
+
 <script setup lang="ts">
-import { ccText, CreatorError } from '../i18n';
+import { ccText, CreatorError, type CreatorMessage } from '../i18n';
 import { creatorFailureOf, isCreatorFailure, type CreatorFeedback } from '../diagnostics';
 import FailureDetails from './FailureDetails.vue';
-import { ref, watch } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
+import type { z } from 'zod';
+import { openingSchemaIssueCode } from '@daoyuan/domain/opening/issues';
 import { v7 as uuidv7 } from 'uuid';
 import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images/limits';
 import { encodeOpeningPreset, encodeOpeningPresetCollection, type OpeningPresetData } from '@daoyuan/domain/opening/contracts';
@@ -11,7 +18,21 @@ import { type OpeningDraft } from '@daoyuan/domain/opening/draft';
 import type { CharacterCreatorHost } from '../host/character-creator-host';
 import { decodeOpeningPresetImport } from '../persistence/legacy-presets';
 import CreatorDialog from './CreatorDialog.vue';
-const props = defineProps<{ draft: OpeningDraft; host: CharacterCreatorHost; disabled: boolean; hasError: boolean }>();
+import { fieldStep, steps } from './fields';
+/**
+ * `draftBackup` says what the stored draft holds: an unreadable `original`, an `earlier` copy than edits that
+ * were definitely not written, or an `uncertain` one that may or may not include them.
+ */
+const props = withDefaults(defineProps<{ draft: OpeningDraft; host: CharacterCreatorHost; disabled: boolean; hasError: boolean; draftBackup?: DraftBackup }>(), { draftBackup: 'original' });
+const id = useId();
+// Null when nothing is stored for this chat; undefined when storage cannot say.
+const storedDraft = (() => { try { return props.host.rawDraft(); } catch { return undefined; } })();
+const backupText = computed(() => {
+  if (storedDraft === null) return ccText('Nothing is saved for this chat in this browser yet, so there is no draft backup. Export the current configuration to keep your edits.');
+  if (props.draftBackup === 'earlier') return ccText('The edits on this page are not saved and are not in the draft backup, which holds the copy last saved in this browser. Export the current configuration to keep them.');
+  if (props.draftBackup === 'uncertain') return ccText('Your latest edits may not be in the draft backup, which holds what this browser last stored for this chat. Export the current configuration to keep them.');
+  return ccText('The unreadable draft’s original content is preserved. Export a backup before confirming a reset.');
+});
 const emit = defineEmits<{ close: []; select: [preset: OpeningPresetData]; reset: []; save: [] }>();
 const label = ref(props.draft.protagonist.name ? `${props.draft.protagonist.name}${ccText('’s opening')}` : ccText('My opening'));
 const imported = ref<OpeningPresetData[]>([]);
@@ -29,6 +50,14 @@ function report(errorValue: unknown) {
   else if (errorValue instanceof Error && errorValue.name === 'ZodError') error.value = { key: 'The preset is invalid. Check names, required fields, and lengths. Your draft is unchanged.' };
   else error.value = creatorFailureOf(errorValue, 'The file operation did not complete.', { operation: 'file', outcome: 'draft-unchanged' });
 }
+/** A preset rule the current values break, named by the editor section that holds the field. */
+function exportIssue(errorValue: unknown): CreatorMessage | null {
+  if (!(errorValue instanceof Error) || errorValue.name !== 'ZodError' || !('issues' in errorValue) || !Array.isArray(errorValue.issues)) return null;
+  const issue = errorValue.issues[0] as z.core.$ZodIssue | undefined;
+  if (issue?.path[0] !== 'data' || issue.path[1] !== 'values') return null;
+  const section = steps[fieldStep(issue.path.slice(2).join('.'))]!.title;
+  return { key: 'The current configuration cannot be exported. Correct {section}: {reason}', params: { section, reason: ccText(openingSchemaIssueCode(issue)) } };
+}
 function exportDraft() {
   try {
     emit('save');
@@ -40,7 +69,10 @@ function exportDraft() {
       ? { ...metadata, scope: 'complete', values: { ...values, mode, protagonist } }
       : { ...metadata, scope: 'partial', values: { ...values, protagonist: { ...protagonist, name: undefined } } };
     download(`${label.value || ccText('Opening preset')}.json`, JSON.stringify(encodeOpeningPreset(preset), null, 2)); error.value = null;
-  } catch (errorValue) { report(errorValue); }
+  } catch (errorValue) {
+    const issue = exportIssue(errorValue);
+    if (issue) error.value = issue; else report(errorValue);
+  }
 }
 async function readFile(event: Event) {
   const input = event.target as HTMLInputElement;
@@ -189,14 +221,19 @@ function select(preset: OpeningPresetData) { emit('close'); emit('select', prese
       class="cc-dialog-section"
     >
       <h3>{{ ccText('Recover draft') }}</h3>
-      <p class="cc-muted">
-        {{ ccText('The unreadable draft’s original content is preserved. Export a backup before confirming a reset.') }}
+      <p
+        :id="`${id}-backup`"
+        class="cc-muted"
+      >
+        {{ backupText }}
       </p>
       <div class="cc-editor-actions">
         <button
+          v-if="storedDraft !== null"
           type="button"
           class="cc-button"
           :aria-label="ccText('Export draft backup')"
+          :aria-describedby="`${id}-backup`"
           @click="backup('draft')"
         >
           {{ ccText('Export backup') }}
