@@ -75,7 +75,29 @@ export class CacheMetadata extends store.entrypoints.CacheMetadata {
 
   /** Marks the stored revision as one written before revisions stored their edge tags. */
   forgetDurableEdgeTags(cacheKey) {
-    this.ctx.storage.sql.exec('UPDATE entries SET daoyuan_durable_edge_tags = NULL WHERE cache_key = ?', cacheKey);
+    this.ctx.storage.sql.exec('UPDATE entries SET daoyuan_durable_edge_tags_revision = NULL WHERE cache_key = ?', cacheKey);
+  }
+
+  /** The revision the patch last published with stored edge tags for \`cacheKey\`. */
+  durableEdgeTagsRevision(cacheKey) {
+    return this.ctx.storage.sql.exec('SELECT daoyuan_durable_edge_tags_revision AS revision FROM entries WHERE cache_key = ?', cacheKey).one().revision;
+  }
+
+  /** Leaves the mark naming \`revision\`, as a build that does not know the column does when it publishes. */
+  keepDurableEdgeTagsRevision(cacheKey, revision) {
+    this.ctx.storage.sql.exec('UPDATE entries SET daoyuan_durable_edge_tags_revision = ? WHERE cache_key = ?', revision, cacheKey);
+  }
+
+  /** Removes the patch's schema, leaving the storage upstream 1.2.1 writes. */
+  revertToUpstreamSchema() {
+    this.ctx.storage.sql.exec(\`
+      DROP INDEX daoyuan_pending_r2_tombstones_edge_tag;
+      ALTER TABLE pending_r2_tombstones DROP COLUMN daoyuan_edge_tag_sequence;
+      ALTER TABLE pending_r2_tombstones DROP COLUMN daoyuan_r2_failures;
+      ALTER TABLE entries DROP COLUMN daoyuan_durable_edge_tags_revision;
+      DROP TABLE daoyuan_edge_tag_purges;
+      DROP TABLE daoyuan_patch_migrations;
+    \`);
   }
 }
 
@@ -112,9 +134,9 @@ export const ResponseStoreRevalidator = store.entrypoints.ResponseStoreRevalidat
 
 const rejected = (error) => ({ rejected: true, name: error?.name });
 
-async function put({ path, tag, body = 'original', revalidator, cacheControl = 'public, max-age=3600' }) {
+async function put({ path, tag, body = 'original', revalidator, cacheControl = 'public, max-age=3600', headers = {} }) {
   const stored = await store.put(new Request('https://probe.example' + path), new Response(body, {
-    headers: { 'Cache-Control': cacheControl, 'Cache-Tag': tag },
+    headers: { ...headers, 'Cache-Control': cacheControl, 'Cache-Tag': tag },
   }), { revalidator });
   if (!stored.backingStoreUpdated) throw new Error('The response was not stored');
 }
@@ -156,6 +178,12 @@ export default {
       case 'POST /put-each':
         for (const response of input.responses) await put(response);
         return Response.json(null);
+      case 'POST /r2-metadata-keys': {
+        const keyHash = await keyHashOf(input.path);
+        const { objects } = await env.CACHE_BODIES.list({ prefix: 'runtime-cache/', include: ['customMetadata'] });
+        const object = objects.find(({ key }) => key.endsWith('/' + keyHash + '/active'));
+        return Response.json(Object.keys(object.customMetadata ?? {}).sort());
+      }
       // Rewrites a stored revision's R2 object as one written before revisions stored their edge tags.
       case 'POST /forget-r2-edge-tags': {
         const keyHash = await keyHashOf(input.path);
@@ -277,6 +305,9 @@ async function metadataShard() {
   return namespace.get(namespace.idFromString(id!)) as unknown as {
     retryPendingTombstones(): Promise<boolean>;
     forgetDurableEdgeTags(cacheKey: string): Promise<void>;
+    durableEdgeTagsRevision(cacheKey: string): Promise<number | null>;
+    keepDurableEdgeTagsRevision(cacheKey: string, revision: number | null): Promise<void>;
+    revertToUpstreamSchema(): Promise<void>;
     recordForeignMigration(migration: { upstream?: number; patch?: string }): Promise<void>;
   };
 }
@@ -526,7 +557,47 @@ describe('Workers Response Store purges by its own tags at the edge', () => {
     expect(await edgeCopies([...paths, '/old'])).toEqual({});
   });
 
-  // Only printable, comma-free tags reach the edge copy's Cache-Tag header.
+  // A build that predates the column publishes without stored tags and leaves the mark alone.
+  it('keeps one edge tag for a revision another build published over a marked one', async () => {
+    const paths = pagePaths('lore', 101);
+    await put('lore', [...paths, '/old']);
+    const shard = await metadataShard();
+    const marked = await shard.durableEdgeTagsRevision('/old');
+    await put('lore', ['/old'], 'republished');
+    await probe('/forget-r2-edge-tags', { path: '/old' });
+    await shard.keepDurableEdgeTagsRevision('/old', marked);
+    await servedAs([...paths, '/old']);
+    expect((await edgeCopies(['/old']))['/old']).toHaveLength(1);
+    expect(await purge(['lore'])).toEqual([acknowledged(true)]);
+    const [covered, ...perResponse] = await takeEdgeRequests();
+    expect(covered).toEqual(tagPurge(['lore']));
+    expect(sentTags(perResponse)).toHaveLength(1);
+    expect(await edgeCopies([...paths, '/old'])).toEqual({});
+  });
+
+  // A stale rewrite keeps the R2 object's metadata, and with it the stored tags.
+  it('still covers responses whose marked revision a stale invalidation rewrote', async () => {
+    const paths = pagePaths('lore', 101);
+    await probe('/put', { tag: 'lore', paths, body: 'original', revalidator: { id: 'page', args: [] } });
+    expect(await invalidate(['lore'], 600)).toEqual(acknowledged(true));
+    await takeEdgeRequests();
+    expect(await purge(['lore'])).toEqual([acknowledged(true)]);
+    expect(await takeEdgeRequests()).toEqual([tagPurge(['lore'])]);
+  });
+
+  // Past the store's metadata budget, response headers and edge tags move into the object's prefix.
+  it('purges copies filled from objects that keep their tags in the metadata prefix', async () => {
+    const paths = pagePaths('lore', 2);
+    await probe('/put', { tag: 'lore', paths, body: 'original', headers: { 'X-Large': 'x'.repeat(7_500) } });
+    expect(await probe('/r2-metadata-keys', { path: paths[0] })).toEqual(expect.arrayContaining(['responseMetadataBytes']));
+    expect(await probe('/r2-metadata-keys', { path: paths[0] })).not.toContain('daoyuanEdgeTags');
+    await servedAs(paths);
+    expect(Object.values(await edgeCopies(paths))).toEqual(paths.map(() => expect.arrayContaining(['lore'])));
+    expect(await purge(['lore'])).toEqual([acknowledged(true)]);
+    expect(await takeEdgeRequests()).toEqual([tagPurge(['lore'])]);
+    expect(await edgeCopies(paths)).toEqual({});
+  });
+
   it('keeps one edge tag for each response whose copy does not carry the purge tag', async () => {
     const gallery = pagePaths('gallery', 101);
     await put('gallery', gallery);
@@ -682,5 +753,34 @@ describe('Workers Response Store patch migrations', () => {
     await runtime.setOptions(runtimeOptions());
     // The proxied stub can reject while the call is being made, so the whole call is awaited here.
     await expect(async () => (await metadataShard()).retryPendingTombstones()).rejects.toThrow(message);
+  });
+
+  it('upgrades an object holding upstream 1.2.1 entries and queued tombstones', async () => {
+    const old = pagePaths('old', 2);
+    const queued = pagePaths('queued', 2);
+    await put('old', old);
+    await put('queued', queued);
+    await setEdge('refuse');
+    expect(await purge(['queued'])).toEqual([acknowledged(false)]);
+    for (const path of old) await probe('/forget-r2-edge-tags', { path });
+    await (await metadataShard()).revertToUpstreamSchema();
+    // The restart also resets the module: the edge model and its faults start empty.
+    await runtime.setOptions(runtimeOptions());
+    await servedAs(old);
+    expect(Object.values(await edgeCopies(old))).toEqual(old.map(() => [expect.any(String)]));
+    // Upstream's revisions and queued rows keep one edge tag each.
+    expect(await purge(['old'])).toEqual([acknowledged(true)]);
+    const settled = sentTags(await takeEdgeRequests());
+    expect(settled).toHaveLength(4);
+    expect(settled).not.toContain('old');
+    expect(settled).not.toContain('queued');
+    expect(await edgeCopies(old)).toEqual({});
+    // Revisions published after the upgrade are covered.
+    const fresh = pagePaths('fresh', 2);
+    await put('fresh', fresh);
+    await servedAs(fresh);
+    expect(await purge(['fresh'])).toEqual([acknowledged(true)]);
+    expect(await takeEdgeRequests()).toEqual([{ operation: 'purge', tags: ['fresh'], accepted: true }]);
+    expect(await edgeCopies(fresh)).toEqual({});
   });
 });
