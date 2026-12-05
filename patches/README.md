@@ -223,7 +223,7 @@ then throws on `false` to the existing caller retry boundary; no retry owner is 
 [A04](../docs/development/vinext-patch-regression-tracking.md#a04--settle-queued-response-store-tombstones-before-acknowledging)
 records the design and its regression evidence.
 
-Acknowledgement is shard-wide, not tag-precise: queued rows keep no tags, so a call waits for,
+Acknowledgement is shard-wide, not tag-precise: queued rows keep no tags of their own, so a call waits for,
 and fails on, everything queued on its shard when it settles, including other scopes' refused
 work. This deliberately departs from upstream's snapshot-only draining (its end-to-end case
 "purge only drains R2 and edge work from its snapshot"). The data cache's read path makes one
@@ -240,11 +240,42 @@ counts the object's loopback calls to `ResponseStoreBinding` is not verified. Al
 serialization, a call joining another call's queued page, the 60-second edge timeout and
 `purgeEverything`'s change on an R2 drain failure have no test either; A04 gives the reasons.
 
+Upstream purges each matched response at the edge by its own `runtime-cache-<key hash>` tag, 100
+tags per request. `ctx.cache.purge()` always has the Free plan's purge rate limit: a burst of 25
+requests, then 5 a minute, shared by every purge and invalidation. A Production Wiki page
+refresh on December 4 settled twelve 400-row pages, roughly 4,500 stored responses and 45
+requests. The edge accepted 30, then refused with code `1134`. The refresh alarm failed six
+attempts over about eight minutes while the rest trickled through
+([#123](https://github.com/1zumIQ/abyss-of-the-dao/issues/123)). The patch therefore lets a
+scoped tag purge stand in for its matches at the edge. Each response's edge copy carries its
+cache tags in `Cache-Tag` (the binding and `CacheMetadata` read the same list from
+`edge-cache-tags.js`). `purgeMatching` records which of the purge's own tags those copies carry,
+taken greedily while each covers at least two responses not yet covered. It queues the
+covered rows with the call's tombstone sequence, and keeps the tags in
+`pending_edge_tag_purges`. Every flush, inline or from the alarm, sends a call's tags, at most
+100 per request and four requests per flush, once every row they cover has its R2 tombstone.
+It records each accepted request at once and marks the rows when the last one is accepted.
+A refused tag purge ends that flush's purges, as a refused per-response request does. The rows
+then wait for the next settlement or alarm to resend the tags, never one tag per response.
+Uncovered responses keep their own tag. These include copies whose header dropped the tag as
+unprintable or past 16 KiB, and every match of a `pathPrefixes` purge or stale invalidation.
+A covered row that a later purge, invalidation or replacement queues again is no longer
+covered and gets per-response handling. A tag purge also evicts copies stored again after
+the purge, which then refill from R2. One R2 tombstone that keeps failing now also holds back
+the edge purge of every row covered with it. Before, the other rows' per-response requests
+went out.
+
+A refused inline replacement purge on a `put` queues nothing outside `purgeBatchWindow`, so the
+old edge copy can outlive it. Before this change a later per-response purge of the key also
+evicted that copy. A tag purge now does so only if the old copy carried the tag. The Wiki and
+Workshop derive tags from the route, so a key's copies carry the same tags.
+
 `apps/wiki/tooling/build/vinext/response-store-purge-retry.test.ts` runs the installed store in
 workerd with real SQLite metadata and R2 and a stubbed edge. Remove the purge correction when an upstream
 release no longer acknowledges a purge or invalidate while earlier tombstones are queued in R2 or
 at the edge, never lets concurrent settlements or alarm retries send a queued row twice at once,
-keeps each Durable Object call bounded, and passes that test without the patch.
+keeps each Durable Object call bounded, purges the edge for a tag purge in about one request per
+100 of its tags rather than per 100 matched responses, and passes that test without the patch.
 
 The same patch also scopes reads and writes to their binding invocation and
 includes the revision in active R2 object bytes. A missing marker or a
