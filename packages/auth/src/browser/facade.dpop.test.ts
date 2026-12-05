@@ -242,6 +242,26 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     expect(harness.broadcasts).toBe(1);
   });
 
+  it('keeps polling a DPoP attempt through a retryable poll failure', async () => {
+    const harness = createHarness();
+    harness.setExternalBridge(EXTERNAL_BRIDGE);
+    harness.signOut();
+    harness.blockEmbedCookies();
+    harness.respondOnce('dpop-poll', async () => ({
+      kind: 'failure',
+      failure: { kind: 'retryable', stage: 'result-poll', reason: 'network' },
+    }));
+    const { facade, results } = startFacade(harness, 'wiki-iframe');
+
+    facade.startLogin('prompt', { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID });
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(500 + 1_000);
+    await flushMicrotasks();
+
+    expect(harness.requests('dpop-poll')).toHaveLength(2);
+    expect(results).toMatchObject([{ kind: 'authorized', context: { kind: 'dpop-consumer' } }]);
+  });
+
   it('drops a late OAuth grant after logout advances the generation', async () => {
     const harness = createHarness();
     harness.setExternalBridge(EXTERNAL_BRIDGE);

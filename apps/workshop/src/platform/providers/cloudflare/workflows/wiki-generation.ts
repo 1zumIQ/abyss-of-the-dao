@@ -15,6 +15,7 @@ import {
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { registerWorkshopObservability } from '@/platform/providers/cloudflare/observability-server';
 
+import { countWikiGenerationEntries, logWikiGenerationLaneInterruption } from '../wiki-generation-lane-record';
 import { createWorkshopWikiGenerationLaneRuntime } from '../wiki-generation-runtime';
 import type { WorkshopWikiSummaryAgent } from '../wiki-summary-agent';
 
@@ -30,6 +31,7 @@ function generationStep(step: ThinkWorkflowStep, agent: AgentPromptSubmissions):
   );
   return Object.freeze({
     do: stepDo as WikiGenerationStep['do'],
+    sleep: (name, duration) => step.sleep(name, duration),
     prompt: (name, options) => promptWithDeadline(step, agent, name, options),
   });
 }
@@ -40,14 +42,7 @@ function generationStep(step: ThinkWorkflowStep, agent: AgentPromptSubmissions):
  * a warning: the run did not fail, and a rerun writes what is missing.
  */
 function logLaneResult(result: WikiGenerationLaneResult, executionId: string): void {
-  const counts: Record<string, number> = {};
-  const failedByReason: Record<string, number> = {};
-  if (result.status === 'completed') {
-    for (const entry of result.entries) {
-      counts[entry.status] = (counts[entry.status] ?? 0) + 1;
-      if (entry.status === 'failed') failedByReason[entry.reason] = (failedByReason[entry.reason] ?? 0) + 1;
-    }
-  }
+  const { counts, failedByReason } = countWikiGenerationEntries(result.status === 'completed' ? result.entries : []);
   const unwritten = (counts.failed ?? 0) + (counts.refused ?? 0);
   if (result.status !== 'completed' || unwritten > 0) {
     reportWorkshopFailure(new Error('A Wiki generation lane left entries unwritten'), {
@@ -103,7 +98,10 @@ export class WorkshopWikiGenerationWorkflow extends ThinkWorkflow<WorkshopWikiSu
       const result = await runWikiGenerationLane(
         event.payload,
         generationStep(step, this.agent),
-        createWorkshopWikiGenerationLaneRuntime(this.env, this.agent, event.instanceId),
+        {
+          ...createWorkshopWikiGenerationLaneRuntime(this.env, this.agent, event.instanceId),
+          observeInterruption: (interruption) => logWikiGenerationLaneInterruption(interruption, event.instanceId),
+        },
       );
       logLaneResult(result, event.instanceId);
       return result;
