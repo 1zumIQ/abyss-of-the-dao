@@ -331,6 +331,7 @@ section.cc-panel__editor { display: flex; flex-direction: column; gap: .5rem; }
 .cc-option__text { grid-column: 2 / span 2; color: var(--text-muted); font-size: var(--text-xs); line-height: 1.5; }
 .cc-editor-panel:focus-within { border-color: var(--line-gold); }
 .cc-root .cc-editor-panel__text { display: block; inline-size: 100%; min-block-size: 12.5rem; padding: 0 var(--cc-inset) .75rem; border: 0; outline: 0; background: transparent; color: var(--text); font-size: var(--text-md); line-height: 1.85; resize: none; }
+.cc-editor-panel__issues { margin: 0 var(--cc-inset) .75rem; }
 
 /* Overview (命格) */
 .cc-overview { display: flex; flex-direction: column; background: var(--panel); }
