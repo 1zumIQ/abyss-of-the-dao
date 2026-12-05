@@ -10,6 +10,7 @@ import {
   collectTavernHelperScriptIdsV1,
   inspectTavernHelperScriptTreesV1,
   omitTavernHelperScriptRuntimeStateV1,
+  parseTavernHelperNativeScriptV1,
   readTavernHelperCharacterScriptCollectionV1,
 } from '@daoyuan/domain/tavern/helper-script';
 import { z } from 'zod';
@@ -20,6 +21,11 @@ import {
   workshopTavernCharacterLinkKey,
   workshopTavernWorldbookNameSchema,
 } from '../domain/durable-state';
+import {
+  CHARACTER_SCRIPT_DIFFERENCES,
+  type CharacterScriptDifference,
+  type CharacterScriptSynchronization,
+} from '../domain/character-script-synchronization';
 import { WORKSHOP_TAVERN_WORLD_BOOK_EXTRA_KEYS } from '../domain/managed-worldbook-entry';
 import { WorkshopTavernHostError, readAbortReason } from '../host-operations/errors';
 import type { TavernFrame, TavernResponseObserver } from '../host-operations/tavern-frame';
@@ -610,6 +616,165 @@ export function sameCharacterScriptsIgnoringRuntimeState(
     return projectScript(item);
   };
   return sameHostValue(left.map(projectItem), right.map(projectItem));
+}
+
+/** A collection item as the loaded/stored comparison sees it. */
+type ComparedScriptItem =
+  | Readonly<{ kind: 'script'; parsed: boolean; value: unknown }>
+  | Readonly<{ kind: 'folder'; id: string; members: readonly ComparedScriptItem[] }>
+  | Readonly<{ kind: 'raw'; value: unknown }>;
+
+/**
+ * A script as Helper loads it, without the state running scripts rewrite.
+ * Workshop's observation limits play no part: they decide what a snapshot
+ * can show, not whether two copies of one script agree.
+ */
+function compareScript(item: unknown, nested: boolean): ComparedScriptItem {
+  const candidate = nested && isRecord(item) && item.type === undefined ? { ...item, type: 'script' } : item;
+  const native = isRecord(candidate) && candidate.type === 'script'
+    ? parseTavernHelperNativeScriptV1(candidate)
+    : null;
+  return native === null
+    ? { kind: 'script', parsed: false, value: item }
+    : { kind: 'script', parsed: true, value: omitTavernHelperScriptRuntimeStateV1(native) };
+}
+
+function compareItem(item: unknown): ComparedScriptItem {
+  if (!isRecord(item) || item.type !== 'folder') {
+    return isRecord(item) && item.type === 'script' ? compareScript(item, false) : { kind: 'raw', value: item };
+  }
+  const members = Array.isArray(item.scripts) ? item.scripts.map(member => compareScript(member, true)) : null;
+  const report = inspectTavernHelperScriptTreesV1([{ ...item, scripts: [] }])!;
+  const folder = report.unusableItems.length === 0 ? report.trees[0] : undefined;
+  // Folder presentation/defaults are outside the managed top-level scope.
+  if (folder?.kind === 'folder' && (item.scripts === undefined || members !== null)) {
+    return { kind: 'folder', id: folder.id, members: members ?? [] };
+  }
+  return { kind: 'raw', value: members === null ? item : { ...item, scripts: members.map(comparable) } };
+}
+
+function comparable(item: ComparedScriptItem): unknown {
+  return item.kind === 'folder' ? { folder: item.id, scripts: item.members.map(comparable) } : item.value;
+}
+
+/** Kind and ID, the identity Helper and the stored collection share. */
+function scriptItemKey(item: unknown): string | null {
+  if (!isRecord(item) || (item.type !== 'script' && item.type !== 'folder')) return null;
+  const { id } = item;
+  // Helper coerces a scalar ID to its string.
+  if (typeof id !== 'string' && typeof id !== 'number' && typeof id !== 'boolean' && typeof id !== 'bigint') return null;
+  return `${item.type}\u0000${String(id)}`;
+}
+
+const scriptFieldDifferences: Readonly<Record<string, CharacterScriptDifference>> = {
+  enabled: 'enabled',
+  name: 'name',
+  content: 'content',
+  button: 'button-enabled',
+  export_with: 'export-with',
+};
+
+function scriptItemDifferences(
+  loaded: ComparedScriptItem,
+  stored: ComparedScriptItem,
+  differences: Set<CharacterScriptDifference>,
+): void {
+  if (loaded.kind === 'folder' && stored.kind === 'folder') {
+    const loadedKeys = loaded.members.map(member => member.kind === 'script' && member.parsed
+      ? scriptItemKey(member.value) : null);
+    const storedKeys = stored.members.map(member => member.kind === 'script' && member.parsed
+      ? scriptItemKey(member.value) : null);
+    if (!sameHostValue(loadedKeys, storedKeys)) {
+      differences.add('folder-members');
+      return;
+    }
+    loaded.members.forEach((member, index) => {
+      if (!sameHostValue(comparable(member), comparable(stored.members[index]!))) {
+        scriptItemDifferences(member, stored.members[index]!, differences);
+      }
+    });
+    return;
+  }
+  if (loaded.kind !== 'script' || stored.kind !== 'script' || !loaded.parsed || !stored.parsed
+    || !isRecord(loaded.value) || !isRecord(stored.value)) {
+    differences.add('item-unparseable');
+    return;
+  }
+  const loadedScript = loaded.value;
+  const storedScript = stored.value;
+  for (const field of new Set([...Object.keys(loadedScript), ...Object.keys(storedScript)])) {
+    if (!sameHostValue(loadedScript[field], storedScript[field])) {
+      differences.add(scriptFieldDifferences[field] ?? 'item-identity');
+    }
+  }
+}
+
+/**
+ * How the scripts SillyTavern loaded for a card compare with the stored
+ * collection. The loaded copy is compared as SillyTavern stores it: Helper
+ * saves the loaded card's extensions as JSON, which drops undefined values
+ * and stores non-finite numbers as null, so such values a running script
+ * keeps in memory are not an unsaved edit. Each item is compared as Helper
+ * loads it and without the state running scripts rewrite, which Helper
+ * saves asynchronously. An item Helper cannot parse is compared whole.
+ * The result carries counts and difference classes only.
+ */
+export function compareLoadedCharacterScripts(
+  character: Readonly<Record<string, unknown>>,
+  stored: readonly unknown[],
+): CharacterScriptSynchronization {
+  // A lazily loaded card holds only SillyTavern's list fields.
+  if (character.shallow === true) return { loaded: 'missing', storedItemCount: stored.length };
+  let loaded: readonly unknown[];
+  try {
+    loaded = JSON.parse(JSON.stringify(readCharacterScriptTrees(character))) as unknown[];
+  } catch (error) {
+    if (error instanceof WorkshopTavernHostError && error.reason !== 'schema-invalid') throw error;
+    // Helper cannot load the field, or SillyTavern cannot store it as JSON.
+    return { loaded: 'invalid', storedItemCount: stored.length };
+  }
+  const loadedItems = loaded.map(compareItem);
+  const storedItems = stored.map(compareItem);
+  const counts = { loaded: 'compared' as const, storedItemCount: stored.length, loadedItemCount: loaded.length };
+  if (sameHostValue(loadedItems.map(comparable), storedItems.map(comparable))) {
+    return { ...counts, differingItemCount: 0, differences: [] };
+  }
+  // Items that differ or exist on one side only; reordering alone moves none.
+  const differences = new Set<CharacterScriptDifference>();
+  if (loaded.length !== stored.length) differences.add('item-count');
+  const loadedKeys = loaded.map(scriptItemKey);
+  const storedKeys = stored.map(scriptItemKey);
+  const unique = (keys: readonly (string | null)[], key: string | null) => (
+    key !== null && keys.includes(key) && keys.indexOf(key) === keys.lastIndexOf(key)
+  );
+  const partners = new Map<number, number>();
+  storedKeys.forEach((key, index) => {
+    if (unique(storedKeys, key) && unique(loadedKeys, key)) partners.set(index, loadedKeys.indexOf(key));
+  });
+  const pairedLoaded = new Set(partners.values());
+  // Items without a unique identity pair by position when their keys agree.
+  storedKeys.forEach((key, index) => {
+    if (!partners.has(index) && index < loaded.length && !pairedLoaded.has(index) && loadedKeys[index] === key) {
+      partners.set(index, index);
+      pairedLoaded.add(index);
+    }
+  });
+  const unmatched = (stored.length - partners.size) + (loaded.length - pairedLoaded.size);
+  if (unmatched > 0) differences.add('item-identity');
+  const order = [...partners.entries()].sort(([left], [right]) => left - right).map(([, partner]) => partner);
+  if (order.some((partner, index) => index > 0 && partner < order[index - 1]!)) differences.add('item-order');
+  let differingItemCount = unmatched;
+  for (const [index, partner] of partners) {
+    if (sameHostValue(comparable(loadedItems[partner]!), comparable(storedItems[index]!))) continue;
+    differingItemCount += 1;
+    scriptItemDifferences(loadedItems[partner]!, storedItems[index]!, differences);
+  }
+  if (differences.size === 0) differences.add('item-identity');
+  return {
+    ...counts,
+    differingItemCount,
+    differences: CHARACTER_SCRIPT_DIFFERENCES.filter(difference => differences.has(difference)),
+  };
 }
 
 /**
