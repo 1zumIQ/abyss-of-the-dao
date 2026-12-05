@@ -75,6 +75,21 @@ export type WikiGenerationRunRecording =
   | Readonly<{ status: 'busy'; entryIds: readonly string[] }>;
 
 /**
+ * Serializes every run's recording until its transaction ends. The run guard
+ * stamps `started_at` with `statement_timestamp()` of the insert, overriding
+ * the column's `now()` default, which would be the transaction's start. The
+ * insert runs only once this lock is held, and the lock is held to commit, so
+ * start times follow the order runs commit in, and the lanes that
+ * `admitWikiGenerationLaneWriting` orders by them gain newcomers only at the
+ * end. Taken before any package lock: a bulk command records several packages
+ * in one transaction, and a single start must not hold a package lock while it
+ * waits for this one.
+ */
+async function lockRunOrder(transaction: Transaction): Promise<void> {
+  await transaction.execute(sql`select pg_advisory_xact_lock(hashtextextended('wiki-generation:run-order', 0))`);
+}
+
+/**
  * Serializes the runs a package records, so two starts that read the same
  * entries as free cannot both claim them. Held until the transaction ends.
  */
@@ -127,6 +142,7 @@ export async function recordWikiGenerationRunInTransaction(
     .from(workshopPackageReleases)
     .where(eq(workshopPackageReleases.releaseId, record.releaseId));
   if (release === undefined) throw new Error(`Release ${record.releaseId} does not exist`);
+  await lockRunOrder(transaction);
   await lockPackageRuns(transaction, release.packageRecordId);
   const busy = await transaction.select({ entryId: workshopPackageReleaseEntries.entryId })
     .from(workshopPackageReleaseEntries)
@@ -318,6 +334,36 @@ export async function failPendingWikiGenerationLane(
     await applySettled(transaction, run, outcomes);
     return true;
   });
+}
+
+/**
+ * Whether a lane may start writing: it is among the `limit` oldest lanes,
+ * across every run, that still hold pending entries, ordered by their run's
+ * start and then by run and lane. A lane leaves the order once it has settled
+ * all its entries, by its own groups or by `failPendingWikiGenerationLane`,
+ * so no lane releases a place by hand and one that stops releases it when
+ * reconciliation settles it. Runs recorded later sort after every lane
+ * already in the order (`lockRunOrder`), so at most `limit` admitted lanes
+ * write at a time. A lane in the order that is still preparing, refreshing
+ * images or waiting to be settled holds its place until it settles.
+ */
+export async function admitWikiGenerationLaneWriting(
+  database: Pick<WorkshopDatabase, 'selectDistinct'>,
+  input: Readonly<{ runId: string; lane: number }>,
+  limit: number,
+): Promise<boolean> {
+  const oldest = await database
+    .selectDistinct({
+      startedAt: wikiGenerationRuns.startedAt,
+      runId: wikiGenerationRunEntries.runId,
+      lane: wikiGenerationRunEntries.lane,
+    })
+    .from(wikiGenerationRunEntries)
+    .innerJoin(wikiGenerationRuns, eq(wikiGenerationRuns.runId, wikiGenerationRunEntries.runId))
+    .where(and(eq(wikiGenerationRuns.status, 'running'), eq(wikiGenerationRunEntries.outcome, 'pending')))
+    .orderBy(wikiGenerationRuns.startedAt, wikiGenerationRunEntries.runId, wikiGenerationRunEntries.lane)
+    .limit(limit);
+  return oldest.some(({ runId, lane }) => runId === input.runId && lane === input.lane);
 }
 
 /** A lane of a running run that still holds pending entries. */
