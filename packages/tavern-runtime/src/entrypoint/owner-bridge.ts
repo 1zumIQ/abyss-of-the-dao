@@ -66,6 +66,7 @@ import {
   projectPersistedAdditionalBindings,
   assertCharacterScriptTreesWritable,
   readCharacterScriptTrees,
+  readHelperCharacterKey,
   sameCharacterScriptsIgnoringRuntimeState,
 } from './owner-host';
 
@@ -402,6 +403,8 @@ async function mutateWorkshopCharacterScripts(
       throwMutationConflict('Workshop character script mutation is incompatible');
     }
     // Helper would save the collection into whichever namesake its store holds.
+    // The capture reports this case so a current controller refuses it while
+    // preparing; this backstop keeps the reason older controllers know.
     if (readHelperCharacterKey(frame, initialState) === null) {
       throw new WorkshopTavernHostError(
         'character-scripts-unsynchronized',
@@ -556,34 +559,6 @@ async function synchronizeCharacterScriptEditor(
     deadlineMs: CHARACTER_EDITOR_SYNC_BUDGET_MS,
     elapsedMs: Math.round(performance.now() - syncStartedAt),
   });
-}
-
-/**
- * How the running Tavern Helper release identifies the current character: by
- * display name before 4.11.0, by avatar since (`src/store/scripts.ts`,
- * `src/store/settings/character.ts`, JS-Slash-Runner bf19f07d). A name-keyed
- * release keeps the previous card's store when the user switches between
- * cards sharing a display name, so such a card has no identity: null.
- */
-function readHelperCharacterKey(
-  frame: TavernFrame,
-  { characters, character, avatar }: ReturnType<typeof getCurrentCharacterRegexState>,
-): Readonly<{ byAvatar: boolean; key: string }> | null {
-  const version: unknown = frame.has('getTavernHelperVersion')
-    ? frame.readTavernHelperVersion()
-    : undefined;
-  const release = typeof version === 'string' ? /^(\d+)\.(\d+)\.\d+/u.exec(version) : null;
-  if (release === null) throw new TypeError('Tavern Helper version is unavailable');
-  const major = Number(release[1]);
-  if (major > 4 || (major === 4 && Number(release[2]) >= 11)) {
-    return Object.freeze({ byAvatar: true, key: avatar });
-  }
-  const { name } = character;
-  if (typeof name !== 'string') return null;
-  const namesakes = Object.values(characters as object).filter((card: unknown) => (
-    isRecord(card) && card.name === name
-  ));
-  return namesakes.length === 1 ? Object.freeze({ byAvatar: false, key: name }) : null;
 }
 
 /**

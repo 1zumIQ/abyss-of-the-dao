@@ -5,7 +5,7 @@ export default {
     'packages/domain/src/dymod/key-registry.ts': 'dymod public key registry v1',
     'packages/domain/src/registry/artifact-download-capability.ts': 'download capability v1',
     'packages/domain/src/tavern/contracts.ts':
-      'Tavern raw snapshot v1 and envelope v2-v6, host messages v1-v10, frame v1/v2',
+      'Tavern raw snapshot v1 and envelope v2-v6, host messages v1-v11, frame v1/v2',
     'packages/domain/src/card-manifest/contracts.ts': 'card manifest v1 envelope',
     'packages/domain/src/mod-content/draft-slices.ts':
       'draft slice v1/v2/v3 envelope and version-bound entry/ordering slice values',

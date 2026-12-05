@@ -82,7 +82,7 @@ export * from './discovery';
 // independently deployed Workshop and Scripts applications.
 export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 1 as const;
 const WORKSHOP_TAVERN_FRAME_MESSAGE_SCHEMA_VERSION = 2 as const;
-export const WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION = 10 as const;
+export const WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION = 11 as const;
 export const WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION = 6 as const;
 export const WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE =
   'daoyuan-workshop-tavern-host' as const;
@@ -2261,6 +2261,19 @@ export const workshopTavernFailureDiagnosticSchemaV5 = z.strictObject({
   ]).optional(),
 });
 
+/**
+ * Host v11 names a script write refused because the installed Tavern Helper
+ * keys character scripts by display name (before 4.11.0) and another
+ * character shares this one's name, so its save could reach the namesake.
+ */
+export const workshopTavernFailureDiagnosticSchemaV6 = z.strictObject({
+  ...workshopTavernFailureDiagnosticSchemaV5.shape,
+  reason: z.enum([
+    ...workshopTavernFailureDiagnosticSchemaV5.shape.reason.unwrap().options,
+    'character-scripts-namesake',
+  ]).optional(),
+});
+
 /** At most this many apply writes or owned host requests; the rest are counted. */
 export const WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT = 16;
 
@@ -2725,6 +2738,15 @@ export const workshopTavernHostMessageDataSchemaV6 = z.discriminatedUnion('type'
   }),
 ]);
 
+/** Host v11 adds the script namesake reason; v9 and v10 decode unchanged. */
+export const workshopTavernHostMessageDataSchemaV7 = z.discriminatedUnion('type', [
+  ...workshopTavernHostNonFailureMessagesV2,
+  workshopTavernHostFailureMessageSchemaV1.extend({
+    diagnostic: workshopTavernFailureDiagnosticSchemaV6.optional(),
+    evidence: workshopTavernFailureEvidenceSchemaV2.nullable(),
+  }),
+]);
+
 const workshopTavernFrameMessageEnvelopeSchemaV1 = createEnvelopeSchema(
   WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
   workshopTavernFrameMessageDataSchemaV1,
@@ -2842,19 +2864,25 @@ const workshopTavernHostMessageEnvelopeSchemaV9 = createEnvelopeSchema(
 );
 
 const workshopTavernHostMessageEnvelopeSchemaV10 = createEnvelopeSchema(
-  WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
+  10,
   workshopTavernHostMessageDataSchemaV6,
+);
+
+const workshopTavernHostMessageEnvelopeSchemaV11 = createEnvelopeSchema(
+  WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
+  workshopTavernHostMessageDataSchemaV7,
 );
 
 /**
  * Scripts writes the lowest version that represents a message exactly: v9,
  * which every Workshop page since installation maintenance reads, for all
- * but a failure that names its write conflict, which only v10 can hold. A
- * page that reads only v9 fails the connection on that one terminal.
+ * but a failure that names its write conflict, which needs v10, or a script
+ * namesake, which only v11 can hold. A page that reads only an earlier
+ * version fails the connection on that one terminal.
  */
 export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
-  dataSchema: workshopTavernHostMessageDataSchemaV6,
+  dataSchema: workshopTavernHostMessageDataSchemaV7,
   persistedSchema: z.discriminatedUnion('schemaVersion', [
     workshopTavernHostMessageEnvelopeSchemaV1,
     workshopTavernHostMessageEnvelopeSchemaV2,
@@ -2866,17 +2894,24 @@ export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
     workshopTavernHostMessageEnvelopeSchemaV8,
     workshopTavernHostMessageEnvelopeSchemaV9,
     workshopTavernHostMessageEnvelopeSchemaV10,
+    workshopTavernHostMessageEnvelopeSchemaV11,
   ]),
   // A v1-v7 host could not send failure evidence: unavailable, never empty.
-  // V8 and v9 vocabulary and evidence are subsets of v10's.
+  // V8-v10 vocabulary and evidence are subsets of v11's.
   migrate: (persisted): WorkshopTavernHostMessage => {
-    if (persisted.schemaVersion === 8 || persisted.schemaVersion === 9) return persisted.data;
+    if (
+      persisted.schemaVersion === 8 || persisted.schemaVersion === 9 || persisted.schemaVersion === 10
+    ) return persisted.data;
     const data = persisted.data;
     return data.type === 'failure' ? { ...data, evidence: null } : data;
   },
   downlevel: [{
     schemaVersion: 9,
     envelopeSchema: workshopTavernHostMessageEnvelopeSchemaV9,
+    lower: (message: WorkshopTavernHostMessage) => message,
+  }, {
+    schemaVersion: 10,
+    envelopeSchema: workshopTavernHostMessageEnvelopeSchemaV10,
     lower: (message: WorkshopTavernHostMessage) => message,
   }],
 });
@@ -2977,10 +3012,10 @@ export type WorkshopTavernFrameMessageV2 = z.infer<
 >;
 export type WorkshopTavernFrameMessage = WorkshopTavernFrameMessageV2;
 export type WorkshopTavernFailureDiagnostic = z.infer<
-  typeof workshopTavernFailureDiagnosticSchemaV5
+  typeof workshopTavernFailureDiagnosticSchemaV6
 >;
 export type WorkshopTavernHostMessage = z.infer<
-  typeof workshopTavernHostMessageDataSchemaV6
+  typeof workshopTavernHostMessageDataSchemaV7
 >;
 export type WorkshopTavernInstallationRecordV1 = z.infer<
   typeof workshopTavernInstallationRecordSchemaV1

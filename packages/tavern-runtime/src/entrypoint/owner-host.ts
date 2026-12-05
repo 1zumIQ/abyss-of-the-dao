@@ -173,6 +173,42 @@ export function getCurrentCharacterRegexState(frame: TavernFrame): Readonly<{
   };
 }
 
+/**
+ * Whether the installed Tavern Helper identifies the current character by
+ * avatar, as it has since 4.11.0, rather than by display name
+ * (`src/store/scripts.ts`, `src/store/settings/character.ts`,
+ * JS-Slash-Runner bf19f07d). Undefined when Helper states no version.
+ */
+export function readTavernHelperKeysByAvatar(frame: TavernFrame): boolean | undefined {
+  const version: unknown = frame.has('getTavernHelperVersion')
+    ? frame.readTavernHelperVersion()
+    : undefined;
+  const release = typeof version === 'string' ? /^(\d+)\.(\d+)\.\d+/u.exec(version) : null;
+  if (release === null) return undefined;
+  const major = Number(release[1]);
+  return major > 4 || (major === 4 && Number(release[2]) >= 11);
+}
+
+/**
+ * How the running Tavern Helper release identifies the current character. A
+ * name-keyed release keeps the previous card's store when the user switches
+ * between cards sharing a display name, so such a card has no identity: null.
+ */
+export function readHelperCharacterKey(
+  frame: TavernFrame,
+  { characters, character, avatar }: ReturnType<typeof getCurrentCharacterRegexState>,
+): Readonly<{ byAvatar: boolean; key: string }> | null {
+  const byAvatar = readTavernHelperKeysByAvatar(frame);
+  if (byAvatar === undefined) throw new TypeError('Tavern Helper version is unavailable');
+  if (byAvatar) return Object.freeze({ byAvatar: true, key: avatar });
+  const { name } = character;
+  if (typeof name !== 'string') return null;
+  const namesakes = Object.values(characters as object).filter((card: unknown) => (
+    isRecord(card) && card.name === name
+  ));
+  return namesakes.length === 1 ? Object.freeze({ byAvatar: false, key: name }) : null;
+}
+
 export function sameHostValue(left: unknown, right: unknown): boolean {
   if (Object.is(left, right)) return true;
   if (Array.isArray(left) || Array.isArray(right)) {
