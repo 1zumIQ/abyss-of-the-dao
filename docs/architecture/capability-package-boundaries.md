@@ -203,8 +203,13 @@ Domain/Rules policy: the SDK's project documents are a copy of named sections,
 refreshed by a script from the owning documents.
 
 Script entry support does not depend on Script Review. Editor owns the
-transaction admitting a frozen Submission, currently committed by Validation's
-submission promotion, and admits no analysis attempt. Script
+transaction admitting a frozen Submission and admits no analysis attempt.
+Validation's submission promotion still runs that transaction and records the
+Submission from its verified run. It reaches the Draft only through Editor's
+Draft admission, which Workshop binds: that port locks the Draft after its
+package and workflow, releases its private image references and freezes it in
+the same transaction. Validation's run preparation, retention and run reads
+use the same port, so Editor alone queries its Draft tables. Script
 Review, delivered separately, owns its own attempt admission, dispatch/recovery
 and attempt/report persistence for committed submissions. Review owns the human
 decision/audit transaction and invokes Publication admission atomically through

@@ -22,10 +22,7 @@ import {
   type StoredValidationSnapshotData,
 } from '@daoyuan/domain/submission/validation-snapshot';
 import {
-  workshopAuthoringDrafts,
-  workshopDraftPrivateImageReferences,
   workshopPackageVersionWorkflows,
-  workshopPackages,
   workshopPrivateImageObjects,
   workshopProfileUsage,
   workshopSubmissionPrivateImageReferences,
@@ -41,7 +38,6 @@ import {
   desc,
   eq,
   inArray,
-  isNull,
   sql,
 } from 'drizzle-orm';
 import { v7 as uuidV7 } from 'uuid';
@@ -215,36 +211,13 @@ function sameTarget(
 }
 
 export async function beginSubmission(
+  { drafts }: DrizzleWorkshopValidationPersistenceOptions,
   transaction: WorkshopDatabaseTransaction,
   record: BeginValidationSubmissionRecord,
 ): Promise<ValidationPersistenceResult<BeginValidationSubmissionResult>> {
-  const [lookup] = await transaction.select({
-    packageRecordId: workshopPackages.packageRecordId,
-    workItemId: workshopPackageVersionWorkflows.workItemId,
-  }).from(workshopAuthoringDrafts).innerJoin(
-    workshopPackageVersionWorkflows,
-    eq(
-      workshopPackageVersionWorkflows.workItemId,
-      workshopAuthoringDrafts.workItemId,
-    ),
-  ).innerJoin(
-    workshopPackages,
-    eq(
-      workshopPackages.packageRecordId,
-      workshopPackageVersionWorkflows.packageRecordId,
-    ),
-  ).where(eq(workshopAuthoringDrafts.draftId, record.draftId));
-  if (!lookup) return failure('DRAFT_NOT_FOUND');
-
-  const [packageRow] = await transaction.select({
-    packageRecordId: workshopPackages.packageRecordId,
-    packageId: workshopPackages.packageId,
-    packageType: workshopPackages.type,
-    ownerProfileId: workshopPackages.ownerProfileId,
-  }).from(workshopPackages).where(and(
-    eq(workshopPackages.packageRecordId, lookup.packageRecordId),
-    isNull(workshopPackages.deletedAt),
-  )).for('update');
+  const located = await drafts.locateDraft(transaction, record.draftId);
+  if (!located) return failure('DRAFT_NOT_FOUND');
+  const packageRow = await drafts.lockDraftPackage(transaction, located);
   if (
     !packageRow?.packageId
     || !hasWorkshopPackageMutationCapability(
@@ -264,28 +237,9 @@ export async function beginSubmission(
   );
   if (usageLedgers === null) return failure('SUBMISSION_CONFLICT');
 
-  const [workflow] = await transaction.select({
-    workItemId: workshopPackageVersionWorkflows.workItemId,
-    status: workshopPackageVersionWorkflows.status,
-    baseReleaseId: workshopPackageVersionWorkflows.baseReleaseId,
-  }).from(workshopPackageVersionWorkflows).where(and(
-    eq(workshopPackageVersionWorkflows.workItemId, lookup.workItemId),
-    eq(
-      workshopPackageVersionWorkflows.packageRecordId,
-      packageRow.packageRecordId,
-    ),
-  )).for('update');
-  if (!workflow) return failure('DRAFT_NOT_FOUND');
-  const [draft] = await transaction.select({
-    revision: workshopAuthoringDrafts.revision,
-    contentHash: workshopAuthoringDrafts.contentHash,
-    payloadBytes: workshopAuthoringDrafts.payloadBytes,
-    frozenAt: workshopAuthoringDrafts.frozenAt,
-  }).from(workshopAuthoringDrafts).where(and(
-    eq(workshopAuthoringDrafts.draftId, record.draftId),
-    eq(workshopAuthoringDrafts.workItemId, workflow.workItemId),
-  )).for('update');
-  if (!draft) return failure('DRAFT_NOT_FOUND');
+  const locked = await drafts.lockDraftWorkItem(transaction, located, packageRow);
+  if (!locked) return failure('DRAFT_NOT_FOUND');
+  const { workflow, draft } = locked;
   if (draft.revision !== record.expectedRevision) {
     return failure('DRAFT_REVISION_CONFLICT');
   }
@@ -300,12 +254,12 @@ export async function beginSubmission(
       false,
     );
     return workflow.status === 'awaiting_review'
-      && draft.frozenAt !== null
+      && draft.frozen
       && replay !== null
       ? success({ kind: 'replay' as const, submission: replay })
       : failure('SUBMISSION_CONFLICT');
   }
-  if (workflow.status !== 'draft' || draft.frozenAt !== null) {
+  if (workflow.status !== 'draft' || draft.frozen) {
     return failure('DRAFT_NOT_EDITABLE');
   }
 
@@ -789,25 +743,21 @@ export async function promoteSubmission(
       })),
     );
   }
-  const draftPrivateObjectIds = [...new Set((await transaction.select({
-    privateObjectId: workshopPrivateImageObjects.privateObjectId,
-  }).from(workshopDraftPrivateImageReferences).innerJoin(
-    workshopPrivateImageObjects,
-    eq(
-      workshopPrivateImageObjects.privateObjectId,
-      workshopDraftPrivateImageReferences.privateObjectId,
-    ),
-  ).where(eq(
-    workshopDraftPrivateImageReferences.draftId,
+  const { drafts } = options;
+  const draftObjectIds = [...new Set((await drafts.readPrivateImageReferences(
+    transaction,
     target.draftId,
-  )).orderBy(asc(workshopPrivateImageObjects.privateObjectId))
-    .for('update', { of: workshopPrivateImageObjects })).map(
-    ({ privateObjectId }) => privateObjectId,
-  ))];
-  await transaction.delete(workshopDraftPrivateImageReferences).where(eq(
-    workshopDraftPrivateImageReferences.draftId,
-    target.draftId,
-  ));
+  )).map(({ privateObjectId }) => privateObjectId))];
+  const draftPrivateObjectIds = draftObjectIds.length === 0
+    ? []
+    : (await transaction.select({
+        privateObjectId: workshopPrivateImageObjects.privateObjectId,
+      }).from(workshopPrivateImageObjects).where(inArray(
+        workshopPrivateImageObjects.privateObjectId,
+        draftObjectIds,
+      )).orderBy(asc(workshopPrivateImageObjects.privateObjectId))
+        .for('update')).map(({ privateObjectId }) => privateObjectId);
+  await drafts.deletePrivateImageReferences(transaction, target.draftId);
   const finalPrivateObjects = draftPrivateObjectIds.length === 0
     ? []
     : await transaction.select({
@@ -843,14 +793,11 @@ export async function promoteSubmission(
     if (scheduled.created) cleanupOutboxIds.push(scheduled.outboxId);
   }
 
-  const [frozen] = await transaction.update(workshopAuthoringDrafts).set({
-    frozenAt: sql`statement_timestamp()`,
-  }).where(and(
-    eq(workshopAuthoringDrafts.draftId, target.draftId),
-    eq(workshopAuthoringDrafts.revision, target.revision),
-    eq(workshopAuthoringDrafts.contentHash, target.sourceDraftHash),
-    isNull(workshopAuthoringDrafts.frozenAt),
-  )).returning({ draftId: workshopAuthoringDrafts.draftId });
+  const frozen = await drafts.freezeDraft(transaction, {
+    draftId: target.draftId,
+    revision: target.revision,
+    contentHash: target.sourceDraftHash,
+  });
   if (!frozen) return failure('DRAFT_REVISION_CONFLICT');
 
   const [awaitingReview] = await transaction.update(

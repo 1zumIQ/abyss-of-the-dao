@@ -5,6 +5,7 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import type { ValidationRunReadModelV1 } from '@daoyuan/validation/domain';
 
 import type { WorkshopValidationCatalogPort } from './catalog';
+import type { ValidationDraftStateReader } from './draft-port';
 import { readDrizzleValidationRun } from './drizzle-run-read';
 import { unwrapValidationPersistenceResult } from './persistence-result';
 import { ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION } from '@daoyuan/rules/submission/ruleset-version';
@@ -16,6 +17,7 @@ import { projectPersistedValidationRun } from './run-read-model';
  */
 export function createWorkshopValidationRunReader(
   validationCatalog: WorkshopValidationCatalogPort<WorkshopDatabaseTransaction>,
+  drafts: ValidationDraftStateReader,
 ) {
   return async function readCurrentWorkshopValidationRun(
     actor: WorkshopActor,
@@ -24,7 +26,7 @@ export function createWorkshopValidationRunReader(
   ): Promise<ValidationRunReadModelV1> {
     const catalog = await validationCatalog.readCurrent(transaction);
     const persisted = unwrapValidationPersistenceResult(
-      await readDrizzleValidationRun(transaction, { actor, validationRunId }),
+      await readDrizzleValidationRun(transaction, drafts, { actor, validationRunId }),
     );
     return projectPersistedValidationRun(persisted, {
       rulesetVersion: ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION,
