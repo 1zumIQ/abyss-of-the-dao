@@ -86,6 +86,7 @@ async function insertSnapshot(
   index: number,
   payloadBytes?: number,
   target: typeof current = historical,
+  ageDays = 0,
 ) {
   const historicalCatalog = createValidTrustedCatalog();
   historicalCatalog.cardManifests[0].cardManifestHash = (
@@ -106,13 +107,16 @@ async function insertSnapshot(
     insert into workshop_validation_snapshots (
       snapshot_id, package_record_id, work_item_id, draft_id, revision,
       source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
-      created_by_profile_id
-    ) values ($1, $2, $3, $4, 7, $5, $6, $7::jsonb, $8, $9)
+      created_by_profile_id, created_at
+    ) values (
+      $1, $2, $3, $4, 7, $5, $6, $7::jsonb, $8, $9,
+      statement_timestamp() - make_interval(days => $10)
+    )
   `, [
     fixtureId(100 + index), target.packageRecordId, target.workItemId,
     target.draftId, encoded.envelope.data.sourceDraftHash,
     encoded.snapshotHash, JSON.stringify(encoded.envelope),
-    payloadBytes ?? encoded.payloadBytes, actor.profileId,
+    payloadBytes ?? encoded.payloadBytes, actor.profileId, ageDays,
   ]);
 }
 
@@ -141,7 +145,7 @@ async function prepare(
 
 beforeEach(async () => {
   sequence = 200;
-  testDatabase = await createWorkshopPGliteTestDatabase();
+  testDatabase = await createWorkshopPGliteTestDatabase({ preparedTransactions: true });
   persistence = createDrizzleWorkshopValidationPersistence({
     blobEnvironment: 'preview',
     drafts: drizzleDraftAdmission,
@@ -199,6 +203,44 @@ describe('editable Draft validation snapshot quotas', () => {
     `);
     expect(retained.rows[0].count).toBeLessThanOrEqual(32);
     expect(retained.rows[0].bytes).toBeLessThanOrEqual(256 * 1024 * 1024);
+  });
+
+  it('prunes the oldest snapshots of the Drafts it can lock, passing over one another transaction holds', async () => {
+    const third = {
+      packageRecordId: fixtureId(500), workItemId: fixtureId(501), draftId: fixtureId(502),
+    };
+    await seedDraft(third, 'third_snow');
+    // In pruning order: eight expired snapshots of the held Draft, then twelve
+    // of each other Draft, so the batch of sixteen takes a second window.
+    const owners = [
+      ...Array.from({ length: 8 }, () => historical),
+      ...Array.from({ length: 12 }, () => current),
+      ...Array.from({ length: 12 }, () => third),
+    ];
+    for (const [index, target] of owners.entries()) await insertSnapshot(index, undefined, target, 8);
+    // A prepared transaction keeps the Draft's row lock after this single
+    // connection moves on, as another transaction would.
+    await testDatabase.database.exec(`
+      begin;
+      select draft_id from workshop_authoring_drafts
+      where draft_id = '${historical.draftId}' for update;
+      prepare transaction 'held_draft';
+    `);
+    try {
+      await expect(transaction((tx) => persistence.admitRunPreparation(tx, {
+        actor, draftId: current.draftId, expectedRevision: 7,
+        rulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
+      }))).resolves.toMatchObject({ ok: true, value: { kind: 'admitted' } });
+    } finally {
+      await testDatabase.database.exec("rollback prepared 'held_draft'");
+    }
+    const retained = await testDatabase.database.query<{ draft_id: string; count: number }>(`
+      select draft_id, count(*)::int as count from workshop_validation_snapshots group by draft_id
+    `);
+    expect(Object.fromEntries(retained.rows.map((row) => [row.draft_id, row.count]))).toEqual({
+      [historical.draftId]: 8,
+      [third.draftId]: 8,
+    });
   });
 
   it('rejects an oversized canonical snapshot before persisting a run', async () => {
