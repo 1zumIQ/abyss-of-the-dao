@@ -1,4 +1,5 @@
 import { createSillyTavernEmitter } from '../../host-operations/__fixtures__/silly-tavern-emitter';
+import { createNativeWorldbookSave } from '../../host-operations/__fixtures__/silly-tavern-world-info';
 
 /**
  * A SillyTavern page running Tavern Helper, as the Workshop owner bridge sees
@@ -107,6 +108,11 @@ export function createOwnerHost(options: OwnerHostOptions = {}) {
     worldInfoCache.set(name, data);
     return data;
   };
+  const saveWorldInfo = createNativeWorldbookSave({
+    cache: worldInfoCache,
+    fetch: (pathname, init) => (window.fetch as typeof fetch)(pathname, init),
+    emit: events.emit,
+  });
   const context: Record<string, unknown> = {
     eventSource: { emit: events.emit },
     loadWorldInfo,
@@ -191,6 +197,8 @@ export function createOwnerHost(options: OwnerHostOptions = {}) {
     loadWorldInfoModule: async () => ({ loadWorldInfo, worldInfoCache }),
     /** SillyTavern's loadWorldInfo, as the page's World Info editor calls it. */
     loadWorldInfo,
+    /** SillyTavern's saveWorldInfo, as the page's World Info editor calls it. */
+    saveWorldInfo,
     worldInfoCache,
     context,
     events,
