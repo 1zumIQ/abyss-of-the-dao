@@ -1668,6 +1668,50 @@ describe('Workshop next version after a rejected later version', () => {
       permissions: { canCreateRejectedRevision: true, canCreateNextVersion: false },
     });
   });
+
+  it('offers a next version once no work keeps the package allocation', async () => {
+    await rejectNextVersion();
+    // Publishing the package's latest work releases its allocation.
+    await database.query(
+      'delete from workshop_unpublished_quota_allocations where package_record_id = $1',
+      [ids.packageRecord],
+    );
+
+    const editor = await inTransaction((transaction) => readAuthoringEditorShell(
+      transaction,
+      owner,
+      ids.draft,
+      { validationCatalog: createTestValidationCatalog() },
+    ));
+
+    expect(editor).toMatchObject({
+      latestRelease: { releaseId: ids.latestRelease },
+      permissions: { canCreateRejectedRevision: false, canCreateNextVersion: true },
+    });
+  });
+
+  it.each([
+    ['published work', 'completed_work_retains_allocation', `
+      update workshop_package_version_workflows set status = 'published'
+      where package_record_id = $1
+    `],
+    ['no workflow', 'allocation_without_workflow', `
+      update workshop_unpublished_quota_allocations
+      set work_item_id = '019b1022-8a8e-7a86-96e8-3d458ac38020'
+      where package_record_id = $1
+    `],
+  ])('fails closed when %s holds the package allocation', async (_owner, reason, corruption) => {
+    await rejectNextVersion();
+    await withReplicaFixtureWrites(database, () => database.query(
+      corruption,
+      [ids.packageRecord],
+    ));
+
+    await expect(createSupersedingNextVersion()).rejects.toMatchObject({
+      code: 'DRAFT_DATA_INVALID',
+      check: { reason },
+    });
+  });
 });
 
 function resetCommand(expectedRevision = 0) {
