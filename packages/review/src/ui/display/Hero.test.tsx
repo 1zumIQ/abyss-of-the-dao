@@ -1,8 +1,8 @@
 /** @vitest-environment jsdom */
 
 import { translate } from '@daoyuan/i18n/core';
-import { workshopPackageTagLabel } from '@daoyuan/registry/domain/package-tags';
-import { registryMessages } from '@daoyuan/registry/messages';
+import { workshopPackageTagLabel } from '@daoyuan/release-presentation/domain/package-tags';
+import { releasePresentationMessages } from '@daoyuan/release-presentation/messages';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
@@ -28,7 +28,7 @@ describe('Hero', () => {
     render(<Hero decision={null} submission={submission} />);
 
     expect(screen.getByRole('heading', { level: 1, name: '雪原物语' })).toBeVisible();
-    expect(screen.getByText(translate(registryMessages, 'en', 'community_mod_long'))).toBeVisible();
+    expect(screen.getByText(translate(releasePresentationMessages, 'en', 'community_mod_long'))).toBeVisible();
     expect(screen.getByText('v1.2.0')).toBeVisible();
     expect(screen.getByTitle(submission.packageId)).toHaveTextContent(/^snow$/u);
     expect(screen.getAllByText(submission.submissionId).length).toBeGreaterThan(0);

@@ -10,7 +10,7 @@ import { Checkbox } from '@daoyuan/ui/checkbox';
 import {
   getWorkshopPackageTagDefinitions,
   orderWorkshopPackageTags,
-} from '@daoyuan/registry/domain/package-tags';
+} from '@daoyuan/release-presentation/domain/package-tags';
 import {
   WORKSHOP_PACKAGE_TAG_MAX_COUNT,
   type WorkshopPackageTagId,

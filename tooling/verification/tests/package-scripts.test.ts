@@ -174,7 +174,7 @@ describe('monorepo operational safety', () => {
   });
 
   it('isolates capability browser inputs from unit tests and unrelated navigation fixtures', () => {
-    const owners = ['ui', 'editor', 'notifications', 'previewer', 'registry', 'workshop-client'];
+    const owners = ['ui', 'editor', 'notifications', 'previewer', 'registry', 'release-presentation', 'workshop-client'];
     const graph = JSON.parse(execFileSync(resolve(root, 'node_modules/.bin/turbo'), [
       'run', 'test:unit', 'test:e2e', 'test:e2e:navigation', 'test:e2e:composition',
       'test:workflow:cloudflare', 'test:workshop-runtime', 'test:auth-cookie-flow',
@@ -218,7 +218,7 @@ describe('monorepo operational safety', () => {
         .toEqual([]);
       expect(browser, owner).toContain(resolve(root, 'packages/config/testing/browser-fixture.ts'));
     }
-    const navigation = {
+    const navigation: Record<string, Readonly<{ used: string; unrelated?: string; spec?: string }>> = {
       editor: {
         used: 'packages/editor/e2e/fixtures/entry-layout/read-models.ts',
         unrelated: 'packages/editor/e2e/fixtures/entry-layout/app.tsx',
@@ -229,10 +229,9 @@ describe('monorepo operational safety', () => {
         unrelated: 'packages/previewer/e2e/fixtures/toast-clearance/app.tsx',
         spec: 'packages/previewer/e2e/toast-clearance.spec.ts',
       },
-      registry: {
-        used: 'packages/registry/e2e/fixtures/lightbox/app.tsx',
-        unrelated: 'packages/registry/e2e/fixtures/masonry/app.tsx',
-        spec: 'packages/registry/e2e/sidebar-reflow.spec.ts',
+      // The lightbox suite is the package's only browser suite.
+      'release-presentation': {
+        used: 'packages/release-presentation/e2e/fixtures/lightbox/app.tsx',
       },
       workshop: {
         used: 'apps/workshop/tooling/testing/browser-fixtures/preview-panel/read-models.ts',
@@ -243,8 +242,8 @@ describe('monorepo operational safety', () => {
     for (const [owner, files] of Object.entries(navigation)) {
       const task = inputs.get(`@daoyuan/${owner}#test:e2e:navigation`)!;
       expect(task, owner).toContain(resolve(root, files.used));
-      expect(task, owner).not.toContain(resolve(root, files.unrelated));
-      expect(task, owner).not.toContain(resolve(root, files.spec));
+      if (files.unrelated) expect(task, owner).not.toContain(resolve(root, files.unrelated));
+      if (files.spec) expect(task, owner).not.toContain(resolve(root, files.spec));
     }
     const previewFixture = resolve(root, 'packages/previewer/testing/preview-panel-fixture.ts');
     for (const task of ['test:e2e:composition', 'test:e2e:navigation']) {

@@ -23,10 +23,10 @@ import { registryModalAssetPresentation } from './release/kinds/entity';
 import {
   renderWorkshopModalImage,
   renderWorkshopModalPreviewImage,
-} from './workshop-modal-images';
+} from '@daoyuan/release-presentation/ui/client/workshop-modal-images';
 
 const SafeMarkdown = dynamic(() => (
-  import('@daoyuan/registry/ui/SafeMarkdown').then((module) => module.SafeMarkdown)
+  import('@daoyuan/release-presentation/ui/SafeMarkdown').then((module) => module.SafeMarkdown)
 ));
 
 type WorkshopModalSourceImage = WorkshopModalAssetDataV4['document']['images'][number];

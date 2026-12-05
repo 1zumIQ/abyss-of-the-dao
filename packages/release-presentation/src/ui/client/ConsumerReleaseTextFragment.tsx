@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from '@daoyuan/i18n/react';
-import { registryMessages } from '@daoyuan/registry/messages';
+import { releasePresentationMessages } from '@daoyuan/release-presentation/messages';
 
 import { ListPager } from '@daoyuan/workshop-client/shell/ListPager';
 
@@ -20,7 +20,7 @@ export function ConsumerReleaseTextPager({
   pending: boolean;
   previousAvailable: boolean;
 }>) {
-  const t = useTranslations(registryMessages);
+  const t = useTranslations(releasePresentationMessages);
   return (
     <ListPager
       ariaLabel={t("source_pages")}

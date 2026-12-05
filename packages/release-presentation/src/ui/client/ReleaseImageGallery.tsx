@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from '@daoyuan/i18n/react';
-import { registryMessages } from '@daoyuan/registry/messages';
+import { releasePresentationMessages } from '@daoyuan/release-presentation/messages';
 
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
@@ -27,7 +27,7 @@ interface ReleaseImageGalleryProps {
 
 /** Enable horizontal virtualization above this count; render smaller inventories directly. */
 const VIRTUALIZATION_THRESHOLD = 24;
-/** Estimated geometry matches registry.css and is replaced by measured dimensions. */
+/** Estimated geometry matches release-content.css and is replaced by measured dimensions. */
 const GALLERY_GAP_REM = 0.75;
 const ESTIMATED_THUMB_WIDTH_REM = 10.75;
 
@@ -47,7 +47,7 @@ type GalleryItemStyle = CSSProperties & {
  * clicking opens the fullscreen lightbox with full-inventory counts.
  */
 export function ReleaseImageGallery({ images }: ReleaseImageGalleryProps) {
-  const t = useTranslations(registryMessages);
+  const t = useTranslations(releasePresentationMessages);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [atScrollStart, setAtScrollStart] = useState(true);

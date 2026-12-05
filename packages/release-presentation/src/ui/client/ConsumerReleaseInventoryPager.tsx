@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from '@daoyuan/i18n/react';
-import { registryMessages } from '@daoyuan/registry/messages';
+import { releasePresentationMessages } from '@daoyuan/release-presentation/messages';
 
 import { ListPager } from '@daoyuan/workshop-client/shell/ListPager';
 
@@ -22,7 +22,7 @@ export function ConsumerReleaseInventoryPager({
   previousAvailable: boolean;
   totalCount: number;
 }>) {
-  const t = useTranslations(registryMessages);
+  const t = useTranslations(releasePresentationMessages);
   if (!previousAvailable && nextOffset === null) return null;
   return (
     <ListPager

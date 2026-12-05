@@ -2,7 +2,7 @@
 
 import { useTranslations } from '@daoyuan/i18n/react';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
-import { registryMessages } from '@daoyuan/registry/messages';
+import { releasePresentationMessages } from '@daoyuan/release-presentation/messages';
 
 import { Badge } from '@daoyuan/ui/badge';
 import type { ComponentProps } from 'react';
@@ -15,7 +15,7 @@ interface PackageTypeBadgeProps {
 }
 
 export function PackageTypeBadge({ type, size, label = 'short' }: PackageTypeBadgeProps) {
-  const t = useTranslations(registryMessages);
+  const t = useTranslations(releasePresentationMessages);
   const text = type === 'dlc'
     ? t(label === 'long' ? "official_dlc_long" : "official_dlc")
     : t(label === 'long' ? "community_mod_long" : "community_mod");

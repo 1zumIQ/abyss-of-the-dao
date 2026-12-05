@@ -24,7 +24,7 @@ import {
   type MobileShellLinkComponentProps,
 } from '@daoyuan/ui/mobile-shell';
 
-import { workshopPackageTagLabel } from '@daoyuan/registry/domain/package-tags';
+import { workshopPackageTagLabel } from '@daoyuan/release-presentation/domain/package-tags';
 import { ConsumerPackageDirectory } from './ConsumerPackageDirectory';
 import { DirectoryMobileChrome } from './DirectoryMobileChrome';
 import { DirectorySortMenuProvider } from './DirectorySortMenuSlot';

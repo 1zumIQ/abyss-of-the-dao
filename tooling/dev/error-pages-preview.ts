@@ -58,7 +58,7 @@ async function compileApp(app: 'wiki' | 'workshop') {
       new URL('src/app/globals.css', directory),
       ...(app === 'workshop' ? [
         new URL('../../packages/registry/src/ui/registry.css', directory),
-        new URL('../../packages/registry/src/ui/workshop-modal.css', directory),
+        new URL('../../packages/release-presentation/src/ui/workshop-modal.css', directory),
         new URL('../../packages/review/src/ui/review.css', directory),
         new URL('fixture.css', fixture),
       ] : []),

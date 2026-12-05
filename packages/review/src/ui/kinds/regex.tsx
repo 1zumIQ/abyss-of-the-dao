@@ -6,7 +6,7 @@ import {
   regexEntrySchemaV1,
   type RegexEntryV1,
 } from '@daoyuan/domain/entry-content/kind-content';
-import { entryEnabledBadgeVariant } from '@daoyuan/registry/ui/entry-badge-tones';
+import { entryEnabledBadgeVariant } from '@daoyuan/release-presentation/ui/entry-badge-tones';
 import { Badge } from '@daoyuan/ui/badge';
 
 import { messages as modalMessages } from '../client/messages';

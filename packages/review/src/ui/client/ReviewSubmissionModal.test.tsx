@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { translate } from '@daoyuan/i18n/core';
-import { registryMessages } from '@daoyuan/registry/messages';
+import { releasePresentationMessages } from '@daoyuan/release-presentation/messages';
 import { reviewDisplayMessages } from '@daoyuan/review/testing/messages';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -18,7 +18,7 @@ import { messages } from './messages';
 
 const t = (key: keyof typeof messages.en) => translate(messages, 'en', key);
 const display = (key: keyof typeof reviewDisplayMessages.en) => translate(reviewDisplayMessages, 'en', key);
-const registry = (key: keyof typeof registryMessages.en) => translate(registryMessages, 'en', key);
+const registry = (key: keyof typeof releasePresentationMessages.en) => translate(releasePresentationMessages, 'en', key);
 
 // Complete Worldbook entity with required fields, matching the entries.test.ts fixture shape.
 const worldbookRaw: ReviewSubmissionEntryRawTransport = {
