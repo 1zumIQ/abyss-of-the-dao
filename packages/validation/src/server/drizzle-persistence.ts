@@ -42,6 +42,7 @@ import {
   inArray,
   isNull,
   lte,
+  notInArray,
   sql,
 } from 'drizzle-orm';
 
@@ -294,44 +295,48 @@ async function admitValidationPreparation(
       .where(eq(workshopPackages.packageRecordId, located.packageRecordId))
       .for('update');
   }
-  const eligible = editableDraftIds.size === 0 ? [] : await transaction.select({
-    snapshotId: workshopValidationSnapshots.snapshotId,
-    draftId: workshopValidationSnapshots.draftId,
-    payloadBytes: workshopValidationSnapshots.payloadBytes,
-    expired: sql<boolean>`
-      ${workshopValidationSnapshots.createdAt}
-        <= statement_timestamp() - ${retentionAge}
-    `,
-  }).from(workshopValidationSnapshots).where(and(
-    eq(workshopValidationSnapshots.createdByProfileId, actor.profileId),
-    inArray(workshopValidationSnapshots.draftId, [...editableDraftIds]),
-    releasable,
-    aboveRetentionTarget
-      ? undefined
-      : lte(
-          workshopValidationSnapshots.createdAt,
-          sql`statement_timestamp() - ${retentionAge}`,
-        ),
-  )).orderBy(
-    asc(workshopValidationSnapshots.createdAt),
-    asc(workshopValidationSnapshots.snapshotId),
+  // The next eligible snapshots in pruning order, passing over those scanned.
+  const readEligibleSnapshots = (limit: number, scannedSnapshotIds: readonly string[]) => (
+    transaction.select({
+      snapshotId: workshopValidationSnapshots.snapshotId,
+      draftId: workshopValidationSnapshots.draftId,
+      payloadBytes: workshopValidationSnapshots.payloadBytes,
+      expired: sql<boolean>`
+        ${workshopValidationSnapshots.createdAt}
+          <= statement_timestamp() - ${retentionAge}
+      `,
+    }).from(workshopValidationSnapshots).where(and(
+      eq(workshopValidationSnapshots.createdByProfileId, actor.profileId),
+      inArray(workshopValidationSnapshots.draftId, [...editableDraftIds]),
+      scannedSnapshotIds.length === 0
+        ? undefined
+        : notInArray(workshopValidationSnapshots.snapshotId, [...scannedSnapshotIds]),
+      releasable,
+      aboveRetentionTarget
+        ? undefined
+        : lte(
+            workshopValidationSnapshots.createdAt,
+            sql`statement_timestamp() - ${retentionAge}`,
+          ),
+    )).orderBy(
+      asc(workshopValidationSnapshots.createdAt),
+      asc(workshopValidationSnapshots.snapshotId),
+    ).limit(limit)
   );
-  // Eligible snapshots are the actor's retained ones, which admission keeps
-  // near the retention limit. The batch is the first of them whose Draft this
-  // transaction holds; each window tries only the Drafts of the snapshots it
-  // still needs, as a skip-locked scan with that limit would.
+  // The batch is the first eligible snapshots whose Draft this transaction
+  // holds, as one skip-locked scan with the batch limit chose them: each
+  // window reads only as many snapshots as the batch still lacks and tries
+  // only their Drafts, so an uncontended admission reads one batch.
   const lockedDraftIds = new Set<string>();
-  const candidates: typeof eligible = [];
-  let scanned = 0;
+  const scannedSnapshotIds: string[] = [];
+  const candidates: Awaited<ReturnType<typeof readEligibleSnapshots>> = [];
   while (
-    candidates.length < WORKSHOP_VALIDATION_RETENTION_CLEANUP_BATCH_SIZE
-    && scanned < eligible.length
+    editableDraftIds.size > 0
+    && candidates.length < WORKSHOP_VALIDATION_RETENTION_CLEANUP_BATCH_SIZE
   ) {
-    const window = eligible.slice(
-      scanned,
-      scanned + WORKSHOP_VALIDATION_RETENTION_CLEANUP_BATCH_SIZE - candidates.length,
-    );
-    scanned += window.length;
+    const needed = WORKSHOP_VALIDATION_RETENTION_CLEANUP_BATCH_SIZE - candidates.length;
+    const window = await readEligibleSnapshots(needed, scannedSnapshotIds);
+    scannedSnapshotIds.push(...window.map(({ snapshotId }) => snapshotId));
     const unlocked = [...new Set(window.map(({ draftId }) => draftId))]
       .filter((draftId) => !lockedDraftIds.has(draftId));
     if (unlocked.length > 0) {
@@ -340,6 +345,7 @@ async function admitValidationPreparation(
       }
     }
     candidates.push(...window.filter(({ draftId }) => lockedDraftIds.has(draftId)));
+    if (window.length < needed) break;
   }
 
   const deleteSnapshotIds: string[] = [];

@@ -1,11 +1,26 @@
-import type { PGlite } from '@electric-sql/pglite';
+import { PGlite } from '@electric-sql/pglite';
 
 import { createWorkshopPGliteTestDatabase as createDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 let migratedData: Blob | undefined;
 
-export async function createWorkshopPGliteTestDatabase() {
-  const database = await createDatabase(migratedData);
+type WorkshopPGliteTestDatabaseOptions = Readonly<{
+  /**
+   * Enables prepared transactions, whose row locks outlive this single
+   * connection's session, so a test can hold a lock as another transaction would.
+   */
+  preparedTransactions?: boolean;
+}>;
+
+export async function createWorkshopPGliteTestDatabase(
+  options: WorkshopPGliteTestDatabaseOptions = {},
+) {
+  const database = await createDatabase(options.preparedTransactions
+    ? new PGlite({
+        ...(migratedData === undefined ? {} : { loadDataDir: migratedData }),
+        startParams: [...PGlite.defaultStartParams, '-c', 'max_prepared_transactions=4'],
+      })
+    : migratedData);
   if (!migratedData) {
     try {
       // Capture the clean schema before the first caller can seed its engine.
