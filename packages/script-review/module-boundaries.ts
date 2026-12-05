@@ -71,7 +71,7 @@ export default {
       'workshop-governance.identity.domain',
       'workshop-governance.identity.server',
     ],
-    // Report prose goes through Registry's safe Markdown, as Review's script details do.
+    // Report prose goes through Release Presentation's safe Markdown, as Review's script details do.
     // The analysis section loads through the Workshop data plane and sends
     // retries through its mutation client and high-risk confirmation.
     'script-review.ui': [
@@ -79,7 +79,7 @@ export default {
       'agent-runtime.settings',
       'i18n.core',
       'i18n.react',
-      'registry.ui',
+      'release-presentation.ui',
       'script-review.domain',
       'ui.badge',
       'ui.button',

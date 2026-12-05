@@ -14,8 +14,8 @@ import {
 import type { PublicPackageListItemV1 } from '@daoyuan/registry/domain/contracts';
 import { PackageCardMedia } from './PackageCardMedia';
 import { PackageDownloadCount } from '@daoyuan/registry/ui/PackageDownloadCount';
-import { PackageTags } from '@daoyuan/registry/ui/PackageTags';
-import { PackageTypeBadge } from '@daoyuan/registry/ui/PackageTypeBadge';
+import { PackageTags } from '@daoyuan/release-presentation/ui/PackageTags';
+import { PackageTypeBadge } from '@daoyuan/release-presentation/ui/PackageTypeBadge';
 import { PublisherIdentity } from './PublisherIdentity';
 
 interface PackageCardProps {

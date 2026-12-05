@@ -22,15 +22,6 @@
         "!e2e/**",
         "!playwright*.config.*"
       ]
-    },
-    "test:e2e:navigation": {
-      "inputs": [
-        "$TURBO_EXTENDS$",
-        "playwright.config.ts",
-        "e2e/lightbox.spec.ts",
-        "e2e/fixtures/lightbox/**",
-        "e2e/styles.css"
-      ]
     }
   }
 }

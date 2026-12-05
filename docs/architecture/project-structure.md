@@ -31,11 +31,11 @@ apps/        wiki, workshop, scripts, check-ip, notification-worker
 packages/    agent-runtime, applause, assets, auth, blob, cache, card-data,
              character-creator, cloudflare-waf, config, content, crypto, data, database,
              domain, editor, embed, http, i18n, ip-badge, modal, monitoring, notifications,
-             previewer, publication, publishing, redis, registry, review, rule-engine,
-             rules, schema, script-review, search, sharing, tavern-runtime, term-popover,
-             terms-widget, ui, validation, webmcp, wiki-authoring, wiki-observability,
-             workshop-administration, workshop-client, workshop-governance,
-             workshop-observability
+             previewer, publication, publishing, redis, registry, release-presentation,
+             review, rule-engine, rules, schema, script-review, search, sharing,
+             tavern-runtime, term-popover, terms-widget, ui, validation, webmcp,
+             wiki-authoring, wiki-observability, workshop-administration, workshop-client,
+             workshop-governance, workshop-observability
 tooling/     app-manifest, build-analysis, cli, daoyuan-ops-cli, data-operations, dev, response-store, verification, workers-builds; codex contains non-workspace worktree setup scripts (Codex and Claude); turbo-cache holds the remote cache Worker's deployment overrides
 e2e/         non-deployed browser acceptance, android, auth, cross-zone, fixtures
 artifacts/   ignored local build artifacts
@@ -278,8 +278,7 @@ Capability extraction status:
   Integration suites that exercise Publication alongside other capabilities
   remain in `platform/publication`.
 - Registry is complete. `@daoyuan/registry` owns its wire-adjacent contracts and
-  browsing/release presentation, including package-tag and opening-field labels
-  (`/domain/*`), the verified consumer client and session (`/client/*`), the
+  browsing/release presentation (`/domain/*`), the verified consumer client and session (`/client/*`), the
   materialized reads, private-download policy, download rankings, history adoption,
   snapshot publication, signing coordination, metadata reconciliation, the
   Registry Queue consumer (`/server/publication/metadata-queue-consumer`) and the
@@ -296,11 +295,23 @@ Capability extraction status:
   Registry also owns its readiness verification (`/server/readiness`,
   `/server/readiness/downloads`); `platform/monitoring` binds the configured
   database, Blob, Redis, signer and trust inputs behind `api/readyz/*`.
+- Release Presentation is complete. `@daoyuan/release-presentation` owns the
+  release-content views Registry's release pages and Review's submission views
+  share: safe Markdown and README rendering, the image gallery and lightbox, the
+  package type badge and theme tags, script entry details, opening-preset values,
+  the inventory and source pagers and entry flag tones (`/ui/*`, `/ui/client/*`),
+  package-tag and opening-field labels and byte formatting (`/domain/*`), their
+  messages (`/messages`) and the release-content and Workshop modal stylesheets.
+  It sits below Registry, Review, Script Review and Editor, so a Registry change
+  does not rerun Review's or Script Review's tasks. Registry's message catalog
+  spreads its messages and Registry's stylesheet imports its release-content
+  sheet after the directory styles; Domain owns the README preview cut and its
+  limits (`@daoyuan/domain/readme-preview`).
 - Review is complete. `@daoyuan/review` owns the review contracts and feedback
-  (`/domain/*`), the review diff and content-diff baseline reads
-  (`/content-diff/*`), the queue and submission reads, asset previews, the atomic
-  decision and publication admission and reviewer publication reads
-  (`/server/*`), and the queue, submission, decision and publication views with
+  (`/domain/*`), the queue and submission reads with the release-baseline read
+  of the review diff, asset previews, the atomic decision and publication
+  admission and reviewer publication reads (`/server/*`), and the queue,
+  submission, decision and publication views with
   their route builders (`/ui/*`). The decision step receives the validation
   catalog, the publication plan selection, an advisory analysis participant
   (`/server/decision-participant`) and the committed Workflow starter, and the
@@ -354,9 +365,11 @@ Capability extraction status:
   reusable editor components, the authoring read models and contracts
   (`/authoring/domain`), the authoring queries, commands, Submission admission
   and repositories (`/authoring/server/*`, including the section command and
-  read tables Workshop's Draft routes bind), the Draft storage and slice
-  repositories (`/drafts/*`) and the dashboard, create and editor workbench views
-  (`/authoring/ui/*`). Editor queries receive the validation catalog that
+  read tables Workshop's Draft routes bind, and the Draft diff with its own
+  release-baseline read), the Draft storage and slice repositories (`/drafts/*`)
+  and the dashboard, create and editor workbench views (`/authoring/ui/*`).
+  Editor and Review compute diffs through Domain's server
+  `/content-diff/computation`. Editor queries receive the validation catalog that
   Workshop binds once in `platform/validation/catalog`; workbench images render
   through the UI image adapter context.
 - Notification management is complete in `@daoyuan/notifications/administration/*`;
@@ -451,6 +464,7 @@ Packages may serve a single app under the capability rule above. Each package's 
 - [editor](../../packages/editor/README.md)
 - [publication](../../packages/publication/README.md)
 - [registry](../../packages/registry/README.md)
+- [release-presentation](../../packages/release-presentation/README.md)
 - [review](../../packages/review/README.md)
 - [previewer](../../packages/previewer/README.md)
 - [tavern-runtime](../../packages/tavern-runtime/README.md)
