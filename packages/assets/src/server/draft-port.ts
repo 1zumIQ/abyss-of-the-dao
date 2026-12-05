@@ -20,12 +20,13 @@ type AssetLocatedDraft = Readonly<{
 }>;
 
 /**
- * Authoring's Draft rows as upload, normalization and attachment admit them.
- * Authoring owns the rows and supplies the port; every call runs in the
- * caller's transaction. Locks keep the package -> workflow -> Draft order:
- * lockDraftPackage, any locks the caller keeps between package and workflow,
- * then lockEditableDraftWorkItem for a located Draft or
- * lockEditableDraftOfPackage for an upload claim's recorded Draft and package.
+ * Authoring's Draft rows as upload, normalization, attachment and
+ * entry-content admission use them. Authoring owns the rows and supplies the
+ * port; every call runs in the caller's transaction. Locks keep the package
+ * -> workflow -> Draft order: lockDraftPackage, any locks the caller keeps
+ * between package and workflow, then lockEditableDraftWorkItem for a located
+ * Draft or lockEditableDraftOfPackage for an upload claim's recorded Draft
+ * and package.
  */
 export type WorkshopAssetDraftPort = Readonly<{
   /** The Draft's package unless it was deleted, read without locks. */
