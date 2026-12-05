@@ -47,18 +47,88 @@ async function locateDraft(
   return located ?? null;
 }
 
-/** Locks the located Draft's package unless it was deleted; first in the package -> workflow -> Draft order. */
-async function lockDraftPackage(transaction: Transaction, located: LocatedDraft) {
+/** The Draft's package unless it was deleted, read without locks. */
+async function readDraftPackage(transaction: Transaction, draftId: string) {
+  const [draftPackage] = await transaction.select({
+    packageRecordId: workshopPackages.packageRecordId,
+    packageType: workshopPackages.type,
+    ownerProfileId: workshopPackages.ownerProfileId,
+  }).from(workshopAuthoringDrafts).innerJoin(
+    workshopPackageVersionWorkflows,
+    eq(workshopPackageVersionWorkflows.workItemId, workshopAuthoringDrafts.workItemId),
+  ).innerJoin(
+    workshopPackages,
+    eq(workshopPackages.packageRecordId, workshopPackageVersionWorkflows.packageRecordId),
+  ).where(and(
+    eq(workshopAuthoringDrafts.draftId, draftId),
+    isNull(workshopPackages.deletedAt),
+  )).limit(1);
+  return draftPackage ?? null;
+}
+
+/** Locks a Draft's package unless it was deleted; first in the package -> workflow -> Draft order. */
+async function lockDraftPackage(transaction: Transaction, draft: LockedDraftPackage) {
   const [lockedPackage] = await transaction.select({
     packageRecordId: workshopPackages.packageRecordId,
     packageId: workshopPackages.packageId,
     packageType: workshopPackages.type,
     ownerProfileId: workshopPackages.ownerProfileId,
   }).from(workshopPackages).where(and(
-    eq(workshopPackages.packageRecordId, located.packageRecordId),
+    eq(workshopPackages.packageRecordId, draft.packageRecordId),
     isNull(workshopPackages.deletedAt),
   )).for('update');
   return lockedPackage ?? null;
+}
+
+/** Locks the Draft under its workflow's lock; when editableOnly, only while it is unfrozen. */
+async function lockDraftRow(
+  transaction: Transaction,
+  draft: Readonly<{ draftId: string; workItemId: string }>,
+  editableOnly: boolean,
+) {
+  const [locked] = await transaction.select({
+    draftId: workshopAuthoringDrafts.draftId,
+    revision: workshopAuthoringDrafts.revision,
+    contentHash: workshopAuthoringDrafts.contentHash,
+    payloadBytes: workshopAuthoringDrafts.payloadBytes,
+    frozenAt: workshopAuthoringDrafts.frozenAt,
+  }).from(workshopAuthoringDrafts).where(and(
+    eq(workshopAuthoringDrafts.draftId, draft.draftId),
+    eq(workshopAuthoringDrafts.workItemId, draft.workItemId),
+    editableOnly ? isNull(workshopAuthoringDrafts.frozenAt) : undefined,
+  )).for('update');
+  if (!locked) return null;
+  const { frozenAt, ...current } = locked;
+  return { ...current, frozen: frozenAt !== null };
+}
+
+/**
+ * Locks the located Draft's version workflow and then the Draft, under its
+ * package's lock; when editableOnly, the workflow only while it is in draft
+ * and the Draft only while it is unfrozen.
+ */
+async function lockWorkItem(
+  transaction: Transaction,
+  located: LocatedDraft,
+  lockedPackage: LockedDraftPackage,
+  editableOnly: boolean,
+) {
+  const [workflow] = await transaction.select({
+    workItemId: workshopPackageVersionWorkflows.workItemId,
+    status: workshopPackageVersionWorkflows.status,
+    baseReleaseId: workshopPackageVersionWorkflows.baseReleaseId,
+  }).from(workshopPackageVersionWorkflows).where(and(
+    eq(workshopPackageVersionWorkflows.workItemId, located.workItemId),
+    eq(workshopPackageVersionWorkflows.packageRecordId, lockedPackage.packageRecordId),
+    editableOnly ? eq(workshopPackageVersionWorkflows.status, 'draft') : undefined,
+  )).for('update');
+  if (!workflow) return null;
+  const draft = await lockDraftRow(
+    transaction,
+    { draftId: located.draftId, workItemId: workflow.workItemId },
+    editableOnly,
+  );
+  return draft ? { workflow, draft } : null;
 }
 
 /**
@@ -71,28 +141,45 @@ async function lockDraftWorkItem(
   located: LocatedDraft,
   lockedPackage: LockedDraftPackage,
 ) {
-  const [workflow] = await transaction.select({
-    workItemId: workshopPackageVersionWorkflows.workItemId,
-    status: workshopPackageVersionWorkflows.status,
-    baseReleaseId: workshopPackageVersionWorkflows.baseReleaseId,
-  }).from(workshopPackageVersionWorkflows).where(and(
-    eq(workshopPackageVersionWorkflows.workItemId, located.workItemId),
-    eq(workshopPackageVersionWorkflows.packageRecordId, lockedPackage.packageRecordId),
-  )).for('update');
-  if (!workflow) return null;
-  const [draft] = await transaction.select({
-    draftId: workshopAuthoringDrafts.draftId,
-    revision: workshopAuthoringDrafts.revision,
-    contentHash: workshopAuthoringDrafts.contentHash,
-    payloadBytes: workshopAuthoringDrafts.payloadBytes,
-    frozenAt: workshopAuthoringDrafts.frozenAt,
-  }).from(workshopAuthoringDrafts).where(and(
-    eq(workshopAuthoringDrafts.draftId, located.draftId),
-    eq(workshopAuthoringDrafts.workItemId, workflow.workItemId),
-  )).for('update');
-  if (!draft) return null;
-  const { frozenAt, ...current } = draft;
-  return { workflow, draft: { ...current, frozen: frozenAt !== null } };
+  return await lockWorkItem(transaction, located, lockedPackage, false);
+}
+
+/**
+ * As lockDraftWorkItem, but locks the workflow only while it is in draft and
+ * the Draft only while it is unfrozen; false when either is not editable.
+ */
+async function lockEditableDraftWorkItem(
+  transaction: Transaction,
+  located: LocatedDraft,
+  lockedPackage: LockedDraftPackage,
+): Promise<boolean> {
+  return await lockWorkItem(transaction, located, lockedPackage, true) !== null;
+}
+
+/**
+ * For a caller that recorded a Draft and its package instead of locating it:
+ * under the package's lock, locks the Draft's version workflow while the
+ * Draft is editable in that package, then the Draft.
+ */
+async function lockEditableDraftOfPackage(
+  transaction: Transaction,
+  draft: Readonly<{ draftId: string; packageRecordId: string }>,
+): Promise<boolean> {
+  const [workflow] = await transaction.select({ workItemId: workshopPackageVersionWorkflows.workItemId })
+    .from(workshopPackageVersionWorkflows).innerJoin(
+      workshopAuthoringDrafts,
+      eq(workshopAuthoringDrafts.workItemId, workshopPackageVersionWorkflows.workItemId),
+    ).where(and(
+      eq(workshopPackageVersionWorkflows.packageRecordId, draft.packageRecordId),
+      eq(workshopAuthoringDrafts.draftId, draft.draftId),
+      editableDraft(),
+    )).for('update', { of: workshopPackageVersionWorkflows });
+  if (!workflow) return false;
+  return await lockDraftRow(
+    transaction,
+    { draftId: draft.draftId, workItemId: workflow.workItemId },
+    true,
+  ) !== null;
 }
 
 async function readDraftState(transaction: Transaction, draftId: string) {
@@ -196,12 +283,16 @@ async function freezeDraft(
  * and lock them, always in the caller's transaction. Locks follow the
  * package -> workflow -> Draft order: locateDraft, lockDraftPackage, any
  * locks the caller keeps between package and workflow, then
- * lockDraftWorkItem.
+ * lockDraftWorkItem, lockEditableDraftWorkItem or, for a caller that recorded
+ * only the Draft and its package, lockEditableDraftOfPackage.
  */
 export const drizzleDraftAdmission = Object.freeze({
   locateDraft,
+  readDraftPackage,
   lockDraftPackage,
   lockDraftWorkItem,
+  lockEditableDraftWorkItem,
+  lockEditableDraftOfPackage,
   readDraftState,
   readMaterializedDraft,
   readEditableDraftIds,

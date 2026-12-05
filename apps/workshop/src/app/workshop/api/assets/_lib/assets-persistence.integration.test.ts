@@ -6,6 +6,7 @@ import sharp from 'sharp';
 
 import { createMemoryBlobPlatform } from '@daoyuan/assets/testing/memory-blob-platform';
 
+import { drizzleDraftAdmission } from '@daoyuan/editor/authoring/server/drizzle-draft-admission';
 import { applyDraftUpdate } from '@daoyuan/editor/authoring/server/drizzle-draft-write';
 import { createWorkshopPackageDraft } from '@daoyuan/editor/authoring/server/package-create';
 import {
@@ -138,9 +139,9 @@ function createAssetTestOperations(options: AssetTestOperationsOptions) {
       return { actor: operationActor, created: false, lookupKeyRotated: false, result: decision.value };
     },
   };
-  const uploadPersistence = createDrizzleWorkshopImageUploadPersistence();
-  const normalizationPersistence = createDrizzleWorkshopImageNormalizationPersistence();
-  const attachmentPersistence = createDrizzleWorkshopImageAttachmentPersistence(draftUpdates);
+  const uploadPersistence = createDrizzleWorkshopImageUploadPersistence(drizzleDraftAdmission);
+  const normalizationPersistence = createDrizzleWorkshopImageNormalizationPersistence(drizzleDraftAdmission);
+  const attachmentPersistence = createDrizzleWorkshopImageAttachmentPersistence(drizzleDraftAdmission, draftUpdates);
   const shared = {
     environment: 'preview' as const,
     generateId: options.generateId,

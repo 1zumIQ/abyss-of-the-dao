@@ -12,6 +12,7 @@ import {
 } from '@daoyuan/database/workshop/schema';
 import { and, eq, sql } from 'drizzle-orm';
 
+import type { WorkshopAssetDraftPort } from './draft-port';
 import type { WorkshopImageDraftUpdatePort } from './draft-update-port';
 import { expireDrizzleWorkshopImageUpload } from './drizzle-expiry-persistence';
 import { transitionDisposablePrivateImageToPendingDelete } from './private-image-gc-transition';
@@ -31,6 +32,7 @@ import type {
 } from './persistence';
 
 export function createDrizzleWorkshopImageAttachmentPersistence(
+  drafts: WorkshopAssetDraftPort,
   draftUpdates: WorkshopImageDraftUpdatePort,
 ): WorkshopImageAttachmentPersistence<WorkshopDatabaseTransaction> {
   return Object.freeze({
@@ -45,7 +47,7 @@ export function createDrizzleWorkshopImageAttachmentPersistence(
           eq(workshopImageUploadIntents.resourceKind, 'image'),
         ));
       if (!intent?.draftId) return rejection('UPLOAD_INTENT_NOT_FOUND');
-      const scope = await readAuthorizedDraftPackageScope(transaction, record.actor, intent.draftId);
+      const scope = await readAuthorizedDraftPackageScope(transaction, drafts, record.actor, intent.draftId);
       if (!scope) return rejection('UPLOAD_INTENT_NOT_FOUND');
       if (scope.packageRecordId !== intent.packageRecordId) return failure('UPLOAD_INTENT_NOT_FOUND');
       const result = await expireDrizzleWorkshopImageUpload(transaction, {
@@ -65,7 +67,7 @@ export function createDrizzleWorkshopImageAttachmentPersistence(
     },
 
     async attachImage(transaction, record) {
-      const replay = await readAttachmentReplay(transaction, record);
+      const replay = await readAttachmentReplay(transaction, drafts, record);
       if (replay) return replay;
 
       const assetRecordId = record.operation.assetId.slice('asset_'.length);
@@ -93,7 +95,7 @@ export function createDrizzleWorkshopImageAttachmentPersistence(
           eq(workshopDraftPrivateImageReferences.assetId, assetRecordId),
         ))
         .limit(1);
-      const packageScope = await readAuthorizedDraftPackageScope(transaction, record.actor, record.draftId);
+      const packageScope = await readAuthorizedDraftPackageScope(transaction, drafts, record.actor, record.draftId);
       if (!packageScope) return rejection('DRAFT_NOT_EDITABLE');
       const requiredPrivateUsageProfileIds = [
         ...(packageScope.packageType === 'dlc' ? [record.actor.profileId] : []),
@@ -353,7 +355,7 @@ export function createDrizzleWorkshopImageAttachmentPersistence(
         };
       });
       if (!mutation.ok) {
-        const committedReplay = await readAttachmentReplay(transaction, record);
+        const committedReplay = await readAttachmentReplay(transaction, drafts, record);
         return committedReplay ?? mapAuthoringFailure(mutation.code);
       }
       return success(Object.freeze({

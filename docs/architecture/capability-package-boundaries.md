@@ -209,7 +209,9 @@ Submission from its verified run. It reaches the Draft only through Editor's
 Draft admission, which Workshop binds: that port locks the Draft after its
 package and workflow, releases its private image references and freezes it in
 the same transaction. Validation's run preparation, retention and run reads
-use the same port, so Validation no longer queries Editor's Draft tables. Script
+use the same port. Assets' upload, normalization and attachment admission
+declare their own Draft port, which Workshop binds to the same Draft
+admission, so Editor alone queries its Draft tables. Script
 Review, delivered separately, owns its own attempt admission, dispatch/recovery
 and attempt/report persistence for committed submissions. Review owns the human
 decision/audit transaction and invokes Publication admission atomically through

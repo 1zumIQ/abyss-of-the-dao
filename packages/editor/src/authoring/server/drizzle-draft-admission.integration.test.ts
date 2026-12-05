@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { authoringDraftDataSchema } from '@daoyuan/domain/mod-content/draft';
@@ -82,6 +83,47 @@ async function leaveDraftWorkflow(target: typeof editable) {
 }
 
 /**
+ * Soft-deletes the package as deleting a published package does; with the
+ * package guards off, it need not be published first.
+ */
+async function deletePackage(target: typeof editable) {
+  await testDatabase.database.exec(`
+    alter table workshop_packages disable trigger user;
+    update workshop_packages
+    set first_published_at = now(), availability_revision = 1, availability_updated_at = now(),
+      deleted_at = now(), deleted_by_profile_id = '${ownerProfileId}', updated_at = now()
+    where package_record_id = '${target.packageRecordId}';
+    alter table workshop_packages enable trigger user;
+  `);
+}
+
+/**
+ * Each way to lock an editable Draft after its package: from the located
+ * Draft, or from the Draft and package an upload recorded.
+ */
+const editableLocks = {
+  async lockEditableDraftWorkItem(
+    tx: WorkshopDatabaseTransaction,
+    target: typeof editable,
+    packageRecordId = target.packageRecordId,
+  ) {
+    const located = await drafts.locateDraft(tx, target.draftId);
+    const lockedPackage = await drafts.lockDraftPackage(tx, { packageRecordId });
+    if (!located || !lockedPackage) throw new Error('Expected the Draft and its package');
+    return drafts.lockEditableDraftWorkItem(tx, located, lockedPackage);
+  },
+  async lockEditableDraftOfPackage(
+    tx: WorkshopDatabaseTransaction,
+    target: typeof editable,
+    packageRecordId = target.packageRecordId,
+  ) {
+    if (!await drafts.lockDraftPackage(tx, { packageRecordId })) throw new Error('Expected the package');
+    return drafts.lockEditableDraftOfPackage(tx, { draftId: target.draftId, packageRecordId });
+  },
+};
+const editableLockNames = Object.keys(editableLocks) as (keyof typeof editableLocks)[];
+
+/**
  * Holds the Draft's row lock in a prepared transaction, which keeps it after
  * this single-connection database moves on, as another transaction would.
  */
@@ -123,6 +165,56 @@ describe('Draft admission', () => {
 
   it('finds no Draft for an unknown identifier', async () => {
     await expect(transaction((tx) => drafts.locateDraft(tx, fixtureId(0x99)))).resolves.toBeNull();
+  });
+
+  it("reads the Draft's package", async () => {
+    await expect(transaction((tx) => drafts.readDraftPackage(tx, editable.draftId))).resolves.toEqual({
+      packageRecordId: editable.packageRecordId, packageType: 'mod', ownerProfileId,
+    });
+  });
+
+  it.each([
+    {
+      operation: 'readDraftPackage',
+      read: (tx: WorkshopDatabaseTransaction) => drafts.readDraftPackage(tx, editable.draftId),
+    },
+    {
+      operation: 'lockDraftPackage',
+      read: (tx: WorkshopDatabaseTransaction) => drafts.lockDraftPackage(tx, editable),
+    },
+  ])('$operation passes over a deleted package', async ({ read }) => {
+    await deletePackage(editable);
+    await expect(transaction(read)).resolves.toBeNull();
+  });
+
+  it.each(editableLockNames)('%s locks an editable Draft until its transaction ends', async (operation) => {
+    await transaction(async (tx) => {
+      expect(await editableLocks[operation](tx, editable)).toBe(true);
+      // A prepared transaction keeps its locks after this single-connection database moves on.
+      await tx.execute(sql`prepare transaction 'editable_lock'`);
+    });
+    try {
+      await expect(transaction((tx) => drafts.tryLockEditableDrafts(tx, [editable.draftId])))
+        .resolves.toEqual(new Set());
+    } finally {
+      await testDatabase.database.exec("rollback prepared 'editable_lock'");
+    }
+  });
+
+  it.each([
+    { state: 'a Submission froze it', change: (target: typeof editable) => freeze(target) },
+    { state: 'its workflow left draft', change: leaveDraftWorkflow },
+  ].flatMap((setup) => editableLockNames.map((operation) => ({ ...setup, operation }))))(
+    '$operation passes over a Draft once $state',
+    async ({ change, operation }) => {
+      await change(editable);
+      await expect(transaction((tx) => editableLocks[operation](tx, editable))).resolves.toBe(false);
+    },
+  );
+
+  it.each(editableLockNames)('%s passes over a Draft under another package', async (operation) => {
+    await expect(transaction((tx) => editableLocks[operation](tx, editable, other.packageRecordId)))
+      .resolves.toBe(false);
   });
 
   it('materializes the current Draft content', async () => {
