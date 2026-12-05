@@ -7,6 +7,7 @@ import {
 
 import { createDrizzleWorkshopPublicationPersistence } from '@daoyuan/publication/server/drizzle-persistence';
 import { workshopRegistryPublicationBusinessPort } from '@daoyuan/publication/server/registry-publication-business-port';
+import { registryPublicationHandoff } from '@daoyuan/registry/server/publication/handoff';
 import { resolveWorkshopPublicationRuntimeComponents } from './runtime-configuration';
 
 function createWorkshopPublicationRegistryRuntime(
@@ -21,7 +22,7 @@ function createWorkshopPublicationRegistryRuntime(
     publicOrigin: publication.publicOrigin,
     blob,
     signing,
-    publicationPersistence: createDrizzleWorkshopPublicationPersistence(),
+    publicationPersistence: createDrizzleWorkshopPublicationPersistence(registryPublicationHandoff),
     publicationBusiness: workshopRegistryPublicationBusinessPort,
   }, environment);
 }

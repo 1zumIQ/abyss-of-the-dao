@@ -50,6 +50,7 @@ import {
   decodePersistedPublicationFailure,
 } from '../canonical';
 import { requirePublicationReviewAccess } from '../publication-review-authorization';
+import type { PublicationRegistryHandoff } from '../registry-handoff';
 import {
   canonicalEqual,
   decodePlan,
@@ -60,7 +61,6 @@ import {
   lockPublication,
   lockPublicationState,
   mapAttempt,
-  readRegistryHandoffRequestId,
   success,
   type AttemptRow,
 } from './shared';
@@ -534,6 +534,7 @@ export async function assertCurrentAttempt(
 export async function recordFailure(
   transaction: WorkshopDatabaseTransaction,
   record: RecordPublicationFailureRecord,
+  registryHandoff: PublicationRegistryHandoff,
 ) {
   const publication = await lockPublicationState(transaction, record.releasePublicationId);
   if (!publication) return failure('not_found');
@@ -553,7 +554,9 @@ export async function recordFailure(
     attempt.status !== record.attemptStatus
     || (attempt.status === 'running' && !exactFence(publication, record))
   ) return failure('fence_lost');
-  if (await readRegistryHandoffRequestId(transaction, record.releasePublicationId)) {
+  // Under the publication lock Registry's preparation also takes: once
+  // Registry accepted the release, its Queue owns the attempt's settlement.
+  if (await registryHandoff.readRequestId(transaction, record.releasePublicationId)) {
     return failure('state_conflict');
   }
   return settleLockedAttemptFailure(transaction, { ...attempt, status: attempt.status }, record.failure);

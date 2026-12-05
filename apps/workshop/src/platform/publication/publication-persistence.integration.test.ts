@@ -37,6 +37,7 @@ import {
 import {
   createDrizzleRegistryPublicationPersistence,
 } from '@daoyuan/registry/server/publication/drizzle-persistence';
+import { registryPublicationHandoff } from '@daoyuan/registry/server/publication/handoff';
 import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
 import {
   completeCleanupItemRowsRead,
@@ -105,7 +106,7 @@ import {
 const startWorkflow = vi.hoisted(() => vi.fn());
 
 async function settleUnstartedPublication() {
-  const recovery = createWorkshopPublicationReconciliationService('preview', inTransaction);
+  const recovery = createWorkshopPublicationReconciliationService('preview', inTransaction, registryPublicationHandoff);
   const [pending] = await recovery.listUnsettled();
   assert(pending);
   await expect(recovery.settleTerminal(pending)).resolves.toBe('settled');
@@ -114,7 +115,7 @@ async function settleUnstartedPublication() {
 async function prepareCurrentEligibilityFixture() {
   await seedPackageRelationPublication();
   const services = createStepService();
-  const persistence = createDrizzleWorkshopPublicationPersistence();
+  const persistence = createDrizzleWorkshopPublicationPersistence(registryPublicationHandoff);
   const fence = initialPublicationAddress();
   await services.registerAndClaimAttempt(initialPublicationAddress());
   await services.buildAndPublishArtifact(fence);
@@ -358,7 +359,7 @@ async function publishFixtureRelease() {
     [ids.assetObject, ids.artifactObject, ids.build],
     { pathname: facts.sourcePathname, bytes: facts.sourceBytes },
   );
-  const persistence = createDrizzleWorkshopPublicationPersistence();
+  const persistence = createDrizzleWorkshopPublicationPersistence(registryPublicationHandoff);
   const fence = initialPublicationAddress();
   await expect(services.registerAndClaimAttempt(initialPublicationAddress())).resolves.toEqual({ status: 'acquired' });
   await services.buildAndPublishArtifact(fence);
@@ -417,7 +418,7 @@ afterEach(async () => {
 describe('Workshop publication composition', () => {
   it('publishes worldbook, Regex and script entries to a verified artifact, ReleaseDocument, Index and release rows', async () => {
     const { services, blobPlatform, signatureVerifier, signingKeyId } = createObservableStepService();
-    const persistence = createDrizzleWorkshopPublicationPersistence();
+    const persistence = createDrizzleWorkshopPublicationPersistence(registryPublicationHandoff);
     const fence = initialPublicationAddress();
     await expect(services.registerAndClaimAttempt(fence)).resolves.toEqual({ status: 'acquired' });
     await services.buildAndPublishArtifact(fence);
@@ -586,7 +587,7 @@ describe('Workshop publication composition', () => {
     );
     await seedMaximumInventoryAssetIdentities();
     await expect(inTransaction((transaction) => (
-      createDrizzleWorkshopPublicationPersistence().sealBuild(transaction, record)
+      createDrizzleWorkshopPublicationPersistence(registryPublicationHandoff).sealBuild(transaction, record)
     ))).resolves.toMatchObject({ ok: true });
     await createStepService().recordExecutionFailure({
       phase: 'build_artifact',
@@ -693,7 +694,7 @@ describe('Workshop publication composition', () => {
   });
 
   it('lists only authorized active publication operations with a stable cursor', async () => {
-    const publication = createDrizzleWorkshopPublicationPersistence();
+    const publication = createDrizzleWorkshopPublicationPersistence(registryPublicationHandoff);
     const first = await readPublicationOperations();
     expect(first).toMatchObject({
       ok: true,
@@ -864,7 +865,7 @@ describe('Workshop publication composition', () => {
     expect(startWorkflow).not.toHaveBeenCalled();
 
     await expect(inTransaction((transaction) => (
-      createDrizzleWorkshopPublicationPersistence().readStatus(
+      createDrizzleWorkshopPublicationPersistence(registryPublicationHandoff).readStatus(
         transaction,
         ids.publication,
       )
@@ -1245,7 +1246,7 @@ describe('Workshop publication composition', () => {
     'retains finalization $source decode causes and the non-retryable integrity boundary',
     async ({ source, corrupt, act }) => {
       const services = createStepService();
-      const persistence = createDrizzleWorkshopPublicationPersistence();
+      const persistence = createDrizzleWorkshopPublicationPersistence(registryPublicationHandoff);
       const fence = initialPublicationAddress();
       await services.registerAndClaimAttempt(fence);
       await services.buildAndPublishArtifact(fence);
@@ -1282,7 +1283,7 @@ describe('Workshop publication composition', () => {
   );
 
   it('settles only an unchanged terminal candidate and fences the previous attempt after retry', async () => {
-    const recovery = createWorkshopPublicationReconciliationService('preview', inTransaction);
+    const recovery = createWorkshopPublicationReconciliationService('preview', inTransaction, registryPublicationHandoff);
     const [pending] = await recovery.listUnsettled();
     assert(pending);
     expect(pending).toEqual({
@@ -1344,13 +1345,15 @@ describe('Workshop publication composition', () => {
 
   it('leaves a Registry handoff committed after the terminal scan for the Queue to settle', async () => {
     const publication = await prepareCurrentEligibilityFixture();
-    const recovery = createWorkshopPublicationReconciliationService('preview', inTransaction);
+    const recovery = createWorkshopPublicationReconciliationService('preview', inTransaction, registryPublicationHandoff);
     const [running] = await recovery.listUnsettled();
     assert(running);
     await prepareRegistryRequestFixture();
     await expect(recovery.listUnsettled()).resolves.toEqual([]);
     await expect(recovery.settleTerminal(running)).resolves.toBe('handed_off');
-    await expect(createStepService().recordExecutionFailure({
+    await expect(createObservableStepService({
+      persistence: publication.persistence,
+    }).services.recordExecutionFailure({
       address: publication.fence,
       phase: 'build_artifact',
       failure: {
