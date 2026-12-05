@@ -118,6 +118,23 @@ export function completeExternalEmbedAuthAttempt(
   return repository.complete(attemptId, result);
 }
 
+/**
+ * Whether the attempt holds this successful completion. The read-back proves
+ * that a write whose response was lost committed; it cannot tell a completion
+ * the poll already consumed from an expired attempt.
+ */
+export async function holdsExternalEmbedAuthCompletion(
+  attemptId: string,
+  completion: Extract<ExternalEmbedAttemptCompletion, { ok: true }>,
+  repository: ExternalEmbedAttemptRepository,
+): Promise<boolean> {
+  if (!isExternalAuthAttemptId(attemptId)) return false;
+  const observed = await repository.read(attemptId);
+  return observed?.status === 'completed'
+    && observed.result.ok
+    && observed.result.sessionToken === completion.sessionToken;
+}
+
 function stateHasDigest(
   state: ExternalEmbedAttemptState,
   expectedDigest: string,
