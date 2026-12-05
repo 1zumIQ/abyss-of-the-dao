@@ -396,6 +396,38 @@ test('touch users open, read and toggle a fortune and open the overview sheet', 
   } finally { await context.close(); }
 });
 
+test('the narrow overview sheet keeps keyboard and pointer input inside it', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile-390', 'One phone width covers the modal sheet; wide frames show the overview beside the editor.');
+  const observations = await openDemo(page);
+  const heading = page.getByRole('heading', { name: '人物与模式', exact: true, level: 1 });
+  const name = page.getByRole('textbox', { name: '姓名', exact: true });
+  const typed = await name.inputValue();
+  const next = page.getByRole('button', { name: /^下一步/u });
+  const nextBox = (await next.boundingBox())!;
+  const dock = page.getByRole('button', { name: '打开开局总览', exact: true });
+  await dock.click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByRole('button', { name: '关闭开局总览', exact: true })).toBeFocused();
+  // Focus may leave the document, never land on the editor or dock behind the sheet.
+  const focusStaysInSheet = () => sheet.evaluate((element) => document.activeElement === document.body || element.contains(document.activeElement));
+  await page.keyboard.press('Shift+Tab');
+  expect(await focusStaysInSheet(), 'Shift+Tab from the first control').toBe(true);
+  await page.keyboard.type('青禾');
+  await expect(name).toHaveValue(typed);
+  for (let press = 0; press < 16; press += 1) {
+    await page.keyboard.press('Tab');
+    expect(await focusStaysInSheet(), `Tab ${press + 1}`).toBe(true);
+  }
+  // A tap where the dock's Next action sits reaches nothing behind the sheet.
+  await page.mouse.click(nextBox.x + nextBox.width / 2, nextBox.y + nextBox.height / 2);
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await expect(dock).toBeFocused();
+  await expect(heading).toBeVisible();
+  expect(observations.errors).toEqual([]);
+});
+
 test.describe('accepted values at their limits keep the controls inside the frame', () => {
   // The page runs in English; names come from the same catalog.
   test.use({ locale: 'en-US' });

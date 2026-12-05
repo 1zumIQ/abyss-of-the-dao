@@ -78,6 +78,8 @@ const root = ref<HTMLElement>();
 const wide = ref(typeof ResizeObserver === 'undefined');
 const overviewOpen = ref(false);
 const overviewTrigger = ref<HTMLButtonElement>();
+// The open sheet is modal: the editor, top bar and dock behind it take no focus, input or pointer events.
+const overviewSheet = computed(() => !wide.value && overviewOpen.value && !presetPage.value);
 let resizeObserver: ResizeObserver | undefined;
 onMounted(() => {
   if (typeof ResizeObserver === 'undefined' || !root.value) return;
@@ -98,6 +100,17 @@ async function closeOverview() {
   await nextTick();
   overviewTrigger.value?.focus({ preventScroll: true });
 }
+// A tap on the inert page behind the sheet moves focus to the document; Escape still closes the sheet.
+function escapeOverview(event: KeyboardEvent) {
+  if (event.key !== 'Escape' || event.defaultPrevented) return;
+  event.preventDefault();
+  void closeOverview();
+}
+watch(overviewSheet, (open, _, onCleanup) => {
+  if (!open) return;
+  document.addEventListener('keydown', escapeOverview);
+  onCleanup(() => document.removeEventListener('keydown', escapeOverview));
+});
 let unmountAccess: (() => void) | undefined;
 let disconnectLocale: (() => void) | undefined;
 onMounted(() => { disconnectLocale = connectCreatorLocale(); });
@@ -226,6 +239,7 @@ function switchOpening(kind: 'fixed' | 'generated') {
     <header
       class="cc-header"
       :class="{ 'cc-header--preset': presetPage }"
+      :inert="overviewSheet"
     >
       <div
         v-if="presetPage"
@@ -334,6 +348,7 @@ function switchOpening(kind: 'fixed' | 'generated') {
         ref="content"
         class="cc-content"
         :class="{ 'cc-content--access': accessVisible }"
+        :inert="overviewSheet"
       >
         <div
           v-if="!host.target && !host.initialError"
@@ -625,7 +640,7 @@ function switchOpening(kind: 'fixed' | 'generated') {
         </div>
       </div>
       <div
-        v-if="!wide && overviewOpen && !presetPage"
+        v-if="overviewSheet"
         class="cc-scrim"
         aria-hidden="true"
         @click="closeOverview"
@@ -651,6 +666,7 @@ function switchOpening(kind: 'fixed' | 'generated') {
     <div
       v-if="!wide && !presetPage"
       class="cc-dock"
+      :inert="overviewSheet"
     >
       <button
         ref="overviewTrigger"
