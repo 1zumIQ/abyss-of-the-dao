@@ -704,7 +704,7 @@ function scriptItemDifferences(
   const storedScript = stored.value;
   for (const field of new Set([...Object.keys(loadedScript), ...Object.keys(storedScript)])) {
     if (!sameHostValue(loadedScript[field], storedScript[field])) {
-      differences.add(scriptFieldDifferences[field] ?? 'item-identity');
+      differences.add(scriptFieldDifferences[field] ?? 'unclassified');
     }
   }
 }
@@ -723,8 +723,9 @@ export function compareLoadedCharacterScripts(
   character: Readonly<Record<string, unknown>>,
   stored: readonly unknown[],
 ): CharacterScriptSynchronization {
-  // A lazily loaded card holds only SillyTavern's list fields.
-  if (character.shallow === true) return { loaded: 'missing', storedItemCount: stored.length };
+  // A lazily loaded card holds only SillyTavern's list fields; with nothing
+  // stored there is nothing it could hold back.
+  if (character.shallow === true && stored.length > 0) return { loaded: 'missing', storedItemCount: stored.length };
   let loaded: readonly unknown[];
   try {
     loaded = JSON.parse(JSON.stringify(readCharacterScriptTrees(character))) as unknown[];
@@ -769,7 +770,7 @@ export function compareLoadedCharacterScripts(
     differingItemCount += 1;
     scriptItemDifferences(loadedItems[partner]!, storedItems[index]!, differences);
   }
-  if (differences.size === 0) differences.add('item-identity');
+  if (differences.size === 0) differences.add('unclassified');
   return {
     ...counts,
     differingItemCount,

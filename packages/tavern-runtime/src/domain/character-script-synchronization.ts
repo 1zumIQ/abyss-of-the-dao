@@ -11,7 +11,8 @@ import { z } from 'zod';
  *   whose stored and loaded values differ;
  * - `enabled`, `name`, `content`, `button-enabled`, `export-with`: that field
  *   of a script differs, at the top level or in a folder;
- * - `folder-members`: a folder holds different scripts.
+ * - `folder-members`: a folder holds different scripts;
+ * - `unclassified`: the collections differ in a way none of the above names.
  *
  * Classes are added, never renamed or repurposed.
  */
@@ -26,6 +27,7 @@ export const CHARACTER_SCRIPT_DIFFERENCES = [
   'button-enabled',
   'export-with',
   'folder-members',
+  'unclassified',
 ] as const;
 
 export type CharacterScriptDifference = typeof CHARACTER_SCRIPT_DIFFERENCES[number];
