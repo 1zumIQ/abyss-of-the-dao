@@ -24,7 +24,8 @@ import {
   workshopWorkflowInstanceId,
   type WorkshopWorkflowExecution,
 } from './workflow-start';
-import { wikiGenerationLaneAgentName } from './workflow-instance-id';
+import { logWikiGenerationLaneReconciliation } from './wiki-generation-lane-record';
+import { wikiGenerationLaneAgentName, wikiGenerationLaneInstanceId } from './workflow-instance-id';
 import { reportPassBudgetEnded, scheduledWorkflowSubsystem, untilPassBudgetEnds } from './scheduled-pass-budget';
 
 type UnsettledWork = WorkshopWorkflowExecution & Readonly<{
@@ -121,6 +122,21 @@ export async function reconcileWorkshopWorkflows(
     }), envConfig);
     if (settled) {
       const agent = workerEnv.WORKSHOP_WIKI_SUMMARY_AGENT.getByName(wikiGenerationLaneAgentName(work));
+      const executionId = wikiGenerationLaneInstanceId(work);
+      // A lane whose Workflow ended without reporting its usage, as after termination, is reported once here,
+      // before its Agent's storage goes; the Agent answers only the first reporter.
+      const usage = await agent.claimUsageReport('reconciliation').catch((error: unknown) => {
+        reportWorkshopFailure(error, {
+          level: 'warning',
+          boundary: 'scheduled',
+          subsystem: scheduledWorkflowSubsystem('wiki_generation'),
+          operation: 'reconcile_workflow_execution',
+          executionId,
+          errorProjection: { kind: 'WikiGenerationLaneError', phase: 'model_usage' },
+        });
+        return null;
+      });
+      if (usage !== null) logWikiGenerationLaneReconciliation({ executionId, runId: work.runId, lane: work.lane, reason, usage });
       await agent.releaseGeneration();
     }
   };

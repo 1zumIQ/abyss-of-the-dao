@@ -31,8 +31,14 @@ export type CleanupReprocessResponseSchema = z.ZodType<Readonly<{
   data: Readonly<{ result: z.infer<typeof workshopCleanupReprocessResultSchema> }>;
 }>>;
 
+/** Whether the row records a failure after `since`; both are ISO instants, null when none is known. */
+function failedSince(latest: string | null, since: string | null): boolean {
+  return latest !== null && (since === null || Date.parse(latest) > Date.parse(since));
+}
+
 export function CleanupReprocessAction({
   disabled = false,
+  latestFailureAt = null,
   onReadModelChanged,
   pathname,
   responseSchema,
@@ -40,6 +46,8 @@ export function CleanupReprocessAction({
   targetLabel,
 }: Readonly<{
   disabled?: boolean;
+  /** The row's latest recorded failure, for lanes that record one. */
+  latestFailureAt?: string | null;
   onReadModelChanged?: () => void | Promise<unknown>;
   pathname: string;
   responseSchema: CleanupReprocessResponseSchema;
@@ -49,7 +57,11 @@ export function CleanupReprocessAction({
   const translateCopy = useTranslations(messages);
   const trigger = useRef<HTMLButtonElement>(null);
   const submitting = useRef(false);
-  const clientRequestId = useRef<string | null>(null);
+  /**
+   * The request ID of the current attempt and the failure it answers. An unconfirmed outcome
+   * replays it; a failure recorded after it starts a new attempt.
+   */
+  const clientRequestId = useRef<Readonly<{ id: string; failureAt: string | null }> | null>(null);
   const [confirmationOpen, setConfirmationOpen] = useState(false);
   const [previousDisabled, setPreviousDisabled] = useState(disabled);
   if (disabled !== previousDisabled) {
@@ -57,25 +69,36 @@ export function CleanupReprocessAction({
     if (disabled && confirmationOpen) setConfirmationOpen(false);
   }
   const [pending, setPending] = useState(false);
-  const [committed, setCommitted] = useState(false);
+  /** The failure a registered attempt answered; null while no attempt is registered. */
+  const [registered, setRegistered] = useState<Readonly<{ failureAt: string | null }> | null>(null);
   const [message, setMessage] = useState<AdministrationNoticeState | null>(null);
+  // A failure recorded after the registered attempt shows that it ran and failed again, so the row
+  // offers a new retry. An attempt still sending or scheduling stays protected.
+  if (registered && !pending && !scheduling && failedSince(latestFailureAt, registered.failureAt)) {
+    setRegistered(null);
+    setMessage(null);
+  }
+  const committed = registered !== null;
 
   async function reprocess(): Promise<void> {
     if (disabled || scheduling || committed || submitting.current) return;
     submitting.current = true;
-    clientRequestId.current ??= uuidV7();
+    if (!clientRequestId.current || failedSince(latestFailureAt, clientRequestId.current.failureAt)) {
+      clientRequestId.current = { id: uuidV7(), failureAt: latestFailureAt };
+    }
+    const attempt = clientRequestId.current;
     setPending(true);
     setMessage(null);
     try {
       const response = await sendWorkshopMutation({
         pathname,
         body: cleanupReprocessCommandCodec.encode({
-          clientRequestId: clientRequestId.current,
+          clientRequestId: attempt.id,
         }),
         responseSchema,
         operationLabel: translateCopy("cleanupreprocessaction.cleanupReprocessing"),
       });
-      setCommitted(true);
+      setRegistered({ failureAt: attempt.failureAt });
       const committedMessage = selectMessage(messages, response.data.result === 'completed'
         ? 'resultmessages.thisCleanupTaskHasAlreadyCompleted'
         : response.data.result === 'already_scheduled' ? 'resultmessages.thisCleanupTaskHasAlreadyBeenRescheduled'

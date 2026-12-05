@@ -51,14 +51,17 @@ describe('Redis external embed Auth attempt repository', () => {
       { seconds: 300 },
     );
 
-    await expect(repository.claim(attemptId)).resolves.toBe(DAOYUAN_WIKI_LEGAL_VERSION);
+    await expect(repository.claim(attemptId, 'c'.repeat(64))).resolves.toBe(DAOYUAN_WIKI_LEGAL_VERSION);
     await expect(repository.complete(attemptId, {
       ok: true,
       sessionToken: 'encrypted-session',
     })).resolves.toBe(true);
     expect(store.createScript.mock.results[0]?.value.execute).toHaveBeenCalledWith(
-      [`daoyuan:auth:preview:external-embed-attempt:v2:${attemptId}`],
-      [DAOYUAN_WIKI_LEGAL_VERSION],
+      [
+        `daoyuan:auth:preview:external-embed-attempt:v2:${attemptId}`,
+        `daoyuan:auth:preview:external-embed-attempt-claim:v1:${attemptId}`,
+      ],
+      [DAOYUAN_WIKI_LEGAL_VERSION, 'c'.repeat(64)],
     );
     expect(store.createScript.mock.results[1]?.value.execute).toHaveBeenCalledWith(
       [`daoyuan:auth:preview:external-embed-attempt:v2:${attemptId}`],

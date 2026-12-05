@@ -5,6 +5,7 @@ import { errors } from '@upstash/redis';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import type { RedisRestConfig } from '@daoyuan/redis/config';
 import { createRedisOperationDeadline } from '../operation-deadline';
+import { redactCommandEcho } from './command-echo';
 import { createUpstashRedisRuntime } from './redis-store';
 import { isExplicitNoScriptError } from './script-executor';
 
@@ -131,7 +132,10 @@ export function createUpstashSiteRateLimiter(
     if (!/^[a-f0-9]{64}$/u.test(subject)) {
       throw new TypeError('Invalid site rate-limit subject');
     }
-    const result = await runFailurePhase('site_rate_limit', () => limit(subject));
+    // The quota command carries the subject in its key.
+    const result = await runFailurePhase('site_rate_limit', () => limit(subject).catch((error: unknown) => {
+      throw redactCommandEcho(error, 'site_rate_limit');
+    }));
     if (
       result.reason === 'timeout'
       || typeof result.success !== 'boolean'

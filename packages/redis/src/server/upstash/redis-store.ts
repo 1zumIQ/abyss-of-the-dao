@@ -6,6 +6,7 @@ import type { RedisRestConfig } from '@daoyuan/redis/config';
 import type { RedisExpiry } from '../contracts/redis-string-store';
 import { createRedisOperationDeadline } from '../operation-deadline';
 import type { RedisStore } from '../redis-store';
+import { redactCommandEcho } from './command-echo';
 import { createRedisScriptExecutor } from './script-executor';
 
 type UpstashRedisRuntimeConfig = RedisRestConfig & {
@@ -27,7 +28,8 @@ type RunRedisOperation = <T>(operation: () => Promise<T>) => Promise<T>;
 export type UpstashRedisClientOptions = Readonly<{
   /**
    * Caller-owned diagnostic namespace; commands record `<prefix>.get`,
-   * `.set`, `.getdel`, `.hmget`, `.script` and `.ping` failure phases.
+   * `.set`, `.getdel`, `.hmget`, `.script` and `.ping` failure phases, and
+   * that label replaces any command or response echo in their errors.
    */
   failurePhasePrefix: string;
   runOperation?: RunRedisOperation;
@@ -53,6 +55,17 @@ function toUpstashSetOptions(expiry: RedisExpiry):
   throw new TypeError('Redis expiry must select exactly one unit');
 }
 
+/** Runs one command under its failure phase; its errors leave without command echoes. */
+function runCommand<T>(
+  operation: string,
+  runOperation: RunRedisOperation,
+  command: () => Promise<T>,
+): Promise<T> {
+  return runFailurePhase(operation, () => runOperation(command).catch((error: unknown) => {
+    throw redactCommandEcho(error, operation);
+  }));
+}
+
 export function createUpstashRedisStoreFromClient(
   redis: UpstashRedisClient,
   {
@@ -63,29 +76,29 @@ export function createUpstashRedisStoreFromClient(
   return {
     runOperation,
     get(key: string) {
-      return runFailurePhase(`${phase}.get`, () => runOperation(() => redis.get<unknown>(key)));
+      return runCommand(`${phase}.get`, runOperation, () => redis.get<unknown>(key));
     },
     async setIfAbsentWithExpiry(key: string, value: unknown, expiry: RedisExpiry) {
       const options = toUpstashSetOptions(expiry);
-      return runFailurePhase(`${phase}.set`, () => runOperation(async () => {
+      return runCommand(`${phase}.set`, runOperation, async () => {
         const result = await redis.set(key, value, options);
         if (result !== 'OK' && result !== null) {
           throw new TypeError('Redis SET NX returned an invalid result');
         }
         return result === 'OK';
-      }));
+      });
     },
     getAndDelete(key: string) {
-      return runFailurePhase(`${phase}.getdel`, () => runOperation(() => redis.getdel<unknown>(key)));
+      return runCommand(`${phase}.getdel`, runOperation, () => redis.getdel<unknown>(key));
     },
     hmget(key: string, ...fields: string[]) {
-      return runFailurePhase(`${phase}.hmget`, () => runOperation(() => redis.hmget<Record<string, unknown>>(key, ...fields)));
+      return runCommand(`${phase}.hmget`, runOperation, () => redis.hmget<Record<string, unknown>>(key, ...fields));
     },
     createScript(source) {
       const executor = createRedisScriptExecutor(redis, source);
       return {
         execute(keys, args) {
-          return runFailurePhase(`${phase}.script`, () => runOperation(() => executor.execute(keys, args)));
+          return runCommand(`${phase}.script`, runOperation, () => executor.execute(keys, args));
         },
       };
     },
@@ -127,8 +140,11 @@ export async function probeUpstashRedisReadinessFromClient(
     runOperation = (operation) => operation(),
   }: UpstashRedisClientOptions,
 ): Promise<void> {
-  await runFailurePhase(`${phase}.ping`, async () => {
-    const response = await runOperation(() => redis.ping());
+  const operation = `${phase}.ping`;
+  await runFailurePhase(operation, async () => {
+    const response = await runOperation(() => redis.ping()).catch((error: unknown) => {
+      throw redactCommandEcho(error, operation);
+    });
     if (response !== 'PONG') throw new Error('Redis readiness response is invalid');
   });
 }

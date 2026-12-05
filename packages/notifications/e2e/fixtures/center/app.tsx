@@ -10,6 +10,7 @@ import { NotificationPreview } from '../../../src/administration/ui/notification
 import { NotificationAdministrationHostProvider } from '../../../src/administration/ui/host';
 import type { NotificationAdministrationHost } from '../../../src/administration/ui/host-contract';
 import { RecipientPicker, type PickedRecipient } from '../../../src/administration/ui/recipient-picker';
+import { longOptionLabel } from './values';
 
 const query = new URLSearchParams(window.location.search);
 const mode = query.get('mode') ?? 'list';
@@ -18,6 +19,8 @@ const longList = query.has('long');
 const unbrokenTitle = query.has('unbroken')
   ? 'https://workshop.example/announcements/illustration-pipeline-maintenance-window-and-asset-storage-migration'
   : null;
+// The fourth theme takes the longest accepted label.
+const fourthLabel = query.has('longLabel') ? longOptionLabel : 'Theme 4';
 const imageWidth = Number(query.get('imageWidth') ?? 400);
 const imageHeight = Number(query.get('imageHeight') ?? 300);
 
@@ -46,7 +49,7 @@ const detail: NotificationDetails = {
     id: 'theme-poll', question: 'Choose the next illustration theme', type: 'single',
     selectedOptionIds: [], voterCount: 0,
     options: [3, 2, 4, 5].map((count, index) => ({
-      id: `theme-${index + 1}`, label: `Theme ${index + 1}`, votes: 0, rank: index + 1,
+      id: `theme-${index + 1}`, label: index === 3 ? fourthLabel : `Theme ${index + 1}`, votes: 0, rank: index + 1,
       images: Array.from({ length: count }, (_, image) => ({
         src: schematic(index + 1, image + 1), alt: `Theme ${index + 1}, image ${image + 1}`,
       })),

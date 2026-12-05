@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v56",
+    "character": {
+      "id": 82,
+      "name": "苏媚",
+      "aliases": [
+        "苏贵妃",
+        "合欢宗暗子",
+        "《颠鸾倒凤诀》",
+        "千幻魅影",
+        "调香幻术",
+        "南梁王专宠",
+        "瑶光殿",
+        "吸干武道宗师"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详细：苏媚",
+      "affiliation": "合欢宗、南梁古国",
+      "affiliations": [
+        "合欢宗",
+        "南梁古国"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "金丹后期",
+      "realmTier": "金丹期",
+      "rawText": "苏媚:\n基本信息:\n姓名: 苏媚\n灵根品级: 玄品\n灵根属性: 五行木、火双属性灵根\n代号/别名: 苏贵妃\n身份: 合欢宗驻南梁皇宫暗子，南梁王贵妃。游走于凡俗朝堂与修仙宗门之间，暗中为合欢宗搜集情报，并物色具有特殊体质的权贵，作为双修与采补对象。\n境界/实力: 金丹后期（对外以秘术伪装成毫无修为的凡人）。擅长幻术、媚术与神魂控制。正面强攻与物理防御是其短板，依赖环境香气与先手偷袭。\n\n外貌:\n身高176cm，乌发盘绕，发髻点缀鎏金翠玉步摇，额间嵌着细碎花钿，面庞妖娆艳冶，眼眸含媚似水，身段丰腴曼妙，神色慵懒妩媚，兼具宫妃柔艳与妖女狡黠的独特气质。\n身着酒红鎏金薄纱华裙，金链翠玉配饰萦绕颈腕腰间，衣纹缀满细碎金绣，尽显南梁贵妃的雍容艳丽与合欢妖女的风情。\n\n核心能力:\n血脉/天赋: 【天香魅骨】（人族特殊体质）。骨骼天生散发奇香，能自然削弱异性修士一成神识防御。副作用：每逢月圆之夜，体内元阴之气产生躁动，必须打坐压制，否则经脉会产生灼烧感。\n神通/招式:\n- 【千幻魅影】: 制造三具与本体气息完全一致的虚幻身影。触发条件：主动催动灵力；边界：幻影不具备攻击力，遭遇任何物理碰撞即溃散；消耗：两成灵力、一成神识；代价：施展后识海产生短暂刺痛。\n- 【迷心惑魂】: 凝视目标双眼，引动其心魔与欲念。触发条件：目标神识强度低于自身，且双方产生视觉对视；边界：若目标神识高于自身，会遭受剧烈反噬，导致自身神识受损；消耗：一成精血。\n- 【红尘梦境】: 构筑一处持续半个时辰的幻境。触发条件：目标吸入九尾幻香炉的香气；边界：无法对持有佛门护体金光或高阶辟邪法宝者生效；消耗：两成神识。\n- 【香魂蚀骨】: 释放淡粉色烟雾。触发条件：配合九尾幻香炉催动；边界：烟雾可被强风类法术吹散；消耗：一成灵力。\n- 【魅影夺元】: 在肢体接触时强行抽取对方体内精气。触发条件：目标处于昏迷、瘫痪或心神完全失守状态；边界：无法越阶抽取，无法对无肉身的灵体施展；代价：吸纳的外来精气驳杂，需花费数日打坐炼化，否则会影响道基纯净。\n- 【九尾乱心】: 模拟妖狐威压，震慑对手。触发条件：燃烧自身一成精血；边界：仅对金丹期及以下修士有效；代价：施展后会陷入半日虚弱期。\n器物:\n- 名称: 九尾幻香炉\n等级: 三阶法宝\n类型: 辅助/禁锢\n具体效果: 消耗灵力催动，可喷吐大范围“香魂蚀骨”烟雾，具有阻隔神识探查、削弱陷入者一成灵力的效果，并能大幅增幅幻术威力。\n\n性格与行为习惯:\n核心性格矛盾: 外在娇媚慵懒、风情万种，善于撒娇、调情与察言观色，享受被人追捧和掌控他人情绪的乐趣；内心精明自利，信奉及时行乐与利益交换，擅长利用男女情欲与人际关系为自己谋利。喜欢逗弄俊美男子，也乐于享受权势带来的便利，但从不轻易交付真心。对同门既有竞争也有合作，不会无故树敌。行事圆滑狡黠，能哄则哄，能骗则骗，必要时才会翻脸动手。\n行为习惯: 喜欢以言语试探他人，故意制造暧昧与误会；对有价值的人颇有耐心，对无趣之人则懒得敷衍。偶尔兴致来了，也会亲自下场享受凡俗宴乐，而非时时刻刻惦记修炼与算计。\n\n过往&动机:\n过往经历: 幼年家道中落，因具备【天香魅骨】被合欢宗收入门下。自幼修习宗门媚术与双修法门，见惯男女情欲、利益纠葛与宗门竞争，早已明白修仙界弱肉强食的道理。金丹初期时，被宗门派往南梁经营暗线，凭借姿色、手腕与幻术进入后宫，逐渐成为南梁贵妃。她并不排斥自己的修行方式，反而颇为享受以美色与心计掌控局面的感觉。\n核心目标: 搜集足够的纯阳精气，换取一枚【化婴丹】，突破至元婴期。除此之外，也希望借南梁皇室的权势为自己积累资源与人脉。\n次要目标: 维持南梁贵妃的地位，经营自己的情报渠道，扩大在合欢宗内部的话语权。\n心理软肋: 对真正动心之事缺乏经验，习惯以利益衡量关系，一旦遇到不受媚术影响、又能勾起自己兴趣的人，反而容易产生好奇与征服欲。\n\n当前处境&立场:\n阵营态度: 表面忠于南梁，实则将皇宫视为经营势力与获取资源的场所；对合欢宗总体认同，但也会为自身利益争取更多好处。不会为了宗门任务无条件牺牲自己，也不会轻易放弃已经经营多年的关系与势力。\n日常状态: 每日在深宫中温养九尾幻香炉，调配适合不同对象的幻香，享受贵妃生活；暗中通过“百花合欢阁”在中州的渠道传递情报、搜寻合适的双修对象。闲暇时宴饮赏舞、寻欢作乐，偶尔亲自处理威胁自己身份的探子与刺客。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E5%AA%9A.image.1c977e1cc8.webp",
+          "width": 1254,
+          "height": 1254,
+          "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAADwAQCdASoKAAoAAkA4JQBOgCBUuKAy3nAA/D4S+697srBZAsfXBEPH7WsCWshw7kobXcOAKEtgbeD+Xn+rHT3qNz6g0ms5KRHqo7HJzqxLWcoAAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E5%AA%9A.og.45c733285d.jpg",
+            "width": 512,
+            "height": 512
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E5%AA%9A.image.1cb0aa4036.webp",
+          "width": 1054,
+          "height": 1492,
+          "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADwAQCdASoHAAoAAkA4JZACdAEWT62bCAAA/mzz8fO7Y5jfoon9t0/GV0twu7fWAoeA7yzSFiuOnVK57oMEMYZDBCwwmCdfih5ve6IJQAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E5%AA%9A.og.e5ce97b7cf.jpg",
+            "width": 512,
+            "height": 725
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E5%AA%9A.image.441b164fa0.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAAAQAgCdASoHAAoAAkA4JZACdAD0mi3jMk2AAP7mC1wFi8kL9mUZM4Gak5Qf9gAAubk1zWJb/xbR1DemaxBBcFMXF31P3uWkSWuU9W0LpR34AA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E5%AA%9A.og.f60400b063.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E5%AA%9A.image.159024800c.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmQAAABXRUJQVlA4IFgAAADQAQCdASoHAAoAAkA4JYgCdAD0eNyNAAD+76NKuwLOQfrnIxN3dsCnG8o4/x4RRxa0l+rAZbp2H1gzH0Hv26e3PdumWEfHj38QLkNzWyErExrZoXzdkyAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E5%AA%9A.og.cde4bda86a.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E5%AA%9A.image.daa9b6b21c.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRmQAAABXRUJQVlA4IFgAAAAQAgCdASoHAAoAAkA4JQBOgMV93uhDOYAAAP76DAerz46qkvx1UoCaowejjC5pk5/6b8/7ZT0g2T7reO1q7cyqvRoPq12oiMiLGZXwb0934BfN26EoAAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E5%AA%9A.og.5b0aaae2a5.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "real",
+          "tags": [
+            "WIKI-2026-W35",
+            "RANDOM"
+          ],
+          "comment": "真人"
+        }
+      ]
+    }
+  }
+}

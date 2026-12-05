@@ -9,14 +9,18 @@ import {
   decodeAuthResultChannelMessage,
   decodeAuthResultMessage,
 } from '@daoyuan/auth/contracts';
+import { translate } from '@daoyuan/i18n/core';
 import type { DiscordOAuthRuntimeConfig } from '@daoyuan/auth/wiki/config';
+import { callbackMessages } from './callback-messages';
 import { createOAuthCallbackPages } from './callback-response';
 
 const {
   createOAuthCallbackResponse,
   createOAuthRecoveryResponse,
   createOAuthStartErrorResponse,
+  createOAuthUnconfirmedRelayResponse,
 } = createOAuthCallbackPages({ 'Cache-Control': 'private, no-store' });
+const t = (key: keyof typeof callbackMessages.en) => translate(callbackMessages, 'en', key);
 
 const CONFIG: DiscordOAuthRuntimeConfig = {
   environment: 'development',
@@ -246,6 +250,18 @@ describe('OAuth callback response', () => {
     const [key, value] = browser.sessionStorage.setItem.mock.calls[0]!;
     expect(key).toBe(AUTH_SESSION_STORAGE_RESULT_KEY);
     expect(decodeAuthResultMessage(JSON.parse(value))).toMatchObject({ ok: true, surface: 'settings' });
+  });
+
+  it('keeps an unconfirmed relay outcome open in its popup without browser transport', async () => {
+    const opener = { closed: false, postMessage: vi.fn(), focus: vi.fn() };
+    const response = createOAuthUnconfirmedRelayResponse();
+    const { page, browser, broadcast } = await openCallbackPage(response, { opener, canClose: true });
+
+    expect(response.status).toBe(503);
+    expect(within(page.body).getByRole('heading', { level: 1, name: t('unconfirmed') })).toBeVisible();
+    expect(browser.close).not.toHaveBeenCalled();
+    expect(opener.postMessage).not.toHaveBeenCalled();
+    expect(broadcast.postMessage).not.toHaveBeenCalled();
   });
 
   it.each([

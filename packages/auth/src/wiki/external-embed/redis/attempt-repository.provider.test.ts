@@ -17,12 +17,27 @@ import { RedisExternalEmbedAttemptRepository } from './attempt-repository';
 
 describeRedisProvider('DAOYUAN_TEST_AUTH_EMBED_REDIS', 'Upstash external embed Auth attempt provider contract', () => {
   const environment = 'development' as const;
-  const attemptId = randomBytes(24).toString('base64url');
   const namespace = randomUUID().replace(/-/gu, '');
-  const key = `daoyuan:auth:${environment}:external-embed-attempt:v2:${attemptId}`;
   const digest = 'd'.repeat(64);
+  const claimDigest = 'c'.repeat(64);
+  const usedKeys: string[] = [];
   let redis: Redis;
   let repository: RedisExternalEmbedAttemptRepository;
+
+  /** A fresh attempt's keys, registered for cleanup. */
+  function attemptKeys() {
+    const attemptId = randomBytes(24).toString('base64url');
+    const key = `daoyuan:auth:${environment}:external-embed-attempt:v2:${attemptId}`;
+    const claimKey = `daoyuan:auth:${environment}:external-embed-attempt-claim:v1:${attemptId}`;
+    usedKeys.push(key, claimKey);
+    return { attemptId, key, claimKey };
+  }
+
+  /** Both remaining lifetimes, read in one transaction so they compare exactly. */
+  async function lifetimes(key: string, claimKey: string) {
+    const [attempt, claim] = await redis.multi().pttl(key).pttl(claimKey).exec<[number, number]>();
+    return { attempt, claim };
+  }
 
   beforeAll(() => {
     redis = createRedisProviderClient(requireRedisRestConfig(process.env));
@@ -34,10 +49,11 @@ describeRedisProvider('DAOYUAN_TEST_AUTH_EMBED_REDIS', 'Upstash external embed A
 
   afterAll(async () => {
     if (!redis) return;
-    await assertRedisKeysCleaned(redis, [key], `external Auth namespace ${namespace}`);
+    await assertRedisKeysCleaned(redis, usedKeys, `external Auth namespace ${namespace}`);
   });
 
-  it('preserves TTL across CAS transitions and consumes the first result with GETDEL', async () => {
+  it('preserves TTL across CAS transitions, binds the claim and consumes the first result with GETDEL', async () => {
+    const { attemptId, key } = attemptKeys();
     await expect(repository.create(
       attemptId,
       digest,
@@ -47,8 +63,9 @@ describeRedisProvider('DAOYUAN_TEST_AUTH_EMBED_REDIS', 'Upstash external embed A
     const createdTtl = await redis.ttl(key);
     expect(createdTtl).toBeGreaterThan(240);
 
-    await expect(repository.claim(attemptId)).resolves.toBe(DAOYUAN_WIKI_LEGAL_VERSION);
-    await expect(repository.claim(attemptId)).resolves.toBeNull();
+    await expect(repository.claim(attemptId, claimDigest)).resolves.toBe(DAOYUAN_WIKI_LEGAL_VERSION);
+    await expect(repository.claim(attemptId, claimDigest)).resolves.toBe(DAOYUAN_WIKI_LEGAL_VERSION);
+    await expect(repository.claim(attemptId, 'e'.repeat(64))).resolves.toBeNull();
     const startedTtl = await redis.ttl(key);
     expect(startedTtl).toBeGreaterThan(240);
     expect(startedTtl).toBeLessThanOrEqual(createdTtl);
@@ -73,5 +90,39 @@ describeRedisProvider('DAOYUAN_TEST_AUTH_EMBED_REDIS', 'Upstash external embed A
     });
     await expect(repository.consume(attemptId)).resolves.toBeNull();
     await expect(redis.exists(key)).resolves.toBe(0);
+  });
+
+  it('refuses the bound claim once the attempt completed and once it was consumed', async () => {
+    const { attemptId } = attemptKeys();
+    await repository.create(attemptId, digest, DAOYUAN_WIKI_LEGAL_VERSION, 300);
+    await expect(repository.claim(attemptId, claimDigest)).resolves.toBe(DAOYUAN_WIKI_LEGAL_VERSION);
+    await expect(repository.complete(attemptId, { ok: false, error: 'cancelled' })).resolves.toBe(true);
+
+    await expect(repository.claim(attemptId, claimDigest)).resolves.toBeNull();
+    await expect(repository.consume(attemptId)).resolves.toMatchObject({ status: 'completed' });
+    await expect(repository.claim(attemptId, claimDigest)).resolves.toBeNull();
+  });
+
+  it('keeps the binding within the attempt lifetime across a repeated claim', async () => {
+    const { attemptId, key, claimKey } = attemptKeys();
+    await repository.create(attemptId, digest, DAOYUAN_WIKI_LEGAL_VERSION, 300);
+    await repository.claim(attemptId, claimDigest);
+    const claimed = await lifetimes(key, claimKey);
+    expect(claimed.claim).toBeGreaterThan(0);
+    expect(claimed.claim).toBeLessThanOrEqual(claimed.attempt);
+
+    await expect(repository.claim(attemptId, claimDigest)).resolves.toBe(DAOYUAN_WIKI_LEGAL_VERSION);
+    const repeated = await lifetimes(key, claimKey);
+    expect(repeated.claim).toBeLessThanOrEqual(repeated.attempt);
+    expect(repeated.claim).toBeLessThanOrEqual(claimed.claim);
+  });
+
+  it('expires the binding with the attempt', async () => {
+    const { attemptId, key, claimKey } = attemptKeys();
+    await repository.create(attemptId, digest, DAOYUAN_WIKI_LEGAL_VERSION, 1);
+    await expect(repository.claim(attemptId, claimDigest)).resolves.toBe(DAOYUAN_WIKI_LEGAL_VERSION);
+
+    await expect.poll(() => redis.exists(key, claimKey), { timeout: 5_000, interval: 250 }).toBe(0);
+    await expect(repository.claim(attemptId, claimDigest)).resolves.toBeNull();
   });
 });

@@ -169,6 +169,7 @@ function createPreview(
       status: 'exact',
       coreVersion: '5.2.0',
     },
+    baseline: 0,
     undoDepth: 0,
     packageIntentDirection,
     projection,

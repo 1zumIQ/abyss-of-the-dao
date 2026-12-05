@@ -23,6 +23,7 @@
     "./ui/client/ReviewSubmissionModal": "./src/ui/client/ReviewSubmissionModal.tsx",
     "./ui/client/decision-form": "./src/ui/client/decision-form.tsx",
     "./ui/client/inline-data-state": "./src/ui/client/inline-data-state.tsx",
+    "./ui/client/publication-recovery": "./src/ui/client/publication-recovery.tsx",
     "./ui/client/publication-retry": "./src/ui/client/publication-retry.tsx",
     "./ui/client/review-data-failure": "./src/ui/client/review-data-failure.tsx",
     "./ui/client/review-workspace": "./src/ui/client/review-workspace.tsx",
@@ -50,6 +51,7 @@
     "./ui/review-queue": "./src/ui/review-queue.tsx",
     "./ui/review.css": "./src/ui/review.css",
     "./ui/routes": "./src/ui/routes/index.ts",
+    "./testing/layout-fixtures": "./testing/layout-fixtures.ts",
     "./testing/messages": "./testing/messages.ts",
     "./ui/text-diff-scope-hint": "./src/ui/text-diff-scope-hint.tsx"
   },

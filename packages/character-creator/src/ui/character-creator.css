@@ -89,7 +89,9 @@
 .cc-root .cc-icon-button--xs { inline-size: 1.5rem; block-size: 1.5rem; font-size: .875rem; }
 .cc-root .cc-preset-trigger { display: inline-flex; align-items: center; justify-content: center; gap: .25rem; flex: 0 0 auto; min-inline-size: 1.5rem; min-block-size: 1.5rem; padding: 0 .25rem; border-radius: var(--radius-full); color: var(--text-faint); font-size: .8125rem; }
 .cc-root .cc-preset-trigger:hover:enabled { color: var(--gold-bright); background: var(--accent); }
-.cc-badge { display: inline-flex; align-items: center; block-size: 1.25rem; padding: 0 .5rem; border: 1px solid var(--line-gold); border-radius: var(--radius-full); color: var(--text); font-size: .6875rem; font-weight: 500; white-space: nowrap; }
+/* A badge stays on one line and never outgrows its container; text too long for it ends in an ellipsis. */
+.cc-badge { display: inline-flex; align-items: center; min-inline-size: 0; max-inline-size: 100%; block-size: 1.25rem; padding: 0 .5rem; border: 1px solid var(--line-gold); border-radius: var(--radius-full); color: var(--text); font-size: .6875rem; font-weight: 500; white-space: nowrap; }
+.cc-badge__text { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 .cc-radio { display: grid; place-items: center; inline-size: 1.125rem; block-size: 1.125rem; flex: 0 0 auto; border: 1px solid var(--line-strong); border-radius: 50%; }
 .cc-radio__fill { inline-size: .5rem; block-size: .5rem; border-radius: 50%; background: var(--gold); }
 
@@ -270,8 +272,9 @@ section.cc-panel__editor { display: flex; flex-direction: column; gap: .5rem; }
 :is(.cc-row--open, .cc-fortune--open) { background: var(--panel-raised); }
 .cc-root :is(.cc-row__main, .cc-fortune__main) { display: grid; grid-template-columns: minmax(0, 1fr) 1rem var(--cc-trail); column-gap: .75rem; row-gap: .125rem; align-items: baseline; inline-size: 100%; min-inline-size: 0; padding: .625rem var(--cc-inset); text-align: start; }
 :is(.cc-row__title, .cc-fortune__name) { grid-column: 1; grid-row: 1; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 .5rem; min-inline-size: 0; font: 600 var(--text-md)/1.4 var(--cc-serif); }
-/* Details break between their parts, never inside a word. */
-:is(.cc-row__meta, .cc-fortune__kind, .cc-companion__meta) { min-inline-size: 0; color: var(--text-faint); font: 400 var(--text-xs)/1.4 var(--cc-sans); letter-spacing: 0; overflow-wrap: normal; word-break: keep-all; }
+/* Details break between their parts, not inside a word; only a word longer than the whole line breaks where it
+   must, so it stays inside the item. */
+:is(.cc-row__meta, .cc-fortune__kind, .cc-companion__meta) { min-inline-size: 0; color: var(--text-faint); font: 400 var(--text-xs)/1.4 var(--cc-sans); letter-spacing: 0; overflow-wrap: anywhere; word-break: keep-all; }
 .cc-fortune__kind { color: var(--chart-3, var(--info)); }
 .cc-fortune--true .cc-fortune__kind, .cc-chosen__item .cc-fortune__kind { color: var(--gold); }
 :is(.cc-row__text, .cc-fortune__text) { grid-column: 1 / -1; grid-row: 2; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--text-muted); font-size: var(--text-xs); line-height: 1.65; }
@@ -328,10 +331,12 @@ section.cc-panel__editor { display: flex; flex-direction: column; gap: .5rem; }
 .cc-option__text { grid-column: 2 / span 2; color: var(--text-muted); font-size: var(--text-xs); line-height: 1.5; }
 .cc-editor-panel:focus-within { border-color: var(--line-gold); }
 .cc-root .cc-editor-panel__text { display: block; inline-size: 100%; min-block-size: 12.5rem; padding: 0 var(--cc-inset) .75rem; border: 0; outline: 0; background: transparent; color: var(--text); font-size: var(--text-md); line-height: 1.85; resize: none; }
+.cc-editor-panel__issues { margin: 0 var(--cc-inset) .75rem; }
 
 /* Overview (命格) */
 .cc-overview { display: flex; flex-direction: column; background: var(--panel); }
-.cc-overview--aside { flex: 0 0 18rem; min-block-size: 0; border-inline-start: 1px solid var(--line); }
+/* The aside keeps its width whatever its text holds, so the editor beside it keeps the rest of the frame. */
+.cc-overview--aside { flex: 0 0 18rem; min-inline-size: 0; min-block-size: 0; border-inline-start: 1px solid var(--line); }
 .cc-overview--sheet { position: absolute; inset: auto 0 0; z-index: 11; block-size: 86%; border-block-start: 1px solid var(--line); border-radius: var(--radius-xl) var(--radius-xl) 0 0; box-shadow: var(--shadow-lg); animation: cc-sheet-in var(--duration-slow) var(--ease-out); }
 @keyframes cc-sheet-in { from { transform: translateY(1.5rem); opacity: 0; } }
 .cc-scrim { position: absolute; inset: 0; z-index: 10; background: var(--modal-backdrop); }
@@ -501,10 +506,12 @@ section.cc-panel__editor { display: flex; flex-direction: column; gap: .5rem; }
 .cc-root .cc-preset__identity h2 { font: 600 var(--text-xl)/1.3 var(--cc-serif); letter-spacing: 0; margin-block-end: .25rem; }
 .cc-preset__identity > .cc-muted { font-size: var(--text-xs); }
 .cc-preset__story { grid-column: 1 / -1; display: grid; gap: .625rem; }
-.cc-source { display: flex; justify-content: flex-end; align-items: baseline; gap: .375rem; min-inline-size: 0; max-inline-size: 70%; margin-inline-start: auto; font-size: .75rem; color: var(--text-muted); }
-.cc-source a { display: inline-flex; align-items: center; gap: .25rem; min-inline-size: 0; }
+/* The link keeps at least 4em (its icon and the start of its name) beside the version, and the name gives way
+   first. A version that would leave it less takes a line of its own, where it wraps. */
+.cc-source { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: .125rem .375rem; min-inline-size: 0; max-inline-size: 70%; margin-inline-start: auto; font-size: .75rem; color: var(--text-muted); }
+.cc-source a { display: inline-flex; justify-content: flex-end; align-items: center; gap: .25rem; flex: 1 1 4em; min-inline-size: 0; }
 .cc-source__name { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cc-source .cc-meta__version { flex: 0 0 auto; white-space: nowrap; }
+.cc-source .cc-meta__version { min-inline-size: 0; text-align: end; }
 .cc-preset__actions { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; align-items: stretch; gap: .25rem; }
 .cc-preset__details { grid-column: 1 / -1; display: grid; gap: .75rem; border-block-start: 1px solid var(--line); padding-block-start: 1rem; }
 .cc-preset__details h3 { color: var(--gold); }

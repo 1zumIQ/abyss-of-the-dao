@@ -1,9 +1,11 @@
 /** @vitest-environment jsdom */
 
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { reviewDataKeys } from '@daoyuan/review/ui/data/keys';
+import { reviewPublicationApiPath } from '@daoyuan/review/ui/routes';
 import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { SWRConfig } from 'swr';
+import useSWR, { SWRConfig } from 'swr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { messages } from './messages';
@@ -30,13 +32,23 @@ const accepted: Reply = {
   },
 };
 
-/** The retry endpoint as the browser reaches it, answering each POST from a queue. */
+/**
+ * The retry endpoint as the browser reaches it, answering each POST from a queue. While
+ * unavailable, the publication read answers 503.
+ */
 function createRetryApi() {
   const replies: Reply[] = [];
   const posts: { clientRequestId: string; body: Record<string, unknown> }[] = [];
+  let publicationReadable = true;
   const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const href = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     const path = new URL(href, window.location.origin).pathname;
+    if (path === reviewPublicationApiPath(releasePublicationId) && !publicationReadable) {
+      return new Response(JSON.stringify({
+        schemaVersion: 1,
+        data: { code: 'REVIEW_INFRASTRUCTURE_FAILED', message: 'GET unavailable' },
+      }), { status: 503 });
+    }
     if (init?.method !== 'POST' || path !== attemptsPath) {
       return new Response(JSON.stringify({ schemaVersion: 1, data: { items: [], nextCursor: null } }), { status: 200 });
     }
@@ -49,8 +61,25 @@ function createRetryApi() {
       headers: { 'Content-Type': 'application/json' },
     });
   });
-  return { fetch: fetchStub, posts, reply: (...next: Reply[]) => replies.push(...next) };
+  return {
+    fetch: fetchStub,
+    posts,
+    reply: (...next: Reply[]) => replies.push(...next),
+    setPublicationReadable: (readable: boolean) => { publicationReadable = readable; },
+  };
 }
+
+/** A mounted view of the publication, which reads it through the same cache key as its page. */
+function PublicationView() {
+  const { data } = useSWR(reviewDataKeys.publication(releasePublicationId), async () => {
+    const response = await fetch(reviewPublicationApiPath(releasePublicationId));
+    if (!response.ok) throw new Error(`Publication read failed with ${response.status}`);
+    return response.json();
+  });
+  return data ? <p>{publicationShown}</p> : null;
+}
+
+const publicationShown = 'Publication shown';
 
 let api: ReturnType<typeof createRetryApi>;
 
@@ -63,9 +92,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderRetry(props: Partial<Parameters<typeof PublicationRetry>[0]> = {}) {
+function renderRetry(
+  props: Partial<Parameters<typeof PublicationRetry>[0]> = {},
+  options: Readonly<{ withPublicationView?: boolean }> = {},
+) {
+  const cache = new Map();
   const element = (next: Partial<Parameters<typeof PublicationRetry>[0]>) => (
-    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+    <SWRConfig value={{ provider: () => cache, dedupingInterval: 0, shouldRetryOnError: false }}>
+      {options.withPublicationView ? <PublicationView /> : null}
       <PublicationRetry releasePublicationId={releasePublicationId} targetLabel={targetLabel} {...next} />
     </SWRConfig>
   );
@@ -98,11 +132,10 @@ describe('PublicationRetry command outcome', () => {
     expect(api.posts[0]!.clientRequestId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u);
   });
 
-  it('never presents or resubmits a committed retry when the refresh fails', async () => {
-    const onProjectionRefresh = vi.fn()
-      .mockRejectedValueOnce(new Error('GET unavailable'))
-      .mockResolvedValue(undefined);
-    renderRetry({ onProjectionRefresh });
+  it('never presents or resubmits a committed retry when the shown publication fails to reload', async () => {
+    renderRetry({}, { withPublicationView: true });
+    expect(await screen.findByText(publicationShown)).toBeVisible();
+    api.setPublicationReadable(false);
 
     confirmRetry();
 
@@ -116,13 +149,14 @@ describe('PublicationRetry command outcome', () => {
   });
 
   it('reloads the status of a committed retry without resubmitting it', async () => {
-    const onProjectionRefresh = vi.fn()
-      .mockRejectedValueOnce(new Error('GET unavailable'))
-      .mockResolvedValue(undefined);
-    renderRetry({ onProjectionRefresh });
+    renderRetry({}, { withPublicationView: true });
+    expect(await screen.findByText(publicationShown)).toBeVisible();
+    api.setPublicationReadable(false);
     confirmRetry();
+    const reload = await screen.findByRole('button', { name: t('publicationretry.reloadPublicationStatus') });
+    api.setPublicationReadable(true);
 
-    fireEvent.click(await screen.findByRole('button', { name: t('publicationretry.reloadPublicationStatus') }));
+    fireEvent.click(reload);
 
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: t('publicationretry.reloadPublicationStatus') })).not.toBeInTheDocument();

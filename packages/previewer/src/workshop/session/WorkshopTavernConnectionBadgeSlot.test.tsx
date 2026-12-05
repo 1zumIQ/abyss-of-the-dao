@@ -27,9 +27,11 @@ import { WorkshopTavernConnectionBadgeSlot } from './WorkshopTavernConnectionBad
 const testState = vi.hoisted(() => ({
   bridge: null as WorkshopTavernBridgeClient | null,
   subscriberLoaded: vi.fn(),
+  documentBridgeStarted: vi.fn<(reportingAvailable: boolean) => void>(),
 }));
 
 vi.mock('@daoyuan/previewer/workshop/client/tavern-bridge', () => ({
+  activateBrowserWorkshopTavernBridgeForDocument: testState.documentBridgeStarted,
   getBrowserWorkshopTavernBridgeClient: () => {
     if (testState.bridge === null) throw new Error('Missing bridge fixture');
     return testState.bridge;
@@ -111,6 +113,7 @@ describe('WorkshopTavernConnectionBadgeSlot', () => {
     restoreWindowParent();
     testState.bridge = null;
     testState.subscriberLoaded.mockClear();
+    testState.documentBridgeStarted.mockClear();
   });
 
   afterEach(() => {
@@ -135,6 +138,19 @@ describe('WorkshopTavernConnectionBadgeSlot', () => {
     await waitFor(() => expect(testState.subscriberLoaded)
       .toHaveBeenCalledTimes(1));
     await waitFor(() => expect(fixture.bridge.connect).toHaveBeenCalledTimes(1));
+  });
+
+  it('starts the document bridge itself in embed mode only', async () => {
+    testState.bridge = createBridgeFixture().bridge;
+
+    const independent = render(<WorkshopTavernConnectionBadgeSlot reportingAvailable />);
+    await act(async () => Promise.resolve());
+    expect(testState.documentBridgeStarted).not.toHaveBeenCalled();
+    independent.unmount();
+
+    setWindowParent({ postMessage: () => undefined });
+    render(<WorkshopTavernConnectionBadgeSlot reportingAvailable />);
+    await waitFor(() => expect(testState.documentBridgeStarted).toHaveBeenCalledWith(true));
   });
 
   // The labels belong to @daoyuan/workshop-client's shell catalog, which that

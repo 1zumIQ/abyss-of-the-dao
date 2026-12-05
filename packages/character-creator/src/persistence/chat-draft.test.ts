@@ -74,8 +74,29 @@ describe('chat-scoped drafts and read-only legacy import', () => {
     store.save(data);
     expect(JSON.parse(store.raw()!)).toEqual({ schemaVersion: 4, data });
   });
+  it('reads frozen shipped v4 bytes and saves them back unchanged', () => {
+    const raw = '{"data":{"pending":null,"step":3,"values":{"companions":[],"mode":"simple","opening":{"kind":"fixed","text":"晨光照进山门。"},'
+      + '"protagonist":{"appearance":"","fortunes":[],"gender":"","identity":"游方散修","name":"青禾","race":"人族","realm":"凡人（DC:0）","spiritRoot":"","techniques":[]},'
+      + '"random":{"candidates":[],"cheat":false,"customSelection":false,"ero":false,"fortuneRolls":0,"heavy":false,"selected":[],"spiritRootResult":null,"spiritRootRolls":0}}},"schemaVersion":4}';
+    localStorage.setItem(openingDraftKey(target), raw);
+    const store = createOpeningDraftStore(localStorage, target);
+    const restored = store.load()!;
+    expect(restored).toMatchObject({ step: 3, values: { opening: { kind: 'fixed', text: '晨光照进山门。' }, protagonist: { identity: '游方散修' } } });
+    store.save(restored);
+    expect(store.raw()).toBe(raw);
+  });
+  it('saves a fixed first turn that breaks the format rules as v5, which v4 cannot hold', () => {
+    const values = createOpeningDraft(); values.protagonist.identity = '游方散修';
+    values.opening = { kind: 'fixed', text: '<p>A traveler reaches the gate.</p>' };
+    const data = { values, step: 3, pending: null };
+    createOpeningDraftStore(localStorage, target).save(data);
+    const stored: unknown = JSON.parse(localStorage.getItem(openingDraftKey(target))!);
+    expect(stored).toEqual({ schemaVersion: 5, data });
+    expect(openingChatDraftCodec.safeDecode({ ...stored as object, schemaVersion: 4 }).success).toBe(false);
+    expect(createOpeningDraftStore(localStorage, target).load()).toEqual(data);
+  });
   it('rejects a future envelope even with otherwise valid pending data', () => {
-    const raw = JSON.stringify({ ...rawPendingV53, schemaVersion: 5 });
+    const raw = JSON.stringify({ ...rawPendingV53, schemaVersion: openingChatDraftCodec.schemaVersion + 1 });
     localStorage.setItem(openingDraftKey(target), raw);
     const store = createOpeningDraftStore(localStorage, target);
     expect(() => store.load()).toThrow(storageFailure('future'));
@@ -298,7 +319,7 @@ describe('draft storage failure evidence', () => {
     expect(caught(() => store.save(draft()))).toMatchObject({ code: 'corrupt', cause: corrupt });
     expect(store.raw()).toBe('{not json');
 
-    localStorage.setItem(openingDraftKey(target), JSON.stringify({ schemaVersion: 5, data: {} }));
+    localStorage.setItem(openingDraftKey(target), JSON.stringify({ schemaVersion: openingChatDraftCodec.schemaVersion + 1, data: {} }));
     const future = caught(() => store.load());
     expect(future).toMatchObject({ code: 'future' });
     expect(future.cause).toMatchObject({ name: 'ZodError' });

@@ -86,6 +86,10 @@ const notices: Record<
     title: "Tavern connection timed out",
     message: "Character refresh did not become available within 20 seconds. Check Tavern script loading, save your work, and refresh the Tavern page to retry.",
   },
+  'controller-load-failed': {
+    title: "Workshop failed to load",
+    message: "The Workshop controller script could not be downloaded or run. Check your network and script loading, save your work, and refresh the Tavern page to retry.",
+  },
   'controller-timeout': {
     title: "Workshop startup timed out",
     message: "The Workshop controller did not become ready within 20 seconds. Check your network and script loading, save your work, and refresh the Tavern page to retry.",

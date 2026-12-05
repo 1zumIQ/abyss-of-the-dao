@@ -51,6 +51,7 @@ import {
 } from './client';
 import {
   initialWikiEntryForm,
+  sameWikiEntryForm,
   wikiEntryContentOfForm,
   type WikiEntryForm,
 } from './entry-form';
@@ -234,12 +235,22 @@ function WikiEntryEditor({
   const [form, setForm] = useState<WikiEntryForm>(() => initialWikiEntryForm(view));
   /** The head this form was loaded from; every command names it as its base. */
   const [base, setBase] = useState<string | null>(view.head?.revision.revisionId ?? null);
+  /**
+   * The revision a restore selected, whose text replaces the form's once a read brings it as the
+   * head. Until then the base is ahead of the head shown, so writing stays paused.
+   */
+  const [restored, setRestored] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState<AdministrationNoticeState | null>(null);
   // One ID per intended action: a retry after an unknown outcome repeats it.
   const operation = useRef<Readonly<{ intent: string; operationId: string }> | null>(null);
   const headId = view.head?.revision.revisionId ?? null;
   const kind = view.kind;
+
+  if (restored !== null && restored === headId) {
+    setRestored(null);
+    setForm(initialWikiEntryForm(view));
+  }
 
   function field(name: TextField) {
     return {
@@ -264,10 +275,12 @@ function WikiEntryEditor({
   function loadLatest(): void {
     setForm(initialWikiEntryForm(view));
     setBase(headId);
+    setRestored(null);
     setFeedback(null);
   }
 
-  async function run(action: Action): Promise<void> {
+  /** Runs a command; `selected` receives the revision it selected, by default the form's new base. */
+  async function run(action: Action, selected: (revisionId: string) => void = setBase): Promise<void> {
     if (pending) return;
     const intent = JSON.stringify({ base, action });
     if (operation.current?.intent !== intent) operation.current = { intent, operationId: uuidV7() };
@@ -292,7 +305,7 @@ function WikiEntryEditor({
         return;
       }
       operation.current = null;
-      setBase(result.revisionId);
+      selected(result.revisionId);
       setFeedback(notice('success', result.publication === 'started' ? 'notice.saved' : 'notice.savedNotStarted'));
       try {
         await reload();
@@ -315,8 +328,15 @@ function WikiEntryEditor({
   }
 
   function restore(revisionId: string): void {
-    // A restore is selected on the server; the reload after it brings the new head.
-    void run({ type: 'restore', revisionId });
+    // The restored text replaces the form once the reload after the restore brings it. Edited text
+    // is kept instead: the base stays behind the new head, so saving waits for Load latest, as after
+    // a conflict.
+    const edited = !sameWikiEntryForm(form, initialWikiEntryForm(view));
+    void run({ type: 'restore', revisionId }, (revision) => {
+      if (edited) return;
+      setBase(revision);
+      setRestored(revision);
+    });
   }
 
   const stale = headId !== base;

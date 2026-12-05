@@ -43,6 +43,7 @@ const autoResolve = graphT('resolve_automatically');
 function createPreview(tavern: Partial<WorkshopPreviewContextValue['tavern']> = {}, hasCard = true) {
   const preview = createPreviewContextFixture({
     card: hasCard ? { status: 'exact', coreVersion: '5.2.0' } : null,
+    baseline: 0,
     undoDepth: hasCard ? 3 : 0,
     analysis: { status: 'verdict', verdict: 'invalid', reason: null },
     projection: hasCard ? {

@@ -4,7 +4,7 @@ import {
   readTavernBridge,
   type TavernBridge,
 } from './tavern-window-bridge';
-import { injectWindowModule } from '@daoyuan/embed/host/window-module';
+import { importWindowModule } from '@daoyuan/embed/host/window-module';
 import {
   runtimeModuleUrlFor,
   termIndexUrlFor,
@@ -54,10 +54,10 @@ describe('daoyuan term widget loader helpers', () => {
     expect(readTavernBridge(runtimeWindow)).toBe(installed);
   });
 
-  it('injects namespaced widget modules with caller-owned configuration', async () => {
-    await injectWindowModule(window, 'export {};', {
-      appOrigin: 'https://preview.daoyuan.example',
-      daoyuanApplause: '',
+  it('injects namespaced widget modules with caller-owned configuration', () => {
+    importWindowModule(window, 'https://cdn.daoyuan.example/widget.js', {
+      dataset: { appOrigin: 'https://preview.daoyuan.example', daoyuanApplause: '' },
+      onSettled: () => undefined,
     });
 
     const script = document.querySelector<HTMLScriptElement>('script[data-daoyuan-applause]');

@@ -39,7 +39,7 @@ function copyWorkspace(root: string, name: typeof COPIED_WORKSPACES[number]): vo
 }
 
 describe('new game version onboarding', () => {
-  it('generates patch and staged-series support by changing only registration and raw inputs', async () => {
+  it('generates and publishes a new series by changing only registration and raw inputs', async () => {
     const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-version-onboarding-')));
     try {
       for (const workspace of COPIED_WORKSPACES) copyWorkspace(root, workspace);
@@ -52,6 +52,7 @@ describe('new game version onboarding', () => {
       // Stage one step past the newest real card so real releases never collide.
       const { newest, patch, series } = unregisteredVersions(definitions);
       const selected = definitions.catalog.find(({ key }) => key === patch.series)!.coreVersion;
+      const previousPolicy = structuredClone(definitions.catalogPolicy);
       const absent = semver.inc(patch.coreVersion, 'patch')!;
       definitions.catalog.push({ key: series.key, label: series.label, coreVersion: series.coreVersion });
       for (const [coreVersion, catalogVersion, sourceCore, opening] of [
@@ -104,7 +105,7 @@ console.log('generated');
       const literal = JSON.stringify;
       fs.writeFileSync(path.join(cardDataRoot, inspectScript), `
 import assert from 'node:assert/strict';
-import { getCatalogVersionRegistration, PUBLISHED_VERSION_KEYS, DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
+import { getCatalogVersionRegistration, PUBLISHED_VERSION_KEYS, DEFAULT_VERSION_KEY, TERM_INDEX_LATEST_VERSION_KEY } from '@daoyuan/content/versioning';
 import { loadPublishedCardManifestSnapshot } from '@daoyuan/card-data/manifests';
 import { CARD_MANIFEST_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 import { getWorkshopLegacyCharacterPools } from '@daoyuan/card-data/character-pools';
@@ -118,22 +119,40 @@ for (const core of ${literal([patch.coreVersion, series.coreVersion])}) {
 await assert.rejects(loadPublishedCardManifestSnapshot(${literal(absent)}));
 assert.deepEqual(getOpeningBuiltinData(${literal(series.coreVersion)}), getOpeningBuiltinData('5.3.0'));
 assert.equal(getOpeningCardIdentity(${literal(`《道渊》v${series.coreVersion}`)})?.coreVersion, ${literal(series.coreVersion)});
-assert.equal(PUBLISHED_VERSION_KEYS.includes(${literal(series.key)}), false);
-assert.equal(DEFAULT_VERSION_KEY, ${literal(definitions.catalogPolicy.default)});
 const hashes = Object.fromEntries(await Promise.all(CARD_MANIFEST_CORE_VERSIONS.map(async core => [core, (await loadPublishedCardManifestSnapshot(core)).cardManifestHash])));
-console.log(JSON.stringify({ hashes, wikiCore: getCatalogVersionRegistration(${literal(patch.series)}).coreVersion }));
+console.log(JSON.stringify({
+  hashes,
+  wikiCore: getCatalogVersionRegistration(${literal(patch.series)}).coreVersion,
+  published: PUBLISHED_VERSION_KEYS,
+  default: DEFAULT_VERSION_KEY,
+  termIndexLatest: TERM_INDEX_LATEST_VERSION_KEY,
+}));
 `);
-      const reportSchema = z.object({ hashes: z.record(z.string(), z.string()), wikiCore: z.string() });
+      const reportSchema = z.object({
+        hashes: z.record(z.string(), z.string()),
+        wikiCore: z.string(),
+        published: z.array(z.string()),
+        default: z.string(),
+        termIndexLatest: z.string(),
+      });
       const report = reportSchema.parse(JSON.parse(run(inspectScript)));
-      expect(report.wikiCore).toBe(selected);
+      expect(report).toMatchObject({ wikiCore: selected, ...previousPolicy });
       for (const core of CARD_MANIFEST_CORE_VERSIONS) {
         expect(report.hashes[core]).toBe((await loadPublishedCardManifestSnapshot(core)).cardManifestHash);
       }
 
-      // Advancing Wiki's explicit selection changes no consumer or loader code.
+      // Advance the existing series selection and publish the new series without editing consumers.
       definitions.catalog.find(({ key }) => key === patch.series)!.coreVersion = patch.coreVersion;
+      definitions.catalogPolicy.published.push(series.key);
+      definitions.catalogPolicy.default = series.key;
+      definitions.catalogPolicy.termIndexLatest = series.key;
       fs.writeFileSync(definitionsPath, renderStagedDefinitions(definitionSource, definitions));
-      expect(reportSchema.parse(JSON.parse(run(inspectScript))).wikiCore).toBe(patch.coreVersion);
+      expect(reportSchema.parse(JSON.parse(run(inspectScript)))).toMatchObject({
+        wikiCore: patch.coreVersion,
+        published: [...previousPolicy.published, series.key],
+        default: series.key,
+        termIndexLatest: series.key,
+      });
 
       fs.rmSync(path.join(cardDataRoot, `src/manifests/published-manifests/${patch.coreVersion}.ts`));
       expect(() => run(generator, ['--check'])).toThrow(/stale/u);

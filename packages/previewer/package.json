@@ -59,6 +59,7 @@
     "./workshop/client/tavern-action-error": "./src/workshop/client/tavern-action-error.ts",
     "./workshop/client/tavern-apply-client": "./src/workshop/client/tavern-apply-client.ts",
     "./workshop/client/tavern-bridge": "./src/workshop/client/tavern-bridge.ts",
+    "./workshop/client/tavern-bridge-startup": "./src/workshop/client/tavern-bridge-startup.ts",
     "./workshop/client/tavern-diagnostics": "./src/workshop/client/tavern-diagnostics.ts",
     "./workshop/maintenance/useTavernMigrationSettingsSection": "./src/workshop/maintenance/useTavernMigrationSettingsSection.tsx",
     "./workshop/panel/ConfigurationPageWorkbench": "./src/workshop/panel/ConfigurationPageWorkbench.tsx",

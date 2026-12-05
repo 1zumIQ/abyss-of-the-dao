@@ -379,11 +379,18 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
           justify-content: space-between;
         }
 
+        /*
+         * The title and the category share the row evenly. Either takes all it
+         * needs while the other leaves room, so a long category ends in an
+         * ellipsis beside a short title instead of pushing it out; the title
+         * takes any space left over.
+         */
         .c-term-popover__identity {
           align-items: baseline;
-          display: flex;
+          display: grid;
           flex: 1 1 auto;
           gap: 0.375rem;
+          grid-template-columns: minmax(0, auto) minmax(0, max-content);
           min-inline-size: 0;
         }
 
@@ -393,12 +400,14 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
           border: 0.0625rem solid var(--dao-popover-kind-border);
           border-radius: 999rem;
           color: var(--dao-popover-kind-color);
-          flex: 0 0 auto;
           font-size: 0.6875rem;
           font-weight: 700;
           line-height: 1.2;
+          overflow: hidden;
           padding-block: 0.125rem;
           padding-inline: 0.375rem;
+          text-overflow: ellipsis;
+          white-space: nowrap;
         }
 
         .c-term-popover__kind[data-kind="character"] {
@@ -414,7 +423,6 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
 
         .c-term-popover__title {
           color: var(--dao-popover-text);
-          flex: 1 1 auto;
           font-size: 0.875rem;
           font-weight: 700;
           line-height: 1.3;
@@ -524,13 +532,16 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
           gap: 0.25rem;
         }
 
+        /* Shares its width between title and category as the card header does. */
         .c-term-popover__related-button {
           background: var(--dao-popover-related-bg);
           border-color: var(--dao-popover-related-border);
           border-radius: 999rem;
           color: var(--dao-popover-related-color);
+          display: inline-grid;
           gap: 0.3125rem;
-          justify-content: flex-start;
+          grid-template-columns: minmax(0, auto) minmax(0, max-content);
+          justify-content: stretch;
           max-inline-size: 100%;
           min-block-size: 1.375rem;
           overflow: hidden;
@@ -567,7 +578,6 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
         }
 
         .c-term-popover__related-title {
-          flex: 1 1 auto;
           min-inline-size: 0;
           overflow: hidden;
           text-overflow: ellipsis;
@@ -576,10 +586,11 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
         .c-term-popover__related-kind {
           border-inline-start: 0.0625rem solid var(--dao-popover-related-divider);
           color: var(--dao-popover-related-color);
-          flex: 0 0 auto;
           font-size: 0.625rem;
           line-height: 1;
+          overflow: hidden;
           padding-inline-start: 0.3125rem;
+          text-overflow: ellipsis;
         }
       </style>
       <div class="c-term-popover__shell">

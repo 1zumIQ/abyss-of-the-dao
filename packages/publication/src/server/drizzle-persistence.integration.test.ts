@@ -58,6 +58,7 @@ import {
 } from '@daoyuan/publication/server/publication-error';
 import { createPublicationAdministrationReads } from '@daoyuan/publication/server/administration-read';
 import { registerWorkshopPublicationManualRetry } from '@daoyuan/publication/server/manual-retry';
+import { PublicationObjectStorageError } from '@daoyuan/publication/server/object-storage';
 import { createWorkshopPublicationReconciliationService } from './workflow-reconciliation';
 import type {
   WorkshopDatabase,
@@ -2406,5 +2407,216 @@ describe('package-shared publication images', () => {
 
     await expect(imageRow(earlier.objectId)).resolves.toEqual(earlierBefore);
     await expect(blobPlatform.publicStore.head(asServerOwnedPathname(pathname))).resolves.toBeNull();
+  });
+});
+
+/** A correctly classified integrity failure: the store held other bytes at a planned key. */
+const terminalIntegrityFailure = classifyPublicationFailure(
+  'artifact_write',
+  new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT'),
+).failure;
+const retryableFailure = {
+  code: 'PUBLICATION_TEST_FAILURE',
+  classification: 'infrastructure',
+  retryable: true,
+  safeMessage: 'Publication integration failure',
+} as const;
+const recoveryAuditEventId = publicationFixtureUuid(0x7b0);
+
+/** Claims the initial attempt and records `failure` as its outcome. */
+async function failInitialAttempt(
+  failure: typeof terminalIntegrityFailure | typeof retryableFailure,
+) {
+  const services = createStepService();
+  await services.registerAndClaimAttempt(initialPublicationAddress());
+  await services.recordExecutionFailure({
+    phase: 'build_artifact',
+    address: initialPublicationAddress(),
+    failure,
+  });
+  return services;
+}
+
+function recoverPublication(
+  options: Readonly<{ terminalAttemptId?: string; actor?: typeof actor }> = {},
+) {
+  return inTransaction((transaction) => registerWorkshopPublicationManualRetry(
+    options.actor ?? actor,
+    transaction,
+    {
+      releasePublicationId: ids.publication,
+      clientRequestId: ids.retryAttempt,
+      terminalAttemptId: options.terminalAttemptId ?? ids.initialAttempt,
+    },
+    () => recoveryAuditEventId,
+  ));
+}
+
+async function readRecoveryAuditEvents() {
+  const result = await testDatabase.database.query<{
+    event_id: string;
+    event_type: string;
+    actor_profile_id: string;
+    details_envelope: unknown;
+  }>(`
+    select event_id, event_type, actor_profile_id, details_envelope
+    from workshop_package_audit_events
+    where package_record_id = $1 and event_id <> $2
+    order by occurred_at, event_id
+  `, [ids.packageRecord, ids.decisionAudit]);
+  return result.rows;
+}
+
+/** An earlier public release of the fixture package, as its first publication left it. */
+async function seedPublishedEarlierRelease(): Promise<string> {
+  const releaseId = publicationFixtureUuid(0x7a0);
+  await withReplicaFixtureWrites(testDatabase.database, async () => {
+    await testDatabase.database.query(`
+      update workshop_packages set first_published_at = '2026-07-18T00:00:00Z'
+      where package_record_id = $1
+    `, [ids.packageRecord]);
+    await testDatabase.database.query(`
+      insert into workshop_package_releases (
+        release_id, release_publication_id, build_id, package_record_id,
+        content_hash, version, display_name, summary, tags, environment,
+        manifest_envelope, manifest_hash, manifest_byte_length,
+        signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
+        published_at, availability_updated_at
+      ) values (
+        $1, $2, $3, $4, $5, '0.9.0', 'Snow', 'The earlier public release.',
+        array['story']::text[], 'preview',
+        '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb,
+        $6, 1, 'Ed25519', 'preview-key', 'preview', $7,
+        '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z'
+      )
+    `, [
+      releaseId,
+      publicationFixtureUuid(0x7a1),
+      publicationFixtureUuid(0x7a2),
+      ids.packageRecord,
+      '5'.repeat(64),
+      '6'.repeat(64),
+      publicationFixtureUuid(0x7a3),
+    ]);
+  });
+  return releaseId;
+}
+
+async function readReleaseRow(releaseId: string) {
+  const result = await testDatabase.database.query(
+    'select * from workshop_package_releases where release_id = $1',
+    [releaseId],
+  );
+  return result.rows[0];
+}
+
+describe('recovery from a terminal publication failure', () => {
+  it('audits the recovery and keeps the terminal attempt beside the new one', async () => {
+    await failInitialAttempt(terminalIntegrityFailure);
+
+    await expect(recoverPublication()).resolves.toEqual({ changed: true });
+
+    await expect(readRecoveryAuditEvents()).resolves.toEqual([{
+      event_id: recoveryAuditEventId,
+      event_type: 'publication_terminal_recovery_registered',
+      actor_profile_id: actor.profileId,
+      details_envelope: {
+        schemaVersion: 1,
+        data: {
+          releasePublicationId: ids.publication,
+          failedAttemptId: ids.initialAttempt,
+          attemptId: ids.retryAttempt,
+        },
+      },
+    }]);
+    const status = await readPublicationStatus(ids.publication);
+    expect(status.attempts.map((attempt) => ({
+      attemptId: attempt.attemptId,
+      reason: attempt.reason,
+      status: attempt.status,
+      failure: attempt.failure?.data.code ?? null,
+    }))).toEqual([
+      { attemptId: ids.initialAttempt, reason: 'initial', status: 'failed', failure: terminalIntegrityFailure.code },
+      { attemptId: ids.retryAttempt, reason: 'manual_retry', status: 'pending', failure: null },
+    ]);
+  });
+
+  it('publishes an update of a published package through recovery after an integrity failure', async () => {
+    const earlierReleaseId = await seedPublishedEarlierRelease();
+    const earlierRelease = await readReleaseRow(earlierReleaseId);
+    const services = await failInitialAttempt(terminalIntegrityFailure);
+    await recoverPublication();
+    const recoveryFence = { releasePublicationId: ids.publication, attemptId: ids.retryAttempt };
+
+    await expect(services.registerAndClaimAttempt(recoveryFence)).resolves.toEqual({ status: 'acquired' });
+    await services.buildAndPublishArtifact(recoveryFence);
+    await publishPreparedAssets(services, recoveryFence);
+    await finalizePublication(recoveryFence);
+
+    const lineage = await testDatabase.database.query(`
+      select publication.status publication_status,
+        workflow.status workflow_status,
+        (select count(*)::int from workshop_package_version_workflows active
+          where active.package_record_id = $2 and active.completed_at is null) active_workflows,
+        (select array_agg(release.version order by release.version)
+          from workshop_package_releases release
+          where release.package_record_id = $2) versions,
+        (select decision.outcome from workshop_review_decisions decision
+          where decision.decision_id = publication.approval_decision_id) approval,
+        (select failed.status from workshop_publication_attempts failed
+          where failed.attempt_id = $3) terminal_attempt_status
+      from workshop_release_publications publication
+      inner join workshop_submissions submission
+        on submission.submission_id = publication.submission_id
+      inner join workshop_package_version_workflows workflow
+        on workflow.work_item_id = submission.work_item_id
+      where publication.release_publication_id = $1
+    `, [ids.publication, ids.packageRecord, ids.initialAttempt]);
+    expect(lineage.rows).toEqual([{
+      publication_status: 'succeeded',
+      workflow_status: 'published',
+      active_workflows: 0,
+      versions: ['0.9.0', draft.version],
+      approval: 'approved',
+      terminal_attempt_status: 'failed',
+    }]);
+    await expect(readReleaseRow(earlierReleaseId)).resolves.toEqual(earlierRelease);
+  });
+
+  it.each([
+    ['a retryable failure, which Retry owns', retryableFailure, ids.initialAttempt],
+    ['an attempt other than the latest terminal one', terminalIntegrityFailure, ids.supersedingAttempt],
+  ])('refuses recovery of %s', async (_label, failure, terminalAttemptId) => {
+    await failInitialAttempt(failure);
+
+    await expect(recoverPublication({ terminalAttemptId }))
+      .rejects.toMatchObject({ code: 'PUBLICATION_STATE_CONFLICT' });
+    await expect(readRecoveryAuditEvents()).resolves.toEqual([]);
+  });
+
+  it('refuses recovery to a publisher without review access', async () => {
+    await failInitialAttempt(terminalIntegrityFailure);
+
+    await expect(recoverPublication({ actor: { ...actor, roles: [] } }))
+      .rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(readPublicationStatus(ids.publication)).resolves.toMatchObject({ attemptCount: 1 });
+  });
+
+  it('replays an exact recovery request without another attempt or audit event', async () => {
+    await failInitialAttempt(terminalIntegrityFailure);
+    await recoverPublication();
+
+    await expect(recoverPublication()).resolves.toEqual({ changed: false });
+    await expect(readRecoveryAuditEvents()).resolves.toHaveLength(1);
+    await expect(readPublicationStatus(ids.publication)).resolves.toMatchObject({ attemptCount: 2 });
+  });
+
+  it('keeps Retry refused after a terminal failure', async () => {
+    await failInitialAttempt(terminalIntegrityFailure);
+
+    await expect(inTransaction((transaction) => registerWorkshopPublicationManualRetry(actor, transaction, {
+      releasePublicationId: ids.publication,
+      clientRequestId: ids.retryAttempt,
+    }))).rejects.toMatchObject({ code: 'PUBLICATION_STATE_CONFLICT' });
   });
 });

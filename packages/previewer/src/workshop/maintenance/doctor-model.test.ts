@@ -62,6 +62,31 @@ describe('Workshop doctor model', () => {
     expect(model.options).toEqual([]);
   });
 
+  it('withholds the healthy verdict while an unlinked candidate is unreadable', () => {
+    // Mirrors the unreadable-candidate host in tavern-runtime's maintenance.test.ts.
+    const bound = record('bound_012345', { actions: ['delete'] });
+    const unreadable = record('unread_01234', {
+      status: 'unreadable',
+      reasons: ['worldbook-unreadable'],
+      owner: { relation: 'unknown', displayName: null, linkedByCurrentCard: false, linkingCardCount: 0 },
+      installation: null,
+      diagnostic: {
+        stage: 'ownership-scan', field: 'worldbook-control-entry', reason: 'host-http-error', providerStatus: 500,
+      },
+      actions: [],
+    });
+    const model = buildWorkshopDoctorModel({
+      ...inspection([bound, unreadable], 'bound_012345'),
+      coverage: { worldbooksComplete: false, omittedWorldbookCount: 0, characterLinks: 'all-cards' },
+    });
+    expect(model.healthy).toBe(false);
+    expect(model.unchecked).toEqual([unreadable]);
+    // The readable installation keeps its result, and nothing repairs the unread book.
+    expect(model.claimants).toEqual([bound]);
+    expect(model.options).toEqual([]);
+    expect(model.deletable).toEqual([bound]);
+  });
+
   it('removes every stray link in one set', () => {
     const invalid = record('invalid_0123', {
       status: 'invalid',

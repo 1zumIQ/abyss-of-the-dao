@@ -71,6 +71,18 @@ export function readCachedRegionalAvailability(sourceWindow: Window, appOrigin: 
   return cached(storeFor(ownerOf(sourceWindow)), httpUrl(appOrigin)?.origin ?? appOrigin, now);
 }
 
+/**
+ * Whether `appOrigin` itself denied this network. The CDN marker reports the
+ * country of the CDN request, whose egress can differ from the main site's, so
+ * its `restricted` only lets passive work skip. An explicit attempt still
+ * contacts the target and ends regionally only on the target's own denial,
+ * recorded here until it expires, a forced recheck or a network change.
+ */
+export function isRegionalDenialConfirmed(sourceWindow: Window, appOrigin: string, now = Date.now()): boolean {
+  const entry = readCachedRegionalAvailability(sourceWindow, appOrigin, now);
+  return entry?.state === 'restricted' && entry.source === 'embed-denial';
+}
+
 function snapshot(state: RegionalAvailabilityState, source: RegionalAvailabilitySnapshot['source'], now: number): RegionalAvailabilitySnapshot {
   return { state, updatedAt: now, expiresAt: now + (state === 'unknown' ? 15_000 : 60_000), source };
 }

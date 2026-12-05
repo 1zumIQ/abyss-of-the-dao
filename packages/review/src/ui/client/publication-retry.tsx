@@ -7,7 +7,7 @@ import { Button } from '@daoyuan/ui/button';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { RotateCcw } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { useSWRConfig } from 'swr';
+import { useWorkshopDataReload } from '@daoyuan/workshop-client/data';
 
 import {
   retryWorkshopPublicationCommandSchemaV1,
@@ -35,6 +35,7 @@ import { presentReviewMutationFailure } from './failure-presentation';
 
 type PublicationRetryProps = Readonly<{
   disabled?: boolean;
+  /** Reloads a containing view the retry's own reload misses; rejects when it did not reload. */
   onProjectionRefresh?: () => void | Promise<unknown>;
   releasePublicationId: string;
   targetLabel: string;
@@ -54,7 +55,7 @@ export function PublicationRetry({
 }: PublicationRetryProps) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
-  const { mutate } = useSWRConfig();
+  const reload = useWorkshopDataReload();
   const confirmationTrigger = useRef<HTMLButtonElement>(null);
   const requestId = useWorkshopClientRequestId();
   const [confirmationOpen, setConfirmationOpen] = useState(false);
@@ -62,8 +63,7 @@ export function PublicationRetry({
   const command = useWorkshopCommand<'retry'>({
     disabled,
     refreshProjections: () => Promise.all([
-      ...reviewDataInvalidations.publicationRetried(releasePublicationId)
-        .map((key) => mutate(key)),
+      reload(reviewDataInvalidations.publicationRetried(releasePublicationId)),
       ...(onProjectionRefresh ? [onProjectionRefresh()] : []),
     ]),
   });

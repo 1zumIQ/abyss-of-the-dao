@@ -6,7 +6,7 @@ This document tracks why each retained vinext patch exists, which behavior owns
 the fix, how later changes interact with it, and what must pass before changing
 or retiring it. It covers all fourteen capabilities in the installed vinext
 manifest, the five capabilities retired through 1.4.7, the adjacent
-Cloudflare adapter and Response Store corrections (A01–A05), and the related metadata configuration. The [dependency patch index][patch-index] remains the short inventory;
+Cloudflare adapter and Response Store corrections (A01–A06), and the related metadata configuration. The [dependency patch index][patch-index] remains the short inventory;
 the [Wiki runtime specification][wiki-runtime] owns deployment and cache topology.
 
 The review recorded on **2026-10-18** used:
@@ -807,6 +807,80 @@ across binding invocations and refill unmarked and truncated objects. Retire thi
 correction when the upstream store passes these scenarios and can read active
 objects written by this patch for any version namespace it reuses.
 
+### A06 — Purge the edge by a purge's own tags
+
+- **Origin:** [#123][issue-123], December 4 Production recurrence. Extends the
+  [Response Store patch][rs-patch]. Patch SHA-256 after this change:
+  `919dc4b49ceddacfbe3649d9ec9a9d41ddbfb6f3d23fa3e5402926c41afc731a`.
+- **Problem:** Upstream purges each matched response at the edge by its own
+  `runtime-cache-<key hash>` tag, 100 tags per request. `ctx.cache.purge()`
+  always has the Free plan's purge limit of 25 requests at once, then 5 a minute.
+  Trace `3eeb334c3aa8b42a3ef430bcd0670817` and its first attempt show a Wiki
+  refresh settling twelve 400-row pages, roughly 4,500 responses. The edge
+  accepted 30 requests, then refused with `1134`. The `WikiCatalogPointer` alarm
+  then failed attempts 1–6 at its 5–80 second backoff. Meanwhile the
+  `CacheMetadata` alarm's 60-second retry drew on the same limit.
+- **Design:** Upstream serves every edge copy with only the response's own tag,
+  because entries read from R2 and the response a regeneration serves carry no
+  cache tags. Each revision now stores its edge tags in R2: in custom metadata
+  (`daoyuanEdgeTags`), or in the response-metadata prefix when metadata passes
+  the store's 7 KiB budget (R2 allows 8,192 bytes). Every serve path builds
+  `Cache-Tag` from that list. `CacheMetadata` records each revision it publishes
+  (`daoyuan_durable_edge_tags_revision`), and a stale rewrite carries the record
+  forward. A scoped tag purge covers a matched response with one of its own tags
+  only when that record equals its active revision and its stored tags include
+  the purge tag. A revision another build published leaves the record behind. Tags are taken greedily while
+  each covers at least two uncovered rows. Each flush sends the tags before any
+  per-response request, at most 100 per request and four requests per flush, and
+  carries the rest to the next page. It sends them only once every covered row
+  has its R2 tombstone. It marks the rows by key and revision when the last
+  request is accepted, so a row queued again in flight stays pending. One covered
+  row's R2 tombstone failing three times releases the other rows to per-response
+  purges, with a log of the hold. The patch's schema lives in
+  `daoyuan_patch_migrations` and `daoyuan_`-prefixed columns, outside upstream's
+  numbered migrations. An object recording an upstream migration past 10, or an
+  unknown patch migration, refuses to start, failing every request to that
+  object. Any upgrade of the Response Store must port this patch first; the
+  [patch index](../../patches/README.md#workers-response-store-purge-acknowledgement)
+  gives the steps and the test file that proves the port.
+- **Interaction:** A04's queue, snapshot and serialization are unchanged. A
+  refused or failed tag purge counts as a refused purge for that flush; the next
+  settlement or alarm resends the tags. Revisions written before the patch,
+  unpublished by it, or dropping a tag from the header keep one tag per response,
+  as do path-prefix purges and stale invalidations. A put's refused inline
+  replacement purge queues nothing outside `purgeBatchWindow`. A later tag purge
+  evicts the older copy only if that copy carried the tag, where a per-response
+  purge always did. Wiki and Workshop tags are derived from the route, so a key's
+  revisions carry the same tags.
+- **Regression evidence:** The [purge retry tests][purge-retry-tests] model the
+  edge as copies of each `ResponseStoreBinding.fetch()` response with their
+  `Cache-Tag`, evicted by tag. Each case checks which copies remain:
+  - copies filled on a miss for 401 responses, and copies a regeneration filled,
+    leave with one tag request;
+  - a revision rewritten without stored tags reads as having none and gets its own tag,
+    and so does one another build republished over a marked revision;
+  - a stale invalidation's rewrite stays covered;
+  - copies filled from objects whose tags sit in the metadata prefix leave with one request;
+  - copies that cannot carry the tag keep their own tags;
+  - a refused tag purge is resent as the tag, and so is one whose acceptance was lost;
+  - nothing is sent while R2 tombstones fail;
+  - a third R2 failure of one row releases the other 100 to per-response tags;
+  - 401 tags over 802 responses go out as requests of 100, 100, 100, 100 and 1;
+  - a response stored, read and purged again while the tag request is in flight is
+    purged by its own tag;
+  - a batched flush sends one request, and an object recording a newer upstream or
+    unknown patch migration refuses to start;
+  - an object with upstream 1.2.1's schema, rows and queued tombstones upgrades:
+    its queued rows and old revisions go out one tag each, and new revisions are covered.
+
+  Mutations each fail their case: blank tags on the regeneration response, on R2
+  reads or in the prefix, coverage without the revision mark or without comparing
+  it to the active revision, no stale carry-forward, marking rows by their current
+  revision, dropping the carry-over and removing the failure limit. The A04 cases for 101, 401
+  and refilled responses purge by path prefix, which keeps one tag per response.
+  Edge acceptance in a deployed Worker and the Production purge count after
+  deployment are not measured.
+
 ### C01 — Keep metadata in the document head
 
 - **Origin:** `d3af712d2`, alongside V12.
@@ -961,6 +1035,7 @@ and distinguish local backing-store evidence from deployed edge evidence.
 | 2026-11-30 | A04 added: Response Store 1.1.5 patch | Installed-store workerd tests only; no deployment, no measured edge acceptance. |
 | 2026-12-01 | V19 added to vinext 1.4.3; schema 20 | Local installed-runtime metadata tracing regression for missing pages and ordinary failures. |
 | 2026-12-02 | Vinext 1.4.7, adapter 1.5.0 and Response Store 1.2.1 | Schema 21 retires V15 and retains V19. A04 supports scheduled edge flushes alongside A05 revision fencing. See the [local upgrade verification](#vinext-147-upgrade). |
+| 2026-12-04 | A06 added to the Response Store 1.2.1 patch | Revisions store their edge tags in R2, so a tag purge can evict their copies. Installed-store workerd tests with a modeled edge only; no deployment, no measured edge acceptance. The upgrade table above keeps the 2026-12-02 hash; A06 records the current one. |
 
 [metadata-tracing-tests]: ../../apps/wiki/tooling/build/vinext/metadata-tracing.test.ts
 [issue-789]: https://github.com/1zumIQ/abyss-of-the-dao/issues/789
@@ -973,6 +1048,7 @@ and distinguish local backing-store evidence from deployed edge evidence.
 [issue-677]: https://github.com/1zumIQ/abyss-of-the-dao/issues/677
 [issue-692]: https://github.com/1zumIQ/abyss-of-the-dao/issues/692
 [issue-698]: https://github.com/1zumIQ/abyss-of-the-dao/issues/698
+[issue-123]: https://github.com/1zumIQ/abyss-of-the-dao/issues/123
 [issue-755]: https://github.com/1zumIQ/abyss-of-the-dao/issues/755
 [rs-patch]: ../../patches/@cloudflare__workers-response-store@1.2.1.patch
 [upstream-4650]: https://github.com/cloudflare/vinext/pull/4650

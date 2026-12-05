@@ -2,7 +2,13 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { getBeijingPeriods } from '@daoyuan/applause/domain';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry';
 import { applausePopularity as popularity } from './fixtures/app-copy';
+import { termPopoverMarkdown } from './fixtures/term-popover-copy';
 import { startWikiModalOverlaysServer } from './fixtures/wiki-modal-overlays-server';
+import {
+  sharedAliasEntries,
+  sharedLoreAlias,
+  type AliasCategory,
+} from './fixtures/wiki-modal-overlays-terms';
 
 let fixture: Awaited<ReturnType<typeof startWikiModalOverlaysServer>>;
 test.use({ isMobile: false, hasTouch: false });
@@ -12,9 +18,9 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => { await fixture?.close(); });
 
-async function openModal(page: Page, characterName?: string) {
+async function openModal(page: Page, parameters: Readonly<Record<string, string>> = {}) {
   const url = new URL(fixture.origin);
-  if (characterName) url.searchParams.set('characterName', characterName);
+  for (const [name, value] of Object.entries(parameters)) url.searchParams.set(name, value);
   await page.goto(url.href);
   const modal = page.getByRole('dialog', { name: '蓬莱仙岛', exact: true });
   await expect(modal).toBeVisible();
@@ -47,10 +53,12 @@ async function tabWithinToasts(page: Page, region: Locator, control: Locator) {
   }
 }
 
-for (const { label, viewport } of [
+const viewports = [
   { label: 'desktop', viewport: { width: 1280, height: 900 } },
   { label: 'mobile', viewport: { width: 390, height: 844 } },
-]) {
+];
+
+for (const { label, viewport } of viewports) {
   test(`ambiguous term card is keyboard reachable inside the detail modal on ${label}`, async ({ page }) => {
     await page.setViewportSize(viewport);
     const modal = await openModal(page);
@@ -93,6 +101,97 @@ for (const { label, viewport } of [
   });
 }
 
+type TextBox = { text: string; left: number; right: number; top: number; bottom: number; width: number; clipped: boolean };
+
+/** The box of each matched element, and whether it cuts its content short. */
+function textBoxes(locator: Locator): Promise<TextBox[]> {
+  return locator.evaluateAll((elements) => elements.map((element) => {
+    const { left, right, top, bottom, width } = element.getBoundingClientRect();
+    return {
+      text: element.textContent ?? '',
+      left, right, top, bottom, width,
+      clipped: element.scrollWidth > element.clientWidth,
+    };
+  }));
+}
+
+function contains(outer: TextBox, inner: TextBox) {
+  return inner.left >= outer.left && inner.right <= outer.right && inner.top >= outer.top && inner.bottom <= outer.bottom;
+}
+
+function overlaps(a: TextBox, b: TextBox) {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
+const categoryLabel = ({ category }: { category: string }) => termPopoverMarkdown('loreCategory', { category });
+
+/** Opens the candidate card of the alias two Workshop Lore entries share; the first entry leads it. */
+async function openAliasCard(page: Page, category: AliasCategory) {
+  const entries = sharedAliasEntries(category);
+  const modal = await openModal(page, { aliasCategory: category });
+  await modal.getByRole('link', { name: sharedLoreAlias, exact: true }).click();
+  const card = page.getByRole('dialog', { name: entries[0].title, exact: true });
+  await expect(card).toBeVisible();
+  return { card, entries, open: card.getByRole('button', { name: termPopoverMarkdown('openEntry'), exact: true }) };
+}
+
+for (const { label, viewport } of viewports) {
+  for (const category of ['long', 'short'] as const) {
+    test(`candidate titles stay readable beside a ${category} category on ${label}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      const { card, entries, open } = await openAliasCard(page, category);
+      const [cardBox] = await textBoxes(card);
+      const titles = (await Promise.all(entries.map(({ title }) => textBoxes(card.getByText(title, { exact: true }))))).flat();
+      const categories = (await Promise.all(entries.map((entry) => textBoxes(card.getByText(categoryLabel(entry), { exact: true }))))).flat();
+      const pieces = [...titles, ...categories, ...await textBoxes(open)];
+
+      expect(cardBox!.clipped, 'the card does not scroll sideways').toBe(false);
+      expect(titles, 'the heading and both candidate rows show a title').toHaveLength(3);
+      // A long category may be cut short; a title, or a short category, never is.
+      for (const shown of category === 'long' ? titles : [...titles, ...categories]) {
+        expect(shown.width > 0 && !shown.clipped, `${shown.text} shows in full`).toBe(true);
+      }
+      expect(pieces.filter((piece) => !contains(cardBox!, piece)).map(({ text }) => text), 'everything stays inside the card').toEqual([]);
+      const collisions = pieces.flatMap((a, index) => pieces.slice(index + 1)
+        .filter((b) => overlaps(a, b))
+        .map((b) => `${a.text} / ${b.text}`));
+      expect(collisions, 'no title, category or action runs into another').toEqual([]);
+    });
+
+    test(`Open entry stays directly reachable beside a ${category} category on ${label}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      const { entries, open } = await openAliasCard(page, category);
+      const covered = await open.evaluate((button) => {
+        const root = button.getRootNode() as Document | ShadowRoot;
+        const { left, right, top, bottom } = button.getBoundingClientRect();
+        const [x, y] = [(left + right) / 2, (top + bottom) / 2];
+        return [[x, y], [left + 2, y], [right - 2, y], [x, top + 2], [x, bottom - 2]]
+          .filter(([pointX, pointY]) => root.elementFromPoint(pointX!, pointY!) !== button);
+      });
+      expect(covered, 'nothing covers any edge of Open entry').toEqual([]);
+
+      await page.keyboard.press('Tab');
+      await expect(open, 'Tab from the term reaches Open entry').toBeFocused();
+      await open.click();
+      await expect(page.getByRole('status')).toHaveText(`Opened ${entries[0].href}`);
+    });
+  }
+}
+
+test('candidate cards keep complete titles and long categories in the accessibility tree', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { card, entries } = await openAliasCard(page, 'long');
+  const [primary] = entries;
+
+  await expect(card).toMatchAriaSnapshot(`
+    - heading ${JSON.stringify(primary.title)} [level=2]
+    - text: ${JSON.stringify(categoryLabel(primary))}
+  `);
+  for (const entry of entries) {
+    await expect(card.getByRole('button', { name: entry.title })).toHaveAccessibleName(`${entry.title} ${categoryLabel(entry)}`);
+  }
+});
+
 test('Share inside the detail modal owns Escape and keyboard focus', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const modal = await openModal(page);
@@ -133,7 +232,7 @@ test('the share link and close control stay reachable on a short screen', async 
     Object.defineProperty(navigator, 'clipboard', { value: undefined });
     document.execCommand = () => false;
   });
-  const modal = await openModal(page, '苏琉璃'.repeat(66));
+  const modal = await openModal(page, { characterName: '苏琉璃'.repeat(66) });
   await modal.getByRole('button', { name: 'Share', exact: true }).click();
   const share = page.getByRole('dialog', { name: /苏琉璃/u });
   await share.getByRole('button', { name: /Discord/u }).click();

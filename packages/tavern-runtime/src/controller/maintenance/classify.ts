@@ -361,7 +361,8 @@ export function classifyInstallations(observation: MaintenanceObservation): Inst
   return {
     observation,
     coverage: {
-      worldbooksComplete: scan.omittedBookCount === 0,
+      // An unreadable book's ownership is unknown, so it leaves the check incomplete too.
+      worldbooksComplete: scan.omittedBookCount === 0 && scan.books.every(({ status }) => status === 'read'),
       omittedWorldbookCount: scan.omittedBookCount,
       characterLinks: links.complete ? 'all-cards' : 'current-card',
     },

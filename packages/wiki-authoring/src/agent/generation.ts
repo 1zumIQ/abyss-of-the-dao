@@ -3,9 +3,11 @@ import 'server-only';
 import { z } from 'zod';
 
 import {
+  agentBudgetExhausted,
   agentConversationFailure,
   runAgentConversation,
   type AgentAnswerVerdict,
+  type AgentConversationBudget,
   type AgentConversationFailure,
   type AgentConversationStep,
 } from '@daoyuan/agent-runtime/conversation';
@@ -84,6 +86,23 @@ import {
 export const WIKI_GENERATION_GROUP_SIZE = 64;
 /** The most Agents that work on one package at a time (the design's n). */
 export const WIKI_GENERATION_MAX_AGENTS = 4;
+/**
+ * The most lanes, across every run, that write at a time: as many as one run
+ * may use, so a full run still writes at its full width while other runs'
+ * lanes wait their turn. A lane's Workflow cannot hold this bound itself: its
+ * prompt waits for an event, and a waiting instance gives up its place under
+ * a Workflow concurrency limit while its Agent's turn runs.
+ */
+export const WIKI_GENERATION_MAX_WRITING_LANES = 4;
+/** How long a lane that may not write yet waits before it asks again; a waiting lane holds no Workflow concurrency. */
+const WIKI_GENERATION_ADMISSION_WAIT: AgentDuration = '2 minutes';
+/**
+ * How long a lane waits to write at most. A full-width run of four 64-entry
+ * groups took about a quarter hour of model time per group in the one measured
+ * lane, so a day queues dozens of runs ahead of it; past it the lane fails its
+ * entries as `admission_timeout` and a rerun writes them.
+ */
+const WIKI_GENERATION_ADMISSION_LIMIT_MS = 24 * 60 * 60_000;
 
 /**
  * Deals a run's entries to its lanes: as few groups as hold them at
@@ -457,6 +476,7 @@ export type WikiGenerationStepPolicy = Readonly<{
 /** The durable step surface a lane sequences; the App adapts its Workflow step to it. */
 export type WikiGenerationStep = Readonly<{
   do<Result>(name: string, policy: WikiGenerationStepPolicy, callback: () => Promise<Result>): Promise<Result>;
+  sleep(name: string, duration: AgentDuration): Promise<void>;
   prompt<Schema extends z.ZodObject>(
     name: string,
     options: Readonly<{ prompt: string; output: Schema; timeout: AgentDuration }>,
@@ -497,10 +517,17 @@ export type WikiGenerationLaneRuntime = Readonly<{
     created: number;
     images: Readonly<Record<string, readonly ManagedImage[]>>;
   }> | null>;
+  /**
+   * Whether the lane may start writing now, under the bound of
+   * `WIKI_GENERATION_MAX_WRITING_LANES` lanes writing across every run.
+   */
+  admitWriting(lane: Readonly<{ runId: string; lane: number }>): Promise<boolean>;
   /** Seeds the Agent's workspace and sandbox. `false` when this environment runs no containers. */
   prepareAgent(input: WikiSummaryAgentPreparation): Promise<boolean>;
-  /** Clears the conversation and names the entries the next turn writes. */
+  /** Clears the conversation, names the entries the next turn writes and opens the group's step and token budget. */
   beginGroup(entryIds: readonly string[]): Promise<void>;
+  /** The open group's cumulative budget and what it spent; `null` for an Agent that opened none. */
+  readConversationBudget(): Promise<AgentConversationBudget | null>;
   /** Names the entries a correction still writes, keeping the conversation. */
   narrowGroup(entryIds: readonly string[]): Promise<void>;
   /** Clears a failed turn's conversation, keeping the workspace and settings. */
@@ -522,14 +549,21 @@ export type WikiGenerationLaneRuntime = Readonly<{
   propose(input: WikiGeneratedProposalInput): Promise<boolean>;
   /** Starts one publication run. A failed start loses nothing, so it never throws. */
   startPublication(): Promise<void>;
-  readUsage(): Promise<WikiGenerationUsage>;
+  /**
+   * What the lane's Agent spent, claimed for one report: `null` once its
+   * Agent was released or reconciliation already reported it, so a lane's
+   * usage is reported once whoever settles it.
+   */
+  claimUsage(): Promise<WikiGenerationUsage | null>;
+  /** Reports what a lane that stopped on an error came to and spent; the error still fails the lane. */
+  observeInterruption(interruption: WikiGenerationLaneInterruption): void;
   /** Records what the lane came to for some of its entries; a replay changes nothing it recorded. */
   settle(runId: string, outcomes: readonly WikiGenerationEntrySettlement[]): Promise<void>;
   /** Fails the entries the lane left unrecorded, for a lane that could not run or stopped. */
   failPending(input: Readonly<{ runId: string; lane: number; reason: string }>): Promise<unknown>;
   /** Releases the Agent, its workspace and its sandbox. */
   release(): Promise<void>;
-  reportWarning(error: unknown, phase: 'model_usage' | 'release'): void;
+  reportWarning(error: unknown, phase: 'model_usage' | 'release' | 'conversation_budget'): void;
   now(): number;
 }>;
 
@@ -561,7 +595,7 @@ export type WikiGenerationLaneResult = Readonly<{
 }> & (
   | Readonly<{
     status: 'unavailable';
-    reason: 'settings_missing' | 'credential_missing' | 'sdk_unavailable' | 'sandbox_unavailable';
+    reason: 'settings_missing' | 'credential_missing' | 'sdk_unavailable' | 'sandbox_unavailable' | 'admission_timeout';
     /** Image-only revisions selected before the writing dependency failed. */
     refreshed: number;
   }>
@@ -570,13 +604,31 @@ export type WikiGenerationLaneResult = Readonly<{
     model: string | null;
     sdkRevision: string | null;
     entries: readonly WikiGenerationEntryOutcome[];
-    /** Null when the Agent's final usage read failed. */
+    /** Null when the Agent's final usage read failed or its usage was already reported. */
     usage: WikiGenerationUsage | null;
     /** When the lane started preparing its images. */
     startedAt: number;
     finishedAt: number;
   }>
 );
+
+/**
+ * What a lane that stopped on an error settled and what its Agent spent until
+ * then, so usage is counted for every lane that ran a turn, not only for one
+ * that completed. `usage` is null when the read failed or the usage was
+ * already reported. A lane its Workflow never returns from, as after
+ * termination, is reported by reconciliation instead.
+ */
+export type WikiGenerationLaneInterruption = Readonly<{
+  runId: string;
+  lane: number;
+  packageId: string;
+  version: string;
+  entries: readonly WikiGenerationEntryOutcome[];
+  usage: WikiGenerationUsage | null;
+  startedAt: number;
+  finishedAt: number;
+}>;
 
 /** A lane's Workflow input is not one this version reads; retrying cannot change that. */
 export class WikiGenerationInputError extends Error {
@@ -637,10 +689,12 @@ type Prepared = Readonly<{
 
 /**
  * Carries eligible Agent documents forward to the release's images. For the
- * groups still needing writing, prepares the Agent and runs their conversations.
- * The gate selects each passing document in its own transaction, so they are published
- * as they arrive; the rest return to the Agent under the shared correction
- * allowance. The Agent is released whatever happens.
+ * groups still needing writing, waits until the lane may write, prepares the
+ * Agent and runs their conversations, each under its own cumulative step
+ * budget. The gate selects each passing document in its own transaction, so
+ * they are published as they arrive; the rest return to the Agent under the
+ * shared correction allowance while the budget lasts. A lane that stops on an
+ * error reports what its Agent spent. The Agent is released whatever happens.
  */
 export async function runWikiGenerationLane(
   payload: unknown,
@@ -785,8 +839,8 @@ export async function runWikiGenerationLane(
     }
   }
 
+  let startedAt = runtime.now();
   try {
-    let startedAt = runtime.now();
     let images: Readonly<Record<string, readonly ManagedImage[]>> | null = null;
     for (let round = 1; images === null; round += 1) {
       // The first batch is also the lane's first read of the published release.
@@ -843,7 +897,8 @@ export async function runWikiGenerationLane(
       };
     }
 
-    const prepared = await step.do('prepare agent', POLICIES.prepare, async () => {
+    // `prepare agent` keeps the name lanes recorded before admission existed, so their checkpoints replay.
+    const prepareAgent = (name: string, admit: boolean) => step.do(name, POLICIES.prepare, async () => {
       const settings = await runtime.readSettings();
       if (settings === null) return { status: 'unavailable', reason: 'settings_missing' } as const;
       if (!(await runtime.credentialAvailable(settings.provider))) {
@@ -851,6 +906,10 @@ export async function runWikiGenerationLane(
       }
       const index = await runtime.readReferenceIndex(settings.sdkRevision);
       if (index === null) return { status: 'unavailable', reason: 'sdk_unavailable' } as const;
+      // Wait before the sandbox starts, so a queued lane holds no container.
+      if (admit && !(await runtime.admitWriting({ runId: input.runId, lane: input.lane }))) {
+        return { status: 'queued', queuedAt: runtime.now() } as const;
+      }
       const document = await runtime.loadRelease(release);
       if (document === null) throw new Error(`Release ${input.version} of ${input.packageId} is not available`);
       const source: WikiGenerationSource = wikiGenerationSource(document);
@@ -873,6 +932,27 @@ export async function runWikiGenerationLane(
         startedAt,
       } satisfies Prepared;
     });
+    const first = await prepareAgent('prepare agent', true);
+    let prepared: Exclude<typeof first, { status: 'queued' }> | Readonly<{ status: 'unavailable'; reason: 'admission_timeout' }>;
+    if (first.status === 'queued') {
+      // Only admission is asked while the lane waits; the checks run once more when it may write.
+      let admitted = false;
+      for (let poll = 1; !admitted; poll += 1) {
+        await step.sleep(`wait to write ${poll}`, WIKI_GENERATION_ADMISSION_WAIT);
+        const admission = await step.do(`admit to write ${poll}`, POLICIES.persistence, async () => ({
+          admitted: await runtime.admitWriting({ runId: input.runId, lane: input.lane }),
+          checkedAt: runtime.now(),
+        }));
+        admitted = admission.admitted;
+        if (!admitted && admission.checkedAt - first.queuedAt >= WIKI_GENERATION_ADMISSION_LIMIT_MS) break;
+      }
+      const ready = admitted ? await prepareAgent('prepare agent after admission', false) : null;
+      // That step asks no admission, so it never queues.
+      if (ready?.status === 'queued') throw new Error('An admitted Wiki generation lane was queued again');
+      prepared = ready ?? { status: 'unavailable', reason: 'admission_timeout' };
+    } else {
+      prepared = first;
+    }
     if (prepared.status === 'unavailable') {
       await step.do('record unavailable', POLICIES.persistence, async () => {
         await runtime.failPending({ runId: input.runId, lane: input.lane, reason: prepared.reason });
@@ -921,11 +1001,14 @@ export async function runWikiGenerationLane(
             prepared.context,
           ),
           clearConversation: () => runtime.clearTurn(),
+          readBudget: () => runtime.readConversationBudget(),
         });
       } catch (error) {
         // Shipped begin checkpoints are null and may have already skipped later groups.
         const failure = agentConversationFailure(error, isolateTurnFailures === true);
         if (failure === null) throw error;
+        // A budget record that does not decode is treated as spent; it should never happen, so it is reported.
+        if (agentBudgetExhausted(error) && error.exhaustion === 'unreadable') runtime.reportWarning(error, 'conversation_budget');
         outcomes = await settleFailedGroup(label, group, failure);
         providerLost = failure === 'provider';
       }
@@ -933,7 +1016,7 @@ export async function runWikiGenerationLane(
     }
 
     const finished = await step.do('read usage', POLICIES.persistence, async () => (
-      { usage: await runtime.readUsage(), finishedAt: runtime.now() }
+      { usage: await runtime.claimUsage(), finishedAt: runtime.now() }
     )).catch((error: unknown) => {
       runtime.reportWarning(error, 'model_usage');
       return null;
@@ -945,7 +1028,7 @@ export async function runWikiGenerationLane(
       sdkRevision: prepared.sdkRevision,
       entries,
       // A step recorded by an earlier version replays its narrower usage.
-      usage: finished === null ? null : readAgentModelUsage(finished.usage),
+      usage: finished === null || finished.usage === null ? null : readAgentModelUsage(finished.usage),
       startedAt: prepared.startedAt,
       finishedAt: finished?.finishedAt ?? runtime.now(),
     };
@@ -959,6 +1042,20 @@ export async function runWikiGenerationLane(
     } catch {
       // The original failure is what the Workflow reports.
     }
+    // Turns the lane already ran were billed whether or not it completes.
+    const spent = await step.do('read usage after interruption', POLICIES.persistence, async () => (
+      { usage: await runtime.claimUsage(), finishedAt: runtime.now() }
+    )).catch((usageError: unknown) => {
+      runtime.reportWarning(usageError, 'model_usage');
+      return null;
+    });
+    runtime.observeInterruption({
+      ...identity,
+      entries,
+      usage: spent === null || spent.usage === null ? null : readAgentModelUsage(spent.usage),
+      startedAt,
+      finishedAt: spent?.finishedAt ?? runtime.now(),
+    });
     throw error;
   } finally {
     await step.do('release agent', POLICIES.persistence, async () => {

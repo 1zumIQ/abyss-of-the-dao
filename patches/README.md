@@ -223,7 +223,7 @@ then throws on `false` to the existing caller retry boundary; no retry owner is 
 [A04](../docs/development/vinext-patch-regression-tracking.md#a04--settle-queued-response-store-tombstones-before-acknowledging)
 records the design and its regression evidence.
 
-Acknowledgement is shard-wide, not tag-precise: queued rows keep no tags, so a call waits for,
+Acknowledgement is shard-wide, not tag-precise: queued rows keep no tags of their own, so a call waits for,
 and fails on, everything queued on its shard when it settles, including other scopes' refused
 work. This deliberately departs from upstream's snapshot-only draining (its end-to-end case
 "purge only drains R2 and edge work from its snapshot"). The data cache's read path makes one
@@ -240,11 +240,89 @@ counts the object's loopback calls to `ResponseStoreBinding` is not verified. Al
 serialization, a call joining another call's queued page, the 60-second edge timeout and
 `purgeEverything`'s change on an R2 drain failure have no test either; A04 gives the reasons.
 
+Upstream purges each matched response at the edge by its own `runtime-cache-<key hash>` tag, 100
+tags per request. `ctx.cache.purge()` always has the Free plan's purge rate limit: a burst of 25
+requests, then 5 a minute, shared by every purge and invalidation. A Production Wiki page
+refresh on December 4 settled twelve 400-row pages, roughly 4,500 stored responses and 45
+requests. The edge accepted 30, then refused with code `1134`. The refresh alarm failed six
+attempts over about eight minutes while the rest trickled through
+([#123](https://github.com/1zumIQ/abyss-of-the-dao/issues/123)). The patch therefore lets a
+scoped tag purge stand in for its matches at the edge with its own tags.
+
+Upstream serves every edge copy with only the response's own tag. Entries rebuilt from R2
+metadata, and the response a regeneration serves, both carry no cache tags. The patch therefore
+makes the tags part of each revision. `writeR2Response` stores the edge copy's tags (the
+response's printable, comma-free cache tags that fit a 16 KiB `Cache-Tag` header, from
+`edge-cache-tags.js`) as `daoyuanEdgeTags` in the R2 object's custom metadata. When the metadata
+would pass the store's 7 KiB budget (R2 allows 8,192 bytes), they go into the object's existing
+response-metadata prefix instead. Entries read from R2, responses read with a prefix, and the
+response a regeneration serves all build `Cache-Tag` from that list. Every copy filled from a
+revision, on a miss or by a regeneration, therefore carries the same tags. An object written
+without the field reads as having none. `CacheMetadata` records each revision it publishes in
+`entries.daoyuan_durable_edge_tags_revision`. A stale invalidation's rewrite keeps the object's
+metadata, so it carries the record forward when the rewritten revision had it. A build that
+does not know the column leaves it naming an older revision when it publishes.
+
+`purgeMatching` covers a matched response with one of the purge's own tags only when that
+column equals its active revision and the tag is among its stored edge tags. Tags are taken greedily while each
+covers at least two responses not yet covered. It queues the covered rows with the call's
+tombstone sequence and keeps the tags in `daoyuan_edge_tag_purges`. Every flush, inline or from
+the alarm, sends a call's tags before any per-response request: at most 100 per request and four
+requests per flush, carrying the rest to the next page. It sends them only once every row they
+cover has its R2 tombstone. It records each accepted request at once and marks the rows by key
+and revision when the last one is accepted. A row queued again while the request was in flight
+has a new revision and stays pending. A refused or failed tag purge ends that flush's purges, as
+a refused per-response request does. The rows then wait for the next settlement or alarm to
+resend the tags. Uncovered responses keep their own tag: revisions written before this patch or
+or republished by unpatched code, tags dropped from the header, and every match of a `pathPrefixes` purge or
+stale invalidation. A covered row that a later purge, invalidation or replacement queues again
+loses its coverage. A tag purge also evicts copies stored again after the purge, which then
+refill from R2.
+
+A tag purge waits for the R2 tombstone of every row it covers. Once one of them has failed three
+times (`daoyuan_r2_failures`), the call's other rows lose their coverage and go out one tag per
+response. The release is logged with the rows held and how long they were held. A refused inline
+replacement purge on a `put` queues nothing outside `purgeBatchWindow`, so the replaced
+revision's copy can outlive it. Before this change a later per-response purge of the key also
+evicted that copy. A tag purge now does so only if that older copy carried the tag. The Wiki and
+Workshop derive tags from the route, so a key's revisions carry the same tags. With more than one
+metadata shard, each shard sends its own tag request; both Workers use one shard.
+
+The patch keeps its schema out of upstream's numbered migrations (`metadata_schema_migrations`,
+which 1.2.1 ends at 10). Its migrations are named rows in `daoyuan_patch_migrations`
+(`edge-tag-purge-1`), and its columns and tables start with `daoyuan_`. A `CacheMetadata` object
+refuses to start when it records an upstream migration newer than 10, or a patch migration this
+build does not know. The refusal is in the object's constructor, so every request that reaches
+the object fails. It is deliberately loud, and it turns an unported upgrade into an outage.
+
+Any upgrade of `@cloudflare/workers-response-store`, including one that only `@vinext/cloudflare`
+pulls in, must port this patch before it merges:
+
+1. Re-create the patch on the new release (`pnpm patch`, then `pnpm patch-commit`), even when
+   pnpm still applies the old one cleanly.
+2. Read the new release's `metadata-do.js` migrations. If they go past 10, check that none of
+   them touches a `daoyuan_` column or table, then raise `DAOYUAN_PATCH_UPSTREAM_SCHEMA` to the new
+   highest version.
+3. Change the patch's own schema only through a new named migration in `daoyuan_patch_migrations`,
+   never a numbered one, and fold changes that have not shipped into the unshipped migration.
+4. Run `apps/wiki/tooling/build/vinext/response-store-purge-retry.test.ts`. Every store test in
+   it starts a `CacheMetadata` object, so an unported schema fails the whole file. Its upgrade
+   case also starts the patched store on storage with upstream's schema, rows and queued
+   tombstones.
+5. Record the new patch hash in A06.
+
+The patch's SHA-256 is
+`919dc4b49ceddacfbe3649d9ec9a9d41ddbfb6f3d23fa3e5402926c41afc731a`.
+
 `apps/wiki/tooling/build/vinext/response-store-purge-retry.test.ts` runs the installed store in
-workerd with real SQLite metadata and R2 and a stubbed edge. Remove the purge correction when an upstream
+workerd with real SQLite metadata and R2. Its edge model keeps each copy the binding serves with
+that copy's `Cache-Tag` and evicts copies by tag, so the tag purge cases check which copies are
+left. Remove the purge correction when an upstream
 release no longer acknowledges a purge or invalidate while earlier tombstones are queued in R2 or
 at the edge, never lets concurrent settlements or alarm retries send a queued row twice at once,
-keeps each Durable Object call bounded, and passes that test without the patch.
+keeps each Durable Object call bounded, serves every copy of a revision with that revision's tags
+and purges the edge for a tag purge in about one request per 100 of its tags rather than per 100
+matched responses, and passes that test without the patch.
 
 The same patch also scopes reads and writes to their binding invocation and
 includes the revision in active R2 object bytes. A missing marker or a

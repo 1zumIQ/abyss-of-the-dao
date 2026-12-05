@@ -8,27 +8,32 @@ import { useWorkshopDataReload, WorkshopDataProvider } from './provider';
 
 const key = ['workshop-data', 'test', 'resource'] as const;
 
-function Resource({
-  fetcher,
-  onReload,
-}: Readonly<{
-  fetcher: () => Promise<string>;
-  onReload: (reload: ReturnType<typeof useWorkshopDataReload>) => void;
-}>) {
+function Resource({ fetcher }: Readonly<{ fetcher: () => Promise<string> }>) {
   const { data } = useSWR(key, fetcher);
-  onReload(useWorkshopDataReload());
   return <p>{data ?? 'loading'}</p>;
+}
+
+function Reloader({
+  onReload,
+}: Readonly<{ onReload: (reload: ReturnType<typeof useWorkshopDataReload>) => void }>) {
+  onReload(useWorkshopDataReload());
+  return null;
 }
 
 async function mount(scopeKey: string | undefined, fetcher: () => Promise<string>) {
   let reload!: ReturnType<typeof useWorkshopDataReload>;
-  render(
+  const element = (showResource: boolean) => (
     <WorkshopDataProvider scopeKey={scopeKey}>
-      <Resource fetcher={fetcher} onReload={(value) => { reload = value; }} />
-    </WorkshopDataProvider>,
+      {showResource ? <Resource fetcher={fetcher} /> : null}
+      <Reloader onReload={(value) => { reload = value; }} />
+    </WorkshopDataProvider>
   );
+  const view = render(element(true));
   expect(await screen.findByText('first')).toBeInTheDocument();
-  return () => reload;
+  return {
+    reload: () => reload,
+    hideResource: () => view.rerender(element(false)),
+  };
 }
 
 describe.each([
@@ -40,10 +45,10 @@ describe.each([
     const fetcher = vi.fn<() => Promise<string>>()
       .mockResolvedValueOnce('first')
       .mockRejectedValueOnce(failure);
-    const reload = await mount(scopeKey, fetcher);
+    const view = await mount(scopeKey, fetcher);
 
     await act(async () => {
-      await expect(reload()([key])).rejects.toBe(failure);
+      await expect(view.reload()([key])).rejects.toBe(failure);
     });
 
     expect(screen.getByText('first')).toBeInTheDocument();
@@ -54,13 +59,26 @@ describe.each([
       .mockResolvedValueOnce('first')
       .mockRejectedValueOnce(new Error('reload failed'))
       .mockResolvedValueOnce('second');
-    const reload = await mount(scopeKey, fetcher);
-    await act(async () => { await reload()([key]).catch(() => undefined); });
+    const view = await mount(scopeKey, fetcher);
+    await act(async () => { await view.reload()([key]).catch(() => undefined); });
 
     await act(async () => {
-      await expect(reload()([key])).resolves.toBeUndefined();
+      await expect(view.reload()([key])).resolves.toBeUndefined();
     });
 
     expect(screen.getByText('second')).toBeInTheDocument();
+  });
+
+  it('ignores an earlier failure of a resource no view shows any more', async () => {
+    const fetcher = vi.fn<() => Promise<string>>()
+      .mockResolvedValueOnce('first')
+      .mockRejectedValueOnce(new Error('reload failed'));
+    const view = await mount(scopeKey, fetcher);
+    await act(async () => { await view.reload()([key]).catch(() => undefined); });
+    view.hideResource();
+
+    await act(async () => {
+      await expect(view.reload()([key])).resolves.toBeUndefined();
+    });
   });
 });

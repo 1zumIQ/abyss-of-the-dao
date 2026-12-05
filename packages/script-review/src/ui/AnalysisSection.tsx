@@ -14,30 +14,36 @@ import { ScriptReviewAnalysisReport, ScriptReviewPanelFrame } from './Panel';
 import { RetryControls } from './RetryControls';
 import { ScriptSourceProvider, type ScriptReviewSourceReader } from './ScriptSource';
 
+function ReloadAction({ reload }: Readonly<{ reload: () => Promise<unknown> }>) {
+  const t = useTranslations(scriptReviewMessages);
+  const [reloading, setReloading] = useState(false);
+  return (
+    <RefreshActionButton
+      label={t('section.reload')}
+      onClick={async () => {
+        setReloading(true);
+        try {
+          await reload();
+        } finally {
+          setReloading(false);
+        }
+      }}
+      pending={reloading}
+      pendingLabel={t('section.reloading')}
+      presentation="label"
+    />
+  );
+}
+
 function ReloadNotice({ message, reload, role }: Readonly<{
   message: string;
   reload: () => Promise<unknown>;
   role: 'alert' | 'status';
 }>) {
-  const t = useTranslations(scriptReviewMessages);
-  const [reloading, setReloading] = useState(false);
   return (
     <div className="c-workshop-notice c-script-review__reload" data-tone="warning" role={role}>
       <p className="c-workshop-notice__description">{message}</p>
-      <RefreshActionButton
-        label={t('section.reload')}
-        onClick={async () => {
-          setReloading(true);
-          try {
-            await reload();
-          } finally {
-            setReloading(false);
-          }
-        }}
-        pending={reloading}
-        pendingLabel={t('section.reloading')}
-        presentation="label"
-      />
+      <ReloadAction reload={reload} />
     </div>
   );
 }
@@ -99,7 +105,11 @@ export function ScriptReviewAnalysisSection({
   return (
     <ScriptSourceProvider read={readScriptSource} submissionId={submissionId}>
       <ScriptReviewAnalysisReport
-        footer={view.retry === null ? null : (
+        footer={view.attempt === null ? (
+          // Admission records the first attempt just after the submission commits; the view polls
+          // for it a while, and this looks again once it has stopped.
+          <ReloadAction reload={reload} />
+        ) : view.retry === null ? null : (
           <RetryControls key={view.retry.afterAttemptId} reload={reload} retry={view.retry} submissionId={submissionId} />
         )}
         input={view}

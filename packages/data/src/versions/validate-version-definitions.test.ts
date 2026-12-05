@@ -30,7 +30,7 @@ describe('game version authoring validation', () => {
     (input: ReturnType<typeof definitions>) => { input.cards.reverse(); },
     (input: ReturnType<typeof definitions>) => { input.catalog.reverse(); },
     (input: ReturnType<typeof definitions>) => { input.catalog[0]!.coreVersion = '5.4.2'; },
-    (input: ReturnType<typeof definitions>) => { input.catalogPolicy.default = 'v99'; },
+    (input: ReturnType<typeof definitions>) => { input.catalogPolicy.default = unregisteredVersions(input).series.key; },
     (input: ReturnType<typeof definitions>) => { input.catalogPolicy.published.reverse(); },
     (input: ReturnType<typeof definitions>) => { input.cards[0]!.manifest = false; input.cards[0]!.opening = true; },
     (input: ReturnType<typeof definitions>) => { input.cards[0]!.characterPools = true; },

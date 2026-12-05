@@ -39,6 +39,7 @@ import {
   createWorkshopPrivateArtifactClient,
 } from '@daoyuan/previewer/workshop/client/private-artifact-fetch';
 import { WorkshopPrivateArtifactReadError } from '@daoyuan/previewer/workshop/client/errors';
+import { artifactDownloadCapabilityResponseCodec } from '@daoyuan/domain/registry/artifact-download';
 import {
   createWorkshopPreviewRegistryResourceBytesPort,
 } from '@daoyuan/previewer/workshop/client/release-document-fetch';
@@ -126,7 +127,7 @@ function releasePlanWorker(): WorkshopPreviewWorkerLike {
           kind: 'state', sessionRevision: request.sessionRevision, actionId: request.actionId,
           state: {
             analysis: { status: 'no-verdict', verdict: null, reason: 'pending-card-context' },
-            readOnly: false, card: null, undoDepth: 0, packageIntentDirection: null,
+            readOnly: false, card: null, baseline: 0, undoDepth: 0, packageIntentDirection: null,
             projection: createEmptyWorkshopPreviewWorkerProjection(),
           },
         }
@@ -208,6 +209,34 @@ describe('business failure owners through the serialized browser Sentry transpor
     await getClient()!.flush(1_000);
     expect(outgoingEvents()).toHaveLength(status === 503 ? 1 : 0);
     if (status === 503) expect(outgoingEvents()[0]?.tags?.['workshop.failure_id']).toBe(serverFailureId);
+  });
+
+  it.each([404, 410])('reports a signed object %s after a valid capability without the capability URL', async (status) => {
+    const input = await artifactInput();
+    const signedUrl = 'https://private-blob.example/artifact.dymod?token=private-capability';
+    const client = createWorkshopPrivateArtifactClient({
+      origin: 'https://workshop.example',
+      fetchCapability: async () => {
+        const capability = new TextEncoder().encode(JSON.stringify(artifactDownloadCapabilityResponseCodec.encode({
+          packageId: input.release.packageId,
+          version: input.release.version,
+          artifact: input.release.artifact,
+          signingKeyId: 'workshop-signing-key',
+          download: { url: signedUrl, validUntil: new Date(Date.now() + 300_000).toISOString() },
+        })));
+        return new Response(new ReadableStream({ start(controller) {
+          controller.enqueue(Uint8Array.from(capability));
+          controller.close();
+        } }), { headers: { 'Content-Type': 'application/json' } });
+      },
+      fetch: async () => new Response(null, { status }),
+    });
+    const failure = await client.download(input).catch((error: unknown) => error);
+    await reportThroughPreviewOwner(failure);
+    await getClient()!.flush(1_000);
+    expect(outgoingEvents()).toHaveLength(1);
+    expect(outgoingEvents()[0]?.contexts?.WorkshopPrivateArtifactReadError).toMatchObject({ status, stage: 'artifact' });
+    expect(JSON.stringify(delivered)).not.toContain('private-capability');
   });
 
   it('keeps a later 503 after 401, 403, 404 and 429 in one SDK client and deduplicates the UI report', async () => {

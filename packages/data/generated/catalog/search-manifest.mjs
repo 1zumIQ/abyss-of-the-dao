@@ -9,6 +9,7 @@ export const catalogSearchManifestLoaders = {
   v53: () => readFile(new URL('./v53/search/manifest.json', import.meta.url)),
   v54: () => readFile(new URL('./v54/search/manifest.json', import.meta.url)),
   v55: () => readFile(new URL('./v55/search/manifest.json', import.meta.url)),
+  v56: () => readFile(new URL('./v56/search/manifest.json', import.meta.url)),
 };
 
 export const catalogSearchArtifactLoaders = {
@@ -108,6 +109,20 @@ export const catalogSearchArtifactLoaders = {
     fortunes: {
       orama: () => readFile(new URL('./v55/search/fortunes.orama.json', import.meta.url)),
       legacy: () => readFile(new URL('./v55/search/fortunes.legacy.json', import.meta.url)),
+    },
+  },
+  v56: {
+    characters: {
+      orama: () => readFile(new URL('./v56/search/characters.orama.json', import.meta.url)),
+      legacy: () => readFile(new URL('./v56/search/characters.legacy.json', import.meta.url)),
+    },
+    lore: {
+      orama: () => readFile(new URL('./v56/search/lore.orama.json', import.meta.url)),
+      legacy: () => readFile(new URL('./v56/search/lore.legacy.json', import.meta.url)),
+    },
+    fortunes: {
+      orama: () => readFile(new URL('./v56/search/fortunes.orama.json', import.meta.url)),
+      legacy: () => readFile(new URL('./v56/search/fortunes.legacy.json', import.meta.url)),
     },
   },
 };

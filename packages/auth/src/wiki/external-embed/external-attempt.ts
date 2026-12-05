@@ -98,12 +98,14 @@ export async function createExternalEmbedAuthAttempt(
   }
 }
 
+/** Claims the attempt for the browser whose claim token has `claimDigest` (lowercase hex SHA-256). */
 export function claimExternalEmbedAuthAttempt(
   attemptId: string,
+  claimDigest: string,
   repository: ExternalEmbedAttemptRepository,
 ): Promise<DaoyuanWikiLegalVersion | null> {
-  if (!isExternalAuthAttemptId(attemptId)) return Promise.resolve(null);
-  return repository.claim(attemptId);
+  if (!isExternalAuthAttemptId(attemptId) || !/^[a-f0-9]{64}$/u.test(claimDigest)) return Promise.resolve(null);
+  return repository.claim(attemptId, claimDigest);
 }
 
 export function completeExternalEmbedAuthAttempt(
@@ -116,6 +118,23 @@ export function completeExternalEmbedAuthAttempt(
     return Promise.resolve(false);
   }
   return repository.complete(attemptId, result);
+}
+
+/**
+ * Whether the attempt holds this successful completion. The read-back proves
+ * that a write whose response was lost committed; it cannot tell a completion
+ * the poll already consumed from an expired attempt.
+ */
+export async function holdsExternalEmbedAuthCompletion(
+  attemptId: string,
+  completion: Extract<ExternalEmbedAttemptCompletion, { ok: true }>,
+  repository: ExternalEmbedAttemptRepository,
+): Promise<boolean> {
+  if (!isExternalAuthAttemptId(attemptId)) return false;
+  const observed = await repository.read(attemptId);
+  return observed?.status === 'completed'
+    && observed.result.ok
+    && observed.result.sessionToken === completion.sessionToken;
 }
 
 function stateHasDigest(

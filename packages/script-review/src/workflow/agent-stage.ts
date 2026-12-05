@@ -1,9 +1,11 @@
 import 'server-only';
 
 import {
+  agentBudgetExhausted,
   agentPromptTimedOut,
   runAgentConversation,
   type AgentAnswerVerdict,
+  type AgentConversationBudget,
 } from '@daoyuan/agent-runtime/conversation';
 import type { AgentProvider, AgentSettingsRows } from '@daoyuan/agent-runtime/settings';
 import type { AgentModelUsage } from '@daoyuan/agent-runtime/usage';
@@ -55,6 +57,8 @@ export type ScriptReviewAgentRuntime = Readonly<{
   clearTurn(): Promise<void>;
   /** What the attempt Agent's model requests spent, with the upstream models that answered. */
   readModelUsage(): Promise<AgentModelUsage>;
+  /** The review conversation's cumulative step budget and what it spent; `null` for an Agent prepared without one. */
+  readConversationBudget(): Promise<AgentConversationBudget | null>;
 }>;
 
 const FAILURES = {
@@ -67,6 +71,16 @@ const FAILURES = {
   ),
   sandboxUnavailable: failed('SANDBOX_UNAVAILABLE', true, 'The review Agent has no sandbox in this environment'),
   timeout: failed('AGENT_TIMEOUT', true, 'The review Agent ran out of time'),
+  budgetExhausted: failed(
+    'AGENT_BUDGET_EXHAUSTED',
+    true,
+    'The review Agent spent its model step or token budget before its answer passed',
+  ),
+  budgetUnreadable: failed(
+    'AGENT_BUDGET_EXHAUSTED',
+    true,
+    'The review Agent could not read its budget record, so no further round was sent',
+  ),
   tooManyScripts: failed('AGENT_TOO_MANY_SCRIPTS', false, 'The submission has more scripts than one Agent review covers'),
   derivedViewMissing: failed('DERIVED_VIEW_MISSING', true, 'A webcrack output view is missing from the review workspace'),
 } as const;
@@ -224,6 +238,7 @@ export function createScriptReviewAgentStage<Transaction>(
           timeoutMinutes: settings.promptTimeoutMinutes,
           gate: (answer) => gateAnswer(input, answer),
           clearConversation: () => runtime.clearTurn(),
+          readBudget: () => runtime.readConversationBudget(),
         });
         if (reviewed.outcome !== 'succeeded') return reviewed;
         // The settings name an alias at most; the report also records the
@@ -246,7 +261,19 @@ export function createScriptReviewAgentStage<Transaction>(
         return { ...reviewed, output: { ...reviewed.output, resolvedModels: [...usage.models] } };
       } catch (error) {
         if (agentPromptTimedOut(error)) return FAILURES.timeout;
-        throw error;
+        if (!agentBudgetExhausted(error)) throw error;
+        if (error.exhaustion !== 'unreadable') return FAILURES.budgetExhausted;
+        // A record that does not decode is treated as spent; it should never happen, so it is reported.
+        reportWorkshopFailure(error, {
+          level: 'warning',
+          boundary: 'workflow',
+          subsystem: 'script_review',
+          operation: 'run_script_review_analysis',
+          actionId: input.attemptId,
+          workItemId: input.submissionId,
+          errorProjection: { kind: 'ScriptReviewAnalysisError', phase: 'conversation_budget' },
+        });
+        return FAILURES.budgetUnreadable;
       }
     },
   });

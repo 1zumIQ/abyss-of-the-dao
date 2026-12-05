@@ -29,6 +29,12 @@ const manyPortraits = [
   image(900, 1800, 5),
   image(1400, 1000, 6),
 ];
+// `portraits=N` images in one theme; proportions alternate so each selection
+// also resizes the media around the index controls.
+const portraitCount = Number(params.get('portraits') ?? 0);
+const portraitSet = Array.from({ length: portraitCount }, (_, index) => (
+  index % 2 === 0 ? image(1000, 1500, index + 1) : image(941, 1672, index + 1)
+));
 const document = createWorkshopModalTestDocument();
 const asset = workshopModalAssetCodecV4.encode({
   type: 'workshop', ...workshopModalTestIds,
@@ -41,6 +47,8 @@ const asset = workshopModalAssetCodecV4.encode({
         ? [image(1000, 1500, 1), { ...image(1000, 1500, 3), theme: 'female' }, { ...image(1000, 1500, 4), theme: 'special' }]
         : params.has('many')
         ? manyPortraits
+        : portraitCount > 0
+        ? portraitSet
         : [image(1000, 1500, 1), image(941, params.has('elongated') ? 3000 : 1672, 2)],
     worldbook: {
       ...document.worldbook,

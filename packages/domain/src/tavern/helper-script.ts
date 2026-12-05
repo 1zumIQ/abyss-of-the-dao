@@ -226,6 +226,18 @@ const nativeFolderSchema = z.object({
   scripts: z.array(z.unknown()).default([]),
 });
 
+export type TavernHelperNativeScriptV1 = z.infer<typeof nativeScriptSchema>;
+
+/**
+ * One script item as Tavern Helper's own `Script` parse loads it: native
+ * defaults and coercions, unknown fields dropped, and none of Workshop's
+ * observation limits. Null when Helper's parse rejects the item.
+ */
+export function parseTavernHelperNativeScriptV1(input: unknown): TavernHelperNativeScriptV1 | null {
+  const parsed = nativeScriptSchema.safeParse(input);
+  return parsed.success ? parsed.data : null;
+}
+
 function readableScriptText(value: unknown, limit: number): string | null {
   if (value === undefined || typeof value === 'object' || typeof value === 'function') return null;
   const parsed = z.coerce.string().safeParse(value);

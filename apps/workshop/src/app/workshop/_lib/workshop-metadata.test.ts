@@ -1,3 +1,6 @@
+// @vitest-environment jsdom
+
+import { renderMetadataToHtml, resolveModuleMetadata } from 'vinext/shims/metadata';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -44,22 +47,27 @@ describe('Workshop public metadata policy', () => {
   it.each([
     ['en', 'https://daoyuan.example/workshop/packages/mod%3Ax'],
     ['zh', 'https://daoyuan.example/workshop/zh/packages/mod%3Ax'],
-  ] as const)('names the %s page canonical and every language address from the public origin', (locale, canonical) => {
+  ] as const)('renders the %s package canonical and its distinct language links', async (locale, canonical) => {
     const metadata = createWorkshopPageMetadata(
       { publicSiteOrigin: 'https://daoyuan.example', runtimeEnvironment: 'production' },
       '/workshop/packages/mod%3Ax',
       locale,
       { title: 'Package', description: 'Summary' },
     );
+    const html = renderMetadataToHtml(
+      (await resolveModuleMetadata({ metadata })) ?? {},
+      `/workshop/${locale}/packages/mod%3Ax`,
+    );
+    const page = new DOMParser().parseFromString(html, 'text/html');
+    const alternates = Array.from(page.querySelectorAll<HTMLLinkElement>('link[rel="alternate"][hreflang]'));
 
-    expect(metadata.alternates?.canonical?.toString()).toBe(canonical);
-    expect(Object.fromEntries(Object.entries(metadata.alternates?.languages ?? {})
-      .map(([language, url]) => [language, url?.toString()]))).toEqual({
+    expect(page.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(canonical);
+    expect(Object.fromEntries(alternates.map((link) => [link.hreflang, link.getAttribute('href')]))).toEqual({
       en: 'https://daoyuan.example/workshop/packages/mod%3Ax',
       zh: 'https://daoyuan.example/workshop/zh/packages/mod%3Ax',
       'x-default': 'https://daoyuan.example/workshop/packages/mod%3Ax',
     });
-    expect(metadata.openGraph).toMatchObject({ url: metadata.alternates?.canonical });
+    expect(page.querySelector('meta[property="og:url"]')?.getAttribute('content')).toBe(canonical);
   });
 
   it('names no page address without a canonical public origin', () => {

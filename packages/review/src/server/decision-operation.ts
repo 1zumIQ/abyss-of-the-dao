@@ -92,7 +92,9 @@ export type ReviewFeedbackBodies = Readonly<{
  * Authorizes reading the bodies rejection feedback points into. The returned
  * read runs after the read transaction and before the decision transaction, so
  * private blob reads hold neither; submitted content is frozen, and the
- * decision checks the bodies belong to the snapshot it locked.
+ * decision checks the bodies belong to the snapshot it locked. A decided
+ * submission reads none: decisions are final, so its decision transaction
+ * replays the stored decision or refuses a different one without them.
  */
 export function createWorkshopReviewFeedbackBodyOpener<Transaction>(options: Readonly<{
   persistence: Pick<WorkshopReviewReadPersistence<Transaction>, 'readSubmission'>;
@@ -103,9 +105,10 @@ export function createWorkshopReviewFeedbackBodyOpener<Transaction>(options: Rea
     transaction: Transaction,
     submissionId: string,
     entryIds: readonly string[],
-  ): Promise<() => Promise<ReviewFeedbackBodies>> {
+  ): Promise<() => Promise<ReviewFeedbackBodies | null>> {
     const submission = await readReviewSubmission(options.persistence, transaction, submissionId);
     requireVisibleReviewAccess(actor, submission);
+    if (submission.decision !== null) return async () => null;
     return async () => Object.freeze({
       snapshotHash: submission.queueItem.snapshotHash,
       entries: await readNativeSubmissionEntries(submission, entryIds, options.entryContent),

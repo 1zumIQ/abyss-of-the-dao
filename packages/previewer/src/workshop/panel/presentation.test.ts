@@ -25,6 +25,7 @@ function previewState(
     analysis,
     readOnly: false,
     card: null,
+    baseline: 0,
     undoDepth: 0,
     packageIntentDirection: null,
     projection,

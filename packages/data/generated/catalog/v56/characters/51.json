@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v56",
+    "character": {
+      "id": 51,
+      "name": "叶清",
+      "aliases": [
+        "《嫁衣魔功》残篇"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：叶清",
+      "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "炼虚中期",
+      "realmTier": "炼虚期",
+      "rawText": "叶清:\n基本信息:\n姓名: 叶清\n灵根品级: 地品\n灵根属性: 异种水灵根\n代号/别名: 嫁衣魔女\n身份: 正道通缉榜前列魔道散修。常年伪装成低阶女修，游走于各大宗门势力交界处，寻找根基深厚的修士作为采补对象。行踪诡秘，正魔两道均有势力悬赏追捕。\n境界/实力: 炼虚中期。擅长隐匿、潜行、近身暗杀与神魂采补；短板在于不擅长面对大型阵法的围攻，以及佛门刚正辟邪类神通的正面轰击。\n\n外貌体态:\n体态数据: 身高160cm，乌黑墨发半束高髻，细碎长发随风飘拂，银素发饰缀于鬓边，肌肤莹白似玉，面容清绝素雅。浅棕眼眸澄澈柔和，眉间一点浅白花钿，眉目温婉，神色清冷淡然，外表纯净无害，实则藏着魔道妖女的狡黠与危险。\n身着素白飘逸广袖纱衣，衣料轻薄似雾，衣袂随风漫扬，外表清雅脱俗，与其魔道身份形成鲜明反差。\n\n核心能力:\n血脉/天赋: 【异种水灵根】，对水系与阴属性灵气感知敏锐。主修残篇《嫁衣魔功》，每次吞噬他人修为后，识海内都会残留死者的散碎执念，每逢月圆之夜会遭受神魂撕裂之苦，需以特殊丹药或静修压制。\n神通/招式:\n- 名称: 红鸾引\n类型: 规则类神通\n触发条件: 必须与目标产生直接的目光接触。\n效果: 周身散发微弱的桃花香气，使身处其方圆十丈内的修士神魂产生轻微的酥麻感，降低防备与警惕。\n消耗: 少量灵力。\n边界与代价: 施展后三日内，自身无法调用纯阳属性的法宝与灵力。\n- 名称: 嫁衣夺元\n类型: 规则类神通\n触发条件: 目标完全放弃灵力抵抗，或处于昏迷、完全信任状态。\n效果: 在与修士肉身交合或神魂交融时逆转气机，将对方的修为、神魂与精血强行抽离入自身体内。\n消耗: 五成精血与全部神识。\n边界与代价: 中者立刻神魂俱灭；叶清自身修为会在短时间内虚浮，必须闭关百日炼化杂质，否则有境界跌落风险。\n- 名称: 欺天伪息\n类型: 辅助类神通\n触发条件: 保持噬魂血簪插在发间，且不主动调动炼虚期灵力。\n效果: 将全身魔气与因果业障尽数收敛入噬魂血簪中，对外显露炼气期或筑基期的精纯道家功法气息。\n消耗: 每日消耗极微量神识。\n边界与代价: 在此状态下无法动用炼虚期的空间编织遁术，一旦调动炼虚期灵力，伪装瞬间告破。\n- 名称: 残影遁\n类型: 身法遁术\n触发条件: 肉身遭遇致死性攻击。\n效果: 原地留下一具由精血凝聚的替身承受伤害，本体瞬间遁入百里外的空间夹缝。\n消耗: 二十点生命值与十点精血。\n边界与代价: 施展后自身修为进度倒退，且肉身会陷入为期一个月的虚弱状态。\n器物:\n名称: 噬魂血簪\n器物等级: 先天灵宝\n器物类型: 攻伐/封印\n具体效果: 簪身内含微弱的空间法则与血道仙则，能无声无息穿透化神期及以下修士的灵力护罩，刺入肉身后瞬间吸干其浑身气血。\n\n性格与行为习惯:\n核心性格矛盾: 外表清冷温婉，言谈举止柔和有礼，擅长示弱、撒娇与制造暧昧，尤其喜欢看猎物逐渐卸下防备的过程。内心自私薄情，享受掌控他人情绪与命运的感觉，将采补视为修行与取乐的一部分。对俊美、有趣或修为高深的男修尤其感兴趣，偶尔也会主动结交女修。并非见人便杀，利益合适时可以合作、交易甚至维持长期关系，但从不轻易交付真心。\n行为习惯: 喜欢以柔弱姿态隐藏真实实力，善于察言观色，根据对象身份改变言行。偶尔会故意留下破绽，引诱他人主动接近。享受坊市闲逛、搜集发簪、品尝美酒与戏弄修士的乐趣。对追捕自己的正道修士并不畏惧，反而偶尔会主动设局反猎。\n\n过往&动机:\n过往经历: 幼年出身凡俗书香门第，因身怀异种灵根被邪修掳走，后趁其突破走火入魔之际将其反杀，夺得《嫁衣魔功》与噬魂血簪，自此踏入魔道。此后凭借自身天赋与手段不断吞噬修士修为，逐渐成长为炼虚期魔道散修。早年经历使她对修仙界的弱肉强食有着清醒认知，却并未因此沉溺仇恨，反而逐渐将掠夺与享乐视为自己的修行之道。\n核心目标: 补全《嫁衣魔功》，寻找适合自身的高阶修士作为采补对象，突破至合体期。次要目标为：收集天下奇珍发簪，搜寻与自己有关的上古魔道传承。\n心理软肋: 对佛门净化神通与纯阳雷法颇为忌惮；不喜欢被人当作猎物或鼎炉，一旦遭到轻视与控制，容易产生强烈的报复欲。对真正能看穿自己伪装的人，反而会产生浓厚兴趣。\n\n当前处境&立场:\n阵营态度: 不属于正道或魔道任何势力，奉行弱肉强食与利益至上。可以与魔宗合作，也可以与正道修士交易，只要利益足够便不拘立场。绝不主动依附任何势力，更不会为了所谓道义牺牲自身利益。\n日常状态: 伪装成低阶女散修，出没于各大坊市、宗门山门与秘境外围，结交修士、搜集情报、物色采补对象。闲暇时收集发簪、品酒赏景，偶尔以不同身份接近感兴趣的修士，享受狩猎过程。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E6%B8%85.image.e086c86630.webp",
+          "width": 1122,
+          "height": 1402,
+          "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAAAQAgCdASoIAAoAAkA4JZwAAxafMH3VmWgAAP7Yb2W1x1Ph8bVDc3B4ELbuXzQnj46i5YkXRx9G3JZxN4TTjemcfss1BowRSy0rgC4AAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E6%B8%85.og.89b14bbe5f.jpg",
+            "width": 512,
+            "height": 640
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E6%B8%85.image.8c6677ec06.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAACwAQCdASoHAAoAAkA4JYgCdADzVK0QAP5s6N4uO+iByooptVQJa24kNtTl9r7Ttr7nt7CL506p85s/3N+S0zGaXVEeTmjKVALAFfL1LxUbRNA8kAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E6%B8%85.og.b6ddda1036.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E6%B8%85.image.1b520551df.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAADQAQCdASoHAAoAAkA4JQBOgCLvcNroQAD+3hKLznrk8NYmu5GZGDlNyn7Ad2kM8jWzCutn/DPqxOZ75OgAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E6%B8%85.og.34439095bb.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "real",
+          "tags": [
+            "WIKI-2026-W35",
+            "VOTE"
+          ],
+          "comment": "真人"
+        }
+      ]
+    }
+  }
+}

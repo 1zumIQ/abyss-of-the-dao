@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { encodeDpopTokenExchangeError } from '@daoyuan/auth/contracts';
 import {
   encodeOpeningDirectoryBridgeMessage,
   openingDirectoryBridgeMessageSchemaV1,
@@ -237,9 +238,35 @@ describe('Opening directory HTTP boundary', () => {
   it('cancels an oversized declared error body and keeps the HTTP access error', async () => {
     const cancel = vi.fn();
     const body = new ReadableStream<Uint8Array>({ cancel });
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(body, { status: 403, headers: { 'Content-Length': '4097' } })));
-    await expect(fetchOpeningDirectory(new AbortController().signal)).rejects.toMatchObject({ code: 'forbidden' });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(body, { status: 401, headers: { 'Content-Length': '4097' } })));
+    await expect(fetchOpeningDirectory(new AbortController().signal)).rejects.toMatchObject({ code: 'unauthenticated' });
     expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  // Production serves this read publicly, so a 403 without a structured denial
+  // came from a proxy or edge: switching accounts cannot recover it.
+  it.each([
+    { label: 'an HTML proxy page', response: () => new Response('<html>403 Forbidden</html>', { status: 403, headers: { 'Content-Type': 'text/html' } }) },
+    { label: 'an empty body', response: () => new Response(null, { status: 403 }) },
+    { label: 'an unsupported error envelope', response: () => Response.json({ schemaVersion: 1, data: { code: 'unknown' } }, { status: 403 }) },
+    { label: 'another credential exchange error', response: () => Response.json(encodeDpopTokenExchangeError({ error: 'rate-limited' }), { status: 403 }) },
+  ])('reports a 403 with $label as unavailable and keeps its HTTP status', async ({ response }) => {
+    vi.stubGlobal('fetch', vi.fn(async () => response()));
+    const harness = createHarness();
+    const request = loadMessage(); harness.send(request);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(harness.messages.at(-1)?.data).toEqual({ ...request, type: 'error', code: 'unavailable', reason: 'http-status', httpStatus: 403 });
+  });
+
+  it.each([
+    { label: 'Workshop access denial', body: openingDirectoryHttpErrorCodec.encode({ code: 'forbidden' }) },
+    { label: 'Preview consumer credential denial', body: encodeDpopTokenExchangeError({ error: 'consumer-not-authorized' }) },
+  ])('keeps access recovery for a structured $label', async ({ body }) => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(body, { status: 403 })));
+    const harness = createHarness();
+    const request = loadMessage(); harness.send(request);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(harness.messages.at(-1)?.data).toEqual({ ...request, type: 'error', code: 'forbidden', reason: 'http-status', httpStatus: 403 });
   });
 
   it('limits streamed error bodies by UTF-8 bytes and discards an over-budget error code', async () => {
@@ -261,7 +288,6 @@ describe('Opening directory HTTP boundary', () => {
   it.each([
     [503, openingDirectoryHttpErrorCodec.encode({ code: 'invalid-directory' }), 'invalid-directory'],
     [401, { schemaVersion: 2, data: { code: 'forbidden' } }, 'unauthenticated'],
-    [403, { schemaVersion: 1, data: { code: 'unknown' } }, 'forbidden'],
     [409, { code: 'unavailable' }, 'incompatible'],
     [503, { schemaVersion: 1, data: { code: 'unavailable' } }, 'unavailable'],
   ] as const)('decodes only supported error envelopes for HTTP %s', async (status, body, code) => {

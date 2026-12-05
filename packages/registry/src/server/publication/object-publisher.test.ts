@@ -24,6 +24,7 @@ import type {
   WorkshopBlobMetadata,
   WorkshopBlobStorePort,
 } from '@daoyuan/blob/workshop';
+import { WorkshopBlobBodyTimeoutError } from '@daoyuan/blob/workshop/server/errors';
 
 import {
   REGISTRY_CANONICAL_JSON_CONTENT_TYPE,
@@ -526,6 +527,36 @@ describe('Registry immutable canonical object publisher', () => {
       expect(harness.get).toHaveBeenCalledOnce();
     },
   );
+
+  it('rethrows an interrupted readback as its transfer failure, not an integrity failure', async () => {
+    const verified = await verifiedIndex();
+    const harness = createPublicStore();
+    const interrupted = new WorkshopBlobBodyTimeoutError(45_000);
+    harness.get.mockImplementationOnce(async (pathname) => {
+      const stored = harness.objects.get(pathname);
+      if (!stored) throw new TypeError('Expected the written fixture');
+      let delivered = false;
+      return {
+        metadata: stored.metadata,
+        stream: new ReadableStream<Uint8Array>({
+          pull(controller) {
+            if (delivered) {
+              controller.error(interrupted);
+              return;
+            }
+            delivered = true;
+            controller.enqueue(stored.bytes.slice(0, 1));
+          },
+        }),
+      };
+    });
+
+    await expect(publishRegistryIndexObjectV1({
+      store: harness.store,
+      pathname: indexPathname(verified),
+      verifiedIndex: verified,
+    })).rejects.toBe(interrupted);
+  });
 
   it.each([
     ['pathname', { pathname: 'workshop-static/registry/v1/indexes/tampered.json' }],

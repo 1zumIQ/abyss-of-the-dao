@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import { AttemptAgent, type AttemptAgentDelivery } from '@daoyuan/agent-runtime/attempt-agent';
+import { AgentBudgetExhaustedError, runAgentConversation, type AgentConversationStep } from '@daoyuan/agent-runtime/conversation';
 import { AGENT_TURN_UNRECOVERED_MESSAGE } from '@daoyuan/agent-runtime/model-retry';
 import { AGENT_COMMAND_TOOL } from '@daoyuan/agent-runtime/sandbox';
 import { agentSdkDescriptorShape, agentSdkManifestShape } from '@daoyuan/agent-runtime/sdk';
@@ -72,13 +73,19 @@ const delivery: AttemptAgentDelivery<TestEnv> = {
 
 /** The smallest task: it prepares a turn from an SDK commit and offers only reading and its sandbox. */
 class TestAttemptAgent extends AttemptAgent<TestEnv> {
-  protected override readonly task = { storagePrefix: 'test', work: 'task', answerNow: 'Answer with what you have.' };
+  protected override readonly task = {
+    storagePrefix: 'test', work: 'task', answerNow: 'Answer with what you have.', conversationTokens: 100_000,
+  };
   protected override readonly delivery = delivery;
 
-  async prepare(): Promise<boolean> {
-    const sdk = await this.seedTrustedFiles(settings.sdkRevision);
-    await this.storeTurnSettings(settings);
+  async prepare(fixed: AgentSettings = settings): Promise<boolean> {
+    const sdk = await this.seedTrustedFiles(fixed.sdkRevision);
+    await this.storeTurnSettings(fixed);
     return this.prepareSandbox(sdk, async (write) => write('/workspace/task/INPUT.md', '# Input'));
+  }
+
+  async beginConversation(fixed: AgentSettings = settings): Promise<void> {
+    this.openConversationBudget(fixed);
   }
 
   async release(): Promise<void> {
@@ -218,6 +225,144 @@ it.each([
   await agent.beforeTurn({ tools: {} } as never);
 
   expect(agent.beforeStep({ stepNumber: 3, messages: stepMessages } as never)).toEqual(expected);
+});
+
+/** Runs model requests as Think does: each step starts in `beforeStep` and reports its usage when it finishes. */
+function runSteps(agent: TestAttemptAgent, count: number, usage = { inputTokens: 100, outputTokens: 1 }) {
+  for (let step = 0; step < count; step += 1) {
+    agent.beforeStep({ stepNumber: step, messages: stepMessages } as never);
+    agent.onStepEnd({ usage } as never);
+  }
+}
+
+it('gives a conversation twice the per-turn steps and its task\'s tokens, counted from when it opens and kept across a cleared conversation', async () => {
+  const { agent } = attemptAgent();
+  await agent.prepare();
+  runSteps(agent, 30);
+  await expect(agent.readConversationBudget()).resolves.toBeNull();
+
+  await agent.beginConversation();
+  runSteps(agent, 25, { inputTokens: 1_000, outputTokens: 10 });
+  await expect(agent.readConversationBudget()).resolves.toEqual({
+    modelSteps: 240, spentSteps: 25, tokens: 100_000, spentTokens: 25_250, requestTokens: 1_000,
+  });
+  await agent.beginConversation();
+  await expect(agent.readConversationBudget()).resolves.toMatchObject({ spentSteps: 0, spentTokens: 0 });
+});
+
+it('gives a turn only the steps its conversation has left', async () => {
+  const { agent, submissions } = attemptAgent();
+  mocks.model.mockResolvedValue({ model: {}, providerOptions: {} });
+  submissions.push({ status: 'running', createdAt: Date.now() });
+  await agent.prepare();
+  await agent.beginConversation();
+  runSteps(agent, 200);
+
+  await expect(agent.beforeTurn({ tools: {} } as never)).resolves.toMatchObject({ maxSteps: 40 });
+  expect(agent.beforeStep({ stepNumber: 38, messages: stepMessages } as never)).toBeUndefined();
+  expect(agent.beforeStep({ stepNumber: 39, messages: stepMessages } as never)).toEqual(answerNow);
+});
+
+it.each([
+  ['a direct Anthropic key', { id: 'anthropic', access: 'anthropic', baseUrl: null, apiKeySecret: 'TEST_AGENT_KEY_ANTHROPIC', gateway: null }],
+  ['a direct OpenAI-compatible relay', { id: 'relay', access: 'openai-compatible', baseUrl: 'https://relay.example/v1', apiKeySecret: 'TEST_AGENT_KEY_RELAY', gateway: null }],
+  ['AI Gateway', settings.provider],
+] as const)('answers once its conversation has one step left, whatever the turn\'s own step, through %s', async (_, provider) => {
+  const fixed: AgentSettings = { ...settings, provider };
+  const { agent, submissions } = attemptAgent();
+  mocks.model.mockResolvedValue({ model: {}, providerOptions: {} });
+  submissions.push({ status: 'running', createdAt: Date.now() });
+  await agent.prepare(fixed);
+  await agent.beginConversation(fixed);
+  runSteps(agent, 238);
+  await expect(agent.beforeTurn({ tools: {} } as never)).resolves.toMatchObject({ maxSteps: 2 });
+  expect(agent.beforeStep({ stepNumber: 0, messages: stepMessages } as never)).toBeUndefined();
+  // A continuation of a lost reply may count its steps from zero again.
+  expect(agent.beforeStep({ stepNumber: 0, messages: stepMessages } as never)).toEqual(answerNow);
+});
+
+it('answers once another request as large as its largest would not fit the conversation\'s tokens', async () => {
+  const { agent, submissions } = attemptAgent();
+  mocks.model.mockResolvedValue({ model: {}, providerOptions: {} });
+  submissions.push({ status: 'running', createdAt: Date.now() });
+  await agent.prepare();
+  await agent.beginConversation();
+  runSteps(agent, 2, { inputTokens: 30_000, outputTokens: 500 });
+  await agent.beforeTurn({ tools: {} } as never);
+
+  // 61,000 spent: this request and one more of 30,000 would pass 100,000.
+  expect(agent.beforeStep({ stepNumber: 0, messages: stepMessages } as never)).toEqual(answerNow);
+});
+
+it('counts a request whose reply was lost, which reports no usage, as a step', async () => {
+  const { agent } = attemptAgent();
+  await agent.prepare();
+  await agent.beginConversation();
+  for (let step = 0; step < 3; step += 1) agent.beforeStep({ stepNumber: step, messages: stepMessages } as never);
+  await expect(agent.readConversationBudget()).resolves.toMatchObject({ spentSteps: 3, spentTokens: 0 });
+});
+
+it('treats a budget record it cannot read as spent: its turn gets one step, which answers', async () => {
+  const { agent, stored, submissions } = attemptAgent();
+  mocks.model.mockResolvedValue({ model: {}, providerOptions: {} });
+  submissions.push({ status: 'running', createdAt: Date.now() });
+  await agent.prepare();
+  stored.set('test:conversation-budget', { modelSteps: 'many' });
+
+  await expect(agent.readConversationBudget()).resolves.toEqual({ unreadable: true });
+  await expect(agent.beforeTurn({ tools: {} } as never)).resolves.toMatchObject({ maxSteps: 1 });
+  expect(agent.beforeStep({ stepNumber: 0, messages: stepMessages } as never)).toEqual(answerNow);
+});
+
+it('ends a restarted conversation once its rounds leave the persisted budget spent, across an object reset', async () => {
+  const small: AgentSettings = { ...settings, maxSteps: 3 };
+  const first = attemptAgent();
+  mocks.model.mockResolvedValue({ model: {}, providerOptions: {} });
+  await first.agent.prepare(small);
+  await first.agent.beginConversation(small);
+  // After the restart the object is reset and reads the budget record its storage kept.
+  const reset = attemptAgent();
+  let agent = first.agent;
+  const lost = Object.assign(new Error(AGENT_TURN_UNRECOVERED_MESSAGE), { name: 'ThinkPromptError' });
+  const turns: number[] = [];
+  /** One turn as Think runs it: steps until the hooks force the answer, then the round's outcome. */
+  const turn = async (outcome: 'lost' | 'answer') => {
+    const submission = { status: 'running' as const, createdAt: Date.now() };
+    (agent === first.agent ? first : reset).submissions.splice(0, Infinity, submission);
+    const maxSteps = (await agent.beforeTurn({ tools: {} } as never)).maxSteps ?? 0;
+    let steps = 0;
+    for (let step = 0; step < maxSteps; step += 1) {
+      steps += 1;
+      const forced = agent.beforeStep({ stepNumber: step, messages: stepMessages } as never);
+      agent.onStepEnd({ usage: { inputTokens: 100, outputTokens: 1 } } as never);
+      if (forced !== undefined) break;
+    }
+    turns.push(steps);
+    if (outcome === 'lost') throw lost;
+    return { value: 1 };
+  };
+  const outcomes: ('lost' | 'answer')[] = ['lost', 'answer'];
+  const step: AgentConversationStep = {
+    do: async (_name, callback) => callback(),
+    prompt: async (_name, { output }) => output.parse(await turn(outcomes.shift() ?? 'answer')),
+  };
+  const ended = runAgentConversation(step, {
+    name: 'task',
+    prompt: 'Do the task.',
+    output: z.object({ value: z.number() }),
+    timeoutMinutes: 10,
+    gate: async () => ({ returned: ['Still wrong.'], failure: 'rejected' }),
+    clearConversation: async () => {
+      for (const [key, value] of first.stored) reset.stored.set(key, value);
+      await reset.agent.prepare(small);
+      agent = reset.agent;
+    },
+    readBudget: () => agent.readConversationBudget(),
+  });
+
+  await expect(ended).rejects.toBeInstanceOf(AgentBudgetExhaustedError);
+  // Three steps before the lost reply, then the three the six-step budget left; no correction ran.
+  expect(turns).toEqual([3, 3]);
 });
 
 it('records messages and tool content for session replay', () => {

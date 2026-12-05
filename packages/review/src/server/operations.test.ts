@@ -1308,6 +1308,134 @@ describe('Workshop review reads', () => {
       });
     });
 
+    describe('through the submission wrapper', () => {
+      const scriptLineRejection = {
+        submissionId: ids.submission,
+        mutationToken,
+        action: 'reject' as const,
+        reason: 'Please revise this script.',
+        feedback: [{
+          message: 'Revise this line.',
+          locator: scriptLocator('/content/content', {
+            start: { line: 1, column: 1 },
+            end: { line: 1, column: 2 },
+          }) as never,
+          relatedLocators: [],
+        }],
+      };
+      const sourceUnavailable: ReviewEntryContentResolverFactory = () => {
+        throw new Error('Private entry content is unavailable');
+      };
+
+      /** The committed rejection of `scriptLineRejection`, as the decision lock reads it back. */
+      function storedScriptRejection(submission: ReviewSubmissionRead): ReviewDecisionReadModelV1 {
+        return reviewDecisionReadModelSchemaV1.parse({
+          ...rejectedDecision(submission),
+          reason: scriptLineRejection.reason,
+          feedback: scriptLineRejection.feedback.map((item) => ({
+            ...item,
+            source: 'review',
+            feedbackId: ids.feedback,
+            code: 'review_feedback',
+          })),
+        });
+      }
+
+      /**
+       * Sends a decision as `reviewer` through the real wrapper: a read transaction opens the
+       * feedback bodies, then the decision transaction locks the submission and decides.
+       */
+      function submit(input: Readonly<{
+        submission: ReviewSubmissionRead;
+        entryContent: ReviewEntryContentResolverFactory;
+        reviewer?: WorkshopActor;
+        command?: ReviewDecisionRequestCommandV1;
+        persistDecision?: TestReviewPersistence['persistDecision'];
+      }>) {
+        const reviewer = input.reviewer ?? actor(['moderator']);
+        const persistence = persistenceMock({
+          readSubmission: async () => ({ ok: true, value: input.submission }),
+          readSubmissionAccess: async () => ({ ok: true, value: input.submission }),
+          lockDecisionTarget: async () => ({ ok: true, value: lockedTarget(input.submission, reviewer, 'moderator') }),
+          ...(input.persistDecision ? { persistDecision: input.persistDecision } : {}),
+        });
+        const identity = {
+          withReadOnlyActor: async (
+            _request: Request,
+            callback: (actor: WorkshopActor, transaction: null) => Promise<unknown>,
+          ) => ({ actor: reviewer, result: await callback(reviewer, null) }),
+          withCallerLockedMutationActor: async (
+            _request: Request,
+            mutation: (actor: WorkshopActor, transaction: null) => Promise<
+              Readonly<{ status: 'commit'; value: unknown }> | Readonly<{ status: 'rollback'; error: unknown }>
+            >,
+          ) => {
+            const outcome = await mutation(reviewer, null);
+            if (outcome.status === 'rollback') throw outcome.error;
+            return { actor: reviewer, created: false, lookupKeyRotated: false, result: outcome.value };
+          },
+        };
+        return createWorkshopReviewDecisionSubmission({
+          openFeedbackBodies: createWorkshopReviewFeedbackBodyOpener<null>({
+            persistence,
+            entryContent: input.entryContent,
+          }) as never,
+          decide: service(persistence).decide as never,
+        }, vi.fn())(
+          identity as never,
+          new Request(`https://daoyuan.example/workshop/api/review/submissions/${ids.submission}/decisions`, {
+            method: 'POST',
+          }),
+          input.command ?? scriptLineRejection,
+          {},
+        );
+      }
+
+      it('commits a fresh rejection after verifying its line against the script source', async () => {
+        const submission = scriptSubmission();
+        const persistDecision = vi.fn<TestReviewPersistence['persistDecision']>(async () => (
+          { ok: true, value: storedScriptRejection(submission) }
+        ));
+
+        await expect(submit({ submission, entryContent: () => entryContentStore.resolver, persistDecision }))
+          .resolves.toMatchObject({ changed: true, decision: { outcome: 'rejected' } });
+        expect(persistDecision).toHaveBeenCalledOnce();
+      });
+
+      it('fails a fresh rejection closed while the script source is unavailable', async () => {
+        const persistDecision = vi.fn<TestReviewPersistence['persistDecision']>();
+
+        await expect(submit({ submission: scriptSubmission(), entryContent: sourceUnavailable, persistDecision }))
+          .rejects.toMatchObject({ code: 'REVIEW_DATA_INTEGRITY_FAILED' });
+        expect(persistDecision).not.toHaveBeenCalled();
+      });
+
+      it('replays the stored rejection exactly while the script source is unavailable', async () => {
+        const decided = scriptSubmission();
+        const stored = storedScriptRejection(decided);
+
+        await expect(submit({ submission: { ...decided, decision: stored }, entryContent: sourceUnavailable }))
+          .resolves.toMatchObject({ changed: false, decision: stored });
+      });
+
+      it.each([
+        ['a different rejection', {
+          command: { ...scriptLineRejection, reason: 'A different reason.' },
+        }, 'SUBMISSION_ALREADY_DECIDED'],
+        ['a rejection by an actor who cannot review it', {
+          reviewer: actor([]),
+        }, 'SUBMISSION_NOT_FOUND'],
+      ] as const)('refuses %s of a decided submission', async (_name, input, code) => {
+        const decided = scriptSubmission();
+
+        await expect(submit({
+          submission: { ...decided, decision: storedScriptRejection(decided) },
+          entryContent: sourceUnavailable,
+          ...input,
+        })).rejects.toMatchObject({ code });
+      });
+    });
+
     it('still rejects a pointer the native body does not have', async () => {
       const { decision } = rejectScript(scriptSubmission(), scriptLocator('/content/missing'));
       await expect(decision).rejects.toMatchObject({ code: 'REVIEW_FEEDBACK_LOCATOR_INVALID' });

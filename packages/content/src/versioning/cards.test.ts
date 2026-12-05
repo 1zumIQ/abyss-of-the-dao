@@ -1,3 +1,4 @@
+import semver from 'semver';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import {
@@ -68,7 +69,9 @@ describe('exact card version capabilities', () => {
     ]);
   });
 
-  it.each(['5.3', ' 5.3.0 ', '5.4.1', '9.9.9', '《道渊》v5.31'])(
+  const newestCore = semver.rsort(VERSION_DEFINITIONS.cards.map(({ coreVersion }) => coreVersion))[0]!;
+  const unregisteredPatch = semver.inc(newestCore, 'patch')!;
+  it.each(['5.3', ' 5.3.0 ', unregisteredPatch, '《道渊》v5.31'])(
     'does not normalize or guess an exact registration for %s',
     (coreVersion) => {
       expect(getCardManifestRegistration(coreVersion)).toBeUndefined();

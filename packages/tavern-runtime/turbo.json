@@ -12,7 +12,14 @@
         "!src/**/*.test.*",
         "e2e/transport.config.ts",
         "e2e/refresh-read-cancellation.spec.ts",
+        "e2e/runner-lifecycle.spec.ts",
+        "e2e/frame-startup.spec.ts",
         "e2e/fixtures/refresh-read-host.ts",
+        "e2e/fixtures/frame-startup-host.ts",
+        "$TURBO_ROOT$/apps/scripts/src/entrypoints/workshop-bootstrap.ts",
+        "$TURBO_ROOT$/apps/scripts/src/entrypoints/workshop-controller.ts",
+        "$TURBO_ROOT$/packages/previewer/src/workshop/client/**",
+        "!$TURBO_ROOT$/packages/previewer/src/workshop/client/**/*.test.*",
         "!**/README.md"
       ],
       "outputs": []

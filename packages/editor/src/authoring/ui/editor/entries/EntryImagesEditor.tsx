@@ -4,7 +4,7 @@ import { messages } from './messages';
 
 
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { Button } from '@daoyuan/ui/button';
 import { Field, FieldLabel } from '@daoyuan/ui/field';
@@ -62,11 +62,29 @@ export function EntryImagesEditor({
   // External deletion can make the page invalid; clamp to the final page during rendering without additional state synchronization.
   const currentPage = count === 0 ? 0 : Math.min(page, count - 1);
   const image = count === 0 ? null : (images[currentPage] ?? null);
+  // Each edit replaces an image object. Recording the replacements lets a late
+  // direct-drop upload follow its image instead of the position it occupied.
+  const replacementsRef = useRef(new WeakMap<DraftSourceImage, DraftSourceImage>());
 
   const updateImage = (index: number, nextImage: DraftSourceImage) => {
+    const previous = images[index];
+    if (previous && previous !== nextImage) replacementsRef.current.set(previous, nextImage);
     onChange(images.map((candidate, candidateIndex) => (
       candidateIndex === index ? nextImage : candidate
     )));
+  };
+
+  const replaceAsset = (target: DraftSourceImage, assetId: string | null) => {
+    let current = target;
+    for (
+      let next = replacementsRef.current.get(current);
+      next !== undefined;
+      next = replacementsRef.current.get(current)
+    ) current = next;
+    const index = images.indexOf(current);
+    // The image was deleted or replaced while its upload was running.
+    if (index < 0) return;
+    updateImage(index, { ...current, assetId });
   };
 
   const moveImage = (index: number, offset: -1 | 1) => {
@@ -187,9 +205,10 @@ export function EntryImagesEditor({
               assets={assets}
               disabled={disabled}
               id={`${idPrefix}-image-${currentPage}-assetId`}
+              slot={image}
               value={image.assetId}
               onQuickUpload={onQuickUpload}
-              onChange={(assetId) => updateImage(currentPage, { ...image, assetId })}
+              onChange={(assetId, droppedOn = image) => replaceAsset(droppedOn, assetId)}
             />
             <div className="c-entries-image__body">
               <div className="c-entries-image__head">

@@ -6,6 +6,7 @@ export {
   completeExternalEmbedAuthAttempt,
   createExternalEmbedAuthAttempt,
   digestExternalAuthPollSecret,
+  holdsExternalEmbedAuthCompletion,
   pollExternalEmbedAuthAttempt,
 } from './external-attempt';
 export type {

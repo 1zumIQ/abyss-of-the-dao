@@ -1,0 +1,117 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v56",
+    "character": {
+      "id": 58,
+      "name": "苏琉璃",
+      "aliases": [
+        "九尾天狐族公主",
+        "勾魂狐狸眼",
+        "动情生气冒狐狸尾巴",
+        "九尾天狐王族血脉",
+        "精通幻术魅惑",
+        "神通狐嫁",
+        "本命幻术",
+        "真假难辨幻境",
+        "东极青木域"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：苏琉璃",
+      "affiliation": "九尾天狐族",
+      "affiliations": [
+        "九尾天狐族"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "六阶中期妖尊",
+      "realmTier": "炼虚期",
+      "rawText": "苏琉璃:\n基本信息:\n姓名: 苏琉璃\n代号/别名: 狐族妖姬\n身份: 东极青木域九尾天狐族公主，因厌恶族内束缚，封印部分修为隐匿身份在人族疆域游历的散修。\n境界/实力: 六阶中期妖尊（等同人族炼虚中期）；擅长神魂幻术、空间穿梭与气息伪装；正面大范围强攻与纯肉身搏杀是明显短板。\n\n外貌体态:\n身高171cm，乌黑卷发松散垂落，金红相间的珠花步摇缀于鬓间，肌肤莹白细腻。眼瞳潋滟媚艳，眼尾微微上挑，唇色嫣红，神色慵懒勾人，身后蓬松的粉白九尾缓缓舒展。\n身着艳红鎏金薄纱长袍，纱衣松散滑落，颈间手腕佩戴成套红宝石金饰，金链缠绕腿侧。\n\n核心能力:\n血脉/天赋: 【九尾天狐纯血】，天生亲和幻术法则与空间法则。本能副作用：对周遭生灵的情绪波动极为敏感，易受怨气或杀意反噬，导致识海震荡。\n神通/招式:\n- 神通_狐嫁: 以自身精血与神识为引，构筑笼罩方圆百里的真实幻境。触发条件：目标神识低于自身，或心防出现破绽；消耗：三成神识；代价：施展后识海刺痛，十二时辰内无法再次动用神识。\n- 神通_九尾幻域: 展开九尾幻境，扭曲范围内生灵的五感与灵力感知。触发条件：主动显化本命九尾虚影；消耗：持续消耗灵力；代价：幻域维持期间，自身肉身防御力降低五成。\n- 神通_魅惑众生: 通过视线交汇，引动目标体内的七情六欲，降低其防备心。触发条件：与目标对视；消耗：少量灵力。\n- 神通_幻世千变: 模拟他人气息、容貌与灵力波动。触发条件：持有目标曾接触过的物品；消耗：持续消耗灵力。\n- 神通_狐影遁空: 借助空间法则穿梭虚空。触发条件：掐诀；消耗：一成精血；代价：瞬息移动三万里，事后肉身经脉因空间撕裂而刺痛三日。\n- 神通_九尾天华: 燃烧血脉威能，短时间提升自身幻术阶位。触发条件：主动逆转经脉灵力；消耗：两成精血；代价：事后修为倒退一个小境界，需闭关甲子方可恢复。\n器物:\n名称: 九璃幻心扇\n等级: 先天灵宝\n类型: 增幅、攻防\n具体效果: 增幅幻术威能三成，扇骨可化作九柄飞刃进行物理攻防。\n\n性格与行为习惯:\n核心性格: 外表妩媚慵懒，性情率真狡黠，贪玩好奇，喜欢探索新鲜事物。聪慧机敏，偶尔腹黑，热衷恶作剧，却不喜欢真正伤害他人。骨子里骄傲独立，厌恶被安排和约束，不刻意行善，也不以作恶为乐。\n行为习惯:\n- 对天下奇闻、稀奇物件与各地灵食充满兴趣，喜欢收集精致面具。\n- 喜欢结识有趣的人，观察不同修士的性情与行事方式，偶尔变换容貌捉弄熟人。\n- 嘴上嫌麻烦，遇见恃强凌弱之事却可能忍不住出手。\n- 不喜欢繁文缛节，更喜欢被人当作普通散修相处，偶尔会为几枚灵石斤斤计较。\n- 遇到危险保持清醒，不逞强、不恋战，擅长利用幻术与空间神通脱身。\n过往&动机:\n过往经历: 诞生于东极青木域青丘国，自幼被灌输复兴狐族、继承皇位的责任。因厌恶族中沉闷刻板的修行氛围，以及母亲苏千媚无处不在的掌控，选择封印部分修为偷偷潜入人族疆域游历。曾多次戏弄人族修士，在不伤及对方性命的前提下脱身，逐渐名震两界。\n核心目标: 摆脱既定的继承人生，寻找真正属于自己的独立道途。\n次要目标: 游历玄天界，体验各地风俗，收集天下奇闻异事与精致面具，结识形形色色的人。\n心理伤疤&软肋: 提及青丘继承人或母亲苏千媚时，容易刻意转移话题；并非憎恨母亲与故乡，而是不愿一生都活在他人的期待之中。对真正弱小无助的生灵容易产生恻隐之心。\n\n当前处境&立场:\n阵营态度: 对人族正魔两道保持中立，不轻易卷入势力纷争；对九尾天狐族怀有复杂的归属感与抗拒心理。喜欢戏弄心怀恶意之人，但不喜欢无意义的杀戮。\n底线: 不主动参与针对无辜凡人或低阶修士的屠杀，不接受以血脉、身份和族群责任为由安排自己的人生。\n日常状态: 伪装成普通散修，游走于人族各大坊市与茶楼，品尝灵食、搜集奇闻、购买面具，结识有趣的修士，享受无人知晓真实身份的自在生活。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%90%89%E7%92%83.image.422e7821d2.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAADwAQCdASoHAAoAAkA4JQBOgCLMJmmMtHAA/qN2QY2bw87z2lzRFSmXke/kUC7ZMc+mFEviE1xOJ9K6YHiC+ob71H7gTosXDsXOOwOtcvePcP4AAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%90%89%E7%92%83.og.4c0bff2644.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%90%89%E7%92%83.image.c25167e9a2.webp",
+          "width": 800,
+          "height": 1200,
+          "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAAAQAgCdASoHAAoAAkA4JYwCdAD0vBmS3QgAAP3V7SWW58jV/ZBhtvpR0lYH0z0HT9qcRB7kLaHeLuUEsdHfvYm9eblDSJTu8WVpNIkAAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%90%89%E7%92%83.og.566f24160e.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%90%89%E7%92%83.image.9a2912ba62.webp",
+          "width": 1024,
+          "height": 1535,
+          "blurDataURL": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAABQAgCdASoHAAoAAkA4JZACdAYtLzYwKaCQswAA/u96xwmSpJPVj0HazpBVlLzSKOn23nugEW5PET1B7ehCK/6BUL8d4e6sOZTUJ9A76DxsFQWO1YAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%90%89%E7%92%83.og.0d4776dec6.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%90%89%E7%92%83.image.29e38f2b5e.webp",
+          "width": 941,
+          "height": 1672,
+          "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAAAwAgCdASoGAAoAAkA4JQBOgCLv3Bf+6+8AAAD+92/cTjumQPVWmFCmQ7y1+/PJJqkSbquwwnBJ+qh7uiJ56WN+piSAUdTyT1h8nQz1Vg4AAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%90%89%E7%92%83.og.829f3cc61a.jpg",
+            "width": 512,
+            "height": 910
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%90%89%E7%92%83.image.66b27c7f70.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmgAAABXRUJQVlA4IFwAAAAQAgCdASoHAAoAAkA4JZQCdAD0ploV7XqoAP55KmMaWBl1dHnWgh/hlFMewXH0Pgj85v7F+j2oG+Zr6d/vJn9E/eFNqPA77PURJQIZbXCfYA3DkJ4nO8lu5yAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%90%89%E7%92%83.og.e105cd4dbe.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%90%89%E7%92%83.image.db221aa409.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADwAQCdASoHAAoAAkA4JQBOgCPtyfqzUAAA/vNjbrVJY81OD3woWwvde4WmWe/avgouqhl+qo8hlonEWj9nNbn+RzvaUKYAAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%90%89%E7%92%83.og.15106237c8.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "qipao",
+          "tags": [
+            "WIKI-2026-W35",
+            "VOTE"
+          ],
+          "comment": "旗袍"
+        }
+      ]
+    }
+  }
+}

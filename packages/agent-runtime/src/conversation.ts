@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { z } from 'zod';
+import { z } from 'zod';
 
 import { AGENT_TURN_UNRECOVERED_MESSAGE } from '@daoyuan/agent-runtime/model-retry';
 
@@ -13,6 +13,74 @@ const AGENT_ANSWER_RETURNS = 2;
 const AGENT_RETURNED_PROBLEM_LINES = 100;
 /** What a return asks for unless the gate names a narrower correction. */
 const COMPLETE_ANSWER_REQUEST = 'Correct these and give your complete answer again.';
+
+/**
+ * How many of its per-turn step budgets one conversation may spend in all:
+ * the first turn and one restart each at the full budget, with corrections
+ * drawing on what those leave. Every model request a round starts counts,
+ * through any provider transport, including one whose reply is lost.
+ */
+export const AGENT_CONVERSATION_TURN_BUDGETS = 2;
+
+/**
+ * A conversation's cumulative budget and what its rounds have spent of it, as
+ * its Agent counts them: model requests started, and the input and output
+ * tokens providers reported for the requests that finished. `requestTokens`
+ * is the largest single request so far, which the next request is assumed to
+ * need. A budget record the Agent cannot read is `unreadable` and spent.
+ */
+export type AgentConversationBudget =
+  | Readonly<{
+    modelSteps: number;
+    spentSteps: number;
+    tokens: number;
+    spentTokens: number;
+    requestTokens: number;
+  }>
+  | Readonly<{ unreadable: true }>;
+
+/** Why a budget leaves no further request. */
+export type AgentBudgetExhaustion = 'steps' | 'tokens' | 'unreadable';
+
+/**
+ * What stops a budget from holding one more request: no step left, too few
+ * tokens for a request as large as the largest so far, or a record that cannot
+ * be read. `null` while another request fits.
+ */
+export function agentBudgetExhaustion(budget: AgentConversationBudget): AgentBudgetExhaustion | null {
+  if ('unreadable' in budget) return 'unreadable';
+  if (budget.spentSteps >= budget.modelSteps) return 'steps';
+  if (budget.spentTokens + budget.requestTokens >= budget.tokens) return 'tokens';
+  return null;
+}
+
+/** The budget a `budget before round` step recorded; a replay reads back what the first run decided on. */
+const budgetCheckpointSchema = z.union([
+  z.object({
+    modelSteps: z.number().int().positive(),
+    spentSteps: z.number().int().nonnegative(),
+    tokens: z.number().int().positive(),
+    spentTokens: z.number().int().nonnegative(),
+    requestTokens: z.number().int().nonnegative(),
+  }),
+  z.object({ unreadable: z.literal(true) }),
+]).nullable();
+
+/** A conversation whose answer still needed a round when its cumulative budget left no further request. */
+export class AgentBudgetExhaustedError extends Error {
+  override readonly name = 'AgentBudgetExhaustedError';
+
+  constructor(readonly budget: AgentConversationBudget, readonly exhaustion: AgentBudgetExhaustion, options?: ErrorOptions) {
+    super(exhaustion === 'unreadable'
+      ? 'The conversation budget record is unreadable, so no further round is sent'
+      : `The conversation budget leaves no further request (${exhaustion})`, options);
+  }
+}
+
+/** Whether a conversation ended because its cumulative budget left no further request. */
+export function agentBudgetExhausted(error: unknown): error is AgentBudgetExhaustedError {
+  return error instanceof AgentBudgetExhaustedError;
+}
 
 /**
  * The durable steps a gated conversation needs, which the task's Workflow
@@ -83,10 +151,11 @@ export function agentPromptTimedOut(error: unknown): boolean {
   return error instanceof Error && error.name === 'ThinkPromptTimeoutError';
 }
 
-export type AgentConversationFailure = 'unusable_answer' | 'provider' | 'timeout' | 'turn_failed';
+export type AgentConversationFailure = 'unusable_answer' | 'provider' | 'timeout' | 'turn_failed' | 'budget_exhausted';
 
 /** A safe reason for a terminal prompt. Replaying an older checkpoint uses its original failure scope. */
 export function agentConversationFailure(error: unknown, isolateTurnFailures = true): AgentConversationFailure | null {
+  if (agentBudgetExhausted(error)) return 'budget_exhausted';
   if (agentPromptTimedOut(error)) return 'timeout';
   if (unusableAnswerProblems(error) !== null) return 'unusable_answer';
   if (!(error instanceof Error)) return null;
@@ -112,6 +181,15 @@ export function agentConversationFailure(error: unknown, isolateTurnFailures = t
  * Any other error, such as a request the AI SDK already retried or a turn that
  * ran out of time, reaches the caller.
  *
+ * Every round, correction and restart draws on one cumulative budget of model
+ * steps and tokens, which the Agent enforces at each step (`AttemptAgent`).
+ * Before another round is sent, a durable step reads what the conversation
+ * spent; once the budget holds no further request, or its record cannot be
+ * read, the conversation ends with `AgentBudgetExhaustedError` instead of
+ * sending it. An Agent that never opened a budget, as one prepared before
+ * budgets existed, reports none, and its conversation keeps only the
+ * per-turn budgets.
+ *
  * The gate sees the result the last return would have stood with, read back
  * from its durable step, so a gate that keeps what passed can check only the
  * rest. The output schema stays the same every round: the final-answer tool is
@@ -130,15 +208,31 @@ export async function runAgentConversation<Schema extends z.ZodObject, Result>(
     /** The first message of a restarted conversation once an answer was sent back; `prompt` by default. */
     restartPrompt?(previous: Result): string;
     clearConversation(): Promise<void>;
+    /** The conversation's cumulative budget as its Agent counts it; `null` when the Agent holds none. */
+    readBudget?(): Promise<AgentConversationBudget | null>;
   }>,
 ): Promise<Result> {
-  const { name, prompt, output, timeoutMinutes, gate, clearConversation } = options;
+  const { name, prompt, output, timeoutMinutes, gate, clearConversation, readBudget } = options;
   const answerReturns = options.answerReturns ?? AGENT_ANSWER_RETURNS;
   let message = prompt;
   let request = COMPLETE_ANSWER_REQUEST;
   let previous: Result | undefined;
   let returns = 0;
   let restarted = false;
+  /** Ends the conversation before round `next` once its budget holds no further request; the read is a step, so a replay decides the same. */
+  const ensureBudgetFor = async (next: number, cause?: unknown): Promise<void> => {
+    if (readBudget === undefined) return;
+    const budget = budgetCheckpointSchema.parse(await step.do(`budget before round ${next}`, async () => {
+      const read = await readBudget();
+      if (read === null || 'unreadable' in read) return read;
+      const { modelSteps, spentSteps, tokens, spentTokens, requestTokens } = read;
+      return { modelSteps, spentSteps, tokens, spentTokens, requestTokens };
+    }));
+    const exhaustion = budget === null ? null : agentBudgetExhaustion(budget);
+    if (budget !== null && exhaustion !== null) {
+      throw new AgentBudgetExhaustedError(budget, exhaustion, cause === undefined ? undefined : { cause });
+    }
+  };
   for (let round = 1; ; round += 1) {
     // The SDK derives a prompt's idempotency key from its name, so each round needs its own.
     const roundName = round === 1 ? name : `${name} round ${round}`;
@@ -149,10 +243,12 @@ export async function runAgentConversation<Schema extends z.ZodObject, Result>(
       const problems = unusableAnswerProblems(error);
       if (problems !== null) {
         if (returns >= answerReturns) throw error;
+        await ensureBudgetFor(round + 1, error);
         returns += 1;
         message = agentAnswerReturnMessage(problems, request);
       } else {
         if (!turnUnrecovered(error) || restarted) throw error;
+        await ensureBudgetFor(round + 1, error);
         restarted = true;
         await step.do('clear conversation', clearConversation);
         message = previous === undefined || options.restartPrompt === undefined ? prompt : options.restartPrompt(previous);
@@ -162,6 +258,7 @@ export async function runAgentConversation<Schema extends z.ZodObject, Result>(
     const verdict = await step.do(`check answer ${round}`, () => gate(answer, previous));
     if ('accepted' in verdict) return verdict.accepted;
     if (returns >= answerReturns) return verdict.failure;
+    await ensureBudgetFor(round + 1);
     returns += 1;
     previous = verdict.failure;
     request = verdict.request ?? COMPLETE_ANSWER_REQUEST;

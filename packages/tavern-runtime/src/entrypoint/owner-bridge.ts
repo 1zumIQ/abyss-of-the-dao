@@ -54,6 +54,7 @@ import {
   getCurrentCharacterRegexState,
   sameHostValue,
   samePersistedHostValue,
+  sameWorldbookWorkingCopy,
   parseCharacterWorldbookBindings,
   createPersistedWorldbookStore,
   readWorkshopWorldbookState,
@@ -356,7 +357,7 @@ function applyCharacterScriptMutation(
   for (const update of mutation.updates) {
     if (update.mode === 'replace' && !update.existing) {
       if (counts.has(update.id)) {
-        throwMutationConflict('Workshop character script target changed');
+        throwMutationConflict('Workshop character script target changed', 'target-exists');
       }
       appended.push(update.fields);
       continue;
@@ -428,8 +429,8 @@ async function mutateWorkshopCharacterScripts(
     }
     // A Helper save still in flight would later overwrite this write with the
     // collection it loaded, so the loaded card must equal persistence exactly.
-    if (!sameHostValue(readCharacterScriptTrees(writeState.character), stored)) {
-      throwMutationConflict('Tavern Helper character scripts have unsaved changes');
+    if (!samePersistedHostValue(readCharacterScriptTrees(writeState.character), stored)) {
+      throwMutationConflict('Tavern Helper character scripts have unsaved changes', 'cache-diverged');
     }
     const rawTarget = applyCharacterScriptMutation(stored, mutation);
     const target = toPersistedJsonValue(
@@ -729,6 +730,23 @@ async function rereadWorkshopWorldbook(
 }
 
 /**
+ * The last acknowledged Workshop write of each Worldbook on a Tavern page, as
+ * canonical JSON: the revision it replaced and the revision it wrote. Bridges
+ * this module creates for the page share it.
+ */
+type AcknowledgedWorldbookWrite = Readonly<{ replaced: string; written: string }>;
+const acknowledgedWorldbookWrites = new WeakMap<Window, Map<string, AcknowledgedWorldbookWrite>>();
+
+function worldbookFingerprint(raw: unknown): string | undefined {
+  if (typeof raw === 'string') return raw;
+  try {
+    return requireCanonicalJson(JSON.parse(JSON.stringify(raw)));
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * The native write stays pending until persistence settles. The controller owns
  * the user-visible deadline and retains its writer across a timeout. Historical
  * bridge callers also require an independent comparison with the stored file.
@@ -745,12 +763,25 @@ async function saveWorkshopWorldbook(
     assertCanSubmit?: () => void;
   }>,
 ): Promise<void> {
-  const { name, data, expectedRaw } = target;
+  const { name, data } = target;
+  const expectedRaw = target.expectedRaw ?? { entries: {} };
+  const acknowledged = acknowledgedWorldbookWrites.get(frame.ownerWindow) ?? new Map<string, AcknowledgedWorldbookWrite>();
+  acknowledgedWorldbookWrites.set(frame.ownerWindow, acknowledged);
+  const expected = worldbookFingerprint(expectedRaw);
+  const previous = acknowledged.get(name);
+  // A native read that began before this page's last acknowledged write can
+  // still cache the revision that write replaced when it resolves. While
+  // persistence holds the written revision, that cached copy is not an edit.
+  const superseded = previous !== undefined && previous.written === expected ? previous.replaced : undefined;
   await withMutationSubmission(target.assertCanSubmit, (onSubmissionStarted) => frame.saveWorldbook(name, data, {
-    matchesCached: (cached) => matchesExpectedWorldbookRaw(cached, expectedRaw ?? { entries: {} }),
+    matchesCached: (cached) => matchesCachedWorldbookRaw(cached, expectedRaw)
+      || (superseded !== undefined && matchesCachedWorldbookRaw(cached, superseded)),
     onSubmissionStarted,
     scope: write,
   }));
+  const written = worldbookFingerprint(data);
+  if (expected === undefined || written === undefined) acknowledged.delete(name);
+  else acknowledged.set(name, { replaced: expected, written });
   if (target.verifyPersistence) {
     const persisted = await rereadWorkshopWorldbook(write, store, name, data);
     if (!sameHostValue(persisted, data)) {
@@ -797,6 +828,20 @@ function matchesExpectedWorldbookRaw(
 }
 
 /**
+ * Whether the page's cached working copy holds `expected` without an unsaved
+ * edit. Persistence comparisons stay exact; only the cache may also hold the
+ * values SillyTavern's editor writes without saving.
+ */
+function matchesCachedWorldbookRaw(cached: unknown, expected: unknown): boolean {
+  if (matchesExpectedWorldbookRaw(cached, expected)) return true;
+  try {
+    return sameWorldbookWorkingCopy(cached, typeof expected === 'string' ? JSON.parse(expected) : expected);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * `expectedRaw` is `null` when the target must not exist yet, or the raw book
  * the replacement is based on: its canonical JSON (the capture's
  * `rawFingerprint`), or the raw object itself from an earlier release's
@@ -836,7 +881,7 @@ function durableWorldbookWriter(
           const nameKey = (name: string) => name.normalize('NFD').replace(/[\u0300-\u036f]/gu, '').toLowerCase();
           const key = nameKey(worldbookName);
           if (names.some((name) => nameKey(name) === key)) {
-            throwMutationConflict('Workshop Worldbook name already exists');
+            throwMutationConflict('Workshop Worldbook name already exists', 'target-exists');
           }
         } else if (!applyPreflightCaptured) {
           const state = await readWorldbookBeforeWrite(write, store, worldbookName);
@@ -1258,7 +1303,7 @@ async function mutateWorkshopCharacterRegexes(
         if (
           existing !== undefined
         ) {
-          throwMutationConflict('Workshop character Regex mutation is incompatible');
+          throwMutationConflict('Workshop character Regex mutation is incompatible', 'target-exists');
         }
       } else if (
         existing === undefined
@@ -1580,12 +1625,24 @@ async function rebindWorkshopCharacterWorldbooks(
     } catch (error) {
       throwMutationNotSubmitted(error);
     }
+    // Helper's setter replaces the links of whichever card is current when it
+    // runs, and SillyTavern selects another card before it announces the chat
+    // change, so the target is checked again as the setter is called.
+    const assertTargetCanSubmit = () => {
+      assertCanSubmit?.();
+      if (
+        frame.readCurrentCharacterId() !== expectedCharacterId
+        || !sameHostValue(distinctBindings(frame.readCharacterWorldbooks()), expectedBindings)
+      ) {
+        throwMutationConflict('Workshop character binding target changed');
+      }
+    };
     await saveAndConfirmAdditionalBindings(
       write,
       frame,
       expectedCharacterId,
       targetBindings.additional,
-      assertCanSubmit,
+      assertTargetCanSubmit,
     );
   });
 }

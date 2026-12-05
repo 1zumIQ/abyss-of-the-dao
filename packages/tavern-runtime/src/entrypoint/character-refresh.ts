@@ -42,11 +42,12 @@ export async function resolveWorkshopTavernCharacterRefresh(
       timeout = target.setTimeout(() => {
         reject(new WorkshopBootstrapError('character-refresh-timeout', 'SillyTavern character refresh did not become ready'));
       }, 20_000);
-      // Injection completion is not module evaluation completion in WebViews.
-      // The temporary callback acknowledges evaluation and is removed on all exits.
-      void injectWindowModule(target,
+      // Insertion is not evaluation in WebViews. The module's own import
+      // reports both its result and its failure through the temporary callback,
+      // which is removed on all exits; a refused insertion throws here.
+      injectWindowModule(target,
         `import(${JSON.stringify(scriptUrl)}).then(m => window[${JSON.stringify(key)}]?.(m.getOneCharacter), () => window[${JSON.stringify(key)}]?.(undefined));`,
-      ).catch(reject);
+      );
     });
   } finally {
     target.clearTimeout(timeout);

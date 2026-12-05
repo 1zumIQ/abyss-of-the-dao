@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
+import { DEFAULT_VERSION_KEY, PUBLISHED_VERSION_KEYS, VERSION_LABELS } from '@daoyuan/content/versioning';
 import { fireEvent, screen } from '@testing-library/react';
 import { renderWithNotificationOwner as render } from '@daoyuan/notifications/testing/notification-owner';
 import type { ReactNode } from 'react';
 import ChangelogPage from './page';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
+import { messages } from './_components/messages';
 
 vi.mock('./_components/ChangelogTimeline', () => ({ ChangelogTimeline: () => null }));
 
@@ -80,9 +81,10 @@ describe('Changelog route chrome', () => {
     expect(screen.getByRole('main')).toBeInTheDocument();
     expect(screen.getByText("Version directory")).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: "Version changelog" })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /^5\.5\b/u })).toHaveAttribute('href', '#version-v55');
-    expect(screen.getByRole('link', { name: /^5\.4\b/u })).toHaveAttribute('href', '#version-v54');
-    expect(screen.getByRole('link', { name: /^4\.9\b/u })).toHaveAttribute('href', '#version-v49');
+    for (const version of PUBLISHED_VERSION_KEYS) {
+      expect(screen.getByRole('link', { name: `${VERSION_LABELS[version]} ${messages.en.version}` }))
+        .toHaveAttribute('href', `#version-${version}`);
+    }
   });
 
 });

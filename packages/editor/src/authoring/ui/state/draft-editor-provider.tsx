@@ -35,6 +35,7 @@ import { DraftWebMcpProvider } from '../webmcp/DraftWebMcpProvider';
 import type { DraftReleaseCommandResult } from './release-command';
 import {
   DraftMutationCoordinator,
+  type DraftCommittedOutcomeMatcher,
   type DraftCoordinatorSnapshot,
   type DraftSectionAdapter,
   type DraftSectionRead,
@@ -837,6 +838,8 @@ export type DraftSectionController<Value> = Readonly<{
     operation: DraftStructuralOperation,
     mutate: (expectedRevision: number) => Promise<DraftStructuralMutationResult>,
     reloadSectionIds?: readonly string[],
+    /** Confirms a committed command from the read after its response was lost. */
+    matchCommitted?: DraftCommittedOutcomeMatcher<Value>,
   ) => Promise<void>;
 }>;
 
@@ -901,11 +904,13 @@ export function useDraftSection<Value>(
     operation: DraftStructuralOperation,
     mutate: (expectedRevision: number) => Promise<DraftStructuralMutationResult>,
     reloadSectionIds?: readonly string[],
+    matchCommitted?: DraftCommittedOutcomeMatcher<Value>,
   ) => coordinator.structural(
       sectionId,
       operation,
       mutate,
       reloadSectionIds,
+      matchCommitted,
     ), [coordinator, sectionId]);
 
   return useMemo(() => Object.freeze({

@@ -14,8 +14,12 @@ import { z } from 'zod';
  * - `replaceScriptTrees` parses and sets the store synchronously and returns
  *   nothing to await (`src/function/script.ts`). Helper's deep watcher then
  *   saves later through `writeExtensionField`, which skips an equal value,
- *   writes SillyTavern's loaded card to `/api/characters/edit` and only logs
- *   a failure (`src/util/tavern.ts`).
+ *   sets the value on SillyTavern's loaded card, posts that card's extensions
+ *   as JSON to `/api/characters/edit` and only logs a failure
+ *   (`src/util/tavern.ts`). The loaded card keeps values JSON cannot hold
+ *   (undefined, non-finite numbers) that the stored card drops or nulls.
+ *   Before 4.11.0 the save names the file `<name>.png`, not the card's
+ *   avatar, so a card stored under another file name never receives it.
  * - Script variable and button APIs rewrite a running script's store object
  *   (`src/function/variables.ts`, `src/function/script.ts`).
  * - Helper runs enabled scripts only while the character is listed in
@@ -79,6 +83,11 @@ type CharacterCard = { name: string; avatar: string; data: { extensions: Record<
 
 function clone<Value>(value: Value): Value {
   return structuredClone(value);
+}
+
+/** A value as SillyTavern's server stores and returns it: JSON. */
+function persisted<Value>(value: Value): Value {
+  return JSON.parse(JSON.stringify(value)) as Value;
 }
 
 function loadedCharacter(card: CharacterCard) {
@@ -175,7 +184,7 @@ export function createTavernHelperHostFixture(options: TavernHelperHostFixtureOp
   ));
   /** The character files on the SillyTavern server. */
   const stored = new Map<string, CharacterCard>(
-    [initialCard, ...otherCards].map((card) => [card.avatar, clone(card)]),
+    [initialCard, ...otherCards].map((card) => [card.avatar, persisted(card)]),
   );
   /** SillyTavern's loaded `characters` list and current index. */
   const characters = [initialCard, ...otherCards].map(loadedCharacter);
@@ -230,9 +239,11 @@ export function createTavernHelperHostFixture(options: TavernHelperHostFixtureOp
       // The loaded card already holds the value while the request is in flight.
       if (heldSaves !== null) await heldSaves;
       // `/api/characters/edit` stores the posted extensions of the loaded card.
-      stored.set(card.avatar, {
-        ...stored.get(card.avatar)!,
-        data: { ...stored.get(card.avatar)!.data, extensions: clone(card.data.extensions) },
+      const file = keyedByAvatar ? card.avatar : `${card.name}.png`;
+      const previous = stored.get(file);
+      stored.set(file, {
+        ...(previous ?? { name: card.name, avatar: file }),
+        data: { ...previous?.data, extensions: persisted(card.data.extensions) },
       });
     })();
     pendingSaves.add(save);
@@ -288,7 +299,7 @@ export function createTavernHelperHostFixture(options: TavernHelperHostFixtureOp
       const card = stored.get(String(body.avatar_url));
       return card === undefined
         ? { ok: false, status: 404 }
-        : { ok: true, status: 200, json: async () => clone(card) };
+        : { ok: true, status: 200, json: async () => persisted(card) };
     }
     if (pathname === '/api/characters/merge-attributes') {
       merges.push(clone(body));

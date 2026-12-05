@@ -2,6 +2,7 @@ import type { WorkshopTavernInstallationInspectionV1 } from '@daoyuan/domain/tav
 import { describe, expect, it, vi } from 'vitest';
 
 import { WorkshopTavernBridgeActionError } from '@daoyuan/previewer/workshop/client/errors';
+import { formatWorkshopLocalPreviewFailureDetails } from '@daoyuan/previewer/workshop/client/tavern-diagnostics';
 import type {
   WorkshopTavernBridgeClient,
   WorkshopTavernBridgeState,
@@ -141,6 +142,35 @@ describe('Workshop Tavern maintenance store', () => {
         outcome: 'possibly-partial',
       },
     });
+  });
+
+  it('copies the comparison that refused a repair, its write and the Scripts release', async () => {
+    const { bridge, fake } = createBridge();
+    fake.applyMaintenance.mockRejectedValueOnce(new WorkshopTavernBridgeActionError('stale', false, {
+      stage: 'apply-write', field: 'worldbook', reason: 'conflict-target-changed',
+    }, 'action_0123456789', {
+      persistence: {
+        status: 'recorded',
+        completion: 'not-submitted',
+        confirmedWriteCount: 0,
+        writes: [{ target: 'worldbook-deletion', outcome: 'conflict-not-applied', elapsedMs: 2 }],
+        omittedWriteCount: 0,
+      },
+    }));
+    const store = createWorkshopTavernMaintenanceStore(bridge);
+    store.activate();
+    await store.inspect();
+    await store.prepare({ kind: 'delete', handle: 'record_0123456789', worldbookName: 'Book' }, [
+      { op: 'delete', handle: 'record_0123456789' },
+    ]);
+
+    await store.apply();
+
+    const report = formatWorkshopLocalPreviewFailureDetails([store.getSnapshot().failure!.diagnostic]);
+    expect(report).toContain('Error code：stale');
+    expect(report).toContain('Reason：conflict-target-changed');
+    expect(report).toContain('Tavern write 1: worldbook-deletion conflict-not-applied (2 ms)');
+    expect(report).toContain('Tavern Scripts release: release-1');
   });
 
   it('forgets a prepared repair locally without contacting the host', async () => {

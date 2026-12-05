@@ -10,6 +10,7 @@ import {
 import { PublicationStatus } from '@daoyuan/review/ui/display/PublicationStatus';
 import { ReviewPage } from '@daoyuan/review/ui/review-page';
 import { PublicationRetry } from '@daoyuan/review/ui/client/publication-retry';
+import { PublicationRecovery } from '@daoyuan/review/ui/client/publication-recovery';
 import {
   ReviewStaleData,
 } from '@daoyuan/review/ui/client/review-data-failure';
@@ -52,6 +53,13 @@ export function PublicationData({
     );
   }
 
+  // A failed publication that Retry refuses failed for good; it recovers only
+  // through an explicit restart of the attempt shown here.
+  const terminalAttempt = data?.status === 'failed' && !data.canRetry ? data.attempts.at(-1) : undefined;
+  const targetLabel = data
+    ? translateCopy("reviewpublicationdata.publication", { value1: workshopPackageLocalNameOf(data.packageId), value2: String(data.version), value3: String(data.releasePublicationId) })
+    : '';
+
   return (
     <ReviewPage
       busy={isLoading}
@@ -69,7 +77,16 @@ export function PublicationData({
                 disabled={Boolean(error)}
                 key={data.attempts.at(-1)?.attemptId ?? 'unattempted'}
                 releasePublicationId={data.releasePublicationId}
-                targetLabel={translateCopy("reviewpublicationdata.publication", { value1: workshopPackageLocalNameOf(data.packageId), value2: String(data.version), value3: String(data.releasePublicationId) })}
+                targetLabel={targetLabel}
+              />
+            ) : null}
+            {terminalAttempt ? (
+              <PublicationRecovery
+                disabled={Boolean(error)}
+                key={terminalAttempt.attemptId}
+                releasePublicationId={data.releasePublicationId}
+                targetLabel={targetLabel}
+                terminalAttemptId={terminalAttempt.attemptId}
               />
             ) : null}
           </PublicationStatus>

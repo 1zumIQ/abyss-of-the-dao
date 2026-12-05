@@ -22,7 +22,10 @@ export type WorkshopPreviewPackageIntent = Parameters<
 export type WorkshopPreviewPackageIntentCommandState = Readonly<{
   lastIntent: WorkshopPreviewPackageIntent | null;
   status: 'idle' | 'pending' | 'failed';
-  /** Successful commands reset package-local controls such as the pin picker. */
+  /**
+   * Successful commands, and failed ones a replacement card retires, reset
+   * package-local controls such as the pin picker.
+   */
   successToken: number;
 }>;
 

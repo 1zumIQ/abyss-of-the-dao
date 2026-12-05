@@ -19,6 +19,8 @@ import {
   type SubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
+import { createDrizzleWorkshopReviewDecisionStep } from '@daoyuan/review/server/decision-operation';
+import { projectReviewMutationToken } from '@daoyuan/review/server/transport';
 import {
   createDrizzleWorkshopValidationPersistence,
 } from '@daoyuan/validation/server/drizzle-persistence';
@@ -39,6 +41,8 @@ import { persistNextVersionDraft } from './drizzle-persistence';
 import { decodeAuthoringDraftFromStorage } from '@daoyuan/editor/drafts/draft-storage';
 import { updateWorkshopDraftBasic } from './section-mutations';
 import { createWorkshopNextVersionDraft } from './package-mutations';
+import { readAuthoringEditorShell } from './editor-query';
+import { createDraftFromRejectedSubmission } from './rejected-revision';
 import { resetWorkshopDraftToRelease } from './reset-draft';
 import { workshopCreationCommandHash } from './creation-command';
 import { readMaterializedAuthoringDraft } from '@daoyuan/editor/drafts/drizzle-draft-slices';
@@ -73,6 +77,12 @@ const ids = {
   validationWorkflowRun: 'validation:019b1022-8a8e-7a86-96e8-3d458ac38015',
   creationRequest: '019b1022-8a8e-7a86-96e8-3d458ac38016',
   otherCreationRequest: '019b1022-8a8e-7a86-96e8-3d458ac38017',
+  reviewer: '019b1022-8a8e-7a86-96e8-3d458ac3801a',
+  reviewerRoleGrant: '019b1022-8a8e-7a86-96e8-3d458ac3801b',
+  revisionWorkItem: '019b1022-8a8e-7a86-96e8-3d458ac3801c',
+  revisionDraft: '019b1022-8a8e-7a86-96e8-3d458ac3801d',
+  supersedingWorkItem: '019b1022-8a8e-7a86-96e8-3d458ac3801e',
+  supersedingDraft: '019b1022-8a8e-7a86-96e8-3d458ac3801f',
 } as const;
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
@@ -98,6 +108,12 @@ const other: WorkshopActor = {
   roles: [],
 };
 const foreignAdmin: WorkshopActor = { ...other, roles: ['admin'] };
+const reviewer: WorkshopActor = {
+  profileId: ids.reviewer,
+  publisherId: `pub_v1_${'c'.repeat(32)}`,
+  status: 'active',
+  roles: ['moderator'],
+};
 
 function nextVersionCommand(clientRequestId: string = ids.creationRequest) {
   return {
@@ -471,11 +487,8 @@ async function readCurrentDraft(draftId: string) {
   return source;
 }
 
-function createTestValidationService(
-  blobEnvironment: 'preview' | 'production' = 'preview',
-  entryContent?: EntryContentResolver,
-) {
-  const catalog = createStaticWorkshopValidationCatalogPort<
+function createTestValidationCatalog() {
+  return createStaticWorkshopValidationCatalogPort<
     WorkshopDatabaseTransaction
   >({
     cardManifests: [{
@@ -491,6 +504,13 @@ function createTestValidationService(
     }],
     packages: [],
   });
+}
+
+function createTestValidationService(
+  blobEnvironment: 'preview' | 'production' = 'preview',
+  entryContent?: EntryContentResolver,
+) {
+  const catalog = createTestValidationCatalog();
   const generatedIds = [
     ids.validationSnapshot,
     ids.validationRun,
@@ -1467,6 +1487,230 @@ describe('Workshop next-version Draft persistence', () => {
     await expect(database.query(
       'select 1 from workshop_package_version_workflows',
     )).resolves.toMatchObject({ rows: [] });
+  });
+});
+
+/** Creates, validates, submits and rejects version 10.0.1 through the shipped flows. */
+async function rejectNextVersion(): Promise<Readonly<{ snapshotHash: string }>> {
+  const authoringIds = [ids.workItem, ids.draft][Symbol.iterator]();
+  await inTransaction((transaction) => createWorkshopNextVersionDraft(
+    owner,
+    transaction,
+    nextVersionCommand(),
+    () => authoringIds.next().value!,
+  ));
+  const loaded = await readCurrentDraft(ids.draft);
+  await inTransaction((transaction) => updateWorkshopDraftBasic(owner, transaction, {
+    schemaVersion: 1,
+    data: {
+      draftId: ids.draft,
+      expectedRevision: 0,
+      version: '10.0.1',
+      displayName: loaded.draft.displayName,
+      summary: loaded.draft.summary,
+      tags: loaded.draft.tags,
+    },
+  }));
+  const validation = createTestValidationService();
+  const prepared = await inTransaction((transaction) => validation.prepareValidationRun(
+    owner,
+    transaction,
+    { schemaVersion: 1, data: { draftId: ids.draft, expectedRevision: 1 } },
+  ));
+  await validation.executeValidationAttempt(
+    prepared.validationRunId,
+    ids.validationWorkflowRun,
+  );
+  await inTransaction((transaction) => validation.promoteValidatedSubmission(
+    owner,
+    transaction,
+    { schemaVersion: 1, data: { draftId: ids.draft, expectedRevision: 1 } },
+  ));
+  const submitted = await database.query<{ snapshot_hash: string }>(
+    'select snapshot_hash from workshop_submission_lineage where submission_id = $1',
+    [ids.nextSubmission],
+    { rowMode: 'object' },
+  );
+  const snapshotHash = submitted.rows[0]?.snapshot_hash;
+  if (!snapshotHash) throw new Error('Expected the submitted next version');
+
+  await withReplicaFixtureWrites(database, async () => {
+    await database.query(`
+      insert into workshop_publisher_profiles (
+        profile_id, discord_subject_key, publisher_id,
+        last_known_username, last_known_display_name, public_display_name
+      ) values ($1, $2, $3, 'reviewer', 'Reviewer', 'Reviewer')
+    `, [ids.reviewer, `dsk_v1_${'c'.repeat(64)}`, reviewer.publisherId]);
+    await database.query(`
+      insert into workshop_role_grants (
+        role_grant_id, profile_id, role, grant_source, granted_by_profile_id
+      ) values ($1, $2, 'moderator', 'admin', $2)
+    `, [ids.reviewerRoleGrant, ids.reviewer]);
+  });
+  const review = createDrizzleWorkshopReviewDecisionStep({
+    catalog: createTestValidationCatalog(),
+    entryContent: () => {
+      throw new Error('The rejection carries no entry feedback');
+    },
+    readPublicationPlanSelection: () => {
+      throw new Error('A rejection freezes no publication plan');
+    },
+    analysis: async () => 'accepted',
+  });
+  await inTransaction((transaction) => review.decide(reviewer, transaction, {
+    submissionId: ids.nextSubmission,
+    mutationToken: projectReviewMutationToken({
+      submissionId: ids.nextSubmission,
+      snapshotHash,
+    }),
+    action: 'reject',
+    reason: 'Describe the new snowfall entry.',
+    feedback: [],
+  }, null));
+  return { snapshotHash };
+}
+
+async function readPackageWork() {
+  const result = await database.query<{
+    work_item_id: string;
+    status: string;
+    allocation_work_item_id: string | null;
+    allocation_bytes: number | null;
+  }>(`
+    select
+      workflow.work_item_id,
+      workflow.status::text as status,
+      allocation.work_item_id as allocation_work_item_id,
+      allocation.content_bytes::int as allocation_bytes
+    from workshop_package_version_workflows workflow
+    left join workshop_unpublished_quota_allocations allocation
+      on allocation.work_item_id = workflow.work_item_id
+    where workflow.package_record_id = $1
+    order by workflow.work_item_id
+  `, [ids.packageRecord], { rowMode: 'object' });
+  return result.rows;
+}
+
+async function readOwnerContentUsage(): Promise<number> {
+  const result = await database.query<{ bytes: number }>(
+    'select unpublished_content_bytes::int as bytes from workshop_profile_usage where profile_id = $1',
+    [ids.owner],
+    { rowMode: 'object' },
+  );
+  return Number(result.rows[0]?.bytes);
+}
+
+function createSupersedingNextVersion() {
+  const generated = [ids.supersedingWorkItem, ids.supersedingDraft][Symbol.iterator]();
+  return inTransaction((transaction) => createWorkshopNextVersionDraft(
+    owner,
+    transaction,
+    nextVersionCommand(ids.otherCreationRequest),
+    () => generated.next().value!,
+  ));
+}
+
+describe('Workshop next version after a rejected later version', () => {
+  it('refuses a next version while the rejected work keeps the package allocation', async () => {
+    await rejectNextVersion();
+    const workBefore = await readPackageWork();
+    const usageBefore = await readOwnerContentUsage();
+
+    await expect(createSupersedingNextVersion()).rejects.toMatchObject({
+      code: 'PACKAGE_WORKFLOW_ACTIVE',
+    } satisfies Partial<WorkshopAuthoringError>);
+
+    expect(workBefore).toEqual([expect.objectContaining({
+      work_item_id: ids.workItem,
+      status: 'rejected',
+      allocation_work_item_id: ids.workItem,
+    })]);
+    await expect(readPackageWork()).resolves.toEqual(workBefore);
+    await expect(readOwnerContentUsage()).resolves.toBe(usageBefore);
+  });
+
+  it('leaves the rejected work revisable after a refused next version', async () => {
+    const { snapshotHash } = await rejectNextVersion();
+    await expect(createSupersedingNextVersion()).rejects.toBeInstanceOf(WorkshopAuthoringError);
+
+    await expect(inTransaction((transaction) => createDraftFromRejectedSubmission(
+      transaction,
+      {
+        actor: owner,
+        submissionId: ids.nextSubmission,
+        expectedSnapshotHash: snapshotHash,
+        workItemId: ids.revisionWorkItem,
+        draftId: ids.revisionDraft,
+      },
+    ))).resolves.toMatchObject({ ok: true, changed: true });
+    await expect(readPackageWork()).resolves.toEqual([
+      expect.objectContaining({ work_item_id: ids.workItem, allocation_work_item_id: null }),
+      expect.objectContaining({
+        work_item_id: ids.revisionWorkItem,
+        status: 'draft',
+        allocation_work_item_id: ids.revisionWorkItem,
+      }),
+    ]);
+  });
+
+  it('offers the rejected editor a revision and no next version', async () => {
+    await rejectNextVersion();
+
+    const editor = await inTransaction((transaction) => readAuthoringEditorShell(
+      transaction,
+      owner,
+      ids.draft,
+      { validationCatalog: createTestValidationCatalog() },
+    ));
+
+    expect(editor).toMatchObject({
+      stage: 'rejected',
+      permissions: { canCreateRejectedRevision: true, canCreateNextVersion: false },
+    });
+  });
+
+  it('offers a next version once no work keeps the package allocation', async () => {
+    await rejectNextVersion();
+    // Publishing the package's latest work releases its allocation.
+    await database.query(
+      'delete from workshop_unpublished_quota_allocations where package_record_id = $1',
+      [ids.packageRecord],
+    );
+
+    const editor = await inTransaction((transaction) => readAuthoringEditorShell(
+      transaction,
+      owner,
+      ids.draft,
+      { validationCatalog: createTestValidationCatalog() },
+    ));
+
+    expect(editor).toMatchObject({
+      latestRelease: { releaseId: ids.latestRelease },
+      permissions: { canCreateRejectedRevision: false, canCreateNextVersion: true },
+    });
+  });
+
+  it.each([
+    ['published work', 'completed_work_retains_allocation', `
+      update workshop_package_version_workflows set status = 'published'
+      where package_record_id = $1
+    `],
+    ['no workflow', 'allocation_without_workflow', `
+      update workshop_unpublished_quota_allocations
+      set work_item_id = '019b1022-8a8e-7a86-96e8-3d458ac38020'
+      where package_record_id = $1
+    `],
+  ])('fails closed when %s holds the package allocation', async (_owner, reason, corruption) => {
+    await rejectNextVersion();
+    await withReplicaFixtureWrites(database, () => database.query(
+      corruption,
+      [ids.packageRecord],
+    ));
+
+    await expect(createSupersedingNextVersion()).rejects.toMatchObject({
+      code: 'DRAFT_DATA_INVALID',
+      check: { reason },
+    });
   });
 });
 

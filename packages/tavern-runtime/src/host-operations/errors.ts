@@ -15,13 +15,32 @@ export const MUTATION_NOT_SUBMITTED_CODE = 'DAOYUAN_WORKSHOP_MUTATION_NOT_SUBMIT
 const MUTATION_CONFLICT_CODE = 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT';
 const OPERATION_ENDED_CODE = 'DAOYUAN_TAVERN_OPERATION_ENDED';
 
+/**
+ * The owner comparison that refused a write before anything was submitted:
+ * `cache-diverged` when a host working copy (SillyTavern's World Info cache,
+ * Tavern Helper's loaded scripts) differs from the document the write was
+ * admitted against, `target-exists` when a target to create already exists,
+ * and `target-changed` when the stored target is no longer the admitted one.
+ */
+export type MutationConflict = 'cache-diverged' | 'target-exists' | 'target-changed';
+
+const mutationConflicts: ReadonlySet<string> = new Set<MutationConflict>([
+  'cache-diverged', 'target-exists', 'target-changed',
+]);
+
 /** The bridge and its adapter may belong to different bundles. */
 export function isMutationConflict(error: unknown): boolean {
   return isHostRecord(error) && error.code === MUTATION_CONFLICT_CODE && error.owner === HOST_FAILURE_OWNER;
 }
 
-export function throwMutationConflict(message: string): never {
-  throw Object.assign(new TypeError(message), { code: MUTATION_CONFLICT_CODE, owner: HOST_FAILURE_OWNER });
+export function throwMutationConflict(message: string, conflict: MutationConflict = 'target-changed'): never {
+  throw Object.assign(new TypeError(message), { code: MUTATION_CONFLICT_CODE, owner: HOST_FAILURE_OWNER, conflict });
+}
+
+/** The comparison a refusal names; null from an owner released before refusals named one. */
+export function readMutationConflict(error: unknown): MutationConflict | null {
+  const conflict = readProperty(error, 'conflict');
+  return typeof conflict === 'string' && mutationConflicts.has(conflict) ? conflict as MutationConflict : null;
 }
 
 export function throwMutationNotSubmitted(cause: unknown): never {

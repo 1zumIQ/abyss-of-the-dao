@@ -31,6 +31,7 @@ const tavernActionMessages = defineMessages({
     'finalVerificationUnconfirmed': 'Content was written, but final verification could not confirm that local state matches the installation target; read the character again to verify.',
     'finalVerificationUnfinished': 'Content was written, but final verification did not finish; read the character again to verify.',
     'finalVerificationDrifted': 'Content was written, but the saved state differs from the installation target, possibly changed afterward by a script or plugin. Tavern may hold a partial change; read the character again and preview before applying.',
+    'finalVerificationUnconfirmedWrites': 'Tavern accepted the save, but final verification did not confirm it: {confirmed} of {submitted} writes confirmed, and whether the rest took effect is unknown. Reopen Workshop and read the character to verify before applying again.',
     'preflightUnfinished': 'Preflight did not finish; Tavern was not modified. Read the character again and retry.',
     'writeConfirmationTimedOut': 'Save confirmation timed out. Changes stopped, but Tavern may still finish the pending operation; another save is blocked until it ends. Keep Tavern open, then read the current character again to verify.',
     'runtimeVerificationFailed': 'The Tavern runtime could not complete security verification. Nothing was applied; retry, and include diagnostics if it still fails.',
@@ -168,6 +169,10 @@ const tavernActionMessages = defineMessages({
     'reason.inspection-expired': 'The installation check is out of date',
     'reason.repair-unsupported': 'The selected repair is not offered for this installation',
     'reason.repair-postcondition': 'The repairs would leave the current card unresolved',
+    'reason.conflict-cache-diverged': 'Tavern holds an unsaved local edit of this target',
+    'reason.conflict-target-exists': 'A target to create already exists in Tavern',
+    'reason.conflict-target-changed': 'The saved target changed after it was read',
+    'reason.conflict-unclassified': 'Tavern refused the write without naming the changed check',
     'field.primary-worldbooks': 'Character main worldbook entries',
     'field.snapshot-blocked': 'Character readability',
     'diagnosticPackage': ', extension: {packageId}',
@@ -191,6 +196,7 @@ const tavernActionMessages = defineMessages({
     'finalVerificationUnconfirmed': '内容已写入，但最终核对未能确认本地状态与安装目标一致；请重新读取当前角色确认。',
     'finalVerificationUnfinished': '内容已写入，但最终核对未完成；请重新读取当前角色确认。',
     'finalVerificationDrifted': '内容已写入，但保存状态与安装目标不一致，可能被其他脚本或插件改动。酒馆中可能存在部分修改；请重新读取当前角色并预览后再应用。',
+    'finalVerificationUnconfirmedWrites': '酒馆已接受保存，但最终核对未能确认：{submitted} 次写入中已确认 {confirmed} 次，其余写入是否生效未知。请重新打开工坊并读取当前角色，确认后再重新应用。',
     'preflightUnfinished': '应用前检查未完成，酒馆未被修改。请重新读取当前角色后重试。',
     'writeConfirmationTimedOut': '保存确认超时，后续调整已停止，但酒馆仍可能完成当前操作，结束前已阻止再次保存。请保持酒馆开启，之后重新读取当前角色确认结果。',
     'runtimeVerificationFailed': 'Tavern 运行环境未能完成安全校验，未应用；请重试，仍失败请附诊断信息反馈。',
@@ -328,6 +334,10 @@ const tavernActionMessages = defineMessages({
     'reason.inspection-expired': '安装检查结果已过期',
     'reason.repair-unsupported': '此安装不提供所选修复',
     'reason.repair-postcondition': '这些修复会让当前角色仍处于未解决状态',
+    'reason.conflict-cache-diverged': '酒馆中有此目标尚未保存的本地修改',
+    'reason.conflict-target-exists': '要创建的目标已存在于酒馆中',
+    'reason.conflict-target-changed': '已保存的目标在读取后发生了变化',
+    'reason.conflict-unclassified': '酒馆拒绝了写入，但未说明是哪项检查发生变化',
     'field.primary-worldbooks': '角色主世界书词条',
     'field.snapshot-blocked': '角色可读状态',
     'diagnosticPackage': '，扩展：{packageId}',
@@ -477,6 +487,15 @@ export function presentWorkshopTavernActionError(
     error.controllerCode === 'partial-apply'
     && error.diagnostic?.stage === 'apply-final-verification'
   ) {
+    // A write Tavern acknowledged stays unconfirmed until the final comparison
+    // matches, so a host that reports one never says the content was written.
+    const persistence = workshopTavernApplyCompletion(error);
+    if (persistence?.completion === 'unknown' || persistence?.completion === 'partial-unknown') {
+      return failed(text('finalVerificationUnconfirmedWrites', {
+        confirmed: persistence.confirmedWriteCount,
+        submitted: persistence.writes.length + persistence.omittedWriteCount,
+      })) + formatDiagnostic(error.diagnostic, text);
+    }
     // A mismatch proves the saved state is not the target, but not that a later
     // local change caused it; unreadable readback and session invalidation
     // never reached a comparison.

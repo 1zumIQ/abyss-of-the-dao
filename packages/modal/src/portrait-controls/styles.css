@@ -136,6 +136,7 @@
 }
 
 .c-modal-portrait-switch--indices .c-modal-portrait-switch__button {
+  flex: none;
   margin: 0;
   padding: 0;
   font-size: 0.8125rem;
@@ -176,6 +177,107 @@
   outline-offset: 0.0625rem;
 }
 
+/* The numbered segments lay out in the pill itself while the whole set fits. */
+.c-modal-portrait-switch__rail {
+  display: contents;
+}
+
+/* A set larger than its space scrolls inside the pill, between two step controls. */
+.c-modal-portrait-switch--scrollable .c-modal-portrait-switch__rail {
+  --portrait-switch-rail-reveal: calc(var(--portrait-switch-button-size) + var(--portrait-switch-gap));
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: inherit;
+  align-items: center;
+  gap: var(--portrait-switch-gap);
+  min-width: 0;
+  min-height: 0;
+  /* Room for the thumb and focus rings; the cross axis reuses the pill's padding. */
+  padding: 0.1875rem;
+  margin-block: -0.1875rem;
+  border-radius: var(--radius-full);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-inline: var(--portrait-switch-rail-reveal);
+  scrollbar-width: none;
+  touch-action: inherit;
+}
+
+.c-modal-portrait-switch--scrollable .c-modal-portrait-switch__rail::-webkit-scrollbar {
+  display: none;
+}
+
+.c-modal-portrait-switch--scrollable.c-modal-portrait-switch--vertical
+  .c-modal-portrait-switch__rail {
+  margin-block: 0;
+  margin-inline: -0.1875rem;
+  scroll-padding-inline: 0;
+  scroll-padding-block: var(--portrait-switch-rail-reveal);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .c-modal-portrait-switch--scrollable .c-modal-portrait-switch__rail {
+    scroll-behavior: smooth;
+  }
+}
+
+/* Pages the rail; dimmed once the rail shows that end of the set. */
+.c-modal-portrait-switch__step {
+  position: relative;
+  z-index: var(--z-local-fg, 1);
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--portrait-switch-button-size);
+  height: var(--portrait-switch-button-size);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--portrait-switch-text);
+  font: inherit;
+  cursor: pointer;
+  transition: transform 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.c-modal-portrait-switch__step svg {
+  width: 62.5%;
+  height: 62.5%;
+}
+
+.c-modal-portrait-switch--vertical .c-modal-portrait-switch__step svg {
+  transform: rotate(90deg);
+}
+
+.c-modal-portrait-switch__step[aria-disabled="true"] {
+  color: color-mix(in srgb, var(--text) 30%, transparent);
+  cursor: default;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .c-modal-portrait-switch__step:hover:not([aria-disabled="true"]) {
+    color: var(--portrait-switch-text-hover);
+    background: color-mix(in srgb, var(--gold-bright) 14%, transparent);
+  }
+}
+
+.c-modal-portrait-switch__step:active:not([aria-disabled="true"]) {
+  transform: scale(0.94);
+}
+
+.c-modal-portrait-switch__step:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: 0.0625rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-modal-portrait-switch__step {
+    transition: none;
+  }
+}
+
 /* Full-media positioning layer; empty space stays transparent to the portrait preview trigger. */
 .c-modal-portrait-controls {
   position: absolute;
@@ -186,7 +288,7 @@
   justify-content: flex-start;
   gap: var(--portrait-control-gap);
   padding-block-end: var(--modal-header-controls-offset, 1.125rem);
-  padding-inline-start: var(--portrait-control-edge-inset);
+  padding-inline: var(--portrait-control-edge-inset);
   pointer-events: none;
 }
 
@@ -195,6 +297,12 @@
   position: relative;
   flex: 0 0 auto;
   pointer-events: auto;
+}
+
+/* The numbered switch narrows to the media; past that its rail scrolls. */
+.c-modal-portrait-controls .c-modal-portrait-controls__index-switch {
+  flex-shrink: 1;
+  min-width: 0;
 }
 
 @media (max-width: 45rem) {
@@ -235,6 +343,24 @@
     max-height: calc(100cqh - 0.25rem);
     overflow: hidden;
     transform: translateY(-50%);
+  }
+
+  /* A set too long even at the smallest pitch scrolls at the regular pitch,
+   * back between the clearances, keeping room for its steps on a short cover. */
+  .c-modal-portrait-controls
+    .c-modal-portrait-controls__index-switch.c-modal-portrait-switch--vertical.c-modal-portrait-switch--scrollable {
+    --portrait-switch-button-size: calc(var(--portrait-control-size) - 0.5rem);
+    height: min(
+      calc(100cqh - 0.25rem),
+      max(
+        calc(
+          100cqh
+          - var(--portrait-control-block-clearance)
+          - var(--portrait-control-block-clearance)
+        ),
+        calc(5 * (var(--portrait-switch-button-size) + var(--portrait-switch-gap)) + 0.5rem)
+      )
+    );
   }
 
   .c-modal-portrait-controls

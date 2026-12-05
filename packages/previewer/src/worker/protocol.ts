@@ -258,6 +258,10 @@ const workerReleaseDocumentFetchResourceSchema = z.object({
 const workshopPreviewWorkerViewStateBaseSchema = z.object({
   readOnly: z.boolean(),
   card: workerCardSummarySchema.nullable(),
+  // Counts the replacement cards the Worker accepted. Each one discards the
+  // previous card's plan, so a command made against an earlier baseline no
+  // longer applies.
+  baseline: z.number().int().nonnegative().safe(),
   undoDepth: z.number().int().nonnegative().safe(),
   // Direction of the committed package intent; null for non-package actions
   // and idempotent intents.

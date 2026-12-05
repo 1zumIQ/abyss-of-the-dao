@@ -13,7 +13,7 @@ import {
 import { extractOpeningSourceData } from '@daoyuan/card-data/opening/build';
 import { getReviewedBuiltinEntriesForCoreVersion } from '../manifests/build/builtin-entry-registry';
 import { createReviewedCardManifestSourcePlan } from '../manifests/build/reviewed-source-plan';
-import { buildWorkshopCharacterPoolArtifacts, cardSourceJsonSchema, readCardSourceScripts } from '../manifests/build/source-builder';
+import { buildWorkshopCharacterPoolArtifacts, cardSourceJsonSchema, isBlankSourceWorldbookPlaceholder, readCardSourceScripts } from '../manifests/build/source-builder';
 
 /**
  * Whether a new exact card can inherit a registered card's reviewed
@@ -91,9 +91,10 @@ export function checkCardCompatibility(request: Readonly<{
 
   // The identities the new card resolves when it inherits from the parent.
   const sourceLocators = new Map<string, Locator>([
-    ...source.data.character_book.entries.map((entry) => {
+    ...source.data.character_book.entries.flatMap((entry) => {
+      if (isBlankSourceWorldbookPlaceholder(entry)) return [];
       const locator = { sourceType: 'worldbook' as const, sourceId: entry.id, sourceName: entry.comment };
-      return [locatorKey(locator), locator] as const;
+      return [[locatorKey(locator), locator] as const];
     }),
     ...source.data.extensions.regex_scripts.map((entry) => {
       const locator = { sourceType: 'regex' as const, sourceId: entry.id, sourceName: entry.scriptName };
@@ -131,7 +132,7 @@ export function checkCardCompatibility(request: Readonly<{
         detail: 'Source entries without a reviewed built-in identity; bind them in builtin-entry-registry.json before generation',
         items: unbound,
       }
-    : { name: 'source-coverage', status: 'passed', detail: `All ${sourceLocators.size} source entries resolve to reviewed identities` });
+    : { name: 'source-coverage', status: 'passed', detail: `All ${sourceLocators.size} non-placeholder source entries resolve to reviewed identities` });
 
   const mappedIds = new Set([...mapped.values()].map(({ entryId }) => entryId));
   const byId = new Map([...sourceLocators.values()].map((locator) => [`${locator.sourceType}:${locator.sourceId}`, locator]));

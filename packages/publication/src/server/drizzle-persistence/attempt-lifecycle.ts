@@ -27,6 +27,7 @@ import {
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
+  workshopPackageAuditEvents,
   workshopPackageReleases,
   workshopPackages,
   workshopPublicationAttempts,
@@ -300,14 +301,58 @@ export async function readStatus(
   }
 }
 
-export async function registerManualRetry(
+/**
+ * A reviewer's recovery from a terminal (non-retryable) failure. It names the
+ * failed attempt it acknowledges, so a stale view cannot recover another one.
+ */
+type RegisterTerminalPublicationRecoveryRecord = PublicationFence & Readonly<{
+  terminalAttemptId: string;
+  auditEventId: string;
+}>;
+
+/** Event type of the package audit row a terminal recovery writes. */
+const PUBLICATION_TERMINAL_RECOVERY_AUDIT_EVENT = 'publication_terminal_recovery_registered';
+
+type TerminalRecovery = Omit<RegisterTerminalPublicationRecoveryRecord, keyof PublicationFence>;
+
+/**
+ * Inserts one reviewer-initiated attempt after the latest attempt failed.
+ * A retry follows a retryable failure. A terminal recovery follows the named
+ * non-retryable failure and is audited. Either keeps the failed attempt, the
+ * frozen plan and the approval; the new attempt re-runs every verification.
+ */
+async function registerFollowUpAttempt(
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
   record: PublicationFence,
+  recovery: TerminalRecovery | null,
 ): Promise<PublicationPersistenceResult<RegisterManualPublicationRetryResult>> {
+  let auditPackageRecordId: string | null = null;
+  if (recovery !== null) {
+    // The audit row references the package. Finalization and deletion lock the
+    // package before the publication, so take that reference first.
+    const [address] = await transaction.select({
+      packageRecordId: workshopReleasePublications.packageRecordId,
+    }).from(workshopReleasePublications).where(eq(
+      workshopReleasePublications.releasePublicationId,
+      record.releasePublicationId,
+    ));
+    if (!address) return failure('not_found');
+    const [lockedPackage] = await transaction.select({
+      packageRecordId: workshopPackages.packageRecordId,
+    }).from(workshopPackages).where(eq(
+      workshopPackages.packageRecordId,
+      address.packageRecordId,
+    )).for('key share');
+    if (!lockedPackage) return failure('not_found');
+    auditPackageRecordId = lockedPackage.packageRecordId;
+  }
   const publication = await lockPublication(transaction, record.releasePublicationId);
   if (!publication) return failure('not_found');
   requirePublicationReviewAccess(actor, publication.packageId);
+  if (auditPackageRecordId !== null && publication.packageRecordId !== auditPackageRecordId) {
+    return failure('data_integrity');
+  }
   try {
     decodePlan(publication);
   } catch (cause) {
@@ -334,11 +379,16 @@ export async function registerManualRetry(
   ).orderBy(desc(workshopPublicationAttempts.createdAt), desc(workshopPublicationAttempts.attemptId))
     .limit(1).for('update');
   if (latest?.status !== 'failed') return failure('state_conflict');
+  let retryable: boolean | undefined;
   try {
-    if (!mapAttempt(latest).failure?.data.retryable) return failure('state_conflict');
+    retryable = mapAttempt(latest).failure?.data.retryable;
   } catch (cause) {
     return failure('data_integrity', cause);
   }
+  const admitted = recovery === null
+    ? retryable === true
+    : retryable === false && latest.attemptId === recovery.terminalAttemptId;
+  if (!admitted) return failure('state_conflict');
 
   const [inserted] = await transaction.insert(workshopPublicationAttempts).values({
     attemptId: record.attemptId,
@@ -350,7 +400,41 @@ export async function registerManualRetry(
     updatedAt: sql`statement_timestamp()`,
   }).returning({ attemptId: workshopPublicationAttempts.attemptId });
   if (!inserted) return failure('infrastructure');
+  if (recovery !== null && auditPackageRecordId !== null) {
+    await transaction.insert(workshopPackageAuditEvents).values({
+      eventId: recovery.auditEventId,
+      packageRecordId: auditPackageRecordId,
+      eventType: PUBLICATION_TERMINAL_RECOVERY_AUDIT_EVENT,
+      actorProfileId: actor.profileId,
+      detailsEnvelope: {
+        schemaVersion: 1,
+        data: {
+          releasePublicationId: record.releasePublicationId,
+          failedAttemptId: recovery.terminalAttemptId,
+          attemptId: record.attemptId,
+        },
+      },
+      occurredAt: sql`statement_timestamp()`,
+    });
+  }
   return success({ changed: true });
+}
+
+export function registerManualRetry(
+  transaction: WorkshopDatabaseTransaction,
+  actor: WorkshopActor,
+  record: PublicationFence,
+): Promise<PublicationPersistenceResult<RegisterManualPublicationRetryResult>> {
+  return registerFollowUpAttempt(transaction, actor, record, null);
+}
+
+export function registerTerminalRecovery(
+  transaction: WorkshopDatabaseTransaction,
+  actor: WorkshopActor,
+  record: RegisterTerminalPublicationRecoveryRecord,
+): Promise<PublicationPersistenceResult<RegisterManualPublicationRetryResult>> {
+  const { terminalAttemptId, auditEventId, ...fence } = record;
+  return registerFollowUpAttempt(transaction, actor, fence, { terminalAttemptId, auditEventId });
 }
 
 export async function claimAttempt(

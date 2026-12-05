@@ -1,10 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
   bounds,
+  expectAbove,
   expectAligned,
   expectContained,
   expectContainedHorizontally,
   expectNoPageOverflow,
+  settleAnimations,
   type Box,
 } from '@daoyuan/config/testing/browser-geometry';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
@@ -12,6 +14,7 @@ import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { messages as administrationMessages } from '../src/administration/ui/messages';
 import { notificationMessages } from '../src/ui/messages';
 import { startNotificationFixture } from './fixtures/center/server';
+import { longOptionLabel } from './fixtures/center/values';
 
 let fixture: Awaited<ReturnType<typeof startNotificationFixture>>;
 test.beforeAll(async () => { fixture = await startNotificationFixture(); });
@@ -213,6 +216,57 @@ for (const { name, width, height, imageWidth, imageHeight } of [
     }
 
     await expect(page.getByRole('button', { name: t('closeImagePreview') })).toBeVisible();
+  });
+}
+
+/**
+ * Opens the fourth theme's third image under its plain label or the longest accepted one. The fixture's images keep
+ * their own alt text, so the thumbnail and the enlarged image keep their names while the dialog takes the label.
+ */
+async function openLabelledPreview(page: Page, label: string) {
+  await page.goto(`${fixture.origin}/?mode=poll${label === longOptionLabel ? '&longLabel' : ''}`);
+  await page.getByRole('button', { name: imageName('Theme 4', 3), exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: imageName(label, 3), exact: true });
+  await expect(dialog).toBeVisible();
+  const image = dialog.getByRole('img', { name: imageName('Theme 4', 3), exact: true });
+  await expect(image).toBeVisible();
+  await settleAnimations(page);
+  return { dialog, image };
+}
+
+// A short screen at each step where the preview gives its title less room.
+const shortViewports = [{ width: 320, height: 256 }, { width: 390, height: 440 }] as const;
+
+for (const { width, height } of shortViewports) {
+  for (const [length, label] of [['short', 'Theme 4'], ['long', longOptionLabel]] as const) {
+    test(`a ${length} choice label keeps the enlarged image, title and controls apart at ${width}x${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      const { dialog, image } = await openLabelledPreview(page, label);
+      const frame = await viewport(page);
+
+      const imageBox = await bounds(image);
+      expect(imageBox.height).toBeGreaterThan(0);
+      await expectContained(imageBox, frame);
+      const title = dialog.getByRole('heading', { name: imageName(label, 3), exact: true });
+      const titleBox = await bounds(title);
+      await expectContained(titleBox, frame);
+      expectAbove(imageBox, titleBox);
+      const next = dialog.getByRole('button', { name: t('nextImage') });
+      const nextBox = await bounds(next);
+      await expectContained(nextBox, frame);
+      expectAbove(titleBox, nextBox);
+
+      // A real pointer reaches the next image, and the dialog keeps the whole label in its name.
+      await next.click();
+      await expect(page.getByRole('dialog', { name: imageName(label, 4), exact: true })).toBeVisible();
+    });
+  }
+
+  test(`a choice label at its limit leaves the enlarged image most of its height at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const plain = await bounds((await openLabelledPreview(page, 'Theme 4')).image);
+    const long = await bounds((await openLabelledPreview(page, longOptionLabel)).image);
+    expect(long.height).toBeGreaterThanOrEqual(plain.height * 0.75);
   });
 }
 

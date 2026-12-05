@@ -50,7 +50,10 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testMatch: '**/cloudflare-preview/preview-worker.spec.ts',
+      testMatch: [
+        '**/cloudflare-preview/preview-worker.spec.ts',
+        '**/cloudflare-preview/tavern-startup.spec.ts',
+      ],
       use: {
         ...devices['Desktop Chrome'],
         baseURL: CLOUDFLARE_PREVIEW_ORIGIN,

@@ -77,6 +77,8 @@ type PendingDragFrame = {
 type UsePortraitSwitchDragParams = {
   /** Selects the switch segments inside the root to measure the drag pitch. */
   segmentSelector: string;
+  /** Controls inside the root whose touches stay taps and never start a drag. */
+  ignoreSelector?: string;
   count: number;
   activeIndex: number;
   onIndexChange?: (index: number) => void;
@@ -91,6 +93,7 @@ type UsePortraitSwitchDragParams = {
  */
 export function usePortraitSwitchDrag({
   segmentSelector,
+  ignoreSelector,
   count,
   activeIndex,
   onIndexChange,
@@ -107,6 +110,7 @@ export function usePortraitSwitchDrag({
   const animationFrameRef = useRef<number | null>(null);
   const latestRef = useRef({
     segmentSelector,
+    ignoreSelector,
     count,
     activeIndex,
     onIndexChange,
@@ -117,13 +121,14 @@ export function usePortraitSwitchDrag({
   useEffect(() => {
     latestRef.current = {
       segmentSelector,
+      ignoreSelector,
       count,
       activeIndex,
       onIndexChange,
       onPreviewIndexChange,
       vertical,
     };
-  }, [segmentSelector, count, activeIndex, onIndexChange, onPreviewIndexChange, vertical]);
+  }, [segmentSelector, ignoreSelector, count, activeIndex, onIndexChange, onPreviewIndexChange, vertical]);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -180,6 +185,12 @@ export function usePortraitSwitchDrag({
 
     const handleTouchStart = (event: TouchEvent) => {
       event.stopPropagation();
+      const { ignoreSelector: ignored } = latestRef.current;
+      if (ignored && event.target instanceof Element && event.target.closest(ignored)) {
+        cancelPendingFrame();
+        gestureRef.current = null;
+        return;
+      }
       if (event.touches.length !== 1) {
         cancelPendingFrame();
         gestureRef.current = null;

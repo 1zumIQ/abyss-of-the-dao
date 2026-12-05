@@ -1878,27 +1878,88 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(warnings).toHaveBeenCalledWith('[daoyuan-term-widget] The DaoYuan content frame could not load.', expect.anything());
   });
 
-  it('keeps the local summary and shows a retryable explanation without a detail or diagnostics request in a restricted region', async () => {
+  // The CDN marker sees the CDN request's egress; the main site may see another one.
+  it('skips the detail warmup on a restricted marker but still opens the detail on request', async () => {
     await installWidget();
     invalidateRegionalAvailability(window);
     const marker = vi.fn(async () => new Response(null, { headers: { [REGIONAL_AVAILABILITY_HEADER]: 'restricted' } }));
     stubFetch(marker);
     document.querySelector<HTMLElement>('dao-term')!.click();
+    const warming = warmedEmbedFrame()!;
+    await vi.waitFor(() => expect(warming.isConnected).toBe(false));
+    expect(warming.shadowRoot!.querySelector('iframe[src], img[src]')).toBeNull();
+
+    shadowView(document.querySelector<HTMLElement>('dao-term-popover')!).getByRole('button', { name: exploreLore }).click();
+    const frame = document.querySelector<HTMLElement>('dao-modal-frame')!;
+    const iframe = await findDetailIframe(frame);
+    expect(new URL(iframe.src).pathname).toBe(new URL(termIndex.records[0].embedHref!).pathname);
+    window.dispatchEvent(new MessageEvent('message', {
+      data: { source: 'daoyuan-embed', version: 1, type: 'ready' },
+      origin: termIndex.canonicalOrigin,
+      source: stubIframeWindow(iframe),
+    }));
+    expect(iframe.hidden).toBe(false);
+    expect(iframe.getAttribute('aria-hidden')).toBeNull();
+    expect(shadowView(frame).queryByText(enFrame.fallbackReasons['region-unavailable'])).toBeNull();
+    expect(marker).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(REGIONAL_AVAILABILITY_PATH), expect.anything());
+  });
+
+  // The Wiki detail route has no denial document; the main site's regional
+  // redirect leaves the frame silent until its ready deadline.
+  it('explains the region with Retry when a detail opened after a restricted marker never becomes ready', async () => {
+    await installWidget();
+    vi.useFakeTimers();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    invalidateRegionalAvailability(window);
+    stubFetch(vi.fn(async () => new Response(null, { headers: { [REGIONAL_AVAILABILITY_HEADER]: 'restricted' } })));
+    document.querySelector<HTMLElement>('dao-term')!.click();
+    shadowView(document.querySelector<HTMLElement>('dao-term-popover')!).getByRole('button', { name: exploreLore }).click();
+    const frame = document.querySelector<HTMLElement>('dao-modal-frame')!;
+    await findDetailIframe(frame);
+    await vi.runAllTimersAsync();
+    expect(shadowView(frame).getByRole('status')).toHaveTextContent(enFrame.fallbackReasons['region-unavailable']);
+    expect(shadowView(frame).getByRole('button', { name: enFrame.retryLabel })).toBeVisible();
+    expect(frame.shadowRoot!.querySelector('iframe, img')).toBeNull();
+  });
+
+  it.each<{ marker: string; headers: Record<string, string> }>([
+    { marker: 'available', headers: { [REGIONAL_AVAILABILITY_HEADER]: 'available' } },
+    { marker: 'unknown', headers: {} },
+  ])('keeps the generic failure when a detail opened after an $marker marker never becomes ready', async ({ headers }) => {
+    await installWidget();
+    vi.useFakeTimers();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    invalidateRegionalAvailability(window);
+    stubFetch(vi.fn(async () => new Response(null, { headers })));
+    document.querySelector<HTMLElement>('dao-term')!.click();
+    shadowView(document.querySelector<HTMLElement>('dao-term-popover')!).getByRole('button', { name: exploreLore }).click();
+    const frame = document.querySelector<HTMLElement>('dao-modal-frame')!;
+    await findDetailIframe(frame);
+    await vi.runAllTimersAsync();
+    expect(shadowView(frame).getByRole('status')).toHaveTextContent(enFrame.fallbackReasons['load-timeout']);
+    expect(shadowView(frame).getByTitle(enFrame.statusFrameTitle)).toBeInTheDocument();
+  });
+
+  it('keeps the local summary and shows a retryable explanation without a detail or diagnostics request after the main site denied the region', async () => {
+    await installWidget();
+    const marker = vi.fn(async () => new Response(null, { headers: { [REGIONAL_AVAILABILITY_HEADER]: 'available' } }));
+    stubFetch(marker);
+    // Another embed on the same origin received the main site's own denial.
+    recordRegionalAvailability(window, termIndex.canonicalOrigin, 'restricted');
+    document.querySelector<HTMLElement>('dao-term')!.click();
     const popover = document.querySelector<HTMLElement>('dao-term-popover')!;
     expect(shadowView(popover).getByRole('dialog')).toHaveTextContent(termIndex.records[0].summary!);
     const warming = warmedEmbedFrame()!;
-    expect(warming.shadowRoot!.querySelector('iframe[src], img[src]')).toBeNull();
     await vi.waitFor(() => expect(warming.isConnected).toBe(false));
 
     shadowView(popover).getByRole('button', { name: exploreLore }).click();
     const frame = document.querySelector<HTMLElement>('dao-modal-frame')!;
     expect(await shadowView(frame).findByText(enFrame.fallbackReasons['region-unavailable'])).toBeVisible();
     expect(frame.shadowRoot!.querySelector('iframe[src], img[src]')).toBeNull();
-    expect(marker).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(REGIONAL_AVAILABILITY_PATH), expect.anything());
-    marker.mockResolvedValue(new Response(null, { headers: { [REGIONAL_AVAILABILITY_HEADER]: 'available' } }));
+    expect(marker).not.toHaveBeenCalled();
     shadowView(frame).getByRole('button', { name: enFrame.retryLabel }).click();
     expect(new URL((await findDetailIframe(frame)).src).pathname).toBe(new URL(termIndex.records[0].embedHref!).pathname);
-    expect(marker).toHaveBeenCalledTimes(2);
+    expect(marker).toHaveBeenCalledTimes(1);
     shadowView(frame).getByRole('button', { name: enFrame.closeLabel }).click();
     expect(document.querySelector('dao-term')).not.toBeNull();
   });
@@ -1967,16 +2028,13 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(frame.shadowRoot!.querySelector('iframe')).toBeNull();
     pending[0].respond(new Response(null, { headers: { [REGIONAL_AVAILABILITY_HEADER]: 'restricted' } }));
     await recheck;
-    expect(await shadowView(frame).findByText(enFrame.fallbackReasons['region-unavailable'])).toBeVisible();
+    expect(await findDetailIframe(frame)).toBeInTheDocument();
     expect(pending).toHaveLength(1);
-    expect(frame.shadowRoot!.querySelector('iframe, img')).toBeNull();
   });
 
   it('removes failed diagnostics on deliberate retry and aborts that attempt when dismissed', async () => {
     const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { frame, iframe } = await installAndOpenModal();
-    stubFetch(async () => new Response(null, { headers: { [REGIONAL_AVAILABILITY_HEADER]: 'restricted' } }));
-    await probeRegionalAvailability(window, termIndex.canonicalOrigin, { forceRefresh: true });
     iframe.dispatchEvent(new Event('error'));
     expect(shadowView(frame).getByTitle(enFrame.statusFrameTitle)).toBeInTheDocument();
     expect(warnings).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ reason: 'load-error' }));

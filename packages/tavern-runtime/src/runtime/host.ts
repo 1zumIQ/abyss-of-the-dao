@@ -8,6 +8,8 @@ import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_STARTUP_TIMEOUT_MS,
   workshopTavernConnectionRequestCodec,
+  workshopTavernStartupFailureCodec,
+  type WorkshopTavernStartupFailureReason,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
   type WorkshopTavernHostMessage,
@@ -20,7 +22,7 @@ import {
   type EmbedTheme,
 } from '@daoyuan/embed/protocol/theme';
 import {
-  probeRegionalAvailability, recordRegionalAvailability,
+  isRegionalDenialConfirmed, probeRegionalAvailability, recordRegionalAvailability,
 } from '@daoyuan/embed/host/regional-availability';
 import { decodeEmbedRegionUnavailableMessage } from '@daoyuan/embed/protocol/regional-denial';
 import { createSillyTavernWorkshopAdapter } from '../adapters';
@@ -123,7 +125,14 @@ type ActiveSession = {
     | 'mutation-settling'
     | 'failed';
   attempt: ConnectionAttempt | null;
-  connectionRequested: boolean;
+  /**
+   * The accepted discovery request. A same-origin replacement keeps the frame
+   * window and origin, so only its `documentId` tells a replacement document
+   * from a repeat of the first; shipped pages send none.
+   */
+  connectionRequest: Readonly<{ documentId: string | null }> | null;
+  /** A startup failure the frame reported before load, applied at load. */
+  startupFailure: WorkshopTavernStartupFailureReason | null;
   externalAuthBridge: ExternalAuthHostBridge | undefined;
   recovery: SessionRecovery | null;
   retryTimer: ReturnType<typeof setTimeout> | null;
@@ -540,7 +549,13 @@ function showConnectionFailure(
   modal: ModalElements,
   failure: WorkshopTavernFailurePresentation,
 ): void {
-  showRecovery(modal, tavernText("The local controller connection failed. Please reload."), tavernText("Reload"));
+  showRecovery(
+    modal,
+    failure.code === 'frame-startup-failed'
+      ? tavernText("Workshop did not finish loading. Check your connection, then reload.")
+      : tavernText("The local controller connection failed. Please reload."),
+    tavernText("Reload"),
+  );
   modal.failureCode.textContent = failure.code;
   modal.failureOperation.textContent = failure.operation;
   modal.failureContent.textContent = failure.details;
@@ -752,17 +767,38 @@ function receiveLifecycleMessage(
   }
   const requested = workshopTavernConnectionRequestCodec.safeDecode(event.data);
   if (requested.success) {
+    const documentId = requested.data.data.documentId ?? null;
+    const accepted = session.connectionRequest;
     if (
       event.ports.length !== 0
       || state.mutation !== null
-      || session.connectionRequested
       || session.attempt?.handshakeReceived
       || (session.phase !== 'frame-loading' && session.phase !== 'offer-sent')
+      // Repeats keep their document's offer. Only a request naming another
+      // document, sent after its predecessor was replaced, needs a new one.
+      || (accepted !== null && (documentId === null || documentId === accepted.documentId))
     ) return;
-    session.connectionRequested = true;
+    session.connectionRequest = Object.freeze({ documentId });
+    // A page whose startup failed never requests afterwards: this one is newer.
+    session.startupFailure = null;
     // A listener may start before load. The initial document's load still owns
     // navigation completion; a request can only accelerate an already loaded frame.
     if (session.phase === 'offer-sent') startConnectionAttempt(state, session);
+    return;
+  }
+  const startupFailure = workshopTavernStartupFailureCodec.safeDecode(event.data);
+  if (startupFailure.success) {
+    if (
+      event.ports.length !== 0
+      || state.mutation !== null
+      || session.attempt?.handshakeReceived
+      || (session.phase !== 'frame-loading' && session.phase !== 'offer-sent')
+    ) return;
+    const { reason } = startupFailure.data.data;
+    // Like a request, a report before load may come from a document that is
+    // still replaced; load applies it unless a newer document requests first.
+    if (session.phase === 'frame-loading') session.startupFailure = reason;
+    else failFrameStartup(state, session, reason);
     return;
   }
   const attempt = session.attempt;
@@ -1502,14 +1538,11 @@ function startTerminalReplayAttempt(
     }
     if (message.type === 'terminal-ack') {
       finishMutationTerminal(state, session, message.actionId);
-      return;
     }
-    failConnection(
-      state,
-      session,
-      'frame message sequencing',
-      new WorkshopTavernRuntimeError('frame-message-out-of-order'),
-    );
+    // Like a business port in recovery, this port resumes no capability. A
+    // shipped page may still send a business request on it after replay
+    // reports ready; dropping that request keeps the terminal and its ACK on
+    // this port instead of interrupting delivery for another replay round.
   };
   portChannel.port1.addEventListener('message', onMessage);
   portChannel.port1.addEventListener('messageerror', () => {
@@ -1579,6 +1612,20 @@ function failConnection(
   const modal = state.modal;
   if (!modal) return;
   showConnectionFailure(modal, presentWorkshopTavernFailure(operation, error));
+}
+
+/** The frame reported why its bridge cannot start; waiting longer cannot help. */
+function failFrameStartup(
+  state: HostState,
+  session: ActiveSession,
+  reason: WorkshopTavernStartupFailureReason,
+): void {
+  failConnection(
+    state,
+    session,
+    'frame startup',
+    new WorkshopTavernRuntimeError('frame-startup-failed', { cause: reason }),
+  );
 }
 
 function startSessionDeadline(
@@ -1912,12 +1959,12 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
     failConnection(state, session, 'session offer delivery', error);
     return;
   }
-  if (!session.connectionRequested) {
+  if (session.connectionRequest === null) {
     // Shipped clients cannot request an offer; preserve their discovery cadence.
     // A requested offer is the final window message in this ordered stream and
     // remains usable until handshake or the document's bounded startup deadline.
     session.retryTimer = setTimeout(() => {
-      if (!session.connectionRequested) startConnectionAttempt(state, session);
+      if (session.connectionRequest === null) startConnectionAttempt(state, session);
     }, WORKSHOP_TAVERN_LEGACY_OFFER_RETRY_MS);
   }
 }
@@ -1942,10 +1989,11 @@ function startSession(state: HostState, reload = false): void {
   const origin = state.registration.workshopOrigin;
   const probe = new AbortController();
   state.regionalProbe = probe;
-  void probeRegionalAvailability(window, origin, { forceRefresh: reload, signal: probe.signal }).then((result) => {
+  void probeRegionalAvailability(window, origin, { forceRefresh: reload, signal: probe.signal }).then(() => {
     if (state.regionalProbe !== probe) return;
     state.regionalProbe = null;
-    if (result === 'restricted') showRegionalRestriction(modal);
+    // The CDN marker is advisory: only Workshop's own denial ends an open here.
+    if (isRegionalDenialConfirmed(window, origin)) showRegionalRestriction(modal);
     else loadSessionFrame(state, modal);
   });
 }
@@ -1968,7 +2016,8 @@ function loadSessionFrame(state: HostState, modal: ModalElements): void {
     iframe,
     phase: 'frame-loading',
     attempt: null,
-    connectionRequested: false,
+    connectionRequest: null,
+    startupFailure: null,
     externalAuthBridge: undefined,
     recovery: null,
     retryTimer: null,
@@ -1985,7 +2034,7 @@ function loadSessionFrame(state: HostState, modal: ModalElements): void {
     if (state.active !== session || iframe.contentWindow === null) return;
     const isInitialDocumentLoad = session.phase === 'frame-loading'
       || (session.phase === 'offer-sent'
-        && !session.connectionRequested
+        && session.connectionRequest === null
         && !session.attempt?.handshakeReceived
         && state.mutation === null);
     if (!isInitialDocumentLoad) {
@@ -1998,6 +2047,10 @@ function loadSessionFrame(state: HostState, modal: ModalElements): void {
       return;
     }
     if (session.phase === 'frame-loading') {
+      if (session.startupFailure !== null) {
+        failFrameStartup(state, session, session.startupFailure);
+        return;
+      }
       // Load does not imply that hydration or the lazy bridge has finished.
       // Repeated loads cannot renew this document's finite startup budget.
       startSessionDeadline(state, session, 'frame startup');

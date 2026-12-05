@@ -59,6 +59,7 @@ export type WorkshopPreviewWorkerActionCheckpoint = Readonly<{
   readOnly: boolean;
   snapshot: LocalSnapshotV1 | null;
   hasImportedCard: boolean;
+  baseline: number;
   binding: LocalCardManifestBindingV1 | null;
   recognition: InstalledPackageRecognitionV1 | null;
   evidenceClosure: HydratedReleaseDocumentClosureV1 | null;
@@ -78,6 +79,7 @@ type WorkshopPreviewWorkerCheckpointSource = Readonly<{
   readOnly: boolean;
   snapshot: LocalSnapshotV1 | null;
   hasImportedCard: boolean;
+  baseline: number;
   binding: LocalCardManifestBindingV1 | null;
   recognition: InstalledPackageRecognitionV1 | null;
   evidenceClosure: HydratedReleaseDocumentClosureV1 | null;
@@ -98,6 +100,7 @@ export function createWorkshopPreviewWorkerActionCheckpoint(
     readOnly: source.readOnly,
     snapshot: source.snapshot,
     hasImportedCard: source.hasImportedCard,
+    baseline: source.baseline,
     binding: source.binding,
     recognition: source.recognition,
     evidenceClosure: source.evidenceClosure,

@@ -434,7 +434,7 @@ describe('Workshop Tavern protocol codecs', () => {
     }))).toContainEqual(zodIssue(['diagnostics', 0, 'code'], 'invalid_format'));
   });
 
-  it('writes host messages as V9 while reading the shipped V1-V8 envelopes', () => {
+  it('writes host messages down to V9 while reading the shipped V1-V8 envelopes', () => {
     const data = {
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
       channelId,
@@ -443,21 +443,22 @@ describe('Workshop Tavern protocol codecs', () => {
       actionId: 'connect_0123456789',
       theme: 'light' as const,
     };
-    // Not down-level: pages that read only v8 also reject the v6 snapshots
+    // Down to v9 only: pages that read only v8 also reject the v6 snapshots
     // the host sends (see the snapshot test), so they reload either way.
     const current = workshopTavernHostMessageCodec.encode(data);
 
-    // Shipped wire contract: the host message envelope version.
-    expect(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION).toBe(9);
+    // Wire contract: the host message envelope version.
+    expect(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION).toBe(10);
+    // A message without a write-conflict reason stays readable by shipped v9 pages.
     expect(current.schemaVersion).toBe(9);
-    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8]) {
+    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, 10]) {
       expect(workshopTavernHostMessageCodec.decode({
         schemaVersion,
         data,
       }).data).toEqual(data);
     }
     expect(workshopTavernHostMessageCodec.safeDecode({
-      schemaVersion: 10,
+      schemaVersion: 11,
       data,
     }).success).toBe(false);
   });
@@ -1036,7 +1037,8 @@ describe('Workshop Tavern protocol codecs', () => {
       evidence: {},
     });
 
-    expect(workshopTavernHostMessageCodec.decode(encoded)).toEqual(encoded);
+    // Written down-level, read back as the current version.
+    expect(workshopTavernHostMessageCodec.decode(encoded).data).toEqual(encoded.data);
     expect(workshopTavernHostMessageCodec.safeDecode({
       ...encoded,
       data: {
@@ -1205,6 +1207,40 @@ describe('Workshop Tavern protocol codecs', () => {
       expect(workshopTavernHostMessageCodec.safeDecode({ schemaVersion: 8, data: {
         ...scriptFailure, diagnostic: failure.diagnostic,
       } }).success).toBe(false);
+    });
+
+    describe('a write an owner refused before submission', () => {
+      const refusal = {
+        ...failure,
+        code: 'stale' as const,
+        partial: false,
+        diagnostic: { stage: 'apply-write' as const, field: 'worldbook' as const, reason: 'conflict-cache-diverged' as const },
+        evidence: {
+          persistence: {
+            status: 'recorded' as const,
+            completion: 'not-submitted' as const,
+            confirmedWriteCount: 0,
+            writes: [{ target: 'managed-worldbook' as const, outcome: 'conflict-not-applied' as const, elapsedMs: 2 }],
+            omittedWriteCount: 0,
+          },
+        },
+      };
+
+      it('names the refusing comparison only in host V10', () => {
+        const encoded = workshopTavernHostMessageCodec.encode(refusal);
+        expect(encoded.schemaVersion).toBe(10);
+        expect(workshopTavernHostMessageCodec.decode(JSON.parse(JSON.stringify(encoded))).data).toEqual(refusal);
+        // A shipped v9 reader would reject the reason, so it never travels as v9.
+        expect(workshopTavernHostMessageCodec.safeDecode({ schemaVersion: 9, data: refusal }).success).toBe(false);
+      });
+
+      it('reads literal shipped v9 refusal bytes that name no comparison', () => {
+        const shippedV9 = `{"schemaVersion":9,"data":{"source":"daoyuan-workshop-tavern-host","channelId":"channel_0123456789","sessionNonce":"session_0123456789","type":"failure","actionId":"action_0123456789","code":"stale","partial":false,"diagnostic":{"stage":"apply-write","field":"worldbook","reason":"unexpected-error"},"evidence":{"persistence":{"status":"recorded","confirmedWriteCount":0,"completion":"not-submitted","writes":[{"target":"managed-worldbook","outcome":"conflict-not-applied","elapsedMs":2}],"omittedWriteCount":0}}}}`;
+        expect(decodeFrozenBytes(workshopTavernHostMessageCodec, shippedV9).data).toEqual({
+          ...refusal,
+          diagnostic: { ...refusal.diagnostic, reason: 'unexpected-error' },
+        });
+      });
     });
 
     it('round-trips v9 evidence and refuses content or unknown facts', () => {

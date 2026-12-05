@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { encodeOpeningDirectoryBridgeMessage, type OpeningDirectoryBridgeMessageV1 } from '@daoyuan/domain/opening/bridge';
 import { decodeExternalAuthHostCapability, encodeExternalAuthOpenRequest, EXTERNAL_AUTH_FRAME_SOURCE } from '@daoyuan/auth/contracts';
-import { invalidateRegionalAvailability, readCachedRegionalAvailability } from '@daoyuan/embed/host/regional-availability';
+import { invalidateRegionalAvailability, readCachedRegionalAvailability, REGIONAL_AVAILABILITY_HEADER } from '@daoyuan/embed/host/regional-availability';
 import type { OpeningDirectoryV1 } from '@daoyuan/domain/opening/directory';
 
 import { ccText, type CreatorMessageKey } from '../i18n';
@@ -16,6 +16,12 @@ const CLOSED = directoryFailure('The preset directory reader is closed.');
 const workshopOrigin = 'https://workshop.example';
 const mainOrigin = 'https://daoyuan.mayuworld.com';
 const clients: OpeningDirectoryClient[] = [];
+
+const markerResponse = (state: 'available' | 'restricted') => new Response(null, { headers: { [REGIONAL_AVAILABILITY_HEADER]: state } });
+const openingDenial = {
+  schemaVersion: 1,
+  data: { source: 'daoyuan-embed-unavailable', type: 'region-unavailable', route: 'opening-presets' },
+};
 
 function directory(displayName = '青丘来客'): OpeningDirectoryV1 {
   return { schemaVersion: 1, data: {
@@ -261,17 +267,14 @@ describe('Opening directory client', () => {
   });
 
   it.each([mainOrigin, workshopOrigin])('accepts only a trusted opening denial and recovers on explicit retry at %s', async (origin) => {
-    const marker = vi.fn(async () => new Response(null, { headers: { 'x-daoyuan-region-availability': 'available' } }));
-    vi.stubGlobal('fetch', marker);
+    const check = vi.fn(async () => markerResponse('available'));
+    vi.stubGlobal('fetch', check);
     const harness = createHarness(origin);
     const denied = expect(harness.client.load()).rejects.toMatchObject({
       message: expect.stringContaining('regional denial from iframe'),
     });
     await vi.advanceTimersByTimeAsync(0);
-    const denial = {
-      schemaVersion: 1,
-      data: { source: 'daoyuan-embed-unavailable', type: 'region-unavailable', route: 'opening-presets' },
-    };
+    const denial = openingDenial;
     harness.post(denial, 'https://elsewhere.example');
     harness.post(denial, origin, window);
     harness.post({ ...denial, data: { ...denial.data, route: 'workshop-configurations' } });
@@ -285,7 +288,35 @@ describe('Opening directory client', () => {
     await harness.ready();
     harness.result(directory());
     await expect(retry).resolves.toEqual(directory());
-    if (origin === mainOrigin) expect(marker).toHaveBeenCalledTimes(2);
+    if (origin === mainOrigin) expect(check).toHaveBeenCalledTimes(2);
+  });
+
+  // The CDN marker sees the CDN request's egress; Workshop may see another one.
+  it('opens the preset document when only the CDN marker is restricted', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => markerResponse('restricted')));
+    const harness = createHarness(mainOrigin);
+    const loading = harness.client.load();
+    await harness.ready();
+    expect(harness.iframe.src).toBe(`${mainOrigin}/workshop/embed/opening-presets`);
+    harness.result(directory());
+    await expect(loading).resolves.toEqual(directory());
+  });
+
+  it('keeps a trusted denial for later loads without a document until an explicit refresh', async () => {
+    const check = vi.fn(async () => markerResponse('available'));
+    vi.stubGlobal('fetch', check);
+    const harness = createHarness(mainOrigin);
+    const denied = harness.client.load().catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    harness.post(openingDenial);
+    await denied;
+    await expect(harness.client.load()).rejects.toMatchObject({ message: expect.stringContaining('regional denial from earlier iframe') });
+    expect(harness.container.querySelector('iframe')).toBeNull();
+    expect(check).toHaveBeenCalledTimes(1);
+    const retry = harness.client.refresh();
+    await harness.ready();
+    harness.result(directory());
+    await expect(retry).resolves.toEqual(directory());
   });
 
   it('discards a document that reports a load error before readiness', async () => {
@@ -307,15 +338,32 @@ describe('Opening directory client', () => {
     await rejected;
   });
 
-  it('keeps access prompts free of failure diagnostics', async () => {
+  it.each([
+    { code: 'unauthenticated', httpStatus: 401 },
+    { code: 'forbidden', httpStatus: 403 },
+  ] as const)('reveals the access gate without failure diagnostics for a structured $code reply', async ({ code, httpStatus }) => {
     const harness = createHarness();
     const loading = harness.client.load().catch(() => undefined);
     await harness.ready();
     const { nonce, requestId } = harness.latestLoad();
-    harness.message({ type: 'error', nonce, requestId, code: 'unauthenticated', reason: 'http-status', httpStatus: 401 });
+    harness.message({ type: 'error', nonce, requestId, code, reason: 'http-status', httpStatus });
     await loading;
-    expect(harness.client.getSnapshot()).toMatchObject({ status: 'access-required', error: { code: 'unauthenticated' } });
+    expect(harness.client.getSnapshot()).toMatchObject({ status: 'access-required', error: { code } });
     expect(harness.client.getSnapshot().error?.failure).toBeUndefined();
+    expect(harness.iframe.hidden).toBe(false);
+  });
+
+  it('keeps the loaded directory and copyable HTTP 403 evidence when a proxy rejects a refresh', async () => {
+    const harness = createHarness();
+    const initial = harness.client.load();
+    await harness.ready(); harness.result(directory()); await initial;
+    const refresh = harness.client.refresh();
+    await vi.advanceTimersByTimeAsync(0);
+    const rejected = expect(refresh).rejects.toMatchObject(directoryFailure(UNAVAILABLE, 'HTTP 403'));
+    harness.message({ ...harness.latestLoad(), type: 'error', code: 'unavailable', reason: 'http-status', httpStatus: 403 });
+    await rejected;
+    expect(harness.client.getSnapshot()).toMatchObject({ status: 'error', directory: directory(), error: { code: 'unavailable' } });
+    expect(harness.client.getSnapshot().error?.failure?.diagnostic).toContain('HTTP 403');
   });
 
   it('times out an unanswered request and releases its timer', async () => {

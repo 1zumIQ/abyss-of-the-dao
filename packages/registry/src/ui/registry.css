@@ -735,6 +735,7 @@ a.c-pub-byline:hover strong {
   color: var(--text-muted);
   font-size: var(--text-md);
   line-height: 1.65;
+  overflow-wrap: anywhere;
   text-wrap: pretty;
 }
 
@@ -1727,12 +1728,16 @@ a.c-pub-byline:hover strong {
   gap: var(--space-1);
 }
 
+/*
+ * The target fills the row and its range sits at the end. A range that would leave the target less than a short
+ * identifier's width wraps below it instead, and either value breaks anywhere once it alone exceeds the row.
+ */
 .c-pub-relations dl > div {
-  display: grid;
+  display: flex;
   min-width: 0;
-  grid-template-columns: minmax(0, 1fr) auto;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--space-3);
+  gap: var(--space-1) var(--space-3);
   padding: var(--space-2) var(--pub-row-inset, 0.75rem);
   border: 0.0625rem solid var(--line);
   border-radius: var(--pub-row-radius, 0.75rem);
@@ -1743,10 +1748,11 @@ a.c-pub-byline:hover strong {
   min-width: 0;
   margin: 0;
   font-size: var(--text-xs);
+  overflow-wrap: anywhere;
 }
 
-.c-pub-relations dt code {
-  overflow-wrap: anywhere;
+.c-pub-relations dt {
+  flex: 1 1 6rem;
 }
 
 .c-pub-relations dd {

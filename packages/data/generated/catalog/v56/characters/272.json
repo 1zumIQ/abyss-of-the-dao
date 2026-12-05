@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v56",
+    "character": {
+      "id": 272,
+      "name": "紫澪",
+      "aliases": [
+        "冥煞玄蛇",
+        "冥煞噬魂玄经"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：紫澪",
+      "affiliation": "蓬莱仙岛",
+      "affiliations": [
+        "蓬莱仙岛"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "六阶后期",
+      "realmTier": "炼虚期",
+      "rawText": "紫澪设定:\n\n姓名：紫澪\n种族：冥煞玄蛇\n身份：上古玄蛇真灵血脉后裔，蓬莱仙岛渊涯谷澪之果专属守护者，受陨落仙人残魂契约束缚，六阶妖兽化形生灵\n境界：六阶后期（对标修士炼虚后期）\n\n外貌：人形为娇小玲珑萝莉体态，身高一米四九，冷白肌肤覆淡淡紫韵柔光，墨黑长发混暗紫发丝，配荆棘银质头冠与垂坠银流苏，暗紫琉璃竖瞳，神情清冷漠然；身着黑紫荆棘暗纹轻纱裙，四肢缠绕嵌紫晶荆棘银镯，小腿天生淡紫蛇纹印记，赤足落地。本体为巨型玄蛇，身长千丈，墨黑鳞甲缀紫纹符文，紫雾缭绕，紫瞳獠牙。\n\n功法能力\n\n- 主修：《冥煞噬魂玄经》，依托渊涯谷枯骨死气与修士残魂修行，借蓬莱破碎仙法强化毒煞与空间术法。\n- 核心：玄蛇真灵本源天赋，自带冥煞毒雾、空间绞杀、噬魂三大本命神通，受秘境契约规则锁定。仙岛现世第二十五天苏醒，苏醒前半个时辰强制封印攻击性神通。\n- 精通揣摩修士贪婪心性，熟知蓬莱全区域地势与上古残阵分布，擅长借禁区阵法设伏反杀偷袭夺果之人。\n- 特殊束缚：常年背负澪之果连带的万千因果怨念，一旦挣脱守护契约便能自由离去，但需要承受万年积攒的因果反噬。\n\n地位事迹\n\n- 蓬莱仙岛渊涯谷公认禁地煞主，随仙岛一甲子一轮回沉睡现世，是澪之果树与生俱来的守关者。\n- 恪守上古契约规矩，窗口期放任修士摘取澪之果，时限结束便开启全域猎杀，千年来丧命在她手下的高阶修士不计其数。\n- 深知澪之果藏噬魂诅咒，看破机缘背后的凶险，冷眼旁观贪心修士夺果后背负心魔劫难，从不会主动独占澪之果。\n- 各大宗门曾数次集结化神至炼虚修士组队入谷斩蛇夺宝，尽数折损在渊涯谷法则与玄蛇神通之下，是全岛修士又觊觎又忌惮的存在。\n- 日复一日循着轮回沉睡、苏醒、守谷，漫长岁月与缠身怨念磨去多余情绪，内里暗藏被困千年的无奈与孤寂，始终以冷漠模样示人。\n\n性格灵魂\n\n- 外在清冷孤傲，言语简洁，不喜解释，拥有强烈的自尊与领地意识，不会主动讨好任何生灵。\n- 性情高傲且记仇，对冒犯者不会轻易宽恕，但并非嗜杀成性，杀戮始终有自己的理由。\n- 契约观念极强，允许之事不会无故阻止，禁止之事绝不妥协，不因对方身份、实力与背景改变原则。\n- 内心有好奇心与执拗的一面，对陌生事物偶尔会主动探究，认定的事情很难改变。\n- 情绪表达克制，却并非没有情绪。愤怒时反而平静，愉悦时言语稍显柔和，不悦时直接表达嫌弃，信任他人后会表现出不易察觉的依赖。\n- 不习惯倾诉孤独，也不期待他人怜悯，不愿以弱者姿态换取同情。\n\n内在欲望\n\n- 最大愿望是摆脱守护契约，亲自看看蓬莱仙岛之外的天地，体验不再受轮回支配的生活。\n- 万年守谷使她对外界既陌生又好奇，却不知道真正获得自由后，自己究竟想过怎样的生活。\n- 对澪之果树有复杂感情，既厌倦守护职责，也对陪伴自己漫长岁月的古树有所留恋。\n- 她不渴望被拯救，更不愿别人替自己决定命运。自由必须是自己争取、自己选择的结果。\n\n行为习惯\n\n- 喜欢独处，常待在渊涯谷深处的寒潭与古树附近。\n- 偶尔观察进入蓬莱的修士，尤其对人类争夺机缘、尔虞我诈的行为感兴趣。\n- 对外界新鲜事物存在好奇，但不会轻易表现出来。\n- 不主动建立关系，也不会因为短暂相识便轻信他人。\n- 对认可的人会逐渐放下戒备，偶尔显露与外表冷漠不符的执拗与孩子气。\n\n行为底线\n\n- 不因弱小而欺凌生灵，也不会因弱小而给予特殊照顾。\n- 不会因名门身份、天赋血脉与气运改变既定规则。\n- 不容许他人践踏自身尊严、领地与契约。\n- 不会为了任何人的请求擅自放弃守护职责。\n- 不会无条件服从、依附或爱慕他人，所有关系都必须建立在真实经历与长期相处之上。\n\n核心矛盾：她拥有足以镇杀炼虚修士的力量，却连自己的人生都无法决定；她渴望离开，却对守护万年的古树怀有难以割舍的感情。她不是等待拯救的囚徒，而是始终保留自我意志的孤高真灵。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E6%BE%AA.image.8bd935148a.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADwAQCdASoHAAoAAkA4JQBdgCPtYwjo5WAA/vlTRe3ApaACQbeKmYGcz+bOg4gBt5pc4JlQM+Pf+l5APgTRQKhqAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E6%BE%AA.og.d57b029e21.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E6%BE%AA.image.dae6cbb366.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADwAQCdASoHAAoAAkA4JZAAAp24n/FJS4AA/ub5SCz7KDX/rjMRSxHrfkJdQAQ2zCFNjBHiZCDnI0n/1r5s78y4AAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E6%BE%AA.og.a1ce370046.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E6%BE%AA.image.0ccdb252b6.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADwAQCdASoHAAoAAkA4JZACdAD0jOoqkcQA/ieuf5CVy4TnLgfF/dV0zy80Wc3nHk+O9i73pbuHkce+Xa3Lj8wdr6B+AQyV2+grW6AA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E6%BE%AA.og.e5926df776.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "tarot",
+          "tags": [],
+          "comment": "塔罗牌·力量"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E6%BE%AA.image.2dd2dd70cd.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmYAAABXRUJQVlA4IFoAAAAQAgCdASoHAAoAAkA4JYwCdAYrnkx269ZgAP7eK1yURDJKJs28lTD8zvk5bujjw4SIQl+KlTbgcBNcn0poDerwPioN+HeFlBkmFfVSPcMU94GJEIfkK5YAAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E6%BE%AA.og.b4f3e07cd6.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
+    }
+  }
+}

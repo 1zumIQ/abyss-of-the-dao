@@ -20,6 +20,11 @@ const CHARACTER_CREATOR_GLOBAL = 'DaoYuanCharacterCreator';
 const DEFAULT_CHARACTER_CREATOR_DIRECTORY = path.resolve(scriptsRoot, '..', '..', 'artifacts', 'character-creator');
 const publicCharacterCreatorDirectory = path.join(scriptsRoot, 'public', 'scripts', 'character-creator');
 const BUILD_ID_PLACEHOLDER = '__daoyuan_character_creator_build_identity__';
+/**
+ * Rolldown warns when plugin callbacks take most of a build. That depends on machine load,
+ * not on the artifact, and these builds report warnings, so the timing check stays off.
+ */
+const BUILD_CHECKS = { bundlerTimings: false } as const;
 
 /** SillyTavern's native Regex JSON is a third-party format, not a Workshop Envelope. */
 export const characterCreatorRegexSchema = z.object({
@@ -162,6 +167,7 @@ export async function buildZodGlobalShim(): Promise<string> {
     build: {
       write: false, emptyOutDir: false, copyPublicDir: false, target: 'es2022', minify: true, sourcemap: false,
       lib: { entry: path.join(scriptsRoot, 'tooling', 'build', 'zod-global-shim.ts'), name: 'DaoYuanZodShim', formats: ['iife'], fileName: 'zod-shim' },
+      rolldownOptions: { checks: BUILD_CHECKS },
     },
   });
   const outputs = (Array.isArray(built) ? built : [built]).flatMap((result) => ('output' in result ? result.output : []));
@@ -185,7 +191,7 @@ export async function buildCharacterCreator(options: BuildCharacterCreatorOption
       write: false, emptyOutDir: false, copyPublicDir: false, target: 'es2022', minify: true,
       cssCodeSplit: false, sourcemap: false,
       lib: { entry: path.join(scriptsRoot, 'src/entrypoints/character-creator.ts'), name: CHARACTER_CREATOR_GLOBAL, formats: ['iife'], fileName: 'character-creator' },
-      rolldownOptions: { external: ['vue', 'zod'], output: { globals: { vue: 'Vue', zod: 'z' } } },
+      rolldownOptions: { checks: BUILD_CHECKS, external: ['vue', 'zod'], output: { globals: { vue: 'Vue', zod: 'z' } } },
     },
   });
   const outputs = (Array.isArray(built) ? built : [built]).flatMap((result) => {

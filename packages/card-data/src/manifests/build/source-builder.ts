@@ -60,6 +60,24 @@ const sourceWorldbookEntrySchema = z.looseObject({
   enabled: z.boolean(),
 });
 
+const blankSourceWorldbookPlaceholderSchema = z.looseObject({
+  content: z.literal(''),
+  constant: z.literal(false),
+  keys: z.tuple([]),
+  secondary_keys: z.tuple([]),
+  extensions: z.looseObject({
+    automation_id: z.literal(''),
+    outlet_name: z.literal(''),
+    triggers: z.tuple([]),
+    vectorized: z.literal(false),
+  }),
+});
+
+/** A blank editor row stays in the exact source and has no managed identity. */
+export function isBlankSourceWorldbookPlaceholder(entry: z.infer<typeof sourceWorldbookEntrySchema>): boolean {
+  return entry.comment === '' && blankSourceWorldbookPlaceholderSchema.safeParse(entry).success;
+}
+
 const sourceRegexEntrySchema = z.looseObject({
   id: z.uuidv4().refine((value) => value === value.toLowerCase()),
   scriptName: z.string(),
@@ -600,7 +618,10 @@ function resolveSourcePlan(
     });
   }
 
-  const unmappedWorldbooks = source.data.character_book.entries
+  const reviewableWorldbooks = source.data.character_book.entries.filter(
+    (entry) => !isBlankSourceWorldbookPlaceholder(entry),
+  );
+  const unmappedWorldbooks = reviewableWorldbooks
     .filter((entry) => !mappedSourceKeys.has(sourceMappingKey('worldbook', entry.id)))
     .map((entry) => ({ sourceId: entry.id, sourceName: entry.comment }));
   const unmappedRegex = source.data.extensions.regex_scripts
@@ -657,7 +678,7 @@ function resolveSourcePlan(
     coverage: {
       sourceWorldbookCount: source.data.character_book.entries.length,
       sourceRegexCount: source.data.extensions.regex_scripts.length,
-      mappedWorldbookCount: source.data.character_book.entries.length - unmappedWorldbooks.length,
+      mappedWorldbookCount: reviewableWorldbooks.length - unmappedWorldbooks.length,
       mappedRegexCount: source.data.extensions.regex_scripts.length - unmappedRegex.length,
       unmappedWorldbooks,
       unmappedRegex,
@@ -666,8 +687,8 @@ function resolveSourcePlan(
 }
 
 /**
- * Generates a publishable manifest only when every source Worldbook and Regex
- * entry has one reviewed mapping. There is intentionally no partial mode.
+ * Generates a publishable manifest only when every non-placeholder Worldbook
+ * entry and every source Regex has one reviewed mapping.
  */
 export function buildCardManifestFromSource(
   sourceInput: unknown,

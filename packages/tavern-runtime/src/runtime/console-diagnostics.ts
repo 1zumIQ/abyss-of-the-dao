@@ -40,6 +40,7 @@ type WorkshopTavernRuntimeFailureCode =
   | 'connection-timeout'
   | 'controller-result-invalid'
   | 'frame-load-invalid'
+  | 'frame-startup-failed'
   | 'frame-message-invalid'
   | 'frame-message-mismatched'
   | 'frame-message-out-of-order'

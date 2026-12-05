@@ -826,7 +826,15 @@
   animation: c-notifications-preview-chrome-in 320ms 60ms var(--ease-standard) both;
 }
 
+/*
+ * The footer row is sized by its content, so a long choice label ends in an ellipsis after a few lines instead of
+ * taking the image's row; shorter screens allow fewer lines. The dialog's name and the choice keep the whole label.
+ */
 .c-notifications__image-preview-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
   margin: 0;
   max-width: min(38rem, 84vw);
   font-family: inherit;
@@ -949,6 +957,16 @@
     gap: 0.5rem;
     padding-top: 0;
     padding-bottom: calc(0.5rem + env(safe-area-inset-bottom, 0rem));
+  }
+
+  .c-notifications__image-preview-title {
+    -webkit-line-clamp: 2;
+  }
+}
+
+@media (max-height: 20rem) {
+  .c-notifications__image-preview-title {
+    -webkit-line-clamp: 1;
   }
 }
 

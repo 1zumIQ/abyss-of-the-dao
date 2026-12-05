@@ -43,9 +43,19 @@ const CLASSIFIER_CALLS_KEY = 'classifier-calls';
 const SCRIPT_REVIEW_AGENT_TASK = Object.freeze({
   storagePrefix: 'script-review',
   work: 'review',
-  answerNow: 'The review\'s step or time budget is spent, so no other tool can run. Give your final answer now from '
+  answerNow: 'The review\'s step, token or time budget is spent, so no other tool can run. Give your final answer now from '
     + 'the evidence you gathered. In each script\'s summary, say what you could not inspect: unchecked code never '
     + 'establishes a clean review.',
+  /**
+   * The input and output tokens the review conversation may spend, its
+   * corrections and restart included. No Production telemetry records a
+   * review's tokens, so this is set from the turn's shape: a full 80-step turn
+   * whose requests average 100,000 input tokens, cache reads included, comes
+   * to 8 million, and the conversation's 160 steps to 16 million; twice that
+   * leaves room for larger material while bounding a model with a far larger
+   * context window, which the step budget alone would not.
+   */
+  conversationTokens: 32_000_000,
 });
 
 /** What the App configures for the Script Review Agent, beyond what every attempt Agent needs. */
@@ -104,8 +114,10 @@ export abstract class ScriptReviewAgent<Env extends Cloudflare.Env & AgentModelE
   /**
    * Replaces the attempt's review materials, copies the published SDK's trusted
    * files into the workspace, fixes the settings and instructions the review
-   * turn uses and prepares its sandbox. Replays write the same files again and
-   * start a new sandbox. `false` when this environment runs no containers.
+   * turn uses, opens the review conversation's budget and prepares its
+   * sandbox. Replays write the same files again and start a new sandbox, and
+   * no turn has run before a replay. `false` when this environment runs no
+   * containers.
    */
   async prepareReview(input: ScriptReviewAgentPreparation): Promise<boolean> {
     await this.replaceMaterials(
@@ -116,6 +128,8 @@ export abstract class ScriptReviewAgent<Env extends Cloudflare.Env & AgentModelE
     );
     const manifest = await this.seedTrustedFiles(input.settings.sdkRevision);
     await this.storeTurnSettings(input.settings);
+    // The attempt's one conversation, corrections and restart included, draws on this budget.
+    this.openConversationBudget(input.settings);
     await this.ctx.storage.put(this.storageKey(ANSWER_CONTEXT_KEY), input.answerContext);
     this.ctx.storage.kv.put(this.storageKey(CLASSIFIES_KEY), input.classifies);
     // The sandbox holds a copy of the materials and of every listed derived view.

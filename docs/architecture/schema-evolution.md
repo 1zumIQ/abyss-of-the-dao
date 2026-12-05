@@ -293,11 +293,15 @@ projection. Raising a floor follows reader retirement.
 | `.dymod` Manifest and ReleaseDocument | v2 when the release is EC 1 (the content compiler profiles v3 and v4 record it); from profile v4, v2 or v3 only when the release publishes no image | Same, through the Index and installation |
 | Package Installation Ledger | v2 for a legacy entity/Regex inventory, v3 with scripts, v4 with Character injection metadata | An earlier Scripts runtime after a rollback |
 | DPoP IndexedDB state | v2 when the state has no Ed25519 fallback key | A cached page or rollback build that reads only v2 and would erase any other record |
+| Host messages | v9 unless a failure names the write conflict that refused it | A Workshop page released since host v9 that has not reloaded since the Workshop deploy |
+| Opening chat draft | v4 unless a fixed first turn breaks the fixed-opening format rules | A Character Creator release that reads only v4, after a rollback or in an older card |
 
-Host messages and the host snapshot register nothing: snapshot v6 and host
-messages v9 are always written, so pages cached before the Scripts release fail
-the connection on v9 until reloaded. The codec registrations own all down-level
-selection, including frame v1 only when it represents the complete plan.
+The host snapshot registers nothing: snapshot v6 is always written. Host
+messages register v9 below v10, so a page that reads v9 fails the connection
+only on a terminal that names its write conflict; pages that read only v8 also
+reject the v6 snapshots and reload either way. The codec registrations own all
+down-level selection, including frame v1 only when it represents the complete
+plan.
 
 ### 2.5 Retiring historical readers
 

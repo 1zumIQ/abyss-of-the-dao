@@ -8,7 +8,7 @@ import { reviewSubmissionApiPath } from '@daoyuan/review/ui/routes';
 import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
-import useSWR, { SWRConfig, type Cache } from 'swr';
+import useSWR, { SWRConfig } from 'swr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ReviewFeedbackInputError } from './commands';
@@ -66,12 +66,14 @@ function committed(post: DecisionPost): Response {
 
 /**
  * The decision endpoint and the submission read as the browser reaches them. Each POST takes the
- * next queued failure, or a held reply, and otherwise commits.
+ * next queued failure, or a held reply, and otherwise commits. While unavailable, the submission
+ * read answers 503.
  */
 function createReviewApi() {
   const replies: (Reply | Promise<void>)[] = [];
   const posts: DecisionPost[] = [];
   let submissionReads = 0;
+  let submissionReadable = true;
   const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const href = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     const path = new URL(href, window.location.origin).pathname;
@@ -88,13 +90,21 @@ function createReviewApi() {
       }
       return committed(post);
     }
-    if (path === reviewSubmissionApiPath(submissionId)) submissionReads += 1;
+    if (path === reviewSubmissionApiPath(submissionId)) {
+      submissionReads += 1;
+      if (!submissionReadable) {
+        return json({ schemaVersion: 1, data: { code: 'REVIEW_INFRASTRUCTURE_FAILED', message: 'GET unavailable' } }, {
+          status: 503,
+        });
+      }
+    }
     return json({ schemaVersion: 1, data: {} });
   });
   return {
     fetch: fetchStub,
     posts,
     submissionReads: () => submissionReads,
+    setSubmissionReadable: (readable: boolean) => { submissionReadable = readable; },
     fail: (reply: Reply) => replies.push(reply),
     /** Holds the next POST until the returned function commits it. */
     hold: () => {
@@ -105,24 +115,13 @@ function createReviewApi() {
   };
 }
 
-/** SWR's cache storage. While unreadable, revalidating a projection rejects. */
-class ProjectionCache implements Cache {
-  readonly #entries = new Map<string, never>();
-  unreadable = false;
-  keys() { return this.#entries.keys(); }
-  get(key: string) {
-    if (this.unreadable) throw new Error('Projection storage unavailable');
-    return this.#entries.get(key);
-  }
-  set(key: string, value: never) { this.#entries.set(key, value); }
-  delete(key: string) { this.#entries.delete(key); }
-}
-
 /** A mounted view of the submission, which reads it through the same cache key as the review page. */
 function SubmissionView() {
-  useSWR(reviewDataKeys.submission(submissionId), async () => (
-    (await fetch(reviewSubmissionApiPath(submissionId))).json()
-  ));
+  useSWR(reviewDataKeys.submission(submissionId), async () => {
+    const response = await fetch(reviewSubmissionApiPath(submissionId));
+    if (!response.ok) throw new Error(`Submission read failed with ${response.status}`);
+    return response.json();
+  });
   return null;
 }
 
@@ -140,10 +139,9 @@ afterEach(() => {
 type FormProps = Partial<ComponentProps<typeof ReviewDecisionForm>>;
 
 function renderForm(props: FormProps = {}, options: Readonly<{
-  cache?: ProjectionCache;
   withSubmissionView?: boolean;
 }> = {}) {
-  const cache = options.cache ?? new ProjectionCache();
+  const cache = new Map();
   const element = (next: FormProps) => (
     <SWRConfig value={{ provider: () => cache, dedupingInterval: 0, shouldRetryOnError: false }}>
       {options.withSubmissionView ? <SubmissionView /> : null}
@@ -358,10 +356,10 @@ describe('ReviewDecisionForm command outcome', () => {
     await waitFor(() => expect(api.submissionReads()).toBe(2));
   });
 
-  it('marks a committed decision stale when its refresh fails, without offering a resubmission', async () => {
-    const cache = new ProjectionCache();
-    renderForm({}, { cache });
-    cache.unreadable = true;
+  it('marks a committed decision stale when the shown submission fails to reload, without offering a resubmission', async () => {
+    renderForm({}, { withSubmissionView: true });
+    await waitFor(() => expect(api.submissionReads()).toBe(1));
+    api.setSubmissionReadable(false);
 
     confirmApproval();
 
@@ -374,12 +372,12 @@ describe('ReviewDecisionForm command outcome', () => {
   });
 
   it('reloads a stale decision without resubmitting it', async () => {
-    const cache = new ProjectionCache();
-    renderForm({}, { cache });
-    cache.unreadable = true;
+    renderForm({}, { withSubmissionView: true });
+    await waitFor(() => expect(api.submissionReads()).toBe(1));
+    api.setSubmissionReadable(false);
     confirmApproval();
     const reload = await screen.findByRole('button', { name: t('reviewdecisionform.reloadSavedDecision') });
-    cache.unreadable = false;
+    api.setSubmissionReadable(true);
 
     fireEvent.click(reload);
 

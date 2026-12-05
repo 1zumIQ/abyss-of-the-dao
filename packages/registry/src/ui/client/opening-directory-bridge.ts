@@ -1,3 +1,4 @@
+import { dpopTokenExchangeErrorCodec } from '@daoyuan/auth/contracts';
 import {
   encodeOpeningDirectoryBridgeMessage,
   openingDirectoryBridgeMessageSchemaV1,
@@ -27,6 +28,13 @@ function failureIdOf(headers: Headers): string | undefined {
 function retryAfterSeconds(headers: Headers): number | undefined {
   const value = headers.get('retry-after');
   return value !== null && /^\d{1,5}$/u.test(value) ? Math.min(Number(value), 86_400) : undefined;
+}
+
+// Preview reads through the consumer credential exchange, which refuses a
+// consumer the signed-in grant does not cover before Workshop answers.
+function isConsumerAuthorizationDenial(body: string): boolean {
+  const decoded = dpopTokenExchangeErrorCodec.safeDecodeJson(body);
+  return decoded.success && decoded.data.data.error === 'consumer-not-authorized';
 }
 
 async function readUtf8Response(response: Response, maximumBytes: number): Promise<string> {
@@ -65,12 +73,15 @@ export async function fetchOpeningDirectory(signal: AbortSignal, fetcher: typeof
     credentials: 'same-origin', cache: 'no-store', signal,
   });
   if (!response.ok) {
+    // A bare 403 never asks for another account: Production reads are public,
+    // so only a structured denial below means access policy refused this read.
     let code: OpeningDirectoryErrorCode = response.status === 401 ? 'unauthenticated'
-      : response.status === 403 ? 'forbidden'
-        : response.status === 409 ? 'incompatible' : 'unavailable';
+      : response.status === 409 ? 'incompatible' : 'unavailable';
     try {
-      const decoded = openingDirectoryHttpErrorCodec.safeDecodeJson(await readUtf8Response(response, 4096));
+      const body = await readUtf8Response(response, 4096);
+      const decoded = openingDirectoryHttpErrorCodec.safeDecodeJson(body);
       if (decoded.success) code = decoded.data.data.code;
+      else if (response.status === 403 && isConsumerAuthorizationDenial(body)) code = 'forbidden';
     } catch { /* A proxy response may have no bounded JSON error body. */ }
     const failureId = failureIdOf(response.headers);
     const retryAfter = retryAfterSeconds(response.headers);

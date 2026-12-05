@@ -26,8 +26,11 @@ const ATTEMPT = encodeBoundDpopAttempt({
 });
 const GRANT = 'grant.payload.signature';
 
+const CLAIM_DIGEST = 'c'.repeat(64);
+
 class MemoryRepository implements DpopAttemptRepository {
   state?: DpopAttemptState;
+  claimDigest?: string;
 
   create(
     attempt: typeof ATTEMPT,
@@ -39,12 +42,14 @@ class MemoryRepository implements DpopAttemptRepository {
     return Promise.resolve(true);
   }
 
-  claim(attemptId: string): Promise<typeof ATTEMPT | null> {
-    if (
-      this.state?.status !== 'created'
-      || this.state.attempt.data.attemptId !== attemptId
-    ) return Promise.resolve(null);
+  claim(attemptId: string, claimDigest: string): Promise<typeof ATTEMPT | null> {
+    if (this.state?.attempt.data.attemptId !== attemptId) return Promise.resolve(null);
+    if (this.state.status === 'started' && this.claimDigest === claimDigest) {
+      return Promise.resolve(this.state.attempt);
+    }
+    if (this.state.status !== 'created') return Promise.resolve(null);
     this.state = { ...this.state, status: 'started' };
+    this.claimDigest = claimDigest;
     return Promise.resolve(this.state.attempt);
   }
 
@@ -102,7 +107,7 @@ describe('bound DPoP consumer attempt', () => {
       NOW,
       () => Buffer.alloc(32, 8),
     );
-    await expect(claimDpopConsumerAttempt(ATTEMPT.data.attemptId, repository))
+    await expect(claimDpopConsumerAttempt(ATTEMPT.data.attemptId, CLAIM_DIGEST, repository))
       .resolves.toEqual(ATTEMPT);
 
     const mismatchedJkt = encodeBoundDpopAttempt({
@@ -149,7 +154,7 @@ describe('bound DPoP consumer attempt', () => {
       NOW,
       () => Buffer.alloc(32, 9),
     );
-    await claimDpopConsumerAttempt(ATTEMPT.data.attemptId, repository);
+    await claimDpopConsumerAttempt(ATTEMPT.data.attemptId, CLAIM_DIGEST, repository);
     await completeDpopConsumerAttempt(
       ATTEMPT,
       { ok: false, error: 'cancelled' },

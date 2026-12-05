@@ -112,6 +112,9 @@ function harness(options: Readonly<{
     prepare: vi.fn(async () => true),
     clearTurn: vi.fn(async () => undefined),
     readModelUsage: vi.fn(async () => ({ ...NO_AGENT_MODEL_USAGE, modelSteps: 4, models: ['deepseek-v4.1-flash'] })),
+    readConversationBudget: vi.fn(async () => ({
+      modelSteps: 160, spentSteps: 12, tokens: 32_000_000, spentTokens: 400_000, requestTokens: 40_000,
+    })),
     ...options.runtime,
   };
   const read = options.subject === undefined ? subject : options.subject;
@@ -350,6 +353,37 @@ describe('Script Review Agent stage', () => {
     await expect(review(stage, fake.step)).resolves.toMatchObject({ outcome: 'succeeded' });
     expect(fake.prompts).toHaveLength(2);
     expect(fake.prompts[1]!.prompt).toMatch(/Comment 1 cites a location that does not resolve.*line 1 has \d+ columns/u);
+  });
+
+  it.each([
+    ['a bad citation', () => answer([{ ...agentComment(), location: { startLine: 1, startColumn: 1, endLine: 1, endColumn: 100_000 } }])],
+    ['a schema-invalid answer', () => ({ ...answer(), scripts: [answer().scripts[0]] })],
+  ])('fails retryably instead of returning %s once the review spent its step budget', async (_case, first) => {
+    const { stage } = harness({
+      runtime: {
+        readConversationBudget: async () => ({ modelSteps: 160, spentSteps: 160, tokens: 32_000_000, spentTokens: 9_000_000, requestTokens: 90_000 }),
+      },
+    });
+    const fake = fakeStep(first(), answer());
+    await expect(review(stage, fake.step)).resolves.toMatchObject({
+      outcome: 'failed', failure: { code: 'SCRIPT_REVIEW_AGENT_BUDGET_EXHAUSTED', retryable: true },
+    });
+    expect(fake.prompts).toHaveLength(1);
+  });
+
+  it('fails retryably and reports it when the Agent cannot read the review\'s budget record', async () => {
+    reported.length = 0;
+    const { stage } = harness({ runtime: { readConversationBudget: async () => ({ unreadable: true }) } });
+    const bad = { ...agentComment(), location: { startLine: 1, startColumn: 1, endLine: 1, endColumn: 100_000 } };
+    const fake = fakeStep(answer([bad]), answer());
+    await expect(review(stage, fake.step)).resolves.toMatchObject({
+      outcome: 'failed', failure: { code: 'SCRIPT_REVIEW_AGENT_BUDGET_EXHAUSTED', retryable: true },
+    });
+    expect(fake.prompts).toHaveLength(1);
+    expect(reported).toEqual([{
+      error: expect.objectContaining({ exhaustion: 'unreadable' }),
+      context: expect.objectContaining({ level: 'warning', errorProjection: expect.objectContaining({ phase: 'conversation_budget' }) }),
+    }]);
   });
 
   it('does not run a turn again that ran out of time', async () => {

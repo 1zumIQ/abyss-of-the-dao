@@ -3,14 +3,31 @@
 import { useTranslations } from '@daoyuan/i18n/react';
 import { modalMessages } from '@daoyuan/modal/messages';
 
-import type { CSSProperties, PointerEvent, RefObject } from 'react';
+import { useRef, type CSSProperties, type PointerEvent, type RefObject } from 'react';
 
+import { usePortraitIndexRail } from './use-index-rail';
 import {
   portraitSwitchThumbTransform,
   usePortraitSwitchDrag,
 } from './use-portrait-switch-drag';
 
 const SEGMENT_SELECTOR = '.c-modal-portrait-switch__button';
+const STEP_SELECTOR = '.c-modal-portrait-switch__step';
+
+function StepIcon({ direction }: { direction: -1 | 1 }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" focusable="false">
+      <path
+        d={direction < 0 ? 'M15 6l-6 6 6 6' : 'M9 6l6 6-6 6'}
+        fill="none"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="2.5"
+      />
+    </svg>
+  );
+}
 
 function usePreviewHover<Value>(onPreviewChange: (value: Value | null) => void) {
   return {
@@ -51,14 +68,49 @@ export function PortraitIndexSwitch({
   const hover = usePreviewHover(onPreviewIndexChange);
   const { rootRef, isDragging, dragOffsetPx } = usePortraitSwitchDrag({
     segmentSelector: SEGMENT_SELECTOR,
+    ignoreSelector: STEP_SELECTOR,
     count,
     activeIndex,
     onIndexChange: onChange,
     onPreviewIndexChange,
     vertical,
   });
+  const railRef = useRef<HTMLDivElement>(null);
+  const rail = usePortraitIndexRail({
+    rootRef,
+    railRef,
+    segmentSelector: SEGMENT_SELECTOR,
+    count,
+    activeIndex,
+    vertical,
+  });
 
   if (count < 2) return null;
+
+  const renderStep = (direction: -1 | 1) => {
+    const label = t(direction < 0 ? 'showEarlierNumbers' : 'showLaterNumbers');
+    const atEdge = direction < 0 ? rail.edges.atStart : rail.edges.atEnd;
+    return (
+      <button
+        type="button"
+        className="c-modal-portrait-switch__step"
+        aria-label={label}
+        aria-disabled={atEdge || undefined}
+        title={label}
+        onPointerEnter={hover.leave}
+        onMouseDown={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+        }}
+        onClick={(event) => {
+          event.stopPropagation();
+          if (!atEdge) rail.page(direction);
+        }}
+      >
+        <StepIcon direction={direction} />
+      </button>
+    );
+  };
 
   return (
     <div
@@ -67,6 +119,7 @@ export function PortraitIndexSwitch({
         'c-modal-portrait-switch',
         'c-modal-portrait-switch--indices',
         vertical ? 'c-modal-portrait-switch--vertical' : undefined,
+        rail.scrollable ? 'c-modal-portrait-switch--scrollable' : undefined,
         isDragging ? 'c-modal-portrait-switch--dragging' : undefined,
         'c-modal-portrait-controls__index-switch',
       ].filter(Boolean).join(' ')}
@@ -77,44 +130,52 @@ export function PortraitIndexSwitch({
       aria-label={t('switchImage', { kind: imageNoun })}
       onPointerLeave={hover.leave}
     >
-      <span
-        className="c-modal-portrait-switch__thumb"
-        aria-hidden="true"
-        style={vertical
-          ? {
-              '--portrait-switch-active-index': activeIndex,
-              '--portrait-switch-drag-offset': `${dragOffsetPx}px`,
-            } as CSSProperties
-          : { transform: portraitSwitchThumbTransform(activeIndex, dragOffsetPx) }}
-      />
-      {Array.from({ length: count }, (_, index) => {
-        const name = t('numberedImage', { kind: imageNoun, index: index + 1 });
-        const label = imageLabels?.[index];
-        return (
-        <button
-          key={index}
-          type="button"
-          className="c-modal-portrait-switch__button"
-          data-active={index === activeIndex ? 'true' : undefined}
-          data-theme-label={label}
-          aria-pressed={index === activeIndex}
-          aria-label={name}
-          title={label ? `${name} · ${label}` : name}
-          onPointerEnter={(event) => hover.enter(event, index)}
-          onMouseDown={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-          }}
-          onClick={(event) => {
-            event.stopPropagation();
-            onChange(index);
-            onTapIndexChange(index);
-          }}
-        >
-          {index + 1}
-        </button>
-        );
-      })}
+      {rail.scrollable ? renderStep(-1) : null}
+      <div
+        ref={railRef}
+        className="c-modal-portrait-switch__rail"
+        onScroll={rail.scrollable ? rail.syncEdges : undefined}
+      >
+        <span
+          className="c-modal-portrait-switch__thumb"
+          aria-hidden="true"
+          style={vertical
+            ? {
+                '--portrait-switch-active-index': activeIndex,
+                '--portrait-switch-drag-offset': `${dragOffsetPx}px`,
+              } as CSSProperties
+            : { transform: portraitSwitchThumbTransform(activeIndex, dragOffsetPx) }}
+        />
+        {Array.from({ length: count }, (_, index) => {
+          const name = t('numberedImage', { kind: imageNoun, index: index + 1 });
+          const label = imageLabels?.[index];
+          return (
+          <button
+            key={index}
+            type="button"
+            className="c-modal-portrait-switch__button"
+            data-active={index === activeIndex ? 'true' : undefined}
+            data-theme-label={label}
+            aria-pressed={index === activeIndex}
+            aria-label={name}
+            title={label ? `${name} · ${label}` : name}
+            onPointerEnter={(event) => hover.enter(event, index)}
+            onMouseDown={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+            }}
+            onClick={(event) => {
+              event.stopPropagation();
+              onChange(index);
+              onTapIndexChange(index);
+            }}
+          >
+            {index + 1}
+          </button>
+          );
+        })}
+      </div>
+      {rail.scrollable ? renderStep(1) : null}
     </div>
   );
 }

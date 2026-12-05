@@ -34,6 +34,11 @@ export type WorkshopCommandSubmission =
  */
 export function useWorkshopCommand<Action extends string>(options: Readonly<{
   disabled?: boolean;
+  /**
+   * Reloads the views the command changed and rejects when any of them did not reload. A bare
+   * SWR `mutate(key)` resolves with the previous data when its fetch fails, so reload through
+   * `useWorkshopDataReload` instead.
+   */
   refreshProjections: () => Promise<unknown>;
 }>) {
   const inFlight = useRef(false);

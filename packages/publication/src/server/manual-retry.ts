@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { z } from 'zod';
+import { v7 as uuidV7 } from 'uuid';
 import {
   requireWorkshopCapability,
   type WorkshopActor,
@@ -24,7 +25,10 @@ import {
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
 
-import { registerManualRetry } from './drizzle-persistence/attempt-lifecycle';
+import {
+  registerManualRetry,
+  registerTerminalRecovery,
+} from './drizzle-persistence/attempt-lifecycle';
 import type { RegisterManualPublicationRetryResult } from './persistence';
 import { unwrapPublicationPersistenceResult } from './publication-error';
 
@@ -33,6 +37,11 @@ type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 export const workshopPublicationRetryRequestSchema = z.strictObject({
   releasePublicationId: releasePublicationIdSchema,
   clientRequestId: z.uuidv7(),
+  /**
+   * Present only to recover from this terminal (non-retryable) failed attempt.
+   * Without it, only a retryable failure admits a new attempt.
+   */
+  terminalAttemptId: publicationAttemptIdSchema.optional(),
 });
 
 type WorkshopPublicationRetryRequest = z.infer<
@@ -42,17 +51,27 @@ type WorkshopPublicationRetryRequest = z.infer<
 /**
  * Registers one reviewer-initiated retry attempt inside the caller's
  * transaction. The client request ID is the attempt ID, so replays are exact.
+ * Naming a terminal attempt registers an audited recovery from that failure
+ * instead: the same approved release runs again from its frozen plan.
  */
 export async function registerWorkshopPublicationManualRetry(
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   input: WorkshopPublicationRetryRequest,
+  generateId: () => string = uuidV7,
 ): Promise<RegisterManualPublicationRetryResult> {
   requireWorkshopCapability(actor, 'review_mod');
-  return unwrapPublicationPersistenceResult(await registerManualRetry(transaction, actor, {
+  const fence = {
     releasePublicationId: input.releasePublicationId,
     attemptId: publicationAttemptIdSchema.parse(input.clientRequestId),
-  }));
+  };
+  return unwrapPublicationPersistenceResult(input.terminalAttemptId === undefined
+    ? await registerManualRetry(transaction, actor, fence)
+    : await registerTerminalRecovery(transaction, actor, {
+        ...fence,
+        terminalAttemptId: input.terminalAttemptId,
+        auditEventId: generateId(),
+      }));
 }
 
 /**

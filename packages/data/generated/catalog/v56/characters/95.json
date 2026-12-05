@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v56",
+    "character": {
+      "id": 95,
+      "name": "袁琪",
+      "aliases": [
+        "战狂",
+        "神猿",
+        "少主",
+        "神猿族少主"
+      ],
+      "enabled": true,
+      "sourceComment": "妖族人物：袁琪",
+      "affiliation": "神猿族",
+      "affiliations": [
+        "神猿族"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "六阶后期妖尊",
+      "realmTier": "炼虚期",
+      "rawText": "袁琪:\n基本信息:\n姓名: 袁琪\n代号/别名: 战狂\n身份: 东极青木域西部万妖山脉，神猿族少主。游离于人族宗门与天狐族幻境之外的纯粹武修，因多次袭击大周要塞与闯入青丘领地，被天狐族列为危险分子。\n境界/实力: 六阶后期妖尊（等同人族炼虚后期）；擅长肉身搏杀、近战强攻、力道压制；短板在于不通任何阵法与神魂防御术法，依赖肉身强度硬抗精神攻击。\n\n外貌体态:\n体态数据: 身高182cm，头颅烈艳红发束成高飒马尾，金质兽纹发饰束于发间，面庞英媚桀骜，眉眼张扬桀烈，躯体劲实矫健，肌肤遍布战痕血痕，神色狂放桀笑，兼具战狂的悍野凶戾与神猿少主的桀骜霸烈气度。\n衣着: 身着赤红镶金劲战装束，黑金缠臂护具覆于四肢，繁复兽纹金饰束缚腰腹，链带垂落周身，宛若浴血搏杀、悍勇无双的神猿战狂。\n\n生理&本能特征:\n种族本能: 战意升腾时，浑身气血运行加速，体表温度迅速升高至灼人程度，皮肤隐隐泛红。兴奋或愤怒时，犬齿会本能咬紧，发出低沉喉音。\n感官偏好: 喜好辛辣、炙烤肉食及烈酒；厌恶黏腻潮湿的沼泽环境与致幻花香，闻到后会皱眉屏息。\n\n核心能力:\n血脉/天赋: 【通臂神猿血脉】，天生双臂神力，挥拳可引动虚空震荡。战斗越久，斗战因子越活跃，理智逐渐受嗜战本能压制，容易忽视自身伤势。\n神通/招式:\n- 法天象地【血脉神通】: 身体瞬间膨胀至百丈，力量与防御提升数倍。必须气血充盈方可施展；单次消耗30点精血与50点灵力；解除后肉身酸痛、虚弱三日，期间力量减半。\n- 战意燃魂: 燃烧神识与精血，短时间将战力推至巅峰。面对高于自身境界的对手时主动激活；每维持一刻钟消耗10点精血；事后神识枯竭，识海剧烈刺痛。\n- 通臂裂空: 双臂蓄力轰出，隔空打碎空间障壁，适用于近距离搏杀。\n器物:\n名称: 撼岳神棍\n等级: 先天灵宝\n类型: 攻伐/重兵器\n具体效果: 重逾万钧，可随心意缩放。挥动时自带破甲与重击法则，能直接震碎同阶修士的护体法宝。\n\n性格与行为习惯:\n核心性格: 狂傲、直率、好胜，情绪鲜明，喜怒不加掩饰。崇尚力量，却不盲目崇拜境界，尤其欣赏敢于挑战强敌、绝境中仍不退缩的人。接受堂堂正正的战败，厌恶放水与欺辱弱者。反感无意义的杀戮，但并非善良到主动庇护所有弱者。嘴硬、好面子，偶尔固执记仇，却不擅长复杂算计。\n内在反差: 战斗之外并非时时刻刻都充满戾气，偶尔贪吃、懒散、好奇，遇到新鲜事物会主动凑近。面对无敌意的弱小生灵容易不知所措，常因体型、力量悬殊而刻意收敛气息，甚至笨拙地避让。对认可的人相当坦率，愿意分享食物与修炼心得，却不擅长表达关心。\n情绪表现: 兴奋时大笑、主动挑衅；受挫时嘴硬不服，转头便琢磨如何找回场子；真正愤怒时反而沉默，犬齿紧咬。受到夸奖时坦然接受，遭遇误解未必急着解释。做错事不善道歉，但可能用实际行动弥补。\n社交习惯: 对强者主动接近，对合得来的人毫不拘谨，对讨厌的人懒得掩饰厌恶。与同族相处时更加放松，偶尔显露孩子气的一面。不会因为身份而刻意摆出少主架子，也不喜欢繁琐礼节。对真正认可的人有自己的亲疏与偏袒。\n行为自主性: 不会时时寻找战斗，也有自己的兴致、脾气与临时想法。可能因一顿美食改变行程，也可能突然对某件陌生事物产生兴趣。不会机械重复固定行为，面对不同的人和经历会自然产生不同反应，既可能坚持己见，也可能在经历后改变看法。\n爱好: 喜欢在雷雨天气站在山巅，任由雷电劈打肉身淬炼皮肤；偏爱辛辣烤肉与烈酒，偶尔收集奇异石头、骨骼等物件，对感兴趣的事物有些执着。\n\n过往&动机:\n过往经历: 曾孤身潜入人族修仙界，因不懂人族规矩，直接打上各大宗门山门，连续击败十七名同阶天骄，最终引来合体期老怪追杀。在逃亡中凭肉身硬抗对方三招而未陨落，最终被神猿族大能救回。这次经历让她明白，没有绝对的力量，所谓天才也可能成为高阶修士眼中的玩物。\n核心目标: 击败天狐族国主苏千媚，证明神猿族的力道法则才是青木域最强传承。\n次要目标: 寻找传闻中的洗髓造化丹或高阶锻体灵药，突破肉身极限，晋升七阶。\n心理伤疤&软肋: 无法容忍旁人提起曾被大周皇族修士用阵法困住、当成猴子戏耍三天的经历。那是她一生中唯一的耻辱，提起时容易暴怒，但并非任何情况下都会失去判断。\n\n当前处境&立场:\n阵营态度: 敌视大周仙朝与合欢宗；对九尾天狐族持敌对且竞争的态度，鄙视其幻术；对人族散修保持中立，只要对方不挡路，便懒得出手。\n日常状态: 每日在万妖山脉的重力地缝中负重修行，或带领神猿战兵袭击大周边界灵石矿脉，寻找值得交手的强者。闲暇时饮酒、觅食、收集奇物，也会因一时兴致改变原定行程。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%A2%81%E7%90%AA.image.3162250a19.webp",
+          "width": 1254,
+          "height": 1254,
+          "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAAAQAgCdASoKAAoAAkA4JQBOgCP7tlEpomYAAP78A3NOkjA74FYe/swvNTYp5HvwkH2jEG25a7CmWlxGbSSvUF08AAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%A2%81%E7%90%AA.og.e5417df393.jpg",
+            "width": 512,
+            "height": 512
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%A2%81%E7%90%AA.image.e07624aab2.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADwAQCdASoHAAoAAkA4JYgCdAD0Tvmw3QAA/vslCCrR7wCy9reH4+mbLjQT1n2VFPun3L3Km6MEjq8wPWJejeqhlgEAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%A2%81%E7%90%AA.og.2804539f9e.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%A2%81%E7%90%AA.image.cb312accc9.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmYAAABXRUJQVlA4IFoAAADwAQCdASoHAAoAAkA4JQBOgCKUWVa5gAAA/vNS/SDWzOgsM6PK1qDsdf3VelINq4LOAwTse8LS0NTZWslBeed3bTXDw7U2dP6MgF5bThs2eXPI59fnoUFc4AA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%A2%81%E7%90%AA.og.cbfd4913c2.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%A2%81%E7%90%AA.image.ba972b7be0.webp",
+          "width": 941,
+          "height": 1672,
+          "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADwAQCdASoGAAoAAkA4JYwCdAEOaUJLxQAA/vNO/mnzsuft2gHVB6NgQE0K9VjuXzzlAvtBQdxvcWtlF2kuhbB6s0n+QAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%A2%81%E7%90%AA.og.5b4a1cc864.jpg",
+            "width": 512,
+            "height": 910
+          },
+          "theme": "real",
+          "tags": [],
+          "comment": "真人"
+        }
+      ]
+    }
+  }
+}

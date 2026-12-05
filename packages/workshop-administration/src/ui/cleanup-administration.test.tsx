@@ -60,6 +60,12 @@ async function retry() {
   fireEvent.click(screen.getByRole('button', { name: CONFIRM_RETRY }));
 }
 
+/** The client request ID the `index`th reprocess request carried. */
+function requestIdOf(index: number): string {
+  const body = JSON.parse(String(fetchMutation.mock.calls[index]?.[1]?.body)) as { data: { clientRequestId: string } };
+  return body.data.clientRequestId;
+}
+
 beforeEach(() => {
   fetchMutation.mockClear();
   vi.stubGlobal('fetch', fetchMutation);
@@ -190,6 +196,62 @@ describe('ScriptReviewReportCleanupSection', () => {
     expect(screen.getByRole('button', { name: SCHEDULED })).toBeDisabled();
     expect(screen.queryByText(diagnosticsCopy.summary)).not.toBeInTheDocument();
     expect(fetchMutation).toHaveBeenCalledOnce();
+  });
+
+  describe('after a registered retry', () => {
+    /** The row once the scheduled job has run and failed again. */
+    const failedAgain = { ...item, latestFailureAt: '2026-10-30T04:00:00.000Z' };
+
+    /** Registers a retry, then shows the row as the refreshed read has it while the job is scheduling. */
+    async function registerAndSchedule() {
+      fetchMutation.mockResolvedValueOnce(new Response(JSON.stringify(
+        workshopScriptReviewReportCleanupReprocessResponseCodec.encode({ result: 'reprocessing_scheduled', view: null }),
+      ), { status: 201 }));
+      const view = render(<ScriptReviewReportCleanupSection items={[item]} />);
+      await retry();
+      await screen.findByRole('button', { name: SCHEDULED });
+      view.rerender(<ScriptReviewReportCleanupSection items={[{ ...item, scheduling: true }]} />);
+      return view;
+    }
+
+    it('keeps the retry protected while its job is scheduling', async () => {
+      const view = await registerAndSchedule();
+
+      view.rerender(<ScriptReviewReportCleanupSection items={[{ ...failedAgain, scheduling: true }]} />);
+
+      expect(screen.queryByRole('button', { name: RETRY })).toBeNull();
+    });
+
+    it('offers the retry again once the job records a newer failure', async () => {
+      const view = await registerAndSchedule();
+
+      view.rerender(<ScriptReviewReportCleanupSection items={[failedAgain]} />);
+
+      expect(screen.getByRole('button', { name: RETRY })).toBeEnabled();
+      expect(screen.queryByText(t('resultmessages.reprocessingScheduled'))).not.toBeInTheDocument();
+    });
+
+    it('sends the new retry under a new request ID', async () => {
+      const view = await registerAndSchedule();
+      view.rerender(<ScriptReviewReportCleanupSection items={[failedAgain]} />);
+
+      await retry();
+
+      await waitFor(() => expect(fetchMutation).toHaveBeenCalledTimes(2));
+      expect(requestIdOf(1)).not.toBe(requestIdOf(0));
+    });
+  });
+
+  it('replays an unconfirmed retry under its request ID', async () => {
+    fetchMutation.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    render(<ScriptReviewReportCleanupSection items={[item]} />);
+    await retry();
+    await waitFor(() => expect(screen.getByRole('button', { name: RETRY })).toBeEnabled());
+
+    await retry();
+
+    await waitFor(() => expect(fetchMutation).toHaveBeenCalledTimes(2));
+    expect(requestIdOf(1)).toBe(requestIdOf(0));
   });
 
   it('collapses a clear lane to one line', () => {

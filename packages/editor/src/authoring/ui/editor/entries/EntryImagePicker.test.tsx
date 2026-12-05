@@ -252,7 +252,7 @@ describe('EntryImagePicker accessibility', () => {
     }
   });
 
-  it('uploads an image dropped on the trigger without opening the dialog', async () => {
+  it('uploads an image dropped on the trigger for its slot without opening the dialog', async () => {
     const onChange = vi.fn();
     const onQuickUpload = vi.fn(() => Promise.resolve(alphaId));
     render(
@@ -263,6 +263,7 @@ describe('EntryImagePicker accessibility', () => {
         id="entity-image"
         onChange={onChange}
         onQuickUpload={onQuickUpload}
+        slot="first-image"
         value={null}
       />,
     );
@@ -276,7 +277,7 @@ describe('EntryImagePicker accessibility', () => {
       file,
       expect.any(Function),
     ));
-    await waitFor(() => expect(onChange).toHaveBeenCalledWith(alphaId));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(alphaId, 'first-image'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 

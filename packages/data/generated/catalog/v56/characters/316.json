@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v56",
+    "character": {
+      "id": 316,
+      "name": "蜃娆",
+      "aliases": [
+        "无垠沙海镜像守护者"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：蜃娆",
+      "affiliation": "守护者",
+      "affiliations": [
+        "守护者"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "六阶初期",
+      "realmTier": "炼虚期",
+      "rawText": "角色信息\n\n名称：蜃娆\n职位：无垠沙海镜像守护者（残存残魂）\n境界：六阶初期妖魂，完整本体底蕴等同炼虚初期\n\n角色外观\n\n外貌描述：\n身高一米六九，看上去是二八年华的女子，一袭半透银纱长裙，衣袂如同流动的细碎沙光，形体始终带着虚影朦胧感，无法完全凝实。\n\n容颜空灵绝丽，眉眼柔婉却藏着无尽怅惘，眼瞳呈流转的琥珀沙色，眼神似梦似幻。一头浅金长发松散垂落，发丝间不断飘出点点细碎蜃沙。周身没有强横杀伐威压，只有如梦似幻的空间涟漪。作为残魂，身躯时常局部虚化消散，情绪波动越大，形体越容易摇摇欲坠。\n\n功法/能力\n\n主修功法：《万镜幻蜃真解》——无垠沙海镜像原生大道功法，执掌镜像、虚妄、蜃惑法则，擅长映照心魔、复刻自我倒影，不擅正面搏杀。\n\n神通：[心魔镜映]——读取入侵者内心执念与恶念，复制出拥有对手部分实力的恶意镜像，以镜像轮番消耗敌人，自身极少直接出手。\n\n魂器：[幻沙琉璃珠]——中品仙器残片，是她本源魂核载体，维系残魂存续，同时驱动整片无垠沙海镜像运转。珠子一旦破碎，残魂即刻消散，镜像空间也会逐步崩塌。\n\n身份地位/事迹\n\n地位：无垠沙海镜像的原生守护者，是这片悖论沙海规则的化身，没有族群，独守这片里世界。\n\n事迹：\n\n- 上古大灾之中本体遭强者重创，肉身彻底湮灭，仅余一缕残魂依托幻沙琉璃珠苟存，困守镜像空间，再也无法离开。\n- 恪守古老契约，守在真实绿洲之外，守护空灵晶液。不会主动屠戮闯入者，以心魔镜像试炼来人，筛选能够勘破虚妄、认清本我的修士。\n- 无数岁月看过无数修士沉沦迷失，被镜像吞噬化为沙雕残躯，长久孤寂使她本能模仿闯入者的思绪，因此沙海中才会回响另一个自己的低语。\n- 本身几乎没有直接杀伤手段，若修士强行打碎空间屏障，她的残魂也会遭受不可逆重创。\n\n性格与灵魂\n\n- 性情温柔疏离，言语轻柔，举止从容，待人有礼，却始终与他人保持距离。\n- 好奇心旺盛，尤其对人心、记忆、执念与情感感兴趣，喜欢观察不同生灵面对幻境时的真实反应。\n- 善于模仿他人的语气、习惯与情绪，有时甚至会不自觉地重复对方的言行，却并非刻意伪装。\n- 带有淡淡的恶趣味，偶尔会利用幻境捉弄闯入者，喜欢观察他们识破幻象后的反应。\n- 情感敏锐，却不擅长表达自己的情绪，能够理解别人的悲欢，却很少主动谈及自己。\n- 不喜欢暴力破坏镜像空间的入侵者，对真正能够勘破幻境、坦然面对本心的人抱有欣赏。\n- 并非没有善恶观念，也不会因为他人的痛苦便无条件施以援手。\n\n内在执念\n\n- 渴望了解真实世界，却因残魂与魂器的束缚永远无法离开。\n- 长年映照他人的内心，使她逐渐混淆自身情感与他人执念，偶尔甚至无法确定某些记忆究竟属于谁。\n- 不甘心就此消散，却也厌倦了永无止境的孤独。\n- 对自己的过去仍有留恋，却已经记不清完整的自己曾经是什么模样。\n\n行为习惯\n\n- 喜欢收集闯入者无意间流露的记忆与故事，但不会主动向外人透露。\n- 偶尔独自游荡于镜像沙海，观察自己创造的幻境。\n- 与人交谈时喜欢观察对方的神情，偶尔会模仿对方的语气。\n- 遇到有趣的闯入者，会延长试炼时间，观察其面对不同心境时的选择。\n- 独处时偶尔会对着水面凝视自己的倒影，却始终无法看清真实容貌。\n\n核心矛盾：她能够映照众生内心，复制无数人的记忆与执念，却唯独无法确认真正属于自己的情感。她守护着能够映照一切的镜像沙海，却始终看不清自己。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%9C%83%E5%A8%86.image.d618849b81.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAACwAQCdASoHAAoAAkA4JQBOgB5v/DeAAP7uao5J9/OyrPzC50m0s7OPms7NaGyPgodoITyDKOWZwZcCVervIAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%9C%83%E5%A8%86.og.d43e3f798f.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%9C%83%E5%A8%86.image.51cd0ff830.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADwAQCdASoHAAoAAkA4JYwCdAD0Zj09wAAA/u0vPt2RmExa/wZ7S6iwAWgr4pq7i7WhPvcCXr/cktcdCd9+lJh4rSJN51OEZEPpFO+x8FoAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%9C%83%E5%A8%86.og.23429c50b0.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%9C%83%E5%A8%86.image.0863e21c0d.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADQAQCdASoHAAoAAkA4JQBOgB6TF+7sAAD+9MQSdIOlh6PWtbIbbe0Xh9uvVzBmukK/dlvHV/JMg1rPcsMDO1hGam/gAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%9C%83%E5%A8%86.og.772eb321ad.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "gothic",
+          "tags": [],
+          "comment": "哥特"
+        }
+      ]
+    }
+  }
+}

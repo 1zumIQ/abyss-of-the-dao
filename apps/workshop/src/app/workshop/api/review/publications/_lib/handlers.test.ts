@@ -36,6 +36,7 @@ vi.mock('@daoyuan/publication/server/manual-retry', async () => {
     workshopPublicationRetryRequestSchema: z.strictObject({
       releasePublicationId: z.uuidv7(),
       clientRequestId: z.uuidv7(),
+      terminalAttemptId: z.uuidv7().optional(),
     }),
     retryWorkshopPublication: mocks.retry,
   };
@@ -247,6 +248,26 @@ describe('Workshop publication HTTP handlers', () => {
         changed: false,
       },
     });
+  });
+
+  it('forwards the terminal attempt a recovery acknowledges', async () => {
+    const response = await workshopPublicationRetryHttpHandler(
+      retryRequest({ clientRequestId: ids.clientRequest, terminalAttemptId: ids.attempt }),
+      publicationParameters(),
+    );
+
+    expect(response.status).toBe(201);
+    expect(mocks.retry).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.any(Request),
+      {
+        releasePublicationId: ids.publication,
+        clientRequestId: ids.clientRequest,
+        terminalAttemptId: ids.attempt,
+      },
+      process.env,
+      startCommittedPublicationWorkflow,
+    );
   });
 
   it('marks post-commit dispatch and receipt presentation failures as unknown', async () => {

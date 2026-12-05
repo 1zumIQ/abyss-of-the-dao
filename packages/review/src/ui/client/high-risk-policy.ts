@@ -26,6 +26,19 @@ export function reviewDecisionConfirmationPolicy(
   };
 }
 
+/** Confirms a recovery from a non-retryable failure, which re-runs the approved version. */
+export function publicationRecoveryConfirmationPolicy(
+  targetLabel: string, locale: Locale = DEFAULT_LOCALE,
+): HighRiskConfirmationPolicy {
+  return {
+    title: translate(messages, locale, "publicationrecoveryconfirmationpolicy.restartAfterAPermanentFailure"),
+    confirmLabel: translate(messages, locale, "publicationrecoveryconfirmationpolicy.confirmRestart"),
+    targetLabel,
+    consequence: translate(messages, locale, "publicationrecoveryconfirmationpolicy.theApprovedVersionIsPublishedAgainWithEveryCheck"),
+    irreversibility: translate(messages, locale, "publicationrecoveryconfirmationpolicy.aRestartCannotBeCancelledAndIsAudited"),
+  };
+}
+
 export function publicationRetryConfirmationPolicy(
   targetLabel: string, locale: Locale = DEFAULT_LOCALE,
 ): HighRiskConfirmationPolicy {

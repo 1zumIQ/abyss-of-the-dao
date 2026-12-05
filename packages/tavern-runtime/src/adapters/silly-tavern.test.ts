@@ -678,6 +678,26 @@ describe('SillyTavern Workshop adapter', () => {
     }]);
   });
 
+  it.each([
+    ['omitted by an older owner bridge', {}],
+    ['in a shape this reader cannot decode', { synchronization: { loaded: 'partially-read', storedItemCount: 1 } }],
+  ])('keeps a script capture whose synchronization evidence is %s', async (_case, evidence) => {
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...createHost({ Current: [] }),
+      captureWorkshopCharacterScripts: () => ({
+        target: { sessionIndex: 2, avatar: 'character.png' },
+        rawTrees: [],
+        hostScriptIds: [],
+        synchronized: false,
+        ...evidence,
+      }),
+    });
+
+    const capture = await adapter.captureCharacterScripts();
+    expect(capture).toMatchObject({ synchronized: false, rawTrees: [] });
+    expect(capture).not.toHaveProperty('synchronization');
+  });
+
   it('captures character Regex replacement text through the read text boundary', async () => {
     const diagnosedReplacementLength = 656_257;
     const textLimit = WORKSHOP_TAVERN_READ_LIMITS.text;

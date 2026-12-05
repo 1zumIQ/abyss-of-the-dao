@@ -17,6 +17,7 @@ import {
 import { messages as sharedMessages } from '../shared-messages';
 import { messages } from './messages';
 import { WikiRuns } from './WikiRuns';
+import { WikiRunsData } from './WikiRunsData';
 
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
@@ -196,6 +197,33 @@ describe('the generation runs', () => {
     await waitFor(() => expect(screen.queryByRole('button', button)).not.toBeInTheDocument());
     expect(screen.getByText(summary)).toBeInTheDocument();
     expect(approvals[1]).toMatchObject({ base: ENTRY, action: { type: 'accept_generated_summary', runId: RUN } });
+  });
+
+  it('brings a running row up to date once its opened outcomes have failed', async () => {
+    const failedRun = { ...view.items[0]!, written: 0, failed: 44, status: 'failed' as const };
+    const runningRun = { ...failedRun, failed: 0, status: 'running' as const, finishedAt: null };
+    // The list was read while the run was running; its outcomes, read when opened, have settled.
+    const lists = [{ ...view, items: [runningRun] }, { ...view, items: [failedRun] }];
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+      const { pathname } = new URL(String(input), window.location.origin);
+      if (pathname === '/workshop/api/admin/wiki/runs') {
+        return Response.json({ schemaVersion: 1, data: lists.length > 1 ? lists.shift() : lists[0] });
+      }
+      expect(pathname).toBe(`/workshop/api/admin/wiki/runs/${RUN}`);
+      return Response.json({ schemaVersion: 1, data: { ...detail, run: failedRun } });
+    });
+    render(
+      <WorkshopDataProvider scopeKey="admin-session">
+        <WikiRunsData query={{ search: '', status: 'all', startedBy: 'anyone', cursor: null }} />
+      </WorkshopDataProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: t('runs.expandRun', { name: runName }) }));
+
+    const row = screen.getByRole('row', { name: /雷劫重制/u });
+    expect(await within(row).findByRole('button', { name: t('runs.retryNamed', { name: runName }) })).toBeEnabled();
+    expect(within(row).getByText(t('runs.status.failed'))).toBeInTheDocument();
+    expect(within(row).getByRole('img', { name: t('runs.counts', { written: '0', skipped: '0', failed: '44' }) }))
+      .toBeInTheDocument();
   });
 
   it('recovers a retry when the server could not confirm its commit', async () => {

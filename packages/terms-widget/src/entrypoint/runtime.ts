@@ -1,4 +1,5 @@
 import {
+  isRegionalDenialConfirmed,
   probeRegionalAvailability,
   readCachedRegionalAvailability,
 } from '@daoyuan/embed/host/regional-availability';
@@ -531,7 +532,9 @@ class DaoModalFrameElement extends HTMLElement {
         removeModalFrameElement(this);
         return;
       }
-      if (state === 'restricted') this.failure = 'region-unavailable';
+      // The CDN marker is advisory: an explicit open still asks the main site
+      // unless an embed on that origin has received its own regional denial.
+      if (isRegionalDenialConfirmed(surface, origin)) this.failure = 'region-unavailable';
       this.render();
     });
   }
@@ -649,7 +652,8 @@ class DaoModalFrameElement extends HTMLElement {
     if (this.failure) {
       return;
     }
-    this.failure = reason;
+    const regional = this.isLikelyRegionalRedirect(reason);
+    this.failure = regional ? 'region-unavailable' : reason;
     this.iframeReady = false;
     this.clearFrameLoadTimeout();
     this.setIframeCloseSurface(false);
@@ -657,12 +661,31 @@ class DaoModalFrameElement extends HTMLElement {
     // The widget has no remote reporter; keep the evidence in the local console.
     console.warn(
       '[daoyuan-term-widget] The DaoYuan content frame could not load.',
-      formatEmbedFrameEvidence(reason, this.evidence, {
-        src: this.src,
-        readyTimeoutMs: this.frameReadyTimeoutMs,
-      }),
+      {
+        ...formatEmbedFrameEvidence(reason, this.evidence, {
+          src: this.src,
+          readyTimeoutMs: this.frameReadyTimeoutMs,
+        }),
+        ...(regional ? { regionalMarker: 'restricted' } : {}),
+      },
     );
   };
+
+  /**
+   * The Wiki detail route has no denial document, so on a network the main
+   * site denies, its regional redirect leaves the frame silent. When the frame
+   * never heard from the main site and the advisory marker cached for that
+   * origin reads restricted, explain the region instead of a generic failure.
+   * This changes only the explanation; it records no confirmed denial.
+   */
+  private isLikelyRegionalRedirect(reason: EmbedFrameFailureReason): boolean {
+    if ((reason !== 'load-timeout' && reason !== 'load-error') || this.evidence.incompatible) {
+      return false;
+    }
+    const origin = originForUrl(trustedEmbedSrc(this.src) ?? '');
+    return origin !== ''
+      && readCachedRegionalAvailability(this.ownerDocument.defaultView ?? window, origin)?.state === 'restricted';
+  }
 
   private markFrameReady(): void {
     if (this.failure || this.iframeReady) {
@@ -1350,8 +1373,8 @@ function takeWarmedEmbedFrame(
     return undefined;
   }
 
-  const regional = readCachedRegionalAvailability(doc.defaultView ?? window, new URL(target.embedHref).origin);
-  if (frame.getAttribute('src') !== target.embedHref || regional?.state === 'restricted') {
+  if (frame.getAttribute('src') !== target.embedHref
+    || isRegionalDenialConfirmed(doc.defaultView ?? window, new URL(target.embedHref).origin)) {
     frame.remove();
     return undefined;
   }

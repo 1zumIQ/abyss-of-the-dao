@@ -79,10 +79,34 @@ function selectionPlan(result: Extract<WikiBulkResult, { action: 'regenerate' }>
   };
 }
 
+/** What the dialog plans and starts: the checked rows' exact target, or a work's scope. */
+type GenerationRequest =
+  | Readonly<{ scope: 'selected'; target: WikiBulkTarget }>
+  | Readonly<{ scope: 'missing' | 'all'; packageId: string }>;
+
+/** A ready plan holds the request it was made for, which Confirm starts. */
 type PlanState =
   | Readonly<{ status: 'planning' }>
-  | Readonly<{ status: 'ready'; plan: Plan }>
+  | Readonly<{ status: 'ready'; plan: Plan; request: GenerationRequest }>
   | Readonly<{ status: 'failed'; error: unknown }>;
+
+/** Plans a request without writing or, with an operation ID, starts it. */
+async function sendGeneration(request: GenerationRequest, operationId?: string): Promise<Plan> {
+  const apply = operationId !== undefined;
+  if (request.scope === 'selected') {
+    const result = await sendWikiBulkAction({
+      operationId: operationId ?? uuidV7(),
+      target: request.target,
+      action: { type: 'regenerate', apply },
+    });
+    if (result.action !== 'regenerate') throw new Error('The Wiki regeneration answered another action');
+    return selectionPlan(result);
+  }
+  return workPlan(await requestWikiGeneration(
+    { packageId: request.packageId, apply, ...(request.scope === 'all' ? { rewrite: true } : {}) },
+    operationId,
+  ));
+}
 
 /**
  * Generates Wiki pages in two steps: the dialog plans first, without writing, and shows what will
@@ -138,39 +162,32 @@ export function WikiGenerateDialog({
   // A selection cleared behind the dialog leaves the work's own scopes.
   if (scope === 'selected' && !selection && !starting) setScope('missing');
 
-  async function run(operationId?: string): Promise<Plan> {
-    const apply = operationId !== undefined;
-    if (scope === 'selected' && selection) {
-      const result = await sendWikiBulkAction({
-        operationId: operationId ?? uuidV7(),
-        target: selection.target,
-        action: { type: 'regenerate', apply },
-      });
-      if (result.action !== 'regenerate') throw new Error('The Wiki regeneration answered another action');
-      return selectionPlan(result);
-    }
-    if (packageId === null) throw new Error('No work is chosen');
-    return workPlan(await requestWikiGeneration({ packageId, apply, ...(scope === 'all' ? { rewrite: true } : {}) }, operationId));
-  }
+  const request: GenerationRequest | null = scope === 'selected'
+    ? (selection ? { scope, target: selection.target } : null)
+    : (packageId === null ? null : { scope, packageId });
+  // A queue refresh behind the dialog can change the checked rows' entries or revisions.
+  const requestKey = request === null ? null : JSON.stringify(request);
 
   useEffect(() => {
-    if (!open || (scope !== 'selected' && packageId === null)) return undefined;
+    if (!open || request === null) return undefined;
     let current = true;
     setPlanState({ status: 'planning' });
-    run().then(
-      (plan) => { if (current) setPlanState({ status: 'ready', plan }); },
+    sendGeneration(request).then(
+      (plan) => { if (current) setPlanState({ status: 'ready', plan, request }); },
       (error: unknown) => { if (current) setPlanState({ status: 'failed', error }); },
     );
     return () => { current = false; };
-    // The plan follows the open state and the choice; `run` reads only those.
-  }, [open, scope, packageId]);
+    // The plan follows the open state and the exact request, so a changed target plans again and
+    // Confirm waits for the new plan.
+  }, [open, requestKey]);
 
   async function confirm(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (starting || planState.status !== 'ready' || planState.plan.entries === 0) return;
     setStartError(null);
-    const intent = scope === 'selected' ? selection?.target : { packageId, scope };
-    const outcome = await generation.run(intent, run);
+    // Confirm starts the request the shown plan was made for, never a newer one it has not planned.
+    const planned = planState.request;
+    const outcome = await generation.run(planned, (operationId) => sendGeneration(planned, operationId));
     if (outcome.status === 'committed') {
       onStarted(outcome.value.entries);
       onOpenChange(false);

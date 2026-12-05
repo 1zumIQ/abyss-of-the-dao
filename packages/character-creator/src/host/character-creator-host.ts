@@ -1,6 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
-import { OpeningRuleError } from '@daoyuan/domain/opening/issues';
+import { OpeningRuleError, openingSchemaIssueCode } from '@daoyuan/domain/opening/issues';
 import { openingDraftSchema, type OpeningDraft } from '@daoyuan/domain/opening/draft';
 import { validateOpeningFirstText } from '@daoyuan/domain/opening/contracts';
 import { validateOpeningStart } from '@daoyuan/rules/opening';
@@ -9,7 +9,7 @@ import { validateOpeningRandomState } from '@daoyuan/card-data/opening';
 import {
   OPENING_OWNERSHIP_KEY, OPENING_SETUP_KEY, OPENING_REPLY_KEY, jsonObjectSchema, openingCompletionCodec, openingMessageSchema, openingOwnershipCodec, openingWorldbookReceiptCodec,
   openingSetupReceiptCodec, openingReplyReceiptCodec,
-  openingPendingSchema, type OpeningChatDraft, type OpeningPending, type OpeningSinglePending, type OpeningTwoPending, type OpeningTarget,
+  openingPendingSchema, openingSavedDraftSchema, type OpeningChatDraft, type OpeningPending, type OpeningSinglePending, type OpeningTwoPending, type OpeningTarget,
 } from '../persistence/contracts';
 import {
   createConsoleHostFailureReporter, createHostOperationScope, readAbortReason, readHostFailureReason, readHostOperationEnding,
@@ -750,13 +750,17 @@ export async function createCharacterCreatorSession(adapter: TavernOpeningAdapte
       if (activeRecovery) throw new CreatorError('An opening is pending. Complete the same first turn first.');
       assertCurrent();
       if (!store || initialError) throw new CreatorError(initialError?.key ?? initialSaveError?.key ?? 'Cannot save without a reliable chat identity.');
-      store.save({ values: openingDraftSchema.parse(values), step, pending: null });
+      // Start applies the fixed-opening format rules; the draft keeps the edits that break them until corrected.
+      store.save({ values: openingSavedDraftSchema.parse(values), step, pending: null });
     },
     start(values: OpeningDraft, step: number): Promise<void> {
       return single('opening start', async (scope) => {
         if (activeRecovery) return commit(scope, activeRecovery);
         preGenerationMetadata = null;
-        const frozen = openingDraftSchema.parse(values);
+        // A saved draft may keep a first turn that breaks the format rules; Start refuses it as a rule.
+        const parsed = openingDraftSchema.safeParse(values);
+        if (!parsed.success) throw new OpeningRuleError(openingSchemaIssueCode(parsed.error.issues[0]!));
+        const frozen = parsed.data;
         const issues = [...validateOpeningStart(frozen), ...validateOpeningRandomState(target?.coreVersion ?? '', frozen)];
         if (issues.length) throw new OpeningRuleError(issues[0]!.code);
         assertDraftCurrent();

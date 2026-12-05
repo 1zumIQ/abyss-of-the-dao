@@ -143,8 +143,8 @@ export function WikiChipFilter<Value extends string>({
 }
 
 const REASONS = new Set([
-  'human', 'hidden', 'newer_source', 'unchanged_source', 'in_progress', 'changed_source', 'timeout', 'unusable_answer', 'turn_failed', 'unanswered', 'provider', 'not_run', 'not_found',
-  'not_started', 'interrupted', 'settings_missing', 'credential_missing', 'sdk_unavailable', 'sandbox_unavailable',
+  'human', 'hidden', 'newer_source', 'unchanged_source', 'in_progress', 'changed_source', 'timeout', 'unusable_answer', 'turn_failed', 'unanswered', 'budget_exhausted', 'provider', 'not_run', 'not_found',
+  'not_started', 'interrupted', 'settings_missing', 'credential_missing', 'sdk_unavailable', 'sandbox_unavailable', 'admission_timeout',
   'operation_reused', 'source_required', 'source_unusable', 'kind_mismatch', 'document_invalid',
   'visibility_unchanged',
 ] as const);

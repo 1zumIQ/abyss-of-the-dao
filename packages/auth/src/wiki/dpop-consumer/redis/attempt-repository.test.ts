@@ -59,10 +59,13 @@ describe('Redis DPoP attempt repository', () => {
     );
 
     store.executions[0].mockResolvedValueOnce(JSON.stringify(ATTEMPT));
-    await expect(repository.claim(ATTEMPT.data.attemptId)).resolves.toEqual(ATTEMPT);
+    await expect(repository.claim(ATTEMPT.data.attemptId, 'c'.repeat(64))).resolves.toEqual(ATTEMPT);
     expect(store.executions[0]).toHaveBeenCalledWith(
-      [`daoyuan:auth:preview:dpop-attempt:v2:${ATTEMPT.data.attemptId}`],
-      [ATTEMPT.data.attemptId, DAOYUAN_WIKI_LEGAL_VERSION],
+      [
+        `daoyuan:auth:preview:dpop-attempt:v2:${ATTEMPT.data.attemptId}`,
+        `daoyuan:auth:preview:dpop-attempt-claim:v1:${ATTEMPT.data.attemptId}`,
+      ],
+      [ATTEMPT.data.attemptId, DAOYUAN_WIKI_LEGAL_VERSION, 'c'.repeat(64)],
     );
 
     await expect(repository.complete(

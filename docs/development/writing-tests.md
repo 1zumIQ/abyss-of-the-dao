@@ -50,6 +50,18 @@ alike.
 - Don't pin a constant to its own literal. Pin it only when it's a shipped or
   persisted contract, and say which.
 
+## Game versions
+
+- For behavior involving the default, latest, or all published series, take the
+  expected keys and labels from the version registry. Give any synthetic
+  version fixture its own explicit availability set and exercise gaps against
+  that set. Avoid rebuilding the product's selection logic in the assertion.
+- Use exact card versions when testing a historical route, identity, or wire
+  contract. For checks that iterate registered cards, use each card's shipped
+  input as the comparison when behavior is authored there.
+- Use `unregisteredVersions()` for fixtures that add a patch or a series. A
+  real release can then take the next number without colliding with a test.
+
 ## One behaviour per test
 
 - Name the behaviour: "keeps the draft when the save fails".

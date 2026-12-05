@@ -47,18 +47,30 @@ const dpopAttemptStateCodec = createSingleVersionEnvelopeCodec({
   dataSchema: dpopAttemptStateSchema,
 });
 
+/**
+ * KEYS: attempt, claim binding. ARGV: attempt ID, legal version, claim digest.
+ * A `created` attempt becomes `started` and the binding, which expires with the
+ * attempt, records the digest; a `started` attempt answers only that digest again.
+ */
 const CLAIM_DPOP_ATTEMPT_SCRIPT = `#!lua flags=allow-key-locking
 local raw = redis.call('GET', KEYS[1])
 if not raw then return nil end
 local decoded_ok, envelope = pcall(cjson.decode, raw)
 if not decoded_ok or type(envelope) ~= 'table' or envelope.schemaVersion ~= 2 then return nil end
 local data = envelope.data
-if type(data) ~= 'table' or data.status ~= 'created' then return nil end
+if type(data) ~= 'table' then return nil end
 local attempt = data.attempt
 if type(attempt) ~= 'table' or attempt.schemaVersion ~= 2 or type(attempt.data) ~= 'table' then return nil end
 if attempt.data.attemptId ~= ARGV[1] then return nil end
 if attempt.data.legalVersion ~= ARGV[2] then return nil end
 if type(data.secretDigest) ~= 'string' then return nil end
+if data.status == 'started' then
+  if redis.call('GET', KEYS[2]) == ARGV[3] then return cjson.encode(attempt) end
+  return nil
+end
+if data.status ~= 'created' then return nil end
+local ttl = redis.call('PTTL', KEYS[1])
+if ttl <= 0 then return nil end
 local next_value = {
   schemaVersion = 2,
   data = {
@@ -68,6 +80,7 @@ local next_value = {
   }
 }
 redis.call('SET', KEYS[1], cjson.encode(next_value), 'KEEPTTL')
+redis.call('SET', KEYS[2], ARGV[3], 'PX', ttl)
 return cjson.encode(attempt)
 `;
 
@@ -155,10 +168,10 @@ export class RedisDpopAttemptRepository implements DpopAttemptRepository {
     );
   }
 
-  async claim(attemptId: string): Promise<BoundDpopAttemptEnvelope | null> {
+  async claim(attemptId: string, claimDigest: string): Promise<BoundDpopAttemptEnvelope | null> {
     return decodeClaimedAttempt(await this.claimScript.execute(
-      [this.attemptKey(attemptId)],
-      [attemptId, DAOYUAN_WIKI_LEGAL_VERSION],
+      [this.attemptKey(attemptId), this.claimKey(attemptId)],
+      [attemptId, DAOYUAN_WIKI_LEGAL_VERSION, secretDigestSchema.parse(claimDigest)],
     ));
   }
 
@@ -184,6 +197,11 @@ export class RedisDpopAttemptRepository implements DpopAttemptRepository {
 
   private attemptKey(attemptId: string): string {
     return `daoyuan:auth:${this.config.environment}:dpop-attempt:v2:${attemptId}`;
+  }
+
+  /** Holds the claim digest as a plain hex string; only the claim script reads it. */
+  private claimKey(attemptId: string): string {
+    return `daoyuan:auth:${this.config.environment}:dpop-attempt-claim:v1:${attemptId}`;
   }
 }
 

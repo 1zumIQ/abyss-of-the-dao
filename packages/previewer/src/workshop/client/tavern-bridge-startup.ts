@@ -1,0 +1,77 @@
+'use client';
+
+import {
+  WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+  workshopTavernStartupFailureCodec,
+  type WorkshopTavernStartupFailureReason,
+} from '@daoyuan/domain/tavern/discovery';
+
+type WorkshopTavernBridgeModule =
+  typeof import('@daoyuan/previewer/workshop/client/tavern-bridge');
+
+let bridgeModule: Promise<WorkshopTavernBridgeModule> | null = null;
+let startupFailureReported = false;
+
+/**
+ * Tells the Tavern host, once per document, why this page cannot start its
+ * bridge, so the host offers a reload instead of waiting out its startup
+ * deadline. The first reason stands. Hosts without a reader ignore it.
+ */
+export function reportWorkshopTavernBridgeStartupFailure(
+  reason: WorkshopTavernStartupFailureReason,
+): void {
+  if (
+    startupFailureReported
+    || typeof window === 'undefined'
+    || window.parent === window
+  ) {
+    return;
+  }
+  startupFailureReported = true;
+  try {
+    // Like discovery, this precedes any offer, so the host origin is unknown;
+    // the message carries only the bounded reason.
+    window.parent.postMessage(workshopTavernStartupFailureCodec.encode({
+      source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+      type: 'startup-failed',
+      reason,
+    }), '*');
+  } catch {
+    // The host still bounds startup with its own deadline.
+  }
+}
+
+/**
+ * Loads this document's Tavern bridge module once. A module that cannot load
+ * or evaluate stays failed for the document, as the browser keeps a failed
+ * import, and the Tavern host hears why.
+ */
+export function loadWorkshopTavernBridge(): Promise<WorkshopTavernBridgeModule> {
+  bridgeModule ??= import('@daoyuan/previewer/workshop/client/tavern-bridge')
+    .catch((error: unknown) => {
+      reportWorkshopTavernBridgeStartupFailure('bridge-unavailable');
+      throw error;
+    });
+  return bridgeModule;
+}
+
+/**
+ * Starts the document's bridge as soon as the embed surface is known. Only the
+ * bridge module stands between this call and the discovery request: the
+ * session controls and Local Preview initialize separately.
+ */
+export function startWorkshopTavernBridgeForDocument(
+  reportingAvailable: boolean,
+): void {
+  void loadWorkshopTavernBridge().then(
+    (bridge) => {
+      try {
+        bridge.activateBrowserWorkshopTavernBridgeForDocument(reportingAvailable);
+      } catch {
+        reportWorkshopTavernBridgeStartupFailure('bridge-activation-failed');
+      }
+    },
+    // Loading already reported its failure.
+    () => undefined,
+  );
+}

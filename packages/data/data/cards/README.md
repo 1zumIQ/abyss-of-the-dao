@@ -2,8 +2,8 @@
 
 `<coreVersion>/source.json` is the complete original card for that exact version,
 owned by Data. Wiki's Data generators and Card Data's CardManifest generator share these inputs and the
-same game-version definitions. Wiki `v49`–`v55` selects series; Workshop
-`4.9.0`–`5.5.3` identifies exact cards. A series patch preserves old inputs: Wiki
+same game-version definitions. Wiki selects a series; Workshop identifies the
+exact card. A series patch preserves old inputs: Wiki
 can advance its selection while old manifests rebuild from their exact source.
 
 ## Provenance
@@ -82,6 +82,15 @@ Original 5.4.0 attachment and repaired metadata evidence belongs to the
 - JSON SHA-256: `b4f94b0ccb0e21e8ee9f568e767910dff13da4a96cb75122c84890a1771234bf`.
 - The card contains 351 Worldbook entries, 26 source Regexes and seven source
   scripts. See the [5.5.5 compatibility review](../catalog/versions/v55/README.md#555-compatibility-review).
+
+`5.6.0/source.json` was extracted intact from the supplied `v5.6.png`:
+
+- PNG SHA-256: `12eaf93aa5e9afa54909332958acae20d3c828e6dff2e249459dfe58c1adb4b0`.
+- All PNG chunk CRCs passed. The `chara` and `ccv3` chunks decode to the same
+  3,544,636 bytes. The metadata-free cover matches the v55 cover.
+- JSON SHA-256: `a3da43327da865e303c9e080ad46adfa00474ffc883535264417326c907fda7f`.
+- The card contains 369 Worldbook rows, 26 Regexes and seven Tavern Helper
+  scripts. See the [5.6 compatibility review](../catalog/versions/v56/README.md).
 
 ## Maintenance
 

@@ -185,18 +185,22 @@ const WorkshopDataScopeContext = createContext<string | undefined>(undefined);
  * mutate(key) resolves with the previous data even when the fetch fails, so a committed command
  * could not otherwise tell a reloaded projection from a stale one. After its revalidation each
  * resource's cache entry holds the outcome; the hooks keep showing their last data either way.
+ * SWR revalidates only a resource a mounted hook shows and leaves any other entry untouched, so
+ * an untouched entry's error is an earlier read's and no view shows it.
  */
 export function useWorkshopDataReload(): (keys: readonly Arguments[]) => Promise<void> {
   const { cache, mutate } = useSWRConfig();
   const scopeKey = useContext(WorkshopDataScopeContext);
   return useCallback(async (keys) => {
+    const cacheKeys = keys.map((key) => unstable_serialize(
+      scopeKey === undefined ? key : scopeResolvedWorkshopDataKey(scopeKey, key),
+    ));
+    const before = cacheKeys.map((cacheKey) => cache.get(cacheKey));
     await Promise.all(keys.map((key) => mutate(key)));
-    for (const key of keys) {
-      const cached = cache.get(unstable_serialize(
-        scopeKey === undefined ? key : scopeResolvedWorkshopDataKey(scopeKey, key),
-      ));
-      if (cached?.error !== undefined) throw cached.error;
-    }
+    cacheKeys.forEach((cacheKey, index) => {
+      const cached = cache.get(cacheKey);
+      if (cached !== before[index] && cached?.error !== undefined) throw cached.error;
+    });
   }, [cache, mutate, scopeKey]);
 }
 

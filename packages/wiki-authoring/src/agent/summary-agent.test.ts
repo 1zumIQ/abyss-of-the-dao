@@ -275,16 +275,40 @@ it.each([2, 3])('keeps workspace search and sandbox commands available under SDK
 
 it('records provider usage', async () => {
   const { agent } = await preparedAgent();
-  await expect(agent.readUsage()).resolves.toMatchObject({ inputTokens: 0, outputTokens: 0, modelSteps: 0 });
+  await expect(agent.readModelUsage()).resolves.toMatchObject({ inputTokens: 0, outputTokens: 0, modelSteps: 0 });
   agent.onStepEnd({
     usage: { inputTokens: 1_200, inputTokenDetails: { cacheReadTokens: 1_000, cacheWriteTokens: 150 }, outputTokens: 300 },
     response: { modelId: 'claude-opus-5-5' },
   } as never);
   agent.onStepEnd({ usage: { inputTokens: 800, inputTokenDetails: {}, outputTokens: undefined, outputTokenDetails: {} } } as never);
-  await expect(agent.readUsage()).resolves.toEqual({
+  await expect(agent.readModelUsage()).resolves.toEqual({
     inputTokens: 2_000, cacheReadTokens: 1_000, cacheWriteTokens: 150, outputTokens: 300, reasoningTokens: 0,
     peakInputTokens: 1_200, modelSteps: 2, models: ['claude-opus-5-5'],
   });
+});
+
+it('gives each group a step and token budget of its own that its corrections share', async () => {
+  const { agent } = await preparedAgent();
+  agent.beforeStep({ stepNumber: 0, messages: [] } as never);
+  agent.onStepEnd({ usage: { inputTokens: 900, outputTokens: 40 } } as never);
+  await agent.narrowGroup([LORE]);
+  await expect(agent.readConversationBudget()).resolves.toMatchObject({ modelSteps: 400, spentSteps: 1, spentTokens: 940 });
+
+  await agent.beginGroup([LORE]);
+  await expect(agent.readConversationBudget()).resolves.toMatchObject({ modelSteps: 400, spentSteps: 0, spentTokens: 0 });
+});
+
+it('reports its usage to one reporter: again on that reporter\'s replay, and to no other', async () => {
+  const { agent } = await preparedAgent();
+  agent.onStepEnd({ usage: { inputTokens: 900, outputTokens: 40 } } as never);
+  await expect(agent.claimUsageReport('lane')).resolves.toMatchObject({ inputTokens: 900, modelSteps: 1 });
+  await expect(agent.claimUsageReport('lane')).resolves.toMatchObject({ inputTokens: 900, modelSteps: 1 });
+  await expect(agent.claimUsageReport('reconciliation')).resolves.toBeNull();
+});
+
+it('has no usage to report once released, when it holds no settings', async () => {
+  const { agent } = laneAgent();
+  await expect(agent.claimUsageReport('reconciliation')).resolves.toBeNull();
 });
 
 it('recovers a turn its object lost for as long as a lane Workflow may wait for it', () => {
@@ -297,7 +321,7 @@ it('keeps counting on a usage record an earlier version wrote for the lane', asy
   const { agent, stored } = await preparedAgent();
   stored.set('wiki-summary:usage', { inputTokens: 2_000, outputTokens: 300, modelSteps: 2 });
   agent.onStepEnd({ usage: { inputTokens: 500, inputTokenDetails: { cacheReadTokens: 400 }, outputTokens: 50 } } as never);
-  await expect(agent.readUsage()).resolves.toMatchObject({
+  await expect(agent.readModelUsage()).resolves.toMatchObject({
     inputTokens: 2_500, cacheReadTokens: 400, outputTokens: 350, peakInputTokens: 500, modelSteps: 3,
   });
 });

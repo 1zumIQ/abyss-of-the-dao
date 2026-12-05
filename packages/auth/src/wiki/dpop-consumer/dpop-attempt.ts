@@ -84,11 +84,14 @@ export async function createDpopConsumerAttempt(
   };
 }
 
+/** Claims the attempt for the browser whose claim token has `claimDigest` (lowercase hex SHA-256). */
 export async function claimDpopConsumerAttempt(
   attemptId: string,
+  claimDigest: string,
   repository: DpopAttemptRepository,
 ): Promise<BoundDpopAttemptEnvelope | null> {
-  const claimed = await repository.claim(attemptId);
+  if (!secretDigestSchema.safeParse(claimDigest).success) return null;
+  const claimed = await repository.claim(attemptId, claimDigest);
   if (!claimed) return null;
   const decoded = boundDpopAttemptCodec.safeDecode(claimed);
   return decoded.success && decoded.data.data.attemptId === attemptId
@@ -107,6 +110,25 @@ export function completeDpopConsumerAttempt(
     return Promise.resolve(false);
   }
   return repository.complete(decoded.data, result);
+}
+
+/**
+ * Whether the attempt holds this successful completion. The read-back proves
+ * that a write whose response was lost committed; it cannot tell a completion
+ * the poll already consumed from an expired attempt.
+ */
+export async function holdsDpopConsumerCompletion(
+  attemptValue: BoundDpopAttemptEnvelope,
+  completion: Extract<DpopAttemptCompletion, { ok: true }>,
+  repository: DpopAttemptRepository,
+): Promise<boolean> {
+  const decoded = boundDpopAttemptCodec.safeDecode(attemptValue);
+  if (!decoded.success) return false;
+  const observed = await repository.read(decoded.data.data.attemptId);
+  return observed?.status === 'completed'
+    && bindingsEqual(observed.attempt, decoded.data)
+    && observed.result.ok
+    && observed.result.grant === completion.grant;
 }
 
 function stateMatches(
