@@ -2,7 +2,7 @@ import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/doma
 import { createHash, generateKeyPairSync } from 'node:crypto';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { expect } from 'vitest';
-import { sql } from 'drizzle-orm';
+import { notInArray, sql } from 'drizzle-orm';
 import { getDownloadUrl } from '@vercel/blob';
 import sharp from 'sharp';
 import {
@@ -65,6 +65,7 @@ import {
 import {
   type SealPublicationBuildRecord,
 } from '@daoyuan/publication/server/persistence';
+import type { PublicationRegistryHandoff } from '@daoyuan/publication/server/registry-handoff';
 import {
   verifyNormalizedPublicationImage,
 } from '@daoyuan/publication/server';
@@ -1463,6 +1464,30 @@ async function recordRegistryReleaseHandoff(
   return null;
 }
 
+/**
+ * Stands in for Registry's side of the handoff stage: a publication counts as
+ * handed off once `accept` names it.
+ */
+function createRegistryHandoffFake() {
+  const requestIds = new Map<string, string>();
+  const handoff: PublicationRegistryHandoff = Object.freeze({
+    notHandedOff: (_transaction, releasePublicationId) => notInArray(
+      releasePublicationId,
+      [...requestIds.keys()],
+    ),
+    readRequestId: async (_transaction, releasePublicationId) => requestIds.get(releasePublicationId) ?? null,
+  });
+  return Object.freeze({
+    handoff,
+    accept(releasePublicationId: string, requestId: string) {
+      requestIds.set(releasePublicationId, requestId);
+    },
+  });
+}
+
+/** A Registry that has accepted no publication. */
+const registryWithoutHandoff = createRegistryHandoffFake().handoff;
+
 type StepServiceOptions = Readonly<{
   generatedObjectIds?: readonly string[];
   privateSource?: Readonly<{ pathname: string; bytes: Buffer }>;
@@ -1492,7 +1517,7 @@ function createObservableStepService(options: StepServiceOptions = {}) {
   const generatedIds = [...(options.generatedObjectIds ?? [ids.artifactObject, ids.build])];
   const blobPlatform = createBlobPlatform(options.privateSource, options.onPrivatePut);
   const services = createWorkshopPublicationStepService<WorkshopDatabaseTransaction>({
-    persistence: options.persistence ?? createDrizzleWorkshopPublicationPersistence(),
+    persistence: options.persistence ?? createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff),
     runTransaction: options.runTransaction ?? inTransaction,
     blobPlatform,
     crypto: { resolve: () => {
@@ -1517,7 +1542,7 @@ function createStepService(
   onPrivatePut?: () => void,
   onCryptoResolve?: () => void,
   runTransaction: typeof inTransaction = inTransaction,
-  persistence = createDrizzleWorkshopPublicationPersistence(),
+  persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff),
 ) {
   return createObservableStepService({
     generatedObjectIds,
@@ -1540,7 +1565,7 @@ const sealRecordCaptured = new Error('Publication seal record captured before wr
 
 /** Runs the real zero-image build up to its seal and returns the unwritten record. */
 async function captureZeroImageSealRecord(): Promise<SealPublicationBuildRecord> {
-  const persistence = createDrizzleWorkshopPublicationPersistence();
+  const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
   let captured: SealPublicationBuildRecord | undefined;
   const services = createStepService(undefined, undefined, undefined, undefined, inTransaction, {
     ...persistence,
@@ -1627,7 +1652,7 @@ function withMaximumAssetInventory(
 
 async function readPublicationStatus(releasePublicationId: string) {
   const result = await inTransaction((transaction) => (
-    createDrizzleWorkshopPublicationPersistence().readStatus(
+    createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff).readStatus(
       transaction,
       releasePublicationId,
     )
@@ -1640,7 +1665,7 @@ async function readPublicationStatus(releasePublicationId: string) {
 
 function readPublicationOperations() {
   return inTransaction(transaction => (
-    createDrizzleWorkshopPublicationPersistence().listOperations(transaction, {
+    createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff).listOperations(transaction, {
       allowedPackageTypes: ['mod'],
       query: { packageType: 'all', cursor: null, limit: 1 },
     })
@@ -1687,6 +1712,8 @@ export {
   seedCatalogHeavyApprovalPlan,
   seedStoredSharedImage,
   recordRegistryReleaseHandoff,
+  createRegistryHandoffFake,
+  registryWithoutHandoff,
   createStepService,
   createObservableStepService,
   ids,

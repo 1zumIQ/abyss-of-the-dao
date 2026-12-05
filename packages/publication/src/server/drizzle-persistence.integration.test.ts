@@ -71,6 +71,8 @@ import {
   seedPublicationAsset,
   seedStoredSharedImage,
   recordRegistryReleaseHandoff,
+  createRegistryHandoffFake,
+  registryWithoutHandoff,
   createObservableStepService,
   createStepService,
   ids,
@@ -224,7 +226,7 @@ async function sealFinalizablePublication() {
 
 async function readFinalizationValue(fence: PublicationAddress) {
   const read = await inTransaction((transaction) => (
-    createDrizzleWorkshopPublicationPersistence().readFinalization(transaction, fence)
+    createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff).readFinalization(transaction, fence)
   ));
   if (!read.ok) throw new Error(`Finalization read failed: ${read.code}`);
   return read.value;
@@ -232,13 +234,13 @@ async function readFinalizationValue(fence: PublicationAddress) {
 
 function relock(fence: PublicationAddress, build: PublicationBuildFacts) {
   return inTransaction((transaction) => (
-    createDrizzleWorkshopPublicationPersistence().relockFinalization(transaction, fence, build)
+    createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff).relockFinalization(transaction, fence, build)
   ));
 }
 
 /** A finalization read and its lock's publication time, taken before a fixture drift. */
 async function readLockedFinalization(fence: PublicationAddress) {
-  const persistence = createDrizzleWorkshopPublicationPersistence();
+  const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
   return await inTransaction(async (transaction) => {
     const finalization = unwrapPublicationPersistenceResult(
       await persistence.readFinalization(transaction, fence),
@@ -260,7 +262,7 @@ function finalizeAfterDrift(
   fence: PublicationAddress,
   verified: Awaited<ReturnType<typeof readLockedFinalization>>,
 ) {
-  const persistence = createDrizzleWorkshopPublicationPersistence();
+  const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
   return inTransaction(async (transaction) => {
     if (operation === 'readFinalization') return await persistence.readFinalization(transaction, fence);
     if (operation === 'relockFinalization') {
@@ -348,7 +350,7 @@ describe('Drizzle Publication persistence', () => {
       [ids.assetObject, ids.artifactObject, ids.build],
       { pathname: facts.sourcePathname, bytes: facts.sourceBytes },
     );
-    const persistence = createDrizzleWorkshopPublicationPersistence();
+    const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
     const fence = initialPublicationAddress();
     await services.registerAndClaimAttempt(initialPublicationAddress());
     await services.buildAndPublishArtifact(fence);
@@ -389,7 +391,7 @@ describe('Drizzle Publication persistence', () => {
   });
 
   it('rolls back a build seal after failed inventory readback and permits retry', async () => {
-    const persistence = createDrizzleWorkshopPublicationPersistence();
+    const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
     const unavailable = new Error('Database connection temporarily unavailable');
     let inventoryReads = 0;
     const unavailableDatabase = drizzle(testDatabase.database, {
@@ -442,7 +444,7 @@ describe('Drizzle Publication persistence', () => {
     if (images > 0) await seedMaximumInventoryAssetIdentities();
     const record = images === 0 ? captured : withMaximumAssetInventory(captured);
     expect(record.objects).toHaveLength(images + 1);
-    const persistence = createDrizzleWorkshopPublicationPersistence();
+    const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
     const plan = record.build.data.buildPlan.data;
 
     await settleTrustedCatalogRevisionSequence();
@@ -510,7 +512,7 @@ describe('Drizzle Publication persistence', () => {
       await captureZeroImageSealRecord(),
     );
     await seedMaximumInventoryAssetIdentities();
-    const persistence = createDrizzleWorkshopPublicationPersistence();
+    const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
     // The last image repeats the first image's bytes under its own asset
     // identity; the ledger's per-publication uniqueness rejects it mid-statement.
     const [first] = record.objects;
@@ -550,7 +552,7 @@ describe('Drizzle Publication persistence', () => {
       await captureZeroImageSealRecord(),
     );
     await seedMaximumInventoryAssetIdentities();
-    const persistence = createDrizzleWorkshopPublicationPersistence();
+    const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
     const rollback = new Error('Discard the sealed inventory after reading its rows');
     let rows: Record<string, unknown>[] = [];
     await expect(inTransaction(async (transaction) => {
@@ -599,7 +601,7 @@ describe('Drizzle Publication persistence', () => {
       `, [ids.validationRun]);
     });
     await expect(inTransaction(transaction => (
-      createDrizzleWorkshopPublicationPersistence().readPlanning(transaction, fence)
+      createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff).readPlanning(transaction, fence)
     ))).resolves.toEqual({ ok: false, code: 'data_integrity' });
   });
 
@@ -691,7 +693,7 @@ describe('Drizzle Publication persistence', () => {
     const services = createStepService();
     const fence = initialPublicationAddress();
     await services.registerAndClaimAttempt(initialPublicationAddress());
-    const persistence = createDrizzleWorkshopPublicationPersistence();
+    const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
     const planning = () => inTransaction(transaction => persistence.readPlanning(transaction, fence));
     await expect(planning()).resolves.toMatchObject({
       ok: true, value: { assets: expect.arrayContaining([
@@ -746,7 +748,7 @@ describe('Drizzle Publication persistence', () => {
     });
     await service.buildAndPublishArtifact(fence);
     await publishPreparedAssets(service, fence);
-    const persistence = createDrizzleWorkshopPublicationPersistence();
+    const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
     await inTransaction(async transaction => {
       const read = await persistence.readFinalization(transaction, fence);
       if (!read.ok) throw new Error(read.code);
@@ -758,7 +760,7 @@ describe('Drizzle Publication persistence', () => {
       if (!finalized.ok) throw new Error(finalized.code);
     });
     await expect(createWorkshopPublicationReconciliationService(
-      'preview', inTransaction,
+      'preview', inTransaction, registryWithoutHandoff,
     ).listUnsettled()).resolves.toEqual([]);
     expect(await readStatusSnapshot(ids.publication)).toMatchObject({
       status: 'succeeded', canRetry: false, releaseId: ids.plannedRelease,
@@ -768,7 +770,7 @@ describe('Drizzle Publication persistence', () => {
 
   it('fails list and detail closed when the aggregate fences another attempt', async () => {
     const services = createStepService();
-    const publication = createDrizzleWorkshopPublicationPersistence();
+    const publication = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
     await expect(services.registerAndClaimAttempt(initialPublicationAddress()))
       .resolves.toEqual({ status: 'acquired' });
 
@@ -801,7 +803,7 @@ describe('Drizzle Publication persistence', () => {
   });
 
   it('reads publication status without reading its frozen build plan', async () => {
-    const publication = createDrizzleWorkshopPublicationPersistence();
+    const publication = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
     await withReplicaFixtureWrites(testDatabase.database, async () => {
       await testDatabase.database.query(`
         update workshop_release_publications
@@ -832,7 +834,7 @@ describe('Drizzle Publication persistence', () => {
   });
 
   it('fails execution closed when a canonical BuildPlan drifts from relational approval lineage and reports a non-retryable status', async () => {
-    const publication = createDrizzleWorkshopPublicationPersistence();
+    const publication = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
     const driftedEnvelope = {
       ...buildPlanEnvelope,
       data: {
@@ -888,7 +890,7 @@ describe('Drizzle Publication persistence', () => {
   it('enumerates and reads only unverified asset work by stable object identity', async () => {
     const facts = await seedPublicationAsset();
     const services = createStepService();
-    const persistence = createDrizzleWorkshopPublicationPersistence();
+    const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
     const fence = initialPublicationAddress();
     await expect(services.registerAndClaimAttempt(initialPublicationAddress())).resolves.toEqual({ status: 'acquired' });
     await sealPublicationAssetLedger(facts, fence);
@@ -979,7 +981,7 @@ describe('Drizzle Publication persistence', () => {
   it('commits both object ledger transitions atomically and keeps exact replay fenced', async () => {
     const facts = await seedPublicationAsset();
     const service = createStepService();
-    const persistence = createDrizzleWorkshopPublicationPersistence();
+    const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
     const fence = initialPublicationAddress();
     await service.registerAndClaimAttempt(initialPublicationAddress());
     await sealPublicationAssetLedger(facts, fence);
@@ -1134,7 +1136,7 @@ describe('Drizzle Publication persistence', () => {
 
   it('materializes the exact release before atomically completing success state', async () => {
     const services = createStepService();
-    const persistence = createDrizzleWorkshopPublicationPersistence();
+    const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
     const fence = initialPublicationAddress();
     await expect(services.registerAndClaimAttempt(fence)).resolves.toEqual({ status: 'acquired' });
     await services.buildAndPublishArtifact(fence);
@@ -1289,7 +1291,7 @@ describe('Drizzle Publication persistence', () => {
   it('finalizes a frozen package relation after its target is withdrawn', async () => {
     await seedPackageRelationPublication();
     const services = createStepService();
-    const persistence = createDrizzleWorkshopPublicationPersistence();
+    const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
     const fence = initialPublicationAddress();
     await expect(services.registerAndClaimAttempt(fence)).resolves.toEqual({ status: 'acquired' });
     await services.buildAndPublishArtifact(fence);
@@ -1412,7 +1414,7 @@ describe('Drizzle Publication persistence', () => {
 
   it('finalizes from frozen publication facts after a manual retry', async () => {
     const services = createStepService();
-    const persistence = createDrizzleWorkshopPublicationPersistence();
+    const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
     const initialFence = initialPublicationAddress();
     await services.registerAndClaimAttempt(initialFence);
     await services.buildAndPublishArtifact(initialFence);
@@ -1652,7 +1654,7 @@ describe('Drizzle Publication persistence', () => {
     `, [ids.publication]);
     const originalIdentity = await readIdentity();
     expect(originalIdentity.rows).toHaveLength(1);
-    const incomplete = await inTransaction((transaction) => createDrizzleWorkshopPublicationPersistence().readSealedBuild(transaction, initialFence));
+    const incomplete = await inTransaction((transaction) => createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff).readSealedBuild(transaction, initialFence));
     expect(incomplete).toMatchObject({ ok: true, value: { artifact: { status: 'planned' } } });
     await services.recordExecutionFailure({ phase: 'build_artifact', address: initialFence, failure: {
       code: 'PUBLICATION_TEST_FAILURE', classification: 'infrastructure', retryable: true,
@@ -1670,7 +1672,7 @@ describe('Drizzle Publication persistence', () => {
     });
     expect(writes).toBe(2);
     expect(await readIdentity()).toEqual(originalIdentity);
-    const completed = await inTransaction((transaction) => createDrizzleWorkshopPublicationPersistence().readSealedBuild(transaction, retryFence));
+    const completed = await inTransaction((transaction) => createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff).readSealedBuild(transaction, retryFence));
     expect(completed).toMatchObject({ ok: true, value: { artifact: { status: 'verified' } } });
   });
 
@@ -1768,7 +1770,7 @@ describe('Drizzle Publication persistence', () => {
     await initialServices.registerAndClaimAttempt(initialPublicationAddress());
     await initialServices.buildAndPublishArtifact(fence);
 
-    const persistence = createDrizzleWorkshopPublicationPersistence();
+    const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
     const state = await inTransaction((transaction) => (
       persistence.readSealedBuild(transaction, fence)
     ));
@@ -1892,6 +1894,64 @@ describe('Drizzle Publication persistence', () => {
 
 });
 
+describe('Registry handoff stage', () => {
+  const handoffRequestId = publicationFixtureUuid(0x9b0);
+
+  /** Claims the initial attempt with Publication bound to a Registry that has not accepted it yet. */
+  async function claimBeforeHandoff() {
+    const registry = createRegistryHandoffFake();
+    const { services } = createObservableStepService({
+      persistence: createDrizzleWorkshopPublicationPersistence(registry.handoff),
+    });
+    await services.registerAndClaimAttempt(initialPublicationAddress());
+    const recovery = createWorkshopPublicationReconciliationService('preview', inTransaction, registry.handoff);
+    return Object.freeze({ registry, services, recovery });
+  }
+
+  it.each([
+    { accepted: false, listed: [{ ...initialPublicationAddress(), attemptStatus: 'running' }] },
+    { accepted: true, listed: [] },
+  ])('scans a running attempt only while Registry has not accepted it (accepted: $accepted)', async ({ accepted, listed }) => {
+    const { registry, recovery } = await claimBeforeHandoff();
+    if (accepted) registry.accept(ids.publication, handoffRequestId);
+
+    await expect(recovery.listUnsettled()).resolves.toEqual(listed);
+  });
+
+  it('leaves an attempt Registry accepted after the terminal scan for Registry to settle', async () => {
+    const { registry, recovery } = await claimBeforeHandoff();
+    const [running] = await recovery.listUnsettled();
+    if (!running) throw new Error('Expected the running attempt in the scan');
+    registry.accept(ids.publication, handoffRequestId);
+
+    await expect(recovery.settleTerminal(running)).resolves.toBe('handed_off');
+    await expect(readPublicationStatus(ids.publication)).resolves.toMatchObject({
+      status: 'running',
+      attempts: [{ status: 'running' }],
+    });
+  });
+
+  it('refuses to fail an attempt Registry accepted', async () => {
+    const { registry, services } = await claimBeforeHandoff();
+    registry.accept(ids.publication, handoffRequestId);
+
+    await expect(services.recordExecutionFailure({
+      phase: 'build_artifact',
+      address: initialPublicationAddress(),
+      failure: {
+        code: 'PUBLICATION_INFRASTRUCTURE_FAILED',
+        classification: 'infrastructure',
+        retryable: true,
+        safeMessage: 'A build invocation failed after the handoff',
+      },
+    })).rejects.toMatchObject({ code: 'PUBLICATION_STATE_CONFLICT' });
+    await expect(readPublicationStatus(ids.publication)).resolves.toMatchObject({
+      status: 'running',
+      attempts: [{ status: 'running' }],
+    });
+  });
+});
+
 describe('Publication build replay reads', () => {
   it.each([false, true])('checks for a sealed build without loading the frozen plan (sealed: %s)', async (sealed) => {
     const services = createStepService();
@@ -1901,7 +1961,7 @@ describe('Publication build replay reads', () => {
     const statements: ReturnedRowsEntry[] = [];
 
     const read = await inRowCountedTransaction(testDatabase.database, statements, (transaction) => (
-      createDrizzleWorkshopPublicationPersistence().readSealedBuild(transaction, fence)
+      createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff).readSealedBuild(transaction, fence)
     ));
 
     expect(frozenPayloadRowsRead(statements)).toMatchObject({ plan: 0, build: sealed ? 1 : 0 });
@@ -1915,7 +1975,7 @@ describe('Publication finalization reads', () => {
     const statements: ReturnedRowsEntry[] = [];
 
     const read = await inRowCountedTransaction(testDatabase.database, statements, (transaction) => (
-      createDrizzleWorkshopPublicationPersistence().readFinalization(transaction, fence)
+      createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff).readFinalization(transaction, fence)
     ));
 
     expect(frozenPayloadRowsRead(statements)).toEqual({ build: 1, plan: 0, submission: 1, report: 0 });
@@ -1928,7 +1988,7 @@ describe('Publication finalization reads', () => {
     const statements: ReturnedRowsEntry[] = [];
 
     const relocked = await inRowCountedTransaction(testDatabase.database, statements, (transaction) => (
-      createDrizzleWorkshopPublicationPersistence().relockFinalization(transaction, fence, checkpoint.build)
+      createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff).relockFinalization(transaction, fence, checkpoint.build)
     ));
 
     if (!relocked.ok) throw new Error(`Finalization relock failed: ${relocked.code}`);
@@ -2060,7 +2120,7 @@ describe('Publication finalization reads', () => {
     });
 
     await expect(inTransaction((transaction) => (
-      createDrizzleWorkshopPublicationPersistence().readFinalization(transaction, fence)
+      createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff).readFinalization(transaction, fence)
     ))).resolves.toEqual({ ok: false, code: 'data_integrity' });
   });
 
@@ -2110,7 +2170,7 @@ describe('Publication finalization reads', () => {
     'materializes',
     'replays',
   ] as const)('completes post-CAS finalization from the transaction\'s verified read without re-reading frozen payloads (%s)', async (mode) => {
-    const persistence = createDrizzleWorkshopPublicationPersistence();
+    const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
     const fence = await sealFinalizablePublication();
     const finalize = async (transaction: WorkshopDatabaseTransaction) => {
       const read = unwrapPublicationPersistenceResult(
@@ -2202,7 +2262,7 @@ async function sealSharedImagePublication() {
 }
 
 async function finalizePublication(fence: PublicationAddress) {
-  const persistence = createDrizzleWorkshopPublicationPersistence();
+  const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
   return inTransaction(async (transaction) => {
     const read = await persistence.readFinalization(transaction, fence);
     if (!read.ok) throw new Error(`Finalization read failed: ${read.code}`);
@@ -2221,7 +2281,7 @@ async function finalizePublication(fence: PublicationAddress) {
 
 function reuse(fence: PublicationAddress) {
   return inTransaction((transaction) => (
-    createDrizzleWorkshopPublicationPersistence().reuseVerifiedSharedAssets(transaction, fence)
+    createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff).reuseVerifiedSharedAssets(transaction, fence)
   ));
 }
 
