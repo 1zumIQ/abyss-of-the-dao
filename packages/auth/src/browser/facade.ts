@@ -29,6 +29,7 @@ import type {
   AuthDpopPersistentCredential,
   AuthDpopPersistentState,
   AuthDpopKeyHandle,
+  AuthHttpResult,
   AuthPopupHandle,
   BrowserAuthPorts,
   ExternalAuthBridge,
@@ -54,6 +55,12 @@ const EMBED_AUTH_RESULT_POLL_TIMEOUT_MS = 5 * 60 * 1_000;
 const EMBED_AUTH_RESULT_CLOSE_GRACE_MS = 8 * 1_000;
 const EMBED_AUTH_RESULT_POLL_INITIAL_DELAY_MS = 500;
 const EMBED_AUTH_RESULT_POLL_MAX_DELAY_MS = 2_000;
+/** How a bound attempt's flow ends when the attempt expires before its result arrives. */
+const ATTEMPT_RESULT_EXPIRED = Object.freeze({
+  kind: 'retryable',
+  stage: 'result-poll',
+  reason: 'deadline-exceeded',
+} as const) satisfies AuthAdapterFailure;
 const EXTERNAL_AUTH_ATTEMPT_MAX_TTL_MS = 6 * 60 * 1_000;
 const DPOP_ACCESS_TOKEN_TTL_MS = DPOP_ACCESS_TOKEN_TTL_SECONDS * 1_000;
 /**
@@ -1183,11 +1190,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         });
         return;
       }
-      flow.setDeadline(deadline, {
-        kind: 'retryable',
-        stage: 'result-poll',
-        reason: 'deadline-exceeded',
-      });
+      flow.setDeadline(deadline, ATTEMPT_RESULT_EXPIRED);
       const navigated = bridge
         ? this.#ports.externalBrowser.open(bridge, created.startUrl)
         : await this.#waitForLoginGesture(
@@ -1220,11 +1223,8 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
           flow.signal,
         );
         if (!flow.isActive()) return;
-        if (polled.kind === 'failure') {
-          flow.fail(polled.failure);
-          return;
-        }
-        if (polled.value.status === 'pending') {
+        if (polled.kind === 'failure' || polled.value.status === 'pending') {
+          if (!this.#continueResultPoll(flow, deadline, polled)) return;
           delayMs = Math.min(delayMs * 2, EMBED_AUTH_RESULT_POLL_MAX_DELAY_MS);
           continue;
         }
@@ -1324,6 +1324,30 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       if (!flow.isActive() || flow.signal.aborted || isAbortError(error)) return;
       flow.fail(unexpectedFailure('result-poll', error));
     }
+  }
+
+  /**
+   * Whether a bound attempt's poll loop goes on after a pending result or a
+   * failed poll. The result route reads the attempt before it consumes a
+   * completed result, so a retryable failure (Auth unavailable, a lost
+   * response) leaves the attempt as it was for the next poll. Only a
+   * completion whose consuming response was lost is gone, and the next poll
+   * then ends the flow as unauthorized. Retryable failures therefore keep
+   * polling until the attempt deadline, which reports the latest failure
+   * while one is outstanding rather than a bare expiry. Terminal failures end
+   * the flow at once.
+   */
+  #continueResultPoll(
+    flow: AuthFlowHandle<BrowserAuthLoginResult>,
+    deadline: number,
+    polled: AuthHttpResult<unknown>,
+  ): boolean {
+    if (polled.kind === 'failure' && polled.failure.kind !== 'retryable') {
+      flow.fail(polled.failure);
+      return false;
+    }
+    flow.setDeadline(deadline, polled.kind === 'failure' ? polled.failure : ATTEMPT_RESULT_EXPIRED);
+    return true;
   }
 
   /**
@@ -1600,11 +1624,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
           });
           return;
         }
-        flow.setDeadline(deadline, {
-          kind: 'retryable',
-          stage: 'result-poll',
-          reason: 'deadline-exceeded',
-        });
+        flow.setDeadline(deadline, ATTEMPT_RESULT_EXPIRED);
         const navigated = bridge
           ? this.#ports.externalBrowser.open(bridge, created.startUrl)
           : await this.#waitForLoginGesture(
@@ -1639,11 +1659,8 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
             flow.signal,
           );
           if (!flow.isActive()) return;
-          if (polled.kind === 'failure') {
-            flow.fail(polled.failure);
-            return;
-          }
-          if (polled.value.status === 'pending') {
+          if (polled.kind === 'failure' || polled.value.status === 'pending') {
+            if (!this.#continueResultPoll(flow, deadline, polled)) return;
             delayMs = Math.min(delayMs * 2, EMBED_AUTH_RESULT_POLL_MAX_DELAY_MS);
             continue;
           }
