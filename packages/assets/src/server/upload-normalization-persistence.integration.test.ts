@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 
 import { createMemoryBlobPlatform } from '../../testing/memory-blob-platform';
+import { createMemoryDraftPort } from '../../testing/memory-draft-port';
 import sharp from 'sharp';
 
 import {
@@ -94,9 +95,11 @@ const adminActor: WorkshopActor = {
 
 let testDatabase: WorkshopPGliteTestDatabase;
 let database: WorkshopPGliteTestDatabase['database'];
+let drafts: ReturnType<typeof createMemoryDraftPort>;
 
 beforeEach(async () => {
   testDatabase = await createWorkshopPGliteTestDatabase();
+  drafts = createMemoryDraftPort();
   database = testDatabase.database;
   await database.exec(`
     insert into workshop_publisher_profiles (
@@ -197,6 +200,10 @@ async function seedUploadDraft(input: Readonly<{
       contentOwnerProfileId: input.actor.profileId, contentBytes: identity.payloadBytes,
     });
   });
+  drafts.add({
+    draftId: input.draftId, workItemId: input.workItemId, packageRecordId: input.packageRecordId,
+    packageType: 'mod', ownerProfileId: input.actor.profileId,
+  });
 }
 
 function delayUploadIntentUpdateUntil(
@@ -287,8 +294,8 @@ function createAssetTestOperations(options: AssetTestOperationsOptions) {
       };
     },
   };
-  const uploadPersistence = createDrizzleWorkshopImageUploadPersistence();
-  const normalizationPersistence = createDrizzleWorkshopImageNormalizationPersistence();
+  const uploadPersistence = createDrizzleWorkshopImageUploadPersistence(drafts.port);
+  const normalizationPersistence = createDrizzleWorkshopImageNormalizationPersistence(drafts.port);
   const deferredCleanupOutboxIds: string[] = [];
   const shared = {
     environment: 'preview' as const,
@@ -368,9 +375,12 @@ function createAssetTestOperations(options: AssetTestOperationsOptions) {
 }
 
 describe('Drizzle Workshop image upload and normalization persistence', () => {
-  const { cancelUpload } = createDrizzleWorkshopImageAttachmentPersistence({
+  const cancelUpload: ReturnType<typeof createDrizzleWorkshopImageAttachmentPersistence>['cancelUpload'] = (
+    transaction,
+    record,
+  ) => createDrizzleWorkshopImageAttachmentPersistence(drafts.port, {
     async apply() { throw new Error('Cancelling an upload cannot update the draft'); },
-  });
+  }).cancelUpload(transaction, record);
 
   it.each([
     { scenario: 'inaccessible draft', stage: 'authorize', mismatched: false, expected: true },
@@ -379,7 +389,7 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
   ] as const)('classifies $scenario at the $stage stage', async ({ stage, mismatched, expected }) => {
     const now = await seedReservedIntent('image', mismatched ? otherPackageId : packageRecordId);
 
-    const persistence = createDrizzleWorkshopImageNormalizationPersistence();
+    const persistence = createDrizzleWorkshopImageNormalizationPersistence(drafts.port);
     const record = { actor: mismatched ? actor : otherActor, uploadIntentId, environment: 'preview' as const };
     const attempt = stage === 'authorize'
       ? inTransaction(tx => persistence.authorizeNormalization(tx, { ...record, authorizedAt: now }))
@@ -393,7 +403,7 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
   });
 
   it('returns an expected missing-intent rejection when normalization cleanup loses the intent', async () => {
-    const result = await inTransaction(tx => createDrizzleWorkshopImageNormalizationPersistence().rejectNormalization(tx, {
+    const result = await inTransaction(tx => createDrizzleWorkshopImageNormalizationPersistence(drafts.port).rejectNormalization(tx, {
       actor, uploadIntentId, environment: 'preview', rejectedAt: new Date(),
       gcOutboxId: '019b1022-8a8e-7a86-96e8-3d458ac37139',
     }));
@@ -413,7 +423,7 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
       };
       const result = await inTransaction(async tx => {
         if (resourceKind === 'image') return cancelUpload(tx, { ...record, cancelledAt: now });
-        return createDrizzleWorkshopEntryContentPersistence().rejectContent(tx, {
+        return createDrizzleWorkshopEntryContentPersistence(drafts.port).rejectContent(tx, {
           ...record, resourceKind: 'regex', rejectedAt: now,
         });
       });
@@ -432,7 +442,7 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
           ...record, uploadIntentIds: [uploadIntentId], ownerProfileId: profileId,
           packageRecordId, scriptAuthoringEnabled: false,
         });
-        const persistence = createDrizzleWorkshopImageAttachmentPersistence({
+        const persistence = createDrizzleWorkshopImageAttachmentPersistence(drafts.port, {
           async apply(transaction, input, propose) {
             const [draft] = await transaction.select().from(workshopAuthoringDrafts)
               .where(eq(workshopAuthoringDrafts.draftId, input.draftId)).for('update');
@@ -474,7 +484,7 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
 
   it('returns an unmarked draft error for an entry-content intent with a live draft and no package', async () => {
     const authorizedAt = await seedReservedIntent('regex_entry', null);
-    const result = await inTransaction(tx => createDrizzleWorkshopEntryContentPersistence().authorizeContent(tx, {
+    const result = await inTransaction(tx => createDrizzleWorkshopEntryContentPersistence(drafts.port).authorizeContent(tx, {
       actor, uploadIntentId, environment: 'preview', authorizedAt,
     }));
     expect(result).toEqual({ ok: false, code: 'DRAFT_NOT_EDITABLE' });
@@ -946,11 +956,7 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
       ))).resolves.toMatchObject({ ok: true, value: { state: 'planned' } });
     }
 
-    await database.query(`
-      update workshop_authoring_drafts
-      set frozen_at = $2
-      where draft_id = $1
-    `, [draftId, startedAt]);
+    drafts.freeze(draftId);
     await expect(inTransaction((transaction) => (
       service.normalizationPersistence.failNormalization(transaction, {
         claim,
@@ -971,19 +977,16 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
       failed_at: Date;
       profile_reserved: number;
       profile_private: number;
-      frozen_at: Date;
     }>(`
       select intent.state, intent.failure_code, intent.reserved_bytes,
         intent.quota_released_at, intent.failed_at,
         usage.private_blob_reserved_bytes as profile_reserved,
-        usage.unpublished_private_blob_bytes as profile_private,
-        draft.frozen_at
+        usage.unpublished_private_blob_bytes as profile_private
       from workshop_image_upload_intents intent
       join workshop_profile_usage usage
         on usage.profile_id = intent.owner_profile_id
-      join workshop_authoring_drafts draft on draft.draft_id = $2
       where intent.upload_intent_id = $1
-    `, [claim.uploadIntentId, draftId], { rowMode: 'object' });
+    `, [claim.uploadIntentId], { rowMode: 'object' });
     expect(settled.rows[0]).toMatchObject({
       state: 'failed',
       failure_code: 'NORMALIZATION_FAILED',
@@ -992,7 +995,6 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
       failed_at: failedAt,
       profile_reserved: 0,
       profile_private: planned ? normalized.metadata.byteLength : 0,
-      frozen_at: startedAt,
     });
 
     const cleanup = await database.query<{
@@ -1024,6 +1026,59 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
           available_at: failedAt,
         }]
       : []);
+  });
+
+  it.each([
+    { stage: 'a new upload', expected: 'DRAFT_NOT_EDITABLE' },
+    { stage: "the claimed upload's plan", expected: 'UPLOAD_INTENT_STATE_CONFLICT' },
+  ] as const)('refuses $stage once the Draft freezes', async ({ stage, expected }) => {
+    const source = await sharp({
+      create: { width: 2, height: 2, channels: 3, background: '#102040' },
+    }).png().toBuffer();
+    const ids = [
+      '019b1022-8a8e-7a86-96e8-3d458ac37901',
+      '019b1022-8a8e-7a86-96e8-3d458ac37902',
+      '019b1022-8a8e-7a86-96e8-3d458ac37903',
+    ][Symbol.iterator]();
+    const startedAt = new Date();
+    const service = createAssetTestOperations({
+      blobPlatform: createMemoryBlobPlatform().platform,
+      generateId: () => ids.next().value!,
+      now: () => new Date(startedAt),
+    });
+    const upload = {
+      draftId,
+      clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac37904',
+      declaredByteLength: source.byteLength,
+      declaredMediaType: 'image/png' as const,
+    };
+    const begun = await service.beginUpload(actor, { schemaVersion: 1, data: upload });
+    const claim = await inTransaction((transaction) => service.claimNormalization(
+      actor,
+      transaction,
+      { schemaVersion: 1, data: { uploadIntentId: begun.data.uploadIntentId } },
+      { bytes: source, mediaType: 'image/png' },
+    ));
+    const normalized = await normalizeWorkshopImage({ bytes: source, declaredMediaType: 'image/png' });
+
+    drafts.freeze(draftId);
+    const attempt = stage === 'a new upload'
+      ? service.beginUpload(actor, {
+          schemaVersion: 1,
+          data: { ...upload, clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac37905' },
+        })
+      : inTransaction((transaction) => service.normalizationPersistence.planNormalizedImage(transaction, {
+          claim,
+          pathname: buildPrivateImageBlobPathname({
+            packageRecordId,
+            draftId,
+            privateObjectId: claim.privateObjectId,
+            sha256: normalized.metadata.sha256,
+          }),
+          metadata: normalized.metadata,
+          plannedAt: startedAt,
+        })).then(unwrapImagePersistenceResult);
+    await expect(attempt).rejects.toMatchObject({ code: expected });
   });
 
   it('rejects finalization at the deadline, frees its slot and lets expiry take over the image',

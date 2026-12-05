@@ -66,7 +66,7 @@ import {
 import { runValidationRuleset } from '@daoyuan/validation/server/runner';
 import { packageLocator } from '@daoyuan/rules/submission/findings';
 import { unwrapValidationPersistenceResult } from '@daoyuan/validation/server/persistence-result';
-import { readMaterializedAuthoringDraft } from '@daoyuan/editor/drafts/drizzle-draft-slices';
+import { drizzleDraftAdmission } from '@daoyuan/editor/authoring/server/drizzle-draft-admission';
 
 const profileId = '01890d57-02d8-7cc1-98a1-123456789aa0';
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
@@ -405,7 +405,7 @@ beforeEach(async () => {
   testDatabase = await createWorkshopPGliteTestDatabase();
   persistence = createDrizzleWorkshopValidationPersistence({
     blobEnvironment: 'preview',
-    readMaterializedDraft: readMaterializedAuthoringDraft,
+    drafts: drizzleDraftAdmission,
     releaseAuthoringSnapshotDecoder,
   });
   const draftEnvelope = authoringDraftCodec.encode(createValidStoredValidationSnapshot().draft.data);
@@ -1759,7 +1759,7 @@ describe('Drizzle Workshop validation persistence', () => {
 
     const productionPersistence = createDrizzleWorkshopValidationPersistence({
       blobEnvironment: 'production',
-      readMaterializedDraft: readMaterializedAuthoringDraft,
+      drafts: drizzleDraftAdmission,
       releaseAuthoringSnapshotDecoder,
     });
     await expect(prepareOwnerRun(8, productionPersistence)).resolves.toEqual({
