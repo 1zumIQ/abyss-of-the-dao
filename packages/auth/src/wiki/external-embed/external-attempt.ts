@@ -98,12 +98,14 @@ export async function createExternalEmbedAuthAttempt(
   }
 }
 
+/** Claims the attempt for the browser whose claim token has `claimDigest` (lowercase hex SHA-256). */
 export function claimExternalEmbedAuthAttempt(
   attemptId: string,
+  claimDigest: string,
   repository: ExternalEmbedAttemptRepository,
 ): Promise<DaoyuanWikiLegalVersion | null> {
-  if (!isExternalAuthAttemptId(attemptId)) return Promise.resolve(null);
-  return repository.claim(attemptId);
+  if (!isExternalAuthAttemptId(attemptId) || !/^[a-f0-9]{64}$/u.test(claimDigest)) return Promise.resolve(null);
+  return repository.claim(attemptId, claimDigest);
 }
 
 export function completeExternalEmbedAuthAttempt(

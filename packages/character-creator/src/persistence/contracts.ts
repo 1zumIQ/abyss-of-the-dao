@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { OPENING_TEXT_MAX_LENGTH } from '@daoyuan/domain/opening/contracts';
+import { OPENING_TEXT_MAX_LENGTH, openingEditableSchema } from '@daoyuan/domain/opening/contracts';
 import { getOpeningEffectiveFortunes, getOpeningEffectiveSpiritRoot } from '@daoyuan/rules/opening';
 import { openingDraftSchema } from '@daoyuan/domain/opening/draft';
 import { OPENING_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
@@ -70,19 +70,30 @@ const openingChatDraftSchemaV2 = openingChatDraftSchemaV1.extend({
 const openingChatDraftSchemaV3 = openingChatDraftSchemaV1.extend({
   pending: openingPendingSchemaV3.nullable().default(null),
 });
-const openingChatDraftSchema = openingChatDraftSchemaV1.extend({
+const openingChatDraftSchemaV4 = openingChatDraftSchemaV1.extend({
   pending: openingPendingSchema.nullable().default(null),
 });
+/**
+ * The editor's state between visits. A fixed first turn may still break the
+ * format rules: Start and preset export enforce them, saving keeps the edits.
+ */
+export const openingSavedDraftSchema = openingDraftSchema.extend({ opening: openingEditableSchema });
+// V5 admits a fixed first turn that still breaks the format rules; v4 readers reject it.
+const openingChatDraftSchema = openingChatDraftSchemaV4.extend({ values: openingSavedDraftSchema });
 export type OpeningChatDraft = z.infer<typeof openingChatDraftSchema>;
 export const openingChatDraftCodec = createVersionedEnvelopeCodec({
-  schemaVersion: 4, dataSchema: openingChatDraftSchema,
+  schemaVersion: 5, dataSchema: openingChatDraftSchema,
   persistedSchema: z.discriminatedUnion('schemaVersion', [
     createEnvelopeSchema(1, openingChatDraftSchemaV1),
     createEnvelopeSchema(2, openingChatDraftSchemaV2),
     createEnvelopeSchema(3, openingChatDraftSchemaV3),
-    createEnvelopeSchema(4, openingChatDraftSchema),
+    createEnvelopeSchema(4, openingChatDraftSchemaV4),
+    createEnvelopeSchema(5, openingChatDraftSchema),
   ]),
+  // Creator releases that read only v4 keep reading every draft v4 can hold.
+  downlevel: [{ schemaVersion: 4, envelopeSchema: createEnvelopeSchema(4, openingChatDraftSchemaV4), lower: (data) => data }],
   migrate: (stored): OpeningChatDraft => {
+    if (stored.schemaVersion === 4) return stored.data;
     if (stored.schemaVersion === 3) return { ...stored.data,
       pending: stored.data.pending ? { ...stored.data.pending, layout: 'single-message' } : null };
     if (stored.schemaVersion === 2) return { ...stored.data,

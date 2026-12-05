@@ -9,6 +9,7 @@ describe('analysis failure presentation', () => {
     ['SCRIPT_REVIEW_REPORT_WRITE_FAILED', /report/iu, /报告/u],
     ['SCRIPT_REVIEW_JS_X_RAY_PARSE_FAILED', /parse/iu, /解析/u],
     ['SCRIPT_REVIEW_STAGE_BYPASSED', /skipped/iu, /跳过/u],
+    ['SCRIPT_REVIEW_AGENT_BUDGET_EXHAUSTED', /budget/iu, /预算/u],
   ] as const)('localizes the known system diagnostic %s', (code, english, chinese) => {
     expect(presentScriptReviewFailure(code, 'en')).toMatch(english);
     expect(presentScriptReviewFailure(code, 'zh')).toMatch(chinese);

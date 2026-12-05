@@ -27,7 +27,12 @@ export interface DpopAttemptRepository {
     secretDigest: string,
     ttlSeconds: number,
   ): Promise<boolean>;
-  claim(attemptId: string): Promise<BoundDpopAttemptEnvelope | null>;
+  /**
+   * Moves a `created` attempt to `started`, bound to `claimDigest` as the
+   * external attempt repository's claim is: a `started` attempt answers only
+   * the claim digest that started it.
+   */
+  claim(attemptId: string, claimDigest: string): Promise<BoundDpopAttemptEnvelope | null>;
   complete(
     attempt: BoundDpopAttemptEnvelope,
     result: DpopAttemptCompletion,

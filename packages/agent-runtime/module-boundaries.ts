@@ -38,6 +38,7 @@ export default {
   allowedEdges: {
     'agent-runtime.documents': ['agent-runtime.sandbox', 'agent-runtime.workspace'],
     'agent-runtime.attempt-agent': [
+      'agent-runtime.conversation',
       'agent-runtime.documents',
       'agent-runtime.model',
       'agent-runtime.model-access',
