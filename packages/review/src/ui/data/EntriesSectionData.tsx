@@ -3,12 +3,12 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
 
-import { ConsumerReleaseEntryButton } from '@daoyuan/registry/ui/client/release/ConsumerReleaseEntryButton';
-import { ConsumerReleaseInventoryPager } from '@daoyuan/registry/ui/client/release/ConsumerReleaseInventoryPager';
+import { ConsumerReleaseEntryButton } from '@daoyuan/release-presentation/ui/client/ConsumerReleaseEntryButton';
+import { ConsumerReleaseInventoryPager } from '@daoyuan/release-presentation/ui/client/ConsumerReleaseInventoryPager';
 import {
   entryEnabledBadgeVariant,
   entryRecursionBadgeVariant,
-} from '@daoyuan/registry/ui/entry-badge-tones';
+} from '@daoyuan/release-presentation/ui/entry-badge-tones';
 
 import type { ReviewEntrySummaryTransport } from '@daoyuan/review/domain';
 import { Badge } from '@daoyuan/ui/badge';

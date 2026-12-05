@@ -16,19 +16,17 @@ import {
 import type { Route } from 'next';
 import { useId, type ReactNode } from 'react';
 
-import {
-  formatBytes,
-  formatPublishedDate,
-} from '@daoyuan/registry/domain/presentation';
+import { formatBytes } from '@daoyuan/release-presentation/domain/format-bytes';
+import { formatPublishedDate } from '@daoyuan/registry/domain/presentation';
 import type {
   ConsumerExactReleaseV1,
   ConsumerPackagePageV1,
 } from '@daoyuan/registry/domain/public-index-query';
 import { InPageAnchor } from '@daoyuan/ui/in-page-anchor';
 import { Notice } from '@daoyuan/ui/notice';
-import { PackageTypeBadge } from '@daoyuan/registry/ui/PackageTypeBadge';
+import { PackageTypeBadge } from '@daoyuan/release-presentation/ui/PackageTypeBadge';
 import { PackageDownloadCount } from '@daoyuan/registry/ui/PackageDownloadCount';
-import { PackageTags } from '@daoyuan/registry/ui/PackageTags';
+import { PackageTags } from '@daoyuan/release-presentation/ui/PackageTags';
 import { PublisherIdentity } from '../PublisherIdentity';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';

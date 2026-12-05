@@ -9,9 +9,9 @@ import {
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import { storedSubmissionContentDataSchema } from '@daoyuan/domain/submission/content';
 
-import type { ContentDiffBaselinePort } from '@daoyuan/review/content-diff';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
+import type { readDraftDiffBaseline } from './content-diff-baseline';
 import type { CurrentDraftSource } from './current-draft-source';
 import { readDraftDiff } from './draft-diff';
 
@@ -24,15 +24,15 @@ vi.mock('./current-draft-source', async (importOriginal) => ({
   ...await importOriginal<typeof import('./current-draft-source')>(),
   readCurrentDraftSource: mocks.readCurrentDraftSource,
 }));
-vi.mock('@daoyuan/review/content-diff/drizzle-baseline', () => ({
-  createDrizzleWorkshopContentDiffBaselinePort: () => ({ readBaseline: mocks.readBaseline }),
+vi.mock('./content-diff-baseline', () => ({
+  readDraftDiffBaseline: mocks.readBaseline,
 }));
 
 const transaction = {} as WorkshopDatabaseTransaction;
 
 function arrange(
   persistence: Readonly<{ readCurrentDraftSource: () => Promise<CurrentDraftSource> }>,
-  baseline: ContentDiffBaselinePort<WorkshopDatabaseTransaction>,
+  baseline: Readonly<{ readBaseline: typeof readDraftDiffBaseline }>,
 ): void {
   mocks.readCurrentDraftSource.mockReset().mockImplementation(persistence.readCurrentDraftSource);
   mocks.readBaseline.mockReset().mockImplementation(baseline.readBaseline);

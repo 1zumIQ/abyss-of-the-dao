@@ -2,7 +2,7 @@
 
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { LocaleProvider, useLocale } from '@daoyuan/i18n/react';
-import { openingValueLabel } from '@daoyuan/registry/domain/opening-preset-fields';
+import { openingValueLabel } from '@daoyuan/release-presentation/domain/opening-preset-fields';
 import { uiMessages } from '@daoyuan/ui/messages';
 
 import { openingPresetContentSchema, type OpeningPresetContent } from '@daoyuan/domain/opening/contracts';

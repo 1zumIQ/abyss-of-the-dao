@@ -12,11 +12,11 @@ import {
   type ConsumerReleaseContentV1,
   type ConsumerReleaseReadmePageV1,
 } from '@daoyuan/registry/domain/release-document-presentation';
-import { formatBytes } from '@daoyuan/registry/domain/presentation';
-import { ConsumerReleaseTextPager } from './ConsumerReleaseTextFragment';
+import { formatBytes } from '@daoyuan/release-presentation/domain/format-bytes';
+import { ConsumerReleaseTextPager } from '@daoyuan/release-presentation/ui/client/ConsumerReleaseTextFragment';
 
 const SafeReadme = dynamic(() => (
-  import('@daoyuan/registry/ui/SafeReadme').then((module) => (
+  import('@daoyuan/release-presentation/ui/SafeReadme').then((module) => (
     module.SafeReadme
   ))
 ));
