@@ -7984,6 +7984,64 @@ describe('Workshop Tavern controller character scripts', () => {
     expect(storedScripts(host)[0]).toMatchObject({ id: unrelatedId, data: { notes: ['unsaved'] } });
   });
 
+  it('refuses a script write over a switch Helper has not saved, naming the difference only in its report', async () => {
+    const { host, harness } = scriptHarness({ tavernHelper: unrelatedSettings });
+    const initial = await capture(harness);
+    const prepared = await prepare(harness, scriptPlan(initial.snapshotId, [{ index: 0 }]));
+    const release = host.helper.holdSaves();
+    host.helper.setEnabled(unrelatedId, false);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    await harness.send({
+      ...frameBase(),
+      type: 'apply-prepared',
+      actionId: 'action_scripts_unsynchronized_01',
+      previewId: prepared.previewId,
+    });
+    const terminal = harness.emitted.at(-1);
+    release();
+    await host.helper.settle();
+
+    expect(terminal).toMatchObject({
+      type: 'failure',
+      partial: false,
+      diagnostic: { field: 'character-scripts', reason: 'character-scripts-unsynchronized' },
+    });
+    expect(JSON.stringify(terminal)).not.toContain('script-synchronization');
+    expect(failureReports.at(-1)?.error).toMatchObject({
+      evidence: {
+        kind: 'script-synchronization',
+        loaded: 'compared',
+        storedItemCount: 2,
+        loadedItemCount: 2,
+        differingItemCount: 1,
+        differences: ['enabled'],
+        helperSavesCurrentCard: true,
+      },
+    });
+    // Nothing was written: Helper's own save keeps the user's switch.
+    expect(host.merges).toEqual([]);
+    expect(storedScripts(host)[0]).toMatchObject({ id: unrelatedId, enabled: false });
+  });
+
+  it.each([
+    ['an undefined value', { notes: ['keep'], pending: undefined }],
+    ['a non-finite number', { notes: ['keep'], ratio: Number.NaN }],
+  ])('installs scripts beside a running script that keeps %s JSON cannot store', async (_case, data) => {
+    const { host, harness } = scriptHarness({ tavernHelper: unrelatedSettings });
+    // Helper's save lands; only the loaded card still holds the value.
+    host.helper.replaceScriptData(unrelatedId, data);
+    await host.helper.settle();
+    const initial = await capture(harness);
+
+    const result = await apply(harness, scriptPlan(initial.snapshotId, [{ index: 0 }]), 'action_scripts_json_01');
+
+    expect(result).toMatchObject({ type: 'result', partial: false });
+    expect(storedScripts(host).map(tree => (tree as { id: string }).id))
+      .toEqual([unrelatedId, folder.id, managedScriptIds[0]]);
+  });
+
   it('records Helper\'s character switch without changing it', async () => {
     const { host, harness } = scriptHarness({ characterScriptsEnabled: false });
     const initial = await capture(harness);
