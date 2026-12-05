@@ -17,11 +17,11 @@ import {
   projectSubmissionForReviewDiff,
   reviewDiffProjectionSchemaV1,
   type ReviewDiffProjectionV1,
-} from '@daoyuan/review/content-diff';
+} from '@daoyuan/domain/content-diff/computation';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
-import { createDrizzleWorkshopContentDiffBaselinePort } from '@daoyuan/review/content-diff/drizzle-baseline';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
+import { readDraftDiffBaseline } from './content-diff-baseline';
 import {
   canReadCurrentDraft,
   readCurrentDraftSource,
@@ -41,8 +41,6 @@ export class WorkshopAuthoringDraftDiffError extends Error {
     if (code === 'DRAFT_DIFF_CURRENT_INVALID') markExpectedRejection(this);
   }
 }
-
-const baselines = createDrizzleWorkshopContentDiffBaselinePort();
 
 function packageProjection(source: CurrentDraftSource) {
   const name = workshopPackageNameOf(source.packageId);
@@ -94,7 +92,7 @@ export async function readDraftDiff(
   const current = projectAuthoringDraftForReviewDiff(source);
   let baseline = null;
   if (source.baseReleaseId !== null) {
-    const persisted = await baselines.readBaseline(transaction, {
+    const persisted = await readDraftDiffBaseline(transaction, {
       packageRecordId: source.packageRecordId,
       baseReleaseId: source.baseReleaseId,
     });

@@ -4,7 +4,7 @@ Current ownership of this package; [project structure](../../docs/architecture/p
 
 ## Owned capability
 
-Registry contracts, presentation and package-tag/opening-field labels; the verified consumer client, session and trust root; server materialized reads, private-download policy, download rankings, history adoption, snapshot publication, signing coordination, metadata reconciliation, the Registry Queue consumer and the governance producer; directory, package, publisher and release views with their messages and action slots, and modal asset test fixtures
+Registry contracts and presentation; the verified consumer client, session and trust root; server materialized reads, private-download policy, download rankings, history adoption, snapshot publication, signing coordination, metadata reconciliation, the Registry Queue consumer and the governance producer; directory, package, publisher and release views with their messages and action slots, and modal asset test fixtures
 
 ## Explicit entry examples
 

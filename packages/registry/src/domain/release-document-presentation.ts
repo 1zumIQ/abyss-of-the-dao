@@ -41,7 +41,7 @@ import type {
   RegistryAvailablePackageReleaseV1,
 } from '@daoyuan/domain/registry/snapshot';
 
-import { createReadmePreview } from './readme-preview';
+import { createReadmePreview } from '@daoyuan/domain/readme-preview';
 
 const RELEASE_ENTRY_PREVIEW_ITEMS = 80;
 const RELEASE_ASSET_PREVIEW_ITEMS = 50;

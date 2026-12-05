@@ -5,7 +5,7 @@ import {
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
 } from '@daoyuan/domain/normalized-image';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
-import { MAX_README_PREVIEW_BYTES } from '@daoyuan/registry/domain/contracts';
+import { MAX_README_PREVIEW_BYTES } from '@daoyuan/domain/readme-preview/limits';
 
 import {
   WORKSHOP_REVIEW_SOURCE_PREVIEW_MAX_BYTES,

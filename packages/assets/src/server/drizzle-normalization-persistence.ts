@@ -19,6 +19,7 @@ import {
 } from '@daoyuan/database/workshop/schema';
 import { and, eq, sql } from 'drizzle-orm';
 
+import type { WorkshopAssetDraftPort } from './draft-port';
 import {
   activatePlannedObject,
   failure,
@@ -46,8 +47,9 @@ import type { WorkshopImageNormalizationPersistence } from './persistence';
 // this fixed transaction lock serializes the global bound until it commits.
 const NORMALIZATION_CAPACITY_LOCK_KEY = 1_768_199_601;
 
-export function createDrizzleWorkshopImageNormalizationPersistence():
-WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
+export function createDrizzleWorkshopImageNormalizationPersistence(
+  drafts: WorkshopAssetDraftPort,
+): WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
   return Object.freeze({
     async authorizeNormalization(transaction, record) {
       const [preliminaryIntent] = await transaction
@@ -63,6 +65,7 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
       if (preliminaryIntent.draftId === null) return rejection('DRAFT_NOT_EDITABLE');
       const scope = await lockEditableDraftScope(
         transaction,
+        drafts,
         record.actor,
         preliminaryIntent.draftId,
       );
@@ -108,7 +111,12 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
           eq(workshopImageUploadIntents.environment, record.environment),
         ));
       if (!preliminaryIntent?.draftId) return rejection('UPLOAD_INTENT_NOT_FOUND');
-      const scope = await readAuthorizedDraftPackageScope(transaction, record.actor, preliminaryIntent.draftId);
+      const scope = await readAuthorizedDraftPackageScope(
+        transaction,
+        drafts,
+        record.actor,
+        preliminaryIntent.draftId,
+      );
       if (!scope) return rejection('UPLOAD_INTENT_NOT_FOUND');
       if (scope.packageRecordId !== preliminaryIntent.packageRecordId) return failure('DRAFT_NOT_EDITABLE');
       const result = await expireDrizzleWorkshopImageUpload(transaction, {
@@ -139,6 +147,7 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
       let usage: Awaited<ReturnType<typeof lockUsage>> | undefined;
       const scope = await lockEditableDraftScope(
         transaction,
+        drafts,
         record.actor,
         preliminaryIntent.draftId,
         async lockedScope => {
@@ -246,19 +255,14 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
 
     async planNormalizedImage(transaction, record) {
       let usage: Awaited<ReturnType<typeof lockUsage>> | undefined;
-      if (!await lockClaimLineage(transaction, record.claim, async () => {
+      if (!await lockClaimLineage(transaction, drafts, record.claim, async () => {
         usage = await lockUsage(transaction, record.claim.ownerProfileId);
         return usage !== undefined;
       })) {
         return failure('UPLOAD_INTENT_STATE_CONFLICT');
       }
       if (!usage) return failure('PRIVATE_BLOB_QUOTA_EXCEEDED');
-      const intent = await lockClaimIntent(
-        transaction,
-        record.claim,
-        true,
-        record.plannedAt,
-      );
+      const intent = await lockClaimIntent(transaction, record.claim, record.plannedAt);
       if (!intent) return failure('UPLOAD_INTENT_STATE_CONFLICT');
       const [existing] = await transaction
         .select()
@@ -325,14 +329,10 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
     },
 
     async finalizeNormalization(transaction, record) {
-      if (!await lockClaimLineage(transaction, record.claim)) {
+      if (!await lockClaimLineage(transaction, drafts, record.claim)) {
         return failure('UPLOAD_INTENT_STATE_CONFLICT');
       }
-      const intent = await lockClaimIntent(
-        transaction,
-        record.claim,
-        true,
-      );
+      const intent = await lockClaimIntent(transaction, record.claim);
       if (!intent) return failure('UPLOAD_INTENT_STATE_CONFLICT');
       const [deadline] = await transaction.select({
         open: sql<boolean>`

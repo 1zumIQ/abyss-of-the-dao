@@ -4,11 +4,11 @@ Current ownership of this package; [project structure](../../docs/architecture/p
 
 ## Owned capability
 
-review contracts and feedback, the review diff and content-diff baseline reads; server queue and submission reads, reviewer presence, asset previews, the atomic decision and publication admission and reviewer publication reads; queue, submission, decision and publication views with their route builders
+review contracts and feedback; server queue and submission reads with the release-baseline read of the review diff, reviewer presence, asset previews, the atomic decision and publication admission and reviewer publication reads; queue, submission, decision and publication views with their route builders
 
 ## Explicit entry examples
 
-`/domain`, `/domain/*`, `/content-diff`, `/content-diff/*`, `/server/*`, `/ui/*`, `/ui/client/*`, `/ui/data/*`, `/ui/routes`
+`/domain`, `/domain/*`, `/server/*`, `/ui/*`, `/ui/client/*`, `/ui/data/*`, `/ui/routes`
 
 ## Wire lineages
 

@@ -4,8 +4,8 @@ import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
 
-import { PackageTypeBadge } from '@daoyuan/registry/ui/PackageTypeBadge';
-import { PackageTags } from '@daoyuan/registry/ui/PackageTags';
+import { PackageTypeBadge } from '@daoyuan/release-presentation/ui/PackageTypeBadge';
+import { PackageTags } from '@daoyuan/release-presentation/ui/PackageTags';
 import { Badge } from '@daoyuan/ui/badge';
 import type { ReviewSubmissionDetailTransport } from '@daoyuan/review/domain';
 import { reviewDecisionBadgeVariant } from './decision-badge';

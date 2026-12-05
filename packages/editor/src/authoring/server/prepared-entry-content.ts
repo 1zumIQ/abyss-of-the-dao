@@ -25,6 +25,7 @@ import {
 } from '@daoyuan/editor/domain/entry-resource-mutations';
 import { requireWorkshopCapability } from '@daoyuan/workshop-governance/identity/domain';
 
+import { drizzleDraftAdmission } from './drizzle-draft-admission';
 import { applyDraftUpdate, type DraftUpdateProfileRecorder } from './drizzle-draft-write';
 import type { AuthoringDraftMutation } from './persistence';
 
@@ -88,7 +89,12 @@ export async function attachWorkshopDraftEntryContent(
   record: AttachEntryContentRecord,
 ): Promise<SingleAttachmentResult> {
   requireWorkshopCapability(record.actor, 'edit_owned_mod');
-  const scope = await readAuthorizedDraftPackageScope(transaction, record.actor, record.draftId);
+  const scope = await readAuthorizedDraftPackageScope(
+    transaction,
+    drizzleDraftAdmission,
+    record.actor,
+    record.draftId,
+  );
   const uploadIntentIds = [record.uploadIntentId];
   const attachmentFingerprint = record.mutationFingerprint;
   const outcome = await applyPreparedEntryContentUploads(transaction, {
@@ -98,7 +104,7 @@ export async function attachWorkshopDraftEntryContent(
     requiredPrivateUsageProfileIds: scope?.packageType === 'dlc' ? [record.actor.profileId] : [],
   }, async (afterFailedWrite): Promise<SingleAttachmentResult | null> => {
     const replayScope = afterFailedWrite
-      ? await readAuthorizedDraftPackageScope(transaction, record.actor, record.draftId)
+      ? await readAuthorizedDraftPackageScope(transaction, drizzleDraftAdmission, record.actor, record.draftId)
       : scope;
     if (!replayScope) return null;
     const replay = await readEntryContentAttachmentReplay(transaction, {

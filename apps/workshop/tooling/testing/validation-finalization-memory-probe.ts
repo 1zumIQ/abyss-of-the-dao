@@ -32,7 +32,7 @@ import { encodeValidationSnapshot } from '@daoyuan/validation/server/canonical';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 import { createStaticWorkshopValidationCatalogPort } from '@daoyuan/validation/testing/static-catalog';
 import { createWorkshopValidationService } from '@daoyuan/validation/server/service';
-import { readMaterializedAuthoringDraft } from '@daoyuan/editor/drafts/drizzle-draft-slices';
+import { drizzleDraftAdmission } from '@daoyuan/editor/authoring/server/drizzle-draft-admission';
 
 const profileId = '01890d57-02d8-7cc1-98a1-123456789aa0';
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
@@ -169,7 +169,7 @@ try {
   await seedFixture();
   const persistence = createDrizzleWorkshopValidationPersistence({
     blobEnvironment: 'preview',
-    readMaterializedDraft: readMaterializedAuthoringDraft,
+    drafts: drizzleDraftAdmission,
     releaseAuthoringSnapshotDecoder: {
       decode: (persisted: unknown) => packageReleaseAuthoringSnapshotCodec.decode(persisted).data,
     },

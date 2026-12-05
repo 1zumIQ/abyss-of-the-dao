@@ -4,7 +4,7 @@ import { ChevronDown, ChevronUp, FileCode2, WrapText } from 'lucide-react';
 import { Fragment, useEffect, useId, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 
 import { useTranslations } from '@daoyuan/i18n/react';
-import { SafeMarkdown } from '@daoyuan/registry/ui/SafeMarkdown';
+import { SafeMarkdown } from '@daoyuan/release-presentation/ui/SafeMarkdown';
 import {
   buildScriptReviewCodeHunks,
   buildScriptReviewSourceHunk,

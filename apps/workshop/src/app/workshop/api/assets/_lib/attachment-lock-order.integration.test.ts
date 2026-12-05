@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { drizzle } from 'drizzle-orm/pglite';
 
+import { drizzleDraftAdmission } from '@daoyuan/editor/authoring/server/drizzle-draft-admission';
 import { applyDraftUpdate } from '@daoyuan/editor/authoring/server/drizzle-draft-write';
 import { createWorkshopPackageDraft } from '@daoyuan/editor/authoring/server/package-create';
 import {
@@ -249,7 +250,7 @@ async function seedReadyPrivateImage(input: Readonly<{
 }
 
 function createImageService(attachedAt: Date) {
-  const persistence = createDrizzleWorkshopImageAttachmentPersistence(draftUpdates);
+  const persistence = createDrizzleWorkshopImageAttachmentPersistence(drizzleDraftAdmission, draftUpdates);
   return Object.freeze({
     async attachImage(
       actor: WorkshopActor,
