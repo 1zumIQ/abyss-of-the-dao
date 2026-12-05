@@ -710,6 +710,12 @@ function buildScriptMutation(
     )]),
   });
   if (scriptMutationChangesState(mutation)) {
+    // Saving the scripts again would not help: Helper's next save could still
+    // reach the other card, so this refusal comes first.
+    if (scriptCapture.helperIdentifiesCharacter === false) {
+      targetMaterializationFailure('character-scripts', 'character-scripts-namesake',
+        'Tavern Helper keys character scripts by display name, which another character shares');
+    }
     if (!scriptCapture.synchronized) {
       const synchronization = scriptCapture.synchronization;
       targetMaterializationFailure('character-scripts', 'character-scripts-unsynchronized',

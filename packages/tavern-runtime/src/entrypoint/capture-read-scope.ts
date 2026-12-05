@@ -35,6 +35,8 @@ import {
   readPersistedCharacter,
   readPersistedTavernSettings,
   readTavernHelperScopeScriptIds,
+  readTavernHelperKeysByAvatar,
+  readHelperCharacterKey,
   projectPersistedAdditionalBindings,
   compareLoadedCharacterScripts,
 } from './owner-host';
@@ -88,6 +90,7 @@ type CharacterScriptCapture = Readonly<{
   hostScriptIdsComplete: boolean;
   synchronized?: boolean;
   synchronization?: CharacterScriptSynchronization;
+  helperIdentifiesCharacter?: boolean;
 }>;
 
 function captureRawScriptTrees(frame: TavernFrame, trees: readonly unknown[]): readonly unknown[] {
@@ -587,15 +590,27 @@ function helperSavesCurrentCard(
   character: Readonly<Record<string, unknown>>,
   avatar: string,
 ): boolean | undefined {
-  let version: unknown;
+  let byAvatar: boolean | undefined;
   try {
-    version = frame.has('getTavernHelperVersion') ? frame.readTavernHelperVersion() : undefined;
+    byAvatar = readTavernHelperKeysByAvatar(frame);
   } catch { return undefined; }
-  const release = typeof version === 'string' ? /^(\d+)\.(\d+)\.\d+/u.exec(version) : null;
-  if (release === null) return undefined;
-  const major = Number(release[1]);
-  if (major > 4 || (major === 4 && Number(release[2]) >= 11)) return true;
+  if (byAvatar !== false) return byAvatar;
   return typeof character.name === 'string' && `${character.name}.png` === avatar;
+}
+
+/**
+ * Whether the installed Tavern Helper can tell the current card from every
+ * other: false when a release before 4.11.0, which keys character scripts by
+ * display name, sees another card with the same name. Undefined when Helper
+ * states no version; the owner's write then decides.
+ */
+function helperIdentifiesCharacter(
+  frame: TavernFrame,
+  state: ReturnType<typeof getCurrentCharacterRegexState>,
+): boolean | undefined {
+  try {
+    return readHelperCharacterKey(frame, state) !== null;
+  } catch { return undefined; }
 }
 
 /**
@@ -625,11 +640,13 @@ async function captureWorkshopCharacterScripts(
     ...comparison,
     ...(savesCurrentCard === undefined ? {} : { helperSavesCurrentCard: savesCurrentCard }),
   });
+  const identifiesCharacter = helperIdentifiesCharacter(frame, final);
   return Object.freeze({
     target: Object.freeze({ sessionIndex: initial.characterId, avatar: initial.avatar }),
     rawTrees: captureRawScriptTrees(frame, persisted),
     synchronized: comparison.loaded === 'compared' && comparison.differences?.length === 0,
     synchronization,
+    ...(identifiesCharacter === undefined ? {} : { helperIdentifiesCharacter: identifiesCharacter }),
     ...readTavernHelperScopeScriptIds(frame),
   });
 }
