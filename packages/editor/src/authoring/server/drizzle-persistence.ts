@@ -218,13 +218,18 @@ export async function persistNextVersionDraft(
       )
       .where(eq(workshopUnpublishedQuotaAllocations.packageRecordId, record.packageRecordId));
     if (retainedAllocation) {
-      const rejected = retainedAllocation.workflowStatus === 'rejected';
+      const { workflowStatus } = retainedAllocation;
+      const rejected = workflowStatus === 'rejected';
       return {
         ...failure(rejected ? 'PACKAGE_WORKFLOW_ACTIVE' : 'DRAFT_DATA_INVALID'),
         check: {
+          // With no active workflow, any other owner is a broken invariant:
+          // completed non-rejected work or an allocation without its workflow.
           reason: rejected
             ? 'rejected_work_retains_allocation'
-            : 'completed_work_retains_allocation',
+            : workflowStatus === null
+              ? 'allocation_without_workflow'
+              : 'completed_work_retains_allocation',
           expected: { allocationWorkItemId: null },
           observed: {
             allocationWorkItemId: retainedAllocation.workItemId,
