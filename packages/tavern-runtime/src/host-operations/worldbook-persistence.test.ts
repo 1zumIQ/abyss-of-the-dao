@@ -1,9 +1,10 @@
 // @vitest-environment node
 
 import { isDeepStrictEqual } from 'node:util';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createSillyTavernEmitter } from './__fixtures__/silly-tavern-emitter';
+import { createNativeWorldbookSave, NATIVE_WORLDBOOK_SAVE_DELAY_MS } from './__fixtures__/silly-tavern-world-info';
 import { HOST_READ_TIMEOUT_MS } from './errors';
 import { createHostOperationScope, type HostOperationScope } from './scope';
 import { connectTavernFrame } from './tavern-frame';
@@ -44,6 +45,13 @@ function page(nativeModule: Record<string, unknown> = {}) {
   return { cache, disk, eventSource, fetch, saveWorldInfo, submitted, save };
 }
 
+/** A SillyTavern page whose own saves go through its shared native debounce. */
+function sillyTavernPage() {
+  const host = page();
+  const nativeSave = createNativeWorldbookSave({ cache: host.cache, fetch: host.fetch, emit: host.eventSource.emit });
+  return { ...host, nativeSave };
+}
+
 // Native flushes retry dirty books in order. A failed edit stays dirty for the next flush.
 function tauriPage() {
   const dirtyWorldInfos = new Map<string, unknown>();
@@ -61,6 +69,10 @@ function tauriPage() {
   });
   return { ...host, dirtyWorldInfos, flushWorldInfoSaves };
 }
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe('native Worldbook persistence', () => {
   it('publishes the acknowledged edit after updating the active cache', async () => {
@@ -81,7 +93,7 @@ describe('native Worldbook persistence', () => {
     ['host-response-invalid', () => Response.json({ ok: false })],
   ] as const)('keeps the old document and sends no notification after %s', async (reason, response) => {
     const { save, fetch, cache, eventSource, submitted } = page();
-    cache.set(book, baseline);
+    cache.set(book, structuredClone(baseline));
     fetch.mockResolvedValue(response());
     const notified = vi.fn();
     eventSource.on(updated, notified);
@@ -116,7 +128,7 @@ describe('native Worldbook persistence', () => {
     { change: 'eviction', warm: true, duringWrite: undefined, expected: undefined },
   ])('reconciles the cache after $change during the HTTP write', async ({ warm, duringWrite, expected }) => {
     const { save, cache, fetch, eventSource } = page();
-    if (warm) cache.set(book, baseline);
+    if (warm) cache.set(book, structuredClone(baseline));
     const notified = vi.fn();
     eventSource.on(updated, notified);
     let respond!: (response: Response) => void;
@@ -127,7 +139,7 @@ describe('native Worldbook persistence', () => {
     expect(notified).not.toHaveBeenCalled();
 
     if (duringWrite === undefined) cache.delete(book);
-    else cache.set(book, duringWrite);
+    else cache.set(book, structuredClone(duringWrite));
     respond(Response.json({ ok: true }));
     await saving;
     expect(cache.get(book)).toEqual(expected);
@@ -135,23 +147,79 @@ describe('native Worldbook persistence', () => {
 
   it('leaves a debounced SillyTavern edit to another book intact', async () => {
     vi.useFakeTimers();
-    try {
-      const host = page();
-      let timer: ReturnType<typeof setTimeout>;
-      host.saveWorldInfo.mockImplementation(async (name, data, immediately) => {
-        clearTimeout(timer);
-        const persist = () => host.disk.set(name, data);
-        if (immediately) persist();
-        else timer = setTimeout(persist, 100);
-      });
-      await host.saveWorldInfo('Other', localEdit);
-      await host.save();
-      await vi.runAllTimersAsync();
+    const host = sillyTavernPage();
+    await host.nativeSave('Other', localEdit);
+    await host.save();
+    await vi.runAllTimersAsync();
 
-      expect(host.disk).toEqual(new Map([[book, target], ['Other', localEdit]]));
-    } finally {
-      vi.useRealTimers();
-    }
+    expect(host.disk).toEqual(new Map([[book, target], ['Other', localEdit]]));
+  });
+
+  it('hands a queued SillyTavern save of the book the acknowledged edit', async () => {
+    vi.useFakeTimers();
+    const host = sillyTavernPage();
+    // The editor saved its unchanged working copy; the save still waits in the debounce.
+    await host.nativeSave(book, structuredClone(baseline));
+    await host.save();
+    expect(host.disk.get(book)).toEqual(target);
+    await vi.runAllTimersAsync();
+
+    expect(host.fetch).toHaveBeenCalledTimes(2);
+    expect(host.disk.get(book)).toEqual(target);
+    expect(host.cache.get(book)).toEqual(target);
+  });
+
+  it('gives a SillyTavern save that starts during the HTTP write the Workshop edit', async () => {
+    vi.useFakeTimers();
+    const host = sillyTavernPage();
+    await host.nativeSave(book, structuredClone(baseline));
+    let respond!: () => void;
+    // The server commits the Workshop edit, then answers only after the native save.
+    host.fetch.mockImplementationOnce(async (_path, init) => {
+      const { name, data } = JSON.parse(String(init.body)) as { name: string; data: unknown };
+      host.disk.set(name, data);
+      await new Promise<void>((resolve) => { respond = resolve; });
+      return Response.json({ ok: true });
+    });
+    const saving = host.save();
+    await vi.advanceTimersByTimeAsync(NATIVE_WORLDBOOK_SAVE_DELAY_MS);
+    expect(host.fetch).toHaveBeenCalledTimes(2);
+    respond();
+    await saving;
+
+    expect(host.disk.get(book)).toEqual(target);
+    expect(host.cache.get(book)).toEqual(target);
+  });
+
+  it('leaves a queued SillyTavern save of the book with the old document after a rejected edit', async () => {
+    vi.useFakeTimers();
+    const host = sillyTavernPage();
+    await host.nativeSave(book, structuredClone(baseline));
+    host.fetch.mockResolvedValueOnce(new Response(null, { status: 500 }));
+    await expect(host.save()).rejects.toMatchObject({ reason: 'host-http-error' });
+    await vi.runAllTimersAsync();
+
+    expect(host.disk.get(book)).toEqual(baseline);
+    expect(host.cache.get(book)).toEqual(baseline);
+  });
+
+  it('keeps a change the editor saved on top of the Workshop document during a rejected edit', async () => {
+    vi.useFakeTimers();
+    const host = sillyTavernPage();
+    const working = structuredClone(baseline) as { entries: Record<string, unknown> };
+    await host.nativeSave(book, working);
+    let respond!: (response: Response) => void;
+    host.fetch.mockImplementationOnce(() => new Promise((resolve) => { respond = resolve; }));
+    const saving = host.save().catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(0);
+    // The editor's next change goes through the working copy it holds.
+    working.entries['4'] = { uid: 4 };
+    await host.nativeSave(book, working);
+    respond(new Response(null, { status: 500 }));
+    expect(await saving).toMatchObject({ reason: 'host-http-error' });
+    await vi.runAllTimersAsync();
+
+    expect(host.disk.get(book)).toEqual({ entries: { ...target.entries, '4': { uid: 4 } } });
   });
 
   it('flushes a pending TauriTavern edit before posting the Workshop book', async () => {
