@@ -692,7 +692,8 @@ describe('character creator redesigned workspace', () => {
     expect(view.getByText(ccText('Backstory'))).toBeTruthy();
   });
 
-  it('opens the overview as a sheet from the dock on a narrow frame and returns focus when closed', async () => {
+  /** A phone-width frame: the overview becomes a sheet opened from the dock. */
+  function useNarrowFrame() {
     const original = globalThis.ResizeObserver;
     globalThis.ResizeObserver = class {
       constructor(private readonly callback: ResizeObserverCallback) {}
@@ -701,6 +702,9 @@ describe('character creator redesigned workspace', () => {
       disconnect() {}
     } as unknown as typeof ResizeObserver;
     cleanup.push(() => { globalThis.ResizeObserver = original; });
+  }
+  it('opens the overview as a sheet from the dock on a narrow frame and returns focus when closed', async () => {
+    useNarrowFrame();
     const draft = createOpeningDraft();
     draft.protagonist.name = '林青';
     const view = renderCreator(draft);
@@ -714,6 +718,32 @@ describe('character creator redesigned workspace', () => {
     fireEvent.keyDown(sheet, { key: 'Escape' });
     await nextTick(); await nextTick();
     expect(view.queryByRole('dialog', { name: '林青' })).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('closes the sheet from its own edit link and moves focus to the field the link names', async () => {
+    useNarrowFrame();
+    const view = renderCreator(createOpeningDraft());
+    await nextTick();
+    await clickAndRender(view.getByRole('button', { name: ccText('Open opening overview') }));
+    const sheet = view.getByRole('dialog', { name: ccText('Name not entered') });
+    await clickAndRender(within(sheet).getByRole('button', { name: ccText('Complete {section}', { section: ccText('Character and mode') }) }));
+    await nextTick();
+    expect(view.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(view.getByRole('textbox', { name: new RegExp(`^${ccText('Name')}`, 'u') }));
+  });
+
+  it('closes the sheet on Escape after a tap outside it has moved focus to the page', async () => {
+    useNarrowFrame();
+    const view = renderCreator(createOpeningDraft());
+    await nextTick();
+    const trigger = view.getByRole('button', { name: ccText('Open opening overview') });
+    await clickAndRender(trigger);
+    expect(view.getByRole('dialog')).toBeTruthy();
+    (document.activeElement as HTMLElement).blur();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    await nextTick(); await nextTick();
+    expect(view.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(trigger);
   });
 });
