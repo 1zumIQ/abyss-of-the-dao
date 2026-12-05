@@ -7,6 +7,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   authError,
   authServiceUnavailable,
+  clearOAuthStateCookie,
   createOAuthStartErrorResponse,
   defineAuthRoute,
   isDiscordOAuthStartFormRequest,
@@ -64,13 +65,21 @@ export const POST = defineAuthRoute<NextRequest>({
 
 export const GET = defineAuthRoute<NextRequest>({
   operation: 'start_discord_attempt',
-  async handler(request, { stage }) {
+  async handler(request, { stage, fail }) {
     const config = readDiscordOAuthRuntimeConfig();
-    const started = await startDiscordOAuthAttempt(request.nextUrl.searchParams, config, {
+    const started = await startDiscordOAuthAttempt(request, config, {
       createDpopAttemptRepository: () => createRuntimeDpopAttemptRepository(config.environment),
       createExternalEmbedAttemptRepository: () => createRuntimeExternalEmbedAttemptRepository(config.environment),
     }, stage);
-    if (!started) return authError('INVALID_REQUEST', 400);
+    if (started.kind === 'invalid') return authError('INVALID_REQUEST', 400);
+    if (started.kind === 'unsettled') {
+      // The claim may have committed and lost only its reply. Keeping the
+      // claim token lets this browser's next start of the attempt recover it.
+      const failure = fail(started.error);
+      const response = new NextResponse(failure.body, failure);
+      setOAuthStateCookie(response, config, started.claimCookie.name, started.claimCookie.value);
+      return response;
+    }
     const { stateCookie } = started;
     const response = withoutReferrer(NextResponse.redirect(started.authorizeUrl, 302));
     setOAuthStateCookie(
@@ -79,6 +88,7 @@ export const GET = defineAuthRoute<NextRequest>({
       stateCookie.name,
       stateCookie.value,
     );
+    if (started.claimCookieName) clearOAuthStateCookie(response, config, started.claimCookieName);
     return response;
   },
 });
