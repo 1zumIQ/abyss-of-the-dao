@@ -4,7 +4,7 @@ import { type ReactNode } from 'react';
 
 import { agentModelName } from '@daoyuan/agent-runtime/settings';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
-import { SafeMarkdown } from '@daoyuan/registry/ui/SafeMarkdown';
+import { SafeMarkdown } from '@daoyuan/release-presentation/ui/SafeMarkdown';
 import type { ScriptReviewFailureDataV1 } from '@daoyuan/script-review/domain/attempt';
 import type { ScriptReviewAgentRouting } from '@daoyuan/script-review/domain/report';
 import type { ScriptReviewReportBody } from '@daoyuan/script-review/domain/report-view';

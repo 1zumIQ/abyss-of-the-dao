@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { translate } from '@daoyuan/i18n/core';
-import { registryMessages } from '@daoyuan/registry/messages';
+import { releasePresentationMessages } from '@daoyuan/release-presentation/messages';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
@@ -247,7 +247,7 @@ describe('EntryView', () => {
     const sources = screen.getAllByRole('code').map((element) => element.textContent);
     expect(sources).toContain(code);
     expect(sources.some((source) => /"rounds": 3/u.test(source ?? ''))).toBe(true);
-    expect(screen.getByText(`Reset · ${translate(registryMessages, 'en', 'script_button_hidden')}`)).toBeVisible();
+    expect(screen.getByText(`Reset · ${translate(releasePresentationMessages, 'en', 'script_button_hidden')}`)).toBeVisible();
     // Author code must never become live DOM or run.
     expect(view.container.querySelector('script, iframe, img')).toBeNull();
     expect((globalThis as { __reviewScriptRan?: boolean }).__reviewScriptRan).toBeUndefined();

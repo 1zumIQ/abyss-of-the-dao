@@ -82,6 +82,7 @@
     "@daoyuan/previewer": "workspace:*",
     "@daoyuan/publication": "workspace:*",
     "@daoyuan/registry": "workspace:*",
+    "@daoyuan/release-presentation": "workspace:*",
     "@daoyuan/review": "workspace:*",
     "@daoyuan/rules": "workspace:*",
     "@daoyuan/schema": "workspace:*",

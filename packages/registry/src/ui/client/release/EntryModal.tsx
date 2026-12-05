@@ -11,20 +11,20 @@ import { ModalEntryLayout } from '@daoyuan/modal/entry';
 import type {
   ConsumerReleaseEntryDetailPageV1,
 } from '@daoyuan/registry/domain/release-document-presentation';
+import { formatBytes } from '@daoyuan/release-presentation/domain/format-bytes';
 import {
   entryKindLabelForLocale,
-  formatBytes,
   worldbookPositionLabelsForLocale,
 } from '@daoyuan/registry/domain/presentation';
-import { openingModeLabel } from '@daoyuan/registry/domain/opening-preset-fields';
+import { openingModeLabel } from '@daoyuan/release-presentation/domain/opening-preset-fields';
 import {
   entryEnabledBadgeVariant,
   entryRecursionBadgeVariant,
-} from '@daoyuan/registry/ui/entry-badge-tones';
-import { OpeningPresetDetails } from '@daoyuan/registry/ui/OpeningPresetValues';
+} from '@daoyuan/release-presentation/ui/entry-badge-tones';
+import { OpeningPresetDetails } from '@daoyuan/release-presentation/ui/OpeningPresetValues';
 import { Badge } from '@daoyuan/ui/badge';
 
-import { ConsumerReleaseTextFragment } from './ConsumerReleaseTextFragment';
+import { ConsumerReleaseTextFragment } from '@daoyuan/release-presentation/ui/client/ConsumerReleaseTextFragment';
 import { WorkshopEntryModalContent } from '../WorkshopEntryModalContent';
 import { EntryDetailSettings, EntryModalSummaryHead, registryEntryKind } from './kinds';
 

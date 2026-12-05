@@ -12,7 +12,7 @@ import {
 } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryProvider';
 
 import '@daoyuan/registry/ui/registry.css';
-import '@daoyuan/registry/ui/workshop-modal.css';
+import '@daoyuan/release-presentation/ui/workshop-modal.css';
 
 export default function WorkshopConsumerLayout({ children }: Readonly<{
   children: ReactNode;

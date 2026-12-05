@@ -5,13 +5,13 @@ import { messages } from './messages';
 
 import { ModalEntryLayout } from '@daoyuan/modal/entry';
 
-import { OPENING_MODE_LABELS } from '@daoyuan/registry/domain/opening-preset-fields';
+import { OPENING_MODE_LABELS } from '@daoyuan/release-presentation/domain/opening-preset-fields';
 import type {
   ReviewSubmissionEntryRawTransport,
   ReviewSubmissionSectionTransport,
 } from '@daoyuan/review/domain';
-import { OpeningPresetDetails } from '@daoyuan/registry/ui/OpeningPresetValues';
-import { ConsumerReleaseTextFragment } from '@daoyuan/registry/ui/client/release/ConsumerReleaseTextFragment';
+import { OpeningPresetDetails } from '@daoyuan/release-presentation/ui/OpeningPresetValues';
+import { ConsumerReleaseTextFragment } from '@daoyuan/release-presentation/ui/client/ConsumerReleaseTextFragment';
 import { Badge } from '@daoyuan/ui/badge';
 import { EntryView } from '@daoyuan/review/ui/display/EntryView';
 import {
@@ -20,7 +20,7 @@ import {
 
 import { ModalSummaryHead, reviewEntryKind } from '../kinds';
 
-import '@daoyuan/registry/ui/workshop-modal.css';
+import '@daoyuan/release-presentation/ui/workshop-modal.css';
 
 type OpeningPresetSection = Extract<
   ReviewSubmissionSectionTransport,

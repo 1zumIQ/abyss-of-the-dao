@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { reviewEntryContent } from '@daoyuan/review/content-diff';
+import { reviewEntryContent } from '@daoyuan/domain/content-diff/computation';
 import {
   WORKSHOP_PACKAGE_TYPES,
   workshopPublisherIdOf,
@@ -21,7 +21,7 @@ import {
   type ReviewDiffDataV1,
 } from '@daoyuan/domain/content-diff';
 import { ResolverVersion } from '@daoyuan/domain/resolution/contracts';
-import { createReadmePreview } from '@daoyuan/registry/domain/readme-preview';
+import { createReadmePreview } from '@daoyuan/domain/readme-preview';
 import {
   hasWorkshopReviewCapability,
   type WorkshopActor,

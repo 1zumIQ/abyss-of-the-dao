@@ -10,6 +10,7 @@ import {
 import {
   createWorkshopImageNormalizationOperations,
 } from '@daoyuan/assets/server/normalization-operations';
+import { drizzleDraftAdmission } from '@daoyuan/editor/authoring/server/drizzle-draft-admission';
 import { normalizeWorkshopImage } from '#workshop/provider/image-normalizer';
 import {
   createWorkshopBlobPlatform,
@@ -26,7 +27,7 @@ import { projectWorkshopAssetError } from './http';
 export const workshopAssetNormalizeUploadHandler =
   createWorkshopAssetNormalizationHttpHandler({
     createOperations: () => createWorkshopImageNormalizationOperations({
-      persistence: createDrizzleWorkshopImageNormalizationPersistence(),
+      persistence: createDrizzleWorkshopImageNormalizationPersistence(drizzleDraftAdmission),
       requestIdentity: createWorkshopRegistryBackedRequestIdentity(),
       blobPlatform: createWorkshopBlobPlatform(),
       normalizeImage: normalizeWorkshopImage,

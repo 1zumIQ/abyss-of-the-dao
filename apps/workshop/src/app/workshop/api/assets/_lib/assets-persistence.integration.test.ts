@@ -6,6 +6,7 @@ import sharp from 'sharp';
 
 import { createMemoryBlobPlatform } from '@daoyuan/assets/testing/memory-blob-platform';
 
+import { drizzleDraftAdmission } from '@daoyuan/editor/authoring/server/drizzle-draft-admission';
 import { applyDraftUpdate } from '@daoyuan/editor/authoring/server/drizzle-draft-write';
 import { createWorkshopPackageDraft } from '@daoyuan/editor/authoring/server/package-create';
 import {
@@ -24,7 +25,7 @@ import {
   createWorkshopPGliteTestDatabase,
   withReplicaFixtureWrites,
 } from '@daoyuan/database/testing/workshop/pglite';
-import { asServerOwnedPathname } from '@daoyuan/blob/workshop';
+import { asServerOwnedPathname, buildPrivateImageBlobPathname } from '@daoyuan/blob/workshop';
 import {
   createDrizzleWorkshopImagePreviewPersistence,
 } from '@daoyuan/editor/authoring/server/drizzle-image-preview-persistence';
@@ -138,9 +139,9 @@ function createAssetTestOperations(options: AssetTestOperationsOptions) {
       return { actor: operationActor, created: false, lookupKeyRotated: false, result: decision.value };
     },
   };
-  const uploadPersistence = createDrizzleWorkshopImageUploadPersistence();
-  const normalizationPersistence = createDrizzleWorkshopImageNormalizationPersistence();
-  const attachmentPersistence = createDrizzleWorkshopImageAttachmentPersistence(draftUpdates);
+  const uploadPersistence = createDrizzleWorkshopImageUploadPersistence(drizzleDraftAdmission);
+  const normalizationPersistence = createDrizzleWorkshopImageNormalizationPersistence(drizzleDraftAdmission);
+  const attachmentPersistence = createDrizzleWorkshopImageAttachmentPersistence(drizzleDraftAdmission, draftUpdates);
   const shared = {
     environment: 'preview' as const,
     generateId: options.generateId,
@@ -646,6 +647,125 @@ async function attachDraftImage() {
   const bytes = new Uint8Array(await new Response(stored.stream).arrayBuffer());
   return Object.freeze({ assetId: attached.data.assetId, bytes });
 }
+
+const frozenDraftNormalization = createDrizzleWorkshopImageNormalizationPersistence(drizzleDraftAdmission);
+
+/**
+ * Claims a normalization, planning its object when asked, and then freezes
+ * the Draft at a known time, as a Submission would.
+ */
+async function claimNormalizationBeforeFreeze(planned: boolean) {
+  let generatedId = 0x7400;
+  const generateId = () => `019b1022-8a8e-7a86-96e8-3d458ac3${(generatedId++).toString(16).padStart(4, '0')}`;
+  const startedAt = new Date();
+  const frozenAt = new Date(startedAt.getTime() - 1_000);
+  const service = createAssetTestOperations({
+    blobPlatform: createMemoryBlobPlatform().platform,
+    generateId,
+    now: () => new Date(startedAt),
+  });
+  const bytes = await sharp({
+    create: { width: 2, height: 2, channels: 3, background: '#204010' },
+  }).png().toBuffer();
+  const begun = await service.beginUpload({
+    schemaVersion: 1,
+    data: { draftId, clientRequestId: generateId(), declaredByteLength: bytes.byteLength, declaredMediaType: 'image/png' },
+  });
+  const claim = await inTransaction((transaction) => frozenDraftNormalization.claimNormalization(transaction, {
+    actor,
+    environment: 'preview',
+    uploadIntentId: begun.data.uploadIntentId,
+    claimedAt: startedAt,
+    receivedByteLength: bytes.byteLength,
+    receivedMediaType: 'image/png',
+  })).then(unwrapImagePersistenceResult);
+  const normalized = await normalizeWorkshopImage({ bytes, declaredMediaType: 'image/png' });
+  const pathname = buildPrivateImageBlobPathname({
+    packageRecordId,
+    draftId,
+    privateObjectId: claim.privateObjectId,
+    sha256: normalized.metadata.sha256,
+  });
+  if (planned) {
+    await inTransaction((transaction) => frozenDraftNormalization.planNormalizedImage(transaction, {
+      claim,
+      pathname,
+      metadata: normalized.metadata,
+      plannedAt: startedAt,
+    })).then(unwrapImagePersistenceResult);
+  }
+  await database.query(
+    'update workshop_authoring_drafts set frozen_at = $2 where draft_id = $1',
+    [draftId, frozenAt],
+  );
+  return Object.freeze({ claim, pathname, metadata: normalized.metadata, startedAt, frozenAt, generateId });
+}
+
+async function readSettlement(uploadIntentId: string) {
+  const { rows } = await database.query<{ state: string; frozen_at: Date | null }>(`
+    select intent.state, draft.frozen_at
+    from workshop_image_upload_intents intent
+    join workshop_authoring_drafts draft on draft.draft_id = $2
+    where intent.upload_intent_id = $1
+  `, [uploadIntentId, draftId], { rowMode: 'object' });
+  return rows[0];
+}
+
+// These cases bind Editor's Draft admission, whose locks decide what a frozen Draft admits.
+describe('Image normalization once the Draft freezes', () => {
+  it.each([
+    { phase: 'before its plan', planned: false },
+    { phase: 'after its plan', planned: true },
+  ])('settles a failure $phase and leaves the Draft frozen', async ({ planned }) => {
+    const { claim, startedAt, frozenAt, generateId } = await claimNormalizationBeforeFreeze(planned);
+    const gcOutboxId = generateId();
+
+    await expect(inTransaction((transaction) => frozenDraftNormalization.failNormalization(transaction, {
+      claim,
+      failureCode: 'NORMALIZATION_FAILED',
+      failedAt: new Date(startedAt.getTime() + 1_000),
+      gcOutboxId,
+    }))).resolves.toEqual({ ok: true, value: { gcOutboxId: planned ? gcOutboxId : null } });
+    await expect(readSettlement(claim.uploadIntentId)).resolves.toEqual({ state: 'failed', frozen_at: frozenAt });
+  });
+
+  it.each([
+    {
+      stage: 'plan',
+      planned: false,
+      attempt: (frozen: Awaited<ReturnType<typeof claimNormalizationBeforeFreeze>>) => inTransaction(
+        (transaction) => frozenDraftNormalization.planNormalizedImage(transaction, {
+          claim: frozen.claim,
+          pathname: frozen.pathname,
+          metadata: frozen.metadata,
+          plannedAt: frozen.startedAt,
+        }),
+      ),
+    },
+    {
+      stage: 'finalize',
+      planned: true,
+      attempt: (frozen: Awaited<ReturnType<typeof claimNormalizationBeforeFreeze>>) => inTransaction(
+        (transaction) => frozenDraftNormalization.finalizeNormalization(transaction, {
+          claim: frozen.claim,
+          pathname: frozen.pathname,
+          metadata: frozen.metadata,
+          blobUrl: `https://private-blob.example/${frozen.pathname}`,
+          etag: 'normalized-etag',
+          completedAt: frozen.startedAt,
+        }),
+      ),
+    },
+  ])('refuses to $stage a claimed upload', async ({ planned, attempt }) => {
+    const frozen = await claimNormalizationBeforeFreeze(planned);
+
+    await expect(attempt(frozen)).resolves.toEqual({ ok: false, code: 'UPLOAD_INTENT_STATE_CONFLICT' });
+    await expect(readSettlement(frozen.claim.uploadIntentId)).resolves.toEqual({
+      state: 'processing',
+      frozen_at: frozen.frozenAt,
+    });
+  });
+});
 
 function readDraftAssetPreview(assetId: string) {
   return inTransaction((transaction) => (

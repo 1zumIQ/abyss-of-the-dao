@@ -30,11 +30,6 @@ const compactPublishedDateFormatter = (locale: Locale) => new Intl.DateTimeForma
 });
 const compactPublishedDateFormatters = { en: compactPublishedDateFormatter('en'), zh: compactPublishedDateFormatter('zh') };
 
-const compactNumberFormatter = (locale: Locale) => new Intl.NumberFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
-  maximumFractionDigits: 1,
-});
-const compactNumberFormatters = { en: compactNumberFormatter('en'), zh: compactNumberFormatter('zh') };
-
 const compactCountFormatter = (locale: Locale) => new Intl.NumberFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
   compactDisplay: 'short',
   maximumFractionDigits: 1,
@@ -75,14 +70,6 @@ export function formatPublishedDate(value: string, locale: Locale = DEFAULT_LOCA
 /** Compact publication date for dense card metadata, avoiding long date labels. */
 export function formatPublishedDateCompact(value: string, locale: Locale = DEFAULT_LOCALE): string {
   return compactPublishedDateFormatters[locale].format(new Date(value));
-}
-
-export function formatBytes(value: number, locale: Locale = DEFAULT_LOCALE): string {
-  if (value < 1_024) return `${value} B`;
-  if (value < 1_024 ** 2) {
-    return `${compactNumberFormatters[locale].format(value / 1_024)} KiB`;
-  }
-  return `${compactNumberFormatters[locale].format(value / (1_024 ** 2))} MiB`;
 }
 
 export function formatCompactCount(value: number, locale: Locale = DEFAULT_LOCALE): string {

@@ -9,7 +9,7 @@ import type { ConsumerReleaseAssetItemV1 } from '@daoyuan/registry/domain/releas
 import {
   ReleaseImageGallery,
   type ReleaseGalleryImage,
-} from '../ReleaseImageGallery';
+} from '@daoyuan/release-presentation/ui/client/ReleaseImageGallery';
 
 export function AssetsSection({
   images,

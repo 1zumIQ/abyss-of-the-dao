@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
-import { workshopPackageTagLabel } from '@daoyuan/registry/domain/package-tags';
+import { workshopPackageTagLabel } from '@daoyuan/release-presentation/domain/package-tags';
 import { uiMessages } from '@daoyuan/ui/messages';
 import type {
   WorkshopAuthoringAssetsReadModelV1,

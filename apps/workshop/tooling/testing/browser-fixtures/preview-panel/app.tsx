@@ -25,7 +25,7 @@ import { previewDetails, previewProjection, unavailable } from '@daoyuan/preview
 import { registry, release, releasePage } from './read-models';
 
 import '@daoyuan/registry/ui/registry.css';
-import '@daoyuan/registry/ui/workshop-modal.css';
+import '@daoyuan/release-presentation/ui/workshop-modal.css';
 import './fixture.css';
 
 const parameters = new URLSearchParams(window.location.search);
