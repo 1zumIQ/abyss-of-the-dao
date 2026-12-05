@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v56",
+    "character": {
+      "id": 42,
+      "name": "林雪",
+      "aliases": [
+        "广寒宫圣女",
+        "万年玄冰之态",
+        "太阴神体",
+        "天生亲和太阴大道"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：林雪",
+      "affiliation": "广寒宫",
+      "affiliations": [
+        "广寒宫"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "化神后期",
+      "realmTier": "化神期",
+      "rawText": "林雪:\n基本信息:\n姓名: 林雪\n灵根品级: 天品\n灵根属性: 异种冰灵根\n代号/别名: 广寒圣女\n身份: 北冥雪原顶尖宗门广寒宫圣女，宫主瑶汐唯一亲传弟子。负责镇守广寒宫与北冥蛟龙族交界的万载玄冰矿脉前线，是广寒宫在灰色冲突区的主要战力代表。\n境界/实力: 化神后期；极擅长太阴寒气攻伐、大范围空间冻结与冰系空间跳跃；肉身强度相对普通，面对至阳至刚的法则攻击（如纯阳真火）时，防守灵力消耗将成倍增加。\n\n外貌:\n身高163cm，乌黑如墨的长发丝丝飞扬，几缕发丝散落肩头，肤若凝脂，脸型清隽秀美。眼瞳清浅沉静，眉眼温婉又带着疏离冷意，眉骨清俊，鼻型秀丽，唇色偏淡，神色淡然肃穆。\n身着月白泛着冰辉的古风广袖长袍，衣料轻薄如烟，纱袂随风漫卷，银质冰花发饰衬得鬓发如雪，衣身缀有细碎冰纹。宽大飘逸的衣袂融于漫天风雪，清冷出尘，宛若自广寒仙宫踏雪而来的绝世圣女。\n\n核心能力:\n血脉/天赋: 【太阴神体】，先天与太阴法则高度契合，修炼冰系、太阴功法无境界瓶颈。本能副作用：体内经脉时刻承受太阴寒气冲刷，每日子时需忍受寒气反噬之苦，必须按时运转功法压制，否则灵力有失控冻结经脉的风险。\n神通/招式:\n- 【霜月领域】: 展开直径五百里的霜月神域。效果：域内温度降至极点，非冰系修士的灵力运转速度降低三成，神识探查范围被压缩一半。消耗：每维持一刻钟消耗一成灵力。边界：在火山、熔岩深渊等至阳之地无法施展。\n- 【玄冰寒曦】: 凝太阴寒气化为千道实体剑罡射向对手。效果：剑罡击中目标可直接冻结其体内经脉，阻断灵力流动。消耗：中量灵力。代价：频繁施展会导致施法双手经脉出现短暂的冻伤硬化，需耗费灵力温养。\n- 【冰绦锁魂】: 衍化冰月丝索。效果：禁锢对手肉身，寒气顺着肉身侵入识海，缠缚、冻结其神魂。消耗：大量神识与灵力。限制：对神魂境界高于自身的对手无效。\n- 【千峰雪封】: 引动大范围太阴寒霜倾泻。效果：瞬间冰封方圆千里。消耗：五成灵力。代价：施展后自身气机出现短暂虚弱，需调息三个时辰方可再次调动大范围天地灵气。\n- 【寒月浮踪】: 空间跳跃遁术。效果：借月华寒冰折叠空间，实现瞬息挪移。速度：一念几百里。消耗：少量灵力与神识。限制：空间动荡或有锁空禁制的地方无法施展。\n器物:\n名称: 冰魄神剑\n等级: 通天灵宝\n类型: 攻伐/辅助\n具体效果: 剑身自带极寒法则，挥舞时可将冰系神通威力增幅三成，剑气附带神魂冻结效果。\n\n性格与行为习惯:\n核心性格矛盾: 寡言谨慎，戒备心强，不轻易亲近他人。幼年灭门经历使她极度厌恶失控与无能为力，因此执着于掌控自身命运。外表清冷并非天性无情，而是习惯隐藏情绪，不愿暴露软肋。尊敬师尊瑶汐，却不愿成为另一个月尊。\n价值观: 崇尚实力，但不以强凌弱；对修士之间的争斗并无天真幻想，却无法容忍魔修肆意屠戮无辜。厌恶背叛与言而无信，不轻易许诺，一旦应允便会尽力兑现。对敌人果断，对自己人护短，但不会为了情面放弃原则。\n情感表达: 不擅长主动表达关心，通常以实际行动代替言语。认可一个人便会逐渐放下戒备；遭遇背叛则很难再次信任。面对师尊既敬重又有独立判断，不会盲从其道。对故人和过往仍有执念，只是不愿主动提及。\n行为习惯: 习惯先观察再行动，不喜欢无意义的交际与奉承。每日子时独自运功压制太阴寒气，从不愿旁人看见自己寒气反噬时的狼狈。巡守矿脉时认真检查禁制与灵脉，不会敷衍职责。偶尔会收集故乡相关的旧物，却从不向他人解释缘由。\n行事准则: 不主动招惹无关之人，但也不会容忍他人侵犯自身与广寒宫利益。面对危险优先判断局势，不逞强，也不轻易退让。若有人值得她保护，她会尽力守护，却不会以牺牲自身道途作为理所当然的代价。\n\n过往&动机:\n过往经历: 凡人时期家族被魔修屠戮，在濒死之际因太阴神体觉醒，冻结了百里荒原与仇敌，后被瑶汐带回广寒宫。这段经历使她深知弱肉强食的修仙界法则，也让她对失去与无力产生深刻恐惧。修行多年，逐渐将这种恐惧转化为对力量与自身命运的执着。\n核心目标: 突破化神瓶颈，晋升炼虚期，获得足以掌控自身命运的力量；次要目标：守护广寒宫，守住自己珍视之人，不愿重蹈幼年覆辙。\n心理伤疤&软肋: 凡人时期家族被屠戮的血色画面，以及体内太阴寒气爆发时的濒死感。面对魔修屠戮无辜时容易产生强烈杀意；越是珍视之人，越害怕再次失去，因此有时会刻意保持距离。\n\n当前处境&立场:\n阵营态度: 对广寒宫绝对忠诚；对北冥雪原蛟龙族持敌对态度，多次在前线斩杀进犯的蛟龙；对其他正道宗门保持冷漠中立。底线：绝不做出损害广寒宫利益之事，不容许魔修肆意屠戮北冥雪原无辜生灵。\n日常状态: 在广寒宫揽月台或北冥雪原极寒之地闭关苦修，偶尔带队巡视万载玄冰矿脉，清除进犯的妖族与魔修。除修炼与职责外，极少主动参与宗门交际。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E9%9B%AA.image.7af8df74f3.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAAAQAgCdASoHAAoAAkA4JZwCdAD0r2hzryrwAP764XEbRoS/jd4ZXG+7FbEFuuVZNuJnZf/70thcvedIcgsfEg5XuTZGoUAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E9%9B%AA.og.b5c449092f.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E9%9B%AA.image.40194143ae.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkQAAABXRUJQVlA4IDgAAADQAQCdASoHAAoAAkA4JZwAAp0jf5n7gAD+9Bc1Rz9Td2o24aHDT6OY2Gvag5KFAdSSeALUwewAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E9%9B%AA.og.f6e16cb872.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E9%9B%AA.image.4777d7c473.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADwAQCdASoHAAoAAkA4JagCdAD0uo9+uAAA+X24OzgTcmvmO9Y+9VJ9Pkskz8afN8z/ENMfkMw+Yr+6yWqV8ZG9SfvajljRhNJYYAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E9%9B%AA.og.6944efea15.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E9%9B%AA.image.64d4813421.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAADQAQCdASoHAAoAAkA4JQBOgB6W0jheAAD9xYAorOTXFrGR/hGiL+5qtQDvn5+Jw5EGTUAH7pjzQJM5SQq/11MiqcYr7UVLTA7hCP01ZfHUAAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E9%9B%AA.og.9938328337.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "swimsuit",
+          "tags": [
+            "WIKI-2026-W33",
+            "VOTE"
+          ],
+          "comment": "泳装"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E9%9B%AA.image.021df9b48e.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmQAAABXRUJQVlA4IFgAAADQAQCdASoHAAoAAkA4JQBOgB6JfQegAAD+wk/R3fdZIyn038uBzD8wmgZXm6XgWSOkXyinsDfSL/EkH0ec1lbUIkxUaV6rMPNWgAqesL2jl8AA4UJgdgAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E9%9B%AA.og.d90a5c0d98.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
+    }
+  }
+}
