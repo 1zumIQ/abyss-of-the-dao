@@ -448,17 +448,17 @@ describe('Workshop Tavern protocol codecs', () => {
     const current = workshopTavernHostMessageCodec.encode(data);
 
     // Wire contract: the host message envelope version.
-    expect(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION).toBe(10);
-    // A message without a write-conflict reason stays readable by shipped v9 pages.
+    expect(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION).toBe(11);
+    // A message without a v10 or v11 reason stays readable by shipped v9 pages.
     expect(current.schemaVersion).toBe(9);
-    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, 10]) {
+    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, 10, 11]) {
       expect(workshopTavernHostMessageCodec.decode({
         schemaVersion,
         data,
       }).data).toEqual(data);
     }
     expect(workshopTavernHostMessageCodec.safeDecode({
-      schemaVersion: 11,
+      schemaVersion: 12,
       data,
     }).success).toBe(false);
   });
@@ -1241,6 +1241,27 @@ describe('Workshop Tavern protocol codecs', () => {
           diagnostic: { ...refusal.diagnostic, reason: 'unexpected-error' },
         });
       });
+    });
+
+    it('names a script namesake only in host V11', () => {
+      const namesake = {
+        ...failure,
+        code: 'verification-failed' as const,
+        partial: false,
+        diagnostic: {
+          stage: 'target-materialization' as const,
+          field: 'character-scripts' as const,
+          reason: 'character-scripts-namesake' as const,
+        },
+        evidence: {},
+      };
+      const encoded = workshopTavernHostMessageCodec.encode(namesake);
+      expect(encoded.schemaVersion).toBe(11);
+      expect(workshopTavernHostMessageCodec.decode(JSON.parse(JSON.stringify(encoded))).data).toEqual(namesake);
+      // Shipped v9 and v10 readers would reject the reason, so it never travels as either.
+      for (const schemaVersion of [9, 10]) {
+        expect(workshopTavernHostMessageCodec.safeDecode({ schemaVersion, data: namesake }).success).toBe(false);
+      }
     });
 
     it('round-trips v9 evidence and refuses content or unknown facts', () => {
