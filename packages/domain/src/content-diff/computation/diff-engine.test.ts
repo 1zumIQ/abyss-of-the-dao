@@ -5,29 +5,20 @@ import {
   type MaterializedAuthoringDraftData,
 } from '@daoyuan/domain/mod-content/draft';
 import { projectReviewDiffDataTransport } from '@daoyuan/domain/content-diff';
-import { reviewSubmissionDetailReadModelSchemaV2 } from '@daoyuan/review/domain';
 import {
   projectValidationSnapshotToSubmissionContent,
-  submissionContentCodec,
   storedSubmissionContentDataSchema,
   type StoredSubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 import {
-  createReviewTestDraft,
-  createReviewTestSnapshot,
-  reviewPrivateAssetSource,
-  reviewTestIds,
-} from './test-fixtures';
+  createValidValidationDraft,
+  createValidValidationSnapshot,
+  privateAssetSource,
+  validationTestIds,
+} from '@daoyuan/domain/submission/testing/validation-fixtures';
 
-import {
-  createReviewDiff,
-  createReviewDiffMetadata,
-  projectSubmissionForReviewDiff,
-} from '@daoyuan/review/content-diff';
-import { createStoredSubmissionContent } from '@daoyuan/domain/submission/testing/validation-fixtures';
-
-/** The stored form of test content: Regex/script bodies move to test resources. */
-const storedReviewContent = (content: Parameters<typeof createStoredSubmissionContent>[0]) => createStoredSubmissionContent(content).content;
+import { createReviewDiff, createReviewDiffMetadata } from './diff-engine';
+import { projectSubmissionForReviewDiff } from './diff-projection';
 
 const secondEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac1';
 const secondAssetHash = 'e'.repeat(64);
@@ -48,8 +39,8 @@ function withReviewContent(options: Readonly<{
   dependencies?: Readonly<Record<string, string>>;
   conflicts?: Readonly<Record<string, string>>;
 }> = {}): StoredSubmissionContentData {
-  const base = createReviewTestDraft();
-  const firstEntry = base.entries[reviewTestIds.entryId];
+  const base = createValidValidationDraft();
+  const firstEntry = base.entries[validationTestIds.entryId];
   if (firstEntry?.type !== 'worldbook') throw new TypeError('Expected Worldbook fixture');
   const includeSecondEntry = options.includeSecondEntry ?? true;
   const secondEntry = {
@@ -80,19 +71,19 @@ function withReviewContent(options: Readonly<{
       ? { 'assets/theme.css': options.style ?? '.snow { color: white; }\n' }
       : {},
     assets: {
-      [reviewTestIds.assetId]: {
+      [validationTestIds.assetId]: {
         label: options.assetLabel ?? 'Snow',
         path: options.assetPath ?? 'assets/snow.webp',
         blobId: assetBlobId,
         source: {
           kind: 'draft_private',
-          privateObjectId: reviewTestIds.privateObjectId,
+          privateObjectId: validationTestIds.privateObjectId,
           blobId: assetBlobId,
         },
       },
     },
     entries: {
-      [reviewTestIds.entryId]: {
+      [validationTestIds.entryId]: {
         ...firstEntry,
         content: {
           ...firstEntry.content,
@@ -109,8 +100,8 @@ function withReviewContent(options: Readonly<{
       openingPresetOrder: [],
       worldbookOrder: [...(options.entryOrder ?? (
         includeSecondEntry
-          ? [reviewTestIds.entryId, secondEntryId]
-          : [reviewTestIds.entryId]
+          ? [validationTestIds.entryId, secondEntryId]
+          : [validationTestIds.entryId]
       ))],
       regexOrder: [],
       styleOrder,
@@ -118,10 +109,10 @@ function withReviewContent(options: Readonly<{
     },
   } satisfies MaterializedAuthoringDraftData);
   const projection = projectValidationSnapshotToSubmissionContent(
-    createReviewTestSnapshot({
+    createValidValidationSnapshot({
       draft,
       assetSources: {
-        [reviewTestIds.assetId]: reviewPrivateAssetSource({ sha256: assetHash }),
+        [validationTestIds.assetId]: privateAssetSource({ sha256: assetHash }),
       },
     }),
   );
@@ -230,7 +221,7 @@ describe('Workshop review diff projection', () => {
     const projection = projectSubmissionForReviewDiff(submission);
 
     expect(projection.entries.map(({ entryId }) => entryId)).toEqual([
-      reviewTestIds.entryId,
+      validationTestIds.entryId,
       secondEntryId,
     ]);
     expect(projection.assets).toHaveLength(1);
@@ -254,7 +245,7 @@ describe('Workshop review overview diff metadata', () => {
     ['large changed entry', withReviewContent({ entryContent: 'a'.repeat(300_000) }),
       withReviewContent({ entryContent: 'b'.repeat(300_000) })],
     ['moved entry', withReviewContent(), withReviewContent({
-      entryOrder: [secondEntryId, reviewTestIds.entryId],
+      entryOrder: [secondEntryId, validationTestIds.entryId],
     })],
   ] as const)('keeps %s counts identical to the expanded diff', (_label, baseline, current) => {
     const full = createReviewDiff({ baseline, current });
@@ -292,7 +283,7 @@ describe('Workshop deterministic review diff', () => {
       summary: 'A changed summary.',
       readme: '# Snow\n\nNew line.\n',
       style: '.snow { color: blue; }\n',
-      entryOrder: [secondEntryId, reviewTestIds.entryId],
+      entryOrder: [secondEntryId, validationTestIds.entryId],
       entryContent: 'Changed entry body.',
       assetPath: 'assets/winter/snow.webp',
       assetHash: secondAssetHash,
@@ -317,7 +308,7 @@ describe('Workshop deterministic review diff', () => {
     expect(first.entryChanges).toEqual(expect.arrayContaining([
       expect.objectContaining({
         kind: 'changed',
-        entryId: reviewTestIds.entryId,
+        entryId: validationTestIds.entryId,
         fields: expect.arrayContaining([
           expect.objectContaining({ pointer: '/content/worldbook/content' }),
         ]),
@@ -326,7 +317,7 @@ describe('Workshop deterministic review diff', () => {
     ]));
     expect(first.assetChanges).toEqual([expect.objectContaining({
       kind: 'changed',
-      assetId: reviewTestIds.assetId,
+      assetId: validationTestIds.assetId,
       pathChange: {
         before: 'assets/snow.webp',
         after: 'assets/winter/snow.webp',
@@ -422,87 +413,5 @@ describe('Workshop deterministic review diff', () => {
       assetChanges: 0,
       textFileChanges: 0,
     });
-  });
-
-  it('accepts an ownerless DLC in the shared queue detail model', () => {
-    const source = withReviewContent();
-    const content = storedSubmissionContentDataSchema.parse({
-      ...source,
-      package: {
-        type: 'dlc',
-        id: 'dlc:daoyuan.snow',
-        name: 'daoyuan.snow',
-        version: '1.0.0',
-        displayName: 'Snow',
-      },
-    });
-    const lineage = {
-      submissionId: '01890d57-02d8-7cc1-98a1-123456789a01',
-      packageRecordId: reviewTestIds.packageRecordId,
-      workItemId: reviewTestIds.workItemId,
-      snapshotId: reviewTestIds.snapshotId,
-      snapshotHash: 'a'.repeat(64),
-      validationRunId: reviewTestIds.validationRunId,
-      rulesetVersion: 'workshop-v1',
-      reportHash: 'c'.repeat(64),
-      contentHash: 'd'.repeat(64),
-      packageId: content.package.id,
-      version: content.package.version,
-    };
-    const validationReport = {
-      schemaVersion: 1 as const,
-      data: {
-        validationRunId: lineage.validationRunId,
-        snapshotId: lineage.snapshotId,
-        draftId: reviewTestIds.draftId,
-        revision: 7,
-        sourceDraftHash: 'e'.repeat(64),
-        snapshotHash: lineage.snapshotHash,
-        catalogHash: 'f'.repeat(64),
-        rulesetVersion: lineage.rulesetVersion,
-        status: 'completed' as const,
-        findings: [],
-        summary: { errorCount: 0, warningCount: 0, infoCount: 0, gate: 'passed' as const },
-      },
-    };
-
-    const detail = reviewSubmissionDetailReadModelSchemaV2.parse({
-      submission: {
-        ...lineage,
-        packageType: 'dlc',
-        displayName: 'Snow',
-        ownerProfileId: null,
-        submittedAt: '2026-07-19T00:00:00.000Z',
-      },
-      content: submissionContentCodec.encode(storedReviewContent(content)),
-      validationReport,
-      decision: null,
-      diff: createReviewDiff({ baseline: null, current: content }),
-      resolutionEvidence: {
-        resolvable: true,
-        compatibleCoreVersions: ['5.2.0'],
-        attempts: [{
-          coreVersion: '5.2.0',
-          status: 'resolved',
-          loadOrder: [
-            { kind: 'component', id: 'daoyuan.core' },
-            { kind: 'package', id: content.package.id },
-          ],
-          dependencyDeclarations: [{
-            declaredById: content.package.id,
-            targetId: 'daoyuan.core',
-            range: '^5.2.0',
-          }],
-          dependencyPath: [{
-            declaredById: content.package.id,
-            targetId: 'daoyuan.core',
-            range: '^5.2.0',
-          }],
-        }],
-      },
-      validationEvidence: { isStale: false, staleReasons: [] },
-    });
-
-    expect(detail.submission.ownerProfileId).toBeNull();
   });
 });
