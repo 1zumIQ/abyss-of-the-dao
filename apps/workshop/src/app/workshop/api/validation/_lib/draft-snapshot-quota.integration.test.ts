@@ -26,7 +26,7 @@ import {
   createTestEntryContentStore,
   validationTestIds,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
-import { readMaterializedAuthoringDraft } from '@daoyuan/editor/drafts/drizzle-draft-slices';
+import { drizzleDraftAdmission } from '@daoyuan/editor/authoring/server/drizzle-draft-admission';
 
 const actor: WorkshopActor = {
   profileId: '01890d57-02d8-7cc1-98a1-123456789aa0',
@@ -86,6 +86,7 @@ async function insertSnapshot(
   index: number,
   payloadBytes?: number,
   target: typeof current = historical,
+  ageDays = 0,
 ) {
   const historicalCatalog = createValidTrustedCatalog();
   historicalCatalog.cardManifests[0].cardManifestHash = (
@@ -106,13 +107,16 @@ async function insertSnapshot(
     insert into workshop_validation_snapshots (
       snapshot_id, package_record_id, work_item_id, draft_id, revision,
       source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
-      created_by_profile_id
-    ) values ($1, $2, $3, $4, 7, $5, $6, $7::jsonb, $8, $9)
+      created_by_profile_id, created_at
+    ) values (
+      $1, $2, $3, $4, 7, $5, $6, $7::jsonb, $8, $9,
+      statement_timestamp() - make_interval(days => $10)
+    )
   `, [
     fixtureId(100 + index), target.packageRecordId, target.workItemId,
     target.draftId, encoded.envelope.data.sourceDraftHash,
     encoded.snapshotHash, JSON.stringify(encoded.envelope),
-    payloadBytes ?? encoded.payloadBytes, actor.profileId,
+    payloadBytes ?? encoded.payloadBytes, actor.profileId, ageDays,
   ]);
 }
 
@@ -141,10 +145,10 @@ async function prepare(
 
 beforeEach(async () => {
   sequence = 200;
-  testDatabase = await createWorkshopPGliteTestDatabase();
+  testDatabase = await createWorkshopPGliteTestDatabase({ preparedTransactions: true });
   persistence = createDrizzleWorkshopValidationPersistence({
     blobEnvironment: 'preview',
-    readMaterializedDraft: readMaterializedAuthoringDraft,
+    drafts: drizzleDraftAdmission,
     releaseAuthoringSnapshotDecoder: {
       decode: (persisted: unknown) => packageReleaseAuthoringSnapshotCodec.decode(persisted).data,
     },
@@ -167,6 +171,111 @@ beforeEach(async () => {
 });
 
 afterEach(async () => { await testDatabase.close(); });
+
+describe('editable Draft validation snapshot quotas', () => {
+  it('admits thirteen queued runs for the same profile without a rate window', async () => {
+    for (let index = 0; index < 13; index += 1) {
+      const target = {
+        packageRecordId: fixtureId(1000 + index * 3),
+        workItemId: fixtureId(1001 + index * 3),
+        draftId: fixtureId(1002 + index * 3),
+      };
+      await seedDraft(target, `batch_${index}`);
+      await expect(prepare(target)).resolves.toMatchObject({
+        ok: true, value: { created: true, run: { status: 'queued' } },
+      });
+    }
+    await expect(testDatabase.database.query(`
+      select count(*)::int as count from workshop_validation_runs
+      where created_by_profile_id = $1 and status = 'queued'
+    `, [actor.profileId])).resolves.toMatchObject({ rows: [{ count: 13 }] });
+  });
+
+  it.each([
+    { budget: 'count', count: 32, bytes: undefined },
+    { budget: 'bytes', count: 16, bytes: 16 * 1024 * 1024 },
+  ])('preserves the editable snapshot $budget limit in admission', async ({ count, bytes }) => {
+    for (let index = 0; index < count; index += 1) await insertSnapshot(index, bytes);
+    await expect(prepare()).resolves.toMatchObject({ ok: true, value: { created: true } });
+    const retained = await testDatabase.database.query<{ count: number; bytes: number }>(`
+      select count(*)::int as count, sum(payload_bytes)::float8 as bytes
+      from workshop_validation_snapshots
+    `);
+    expect(retained.rows[0].count).toBeLessThanOrEqual(32);
+    expect(retained.rows[0].bytes).toBeLessThanOrEqual(256 * 1024 * 1024);
+  });
+
+  it('prunes the oldest snapshots of the Drafts it can lock, passing over one another transaction holds', async () => {
+    const third = {
+      packageRecordId: fixtureId(500), workItemId: fixtureId(501), draftId: fixtureId(502),
+    };
+    await seedDraft(third, 'third_snow');
+    // In pruning order: eight expired snapshots of the held Draft, then twelve
+    // of each other Draft, so the batch of sixteen takes a second window.
+    const owners = [
+      ...Array.from({ length: 8 }, () => historical),
+      ...Array.from({ length: 12 }, () => current),
+      ...Array.from({ length: 12 }, () => third),
+    ];
+    for (const [index, target] of owners.entries()) await insertSnapshot(index, undefined, target, 8);
+    // A prepared transaction keeps the Draft's row lock after this single
+    // connection moves on, as another transaction would.
+    await testDatabase.database.exec(`
+      begin;
+      select draft_id from workshop_authoring_drafts
+      where draft_id = '${historical.draftId}' for update;
+      prepare transaction 'held_draft';
+    `);
+    try {
+      await expect(transaction((tx) => persistence.admitRunPreparation(tx, {
+        actor, draftId: current.draftId, expectedRevision: 7,
+        rulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
+      }))).resolves.toMatchObject({ ok: true, value: { kind: 'admitted' } });
+    } finally {
+      await testDatabase.database.exec("rollback prepared 'held_draft'");
+    }
+    const retained = await testDatabase.database.query<{ draft_id: string; count: number }>(`
+      select draft_id, count(*)::int as count from workshop_validation_snapshots group by draft_id
+    `);
+    expect(Object.fromEntries(retained.rows.map((row) => [row.draft_id, row.count]))).toEqual({
+      [historical.draftId]: 8,
+      [third.draftId]: 8,
+    });
+  });
+
+  it('rejects an oversized canonical snapshot before persisting a run', async () => {
+    const largeCatalog = createValidTrustedCatalog();
+    largeCatalog.packages.push({
+      id: `mod:${actor.publisherId}.large_catalog`,
+      type: 'mod',
+      availability: 'available',
+      releases: [{
+        contentVersion: 1,
+        version: '1.0.0',
+        availability: 'available',
+        artifactSha256: 'a'.repeat(64),
+        blobIds: Array.from({ length: 230_000 }, (_, index) => (
+          `sha256:${index.toString(16).padStart(64, '0')}`
+        )),
+        dependencies: { 'daoyuan.core': '^5.2.0' },
+        conflicts: {},
+        entries: [],
+      }],
+    });
+    const largeCatalogPort = createStaticWorkshopValidationCatalogPort<WorkshopDatabaseTransaction>(
+      largeCatalog,
+    );
+    await expect(prepare(current, 7, largeCatalogPort)).resolves.toEqual({
+      ok: false,
+      code: 'VALIDATION_SNAPSHOT_QUOTA_EXCEEDED',
+    });
+    await expect(testDatabase.database.query(`
+      select
+        (select count(*)::int from workshop_validation_snapshots) as snapshots,
+        (select count(*)::int from workshop_validation_runs) as runs
+    `)).resolves.toMatchObject({ rows: [{ snapshots: 0, runs: 0 }] });
+  });
+});
 
 // This retained flow composes Validation, Review and Editor revision recovery
 // while proving frozen submission evidence stays unchanged.

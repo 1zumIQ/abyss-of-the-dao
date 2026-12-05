@@ -3,6 +3,7 @@ import 'server-only';
 import {
   createWorkshopRegistryBackedRequestIdentity,
 } from '@/app/workshop/_lib/request-identity-runtime';
+import { drizzleDraftAdmission } from '@daoyuan/editor/authoring/server/drizzle-draft-admission';
 import { applyDraftUpdate } from '@daoyuan/editor/authoring/server/drizzle-draft-write';
 import {
   createWorkshopImageAttachmentOperations,
@@ -23,7 +24,7 @@ import {
 export const workshopAssetAttachmentHttpHandlers =
   createWorkshopAssetAttachmentHttpHandlers({
     createOperations: () => createWorkshopImageAttachmentOperations({
-      persistence: createDrizzleWorkshopImageAttachmentPersistence({
+      persistence: createDrizzleWorkshopImageAttachmentPersistence(drizzleDraftAdmission, {
         apply: (transaction, record, createProposal) => (
           applyDraftUpdate(transaction, record, createProposal)
         ),

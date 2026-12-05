@@ -7,6 +7,7 @@ import {
   createDrizzleWorkshopEntryContentPersistence,
 } from '@daoyuan/assets/server/drizzle-entry-content-persistence';
 import { createWorkshopEntryContentOperations } from '@daoyuan/assets/server/entry-content-operations';
+import { drizzleDraftAdmission } from '@daoyuan/editor/authoring/server/drizzle-draft-admission';
 import { attachWorkshopDraftEntryContent } from '@daoyuan/editor/authoring/server/prepared-entry-content';
 import { prepareWorkshopEntryContentResource } from '@daoyuan/editor/domain/entry-content-resource';
 import { evaluateWorkshopEditorScriptsAvailability } from '#workshop/provider/production-access';
@@ -19,7 +20,7 @@ import { createWorkshopEntryContentHttpHandlers } from './handlers';
 
 export const workshopEntryContentHttpHandlers = createWorkshopEntryContentHttpHandlers({
   createOperations: () => createWorkshopEntryContentOperations({
-    persistence: createDrizzleWorkshopEntryContentPersistence(),
+    persistence: createDrizzleWorkshopEntryContentPersistence(drizzleDraftAdmission),
     applyPreparedContent: attachWorkshopDraftEntryContent,
     requestIdentity: createWorkshopRegistryBackedRequestIdentity(),
     blobPlatform: createWorkshopBlobPlatform(),
