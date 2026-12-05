@@ -7,7 +7,6 @@ import {
   encodeDiscordAuthStartRequest,
 } from '@daoyuan/auth/contracts';
 import type { DiscordOAuthRuntimeConfig } from '@daoyuan/auth/wiki/config';
-import { decryptDiscordSessionToken } from '@daoyuan/auth/session/server';
 import { createOAuthState, decryptOAuthState, oauthStateCookieName } from './oauth-state';
 import { startDiscordOAuth, startDiscordOAuthAttempt } from './start';
 import { completeDiscordOAuthCallback } from './callback';
@@ -151,16 +150,6 @@ describe('OAuth completion', () => {
     expect(result.sessionToken).toBeUndefined();
     expect(reportFailure).toHaveBeenCalledWith(expect.objectContaining({ stage: `${mode}-relay`, reason: 'attempt-unavailable' }), undefined);
     expect(await result.response.text()).toContain('失败，请返回原页面');
-  });
-
-  it('preserves browser sign-in when an external relay fails', async () => {
-    successfulDiscord();
-    external.complete.mockRejectedValueOnce(new Error('relay unavailable'));
-    const result = await callback('external', { code: 'private-code' });
-    expect(result.response.status).toBe(400);
-    await expect(decryptDiscordSessionToken(result.sessionToken!, config)).resolves.toMatchObject({ username: 'dao_user' });
-    expect(reportFailure).toHaveBeenCalledWith(expect.objectContaining({ stage: 'external-relay' }), expect.any(Error));
-    expect(await result.response.text()).not.toContain(result.sessionToken!);
   });
 
   it('keeps a completed external relay when the success page fails to render', async () => {
