@@ -11,13 +11,8 @@ import {
   type WorkshopValidationErrorCode,
 } from '@daoyuan/validation/domain';
 import {
-  workshopAuthoringDrafts,
-  workshopPackageVersionWorkflows,
-} from '@daoyuan/database/workshop/schema';
-import {
   workshopPackages,
-} from '@daoyuan/database/workshop/schema';
-import {
+  workshopPackageVersionWorkflows,
   workshopValidationRuns,
   workshopValidationSnapshots,
 } from '@daoyuan/database/workshop/schema';
@@ -29,6 +24,7 @@ import {
   decodeValidationSnapshotIdentity,
   validationSnapshotIdentitySelection,
 } from './canonical';
+import type { ValidationDraftStateReader } from './draft-port';
 import type {
   PersistedValidationRunRead,
   ReadValidationRunRecord,
@@ -53,6 +49,7 @@ function success<Value>(value: Value): ValidationPersistenceResult<Value> {
 
 export async function decodePersistedValidationRun(
   transaction: WorkshopDatabaseTransaction,
+  drafts: ValidationDraftStateReader,
   run: RunRow,
 ): Promise<ValidationPersistenceResult<PersistedValidationRunRead>> {
   function invalid(reason:
@@ -79,20 +76,16 @@ export async function decodePersistedValidationRun(
     draftId: workshopValidationSnapshots.draftId,
     revision: workshopValidationSnapshots.revision,
     sourceDraftHash: workshopValidationSnapshots.sourceDraftHash,
-    currentRevision: workshopAuthoringDrafts.revision,
     currentWorkflowStatus: workshopPackageVersionWorkflows.status,
-    draftFrozenAt: workshopAuthoringDrafts.frozenAt,
   }).from(workshopValidationSnapshots).innerJoin(
-    workshopAuthoringDrafts,
-    eq(workshopAuthoringDrafts.draftId, workshopValidationSnapshots.draftId),
-  ).innerJoin(
     workshopPackageVersionWorkflows,
     eq(
       workshopPackageVersionWorkflows.workItemId,
       workshopValidationSnapshots.workItemId,
     ),
   ).where(eq(workshopValidationSnapshots.snapshotId, run.snapshotId));
-  if (!lineage) return invalid('missing_lineage');
+  const draft = lineage ? await drafts.readDraftState(transaction, lineage.draftId) : null;
+  if (!lineage || !draft) return invalid('missing_lineage');
 
   try {
     const snapshotHash = sha256Schema.parse(lineage.snapshotHash);
@@ -159,9 +152,9 @@ export async function decodePersistedValidationRun(
       completedAt: run.completedAt,
       reportHash,
       report,
-      currentRevision: lineage.currentRevision,
+      currentRevision: draft.revision,
       currentWorkflowStatus: lineage.currentWorkflowStatus,
-      draftFrozen: lineage.draftFrozenAt !== null,
+      draftFrozen: draft.frozen,
     }));
   }
   catch (cause) {
@@ -184,6 +177,7 @@ export async function readValidationRunRow(
 
 export async function readDrizzleValidationRun(
   transaction: WorkshopDatabaseTransaction,
+  drafts: ValidationDraftStateReader,
   record: ReadValidationRunRecord,
 ): Promise<ValidationPersistenceResult<PersistedValidationRunRead>> {
   const [visibility] = await transaction.select({
@@ -218,5 +212,5 @@ export async function readDrizzleValidationRun(
   }
   const run = await readValidationRunRow(transaction, record.validationRunId);
   if (!run) return failure('VALIDATION_RUN_NOT_FOUND');
-  return decodePersistedValidationRun(transaction, run);
+  return decodePersistedValidationRun(transaction, drafts, run);
 }

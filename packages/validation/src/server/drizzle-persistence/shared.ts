@@ -2,8 +2,6 @@ import 'server-only';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
-import type { AuthoringDraftData, authoringDraftCodec } from '@daoyuan/domain/mod-content/draft';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   submissionContentCodec,
   submissionContentEnvelopeSchemaV4,
@@ -18,6 +16,7 @@ import {
 import {
   decodeValidationSnapshotWithLineage,
 } from '../canonical';
+import type { ValidationDraftPort } from '../draft-port';
 import type {
   ValidationReleaseAuthoringSnapshotDecoder,
 } from '../inherited-release-source';
@@ -30,34 +29,11 @@ import {
   encodeValidatedSnapshotSubmissionCandidate,
 } from '../submission-projection';
 
-/** The stored Authoring Draft row a draft reader materializes. */
-type ValidationDraftStorageRow = Readonly<{
-  draftId: string;
-  revision: number;
-  contentEnvelope: unknown;
-  contentHash: string;
-  payloadBytes: number;
-  baseContentHash: string;
-  basePayloadBytes: number;
-}>;
-
-/**
- * Materializes the current Draft content from Authoring's storage within the
- * transaction. Authoring owns the slice storage; the delivery composition
- * supplies its reader.
- */
-export type ValidationDraftReader = (
-  transaction: WorkshopDatabaseTransaction,
-  draft: ValidationDraftStorageRow,
-) => Promise<Readonly<{
-  envelope: ReturnType<typeof authoringDraftCodec.encode>;
-  data: AuthoringDraftData;
-}>>;
-
 export type DrizzleWorkshopValidationPersistenceOptions = Readonly<{
   blobEnvironment: 'preview' | 'production';
   releaseAuthoringSnapshotDecoder: ValidationReleaseAuthoringSnapshotDecoder;
-  readMaterializedDraft: ValidationDraftReader;
+  /** Authoring's Draft rows, which only Authoring queries. */
+  drafts: ValidationDraftPort;
 }>;
 
 export const failure = <Value = never>(
