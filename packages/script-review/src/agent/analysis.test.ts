@@ -76,6 +76,7 @@ function createRuntime() {
     prepareReview: vi.fn(async () => true),
     clearMessages: vi.fn(async () => undefined),
     readModelUsage: vi.fn(async () => NO_AGENT_MODEL_USAGE),
+    readConversationBudget: vi.fn(async () => null),
     releaseReview: vi.fn(async () => undefined),
   };
   const settings = {

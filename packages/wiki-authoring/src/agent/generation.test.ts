@@ -443,8 +443,12 @@ describe('runWikiGenerationLane', () => {
       prepareImages: async (_release: unknown, entryIds: readonly string[]) => ({
         pending: 0, created: 0, images: entryIds.includes(A) ? { [A]: [image] } : {},
       }),
+      admitWriting: vi.fn<WikiGenerationLaneRuntime['admitWriting']>(async () => true),
       prepareAgent: vi.fn<WikiGenerationLaneRuntime['prepareAgent']>(async () => true),
       beginGroup: vi.fn(async () => undefined),
+      readConversationBudget: vi.fn<WikiGenerationLaneRuntime['readConversationBudget']>(async () => (
+        { modelSteps: 800, spentSteps: 12, tokens: 24_000_000, spentTokens: 600_000, requestTokens: 60_000 }
+      )),
       narrowGroup: vi.fn<WikiGenerationLaneRuntime['narrowGroup']>(async () => undefined),
       clearTurn: vi.fn(async () => undefined),
       readCommitted: async (ids: readonly string[]) => ids.filter((id) => committed.has(id)),
@@ -460,7 +464,8 @@ describe('runWikiGenerationLane', () => {
         return { status: 'selected', revision: { revisionId: operationId } };
       }),
       startPublication: vi.fn(async () => undefined),
-      readUsage: async () => NO_AGENT_MODEL_USAGE,
+      claimUsage: async () => NO_AGENT_MODEL_USAGE,
+      observeInterruption: vi.fn<WikiGenerationLaneRuntime['observeInterruption']>(),
       settle: vi.fn<WikiGenerationLaneRuntime['settle']>(async () => undefined),
       failPending: vi.fn<WikiGenerationLaneRuntime['failPending']>(async () => undefined),
       release: vi.fn(async () => undefined),
@@ -468,7 +473,11 @@ describe('runWikiGenerationLane', () => {
       now: () => 1_000,
     } satisfies WikiGenerationLaneRuntime;
     const runtime: WikiGenerationLaneRuntime = { ...mocks, ...options.overrides };
+    const sleeps: string[] = [];
     const step: WikiGenerationStep = {
+      async sleep(name) {
+        sleeps.push(name);
+      },
       async do<T>(name: string, _policy: Parameters<WikiGenerationStep['do']>[1], callback: () => Promise<T>) {
         if (options.checkpoints && Object.hasOwn(options.checkpoints, name)) return options.checkpoints[name] as T;
         return callback();
@@ -486,7 +495,7 @@ describe('runWikiGenerationLane', () => {
       groups: options.groups ?? [[A, B]], rewrite: false,
       ...(options.review ? { review: true } : {}),
     });
-    return { run: () => runWikiGenerationLane(payload, step, runtime), runtime: mocks, messages, proposals };
+    return { run: () => runWikiGenerationLane(payload, step, runtime), runtime: mocks, messages, proposals, sleeps };
   }
 
   // What the Agent reads of an entry of the release fixture, hashed by an independent canonical form.
@@ -637,7 +646,7 @@ describe('runWikiGenerationLane', () => {
     const { run, runtime } = lane([{ entries: [document(A)] }], {
       groups: [[A]],
       overrides: {
-        readUsage: async () => { throw usageError; },
+        claimUsage: async () => { throw usageError; },
         release: async () => { throw releaseError; },
       },
     });
@@ -833,6 +842,105 @@ describe('runWikiGenerationLane', () => {
     expect(runtime.beginGroup).toHaveBeenCalledExactlyOnceWith([A, B]);
   });
 
+  it('fails a group\'s unresolved entries once its step budget is spent, keeping what it selected, and goes on', async () => {
+    const readConversationBudget = vi.fn<WikiGenerationLaneRuntime['readConversationBudget']>(async () => (
+      { modelSteps: 800, spentSteps: 800, tokens: 24_000_000, spentTokens: 3_000_000, requestTokens: 60_000 }
+    ));
+    const { run, messages } = lane([{ entries: [document(A), document(B, { summary: '' })] }, { entries: [document(C)] }], {
+      groups: [[A, B], [C]],
+      overrides: { readConversationBudget },
+    });
+    expect(await run()).toMatchObject({
+      status: 'completed',
+      entries: [
+        { entryId: A, status: 'selected' },
+        { entryId: B, status: 'failed', reason: 'budget_exhausted' },
+        { entryId: C, status: 'selected' },
+      ],
+    });
+    // No correction went back for the first group; the second group's first answer passed.
+    expect(messages).toHaveLength(2);
+  });
+
+  it('reports a budget record its Agent cannot read, and fails the group\'s unresolved entries as spent', async () => {
+    const { run, runtime } = lane([{ entries: [document(A), document(B, { summary: '' })] }], {
+      overrides: { readConversationBudget: async () => ({ unreadable: true }) },
+    });
+    expect(await run()).toMatchObject({
+      entries: [{ entryId: A, status: 'selected' }, { entryId: B, status: 'failed', reason: 'budget_exhausted' }],
+    });
+    expect(runtime.reportWarning).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ exhaustion: 'unreadable' }), 'conversation_budget',
+    );
+  });
+
+  it('waits, holding no Agent or sandbox and asking only for admission, until the lane may write', async () => {
+    const admitWriting = vi.fn<WikiGenerationLaneRuntime['admitWriting']>()
+      .mockResolvedValueOnce(false).mockResolvedValueOnce(false).mockResolvedValue(true);
+    const readSettings = vi.fn(async () => settings);
+    const { run, runtime, sleeps } = lane([{ entries: [document(A), document(B)] }], { overrides: { admitWriting, readSettings } });
+    expect(await run()).toMatchObject({ status: 'completed', entries: [{ status: 'selected' }, { status: 'selected' }] });
+    expect(admitWriting).toHaveBeenCalledTimes(3);
+    expect(admitWriting).toHaveBeenCalledWith({ runId: RUN, lane: 0 });
+    expect(sleeps).toEqual(['wait to write 1', 'wait to write 2']);
+    // The settings are checked when the lane first asks and once more when it may write.
+    expect(readSettings).toHaveBeenCalledTimes(2);
+    expect(runtime.prepareAgent).toHaveBeenCalledOnce();
+    expect(runtime.prepareAgent).toHaveBeenCalledAfter(admitWriting);
+  });
+
+  it('fails its entries as admission_timeout once it has waited a day to write', async () => {
+    let clock = 0;
+    const { run, runtime } = lane([], {
+      overrides: { admitWriting: async () => false, now: () => (clock += 60 * 60_000) },
+    });
+    expect(await run()).toMatchObject({ status: 'unavailable', reason: 'admission_timeout' });
+    expect(runtime.failPending).toHaveBeenCalledExactlyOnceWith({ runId: RUN, lane: 0, reason: 'admission_timeout' });
+    expect(runtime.prepareAgent).not.toHaveBeenCalled();
+    expect(runtime.release).toHaveBeenCalledOnce();
+  });
+
+  it('replays an Agent prepared before writing admission existed without asking for it', async () => {
+    const admitWriting = vi.fn<WikiGenerationLaneRuntime['admitWriting']>(async () => false);
+    const prepared = {
+      status: 'prepared',
+      context: {
+        packageId: 'dlc:daoyuan.pack', releaseId: RELEASE, version: '1.2.0', referenceVersion: 'v54',
+        entries: [{ entryId: A, kind: 'character', name: '李青' }, { entryId: B, kind: 'lore', name: '青云宗' }, { entryId: C, kind: 'lore', name: '灵石' }],
+      },
+      model: 'anthropic:direct/writer@default',
+      sdkRevision: SDK_REVISION,
+      promptTimeoutMinutes: 25,
+      startedAt: 1_000,
+    };
+    const { run, sleeps } = lane([{ entries: [document(A), document(B)] }], {
+      checkpoints: { 'prepare agent': prepared },
+      overrides: { admitWriting },
+    });
+    expect(await run()).toMatchObject({ status: 'completed', entries: [{ status: 'selected' }, { status: 'selected' }] });
+    expect(admitWriting).not.toHaveBeenCalled();
+    expect(sleeps).toEqual([]);
+  });
+
+  const spent = { ...NO_AGENT_MODEL_USAGE, inputTokens: 52_000, outputTokens: 1_300, modelSteps: 7 };
+  it.each<[string, WikiGenerationLaneRuntime['claimUsage'], unknown]>([
+    ['what its Agent spent', async () => spent, spent],
+    ['no usage when its usage read fails', async () => { throw new Error('Agent unreachable'); }, null],
+    ['no usage when reconciliation already reported it', async () => null, null],
+  ])('reports %s and what it settled when a lane stops on an error after a turn', async (_, claimUsage, usage) => {
+    const storageError = new Error('Agent storage unavailable');
+    const beginGroup = vi.fn<WikiGenerationLaneRuntime['beginGroup']>()
+      .mockResolvedValueOnce(undefined).mockRejectedValue(storageError);
+    const { run, runtime } = lane([{ entries: [document(A)] }], { groups: [[A], [C]], overrides: { beginGroup, claimUsage } });
+    await expect(run()).rejects.toBe(storageError);
+    expect(runtime.observeInterruption).toHaveBeenCalledExactlyOnceWith({
+      runId: RUN, lane: 0, packageId: 'dlc:daoyuan.pack', version: '1.2.0',
+      entries: [expect.objectContaining({ entryId: A, status: 'selected' })],
+      usage, startedAt: 1_000, finishedAt: 1_000,
+    });
+    expect(runtime.observeInterruption).toHaveBeenCalledAfter(runtime.failPending);
+  });
+
   it('repeats image preparation until nothing is pending', async () => {
     const prepareImages = vi.fn<WikiGenerationLaneRuntime['prepareImages']>()
       .mockResolvedValueOnce({ pending: 30, created: 24, images: {} })
@@ -869,7 +977,7 @@ describe('runWikiGenerationLane', () => {
 
   it('refuses unreadable Workflow input before running any step', async () => {
     const { runtime } = lane([]);
-    const step = { do: vi.fn(), prompt: vi.fn() };
+    const step = { do: vi.fn(), prompt: vi.fn(), sleep: vi.fn() };
     await expect(runWikiGenerationLane({ schemaVersion: 2, data: {} }, step, runtime)).rejects.toBeInstanceOf(WikiGenerationInputError);
     expect(step.do).not.toHaveBeenCalled();
   });
