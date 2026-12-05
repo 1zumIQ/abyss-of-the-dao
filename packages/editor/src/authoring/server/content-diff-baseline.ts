@@ -5,23 +5,20 @@ import {
   workshopPackageReleaseAuthoringSnapshots,
   workshopPackageReleaseLineage,
 } from '@daoyuan/database/workshop/schema';
-import type { StoredSubmissionContentData } from '@daoyuan/domain/submission/content';
-import { frozenRecordHashMatches } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import {
-  packageReleaseAuthoringSnapshotCodec,
-} from '@daoyuan/domain/submission/published-authoring-snapshot';
-import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
+  verifiedReleaseBaselineContent,
+  type ReleaseBaselineAddress,
+} from '@daoyuan/domain/content-diff/computation';
+import type { StoredSubmissionContentData } from '@daoyuan/domain/submission/content';
 import { and, eq } from 'drizzle-orm';
 
 /**
- * Reads a Draft's comparison baseline only from the immutable authoring
- * snapshot that belongs to the exact package + release address, and returns
- * its decoded content after the snapshot hash and lineage checks. Compiled
- * artifact output is intentionally never used to reconstruct editable content.
+ * Reads a Draft's comparison baseline from the authoring snapshot of the exact
+ * package + release address; Domain verifies the row and decodes its content.
  */
 export async function readDraftDiffBaseline(
   transaction: WorkshopDatabaseTransaction,
-  address: Readonly<{ packageRecordId: string; baseReleaseId: string }>,
+  address: ReleaseBaselineAddress,
 ): Promise<StoredSubmissionContentData | null> {
   const [row] = await transaction.select({
     releaseId: workshopPackageReleaseAuthoringSnapshots.releaseId,
@@ -53,34 +50,5 @@ export async function readDraftDiffBaseline(
       address.baseReleaseId,
     ),
   ));
-  if (!row) return null;
-
-  try {
-    if (
-      !frozenRecordHashMatches(row.snapshotEnvelope, canonicalJsonSha256(row.snapshotEnvelope), row.snapshotHash)
-      || row.sourceSubmissionId !== row.releaseSubmissionId
-      || row.sourceContentHash !== row.releaseContentHash
-    ) {
-      return null;
-    }
-    const snapshot = packageReleaseAuthoringSnapshotCodec.decode(
-      row.snapshotEnvelope,
-    ).data;
-    if (
-      snapshot.releaseId !== row.releaseId
-      || snapshot.releaseId !== address.baseReleaseId
-      || snapshot.packageRecordId !== row.packageRecordId
-      || snapshot.packageRecordId !== address.packageRecordId
-      || snapshot.sourceSubmissionId !== row.sourceSubmissionId
-      || snapshot.sourceContentHash !== row.sourceContentHash
-      || snapshot.packageId !== row.releasePackageId
-      || snapshot.version !== row.releaseVersion
-      || snapshot.environment !== row.releaseEnvironment
-    ) {
-      return null;
-    }
-    return snapshot.content.data;
-  } catch {
-    return null;
-  }
+  return verifiedReleaseBaselineContent(row, address);
 }
