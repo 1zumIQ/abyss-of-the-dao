@@ -1,8 +1,16 @@
 import { randomUUID } from 'node:crypto';
+import { eq, sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
-import type { WikiGenerationWorkflowInput, WikiGenerationStartRuntime } from '../agent/generation';
+import {
+  runWikiGenerationLane,
+  wikiGenerationWorkflowInputCodec,
+  type WikiGenerationLaneRuntime,
+  type WikiGenerationWorkflowInput,
+  type WikiGenerationStartRuntime,
+} from '../agent/generation';
+import { wikiGenerationRuns } from '@daoyuan/database/workshop/schema';
 import type { WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
 import { createRunWikiGenerationOperation, WikiGenerationOperationConflict, type WikiGenerationOperationPlan } from './generation-operation';
 
@@ -14,6 +22,7 @@ import {
 import { readWikiEntryEditorState, readWikiEntryRevision } from '@daoyuan/wiki-authoring/server/entry-editor';
 import { recordGeneratedWikiProposal, selectGeneratedWikiEntryRevision } from '@daoyuan/wiki-authoring/server/entry-revisions';
 import {
+  admitWikiGenerationLaneWriting,
   countUnresolvedWikiGenerationFailures,
   failPendingWikiGenerationLane,
   listWikiGenerationRuns,
@@ -21,6 +30,7 @@ import {
   readWikiGenerationRunFailures,
   readUnsettledWikiGenerationLanes,
   recordWikiGenerationRun,
+  recordWikiGenerationRunInTransaction,
   settleWikiGenerationEntries,
   type WikiGenerationRunRecord,
 } from '@daoyuan/wiki-authoring/server/generation-runs';
@@ -315,6 +325,97 @@ describe('Wiki history maintenance', () => {
 
 afterEach(async () => {
   await testDatabase.close();
+});
+
+describe('writing admission across runs', () => {
+  const admitted = (runId: string, lane: number) => testDatabase.execute((database) => (
+    admitWikiGenerationLaneWriting(database, { runId, lane }, 3)
+  ));
+  /** Two runs of two lanes each, the first recorded first. */
+  async function twoRuns() {
+    const first = await start({ lanes: [[entries[0]!], [entries[1]!]], skipped: [] });
+    const second = await start({ lanes: [[entries[2]!], [entries[3]!]], skipped: [] });
+    return { first: first.runId, second: second.runId };
+  }
+
+  it('admits the oldest lanes that still hold pending entries, up to the limit, in the order runs started', async () => {
+    const { first, second } = await twoRuns();
+    expect(await Promise.all([admitted(first, 0), admitted(first, 1), admitted(second, 0), admitted(second, 1)]))
+      .toEqual([true, true, true, false]);
+  });
+
+  it.each([
+    ['settles its last entry', (runId: string) => testDatabase.execute((database) => settleWikiGenerationEntries(database, runId, [
+      { entryId: entries[1]!, status: 'failed', reason: 'unanswered' },
+    ]))],
+    ['is failed by reconciliation', (runId: string) => testDatabase.execute((database) => failPendingWikiGenerationLane(database, {
+      runId, lane: 1, reason: 'interrupted',
+    }))],
+  ])('admits the next lane once an admitted lane %s', async (_, settle) => {
+    const { first, second } = await twoRuns();
+    await settle(first);
+    expect(await admitted(second, 1)).toBe(true);
+  });
+
+  it('stamps a run\'s start once it holds the run-order lock, not when its transaction began', async () => {
+    // One PGlite connection cannot hold two transactions at once, so this pins what makes start order follow
+    // commit order: the stamp is taken by the insert, after the lock that every recording holds until it commits.
+    const runId = randomUUID();
+    const { began, startedAt } = await testDatabase.execute((database) => database.transaction(async (transaction) => {
+      const [now] = (await transaction.execute(sql`select now() as began`)).rows as { began: string | Date }[];
+      await transaction.execute(sql`select pg_sleep(0.05)`);
+      await recordWikiGenerationRunInTransaction(transaction, {
+        runId, releaseId, origin: { trigger: 'manual', actorProfileId: operator, retryOfRunId: null }, scope: 'release',
+        rewrite: false, fallback: false, model: MODEL, sdkRevision: SDK_REVISION, lanes: [[entries[0]!]], skipped: [],
+      });
+      const [run] = await transaction.select({ startedAt: wikiGenerationRuns.startedAt }).from(wikiGenerationRuns)
+        .where(eq(wikiGenerationRuns.runId, runId));
+      return { began: new Date(now!.began), startedAt: run!.startedAt };
+    }));
+    expect(startedAt.getTime() - began.getTime()).toBeGreaterThanOrEqual(50);
+  });
+
+  it('admits a waiting lane once an admitted lane\'s Workflow fails and records its interruption', async () => {
+    const one = (runId: string, lane: number) => testDatabase.execute((database) => (
+      admitWikiGenerationLaneWriting(database, { runId, lane }, 1)
+    ));
+    const first = await start({ lanes: [[entries[0]!]], skipped: [] });
+    const second = await start({ lanes: [[entries[1]!]], skipped: [] });
+    expect(await one(second.runId, 0)).toBe(false);
+    const storageError = new Error('Release storage unavailable');
+    const unused = async (): Promise<never> => {
+      throw new Error('This lane fails before it uses this');
+    };
+    const runtime: WikiGenerationLaneRuntime = {
+      readSettings: async () => ({
+        provider: { id: 'writer', access: 'anthropic', baseUrl: null, apiKeySecret: 'WIKI_AGENT_KEY_WRITER', gateway: null },
+        model: 'writer', effort: null, maxSteps: 200, promptTimeoutMinutes: 25, sdkRevision: SDK_REVISION,
+      }),
+      credentialAvailable: async () => true,
+      readReferenceIndex: async () => ({ versions: [] }),
+      prepareImages: async () => ({ pending: 0, created: 0, images: {} }),
+      admitWriting: ({ runId, lane }) => one(runId, lane),
+      // The lane is admitted, then loses its source and its Workflow fails.
+      loadRelease: async () => { throw storageError; },
+      failPending: (input) => testDatabase.execute((database) => failPendingWikiGenerationLane(database, input)),
+      claimUsage: async () => null,
+      observeInterruption: () => undefined,
+      release: async () => undefined,
+      reportWarning: () => undefined,
+      now: () => 0,
+      prepareAgent: unused, beginGroup: unused, readConversationBudget: unused, narrowGroup: unused, clearTurn: unused,
+      readCommitted: unused, refreshImages: unused, select: unused, readProposed: unused, propose: unused,
+      startPublication: unused, settle: unused,
+    };
+    const payload = wikiGenerationWorkflowInputCodec.encode({
+      runId: first.runId, lane: 0, packageId: 'dlc:daoyuan.pack', releaseId, version: '1.0.0',
+      actorProfileId: operator, groups: [[entries[0]!]], rewrite: false, review: true,
+    });
+    const step = { do: async <Result>(_name: string, _policy: unknown, callback: () => Promise<Result>) => callback(), sleep: unused, prompt: unused };
+
+    await expect(runWikiGenerationLane(payload, step, runtime)).rejects.toBe(storageError);
+    expect(await one(second.runId, 0)).toBe(true);
+  });
 });
 
 describe('the Wiki generation run record', () => {

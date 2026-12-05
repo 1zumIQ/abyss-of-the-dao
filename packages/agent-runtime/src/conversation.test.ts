@@ -2,10 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import {
+  AgentBudgetExhaustedError,
   agentConversationFailure,
   agentPromptTimedOut,
   runAgentConversation,
   type AgentAnswerVerdict,
+  type AgentConversationBudget,
   type AgentConversationStep,
 } from '@daoyuan/agent-runtime/conversation';
 import { AGENT_TURN_UNRECOVERED_MESSAGE } from '@daoyuan/agent-runtime/model-retry';
@@ -26,7 +28,11 @@ function conversation(
   gate: (answer: { value: number }, previous: string | undefined) => AgentAnswerVerdict<string> = ({ value }) => (
     { accepted: `accepted ${value}` }
   ),
-  options: Readonly<{ answerReturns?: number; restartPrompt?: (previous: string) => string }> = {},
+  options: Readonly<{
+    answerReturns?: number;
+    restartPrompt?: (previous: string) => string;
+    readBudget?: () => Promise<AgentConversationBudget | null>;
+  }> = {},
 ) {
   const rounds: { name: string; prompt: string }[] = [];
   const events: string[] = [];
@@ -169,6 +175,103 @@ describe('runAgentConversation', () => {
     expect(chat.clearConversation).not.toHaveBeenCalled();
   });
 
+  describe('with a cumulative budget', () => {
+    /** The Agent's step count before each round after the first, repeating the last, with tokens to spare. */
+    const budgets = (...spent: readonly number[]) => {
+      let read = 0;
+      return async (): Promise<AgentConversationBudget> => ({
+        modelSteps: 10, spentSteps: spent[Math.min(read++, spent.length - 1)]!, tokens: 1_000_000, spentTokens: 0, requestTokens: 0,
+      });
+    };
+    const rejected = () => ({ returned: ['Wrong.'], failure: 'rejected' });
+
+    it('keeps correcting while the budget leaves steps', async () => {
+      const chat = conversation([{ value: 1 }, { value: 2 }], ({ value }) => (
+        value === 1 ? rejected() : { accepted: `accepted ${value}` }
+      ), { readBudget: budgets(9) });
+      await expect(chat.run()).resolves.toBe('accepted 2');
+      expect(chat.rounds).toHaveLength(2);
+    });
+
+    it('ends with the budget instead of sending a correction once it is spent', async () => {
+      const chat = conversation([{ value: 1 }], rejected, { readBudget: budgets(10) });
+      await expect(chat.run()).rejects.toMatchObject({ name: 'AgentBudgetExhaustedError', exhaustion: 'steps' });
+      expect(chat.rounds).toHaveLength(1);
+    });
+
+    it('ends with the budget once another request as large as its largest would not fit its tokens', async () => {
+      const chat = conversation([{ value: 1 }], rejected, {
+        readBudget: async () => ({ modelSteps: 10, spentSteps: 2, tokens: 100_000, spentTokens: 70_000, requestTokens: 30_000 }),
+      });
+      await expect(chat.run()).rejects.toMatchObject({ name: 'AgentBudgetExhaustedError', exhaustion: 'tokens' });
+      expect(chat.rounds).toHaveLength(1);
+    });
+
+    it('ends without another round when the Agent cannot read its budget record', async () => {
+      const chat = conversation([{ value: 1 }], rejected, { readBudget: async () => ({ unreadable: true }) });
+      await expect(chat.run()).rejects.toMatchObject({ name: 'AgentBudgetExhaustedError', exhaustion: 'unreadable' });
+      expect(chat.rounds).toHaveLength(1);
+    });
+
+    it('replays the budget its step recorded, not what the Agent reports now', async () => {
+      const checkpoints = new Map<string, unknown>();
+      const answers = [{ value: 1 }, { value: 2 }];
+      let spent = 9;
+      const readBudget = vi.fn(async (): Promise<AgentConversationBudget> => (
+        { modelSteps: 10, spentSteps: spent, tokens: 1_000_000, spentTokens: 0, requestTokens: 0 }
+      ));
+      const step: AgentConversationStep = {
+        async do<Result>(name: string, callback: () => Promise<Result>) {
+          if (!checkpoints.has(name)) checkpoints.set(name, await callback());
+          return checkpoints.get(name) as Result;
+        },
+        async prompt(name, { output: schema }) {
+          if (!checkpoints.has(name)) checkpoints.set(name, answers[checkpoints.size === 0 ? 0 : 1]);
+          return schema.parse(checkpoints.get(name));
+        },
+      };
+      const run = () => runAgentConversation(step, {
+        name: 'review', prompt: 'Review it', output, timeoutMinutes: 10, readBudget, clearConversation: async () => undefined,
+        gate: async ({ value }) => (value === 1 ? rejected() : { accepted: `accepted ${value}` }),
+      });
+      await expect(run()).resolves.toBe('accepted 2');
+      spent = 10;
+      readBudget.mockClear();
+      // The Workflow replays the whole run after the Agent spent the rest.
+      await expect(run()).resolves.toBe('accepted 2');
+      expect(readBudget).not.toHaveBeenCalled();
+    });
+
+    it('ends with the budget instead of returning an unusable answer', async () => {
+      const invalid = failure('ThinkPromptValidationError');
+      const chat = conversation([invalid], undefined, { readBudget: budgets(12) });
+      const ended = chat.run();
+      await expect(ended).rejects.toBeInstanceOf(AgentBudgetExhaustedError);
+      await expect(ended).rejects.toMatchObject({ cause: invalid });
+      expect(chat.rounds).toHaveLength(1);
+    });
+
+    it('lets a restart draw on what the corrections left, and ends when they left nothing', async () => {
+      const lost = failure('ThinkPromptError', UNRECOVERED);
+      const chat = conversation([{ value: 1 }, lost], rejected, { readBudget: budgets(4, 10) });
+      await expect(chat.run()).rejects.toMatchObject({ name: 'AgentBudgetExhaustedError', cause: lost });
+      expect(chat.rounds).toHaveLength(2);
+      expect(chat.clearConversation).not.toHaveBeenCalled();
+    });
+
+    it('keeps only the per-turn budgets for an Agent that holds no conversation budget', async () => {
+      const chat = conversation([{ value: 1 }], rejected, { readBudget: async () => null });
+      await expect(chat.run()).resolves.toBe('rejected');
+      expect(chat.rounds).toHaveLength(3);
+    });
+
+    it('settles on the gate failure when the returns run out before the budget', async () => {
+      const chat = conversation([{ value: 1 }], rejected, { readBudget: budgets(1), answerReturns: 1 });
+      await expect(chat.run()).resolves.toBe('rejected');
+      expect(chat.rounds).toHaveLength(2);
+    });
+  });
+
   it.each(['ThinkPromptTimeoutError', 'ThinkPromptAbortedError', 'ThinkPromptSkippedError'])('surfaces %s at once', async (name) => {
     const stopped = failure(name);
     const chat = conversation([stopped]);
@@ -192,6 +295,10 @@ describe('agentConversationFailure', () => {
     expect(agentConversationFailure(failure('ThinkPromptError', 'Model ended the turn without calling the answer tool')))
       .toBe('unusable_answer');
     expect(agentConversationFailure(failure('ThinkPromptError', REQUEST_RETRIED))).toBe('provider');
+    const spent = new AgentBudgetExhaustedError({ unreadable: true }, 'unreadable');
+    expect(agentConversationFailure(spent)).toBe('budget_exhausted');
+    // An older checkpoint's failure scope does not change what a spent budget is.
+    expect(agentConversationFailure(spent, false)).toBe('budget_exhausted');
   });
 
   it.each([

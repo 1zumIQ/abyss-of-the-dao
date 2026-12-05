@@ -262,18 +262,22 @@ const wikiRunId = '019b1022-8a8e-7a86-96e8-3d458ac37301';
 const inactiveSince = new Date('2020-01-01');
 const wikiSettlements = () => mocks.wikiFailPending.mock.calls.map(([, settlement]) => settlement);
 
-function wikiBindings(readStatus: (id: string) => Promise<string>) {
+function wikiBindings(readStatus: (id: string) => Promise<string>, usage: unknown = null) {
   const release = vi.fn(async (_name: string) => {});
+  const claimUsage = vi.fn(async (_name: string, _reporter: string) => usage);
   const env = {
     DAOYUAN_ENVIRONMENT: 'preview',
     WORKSHOP_WIKI_GENERATION_WORKFLOW: {
       get: async (id: string) => ({ status: async () => ({ status: await readStatus(id) }) }),
     },
     WORKSHOP_WIKI_SUMMARY_AGENT: {
-      getByName: (name: string) => ({ releaseGeneration: () => release(name) }),
+      getByName: (name: string) => ({
+        releaseGeneration: () => release(name),
+        claimUsageReport: (reporter: string) => claimUsage(name, reporter),
+      }),
     },
   } as unknown as CloudflareEnv;
-  return { env, release };
+  return { env, release, claimUsage };
 }
 
 it.each([
@@ -294,6 +298,22 @@ it.each([
   expect(release).toHaveBeenCalledExactlyOnceWith(`${wikiRunId}-1`);
 });
 
+it('reports what a lane it settled spent, once its Agent answers, before releasing the Agent', async () => {
+  const usage = { inputTokens: 52_000, outputTokens: 1_300, modelSteps: 7 };
+  mocks.wikiLanes.mockResolvedValueOnce([{ runId: wikiRunId, lane: 1 }]);
+  const { env, release, claimUsage } = wikiBindings(async () => 'terminated', usage);
+  const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+  await reconcileWorkshopWorkflows(env, unlimited);
+
+  expect(claimUsage).toHaveBeenCalledExactlyOnceWith(`${wikiRunId}-1`, 'reconciliation');
+  expect(claimUsage).toHaveBeenCalledBefore(release);
+  expect(info.mock.calls.map(([line]) => JSON.parse(String(line)) as unknown)).toContainEqual(expect.objectContaining({
+    event: 'wiki.generation_lane', executionId: `wiki-generation-${wikiRunId}-1`, status: 'reconciled', reason: 'interrupted', usage,
+  }));
+  info.mockRestore();
+});
+
 it('leaves recent unknown and old active lanes alone, and releases only a lane it actually settled', async () => {
   mocks.wikiLanes.mockResolvedValueOnce([
     { runId: wikiRunId, lane: 0 },
@@ -303,7 +323,7 @@ it('leaves recent unknown and old active lanes alone, and releases only a lane i
   ]);
   const statuses = new Map([['0', 'unknown'], ['1', 'waiting'], ['2', 'complete']]);
   const missing = new Error('instance missing');
-  const { env, release } = wikiBindings(async (id) => {
+  const { env, release, claimUsage } = wikiBindings(async (id) => {
     const status = statuses.get(id.slice(-1));
     if (status === undefined) throw missing;
     return status;
@@ -314,6 +334,7 @@ it('leaves recent unknown and old active lanes alone, and releases only a lane i
 
   expect(wikiSettlements()).toEqual([{ runId: wikiRunId, lane: 2, reason: 'interrupted' }]);
   expect(release).not.toHaveBeenCalled();
+  expect(claimUsage).not.toHaveBeenCalled();
   expect(mocks.report).toHaveBeenCalledExactlyOnceWith(missing, expect.objectContaining({
     executionId: `wiki-generation-${wikiRunId}-3`, operation: 'reconcile_workflow_execution',
   }));
