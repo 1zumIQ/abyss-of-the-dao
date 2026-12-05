@@ -32,7 +32,7 @@ import {
   authorRejectionCasTokenMatches,
   projectAuthorRejectedRevisionTransport,
 } from '@daoyuan/review/server/transport';
-import { lockSubmissionReviewDecision } from '@daoyuan/review/decision-evidence';
+import { lockSubmissionReviewDecision } from '@daoyuan/review/server/drizzle-decision-lock';
 import {
   submissionContentCodec,
   type StoredSubmissionContentData,
