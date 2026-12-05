@@ -11,11 +11,8 @@ import {
   submissionContentDataSchemaV1,
 } from '@daoyuan/domain/submission/content';
 
-import {
-  createDrizzleWorkshopContentDiffBaselinePort,
-} from '@daoyuan/review/content-diff/drizzle-baseline';
-
 import { hashPersistedReviewEnvelope } from './canonical';
+import { createDrizzleWorkshopContentDiffBaselinePort } from './drizzle-baseline';
 import {
   createReviewTestSnapshot,
   reviewTestIds,

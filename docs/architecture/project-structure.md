@@ -297,10 +297,10 @@ Capability extraction status:
   `/server/readiness/downloads`); `platform/monitoring` binds the configured
   database, Blob, Redis, signer and trust inputs behind `api/readyz/*`.
 - Review is complete. `@daoyuan/review` owns the review contracts and feedback
-  (`/domain/*`), the review diff and content-diff baseline reads
-  (`/content-diff/*`), the queue and submission reads, asset previews, the atomic
-  decision and publication admission and reviewer publication reads
-  (`/server/*`), and the queue, submission, decision and publication views with
+  (`/domain/*`), the queue and submission reads with the release-baseline read
+  of the review diff, asset previews, the atomic decision and publication
+  admission and reviewer publication reads (`/server/*`), and the queue,
+  submission, decision and publication views with
   their route builders (`/ui/*`). The decision step receives the validation
   catalog, the publication plan selection, an advisory analysis participant
   (`/server/decision-participant`) and the committed Workflow starter, and the
@@ -354,9 +354,11 @@ Capability extraction status:
   reusable editor components, the authoring read models and contracts
   (`/authoring/domain`), the authoring queries, commands, Submission admission
   and repositories (`/authoring/server/*`, including the section command and
-  read tables Workshop's Draft routes bind), the Draft storage and slice
-  repositories (`/drafts/*`) and the dashboard, create and editor workbench views
-  (`/authoring/ui/*`). Editor queries receive the validation catalog that
+  read tables Workshop's Draft routes bind, and the Draft diff with its own
+  release-baseline read), the Draft storage and slice repositories (`/drafts/*`)
+  and the dashboard, create and editor workbench views (`/authoring/ui/*`).
+  Editor and Review compute diffs through Domain's server
+  `/content-diff/computation`. Editor queries receive the validation catalog that
   Workshop binds once in `platform/validation/catalog`; workbench images render
   through the UI image adapter context.
 - Notification management is complete in `@daoyuan/notifications/administration/*`;

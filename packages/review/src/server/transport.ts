@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { reviewEntryContent } from '@daoyuan/review/content-diff';
+import { reviewEntryContent } from '@daoyuan/domain/content-diff/computation';
 import {
   WORKSHOP_PACKAGE_TYPES,
   workshopPublisherIdOf,
