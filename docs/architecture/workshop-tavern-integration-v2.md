@@ -61,6 +61,30 @@ established, while character scripts remain readable. Stored/loaded differences
 are checked separately before native script mutation, without hiding the stored
 observations or blocking unrelated Tavern writes.
 
+That check reads the loaded card as SillyTavern stores it. Tavern Helper saves
+the loaded card's extensions as JSON, so an undefined or non-finite value a
+running script keeps in memory is not an unsaved edit. Each item is compared as
+Helper's own parse loads it, without the `data`, `info` and button lists running
+scripts rewrite. Workshop's observation limits play no part, so runtime state
+Helper is still saving for a script too large to observe is not an edit either.
+Every other difference still refuses the write, as does a card whose scripts
+SillyTavern has not loaded (a lazily loaded card) or Helper cannot load. The
+writer's last check before its save compares the loaded and stored collections
+in the same JSON form, with nothing ignored, so a Helper save still in flight is
+refused as before.
+
+Each durable script capture carries the comparison as Console/Sentry-only
+evidence, attached to a refusal. It states whether the loaded scripts were
+compared, missing or invalid, both item counts, the number of differing items,
+fixed difference classes (count, order, identity, an item Helper rejects, or the
+script field that differs) and whether the installed Helper saves this card into
+its own file. Helper before 4.11.0 posts its saves to `<name>.png`, so a card
+re-imported under another file name never receives them and its difference
+lasts until Tavern reloads. No script source, name or ID is reported. The owner
+bridge returns the evidence as an optional field: an older bridge omits it, an
+older adapter drops it, and a shape the adapter cannot decode is dropped
+without failing the capture. It never reaches the Tavern wire or a stored value.
+
 Mutations overlay the complete raw array by unique raw ID, reserving IDs even on
 unparseable items and preserving untouched items. Prepare and fresh preflight
 check synchronization, native acceptance and preservation only for changed script

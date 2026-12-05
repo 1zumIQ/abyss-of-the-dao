@@ -3,7 +3,7 @@ import 'server-only';
 import { agentCredentialAvailable, type AgentModelEnv } from '@daoyuan/agent-runtime/model-access';
 import { agentSdkObjectKey, readAgentSdkManifest } from '@daoyuan/agent-runtime/published-sdk';
 import { WORKSHOP_RELEASE_ENTRY_ID_PREFIX } from '@daoyuan/content/workshop-identity';
-import type { WikiGenerationLaneRuntime } from '@daoyuan/wiki-authoring/agent/generation';
+import { WIKI_GENERATION_MAX_WRITING_LANES, type WikiGenerationLaneRuntime } from '@daoyuan/wiki-authoring/agent/generation';
 import { parseWikiReferenceIndex, type WikiReferenceIndex } from '@daoyuan/wiki-authoring/agent/references';
 import { WIKI_SDK_REFERENCE_INDEX } from '@daoyuan/wiki-authoring/agent/sdk';
 import {
@@ -12,6 +12,7 @@ import {
   selectGeneratedWikiEntryRevision,
 } from '@daoyuan/wiki-authoring/server/entry-revisions';
 import {
+  admitWikiGenerationLaneWriting,
   failPendingWikiGenerationLane,
   readProposedWikiGenerationEntries,
   settleWikiGenerationEntries,
@@ -46,13 +47,14 @@ async function readWikiSdkReferenceIndex(
 /**
  * A generation lane's runtime: the release as the current Registry offers it,
  * the release's shared images, the published Wiki SDK, the lane's Agent, the
- * selection transaction and the publication start.
+ * writing admission across runs, the selection transaction and the
+ * publication start. The Workflow observes an interrupted lane itself.
  */
 export function createWorkshopWikiGenerationLaneRuntime(
   env: Readonly<Pick<Cloudflare.Env, 'WORKSHOP_PRIVATE_OBJECTS'>> & AgentModelEnv,
   agent: DurableObjectStub<WorkshopWikiSummaryAgent>,
   executionId: string,
-): WikiGenerationLaneRuntime {
+): Omit<WikiGenerationLaneRuntime, 'observeInterruption'> {
   return Object.freeze({
     readSettings: () => agent.readGenerationSettings(),
     credentialAvailable: (provider) => agentCredentialAvailable(env, WIKI_AGENT_MODEL_ACCESS, provider),
@@ -77,8 +79,12 @@ export function createWorkshopWikiGenerationLaneRuntime(
         ))),
       };
     },
+    admitWriting: (lane) => withWorkshopDb((database) => (
+      admitWikiGenerationLaneWriting(database, lane, WIKI_GENERATION_MAX_WRITING_LANES)
+    )),
     prepareAgent: (input) => agent.prepareGeneration(input),
     beginGroup: (entryIds) => agent.beginGroup(entryIds),
+    readConversationBudget: () => agent.readConversationBudget(),
     narrowGroup: (entryIds) => agent.narrowGroup(entryIds),
     clearTurn: () => agent.clearMessages(),
     readCommitted: (operationIds) => withWorkshopDb((database) => readCommittedWikiRevisionIds(database, operationIds)),
@@ -89,7 +95,7 @@ export function createWorkshopWikiGenerationLaneRuntime(
     async startPublication() {
       await requestWikiPublication('generation', { executionId });
     },
-    readUsage: () => agent.readUsage(),
+    claimUsage: () => agent.claimUsageReport('lane'),
     settle: (runId, outcomes) => withWorkshopDb((database) => settleWikiGenerationEntries(database, runId, outcomes)),
     failPending: (input) => withWorkshopDb((database) => failPendingWikiGenerationLane(database, input)),
     release: () => agent.releaseGeneration(),

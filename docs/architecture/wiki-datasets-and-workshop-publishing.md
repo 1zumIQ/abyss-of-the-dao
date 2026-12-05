@@ -644,7 +644,13 @@ them and the Gallery as before. Freshness comes from the pointer:
    ([plan](../../apps/wiki/src/platform/catalog/page-refresh.ts)) and purges
    them in one awaited Response Store call, which also clears their edge copies.
    A plan that cannot read its catalogs is a full refresh: a purge only makes the
-   next request render again.
+   next request render again. Each stored revision keeps its cache tags in R2,
+   so every edge copy of it carries them. The store clears those copies with the
+   plan's own tags, at most 100 per request. Before, it sent one tag per stored
+   response. Workers Cache purges always have the Free plan's
+   rate limit, a burst of 25 requests and then 5 a minute. A refresh matching a
+   few thousand responses therefore outran it
+   ([#123](https://github.com/1zumIQ/abyss-of-the-dao/issues/123)).
 4. Thirty seconds later the alarm repeats the purge. It catches a render that
    read the old pointer before the advance and stored its page after the first
    purge.
@@ -875,7 +881,8 @@ has one run for its highest available release. A yank fallback that writes
 from an older release is a run of its own with its own Agents, because an
 Agent is prepared with one release's source; such a run holds only the
 entries that fall back. Packages run independently of each other, under the
-existing provider rate limits and retry policy.
+existing provider rate limits and retry policy, except that at most four lanes
+across all runs write at a time ([spend bounds](#spend-bounds)).
 
 Acceptance stays per entry. An Agent answers a group as a list of structured
 entries; the gate accepts or refuses each one, and each accepted entry is
@@ -1045,13 +1052,16 @@ revision in Workshop's Agent settings fixes which files a run reads.
    again. Every final answer passes the same gate again.
 4. Supply the Wiki gate to the shared `runAgentConversation`, which returns
    problems to the same conversation under the Wiki's correction allowance of
-   three returns. The gate selects each passing entry at once and keeps it;
+   three returns, while the group's cumulative step budget lasts
+   ([spend bounds](#spend-bounds)). The gate selects each passing entry at once and keeps it;
    a correction asks for only the entries still missing or refused, with their
    problems, and the draft check narrows to them. When the allowance ends, a
    refused entry stays `refused` with its problems and an entry never answered
    fails as `unanswered`, without selecting partial output. A turn that
    reaches its step limit must answer with what it has, which the next
-   correction completes.
+   correction completes. When the group's step or token budget is spent
+   before its answer passes, no further round is sent: what the gate selected
+   stays, and the group's other entries fail as `budget_exhausted`.
 5. Return accepted output to the Workflow for composition and SQL selection,
    then release the Agent, workspace and sandbox through the shared cleanup.
    Retrying publication never reruns the Agent.
@@ -1070,6 +1080,99 @@ are judged against the SDK's written bar. Editorial
 history keeps the generated document, its source references and the model
 identity; tool reads stay in SDK-managed execution state under the shared
 [execution-state and trace lifecycle](../compose/spec/workshop-script-security-review.md#storage-observability-and-cleanup).
+
+### Spend bounds
+
+The application bounds what a run's Agents request, whichever provider
+transport the settings choose:
+
+| Bound | Where it holds | When it is reached |
+| --- | --- | --- |
+| Turn | The [attempt Agent](../../packages/agent-runtime/src/attempt-agent.ts)'s turn hooks: the settings' steps per turn and the last fifth of the prompt's wait | The step must answer with what the turn finished |
+| Group conversation | Every round of one group's conversation, its corrections, its restart and Think's continuations of a lost reply included, draws on twice the settings' steps per turn (`AGENT_CONVERSATION_TURN_BUDGETS`) and on 24 million input and output tokens, opened by `beginGroup`. Steps count every request a step starts, in `beforeStep`, so a request whose reply is lost counts; tokens count what the provider reported for each finished request, cached input included. A turn gets at most the steps that are left, and a step after which a request as large as the attempt's largest so far would not fit must answer; the hooks read the count at every step, so a continuation numbered from its own first step answers too. Before another round, `runAgentConversation` reads the count in a `budget before round <n>` step | No round is sent. The gate's selections stay, the group's other entries fail as `budget_exhausted`, and the lane goes on to its next group under a new budget |
+| Run fan-out | At most four lanes per run ([allocation](#allocation)) | — |
+| Writing lanes | At most four lanes across all runs write at a time (`WIKI_GENERATION_MAX_WRITING_LANES`) | A lane waits before it prepares its Agent, for a day at most |
+
+The first turn and one restart each get a full turn's steps; corrections draw
+on what those leave. Measured groups of twelve entries took 6 to 19 requests,
+so the default 400 steps per turn leaves a 64-entry group's conversation 800.
+The one completed Production lane on record wrote 38 entries in 12 requests
+and 841,146 tokens, so a 64-entry group at that rate needs about 1.4 million;
+24 million leaves about seventeen times that, where 800 steps of
+200,000-token requests would allow 160 million. A budget record the Agent
+cannot decode counts as spent: its turn gets one step, which must answer, the
+runner sends no further round and the lane reports a `conversation_budget`
+warning. Only a group begun before budgets existed, which has no record,
+keeps only its per-turn budgets.
+
+Tokens are counted only as providers report them. A request whose reply is
+lost mid-stream or whose turn is aborted reaches no step end, and an
+OpenAI-compatible relay that omits streamed usage reports none; such requests
+add no tokens, and only the step budget holds them. No monetary ceiling is
+enforced: the application holds no prices for the models a settings row may
+name.
+
+A lane asks for admission in its `prepare agent` step, after the settings,
+credential and SDK checks and before its sandbox starts. It may write when it
+is among the four oldest lanes, across all runs, that still hold pending
+entries, ordered by their run's start time, then run and lane
+(`admitWikiGenerationLaneWriting`). Recording a run takes one database lock
+before the package lock and holds it until its transaction commits, and the
+run guard stamps the start time from the insert statement, after the lock,
+overriding the column's `now()` default; so start order follows commit order
+and a newly recorded run sorts after every lane already in the order: at most
+four admitted lanes hold pending entries at once. A lane leaves the order when
+its last entry settles, through its own groups or
+`failPendingWikiGenerationLane`, so no place is released by hand; a lane whose
+Workflow stopped keeps its place until reconciliation settles it. A lane in
+the order that is still preparing images also holds its place. A lane that may
+not write yet records `queued` with the time, sleeps two minutes
+(`wait to write <n>`) and asks only for admission again (`admit to write <n>`);
+once admitted it checks its dependencies and prepares in
+`prepare agent after admission`. After a day of waiting it fails its entries
+as `admission_timeout`, and a rerun writes them. A sleeping instance holds no
+Workflow concurrency, and its sleep does not count toward the instance's step
+limit. A lane that recorded `prepare agent` before admission existed replays it
+without asking; such lanes are the oldest, so they still count against the
+bound for newer ones. The run record has no lane status, so a waiting lane
+shows as its run still running with pending entries, and its Workflow as
+waiting in `wait to write` steps.
+
+The generation Workflow binding has no `concurrency.limit`, because it would
+not bound Agent turns. Cloudflare queues instances above a Workflow's limit
+instead of rejecting them, and starts them as running instances finish or
+enter `waiting` ([concurrency limits](https://developers.cloudflare.com/workflows/build/concurrency-limits/#per-workflow-concurrency-limits));
+an instance in `waiting` does not count toward the limit
+([limits](https://developers.cloudflare.com/workflows/reference/limits/)).
+`step.prompt()` submits the turn to the Agent and then waits for its completion
+event with `step.waitForEvent`, so a lane would give up its slot exactly while
+its Agent's turn runs and bills. Publication keeps its sole-writer limit.
+
+Direct-provider access (`openai-compatible`, `openai-responses` and
+`anthropic`) bypasses AI Gateway, with its logs, rate limits and spend limits.
+The bounds above hold for it unchanged: the turn hooks and usage record wrap
+every transport, and admission comes before any model request. Gateway spend
+limits, which Cloudflare estimates and applies eventually consistently, and
+any provider-side ceilings stay outside the application. Usage counts the
+model steps and tokens providers report, not a bill.
+
+Each lane's Agent usage is reported once in a `wiki.generation_lane` record:
+by the lane when it completes, by the lane as `status: "interrupted"` when it
+stops on an error, after failing its pending entries, and by reconciliation as
+`status: "reconciled"` when it settles a lane whose Workflow ended without
+reporting, as after termination or running out of memory. The Agent answers
+its usage only to the first reporter that asks (`claimUsageReport`), so a
+reconciled lane its Workflow already reported, or whose Agent it already
+released, logs nothing more. A failed usage read reports `usage: null` and a
+warning.
+
+Rolling back to a Worker that predates these bounds ignores the budget
+records, so its turns keep only their per-turn budgets. A lane that recorded a
+`queued` admission replays it on the older Worker, which reads it as a
+prepared Agent and fails at its first group: the lane fails its pending
+entries as `interrupted`, and its Workflow errors. After the rollback, retry
+the affected runs' failures from the run list. The older Worker shows the
+`budget_exhausted` and `admission_timeout` reasons as their codes.
 
 ### Independently published Wiki SDK
 

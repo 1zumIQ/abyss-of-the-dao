@@ -1631,6 +1631,20 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     expect((await host.reloadDraft())?.values.protagonist.name).toBe('外部编辑');
     host.saveDraft(f.draft, 1); host.dispose(); frame.remove();
   });
+  it('keeps a fixed first turn that Start rejects, with later edits, for the next session', async () => {
+    const f = await hostFixture();
+    f.draft.opening = { kind: 'fixed', text: '<p>A traveler reaches the gate.</p>' };
+    f.host.saveDraft(f.draft, 3);
+    f.draft.protagonist.identity = '游方散修';
+    f.host.saveDraft(f.draft, 3);
+    const chat = clone(f.server());
+    await expect(f.host.start(f.draft, 3)).rejects.toMatchObject({ code: 'fixedOpeningFormat' });
+    expect(f.server()).toEqual(chat);
+    f.host.dispose();
+    const reopened = await createCharacterCreatorSession(f.adapter, window);
+    expect(reopened.initialDraft).toMatchObject({ step: 3, values: { opening: f.draft.opening, protagonist: { identity: '游方散修' } } });
+    reopened.dispose();
+  });
   it('keeps the same draft session on a native readiness event for the same chat', async () => {
     const f = await hostFixture();
     f.host.saveDraft(f.draft, 1); f.notifyCurrentChat();

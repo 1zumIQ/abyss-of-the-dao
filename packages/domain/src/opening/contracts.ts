@@ -78,12 +78,19 @@ export function validateOpeningFirstText(text: string, kind: 'fixed' | 'generate
   return issues;
 }
 
+const openingTextSchema = wellFormedUnicodeTextSchema.max(OPENING_TEXT_MAX_LENGTH);
+const generatedOpeningSchema = z.object({ kind: z.literal('generated'), scene: openingTextSchema }).strict();
 export const openingSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('fixed'), text: wellFormedUnicodeTextSchema.max(OPENING_TEXT_MAX_LENGTH)
+  z.object({ kind: z.literal('fixed'), text: openingTextSchema
     .refine((text) => !text.trim() || validateOpeningFirstText(text).length === 0, {
       message: 'A fixed opening must use plain text or basic Markdown', ...openingIssueParams('fixedOpeningFormat'),
     }) }).strict(),
-  z.object({ kind: z.literal('generated'), scene: wellFormedUnicodeTextSchema.max(OPENING_TEXT_MAX_LENGTH) }).strict(),
+  generatedOpeningSchema,
+]);
+/** An opening while it is being edited: a fixed first turn may still break the format rules that Start and presets enforce. */
+export const openingEditableSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('fixed'), text: openingTextSchema }).strict(),
+  generatedOpeningSchema,
 ]);
 export const openingPatchSchema = z.object({
   protagonist: protagonistFieldsSchema.optional(),

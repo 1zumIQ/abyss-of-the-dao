@@ -29,7 +29,7 @@ import type { ScriptReviewAgent } from './agent';
 export type ScriptReviewAgentStub = Pick<
   ScriptReviewAgent<Cloudflare.Env & AgentModelEnv>,
   | 'clearDerivedViews' | 'writeDerivedView' | 'readDerivedView' | 'prepareReview' | 'clearMessages' | 'readModelUsage'
-  | 'releaseReview' | 'cancelSubmission'
+  | 'readConversationBudget' | 'releaseReview' | 'cancelSubmission'
 >;
 
 /** What the App binds for one analysis run. */
@@ -40,7 +40,7 @@ export type ScriptReviewAgentAnalysisRuntime<Transaction> = Readonly<{
   openSandbox: (input: ScriptReviewStageInput, stage: ScriptReviewToolStage) => ScriptReviewSandbox;
   classifier: ScriptReviewClassifier;
   /** The operator-edited settings, this Worker's credentials and the published review SDK. */
-  settings: Omit<ScriptReviewAgentRuntime, 'prepare' | 'clearTurn' | 'readModelUsage'>;
+  settings: Omit<ScriptReviewAgentRuntime, 'prepare' | 'clearTurn' | 'readModelUsage' | 'readConversationBudget'>;
   agent: ScriptReviewAgentStub;
 }>;
 
@@ -94,6 +94,7 @@ export function createScriptReviewAgentAnalysis<Transaction>(runtime: ScriptRevi
           prepare: (input) => agent.prepareReview(input),
           clearTurn: () => agent.clearMessages(),
           readModelUsage: () => agent.readModelUsage(),
+          readConversationBudget: () => agent.readConversationBudget(),
         },
       }),
     },
