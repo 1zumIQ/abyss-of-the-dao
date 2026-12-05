@@ -15,7 +15,7 @@ import type {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useMemo, useState, type ReactNode } from 'react';
 import { translate } from '@daoyuan/i18n/core';
-import { getProtagonistFields } from '@daoyuan/registry/domain/opening-preset-fields';
+import { getProtagonistFields } from '@daoyuan/release-presentation/domain/opening-preset-fields';
 
 import type {
   WorkshopAuthoringBasicValueV1,

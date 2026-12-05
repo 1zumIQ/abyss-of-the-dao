@@ -13,9 +13,9 @@ import {
 } from '@daoyuan/domain/dymod/contracts';
 
 import { modalMessages } from '@daoyuan/modal/messages';
+import { formatBytes } from '@daoyuan/release-presentation/domain/format-bytes';
 import {
   entryKindLabelForLocale,
-  formatBytes,
   regexPlacementLabelsForLocale,
 } from '@daoyuan/registry/domain/presentation';
 import type {
@@ -39,7 +39,7 @@ const NEXT_SECTION = 'Next section';
 
 beforeAll(async () => {
   // Compile the real Markdown renderer before DOM wait timers start.
-  await import('@daoyuan/registry/ui/SafeMarkdown');
+  await import('@daoyuan/release-presentation/ui/SafeMarkdown');
 });
 
 afterEach(() => { act(() => setClientLocale('en')); });

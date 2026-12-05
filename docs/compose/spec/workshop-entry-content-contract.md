@@ -294,7 +294,7 @@ pointer diff in Domain; a kind gets a diff hook only when it actually needs one.
 | --- | --- | --- |
 | Entry label, order group, archive path, default switch, inventory order | EC facts | Editor, Review, Registry, Previewer, Publication |
 | Entry summary (label, position, enabled) | EC facts; Worldbook recursion flags from Rules | Editor read model, Review sections |
-| Bounded diff projection | Domain `content-diff` (moved from Review), per [capability boundaries](../../architecture/capability-package-boundaries.md#package-boundaries) | Editor Draft diff and Review diff transports, each owning only its envelope |
+| Bounded diff projection and diff computation | Domain `content-diff` and server `content-diff/computation` (moved from Review), per [capability boundaries](../../architecture/capability-package-boundaries.md#package-boundaries) | Editor Draft diff and Review diff transports, each owning only its envelope |
 | `.dymod` Manifest v1, ReleaseDocument entries | One definition each, built from EC | `dymod/contracts`, `registry/release-document`, `mod-content/manifest` |
 | Archive prefixes and kind → group in Database constraints | Database keeps its own SQL; a schema test asserts its constraint sets equal EC facts | Database |
 

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   exactReleasePageRoute,
-  formatBytes,
   formatPublishedDateCompact,
   packagePageRoute,
   publisherInitial,
@@ -29,8 +28,7 @@ describe('Workshop Registry presentation projections', () => {
     expect(workshopDirectoryPath({ query: null, type: 'all', tag: null })).toBe('/workshop');
   });
 
-  it('formats public bytes and publisher identity', () => {
-    expect(formatBytes(1_536)).toBe('1.5 KiB');
+  it('takes the publisher initial from the trimmed display name', () => {
     expect(publisherInitial(' 雪 作者')).toBe('雪');
   });
 

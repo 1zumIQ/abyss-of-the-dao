@@ -7,7 +7,7 @@ import { DIRECTORY_TYPE_OPTIONS } from '@daoyuan/registry/ui/DirectoryFilters';
 import { X } from 'lucide-react';
 import type { PackageListQueryScopeV1 } from '@daoyuan/registry/domain/contracts';
 import type { PublicDirectoryQuery } from '@daoyuan/registry/domain/presentation';
-import { getWorkshopPackageTagDefinitions } from '@daoyuan/registry/domain/package-tags';
+import { getWorkshopPackageTagDefinitions } from '@daoyuan/release-presentation/domain/package-tags';
 import type { WorkshopPackageTagId } from '@daoyuan/domain/dymod/package-tags';
 
 type FilterQuery = Pick<PublicDirectoryQuery, 'query' | 'type' | 'tag'>;

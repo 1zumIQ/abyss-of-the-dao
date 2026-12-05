@@ -1,0 +1,75 @@
+@import "tailwindcss" source(none);
+@import "tw-animate-css";
+@import "@daoyuan/ui/tailwind-theme.css";
+@import "@daoyuan/ui/tokens.css";
+@import "@daoyuan/ui/theme.css";
+@import "@daoyuan/ui/scrollbars.css";
+@import "@daoyuan/ui/topbar.css";
+@import "@daoyuan/ui/segmented.css";
+@import "@daoyuan/ui/markdown.css";
+@import "@daoyuan/ui/skeleton.css";
+@import "@daoyuan/ui/reveal.css";
+@import "@daoyuan/modal/styles.css";
+@import "@daoyuan/modal/lore.css";
+@import "@daoyuan/ui/dialog.css";
+@import "@daoyuan/ui/drawer.css";
+@import "@daoyuan/ui/toast.css";
+@import "@daoyuan/ui/state-panel.css";
+@import "@daoyuan/ui/diagnostics.css";
+@import "@daoyuan/ui/mobile-shell.css";
+@import "@daoyuan/ui/notice.css";
+@import "@daoyuan/ui/section-head.css";
+@import "@daoyuan/workshop-client/workshop-overlay.css";
+@import "@daoyuan/workshop-client/primitives.css";
+@import "@daoyuan/workshop-client/shell.css";
+@import "../src/ui/release-content.css";
+
+@source "../src/**/*.{ts,tsx}";
+@source "../../ui/src/**/*.{ts,tsx}";
+@source "../../workshop-client/src/**/*.{ts,tsx}";
+
+/* Test-only markup does not contribute fixture CSS. */
+@source not "../src/**/*.{test,spec}.*";
+@source not "../src/**/{__tests__,__fixtures__}/**";
+@source not "../../ui/src/**/*.{test,spec}.*";
+@source not "../../ui/src/**/{__tests__,__fixtures__}/**";
+@source not "../../workshop-client/src/**/*.{test,spec}.*";
+@source not "../../workshop-client/src/**/{__tests__,__fixtures__}/**";
+
+:root {
+  --font-sans: var(--font-family-sans);
+  --font-serif: var(--font-family-serif);
+  --workshop-max: 76rem;
+  --workshop-reading: 52rem;
+  --workshop-gutter: clamp(1rem, 3vw, 2rem);
+}
+
+html { min-width: 0; background: var(--bg); scroll-behavior: smooth; }
+body {
+  min-width: 0;
+  min-height: 100dvh;
+  margin: 0;
+  color: var(--text);
+  background: var(--bg);
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  line-height: 1.6;
+}
+a { text-decoration: none; }
+code, pre { font-family: var(--font-mono); }
+:focus-visible { outline: 0.125rem solid var(--gold-bright); outline-offset: 0.1875rem; }
+::view-transition-old(root) { display: none; }
+::view-transition-new(root) { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

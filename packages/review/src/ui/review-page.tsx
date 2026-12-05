@@ -1,6 +1,6 @@
 'use client';
 import './review.css';
-import '@daoyuan/registry/ui/registry.css';
+import '@daoyuan/release-presentation/ui/release-content.css';
 
 import type { ComponentProps, ReactNode } from 'react';
 
