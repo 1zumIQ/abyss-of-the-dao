@@ -1,6 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import { createExternalAuthHostBridge, type ExternalAuthHostBridge } from '@daoyuan/auth/external-auth-host';
-import { probeRegionalAvailability, recordRegionalAvailability } from '@daoyuan/embed/host/regional-availability';
+import { isRegionalDenialConfirmed, probeRegionalAvailability, recordRegionalAvailability } from '@daoyuan/embed/host/regional-availability';
 import { decodeEmbedRegionUnavailableMessage } from '@daoyuan/embed/protocol/regional-denial';
 import { ccText, CreatorError, type CreatorMessageKey } from '../i18n';
 import { creatorFailureOf, type CreatorFailure } from '../diagnostics';
@@ -101,7 +101,7 @@ export function createOpeningDirectoryClient({
    * when no reply arrived; an older bridge reports only the code.
    */
   function fail(code: OpeningDirectoryErrorCode, evidence: OpeningDirectoryErrorEvidence & {
-    handshake?: 'ready' | 'not-ready'; regionalDenial?: 'availability check' | 'iframe';
+    handshake?: 'ready' | 'not-ready'; regionalDenial?: 'earlier iframe' | 'iframe';
   }, cause?: unknown) {
     const request = takePending();
     const accessRequired = code === 'unauthenticated' || code === 'forbidden';
@@ -168,10 +168,12 @@ export function createOpeningDirectoryClient({
     pending = request;
     publish({ ...state, status: 'loading', error: null });
     if (probe) {
-      void probeRegionalAvailability(frameWindow, workshopOrigin, { signal: probe.signal, forceRefresh: mode === 'refresh' }).then((availability) => {
+      void probeRegionalAvailability(frameWindow, workshopOrigin, { signal: probe.signal, forceRefresh: mode === 'refresh' }).then(() => {
         if (pending !== request) return;
         request.probe = undefined;
-        if (availability === 'restricted') fail('unavailable', { regionalDenial: 'availability check' });
+        // The CDN marker is advisory: only the preset document's own denial, still
+        // remembered from an earlier attempt, skips contacting Workshop.
+        if (isRegionalDenialConfirmed(frameWindow, workshopOrigin)) fail('unavailable', { regionalDenial: 'earlier iframe' });
         else connect();
       });
     } else {

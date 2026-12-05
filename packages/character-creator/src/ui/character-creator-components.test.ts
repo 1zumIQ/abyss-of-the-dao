@@ -12,7 +12,7 @@ import CharacterCreatorApp from './CharacterCreatorApp.vue';
 import type { CharacterCreatorHost } from '../host/character-creator-host';
 import { createOpeningDraft, type OpeningDraft } from '@daoyuan/domain/opening/draft';
 import { encodeOpeningDirectoryBridgeMessage, openingDirectoryBridgeMessageSchemaV1 } from '@daoyuan/domain/opening/bridge';
-import { invalidateRegionalAvailability } from '@daoyuan/embed/host/regional-availability';
+import { invalidateRegionalAvailability, recordRegionalAvailability } from '@daoyuan/embed/host/regional-availability';
 import { createOpeningDirectoryClient, type OpeningDirectoryClientState } from '../directory/client';
 import type { CharacterCreatorOptions } from '../composables/use-character-creator';
 import { OPENING_MODE_RULES } from '@daoyuan/rules/opening';
@@ -165,10 +165,12 @@ describe('character creator preset connection', () => {
     expect(marker).not.toHaveBeenCalled();
   });
 
-  it('keeps the draft editable when the regional marker denies access without a navigation', async () => {
+  it('keeps the draft editable without a navigation once Workshop has denied this network', async () => {
     const navigate = vi.spyOn(HTMLIFrameElement.prototype, 'src', 'set');
     cleanup.push(() => navigate.mockRestore());
-    vi.stubGlobal('fetch', async () => new Response(null, { headers: { 'x-daoyuan-region-availability': 'restricted' } }));
+    const marker = vi.fn();
+    vi.stubGlobal('fetch', marker);
+    recordRegionalAvailability(window, workshopOrigin, 'restricted');
     const view = renderConnected();
     const name = view.getByRole('textbox', { name: ccText('Name') });
     fireEvent.input(name, { target: { value: '青禾' } });
@@ -176,6 +178,7 @@ describe('character creator preset connection', () => {
     expect(await view.findByText(ccText('Workshop presets are unavailable on this network. Switch networks and retry.'))).toBeTruthy();
     expect(view.getByRole('button', { name: ccText('Retry') })).toBeTruthy();
     expect(navigate).not.toHaveBeenCalled();
+    expect(marker).not.toHaveBeenCalled();
     await clickAndRender(view.getByRole('button', { name: ccText('Return to editor') }));
     expect(name).toHaveProperty('value', '青禾');
   });

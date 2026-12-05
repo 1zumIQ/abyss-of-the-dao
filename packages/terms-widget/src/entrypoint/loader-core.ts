@@ -6,7 +6,7 @@ import {
   type HostOperationScope,
 } from '@daoyuan/tavern-runtime/host-operations';
 import { findAccessibleParentWindow, isTavernChatWindow } from '@daoyuan/embed/host/parent-window';
-import { injectWindowModule } from '@daoyuan/embed/host/window-module';
+import { importWindowModule } from '@daoyuan/embed/host/window-module';
 import {
   DEFAULT_OWNER_KEY,
   clearInstalledTavernBridge,
@@ -75,7 +75,12 @@ export type TermWidgetLoaderDependencies = {
   createBridge(sourceWindow: Window): TavernBridge | undefined;
   installBridge(targetWindow: Window, bridge: TavernBridge | undefined): void;
   importRuntime(runtimeUrl: string): Promise<RuntimeModule>;
-  injectRuntime(targetWindow: Window, source: string): Promise<void>;
+  /**
+   * Imports the runtime into the Tavern page. Settles when the module has
+   * evaluated, or rejects when it cannot load; its API registration is
+   * observed separately.
+   */
+  injectRuntime(targetWindow: Window, runtimeUrl: string): Promise<void>;
   /** Polls until the injected runtime exposes its API; the wait ends with `scope`. */
   waitForRuntimeApi(scope: HostOperationScope, targetWindow: Window, timeoutMs: number): Promise<DaoYuanTermWidgetApi>;
 };
@@ -98,8 +103,14 @@ const defaultDependencies: TermWidgetLoaderDependencies = {
   importRuntime: async (runtimeUrl) => (
     import(/* webpackIgnore: true */ runtimeUrl) as Promise<RuntimeModule>
   ),
-  injectRuntime: (targetWindow, source) => injectWindowModule(targetWindow, source, {
-    daoyuanTermWidgetRuntime: '',
+  injectRuntime: (targetWindow, runtimeUrl) => new Promise((resolve, reject) => {
+    importWindowModule(targetWindow, runtimeUrl, {
+      dataset: { daoyuanTermWidgetRuntime: '' },
+      onSettled: (outcome) => {
+        if (outcome.evaluated) resolve();
+        else reject(outcome.error);
+      },
+    });
   }),
   waitForRuntimeApi,
 };
@@ -192,11 +203,11 @@ async function loadInFrame(
       mode: runtimeMode,
       runtimeUrl,
     });
-    await dependencies.injectRuntime(parentWindow, `
-      import ${JSON.stringify(runtimeUrl)};
-    `);
-    lifetime.throwIfEnded();
-    runtimeApi = await dependencies.waitForRuntimeApi(lifetime, parentWindow, runtimeReadyTimeoutMs);
+    const evaluated = dependencies.injectRuntime(parentWindow, runtimeUrl);
+    const registered = dependencies.waitForRuntimeApi(lifetime, parentWindow, runtimeReadyTimeoutMs);
+    // Registration is readiness. A runtime that cannot load ends the wait at
+    // once; one whose evaluation is never reported meets the same deadline.
+    runtimeApi = await Promise.race([registered, evaluated.then(() => registered)]);
   } else {
     runtimeMode = 'dynamic-import';
     notify(observer, {

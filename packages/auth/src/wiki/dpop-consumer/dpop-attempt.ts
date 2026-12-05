@@ -109,6 +109,25 @@ export function completeDpopConsumerAttempt(
   return repository.complete(decoded.data, result);
 }
 
+/**
+ * Whether the attempt holds this successful completion. The read-back proves
+ * that a write whose response was lost committed; it cannot tell a completion
+ * the poll already consumed from an expired attempt.
+ */
+export async function holdsDpopConsumerCompletion(
+  attemptValue: BoundDpopAttemptEnvelope,
+  completion: Extract<DpopAttemptCompletion, { ok: true }>,
+  repository: DpopAttemptRepository,
+): Promise<boolean> {
+  const decoded = boundDpopAttemptCodec.safeDecode(attemptValue);
+  if (!decoded.success) return false;
+  const observed = await repository.read(decoded.data.data.attemptId);
+  return observed?.status === 'completed'
+    && bindingsEqual(observed.attempt, decoded.data)
+    && observed.result.ok
+    && observed.result.grant === completion.grant;
+}
+
 function stateMatches(
   state: DpopAttemptState,
   attempt: BoundDpopAttemptEnvelope,
