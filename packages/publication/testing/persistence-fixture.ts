@@ -1485,7 +1485,11 @@ function createRegistryHandoffFake() {
   });
 }
 
-/** A Registry that has accepted no publication. */
+/**
+ * A Registry that has accepted no publication. Pass it by name only where no
+ * Registry request can exist; suites that commit Registry requests pass
+ * Registry's own handoff.
+ */
 const registryWithoutHandoff = createRegistryHandoffFake().handoff;
 
 type StepServiceOptions = Readonly<{
@@ -1494,15 +1498,19 @@ type StepServiceOptions = Readonly<{
   onPrivatePut?: () => void;
   onCryptoResolve?: () => void;
   runTransaction?: typeof inTransaction;
-  persistence?: ReturnType<typeof createDrizzleWorkshopPublicationPersistence>;
-}>;
+}> & (
+  /** The Registry handoff the step service's Publication persistence reads. */
+  | Readonly<{ registryHandoff: PublicationRegistryHandoff; persistence?: never }>
+  /** A persistence already bound to its Registry handoff. */
+  | Readonly<{ persistence: ReturnType<typeof createDrizzleWorkshopPublicationPersistence>; registryHandoff?: never }>
+);
 
 /**
  * Real Publication step service plus its in-memory Blob platform and manifest
  * verifier, so end-to-end tests can read back and independently verify the
  * exact artifact bytes the service published.
  */
-function createObservableStepService(options: StepServiceOptions = {}) {
+function createObservableStepService(options: StepServiceOptions) {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
   const manifestSigner = createEd25519DymodManifestSigner({
     trustDomain: 'preview',
@@ -1517,7 +1525,7 @@ function createObservableStepService(options: StepServiceOptions = {}) {
   const generatedIds = [...(options.generatedObjectIds ?? [ids.artifactObject, ids.build])];
   const blobPlatform = createBlobPlatform(options.privateSource, options.onPrivatePut);
   const services = createWorkshopPublicationStepService<WorkshopDatabaseTransaction>({
-    persistence: options.persistence ?? createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff),
+    persistence: options.persistence ?? createDrizzleWorkshopPublicationPersistence(options.registryHandoff),
     runTransaction: options.runTransaction ?? inTransaction,
     blobPlatform,
     crypto: { resolve: () => {
@@ -1537,20 +1545,20 @@ function createObservableStepService(options: StepServiceOptions = {}) {
 }
 
 function createStepService(
+  registryHandoff: PublicationRegistryHandoff,
   generatedObjectIds: readonly string[] = [ids.artifactObject, ids.build],
   privateSource?: Readonly<{ pathname: string; bytes: Buffer }>,
   onPrivatePut?: () => void,
   onCryptoResolve?: () => void,
   runTransaction: typeof inTransaction = inTransaction,
-  persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff),
 ) {
   return createObservableStepService({
+    registryHandoff,
     generatedObjectIds,
     privateSource,
     onPrivatePut,
     onCryptoResolve,
     runTransaction,
-    persistence,
   }).services;
 }
 
@@ -1567,11 +1575,13 @@ const sealRecordCaptured = new Error('Publication seal record captured before wr
 async function captureZeroImageSealRecord(): Promise<SealPublicationBuildRecord> {
   const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
   let captured: SealPublicationBuildRecord | undefined;
-  const services = createStepService(undefined, undefined, undefined, undefined, inTransaction, {
-    ...persistence,
-    sealBuild: (_transaction, record) => {
-      captured = record;
-      return Promise.reject(sealRecordCaptured);
+  const { services } = createObservableStepService({
+    persistence: {
+      ...persistence,
+      sealBuild: (_transaction, record) => {
+        captured = record;
+        return Promise.reject(sealRecordCaptured);
+      },
     },
   });
   await services.registerAndClaimAttempt(initialPublicationAddress());
