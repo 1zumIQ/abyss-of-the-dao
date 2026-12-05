@@ -737,6 +737,28 @@ describe('DraftMutationCoordinator', () => {
     });
   });
 
+  it('keeps edits typed during a lost response on top of the committed outcome it adopts', async () => {
+    type ReleaseValue = Readonly<{ notes: string; validation: string | null }>;
+    const save = vi.fn(async (_value: ReleaseValue, revision: number) => ({ revision: revision + 1, changed: true }));
+    const coordinator = new DraftMutationCoordinator({ draftId: 'draft-1', revision: 3 });
+    coordinator.register<ReleaseValue>('release', {
+      revision: 3,
+      value: { notes: 'Original notes', validation: null },
+    }, {
+      load: async () => ({ revision: 3, value: { notes: 'Original notes', validation: 'run-1' } }),
+      save,
+    });
+
+    await coordinator.structural<ReleaseValue>('release', 'validate_draft', async () => {
+      coordinator.update<ReleaseValue>('release', { notes: 'Typed meanwhile', validation: null });
+      throw new DraftMutationRequestError('connection lost', true, undefined, 'SERVICE_UNAVAILABLE');
+    }, undefined, (read) => (read.value.validation === 'run-1' ? { revision: read.revision } : null));
+    await coordinator.flush('release');
+
+    expect(coordinator.getSnapshot()).toMatchObject({ blocked: false });
+    expect(save).toHaveBeenCalledWith({ notes: 'Typed meanwhile', validation: 'run-1' }, 3);
+  });
+
   it('acknowledges a committed structural mutation but blocks when its refresh fails', async () => {
     const coordinator = coordinatorWith({
       load: async () => {

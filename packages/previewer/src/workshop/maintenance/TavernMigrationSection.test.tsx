@@ -199,6 +199,43 @@ describe('Settings › Migration section', () => {
     });
   });
 
+  describe('with an unreadable unlinked candidate', () => {
+    async function renderUnchecked() {
+      const unreadable = record('unread_01234', {
+        status: 'unreadable',
+        reasons: ['worldbook-unreadable'],
+        owner: { relation: 'unknown', displayName: null, linkedByCurrentCard: false, linkingCardCount: 0 },
+        installation: null,
+        diagnostic: {
+          stage: 'ownership-scan', field: 'worldbook-control-entry', reason: 'host-http-error', providerStatus: 500,
+        },
+      });
+      const rendered = renderSection({
+        ...inspection([record('bound_012345', { actions: ['delete'] }), unreadable], 'bound_012345'),
+        coverage: { worldbooksComplete: false, omittedWorldbookCount: 0, characterLinks: 'all-cards' },
+      });
+      await screen.findByText(worldbook('bound_012345'));
+      return rendered;
+    }
+
+    it('explains that the unreadable book left the ownership check incomplete', async () => {
+      await renderUnchecked();
+      openView('view.doctor');
+      const unchecked = screen.getByRole('region', { name: t('doctor.uncheckedTitle') });
+      expect(unchecked).toHaveTextContent(t('doctor.uncheckedDescription', { count: 1 }));
+      expect(within(unchecked).getByText(worldbook('unread_01234'))).toBeInTheDocument();
+      expect(within(unchecked).getByText(t('unreadableDiagnostic'))).toBeInTheDocument();
+      expect(screen.queryByText(t('doctor.healthyTitle'))).not.toBeInTheDocument();
+    });
+
+    it('names the unreadable book as the reason the results are incomplete', async () => {
+      await renderUnchecked();
+      const notice = screen.getByRole('region', { name: t('coverage.title') });
+      expect(notice).toHaveTextContent(t('coverage.unreadableWorldbooks', { count: 1 }));
+      expect(notice).not.toHaveTextContent(t('coverage.omittedWorldbooks', { count: 0 }));
+    });
+  });
+
   describe('choosing between candidate worldbooks', () => {
     async function renderCandidates() {
       const linked = record('linked_01234', { status: 'ambiguous', reasons: ['multiple-candidates'], actions: ['detach'] });

@@ -82,6 +82,7 @@ function viewState(fixture: SelectionFixture): WorkshopPreviewWorkerViewState {
     analysis: { status: 'no-verdict', verdict: null, reason: 'pending-card-context' },
     readOnly: false,
     card: fixture.unsupportedCard ? { status: 'unsupported-card', coreVersion: '5.3.0' } : null,
+    baseline: 0,
     undoDepth: 0,
     packageIntentDirection: null,
     projection: {

@@ -258,11 +258,11 @@ describe('the Wiki queues', () => {
   });
 
   describe('regenerating the selection', () => {
-    const regenerate = (runIds: string[] = []): WikiBulkResult => ({
+    const regenerate = (runIds: string[] = [], pages = 2): WikiBulkResult => ({
       action: 'regenerate',
       overflow: false,
       works: [{
-        packageId: 'dlc:daoyuan.pack', title: '青云宗扩展', status: 'ready', reason: null, entries: 2,
+        packageId: 'dlc:daoyuan.pack', title: '青云宗扩展', status: 'ready', reason: null, entries: pages,
         kept: { human: 0, hidden: 0, newer_source: 0, unchanged_source: 0, in_progress: 0 }, lanes: 1,
         runIds,
       }],
@@ -282,6 +282,35 @@ describe('the Wiki queues', () => {
       await openRegenerate();
 
       expect(sent.bulk.map((command) => command.action)).toEqual([{ type: 'regenerate', apply: false }]);
+    });
+
+    it('plans again when a queue refresh changes the checked rows behind the dialog', async () => {
+      const sent = stubServer(regenerate(), regenerate([], 1), regenerate(['019b1022-8a8e-7a86-96e8-3d458ac39c31'], 1));
+      const { rerender } = renderQueue();
+      await openRegenerate();
+      // Another editor selected a new revision of the second row while the dialog stays open.
+      const revised = '019b1022-8a8e-7a86-96e8-3d458ac39c23';
+      rerender({
+        view: {
+          ...view,
+          items: view.items.map((item, index) => (
+            index === 1 ? { ...item, head: { ...item.head!, revisionId: revised } } : item
+          )),
+        },
+      });
+
+      fireEvent.click(await screen.findByRole('button', { name: t('generate.confirm', { count: '1' }) }));
+
+      expect(await screen.findByText(t('generate.started', { count: '1' }))).toBeInTheDocument();
+      const checked = (second: string) => ({
+        type: 'entries',
+        entries: [{ entryId: entries[0], revisionId: heads[0] }, { entryId: entries[1], revisionId: second }],
+      });
+      expect(sent.bulk.map(({ target, action }) => ({ target, action }))).toEqual([
+        { target: checked(heads[1]), action: { type: 'regenerate', apply: false } },
+        { target: checked(revised), action: { type: 'regenerate', apply: false } },
+        { target: checked(revised), action: { type: 'regenerate', apply: true } },
+      ]);
     });
 
     it('reuses the confirmed regeneration when its response is lost', async () => {

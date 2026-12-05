@@ -8,7 +8,7 @@ import { isHostRecord } from './values';
 export type WorldInfoModuleLoader = (owner: Window) => Promise<unknown>;
 export type WorldbookSaveOptions = Readonly<{
   onSubmissionStarted: () => void;
-  /** Whether the current working copy still matches the preflight document. */
+  /** Whether the current working copy holds the preflight document without an unsaved local edit. */
   matchesCached: (raw: unknown) => boolean;
   /** Bounds pre-submission host flush work so an unrelated listener cannot deadlock admission. */
   scope?: HostOperationScope;
@@ -47,7 +47,7 @@ export async function persistWorldbook(
   const matchesPreflight = () => matchesCached(get.call(cache, name));
   const assertCacheMatches = () => {
     const cached = hasWorkingCopy();
-    if (cached && !matchesPreflight()) throwMutationConflict('Workshop Worldbook has a different local edit');
+    if (cached && !matchesPreflight()) throwMutationConflict('Workshop Worldbook has a different local edit', 'cache-diverged');
     return cached;
   };
   let wasCached = assertCacheMatches();

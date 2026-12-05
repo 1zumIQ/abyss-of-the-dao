@@ -286,6 +286,11 @@ export const retryWorkshopPublicationCommandSchemaV1 = createEnvelopeSchema(
   WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
   z.object({
     clientRequestId: z.uuidv7(),
+    /**
+     * Recovers from this terminal (non-retryable) failed attempt. A server
+     * that predates the field strips it and keeps refusing the retry.
+     */
+    terminalAttemptId: publicationAttemptIdSchema.optional(),
   }),
 );
 

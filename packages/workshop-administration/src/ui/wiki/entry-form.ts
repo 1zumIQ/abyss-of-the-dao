@@ -60,6 +60,18 @@ export function initialWikiEntryForm(view: Pick<WikiEntryEditorView, 'head' | 's
   };
 }
 
+/** Whether two forms hold the same text in every field. */
+export function sameWikiEntryForm(left: WikiEntryForm, right: WikiEntryForm): boolean {
+  return left.title === right.title
+    && left.aliases === right.aliases
+    && left.keywords === right.keywords
+    && left.summary === right.summary
+    && left.body === right.body
+    && left.category === right.category
+    && left.extras === right.extras
+    && WIKI_CHARACTER_FACET_FIELDS.every((field) => left.facets[field] === right.facets[field]);
+}
+
 /** The content a form describes, or null when it does not satisfy the contract. */
 export function wikiEntryContentOfForm(
   form: WikiEntryForm,

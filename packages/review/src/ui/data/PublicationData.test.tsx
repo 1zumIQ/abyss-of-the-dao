@@ -212,3 +212,34 @@ describe('PublicationData retry', () => {
     expect(second).not.toBe(first);
   });
 });
+
+describe('PublicationData terminal recovery', () => {
+  const terminalAttempt = {
+    ...failedAttempt,
+    failure: {
+      code: 'PUBLICATION_OBJECT_IDENTITY_CONFLICT',
+      classification: 'object_verification',
+      retryable: false,
+      safeMessage: 'A publication object failed immutable identity verification',
+    },
+  } satisfies WorkshopPublicationStatusDataV1['attempts'][number];
+
+  it('restarts the terminal attempt it shows instead of offering Retry', async () => {
+    api.setPublication({
+      status: 200,
+      body: { schemaVersion: 1, data: { ...failedPublication([terminalAttempt]), canRetry: false } },
+    });
+    renderPublication();
+
+    fireEvent.click(await screen.findByRole('button', { name: tc('publicationrecovery.restartPublication') }));
+    fireEvent.click(screen.getByRole('button', { name: tc('publicationrecoveryconfirmationpolicy.confirmRestart') }));
+
+    expect(await screen.findByRole('button', { name: tc('publicationrecovery.publicationRestarted') }))
+      .toBeDisabled();
+    expect(screen.queryByRole('button', { name: tc('publicationretry.retryPublication') })).not.toBeInTheDocument();
+    expect(api.retries().map(({ body }) => body)).toEqual([{
+      schemaVersion: 1,
+      data: { clientRequestId: expect.stringMatching(uuidV7Pattern), terminalAttemptId: firstAttemptId },
+    }]);
+  });
+});

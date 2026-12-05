@@ -94,7 +94,12 @@ export function ConsumerPackageDirectory<
     () => items.map(({ packageId }) => packageId),
     [items],
   );
-  const { counts: downloadCounts, failed: countsFailed, retry: retryCounts } = usePackageDownloadCounts(packageIds);
+  const {
+    counts: downloadCounts,
+    failed: countsFailed,
+    unlisted: countsUnlisted,
+    retry: retryCounts,
+  } = usePackageDownloadCounts(packageIds);
 
   const countsComplete = items.every(({ packageId }) => downloadCounts?.has(packageId));
   const sortedItems = useDirectorySortedItems(items, sort, countsComplete ? downloadCounts : null);
@@ -106,11 +111,15 @@ export function ConsumerPackageDirectory<
   // keep the grid mounted but hidden under its skeleton, then reveal it again.
   // A failure remains a visible alert with retry instead of a loading state.
   const rankingPending = sort === 'downloads' && downloadsSortPending;
+  // Counts that load but leave out works the current Registry no longer lists cannot rank this page's pinned
+  // generation, and asking again returns the same answer. Keep the works browsable in Registry order instead.
+  const rankingUnavailable = rankingPending && !collectionPending && !countsFailed && countsUnlisted;
   // Stable random ordering applies to any subset, but newly collected entries
   // may insert before visible cards until collection finishes. This shares the
   // pending-order reveal; count failures do not bypass it, since random sorting does not use counts.
   const insertionPending = sort === 'random' && collectionLoading;
-  const displayPending = orderPending || insertionPending || (rankingPending && !countsFailed);
+  const displayPending = orderPending || insertionPending
+    || (rankingPending && !countsFailed && !rankingUnavailable);
   const countsAlert = !orderPending && rankingPending && countsFailed;
   // The first screen is ready when the revealed grid or settled empty state can show. Visible count or
   // collection failures release a pending site preloader so their retry controls stay reachable.
@@ -164,12 +173,17 @@ export function ConsumerPackageDirectory<
       ? <div role="alert" className="c-directory-load-status">
           {t("download_counts_failed_to_load")}<Button type="button" variant="outline" onClick={retryCounts}>{t("retry_download_counts")}</Button>
         </div>
-      : grid;
+      : !orderPending && rankingUnavailable
+        ? <>
+            <p role="status" className="c-directory-load-status">{t("some_works_changed_after_this_page_loaded_refresh_to_sort_by_downloads")}</p>
+            {grid}
+          </>
+        : grid;
 
   const sortControlProps = {
     sort,
     onSortChange,
-    downloadsDisabled: collectionPending || (!countsComplete && !countsFailed),
+    downloadsDisabled: collectionPending || (!countsComplete && !countsFailed && !countsUnlisted),
     downloadsHint: collectionPending ? t("sorting_available_after_full_directory_loads") : t("download_count_unavailable"),
   };
 

@@ -131,6 +131,7 @@ const INITIAL_PREVIEW_STATE: WorkshopPreviewWorkerViewState = {
   },
   readOnly: false,
   card: null,
+  baseline: 0,
   undoDepth: 0,
   packageIntentDirection: null,
   projection: createEmptyLocalPreviewProjectionV1(),
@@ -164,6 +165,21 @@ function selectionShowsIntent(
   if (intent.operation === 'clear') return selection.intent === null;
   if (selection.intent?.operation !== intent.operation) return false;
   return intent.operation !== 'pin' || selection.intent.version === intent.version;
+}
+
+/**
+ * A command that failed against a card the Worker has since replaced: the
+ * Worker discarded that card's plan, so the command has nothing to retry and
+ * its package-local controls start over.
+ */
+function retiredPackageCommandState(
+  state: WorkshopPreviewPackageIntentCommandState,
+): WorkshopPreviewPackageIntentCommandState {
+  return {
+    lastIntent: null,
+    status: 'idle',
+    successToken: state.successToken + 1,
+  };
 }
 
 
@@ -515,7 +531,12 @@ class WorkshopPreviewReactStore {
     ) {
       return { changed: false, changedPackageIds: [] };
     }
-    const changedPackageIds = this.#indexPackageSelections(state);
+    const changedPackageIds = new Set(this.#indexPackageSelections(state));
+    if (state.baseline !== this.#snapshot.state.baseline) {
+      for (const packageId of this.#retireFailedPackageCommands()) {
+        changedPackageIds.add(packageId);
+      }
+    }
     this.#snapshot = Object.freeze({
       state,
       revision,
@@ -524,7 +545,22 @@ class WorkshopPreviewReactStore {
       tavern: this.#snapshot.tavern,
     });
     this.#reportClosureWatermark(state);
-    return { changed: true, changedPackageIds };
+    return { changed: true, changedPackageIds: [...changedPackageIds] };
+  }
+
+  /** Retires every failed command once the Worker accepts a replacement card. */
+  #retireFailedPackageCommands(): readonly string[] {
+    const retired: string[] = [];
+    for (const [packageId, command] of this.#packageCommandStates) {
+      if (command.status !== 'failed') continue;
+      this.#packageCommandStates.set(
+        packageId,
+        Object.freeze(retiredPackageCommandState(command)),
+      );
+      this.#packageSnapshots.delete(packageId);
+      retired.push(packageId);
+    }
+    return retired;
   }
 
   #indexPackageSelections(
@@ -795,6 +831,7 @@ class WorkshopPreviewReactStore {
       return null;
     }
 
+    const baseline = this.#snapshot.state.baseline;
     const actionGeneration = this.#beginAction();
     const active = Object.freeze({
       packageIds: commands.map(({ packageId }) => packageId),
@@ -830,13 +867,17 @@ class WorkshopPreviewReactStore {
         || selectionShowsIntent(this.#getPackageSelection(packageId), intent)
       );
       const latest = this.#getPackageCommandState(packageId);
-      this.#setPackageCommandState(packageId, {
-        lastIntent: intent,
-        status: applied ? 'idle' : 'failed',
-        successToken: applied
-          ? latest.successToken + 1
-          : latest.successToken,
-      });
+      // A Tavern read can replace the card while the command is in flight.
+      const retired = !applied && this.#snapshot.state.baseline !== baseline;
+      this.#setPackageCommandState(packageId, retired
+        ? retiredPackageCommandState(latest)
+        : {
+          lastIntent: intent,
+          status: applied ? 'idle' : 'failed',
+          successToken: applied
+            ? latest.successToken + 1
+            : latest.successToken,
+        });
       return applied;
     });
   }

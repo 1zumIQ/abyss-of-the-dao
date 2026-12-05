@@ -120,6 +120,19 @@ describe('Tavern failure reporting', () => {
     [new WorkshopTavernBridgeActionError('apply-outcome-unknown', true, undefined, 'action_08e060bf570974a0a73559d4b1c946af2b45'), 'unknown'],
     [new WorkshopTavernBridgeActionError('write-failed', false, { stage: 'apply-preflight' }), 'not_submitted'],
     [new WorkshopTavernBridgeActionError('partial-apply', true, { stage: 'apply-write', field: 'regexes' }), 'unknown'],
+    // A current host's only Worldbook save was acknowledged, then the final comparison differed.
+    [new WorkshopTavernBridgeActionError('partial-apply', true, {
+      stage: 'apply-final-verification', field: 'worldbook', reason: 'readback-mismatch',
+    }, undefined, {
+      persistence: {
+        status: 'recorded',
+        completion: 'unknown',
+        confirmedWriteCount: 0,
+        writes: [{ target: 'managed-worldbook', outcome: 'unknown', elapsedMs: 3 }],
+        omittedWriteCount: 0,
+      },
+      verification: { status: 'mismatch', slot: 'managed-worldbook' },
+    }), 'unknown'],
   ] as const)('tags the event with the outcome the copied report states (%#)', async (error, outcome) => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     reportWorkshopTavernClientFailure(error, 'tavern_apply_prepared');

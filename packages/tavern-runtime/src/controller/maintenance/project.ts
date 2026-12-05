@@ -1,6 +1,7 @@
 import {
   WORKSHOP_TAVERN_MAINTENANCE_LIMITS,
   boundWorkshopTavernMaintenanceDisplayName,
+  workshopTavernFailureDiagnosticSchemaV4,
   type WorkshopTavernInstallationInspectionV1,
   type WorkshopTavernInstallationRecordV1,
 } from '@daoyuan/domain/tavern';
@@ -13,6 +14,9 @@ function projectRecord(
   record: ClassifiedInstallationRecord,
 ): WorkshopTavernInstallationRecordV1 {
   const name = boundWorkshopTavernMaintenanceDisplayName(record.worldbookName);
+  // Inspection records keep the host v9 vocabulary. Their diagnostics describe
+  // reads, which never name a write conflict, so this drops nothing.
+  const diagnostic = workshopTavernFailureDiagnosticSchemaV4.safeParse(record.diagnostic);
   return {
     handle,
     worldbookName: name.name,
@@ -36,7 +40,7 @@ function projectRecord(
             installationOwnership: pkg.installationOwnership,
           })),
         },
-    ...(record.diagnostic === undefined ? {} : { diagnostic: record.diagnostic }),
+    ...(diagnostic.success ? { diagnostic: diagnostic.data } : {}),
     actions: [...record.actions],
   };
 }

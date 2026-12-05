@@ -826,6 +826,40 @@ describe('EntryWorkspace entry fields', () => {
     expect(screen.getByRole('checkbox', { name: t('worldbookfields.stopScanningAfterActivation') })).toBeChecked();
   });
 
+  it('saves both the disabled recursion and text typed while it was being disabled for every entry', async () => {
+    const user = userEvent.setup();
+    const model = recursiveEntryReadModel();
+    const closedModel = structuredClone(model);
+    if (closedModel.entry.type !== 'worldbook') throw new TypeError('Expected worldbook fixture');
+    closedModel.entry.content.worldbook.extensions.exclude_recursion = true;
+    closedModel.entry.content.worldbook.extensions.prevent_recursion = true;
+    closedModel.revision = 3;
+    const bulkWrite = deferred<{ revision: number; changed: boolean }>();
+    api.disableEntryRecursion.mockReturnValueOnce(bulkWrite.promise);
+    api.getEntry.mockResolvedValue(closedModel);
+    api.updateEntry.mockResolvedValue({ revision: 4, changed: true });
+    renderWorkspace({ initialEntry: model });
+    const editor = screen.getByRole('article', { name: 'A' });
+    await user.click(within(editor).getByRole('button', { name: t('entryeditor.disableRecursionForAllEntries') }));
+    await user.type(nameField(), ' edited');
+
+    await act(async () => bulkWrite.resolve({ revision: 3, changed: true }));
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: t('worldbookfields.stopScanningAfterActivation') })).toBeChecked());
+    await user.click(saveNow());
+
+    await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
+      expectedRevision: 3,
+      entry: expect.objectContaining({
+        content: expect.objectContaining({
+          displayName: 'A edited',
+          worldbook: expect.objectContaining({
+            extensions: expect.objectContaining({ exclude_recursion: true, prevent_recursion: true }),
+          }),
+        }),
+      }),
+    })));
+  });
+
   describe('character names', () => {
     const invalidNameIssue = () => presentFindingCode('character_name_contains_forbidden_character', 'en');
     const characterName = () => screen.getByRole('textbox', { name: t('entryeditor.characterName') });
@@ -1129,6 +1163,34 @@ describe('EntryWorkspace entry images', () => {
     })));
   });
 
+  it('keeps the image that takes a deleted image’s place when the deleted image’s dropped upload finishes', async () => {
+    preparePortraitUpload();
+    const upload = deferred<unknown>();
+    api.uploadAndAttachImage.mockReturnValueOnce(upload.promise);
+    renderWorkspace({ initialEntry: entryWithImages() });
+    fireEvent.drop(imageCard(1), {
+      dataTransfer: { files: [new File(['portrait'], 'portrait.png', { type: 'image/png' })] },
+    });
+    await waitFor(() => expect(api.uploadAndAttachImage).toHaveBeenCalledOnce());
+    fireEvent.click(screen.getByRole('button', { name: t('entryimageseditor.deleteImage', { value1: 1 }) }));
+
+    await act(async () => upload.resolve({
+      normalized: {},
+      attached: { draftId, assetId: portraitAssetId, revision: 2, status: 'attached' },
+    }));
+    await waitFor(() => expect(api.getAssets).toHaveBeenCalled());
+    fireEvent.click(saveNow());
+
+    await waitFor(() => expect(savedStatus()).toBeInTheDocument());
+    expect(api.updateEntry).toHaveBeenLastCalledWith(expect.objectContaining({
+      entry: expect.objectContaining({
+        content: expect.objectContaining({
+          images: [{ assetId: null, theme: 'night', tags: ['dark'], comment: 'Night scene' }],
+        }),
+      }),
+    }));
+  });
+
   it('shows only the current image card, starting at the first', () => {
     renderWorkspace({ initialEntry: entryWithImages() });
 
@@ -1196,6 +1258,29 @@ describe('EntryWorkspace ordering coordination', () => {
       regexOrder: [regexB, regexA],
       scriptOrder: [],
     });
+  });
+
+  it('keeps the draft editable when its own reorder save overtakes an entry read', async () => {
+    const user = userEvent.setup();
+    const staleRead = deferred<WorkshopAuthoringEntryReadModel>();
+    api.getEntry
+      .mockReturnValueOnce(staleRead.promise)
+      .mockResolvedValueOnce(entryReadModel(entryC, 'C', 2));
+    api.updateEntry.mockResolvedValue({ revision: 3, changed: true });
+    renderWorkspace();
+    await user.click(moveDown('A'));
+    await user.click(entrySelectionButton('C'));
+    await user.click(saveNow());
+    await waitFor(() => expect(savedStatus()).toBeInTheDocument());
+
+    await act(async () => staleRead.resolve(entryReadModel(entryC, 'C', 1)));
+    await user.type(await screen.findByRole('textbox', { name: t('entryeditor.worldbookName') }), ' edited');
+    await user.click(saveNow());
+
+    await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
+      entryId: entryC,
+      expectedRevision: 2,
+    })));
   });
 
   describe('after an ordering revision conflict', () => {

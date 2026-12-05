@@ -18,10 +18,11 @@ import {
 } from '@daoyuan/script-review/testing/report-fixtures';
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { SWRConfig } from 'swr';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ScriptReviewAnalysisSection } from './AnalysisSection';
-import type { ScriptReviewAnalysis } from './data/hooks';
+import { useScriptReviewAnalysis, type ScriptReviewAnalysis } from './data/hooks';
 import { formatScriptReviewStageList, scriptReviewIntlLocale } from './format';
 import { scriptReviewMessages, type ScriptReviewMessageKey } from './messages';
 
@@ -35,7 +36,14 @@ afterEach(async () => {
     await vi.dynamicImportSettled();
     setClientLocale('en');
   });
+  vi.unstubAllGlobals();
 });
+
+/** The section as the Review page mounts it, loading its view from the private Review API. */
+function ReviewPageAnalysis() {
+  const analysis = useScriptReviewAnalysis(submissionId);
+  return <ScriptReviewAnalysisSection analysis={analysis} submissionId={submissionId} />;
+}
 
 function available(overrides: Partial<ScriptReviewAvailableAnalysisView> = {}): ScriptReviewAnalysisView {
   return scriptReviewAnalysisViewDataSchemaV1.parse(availableAnalysisViewFixture(overrides));
@@ -220,6 +228,32 @@ describe.each(['en', 'zh'] as const)('ScriptReviewAnalysisSection in %s', (local
   it('says when a script submission has no analysis attempt yet', () => {
     const { panel, message } = renderSection(locale, { view: available({ attempt: null, report: { kind: 'none' } }) });
     expect(panel()).toHaveTextContent(message('state.noAttempt'));
+  });
+
+  it('reloads a view without an attempt to show the first attempt once admission queues it', async () => {
+    const queued = { attemptId, status: 'pending', failure: null, origin: { reason: 'initial' } } as const;
+    const views = [
+      available({ attempt: null, report: { kind: 'none' } }),
+      available({ attempt: queued, report: { kind: 'none' } }),
+    ];
+    vi.stubGlobal('fetch', async () => (
+      Response.json({ schemaVersion: 1, data: views.length > 1 ? views.shift() : views[0] })
+    ));
+    act(() => setClientLocale(locale));
+    render(
+      <LocaleProvider>
+        <SWRConfig value={{ dedupingInterval: 0, provider: () => new Map() }}>
+          <ReviewPageAnalysis />
+        </SWRConfig>
+      </LocaleProvider>,
+    );
+    const message = (key: ScriptReviewMessageKey) => translate(scriptReviewMessages, locale, key);
+    const panel = () => screen.getByRole('region', { name: message('panel.title') });
+    await screen.findByText(message('state.noAttempt'));
+
+    fireEvent.click(within(panel()).getByRole('button', { name: message('section.reload') }));
+
+    expect(await within(panel()).findByText(message('state.pending'))).toBeInTheDocument();
   });
 
   it('offers no retry without a retry offer', () => {
