@@ -46,7 +46,7 @@ import {
   workshopPublisherReferenceSchemaV1,
   workshopRoleSchema,
 } from '@daoyuan/workshop-governance/identity/domain';
-import { MAX_README_PREVIEW_BYTES } from '@daoyuan/registry/domain/contracts';
+import { MAX_README_PREVIEW_BYTES } from '@daoyuan/domain/readme-preview/limits';
 import {
   MAX_REVIEW_PRESENCE_REVIEWERS,
   reviewPresenceReviewerTransportSchemaV1,

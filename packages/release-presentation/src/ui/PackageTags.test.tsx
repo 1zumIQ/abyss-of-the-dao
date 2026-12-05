@@ -4,12 +4,12 @@ import { render, screen, within } from '@testing-library/react';
 import { translate } from '@daoyuan/i18n/core';
 import { describe, expect, it } from 'vitest';
 
-import { workshopPackageTagLabel } from '@daoyuan/registry/domain/package-tags';
-import { registryMessages } from '@daoyuan/registry/messages';
+import { workshopPackageTagLabel } from '@daoyuan/release-presentation/domain/package-tags';
+import { releasePresentationMessages } from '@daoyuan/release-presentation/messages';
 
 import { PackageTags } from './PackageTags';
 
-const themesName = translate(registryMessages, 'en', 'theme_tags');
+const themesName = translate(releasePresentationMessages, 'en', 'theme_tags');
 
 describe('PackageTags', () => {
   it('lists the controlled label of each tag', () => {

@@ -67,7 +67,7 @@
     "@daoyuan/i18n": "workspace:*",
     "@daoyuan/modal": "workspace:*",
     "@daoyuan/publication": "workspace:*",
-    "@daoyuan/registry": "workspace:*",
+    "@daoyuan/release-presentation": "workspace:*",
     "@daoyuan/rules": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@daoyuan/ui": "workspace:*",

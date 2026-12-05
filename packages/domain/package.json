@@ -55,6 +55,8 @@
     "./opening/directory-projection": "./src/opening/directory-projection.ts",
     "./opening/draft": "./src/opening/draft.ts",
     "./opening/issues": "./src/opening/issues.ts",
+    "./readme-preview": "./src/readme-preview/index.ts",
+    "./readme-preview/limits": "./src/readme-preview/limits.ts",
     "./registry/artifact-download": "./src/registry/artifact-download-capability.ts",
     "./registry/authority": "./src/registry/authority.ts",
     "./registry/consumer-failure": "./src/registry/consumer-failure.ts",

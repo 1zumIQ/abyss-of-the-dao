@@ -1,11 +1,11 @@
 'use client';
 
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
-import { registryMessages } from '@daoyuan/registry/messages';
+import { releasePresentationMessages } from '@daoyuan/release-presentation/messages';
 
 import {
   workshopPackageTagLabel,
-} from '@daoyuan/registry/domain/package-tags';
+} from '@daoyuan/release-presentation/domain/package-tags';
 import {
   type WorkshopPackageTagId,
 } from '@daoyuan/domain/dymod/package-tags';
@@ -17,7 +17,7 @@ export function PackageTags({
 }: Readonly<{
   tags: readonly WorkshopPackageTagId[];
 }>) {
-  const t = useTranslations(registryMessages);
+  const t = useTranslations(releasePresentationMessages);
   const { locale } = useLocale();
   if (tags.length === 0) return null;
   return (

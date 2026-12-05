@@ -8,9 +8,9 @@ import { ModalEntryLayout } from '@daoyuan/modal/entry';
 import type {
   ConsumerReleaseStyleDetailPageV1,
 } from '@daoyuan/registry/domain/release-document-presentation';
-import { formatBytes } from '@daoyuan/registry/domain/presentation';
+import { formatBytes } from '@daoyuan/release-presentation/domain/format-bytes';
 
-import { ConsumerReleaseTextFragment } from './ConsumerReleaseTextFragment';
+import { ConsumerReleaseTextFragment } from '@daoyuan/release-presentation/ui/client/ConsumerReleaseTextFragment';
 
 interface StyleModalProps {
   detail: ConsumerReleaseStyleDetailPageV1;

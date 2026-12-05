@@ -6,7 +6,7 @@ import { setClientLocale } from '@daoyuan/i18n/browser';
 import { translate, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import type { OpeningPresetContent } from '@daoyuan/domain/opening/contracts';
-import { openingValueLabel } from '@daoyuan/registry/domain/opening-preset-fields';
+import { openingValueLabel } from '@daoyuan/release-presentation/domain/opening-preset-fields';
 
 import { messages } from './messages';
 import { OpeningPresetPreview } from './OpeningPresetPreview';

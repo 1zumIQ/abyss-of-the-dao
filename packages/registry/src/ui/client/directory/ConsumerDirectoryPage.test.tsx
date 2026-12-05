@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 
 import { packageDownloadCountsCodec, registryPackageDownloadCountsApiUrl } from '@daoyuan/registry/domain';
-import { workshopPackageTagLabel } from '@daoyuan/registry/domain/package-tags';
+import { workshopPackageTagLabel } from '@daoyuan/release-presentation/domain/package-tags';
 import {
   consumerDirectoryPageCodec,
   consumerExactReleasePageCodec,

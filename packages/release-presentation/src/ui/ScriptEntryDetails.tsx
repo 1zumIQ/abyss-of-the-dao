@@ -3,8 +3,8 @@
 import type { ReactNode } from 'react';
 
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
-import { formatBytes } from '@daoyuan/registry/domain/presentation';
-import { registryMessages } from '@daoyuan/registry/messages';
+import { formatBytes } from '@daoyuan/release-presentation/domain/format-bytes';
+import { releasePresentationMessages } from '@daoyuan/release-presentation/messages';
 
 import { SafeMarkdown } from './SafeMarkdown';
 
@@ -40,7 +40,7 @@ export function ScriptEntryDetails({
   fragmentIdPrefix: string;
   script: ScriptEntryDetailsValue;
 }>) {
-  const t = useTranslations(registryMessages);
+  const t = useTranslations(releasePresentationMessages);
   const { locale } = useLocale();
   const onOff = (value: boolean) => (value ? t('on') : t('off'));
   return (

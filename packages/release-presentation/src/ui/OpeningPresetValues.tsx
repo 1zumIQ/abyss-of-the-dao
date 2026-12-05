@@ -1,15 +1,15 @@
 'use client';
 
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
-import { registryMessages } from '@daoyuan/registry/messages';
+import { releasePresentationMessages } from '@daoyuan/release-presentation/messages';
 
 import type { OpeningPresetContent } from '@daoyuan/domain/opening/contracts';
-import { openingValueLabel } from '@daoyuan/registry/domain/opening-preset-fields';
+import { openingValueLabel } from '@daoyuan/release-presentation/domain/opening-preset-fields';
 
 import './opening-preset-values.css';
 
 export function OpeningValuePreview({ value }: Readonly<{ value: unknown }>) {
-  const t = useTranslations(registryMessages);
+  const t = useTranslations(releasePresentationMessages);
   const { locale } = useLocale();
   if (typeof value === 'string' || typeof value === 'number') return <p className="c-opening-values__text">{value}</p>;
   if (!value || typeof value !== 'object') return null;
@@ -30,7 +30,7 @@ export function OpeningValuePreview({ value }: Readonly<{ value: unknown }>) {
 
 /** Read-only preset body shared with the authoring preview's field renderer. */
 export function OpeningPresetDetails({ preset }: Readonly<{ preset: OpeningPresetContent }>) {
-  const t = useTranslations(registryMessages);
+  const t = useTranslations(releasePresentationMessages);
   const { protagonist, companions, opening } = preset.values;
   const companion = preset.scope === 'partial' ? preset.values.companion : undefined;
   return (

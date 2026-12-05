@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
-import { ImageLightbox } from '@daoyuan/registry/ui/client/ImageLightbox';
+import { ImageLightbox } from '@daoyuan/release-presentation/ui/client/ImageLightbox';
 
 const parameters = new URLSearchParams(window.location.search);
 const { width, height } = parameters.has('large-image')

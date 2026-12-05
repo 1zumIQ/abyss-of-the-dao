@@ -1,0 +1,19 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": [
+      "node",
+      "@testing-library/jest-dom/vitest"
+    ],
+    "tsBuildInfoFile": "../../node_modules/.tmp/release-presentation-tsconfig.test.tsbuildinfo"
+  },
+  "include": [
+    "src/styles.d.ts",
+    "vitest.config.ts",
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "e2e",
+    "playwright.config.ts"
+  ],
+  "exclude": []
+}

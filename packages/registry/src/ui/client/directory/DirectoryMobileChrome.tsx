@@ -21,7 +21,7 @@ import {
 } from '@daoyuan/ui/mobile-shell';
 import {
   getWorkshopPackageTagDefinitions,
-} from '@daoyuan/registry/domain/package-tags';
+} from '@daoyuan/release-presentation/domain/package-tags';
 import {
   type WorkshopPackageTagId,
 } from '@daoyuan/domain/dymod/package-tags';

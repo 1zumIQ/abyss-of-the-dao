@@ -15,7 +15,7 @@ import type {
   ConsumerExactReleaseV1,
   ConsumerPackagePageV1,
 } from '@daoyuan/registry/domain/public-index-query';
-import { workshopPackageTagLabel } from '@daoyuan/registry/domain/package-tags';
+import { workshopPackageTagLabel } from '@daoyuan/release-presentation/domain/package-tags';
 import { registryMessages } from '@daoyuan/registry/messages';
 import {
   WorkshopConsumerRegistryContext,

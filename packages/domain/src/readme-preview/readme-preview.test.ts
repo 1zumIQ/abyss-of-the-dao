@@ -7,9 +7,9 @@ import { describe, expect, it } from 'vitest';
 import {
   MAX_SAFE_MARKDOWN_AST_NODES,
   MAX_README_PREVIEW_BYTES,
-} from './contracts';
+} from './limits';
 
-import { createReadmePreview } from './readme-preview';
+import { createReadmePreview } from './index';
 
 function unwrapDefault<Value>(value: unknown): Value {
   let current = value;

@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from '@daoyuan/i18n/react';
-import { registryMessages } from '@daoyuan/registry/messages';
+import { releasePresentationMessages } from '@daoyuan/release-presentation/messages';
 
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import {
@@ -50,7 +50,7 @@ export function ImageLightbox({
   onClose,
   onNavigate,
 }: ImageLightboxProps) {
-  const t = useTranslations(registryMessages);
+  const t = useTranslations(releasePresentationMessages);
   const image = index === null ? undefined : images[index] ?? undefined;
   const canNavigate = (target: number) => (
     target >= 0 && target < images.length && images[target] !== null
