@@ -1150,10 +1150,13 @@ type RegistryReservationFixture = Readonly<{
   requestStatus: 'pending' | 'running' | 'failed' | 'succeeded';
   snapshotStatus?: 'building' | 'ready' | 'published' | 'failed';
   objectStatus?: 'planned' | 'written' | 'verified';
+  /** An object the same publication planned, which keeps its attempt. */
+  publicationObject?: CleanupObjectFixture;
 }>;
 
 async function seedRegistryReservation(fixture: RegistryReservationFixture) {
-  const publication = await seedPublicationCleanupSource('none');
+  const publicationObject = fixture.publicationObject ?? 'none';
+  const publication = await seedPublicationCleanupSource(publicationObject);
   const packageId = publication.packageId;
   const publisher = {
     publisherId,
@@ -1233,10 +1236,12 @@ async function seedRegistryReservation(fixture: RegistryReservationFixture) {
     : null;
 
   await withReplicaFixtureWrites(database, async () => {
-    await database.query(
-      'delete from workshop_publication_attempts where attempt_id = $1',
-      [publicationAttemptId],
-    );
+    if (publicationObject === 'none') {
+      await database.query(
+        'delete from workshop_publication_attempts where attempt_id = $1',
+        [publicationAttemptId],
+      );
+    }
     await database.query(`
       insert into workshop_registry_publication_requests (
         request_id, environment, trust_domain, kind, idempotency_key,
@@ -1343,7 +1348,7 @@ async function seedRegistryReservation(fixture: RegistryReservationFixture) {
       }
     }
   });
-  return { pathname, objectUrl };
+  return { publication, pathname, objectUrl };
 }
 
 describe('Drizzle Workshop authoring persistence', () => {
@@ -3406,6 +3411,79 @@ describe('Drizzle Workshop authoring persistence', () => {
       [cleanupBatchId],
       { rowMode: 'object' },
     )).resolves.toMatchObject({ rows: [{ status: 'succeeded' }] });
+  });
+
+  it('adds a Registry ReleaseDocument to the batch its publication objects opened', async () => {
+    await createInitialDraft();
+    const { publication, pathname: releaseDocumentPathname } = await seedRegistryReservation({
+      requestStatus: 'failed',
+      objectStatus: 'written',
+      publicationObject: 'asset_written',
+    });
+    const cleanupLifecycleIds = [cleanupBatchId, cleanupOutboxId][Symbol.iterator]();
+    const cleanupRecordIds = [cleanupItemId, cleanupRunId][Symbol.iterator]();
+
+    await expect(inTransaction((transaction) => deleteWorkshopUnpublishedPackage(
+      actor,
+      transaction,
+      { schemaVersion: 1, data: { packageRecordId } },
+      {
+        generateId: () => cleanupLifecycleIds.next().value!,
+        generateCleanupRecordId: () => cleanupRecordIds.next().value!,
+      },
+    ))).resolves.toMatchObject({
+      response: { cleanupBatchIds: [cleanupBatchId] },
+      cleanupOutboxIds: [cleanupOutboxId],
+    });
+
+    await expect(database.query(`
+      select
+        (select count(*)::int from workshop_blob_cleanup_batches) batches,
+        (select count(*)::int from workshop_cleanup_outbox) cleanup_outbox,
+        (select count(*)::int from workshop_registry_publication_requests) requests,
+        (select count(*)::int from workshop_registry_objects) registry_objects
+    `, [], { rowMode: 'object' })).resolves.toMatchObject({
+      rows: [{ batches: 1, cleanup_outbox: 1, requests: 0, registry_objects: 0 }],
+    });
+    await expect(database.query(`
+      select batch.store, batch.status, batch.source_publication_count, batch.item_count,
+        (select array_agg(source.source_release_publication_id)
+          from workshop_blob_cleanup_sources source
+          where source.cleanup_batch_id = batch.cleanup_batch_id) source_publication_ids
+      from workshop_blob_cleanup_batches batch
+      where batch.cleanup_batch_id = $1
+    `, [cleanupBatchId], { rowMode: 'object' })).resolves.toMatchObject({
+      rows: [{
+        store: 'mixed',
+        status: 'pending',
+        source_publication_count: 1,
+        item_count: 2,
+        source_publication_ids: [releasePublicationId],
+      }],
+    });
+    await expect(database.query(`
+      select cleanup_item_id, kind, source_object_id, ordinal, pathname
+      from workshop_blob_cleanup_items
+      where cleanup_batch_id = $1
+      order by ordinal
+    `, [cleanupBatchId], { rowMode: 'object' })).resolves.toMatchObject({
+      rows: [
+        {
+          cleanup_item_id: cleanupItemId,
+          kind: 'asset',
+          source_object_id: publicationObjectId,
+          ordinal: 0,
+          pathname: publication.pathname,
+        },
+        {
+          cleanup_item_id: cleanupRunId,
+          kind: 'registry_release_document',
+          source_object_id: registryObjectId,
+          ordinal: 101,
+          pathname: releaseDocumentPathname,
+        },
+      ],
+    });
   });
 
   it.each([

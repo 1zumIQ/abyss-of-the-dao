@@ -45,6 +45,8 @@
     "./server/private-artifact-signer-port": "./src/server/private-artifact-signer-port.ts",
     "./server/publication": "./src/server/publication/index.ts",
     "./server/publication/drizzle-persistence": "./src/server/publication/drizzle-persistence.ts",
+    "./server/publication/drizzle-package-cleanup": "./src/server/publication/drizzle-package-cleanup.ts",
+    "./server/publication/handoff": "./src/server/publication/handoff.ts",
     "./server/publication/consumer-cache-invalidation": "./src/server/publication/consumer-cache-invalidation.ts",
     "./server/publication/maintenance": "./src/server/publication/maintenance.ts",
     "./server/publication/metadata-queue": "./src/server/publication/metadata-queue.ts",

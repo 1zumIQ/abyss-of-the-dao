@@ -11,6 +11,7 @@ import type {
 } from '@daoyuan/publication/domain';
 
 import { createDrizzleWorkshopPublicationPersistence } from '@daoyuan/publication/server/drizzle-persistence';
+import { registryPublicationHandoff } from '@daoyuan/registry/server/publication/handoff';
 import {
   createPublicationCryptoPort,
   createWorkshopPublicationStepService,
@@ -28,7 +29,7 @@ function createWorkshopPublicationWorkflowStepRuntime(
   } = resolveWorkshopPublicationRuntimeComponents(environment);
 
   return createWorkshopPublicationStepService<WorkshopDatabaseTransaction>({
-    persistence: createDrizzleWorkshopPublicationPersistence(),
+    persistence: createDrizzleWorkshopPublicationPersistence(registryPublicationHandoff),
     runTransaction: (operation) => withWorkshopDb(
       (workshopDatabase) => workshopDatabase.transaction(operation),
       environment,
