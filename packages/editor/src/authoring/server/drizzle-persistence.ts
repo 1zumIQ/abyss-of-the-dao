@@ -189,6 +189,51 @@ export async function persistNextVersionDraft(
       .limit(1);
     if (activeWorkflow) return failure('PACKAGE_WORKFLOW_ACTIVE');
 
+    /*
+     * A package holds at most one unpublished quota allocation. Publication
+     * releases it; a rejection keeps it on the rejected work item so that
+     * "revise rejected submission" can transfer it. Every transfer or release
+     * happens under the package lock held above, so this read is stable.
+     * Rejected work that still owns the allocation keeps the package's single
+     * unpublished slot: the author revises it rather than starting over.
+     */
+    const [retainedAllocation] = await savepoint
+      .select({
+        workItemId: workshopUnpublishedQuotaAllocations.workItemId,
+        workflowStatus: workshopPackageVersionWorkflows.status,
+      })
+      .from(workshopUnpublishedQuotaAllocations)
+      .leftJoin(
+        workshopPackageVersionWorkflows,
+        and(
+          eq(
+            workshopPackageVersionWorkflows.packageRecordId,
+            workshopUnpublishedQuotaAllocations.packageRecordId,
+          ),
+          eq(
+            workshopPackageVersionWorkflows.workItemId,
+            workshopUnpublishedQuotaAllocations.workItemId,
+          ),
+        ),
+      )
+      .where(eq(workshopUnpublishedQuotaAllocations.packageRecordId, record.packageRecordId));
+    if (retainedAllocation) {
+      const rejected = retainedAllocation.workflowStatus === 'rejected';
+      return {
+        ...failure(rejected ? 'PACKAGE_WORKFLOW_ACTIVE' : 'DRAFT_DATA_INVALID'),
+        check: {
+          reason: rejected
+            ? 'rejected_work_retains_allocation'
+            : 'completed_work_retains_allocation',
+          expected: { allocationWorkItemId: null },
+          observed: {
+            allocationWorkItemId: retainedAllocation.workItemId,
+            workflowStatus: retainedAllocation.workflowStatus,
+          },
+        },
+      };
+    }
+
     const releaseRows = await savepoint
       .select({ releaseId: workshopPackageReleases.releaseId, version: workshopPackageReleases.version })
       .from(workshopPackageReleases)
