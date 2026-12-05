@@ -14,8 +14,11 @@ import {
   pollExternalEmbedAuthAttempt,
 } from './external-attempt';
 
+const CLAIM_DIGEST = 'c'.repeat(64);
+
 class MemoryRepository implements ExternalEmbedAttemptRepository {
   readonly attempts = new Map<string, ExternalEmbedAttemptState>();
+  readonly claims = new Map<string, string>();
   readonly consumed: string[] = [];
 
   async create(
@@ -28,9 +31,11 @@ class MemoryRepository implements ExternalEmbedAttemptRepository {
     return true;
   }
 
-  async claim(attemptId: string): Promise<typeof DAOYUAN_WIKI_LEGAL_VERSION | null> {
+  async claim(attemptId: string, claimDigest: string): Promise<typeof DAOYUAN_WIKI_LEGAL_VERSION | null> {
     const current = this.attempts.get(attemptId);
+    if (current?.status === 'started' && this.claims.get(attemptId) === claimDigest) return current.legalVersion;
     if (current?.status !== 'created') return null;
+    this.claims.set(attemptId, claimDigest);
     this.attempts.set(attemptId, {
       status: 'started',
       secretDigest: current.secretDigest,
@@ -146,7 +151,7 @@ describe('external embed Auth attempt', () => {
     const [orphanId, orphanDigest] = create.mock.calls[0]!;
     expect(created.attemptId).not.toBe(orphanId);
     expect(digestExternalAuthPollSecret(created.pollSecret)).not.toBe(orphanDigest);
-    await expect(claimExternalEmbedAuthAttempt(created.attemptId, repository))
+    await expect(claimExternalEmbedAuthAttempt(created.attemptId, CLAIM_DIGEST, repository))
       .resolves.toBe(DAOYUAN_WIKI_LEGAL_VERSION);
     await expect(pollExternalEmbedAuthAttempt(orphanId, created.pollSecret, repository))
       .resolves.toEqual({ kind: 'invalid' });
@@ -178,6 +183,62 @@ describe('external embed Auth attempt', () => {
     expect(failingCreate).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    { state: 'pending', completion: null, polled: { kind: 'pending' } },
+    {
+      state: 'completed',
+      completion: { ok: true, sessionToken: 'encrypted-session' },
+      polled: { kind: 'completed', result: { ok: true, sessionToken: 'encrypted-session' } },
+    },
+  ] as const)('leaves a $state attempt for the next poll when its read times out', async ({ completion, polled }) => {
+    const repository = new MemoryRepository();
+    const created = await createExternalEmbedAuthAttempt(
+      '/embed/applause',
+      DAOYUAN_WIKI_LEGAL_VERSION,
+      'https://daoyuan.example',
+      repository,
+      NOW,
+    );
+    await claimExternalEmbedAuthAttempt(created.attemptId, CLAIM_DIGEST, repository);
+    if (completion) await completeExternalEmbedAuthAttempt(created.attemptId, completion, repository);
+    const timeout = new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    vi.spyOn(repository, 'read').mockRejectedValueOnce(timeout);
+
+    await expect(pollExternalEmbedAuthAttempt(created.attemptId, created.pollSecret, repository))
+      .rejects.toBe(timeout);
+    expect(repository.consumed).toEqual([]);
+    await expect(pollExternalEmbedAuthAttempt(created.attemptId, created.pollSecret, repository))
+      .resolves.toEqual(polled);
+  });
+
+  it('refuses a completion whose consuming reply was lost instead of delivering it twice', async () => {
+    const repository = new MemoryRepository();
+    const created = await createExternalEmbedAuthAttempt(
+      '/embed/applause',
+      DAOYUAN_WIKI_LEGAL_VERSION,
+      'https://daoyuan.example',
+      repository,
+      NOW,
+    );
+    await claimExternalEmbedAuthAttempt(created.attemptId, CLAIM_DIGEST, repository);
+    await completeExternalEmbedAuthAttempt(
+      created.attemptId,
+      { ok: true, sessionToken: 'encrypted-session' },
+      repository,
+    );
+    const timeout = new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    const consume = repository.consume.bind(repository);
+    vi.spyOn(repository, 'consume').mockImplementationOnce(async (attemptId) => {
+      await consume(attemptId);
+      throw timeout;
+    });
+
+    await expect(pollExternalEmbedAuthAttempt(created.attemptId, created.pollSecret, repository))
+      .rejects.toBe(timeout);
+    await expect(pollExternalEmbedAuthAttempt(created.attemptId, created.pollSecret, repository))
+      .resolves.toEqual({ kind: 'invalid' });
+  });
+
   it('claims and completes only once, then consumes a matching result once', async () => {
     const repository = new MemoryRepository();
     const created = await createExternalEmbedAuthAttempt(
@@ -194,9 +255,9 @@ describe('external embed Auth attempt', () => {
       created.pollSecret,
       repository,
     )).resolves.toEqual({ kind: 'pending' });
-    await expect(claimExternalEmbedAuthAttempt(created.attemptId, repository))
+    await expect(claimExternalEmbedAuthAttempt(created.attemptId, CLAIM_DIGEST, repository))
       .resolves.toBe(DAOYUAN_WIKI_LEGAL_VERSION);
-    await expect(claimExternalEmbedAuthAttempt(created.attemptId, repository))
+    await expect(claimExternalEmbedAuthAttempt(created.attemptId, 'd'.repeat(64), repository))
       .resolves.toBeNull();
     await expect(completeExternalEmbedAuthAttempt(
       created.attemptId,
