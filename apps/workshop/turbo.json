@@ -95,7 +95,10 @@
         "!**/README.md",
         ".env*",
         "!.env*.example",
-        ".dev.vars*"
+        ".dev.vars*",
+        "$TURBO_ROOT$/packages/tavern-runtime/src/**",
+        "!$TURBO_ROOT$/packages/tavern-runtime/src/**/*.test.*",
+        "$TURBO_ROOT$/packages/tavern-runtime/e2e/fixtures/frame-startup-host.ts"
       ],
       "outputs": []
     },

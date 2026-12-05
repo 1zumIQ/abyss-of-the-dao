@@ -4,6 +4,7 @@ export {
   claimDpopConsumerAttempt,
   completeDpopConsumerAttempt,
   createDpopConsumerAttempt,
+  holdsDpopConsumerCompletion,
   pollDpopConsumerAttempt,
 } from './dpop-attempt';
 export type {

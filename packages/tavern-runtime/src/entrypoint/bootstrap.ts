@@ -4,7 +4,8 @@ import {
   isTavernChatWindow,
 } from '@daoyuan/embed/host/parent-window';
 import {
-  injectWindowModule,
+  importWindowModule,
+  type WindowModuleOutcome,
 } from '@daoyuan/embed/host/window-module';
 import {
   listMissingEmbedCapabilities,
@@ -45,6 +46,7 @@ type Runner = {
 };
 type WorkshopPage = Window & { [RUNNERS]?: Runner[] };
 type ControllerInstaller = () => DaoyuanWorkshopRuntime;
+type ControllerModule = Extract<WindowModuleOutcome, { evaluated: true }>['module'];
 
 type ControllerLoad = Readonly<{
   owner: 'daoyuan-workshop';
@@ -155,11 +157,11 @@ function loadController(
   });
   const deadline = page.performance.now() + CONTROLLER_READY_TIMEOUT_MS;
   let expired = false;
-  const expire = (error: Error = new WorkshopBootstrapError('controller-timeout', 'DaoYuan Workshop controller did not become ready')) => {
+  const expire = (error: unknown = new WorkshopBootstrapError('controller-timeout', 'DaoYuan Workshop controller did not become ready')) => {
     expired = true;
     reject(error);
   };
-  const complete = (install: ControllerInstaller, createBridge: typeof createWorkshopTavernOwnerBridge) => {
+  const complete = (controller: ControllerModule) => {
     if (expired || readWorkshopTavernGlobal(page, CONTROLLER_LOAD_KEY) !== record) return;
     // A detached runner's timeout may never fire. The parent clock survives it.
     if (page.performance.now() >= deadline) {
@@ -167,6 +169,15 @@ function loadController(
       return;
     }
     try {
+      // A controller of another release may lack this release's entry points.
+      if (
+        typeof controller.installWorkshopTavernController !== 'function'
+        || typeof controller.createWorkshopTavernOwnerBridge !== 'function'
+      ) {
+        throw new WorkshopRuntimeAdmissionError('incompatible');
+      }
+      const install = controller.installWorkshopTavernController as ControllerInstaller;
+      const createBridge = controller.createWorkshopTavernOwnerBridge as typeof createWorkshopTavernOwnerBridge;
       // The initiating document can leave while the parent imports. Only a live
       // runner may supply the controller's initial bridge.
       if (readWorkshopTavernGlobal(page, WORKSHOP_TAVERN_BRIDGE_KEY) !== undefined || installedHost(page, registration)) {
@@ -198,14 +209,32 @@ function loadController(
       reject(error);
     }
   };
-  const record = Object.freeze({ owner: 'daoyuan-workshop' as const, registration, completion, complete, deadline, expire });
+  const record = Object.freeze({ owner: 'daoyuan-workshop' as const, registration, completion, deadline, expire });
   Object.defineProperty(page, CONTROLLER_LOAD_KEY, { value: record, configurable: true });
   const timeout = page.setTimeout(expire, CONTROLLER_READY_TIMEOUT_MS);
   void completion.then(() => page.clearTimeout(timeout), () => page.clearTimeout(timeout));
-  void injectWindowModule(page,
-    `import { installWorkshopTavernController, createWorkshopTavernOwnerBridge } from ${JSON.stringify(moduleUrl)}; window[Symbol.for('@daoyuan/workshop/tavern/controller-load')].complete(installWorkshopTavernController, createWorkshopTavernOwnerBridge);`,
-    { daoyuanWorkshopController: '' },
-  ).catch(reject);
+  try {
+    // The outcome arrives from the parent's own task, so it settles the shared
+    // load even after the initiating runner has left. A controller that cannot
+    // load fails this step now, not at the ready deadline.
+    importWindowModule(page, moduleUrl, {
+      dataset: { daoyuanWorkshopController: '' },
+      onSettled: (outcome) => {
+        if (outcome.evaluated) {
+          complete(outcome.module);
+          return;
+        }
+        expire(new WorkshopBootstrapError(
+          'controller-load-failed',
+          'DaoYuan Workshop controller module failed to load',
+          undefined,
+          { cause: outcome.error },
+        ));
+      },
+    });
+  } catch (error) {
+    expire(error);
+  }
   return record;
 }
 
