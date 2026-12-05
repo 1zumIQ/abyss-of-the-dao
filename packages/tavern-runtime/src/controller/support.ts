@@ -9,6 +9,7 @@ import { canonicalJsonEquals, requireCanonicalJson } from '@daoyuan/schema/canon
 
 import {
   controlEntryKindOf,
+  type CharacterScriptSynchronization,
   type WorkshopTavernHostWorldbookEntry,
   type WorkshopTavernInstallationLedger,
 } from '../domain';
@@ -135,7 +136,15 @@ type WorldbookMarkerEvidence = Readonly<{
   marker: 'identity' | 'invalid-identity' | 'name';
 }>;
 
-type FailureEvidence = RegexIdentityEvidence | WorldbookMarkerEvidence;
+/**
+ * Console/Sentry-only: how the scripts SillyTavern loaded compared with the
+ * stored collection when a script write was refused, in counts and
+ * difference classes, never a script's source, name or ID. A refusal from
+ * an owner bridge that predates the comparison carries none.
+ */
+type ScriptSynchronizationEvidence = Readonly<{ kind: 'script-synchronization' }> & CharacterScriptSynchronization;
+
+type FailureEvidence = RegexIdentityEvidence | WorldbookMarkerEvidence | ScriptSynchronizationEvidence;
 
 /** Every captured Regex carrying one of the IDs, bounded with an omitted count. */
 export function observedRegexEvidence(

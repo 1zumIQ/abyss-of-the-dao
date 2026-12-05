@@ -36,8 +36,9 @@ import {
   readPersistedTavernSettings,
   readTavernHelperScopeScriptIds,
   projectPersistedAdditionalBindings,
-  sameCharacterScriptsIgnoringRuntimeState,
+  compareLoadedCharacterScripts,
 } from './owner-host';
+import type { CharacterScriptSynchronization } from '../domain/character-script-synchronization';
 import { describeWorkshopCharacterLinks } from './character-links';
 
 const MAX_TRACKED_READS = 2_048;
@@ -86,6 +87,7 @@ type CharacterScriptCapture = Readonly<{
   hostScriptIds: readonly string[];
   hostScriptIdsComplete: boolean;
   synchronized?: boolean;
+  synchronization?: CharacterScriptSynchronization;
 }>;
 
 function captureRawScriptTrees(frame: TavernFrame, trees: readonly unknown[]): readonly unknown[] {
@@ -574,10 +576,34 @@ async function captureWorkshopCharacterRegexes(
 }
 
 /**
+ * Whether the installed Tavern Helper saves the loaded card into the card's
+ * own file. Before 4.11.0 Helper posts its saves to `<name>.png`
+ * (`writeExtensionField`, `src/util/tavern.ts` at 4.10.0), so a card stored
+ * under another file name never receives them. Undefined when the version
+ * is unknown.
+ */
+function helperSavesCurrentCard(
+  frame: TavernFrame,
+  character: Readonly<Record<string, unknown>>,
+  avatar: string,
+): boolean | undefined {
+  let version: unknown;
+  try {
+    version = frame.has('getTavernHelperVersion') ? frame.readTavernHelperVersion() : undefined;
+  } catch { return undefined; }
+  const release = typeof version === 'string' ? /^(\d+)\.(\d+)\.\d+/u.exec(version) : null;
+  if (release === null) return undefined;
+  const major = Number(release[1]);
+  if (major > 4 || (major === 4 && Number(release[2]) >= 11)) return true;
+  return typeof character.name === 'string' && `${character.name}.png` === avatar;
+}
+
+/**
  * Durable script capture. The persisted collection must agree with the card
  * this page loaded, apart from the state running scripts rewrite: Helper
  * saves those changes asynchronously, so an in-flight save is not a
- * disagreement. The persisted collection is the captured value.
+ * disagreement. The persisted collection is the captured value; the
+ * comparison's counts and difference classes go with it as evidence.
  */
 async function captureWorkshopCharacterScripts(
   frame: TavernFrame,
@@ -593,15 +619,17 @@ async function captureWorkshopCharacterScripts(
   ) {
     throw new WorkshopTavernHostError('character-changed', 'SillyTavern character changed while reading');
   }
-  let memory: readonly unknown[] | null = null;
-  try { memory = readCharacterScriptTrees(final.character); } catch (error) {
-    if (!(error instanceof WorkshopTavernHostError) || error.reason !== 'schema-invalid') throw error;
-  }
-  const synchronized = memory !== null && sameCharacterScriptsIgnoringRuntimeState(memory, persisted);
+  const comparison = compareLoadedCharacterScripts(final.character, persisted);
+  const savesCurrentCard = helperSavesCurrentCard(frame, final.character, final.avatar);
+  const synchronization: CharacterScriptSynchronization = Object.freeze({
+    ...comparison,
+    ...(savesCurrentCard === undefined ? {} : { helperSavesCurrentCard: savesCurrentCard }),
+  });
   return Object.freeze({
     target: Object.freeze({ sessionIndex: initial.characterId, avatar: initial.avatar }),
     rawTrees: captureRawScriptTrees(frame, persisted),
-    synchronized,
+    synchronized: comparison.loaded === 'compared' && comparison.differences?.length === 0,
+    synchronization,
     ...readTavernHelperScopeScriptIds(frame),
   });
 }
