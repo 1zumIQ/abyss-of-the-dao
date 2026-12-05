@@ -12,6 +12,7 @@ import type { StepState } from './step-states';
 const props = defineProps<{ draft: OpeningDraft; issues: readonly OpeningIssue[]; states: readonly StepState[]; step: number; sheet: boolean; startDisabled: boolean; starting: boolean; disabled?: boolean; pending?: boolean; canStop?: boolean }>();
 const emit = defineEmits<{ edit: [step: number, field?: string]; start: []; stop: []; close: [] }>();
 const id = useId();
+const panel = ref<HTMLElement>();
 const close = ref<HTMLButtonElement>();
 const fortunes = computed(() => getOpeningEffectiveFortunes(props.draft));
 const spiritRoot = computed(() => getOpeningEffectiveSpiritRoot(props.draft));
@@ -20,16 +21,29 @@ const opening = computed(() => props.draft.opening.kind === 'fixed' ? props.draf
 const people = computed(() => [props.draft.protagonist.race, props.draft.protagonist.gender].filter((value) => value.trim()).join(' · '));
 function stateLabel(state: StepState) { return state === 'issue' ? ccText('Needs attention') : state === 'done' ? ccText('Ready') : ccText('Not filled in'); }
 onMounted(async () => { if (props.sheet) { await nextTick(); close.value?.focus({ preventScroll: true }); } });
+/** The sheet is modal: Escape closes it, and Tab wraps at its edges instead of leaving the frame. */
+function keydown(event: KeyboardEvent) {
+  if (!props.sheet) return;
+  if (event.key === 'Escape') { event.stopPropagation(); emit('close'); return; }
+  if (event.key !== 'Tab' || !panel.value) return;
+  const controls = [...panel.value.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]')]
+    .filter((control) => control.tabIndex >= 0 && !control.matches(':disabled'));
+  const edge = event.shiftKey ? controls[0] : controls.at(-1);
+  if (!edge || document.activeElement !== edge) return;
+  event.preventDefault();
+  (event.shiftKey ? controls.at(-1) : controls[0])!.focus();
+}
 </script>
 
 <template>
   <aside
+    ref="panel"
     class="cc-overview"
     :class="sheet ? 'cc-overview--sheet' : 'cc-overview--aside'"
     :role="sheet ? 'dialog' : 'complementary'"
     :aria-modal="sheet ? 'true' : undefined"
     :aria-labelledby="`${id}-name`"
-    @keydown.esc.stop="sheet && emit('close')"
+    @keydown="keydown"
   >
     <div
       v-if="sheet"

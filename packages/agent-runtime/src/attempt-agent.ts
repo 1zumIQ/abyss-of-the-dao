@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { tool, type PrepareStepResult, type ToolSet } from 'ai';
+import { z } from 'zod';
 
 import {
   Think,
@@ -13,6 +14,11 @@ import {
   type TurnContext,
 } from '@cloudflare/think';
 
+import {
+  AGENT_CONVERSATION_TURN_BUDGETS,
+  agentBudgetExhaustion,
+  type AgentConversationBudget,
+} from '@daoyuan/agent-runtime/conversation';
 import { createAgentModel } from '@daoyuan/agent-runtime/model';
 import type { AgentModelAccess, AgentModelEnv } from '@daoyuan/agent-runtime/model-access';
 import {
@@ -49,6 +55,29 @@ import { agentDocumentTools } from './documents';
 const RELEASE_DESTROY_DELAY_SECONDS = 5;
 /** What the provider reported the attempt's model requests spent, kept beside the task's own storage keys. */
 const USAGE_KEY = 'usage';
+/** The open conversation's cumulative budget, its requests started so far and the attempt's tokens when it opened. */
+const CONVERSATION_BUDGET_KEY = 'conversation-budget';
+
+/**
+ * A conversation budget as the Agent keeps it. No record is no budget, as for
+ * an attempt prepared before budgets existed; a record that does not decode is
+ * a spent budget, never an unbounded one.
+ */
+const conversationBudgetRecordSchema = z.object({
+  modelSteps: z.number().int().positive(),
+  tokens: z.number().int().positive(),
+  /** Input and output tokens of the attempt's usage record when the conversation opened. */
+  startTokens: z.number().int().nonnegative(),
+  /** Model requests the conversation's turns have started, finished or not. */
+  startedSteps: z.number().int().nonnegative(),
+});
+
+type ConversationBudgetRecord = z.infer<typeof conversationBudgetRecordSchema>;
+
+/** The tokens a usage record counts against a budget: every input token, cached or not, and every output token. */
+function budgetTokens(usage: AgentModelUsage): number {
+  return usage.inputTokens + usage.outputTokens;
+}
 /** The published instructions in the workspace, which no tool of the Agent can change. */
 const INSTRUCTIONS_PATH = `${AGENT_TRUSTED_ROOT}/${AGENT_SDK_INSTRUCTIONS}`;
 /**
@@ -76,6 +105,8 @@ export type AttemptAgentTask = Readonly<{
   work: string;
   /** What the step that must answer is told: why it cannot continue and what an incomplete answer reports. */
   answerNow: string;
+  /** The input and output tokens one conversation of the task may spend, its corrections and restart included. */
+  conversationTokens: number;
 }>;
 
 /**
@@ -111,6 +142,18 @@ export type AttemptAgentDelivery<Env> = Readonly<{
  * must answer and is told why. A task's class sets Think's
  * `submissionRecoveryStaleMs` to its longest wait, so a turn the object lost
  * while its Workflow still waits is recovered rather than ended.
+ *
+ * A task opens a conversation budget when it starts a conversation: every
+ * turn of it, corrections, restarts and continuations of a lost reply
+ * included, draws on `AGENT_CONVERSATION_TURN_BUDGETS` times the per-turn step
+ * budget and on the task's `conversationTokens`. A turn gets at most the steps
+ * that are left, and a step after which no further request would fit must
+ * answer. Steps count every request a turn starts, so one whose reply is lost
+ * still counts; tokens count what the provider reported for each finished
+ * request. Both are counted in the Agent whatever the transport, so direct
+ * providers spend from the same budget as AI Gateway routes. A provider that
+ * reports no usage, and a request whose reply is lost, add no tokens: the
+ * step budget still holds them.
  */
 export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> extends Think<Env> {
   // Session replay in the Agents dashboard. Traces then hold the attempt's material, as each task's retention records.
@@ -302,8 +345,15 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
     // The Workflow's wait began with this submission, and a recovered turn continues the same one.
     const [submission] = await this.listSubmissions({ status: 'running', limit: 1 });
     const waitMs = settings.promptTimeoutMinutes * 60_000;
+    // A turn gets what its conversation has left, and always the one step that answers.
+    const conversation = this.conversationBudget();
+    const maxSteps = conversation === null
+      ? settings.maxSteps
+      : 'unreadable' in conversation
+        ? 1
+        : Math.max(1, Math.min(settings.maxSteps, conversation.modelSteps - conversation.spentSteps));
     this.turnBudget = {
-      maxSteps: settings.maxSteps,
+      maxSteps,
       answerDueAt: (submission?.createdAt ?? Date.now()) + waitMs * (1 - ANSWER_RESERVE),
     };
     return {
@@ -312,7 +362,7 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
       system: this.systemPrompt(instructions),
       // Only these tools are offered, whatever the material says; Think adds its final-answer tool.
       activeTools: Object.keys(turn.tools).filter((name) => this.toolOffered(name)),
-      maxSteps: settings.maxSteps,
+      maxSteps,
       // Retries beyond the first attempt. A reply lost mid-stream continues through chatRecovery.
       maxRetries: AGENT_MODEL_REQUEST_RETRY.maxAttempts - 1,
       providerOptions,
@@ -322,10 +372,15 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
   }
 
   /**
-   * Makes the step answer once the turn's steps or time run out. Think forces
-   * the answer on the last step only, and a turn the Workflow stopped waiting
-   * for loses all its work; either way the step is told why, so an answer cut
-   * short says what it could not finish instead of reading as complete.
+   * Counts the request the step starts against its conversation's budget,
+   * and makes the step answer once the turn's steps or time run out, or no
+   * further request would fit the conversation's budget after it. Think
+   * forces the answer on the last step only, and a turn the Workflow stopped
+   * waiting for loses all its work; either way the step is told why, so an
+   * answer cut short says what it could not finish instead of reading as
+   * complete. The conversation's count is read at each step, so a
+   * continuation of a lost reply, which Think may number from its own first
+   * step, still answers once the budget runs out.
    *
    * The step offers only the final-answer tool and requires a tool call. Think
    * names the tool instead, which not every OpenAI-compatible relay honors:
@@ -333,9 +388,17 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
    * AI SDK failed the turn. Every structured step already requires a call.
    */
   override beforeStep(step: PrepareStepContext): StepOverride | undefined {
+    const conversation = this.conversationBudget();
+    this.countStartedRequest();
+    // This request is the last the budget holds when one more of its size would not fit after it.
+    const lastRequest = conversation !== null && agentBudgetExhaustion('unreadable' in conversation ? conversation : {
+      ...conversation,
+      spentSteps: conversation.spentSteps + 1,
+      spentTokens: conversation.spentTokens + conversation.requestTokens,
+    }) !== null;
     const budget = this.turnBudget;
-    if (budget === undefined) return undefined;
-    if (step.stepNumber < budget.maxSteps - 1 && Date.now() < budget.answerDueAt) return undefined;
+    if (!lastRequest && (budget === undefined
+      || (step.stepNumber < budget.maxSteps - 1 && Date.now() < budget.answerDueAt))) return undefined;
     return {
       activeTools: [FINAL_ANSWER_TOOL],
       toolChoice: 'required',
@@ -357,6 +420,60 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
   /** What the attempt's model requests spent so far, as the provider reported it. */
   async readModelUsage(): Promise<AgentModelUsage> {
     return readAgentModelUsage(this.ctx.storage.kv.get(this.storageKey(USAGE_KEY)));
+  }
+
+  /**
+   * Opens the budget of a new conversation, which every later turn draws on
+   * until the task opens the next one: the fixed settings' per-turn steps
+   * times `AGENT_CONVERSATION_TURN_BUDGETS` and the task's
+   * `conversationTokens`, counted from now. Clearing the conversation for a
+   * restart keeps it.
+   */
+  protected openConversationBudget(settings: AgentSettings): void {
+    const { kv } = this.ctx.storage;
+    kv.put(this.storageKey(CONVERSATION_BUDGET_KEY), {
+      modelSteps: settings.maxSteps * AGENT_CONVERSATION_TURN_BUDGETS,
+      tokens: this.task.conversationTokens,
+      startTokens: budgetTokens(readAgentModelUsage(kv.get(this.storageKey(USAGE_KEY)))),
+      startedSteps: 0,
+    } satisfies ConversationBudgetRecord);
+  }
+
+  /**
+   * The open conversation's budget and what it spent; `null` when no
+   * conversation budget was opened, and `unreadable` for a record that does
+   * not decode, which counts as spent.
+   */
+  async readConversationBudget(): Promise<AgentConversationBudget | null> {
+    return this.conversationBudget();
+  }
+
+  private budgetRecord(): ConversationBudgetRecord | 'unreadable' | null {
+    const stored: unknown = this.ctx.storage.kv.get(this.storageKey(CONVERSATION_BUDGET_KEY));
+    if (stored === undefined) return null;
+    const record = conversationBudgetRecordSchema.safeParse(stored);
+    return record.success ? record.data : 'unreadable';
+  }
+
+  private conversationBudget(): AgentConversationBudget | null {
+    const record = this.budgetRecord();
+    if (record === null) return null;
+    if (record === 'unreadable') return { unreadable: true };
+    const usage = readAgentModelUsage(this.ctx.storage.kv.get(this.storageKey(USAGE_KEY)));
+    return {
+      modelSteps: record.modelSteps,
+      spentSteps: record.startedSteps,
+      tokens: record.tokens,
+      spentTokens: Math.max(0, budgetTokens(usage) - record.startTokens),
+      requestTokens: usage.peakInputTokens,
+    };
+  }
+
+  /** Counts a request a step is about to send, through the synchronous API, so no other step interleaves. */
+  private countStartedRequest(): void {
+    const record = this.budgetRecord();
+    if (record === null || record === 'unreadable') return;
+    this.ctx.storage.kv.put(this.storageKey(CONVERSATION_BUDGET_KEY), { ...record, startedSteps: record.startedSteps + 1 });
   }
 
   /** A model can still emit a call to a tool it was not offered; that call never runs. */

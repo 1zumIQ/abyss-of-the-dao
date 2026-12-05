@@ -84,11 +84,14 @@ export async function createDpopConsumerAttempt(
   };
 }
 
+/** Claims the attempt for the browser whose claim token has `claimDigest` (lowercase hex SHA-256). */
 export async function claimDpopConsumerAttempt(
   attemptId: string,
+  claimDigest: string,
   repository: DpopAttemptRepository,
 ): Promise<BoundDpopAttemptEnvelope | null> {
-  const claimed = await repository.claim(attemptId);
+  if (!secretDigestSchema.safeParse(claimDigest).success) return null;
+  const claimed = await repository.claim(attemptId, claimDigest);
   if (!claimed) return null;
   const decoded = boundDpopAttemptCodec.safeDecode(claimed);
   return decoded.success && decoded.data.data.attemptId === attemptId
