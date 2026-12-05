@@ -2623,6 +2623,30 @@ describe('Workshop Tavern owner bridge character scripts', () => {
     expect(host.server.read('character-avatar_1.png').data.extensions).toEqual({ world: '' });
   });
 
+  const namesake = { name: 'Character', avatar: 'character-avatar_1.png' };
+  it.each([
+    ['Helper 4.9.3 beside a namesake', '4.9.3', [namesake], false],
+    ['Helper 4.9.3 without a namesake', '4.9.3', [{ name: 'Other', avatar: 'other.png' }], true],
+    ['Helper 4.11.3 beside a namesake', '4.11.3', [namesake], true],
+  ])('captures whether %s can tell the card apart', async (_case, helperVersion, otherCharacters, identifies) => {
+    const { adapter } = scriptBridge({ helperVersion, otherCharacters });
+
+    await expect(adapter.captureCharacterScripts()).resolves
+      .toMatchObject({ helperIdentifiesCharacter: identifies });
+  });
+
+  it('captures no card identity when Helper does not state its release', async () => {
+    const { host } = scriptBridge({ otherCharacters: [namesake] });
+    const source = { ...(host.window as unknown as Record<string, unknown>) };
+    delete source.getTavernHelperVersion;
+    const adapter = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge(source as unknown as Window));
+
+    const capture = await adapter.captureCharacterScripts();
+
+    expect(capture).not.toBeNull();
+    expect(capture).not.toHaveProperty('helperIdentifiesCharacter');
+  });
+
   it('leaves the switch unknown when Helper does not state its release', async () => {
     const { host } = scriptBridge();
     const source = { ...(host.window as unknown as Record<string, unknown>) };

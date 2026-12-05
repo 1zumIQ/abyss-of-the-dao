@@ -1,7 +1,7 @@
 'use client';
 
 import {
-  workshopTavernFailureDiagnosticSchemaV5,
+  workshopTavernFailureDiagnosticSchemaV6,
   workshopTavernFailureEvidenceSchemaV2,
   type WorkshopTavernFailureEvidenceV2,
 } from '@daoyuan/domain/tavern';
@@ -141,7 +141,7 @@ export class WorkshopTavernClientRuntimeError extends Error {
 /** One projection feeds both copyable details and the existing remote reporter. */
 export function describeWorkshopTavernClientFailure(error: unknown): WorkshopFailureDetailsData {
   if (error instanceof WorkshopTavernBridgeActionError) {
-    const parsed = workshopTavernFailureDiagnosticSchemaV5.safeParse(error.diagnostic);
+    const parsed = workshopTavernFailureDiagnosticSchemaV6.safeParse(error.diagnostic);
     return {
       code: error.controllerCode,
       actionId: error.actionId,
