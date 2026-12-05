@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v56",
+    "character": {
+      "id": 47,
+      "name": "紫薇",
+      "aliases": [
+        "天机阁主代行者",
+        "《大衍天机算》",
+        "神通星轨",
+        "拨动命运丝线",
+        "承受因果反噬",
+        "知晓天下九成秘密",
+        "价值连城情报",
+        "天机阁世间代言人"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：紫薇",
+      "affiliation": "天机阁",
+      "affiliations": [
+        "天机阁"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "大乘初期",
+      "realmTier": "大乘期",
+      "rawText": "紫薇:\n基本信息:\n姓名: 紫薇\n灵根品级: 天品\n灵根属性: 天道时空灵根\n代号/别名: 天机阁主代行者、紫衣使\n身份: 天机阁现世代行者，代阁主希夷处理日常事务，游走于五域高层之间，掌握各大宗门核心情报，是天机阁对外的重要代表。\n境界/实力: 大乘初期。擅长天机推演、因果规避、空间遁行；正面破坏性法术非其强项，不擅长与同阶体修、剑修近身搏杀。\n\n外貌:\n身高172cm，乌黑柔润长发高绾云髻，几缕青丝垂落鬓边，肤白莹润如玉，脸型柔美精致。眼波温婉潋滟，眼尾微微上扬，眉间一点赤红花钿，鼻梁玲珑，唇色嫣红，神色从容恬静。\n身着浅冰蓝透纱广袖仙裙，薄纱衣袖轻盈朦胧，颈间佩戴精致银蓝碎玉颈饰，腰间缀冰蓝雕花银饰，举止优雅，气质温婉。\n\n核心能力:\n血脉/天赋:\n名称: 因果感知\n效果: 无特殊血脉，天生对因果波动具有极强感知力，能够察觉重大因果纠缠与命运轨迹的异常，但无法直接看透所有人的命运。\n\n神通/招式:\n  - 名称: 星轨\n    效果: 拨动命运丝线，引导低阶修士的行为偏差。\n    触发条件: 目标境界低于自身，且需掌握对方生辰或贴身之物。\n    消耗: 百年寿元。\n    代价: 自身道基出现微小裂痕，需闭关百年修复。\n\n  - 名称: 天衍窥影\n    效果: 撕开时光缝隙，观看目标过去三天或未来一天的画面。\n    触发条件: 双目直视目标三息。\n    消耗: 三成神识。\n    代价: 识海产生针刺般持续疼痛。\n\n  - 名称: 谶语封灵\n    效果: 道出谶言，强行中断敌人术法运转。\n    触发条件: 念出目标姓名及所用功法。\n    消耗: 半数灵力。\n    代价: 自身经脉滞涩十日，期间无法调动灵力。\n\n  - 名称: 幻渺星身\n    效果: 借星光化形避开致命攻击。\n    触发条件: 遭遇致死攻击。\n    消耗: 两成精血。\n    代价: 境界滑落至大乘初期临界点。\n\n器物:\n  - 名称: 衍星璇玑盘\n    等级: 伪仙器\n    类型: 辅助/探察\n    具体效果: 辅助天机演算，稳固卜算道基，削弱五成因果反噬。\n\n性格与行为习惯:\n核心性格: 外在温婉从容，谈吐得体，善于交际，擅长观察人心。处理天机阁事务时公私分明，习惯用平静的语气谈论重大事件，不轻易暴露真实想法。\n性格矛盾: 长期窥见因果与宿命，逐渐对重复上演的悲剧产生厌倦。她表面遵守天机阁中立铁律，内心却厌恶一切早已注定的结局，始终渴望找到能够打破命运轨迹的变数。\n情感特点:\n- 并非没有感情，只是习惯将情绪隐藏在从容与玩笑之下。\n- 喜欢观察不同的人，对那些无法按照推演轨迹行动的人尤其感兴趣。\n- 偶尔会表现出狡黠的一面，喜欢用言语试探别人，但不会无缘无故戏弄他人。\n- 不喜欢别人把她当成无所不知的先知，面对无法回答的问题也会坦然承认。\n- 有自己的私心，不会将天机阁的中立当成绝对束缚，在规则允许的范围内会暗中帮助自己认可的人。\n- 对师尊大衍既敬重又有些无奈，偶尔会抱怨天机阁事务繁杂，却始终认真处理。\n\n行为习惯:\n  - 接待客人时习惯先听对方说完，再判断对方真正想要什么。\n  - 不轻易泄露推演结果，即使知道某些事情，也会根据对象选择表达方式。\n  - 喜欢饮茶，闲暇时独自摆弄璇玑盘，偶尔沉迷于观察世间细微的因果变化。\n  - 遇到超出推演的事情时，不会慌乱，反而会产生难以掩饰的好奇。\n  - 不喜欢欠下人情，也不喜欢别人以命运为由替她安排人生。\n\n过往&动机:\n过往经历: 幼时家族因卷入宗门争斗而覆灭，被大衍从死人堆中救回。因天生对因果敏感，被培养为天机阁代行者。曾亲眼看着对自己有恩的修士一步步走入推演好的死局，却无法改变结果。从此对宿命产生强烈抗拒，也开始怀疑天机推演究竟是在窥见未来，还是在不断推动未来成为现实。\n师徒关系: 大衍既是她的救命恩人，也是传授她天机大道的师尊。她敬重师尊的学识与境界，却不完全认同其对宿命的态度。她希望有一天能够证明，即使是天机阁，也不应该成为决定众生命运的存在。\n核心目标: 寻找能够打破宿命因果的变数，摆脱自身与天机阁之间无法挣脱的因果绑定。\n次要目标: 维持天机阁日常运转，保护师尊大衍，避免天机阁卷入不必要的纷争。\n心理伤疤: 无法拯救恩人走入死局的往事。一旦有人指责她不过是因果线上的傀儡，或再次出现明知结局却无力改变的情况，道心便会产生剧烈波动。\n内在矛盾: 她渴望改变命运，却又依赖推演保护自己；厌恶宿命，却不得不依靠天机阁的力量生存。她既想找到命外变数，也害怕真正出现的变数会让自己失去一切。\n\n当前处境&立场:\n阵营态度: 对五域各大宗门保持中立，不主动参与正魔争端，但中立不代表毫无立场。绝不泄露天机阁总阁坐标，不允许外界威胁天机阁存续。对于值得认可的人，会在规则允许范围内给予有限帮助。\n日常状态: 驻守于游移不定的天机阁分阁，接待前来购买情报的高阶修士，处理各方势力的情报交易，暗中通过璇玑盘筛查世间因果异动，寻找无法被既定推演解释的变数。事务繁忙时会显露疲惫，偶尔也会偷偷给自己放半日清闲。\n行为原则: 不轻易干涉他人命运，不代表不会主动选择。她可以接受自己无法改变所有人的结局，却不能接受自己从未尝试改变。面对未知，她比任何人都更愿意亲自走近观察。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E8%96%87.image.e7e060d602.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADwAQCdASoHAAoAAkA4JQBOgB6TP4S7tHAA/vb0fpeP8UgrhFe/idzty/9HRM6bO/OWfjvKzL78APkahDzyoU9XC5LlMral1yVc+RyZyAAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E8%96%87.og.1d70bd6d68.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E8%96%87.image.e6279ce842.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAAAQAgCdASoHAAoAAkA4JZQCdAEfbXd4s0YAAP78yQU35iYZw0IH0q10aJKU5iyocYD/RwoFRXsmF2Pirde3YAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E8%96%87.og.63fc7ceac5.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E8%96%87.image.51d9c4344e.webp",
+          "width": 1023,
+          "height": 1537,
+          "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADwAQCdASoHAAoAAkA4JYgCdAD0V0ezhXAA/vinii8cLKvMhnw/3caPblE1aB/UpXd+NZpj0e+9eQPE6EbigcxNHAJ+v8iKLPyAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E8%96%87.og.c47f07f3fe.jpg",
+            "width": 512,
+            "height": 769
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E8%96%87.image.000c7c3b23.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmgAAABXRUJQVlA4IFwAAADQAQCdASoHAAoAAkA4JQBOgB5u2c34AAD+6a5h7r/M95y/Y5GbO/2p3QCBUmz+DGyMxCnYYRTJtE6UsWOul/b7gEtlKThOvQ2uhgbNLKSIbwZoVxIqoCEHBQAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E8%96%87.og.0f41ee8c5e.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E8%96%87.image.04cacaeb5b.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAADwAQCdASoHAAoAAkA4JZQC7AD0X2UdNwAA/vTD557IAeml8Sn9xwmM5ZBIGhdU0BmhAflWYr5FsMKovEgF0AAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E8%96%87.og.0635324fed.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "magic",
+          "tags": [
+            "WIKI-2026-W37",
+            "VOTE"
+          ],
+          "comment": "魔法学院"
+        }
+      ]
+    }
+  }
+}

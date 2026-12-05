@@ -6,6 +6,7 @@ import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { WorkshopDataProvider } from '@daoyuan/workshop-client/data';
+import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
 import {
   WIKI_REVISION_CONFLICT_CODE,
   type WikiEntryEditorView,
@@ -16,6 +17,7 @@ import { WikiEntryEditorData } from './WikiEntryEditorData';
 
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
+const tShell = (key: keyof typeof workshopShellMessages.en) => translate(workshopShellMessages, 'en', key);
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }),
@@ -31,6 +33,7 @@ vi.mock('next/link', () => ({
 const entryId = '018f0000-0000-7000-8000-00000000000a';
 const headId = '018f0000-0000-7000-8000-0000000000b1';
 const otherId = '018f0000-0000-7000-8000-0000000000b2';
+const earlierId = '018f0000-0000-7000-8000-0000000000b0';
 const release = { releaseId: '018f0000-0000-7000-8000-0000000000aa', version: '1.0.0', displayName: 'Pack' };
 const entryPath = `/workshop/api/admin/wiki/entries/${entryId}`;
 
@@ -70,6 +73,12 @@ function view(revisionId: string | null, body = 'Body'): WikiEntryEditorView {
     published: revisionId === null ? 'absent' : 'live',
     history: revisionId === null ? [] : [revision(revisionId, 'Sect')],
   };
+}
+
+/** The entry at `headId`, with an earlier revision in its history to restore. */
+function restorableView(): WikiEntryEditorView {
+  const current = view(headId);
+  return { ...current, history: [...current.history, revision(earlierId, 'Earlier sect')] };
 }
 
 function characterView(): WikiEntryEditorView {
@@ -195,6 +204,44 @@ describe('Wiki entry editor', () => {
 
     expect(body()).toHaveValue('Their text');
     expect(publish()).toBeEnabled();
+  });
+
+  it('loads a restored revision into the form and saves against it', async () => {
+    // The restore selects `otherId`, holding the earlier revision's text.
+    const server = stubServer({ reads: [restorableView(), view(otherId, 'Earlier text')] });
+    renderEditor();
+    fireEvent.click(await screen.findByRole('button', { name: t('history.restore') }));
+    await waitFor(() => expect(body()).toHaveValue('Earlier text'));
+    await waitFor(() => expect(publish()).toBeEnabled());
+
+    fireEvent.click(publish());
+
+    await waitFor(() => expect(server.sent).toHaveLength(2));
+    expect(server.sent[1]).toMatchObject({ base: otherId, action: { type: 'save', content: { body: 'Earlier text' } } });
+  });
+
+  it('loads the restored revision once a failed reload after the restore is retried', async () => {
+    stubServer({ reads: [restorableView(), null, view(otherId, 'Earlier text')] });
+    renderEditor();
+    fireEvent.click(await screen.findByRole('button', { name: t('history.restore') }));
+    const retry = await screen.findByRole('button', { name: tShell('stalenote.retry') });
+
+    fireEvent.click(retry);
+
+    await waitFor(() => expect(body()).toHaveValue('Earlier text'));
+    expect(screen.queryByRole('button', { name: t('editor.loadLatest') })).not.toBeInTheDocument();
+  });
+
+  it('keeps edited text through a restore and pauses saving until the latest revision is loaded', async () => {
+    stubServer({ reads: [restorableView(), view(otherId, 'Earlier text')] });
+    renderEditor();
+    fireEvent.change(await screen.findByRole('textbox', { name: t('form.body') }), { target: { value: 'My draft' } });
+
+    fireEvent.click(screen.getByRole('button', { name: t('history.restore') }));
+
+    expect(await screen.findByRole('button', { name: t('editor.loadLatest') })).toBeInTheDocument();
+    expect(body()).toHaveValue('My draft');
+    expect(publish()).toBeDisabled();
   });
 
   it('starts a first revision from the source entry', async () => {

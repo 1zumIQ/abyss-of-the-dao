@@ -23,6 +23,9 @@ import {
   type WorkshopPreviewContextValue,
 } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 import { isWorkshopTavernApplyPhaseDismissible } from '@daoyuan/domain/tavern';
+import {
+  reportWorkshopTavernBridgeStartupFailure,
+} from '@daoyuan/previewer/workshop/client/tavern-bridge-startup';
 
 import { TavernApplyFeedback } from './TavernApplyFeedback';
 
@@ -49,7 +52,10 @@ export function TavernSnapshotPicker({
   const initialCaptureHandled = useRef(false);
 
   useEffect(() => {
-    void preview.actions.activateTavernBridge().catch(() => undefined);
+    void preview.actions.activateTavernBridge().catch(() => {
+      // A bridge module that failed to load has already reported that reason.
+      reportWorkshopTavernBridgeStartupFailure('bridge-activation-failed');
+    });
   }, [preview.actions]);
 
   const { bridge: state, operation, snapshotAvailable } = preview.tavern;

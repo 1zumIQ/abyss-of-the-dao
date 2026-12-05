@@ -11,7 +11,7 @@ export default {
       : target.includes('/src/ui/') ? 'client'
         : 'server',
     toId: 'capability-directory',
-    // The message catalogs are test support, which only unit tests may import.
+    // The message catalogs and layout fixtures are test support, which only tests may import.
     skip: (key) => key.startsWith('./testing/'),
     grouping: 'directory',
     areaRoots: [
@@ -25,6 +25,11 @@ export default {
     ],
   },
   testSupportEntries: [
+    {
+      id: 'review.test.layout-fixtures',
+      entryFile: `${root}/testing/layout-fixtures.ts`,
+      importPath: '@daoyuan/review/testing/layout-fixtures',
+    },
     {
       id: 'review.test.messages',
       entryFile: `${root}/testing/messages.ts`,
@@ -168,6 +173,7 @@ export default {
       'ui.separator',
       'ui.side-drawer',
       'ui.textarea',
+      'workshop-client.data',
       'workshop-client.navigation',
       'workshop-client.shell',
     ],

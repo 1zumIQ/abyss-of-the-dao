@@ -3,9 +3,10 @@ import { selectMessage, translate } from '@daoyuan/i18n/core';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import type { MobileShellSearchRegistration } from '@daoyuan/ui/mobile-shell';
+import { refreshWorkshopProjection } from '@daoyuan/workshop-client/shell/client-http';
 import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 import { ChevronRight, FileText } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 import type {
   WikiRunDetailView,
@@ -114,6 +115,13 @@ function RunOutcomes({ run, actionsDisabled, onReadModelChanged }: Readonly<{
       setNotice({ tone: 'error', text: selectMessage(messages, 'runs.proposalAcceptFailed'), error: result.error });
     }
   }
+  const listedRunning = run.status === 'running';
+  const settled = state.data !== undefined && state.data.run.status !== 'running';
+  useEffect(() => {
+    // The run finished while the list still shows it running: the list's row carries the status,
+    // the counts and Retry failed, so it reloads.
+    if (listedRunning && settled) void refreshWorkshopProjection(onReadModelChanged);
+  }, [listedRunning, settled]);
   if (state.error && state.data === undefined) {
     return <p className="c-feedback-text" data-tone="error" role="alert">{t('runs.outcomesFailed')}</p>;
   }

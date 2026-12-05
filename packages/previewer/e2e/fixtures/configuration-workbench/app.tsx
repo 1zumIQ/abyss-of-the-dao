@@ -12,6 +12,7 @@ import {
 import {
   createEmptyLocalPreviewProjectionV1,
   type LocalPreviewDiagnosticOverlayViewModelV1,
+  type LocalPreviewGraphViewModelV1,
   type LocalPreviewUnifiedDiffViewModelV1,
 } from '@daoyuan/previewer/view-model';
 import { ConfigurationPageWorkbench } from '@daoyuan/previewer/workshop/panel/ConfigurationPageWorkbench';
@@ -43,17 +44,32 @@ import './fixture.css';
  * The configuration page as Workshop draws it, from the URL:
  * - no query: the bare desktop workbench (phase 1's fixture);
  * - page=1: the page with its command bar or phone chrome, layout=desktop|phone, mode=file|tavern|empty,
- *   step=read|reading|loaded|verifying|confirm|saving|failed and session=connected|connecting|expired.
+ *   step=read|reading|loaded|verifying|confirm|saving|failed and session=connected|connecting|expired;
+ * - qingyun=<name>: the package name 青云宗扩展 carries instead, such as the longest one a MOD may publish.
  */
 const params = new URLSearchParams(window.location.search);
 const empty = createEmptyLocalPreviewProjectionV1();
 const pending = () => new Promise<never>(() => undefined);
+const id = configurationTestIds;
+const qingyunName = params.get('qingyun');
+
+/** The heavy configuration, with 青云宗扩展 under the URL's name when it gives one. */
+function configurationGraph(): LocalPreviewGraphViewModelV1 {
+  const graph = heavyConfigurationGraph();
+  if (qingyunName === null) return graph;
+  return {
+    ...graph,
+    nodes: graph.nodes.map((node) => (
+      node.nodeId === id.qingyun ? { ...node, label: { kind: 'named', name: qingyunName } } : node
+    )),
+  };
+}
+
 // Item details load as the Worker would answer: the inspector draws the item's switch, actions and entries.
-const fixtureGraph = heavyConfigurationGraph();
+const fixtureGraph = configurationGraph();
 const loadNode = async (request: Readonly<{ nodeKind: 'component' | 'package'; ownerId: string }>) => (
   configurationNodeDetailFixture(fixtureGraph, request)
 );
-const id = configurationTestIds;
 
 const overlay = (tavern: boolean): LocalPreviewDiagnosticOverlayViewModelV1 => ({
   state: 'conflict',
@@ -116,12 +132,13 @@ function createPreview(mode: string, step: string, session: string): WorkshopPre
       analysis: { status: 'verdict', verdict: 'invalid', reason: null },
       readOnly: false,
       card: hasCard ? { status: 'exact', coreVersion: '5.5.0' } : null,
+      baseline: 0,
       undoDepth: hasCard ? 3 : 0,
       packageIntentDirection: null,
       projection: hasCard ? {
         ...empty,
         kind: 'resolved',
-        graph: heavyConfigurationGraph(),
+        graph: configurationGraph(),
         overlay: overlay(tavern),
         diff,
         capabilities: { repair: true, tavernApply: tavern ? { mode: 'source-target' } : null },

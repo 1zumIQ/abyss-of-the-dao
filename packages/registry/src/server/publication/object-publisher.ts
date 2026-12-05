@@ -1,7 +1,10 @@
 import { openingDirectorySchemaV1 } from '@daoyuan/domain/opening/directory';
 import 'server-only';
 
-import { verifyPublicationObjectStream } from '@daoyuan/publication/server/object-storage';
+import {
+  PublicationObjectStorageError,
+  verifyPublicationObjectStream,
+} from '@daoyuan/publication/server/object-storage';
 
 import {
   registryReleaseDocumentPathnameSchemaV1,
@@ -233,7 +236,16 @@ async function verifyReadback(
     // exact admitted length, which is at least as strict as that cap.
     await verifyPublicationObjectStream(object.stream, prepared.identity);
   } catch (error) {
-    return fail('readback-content-invalid', error);
+    // Only a read that proves other bytes or another length is an integrity
+    // failure. An interrupted transfer proves nothing about the object, so it
+    // keeps its own (retryable) classification and a later exact read can pass.
+    if (
+      error instanceof PublicationObjectStorageError
+      && error.code === 'OBJECT_IDENTITY_CONFLICT'
+    ) {
+      return fail('readback-content-invalid', error);
+    }
+    throw error;
   }
 
   return Object.freeze({

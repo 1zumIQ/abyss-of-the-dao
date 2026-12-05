@@ -156,8 +156,11 @@ function httpFailure(
   else if (status === 401 || status === 403) {
     reason = stage === 'artifact' ? 'download-expired'
       : status === 401 ? 'authorization-required' : 'permission-denied';
-  } else if (status === 404 || status === 410) reason = 'release-unavailable';
-  else if (status === 408 || status >= 500) reason = 'temporarily-unavailable';
+  } else if (status === 404 || status === 410) {
+    // The capability hop is the authority on release availability. Once it
+    // admitted the exact release, a missing signed object is a delivery failure.
+    reason = stage === 'capability' ? 'release-unavailable' : 'temporarily-unavailable';
+  } else if (status === 408 || status >= 500) reason = 'temporarily-unavailable';
   const retryAfter = parseRetryAfterMilliseconds(response.headers.get('Retry-After'), now);
   return new WorkshopPrivateArtifactReadError(reason, stage, {
     status,
@@ -167,6 +170,22 @@ function httpFailure(
       && retryAfter >= 0 ? retryAfter : null,
     detail: 'http',
   });
+}
+
+/**
+ * Safe report labels: the failing step, its reason and the response status.
+ * Never the capability URL, its headers or a cause's text.
+ */
+function privateArtifactFailureProjection(failure: WorkshopPrivateArtifactReadError) {
+  return {
+    kind: failure.name,
+    code: failure.code,
+    reason: failure.reason,
+    phase: failure.stage,
+    ...(failure.detail === undefined ? {} : { classification: failure.detail }),
+    ...(failure.status !== null && failure.status >= 100 && failure.status <= 599
+      ? { providerStatus: failure.status } : {}),
+  };
 }
 
 function cancelBodyBestEffort(
@@ -473,7 +492,10 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
         )) {
           const failureId = reportWorkshopClientFailure(failure, {
             subsystem: 'session', operation: 'download_artifact',
-            ...(failure instanceof WorkshopPrivateArtifactReadError && failure.failureId ? { failureId: failure.failureId } : {}),
+            ...(failure instanceof WorkshopPrivateArtifactReadError ? {
+              errorProjection: privateArtifactFailureProjection(failure),
+              ...(failure.failureId ? { failureId: failure.failureId } : {}),
+            } : {}),
           });
           if (failure instanceof WorkshopPrivateArtifactReadError) failure.failureId ??= failureId;
         }

@@ -61,6 +61,30 @@ established, while character scripts remain readable. Stored/loaded differences
 are checked separately before native script mutation, without hiding the stored
 observations or blocking unrelated Tavern writes.
 
+That check reads the loaded card as SillyTavern stores it. Tavern Helper saves
+the loaded card's extensions as JSON, so an undefined or non-finite value a
+running script keeps in memory is not an unsaved edit. Each item is compared as
+Helper's own parse loads it, without the `data`, `info` and button lists running
+scripts rewrite. Workshop's observation limits play no part, so runtime state
+Helper is still saving for a script too large to observe is not an edit either.
+Every other difference still refuses the write, as does a card whose scripts
+SillyTavern has not loaded (a lazily loaded card) or Helper cannot load. The
+writer's last check before its save compares the loaded and stored collections
+in the same JSON form, with nothing ignored, so a Helper save still in flight is
+refused as before.
+
+Each durable script capture carries the comparison as Console/Sentry-only
+evidence, attached to a refusal. It states whether the loaded scripts were
+compared, missing or invalid, both item counts, the number of differing items,
+fixed difference classes (count, order, identity, an item Helper rejects, or the
+script field that differs) and whether the installed Helper saves this card into
+its own file. Helper before 4.11.0 posts its saves to `<name>.png`, so a card
+re-imported under another file name never receives them and its difference
+lasts until Tavern reloads. No script source, name or ID is reported. The owner
+bridge returns the evidence as an optional field: an older bridge omits it, an
+older adapter drops it, and a shape the adapter cannot decode is dropped
+without failing the capture. It never reaches the Tavern wire or a stored value.
+
 Mutations overlay the complete raw array by unique raw ID, reserving IDs even on
 unparseable items and preserving untouched items. Prepare and fresh preflight
 check synchronization, native acceptance and preservation only for changed script
@@ -104,7 +128,9 @@ Iframe inherits trusted-URL allowlist, sandbox without top-navigation, storage-a
 
 The current host gives navigation and bridge startup separate 20-second budgets. Document `load` starts bridge startup; the first valid handshake starts the host-owned five-second controller-ready deadline. The frame bounds only discovery of the first offer, then keeps the offered port until the host either acknowledges readiness or removes the failed session. Historical hosts use earlier deadline origins: the launch host at Git `b191b830fb2c3f14b6c660ff1a1ecbfc6e2bfab2` starts its five-second deadline at session creation, while `20c51b17f` starts it at document load after a bounded navigation phase. Each host owns finite failure cleanup, so the frame defers readiness timing to that host release instead of imposing a duplicate deadline. Current recovery distinguishes navigation (`frame loading`), missing bridge/handshake (`frame startup`), and missing controller acknowledgement (`connection deadline`). The shared timing constants live with the Tavern protocol; terminal-result replay retains its separate retry cadence.
 
-After installing its listener, a current frame sends one independent portless `request-connection` Envelope v1. The host validates the exact active frame/source/origin, latches a pre-load request, and sends one stable ordinary offer after load. A post-load request replaces an unacknowledged legacy offer once and stops legacy retries; repeated requests cannot replace the port or renew startup. Offers use the same ordered window-message stream, so earlier legacy offers precede this final offer. A request arriving after an accepted handshake cannot replace its controller, even while character pinning is pending. Navigation after readiness was requested or a handshake accepted invalidates that document; explicit Reload creates a fresh session. Only peers without the request continue the historical 750-millisecond discovery cadence, including compatibility with shipped clients whose initial wait was only five seconds.
+After installing its listener, a current frame sends one independent portless `request-connection` Envelope v1 that names its document (`documentId`). The host validates the exact active frame/source/origin, latches a pre-load request, and sends one stable ordinary offer after load. A post-load request replaces an unacknowledged legacy offer once and stops legacy retries; repeated requests of one document, and requests of shipped pages without `documentId`, cannot replace the port or renew startup. A same-origin replacement before load keeps the frame window and origin, so the offer made at load can miss the replacement's later listener: a request naming another document replaces an unacknowledged offer once more, without renewing startup. Offers use the same ordered window-message stream, so earlier legacy offers precede this final offer. A request arriving after an accepted handshake cannot replace its controller, even while character pinning is pending. Navigation after readiness was requested or a handshake accepted invalidates that document; explicit Reload creates a fresh session. Only peers without the request continue the historical 750-millisecond discovery cadence, including compatibility with shipped clients whose initial wait was only five seconds.
+
+An embedded page starts its bridge from the app shell as soon as it knows it is framed; neither the session controls nor Local Preview initialization precede the bridge module and its request. When that module cannot load or evaluate, or starting it throws, the page sends one independent portless `startup-failed` Envelope v1 with a bounded reason (`bridge-unavailable`, `bridge-activation-failed`). Before a handshake, the host validates the same frame/source/origin and replaces its wait with a `frame startup` / `frame-startup-failed` reload recovery naming that reason. Like a request, a report before load waits for load and yields to a later request from a newer document. Without a report, for example when the page's own scripts cannot run, the generic startup deadline still applies; hosts without the reader ignore the message.
 
 Business envelopes and their historical readers are unchanged. Old hosts ignore the optional request; old clients still receive unsolicited offers. Full timing recovery requires both updated peers: mixed deployments retain the historical peer's startup/retry limitations until upgraded, without requiring an atomic Workshop/CDN release.
 

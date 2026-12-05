@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
-import { ccText, changeCreatorLocale } from '../i18n';
+import { ccText, changeCreatorLocale, CreatorError } from '../i18n';
 import { HostOperationEndedError } from '@daoyuan/tavern-runtime/host-operations';
 import { createApp, nextTick, type Component } from 'vue';
 import { fireEvent, waitFor, within } from '@testing-library/react';
@@ -8,17 +8,18 @@ import PresetGallery from './PresetGallery.vue';
 import AtomicPicker from './AtomicPicker.vue';
 import ItemEditorDialog from './ItemEditorDialog.vue';
 import ConflictDialog from './ConflictDialog.vue';
+import SaveDialog from './SaveDialog.vue';
 import CharacterCreatorApp from './CharacterCreatorApp.vue';
 import type { CharacterCreatorHost } from '../host/character-creator-host';
 import { createOpeningDraft, type OpeningDraft } from '@daoyuan/domain/opening/draft';
 import { encodeOpeningDirectoryBridgeMessage, openingDirectoryBridgeMessageSchemaV1 } from '@daoyuan/domain/opening/bridge';
-import { invalidateRegionalAvailability } from '@daoyuan/embed/host/regional-availability';
+import { invalidateRegionalAvailability, recordRegionalAvailability } from '@daoyuan/embed/host/regional-availability';
 import { createOpeningDirectoryClient, type OpeningDirectoryClientState } from '../directory/client';
 import type { CharacterCreatorOptions } from '../composables/use-character-creator';
 import { OPENING_MODE_RULES } from '@daoyuan/rules/opening';
 import { creatorFailureOf } from '../diagnostics';
 import { OpeningStorageError } from '../persistence/chat-draft';
-import { openingPendingSchema, openingTargetSchema } from '../persistence/contracts';
+import { openingChatDraftCodec, openingPendingSchema, openingTargetSchema } from '../persistence/contracts';
 import openingFixture from '../persistence/fixtures/chat-draft-v3-pending-5.3.0.json';
 
 const cleanup: (() => void)[] = [];
@@ -165,10 +166,12 @@ describe('character creator preset connection', () => {
     expect(marker).not.toHaveBeenCalled();
   });
 
-  it('keeps the draft editable when the regional marker denies access without a navigation', async () => {
+  it('keeps the draft editable without a navigation once Workshop has denied this network', async () => {
     const navigate = vi.spyOn(HTMLIFrameElement.prototype, 'src', 'set');
     cleanup.push(() => navigate.mockRestore());
-    vi.stubGlobal('fetch', async () => new Response(null, { headers: { 'x-daoyuan-region-availability': 'restricted' } }));
+    const marker = vi.fn();
+    vi.stubGlobal('fetch', marker);
+    recordRegionalAvailability(window, workshopOrigin, 'restricted');
     const view = renderConnected();
     const name = view.getByRole('textbox', { name: ccText('Name') });
     fireEvent.input(name, { target: { value: '青禾' } });
@@ -176,6 +179,7 @@ describe('character creator preset connection', () => {
     expect(await view.findByText(ccText('Workshop presets are unavailable on this network. Switch networks and retry.'))).toBeTruthy();
     expect(view.getByRole('button', { name: ccText('Retry') })).toBeTruthy();
     expect(navigate).not.toHaveBeenCalled();
+    expect(marker).not.toHaveBeenCalled();
     await clickAndRender(view.getByRole('button', { name: ccText('Return to editor') }));
     expect(name).toHaveProperty('value', '青禾');
   });
@@ -689,7 +693,8 @@ describe('character creator redesigned workspace', () => {
     expect(view.getByText(ccText('Backstory'))).toBeTruthy();
   });
 
-  it('opens the overview as a sheet from the dock on a narrow frame and returns focus when closed', async () => {
+  /** A phone-width frame: the overview becomes a sheet opened from the dock. */
+  function useNarrowFrame() {
     const original = globalThis.ResizeObserver;
     globalThis.ResizeObserver = class {
       constructor(private readonly callback: ResizeObserverCallback) {}
@@ -698,6 +703,9 @@ describe('character creator redesigned workspace', () => {
       disconnect() {}
     } as unknown as typeof ResizeObserver;
     cleanup.push(() => { globalThis.ResizeObserver = original; });
+  }
+  it('opens the overview as a sheet from the dock on a narrow frame and returns focus when closed', async () => {
+    useNarrowFrame();
     const draft = createOpeningDraft();
     draft.protagonist.name = '林青';
     const view = renderCreator(draft);
@@ -711,6 +719,66 @@ describe('character creator redesigned workspace', () => {
     fireEvent.keyDown(sheet, { key: 'Escape' });
     await nextTick(); await nextTick();
     expect(view.queryByRole('dialog', { name: '林青' })).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('closes the sheet from its own edit link and moves focus to the field the link names', async () => {
+    useNarrowFrame();
+    const view = renderCreator(createOpeningDraft());
+    await nextTick();
+    await clickAndRender(view.getByRole('button', { name: ccText('Open opening overview') }));
+    const sheet = view.getByRole('dialog', { name: ccText('Name not entered') });
+    await clickAndRender(within(sheet).getByRole('button', { name: ccText('Complete {section}', { section: ccText('Character and mode') }) }));
+    await nextTick();
+    expect(view.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(view.getByRole('textbox', { name: new RegExp(`^${ccText('Name')}`, 'u') }));
+  });
+
+  it('wraps Tab and Shift+Tab at the edges of the sheet', async () => {
+    useNarrowFrame();
+    const draft = createOpeningDraft(); draft.protagonist.name = '林青';
+    const view = renderCreator(draft);
+    await nextTick();
+    await clickAndRender(view.getByRole('button', { name: ccText('Open opening overview') }));
+    const sheet = within(view.getByRole('dialog', { name: '林青' }));
+    const first = sheet.getByRole('button', { name: ccText('Close opening overview') });
+    const last = sheet.getAllByRole('button').filter((button) => !(button as HTMLButtonElement).disabled).at(-1)!;
+    last.focus();
+    fireEvent.keyDown(last, { key: 'Tab' });
+    expect(document.activeElement).toBe(first);
+    fireEvent.keyDown(first, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(last);
+  });
+
+  it('closes the sheet when Start begins and moves focus to a Start failure', async () => {
+    useNarrowFrame();
+    const values = createOpeningDraft(); values.protagonist.name = 'Lin';
+    const refusal = 'The initial message cannot be replaced safely. The opening was stopped.';
+    let refuse!: (error: unknown) => void;
+    const view = renderCreator(values, directory, {
+      target: openingTargetSchema.parse(openingFixture.data.pending.target), initialDraft: { values, step: 3, pending: null },
+      start: () => new Promise((_, reject) => { refuse = reject; }),
+    });
+    await nextTick();
+    await clickAndRender(view.getByRole('button', { name: ccText('Open opening overview') }));
+    await clickAndRender(within(view.getByRole('dialog')).getByRole('button', { name: ccText('Start game') }));
+    await waitFor(() => expect(view.queryByRole('dialog')).toBeNull());
+    expect(within(view.getByRole('banner')).getAllByRole('status')[0]!.textContent).toBe(ccText('Starting story…'));
+    refuse(new CreatorError(refusal));
+    await waitFor(() => expect(document.activeElement?.textContent).toContain(ccText(refusal)));
+  });
+
+  it('closes the sheet on Escape after a tap outside it has moved focus to the page', async () => {
+    useNarrowFrame();
+    const view = renderCreator(createOpeningDraft());
+    await nextTick();
+    const trigger = view.getByRole('button', { name: ccText('Open opening overview') });
+    await clickAndRender(trigger);
+    expect(view.getByRole('dialog')).toBeTruthy();
+    (document.activeElement as HTMLElement).blur();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    await nextTick(); await nextTick();
+    expect(view.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(trigger);
   });
 });
@@ -762,5 +830,87 @@ describe('character creator failure diagnostics', () => {
     expect(view.getByText('Can’t copy. Select the text instead.')).toBeTruthy();
     expect(view.getByLabelText('Diagnostic details').textContent).toContain('operation: load-draft');
     expect(warnings).toHaveBeenCalledWith('Clipboard write failed', expect.objectContaining({ operation: 'copy-creator-diagnostics' }));
+  });
+});
+
+describe('character creator fixed first turn corrections', () => {
+  function pastedFirstTurn() {
+    const draft = createOpeningDraft(); draft.protagonist.name = '林青';
+    draft.opening = { kind: 'fixed', text: '<p>A traveler reaches the gate.</p>' };
+    return draft;
+  }
+  const quota = () => new OpeningStorageError('quota', 'Browser storage is full. Export the draft before retrying.');
+  const corrupt = () => new OpeningStorageError('corrupt', 'The original draft cannot be read. Export it before explicitly resetting it.');
+
+  it('names what Start refuses in a written fixed first turn at the field', async () => {
+    const view = renderCreator(pastedFirstTurn());
+    await clickAndRender(within(view.getByRole('navigation', { name: ccText('Opening setup steps') })).getByRole('button', { name: `04 ${ccText('Scene and opening')}` }));
+    const field = view.getByRole('textbox', { name: ccText('First turn text') });
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(field.getAttribute('aria-describedby')!)?.textContent).toContain(ccText('openingTextHtml'));
+  });
+
+  it('moves focus from the overview to the first turn that needs correction', async () => {
+    const view = renderCreator(pastedFirstTurn());
+    const overview = within(view.getByRole('complementary'));
+    await clickAndRender(overview.getByRole('button', { name: ccText('Complete {section}', { section: ccText('Scene and opening') }) }));
+    await nextTick();
+    expect(document.activeElement).toBe(view.getByRole('textbox', { name: ccText('First turn text') }));
+  });
+
+  it('names the section and rule to correct when the current configuration cannot be exported', async () => {
+    enableDialogs();
+    const host = { target: null, legacyPresets: () => ({ presets: [], warning: null }), rawDraft: () => null, rawLegacyPresets: () => null };
+    const view = render(SaveDialog, { draft: pastedFirstTurn(), host, disabled: false, hasError: false });
+    await clickAndRender(view.getByRole('button', { name: ccText('Export current configuration') }));
+    const alert = view.getByRole('alert').textContent;
+    expect(alert).toContain(ccText('Scene and opening'));
+    expect(alert).toContain(ccText('fixedOpeningFormat'));
+  });
+
+  /** Files the dialog hands to the browser to download, as Blobs. */
+  function captureDownloads() {
+    const files: Blob[] = [];
+    const { createObjectURL, revokeObjectURL } = URL;
+    URL.createObjectURL = (file: Blob) => { files.push(file); return `blob:download-${files.length}`; };
+    URL.revokeObjectURL = () => undefined;
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    cleanup.push(() => { URL.createObjectURL = createObjectURL; URL.revokeObjectURL = revokeObjectURL; click.mockRestore(); });
+    return files;
+  }
+  /** A stored draft named 林青, a later unsaved rename to 青禾, and the Save dialog opened over the failed save. */
+  async function failSaveAndOpenDialog(failure: () => Error, stored: string | null) {
+    enableDialogs();
+    const values = createOpeningDraft(); values.protagonist.name = '林青';
+    const view = renderCreator(values, directory, {
+      target: openingTargetSchema.parse(openingFixture.data.pending.target), initialDraft: { values, step: 0, pending: null },
+      saveDraft: () => { throw failure(); }, rawDraft: () => stored, rawLegacyPresets: () => null,
+    });
+    fireEvent.input(view.getByRole('textbox', { name: new RegExp(`^${ccText('Name')}`, 'u') }), { target: { value: '青禾' } });
+    await clickAndRender(within(view.getByRole('banner')).getByRole('button', { name: ccText('Save and import') }));
+    return view;
+  }
+  const unconfirmed = () => new OpeningStorageError('unconfirmed', 'The browser did not confirm that the draft was saved. Export a backup before retrying.');
+
+  it.each([
+    ['a refused write', quota, 'The edits on this page are not saved and are not in the draft backup, which holds the copy last saved in this browser. Export the current configuration to keep them.'],
+    ['an unconfirmed write', unconfirmed, 'Your latest edits may not be in the draft backup, which holds what this browser last stored for this chat. Export the current configuration to keep them.'],
+    ['an unreadable stored draft', corrupt, 'The unreadable draft’s original content is preserved. Export a backup before confirming a reset.'],
+  ] as const)('exports the stored draft and says what it holds after %s', async (_, failure, description) => {
+    const files = captureDownloads();
+    const stored = openingChatDraftCodec.encodeJson({ values: { ...createOpeningDraft(), protagonist: { ...createOpeningDraft().protagonist, name: '林青' } }, step: 0, pending: null });
+    const view = await failSaveAndOpenDialog(failure, stored);
+    const backup = view.getByRole('button', { name: ccText('Export draft backup') });
+    expect(document.getElementById(backup.getAttribute('aria-describedby')!)?.textContent).toContain(ccText(description));
+    await clickAndRender(backup);
+    expect(await files[0]!.text()).toBe(stored);
+  });
+
+  it('offers no draft backup when nothing is stored for the chat', async () => {
+    const files = captureDownloads();
+    const view = await failSaveAndOpenDialog(quota, null);
+    expect(view.queryByRole('button', { name: ccText('Export draft backup') })).toBeNull();
+    expect(view.getByText(ccText('Nothing is saved for this chat in this browser yet, so there is no draft backup. Export the current configuration to keep your edits.'))).toBeTruthy();
+    expect(files).toEqual([]);
   });
 });

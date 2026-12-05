@@ -1,6 +1,7 @@
 // @vitest-environment node
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { WindowModuleLoadError } from '@daoyuan/embed/host/window-module';
 import type { TavernBridge } from '../adapters/silly-tavern/tavern-window-bridge';
 import {
   loadTermWidget,
@@ -254,12 +255,15 @@ describe('loadTermWidget', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('fails when the injected runtime is not ready in time', async () => {
+  it.each([
+    ['evaluates without registering its API', async () => undefined],
+    ['never reports evaluation', () => new Promise<void>(() => undefined)],
+  ])('fails when the injected runtime %s in time', async (_case, injectRuntime) => {
     vi.useFakeTimers();
     const loading = loadTermWidget({
       sourceWindow: windowTarget(),
       runtimeUrl,
-      dependencies: parentInjection(windowTarget()),
+      dependencies: { ...parentInjection(windowTarget()), injectRuntime },
     });
     const rejection = expect(loading).rejects.toMatchObject({ cause: expect.objectContaining({ reason: 'host-operation-timeout' }) });
 
@@ -267,5 +271,41 @@ describe('loadTermWidget', () => {
 
     await rejection;
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('fails at once with the load error when the injected runtime cannot load', async () => {
+    vi.useFakeTimers();
+    const failure = new WindowModuleLoadError(runtimeUrl);
+    const events: TermWidgetLoaderEvent[] = [];
+
+    // No timer advances: the failure does not wait for the registration deadline.
+    await expect(loadTermWidget({
+      sourceWindow: windowTarget(),
+      runtimeUrl,
+      observer: (event) => events.push(event),
+      dependencies: { ...parentInjection(windowTarget()), injectRuntime: () => Promise.reject(failure) },
+    })).rejects.toBe(failure);
+    expect(events.map((event) => event.type)).not.toContain('runtime-ready');
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('reports the runtime ready only once its API registers after evaluation', async () => {
+    vi.useFakeTimers();
+    const instance = widgetInstance('late-registration');
+    const parentWindow = windowTarget();
+    const events: TermWidgetLoaderEvent[] = [];
+    const loading = loadTermWidget({
+      sourceWindow: windowTarget(),
+      runtimeUrl,
+      observer: (event) => events.push(event),
+      dependencies: parentInjection(parentWindow),
+    });
+
+    await vi.advanceTimersByTimeAsync(200);
+    expect(events.map((event) => event.type)).not.toContain('runtime-ready');
+    parentWindow.DaoYuanTermWidget = widgetApi(instance);
+    await vi.advanceTimersByTimeAsync(100);
+
+    await expect(loading).resolves.toMatchObject({ runtimeMode: 'parent-injection', instance });
   });
 });

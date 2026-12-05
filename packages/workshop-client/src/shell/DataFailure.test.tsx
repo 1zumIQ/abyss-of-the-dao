@@ -1,10 +1,11 @@
 /** @vitest-environment jsdom */
 
-import type { BrowserAuthFacade, BrowserAuthSnapshot } from '@daoyuan/auth/browser';
+import { createBrowserAuthFacade, type BrowserAuthFacade, type BrowserAuthSnapshot } from '@daoyuan/auth/browser';
+import { encodeAuthSessionResponse, type AuthSessionResponse } from '@daoyuan/auth/contracts';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 
@@ -67,6 +68,44 @@ function createAuthFacade(initial: Pick<BrowserAuthSnapshot, 'status' | 'session
   };
 }
 
+/** A signed-in session as the session endpoint answers it. */
+function signedIn(sessionKey: string): AuthSessionResponse {
+  return {
+    authenticated: true,
+    profile: { username: 'dao_user', displayName: '道友', avatarUrl: null },
+    sessionKey,
+    expiresAt: new Date(Date.now() + 60 * 60_000).toISOString(),
+  };
+}
+
+/**
+ * The session endpoint behind the Workshop's real auth facade. The start-up read answers at once
+ * with `initial`; every later read is held until the test answers it.
+ */
+function serveSessions(initial: AuthSessionResponse) {
+  const held: ((session: AuthSessionResponse) => void)[] = [];
+  let reads = 0;
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+    const { pathname } = new URL(String(input), window.location.origin);
+    if (pathname !== '/api/auth/session') throw new TypeError(`Unexpected request to ${pathname}`);
+    reads += 1;
+    const session = reads === 1
+      ? initial
+      : await new Promise<AuthSessionResponse>((resolve) => { held.push(resolve); });
+    return Response.json(encodeAuthSessionResponse(session));
+  });
+  return {
+    /** Session reads made so far, the start-up read included. */
+    reads: () => reads,
+    /** Answers the oldest held read. */
+    answer(session: AuthSessionResponse) {
+      const resolve = held.shift();
+      if (!resolve) throw new Error('No session read is waiting');
+      resolve(session);
+    },
+  };
+}
+
 type FailureProps = Partial<ComponentProps<typeof DataFailure>> & Pick<ComponentProps<typeof DataFailure>, 'error'>;
 
 function renderFailure(
@@ -122,6 +161,63 @@ describe('DataFailure', () => {
       expect(screen.getByRole('button', { name: t('workshopauthenticationfailure.signInAgain') })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: t('workshoploginaction.signInWithDiscord') }))
         .not.toBeInTheDocument();
+    });
+
+    describe('with the Workshop auth facade', () => {
+      afterEach(() => vi.unstubAllGlobals());
+
+      /** Shows the 401 under the real facade once it holds its forced session read. */
+      async function checkWithHeldSession() {
+        const sessions = serveSessions(signedIn('session_a_0123456789'));
+        const retry = stillUnauthorized();
+        const page = (failed: boolean) => (
+          <WorkshopBrowserAuthProvider createFacade={() => createBrowserAuthFacade({ surface: 'workshop-top-level' })}>
+            {failed ? <DataFailure
+              error={new WorkshopDataError('http', 'unauthorized', 401)}
+              forbiddenDescription="This account cannot review content."
+              forbiddenTitle="This account does not have review permissions"
+              onRetry={retry}
+              returnTo="/workshop/review"
+              scopeLabel="Review desk"
+            /> : <p>Review queue</p>}
+          </WorkshopBrowserAuthProvider>
+        );
+        const view = render(page(true));
+        await waitFor(() => expect(sessions.reads()).toBe(2));
+        return { retry, sessions, closeFailure: () => view.rerender(page(false)) };
+      }
+
+      it('retries the private read once after the session check reports loading', async () => {
+        const { retry, sessions } = await checkWithHeldSession();
+
+        sessions.answer(signedIn('session_a_0123456789'));
+
+        expect(await screen.findByRole('heading', { name: t('workshopauthenticationfailure.signInStateIsOutOfSync') }))
+          .toBeInTheDocument();
+        expect(retry).toHaveBeenCalledOnce();
+      });
+
+      it('drops a held check once the failure state closes', async () => {
+        const { retry, sessions, closeFailure } = await checkWithHeldSession();
+
+        closeFailure();
+        sessions.answer(signedIn('session_a_0123456789'));
+
+        // The facade settles its read on a later task; the failure state is gone by then.
+        await act(() => new Promise((resolve) => { setTimeout(resolve, 0); }));
+        expect(retry).not.toHaveBeenCalled();
+      });
+
+      it('checks a replacing account again instead of retrying for the first', async () => {
+        const { retry, sessions } = await checkWithHeldSession();
+
+        sessions.answer(signedIn('session_b_0123456789'));
+
+        await waitFor(() => expect(sessions.reads()).toBe(3));
+        expect(retry).not.toHaveBeenCalled();
+        expect(screen.getByRole('heading', { name: t('workshopauthenticationfailure.checkingSignInState') }))
+          .toBeInTheDocument();
+      });
     });
 
     it('reconciles only once across later 401s and session refreshes', async () => {

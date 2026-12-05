@@ -46,14 +46,26 @@ const externalEmbedAttemptStateCodec = createSingleVersionEnvelopeCodec({
   dataSchema: externalEmbedAttemptStateSchema,
 });
 
+/**
+ * KEYS: attempt, claim binding. ARGV: legal version, claim digest. A `created`
+ * attempt becomes `started` and the binding, which expires with the attempt,
+ * records the digest; a `started` attempt answers only that digest again.
+ */
 export const CLAIM_EXTERNAL_EMBED_ATTEMPT_SCRIPT = `#!lua flags=allow-key-locking
 local raw = redis.call('GET', KEYS[1])
 if not raw then return 0 end
 local decoded_ok, envelope = pcall(cjson.decode, raw)
 if not decoded_ok or type(envelope) ~= 'table' or envelope.schemaVersion ~= 2 then return nil end
 local data = envelope.data
-if type(data) ~= 'table' or data.status ~= 'created' or type(data.secretDigest) ~= 'string' then return nil end
+if type(data) ~= 'table' or type(data.secretDigest) ~= 'string' then return nil end
 if data.legalVersion ~= ARGV[1] then return nil end
+if data.status == 'started' then
+  if redis.call('GET', KEYS[2]) == ARGV[2] then return data.legalVersion end
+  return nil
+end
+if data.status ~= 'created' then return nil end
+local ttl = redis.call('PTTL', KEYS[1])
+if ttl <= 0 then return nil end
 local next_value = {
   schemaVersion = 2,
   data = {
@@ -63,6 +75,7 @@ local next_value = {
   }
 }
 redis.call('SET', KEYS[1], cjson.encode(next_value), 'KEEPTTL')
+redis.call('SET', KEYS[2], ARGV[2], 'PX', ttl)
 return data.legalVersion
 `;
 
@@ -130,10 +143,10 @@ export class RedisExternalEmbedAttemptRepository implements ExternalEmbedAttempt
     );
   }
 
-  async claim(attemptId: string): Promise<DaoyuanWikiLegalVersion | null> {
+  async claim(attemptId: string, claimDigest: string): Promise<DaoyuanWikiLegalVersion | null> {
     const claimed: unknown = await this.claimScript.execute(
-      [this.attemptKey(attemptId)],
-      [DAOYUAN_WIKI_LEGAL_VERSION],
+      [this.attemptKey(attemptId), this.claimKey(attemptId)],
+      [DAOYUAN_WIKI_LEGAL_VERSION, secretDigestSchema.parse(claimDigest)],
     );
     const parsed = daoyuanWikiLegalVersionSchema.safeParse(claimed);
     return parsed.success ? parsed.data : null;
@@ -160,6 +173,11 @@ export class RedisExternalEmbedAttemptRepository implements ExternalEmbedAttempt
 
   private attemptKey(attemptId: string): string {
     return `daoyuan:auth:${this.config.environment}:external-embed-attempt:v2:${attemptId}`;
+  }
+
+  /** Holds the claim digest as a plain hex string; only the claim script reads it. */
+  private claimKey(attemptId: string): string {
+    return `daoyuan:auth:${this.config.environment}:external-embed-attempt-claim:v1:${attemptId}`;
   }
 }
 

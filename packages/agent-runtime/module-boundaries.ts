@@ -5,8 +5,8 @@ export default {
     // Settings policy and the SDK contract are plain schemas a settings view
     // can show in the browser; publication runs in an operator's tooling; the
     // attempt Agent base, model adapter, published SDK reads, conversation
-    // runner, retry schedule, sandbox and workspace contracts run on the
-    // server, in a task's Workflow and Agent, as does the usage record.
+    // runner, prompt deadline, retry schedule, sandbox and workspace contracts
+    // run on the server, in a task's Workflow and Agent, as does the usage record.
     runtimeKind: (key) => key === './settings' || key === './sdk' ? 'browser-safe'
       : key === './sdk-publication' ? 'build'
         : 'server',
@@ -38,6 +38,7 @@ export default {
   allowedEdges: {
     'agent-runtime.documents': ['agent-runtime.sandbox', 'agent-runtime.workspace'],
     'agent-runtime.attempt-agent': [
+      'agent-runtime.conversation',
       'agent-runtime.documents',
       'agent-runtime.model',
       'agent-runtime.model-access',
@@ -52,6 +53,7 @@ export default {
     'agent-runtime.conversation': ['agent-runtime.model-retry'],
     'agent-runtime.model': ['agent-runtime.model-access', 'agent-runtime.settings'],
     'agent-runtime.model-access': ['agent-runtime.settings'],
+    'agent-runtime.prompt-deadline': ['agent-runtime.conversation', 'agent-runtime.model-retry'],
     'agent-runtime.published-sdk': ['agent-runtime.sdk', 'agent-runtime.workspace'],
     'agent-runtime.sandbox': ['agent-runtime.sdk'],
     'agent-runtime.sdk-publication': ['agent-runtime.sdk'],

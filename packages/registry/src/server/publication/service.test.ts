@@ -60,6 +60,7 @@ import type {
   WorkshopBlobStorePort,
   WorkshopRegistryCurrentPointerStorePort,
 } from '@daoyuan/blob/workshop';
+import { WorkshopBlobBodyTimeoutError } from '@daoyuan/blob/workshop/server/errors';
 import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import { createOpeningCatalog, type OpeningCatalog } from '../../../testing/opening-catalog-fixture';
@@ -542,6 +543,8 @@ function createHarness(options: Readonly<{
   pointerMode?: PointerMode;
   loseFirstPrepareResponse?: boolean;
   corruptOpeningDirectoryReadback?: boolean;
+  /** The first directory readback stalls mid-body; later reads are exact. */
+  interruptFirstOpeningDirectoryReadback?: boolean;
   changeSourceDuringUpload?: boolean;
   onArtifactRead?: () => void;
   readReleaseHistory?: () => RegistryReleasePackageProjectionRead['releases'];
@@ -1009,6 +1012,7 @@ function createHarness(options: Readonly<{
     for (const [pathname, bytes] of catalog.documents) seedPublicObject(pathname, bytes);
   }
   const publicReads: string[] = [];
+  let interruptDirectoryReadback = options.interruptFirstOpeningDirectoryReadback ?? false;
   const publicStore = {
     access: 'public',
     get: async (pathname) => {
@@ -1017,6 +1021,17 @@ function createHarness(options: Readonly<{
       if (stored && options.corruptOpeningDirectoryReadback && pathname.includes('/opening-directories/')) {
         const changed = Uint8Array.from(stored.bytes); changed[0] = 0x20;
         return publicReadable(changed, stored.metadata);
+      }
+      if (stored && interruptDirectoryReadback && pathname.includes('/opening-directories/')) {
+        interruptDirectoryReadback = false;
+        return {
+          metadata: stored.metadata,
+          stream: new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.error(new WorkshopBlobBodyTimeoutError(45_000));
+            },
+          }),
+        };
       }
       return stored === undefined ? null : publicReadable(stored.bytes, stored.metadata);
     },
@@ -1326,6 +1341,19 @@ describe('Workshop Registry publication orchestration', () => {
     expect([...harness.publicObjects.keys()].some(pathname => pathname.includes('/indexes/'))).toBe(false);
     expect(harness.getSnapshot()?.status).toBe('failed');
     expect(harness.getPointer()).toBeNull();
+  });
+
+  it('keeps an interrupted directory readback retryable and publishes on the identical retry', async () => {
+    const harness = createHarness({ interruptFirstOpeningDirectoryReadback: true });
+    const { registryRequestId } = await harness.service.prepareRegistryPublication({ fence: harness.fence });
+
+    const interrupted = await harness.service.publishRequest(registryRequestId).then(
+      () => { throw new Error('Expected the interrupted readback to fail the step'); },
+      (error: unknown) => error,
+    );
+    expect(harness.service.classifyFailure('publish', interrupted).failure).toMatchObject({ retryable: true });
+    expect(harness.getRequest()?.status).not.toBe('failed');
+    await expect(harness.service.publishRequest(registryRequestId)).resolves.toMatchObject({ status: 'succeeded' });
   });
 
   it('replays the exact prepared request after a committed response is lost', async () => {

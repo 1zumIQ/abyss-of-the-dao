@@ -158,6 +158,7 @@ export class WorkshopPreviewWorkerRuntime {
   #registryAttempted = false;
   #snapshot: LocalSnapshotV1 | null = null;
   #hasImportedCard = false;
+  #baseline = 0;
   #binding: LocalCardManifestBindingV1 | null = null;
   #recognition: InstalledPackageRecognitionV1 | null = null;
   #evidenceClosure: HydratedReleaseDocumentClosureV1 | null = null;
@@ -404,6 +405,7 @@ export class WorkshopPreviewWorkerRuntime {
       readOnly: this.#readOnly,
       snapshot: this.#snapshot,
       hasImportedCard: this.#hasImportedCard,
+      baseline: this.#baseline,
       binding: this.#binding,
       recognition: this.#recognition,
       evidenceClosure: this.#evidenceClosure,
@@ -422,6 +424,7 @@ export class WorkshopPreviewWorkerRuntime {
   ): void {
     this.#snapshot = checkpoint.snapshot;
     this.#hasImportedCard = checkpoint.hasImportedCard;
+    this.#baseline = checkpoint.baseline;
     this.#binding = checkpoint.binding;
     this.#recognition = checkpoint.recognition;
     this.#evidenceClosure = checkpoint.evidenceClosure;
@@ -650,6 +653,7 @@ export class WorkshopPreviewWorkerRuntime {
     if (!isFirstCard) {
       this.#actualReleases.clear();
       this.#clearTransientPlan();
+      this.#baseline += 1;
     }
     this.#snapshot = snapshot;
     this.#binding = analysis?.binding ?? null;
@@ -952,6 +956,7 @@ export class WorkshopPreviewWorkerRuntime {
       ...this.#projectionState(),
       binding: this.#binding,
       registryAttempted: this.#registryAttempted,
+      baseline: this.#baseline,
       undoDepth: this.#undo.length,
       lastStableProjection: this.#lastStableProjection,
     }, checking, packageIntentDirection);
