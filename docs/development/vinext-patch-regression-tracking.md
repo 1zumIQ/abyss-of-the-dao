@@ -811,7 +811,7 @@ objects written by this patch for any version namespace it reuses.
 
 - **Origin:** [#123][issue-123], December 4 Production recurrence. Extends the
   [Response Store patch][rs-patch]. Patch SHA-256 after this change:
-  `07e34f75c734e5ed8013cf4f4a2ee69cb72d3ce141a5da54314b4401926f9b15`.
+  `919dc4b49ceddacfbe3649d9ec9a9d41ddbfb6f3d23fa3e5402926c41afc731a`.
 - **Problem:** Upstream purges each matched response at the edge by its own
   `runtime-cache-<key hash>` tag, 100 tags per request. `ctx.cache.purge()`
   always has the Free plan's purge limit of 25 requests at once, then 5 a minute.
@@ -825,9 +825,11 @@ objects written by this patch for any version namespace it reuses.
   cache tags. Each revision now stores its edge tags in R2: in custom metadata
   (`daoyuanEdgeTags`), or in the response-metadata prefix when metadata passes
   the store's 7 KiB budget (R2 allows 8,192 bytes). Every serve path builds
-  `Cache-Tag` from that list, and `CacheMetadata` marks each revision it publishes.
-  A scoped tag purge covers a matched response with one of its own tags only for
-  a marked revision whose stored tags include it. Tags are taken greedily while
+  `Cache-Tag` from that list. `CacheMetadata` records each revision it publishes
+  (`daoyuan_durable_edge_tags_revision`), and a stale rewrite carries the record
+  forward. A scoped tag purge covers a matched response with one of its own tags
+  only when that record equals its active revision and its stored tags include
+  the purge tag. A revision another build published leaves the record behind. Tags are taken greedily while
   each covers at least two uncovered rows. Each flush sends the tags before any
   per-response request, at most 100 per request and four requests per flush, and
   carries the rest to the next page. It sends them only once every covered row
@@ -837,9 +839,10 @@ objects written by this patch for any version namespace it reuses.
   purges, with a log of the hold. The patch's schema lives in
   `daoyuan_patch_migrations` and `daoyuan_`-prefixed columns, outside upstream's
   numbered migrations. An object recording an upstream migration past 10, or an
-  unknown patch migration, refuses to start. The
+  unknown patch migration, refuses to start, failing every request to that
+  object. Any upgrade of the Response Store must port this patch first; the
   [patch index](../../patches/README.md#workers-response-store-purge-acknowledgement)
-  gives the upgrade procedure.
+  gives the steps and the test file that proves the port.
 - **Interaction:** A04's queue, snapshot and serialization are unchanged. A
   refused or failed tag purge counts as a refused purge for that flush; the next
   settlement or alarm resends the tags. Revisions written before the patch,
@@ -854,7 +857,10 @@ objects written by this patch for any version namespace it reuses.
   `Cache-Tag`, evicted by tag. Each case checks which copies remain:
   - copies filled on a miss for 401 responses, and copies a regeneration filled,
     leave with one tag request;
-  - a revision rewritten without stored tags reads as having none and gets its own tag;
+  - a revision rewritten without stored tags reads as having none and gets its own tag,
+    and so does one another build republished over a marked revision;
+  - a stale invalidation's rewrite stays covered;
+  - copies filled from objects whose tags sit in the metadata prefix leave with one request;
   - copies that cannot carry the tag keep their own tags;
   - a refused tag purge is resent as the tag, and so is one whose acceptance was lost;
   - nothing is sent while R2 tombstones fail;
@@ -863,11 +869,14 @@ objects written by this patch for any version namespace it reuses.
   - a response stored, read and purged again while the tag request is in flight is
     purged by its own tag;
   - a batched flush sends one request, and an object recording a newer upstream or
-    unknown patch migration refuses to start.
+    unknown patch migration refuses to start;
+  - an object with upstream 1.2.1's schema, rows and queued tombstones upgrades:
+    its queued rows and old revisions go out one tag each, and new revisions are covered.
 
-  Mutations each fail their case: blank tags on the regeneration response or on R2
-  reads, coverage without the revision mark, marking rows by their current revision,
-  dropping the carry-over and removing the failure limit. The A04 cases for 101, 401
+  Mutations each fail their case: blank tags on the regeneration response, on R2
+  reads or in the prefix, coverage without the revision mark or without comparing
+  it to the active revision, no stale carry-forward, marking rows by their current
+  revision, dropping the carry-over and removing the failure limit. The A04 cases for 101, 401
   and refilled responses purge by path prefix, which keeps one tag per response.
   Edge acceptance in a deployed Worker and the Production purge count after
   deployment are not measured.
