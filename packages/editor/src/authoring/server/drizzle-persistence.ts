@@ -19,6 +19,15 @@ import { collectDraftEntryContentSources, type ReadonlyAuthoringDraftData } from
 import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import type { AuthoringDraftSliceAddressV2 } from '@daoyuan/domain/mod-content/draft-slices';
 import { encodeAuthoringDraftForStorage } from '@daoyuan/editor/drafts/draft-storage';
+import {
+  lockPublicationCleanupHandoff,
+  persistPublicationCleanupHandoff,
+  persistRegistryReleaseDocumentCleanup,
+} from '@daoyuan/publication/server/drizzle-package-cleanup-handoff';
+import {
+  deleteRegistryCleanupLedger,
+  lockRegistryCleanupHandoff,
+} from '@daoyuan/registry/server/publication/drizzle-package-cleanup';
 import { scheduleAssetGcCleanup, schedulePublicationCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
 import {
   readMaterializedAuthoringDraft,
@@ -61,15 +70,6 @@ import { v7 as uuidV7 } from 'uuid';
 
 import { applyDraftUpdate } from './drizzle-draft-write';
 import { lockWorkshopPackageUsage } from './drizzle-package-usage-lock';
-import {
-  lockPublicationCleanupHandoff,
-  persistPublicationCleanupHandoff,
-} from './drizzle-publication-cleanup';
-import {
-  deleteRegistryCleanupLedger,
-  lockRegistryCleanupHandoff,
-  persistRegistryCleanupHandoff,
-} from './drizzle-registry-cleanup';
 import type { UnpublishedPackageDeletionParticipant } from './package-deletion-participant';
 import { readPackageReleaseDraft } from './release-draft';
 import { lockAndReadWorkshopCreationReplay } from './drizzle-creation-replay';
@@ -707,7 +707,7 @@ export async function persistUnpublishedPackageDeletion(
     hasCleanupBatch = true;
   }
   if (registryHandoff.disposition === 'cleanup') {
-    hasCleanupBatch = await persistRegistryCleanupHandoff(transaction, {
+    hasCleanupBatch = await persistRegistryReleaseDocumentCleanup(transaction, {
       handoff: registryHandoff,
       cleanupBatchId: record.cleanupBatchId,
       packageRecordId: record.packageRecordId,

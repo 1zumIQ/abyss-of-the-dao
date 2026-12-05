@@ -16,6 +16,7 @@ export default {
     grouping: 'directory',
     areaRoots: [
       `${root}/src/content-diff`,
+      `${root}/src/decision-evidence`,
       `${root}/src/domain`,
       `${root}/src/server`,
       `${root}/src/ui`,
@@ -131,6 +132,10 @@ export default {
       'validation.server',
       'workshop-governance.identity.domain',
       'workshop-governance.identity.server',
+    ],
+    'review.decision-evidence': [
+      'database.workshop.contract',
+      'database.workshop.schema',
     ],
     'review.content-diff': [
       'database.workshop.contract',
