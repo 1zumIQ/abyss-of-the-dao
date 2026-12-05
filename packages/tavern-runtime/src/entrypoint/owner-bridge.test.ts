@@ -4,6 +4,7 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { HOST_READ_TIMEOUT_MS, HOST_WRITE_TIMEOUT_MS } from '../host-operations/errors';
+import { NATIVE_WORLDBOOK_SAVE_DELAY_MS } from '../host-operations/__fixtures__/silly-tavern-world-info';
 import { readHostFailureEvidence } from '../host-operations/report';
 import { createApplyWriter } from '../controller/apply-writer';
 import { diagnoseTavernHostFailure } from '../shared/diagnostics';
@@ -211,6 +212,73 @@ describe('Workshop apply Worldbook submissions', () => {
     expect((await adapter.readWorldbook(name)).entries).toMatchObject([{ content: 'Confirmed second revision' }]);
     expect(host.worldInfoCache.get(name)).toEqual(host.server.worldbooks.get(name));
   });
+
+  it('keeps a confirmed revision when an older native save of the same bytes runs later', async () => {
+    vi.useFakeTimers();
+    const host = worldbookHost('Managed', { entries: { 1: persistedWorldbookEntry({ content: 'A' }) } });
+    // The native editor saved its unchanged working copy; that save still waits in the debounce.
+    await host.saveWorldInfo('Managed', await host.loadWorldInfo('Managed'));
+    const adapter = createSillyTavernWorkshopAdapter(ownerBridge(host));
+    const captured = await adapter.readWorldbook('Managed');
+    await adapter.replaceWorldbook('Managed', captured, [{ ...captured.entries[0]!, content: 'B' }]);
+    expect((await adapter.readWorldbook('Managed')).entries).toMatchObject([{ content: 'B' }]);
+
+    await vi.advanceTimersByTimeAsync(NATIVE_WORLDBOOK_SAVE_DELAY_MS);
+    expect(host.writesOf('editWorldbook')).toHaveLength(2);
+    expect((await adapter.readWorldbook('Managed')).entries).toMatchObject([{ content: 'B' }]);
+    expect(host.worldInfoCache.get('Managed')).toEqual(host.server.worldbooks.get('Managed'));
+  });
+
+  it('keeps the Workshop revision and the save of another book that displaced a queued save of this one', async () => {
+    vi.useFakeTimers();
+    const host = worldbookHost('Managed', { entries: { 1: persistedWorldbookEntry({ content: 'A' }) } });
+    const other = { entries: { 2: persistedWorldbookEntry({ uid: 2, content: 'Other edit' }) } };
+    await host.saveWorldInfo('Managed', await host.loadWorldInfo('Managed'));
+    // SillyTavern debounces every book through one timer.
+    await host.saveWorldInfo('Other', other);
+    const adapter = createSillyTavernWorkshopAdapter(ownerBridge(host));
+    const captured = await adapter.readWorldbook('Managed');
+    await adapter.replaceWorldbook('Managed', captured, [{ ...captured.entries[0]!, content: 'B' }]);
+    await vi.advanceTimersByTimeAsync(NATIVE_WORLDBOOK_SAVE_DELAY_MS);
+
+    expect(host.server.worldbooks.get('Managed')).toMatchObject({ entries: { 1: { content: 'B' } } });
+    expect(host.server.worldbooks.get('Other')).toEqual(other);
+  });
+
+  it.each(['succeeds', 'loses its response'])(
+    'keeps the revision a native save posted during a timed-out edit that later %s',
+    async (late) => {
+      vi.useFakeTimers();
+      const host = worldbookHost('Managed', { entries: { 1: persistedWorldbookEntry({ content: 'A' }) } });
+      const shown = await host.loadWorldInfo('Managed');
+      await host.saveWorldInfo('Managed', shown);
+      const adapter = createSillyTavernWorkshopAdapter(ownerBridge(host));
+      const captured = await adapter.readWorldbook('Managed');
+      let settle!: () => void;
+      host.hooks.respond = (request) => {
+        if (request.pathname !== '/api/worldinfo/edit') return undefined;
+        host.hooks.respond = undefined;
+        const answer = jsonResponse(host.persisted(request));
+        return new Promise((resolve, reject) => {
+          settle = late === 'succeeds' ? () => resolve(answer) : () => reject(new TypeError('Failed to fetch'));
+        });
+      };
+      const writer = createApplyWriter(() => true);
+      const terminal = writer.write('managed-worldbook', (guard) => adapter.replaceWorldbook(
+        'Managed', captured, [{ ...captured.entries[0]!, content: 'B' }], guard,
+      )).catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(HOST_WRITE_TIMEOUT_MS);
+      expect(await terminal).toMatchObject({ reason: 'host-operation-timeout' });
+      settle();
+      await writer.state.pendingWrite?.catch(() => undefined);
+      // The editor saves its working copy again.
+      await host.saveWorldInfo('Managed', shown);
+      await vi.advanceTimersByTimeAsync(NATIVE_WORLDBOOK_SAVE_DELAY_MS);
+
+      expect(host.server.worldbooks.get('Managed')).toMatchObject({ entries: { 1: { content: 'B' } } });
+      expect(host.worldInfoCache.get('Managed')).toEqual(host.server.worldbooks.get('Managed'));
+    },
+  );
 
   it('replaces an absent-file cache placeholder after creating the book', async () => {
     const host = createOwnerHost();

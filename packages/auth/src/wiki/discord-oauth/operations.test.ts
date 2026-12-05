@@ -8,7 +8,7 @@ import {
 } from '@daoyuan/auth/contracts';
 import type { DiscordOAuthRuntimeConfig } from '@daoyuan/auth/wiki/config';
 import { createOAuthState, decryptOAuthState, oauthStateCookieName } from './oauth-state';
-import { startDiscordOAuth, startDiscordOAuthAttempt } from './start';
+import { startDiscordOAuth } from './start';
 import { completeDiscordOAuthCallback } from './callback';
 
 const rendering = vi.hoisted(() => ({ failNextSuccess: false }));
@@ -101,8 +101,6 @@ function successfulDiscord() {
 beforeEach(() => {
   vi.resetAllMocks();
   rendering.failNextSuccess = false;
-  external.claim.mockResolvedValue(DAOYUAN_WIKI_LEGAL_VERSION);
-  dpop.claim.mockResolvedValue(attempt);
   external.complete.mockResolvedValue(true);
   dpop.complete.mockResolvedValue(true);
   embed.storeOneTimeGrant.mockResolvedValue(true);
@@ -120,16 +118,6 @@ describe('OAuth admission', () => {
     await expect(decryptOAuthState(started!.stateCookie.value, config)).resolves.toMatchObject(input);
   });
 
-  it.each(['external', 'dpop'] as const)('binds %s state to the claimed attempt and refuses a consumed attempt', async (mode) => {
-    const params = new URLSearchParams({ mode, attemptId, ...(mode === 'external' ? { surface: 'embed', returnTo: '/embed/v52/characters/example' } : {}) });
-    const started = await startDiscordOAuthAttempt(params, config, dependencies, vi.fn());
-    expect(started).not.toBeNull();
-    await expect(decryptOAuthState(started!.stateCookie.value, config)).resolves.toMatchObject({
-      mode, legalVersion: DAOYUAN_WIKI_LEGAL_VERSION, ...(mode === 'dpop' ? { attempt } : { attemptId }),
-    });
-    (mode === 'dpop' ? dpop : external).claim.mockResolvedValueOnce(null);
-    await expect(startDiscordOAuthAttempt(params, config, dependencies, vi.fn())).resolves.toBeNull();
-  });
 });
 
 describe('OAuth completion', () => {

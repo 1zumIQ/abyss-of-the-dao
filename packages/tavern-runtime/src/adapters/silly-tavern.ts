@@ -40,6 +40,8 @@ import {
   workshopTavernCharacterIdSchema,
   workshopTavernWorldbookNameSchema,
   type WorkshopTavernHostWorldbookEntry,
+  characterScriptSynchronizationSchema,
+  type CharacterScriptSynchronization,
 } from '../domain';
 
 import { withHostReadDeadline } from '../host-operations/deadline';
@@ -86,6 +88,9 @@ const characterScriptCaptureSchema = z.object({
     .max(WORKSHOP_TAVERN_READ_LIMITS.entries * 2),
   hostScriptIdsComplete: z.boolean().default(true),
   synchronized: z.boolean().default(true),
+  // Evidence only: an older bridge omits it, and a shape this reader cannot
+  // decode is dropped rather than failing the capture.
+  synchronization: characterScriptSynchronizationSchema.optional().catch(undefined),
 });
 /**
  * Bounded owner-bridge request timing attached to a read timeout. Times are
@@ -219,6 +224,8 @@ export type WorkshopTavernCharacterScriptCapture = TavernHelperScriptObservation
   hostScriptIds: readonly string[];
   hostScriptIdsComplete: boolean;
   synchronized: boolean;
+  /** How the loaded scripts compared with storage; absent from an older owner bridge. */
+  synchronization?: CharacterScriptSynchronization;
 }>;
 export type CapturedWorkshopTavernState =
   WorkshopTavernOwnershipScan & Readonly<{
@@ -1021,6 +1028,9 @@ function normalizeCharacterScriptCapture(
     hostScriptIds: Object.freeze(capture.hostScriptIds),
     hostScriptIdsComplete: capture.hostScriptIdsComplete,
     synchronized: capture.synchronized,
+    ...(capture.synchronization === undefined
+      ? {}
+      : { synchronization: Object.freeze({ ...capture.synchronization }) }),
   });
 }
 
