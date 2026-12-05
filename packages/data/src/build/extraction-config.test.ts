@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { unregisteredVersions } from '../versions/testing/staged-definitions';
 import {
   classifyEntry,
   deriveLoreTitleFromConfig,
@@ -132,8 +133,9 @@ describe('resolveExtractionConfig', () => {
     expect(() => resolveExtractionConfig({ $schema: 2, $all: {}, latest: {} } as unknown, 'v51', 'test')).toThrow('latest is not supported');
   });
 
-  it('rejects invalid version bucket key', () => {
-    expect(() => resolveExtractionConfig({ $schema: 2, $all: {}, v99: {} } as unknown, 'v51', 'test')).toThrow('not a valid version bucket');
+  it('rejects an unregistered version bucket', () => {
+    const { series } = unregisteredVersions();
+    expect(() => resolveExtractionConfig({ $schema: 2, $all: {}, [series.key]: {} }, 'v51', 'test')).toThrow('not a valid version bucket');
   });
 
   it('rejects rule missing both any and none', () => {
