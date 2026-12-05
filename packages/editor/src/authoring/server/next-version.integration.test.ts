@@ -45,7 +45,7 @@ import { readAuthoringEditorShell } from './editor-query';
 import { createDraftFromRejectedSubmission } from './rejected-revision';
 import { resetWorkshopDraftToRelease } from './reset-draft';
 import { workshopCreationCommandHash } from './creation-command';
-import { readMaterializedAuthoringDraft } from '@daoyuan/editor/drafts/drizzle-draft-slices';
+import { drizzleDraftAdmission } from '@daoyuan/editor/authoring/server/drizzle-draft-admission';
 import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { seedTestEntryContentObjects } from '@daoyuan/assets/testing/entry-content-objects';
 import {
@@ -524,7 +524,7 @@ function createTestValidationService(
     persistence: createDrizzleWorkshopValidationPersistence({
       blobEnvironment,
       releaseAuthoringSnapshotDecoder,
-      readMaterializedDraft: readMaterializedAuthoringDraft,
+      drafts: drizzleDraftAdmission,
     }),
     catalog,
     registry: activeWorkshopValidationRuleset,

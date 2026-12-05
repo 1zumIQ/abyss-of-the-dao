@@ -1,0 +1,134 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { authoringDraftDataSchema } from '@daoyuan/domain/mod-content/draft';
+import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import {
+  workshopAuthoringDrafts,
+  workshopPackages,
+  workshopPackageVersionWorkflows,
+  workshopPublisherProfiles,
+} from '@daoyuan/database/workshop/schema';
+import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
+import { encodeAuthoringDraftForStorage } from '@daoyuan/editor/drafts/draft-storage';
+
+import { drizzleDraftAdmission as drafts } from './drizzle-draft-admission';
+
+const ownerProfileId = '019b1022-8a8e-7a86-96e8-3d458ac3b001';
+const publisherId = `pub_v1_${'a'.repeat(32)}`;
+const fixtureId = (index: number) => `019b1022-8a8e-7a86-96e8-${index.toString(16).padStart(12, '0')}`;
+const editable = { packageRecordId: fixtureId(0x10), workItemId: fixtureId(0x11), draftId: fixtureId(0x12) };
+const other = { packageRecordId: fixtureId(0x20), workItemId: fixtureId(0x21), draftId: fixtureId(0x22) };
+const draftData = authoringDraftDataSchema.parse({
+  contentVersion: dymodTestContentVersion,
+  openingPresets: {},
+  version: '1.0.0',
+  displayName: 'Snow',
+  summary: 'A small Workshop test package.',
+  tags: [],
+  dependencies: {},
+  conflicts: {},
+  entries: {},
+  ordering: { openingPresetOrder: [], worldbookOrder: [], regexOrder: [], styleOrder: [], scriptOrder: [] },
+  readme: null,
+  styles: {},
+  assets: {},
+});
+const stored = encodeAuthoringDraftForStorage(draftData);
+
+let testDatabase: WorkshopPGliteTestDatabase;
+
+function transaction<T>(operation: (tx: WorkshopDatabaseTransaction) => Promise<T>) {
+  return testDatabase.execute((database) => database.transaction(operation));
+}
+
+async function seedDraft(target: typeof editable, slug: string) {
+  await transaction(async (tx) => {
+    await tx.insert(workshopPackages).values({
+      packageRecordId: target.packageRecordId, type: 'mod', slug,
+      ownerProfileId, publisherId, createdByProfileId: ownerProfileId,
+    });
+    await tx.insert(workshopPackageVersionWorkflows).values({
+      workItemId: target.workItemId, packageRecordId: target.packageRecordId,
+      status: 'draft', createdByProfileId: ownerProfileId,
+    });
+    await tx.insert(workshopAuthoringDrafts).values({
+      draftId: target.draftId, workItemId: target.workItemId, revision: 3,
+      contentEnvelope: stored.envelope, contentHash: stored.contentHash, payloadBytes: stored.payloadBytes,
+      baseContentHash: stored.contentHash, basePayloadBytes: stored.payloadBytes,
+      createdByProfileId: ownerProfileId, updatedByProfileId: ownerProfileId,
+    });
+  });
+}
+
+function freeze(target: typeof editable, change: Partial<{ revision: number; contentHash: string }> = {}) {
+  return transaction((tx) => drafts.freezeDraft(tx, {
+    draftId: target.draftId, revision: 3, contentHash: stored.contentHash, ...change,
+  }));
+}
+
+beforeEach(async () => {
+  testDatabase = await createWorkshopPGliteTestDatabase();
+  await transaction((tx) => tx.insert(workshopPublisherProfiles).values({
+    profileId: ownerProfileId, discordSubjectKey: `dsk_v1_${'1'.repeat(64)}`, publisherId,
+    lastKnownUsername: 'owner', lastKnownDisplayName: 'Owner', publicDisplayName: 'Owner',
+  }));
+  await seedDraft(editable, 'snow');
+  await seedDraft(other, 'frost');
+});
+
+afterEach(async () => { await testDatabase.close(); });
+
+describe('Draft admission', () => {
+  it('locks a located Draft under its package and reports its workflow and content', async () => {
+    const locked = await transaction(async (tx) => {
+      const located = await drafts.locateDraft(tx, editable.draftId);
+      if (!located) throw new Error('Expected the Draft to be found');
+      const lockedPackage = await drafts.lockDraftPackage(tx, located);
+      if (!lockedPackage) throw new Error('Expected the package to be locked');
+      return drafts.lockDraftWorkItem(tx, located, lockedPackage);
+    });
+    expect(locked).toMatchObject({
+      workflow: { workItemId: editable.workItemId, status: 'draft', baseReleaseId: null },
+      draft: { draftId: editable.draftId, revision: 3, contentHash: stored.contentHash, frozen: false },
+    });
+  });
+
+  it('finds no Draft for an unknown identifier', async () => {
+    await expect(transaction((tx) => drafts.locateDraft(tx, fixtureId(0x99)))).resolves.toBeNull();
+  });
+
+  it('materializes the current Draft content', async () => {
+    const materialized = await transaction((tx) => drafts.readMaterializedDraft(tx, editable.draftId));
+    expect(materialized.data).toMatchObject({ displayName: 'Snow', version: '1.0.0' });
+  });
+
+  it('freezes the Draft once at the revision and content it was admitted with', async () => {
+    await expect(freeze(editable)).resolves.toBe(true);
+    await expect(transaction((tx) => drafts.readDraftState(tx, editable.draftId))).resolves.toMatchObject({
+      revision: 3, frozen: true,
+    });
+    await expect(freeze(editable)).resolves.toBe(false);
+  });
+
+  it.each([
+    { change: 'a newer revision', stale: { revision: 2 } },
+    { change: 'other content', stale: { contentHash: 'f'.repeat(64) } },
+  ])('leaves the Draft editable when it was admitted at $change', async ({ stale }) => {
+    await expect(freeze(editable, stale)).resolves.toBe(false);
+    await expect(transaction((tx) => drafts.readDraftState(tx, editable.draftId))).resolves.toMatchObject({
+      frozen: false,
+    });
+  });
+
+  it.each(['readEditableDraftIds', 'tryLockEditableDrafts'] as const)(
+    '%s answers only Drafts no Submission froze',
+    async (operation) => {
+      await freeze(other);
+      await expect(transaction((tx) => drafts[operation](
+        tx, [editable.draftId, other.draftId, fixtureId(0x99)],
+      ))).resolves.toEqual(new Set([editable.draftId]));
+    },
+  );
+});

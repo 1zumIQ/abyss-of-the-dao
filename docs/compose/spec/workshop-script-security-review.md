@@ -165,7 +165,8 @@ not depend on Script Review. Rules retains publishing validation authority;
 Rule Engine does not run the long analysis or determine model-based approval.
 Script Review does not depend on Publication, and Publication does not depend on
 Script Review. Editor owns frozen Submission admission, whose commit currently
-runs in Validation's submission promotion, without admitting analysis;
+runs in Validation's submission promotion through Editor's Draft admission port,
+without admitting analysis;
 Script Review admits its own attempts for committed frozen submissions. Review
 composes the human decision and approved Publication start. Explicit participant operations
 share one Database transaction without cyclic imports. App configured
@@ -175,7 +176,7 @@ entrypoints bind these operations and do not retain an analysis orchestrator.
 | --- | --- |
 | Script Review | Complete analysis contracts, stage dependencies, evidence coverage, failure/bypass semantics, runtime, attempt/report persistence and retained report evidence, recovery, report presentation (a browser-safe view model and its client panel), the review page's analysis view, decision record and administrator retry/tests. |
 | Domain / Rules | Content and protocol definitions / deterministic content and artifact judgments. |
-| Editor | Frozen Submission admission only, committed today by Validation's submission promotion; neither admits or dispatches analysis or depends on Script Review. |
+| Editor | Frozen Submission admission only, committed today by Validation's submission promotion, which locks and freezes the Draft through Editor's Draft admission port; neither admits or dispatches analysis or depends on Script Review. |
 | Review | Review queries/UI/repositories, access orchestration, decision audit and atomic decision/Publication creation, with a neutral decision participant port and analysis slot; analysis state never blocks a decision. |
 | Workshop Governance / Database | Shared identity/access policy / one schema, append-only migrations and transaction mechanisms used by the capability repositories. |
 | Workshop App | Page/route adapters, configured Workflow/Agent/Sandbox entrypoints, provider credentials/binding and deployment; no business repository or orchestrator. |

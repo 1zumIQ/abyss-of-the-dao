@@ -13,8 +13,8 @@ import {
   createDrizzleWorkshopValidationCatalogPort,
   type WorkshopValidationCatalogCacheNamespace,
 } from './drizzle-catalog';
+import type { ValidationDraftPort } from './draft-port';
 import { createDrizzleWorkshopValidationPersistence } from './drizzle-persistence';
-import type { ValidationDraftReader } from './drizzle-persistence/shared';
 import type { CreateWorkshopValidationRequestOperationsOptions } from './service';
 
 const releaseAuthoringSnapshotDecoder = Object.freeze({
@@ -23,11 +23,11 @@ const releaseAuthoringSnapshotDecoder = Object.freeze({
   },
 });
 
-/** The configured database, catalog cache and Authoring draft reader Validation runs over. */
+/** The configured database, catalog cache and Authoring Draft admission Validation runs over. */
 export type WorkshopValidationBindings = Readonly<{
   runDatabaseOperation: WorkshopDatabaseExecutor;
   resolveCatalogCacheNamespace: WorkshopValidationCatalogCacheNamespace;
-  readMaterializedDraft: ValidationDraftReader;
+  drafts: ValidationDraftPort;
 }>;
 
 /** Shared Drizzle adapters; callers choose which ruleset capability to add. */
@@ -43,7 +43,7 @@ export function createDrizzleValidationPorts(
     persistence: createDrizzleWorkshopValidationPersistence({
       blobEnvironment,
       releaseAuthoringSnapshotDecoder,
-      readMaterializedDraft: bindings.readMaterializedDraft,
+      drafts: bindings.drafts,
     }),
     catalog: createDrizzleWorkshopValidationCatalogPort(
       bindings.resolveCatalogCacheNamespace,
