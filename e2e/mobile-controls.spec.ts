@@ -1,3 +1,4 @@
+import { DEFAULT_VERSION_KEY, PUBLISHED_VERSION_KEYS, VERSION_LABELS } from '@daoyuan/content/versioning';
 import { expect, test } from '@playwright/test';
 import { startMobileControlsFixture } from './fixtures/mobile-controls-server';
 
@@ -108,13 +109,13 @@ test('desktop topbar folds older releases and preserves the current version', as
   await trigger.click();
   const menu = page.getByRole('menu', { name: 'Version', exact: true });
   await expect(menu.getByRole('menuitemradio')).toHaveCount(3);
-  await expect(menu.getByRole('menuitemradio', { name: '5.5', exact: true })).toBeChecked();
+  await expect(menu.getByRole('menuitemradio', { name: VERSION_LABELS[DEFAULT_VERSION_KEY], exact: true })).toBeChecked();
   await expect(menu.getByRole('menuitemradio', { name: '4.9' })).toHaveCount(0);
   const history = menu.getByRole('menuitem', { name: /Older versions/ });
   await expect(history).toHaveAttribute('aria-expanded', 'false');
   await history.click();
   await expect(history).toHaveAttribute('aria-expanded', 'true');
-  await expect(menu.getByRole('menuitemradio')).toHaveCount(7);
+  await expect(menu.getByRole('menuitemradio')).toHaveCount(PUBLISHED_VERSION_KEYS.length);
   await menu.getByRole('menuitemradio', { name: '4.9' }).click();
   await expect(menu).not.toBeVisible();
   await expect(trigger).toHaveText('4.9');
@@ -135,7 +136,8 @@ test('detail version history supports keyboard selection and unavailable version
   await trigger.focus();
   await page.keyboard.press('Enter');
   const menu = page.getByRole('menu', { name: 'Detail version' });
-  await expect(menu.getByRole('menuitemradio', { name: '5.3' })).toBeDisabled();
+  const latestLabel = VERSION_LABELS[PUBLISHED_VERSION_KEYS.at(-1)!];
+  await expect(menu.getByRole('menuitemradio', { name: latestLabel, exact: true })).toBeDisabled();
   await page.keyboard.press('End');
   const history = menu.getByRole('menuitem', { name: /Older versions/ });
   await expect(history).toBeFocused();

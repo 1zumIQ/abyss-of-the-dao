@@ -14,7 +14,7 @@ import { SortModeControl } from '@/features/gallery/components/FilterPanel';
 import { VersionControl } from '@/features/gallery/components/VersionControl';
 import { VersionMenuGroup } from '@/shared/shell/VersionSelect';
 import { ModalVersionSelect } from '@/features/modal/character/ModalVersionSelect';
-import { VERSION_LABELS, type VersionKey } from '@daoyuan/content/versioning';
+import { DEFAULT_VERSION_KEY, VERSION_LABELS, type VersionKey } from '@daoyuan/content/versioning';
 import { FavoritesOnlyButton, PortraitVariantButton, SpecialPortraitButton } from '@/features/gallery/components/GalleryQuickToggles';
 import type { BuiltinGalleryCharacter, GalleryOrderMode } from '@/features/gallery/gallery';
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
@@ -113,7 +113,7 @@ function App() {
   const [light, setLight] = useState(false);
   const [query, setQuery] = useState('');
   const [view, setView] = useState<MarkdownView>('source');
-  const [version, setVersion] = useState<VersionKey>('v55');
+  const [version, setVersion] = useState<VersionKey>(DEFAULT_VERSION_KEY);
   const [detailVersion, setDetailVersion] = useState<VersionKey>('v51');
   useEffect(() => {
     document.documentElement.dataset.theme = light ? 'light' : 'dark';
