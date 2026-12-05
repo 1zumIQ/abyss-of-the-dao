@@ -23,7 +23,7 @@ export type WorkshopDoctorOption = Readonly<{
 }>;
 
 export type WorkshopDoctorModel = Readonly<{
-  /** No repair is needed for the current card. */
+  /** Every candidate was read and no repair is needed for the current card. */
   healthy: boolean;
   /** Valid installations whose Binding claims the current card. */
   claimants: readonly WorkshopTavernInstallationRecordV1[];
@@ -36,6 +36,12 @@ export type WorkshopDoctorModel = Readonly<{
   brokenClaims: readonly WorkshopTavernInstallationRecordV1[];
   /** Current-card problems with no repair offered here, such as a primary Worldbook link. */
   unrepairable: readonly WorkshopTavernInstallationRecordV1[];
+  /**
+   * Unreadable Workshop books the card does not link. Any of them may claim
+   * the card, so its ownership check is incomplete and reading the character
+   * fails until they can be read; no repair is offered for them.
+   */
+  unchecked: readonly WorkshopTavernInstallationRecordV1[];
   options: readonly WorkshopDoctorOption[];
   /** Books the host allows deleting. */
   deletable: readonly WorkshopTavernInstallationRecordV1[];
@@ -143,10 +149,11 @@ export function buildWorkshopDoctorModel(
     && !isSettled(record)
     && !record.actions.some((action) => REPAIR_OPERATIONS.has(action))
   ));
+  const unchecked = records.filter((record) => record.status === 'unreadable' && !concernsCurrentCard(record));
   const problems = { claimants, strayLinks, brokenClaims };
   const claimantsSettled = claimants.length === 0 || (claimants.length === 1 && isSettled(claimants[0]!));
   const unlinkedOrReleased = strayLinks.length > 0 || brokenClaims.length > 0;
-  const healthy = claimantsSettled && !unlinkedOrReleased && unrepairable.length === 0;
+  const healthy = claimantsSettled && !unlinkedOrReleased && unrepairable.length === 0 && unchecked.length === 0;
 
   // The host refuses every set that leaves an unrepairable problem on the
   // card; an unrepairable claimant only rules out the sets that release it.
@@ -176,6 +183,7 @@ export function buildWorkshopDoctorModel(
     strayLinks: Object.freeze(strayLinks),
     brokenClaims: Object.freeze(brokenClaims),
     unrepairable: Object.freeze(unrepairable),
+    unchecked: Object.freeze(unchecked),
     options: Object.freeze(options.map((option) => Object.freeze(option))),
     deletable: Object.freeze(records.filter((record) => offers(record, 'delete'))),
   });

@@ -221,14 +221,27 @@ describe('package download count hooks', () => {
       expect([...view.result.current.counts?.keys() ?? []]).toEqual(firstBatch);
     });
 
-    it('retries only the failed and omitted packages', async () => {
+    it('retries only the failed packages', async () => {
       const view = await renderPartlyFailedBatches();
 
       await act(async () => { view.result.current.retry(); });
-      await waitFor(() => expect(view.result.current.counts?.size).toBe(packageIds.length));
+      await waitFor(() => expect(view.result.current.failed).toBe(false));
 
-      expect(endpoint.requested().slice(3)).toEqual([failedBatch, [omitted]]);
+      // The omitted package's answer came from a successful read; asking again cannot change it.
+      expect(endpoint.requested().slice(3)).toEqual([failedBatch]);
+      expect(view.result.current.counts?.size).toBe(packageIds.length - 1);
+    });
+  });
+
+  describe('packages the current Registry no longer lists', () => {
+    it('reports a package a successful read leaves out as unlisted, not failed', async () => {
+      endpoint.reply(() => countResponse([alpha]));
+      const view = renderHook(() => usePackageDownloadCounts([alpha, beta]), { wrapper: createWrapper() });
+
+      await waitFor(() => expect(view.result.current.unlisted).toBe(true));
+
       expect(view.result.current.failed).toBe(false);
+      expect(view.result.current.counts).toEqual(new Map([[alpha, 4]]));
     });
   });
 

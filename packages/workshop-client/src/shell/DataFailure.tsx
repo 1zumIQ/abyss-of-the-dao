@@ -110,19 +110,30 @@ function AuthenticationFailure({
   const translateCopy = useTranslations(messages);
   const { facade, snapshot } = useWorkshopBrowserAuth();
   const retryRef = useRef(onRetry);
-  const attemptedRef = useRef(false);
+  const facadeRef = useRef(facade);
   const [reconciliation, setReconciliation] =
     useState<ReconciliationState>('checking');
+  // The account the forced check runs for, once the browser reports it signed in. The check itself
+  // reports loading and then the same account again, so it must outlive status changes and
+  // re-renders; it runs once per account and ends only on unmount or when another account
+  // replaces this one.
+  const [checkedAccount, setCheckedAccount] = useState<string | null>(null);
+  // A session key is never empty, so an authenticated snapshot without its session still counts once.
+  const account = snapshot.status === 'authenticated' ? snapshot.session?.sessionKey ?? '' : null;
+  if (account !== null && account !== checkedAccount) {
+    setCheckedAccount(account);
+    setReconciliation('checking');
+  }
 
   useEffect(() => {
     retryRef.current = onRetry;
-  }, [onRetry]);
+    facadeRef.current = facade;
+  }, [facade, onRetry]);
 
   useEffect(() => {
-    if (snapshot.status !== 'authenticated' || attemptedRef.current) return;
-    attemptedRef.current = true;
+    if (checkedAccount === null) return;
     let active = true;
-    void facade.loadSession({ force: true }).then(async (result) => {
+    void facadeRef.current.loadSession({ force: true }).then(async (result) => {
       if (!active) return;
       if (result.kind === 'unauthenticated') {
         setReconciliation('unauthenticated');
@@ -144,7 +155,7 @@ function AuthenticationFailure({
     return () => {
       active = false;
     };
-  }, [facade, snapshot.status]);
+  }, [checkedAccount]);
 
   const unauthenticated = snapshot.status === 'unauthenticated'
     || reconciliation === 'unauthenticated';

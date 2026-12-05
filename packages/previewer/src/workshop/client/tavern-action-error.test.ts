@@ -333,6 +333,56 @@ describe('Tavern write completion from host v8 evidence', () => {
     expect(presentWorkshopTavernActionError('apply', partialUnknown)).toContain('1 of 2 writes confirmed');
   });
 
+  /** A current host acknowledges Worldbook saves, then its final comparison of the slot differs. */
+  const finalMismatch = (completion: 'unknown' | 'partial-unknown' | 'confirmed', writes: ReturnType<typeof write>[]) => (
+    new WorkshopTavernBridgeActionError('partial-apply', true, {
+      stage: 'apply-final-verification', field: 'worldbook', reason: 'readback-mismatch',
+    }, 'action_0123456789', {
+      persistence: {
+        status: 'recorded',
+        completion,
+        confirmedWriteCount: writes.filter(({ outcome }) => outcome === 'confirmed').length,
+        writes,
+        omittedWriteCount: 0,
+      },
+      verification: { status: 'mismatch', slot: 'managed-worldbook' },
+    })
+  );
+
+  it.each([
+    { completion: 'unknown' as const, writes: [write('managed-worldbook', 'unknown')], outcome: 'unknown' },
+    {
+      completion: 'partial-unknown' as const,
+      writes: [write('character-regexes', 'confirmed'), write('managed-worldbook', 'unknown')],
+      outcome: 'possibly-partial',
+    },
+    {
+      completion: 'confirmed' as const,
+      writes: [write('character-regexes', 'confirmed'), write('managed-worldbook', 'confirmed')],
+      outcome: 'partially-written',
+    },
+  ])('copies a $completion write completion after a final mismatch as $outcome', ({ completion, writes, outcome }) => {
+    const error = finalMismatch(completion, writes);
+    expect(workshopTavernStateOutcome(error)).toBe(outcome);
+    const report = formatWorkshopLocalPreviewFailureDetails([{
+      code: 'partial-apply', outcome: workshopTavernStateOutcome(error), hostEvidence: error.evidence,
+    }]);
+    expect(report).toContain(`Outcome：${outcome}`);
+    expect(report).toContain(`Tavern write completion: ${completion}`);
+    expect(report).toContain('Tavern final verification: mismatch, slot managed-worldbook');
+  });
+
+  it('never says an acknowledged but unconfirmed save was written', () => {
+    const error = finalMismatch('unknown', [write('managed-worldbook', 'unknown')]);
+    const message = presentWorkshopTavernActionError('apply', error);
+    expect(message).toContain('0 of 1 writes confirmed');
+    expect(message).toMatch(/is unknown/i);
+    expect(message).not.toMatch(/Content was written|partial change/i);
+    // The mismatched slot and its comparison stay visible.
+    expect(message).toContain('field: Worldbook, reason: Saved content differs from the installation target');
+    expect(presentWorkshopTavernActionError('apply', error, 'zh')).toContain('1 次写入中已确认 0 次');
+  });
+
   it('keeps the shipped wording when a v7 host sent no completion', () => {
     const shipped = new WorkshopTavernBridgeActionError('partial-apply', true, { stage: 'apply-write', field: 'worldbook' });
     expect(workshopTavernStateOutcome(shipped)).toBe('possibly-partial');

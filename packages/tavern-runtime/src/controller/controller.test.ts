@@ -10,7 +10,7 @@ import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   workshopTavernApplyPlanSchemaV2,
   workshopTavernFrameMessageCodec,
-  workshopTavernHostMessageDataSchemaV5,
+  workshopTavernHostMessageDataSchemaV6,
   type WorkshopTavernApplyPlanV2,
   type WorkshopTavernCardRegexStateV1,
   type WorkshopTavernPlanReleaseV1,
@@ -81,7 +81,8 @@ import {
   projectWorkshopTavernRuntimeContent,
 } from './inventory';
 import { createWorkshopTavernOwnerBridge } from '../entrypoint/owner-bridge';
-import { createOwnerHost } from '../entrypoint/__fixtures__/owner-host';
+import { createOwnerHost, type OwnerHost } from '../entrypoint/__fixtures__/owner-host';
+import { persistedWorldbookEntry } from '../entrypoint/__fixtures__/worldbook-entry';
 import type { HostFailureReport, HostFailureReporter } from '../host-operations/report';
 import {
   createTavernHelperHostFixture,
@@ -6306,6 +6307,101 @@ describe('Workshop Tavern controller', () => {
     }));
   });
 
+  describe('Worldbook writes an owner refuses before submission', () => {
+    /** The terminal of a refused write: stale, nothing written, and the comparison that refused it. */
+    const refusal = (reason: string, target: 'managed-worldbook' | 'primary-worldbook') => ({
+      type: 'failure',
+      code: 'stale',
+      partial: false,
+      diagnostic: { stage: 'apply-write', field: 'worldbook', reason },
+      evidence: { persistence: { completion: 'not-submitted', writes: [{ target, outcome: 'conflict-not-applied' }] } },
+    });
+
+    it.each([
+      {
+        guard: 'a different local edit in the World Info cache',
+        reason: 'conflict-cache-diverged',
+        refuse: (host: OwnerHost, name: string) => {
+          host.worldInfoCache.set(name, { entries: { 0: persistedWorldbookEntry({ uid: 0, comment: 'Local edit' }) } });
+        },
+      },
+      {
+        guard: 'an existing book whose name differs only by case',
+        reason: 'conflict-target-exists',
+        refuse: (host: OwnerHost, name: string) => {
+          host.server.worldNames = [name.toLowerCase()];
+        },
+      },
+    ])('names $guard as $reason', async ({ reason, refuse }) => {
+      const { adapter, harness, applyMessage } = await prepareApply();
+      const host = createOwnerHost({ nativeWorldbooks: true });
+      const owner = createSillyTavernWorkshopAdapter(
+        createWorkshopTavernOwnerBridge(host.window, undefined, host.loadWorldInfoModule),
+      );
+      adapter.replaceWorldbook = (...args: Parameters<WorkshopTavernAdapter['replaceWorldbook']>) => {
+        refuse(host, args[0]);
+        return owner.replaceWorldbook(...args);
+      };
+      await harness.send(applyMessage('action_apply_refused_worldbook'));
+
+      expect(harness.emitted.at(-1)).toMatchObject(refusal(reason, 'managed-worldbook'));
+      expect(host.writesOf('editWorldbook')).toEqual([]);
+      // An expected refusal is no fault to report.
+      expect(reportedOperations()).toEqual([]);
+    });
+
+    it('names a stored target that changed under a compatibility writer', async () => {
+      const adapter = new FakeAdapter();
+      adapter.state = {
+        ...adapter.state,
+        bindings: { primary: 'User Primary', additional: [] },
+        worldbooks: [{ name: 'User Primary', entries: [{ ...entry(), uid: 41, name: 'Local entry' }] }],
+      };
+      const harness = createHarness(adapter);
+      const snapshot = await capture(harness);
+      const prepared = await prepare(harness, withPrimarySwitches(
+        plan(snapshot.snapshotId, { installed: false }),
+        [{ sourceId: snapshot.worldbookEntries[0]!.sourceId, enabled: false }],
+      ), []);
+      // Another tab switched the entry off after the capture.
+      const host = createOwnerHost();
+      host.server.worldbooks.set('User Primary', {
+        entries: { 41: persistedWorldbookEntry({ uid: 41, comment: 'Local entry', disable: true }) },
+      });
+      // An adapter released before the apply writers rereads the target itself.
+      const owner = createSillyTavernWorkshopAdapter({
+        ...createWorkshopTavernOwnerBridge(host.window),
+        applyWorldbookWrites: undefined,
+      });
+      adapter.setWorldbookEntriesEnabled = (...args) => owner.setWorldbookEntriesEnabled(...args);
+      await harness.send({
+        ...frameBase(), type: 'apply-prepared', actionId: 'action_apply_changed_switch', previewId: prepared.previewId,
+      });
+
+      expect(harness.emitted.at(-1)).toMatchObject(refusal('conflict-target-changed', 'primary-worldbook'));
+      expect(host.writesOf('editWorldbook')).toEqual([]);
+      expect(reportedOperations()).toEqual([]);
+    });
+
+    it('keeps a refusal from an owner released before refusals named their comparison', async () => {
+      const { adapter, harness, applyMessage } = await prepareApply();
+      // The shipped owner's refusal: its code and owner, without a comparison.
+      const shipped = Object.assign(new TypeError('Workshop Worldbook target changed'), {
+        code: 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT', owner: 'daoyuan-workshop-tavern-owner',
+      });
+      const owner = createSillyTavernWorkshopAdapter({
+        ...createWorkshopTavernOwnerBridge(createOwnerHost().window),
+        applyWorldbookWrites: undefined,
+        createOrReplaceWorldbook: () => { throw shipped; },
+      });
+      adapter.replaceWorldbook = owner.replaceWorldbook;
+      await harness.send(applyMessage('action_apply_shipped_refusal'));
+
+      expect(harness.emitted.at(-1)).toMatchObject(refusal('conflict-unclassified', 'managed-worldbook'));
+      expect(reportedOperations()).toEqual([]);
+    });
+  });
+
   it('sends a known partial change when the failed write was proved not applied', async () => {
     const adapter = new FakeAdapter();
     const initial = createHarness(adapter);
@@ -6842,7 +6938,7 @@ describe('Workshop Tavern controller', () => {
         partial: false,
         diagnostic: { stage: 'artifact-verification', field: stage },
       });
-      expect(workshopTavernHostMessageDataSchemaV5.safeParse(failure).success).toBe(true);
+      expect(workshopTavernHostMessageDataSchemaV6.safeParse(failure).success).toBe(true);
       expect(JSON.stringify(failure)).not.toContain('private browser detail');
       expect(harness.adapter.calls).toEqual([]);
       expect(harness.emitted.some((message) => message.type === 'prepared')).toBe(false);

@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
@@ -263,27 +263,37 @@ describe('consumer package directory order reveal', () => {
 });
 
 describe('consumer package directory partial download ranking', () => {
-  const unknownCount = { ...items[0], packageId: 'dlc:daoyuan.unknown_count' };
+  // A work this page's pinned Registry generation lists, but the current Registry has since withdrawn.
+  const withdrawn = {
+    ...items[0],
+    packageId: 'dlc:daoyuan.withdrawn',
+    latestRelease: { ...items[0].latestRelease, displayName: 'Withdrawn work' },
+  };
+  const cardTitles = () => screen.getAllByRole('article').map((article) => (
+    within(article).getByRole('heading').textContent
+  ));
 
-  it('shows a retry instead of a ranking when part of the counts is unknown', async () => {
-    serveCounts('serve', { [items[0].packageId]: 0 });
+  it('keeps the works browsable in Registry order when the counts leave a withdrawn work out', async () => {
+    serveCounts('serve', { [items[0].packageId]: 5 });
 
-    await renderDirectory('downloads', {}, [...items, unknownCount]);
+    await renderDirectory('downloads', {}, [withdrawn, ...items]);
 
-    expect(screen.getByRole('alert')).toHaveTextContent(t('download_counts_failed_to_load'));
-    expect(screen.queryByRole('article')).not.toBeInTheDocument();
-    expect(screen.queryByText(t('arranging_directory_content'))).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('status'))
+      .toHaveTextContent(t('some_works_changed_after_this_page_loaded_refresh_to_sort_by_downloads'));
+    // Registry order, not a ranking that counts the withdrawn work as zero downloads.
+    expect(cardTitles()).toEqual([withdrawn.latestRelease.displayName, cardTitle]);
   });
 
-  it('ranks the directory once a retry fills the unknown counts', async () => {
-    serveCounts('serve', { [items[0].packageId]: 0 });
-    await renderDirectory('downloads', {}, [...items, unknownCount]);
-    serveCounts('serve', { [items[0].packageId]: 0, [unknownCount.packageId]: 3 });
+  it('ranks the directory once a retry recovers a failed count request', async () => {
+    serveCounts('fail');
+    await renderDirectory('downloads', {}, [withdrawn, ...items]);
+    serveCounts('serve', { [items[0].packageId]: 5, [withdrawn.packageId]: 0 });
 
     fireEvent.click(screen.getByRole('button', { name: t('retry_download_counts') }));
     await flushPendingUpdates();
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getAllByRole('article')).toHaveLength(2);
+    expect(cardTitles()).toEqual([cardTitle, withdrawn.latestRelease.displayName]);
   });
 });

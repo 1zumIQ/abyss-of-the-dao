@@ -18,14 +18,16 @@ import {
 import { useWorkshopConsumerRegistry } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
 
 const COUNT_FRESHNESS_MS = 15_000;
-type Count = Readonly<{ value: number; expiresAt: number }>;
+// A null value means a successful read omitted the package: the current Registry
+// no longer lists it, so this page's pinned generation has no count to rank.
+type Count = Readonly<{ value: number | null; expiresAt: number }>;
 const emptyCounts: ReadonlyMap<string, Count | null> = new Map();
 
 let nextCacheId = 0;
 
 class DownloadCountCache {
   readonly id = nextCacheId++;
-  // A missing entry has not been read; null means the last read failed or omitted it.
+  // A missing entry has not been read; null means the last read failed.
   #counts = emptyCounts;
   readonly #flights = new Map<string, Promise<void>>();
   readonly #listeners = new Set<() => void>();
@@ -72,10 +74,7 @@ class DownloadCountCache {
       );
       const values = new Map(items.map(({ packageId, downloadCount }) => [packageId, downloadCount]));
       const expiresAt = Math.min(Date.parse(asOf), Date.now()) + COUNT_FRESHNESS_MS;
-      this.#publish(packageIds, (id) => {
-        const value = values.get(id);
-        return value === undefined ? null : { value, expiresAt };
-      });
+      this.#publish(packageIds, (id) => ({ value: values.get(id) ?? null, expiresAt }));
     } catch (error) {
       this.#publish(packageIds, () => null);
       throw error;
@@ -109,7 +108,13 @@ const getEmptyCounts = () => emptyCounts;
 
 export function usePackageDownloadCounts(packageIds: readonly string[]): Readonly<{
   counts: ReadonlyMap<string, number> | null;
+  /** A count request failed; retry reads the failed packages again. */
   failed: boolean;
+  /**
+   * Every package has been read, and a successful read omitted at least one: the current Registry no longer lists
+   * it. Reading the same pinned selection again cannot recover; only a fresh Registry generation can.
+   */
+  unlisted: boolean;
   retry: () => void;
 }> {
   const registry = useWorkshopConsumerRegistry();
@@ -128,20 +133,25 @@ export function usePackageDownloadCounts(packageIds: readonly string[]): Readonl
     () => cache?.revalidate(ids),
     { ...workshopDataRetryConfiguration, dedupingInterval: 0 },
   );
-  const { counts, failed } = useMemo(() => {
+  const { counts, failed, unlisted } = useMemo(() => {
     const known = new Map<string, number>();
     let failed = false;
+    let omitted = false;
+    let unread = false;
     for (const id of ids) {
       const count = snapshot.get(id);
-      if (count) known.set(id, count.value);
+      if (count === undefined) unread = true;
       else if (count === null) failed = true;
+      else if (count.value === null) omitted = true;
+      else known.set(id, count.value);
     }
-    return { counts: known.size > 0 ? known : null, failed };
+    return { counts: known.size > 0 ? known : null, failed, unlisted: omitted && !unread };
   }, [ids, snapshot]);
 
   return {
     counts,
     failed: failed || (cache === null && registry.status === 'failed'),
+    unlisted,
     retry: () => { void (cache ? mutate() : registry.retry()).catch(() => undefined); },
   };
 }

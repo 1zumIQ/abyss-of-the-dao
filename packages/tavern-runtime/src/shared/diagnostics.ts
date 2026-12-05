@@ -1,5 +1,5 @@
 import {
-  workshopTavernFailureDiagnosticSchemaV4,
+  workshopTavernFailureDiagnosticSchemaV5,
   type WorkshopTavernFailureDiagnostic,
 } from '@daoyuan/domain/tavern';
 import { z } from 'zod';
@@ -15,8 +15,8 @@ export const workshopTavernMutationNotSubmittedSchema = z.object({
   code: z.literal(MUTATION_NOT_SUBMITTED_CODE),
   owner: z.literal(HOST_FAILURE_OWNER),
 });
-const failureReasonSchema = workshopTavernFailureDiagnosticSchemaV4.shape.reason.unwrap();
-const providerStatusSchema = workshopTavernFailureDiagnosticSchemaV4.shape.providerStatus;
+const failureReasonSchema = workshopTavernFailureDiagnosticSchemaV5.shape.reason.unwrap();
+const providerStatusSchema = workshopTavernFailureDiagnosticSchemaV5.shape.providerStatus;
 
 /**
  * The wire diagnostic for one failure: the reason it states, limited to the

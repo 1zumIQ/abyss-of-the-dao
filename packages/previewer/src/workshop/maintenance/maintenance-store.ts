@@ -163,6 +163,7 @@ export function createWorkshopTavernMaintenanceStore(
           operation,
           ...(outcome === null ? {} : { outcome }),
           ...(error instanceof WorkshopTavernBridgeActionError ? { hostEvidence: error.evidence } : {}),
+          ...(state.bridge.status === 'ready' ? { hostRelease: state.bridge.releaseId } : {}),
         },
       }),
     });

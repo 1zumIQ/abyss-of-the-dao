@@ -173,6 +173,7 @@ export default {
       'ui.separator',
       'ui.side-drawer',
       'ui.textarea',
+      'workshop-client.data',
       'workshop-client.navigation',
       'workshop-client.shell',
     ],
