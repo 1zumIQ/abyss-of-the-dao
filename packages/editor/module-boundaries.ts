@@ -195,6 +195,7 @@ export default {
       'publication.domain',
       'publication.server',
       'registry.server',
+      'review.decision-evidence',
       'review.domain',
       'review.server',
       'rules.submission',

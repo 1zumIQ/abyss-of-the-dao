@@ -23,6 +23,7 @@
     "./server/run-read": "./src/server/run-read.ts",
     "./server/runner": "./src/server/runner.ts",
     "./server/service": "./src/server/service.ts",
+    "./server/snapshot-evidence": "./src/server/snapshot-evidence.ts",
     "./server/submission-projection": "./src/server/submission-projection.ts",
     "./server/workflow-start": "./src/server/workflow-start.ts",
     "./testing/static-catalog": "./testing/static-catalog.ts",

@@ -1,25 +1,12 @@
 import 'server-only';
 
-import { workshopPublicationAttempts, workshopReleasePublications } from '@daoyuan/database/workshop/schema';
 import { workshopValidationRunLineage } from '@daoyuan/database/workshop/schema';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import type { PublicationEvidenceRow } from '@daoyuan/publication/server/publication-evidence';
 import { sql, type SQL } from 'drizzle-orm';
 
 import { authoringReadIntegrityFailure } from './draft-read-context';
 import { projectAuthorPublication } from './publication-projection';
-
-export type AuthoringPublicationEvidenceRow = Readonly<{
-  releasePublicationId: string | null;
-  publicationVersion: string | null;
-  publicationStatus: 'pending' | 'running' | 'failed' | 'succeeded' | null;
-  publicationActiveAttemptId: string | null;
-  publicationCreatedAt: Date | null;
-  publicationActivityUpdatedAt: Date | null;
-  attemptId: string | null;
-  attemptStatus: 'pending' | 'running' | 'failed' | 'succeeded' | null;
-  attemptFailureEnvelope: unknown;
-  attemptFailureHash: string | null;
-}>;
 
 export function latestAuthoringValidationSubquery(
   transaction: WorkshopDatabaseTransaction,
@@ -50,46 +37,7 @@ export function latestAuthoringValidationSubquery(
   }).from(workshopValidationRunLineage).where(condition).as('authoring_latest_validation_runs');
 }
 
-export function latestAuthoringPublicationAttemptSubquery(
-  transaction: WorkshopDatabaseTransaction,
-  condition?: SQL,
-) {
-  return transaction.select({
-    releasePublicationId: workshopPublicationAttempts.releasePublicationId,
-    attemptId: workshopPublicationAttempts.attemptId,
-    status: workshopPublicationAttempts.status,
-    updatedAt: workshopPublicationAttempts.updatedAt,
-    failureEnvelope: workshopPublicationAttempts.failureEnvelope,
-    failureHash: workshopPublicationAttempts.failureHash,
-    selectionRank: sql<number>`row_number() over (
-      partition by ${workshopPublicationAttempts.releasePublicationId}
-      order by ${workshopPublicationAttempts.createdAt} desc,
-        ${workshopPublicationAttempts.attemptId} desc
-    )`.as('attempt_selection_rank'),
-  }).from(workshopPublicationAttempts).where(condition).as('authoring_latest_publication_attempts');
-}
-
-export function authoringPublicationEvidenceSelection(
-  latestAttempt: ReturnType<typeof latestAuthoringPublicationAttemptSubquery>,
-) {
-  return {
-    releasePublicationId: workshopReleasePublications.releasePublicationId,
-    publicationVersion: workshopReleasePublications.version,
-    publicationStatus: workshopReleasePublications.status,
-    publicationActiveAttemptId: workshopReleasePublications.activeAttemptId,
-    publicationCreatedAt: workshopReleasePublications.createdAt,
-    publicationActivityUpdatedAt: sql<Date | null>`greatest(
-      ${workshopReleasePublications.updatedAt},
-      ${latestAttempt.updatedAt}
-    )`.mapWith(workshopReleasePublications.updatedAt),
-    attemptId: latestAttempt.attemptId,
-    attemptStatus: latestAttempt.status,
-    attemptFailureEnvelope: latestAttempt.failureEnvelope,
-    attemptFailureHash: latestAttempt.failureHash,
-  };
-}
-
-export function projectAuthoringPublication(row: AuthoringPublicationEvidenceRow) {
+export function projectAuthoringPublication(row: PublicationEvidenceRow) {
   if (row.releasePublicationId === null) return null;
   if (
     !row.publicationVersion

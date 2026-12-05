@@ -15,6 +15,7 @@ import { createDrizzleWorkshopPublicationPersistence } from '@daoyuan/publicatio
 import { workshopRegistryPublicationBusinessPort } from '@daoyuan/publication/server/registry-publication-business-port';
 
 import { createDrizzleRegistryPublicationPersistence } from '../src/server/publication/drizzle-persistence';
+import { registryPublicationHandoff } from '../src/server/publication/handoff';
 import { createWorkshopRegistryPublicationService } from '../src/server/publication/service';
 import { createMemoryProbeSamples } from './memory-probe-samples';
 
@@ -110,7 +111,7 @@ const workshopDatabase = drizzle(database, { schema }) as unknown as WorkshopDat
 
 const service = createWorkshopRegistryPublicationService({
   registryPersistence: createDrizzleRegistryPublicationPersistence(),
-  publicationPersistence: createDrizzleWorkshopPublicationPersistence(),
+  publicationPersistence: createDrizzleWorkshopPublicationPersistence(registryPublicationHandoff),
   publicationBusiness: workshopRegistryPublicationBusinessPort,
   runTransaction: operation => workshopDatabase.transaction(operation),
   blobPlatform,
