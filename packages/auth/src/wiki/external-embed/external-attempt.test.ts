@@ -14,8 +14,11 @@ import {
   pollExternalEmbedAuthAttempt,
 } from './external-attempt';
 
+const CLAIM_DIGEST = 'c'.repeat(64);
+
 class MemoryRepository implements ExternalEmbedAttemptRepository {
   readonly attempts = new Map<string, ExternalEmbedAttemptState>();
+  readonly claims = new Map<string, string>();
   readonly consumed: string[] = [];
 
   async create(
@@ -28,9 +31,11 @@ class MemoryRepository implements ExternalEmbedAttemptRepository {
     return true;
   }
 
-  async claim(attemptId: string): Promise<typeof DAOYUAN_WIKI_LEGAL_VERSION | null> {
+  async claim(attemptId: string, claimDigest: string): Promise<typeof DAOYUAN_WIKI_LEGAL_VERSION | null> {
     const current = this.attempts.get(attemptId);
+    if (current?.status === 'started' && this.claims.get(attemptId) === claimDigest) return current.legalVersion;
     if (current?.status !== 'created') return null;
+    this.claims.set(attemptId, claimDigest);
     this.attempts.set(attemptId, {
       status: 'started',
       secretDigest: current.secretDigest,
@@ -146,7 +151,7 @@ describe('external embed Auth attempt', () => {
     const [orphanId, orphanDigest] = create.mock.calls[0]!;
     expect(created.attemptId).not.toBe(orphanId);
     expect(digestExternalAuthPollSecret(created.pollSecret)).not.toBe(orphanDigest);
-    await expect(claimExternalEmbedAuthAttempt(created.attemptId, repository))
+    await expect(claimExternalEmbedAuthAttempt(created.attemptId, CLAIM_DIGEST, repository))
       .resolves.toBe(DAOYUAN_WIKI_LEGAL_VERSION);
     await expect(pollExternalEmbedAuthAttempt(orphanId, created.pollSecret, repository))
       .resolves.toEqual({ kind: 'invalid' });
@@ -194,9 +199,9 @@ describe('external embed Auth attempt', () => {
       created.pollSecret,
       repository,
     )).resolves.toEqual({ kind: 'pending' });
-    await expect(claimExternalEmbedAuthAttempt(created.attemptId, repository))
+    await expect(claimExternalEmbedAuthAttempt(created.attemptId, CLAIM_DIGEST, repository))
       .resolves.toBe(DAOYUAN_WIKI_LEGAL_VERSION);
-    await expect(claimExternalEmbedAuthAttempt(created.attemptId, repository))
+    await expect(claimExternalEmbedAuthAttempt(created.attemptId, 'd'.repeat(64), repository))
       .resolves.toBeNull();
     await expect(completeExternalEmbedAuthAttempt(
       created.attemptId,

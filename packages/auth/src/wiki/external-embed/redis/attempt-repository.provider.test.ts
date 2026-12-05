@@ -20,7 +20,9 @@ describeRedisProvider('DAOYUAN_TEST_AUTH_EMBED_REDIS', 'Upstash external embed A
   const attemptId = randomBytes(24).toString('base64url');
   const namespace = randomUUID().replace(/-/gu, '');
   const key = `daoyuan:auth:${environment}:external-embed-attempt:v2:${attemptId}`;
+  const claimKey = `daoyuan:auth:${environment}:external-embed-attempt-claim:v1:${attemptId}`;
   const digest = 'd'.repeat(64);
+  const claimDigest = 'c'.repeat(64);
   let redis: Redis;
   let repository: RedisExternalEmbedAttemptRepository;
 
@@ -34,10 +36,10 @@ describeRedisProvider('DAOYUAN_TEST_AUTH_EMBED_REDIS', 'Upstash external embed A
 
   afterAll(async () => {
     if (!redis) return;
-    await assertRedisKeysCleaned(redis, [key], `external Auth namespace ${namespace}`);
+    await assertRedisKeysCleaned(redis, [key, claimKey], `external Auth namespace ${namespace}`);
   });
 
-  it('preserves TTL across CAS transitions and consumes the first result with GETDEL', async () => {
+  it('preserves TTL across CAS transitions, binds the claim and consumes the first result with GETDEL', async () => {
     await expect(repository.create(
       attemptId,
       digest,
@@ -47,11 +49,15 @@ describeRedisProvider('DAOYUAN_TEST_AUTH_EMBED_REDIS', 'Upstash external embed A
     const createdTtl = await redis.ttl(key);
     expect(createdTtl).toBeGreaterThan(240);
 
-    await expect(repository.claim(attemptId)).resolves.toBe(DAOYUAN_WIKI_LEGAL_VERSION);
-    await expect(repository.claim(attemptId)).resolves.toBeNull();
+    await expect(repository.claim(attemptId, claimDigest)).resolves.toBe(DAOYUAN_WIKI_LEGAL_VERSION);
+    await expect(repository.claim(attemptId, claimDigest)).resolves.toBe(DAOYUAN_WIKI_LEGAL_VERSION);
+    await expect(repository.claim(attemptId, 'e'.repeat(64))).resolves.toBeNull();
     const startedTtl = await redis.ttl(key);
     expect(startedTtl).toBeGreaterThan(240);
     expect(startedTtl).toBeLessThanOrEqual(createdTtl);
+    const claimTtl = await redis.ttl(claimKey);
+    expect(claimTtl).toBeGreaterThan(240);
+    expect(claimTtl).toBeLessThanOrEqual(createdTtl);
 
     await expect(repository.complete(attemptId, {
       ok: true,

@@ -208,7 +208,7 @@ function callbackDependencies(
 async function openDpopRelay(resolveDpopSubject?: () => string): Promise<Relay> {
   const attempts = new MemoryDpopAttempts();
   const created = await createDpopConsumerAttempt(ATTEMPT, config.authOrigin, attempts);
-  await claimDpopConsumerAttempt(ATTEMPT.data.attemptId, attempts);
+  await claimDpopConsumerAttempt(ATTEMPT.data.attemptId, 'c'.repeat(64), attempts);
   const oauth = await createOAuthState({
     legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     verifier: 'v'.repeat(48),
@@ -238,7 +238,7 @@ async function openExternalRelay(): Promise<Relay> {
   const created = await createExternalEmbedAuthAttempt(
     returnTo, DAOYUAN_WIKI_LEGAL_VERSION, config.authOrigin, attempts,
   );
-  await claimExternalEmbedAuthAttempt(created.attemptId, attempts);
+  await claimExternalEmbedAuthAttempt(created.attemptId, 'c'.repeat(64), attempts);
   const oauth = await createOAuthState({
     legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     verifier: 'v'.repeat(48),
