@@ -1,4 +1,4 @@
-import { DEFAULT_VERSION_KEY, PUBLISHED_VERSION_KEYS, VERSION_LABELS } from '@daoyuan/content/versioning';
+import { PUBLISHED_VERSION_KEYS, VERSION_LABELS } from '@daoyuan/content/versioning';
 import { expect, test } from '@playwright/test';
 import { startMobileControlsFixture } from './fixtures/mobile-controls-server';
 
@@ -7,6 +7,9 @@ test.beforeAll(async () => { fixture = await startMobileControlsFixture(); });
 test.afterAll(async () => { await fixture.close(); });
 
 const longCharacterName = 'ACharacterNameWithoutAnySpaces'.repeat(3);
+const [oldestVersion, nextOldestVersion] = PUBLISHED_VERSION_KEYS;
+const oldestVersionLabel = VERSION_LABELS[oldestVersion];
+const newestVersionLabel = VERSION_LABELS[PUBLISHED_VERSION_KEYS.at(-1)!];
 
 test('character cards preserve names before affiliations without overflowing long names', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 900 });
@@ -109,21 +112,22 @@ test('desktop topbar folds older releases and preserves the current version', as
   await trigger.click();
   const menu = page.getByRole('menu', { name: 'Version', exact: true });
   await expect(menu.getByRole('menuitemradio')).toHaveCount(3);
-  await expect(menu.getByRole('menuitemradio', { name: VERSION_LABELS[DEFAULT_VERSION_KEY], exact: true })).toBeChecked();
-  await expect(menu.getByRole('menuitemradio', { name: '4.9' })).toHaveCount(0);
+  await expect(menu.getByRole('menuitemradio', { name: newestVersionLabel, exact: true })).toBeChecked();
+  const oldestOption = menu.getByRole('menuitemradio', { name: oldestVersionLabel, exact: true });
+  await expect(oldestOption).toHaveCount(0);
   const history = menu.getByRole('menuitem', { name: /Older versions/ });
   await expect(history).toHaveAttribute('aria-expanded', 'false');
   await history.click();
   await expect(history).toHaveAttribute('aria-expanded', 'true');
   await expect(menu.getByRole('menuitemradio')).toHaveCount(PUBLISHED_VERSION_KEYS.length);
-  await menu.getByRole('menuitemradio', { name: '4.9' }).click();
+  await oldestOption.click();
   await expect(menu).not.toBeVisible();
-  await expect(trigger).toHaveText('4.9');
+  await expect(trigger).toHaveText(oldestVersionLabel);
   await expect(trigger).toBeFocused();
 
   await trigger.click();
   await expect(menu.getByRole('menuitemradio')).toHaveCount(4);
-  await expect(menu.getByRole('menuitemradio', { name: '4.9' })).toBeChecked();
+  await expect(oldestOption).toBeChecked();
   await expect(menu.getByRole('menuitem', { name: /Older versions/ })).toHaveAttribute('aria-expanded', 'false');
   await page.keyboard.press('Escape');
   await expect(trigger).toBeFocused();
@@ -136,19 +140,18 @@ test('detail version history supports keyboard selection and unavailable version
   await trigger.focus();
   await page.keyboard.press('Enter');
   const menu = page.getByRole('menu', { name: 'Detail version' });
-  const latestLabel = VERSION_LABELS[PUBLISHED_VERSION_KEYS.at(-1)!];
-  await expect(menu.getByRole('menuitemradio', { name: latestLabel, exact: true })).toBeDisabled();
+  await expect(menu.getByRole('menuitemradio', { name: newestVersionLabel, exact: true })).toBeDisabled();
   await page.keyboard.press('End');
   const history = menu.getByRole('menuitem', { name: /Older versions/ });
   await expect(history).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(history).toHaveAttribute('aria-expanded', 'true');
-  await expect(menu.getByRole('menuitemradio', { name: '5.0' })).toBeDisabled();
+  await expect(menu.getByRole('menuitemradio', { name: VERSION_LABELS[nextOldestVersion], exact: true })).toBeDisabled();
   await page.keyboard.press('ArrowDown');
-  await expect(menu.getByRole('menuitemradio', { name: '4.9' })).toBeFocused();
+  await expect(menu.getByRole('menuitemradio', { name: oldestVersionLabel, exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(menu).not.toBeVisible();
-  await expect(trigger).toHaveText('4.9');
+  await expect(trigger).toHaveText(oldestVersionLabel);
   await expect(trigger).toBeFocused();
 });
 
@@ -178,14 +181,15 @@ test('mobile version group matches menu rows and folds history without closing t
   await version.click();
   await expect(page.getByRole('menuitemradio')).toHaveCount(3);
   const history = page.getByRole('menuitem', { name: /历史版本/ });
+  const oldestOption = page.getByRole('menuitemradio', { name: oldestVersionLabel, exact: true });
   await expect(history).toHaveAttribute('aria-expanded', 'false');
   await history.click();
-  await expect(page.getByRole('menuitemradio', { name: '4.9' })).toBeVisible();
+  await expect(oldestOption).toBeVisible();
   await history.click();
-  await expect(page.getByRole('menuitemradio', { name: '4.9' })).toHaveCount(0);
+  await expect(oldestOption).toHaveCount(0);
   await expect(page.getByRole('menuitem', { name: '设置', exact: true })).toBeVisible();
   await history.click();
-  await page.getByRole('menuitemradio', { name: '4.9' }).click();
+  await oldestOption.click();
   await expect(page.getByRole('menu')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '版本', exact: true })).toHaveText('4.9');
+  await expect(page.getByRole('button', { name: '版本', exact: true })).toHaveText(oldestVersionLabel);
 });

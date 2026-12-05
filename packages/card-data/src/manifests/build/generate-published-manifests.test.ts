@@ -1,3 +1,4 @@
+import semver from 'semver';
 import { describe, expect, it } from 'vitest';
 import { PRE_CLASSIFICATION_FIX } from './testing/pre-classification-fix.fixture';
 import { renderPromptTemplate } from './testing/prompt-template-host';
@@ -163,14 +164,13 @@ function renderReplacement(
 
 describe('published built-in CardManifests', () => {
   it('publishes all and only the configured exact core versions', () => {
-    expect(CARD_MANIFEST_CORE_VERSIONS).toEqual(CARD_MANIFEST_CORE_VERSIONS);
     for (const coreVersion of CARD_MANIFEST_CORE_VERSIONS) {
       expect(isPublishedCardCoreVersion(coreVersion)).toBe(true);
     }
-    const latestCoreVersion = CARD_MANIFEST_CORE_VERSIONS.at(-1);
+    const latestCoreVersion = semver.rsort([...CARD_MANIFEST_CORE_VERSIONS])[0]!;
     expect(isPublishedCardCoreVersion('v54')).toBe(false);
-    expect(isPublishedCardCoreVersion(latestCoreVersion?.split('.').slice(0, 2).join('.'))).toBe(false);
-    expect(isPublishedCardCoreVersion('999.0.0')).toBe(false);
+    expect(isPublishedCardCoreVersion(latestCoreVersion.split('.').slice(0, 2).join('.'))).toBe(false);
+    expect(isPublishedCardCoreVersion(semver.inc(latestCoreVersion, 'patch'))).toBe(false);
   });
 
   it('publishes only the reviewed, conflict-free exact source names', () => {

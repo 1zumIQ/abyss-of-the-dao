@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { catalogDataCardSourcePath } from '@daoyuan/data/paths';
 import { decodeSourceBookEntries } from '@daoyuan/data/source-json';
 
@@ -9,6 +10,7 @@ import {
 } from '@daoyuan/domain/tavern/character-regex-contract';
 import { loadPublishedCardManifestSnapshot } from '@daoyuan/card-data/manifests';
 
+import { cardSourceJsonSchema } from './build/source-builder';
 import {
   regexFromString,
   renderPromptTemplate,
@@ -32,24 +34,20 @@ const installedRuntime: PromptWindow = {
 };
 const absentRuntime: PromptWindow = { parent: {} };
 
-async function loadScripts(coreVersion: string, provenance: 'build-generated' | 'source-backed') {
+async function loadGeneratedScripts(coreVersion: string) {
   const { manifest } = await loadPublishedCardManifestSnapshot(coreVersion);
   const byId = new Map(manifest.entries.map((entry) => [entry.entryId, entry] as const));
   return members.map((member) => {
-    const entry = byId.get(
-      provenance === 'build-generated' ? member.generatedEntryId : member.sourceEntryId,
-    );
-    if (entry?.kind !== 'regex' || entry.provenance !== provenance || !entry.tavernRegex) {
-      throw new Error(`Missing ${provenance} character-pool Regex for ${member.slot}`);
+    const entry = byId.get(member.generatedEntryId);
+    if (entry?.kind !== 'regex' || entry.provenance !== 'build-generated') {
+      throw new Error(`Missing generated character-pool Regex for ${member.slot}`);
     }
     return entry.tavernRegex;
   });
 }
 
-function loadPlaceholderEntries(coreVersion: string) {
-  return decodeSourceBookEntries(
-    JSON.parse(fs.readFileSync(catalogDataCardSourcePath(coreVersion), 'utf8')) as unknown,
-  ).flatMap((entry) => {
+function loadPlaceholderEntries(source: unknown) {
+  return decodeSourceBookEntries(source).flatMap((entry) => {
     const content = entry.content ?? '';
     const placeholders = content.match(PLACEHOLDER) ?? [];
     return placeholders.length === 0
@@ -77,7 +75,8 @@ describe('SillyTavern find-expression semantics', () => {
 });
 
 describe.each(coreVersions)('generated character-pool Regex for core %s', (coreVersion) => {
-  const entries = loadPlaceholderEntries(coreVersion);
+  const source = JSON.parse(fs.readFileSync(catalogDataCardSourcePath(coreVersion), 'utf8')) as unknown;
+  const entries = loadPlaceholderEntries(source);
 
   it('covers entries that repeat a placeholder', () => {
     expect(entries.some(({ placeholders }) => (
@@ -86,14 +85,14 @@ describe.each(coreVersions)('generated character-pool Regex for core %s', (coreV
   });
 
   it('uses a replacement the host passes through unchanged', async () => {
-    for (const { replaceString } of await loadScripts(coreVersion, 'build-generated')) {
+    for (const { replaceString } of await loadGeneratedScripts(coreVersion)) {
       // The host expands $n groups and {{macros}} in a replacement before Prompt Template runs.
       expect(replaceString).not.toMatch(/\$|\{\{/u);
     }
   });
 
   it('replaces every placeholder occurrence with the slot name', async () => {
-    const scripts = await loadScripts(coreVersion, 'build-generated');
+    const scripts = await loadGeneratedScripts(coreVersion);
 
     for (const { id, content, placeholders } of entries) {
       const substituted = scripts.reduce(
@@ -117,7 +116,7 @@ describe.each(coreVersions)('generated character-pool Regex for core %s', (coreV
   });
 
   it('keeps the entry text with its placeholders while the Runtime is absent', async () => {
-    const scripts = await loadScripts(coreVersion, 'build-generated');
+    const scripts = await loadGeneratedScripts(coreVersion);
 
     for (const { id, content } of entries) {
       const substituted = scripts.reduce(
@@ -134,12 +133,19 @@ describe.each(coreVersions)('generated character-pool Regex for core %s', (coreV
   });
 
   it('preserves the authored source Regex match scope', async () => {
-    const [sourceNpc] = await loadScripts(coreVersion, 'source-backed');
-    const sourceResult = runRegexScript(sourceNpc!, '[RANDOM_NPC] and [RANDOM_NPC]');
-    if (['5.5.6', '5.5.7', '5.6.0'].includes(coreVersion)) {
-      expect(sourceResult.match(/\[RANDOM_NPC\]/gu)).toBeNull();
-    } else {
-      expect(sourceResult.match(/\[RANDOM_NPC\]/gu)).toHaveLength(1);
+    const [npc] = members;
+    const { manifest } = await loadPublishedCardManifestSnapshot(coreVersion);
+    const publishedNpc = manifest.entries.find(({ entryId }) => entryId === npc.sourceEntryId);
+    if (publishedNpc?.kind !== 'regex' || publishedNpc.provenance !== 'source-backed' || !publishedNpc.tavernRegex) {
+      throw new Error(`Missing source character-pool Regex for ${npc.slot}`);
     }
+    const authoredNpc = cardSourceJsonSchema.parse(source).data.extensions.regex_scripts
+      .find(({ id }) => id === publishedNpc.sourceBinding.sourceId);
+    const { findRegex } = z.object({ findRegex: z.string() }).parse(authoredNpc);
+    const prompt = `[${npc.slot}] and [${npc.slot}]`;
+    const replaceString = 'matched name';
+
+    expect(runRegexScript({ findRegex: publishedNpc.tavernRegex.findRegex, replaceString }, prompt))
+      .toBe(runRegexScript({ findRegex, replaceString }, prompt));
   });
 });
