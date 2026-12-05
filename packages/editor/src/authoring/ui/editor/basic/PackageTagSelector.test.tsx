@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { WORKSHOP_PACKAGE_TAG_IDS, type WorkshopPackageTagId } from '@daoyuan/domain/dymod/package-tags';
 import { translate } from '@daoyuan/i18n/core';
-import { workshopPackageTagLabel } from '@daoyuan/registry/domain/package-tags';
+import { workshopPackageTagLabel } from '@daoyuan/release-presentation/domain/package-tags';
 
 import { messages } from './messages';
 import { PackageTagSelector } from './PackageTagSelector';

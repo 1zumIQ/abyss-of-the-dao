@@ -16,12 +16,12 @@ import type { ReviewSubmissionEntryRawTransport } from '@daoyuan/review/domain';
 import {
   entryEnabledBadgeVariant,
   entryRecursionBadgeVariant,
-} from '@daoyuan/registry/ui/entry-badge-tones';
-import { SafeMarkdown } from '@daoyuan/registry/ui/SafeMarkdown';
+} from '@daoyuan/release-presentation/ui/entry-badge-tones';
+import { SafeMarkdown } from '@daoyuan/release-presentation/ui/SafeMarkdown';
 import {
   renderWorkshopModalImage,
   renderWorkshopModalPreviewImage,
-} from '@daoyuan/registry/ui/client/workshop-modal-images';
+} from '@daoyuan/release-presentation/ui/client/workshop-modal-images';
 import { Badge } from '@daoyuan/ui/badge';
 
 import { messages as modalMessages } from '../client/messages';

@@ -1,4 +1,5 @@
 import { registryArtifactDownloadPathSchemaV1 } from '@daoyuan/domain/registry/artifact-download';
+import { MAX_README_PREVIEW_BYTES } from '@daoyuan/domain/readme-preview/limits';
 import {
   createCurrentVersionedEnvelopeCodec,
   createEnvelopeSchema,
@@ -92,17 +93,6 @@ export const MAX_REGISTRY_SEARCH_QUERY_CHARS = 256;
 export const MAX_REGISTRY_CURSOR_CHARS = 1_024;
 export const MAX_PUBLIC_RELEASE_ASSET_ITEMS = 100;
 export const MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS = 50;
-/**
- * UTF-8 byte budget of a README Markdown preview rendered by `SafeReadme`: the
- * public release preview and Review's submission preview. Public previews of
- * published releases have used 64 KiB since launch; less would cut them.
- */
-export const MAX_README_PREVIEW_BYTES = 64 * 1024;
-/**
- * Node budget of the parsed tree of untrusted Markdown that `SafeMarkdown`
- * renders; README previews are cut at whole blocks within it.
- */
-export const MAX_SAFE_MARKDOWN_AST_NODES = 2_000;
 
 const BASE64URL_PATTERN = /^[A-Za-z0-9_-]+$/u;
 const REGISTRY_SEARCH_WHITESPACE_PATTERN = /\s+/gu;

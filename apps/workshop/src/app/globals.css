@@ -40,6 +40,7 @@
 @source "../../../../packages/workshop-client/src/**/*.{ts,tsx}";
 @source "../../../../packages/workshop-administration/src/**/*.{ts,tsx}";
 @source "../../../../packages/registry/src/**/*.{ts,tsx}";
+@source "../../../../packages/release-presentation/src/**/*.{ts,tsx}";
 @source "../../../../packages/review/src/**/*.{ts,tsx}";
 @source "../../../../packages/editor/src/**/*.{ts,tsx}";
 @source "../../../../packages/previewer/src/**/*.{ts,tsx}";
@@ -59,6 +60,8 @@
 @source not "../../../../packages/workshop-administration/src/**/{__tests__,__fixtures__}/**";
 @source not "../../../../packages/registry/src/**/*.{test,spec}.*";
 @source not "../../../../packages/registry/src/**/{__tests__,__fixtures__}/**";
+@source not "../../../../packages/release-presentation/src/**/*.{test,spec}.*";
+@source not "../../../../packages/release-presentation/src/**/{__tests__,__fixtures__}/**";
 @source not "../../../../packages/review/src/**/*.{test,spec}.*";
 @source not "../../../../packages/review/src/**/{__tests__,__fixtures__}/**";
 @source not "../../../../packages/editor/src/**/*.{test,spec}.*";

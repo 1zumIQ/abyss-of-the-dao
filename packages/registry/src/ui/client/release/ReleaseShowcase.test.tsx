@@ -24,7 +24,8 @@ import {
   WorkshopConsumerReleaseContentError as ReleaseContentError,
   type WorkshopConsumerReleaseContentClient,
 } from '@daoyuan/registry/client';
-import { formatBytes, regexPlacementLabelsForLocale } from '@daoyuan/registry/domain/presentation';
+import { formatBytes } from '@daoyuan/release-presentation/domain/format-bytes';
+import { regexPlacementLabelsForLocale } from '@daoyuan/registry/domain/presentation';
 import type {
   ConsumerReleaseContentV1,
   ConsumerReleaseEntryDetailPageV1,
@@ -309,7 +310,7 @@ async function waitForNoDialog(): Promise<void> {
 
 beforeAll(async () => {
   // Compile the real Markdown renderer before DOM wait timers start.
-  await import('@daoyuan/registry/ui/SafeReadme');
+  await import('@daoyuan/release-presentation/ui/SafeReadme');
 });
 
 beforeEach(() => {

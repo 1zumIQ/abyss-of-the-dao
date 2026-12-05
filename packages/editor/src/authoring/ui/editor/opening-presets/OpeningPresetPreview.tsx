@@ -20,8 +20,8 @@ import { useMemo, useState } from 'react';
 
 import { buildOpeningDirectory } from '@daoyuan/domain/opening/directory-projection';
 
-import { OPENING_MODE_LABELS, openingModeLabel, openingValueLabel } from '@daoyuan/registry/domain/opening-preset-fields';
-import { OpeningValuePreview } from '@daoyuan/registry/ui/OpeningPresetValues';
+import { OPENING_MODE_LABELS, openingModeLabel, openingValueLabel } from '@daoyuan/release-presentation/domain/opening-preset-fields';
+import { OpeningValuePreview } from '@daoyuan/release-presentation/ui/OpeningPresetValues';
 import { HelpHint } from '@daoyuan/ui/help-hint';
 
 const PREVIEW_ISSUE_MESSAGE_KEYS: Partial<Record<OpeningIssueCode, keyof typeof messages.en>> = {
