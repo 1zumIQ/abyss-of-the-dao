@@ -711,8 +711,13 @@ function buildScriptMutation(
   });
   if (scriptMutationChangesState(mutation)) {
     if (!scriptCapture.synchronized) {
+      const synchronization = scriptCapture.synchronization;
       targetMaterializationFailure('character-scripts', 'character-scripts-unsynchronized',
-        'Stored and loaded script state differ; native activation could overwrite an unsaved edit');
+        synchronization === undefined || synchronization.loaded === 'compared'
+          ? 'Stored and loaded script state differ; native activation could overwrite an unsaved edit'
+          : 'Loaded script state is unreadable; native activation could overwrite an unsaved edit',
+        undefined,
+        synchronization === undefined ? undefined : { kind: 'script-synchronization', ...synchronization });
     }
     const occupied = new Set([...capture.state.scriptIds, ...scriptCapture.hostScriptIds]);
     for (const update of mutation.updates) {
