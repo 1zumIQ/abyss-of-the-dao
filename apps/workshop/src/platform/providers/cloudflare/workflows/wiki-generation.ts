@@ -4,6 +4,7 @@ import { NonRetryableError } from 'cloudflare:workflows';
 import { ThinkWorkflow, type ThinkWorkflowStep } from '@cloudflare/think/workflows';
 import type { AgentWorkflowEvent } from 'agents/workflows';
 
+import { promptWithDeadline, type AgentPromptSubmissions } from '@daoyuan/agent-runtime/prompt-deadline';
 import {
   runWikiGenerationLane,
   WikiGenerationInputError,
@@ -21,16 +22,17 @@ import type { WorkshopWikiSummaryAgent } from '../wiki-summary-agent';
 /**
  * Lane step results are plain data, so the core's step drops only the SDK's
  * compile-time serializability constraint. The runtime's step is an RPC stub,
- * whose methods can only be called, never bound.
+ * whose methods can only be called, never bound. The Agent's submission is
+ * cancelled only once the group's deadline has passed.
  */
-function generationStep(step: ThinkWorkflowStep): WikiGenerationStep {
+function generationStep(step: ThinkWorkflowStep, agent: AgentPromptSubmissions): WikiGenerationStep {
   const stepDo = (name: string, policy: Parameters<WikiGenerationStep['do']>[1], callback: () => Promise<never>) => (
     step.do(name, policy, callback)
   );
   return Object.freeze({
     do: stepDo as WikiGenerationStep['do'],
     sleep: (name, duration) => step.sleep(name, duration),
-    prompt: (name, options) => step.prompt(name, options),
+    prompt: (name, options) => promptWithDeadline(step, agent, name, options),
   });
 }
 
@@ -95,7 +97,7 @@ export class WorkshopWikiGenerationWorkflow extends ThinkWorkflow<WorkshopWikiSu
     try {
       const result = await runWikiGenerationLane(
         event.payload,
-        generationStep(step),
+        generationStep(step, this.agent),
         {
           ...createWorkshopWikiGenerationLaneRuntime(this.env, this.agent, event.instanceId),
           observeInterruption: (interruption) => logWikiGenerationLaneInterruption(interruption, event.instanceId),
