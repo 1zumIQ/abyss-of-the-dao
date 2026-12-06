@@ -543,6 +543,31 @@ describe('Workshop apply Worldbook submissions', () => {
     expect(host.server.worldbooks.get('Managed')).toMatchObject({ entries: { 1: { content: 'Native saved' } } });
   });
 
+  it('retains superseded-read history across a primary switch when metadata contains an unpaired surrogate', async () => {
+    const before = { originalData: { name: '\uD800' }, entries: { 1: { uid: 1, disable: false } } };
+    const host = worldbookHost('Primary', before);
+    const finishRead = delayNativeRead(host, 'Primary');
+    const writers = writersOf(host, 'apply');
+    await writers.setWorkshopWorldbookEntriesEnabled!(
+      'Primary', [{ uid: 1, expectedEnabled: true, enabled: false }], JSON.stringify(before),
+    );
+    const written = host.server.worldbooks.get('Primary');
+    await finishRead();
+    expect(host.worldInfoCache.get('Primary')).toEqual(before);
+
+    await expect(writers.checkWorldbookCache!('Primary', JSON.stringify(written))).resolves.toBeUndefined();
+  });
+
+  it('reports a cyclic historical precondition as not-submitted with zero host requests', async () => {
+    const host = worldbookHost('Managed', { entries: {} });
+    const cyclic: Record<string, unknown> = { entries: {} };
+    cyclic.self = cyclic;
+    await expect(writersOf(host, 'historical').createOrReplaceWorldbook!(
+      'Managed', [projectedWorldbookEntry()], {}, cyclic,
+    )).rejects.toMatchObject(NOT_SUBMITTED);
+    expect(host.requestPaths()).toEqual([]);
+  });
+
   it('reports nine local edits against the superseded revision when persistence also differs by nine switches', async () => {
     const uids = Array.from({ length: 9 }, (_, uid) => uid);
     const before = { entries: Object.fromEntries(uids.map((uid) => [uid, { uid, disable: false, content: 'Stored' }])) };
