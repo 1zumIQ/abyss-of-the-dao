@@ -45,12 +45,13 @@ function summaryOf(preset: OpeningPresetData) {
   >
     <div class="cc-gallery__tools">
       <div
-        class="cc-segmented"
+        class="c-segmented c-segmented--fill"
         role="group"
         :aria-label="ccText('Preset type')"
       >
         <button
           type="button"
+          class="c-segmented__item"
           :aria-pressed="scope === 'complete'"
           @click="scope = 'complete'"
         >
@@ -58,6 +59,7 @@ function summaryOf(preset: OpeningPresetData) {
         </button>
         <button
           type="button"
+          class="c-segmented__item"
           :aria-pressed="scope === 'partial'"
           @click="scope = 'partial'"
         >
