@@ -8,6 +8,8 @@ const CHARACTER_POOL_SCAN_PROMPT_KEY = 'daoyuan-workshop-character-pool-scan';
 // SillyTavern extension_prompt_types.NONE: World Info scans the prompt, but
 // it is never placed in the model request.
 const EXTENSION_PROMPT_NONE = -1;
+const stringArraySchema = z.array(z.string());
+const unknownArraySchema = z.array(z.unknown());
 
 type RegexExecutionCapture = Readonly<{
   extensionEnabled: boolean;
@@ -55,15 +57,15 @@ export function captureWorkshopRegexExecution(
 ): RegexExecutionCapture {
   const { avatar } = getCurrentCharacterRegexState(frame);
   const settings = getExtensionSettings(frame);
-  const disabledExtensions = z.array(z.string()).parse(settings.disabledExtensions);
-  const characterAllowedRegex = z.array(z.string()).parse(settings.character_allowed_regex);
+  const disabledExtensions = stringArraySchema.parse(settings.disabledExtensions);
+  const characterAllowedRegex = stringArraySchema.parse(settings.character_allowed_regex);
   const activePreset = getActivePresetManager(frame);
   let capturedPreset: RegexExecutionCapture['activePreset'] = null;
   if (activePreset !== null) {
     if (!isRecord(settings.preset_allowed_regex)) {
       throw new TypeError('SillyTavern Regex execution state is unavailable');
     }
-    const allowedNames = z.array(z.string()).parse(
+    const allowedNames = stringArraySchema.parse(
       settings.preset_allowed_regex[activePreset.apiId] ?? [],
     );
     capturedPreset = Object.freeze({
@@ -145,7 +147,7 @@ export function setCharacterPoolScanInput(frame: TavernFrame, text: unknown): vo
 }
 
 export function readWorkshopGlobalRegexes(frame: TavernFrame): readonly unknown[] {
-  const globalRegexes = z.array(z.unknown()).parse(getExtensionSettings(frame).regex ?? []);
+  const globalRegexes = unknownArraySchema.parse(getExtensionSettings(frame).regex ?? []);
   return Object.freeze(cloneHostValue(
     frame.window,
     globalRegexes,

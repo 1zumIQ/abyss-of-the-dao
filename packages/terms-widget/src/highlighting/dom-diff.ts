@@ -5,6 +5,7 @@ import {
 } from './dom-attributes';
 import { rangesOverlap, type CommittedTermSpan } from './incremental-core';
 import type { MatchableTextRun, NormalizedTextSnapshot } from './normalized-text-snapshot';
+import { runSegmentsTouching } from './segment-search';
 
 /**
  * Differential DOM apply plan: keep stable live terms, unwrap stale ones,
@@ -95,16 +96,37 @@ export function planHighlightDiff(options: PlanHighlightDiffOptions): HighlightD
   const keep: KeptTermSpan[] = [];
   const usedTerms = new Set<Element>();
   const usedSpanIndexes = new Set<number>();
+  // Live terms of this widget by the attributes and text a span must carry, in document order.
+  const liveTermsByIdentity = new Map<string, Element[]>();
+  for (const term of liveTerms) {
+    if (term.getAttribute(WIDGET_ID_ATTRIBUTE) !== options.widgetId) {
+      continue;
+    }
+    const key = termIdentityKey(
+      term.getAttribute(TERM_ID_ATTRIBUTE),
+      term.getAttribute(TERM_CANDIDATE_IDS_ATTRIBUTE),
+      term.textContent,
+    );
+    const terms = liveTermsByIdentity.get(key);
+    if (terms) {
+      terms.push(term);
+    } else {
+      liveTermsByIdentity.set(key, [term]);
+    }
+  }
 
   // Greedy match: for each desired span, find the earliest unused live term that owns it.
   for (let spanIndex = 0; spanIndex < desired.length; spanIndex += 1) {
     const span = desired[spanIndex];
     let matched: Element | undefined;
-    for (const term of liveTerms) {
+    const sameIdentity = liveTermsByIdentity.get(
+      termIdentityKey(span.recordId, spanCandidateIdsAttribute(span), span.text),
+    ) ?? [];
+    for (const term of sameIdentity) {
       if (usedTerms.has(term)) {
         continue;
       }
-      if (termMatchesSpan(options.snapshot, options.widgetId, term, span)) {
+      if (termOwnsSpanText(options.snapshot, span, term)) {
         matched = term;
         break;
       }
@@ -184,15 +206,39 @@ export function termMatchesSpan(
   term: Element,
   span: CommittedTermSpan,
 ): boolean {
-  const candidateIds = span.candidateIds && span.candidateIds.length > 1
-    ? span.candidateIds.join('\n')
-    : null;
-
   return term.getAttribute(WIDGET_ID_ATTRIBUTE) === widgetId
     && term.getAttribute(TERM_ID_ATTRIBUTE) === span.recordId
-    && term.getAttribute(TERM_CANDIDATE_IDS_ATTRIBUTE) === candidateIds
+    && term.getAttribute(TERM_CANDIDATE_IDS_ATTRIBUTE) === spanCandidateIdsAttribute(span)
     && term.textContent === span.text
     && termOwnsSpanText(snapshot, span, term);
+}
+
+/** The candidate ids attribute a term carries for a span: only an ambiguous span has one. */
+function spanCandidateIdsAttribute(span: CommittedTermSpan): string | null {
+  return span.candidateIds && span.candidateIds.length > 1
+    ? span.candidateIds.join('\n')
+    : null;
+}
+
+function termIdentityKey(recordId: string | null, candidateIds: string | null, text: string | null): string {
+  return JSON.stringify([recordId, candidateIds, text]);
+}
+
+/** Each snapshot's first run of every id; snapshots never change once extracted. */
+const runsByIdOfSnapshot = new WeakMap<NormalizedTextSnapshot, Map<string, MatchableTextRun>>();
+
+function snapshotRun(snapshot: NormalizedTextSnapshot, runId: string): MatchableTextRun | undefined {
+  let runsById = runsByIdOfSnapshot.get(snapshot);
+  if (!runsById) {
+    runsById = new Map();
+    for (const run of snapshot.matchableRuns) {
+      if (!runsById.has(run.id)) {
+        runsById.set(run.id, run);
+      }
+    }
+    runsByIdOfSnapshot.set(snapshot, runsById);
+  }
+  return runsById.get(runId);
 }
 
 function termOwnsSpanText(
@@ -200,7 +246,7 @@ function termOwnsSpanText(
   span: CommittedTermSpan,
   term: Element,
 ): boolean {
-  const run = snapshot.matchableRuns.find((item) => item.id === span.runId);
+  const run = snapshotRun(snapshot, span.runId);
   if (!run) {
     return false;
   }
@@ -211,33 +257,23 @@ function termOwnsSpanText(
     return false;
   }
 
-  const touched = touchedSegments(snapshot, run, absoluteStart, absoluteEnd);
+  const touched = runSegmentsTouching(snapshot.segments, run.segmentIndexes, absoluteStart, absoluteEnd);
   if (touched.length === 0) {
     return false;
   }
 
-  return touched.every((segment) => {
+  return touched.every((segmentIndex) => {
+    const segment = snapshot.segments[segmentIndex];
     const textNode = segment.locator?.kind === 'text-node' ? segment.locator.node : undefined;
     return Boolean(textNode && textNode.isConnected && term.contains(textNode));
   });
-}
-
-function touchedSegments(
-  snapshot: NormalizedTextSnapshot,
-  run: MatchableTextRun,
-  absoluteStart: number,
-  absoluteEnd: number,
-) {
-  return run.segmentIndexes
-    .map((segmentIndex) => snapshot.segments[segmentIndex])
-    .filter((segment) => segment.end > absoluteStart && segment.start < absoluteEnd);
 }
 
 function absoluteSpanRange(
   snapshot: NormalizedTextSnapshot,
   span: CommittedTermSpan,
 ): { start: number; end: number } | undefined {
-  const run = snapshot.matchableRuns.find((item) => item.id === span.runId);
+  const run = snapshotRun(snapshot, span.runId);
   if (!run) {
     return undefined;
   }

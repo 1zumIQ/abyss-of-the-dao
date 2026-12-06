@@ -1,3 +1,4 @@
+import { emptyTavernSnapshot } from '../../testing/tavern-snapshot';
 import { describe, expect, it } from 'vitest';
 import { encodeWorkshopTavernSnapshotBytesV1 } from '@daoyuan/domain/tavern';
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
@@ -214,36 +215,9 @@ describe('Workshop preview Worker message protocol', () => {
 
   it('carries a bounded Tavern snapshot without reverse character-card bytes', () => {
     const snapshotBytes = encodeWorkshopTavernSnapshotBytesV1({
+      ...emptyTavernSnapshot(),
       snapshotId: 'snapshot_0123456789',
       cardName: 'Character',
-      installation: null,
-      componentSelection: null,
-      worldbookEntries: [],
-      regexes: [],
-      externalRegexes: [],
-      coverage: {
-        primaryWorldbook: true,
-        managedWorldbooks: true,
-        characterRegexes: true,
-        globalRegexes: true,
-        presetRegexes: true,
-        runtime: true,
-        extensions: true,
-        regexExecution: true,
-      },
-      environment: {
-        runtime: {
-          sillyTavernVersion: '1.18.0',
-          tavernHelperVersion: '4.8.19',
-        },
-        regexExecution: {
-          extensionEnabled: true,
-          characterAllowed: true,
-          activePreset: null,
-        },
-        extensions: [],
-      },
-      diagnostics: [],
     });
     const encoded = encodeWorkshopPreviewWorkerRequest({
       kind: 'import-tavern-snapshot',

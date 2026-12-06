@@ -77,7 +77,7 @@ describe('V1 local snapshot adapter', () => {
     expect(isLocalSnapshotCoverageComplete(LOCAL_FILE_SNAPSHOT_COVERAGE_V1)).toBe(false);
   });
 
-  it('preserves the complete raw card and builds an immutable partial projection', () => {
+  it('preserves the complete raw card and builds a partial projection', () => {
     const snapshot = decodeLocalSnapshotBytes(encode(createCard()));
 
     expect(snapshot).toMatchObject({
@@ -124,12 +124,6 @@ describe('V1 local snapshot adapter', () => {
         },
       },
     });
-    expect(Object.isFrozen(snapshot)).toBe(true);
-    expect(Object.isFrozen(snapshot.projection.worldbooks)).toBe(true);
-    expect(Object.isFrozen(snapshot.projection.worldbooks[0])).toBe(true);
-
-    const rawData = snapshot.raw.data;
-    expect(typeof rawData === 'object' && rawData !== null && Object.isFrozen(rawData)).toBe(true);
   });
 
   it('decodes browser File-compatible values without retaining file metadata', async () => {

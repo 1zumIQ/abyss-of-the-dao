@@ -1,3 +1,4 @@
+import { createDymodTestPackage } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
 import { describe, expect, it } from 'vitest';
 
@@ -7,10 +8,20 @@ import {
   reviewDiffDataTransportSchemaV2,
 } from './bounded-diff';
 
-const publisherId = `pub_v1_${'a'.repeat(32)}`;
-const packageName = `${publisherId}.snow`;
-const packageId = `mod:${packageName}`;
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789a01';
+
+const emptyDiff = {
+  isInitialRelease: true,
+  baselinePackage: null,
+  currentPackage: createDymodTestPackage(),
+  packageChanges: [],
+  relationChanges: [],
+  entryChanges: [],
+  assetChanges: [],
+  readmeChange: null,
+  styleChanges: [],
+  summary: { packageFieldChanges: 0, relationChanges: 0, entryChanges: 0, assetChanges: 0, textFileChanges: 0 },
+};
 
 describe('bounded review diff transport', () => {
   it('preserves visible before/after/deleted metadata while bounding every collection', () => {
@@ -40,34 +51,15 @@ describe('bounded review diff transport', () => {
       ),
     ];
     const transport = projectReviewDiffDataTransport({
-      isInitialRelease: true,
-      baselinePackage: null,
-      currentPackage: {
-        type: 'mod',
-        id: packageId,
-        name: packageName,
-        version: '1.0.0',
-        displayName: 'Snow',
-        publisherId,
-      },
+      ...emptyDiff,
       packageChanges: [{
         kind: 'changed',
         pointer: '/displayName',
         before: 'Old snow',
         after: 'Snow',
       }],
-      relationChanges: [],
       entryChanges,
-      assetChanges: [],
-      readmeChange: null,
-      styleChanges: [],
-      summary: {
-        packageFieldChanges: 1,
-        relationChanges: 0,
-        entryChanges: entryChanges.length,
-        assetChanges: 0,
-        textFileChanges: 0,
-      },
+      summary: { ...emptyDiff.summary, packageFieldChanges: 1, entryChanges: entryChanges.length },
     });
 
     expect(reviewDiffDataTransportSchemaV2.parse(transport)).toEqual(transport);
@@ -100,33 +92,13 @@ describe('bounded review diff transport', () => {
       WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.metadataValueBytes,
     );
     const transport = projectReviewDiffDataTransport({
-      isInitialRelease: true,
-      baselinePackage: null,
-      currentPackage: {
-        type: 'mod',
-        id: packageId,
-        name: packageName,
-        version: '1.0.0',
-        displayName: 'Snow',
-        publisherId,
-      },
+      ...emptyDiff,
       packageChanges: [{
         kind: 'added',
         pointer: '/summary',
         after: oversized,
       }],
-      relationChanges: [],
-      entryChanges: [],
-      assetChanges: [],
-      readmeChange: null,
-      styleChanges: [],
-      summary: {
-        packageFieldChanges: 1,
-        relationChanges: 0,
-        entryChanges: 0,
-        assetChanges: 0,
-        textFileChanges: 0,
-      },
+      summary: { ...emptyDiff.summary, packageFieldChanges: 1 },
     });
 
     expect(transport.packageChanges).toEqual([]);
@@ -139,18 +111,7 @@ describe('bounded review diff transport', () => {
 
   it('keeps entry field paths while omitting scalar and complex bodies', () => {
     const transport = projectReviewDiffDataTransport({
-      isInitialRelease: true,
-      baselinePackage: null,
-      currentPackage: {
-        type: 'mod',
-        id: packageId,
-        name: packageName,
-        version: '1.0.0',
-        displayName: 'Snow',
-        publisherId,
-      },
-      packageChanges: [],
-      relationChanges: [],
+      ...emptyDiff,
       entryChanges: [{
         kind: 'changed',
         entryId,
@@ -170,16 +131,7 @@ describe('bounded review diff transport', () => {
           before: { privateBody: 'DELETED_BODY_SENTINEL' },
         }],
       }],
-      assetChanges: [],
-      readmeChange: null,
-      styleChanges: [],
-      summary: {
-        packageFieldChanges: 0,
-        relationChanges: 0,
-        entryChanges: 1,
-        assetChanges: 0,
-        textFileChanges: 0,
-      },
+      summary: { ...emptyDiff.summary, entryChanges: 1 },
     });
 
     expect(transport.entryChanges).toEqual([{

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { translate } from '@daoyuan/i18n/core';
 import { IDBFactory } from 'fake-indexeddb';
 import { StrictMode } from 'react';
 import {
@@ -24,6 +25,8 @@ import {
   encodeAuthSessionResponse,
 } from '@daoyuan/auth/contracts';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
+import { authPromptMessages } from '@/app/composition/auth-prompt-messages';
+import { chromeMessages } from '@/app/composition/chrome-messages';
 
 vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation'); return createNextNavigationMock({
   __esModule: true,
@@ -76,13 +79,90 @@ function quotaResponse(): Response {
   });
 }
 
-function installParent(postMessage: Mock): MessageEventSource {
+const signInToApplaud = translate(chromeMessages, 'en', 'signInToApplaud');
+const POPOVER_OPEN = '[data-applause-count-popover-open="true"]';
+const ANCHOR = { height: 32, left: 40, top: 80, width: 32 };
+const TARGET = { characterId: 2, label: '林若悠', version: 'v52' as const };
+
+type FetchMock = Mock<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>;
+
+/**
+ * Mounts the applause embed under a fixture host window, with the store and the
+ * page's own requests answered by `fetchMock`, and waits for the ready message.
+ */
+async function renderEmbed(
+  fetchMock: FetchMock,
+  { monoNow = () => 0, strict = false }: { monoNow?: () => number; strict?: boolean } = {},
+) {
+  const postMessage = vi.fn();
   const parent = { postMessage } as unknown as Window;
-  Object.defineProperty(window, 'parent', {
-    configurable: true,
-    value: parent,
+  Object.defineProperty(window, 'parent', { configurable: true, value: parent });
+  vi.spyOn(globalThis, 'fetch').mockImplementation(fetchMock as unknown as typeof fetch);
+  const store = new ApplauseStore({
+    fetch: fetchMock as unknown as typeof fetch,
+    wallNow: () => Date.parse('2026-07-10T12:00:00.000Z'),
+    monoNow,
+    setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
+    clearTimeout: (timer) => clearTimeout(timer),
   });
-  return parent;
+  const tree = (
+    <ToastProvider>
+      <ApplauseProvider store={store} enableLifecycle={false}>
+        <AuthClientComposition>
+          <ApplauseEmbedClient publishedVersionKeys={PUBLISHED_VERSION_KEYS} />
+        </AuthClientComposition>
+      </ApplauseProvider>
+    </ToastProvider>
+  );
+  render(strict ? <StrictMode>{tree}</StrictMode> : tree);
+  await waitFor(() => {
+    expect(postedEmbedMessages(postMessage).some((message) => message.type === 'ready')).toBe(true);
+  });
+  return { parent, postMessage };
+}
+
+/** Answers the session and quota reads as a signed-in account; other requests stay pending. */
+function signedInFetch(post?: (init?: RequestInit) => Promise<Response> | undefined): FetchMock {
+  return vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url === '/api/auth/session') return Promise.resolve(authenticatedSessionResponse());
+    if (url === '/api/v1/characters/applause/quota') return Promise.resolve(quotaResponse());
+    if (url === '/api/v1/characters/applause' && init?.method === 'POST') {
+      const response = post?.(init);
+      if (response) return response;
+    }
+    return new Promise<Response>(() => undefined);
+  });
+}
+
+function hostGestureStart(
+  source: MessageEventSource,
+  revision: number,
+  pointerType: 'mouse' | 'touch',
+): void {
+  dispatchHostMessage(createApplauseHostMessage(owner(revision), {
+    type: 'gesture',
+    payload: {
+      anchor: ANCHOR,
+      intent: { kind: 'pointer-start', clientX: 56, clientY: 96, elapsedMs: 0, pointerId: revision, pointerType },
+      target: TARGET,
+    },
+  }), source);
+}
+
+function hostGestureEnd(source: MessageEventSource, revision: number): void {
+  dispatchHostMessage(createApplauseHostMessage(owner(revision), {
+    type: 'gesture',
+    payload: { anchor: ANCHOR, intent: { kind: 'pointer-end', pointerId: revision } },
+  }), source);
+}
+
+/** A complete host press: start and end of one pointer gesture. */
+function hostPress(source: MessageEventSource, revision: number, pointerType: 'mouse' | 'touch' = 'mouse'): void {
+  act(() => {
+    hostGestureStart(source, revision, pointerType);
+    hostGestureEnd(source, revision);
+  });
 }
 
 function dispatchHostMessage(data: ApplauseHostMessage, source: MessageEventSource): void {
@@ -98,6 +178,19 @@ function postedEmbedMessages(postMessage: Mock): ApplauseEmbedMessage[] {
     const decoded = decodeApplauseEmbedMessage(value);
     return decoded ? [decoded] : [];
   });
+}
+
+function postedOfType<Type extends ApplauseEmbedMessage['type']>(postMessage: Mock, type: Type) {
+  return postedEmbedMessages(postMessage)
+    .filter((message): message is Extract<ApplauseEmbedMessage, { type: Type }> => message.type === type);
+}
+
+function postedSurface(postMessage: Mock, surface: string): boolean {
+  return postedOfType(postMessage, 'surface').some((message) => message.payload.surface === surface);
+}
+
+function pointer(pointerId: number) {
+  return { button: 0, clientX: 56, clientY: 96, isPrimary: true, pointerId, pointerType: 'mouse' };
 }
 
 describe('ApplauseEmbedClient', () => {
@@ -131,222 +224,86 @@ describe('ApplauseEmbedClient', () => {
     vi.restoreAllMocks();
   });
 
-  it('publishes feedback and renders the popover after an accepted iframe gesture', async () => {
-    const postMessage = vi.fn();
-    const parent = installParent(postMessage);
-    const fetchMock = vi.fn((input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url === '/api/auth/session') return Promise.resolve(authenticatedSessionResponse());
-      if (url === '/api/v1/characters/applause/quota') return Promise.resolve(quotaResponse());
-      return new Promise<Response>(() => undefined);
-    });
-    vi.spyOn(globalThis, 'fetch').mockImplementation(fetchMock as unknown as typeof fetch);
-    const store = new ApplauseStore({
-      fetch: fetchMock as unknown as typeof fetch,
-      wallNow: () => Date.parse('2026-07-10T12:00:00.000Z'),
-      monoNow: () => 0,
-      setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
-      clearTimeout: (timer) => clearTimeout(timer),
+  describe('after an accepted iframe gesture', () => {
+    async function openFeedback() {
+      const embed = await renderEmbed(signedInFetch(), { strict: true });
+      embed.postMessage.mockClear();
+      hostPress(embed.parent, 1);
+      await waitFor(() => {
+        expect(document.querySelector(POPOVER_OPEN)).toBeInTheDocument();
+        expect(postedSurface(embed.postMessage, 'feedback')).toBe(true);
+      });
+      const continuationTrigger = document.querySelector('[data-daoyuan-applause-continuation-trigger]');
+      expect(continuationTrigger).toBeInTheDocument();
+      return { ...embed, continuationTrigger: continuationTrigger! };
+    }
+
+    it('publishes one action and the feedback surface', async () => {
+      const { postMessage, continuationTrigger } = await openFeedback();
+
+      expect(postedOfType(postMessage, 'action')).toHaveLength(1);
+      expect(postedOfType(postMessage, 'surface').map((message) => message.payload.surface)).toEqual(['feedback']);
+      expect(continuationTrigger).not.toBeDisabled();
     });
 
-    render(
-      <StrictMode>
-        <ToastProvider>
-          <ApplauseProvider store={store} enableLifecycle={false}>
-            <AuthClientComposition>
-              <ApplauseEmbedClient publishedVersionKeys={PUBLISHED_VERSION_KEYS} />
-            </AuthClientComposition>
-          </ApplauseProvider>
-        </ToastProvider>
-      </StrictMode>,
-    );
+    it('applauds again from the popover trigger without closing the surface', async () => {
+      const { postMessage, continuationTrigger } = await openFeedback();
+      postMessage.mockClear();
 
-    await waitFor(() => {
-      expect(postedEmbedMessages(postMessage).some((message) => message.type === 'ready'))
-        .toBe(true);
-    });
-    postMessage.mockClear();
+      fireEvent.pointerDown(continuationTrigger, pointer(2));
+      fireEvent.pointerUp(continuationTrigger, pointer(2));
 
-    const anchor = { height: 32, left: 40, top: 80, width: 32 };
-    const target = { characterId: 2, label: '林若悠', version: 'v52' as const };
-    act(() => {
-      dispatchHostMessage(createApplauseHostMessage(owner(1), {
-        type: 'gesture',
-        payload: {
-          anchor,
-          intent: {
-            kind: 'pointer-start',
-            clientX: 56,
-            clientY: 96,
-            elapsedMs: 0,
-            pointerId: 1,
-            pointerType: 'mouse',
-          },
-          target,
-        },
-      }), parent);
-      dispatchHostMessage(createApplauseHostMessage(owner(1), {
-        type: 'gesture',
-        payload: {
-          anchor,
-          intent: { kind: 'pointer-end', pointerId: 1 },
-        },
-      }), parent);
+      await waitFor(() => {
+        expect(postedOfType(postMessage, 'action')).toHaveLength(1);
+      });
+      expect(document.querySelector(POPOVER_OPEN)).toBeInTheDocument();
+      expect(postedSurface(postMessage, 'closed')).toBe(false);
     });
 
-    await waitFor(() => {
-      expect(document.querySelector('[data-applause-count-popover-open="true"]'))
-        .toBeInTheDocument();
-      expect(postedEmbedMessages(postMessage).some((message) => (
-        message.type === 'surface' && message.payload.surface === 'feedback'
-      ))).toBe(true);
-    });
-    expect(postedEmbedMessages(postMessage).filter((message) => message.type === 'action'))
-      .toHaveLength(1);
-    expect(postedEmbedMessages(postMessage)
-      .filter((message): message is Extract<ApplauseEmbedMessage, { type: 'surface' }> => (
-        message.type === 'surface'
-      ))
-      .map((message) => message.payload.surface)).toEqual(['feedback']);
+    it('starts continuous applause from a held popover trigger without closing the surface', async () => {
+      const { postMessage, continuationTrigger } = await openFeedback();
+      postMessage.mockClear();
 
-    postMessage.mockClear();
-    const continuationTrigger = document.querySelector(
-      '[data-daoyuan-applause-continuation-trigger]',
-    );
-    expect(continuationTrigger).toBeInTheDocument();
-    expect(continuationTrigger).not.toBeDisabled();
+      fireEvent.pointerDown(continuationTrigger, pointer(3));
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 450));
+      });
+      await waitFor(() => {
+        expect(postedOfType(postMessage, 'action').some((message) => message.payload.continuous)).toBe(true);
+      });
+      fireEvent.pointerUp(continuationTrigger, pointer(3));
 
-    fireEvent.pointerDown(continuationTrigger as Element, {
-      button: 0,
-      clientX: 56,
-      clientY: 96,
-      isPrimary: true,
-      pointerId: 2,
-      pointerType: 'mouse',
-    });
-    fireEvent.pointerUp(continuationTrigger as Element, {
-      button: 0,
-      clientX: 56,
-      clientY: 96,
-      isPrimary: true,
-      pointerId: 2,
-      pointerType: 'mouse',
+      expect(document.querySelector(POPOVER_OPEN)).toBeInTheDocument();
+      expect(postedSurface(postMessage, 'closed')).toBe(false);
     });
 
-    await waitFor(() => {
-      expect(postedEmbedMessages(postMessage).filter((message) => message.type === 'action'))
-        .toHaveLength(1);
-    });
-    expect(document.querySelector('[data-applause-count-popover-open="true"]'))
-      .toBeInTheDocument();
-    expect(postedEmbedMessages(postMessage).some((message) => (
-      message.type === 'surface' && message.payload.surface === 'closed'
-    ))).toBe(false);
+    it('closes the popover on a backdrop pointerdown but not on its trailing click', async () => {
+      const { postMessage } = await openFeedback();
+      postMessage.mockClear();
+      const backdrop = document.querySelector('[data-daoyuan-applause-backdrop]');
+      expect(backdrop).toBeInTheDocument();
 
-    postMessage.mockClear();
-    fireEvent.pointerDown(continuationTrigger as Element, {
-      button: 0,
-      clientX: 56,
-      clientY: 96,
-      isPrimary: true,
-      pointerId: 3,
-      pointerType: 'mouse',
-    });
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 450));
-    });
-    await waitFor(() => {
-      expect(postedEmbedMessages(postMessage).some((message) => (
-        message.type === 'action' && message.payload.continuous
-      ))).toBe(true);
-    });
-    fireEvent.pointerUp(continuationTrigger as Element, {
-      button: 0,
-      clientX: 56,
-      clientY: 96,
-      isPrimary: true,
-      pointerId: 3,
-      pointerType: 'mouse',
-    });
-    expect(document.querySelector('[data-applause-count-popover-open="true"]'))
-      .toBeInTheDocument();
-    expect(postedEmbedMessages(postMessage).some((message) => (
-      message.type === 'surface' && message.payload.surface === 'closed'
-    ))).toBe(false);
+      fireEvent.click(backdrop!);
+      expect(document.querySelector(POPOVER_OPEN)).toBeInTheDocument();
+      expect(postedSurface(postMessage, 'closed')).toBe(false);
 
-    postMessage.mockClear();
-    const backdrop = document.querySelector('[data-daoyuan-applause-backdrop]');
-    expect(backdrop).toBeInTheDocument();
-
-    fireEvent.click(backdrop as Element);
-    expect(document.querySelector('[data-applause-count-popover-open="true"]'))
-      .toBeInTheDocument();
-    expect(postedEmbedMessages(postMessage).some((message) => (
-      message.type === 'surface' && message.payload.surface === 'closed'
-    ))).toBe(false);
-
-    fireEvent.pointerDown(backdrop as Element, { button: 0, pointerId: 2 });
-    await waitFor(() => {
-      expect(document.querySelector('[data-applause-count-popover-open="true"]'))
-        .not.toBeInTheDocument();
-      expect(postedEmbedMessages(postMessage).some((message) => (
-        message.type === 'surface' && message.payload.surface === 'closed'
-      ))).toBe(true);
+      fireEvent.pointerDown(backdrop!, { button: 0, pointerId: 2 });
+      await waitFor(() => {
+        expect(document.querySelector(POPOVER_OPEN)).not.toBeInTheDocument();
+        expect(postedSurface(postMessage, 'closed')).toBe(true);
+      });
     });
   });
 
   it('tells the host that applause whose response was lost may already be counted', async () => {
-    const postMessage = vi.fn();
-    const parent = installParent(postMessage);
-    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url === '/api/auth/session') return Promise.resolve(authenticatedSessionResponse());
-      if (url === '/api/v1/characters/applause/quota') return Promise.resolve(quotaResponse());
-      if (url === '/api/v1/characters/applause' && init?.method === 'POST') {
-        return Promise.reject(new TypeError('Failed to fetch'));
-      }
-      return new Promise<Response>(() => undefined);
-    });
-    vi.spyOn(globalThis, 'fetch').mockImplementation(fetchMock as unknown as typeof fetch);
-    const store = new ApplauseStore({
-      fetch: fetchMock as unknown as typeof fetch,
-      wallNow: () => Date.parse('2026-07-10T12:00:00.000Z'),
-      monoNow: () => performance.now(),
-      setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
-      clearTimeout: (timer) => clearTimeout(timer),
-    });
-
-    render(
-      <ToastProvider>
-        <ApplauseProvider store={store} enableLifecycle={false}>
-          <AuthClientComposition>
-            <ApplauseEmbedClient publishedVersionKeys={PUBLISHED_VERSION_KEYS} />
-          </AuthClientComposition>
-        </ApplauseProvider>
-      </ToastProvider>,
+    const { parent, postMessage } = await renderEmbed(
+      signedInFetch(() => Promise.reject(new TypeError('Failed to fetch'))),
+      { monoNow: () => performance.now() },
     );
-    await waitFor(() => {
-      expect(postedEmbedMessages(postMessage).some((message) => message.type === 'ready')).toBe(true);
-    });
 
-    const anchor = { height: 32, left: 40, top: 80, width: 32 };
-    act(() => {
-      dispatchHostMessage(createApplauseHostMessage(owner(1), {
-        type: 'gesture',
-        payload: {
-          anchor,
-          intent: { kind: 'pointer-start', clientX: 56, clientY: 96, elapsedMs: 0, pointerId: 1, pointerType: 'mouse' },
-          target: { characterId: 2, label: '林若悠', version: 'v52' },
-        },
-      }), parent);
-      dispatchHostMessage(createApplauseHostMessage(owner(1), {
-        type: 'gesture',
-        payload: { anchor, intent: { kind: 'pointer-end', pointerId: 1 } },
-      }), parent);
-    });
-
+    hostPress(parent, 1);
     await waitFor(() => {
-      expect(postedEmbedMessages(postMessage).some((message) => message.type === 'action')).toBe(true);
+      expect(postedOfType(postMessage, 'action').length).toBeGreaterThan(0);
     });
     // The host releases the interaction before the write settles; its result still names it.
     act(() => {
@@ -354,7 +311,7 @@ describe('ApplauseEmbedClient', () => {
     });
 
     await waitFor(() => {
-      expect(postedEmbedMessages(postMessage).filter((message) => message.type === 'error')).toEqual([
+      expect(postedOfType(postMessage, 'error')).toEqual([
         expect.objectContaining({
           ...owner(1),
           payload: {
@@ -368,71 +325,27 @@ describe('ApplauseEmbedClient', () => {
   });
 
   it('sends a lost write\'s error to its own interaction, not a later one for the same character', async () => {
-    const postMessage = vi.fn();
-    const parent = installParent(postMessage);
     let failFirstPost: (() => void) | undefined;
     let posts = 0;
-    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url === '/api/auth/session') return Promise.resolve(authenticatedSessionResponse());
-      if (url === '/api/v1/characters/applause/quota') return Promise.resolve(quotaResponse());
-      if (url === '/api/v1/characters/applause' && init?.method === 'POST') {
-        posts += 1;
-        if (posts === 1) {
-          return new Promise<Response>((_resolve, reject) => {
-            failFirstPost = () => reject(new TypeError('Failed to fetch'));
-          });
-        }
-      }
-      return new Promise<Response>(() => undefined);
-    });
-    vi.spyOn(globalThis, 'fetch').mockImplementation(fetchMock as unknown as typeof fetch);
-    const store = new ApplauseStore({
-      fetch: fetchMock as unknown as typeof fetch,
-      wallNow: () => Date.parse('2026-07-10T12:00:00.000Z'),
-      monoNow: () => performance.now(),
-      setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
-      clearTimeout: (timer) => clearTimeout(timer),
-    });
-    render(
-      <ToastProvider>
-        <ApplauseProvider store={store} enableLifecycle={false}>
-          <AuthClientComposition>
-            <ApplauseEmbedClient publishedVersionKeys={PUBLISHED_VERSION_KEYS} />
-          </AuthClientComposition>
-        </ApplauseProvider>
-      </ToastProvider>,
-    );
-    await waitFor(() => {
-      expect(postedEmbedMessages(postMessage).some((message) => message.type === 'ready')).toBe(true);
-    });
-    const anchor = { height: 32, left: 40, top: 80, width: 32 };
-    const press = (revision: number) => act(() => {
-      dispatchHostMessage(createApplauseHostMessage(owner(revision), {
-        type: 'gesture',
-        payload: {
-          anchor,
-          intent: { kind: 'pointer-start', clientX: 56, clientY: 96, elapsedMs: 0, pointerId: revision, pointerType: 'mouse' },
-          target: { characterId: 2, label: '林若悠', version: 'v52' },
-        },
-      }), parent);
-      dispatchHostMessage(createApplauseHostMessage(owner(revision), {
-        type: 'gesture',
-        payload: { anchor, intent: { kind: 'pointer-end', pointerId: revision } },
-      }), parent);
-    });
+    const { parent, postMessage } = await renderEmbed(signedInFetch(() => {
+      posts += 1;
+      if (posts !== 1) return undefined;
+      return new Promise<Response>((_resolve, reject) => {
+        failFirstPost = () => reject(new TypeError('Failed to fetch'));
+      });
+    }), { monoNow: () => performance.now() });
 
-    press(1);
+    hostPress(parent, 1);
     await waitFor(() => expect(failFirstPost).toBeDefined(), { timeout: 4_000 });
     // A second interaction applauds the same character while the first write is outstanding.
-    press(2);
+    hostPress(parent, 2);
     await waitFor(() => {
-      expect(postedEmbedMessages(postMessage).filter((message) => message.type === 'action')).toHaveLength(2);
+      expect(postedOfType(postMessage, 'action')).toHaveLength(2);
     });
     act(() => failFirstPost!());
 
     await waitFor(() => {
-      expect(postedEmbedMessages(postMessage).filter((message) => message.type === 'error')).toEqual([
+      expect(postedOfType(postMessage, 'error')).toEqual([
         expect.objectContaining({ ...owner(1), payload: expect.objectContaining({ code: 'applause-unconfirmed' }) }),
       ]);
     });
@@ -443,8 +356,6 @@ describe('ApplauseEmbedClient', () => {
       configurable: true,
       value: new IDBFactory(),
     });
-    const postMessage = vi.fn();
-    const parent = installParent(postMessage);
     let storageAccessGranted = false;
     const requestStorageAccess = vi.fn().mockImplementation(async () => {
       storageAccessGranted = true;
@@ -454,7 +365,7 @@ describe('ApplauseEmbedClient', () => {
       value: requestStorageAccess,
     });
     let fallbackSynchronized = false;
-    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const fetchMock: FetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url === '/api/auth/session') {
         return Promise.resolve(
@@ -472,57 +383,16 @@ describe('ApplauseEmbedClient', () => {
       }
       return new Promise<Response>(() => undefined);
     });
-    vi.spyOn(globalThis, 'fetch').mockImplementation(fetchMock as unknown as typeof fetch);
     const submit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => undefined);
-    const store = new ApplauseStore({
-      fetch: fetchMock as unknown as typeof fetch,
-      wallNow: () => Date.parse('2026-07-10T12:00:00.000Z'),
-      monoNow: () => 0,
-      setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
-      clearTimeout: (timer) => clearTimeout(timer),
-    });
-
-    render(
-      <ToastProvider>
-        <ApplauseProvider store={store} enableLifecycle={false}>
-          <AuthClientComposition>
-            <ApplauseEmbedClient publishedVersionKeys={PUBLISHED_VERSION_KEYS} />
-          </AuthClientComposition>
-        </ApplauseProvider>
-      </ToastProvider>,
-    );
-
-    await waitFor(() => {
-      expect(postedEmbedMessages(postMessage).some((message) => message.type === 'ready'))
-        .toBe(true);
-    });
+    const { parent, postMessage } = await renderEmbed(fetchMock);
     postMessage.mockClear();
 
-    const anchor = { height: 32, left: 40, top: 80, width: 32 };
-    const target = { characterId: 2, label: '林若悠', version: 'v52' as const };
-    act(() => {
-      dispatchHostMessage(createApplauseHostMessage(owner(1), {
-        type: 'gesture',
-        payload: {
-          anchor,
-          intent: {
-            kind: 'pointer-start',
-            clientX: 56,
-            clientY: 96,
-            elapsedMs: 0,
-            pointerId: 1,
-            pointerType: 'touch',
-          },
-          target,
-        },
-      }), parent);
-    });
-
-    const login = await screen.findByRole('button', { name: /Sign in with Discord/u });
+    act(() => hostGestureStart(parent, 1, 'touch'));
+    const login = await screen.findByRole('button', { name: translate(authPromptMessages, 'en', 'loginDiscord') });
     fireEvent.click(screen.getByRole('checkbox', { name: /I have read and agree to/u }));
     fireEvent.click(login);
     await waitFor(() => {
-      expect(screen.queryByRole('heading', { name: "Sign in to applaud" })).not.toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: signInToApplaud })).not.toBeInTheDocument();
     });
     expect(requestStorageAccess).toHaveBeenCalledTimes(1);
     expect(submit).toHaveBeenCalledTimes(1);
@@ -532,99 +402,30 @@ describe('ApplauseEmbedClient', () => {
     }));
 
     postMessage.mockClear();
-    act(() => {
-      dispatchHostMessage(createApplauseHostMessage(owner(2), {
-        type: 'gesture',
-        payload: {
-          anchor,
-          intent: {
-            kind: 'pointer-start',
-            clientX: 56,
-            clientY: 96,
-            elapsedMs: 0,
-            pointerId: 2,
-            pointerType: 'touch',
-          },
-          target,
-        },
-      }), parent);
-      dispatchHostMessage(createApplauseHostMessage(owner(2), {
-        type: 'gesture',
-        payload: {
-          anchor,
-          intent: { kind: 'pointer-end', pointerId: 2 },
-        },
-      }), parent);
-    });
+    hostPress(parent, 2, 'touch');
 
     await waitFor(() => {
-      expect(postedEmbedMessages(postMessage).filter((message) => message.type === 'action'))
-        .toHaveLength(1);
+      expect(postedOfType(postMessage, 'action')).toHaveLength(1);
     });
   });
 
   it('closes the shared surface when the auth prompt backdrop is touched', async () => {
-    const postMessage = vi.fn();
-    const parent = installParent(postMessage);
-    const fetchMock = vi.fn((input: RequestInfo | URL) => {
-      if (String(input) === '/api/auth/session') {
-        return Promise.resolve(Response.json({ authenticated: false }));
-      }
-      return new Promise<Response>(() => undefined);
-    });
-    vi.spyOn(globalThis, 'fetch').mockImplementation(fetchMock as unknown as typeof fetch);
-    const store = new ApplauseStore({
-      fetch: fetchMock as unknown as typeof fetch,
-      wallNow: () => Date.parse('2026-07-10T12:00:00.000Z'),
-      monoNow: () => 0,
-      setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
-      clearTimeout: (timer) => clearTimeout(timer),
-    });
-
-    render(
-      <ToastProvider>
-        <ApplauseProvider store={store} enableLifecycle={false}>
-          <AuthClientComposition>
-            <ApplauseEmbedClient publishedVersionKeys={PUBLISHED_VERSION_KEYS} />
-          </AuthClientComposition>
-        </ApplauseProvider>
-      </ToastProvider>,
-    );
-
-    await waitFor(() => {
-      expect(postedEmbedMessages(postMessage).some((message) => message.type === 'ready'))
-        .toBe(true);
-    });
+    const { parent, postMessage } = await renderEmbed(vi.fn((input: RequestInfo | URL) => (
+      String(input) === '/api/auth/session'
+        ? Promise.resolve(Response.json({ authenticated: false }))
+        : new Promise<Response>(() => undefined)
+    )));
     postMessage.mockClear();
 
-    const target = { characterId: 2, label: '林若悠', version: 'v52' as const };
-    act(() => {
-      dispatchHostMessage(createApplauseHostMessage(owner(1), {
-        type: 'gesture',
-        payload: {
-          anchor: { height: 32, left: 40, top: 80, width: 32 },
-          intent: {
-            kind: 'pointer-start',
-            clientX: 56,
-            clientY: 96,
-            elapsedMs: 0,
-            pointerId: 1,
-            pointerType: 'touch',
-          },
-          target,
-        },
-      }), parent);
-    });
+    act(() => hostGestureStart(parent, 1, 'touch'));
 
-    expect(await screen.findByRole('heading', { name: "Sign in to applaud" })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: signInToApplaud })).toBeInTheDocument();
     const overlay = document.querySelector('.c-dialog__overlay');
     fireEvent.pointerDown(overlay as Element);
 
     await waitFor(() => {
-      expect(screen.queryByRole('heading', { name: "Sign in to applaud" })).not.toBeInTheDocument();
-      expect(postedEmbedMessages(postMessage).some((message) => (
-        message.type === 'surface' && message.payload.surface === 'closed'
-      ))).toBe(true);
+      expect(screen.queryByRole('heading', { name: signInToApplaud })).not.toBeInTheDocument();
+      expect(postedSurface(postMessage, 'closed')).toBe(true);
     });
   });
 });

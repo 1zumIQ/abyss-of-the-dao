@@ -132,52 +132,37 @@ describe('Workshop package availability commands', () => {
       .toEqual(restoreCommandV1);
   });
 
-  it('fails closed on future, invalid, and direction-mismatched commands', () => {
-    expect(softDeleteWorkshopPackageCommandCodec.safeDecode({
-      schemaVersion: 2,
-      data: softDeleteCommandV1,
-    }).success).toBe(false);
-    expect(softDeleteWorkshopPackageCommandCodec.safeDecode({
-      schemaVersion: 3,
-      data: softDeleteCommandV1,
-    }).success).toBe(false);
-    expect(softDeleteWorkshopPackageCommandCodec.safeDecode({
-      schemaVersion: 1,
-      data: { ...softDeleteCommandV1, mutationId: 'not-a-uuid' },
-    }).success).toBe(false);
-    expect(softDeleteWorkshopPackageCommandCodec.safeDecode({
-      schemaVersion: 1,
-      data: { ...softDeleteCommandV1, expectedAvailability: 'withdrawn' },
-    }).success).toBe(false);
+  it.each([
+    ['a future schema version 2', 2, softDeleteCommandV1],
+    ['a future schema version 3', 3, softDeleteCommandV1],
+    ['an invalid mutation ID', 1, { ...softDeleteCommandV1, mutationId: 'not-a-uuid' }],
+    ['a direction-mismatched precondition', 1,
+      { ...softDeleteCommandV1, expectedAvailability: 'withdrawn' }],
+  ])('fails closed on a soft-delete command with %s', (_case, schemaVersion, data) => {
+    expect(softDeleteWorkshopPackageCommandCodec.safeDecode({ schemaVersion, data }).success)
+      .toBe(false);
   });
 });
 
 describe('Workshop package availability state and HTTP responses', () => {
-  it('requires availability, deletion, revision, and mutation lineage consistency', () => {
+  it('parses a consistent withdrawn state and strips additive fields', () => {
     expect(workshopPackageModerationStateSchemaV1.parse({
       ...withdrawnState,
       additiveState: true,
     })).toEqual(withdrawnState);
-    expect(workshopPackageModerationStateSchemaV1.safeParse({
-      ...availableState,
-      availability: 'withdrawn',
-    }).success).toBe(false);
-    expect(workshopPackageModerationStateSchemaV1.safeParse({
-      ...withdrawnState,
-      deletedAt: availableAt,
-    }).success).toBe(false);
-    expect(workshopPackageModerationMutationSchemaV1.safeParse({
-      sourceCommandSchemaVersion: 2,
-      mutationId,
-      changed: true,
-      state: withdrawnState,
-    }).success).toBe(false);
-    expect(workshopPackageModerationMutationSchemaV1.safeParse({
-      sourceCommandSchemaVersion: 1,
-      mutationId: null,
-      changed: true,
-      state: withdrawnState,
-    }).success).toBe(false);
+  });
+
+  it.each([
+    ['a withdrawn state without deletion', workshopPackageModerationStateSchemaV1,
+      { ...availableState, availability: 'withdrawn' }],
+    ['a deletion time that differs from the availability time', workshopPackageModerationStateSchemaV1,
+      { ...withdrawnState, deletedAt: availableAt }],
+    ['a mutation from a future command schema', workshopPackageModerationMutationSchemaV1,
+      { sourceCommandSchemaVersion: 2, mutationId, changed: true, state: withdrawnState }],
+    ['a changed mutation without a mutation ID', workshopPackageModerationMutationSchemaV1,
+      { sourceCommandSchemaVersion: 1, mutationId: null, changed: true, state: withdrawnState }],
+  ] as const)('rejects %s', (_case, schema, value) => {
+    expect(schema.safeParse(value).success).toBe(false);
   });
 
   it('round-trips v1 HTTP responses and strips additive owned fields', () => {
@@ -209,8 +194,6 @@ describe('Workshop package availability state and HTTP responses', () => {
       ...encoded, schemaVersion: 2,
     }).success).toBe(false);
   });
-
-
 });
 
 describe('Workshop package availability audit', () => {
@@ -243,7 +226,6 @@ describe('Workshop package availability audit', () => {
     };
     expect(workshopModerationAuditCodec.encode(offsetAudit).data.commandLineage)
       .toEqual(offsetAudit.commandLineage);
-
   });
 
   it.each([
@@ -282,15 +264,9 @@ describe('Workshop package availability audit', () => {
     }).success).toBe(false);
   });
 
-  it('fails closed on unknown audit versions', () => {
-    expect(workshopModerationAuditCodec.safeDecode({
-      schemaVersion: 2,
-      data: auditV1,
-    }).success).toBe(false);
-    expect(workshopModerationAuditCodec.safeDecode({
-      schemaVersion: 3,
-      data: auditV1,
-    }).success).toBe(false);
+  it.each([2, 3])('fails closed on unknown audit version %i', (schemaVersion) => {
+    expect(workshopModerationAuditCodec.safeDecode({ schemaVersion, data: auditV1 }).success)
+      .toBe(false);
   });
 });
 
@@ -316,36 +292,28 @@ describe('Workshop package governance responses', () => {
     });
   });
 
-  it('rejects inconsistent current rows and future response versions', () => {
-    expect(workshopPackageGovernanceItemSchemaV1.safeParse({
-      ...governanceItemV1,
-      availability: 'withdrawn',
-    }).success).toBe(false);
-    expect(workshopPackageGovernanceItemSchemaV1.safeParse({
-      ...governanceItemV1,
-      availabilityRevision: 3,
-    }).success).toBe(false);
-    expect(workshopPackageGovernanceItemSchemaV1.safeParse({
-      ...governanceItemV1,
-      publisherDisplayName: null,
-    }).success).toBe(false);
-    expect(workshopPackageGovernanceItemSchemaV1.safeParse({
-      ...governanceItemV1,
-      packageId: 'dlc:daoyuan.snow',
-      packageType: 'dlc',
-    }).success).toBe(false);
+  it.each([
+    ['a withdrawn availability with an even revision', { availability: 'withdrawn' }],
+    ['an available row with an odd revision', { availabilityRevision: 3 }],
+    ['a mod without a publisher display name', { publisherDisplayName: null }],
+    ['a DLC row with a publisher display name', { packageId: 'dlc:daoyuan.snow', packageType: 'dlc' }],
+  ])('rejects %s', (_case, patch) => {
+    expect(workshopPackageGovernanceItemSchemaV1.safeParse({ ...governanceItemV1, ...patch }).success)
+      .toBe(false);
+  });
+
+  it('accepts a DLC row without a publisher display name', () => {
     expect(workshopPackageGovernanceItemSchemaV1.safeParse({
       ...governanceItemV1,
       packageId: 'dlc:daoyuan.snow',
       packageType: 'dlc',
       publisherDisplayName: null,
     }).success).toBe(true);
+  });
+
+  it.each([2, 3])('fails closed on governance response version %i', (schemaVersion) => {
     expect(workshopPackageGovernanceResponseCodec.safeDecode({
-      schemaVersion: 2,
-      data: { items: [governanceItemV1], nextCursor: null },
-    }).success).toBe(false);
-    expect(workshopPackageGovernanceResponseCodec.safeDecode({
-      schemaVersion: 3,
+      schemaVersion,
       data: { items: [governanceItemV1], nextCursor: null },
     }).success).toBe(false);
   });

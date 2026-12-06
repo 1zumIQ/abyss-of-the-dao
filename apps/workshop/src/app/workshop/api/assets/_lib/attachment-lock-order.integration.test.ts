@@ -1,28 +1,28 @@
 import { createHash } from 'node:crypto';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { drizzle } from 'drizzle-orm/pglite';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { drizzleDraftAdmission } from '@daoyuan/editor/authoring/server/drizzle-draft-admission';
 import { applyDraftUpdate } from '@daoyuan/editor/authoring/server/drizzle-draft-write';
 import { createWorkshopPackageDraft } from '@daoyuan/editor/authoring/server/package-create';
-import {
-  WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS,
-} from '@daoyuan/domain/assets';
-import {
-  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
-} from '@daoyuan/domain/normalized-image';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import * as workshopSchema from '@daoyuan/database/workshop/schema';
-import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
-import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
+import {
+  inLoggedTransaction as inLoggedDatabaseTransaction,
+  type QueryLogEntry,
+} from '@daoyuan/database/testing/workshop/query-log';
 
 import {
   createDrizzleWorkshopImageAttachmentPersistence,
 } from '@daoyuan/assets/server/drizzle-attachment-persistence';
 import { unwrapImagePersistenceResult } from '@daoyuan/assets/server/operation-primitives';
+
+import {
+  seedReadyPrivateImage as seedReadyImage,
+  seedWorkshopAccounts,
+  openWorkshopPersistenceDatabasePerTest,
+} from '../../../../../../tooling/testing/workshop-persistence-fixture';
 
 const draftUpdates = Object.freeze({ apply: applyDraftUpdate });
 
@@ -55,29 +55,28 @@ const otherAdmin: WorkshopActor = {
 const SOURCE_BYTES = 1_024;
 const NORMALIZED_BYTES = 4_096;
 
-type QueryLogEntry = Readonly<{ query: string; params: readonly unknown[] }>;
-
-let testDatabase: WorkshopPGliteTestDatabase;
+const testDatabase = openWorkshopPersistenceDatabasePerTest();
+const { inTransaction } = testDatabase;
 let database: WorkshopPGliteTestDatabase['database'];
 
 beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
   database = testDatabase.database;
-  await database.exec(`
-    insert into workshop_publisher_profiles (
-      profile_id, discord_subject_key, publisher_id,
-      last_known_username, last_known_display_name
-    ) values
-      (
-        '${profileId}', 'dsk_v1_${'c'.repeat(64)}', '${publisherId}', 'snow', 'Snow'
-      ),
-      (
-        '${otherProfileId}', 'dsk_v1_${'d'.repeat(64)}', '${otherPublisherId}',
-        'rain', 'Rain'
-      );
-    insert into workshop_profile_usage (profile_id) values
-      ('${profileId}'), ('${otherProfileId}');
-  `);
+  await seedWorkshopAccounts(testDatabase, [
+    {
+      profileId,
+      discordSubjectKey: `dsk_v1_${'c'.repeat(64)}`,
+      publisherId,
+      lastKnownUsername: 'snow',
+      lastKnownDisplayName: 'Snow',
+    },
+    {
+      profileId: otherProfileId,
+      discordSubjectKey: `dsk_v1_${'d'.repeat(64)}`,
+      publisherId: otherPublisherId,
+      lastKnownUsername: 'rain',
+      lastKnownDisplayName: 'Rain',
+    },
+  ]);
   const authoringIds = [packageRecordId, workItemId, draftId][Symbol.iterator]();
   await inTransaction((transaction) => createWorkshopPackageDraft(
     admin,
@@ -95,29 +94,11 @@ beforeEach(async () => {
   ));
 });
 
-afterEach(async () => {
-  await testDatabase.close();
-});
-
-function inTransaction<Result>(
-  operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
-): Promise<Result> {
-  return testDatabase.execute((workshopDatabase) => workshopDatabase.transaction(operation));
-}
-
 function inLoggedTransaction<Result>(
   entries: QueryLogEntry[],
   operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
 ): Promise<Result> {
-  const loggedDatabase = drizzle(database, {
-    schema: workshopSchema,
-    logger: {
-      logQuery(query, params) {
-        entries.push({ query, params: [...params] });
-      },
-    },
-  });
-  return (loggedDatabase as unknown as WorkshopDatabase).transaction(operation);
+  return inLoggedDatabaseTransaction(database, entries, operation);
 }
 
 type UnknownRow = Readonly<Record<string, unknown>>;
@@ -181,7 +162,7 @@ function withPreliminaryOwnerDrift(
   }) as WorkshopDatabaseTransaction;
 }
 
-async function seedReadyPrivateImage(input: Readonly<{
+function seedReadyPrivateImage(input: Readonly<{
   ownerProfileId: string;
   uploadIntentId: string;
   clientRequestId: string;
@@ -189,64 +170,14 @@ async function seedReadyPrivateImage(input: Readonly<{
   sha256: string;
   uploadDeadlineAt?: Date;
 }>): Promise<void> {
-  const peakReservationBytes = SOURCE_BYTES
-    + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
-  const uploadDeadlineAt = input.uploadDeadlineAt
-    ?? new Date(Date.now() + WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS);
-  const createdAt = new Date(
-    uploadDeadlineAt.getTime() - WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS,
-  );
-  await database.exec(`
-    begin;
-    update workshop_profile_usage
-    set private_blob_reserved_bytes = private_blob_reserved_bytes + ${peakReservationBytes}
-    where profile_id = '${input.ownerProfileId}';
-    insert into workshop_image_upload_intents (
-      upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
-      environment, state, declared_byte_length, declared_media_type,
-      reserved_bytes, private_object_id, upload_deadline_at, created_at, updated_at
-    ) values (
-      '${input.uploadIntentId}', '${input.clientRequestId}', '${input.ownerProfileId}',
-      '${packageRecordId}', '${draftId}', 'preview', 'reserved',
-      ${SOURCE_BYTES}, 'image/png', ${peakReservationBytes}, '${input.privateObjectId}',
-      '${uploadDeadlineAt.toISOString()}', '${createdAt.toISOString()}',
-      '${createdAt.toISOString()}'
-    );
-    update workshop_image_upload_intents
-    set state = 'processing', reserved_bytes = ${WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES},
-        updated_at = now()
-    where upload_intent_id = '${input.uploadIntentId}';
-    update workshop_profile_usage
-    set private_blob_reserved_bytes = private_blob_reserved_bytes - ${SOURCE_BYTES}
-    where profile_id = '${input.ownerProfileId}';
-    insert into workshop_private_image_objects (
-      private_object_id, source_upload_intent_id, owner_profile_id, package_record_id,
-      environment, pathname, blob_id, sha256, normalizer_version,
-      width, height, byte_length, blur_data_url
-    ) values (
-      '${input.privateObjectId}', '${input.uploadIntentId}', '${input.ownerProfileId}',
-      '${packageRecordId}', 'preview',
-      'packages/${packageRecordId}/drafts/${draftId}/assets/${input.privateObjectId}/${input.sha256}.webp',
-      'sha256:${input.sha256}', '${input.sha256}', 'static-lossless-webp-v3',
-      64, 64, ${NORMALIZED_BYTES}, 'data:image/webp;base64,AAAA'
-    );
-    update workshop_profile_usage
-    set private_blob_reserved_bytes = private_blob_reserved_bytes
-          - ${WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES},
-        unpublished_private_blob_bytes = unpublished_private_blob_bytes + ${NORMALIZED_BYTES}
-    where profile_id = '${input.ownerProfileId}';
-    update workshop_image_upload_intents
-    set reserved_bytes = 0, quota_released_at = now(), updated_at = now()
-    where upload_intent_id = '${input.uploadIntentId}';
-    update workshop_private_image_objects
-    set state = 'active', blob_url = 'https://private.example/${input.privateObjectId}',
-        etag = 'image-etag', unreferenced_at = now(), updated_at = now()
-    where private_object_id = '${input.privateObjectId}';
-    update workshop_image_upload_intents
-    set state = 'ready', ready_at = now(), updated_at = now()
-    where upload_intent_id = '${input.uploadIntentId}';
-    commit;
-  `);
+  return seedReadyImage(database, {
+    ...input,
+    packageRecordId,
+    draftId,
+    sourceBytes: SOURCE_BYTES,
+    normalizedBytes: NORMALIZED_BYTES,
+    etag: 'image-etag',
+  });
 }
 
 function createImageService(attachedAt: Date) {

@@ -8,6 +8,10 @@ import {
   postEmbedError,
 } from '@daoyuan/modal/embed/ui/modal-bridge';
 
+import { translate } from '@daoyuan/i18n/core';
+import { modalMessages } from '@daoyuan/modal/messages';
+import { messages } from '@/app/workshop/_lib/application-messages';
+
 import WorkshopModalEntryEmbedError from './error';
 import WorkshopModalEntryEmbedLoading from './loading';
 import WorkshopModalEntryEmbedNotFound from './not-found';
@@ -24,12 +28,14 @@ describe('Workshop modal embed states', () => {
     vi.mocked(postEmbedError).mockClear();
   });
 
-  it('keeps loading and not-found surfaces closeable', () => {
-    const { rerender } = render(<WorkshopModalEntryEmbedLoading />);
+  it('marks the loading surface busy', () => {
+    render(<WorkshopModalEntryEmbedLoading />);
     expect(screen.getByRole('dialog')).toHaveAttribute('aria-busy', 'true');
+  });
 
-    rerender(<WorkshopModalEntryEmbedNotFound />);
-    fireEvent.click(screen.getByRole('button', { name: "Close details" }));
+  it('closes the host modal from the not-found surface', () => {
+    render(<WorkshopModalEntryEmbedNotFound />);
+    fireEvent.click(screen.getByRole('button', { name: translate(modalMessages, 'en', 'closeDetails') }));
     expect(postEmbedClose).toHaveBeenCalledOnce();
   });
 
@@ -49,10 +55,11 @@ describe('Workshop modal embed states', () => {
     await waitFor(() => {
       expect(consoleError).toHaveBeenCalledWith(expect.stringContaining('registry.render_embed_entry failed'), error);
     });
+    // The shared diagnostics catalog is private to @daoyuan/ui.
     fireEvent.click(screen.getByText('Diagnostics'));
     expect(screen.getByText(/Operation：render_embed_entry/u)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: "Retry" }));
+    fireEvent.click(screen.getByRole('button', { name: translate(messages, 'en', 'workshopembedaccessgate.tryAgain') }));
     expect(retry).toHaveBeenCalledOnce();
     consoleError.mockRestore();
   });

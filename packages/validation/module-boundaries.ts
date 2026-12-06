@@ -33,6 +33,7 @@ export default {
       'schema.text',
     ],
     'validation.server': [
+      'schema.deep-freeze',
       'content.workshop-identity',
       'domain.entry-content.resource',
       'assets.server',

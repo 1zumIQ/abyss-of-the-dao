@@ -17,6 +17,9 @@ import {
   type WorkshopDymodTavernIncompatibilityFinding,
 } from './support';
 
+const regexFieldsSchemaV1 = workshopTavernRegexSchemaV1.omit({ id: true, scriptName: true, enabled: true, });
+const regexFieldsSchemaV2 = workshopTavernRegexSchemaV2.omit({ id: true, scriptName: true, enabled: true, });
+
 export { workshopDymodRegexEntrySchemaV1 };
 
 export const workshopDymodRegexObservableSourceSchemaV1 =
@@ -49,11 +52,7 @@ function regexFieldsCandidate(
 export function projectRegexFieldsV1(
   source: WorkshopDymodRegexEntryV1,
 ): Omit<WorkshopTavernRegexV1, 'id' | 'scriptName' | 'enabled'> {
-  return workshopTavernRegexSchemaV1.omit({
-    id: true,
-    scriptName: true,
-    enabled: true,
-  }).parse(regexFieldsCandidate(source));
+  return regexFieldsSchemaV1.parse(regexFieldsCandidate(source));
 }
 
 function regexProjectionFindings(
@@ -78,11 +77,7 @@ export function prepareRegexProjection(
   return Object.freeze({
     kind: 'regex',
     source,
-    target: workshopTavernRegexSchemaV2.omit({
-      id: true,
-      scriptName: true,
-      enabled: true,
-    }).safeParse({
+    target: regexFieldsSchemaV2.safeParse({
       ...regexFieldsCandidate(source),
       substituteRegex: source.substituteRegex,
     }),

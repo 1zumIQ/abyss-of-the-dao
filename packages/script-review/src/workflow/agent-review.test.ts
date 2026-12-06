@@ -45,17 +45,24 @@ const subject = {
 };
 
 describe('Script Review Agent policy', () => {
-  it('allows only reading, searching, checking a draft, commands in the sandbox and classifying chosen lines', () => {
-    for (const name of ['read', 'ls', 'find', 'grep', 'check_review_answer', 'run_command', 'classify_risk']) {
+  // Only reading, searching, checking a draft, commands in the sandbox and classifying chosen lines.
+  it.each(['read', 'ls', 'find', 'grep', 'check_review_answer', 'run_command', 'classify_risk'])(
+    'offers %s to a review that classifies',
+    (name) => {
       expect(scriptReviewAgentToolOffered(name, true)).toBe(true);
-    }
-    for (const name of ['write', 'edit', 'delete', 'exec', 'publish', 'activate_skill', 'run_skill_script', 'fetch', 'set_context', 'unknown']) {
+    },
+  );
+
+  it.each(['write', 'edit', 'delete', 'exec', 'publish', 'activate_skill', 'run_skill_script', 'fetch', 'set_context', 'unknown'])(
+    'never offers %s',
+    (name) => {
       expect(scriptReviewAgentToolOffered(name, false)).toBe(false);
       expect(scriptReviewAgentToolOffered(name, true)).toBe(false);
-    }
-    // The classifier is offered only when classification was left to the Agent.
+    },
+  );
+
+  it('offers the classifier only when classification was left to the Agent', () => {
     expect(scriptReviewAgentToolOffered('classify_risk', false)).toBe(false);
-    expect(scriptReviewAgentToolOffered('classify_risk', true)).toBe(true);
     expect(scriptReviewAgentToolOffered('read', false)).toBe(true);
   });
 
@@ -98,7 +105,8 @@ describe('Script Review Agent policy', () => {
     }
   });
 
-  it.each(['script-review-risk-v1', 'script-review-risk-v2'])('keeps probabilities with their own question definitions: %s', (questionSetId) => {
+  /** The materials for a submission without a README whose classification used `questionSetId`. */
+  function classifiedMaterials(questionSetId: string) {
     const files = scriptReviewAgentMaterials({
       attemptId,
       subject: { ...subject, readme: null },
@@ -111,23 +119,33 @@ describe('Script Review Agent policy', () => {
         bypassScore: 0.9,
       },
     });
-    expect(files.map(({ path }) => path)).not.toContain('package/README.md');
-    const hints = JSON.parse(files.find(({ path }) => path === 'evidence/classifier-hints.json')!.content);
+    return {
+      paths: files.map(({ path }) => path),
+      hints: JSON.parse(files.find(({ path }) => path === 'evidence/classifier-hints.json')!.content),
+    };
+  }
+
+  it.each(['script-review-risk-v1', 'script-review-risk-v2'])('keeps probabilities apart from findings: %s', (questionSetId) => {
+    const { paths, hints } = classifiedMaterials(questionSetId);
+    expect(paths).not.toContain('package/README.md');
     expect(hints).toMatchObject({
       note: expect.stringContaining('not findings'),
       questionSetId,
       scripts: [{ entryId: scriptA, risks: [{ questionId: 'remote_code', probability: 0.1 }] }],
     });
-    // A durable classify step may replay v1. Never reinterpret its scores using changed v2 predicates.
-    if (questionSetId === 'script-review-risk-v1') {
-      expect(hints.questions).toBeNull();
-      expect(hints.coverage).toBeNull();
-    } else {
-      expect(hints.questions).toEqual(expect.arrayContaining([
-        expect.objectContaining({ name: 'remote_code', instructions: expect.any(String) }),
-      ]));
-      expect(hints.coverage).toContain('script fields');
-    }
+  });
+
+  it('never reinterprets replayed v1 probabilities with the changed v2 questions', () => {
+    // A durable classify step may replay v1.
+    expect(classifiedMaterials('script-review-risk-v1').hints).toMatchObject({ questions: null, coverage: null });
+  });
+
+  it('defines the v2 questions beside their probabilities', () => {
+    const { hints } = classifiedMaterials('script-review-risk-v2');
+    expect(hints.questions).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: 'remote_code', instructions: expect.any(String) }),
+    ]));
+    expect(hints.coverage).toContain('script fields');
   });
 
   it('gives each script its classifier input, on authored lines, when classification was left to the Agent', () => {
@@ -167,7 +185,7 @@ describe('Script Review Agent policy', () => {
     }
   });
 
-  it('requires one summary per script and strips anything the answer adds', () => {
+  describe('the answer schema for two scripts', () => {
     const schema = scriptReviewAgentAnswerSchema({
       scriptEntryIds: [scriptA, scriptB],
       derivedViews: [{ entryId: scriptA, derivedViewId: 'webcrack' }],
@@ -179,17 +197,24 @@ describe('Script Review Agent policy', () => {
       scripts: [{ entryId: scriptA, summary: 'Counts rounds.' }, { entryId: scriptB, summary: 'Beacons a key.' }],
       comments: [],
     };
-    // A turn cannot settle, approve or mark anything: unknown keys never leave the schema.
-    expect(schema.parse({ ...answer, status: 'completed', approved: true })).toEqual(answer);
-    expect(schema.safeParse({ ...answer, scripts: [answer.scripts[0], answer.scripts[0]] }).success).toBe(false);
-    expect(schema.safeParse({ ...answer, scripts: [answer.scripts[0]] }).success).toBe(false);
-    expect(schema.safeParse({
-      ...answer,
-      comments: [{
-        title: 'x', riskLevel: 'high', entryId: 'entry_unknown', view: { kind: 'original' },
-        location: { startLine: 1, startColumn: 1, endLine: 1, endColumn: 2 }, explanation: 'x', evidence: 'demonstrated',
+
+    it('strips anything the answer adds', () => {
+      // A turn cannot settle, approve or mark anything: unknown keys never leave the schema.
+      expect(schema.parse({ ...answer, status: 'completed', approved: true })).toEqual(answer);
+    });
+
+    it.each([
+      ['a script summarized twice', { scripts: [answer.scripts[0], answer.scripts[0]] }],
+      ['a script left unsummarized', { scripts: [answer.scripts[0]] }],
+      ['a comment on an unknown script', {
+        comments: [{
+          title: 'x', riskLevel: 'high', entryId: 'entry_unknown', view: { kind: 'original' },
+          location: { startLine: 1, startColumn: 1, endLine: 1, endColumn: 2 }, explanation: 'x', evidence: 'demonstrated',
+        }],
       }],
-    }).success).toBe(false);
+    ])('rejects %s', (_case, change) => {
+      expect(schema.safeParse({ ...answer, ...change }).success).toBe(false);
+    });
   });
 
   it('reads each cited view once, originals first, and returns snippets in answer order', async () => {

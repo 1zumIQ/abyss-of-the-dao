@@ -55,7 +55,7 @@ test('mobile installation status sits beside the install button', async ({ page 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(fixture.origin);
   const hero = page.getByRole('banner');
-  const install = hero.getByRole('button', { name: '安装', exact: true });
+  const install = hero.getByRole('button', { name: fixtureInstallLabel.zh, exact: true });
   const status = hero.getByRole('status');
   await expect(status).toBeVisible();
   const buttonBounds = (await install.boundingBox())!;

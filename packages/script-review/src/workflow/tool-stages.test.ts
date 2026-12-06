@@ -104,22 +104,20 @@ describe('Script Review tool stages', () => {
     expect(sandbox.release).toHaveBeenCalledOnce();
   });
 
-  it('reports unavailable or mismatched source as a final failure without a Sandbox', async () => {
-    for (const read of [
-      async () => ({ ok: false, code: 'snapshot_mismatch' }),
-      async () => ({ ok: true, value: [scripts[0]] }),
-    ]) {
-      const { stages, openSandbox } = harness({ read });
-      await expect(stages.originalScan(input)).resolves.toEqual({
-        outcome: 'failed',
-        failure: {
-          code: 'SCRIPT_REVIEW_SOURCE_UNAVAILABLE',
-          retryable: false,
-          safeMessage: 'The submitted script source could not be verified',
-        },
-      });
-      expect(openSandbox).not.toHaveBeenCalled();
-    }
+  it.each([
+    ['unavailable', async () => ({ ok: false, code: 'snapshot_mismatch' })],
+    ['mismatched', async () => ({ ok: true, value: [scripts[0]] })],
+  ])('reports %s source as a final failure without a Sandbox', async (_case, read) => {
+    const { stages, openSandbox } = harness({ read });
+    await expect(stages.originalScan(input)).resolves.toEqual({
+      outcome: 'failed',
+      failure: {
+        code: 'SCRIPT_REVIEW_SOURCE_UNAVAILABLE',
+        retryable: false,
+        safeMessage: 'The submitted script source could not be verified',
+      },
+    });
+    expect(openSandbox).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -160,29 +158,27 @@ describe('Script Review tool stages', () => {
     expect(sandbox.release).toHaveBeenCalledOnce();
   });
 
-  it('gives each job at most the time left in its stage run', async () => {
+  /** Each job takes `minutes` of the stage run's clock. */
+  function clockedHarness(minutes: number) {
     let clock = 0;
-    const { stages, sandbox } = harness({
+    return harness({
       now: () => clock,
       run: async () => {
-        clock += 11 * 60_000;
+        clock += minutes * 60_000;
         return exited(scan());
       },
     });
+  }
+
+  it('gives each job at most the time left in its stage run', async () => {
+    const { stages, sandbox } = clockedHarness(11);
 
     await expect(stages.originalScan(input)).resolves.toMatchObject({ outcome: 'succeeded' });
     expect(sandbox.run.mock.calls.map(([, timeoutMs]) => timeoutMs)).toEqual([120_000, 60_000]);
   });
 
   it('ends the stage as a visible timeout before the core step times out', async () => {
-    let clock = 0;
-    const { stages, sandbox } = harness({
-      now: () => clock,
-      run: async () => {
-        clock += 12 * 60_000;
-        return exited(scan());
-      },
-    });
+    const { stages, sandbox } = clockedHarness(12);
 
     await expect(stages.originalScan(input)).resolves.toMatchObject({
       outcome: 'failed',
@@ -306,15 +302,21 @@ describe('Script Review tool stages', () => {
       value: 'https://example.top/a',
       spans: [span(1, 6, 29)],
     };
+    // The original script carries the eval warning; both views add the URL indicator.
+    const run = async (job: ScriptReviewRunnerJob) => exited(job.code === 'eval(input);'
+      ? scan([evalWarning])
+      : scan([evalWarning], [fetchIndicator]));
+
+    /** A harness whose review workspace holds both webcrack views of the first script. */
+    async function withViews() {
+      const tools = harness({ run });
+      await tools.derivedViews.write(views[0]!, 'fetch("https://example.top/a"); eval(input);');
+      await tools.derivedViews.write(views[1]!, 'fetch("https://example.top/a");');
+      return tools;
+    }
 
     it('reports only findings the original view lacks, once per script', async () => {
-      const { stages, derivedViews, sandbox } = harness({
-        run: async (job) => exited(job.code === 'eval(input);'
-          ? scan([evalWarning])
-          : scan([evalWarning], [fetchIndicator])),
-      });
-      await derivedViews.write(views[0]!, 'fetch("https://example.top/a"); eval(input);');
-      await derivedViews.write(views[1]!, 'fetch("https://example.top/a");');
+      const { stages, sandbox } = await withViews();
 
       const result = await stages.derivedScan({ ...input, derivedViews: views });
       expect(result).toMatchObject({
@@ -338,17 +340,12 @@ describe('Script Review tool stages', () => {
     });
 
     it('reuses a succeeded original scan as the baseline instead of rescanning the original', async () => {
-      const run = async (job: ScriptReviewRunnerJob) => exited(job.code === 'eval(input);'
-        ? scan([evalWarning])
-        : scan([evalWarning], [fetchIndicator]));
       const original = harness({ run });
       const scanned = await original.stages.originalScan(input);
       if (scanned.outcome !== 'succeeded') throw new Error('Expected the original scan to succeed');
       expect(Object.keys(scanned.output.findingKeys ?? {}).sort()).toEqual([scriptA, scriptB].sort());
 
-      const derived = harness({ run });
-      await derived.derivedViews.write(views[0]!, 'fetch("https://example.top/a"); eval(input);');
-      await derived.derivedViews.write(views[1]!, 'fetch("https://example.top/a");');
+      const derived = await withViews();
       const reused = await derived.stages.derivedScan({
         ...input,
         derivedViews: views,
@@ -359,7 +356,6 @@ describe('Script Review tool stages', () => {
         outcome: 'succeeded',
         output: { comments: [{ title: 'Network address', view: { kind: 'derived', derivedViewId: 'webcrack' } }] },
       });
-      expect(reused.outcome === 'succeeded' ? reused.output.comments : []).toHaveLength(1);
       expect(derived.sandbox.run.mock.calls.map(([job]) => job.code)).toEqual([
         'fetch("https://example.top/a"); eval(input);',
         'fetch("https://example.top/a");',
@@ -367,17 +363,10 @@ describe('Script Review tool stages', () => {
     });
 
     it('scans the original itself when the baseline lacks a script, never assuming it clean', async () => {
-      const { stages, derivedViews, sandbox } = harness({
-        run: async (job) => exited(job.code === 'eval(input);'
-          ? scan([evalWarning])
-          : scan([evalWarning], [fetchIndicator])),
-      });
-      await derivedViews.write(views[0]!, 'fetch("https://example.top/a"); eval(input);');
-      await derivedViews.write(views[1]!, 'fetch("https://example.top/a");');
+      const { stages, sandbox } = await withViews();
 
       const result = await stages.derivedScan({ ...input, derivedViews: views, originalFindingKeys: { [scriptB]: [] } });
       expect(result).toMatchObject({ outcome: 'succeeded', output: { comments: [{ title: 'Network address' }] } });
-      expect(result.outcome === 'succeeded' ? result.output.comments : []).toHaveLength(1);
       expect(sandbox.run.mock.calls.map(([job]) => job.code)).toEqual([
         'eval(input);',
         'fetch("https://example.top/a"); eval(input);',

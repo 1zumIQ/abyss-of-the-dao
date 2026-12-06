@@ -1,37 +1,37 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
-import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
+import { describe, expect, it } from 'vitest';
 import {
   createDrizzleWorkshopOperatorProfileReader,
 } from '@daoyuan/workshop-governance/identity/server/operator-profile';
 
+import {
+  seedWorkshopAccounts,
+  openWorkshopPersistenceDatabasePerTest,
+} from '../../../../../../tooling/testing/workshop-persistence-fixture';
 import { createWorkshopOperatorWhoamiHandler } from './whoami';
 
 const operatorToken = 'b3BlcmF0b3ItdG9rZW4tZm9yLXByZXZpZXctMDEyMzQ1Njc4OQ';
 const profileId = '01890d57-02d8-7cc1-98a1-123456789abc';
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 
-const openDatabases: WorkshopPGliteTestDatabase[] = [];
-
-afterEach(async () => {
-  await Promise.all(openDatabases.splice(0).map((database) => database.close()));
-});
+const testDatabase = openWorkshopPersistenceDatabasePerTest();
 
 describe('Workshop operator whoami', () => {
   it('answers the configured administrator from the Profile store and refuses it once banned', async () => {
-    const testDatabase = await createWorkshopPGliteTestDatabase();
-    openDatabases.push(testDatabase);
     const { database, execute } = testDatabase;
-    await database.query(`
-      insert into workshop_publisher_profiles (
-        profile_id, discord_subject_key, publisher_id,
-        last_known_username, last_known_display_name
-      ) values ($1, $2, $3, 'admin', 'admin')
-    `, [profileId, `dsk_v1_${'a'.repeat(64)}`, publisherId]);
-    await database.query(`
-      insert into workshop_role_grants (role_grant_id, profile_id, role, grant_source)
-      values ('01890d57-02d8-7cc1-98a1-123456789abe', $1, 'admin', 'bootstrap')
-    `, [profileId]);
+    await seedWorkshopAccounts(testDatabase, [{
+      profileId,
+      discordSubjectKey: `dsk_v1_${'a'.repeat(64)}`,
+      publisherId,
+      lastKnownUsername: 'admin',
+      lastKnownDisplayName: 'admin',
+      usage: false,
+      roleGrants: [{
+        roleGrantId: '01890d57-02d8-7cc1-98a1-123456789abe',
+        role: 'admin',
+        grantSource: 'bootstrap',
+        grantedByProfileId: null,
+      }],
+    }]);
     const whoami = createWorkshopOperatorWhoamiHandler({
       admit: async () => {},
       environment: {

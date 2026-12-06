@@ -29,3 +29,16 @@ export function supportsNativeCrypto(required: Readonly<{
   return required.subtle.every((method) => nativeSubtle(method) !== undefined)
     && (required.random ?? []).every((method) => typeof crypto?.[method] === 'function');
 }
+
+// `lib: ES2022` declares neither property, so both are read structurally.
+type BufferState = Readonly<{ resizable?: unknown; detached?: unknown }>;
+
+/** WebCrypto snapshots ordinary views itself. Copy other buffer types for WebIDL compatibility. */
+export function nativeBufferInput(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+  const { buffer } = bytes;
+  if (!(buffer instanceof ArrayBuffer)) return Uint8Array.from(bytes);
+  const { resizable, detached } = buffer as BufferState;
+  return resizable !== true && detached !== true
+    ? bytes as Uint8Array<ArrayBuffer>
+    : Uint8Array.from(bytes);
+}

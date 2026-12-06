@@ -293,17 +293,7 @@ export function createValidationAssetSourcesForDraft(
 }
 
 /** Freezes a validation input the way the Workshop runner does before executing rules. */
-export function deepFreezeValidationInput<Value>(value: Value): Value {
-  const visited = new WeakSet<object>();
-  const freeze = (current: unknown): void => {
-    if (typeof current !== 'object' || current === null || visited.has(current)) return;
-    visited.add(current);
-    for (const child of Object.values(current as Readonly<Record<string, unknown>>)) freeze(child);
-    Object.freeze(current);
-  };
-  freeze(value);
-  return value;
-}
+export { deepFreeze as deepFreezeValidationInput } from '@daoyuan/schema/deep-freeze';
 
 /**
  * An in-memory resource store for tests: content-addressed by the SHA-256 of

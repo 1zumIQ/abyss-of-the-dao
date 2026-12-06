@@ -253,31 +253,25 @@ function createRulesetResult<Finding>(
   });
 }
 
-type Execution<Finding> = Generator<() => MaybePromise<unknown>, RulesetResult<Finding>, unknown>;
-
-// Both runners drive this same ordered execution. Only awaiting an operation
-// differs; ownership, normalization, completion, stopping, and totals live here.
-function* executeRuleset<Input, Finding>(
+export function runRulesetSync<Input, Finding>(
   ruleset: Ruleset<Input, Finding>,
   input: Input,
-  options: RuleExecutionOptions<Finding>,
-  synchronous: boolean,
-): Execution<Finding> {
+  options: RuleExecutionOptions<Finding> = {},
+): RulesetResult<Finding> {
   const results: RuleResult<Finding>[] = [];
   for (const [ordinal, rule] of ruleset.rules.entries()) {
     let result: RuleResult<Finding>;
     try {
-      const operation = () => synchronous ? rule.evaluateSync(input) : rule.evaluate(input);
-      const value: unknown = yield () => options.evaluate
-        ? options.evaluate(operation, rule.definition)
-        : operation();
+      const value = options.evaluate
+        ? requireSynchronous(options.evaluate(() => rule.evaluateSync(input), rule.definition))
+        : rule.evaluateSync(input);
       result = createRuleResult(rule, value, options.normalizeFindings);
     } catch (cause) {
       throw new RuleExecutionError(rule.definition.ruleId, 'evaluate', cause);
     }
     try {
       if (options.onRuleComplete) {
-        yield () => options.onRuleComplete?.(result, ordinal);
+        requireSynchronous(options.onRuleComplete(result, ordinal));
       }
     } catch (cause) {
       throw new RuleExecutionError(rule.definition.ruleId, 'complete', cause);
@@ -288,42 +282,31 @@ function* executeRuleset<Input, Finding>(
   return createRulesetResult(ruleset.rulesetVersion, results);
 }
 
-export function runRulesetSync<Input, Finding>(
-  ruleset: Ruleset<Input, Finding>,
-  input: Input,
-  options: RuleExecutionOptions<Finding> = {},
-): RulesetResult<Finding> {
-  const execution = executeRuleset(ruleset, input, options, true);
-  let step = execution.next();
-  while (!step.done) {
-    let value: unknown;
-    try {
-      value = requireSynchronous(step.value());
-    } catch (cause) {
-      execution.throw(cause);
-      throw cause;
-    }
-    step = execution.next(value);
-  }
-  return step.value;
-}
-
 export async function runRuleset<Input, Finding>(
   ruleset: Ruleset<Input, Finding>,
   input: Input,
   options: RuleExecutionOptions<Finding> = {},
 ): Promise<RulesetResult<Finding>> {
-  const execution = executeRuleset(ruleset, input, options, false);
-  let step = execution.next();
-  while (!step.done) {
-    let value: unknown;
+  const results: RuleResult<Finding>[] = [];
+  for (const [ordinal, rule] of ruleset.rules.entries()) {
+    let result: RuleResult<Finding>;
     try {
-      value = await step.value();
+      const value = await (options.evaluate
+        ? options.evaluate(() => rule.evaluate(input), rule.definition)
+        : rule.evaluate(input));
+      result = createRuleResult(rule, value, options.normalizeFindings);
     } catch (cause) {
-      execution.throw(cause);
-      throw cause;
+      throw new RuleExecutionError(rule.definition.ruleId, 'evaluate', cause);
     }
-    step = execution.next(value);
+    try {
+      if (options.onRuleComplete) {
+        await options.onRuleComplete(result, ordinal);
+      }
+    } catch (cause) {
+      throw new RuleExecutionError(rule.definition.ruleId, 'complete', cause);
+    }
+    results.push(result);
+    if (options.stopOnError && result.severity === 'error' && result.findings.length > 0) break;
   }
-  return step.value;
+  return createRulesetResult(ruleset.rulesetVersion, results);
 }

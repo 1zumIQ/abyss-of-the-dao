@@ -8,12 +8,6 @@ import {
   listWorkshopPublishersQuerySchemaV1,
   revokeWorkshopPublisherRoleCommandSchemaV1,
   setWorkshopPublisherStatusCommandSchemaV1,
-  workshopPublisherAdminMutationResultSchemaV1,
-  workshopPublisherDetailReadModelSchemaV1,
-  workshopPublisherListReadModelSchemaV1,
-  workshopPublisherPunishmentHistoryReadModelSchemaV1,
-  workshopPublisherWorksReadModelSchemaV1,
-  workshopPublisherRoleHistoryReadModelSchemaV1,
   workshopRoleGrantIdSchema,
   type WorkshopActor,
   type WorkshopPublisherAdminMutationResultV1,
@@ -57,9 +51,7 @@ export function createWorkshopPublisherAdministrationService<Transaction>(
       input: unknown,
     ): Promise<WorkshopPublisherListReadModelV1> {
       const query = listWorkshopPublishersQuerySchemaV1.parse(input);
-      return workshopPublisherListReadModelSchemaV1.parse(
-        await persistence.listPublishers(transaction, actor.profileId, query),
-      );
+      return persistence.listPublishers(transaction, actor.profileId, query);
     },
 
     async getPublisher(
@@ -79,7 +71,7 @@ export function createWorkshopPublisherAdministrationService<Transaction>(
           'The Workshop publisher does not exist',
         );
       }
-      return workshopPublisherDetailReadModelSchemaV1.parse(publisher);
+      return publisher;
     },
 
     async listPunishments(
@@ -102,7 +94,7 @@ export function createWorkshopPublisherAdministrationService<Transaction>(
           'The Workshop publisher does not exist',
         );
       }
-      return workshopPublisherPunishmentHistoryReadModelSchemaV1.parse(history);
+      return history;
     },
 
     async listWorks(
@@ -125,7 +117,7 @@ export function createWorkshopPublisherAdministrationService<Transaction>(
           'The Workshop publisher does not exist',
         );
       }
-      return workshopPublisherWorksReadModelSchemaV1.parse(works);
+      return works;
     },
 
     async listRoleHistory(
@@ -148,7 +140,7 @@ export function createWorkshopPublisherAdministrationService<Transaction>(
           'The Workshop publisher does not exist',
         );
       }
-      return workshopPublisherRoleHistoryReadModelSchemaV1.parse(history);
+      return history;
     },
 
     async setStatus(
@@ -157,13 +149,11 @@ export function createWorkshopPublisherAdministrationService<Transaction>(
       input: unknown,
     ): Promise<WorkshopPublisherAdminMutationResultV1> {
       const command = setWorkshopPublisherStatusCommandSchemaV1.parse(input);
-      return workshopPublisherAdminMutationResultSchemaV1.parse(
-        await persistence.setStatus(transaction, {
-          actorProfileId: actor.profileId,
-          ...command.data,
-          createOccurredAt: () => currentTime(now),
-        }),
-      );
+      return persistence.setStatus(transaction, {
+        actorProfileId: actor.profileId,
+        ...command.data,
+        createOccurredAt: () => currentTime(now),
+      });
     },
 
     async grantRole(
@@ -172,14 +162,12 @@ export function createWorkshopPublisherAdministrationService<Transaction>(
       input: unknown,
     ): Promise<WorkshopPublisherAdminMutationResultV1> {
       const command = grantWorkshopPublisherRoleCommandSchemaV1.parse(input);
-      return workshopPublisherAdminMutationResultSchemaV1.parse(
-        await persistence.mutateRole(transaction, {
-          actorProfileId: actor.profileId,
-          ...command.data,
-          createRoleGrantId: () => workshopRoleGrantIdSchema.parse(generateId()),
-          createOccurredAt: () => currentTime(now),
-        }),
-      );
+      return persistence.mutateRole(transaction, {
+        actorProfileId: actor.profileId,
+        ...command.data,
+        createRoleGrantId: () => workshopRoleGrantIdSchema.parse(generateId()),
+        createOccurredAt: () => currentTime(now),
+      });
     },
 
     async revokeRole(
@@ -188,14 +176,12 @@ export function createWorkshopPublisherAdministrationService<Transaction>(
       input: unknown,
     ): Promise<WorkshopPublisherAdminMutationResultV1> {
       const command = revokeWorkshopPublisherRoleCommandSchemaV1.parse(input);
-      return workshopPublisherAdminMutationResultSchemaV1.parse(
-        await persistence.mutateRole(transaction, {
-          actorProfileId: actor.profileId,
-          ...command.data,
-          createRoleGrantId: () => workshopRoleGrantIdSchema.parse(generateId()),
-          createOccurredAt: () => currentTime(now),
-        }),
-      );
+      return persistence.mutateRole(transaction, {
+        actorProfileId: actor.profileId,
+        ...command.data,
+        createRoleGrantId: () => workshopRoleGrantIdSchema.parse(generateId()),
+        createOccurredAt: () => currentTime(now),
+      });
     },
   });
 }

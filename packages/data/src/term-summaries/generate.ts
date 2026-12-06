@@ -199,7 +199,7 @@ export async function generateTermSummaries(options: GenerateTermSummariesOption
     }
   }
   const preservationFiles = new Map<VersionKey, ExistingSummaryFile>();
-  if (requestedRecordIds.length > 0) {
+  if (ignoreExistingSummaries && requestedRecordIds.length > 0) {
     for (const version of versions) {
       preservationFiles.set(version, readExistingSummaryFile(termSummaryOutputPath(outputRoot, version)));
     }
@@ -608,7 +608,6 @@ function readExistingSummaryFile(pathname: string): ExistingSummaryFile {
 function assignRecord(file: TermSummaryFile, recordId: string, record: TermSummaryRecord | undefined): void {
   if (record) file.records[recordId] = record;
   else delete file.records[recordId];
-  file.records = sortRecordMap(file.records);
 }
 
 function seedExistingRecords(

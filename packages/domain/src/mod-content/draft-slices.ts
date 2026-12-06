@@ -6,11 +6,13 @@ import { z } from 'zod';
 
 import {
   byWorkshopEntryContentVersion,
+  workshopEntryContentSchemaAt,
+  workshopEntryOrderingKeysAt,
   workshopEntryOrderingShapeAt,
   workshopTaggedEntryUnion,
   type WorkshopEntryContentVersion,
 } from '@daoyuan/domain/entry-content';
-import { workshopTaggedAuthoringEntryUnion } from '@daoyuan/domain/entry-content/resource';
+import { draftEntryResourceReferenceMembers, workshopTaggedAuthoringEntryUnion } from '@daoyuan/domain/entry-content/resource';
 
 import {
   assertNoLegacyInlineEntryContent,
@@ -22,7 +24,8 @@ import {
   type AuthoringDraftData,
   type AuthoringDraftEntry,
 } from './draft';
-import { entryIdSchema } from './primitives';
+import { entryIdSchema, WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH, WORKSHOP_PACKAGE_TITLE_MAX_LENGTH } from './primitives';
+import { WORKSHOP_RELEASE_ENTRY_ID_PATTERN } from '@daoyuan/content/workshop-identity';
 import { normalizedTextSchema } from '@daoyuan/schema/text';
 
 export const AuthoringDraftSliceSchemaVersion = 4 as const;
@@ -155,19 +158,8 @@ export function parseAuthoringDraftSlice(
   schemaVersion: AuthoringDraftSlicePersistedSchemaVersion = AuthoringDraftSliceSchemaVersion,
 ) {
   if (!data.present) {
-    if (address.kind === 'entry') {
-      return Object.freeze({
-        kind: 'entry',
-        itemKey: address.itemKey,
-        present: false,
-      });
-    }
-    if (address.kind === 'style') {
-      return Object.freeze({
-        kind: 'style',
-        itemKey: address.itemKey,
-        present: false,
-      });
+    if (address.kind === 'entry' || address.kind === 'style') {
+      return Object.freeze({ kind: address.kind, itemKey: address.itemKey, present: false as const });
     }
     throw new TypeError(`Workshop Draft ${address.kind} slice cannot be absent`);
   }
@@ -230,6 +222,93 @@ export function parseAuthoringDraftSlice(
 export type ParsedAuthoringDraftSliceV1 = ReturnType<
   typeof parseAuthoringDraftSlice
 >;
+
+function record(input: unknown): input is Record<string, unknown> {
+  return input !== null && typeof input === 'object' && !Array.isArray(input);
+}
+
+function stringArray(value: unknown, valid: (item: string) => boolean): value is string[] {
+  return Array.isArray(value) && value.every((item: unknown) => typeof item === 'string' && valid(item));
+}
+
+function asciiLf(value: unknown): value is string {
+  return typeof value === 'string' && /^[\p{ASCII}]*$/u.test(value) && !value.includes('\r');
+}
+
+function supportedTag(version: unknown): version is WorkshopEntryContentVersion {
+  return version === 1 || version === 2 || version === 3;
+}
+
+/** Current slice envelopes whose raw strict JSON identity was already checked by storage. */
+export function parseVerifiedCurrentDraftSlice(address: AuthoringDraftSliceAddressV2, input: unknown): ParsedAuthoringDraftSliceV1 | undefined {
+  if (!record(input) || input.schemaVersion !== 4 || Object.keys(input).length !== 2 || !record(input.data)) return;
+  const data = input.data;
+  if (data.present === false && Object.keys(data).length === 1) return parseAuthoringDraftSlice(address, { present: false });
+  if (data.present !== true || Object.keys(data).length !== 2 || !Object.hasOwn(data, 'value')) return;
+  const { kind, itemKey } = address;
+  const value = data.value;
+  if (kind === 'entry' && record(value)) {
+    const { contentVersion, type, content } = value;
+    if (supportedTag(contentVersion) && (type === 'worldbook' || type === 'character') && Object.keys(value).length === 3) {
+      const parsed = workshopEntryContentSchemaAt(contentVersion, 'draft', type).safeParse(content);
+      if (parsed.success) return Object.freeze({ kind, itemKey, present: true, contentVersion, value: { type, content: parsed.data } as const });
+      return;
+    }
+    if (supportedTag(contentVersion) && (type === 'regex' || (type === 'script' && contentVersion >= 2))) {
+      const { contentVersion: _tag, ...entry } = value;
+      const parsed = draftEntryResourceReferenceMembers[type].safeParse(entry);
+      if (parsed.success) return Object.freeze({ kind, itemKey, present: true, contentVersion, value: parsed.data });
+      return;
+    }
+  }
+  if (kind === 'ordering' && record(value) && supportedTag(value.contentVersion)) {
+    const contentVersion = value.contentVersion;
+    const keys = workshopEntryOrderingKeysAt(contentVersion);
+    const styles = value.styleOrder;
+    if (Object.keys(value).length !== keys.length + 2 || !stringArray(styles, item => draftStylePathSchemaV1.safeParse(item).success)) return;
+    const ordering: OrderingSliceValue = { styleOrder: [...styles] };
+    for (const key of keys) {
+      const ids = value[key];
+      if (!stringArray(ids, id => WORKSHOP_RELEASE_ENTRY_ID_PATTERN.test(id))) return;
+      Object.assign(ordering, { [key]: [...ids] });
+    }
+    return Object.freeze({ kind, itemKey: '', present: true, contentVersion, value: ordering });
+  }
+  if (kind === 'style' && asciiLf(value)) return Object.freeze({ kind, itemKey, present: true, value });
+  if (kind === 'readme' && (value === null || asciiLf(value))) return Object.freeze({ kind, itemKey: '', present: true, value });
+  if (kind === 'basic' && record(value) && Object.keys(value).length === 4 && asciiLf(value.version)
+    && asciiLf(value.displayName) && value.displayName.length <= WORKSHOP_PACKAGE_TITLE_MAX_LENGTH
+    && asciiLf(value.summary) && value.summary.length <= WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH) {
+    const tags = basicDraftSliceValueSchemaV1.shape.tags.safeParse(value.tags);
+    if (tags.success) return Object.freeze({ kind, itemKey: '', present: true,
+      value: { version: value.version, displayName: value.displayName, summary: value.summary, tags: tags.data } });
+  }
+  if (kind === 'relations' && record(value) && Object.keys(value).length === 2) {
+    const dependencies = parseAsciiRelations(value.dependencies);
+    const conflicts = parseAsciiRelations(value.conflicts);
+    if (dependencies && conflicts) return Object.freeze({ kind, itemKey: '', present: true, value: { dependencies, conflicts } });
+  }
+  if (kind === 'assets' && record(value) && !Object.keys(value).length) {
+    return Object.freeze({ kind, itemKey: '', present: true, value: {} });
+  }
+  if (kind === 'opening_presets' && record(value) && Object.keys(value).length === 2
+    && record(value.openingPresets) && !Object.keys(value.openingPresets).length
+    && Array.isArray(value.openingPresetOrder) && !value.openingPresetOrder.length) {
+    return Object.freeze({ kind, itemKey: '', present: true, value: { openingPresets: {}, openingPresetOrder: [] } });
+  }
+  return parseAuthoringDraftSlice(address, { present: true, value });
+}
+
+function parseAsciiRelations(value: unknown): Record<string, string> | undefined {
+  if (!record(value)) return;
+  const relations: Record<string, string> = {};
+  for (const key of Object.keys(value)) {
+    const range = value[key];
+    if (key in Object.prototype || !key || key !== key.trim() || !asciiLf(key) || !asciiLf(range)) return;
+    relations[key] = range;
+  }
+  return relations;
+}
 
 /** The slice data that stores a parsed slice, with its entry-content tag. */
 export function authoringDraftSliceData(slice: ParsedAuthoringDraftSliceV1): AuthoringDraftSliceDataV1 {

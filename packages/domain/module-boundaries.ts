@@ -61,6 +61,7 @@ export default {
       'schema.text',
     ],
     'domain.registry': [
+      'schema.deep-freeze',
       'content.images',
       'content.versioning',
       'content.workshop-identity',
@@ -86,6 +87,7 @@ export default {
     'domain.assets': ['domain.mod-content', 'domain.dymod', 'domain.entry-content.resource', 'domain.normalized-image'],
     'domain.content-diff': ['domain.entry-content', 'domain.mod-content', 'domain.dymod'],
     'domain.content-diff.computation': [
+      'schema.canonical-json',
       'domain.content-diff',
       'domain.dymod',
       'domain.entry-content',
@@ -137,6 +139,7 @@ export default {
       'domain.mod-content',
     ],
     'domain.submission': [
+      'schema.deep-freeze',
       'content.workshop-identity',
       'domain.assets',
       'domain.entry-content.resource',
@@ -162,6 +165,7 @@ export default {
       'domain.mod-content',
     ],
     'domain.entry-index': [
+      'schema.deep-freeze',
       'domain.dymod',
       'domain.entry-content',
       'domain.mod-content',

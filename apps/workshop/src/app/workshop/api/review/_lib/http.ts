@@ -4,6 +4,8 @@ import {
   WorkshopReviewError,
   WorkshopReviewProtocolSchemaVersion,
   workshopReviewErrorCodeSchema,
+  reviewSubmissionEntryRawTransportCodec,
+  type ReviewSubmissionEntryRawTransport,
   type WorkshopReviewErrorCode,
 } from '@daoyuan/review/domain';
 import { ReviewDecisionAnalysisRejectedError } from '@daoyuan/review/server/decision-participant';
@@ -123,15 +125,12 @@ function createWorkshopReviewRawJsonStream(
  * the browser/RSC JSON budget. The caller must keep this response out of React
  * state and provide the route-specific authorization.
  */
-export function workshopReviewRawJsonResponse<Value>(
-  schema: z.ZodType<Value>,
-  input: unknown,
+export function workshopReviewRawJsonResponse(
+  entry: ReviewSubmissionEntryRawTransport,
   init: ResponseInit = {},
 ): Response {
-  const json = JSON.stringify(schema.parse(input));
-  if (json === undefined) {
-    throw new TypeError('Workshop review raw response must serialize to JSON');
-  }
+  // openSubmissionEntry has already checked the native document and raw transport projection.
+  const json = JSON.stringify({ schemaVersion: reviewSubmissionEntryRawTransportCodec.schemaVersion, data: entry });
 
   const bytes = new TextEncoder().encode(json);
   const headers = new Headers(init.headers);

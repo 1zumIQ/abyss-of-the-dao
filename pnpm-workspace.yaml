@@ -31,7 +31,6 @@ catalog:
   # Exact, like webcrack: Script Review reports record these tool versions, and
   # its Sandbox image (apps/workshop/containers/script-review) pins the same.
   '@nodesecure/js-x-ray': 16.2.0
-  canonicalize: ^2.1.0
   '@orama/orama': 3.1.18
   '@orama/stopwords': 3.1.18
   '@orama/tokenizers': 3.1.18

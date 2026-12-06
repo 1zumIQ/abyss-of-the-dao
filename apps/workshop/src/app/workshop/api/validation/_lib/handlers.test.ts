@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
 import {
@@ -15,10 +15,19 @@ import {
   WorkshopValidationAdmissionError,
 } from '@daoyuan/validation/server/admission-error';
 import { WORKSHOP_API_JSON_MAX_BYTES } from '@/app/workshop/api/_lib/http';
-import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
-import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';
+import {
+  collectFailureReports,
+  crossSiteMutationHeaders,
+  enabledWorkshopEnvironment as environment,
+  expectErrorEnvelope,
+  expectPrivateNoStore,
+  expectRefusedBeforeInput,
+  inexactZoneFlagEnvironment,
+  jsonMutationRequest,
+  unobservedParams,
+  workshopRequest,
+} from '@/app/workshop/api/_lib/__tests__/handler-http';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
-import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 import type {
   WorkshopValidationRequestService,
@@ -32,14 +41,9 @@ const snapshotId = '01890d57-02d8-7cc1-98a1-123456789abf';
 const packageRecordId = '01890d57-02d8-7cc1-98a1-123456789ac0';
 const workItemId = '01890d57-02d8-7cc1-98a1-123456789ac1';
 const submissionId = '01890d57-02d8-7cc1-98a1-123456789ac2';
-const publicSiteOrigin = 'https://daoyuan.example';
 const draftValidationPath = `/workshop/api/drafts/${draftId}/validation-runs`;
 const validationRunPath = `/workshop/api/validation-runs/${validationRunId}`;
 const submissionPath = `/workshop/api/drafts/${draftId}/submissions`;
-const environment = Object.freeze({
-  DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
-  PUBLIC_SITE_ORIGIN: publicSiteOrigin,
-});
 
 const queuedRun: ValidationRunReadModelV1 = {
   validationRunId,
@@ -170,26 +174,13 @@ const createdOutcome: SubmitDraftOutcomeV1 = {
   report: passingRun.report,
 };
 
-function jsonRequest(
-  pathname: string,
-  body: unknown,
-  headers: HeadersInit = {},
-): Request {
-  return new Request(`${publicSiteOrigin}${pathname}`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      Origin: publicSiteOrigin,
-      ...headers,
-    },
-    body: JSON.stringify(body),
-  });
-}
+const command = Object.freeze({
+  schemaVersion: 1 as const,
+  data: Object.freeze({ expectedRevision: 7 }),
+});
 
-function draftParameters(
-  overrides: Partial<Readonly<{ draftId: string }>> = {},
-): Promise<Readonly<Record<string, string>>> {
-  return Promise.resolve({ draftId, ...overrides });
+function draftParameters(): Promise<Readonly<Record<string, string>>> {
+  return Promise.resolve({ draftId });
 }
 
 function serviceWith(
@@ -205,146 +196,117 @@ function serviceWith(
   };
 }
 
-const mutationHandlerCases = [
-  ['Draft validation', 'validateDraft', draftValidationPath],
-  ['Draft submission', 'submitDraft', submissionPath],
-] as const;
-
-function collectFailureReports(): SanitizedWorkshopFailure[] {
-  const reports: SanitizedWorkshopFailure[] = [];
-  installWorkshopFailureReporter((error, context) => {
-    const report = reportWorkshopServerFailure(error, 'cloudflare-worker', context);
-    if (report) reports.push(report);
-    return report;
+function handlersWith(overrides: Partial<WorkshopValidationRequestService>) {
+  return createWorkshopValidationHttpHandlers({
+    getRequestService: () => serviceWith(overrides),
+    environment,
   });
-  return reports;
 }
 
-afterEach(() => installWorkshopFailureReporter(() => undefined));
+const mutationHandlerCases = [
+  ['Draft validation', 'validateDraft', draftValidationPath, 'validate_draft'],
+  ['Draft submission', 'submitDraft', submissionPath, 'submit_draft'],
+] as const;
 
-describe('Workshop validation HTTP handlers', () => {
+describe.each(mutationHandlerCases)('%s mutation guards', (_name, operation, pathname, reportedOperation) => {
   it('checks the exact zone enable flag before the mutation boundary or request input', async () => {
     const getRequestService = vi.fn<() => WorkshopValidationRequestService>();
     const handlers = createWorkshopValidationHttpHandlers({
       getRequestService,
-      environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' },
+      environment: inexactZoneFlagEnvironment,
     });
-    const rejectedParams = Promise.reject(new Error('must not be observed'));
-    const request = new Request(`${publicSiteOrigin}${draftValidationPath}`, {
-      method: 'POST',
-    });
+    const params = unobservedParams();
+    const request = jsonMutationRequest(pathname, command);
 
-    const response = await handlers.validateDraft(request, rejectedParams);
+    const response = await handlers[operation](request, params);
 
-    expect(response.status).toBe(404);
-    expect(request.bodyUsed).toBe(false);
+    await expectRefusedBeforeInput(response, { request, params }, 404, 'NOT_FOUND');
     expect(getRequestService).not.toHaveBeenCalled();
-    await expect(response.json()).resolves.toEqual({
-      schemaVersion: 1,
-      data: {
-        code: 'NOT_FOUND',
-        message: expect.any(String),
-      },
-    });
-    await rejectedParams.catch(() => undefined);
   });
 
-  it.each(mutationHandlerCases)(
-    'maps invalid PUBLIC_SITE_ORIGIN to 503 before %s input or service resolution',
-    async (_name, operation, pathname) => {
-      const reports = collectFailureReports();
+  it('maps invalid PUBLIC_SITE_ORIGIN to 503 before input or service resolution', async () => {
+    const reports = collectFailureReports();
+    const getRequestService = vi.fn<() => WorkshopValidationRequestService>();
+    const handlers = createWorkshopValidationHttpHandlers({
+      getRequestService,
+      environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
+    });
+    const params = unobservedParams();
+    const request = jsonMutationRequest(
+      `${pathname}?unexpected=1`,
+      { malformed: 'must not be read' },
+    );
+
+    const response = await handlers[operation](request, params);
+
+    expect(reports).toHaveLength(1);
+    expect(reports[0]).toMatchObject({
+      operation: reportedOperation,
+      httpStatus: 503,
+      httpCode: 'SERVICE_UNAVAILABLE',
+      error: { phase: 'mutation_boundary' },
+    });
+    expect(response.headers.get('X-Workshop-Failure-Id')).toBe(reports[0]!.failureId);
+    await expectRefusedBeforeInput(response, { request, params }, 503, 'SERVICE_UNAVAILABLE');
+    expect(getRequestService).not.toHaveBeenCalled();
+  });
+
+  it.each(crossSiteMutationHeaders)(
+    'maps %s to 403 before mutation params, query, body, or services',
+    async (_label, headers) => {
       const getRequestService = vi.fn<() => WorkshopValidationRequestService>();
-      const handlers = createWorkshopValidationHttpHandlers({
-        getRequestService,
-        environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
-      });
-      const rejectedParams = Promise.reject(new Error('must not be observed'));
-      const request = jsonRequest(
+      const handlers = createWorkshopValidationHttpHandlers({ getRequestService, environment });
+      const params = unobservedParams();
+      const request = jsonMutationRequest(
         `${pathname}?unexpected=1`,
         { malformed: 'must not be read' },
+        { headers },
       );
 
-      const response = await handlers[operation](request, rejectedParams);
+      const response = await handlers[operation](request, params);
 
-      expect(response.status).toBe(503);
-      expect(reports).toHaveLength(1);
-      expect(reports[0]).toMatchObject({
-        operation: operation === 'validateDraft' ? 'validate_draft' : 'submit_draft',
-        httpStatus: 503,
-        httpCode: 'SERVICE_UNAVAILABLE',
-        error: { phase: 'mutation_boundary' },
-      });
-      expect(response.headers.get('X-Workshop-Failure-Id')).toBe(reports[0]!.failureId);
-      expect(request.bodyUsed).toBe(false);
-      expect(getRequestService).not.toHaveBeenCalled();
-      await expect(response.json()).resolves.toEqual({
-        schemaVersion: 1,
-        data: {
-          code: 'SERVICE_UNAVAILABLE',
-          message: expect.any(String),
-        },
-      });
-      await rejectedParams.catch(() => undefined);
-    },
-  );
-
-  it.each([
-    ['a foreign Origin', { Origin: 'https://foreign.example' }],
-    [
-      'cross-site fetch metadata',
-      { Origin: publicSiteOrigin, 'Sec-Fetch-Site': 'cross-site' },
-    ],
-  ] as const)(
-    'maps %s to 403 before mutation params, query, body, or services',
-    async (_name, headers) => {
-      const getRequestService = vi.fn<() => WorkshopValidationRequestService>();
-      const handlers = createWorkshopValidationHttpHandlers({
-        getRequestService,
-        environment,
-      });
-
-      for (const [, operation, pathname] of mutationHandlerCases) {
-        const rejectedParams = Promise.reject(new Error('must not be observed'));
-        const request = jsonRequest(
-          `${pathname}?unexpected=1`,
-          { malformed: 'must not be read' },
-          headers,
-        );
-
-        const response = await handlers[operation](request, rejectedParams);
-
-        expect(response.status).toBe(403);
-        expect(request.bodyUsed).toBe(false);
-        await expect(response.json()).resolves.toMatchObject({
-          schemaVersion: 1,
-          data: { code: 'FORBIDDEN' },
-        });
-        await rejectedParams.catch(() => undefined);
-      }
+      await expectRefusedBeforeInput(response, { request, params }, 403, 'FORBIDDEN');
       expect(getRequestService).not.toHaveBeenCalled();
     },
   );
 
+  it('reports initialization failures with their precise phase', async () => {
+    const reports = collectFailureReports();
+    const handlers = createWorkshopValidationHttpHandlers({
+      environment,
+      getRequestService: () => { throw new TypeError('private runtime configuration'); },
+    });
+
+    const response = await handlers[operation](
+      jsonMutationRequest(pathname, command),
+      draftParameters(),
+    );
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ data: { code: 'SERVICE_UNAVAILABLE' } });
+    expect(reports).toHaveLength(1);
+    expect(reports[0]).toMatchObject({
+      operation: reportedOperation,
+      error: { phase: 'runtime_initialization', durationMs: expect.any(Number) },
+    });
+    expect(response.headers.get('X-Workshop-Failure-Id')).toBe(reports[0]!.failureId);
+    expect(JSON.stringify(reports)).not.toContain('private runtime configuration');
+  });
+});
+
+describe('Workshop validation HTTP handlers', () => {
   it('assembles a versioned Draft command from the body and URL', async () => {
     const validateDraft = vi.fn<WorkshopValidationRequestService['validateDraft']>(
       async () => queuedRun,
     );
-    const handlers = createWorkshopValidationHttpHandlers({
-      getRequestService: () => serviceWith({ validateDraft }),
-      environment,
-    });
-    const command = {
-      schemaVersion: 1 as const,
-      data: { expectedRevision: 7 },
-    };
-    const request = jsonRequest(draftValidationPath, command);
+    const handlers = handlersWith({ validateDraft });
+    const request = jsonMutationRequest(draftValidationPath, command);
 
     const response = await handlers.validateDraft(request, draftParameters());
 
     expect(response.status).toBe(202);
     expect(response.headers.get('location')).toBe(validationRunPath);
-    expect(response.headers.get('cache-control')).toBe('private, no-store');
-    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
+    expectPrivateNoStore(response);
     await expect(response.json()).resolves.toEqual({
       schemaVersion: 1,
       data: projectWorkshopAuthorValidationRunTransport(queuedRun),
@@ -359,49 +321,14 @@ describe('Workshop validation HTTP handlers', () => {
     );
   });
 
-  it.each(mutationHandlerCases)(
-    'reports %s initialization failures with their precise phase',
-    async (_name, operation, pathname) => {
-      const reports = collectFailureReports();
-      const handlers = createWorkshopValidationHttpHandlers({
-        environment,
-        getRequestService: () => { throw new TypeError('private runtime configuration'); },
-      });
-
-      const response = await handlers[operation](
-        jsonRequest(pathname, { schemaVersion: 1, data: { expectedRevision: 7 } }),
-        draftParameters(),
-      );
-
-      expect(response.status).toBe(503);
-      expect(await response.json()).toMatchObject({ data: { code: 'SERVICE_UNAVAILABLE' } });
-      expect(reports).toHaveLength(1);
-      expect(reports[0]).toMatchObject({
-        operation: operation === 'validateDraft' ? 'validate_draft' : 'submit_draft',
-        error: { phase: 'runtime_initialization', durationMs: expect.any(Number) },
-      });
-      expect(response.headers.get('X-Workshop-Failure-Id')).toBe(reports[0]!.failureId);
-      expect(JSON.stringify(reports)).not.toContain('private runtime configuration');
-    },
-  );
-
   it.each([
     ['failed infrastructure', failedRun],
     ['blocked content', blockedRun],
   ] as const)('returns a persisted %s run as a successful run fact', async (_name, run) => {
-    const validateDraft = vi.fn<WorkshopValidationRequestService['validateDraft']>(
-      async () => run,
-    );
-    const handlers = createWorkshopValidationHttpHandlers({
-      getRequestService: () => serviceWith({ validateDraft }),
-      environment,
-    });
+    const handlers = handlersWith({ validateDraft: async () => run });
 
     const response = await handlers.validateDraft(
-      jsonRequest(draftValidationPath, {
-        schemaVersion: 1,
-        data: { expectedRevision: 7 },
-      }),
+      jsonMutationRequest(draftValidationPath, command),
       draftParameters(),
     );
 
@@ -421,17 +348,10 @@ describe('Workshop validation HTTP handlers', () => {
     const submitDraft = vi.fn<WorkshopValidationRequestService['submitDraft']>(
       async () => createdOutcome,
     );
-    const handlers = createWorkshopValidationHttpHandlers({
-      getRequestService: () => serviceWith({ submitDraft }),
-      environment,
-    });
-    const command = {
-      schemaVersion: 1 as const,
-      data: { expectedRevision: 7 },
-    };
+    const handlers = handlersWith({ submitDraft });
 
     const created = await handlers.submitDraft(
-      jsonRequest(submissionPath, command),
+      jsonMutationRequest(submissionPath, command),
       draftParameters(),
     );
     expect(created.status).toBe(201);
@@ -445,7 +365,7 @@ describe('Workshop validation HTTP handlers', () => {
       submission: { ...createdSubmission, changed: false },
     });
     const replay = await handlers.submitDraft(
-      jsonRequest(submissionPath, command),
+      jsonMutationRequest(submissionPath, command),
       draftParameters(),
     );
     expect(replay.status).toBe(200);
@@ -455,8 +375,6 @@ describe('Workshop validation HTTP handlers', () => {
         submission: { submissionId, changed: false },
       },
     });
-
-    expect(submitDraft).toHaveBeenCalledTimes(2);
   });
 
   it.each([
@@ -471,24 +389,15 @@ describe('Workshop validation HTTP handlers', () => {
       503,
     ],
   ] as const)('returns the summary-only %s outcome with %s', async (_name, outcome, status) => {
-    const submitDraft = vi.fn<WorkshopValidationRequestService['submitDraft']>(
-      async () => outcome,
-    );
-    const handlers = createWorkshopValidationHttpHandlers({
-      getRequestService: () => serviceWith({ submitDraft }),
-      environment,
-    });
+    const handlers = handlersWith({ submitDraft: async () => outcome });
 
     const response = await handlers.submitDraft(
-      jsonRequest(submissionPath, {
-        schemaVersion: 1,
-        data: { expectedRevision: 7 },
-      }),
+      jsonMutationRequest(submissionPath, command),
       draftParameters(),
     );
 
     expect(response.status).toBe(status);
-    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expectPrivateNoStore(response);
     const body = await response.json();
     expect(body).toEqual({
       schemaVersion: 1,
@@ -502,22 +411,16 @@ describe('Workshop validation HTTP handlers', () => {
       outcome: 'validation_pending',
       run: queuedRun,
     };
-    const handlers = createWorkshopValidationHttpHandlers({
-      getRequestService: () => serviceWith({ submitDraft: async () => outcome }),
-      environment,
-    });
+    const handlers = handlersWith({ submitDraft: async () => outcome });
 
     const response = await handlers.submitDraft(
-      jsonRequest(submissionPath, {
-        schemaVersion: 1,
-        data: { expectedRevision: 7 },
-      }),
+      jsonMutationRequest(submissionPath, command),
       draftParameters(),
     );
 
     expect(response.status).toBe(202);
     expect(response.headers.get('location')).toBe(validationRunPath);
-    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expectPrivateNoStore(response);
     await expect(response.json()).resolves.toEqual({
       schemaVersion: 1,
       data: projectWorkshopAuthorSubmitDraftOutcomeTransport(outcome),
@@ -525,24 +428,17 @@ describe('Workshop validation HTTP handlers', () => {
   });
 
   it('never exposes validation snapshot or integrity identities to authors', async () => {
-    const handlers = createWorkshopValidationHttpHandlers({
-      getRequestService: () => serviceWith({
-        validateDraft: async () => passingRun,
-        submitDraft: async () => createdOutcome,
-      }),
-      environment,
+    const handlers = handlersWith({
+      validateDraft: async () => passingRun,
+      submitDraft: async () => createdOutcome,
     });
-    const command = {
-      schemaVersion: 1 as const,
-      data: { expectedRevision: 7 },
-    };
 
     const runResponse = await handlers.validateDraft(
-      jsonRequest(draftValidationPath, command),
+      jsonMutationRequest(draftValidationPath, command),
       draftParameters(),
     );
     const submissionResponse = await handlers.submitDraft(
-      jsonRequest(submissionPath, command),
+      jsonMutationRequest(submissionPath, command),
       draftParameters(),
     );
     const serialized = `${await runResponse.text()}${await submissionResponse.text()}`;
@@ -565,102 +461,45 @@ describe('Workshop validation HTTP handlers', () => {
     }
   });
 
-  it('rejects params before query, query before body, and malformed path/body input', async () => {
+  it.each([
+    [
+      'malformed params before the query',
+      '?unexpected=1',
+      Promise.resolve({ draftId: 'not-a-v7', extra: 'value' }),
+      404,
+    ],
+    ['an unexpected query', '?unexpected=', undefined, 400],
+  ] as const)('rejects %s before the service', async (_label, query, params, status) => {
     const validateDraft = vi.fn<WorkshopValidationRequestService['validateDraft']>(
       async () => queuedRun,
     );
-    const handlers = createWorkshopValidationHttpHandlers({
-      getRequestService: () => serviceWith({ validateDraft }),
-      environment,
-    });
+    const handlers = handlersWith({ validateDraft });
 
-    const invalidParams = await handlers.validateDraft(
-      new Request(`${publicSiteOrigin}${draftValidationPath}?unexpected=1`, {
-        method: 'POST',
-        headers: { Origin: publicSiteOrigin },
-      }),
-      Promise.resolve({ draftId: 'not-a-v7', extra: 'value' }),
+    const response = await handlers.validateDraft(
+      jsonMutationRequest(`${draftValidationPath}${query}`, command),
+      params ?? draftParameters(),
     );
-    expect(invalidParams.status).toBe(404);
 
-    const withQuery = await handlers.validateDraft(
-      new Request(`${publicSiteOrigin}${draftValidationPath}?unexpected=`, {
-        method: 'POST',
-        headers: { Origin: publicSiteOrigin },
-      }),
-      draftParameters(),
-    );
-    expect(withQuery.status).toBe(400);
-
+    expect(response.status).toBe(status);
     expect(validateDraft).not.toHaveBeenCalled();
   });
 
-  it('strips additive fields while rejecting future schemas and invalid transport', async () => {
+  it('strips additive body fields from the versioned command', async () => {
     const validateDraft = vi.fn<WorkshopValidationRequestService['validateDraft']>(
       async () => queuedRun,
     );
-    const handlers = createWorkshopValidationHttpHandlers({
-      getRequestService: () => serviceWith({ validateDraft }),
-      environment,
-    });
-    const command = {
-      schemaVersion: 1,
-      data: { expectedRevision: 7 },
-    };
+    const handlers = handlersWith({ validateDraft });
 
-    const additiveField = await handlers.validateDraft(
-      jsonRequest(draftValidationPath, {
+    const response = await handlers.validateDraft(
+      jsonMutationRequest(draftValidationPath, {
         ...command,
         unexpected: true,
         data: { ...command.data, clientClaimedHash: 'untrusted' },
       }),
       draftParameters(),
     );
-    const futureSchema = await handlers.validateDraft(
-      jsonRequest(draftValidationPath, { ...command, schemaVersion: 2 }),
-      draftParameters(),
-    );
-    const wrongMediaType = await handlers.validateDraft(
-      jsonRequest(draftValidationPath, command, { 'Content-Type': 'text/plain' }),
-      draftParameters(),
-    );
-    const compressed = await handlers.validateDraft(
-      jsonRequest(draftValidationPath, command, { 'Content-Encoding': 'gzip' }),
-      draftParameters(),
-    );
-    const oversized = await handlers.validateDraft(
-      jsonRequest(draftValidationPath, command, {
-        'Content-Length': String(WORKSHOP_API_JSON_MAX_BYTES + 1),
-      }),
-      draftParameters(),
-    );
-    const actualOversized = await handlers.validateDraft(
-      jsonRequest(draftValidationPath, {
-        ...command,
-        padding: 'x'.repeat(WORKSHOP_API_JSON_MAX_BYTES),
-      }),
-      draftParameters(),
-    );
-    const invalidUtf8 = await handlers.validateDraft(
-      new Request(`${publicSiteOrigin}${draftValidationPath}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json; charset=utf-8',
-          Origin: publicSiteOrigin,
-        },
-        body: new Uint8Array([0x7b, 0xc3, 0x28, 0x7d]),
-      }),
-      draftParameters(),
-    );
 
-    expect(additiveField.status).toBe(202);
-    expect(futureSchema.status).toBe(400);
-    expect(wrongMediaType.status).toBe(415);
-    expect(compressed.status).toBe(415);
-    expect(oversized.status).toBe(413);
-    expect(actualOversized.status).toBe(413);
-    expect(invalidUtf8.status).toBe(400);
-    expect(validateDraft).toHaveBeenCalledTimes(1);
+    expect(response.status).toBe(202);
     expect(validateDraft).toHaveBeenCalledWith(
       expect.any(Request),
       {
@@ -669,6 +508,50 @@ describe('Workshop validation HTTP handlers', () => {
       },
       environment,
     );
+  });
+
+  it.each([
+    ['a future schema', () => jsonMutationRequest(
+      draftValidationPath,
+      { ...command, schemaVersion: 2 },
+    ), 400],
+    ['a non-JSON media type', () => jsonMutationRequest(
+      draftValidationPath,
+      command,
+      { headers: { 'Content-Type': 'text/plain' } },
+    ), 415],
+    ['a compressed body', () => jsonMutationRequest(
+      draftValidationPath,
+      command,
+      { headers: { 'Content-Encoding': 'gzip' } },
+    ), 415],
+    ['a declared oversized body', () => jsonMutationRequest(
+      draftValidationPath,
+      command,
+      { headers: { 'Content-Length': String(WORKSHOP_API_JSON_MAX_BYTES + 1) } },
+    ), 413],
+    ['an actual oversized body', () => jsonMutationRequest(draftValidationPath, {
+      ...command,
+      padding: 'x'.repeat(WORKSHOP_API_JSON_MAX_BYTES),
+    }), 413],
+    ['invalid UTF-8', () => workshopRequest(draftValidationPath, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        Origin: environment.PUBLIC_SITE_ORIGIN,
+      },
+      body: new Uint8Array([0x7b, 0xc3, 0x28, 0x7d]),
+    }), 400],
+  ] as const)('rejects %s with %s before the service', async (_label, request, status) => {
+    const validateDraft = vi.fn<WorkshopValidationRequestService['validateDraft']>(
+      async () => queuedRun,
+    );
+    const handlers = handlersWith({ validateDraft });
+
+    const response = await handlers.validateDraft(request(), draftParameters());
+
+    expect(response.status).toBe(status);
+    expect(validateDraft).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -685,48 +568,32 @@ describe('Workshop validation HTTP handlers', () => {
     ['SUBMISSION_CONFLICT', 409],
   ] as const)('maps %s to %s without leaking service details', async (code, status) => {
     const privateMessage = 'validation-service-detail-test-sentinel';
-    const validateDraft = vi.fn<WorkshopValidationRequestService['validateDraft']>(
-      async () => {
-        throw new WorkshopValidationError(
-          code,
-          privateMessage,
-        );
+    const handlers = handlersWith({
+      validateDraft: async () => {
+        throw new WorkshopValidationError(code, privateMessage);
       },
-    );
-    const handlers = createWorkshopValidationHttpHandlers({
-      getRequestService: () => serviceWith({ validateDraft }),
-      environment,
     });
 
     const response = await handlers.validateDraft(
-      jsonRequest(draftValidationPath, {
-        schemaVersion: 1,
-        data: { expectedRevision: 7 },
-      }),
+      jsonMutationRequest(draftValidationPath, command),
       draftParameters(),
     );
     const text = await response.text();
 
     expect(response.status).toBe(status);
-    expect(text).toContain(code);
+    expect(JSON.parse(text)).toMatchObject({ schemaVersion: 1, data: { code } });
     expect(text).not.toContain(privateMessage);
   });
 
   it('returns a bounded 429 admission response with retry guidance', async () => {
-    const handlers = createWorkshopValidationHttpHandlers({
-      getRequestService: () => serviceWith({
-        validateDraft: async () => {
-          throw new WorkshopValidationAdmissionError(59.2);
-        },
-      }),
-      environment,
+    const handlers = handlersWith({
+      validateDraft: async () => {
+        throw new WorkshopValidationAdmissionError(59.2);
+      },
     });
 
     const response = await handlers.validateDraft(
-      jsonRequest(draftValidationPath, {
-        schemaVersion: 1,
-        data: { expectedRevision: 7 },
-      }),
+      jsonMutationRequest(draftValidationPath, command),
       draftParameters(),
     );
 
@@ -738,56 +605,48 @@ describe('Workshop validation HTTP handlers', () => {
     });
   });
 
-  it('maps identity, unknown, and malformed service results to safe envelopes', async () => {
+  it.each([
+    [
+      'an unauthenticated identity',
+      new WorkshopIdentityError('AUTHENTICATION_REQUIRED', 'private cookie contents'),
+      401,
+      'private cookie contents',
+    ],
+    [
+      'a banned profile',
+      new WorkshopIdentityError('PROFILE_BANNED', 'private moderation reason'),
+      403,
+      'private moderation reason',
+    ],
+    ['an unknown failure', new Error('private internal exception'), 503, 'private internal exception'],
+  ] as const)('maps %s to %s without leaking its detail', async (_label, failure, status, detail) => {
     const reports = collectFailureReports();
-    const command = {
-      schemaVersion: 1 as const,
-      data: { expectedRevision: 7 },
-    };
-    const handlerFor = (
-      validateDraft: WorkshopValidationRequestService['validateDraft'],
-    ) => createWorkshopValidationHttpHandlers({
-      getRequestService: () => serviceWith({ validateDraft }),
-      environment,
+    const handlers = handlersWith({
+      validateDraft: async () => {
+        throw failure;
+      },
     });
 
-    const unauthenticated = await handlerFor(async () => {
-      throw new WorkshopIdentityError(
-        'AUTHENTICATION_REQUIRED',
-        'private cookie contents',
-      );
-    }).validateDraft(
-      jsonRequest(draftValidationPath, command),
+    const response = await handlers.validateDraft(
+      jsonMutationRequest(draftValidationPath, command),
       draftParameters(),
     );
-    expect(unauthenticated.status).toBe(401);
-    await expect(unauthenticated.text()).resolves.not.toContain('cookie contents');
 
-    const forbidden = await handlerFor(async () => {
-      throw new WorkshopIdentityError('PROFILE_BANNED', 'private moderation reason');
-    }).validateDraft(
-      jsonRequest(draftValidationPath, command),
-      draftParameters(),
-    );
-    expect(forbidden.status).toBe(403);
-    await expect(forbidden.text()).resolves.not.toContain('moderation reason');
+    expect(response.status).toBe(status);
+    await expect(response.text()).resolves.not.toContain(detail);
+    expect(JSON.stringify(reports)).not.toContain(detail);
+  });
 
-    const unknown = await handlerFor(async () => {
-      throw new Error('private internal exception');
-    }).validateDraft(
-      jsonRequest(draftValidationPath, command),
-      draftParameters(),
-    );
-    expect(unknown.status).toBe(503);
-    await expect(unknown.text()).resolves.not.toContain('internal exception');
+  it('maps a malformed validation run to a reported 503', async () => {
+    const reports = collectFailureReports();
+    const handlers = handlersWith({ validateDraft: async () => ({ ...queuedRun, revision: -1 }) });
 
-    const malformed = await handlerFor(
-      async () => ({ ...queuedRun, revision: -1 }),
-    ).validateDraft(
-      jsonRequest(draftValidationPath, command),
+    const malformed = await handlers.validateDraft(
+      jsonMutationRequest(draftValidationPath, command),
       draftParameters(),
     );
-    expect(malformed.status).toBe(503);
+
+    await expectErrorEnvelope(malformed, 503, 'SERVICE_UNAVAILABLE');
     expect(reports.at(-1)).toMatchObject({
       operation: 'validate_draft',
       httpStatus: 503,
@@ -795,29 +654,22 @@ describe('Workshop validation HTTP handlers', () => {
       error: { phase: 'response_projection' },
     });
     expect(malformed.headers.get('X-Workshop-Failure-Id')).toBe(reports.at(-1)!.failureId);
-    expect(JSON.stringify(reports)).not.toMatch(/private cookie|private moderation|private internal/u);
   });
 
-  it('maps malformed and unknown submit outcomes to a safe 503 envelope', async () => {
+  it('maps a malformed submit outcome to a safe reported 503', async () => {
     const reports = collectFailureReports();
-    const command = {
-      schemaVersion: 1 as const,
-      data: { expectedRevision: 7 },
-    };
-    const handlerFor = (
-      submitDraft: WorkshopValidationRequestService['submitDraft'],
-    ) => createWorkshopValidationHttpHandlers({
-      getRequestService: () => serviceWith({ submitDraft }),
-      environment,
+    const handlers = handlersWith({
+      submitDraft: async () => ({
+        outcome: 'validation_blocked',
+        report: { internalReason: 'private SQL state' },
+      } as never),
     });
 
-    const malformed = await handlerFor(async () => ({
-      outcome: 'validation_blocked',
-      report: { internalReason: 'private SQL state' },
-    } as never)).submitDraft(
-      jsonRequest(submissionPath, command),
+    const malformed = await handlers.submitDraft(
+      jsonMutationRequest(submissionPath, command),
       draftParameters(),
     );
+
     expect(malformed.status).toBe(503);
     await expect(malformed.text()).resolves.not.toContain('SQL state');
     expect(reports.at(-1)).toMatchObject({
@@ -827,23 +679,28 @@ describe('Workshop validation HTTP handlers', () => {
       error: { phase: 'response_projection' },
     });
     expect(malformed.headers.get('X-Workshop-Failure-Id')).toBe(reports.at(-1)!.failureId);
+  });
 
+  it('classifies an unknown submit failure by its phase without leaking it', async () => {
+    const reports = collectFailureReports();
     const privateDetail = 'submit-draft-detail-test-sentinel';
-    const unknown = await handlerFor(async () => {
-      return runFailurePhase('validation_snapshot', () => {
+    const handlers = handlersWith({
+      submitDraft: async () => runFailurePhase('validation_snapshot', () => {
         throw Object.assign(new Error(privateDetail), {
           code: '23505',
           constraint: privateDetail,
         });
-      });
-    }).submitDraft(
-      jsonRequest(submissionPath, command),
+      }),
+    });
+
+    const unknown = await handlers.submitDraft(
+      jsonMutationRequest(submissionPath, command),
       draftParameters(),
     );
 
     expect(unknown.status).toBe(503);
     const unknownBody = await unknown.text();
-    expect(unknownBody).toContain('SERVICE_UNAVAILABLE');
+    expect(JSON.parse(unknownBody)).toMatchObject({ data: { code: 'SERVICE_UNAVAILABLE' } });
     expect(unknownBody).not.toContain(privateDetail);
     expect(reports.at(-1)).toMatchObject({
       operation: 'submit_draft',

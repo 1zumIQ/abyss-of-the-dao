@@ -3,6 +3,11 @@ import { createHash } from 'node:crypto';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import {
+  seedWorkshopPackage,
+  seedWorkshopPublisherProfile,
+} from '@daoyuan/database/testing/workshop/fixtures';
+import { requestSourceRowsRead } from '../../../testing/publication-query-log';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   DYMOD_ARTIFACT_MEDIA_TYPE,
@@ -282,33 +287,14 @@ function readAuthorityBase() {
 }
 
 /** Request rows whose source envelope a statement transferred. */
-function requestSourceRowsRead(entries: readonly ReturnedRowsEntry[]): number {
-  return entries
-    .filter(({ query }) => (
-      query.startsWith('select ')
-      && query.includes('"workshop_registry_publication_requests"')
-      && query.includes('"source_envelope"')
-    ))
-    .reduce((total, { rowCount }) => total + rowCount, 0);
-}
-
 async function seedPackageAuthority(): Promise<void> {
-  await testDatabase.database.query(`
-    insert into workshop_publisher_profiles (
-      profile_id, discord_subject_key, publisher_id,
-      last_known_username, last_known_display_name, public_display_name,
-      public_projection_revision, public_projection_changed_at,
-      identity_snapshot_observed_at, created_at, updated_at, last_seen_at
-    ) values (
-      $1, $2, $3, 'original-publisher', 'Original Publisher',
-      'Original Publisher', 0, $4, $4, $4, $4, $4
-    )
-  `, [
-    ids.profile,
-    `dsk_v1_${'e'.repeat(64)}`,
-    publisherId,
-    publishedAt,
-  ]);
+  const published = new Date(publishedAt);
+  await seedWorkshopPublisherProfile(testDatabase, {
+    profileId: ids.profile, publisherId, discordSubjectKey: `dsk_v1_${'e'.repeat(64)}`,
+    lastKnownUsername: 'original-publisher',
+    lastKnownDisplayName: 'Original Publisher', publicProjectionChangedAt: published,
+    identitySnapshotObservedAt: published, createdAt: published, updatedAt: published, lastSeenAt: published,
+  });
   await testDatabase.database.query(`
     update workshop_publisher_profiles
     set last_known_username = 'current-publisher',
@@ -322,21 +308,12 @@ async function seedPackageAuthority(): Promise<void> {
       last_seen_at = $2
     where profile_id = $1
   `, [ids.profile, publisherChangedAt]);
-  await testDatabase.database.query(`
-    insert into workshop_packages (
-      package_record_id, type, slug, owner_profile_id, publisher_id,
-      created_by_profile_id, first_published_at, availability_revision,
-      availability_updated_at, created_at, updated_at
-    ) values (
-      $1, 'mod', 'authority_fixture', $2, $3, $2, $4, 2, $5, $4, $5
-    )
-  `, [
-    ids.packageRecord,
-    ids.profile,
-    publisherId,
-    publishedAt,
-    packageRestoredAt,
-  ]);
+  const restored = new Date(packageRestoredAt);
+  await seedWorkshopPackage(testDatabase, {
+    packageRecordId: ids.packageRecord, slug: 'authority_fixture', ownerProfileId: ids.profile,
+    publisherId, firstPublishedAt: published, availabilityRevision: 2,
+    availabilityUpdatedAt: restored, createdAt: published, updatedAt: restored,
+  });
 }
 
 /**

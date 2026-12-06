@@ -2,6 +2,11 @@ import { workshopPublisherProfiles } from '@daoyuan/database/workshop/schema';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
+import {
+  seedWorkshopProfileUsage,
+  seedWorkshopPublisherProfile,
+  seedWorkshopRoleGrant,
+} from '@daoyuan/database/testing/workshop/fixtures';
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -40,25 +45,25 @@ function unusedSessionIdentity(): WorkshopIdentityService<WorkshopDatabaseTransa
   };
 }
 
-async function createHarness(roles: readonly string[] = ['admin']) {
+async function createHarness(roles: readonly 'admin'[] = ['admin']) {
   const testDatabase = await createWorkshopPGliteTestDatabase();
   openDatabases.push(testDatabase);
   const { database, execute } = testDatabase;
-  await database.query(`
-    insert into workshop_publisher_profiles (
-      profile_id, discord_subject_key, publisher_id,
-      last_known_username, last_known_display_name
-    ) values ($1, $2, $3, 'admin', 'admin')
-  `, [profileId, `dsk_v1_${'a'.repeat(64)}`, publisherId]);
-  await database.query(
-    'insert into workshop_profile_usage (profile_id) values ($1)',
-    [profileId],
-  );
+  await seedWorkshopPublisherProfile(testDatabase, {
+    profileId,
+    publisherId,
+    lastKnownUsername: 'admin',
+    lastKnownDisplayName: 'admin',
+  });
+  await seedWorkshopProfileUsage(testDatabase, { profileId });
   for (const [index, role] of roles.entries()) {
-    await database.query(`
-      insert into workshop_role_grants (role_grant_id, profile_id, role, grant_source)
-      values ($1, $2, $3, 'bootstrap')
-    `, [`01890d57-02d8-7cc1-98a1-12345678900${index}`, profileId, role]);
+    await seedWorkshopRoleGrant(testDatabase, {
+      roleGrantId: `01890d57-02d8-7cc1-98a1-12345678900${index}`,
+      profileId,
+      role,
+      grantSource: 'bootstrap',
+      grantedByProfileId: null,
+    });
   }
   const identity = createWorkshopRequestIdentity(
     unusedSessionIdentity(),

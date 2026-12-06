@@ -50,8 +50,10 @@ export async function readBoundedRequestBody(
   return body;
 }
 
+const UTF8_JSON_DECODER = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false });
+
 export function parseUtf8Json(body: Uint8Array): unknown {
-  return JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(body)) as unknown;
+  return JSON.parse(UTF8_JSON_DECODER.decode(body)) as unknown;
 }
 
 const JSON_CONTENT_TYPE = /^application\/json(?:\s*;\s*charset=(?:utf-8|"utf-8"))?$/iu;

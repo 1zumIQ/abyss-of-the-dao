@@ -1,5 +1,4 @@
 import {
-  dpopAttemptResultResponseCodec,
   encodeDpopAttemptResultResponse,
   type DpopAttemptResultResponse,
 } from '@daoyuan/auth/contracts';
@@ -21,7 +20,7 @@ export const dynamic = 'force-dynamic';
 
 function resultJson(result: DpopAttemptResultResponse): Response {
   const body = encodeDpopAttemptResultResponse(result);
-  return Response.json(dpopAttemptResultResponseCodec.currentSchema.parse(body));
+  return Response.json(body);
 }
 
 export const POST = defineAuthRoute({

@@ -17,12 +17,16 @@ import {
   reviewClientMessages as clientMessages,
   reviewDisplayMessages as displayMessages,
 } from '@daoyuan/review/testing/messages';
+import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
 
 import { messages } from './messages';
 import { SubmissionData, type ReviewAnalysisSlot } from './SubmissionData';
 
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) => (
   translate(messages, 'en', key, parameters)
+);
+const shell = (key: keyof typeof workshopShellMessages.en, parameters?: MessageParameters) => (
+  translate(workshopShellMessages, 'en', key, parameters)
 );
 const tc = (key: keyof typeof clientMessages.en, parameters?: MessageParameters) => (
   translate(clientMessages, 'en', key, parameters)
@@ -345,12 +349,36 @@ function approveFromWorkspace(): void {
   }));
 }
 
+/** Serves the submission and opens the workspace on a rejection draft. */
+async function startRejection() {
+  serveSubmission(detail());
+  const view = renderSubmission();
+  await contentLoaded();
+  openWorkspace();
+  chooseReject();
+  return view;
+}
+
 function analysisSlot(): ReviewAnalysisSlot & { refresh: ReturnType<typeof vi.fn> } {
   return {
     section: <section aria-label="Advisory analysis">analysis panel</section>,
     viewToken: 'analysis_view_shown',
     refresh: vi.fn(async () => undefined),
   };
+}
+
+/** Serves the approved submission and its publication, recorded for the given version. */
+function serveApprovedSubmission(version?: string): void {
+  serveSubmission(detail(submissionId, approvedDecision));
+  api.ok('GET', `/workshop/api/review/publications/${releasePublicationId}`, 1, publication(version));
+}
+
+/** Serves the submission and an approval that commits with a pending publication. */
+function serveApprovalCommit(): void {
+  serveSubmission(detail());
+  api.ok('POST', `${apiRoot(submissionId)}/decisions`, 2, {
+    ...approvedDecision, releasePublication: { releasePublicationId, status: 'pending' },
+  });
 }
 
 function decisionPosts() {
@@ -409,27 +437,24 @@ describe('SubmissionData frame', () => {
     const alert = await screen.findByRole('alert');
     expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toBeVisible();
     serveSubmission(detail());
-    // "Try again" is the shared failure state's copy, owned by workshop-client.
-    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+    fireEvent.click(within(alert).getByRole('button', { name: shell('failurestate.tryAgain') }));
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Snow v1.0.0' })).toBeInTheDocument();
     expect(api.count('GET', apiRoot(submissionId))).toBe(2);
   });
 
   it('withdraws publication data for another version and retries only the publication read', async () => {
-    serveSubmission(detail(submissionId, approvedDecision));
-    api.ok('GET', `/workshop/api/review/publications/${releasePublicationId}`, 1, publication('2.0.0'));
+    serveApprovedSubmission('2.0.0');
     renderSubmission({ initialSectionQuery: { kind: 'readme' } });
 
     const alert = await screen.findByRole('alert');
     expect(screen.queryByRole('region', { name: td('reviewdecision.reviewDecision') })).not.toBeInTheDocument();
-    // The diagnostics disclosure is the shared failure details' copy, owned by workshop-client.
-    fireEvent.click(within(alert).getByText('Diagnostics · copy for support'));
+    fireEvent.click(within(alert).getByText(shell('failuredetails.line')));
     expect(within(alert).getByText(/REVIEW_DATA_INTEGRITY_FAILED/u)).toBeVisible();
     expect(within(alert).queryByText(/Diagnostic ID:/u)).not.toBeInTheDocument();
 
     const before = api.requests.length;
-    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+    fireEvent.click(within(alert).getByRole('button', { name: shell('failurestate.tryAgain') }));
 
     await waitFor(() => expect(api.requests.length).toBe(before + 1));
     expect(api.requests.at(-1)).toMatchObject({
@@ -441,8 +466,7 @@ describe('SubmissionData frame', () => {
 
 describe('SubmissionData layout', () => {
   it('places submitted content in the main column and checks, changes and publication in the aside', async () => {
-    serveSubmission(detail(submissionId, approvedDecision));
-    api.ok('GET', `/workshop/api/review/publications/${releasePublicationId}`, 1, publication());
+    serveApprovedSubmission();
     renderSubmission();
     await contentLoaded();
 
@@ -468,8 +492,7 @@ describe('SubmissionData layout', () => {
   });
 
   it('keeps dependency checks in the workspace and publication out of it', async () => {
-    serveSubmission(detail(submissionId, approvedDecision));
-    api.ok('GET', `/workshop/api/review/publications/${releasePublicationId}`, 1, publication());
+    serveApprovedSubmission();
     renderSubmission();
     await screen.findByRole('region', { name: td('publicationstatus.publicationStatus') });
 
@@ -534,14 +557,8 @@ describe('SubmissionData layout', () => {
 
 describe('SubmissionData decision draft', () => {
   it('keeps the rejection reason across closing and reopening the workspace', async () => {
-    serveSubmission(detail());
-    renderSubmission();
-    await contentLoaded();
-    openWorkspace();
-    chooseReject();
-    fireEvent.change(screen.getByRole('textbox', { name: rejectionReason }), {
-      target: { value: '保留这份未提交原因' },
-    });
+    await startRejection();
+    fireEvent.change(screen.getByRole('textbox', { name: rejectionReason }), { target: { value: '保留这份未提交原因' } });
 
     closeWorkspace();
     expect(screen.queryByRole('textbox', { name: rejectionReason })).not.toBeInTheDocument();
@@ -551,14 +568,8 @@ describe('SubmissionData decision draft', () => {
   });
 
   it('keeps the rejection reason while the submission refreshes in the background', async () => {
-    serveSubmission(detail());
-    renderSubmission();
-    await contentLoaded();
-    openWorkspace();
-    chooseReject();
-    fireEvent.change(screen.getByRole('textbox', { name: rejectionReason }), {
-      target: { value: '保留这份未提交原因' },
-    });
+    await startRejection();
+    fireEvent.change(screen.getByRole('textbox', { name: rejectionReason }), { target: { value: '保留这份未提交原因' } });
 
     act(() => { window.dispatchEvent(new Event('focus')); });
 
@@ -567,15 +578,9 @@ describe('SubmissionData decision draft', () => {
   });
 
   it('starts the next submission with an empty draft and a closed workspace', async () => {
-    serveSubmission(detail());
     serveSubmission(detail(nextSubmissionId));
-    const view = renderSubmission();
-    await contentLoaded();
-    openWorkspace();
-    chooseReject();
-    fireEvent.change(screen.getByRole('textbox', { name: rejectionReason }), {
-      target: { value: '下一份提交不应保留' },
-    });
+    const view = await startRejection();
+    fireEvent.change(screen.getByRole('textbox', { name: rejectionReason }), { target: { value: '下一份提交不应保留' } });
 
     view.rerenderWith({ submissionId: nextSubmissionId });
     await waitFor(() => expect(screen.queryByRole('dialog', { name: workspaceName })).not.toBeInTheDocument());
@@ -587,11 +592,7 @@ describe('SubmissionData decision draft', () => {
   });
 
   it('keeps precise feedback across closing and reopening the workspace', async () => {
-    serveSubmission(detail());
-    renderSubmission();
-    await contentLoaded();
-    openWorkspace();
-    chooseReject();
+    await startRejection();
     fireEvent.click(screen.getByRole('button', { name: tc('reviewdecisionform.addLocationIssue') }));
     fireEvent.change(screen.getByRole('textbox', { name: issueDescription }), { target: { value: 'First issue' } });
 
@@ -603,11 +604,7 @@ describe('SubmissionData decision draft', () => {
   });
 
   it('edits and removes precise feedback items independently', async () => {
-    serveSubmission(detail());
-    renderSubmission();
-    await contentLoaded();
-    openWorkspace();
-    chooseReject();
+    await startRejection();
     const addIssue = screen.getByRole('button', { name: tc('reviewdecisionform.addLocationIssue') });
     fireEvent.click(addIssue);
     fireEvent.click(addIssue);
@@ -639,8 +636,7 @@ describe('SubmissionData analysis slot', () => {
   });
 
   it('decides without an analysis view token when no analysis is shown', async () => {
-    serveSubmission(detail());
-    api.ok('POST', `${apiRoot(submissionId)}/decisions`, 2, { ...approvedDecision, releasePublication: { releasePublicationId, status: 'pending' } });
+    serveApprovalCommit();
     renderSubmission();
     await contentLoaded();
 
@@ -652,8 +648,7 @@ describe('SubmissionData analysis slot', () => {
   });
 
   it('decides with the analysis view token and refreshes the analysis after the commit', async () => {
-    serveSubmission(detail());
-    api.ok('POST', `${apiRoot(submissionId)}/decisions`, 2, { ...approvedDecision, releasePublication: { releasePublicationId, status: 'pending' } });
+    serveApprovalCommit();
     const analysis = analysisSlot();
     renderSubmission({ analysis });
     await contentLoaded();

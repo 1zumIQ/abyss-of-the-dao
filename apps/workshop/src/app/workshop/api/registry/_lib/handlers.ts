@@ -43,6 +43,7 @@ import {
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import {
   encodeWorkshopBrowserJson,
+  encodeValidatedWorkshopBrowserJson,
   workshopEncodedBrowserJsonResponse,
   type EncodedWorkshopBrowserJson,
 } from '@daoyuan/workshop-client/server/browser-json';
@@ -99,6 +100,8 @@ export type WorkshopRegistryRouteService = Readonly<{
 type Dependencies = Readonly<{
   environment: WorkshopEnvironment;
   getRequestService: () => WorkshopRegistryRouteService;
+  /** The materialized reader validates each projection at its owning schema. */
+  validatedProjections?: true;
 }>;
 
 function exactReleaseMatchesRequest(
@@ -213,7 +216,9 @@ export function createWorkshopRegistryHttpHandlers(
     data: Data,
     scope?: Readonly<{ matches: (data: Data) => boolean; mismatch: string }>,
   ): EncodedWorkshopBrowserJson<Readonly<{ schemaVersion: Version; data: Data }>> {
-    const encoded = encodeWorkshopBrowserJson(schema, { schemaVersion, data });
+    const value = { schemaVersion, data };
+    const encoded = dependencies.validatedProjections
+      ? encodeValidatedWorkshopBrowserJson(value) : encodeWorkshopBrowserJson(schema, value);
     if (scope && !scope.matches(encoded.value.data)) throw new TypeError(scope.mismatch);
     return encoded;
   }

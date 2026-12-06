@@ -49,6 +49,20 @@ function createDependencies(
   };
 }
 
+const productionEnvironment = { DAOYUAN_ENVIRONMENT: 'production', FLAGS: 'configured-for-test' };
+
+async function withFailureReporter(
+  reporter: Parameters<typeof installWorkshopFailureReporter>[0],
+  run: () => Promise<void>,
+) {
+  installWorkshopFailureReporter(reporter);
+  try {
+    await run();
+  } finally {
+    installWorkshopFailureReporter(() => undefined);
+  }
+}
+
 describe('Workshop access policy', () => {
   it.each([
     ['local unset', {}],
@@ -78,141 +92,108 @@ describe('Workshop access policy', () => {
     expect(dependencies.evaluateFlag).not.toHaveBeenCalled();
   });
 
-  it('requires the access flag in Preview', async () => {
+  it.each(['preview', 'production'])(
+    'allows a verified %s session the access flag admits',
+    async (deployment) => {
+      const dependencies = createDependencies();
+      const environment = { DAOYUAN_ENVIRONMENT: deployment, FLAGS: 'configured-for-test' };
+
+      await expect(dependencies.policy(request, environment)).resolves.toEqual({
+        kind: 'allowed',
+        source: 'access-flag',
+        session: verifiedSession(),
+      });
+      expect(dependencies.readSession).toHaveBeenCalledExactlyOnceWith(
+        request,
+        environment,
+        { sources: AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK },
+      );
+      expect(dependencies.evaluateFlag).toHaveBeenCalledExactlyOnceWith(
+        'opaque-verified-subject',
+        environment,
+      );
+    },
+  );
+
+  it('reports a Production request without a session as unauthenticated before evaluating the flag', async () => {
+    const dependencies = createDependencies(null);
+
+    await expect(dependencies.policy(request, productionEnvironment))
+      .resolves.toEqual({ kind: 'unauthenticated' });
+    expect(dependencies.evaluateFlag).not.toHaveBeenCalled();
+  });
+
+  it('denies a Production session the access flag rejects', async () => {
+    const dependencies = createDependencies(verifiedSession(), false);
+
+    await expect(dependencies.policy(request, productionEnvironment))
+      .resolves.toEqual({ kind: 'denied' });
+  });
+
+  it('maps a session failure to the unavailable session category without evaluating the flag', async () => {
     const dependencies = createDependencies();
-    const environment = {
-      DAOYUAN_ENVIRONMENT: 'preview',
-      FLAGS: 'configured-for-test',
-    };
+    dependencies.readSession.mockRejectedValueOnce(new Error('session configuration failed'));
 
-    await expect(dependencies.policy(request, environment)).resolves.toEqual({
-      kind: 'allowed',
-      source: 'access-flag',
-      session: verifiedSession(),
-    });
-    expect(dependencies.readSession).toHaveBeenCalledOnce();
-    expect(dependencies.evaluateFlag).toHaveBeenCalledWith(
-      'opaque-verified-subject',
-      environment,
-    );
+    await expect(dependencies.policy(request, productionEnvironment))
+      .resolves.toEqual({ kind: 'unavailable', reason: 'session' });
+    expect(dependencies.evaluateFlag).not.toHaveBeenCalled();
   });
 
-  it('distinguishes missing, rejected, and allowed Production sessions', async () => {
-    const unauthenticated = createDependencies(null);
-    await expect(unauthenticated.policy(request, {
-      DAOYUAN_ENVIRONMENT: 'production',
-      FLAGS: 'configured-for-test',
-    })).resolves.toEqual({ kind: 'unauthenticated' });
-    expect(unauthenticated.evaluateFlag).not.toHaveBeenCalled();
+  it('maps a flag provider failure to the unavailable flags category', async () => {
+    const dependencies = createDependencies();
+    dependencies.evaluateFlag.mockRejectedValueOnce(new Error('provider unavailable'));
 
-    const denied = createDependencies(verifiedSession(), false);
-    await expect(denied.policy(request, {
-      DAOYUAN_ENVIRONMENT: 'production',
-      FLAGS: 'configured-for-test',
-    })).resolves.toEqual({ kind: 'denied' });
-
-    const allowed = createDependencies();
-    const environment = {
-      DAOYUAN_ENVIRONMENT: 'production',
-      FLAGS: 'configured-for-test',
-    };
-    await expect(allowed.policy(request, environment)).resolves.toEqual({
-      kind: 'allowed',
-      source: 'access-flag',
-      session: verifiedSession(),
-    });
-    expect(allowed.readSession).toHaveBeenCalledOnce();
-    expect(allowed.readSession).toHaveBeenCalledWith(
-      request,
-      environment,
-      { sources: AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK },
-    );
-    expect(allowed.evaluateFlag).toHaveBeenCalledOnce();
-    expect(allowed.evaluateFlag).toHaveBeenCalledWith(
-      'opaque-verified-subject',
-      environment,
-    );
+    await expect(dependencies.policy(request, productionEnvironment))
+      .resolves.toEqual({ kind: 'unavailable', reason: 'flags' });
   });
 
-  it('maps session and flag failures to stable unavailable categories', async () => {
-    const readSession = vi.fn(async () => {
-      throw new Error('session configuration failed');
-    });
-    const evaluateFlag = vi.fn(async () => true);
-    const sessionFailure = createWorkshopAccessPolicy({
-      readSession,
-      accessProvider: {
-        evaluate: evaluateFlag,
-      },
-    });
-
-    await expect(sessionFailure(request, {
-      DAOYUAN_ENVIRONMENT: 'production',
-      FLAGS: 'configured-for-test',
-    })).resolves.toEqual({
-      kind: 'unavailable',
-      reason: 'session',
-    });
-    expect(evaluateFlag).not.toHaveBeenCalled();
-
-    const flagFailure = createDependencies();
-    flagFailure.evaluateFlag.mockRejectedValueOnce(
-      new Error('provider unavailable'),
-    );
-    await expect(flagFailure.policy(request, {
-      DAOYUAN_ENVIRONMENT: 'production',
-      FLAGS: 'configured-for-test',
-    })).resolves.toEqual({
-      kind: 'unavailable',
-      reason: 'flags',
-    });
-  });
-
-  it('checks anonymous database consumers without turning the flag into authentication', async () => {
+  it.each([
+    [false, { kind: 'denied' }],
+    [true, { kind: 'allowed', source: 'access-flag', session: null }],
+  ])('checks an anonymous database consumer against flag value %s without turning it into authentication', async (flagValue, expected) => {
     const environment = { DAOYUAN_ENVIRONMENT: 'production' };
-    for (const flagValue of [false, true]) {
-      const dependencies = createDependencies(null, flagValue);
-      expect(await dependencies.policy(request, environment, { allowAnonymous: true }))
-        .toEqual(flagValue ? { kind: 'allowed', source: 'access-flag', session: null } : { kind: 'denied' });
-      expect(dependencies.evaluateFlag).toHaveBeenCalledWith(undefined, environment);
-      expect(await dependencies.policy(request, environment)).toEqual({ kind: 'unauthenticated' });
-    }
+    const dependencies = createDependencies(null, flagValue);
+
+    expect(await dependencies.policy(request, environment, { allowAnonymous: true }))
+      .toEqual(expected);
+    expect(dependencies.evaluateFlag).toHaveBeenCalledWith(undefined, environment);
+    expect(await dependencies.policy(request, environment)).toEqual({ kind: 'unauthenticated' });
   });
 
-  it('reports an unavailable check without identities or provider diagnostics, but not expected rejection', async () => {
+  it('reports an unavailable check without identities or provider diagnostics', async () => {
     const report = vi.fn();
-    installWorkshopFailureReporter(report);
-    try {
+    await withFailureReporter(report, async () => {
       const dependencies = createDependencies();
       dependencies.evaluateFlag.mockRejectedValueOnce(new Error('secret provider endpoint and identity'));
       expect(await dependencies.policy(request, { DAOYUAN_ENVIRONMENT: 'production' }))
         .toEqual({ kind: 'unavailable', reason: 'flags' });
-      expect(report).toHaveBeenCalledOnce();
-      const [error, context, reportedRequest] = report.mock.calls[0]!;
-      expect(context).toMatchObject({ httpStatus: 503,
-        errorProjection: { kind: 'WorkshopAccessUnavailable', reason: 'flags' } });
-      expect(`${String(error)} ${JSON.stringify(context)}`).not.toMatch(/secret provider|opaque-verified-subject/);
-      expect(reportedRequest).toBeUndefined();
+    });
+    expect(report).toHaveBeenCalledOnce();
+    const [error, context, reportedRequest] = report.mock.calls[0]!;
+    expect(context).toMatchObject({ httpStatus: 503,
+      errorProjection: { kind: 'WorkshopAccessUnavailable', reason: 'flags' } });
+    expect(`${String(error)} ${JSON.stringify(context)}`).not.toMatch(/secret provider|opaque-verified-subject/);
+    expect(reportedRequest).toBeUndefined();
+  });
+
+  it('does not report an expected unauthenticated or denied check', async () => {
+    const report = vi.fn();
+    await withFailureReporter(report, async () => {
       await createDependencies(null).policy(request, { DAOYUAN_ENVIRONMENT: 'production' });
       await createDependencies(verifiedSession(), false).policy(request, { DAOYUAN_ENVIRONMENT: 'production' });
-      expect(report).toHaveBeenCalledOnce();
-    } finally {
-      installWorkshopFailureReporter(() => undefined);
-    }
+    });
+    expect(report).not.toHaveBeenCalled();
   });
 
   it('keeps the reported failure identity on an unavailable check', async () => {
-    installWorkshopFailureReporter((error, context) => (
+    await withFailureReporter((error, context) => (
       createSanitizedWorkshopFailure(error, 'cloudflare-worker', context)
-    ));
-    try {
+    ), async () => {
       const dependencies = createDependencies();
       dependencies.evaluateFlag.mockRejectedValueOnce(new Error('provider unavailable'));
       expect(await dependencies.policy(request, { DAOYUAN_ENVIRONMENT: 'production' })).toEqual({
         kind: 'unavailable', reason: 'flags', failureId: expect.stringMatching(/^[0-9a-f-]{36}$/u),
       });
-    } finally {
-      installWorkshopFailureReporter(() => undefined);
-    }
+    });
   });
 });

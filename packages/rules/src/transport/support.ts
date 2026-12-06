@@ -179,6 +179,15 @@ const registryIndexSelectedMembershipWireSchema = z.union([
   }),
 ]);
 
+// Dispatch valid versions directly. Invalid input retains the shipped union's precise diagnostics.
+const registryMembershipByVersion = z.discriminatedUnion('schemaVersion', registryIndexSelectedMembershipWireSchema.options);
+const registryMembershipReader = {
+  safeParse(input: unknown) {
+    const result = registryMembershipByVersion.safeParse(input);
+    return result.success ? result : registryIndexSelectedMembershipWireSchema.safeParse(input);
+  },
+};
+
 export type RegistryReleaseMembership = Readonly<{
   release: WorkshopDymodVerifiedRegistryRelease;
   releaseDocument: z.infer<
@@ -235,7 +244,7 @@ function decodeUtf8(bytes: Uint8Array): string {
 
 export function decodeCanonicalJson<Output>(
   bytes: Uint8Array,
-  schema: z.ZodType<Output>,
+  schema: Pick<z.ZodType<Output>, 'safeParse'>,
   stage: WorkshopDymodVerificationStage = 'artifacts',
 ): Output {
   let text: string;
@@ -289,7 +298,7 @@ export type RegistryIndexPackage = Readonly<{
 export function decodeRegistryIndex(bytes: Uint8Array) {
   return decodeCanonicalJson(
     bytes,
-    registryIndexSelectedMembershipWireSchema,
+    registryMembershipReader,
     'registry-snapshot',
   );
 }
@@ -300,15 +309,18 @@ export function decodeRegistryPackages(
   return Object.freeze(index.packages.map((pkg) => Object.freeze({
     packageId: pkg.packageId,
     releases: Object.freeze(pkg.releases.map((input) => {
-      const historical = registryIndexHistoricalReleaseSchema.safeParse(input);
-      if (!historical.success) return failRegistry(historical.error);
       if (pkg.availability === 'withdrawn') {
+        const historical = registryIndexHistoricalReleaseSchema.safeParse(input);
+        if (!historical.success) return failRegistry(historical.error);
         return Object.freeze({ version: historical.data.version, membership: null });
       }
       const parsed = (index.schemaVersion >= 4
         ? registryIndexCompactReleaseSchema
         : registryIndexAvailableReleaseSchema).safeParse(input);
-      if (!parsed.success) return failRegistry(parsed.error);
+      if (!parsed.success) {
+        const historical = registryIndexHistoricalReleaseSchema.safeParse(input);
+        return failRegistry(historical.success ? parsed.error : historical.error);
+      }
       const release = parsed.data;
       return Object.freeze({
         version: release.version,

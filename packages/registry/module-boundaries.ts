@@ -50,6 +50,7 @@ export default {
     ],
     'registry.action-slots': ['registry.domain'],
     'registry.client': [
+      'schema.deep-freeze',
       'domain.dymod',
       'domain.registry',
       'domain.registry-limits',
@@ -158,6 +159,7 @@ export default {
       'ui.intent-prefetch-link',
     ],
     'registry.server': [
+      'schema.deep-freeze',
       'blob.workshop',
       'cache.contracts',
       'card-data.manifests',

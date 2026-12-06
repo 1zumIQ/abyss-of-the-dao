@@ -1744,7 +1744,7 @@ function applyResolvedComponentSelections(
   action: LocalPreviewProposalActionV1,
 ): readonly LocalPreviewProposedComponentV1[] {
   assertResolvedComponentSelections(direct, selections, action);
-  let components: readonly LocalPreviewProposedComponentV1[] = direct.components.filter(({ implementation }) => (
+  let components: LocalPreviewProposedComponentV1[] = direct.components.filter(({ implementation }) => (
     implementation != null
   ));
   const directById = new Map(direct.components.map((component) => (
@@ -1761,22 +1761,19 @@ function applyResolvedComponentSelections(
       && target.implementation !== undefined
       && implementationIsAddressable(target.implementation)
     ) {
-      components = selectAvailableImplementation(
+      components = [...selectAvailableImplementation(
         components,
         direct.actual?.availableComponents ?? [],
         selection.componentId,
         executionGates(direct.actual),
-      );
+      )];
       continue;
     }
     const current = directById.get(selection.componentId);
-    components = Object.freeze([
-      ...components,
-      current ?? proposedComponentFromAvailable(
-        target,
-        executionGates(direct.actual),
-      ),
-    ]);
+    components.push(current ?? proposedComponentFromAvailable(
+      target,
+      executionGates(direct.actual),
+    ));
   }
   return Object.freeze([...components].sort((left, right) => (
     compareUtf16CodeUnits(left.id, right.id)

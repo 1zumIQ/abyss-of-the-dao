@@ -1,4 +1,4 @@
-import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson, canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import { workshopContentNameSchema } from '@daoyuan/domain/dymod/content-text';
 import type {
@@ -29,7 +29,12 @@ import {
   type InstalledPackageMarkerSourceV1,
   type InstalledPackageReleaseRecognitionV1,
 } from './installed-package-recognition';
-import type { LocalJsonObject, LocalJsonValue } from './bounded-json';
+import {
+  isLocalJsonObject,
+  isRecord,
+  type LocalJsonObject,
+  type LocalJsonValue,
+} from './bounded-json';
 import type {
   LocalEntryContentIdentityV1,
   LocalSnapshotV1,
@@ -385,14 +390,6 @@ function fail(code: LocalPreviewPackageContentInvariantErrorCode): never {
   throw new LocalPreviewPackageContentInvariantError(code);
 }
 
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function isLocalJsonObject(value: unknown): value is LocalJsonObject {
-  return isRecord(value);
-}
-
 function normalizeControlledContent(
   kind: ReleaseDocumentEntry['type'],
   raw: LocalJsonObject,
@@ -408,7 +405,7 @@ function contentEqual(
   right: LocalPreviewPackageControlledContentV1,
 ): boolean {
   return left.kind === right.kind
-    && canonicalizeJson(left.value) === canonicalizeJson(right.value);
+    && canonicalJsonEquals(left.value, right.value);
 }
 
 function currentContentEqual(
@@ -1027,7 +1024,7 @@ function rawEntryEnabled(
 
 function jsonEqual(left: unknown, right: unknown): boolean {
   try {
-    return canonicalizeJson(left) === canonicalizeJson(right);
+    return canonicalJsonEquals(left, right);
   } catch {
     return false;
   }
@@ -1164,10 +1161,9 @@ function changedFromActual(
   );
 }
 
-function projectInventoryEntry(
-  entry: LocalPreviewPackageContentEntryStateV1,
-): LocalPreviewPackageContentInventoryV1['entries'][number] {
-  return packageContentInventoryEntrySchemaV1.parse({
+/** The inventory schema validates each projected entry once, as part of the whole. */
+function projectInventoryEntry(entry: LocalPreviewPackageContentEntryStateV1) {
+  return {
     detailId: entry.entryId,
     entryId: entry.entryId,
     kind: entry.kind,
@@ -1180,7 +1176,7 @@ function projectInventoryEntry(
     defaultEnabled: entry.defaultEnabled,
     switchChangedFromActual: entry.actual.enabled !== entry.proposed.enabled,
     diagnostics: diagnostics(entry),
-  });
+  };
 }
 
 /**
@@ -1248,23 +1244,24 @@ function detailFieldsEqual(
     return left.status === right.status;
   }
   if (left.status !== 'value' || right.status !== 'value') return null;
-  return canonicalizeJson(left.value) === canonicalizeJson(right.value);
+  return canonicalJsonEquals(left.value, right.value);
 }
+
+const utf8Encoder = new TextEncoder();
 
 function truncateUtf8(input: string, maxBytes: number): Readonly<{
   value: string;
   utf8Bytes: number;
   truncated: boolean;
 }> {
-  const encoder = new TextEncoder();
-  const inputBytes = encoder.encode(input).byteLength;
+  const inputBytes = utf8Encoder.encode(input).byteLength;
   if (inputBytes <= maxBytes) {
     return Object.freeze({ value: input, utf8Bytes: inputBytes, truncated: false });
   }
   let value = '';
   let utf8Bytes = 0;
   for (const character of input) {
-    const characterBytes = encoder.encode(character).byteLength;
+    const characterBytes = utf8Encoder.encode(character).byteLength;
     if (utf8Bytes + characterBytes > maxBytes) break;
     value += character;
     utf8Bytes += characterBytes;

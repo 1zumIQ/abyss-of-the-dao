@@ -21,6 +21,9 @@ export function compareSearchRank<
 }
 
 
+/** `localeCompare(…, 'en')` as one collator instead of one per comparison. */
+const EN_COLLATOR = new Intl.Collator('en');
+
 export function rankCatalogSearchItems<T>(
   items: readonly T[],
   hits: readonly SearchHit<string, 'orama' | 'substring'>[],
@@ -34,7 +37,7 @@ export function rankCatalogSearchItems<T>(
       compareSearchRank(left, right)
       || (sourceOrder.get(left.key) ?? Number.MAX_SAFE_INTEGER)
         - (sourceOrder.get(right.key) ?? Number.MAX_SAFE_INTEGER)
-      || left.key.localeCompare(right.key, 'en')
+      || EN_COLLATOR.compare(left.key, right.key)
     ))
     .map((hit) => itemByKey.get(hit.key))
     .filter((item): item is T => item !== undefined);

@@ -1062,28 +1062,13 @@ describe('Workshop publication composition', () => {
       .resolves.toEqual({ ok: false, code: 'ASSET_NOT_FOUND' });
   });
 
-  it('blocks Registry preparation after the MOD owner is banned', async () => {
-    const fixture = await prepareCurrentEligibilityFixture();
-    await expect(readCurrentEligibility(fixture)).resolves.toEqual({
-      ok: true,
-      value: { state: 'eligible' },
-    });
-
-    await testDatabase.database.query(`
+  it.each([
+    ['the MOD owner is banned', () => testDatabase.database.query(`
       update workshop_publisher_profiles
       set status = 'banned', updated_at = statement_timestamp()
       where profile_id = $1
-    `, [ids.profile]);
-
-    await expect(readCurrentEligibility(fixture)).resolves.toEqual({
-      ok: false,
-      code: 'state_conflict',
-    });
-  });
-
-  it('blocks Registry preparation after a dependency package is withdrawn', async () => {
-    const fixture = await prepareCurrentEligibilityFixture();
-    await testDatabase.database.query(`
+    `, [ids.profile])],
+    ['a dependency package is withdrawn', () => testDatabase.database.query(`
       update workshop_packages
       set deleted_at = statement_timestamp(),
         deleted_by_profile_id = $2,
@@ -1091,7 +1076,15 @@ describe('Workshop publication composition', () => {
         availability_updated_at = statement_timestamp(),
         updated_at = statement_timestamp()
       where package_record_id = $1
-    `, [relationTargetPackageRecordId, ids.profile]);
+    `, [relationTargetPackageRecordId, ids.profile])],
+  ])('blocks Registry preparation after %s', async (_change, change) => {
+    const fixture = await prepareCurrentEligibilityFixture();
+    await expect(readCurrentEligibility(fixture)).resolves.toEqual({
+      ok: true,
+      value: { state: 'eligible' },
+    });
+
+    await change();
 
     await expect(readCurrentEligibility(fixture)).resolves.toEqual({
       ok: false,
@@ -1133,6 +1126,7 @@ describe('Workshop publication composition', () => {
   it('keeps a prepared Registry snapshot building when eligibility drifts before seal', async () => {
     const publication = await prepareCurrentEligibilityFixture();
     const registry = await prepareRegistrySnapshotFixture();
+    const eligibilityChanged = new Error('Publication eligibility changed before Registry seal');
     await testDatabase.database.query(`
       update workshop_package_releases
       set yanked_at = statement_timestamp(),
@@ -1153,15 +1147,13 @@ describe('Workshop publication composition', () => {
         publication.fence,
         read.value,
       );
-      if (!eligibility.ok) {
-        throw new Error('Publication eligibility changed before Registry seal');
-      }
+      if (!eligibility.ok) throw eligibilityChanged;
       await registry.persistence.recordSnapshotReady(transaction, {
         requestId: registry.requestId,
         snapshotId: registryFixture.snapshot,
         descriptorEnvelope: registry.descriptor,
       });
-    })).rejects.toThrow('Publication eligibility changed before Registry seal');
+    })).rejects.toBe(eligibilityChanged);
 
     await expect(inTransaction((transaction) => registry.persistence.readSnapshot(
       transaction,
@@ -1175,6 +1167,7 @@ describe('Workshop publication composition', () => {
   it('rolls Registry ready back with its eligibility lock transaction', async () => {
     const publication = await prepareCurrentEligibilityFixture();
     const registry = await prepareRegistrySnapshotFixture();
+    const postSealFailure = new Error('injected post-seal transaction failure');
 
     await expect(inTransaction(async (transaction) => {
       const read = await publication.persistence.readFinalization(
@@ -1193,8 +1186,8 @@ describe('Workshop publication composition', () => {
         snapshotId: registryFixture.snapshot,
         descriptorEnvelope: registry.descriptor,
       });
-      throw new Error('injected post-seal transaction failure');
-    })).rejects.toThrow('injected post-seal transaction failure');
+      throw postSealFailure;
+    })).rejects.toBe(postSealFailure);
 
     await expect(inTransaction((transaction) => registry.persistence.readSnapshot(
       transaction,

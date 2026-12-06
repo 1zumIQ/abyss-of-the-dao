@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -12,15 +12,18 @@ import type {
 import {
   RegistryAvailabilityGovernanceError,
 } from '@daoyuan/registry/server/publication';
-import {
-  withReplicaFixtureWrites,
-  createWorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
+import { seedWorkshopPackage } from '@daoyuan/database/testing/workshop/fixtures';
+import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 import {
   createDrizzleWorkshopPackageReleaseModerationPersistence,
 } from '@daoyuan/workshop-governance/moderation/server/drizzle-release-persistence';
+import {
+  seedWorkshopAccounts,
+  seedWorkshopPackageRelease,
+  openWorkshopPersistenceDatabasePerTest,
+} from '../../../../../../../tooling/testing/workshop-persistence-fixture';
 import {
   restoreWorkshopPackageRelease,
   yankWorkshopPackageRelease,
@@ -51,16 +54,9 @@ const moderator: WorkshopActor = {
   roles: ['moderator'],
 };
 
-let testDatabase: WorkshopPGliteTestDatabase;
+const testDatabase = openWorkshopPersistenceDatabasePerTest();
+const { inTransaction } = testDatabase;
 let database: WorkshopPGliteTestDatabase['database'];
-
-function inTransaction<Result>(
-  operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
-): Promise<Result> {
-  return testDatabase.execute((workshopDatabase) => (
-    workshopDatabase.transaction(operation)
-  ));
-}
 
 type PreparedKind =
   | 'package_withdrawn'
@@ -164,67 +160,54 @@ async function auditCount() {
 }
 
 beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
   database = testDatabase.database;
+  const profileCreatedAt = new Date('2026-07-18T00:00:00Z');
+  const publishedAt = new Date('2026-07-19T01:00:00Z');
   await withReplicaFixtureWrites(database, async () => {
-    await database.query(`
-      insert into workshop_publisher_profiles (
-        profile_id, discord_subject_key, publisher_id,
-        last_known_username, last_known_display_name, public_display_name,
-        public_projection_revision, public_projection_changed_at,
-        identity_snapshot_observed_at, created_at, updated_at, last_seen_at
-      ) values (
-        $1, $2, $3, 'moderator', 'Moderator', 'Moderator', 0,
-        '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z',
-        '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z',
-        '2026-07-18T00:00:00Z'
-      )
-    `, [ids.moderator, `dsk_v1_${'e'.repeat(64)}`, publisherId]);
-    await database.query(`
-      insert into workshop_role_grants (
-        role_grant_id, profile_id, role, grant_source, granted_by_profile_id
-      ) values ('019b1022-8a8e-7a86-96e8-3d458ac39aff', $1, 'moderator', 'admin', $1)
-    `, [ids.moderator]);
-    await database.query(`
-      insert into workshop_packages (
-        package_record_id, type, slug, created_by_profile_id,
-        first_published_at, deleted_at, deleted_by_profile_id,
-        availability_revision, availability_updated_at, created_at, updated_at
-      ) values (
-        $1, 'dlc', 'snow', $2, '2026-07-19T00:00:00Z',
-        '2026-07-19T02:00:00Z', $2, 1, '2026-07-19T02:00:00Z',
-        '2026-07-18T00:00:00Z', '2026-07-19T02:00:00Z'
-      )
-    `, [ids.packageRecord, ids.moderator]);
-    await database.query(`
-      insert into workshop_package_releases (
-        release_id, release_publication_id, build_id, package_record_id,
-        content_hash, version, display_name, summary, tags, environment,
-        manifest_envelope, manifest_hash, manifest_byte_length,
-        signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
-        published_at,
-        availability_revision, availability_updated_at
-      ) values (
-        $1, $2, $3, $4, $5, '1.0.0', 'Snow', 'Snow release',
-        array[]::text[], 'preview',
-        '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb,
-        $5, 1, 'Ed25519', 'preview-key', 'preview', $6,
-        '2026-07-19T01:00:00Z',
-        0, '2026-07-19T01:00:00Z'
-      )
-    `, [
-      ids.release,
-      ids.publication,
-      ids.build,
-      ids.packageRecord,
-      hash,
-      ids.artifactObject,
-    ]);
+    await seedWorkshopAccounts(testDatabase, [{
+      profileId: ids.moderator,
+      discordSubjectKey: `dsk_v1_${'e'.repeat(64)}`,
+      publisherId,
+      lastKnownUsername: 'moderator',
+      lastKnownDisplayName: 'Moderator',
+      publicProjectionRevision: 0,
+      publicProjectionChangedAt: profileCreatedAt,
+      identitySnapshotObservedAt: profileCreatedAt,
+      createdAt: profileCreatedAt,
+      updatedAt: profileCreatedAt,
+      lastSeenAt: profileCreatedAt,
+      usage: false,
+      roleGrants: [{ roleGrantId: '019b1022-8a8e-7a86-96e8-3d458ac39aff', role: 'moderator' }],
+    }]);
+    // A withdrawn DLC whose release stays available until moderated.
+    await seedWorkshopPackage(testDatabase, {
+      type: 'dlc',
+      packageRecordId: ids.packageRecord,
+      slug: 'snow',
+      createdByProfileId: ids.moderator,
+      firstPublishedAt: new Date('2026-07-19T00:00:00Z'),
+      deletedAt: new Date('2026-07-19T02:00:00Z'),
+      deletedByProfileId: ids.moderator,
+      availabilityRevision: 1,
+      availabilityUpdatedAt: new Date('2026-07-19T02:00:00Z'),
+      createdAt: profileCreatedAt,
+      updatedAt: new Date('2026-07-19T02:00:00Z'),
+    });
+    await seedWorkshopPackageRelease(testDatabase, {
+      releaseId: ids.release,
+      releasePublicationId: ids.publication,
+      buildId: ids.build,
+      packageRecordId: ids.packageRecord,
+      contentHash: hash,
+      version: '1.0.0',
+      displayName: 'Snow',
+      summary: 'Snow release',
+      artifactObjectId: ids.artifactObject,
+      publishedAt,
+      availabilityRevision: 0,
+      availabilityUpdatedAt: publishedAt,
+    });
   });
-});
-
-afterEach(async () => {
-  await testDatabase.close();
 });
 
 describe('Drizzle Workshop PackageRelease moderation persistence', () => {
@@ -380,14 +363,13 @@ describe('Drizzle Workshop PackageRelease moderation persistence', () => {
 
   it('rolls back authority and audit when Registry request preparation fails', async () => {
     const registry = producer();
-    registry.prepareCurrentReleaseAvailability.mockRejectedValueOnce(
-      new Error('Registry unavailable'),
-    );
+    const registryUnavailable = new Error('Registry unavailable');
+    registry.prepareCurrentReleaseAvailability.mockRejectedValueOnce(registryUnavailable);
     await expect(inTransaction((transaction) => service(registry.value).yankRelease(
       moderator,
       transaction,
       yankCommand(),
-    ))).rejects.toThrow('Registry unavailable');
+    ))).rejects.toBe(registryUnavailable);
     expect(await readAuthority()).toMatchObject({
       availability_revision: 0,
       yanked_at: null,

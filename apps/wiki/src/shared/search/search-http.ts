@@ -8,13 +8,15 @@ import {
   CATALOG_SEARCH_ARTIFACT_KINDS,
   type CatalogSearchArtifactKind,
   type CatalogSearchResource,
-  type CatalogSearchArtifactResource,
 } from '@daoyuan/search/resource';
 
 import type { CatalogSearchAssets } from '@daoyuan/data/search';
 export type { CatalogSearchAssets } from '@daoyuan/data/search';
 
-/** The verified search resources of one Dataset, as a URL token names them. */
+/**
+ * The verified search resources of one Dataset, as a URL token names them:
+ * each artifact's bytes are the ones its verified manifest binds.
+ */
 export type SearchResources = Readonly<{
   loadManifest(request?: Request): Promise<Readonly<{
     manifest: CatalogSearchManifest;
@@ -25,7 +27,19 @@ export type SearchResources = Readonly<{
     kind: CatalogSearchArtifactKind,
     request?: Request,
     manifest?: CatalogSearchManifest,
-  ): Promise<CatalogSearchArtifactResource>;
+  ): Promise<CatalogSearchResource>;
+}>;
+
+/** The same by version, as a builtin version route serves them; decoded assets serve too. */
+export type CatalogSearchResourceAssets = Readonly<{
+  loadManifest: CatalogSearchAssets['loadManifest'];
+  loadArtifact(
+    version: ConcreteVersionKey,
+    scope: CatalogSearchScope,
+    kind: CatalogSearchArtifactKind,
+    request?: Request,
+    manifest?: CatalogSearchManifest,
+  ): Promise<CatalogSearchResource>;
 }>;
 
 /**
@@ -39,7 +53,7 @@ export type SearchResourceLocator = (token: string, scope?: string) => Promise<S
 export type CatalogSearchResourceLocator = (
   version: ConcreteVersionKey,
   token: string,
-) => Promise<CatalogSearchAssets | 404 | 410>;
+) => Promise<CatalogSearchResourceAssets | 404 | 410>;
 
 /** Resources whose token is the search revision they carry, as deployment assets name them. */
 export function createRevisionSearchResourceLocator(assets: CatalogSearchAssets): CatalogSearchResourceLocator {
@@ -66,6 +80,8 @@ const ARTIFACT_RESOURCE = new RegExp(
 );
 const ENTITY_TAG = '(?:W/)?"[\\x21\\x23-\\x7e\\x80-\\xff]*"';
 const ENTITY_TAG_LIST = new RegExp(`^${ENTITY_TAG}(?:[ \\t]*,[ \\t]*${ENTITY_TAG})*$`, 'u');
+// `matchAll` iterates a copy of a global pattern, so one pattern serves every call.
+const ENTITY_TAGS = new RegExp(ENTITY_TAG, 'gu');
 
 type SearchResourceTarget =
   | Readonly<{ token: string; kind: 'manifest' }>
@@ -111,7 +127,7 @@ function matchesResourceEtag(value: string, sha256: string, comparison: 'strong'
   if (header === '*') return true;
   if (!ENTITY_TAG_LIST.test(header)) return false;
   const etag = `"${sha256}"`;
-  return [...header.matchAll(new RegExp(ENTITY_TAG, 'gu'))]
+  return [...header.matchAll(ENTITY_TAGS)]
     .some(([tag]) => (comparison === 'weak' ? tag.replace(/^W\//u, '') : tag) === etag);
 }
 

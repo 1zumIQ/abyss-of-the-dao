@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
@@ -8,6 +8,7 @@ import {
   type DevelopmentZone,
 } from '@daoyuan/config/development-ports';
 
+import { killPort } from './kill-port';
 import { wikiDevelopmentOrigins } from './development-origins';
 
 const root = resolve(import.meta.dirname, '../..');
@@ -97,11 +98,7 @@ function developmentEnvironment(
 
 function releaseZonePorts(): void {
   for (const port of Object.values(zonePorts)) {
-    spawnSync(
-      process.execPath,
-      ['--import', 'tsx', resolve(root, 'tooling/dev/kill-port.ts'), String(port)],
-      { cwd: root, stdio: 'inherit' },
-    );
+    killPort(String(port));
   }
 }
 

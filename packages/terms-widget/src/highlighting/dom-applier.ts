@@ -16,6 +16,7 @@ import type {
   NormalizedTextSnapshot,
 } from './normalized-text-snapshot';
 import { DEFAULT_HIGHLIGHT_SAFETY_BUDGET } from './normalized-text-snapshot';
+import { firstRunSegmentEndingFrom } from './segment-search';
 
 type ApplyFailureResult = {
   status: 'reapply-needed' | 'fallback-needed' | 'skipped';
@@ -313,13 +314,18 @@ function resolveSingleTextNodePlan(
   snapshot: NormalizedTextSnapshot,
   plan: HighlightSpanPlan,
 ): TextNodeSpanPlan | undefined {
-  for (const segmentIndex of plan.run.segmentIndexes) {
-    const segment = snapshot.segments[segmentIndex];
-    if (
-      plan.absoluteStart < segment.start
-      || plan.absoluteEnd > segment.end
-      || segment.locator?.kind !== 'text-node'
-    ) {
+  const { segmentIndexes } = plan.run;
+  // Segments ending before the span cannot hold it, nor can any starting after its start.
+  for (
+    let position = firstRunSegmentEndingFrom(snapshot.segments, segmentIndexes, plan.absoluteEnd, false);
+    position < segmentIndexes.length;
+    position += 1
+  ) {
+    const segment = snapshot.segments[segmentIndexes[position]];
+    if (plan.absoluteStart < segment.start) {
+      break;
+    }
+    if (segment.locator?.kind !== 'text-node') {
       continue;
     }
 

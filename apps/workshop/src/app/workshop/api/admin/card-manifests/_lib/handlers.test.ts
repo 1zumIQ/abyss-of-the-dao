@@ -9,6 +9,11 @@ import {
 import { readCardManifestAdministrationView } from '@daoyuan/workshop-administration/server/card-manifest';
 import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
 
+import {
+  expectPrivateNoStore,
+  workshopRequest,
+} from '@/app/workshop/api/_lib/__tests__/handler-http';
+
 import { createWorkshopCardManifestAdminHttpHandlers } from './handlers';
 
 const environment = { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' };
@@ -45,12 +50,12 @@ describe('Card Manifest administration GET', () => {
       readView,
     });
 
-    const response = await handlers.getCardManifest(new Request(
-      'https://daoyuan.example/workshop/api/admin/card-manifests?coreVersion=5.2.0',
+    const response = await handlers.getCardManifest(workshopRequest(
+      '/workshop/api/admin/card-manifests?coreVersion=5.2.0',
     ));
 
     expect(response.status).toBe(200);
-    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expectPrivateNoStore(response);
     await expect(response.json()).resolves.toEqual({
       schemaVersion: 1,
       data: view,
@@ -72,8 +77,8 @@ describe('Card Manifest administration GET', () => {
       }),
     });
 
-    const response = await handlers.getCardManifest(new Request(
-      'https://daoyuan.example/workshop/api/admin/card-manifests',
+    const response = await handlers.getCardManifest(workshopRequest(
+      '/workshop/api/admin/card-manifests',
     ));
 
     expect(response.status).toBe(404);
@@ -90,8 +95,8 @@ describe('Card Manifest administration GET', () => {
       readView,
     });
 
-    const response = await handlers.getCardManifest(new Request(
-      'https://daoyuan.example/workshop/api/admin/card-manifests',
+    const response = await handlers.getCardManifest(workshopRequest(
+      '/workshop/api/admin/card-manifests',
     ));
 
     expect(response.status).toBe(503);
@@ -108,8 +113,8 @@ describe('Card Manifest administration GET', () => {
       readView,
     });
 
-    const response = await handlers.getCardManifest(new Request(
-      'https://daoyuan.example/workshop/api/admin/card-manifests',
+    const response = await handlers.getCardManifest(workshopRequest(
+      '/workshop/api/admin/card-manifests',
     ));
 
     expect(response.status).toBe(403);
@@ -131,8 +136,8 @@ describe('Card Manifest administration GET', () => {
       readView: readCardManifestAdministrationView,
     });
 
-    const response = await handlers.getCardManifest(new Request(
-      'https://daoyuan.example/workshop/api/admin/card-manifests?coreVersion=5.1.0',
+    const response = await handlers.getCardManifest(workshopRequest(
+      '/workshop/api/admin/card-manifests?coreVersion=5.1.0',
     ));
     const raw = await response.json() as unknown;
 
@@ -154,8 +159,8 @@ describe('Card Manifest administration GET', () => {
       readView,
     });
 
-    const response = await handlers.getCardManifest(new Request(
-      `https://daoyuan.example/workshop/api/admin/card-manifests${query}`,
+    const response = await handlers.getCardManifest(workshopRequest(
+      `/workshop/api/admin/card-manifests${query}`,
     ));
 
     expect(response.status).toBe(400);

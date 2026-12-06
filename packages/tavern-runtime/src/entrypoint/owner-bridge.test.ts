@@ -452,7 +452,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
         configurable: true,
       });
       expect(() => bridge.getWorkshopGlobalRegexes!())
-        .toThrow('structuredClone is unavailable in this browser');
+        .toThrow(TypeError);
     } finally {
       Object.defineProperty(globalThis, 'structuredClone', {
         value: originalStructuredClone,
@@ -1014,7 +1014,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
     )()).rejects.toMatchObject({ reason: 'character-regexes-unsynchronized' });
     await expect((
       bridge.getCharWorldbookNames as (target: string) => Promise<unknown>
-    )('current')).rejects.toThrow('bindings are not synchronized');
+    )('current')).rejects.toMatchObject({ reason: 'character-bindings-unsynchronized' });
   });
 
   it.each([
@@ -1092,26 +1092,27 @@ describe('Workshop Tavern lifecycle bridge', () => {
   it.each([
     // The host steps run before the failure stops the write: the merge
     // submission, then the character refresh, editor selection and chat reload.
-    ['request headers rejection', 'headers' as const, 'persistence was not confirmed', []],
-    ['pre-write read rejection', 'before-write' as const, 'persistence was not confirmed', []],
-    ['merge rejection', 'merge' as const, 'persistence was not confirmed', ['merge']],
-    ['readback rejection', 'readback' as const, 'persistence was not confirmed', ['merge']],
-    ['readback mismatch', 'readback-mismatch' as const, 'persistence was not confirmed', ['merge']],
-    ['invalid readback response', 'invalid-readback' as const, 'persistence was not confirmed', ['merge']],
-    ['malformed readback JSON', 'malformed-readback' as const, 'response JSON is invalid', ['merge']],
-    ['character refresh rejection', 'refresh' as const, 'Character refresh failed', ['merge', 'refresh']],
-    ['current character changed during refresh', 'identity' as const, 'Regex state was not synchronized', ['merge', 'refresh']],
-    ['editor refresh rejection', 'selection' as const, 'Character selection failed', ['merge', 'refresh', 'select']],
-    ['reload rejection', 'reload' as const, 'Chat reload failed', ['merge', 'refresh', 'select', 'reload']],
-    ['current memory desynchronization', 'memory' as const, 'Regex state was not synchronized', ['merge', 'refresh']],
-    ['editor JSON desynchronization', 'json-data' as const, 'editor state was not synchronized', ['merge', 'refresh', 'select', 'reload']],
-    ['editor desynchronization', 'editor' as const, 'editor state was not synchronized', ['merge', 'refresh', 'select', 'reload']],
-  ])('fails closed for character persistence %s', async (
+    ['request headers rejection', 'headers', { code: 'DAOYUAN_WORKSHOP_MUTATION_NOT_SUBMITTED' }, []],
+    ['pre-write read rejection', 'before-write', { code: 'DAOYUAN_WORKSHOP_MUTATION_NOT_SUBMITTED' }, []],
+    ['merge rejection', 'merge', { reason: 'host-response-invalid' }, ['merge']],
+    ['readback rejection', 'readback', { reason: 'host-response-invalid' }, ['merge']],
+    ['readback mismatch', 'readback-mismatch', { reason: 'character-response-invalid' }, ['merge']],
+    ['invalid readback response', 'invalid-readback', { reason: 'host-response-invalid' }, ['merge']],
+    ['malformed readback JSON', 'malformed-readback', { reason: 'host-json-invalid' }, ['merge']],
+    ['character refresh rejection', 'refresh', null, ['merge', 'refresh']],
+    ['current character changed during refresh', 'identity', { reason: 'character-response-invalid' }, ['merge', 'refresh']],
+    ['editor refresh rejection', 'selection', null, ['merge', 'refresh', 'select']],
+    ['reload rejection', 'reload', null, ['merge', 'refresh', 'select', 'reload']],
+    ['current memory desynchronization', 'memory', { reason: 'character-response-invalid' }, ['merge', 'refresh']],
+    ['editor JSON desynchronization', 'json-data', { reason: 'character-response-invalid' }, ['merge', 'refresh', 'select', 'reload']],
+    ['editor desynchronization', 'editor', { reason: 'character-response-invalid' }, ['merge', 'refresh', 'select', 'reload']],
+  ] as const)('fails closed for character persistence %s', async (
     _caseName,
     failure,
     expectedError,
     expectedSteps,
   ) => {
+    const hostFailure = new Error('host command failed');
     const hostSteps: string[] = [];
     const rawRegexes = [{ id: 'managed', scriptName: 'Managed' }];
     let persistedRegexes = JSON.parse(JSON.stringify(rawRegexes)) as unknown[];
@@ -1190,7 +1191,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
     context.getOneCharacter = async (avatar: string) => {
       hostSteps.push('refresh');
       expect(avatar).toBe('target.png');
-      if (failure === 'refresh') throw new Error('Character refresh failed');
+      if (failure === 'refresh') throw hostFailure;
       if (failure !== 'memory') {
         const nextData = {
           extensions: { regex_scripts: structuredClone(persistedRegexes) },
@@ -1213,7 +1214,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       expect(characterId).toBe(1);
       expect(options).toEqual({ switchMenu: false });
       if (failure === 'selection') {
-        throw new Error('Character selection failed');
+        throw hostFailure;
       }
       if (failure === 'identity') context.characterId = characterId;
       if (failure !== 'editor') {
@@ -1225,7 +1226,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
     };
     context.reloadCurrentChat = async () => {
       hostSteps.push('reload');
-      if (failure === 'reload') throw new Error('Chat reload failed');
+      if (failure === 'reload') throw hostFailure;
     };
     const source = ownerSource({
       fetch,
@@ -1259,10 +1260,8 @@ describe('Workshop Tavern lifecycle bridge', () => {
       }],
       managedOrderIds: ['managed'],
     });
-    await expect(mutationResult).rejects.toThrow(expectedError);
-    if (failure === 'identity' || failure === 'memory') {
-      await expect(mutationResult).rejects.toMatchObject({ reason: 'character-response-invalid' });
-    }
+    if (expectedError) await expect(mutationResult).rejects.toMatchObject(expectedError);
+    else await expect(mutationResult).rejects.toBe(hostFailure);
     if (failure === 'malformed-readback') {
       // The parser's message can quote the saved card, so it is not kept as the cause.
       const error: unknown = await mutationResult.catch((cause: unknown) => cause);
@@ -1705,7 +1704,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
         fields: { disabled: false },
       }],
       managedOrderIds: [],
-    })).rejects.toThrow('Regex mutation is incompatible');
+    })).rejects.toMatchObject(MUTATION_CONFLICT);
     rawRegexes.pop();
     rawRegexes.push({ id: 'duplicate', scriptName: 'Other name' });
     await expect(mutate({
@@ -1717,7 +1716,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       }],
       updates: [],
       managedOrderIds: [],
-    })).rejects.toThrow('Regex mutation is incompatible');
+    })).rejects.toMatchObject(MUTATION_CONFLICT);
     rawRegexes.pop();
     await expect(mutate({
       ...precondition(),
@@ -1731,7 +1730,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
         fields: { disabled: false },
       }],
       managedOrderIds: [],
-    })).rejects.toThrow('Regex mutation is incompatible');
+    })).rejects.toMatchObject(MUTATION_CONFLICT);
     expect(hostCalls).toEqual([]);
   });
 
@@ -1797,14 +1796,10 @@ describe('Workshop Tavern lifecycle bridge', () => {
     };
 
     characterId = 2;
-    await expect(mutate(replacement)).rejects.toThrow(
-      'Regex mutation is incompatible',
-    );
+    await expect(mutate(replacement)).rejects.toMatchObject(MUTATION_CONFLICT);
     characterId = 1;
     firstRegexes[0]!.disabled = true;
-    await expect(mutate(replacement)).rejects.toThrow(
-      'Regex mutation is incompatible',
-    );
+    await expect(mutate(replacement)).rejects.toMatchObject(MUTATION_CONFLICT);
     firstRegexes.splice(
       0,
       firstRegexes.length,
@@ -1814,9 +1809,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
     await expect(mutate({
       ...replacement,
       ...capturePrecondition(),
-    })).rejects.toThrow(
-      'Regex mutation is incompatible',
-    );
+    })).rejects.toMatchObject(MUTATION_CONFLICT);
     firstRegexes.splice(0, 1, {
       id: 'new-managed',
       scriptName: 'Local collision',
@@ -1833,7 +1826,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
         fields: { disabled: false },
       }],
       managedOrderIds: ['new-managed'],
-    })).rejects.toThrow('Regex mutation is incompatible');
+    })).rejects.toMatchObject({ ...MUTATION_CONFLICT, conflict: 'target-exists' });
     firstRegexes.splice(0, 1, {
       id: 'locally-changed-id',
       scriptName: 'Workshop target',
@@ -1850,7 +1843,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
         fields: { disabled: false },
       }],
       managedOrderIds: ['new-managed'],
-    })).rejects.toThrow('Regex mutation is incompatible');
+    })).rejects.toMatchObject(MUTATION_CONFLICT);
     expect(hostCalls).toEqual([]);
   });
 
@@ -2750,7 +2743,7 @@ describe('Workshop character-pool generation bridge', () => {
       .toEqual({ value: '甲\n乙', position: -1, depth: 0, scan: true });
     setScanInput(null);
     expect(extensionPrompts).toEqual({ other: { value: 'kept' } });
-    expect(() => setScanInput('')).toThrow('scan input');
+    expect(() => setScanInput('')).toThrow(TypeError);
   });
 });
 

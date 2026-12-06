@@ -4,6 +4,7 @@ import { translate } from '@daoyuan/i18n/core';
 import { releasePresentationMessages } from '@daoyuan/release-presentation/messages';
 import { reviewDisplayMessages } from '@daoyuan/review/testing/messages';
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type {
@@ -120,23 +121,21 @@ const invalidRaw: ReviewSubmissionEntryRawTransport = {
   content: { unexpected: 'shape' },
 };
 
+function entryDetail(raw: ReviewSubmissionEntryRawTransport): ReviewSubmissionModalDetail {
+  return { kind: 'entry', entryId: raw.entryId, raw };
+}
+
+/** The modal loading an entry, unless the test gives its detail. */
+function modal(props: Partial<ComponentProps<typeof ReviewSubmissionModal>>) {
+  return (
+    <ReviewSubmissionModal assetPreviewById={new Map()} detail={null} failed={false} onClose={() => {}}
+      onRetry={() => {}} submissionId="01890d57-02d8-7cc1-98a1-123456789a01" title="entry_worldbook_1" {...props} />
+  );
+}
+
 describe('ReviewSubmissionModal', () => {
   it('renders a worldbook entry as the shared media modal with recursion badges', () => {
-    render(
-      <ReviewSubmissionModal
-        assetPreviewById={new Map()}
-        detail={{
-          kind: 'entry',
-          entryId: worldbookRaw.entryId,
-          raw: worldbookRaw,
-        } satisfies ReviewSubmissionModalDetail}
-        failed={false}
-        onClose={() => {}}
-        onRetry={() => {}}
-        submissionId="01890d57-02d8-7cc1-98a1-123456789a01"
-        title="雪原世界书"
-      />,
-    );
+    render(modal({ detail: entryDetail(worldbookRaw), title: '雪原世界书' }));
 
     const dialog = screen.getByRole('dialog', { name: '雪原世界书' });
     expect(within(dialog).getByText(t('entrysummarybadges.recursionDisabled'))).toBeVisible();
@@ -148,21 +147,7 @@ describe('ReviewSubmissionModal', () => {
   });
 
   it('renders a regex entry as a structured source modal', () => {
-    render(
-      <ReviewSubmissionModal
-        assetPreviewById={new Map()}
-        detail={{
-          kind: 'entry',
-          entryId: regexRaw.entryId,
-          raw: regexRaw,
-        } satisfies ReviewSubmissionModalDetail}
-        failed={false}
-        onClose={() => {}}
-        onRetry={() => {}}
-        submissionId="01890d57-02d8-7cc1-98a1-123456789a01"
-        title="修饰脚本"
-      />,
-    );
+    render(modal({ detail: entryDetail(regexRaw), title: '修饰脚本' }));
 
     const dialog = screen.getByRole('dialog', { name: '修饰脚本' });
     expect(within(dialog).getByRole('heading', { name: t('regexmodalcontent.findRegex') })).toBeVisible();
@@ -170,21 +155,7 @@ describe('ReviewSubmissionModal', () => {
   });
 
   it('renders a script entry as an inert structured modal', () => {
-    render(
-      <ReviewSubmissionModal
-        assetPreviewById={new Map()}
-        detail={{
-          kind: 'entry',
-          entryId: scriptRaw.entryId,
-          raw: scriptRaw,
-        } satisfies ReviewSubmissionModalDetail}
-        failed={false}
-        onClose={() => {}}
-        onRetry={() => {}}
-        submissionId="01890d57-02d8-7cc1-98a1-123456789a01"
-        title="entry_script_1"
-      />,
-    );
+    render(modal({ detail: entryDetail(scriptRaw), title: 'entry_script_1' }));
 
     const dialog = screen.getByRole('dialog', { name: '回合计数' });
     expect(within(dialog).getByText(t('reviewsubmissionmodal.tavernHelperScript'))).toBeVisible();
@@ -199,21 +170,7 @@ describe('ReviewSubmissionModal', () => {
   });
 
   it('falls back to the read-only entry view when the content does not match the schema', () => {
-    render(
-      <ReviewSubmissionModal
-        assetPreviewById={new Map()}
-        detail={{
-          kind: 'entry',
-          entryId: invalidRaw.entryId,
-          raw: invalidRaw,
-        } satisfies ReviewSubmissionModalDetail}
-        failed={false}
-        onClose={() => {}}
-        onRetry={() => {}}
-        submissionId="01890d57-02d8-7cc1-98a1-123456789a01"
-        title="entry_invalid_1"
-      />,
-    );
+    render(modal({ detail: entryDetail(invalidRaw), title: 'entry_invalid_1' }));
 
     expect(screen.getByText(/"unexpected": "shape"/u)).toBeVisible();
     expect(screen.getByRole('link', { name: display('reviewentryview.openCompleteEntryJson') }))
@@ -222,33 +179,13 @@ describe('ReviewSubmissionModal', () => {
 
   it('keeps the loading dialog usable and lets a failed read be retried', () => {
     const onRetry = vi.fn();
-    const { rerender } = render(
-      <ReviewSubmissionModal
-        assetPreviewById={new Map()}
-        detail={null}
-        failed={false}
-        onClose={() => {}}
-        onRetry={onRetry}
-        submissionId="01890d57-02d8-7cc1-98a1-123456789a01"
-        title="entry_worldbook_1"
-      />,
-    );
+    const { rerender } = render(modal({ onRetry }));
 
     expect(screen.getByRole('dialog')).toContainElement(screen.getByRole('status'));
     expect(screen.queryByRole('button', { name: t('reviewsubmissionmodal.reload') })).not.toBeInTheDocument();
     expect(onRetry).not.toHaveBeenCalled();
 
-    rerender(
-      <ReviewSubmissionModal
-        assetPreviewById={new Map()}
-        detail={null}
-        failed
-        onClose={() => {}}
-        onRetry={onRetry}
-        submissionId="01890d57-02d8-7cc1-98a1-123456789a01"
-        title="entry_worldbook_1"
-      />,
-    );
+    rerender(modal({ onRetry, failed: true }));
 
     expect(screen.getByRole('dialog')).toContainElement(screen.getByRole('alert'));
     fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: t('reviewsubmissionmodal.reload') }));

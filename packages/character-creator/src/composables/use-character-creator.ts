@@ -95,14 +95,19 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
   }
   /** Each explicit change owns one snapshot; ordinary typing and draws do not add history. */
   function rememberChange(previous: OpeningDraft) {
-    history.value = [...history.value.slice(-19), structuredClone(previous)];
+    rememberSnapshot(structuredClone(previous));
+  }
+  /** Keeps a draft no edit can reach any more as the snapshot itself. */
+  function rememberSnapshot(snapshot: OpeningDraft) {
+    history.value = [...history.value.slice(-19), snapshot];
   }
   function edit(update: (next: OpeningDraft) => void, remember = false) {
     if (!canEdit.value) return;
     const previous = draft.value;
     const next = structuredClone(previous);
     update(next);
-    if (remember) rememberChange(previous);
+    // `next` is the clone the update changed; the replaced draft stays as it was.
+    if (remember) rememberSnapshot(previous);
     draft.value = next;
     if (remember) flush();
   }

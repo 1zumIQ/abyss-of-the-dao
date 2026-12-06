@@ -8,6 +8,8 @@ import {
   WIKI_CATALOG_RESPONSE_MAX_BYTES,
 } from '@/shared/catalog/projection-contracts';
 
+const UTF8_ENCODER = new TextEncoder();
+
 export type WikiCatalogDataErrorKind =
   | 'decode'
   | 'http'
@@ -80,7 +82,7 @@ async function readJsonSource(
     throw new WikiCatalogDataError('network', "Wiki catalog transfer was interrupted. Try again later.", response.status, { cause });
   }
 
-  workload.responseBytes = new TextEncoder().encode(source).byteLength;
+  workload.responseBytes = UTF8_ENCODER.encode(source).byteLength;
   if (workload.responseBytes > WIKI_CATALOG_RESPONSE_MAX_BYTES) {
     throw new WikiCatalogDataError(
       'decode',

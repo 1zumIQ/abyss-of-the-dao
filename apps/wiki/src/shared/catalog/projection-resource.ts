@@ -8,6 +8,7 @@ import {
   WIKI_CATALOG_RESPONSE_MAX_BYTES,
 } from '@/shared/catalog/projection-contracts';
 
+const UTF8_ENCODER = new TextEncoder();
 const IMMUTABLE_CACHE_CONTROL = [
   'public',
   'max-age=31536000',
@@ -51,7 +52,7 @@ export function createWikiCatalogProjectionResponse<Data>(
   resource: WikiCatalogProjectionResource<Data>,
   cacheHeaders: Readonly<Record<string, string>> = {},
 ): Response {
-  const encodedBody = new TextEncoder().encode(resource.body);
+  const encodedBody = UTF8_ENCODER.encode(resource.body);
   if (encodedBody.byteLength > WIKI_CATALOG_RESPONSE_MAX_BYTES) {
     throw new Error('Wiki catalog projection exceeds the browser response budget');
   }

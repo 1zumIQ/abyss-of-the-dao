@@ -326,9 +326,9 @@ function collectReachableCatalogNodes(
   ];
   const nodes = new Map<string, CatalogNode>();
   const pending = stableStrings(traversalSeeds);
-  while (pending.length > 0) {
-    const nodeId = pending.shift();
-    if (nodeId === undefined || nodes.has(nodeId)) continue;
+  for (let next = 0; next < pending.length; next += 1) {
+    const nodeId = pending[next]!;
+    if (nodes.has(nodeId)) continue;
     const node = availableNode(nodeId);
     nodes.set(nodeId, node);
     for (const version of node.versions) {
@@ -347,11 +347,18 @@ function candidateIdsForRange(
   targetNodeId: string,
   range: string,
   excludedNodeIds: ReadonlySet<string>,
-): number[] {
+  cache: Map<string, readonly number[]>,
+): readonly number[] {
   if (excludedNodeIds.has(targetNodeId)) return [];
-  return (nodes.get(targetNodeId)?.versions ?? [])
+  // Many releases declare the same range on one target; the match is per pair.
+  const key = `${targetNodeId}\u0000${range}`;
+  const cached = cache.get(key);
+  if (cached !== undefined) return cached;
+  const versionIds = (nodes.get(targetNodeId)?.versions ?? [])
     .filter(({ version }) => semver.satisfies(version, range))
     .map(({ versionId }) => versionId);
+  cache.set(key, versionIds);
+  return versionIds;
 }
 
 function compileSolverInput(
@@ -375,6 +382,7 @@ function compileSolverInput(
   );
 
   const relationRanges = new Map<string, string>();
+  const candidateIdsByRange = new Map<string, readonly number[]>();
   const wireNodes = [...nodes.values()]
     .sort((left, right) => compareBinaryText(left.nodeId, right.nodeId))
     .map((node) => {
@@ -418,6 +426,7 @@ function compileSolverInput(
                       targetNodeId,
                       range,
                       excludedNodeIds,
+                      candidateIdsByRange,
                     ),
                   };
                 });
@@ -952,14 +961,16 @@ async function solveWithComponentPreferences(
     if (remainingIterations <= 0) return stop('resource-exhausted');
     if (remainingDurationMs <= 0) return stop('deadline-exceeded');
 
-    const boundedWire = localPreviewSolverInputSchemaV1.parse({
+    // `wire` passed the input schema; removing candidates and lowering the
+    // validated limits to positive remainders keeps it valid.
+    const boundedWire: LocalPreviewSolverInputV1 = {
       ...(exclusions.size === 0 ? wire : wireWithoutCandidates(wire, exclusions)),
       limits: {
         maxSolverIterations: remainingIterations,
         maxDurationMs: remainingDurationMs,
         cancelRequested: false,
       },
-    });
+    };
     const output = await solve(boundedWire);
     if ('metrics' in output) metrics = mergeSolverMetrics(metrics, output.metrics);
     return Object.freeze({ wire: boundedWire, output });
