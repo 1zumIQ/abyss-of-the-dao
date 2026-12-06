@@ -7,11 +7,11 @@ import {
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { projectWorkshopDymodWorldbookObservableV2 } from '@daoyuan/rules/tavern-projection';
 
+import { isLocalJsonObject, isRecord } from '@daoyuan/previewer/domain/bounded-json';
+
 import type { PreviewerEntryKind, PreviewerEntrySource } from './behavior';
 import {
   contentFields,
-  isLocalJsonObject,
-  isRecord,
   pickFields,
   projectControlledFields,
 } from './fields';

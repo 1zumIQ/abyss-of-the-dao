@@ -130,7 +130,7 @@ const overview: ConsumerReleaseContentV1 = {
   relations: { dependencies: [], conflicts: [], totalCount: 0, truncated: false },
 };
 
-const back = { fallbackHref: '/workshop' as Route, label: 'Back to directory' };
+const back = { fallbackHref: '/workshop' as Route, label: t('back_to_directory') };
 
 /** The release content service: opens with the given overview, or never when none; detail reads never settle. */
 function registrySession(document: ConsumerReleaseContentV1 | null) {

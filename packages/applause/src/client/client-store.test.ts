@@ -218,6 +218,43 @@ function weeklyResponse(
   return jsonResponse(body, 200);
 }
 
+/** A successful POST body without RateLimit headers, so it carries no quota authority. */
+function appliedResponse(
+  appliedAt: string,
+  applied: Array<{ characterId: number; delta: number; counts: Record<'day' | 'week' | 'month' | 'year' | 'total', number> }>,
+): Response {
+  return jsonResponse({
+    schemaVersion: APPLAUSE_SCHEMA_VERSION,
+    data: { appliedAt, timezone: 'Asia/Shanghai', periods: getBeijingPeriods(new Date(appliedAt)), applied },
+  });
+}
+
+function uniformCounts(count: number) {
+  return { day: count, week: count, month: count, year: count, total: count };
+}
+
+function recordFailures(store: ApplauseStore): unknown[] {
+  const failures: unknown[] = [];
+  store.subscribeActionFailures((failure) => failures.push(failure));
+  return failures;
+}
+
+function postsOf(env: FakeClientEnvironment) {
+  return env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
+}
+
+/** Serves quota and weekly reads, answers POSTs with `post`, and loads the weekly ranking. */
+async function weeklyStoreWithPost(env: FakeClientEnvironment, post: () => Response | Promise<Response>) {
+  env.fetchMock.mockImplementation(async (input, init) => {
+    if (isQuotaRequest(input)) return quotaResponseForRequest(input, env.wall, 200);
+    if (init?.method === 'POST') return post();
+    return jsonResponse(weeklyBody());
+  });
+  const store = authenticatedStore(env.value);
+  await store.ensureWeeklyRanking();
+  return { store, failures: recordFailures(store) };
+}
+
 function installSuccessfulApi(env: FakeClientEnvironment, initialWeek = 10) {
   let week = initialWeek;
   env.fetchMock.mockImplementation(async (input, init) => {
@@ -288,9 +325,9 @@ describe('ApplauseStore', () => {
       optimisticDelta: 1,
     });
     await env.advance(999);
-    expect(env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0);
+    expect(postsOf(env)).toHaveLength(0);
     await env.advance(1);
-    expect(env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
+    expect(postsOf(env)).toHaveLength(1);
     expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({
       confirmedWeek: 11,
       displayWeek: 11,
@@ -350,7 +387,7 @@ describe('ApplauseStore', () => {
         optimisticDelta: 0,
         readState: 'ready',
       });
-      expect(env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0);
+      expect(postsOf(env)).toHaveLength(0);
     },
   );
 
@@ -367,12 +404,10 @@ describe('ApplauseStore', () => {
     await env.advance(800);
     store.applaud(character.characterId);
     await env.advance(999);
-
-    const postCalls = () => env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
-    expect(postCalls()).toHaveLength(0);
+    expect(postsOf(env)).toHaveLength(0);
     await env.advance(1);
-    expect(postCalls()).toHaveLength(1);
-    expect(JSON.parse(String(postCalls()[0][1]?.body))).toEqual({
+    expect(postsOf(env)).toHaveLength(1);
+    expect(JSON.parse(String(postsOf(env)[0][1]?.body))).toEqual({
       schemaVersion: APPLAUSE_SCHEMA_VERSION,
       data: { increments: [{ characterId: character.characterId, delta: 3 }] },
     });
@@ -389,7 +424,7 @@ describe('ApplauseStore', () => {
     expect(store.applaud(second.characterId)).toBe(true);
     await env.advance(1_000);
 
-    const posts = env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
+    const posts = postsOf(env);
     expect(posts).toHaveLength(1);
     expect(decodePostedIncrements(posts[0][1]?.body)).toEqual([
       { characterId: first.characterId, delta: 1 },
@@ -402,16 +437,15 @@ describe('ApplauseStore', () => {
     installSuccessfulApi(env);
     const store = authenticatedStore(env.value);
     const characters = ACTIVE_APPLAUSE_CHARACTERS.slice(0, APPLAUSE_MAX_BATCH_CHARACTERS + 1);
-    const posts = () => env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
 
     for (const character of characters.slice(0, -1)) expect(store.applaud(character.characterId)).toBe(true);
-    expect(posts()).toHaveLength(1);
+    expect(postsOf(env)).toHaveLength(1);
     expect(store.applaud(characters.at(-1)!.characterId)).toBe(true);
     await env.advance(1_000);
 
-    expect(posts()).toHaveLength(2);
-    expect(decodePostedIncrements(posts()[0][1]?.body)).toHaveLength(APPLAUSE_MAX_BATCH_CHARACTERS);
-    expect(decodePostedIncrements(posts()[1][1]?.body)).toEqual([
+    expect(postsOf(env)).toHaveLength(2);
+    expect(decodePostedIncrements(postsOf(env)[0][1]?.body)).toHaveLength(APPLAUSE_MAX_BATCH_CHARACTERS);
+    expect(decodePostedIncrements(postsOf(env)[1][1]?.body)).toEqual([
       { characterId: characters.at(-1)!.characterId, delta: 1 },
     ]);
   });
@@ -422,15 +456,14 @@ describe('ApplauseStore', () => {
     const store = authenticatedStore(env.value);
     const [first, second] = ACTIVE_APPLAUSE_CHARACTERS;
     const firstDelta = APPLAUSE_MAX_BATCH_DELTA / 2;
-    const posts = () => env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
 
     for (let index = 0; index < firstDelta; index += 1) store.applaud(first.characterId);
     for (let index = 1; index < APPLAUSE_MAX_BATCH_DELTA - firstDelta; index += 1) store.applaud(second.characterId);
-    expect(posts()).toHaveLength(0);
+    expect(postsOf(env)).toHaveLength(0);
     store.applaud(second.characterId);
 
-    expect(posts()).toHaveLength(1);
-    expect(decodePostedIncrements(posts()[0][1]?.body)).toEqual([
+    expect(postsOf(env)).toHaveLength(1);
+    expect(decodePostedIncrements(postsOf(env)[0][1]?.body)).toEqual([
       { characterId: first.characterId, delta: firstDelta },
       { characterId: second.characterId, delta: APPLAUSE_MAX_BATCH_DELTA - firstDelta },
     ].sort((a, b) => a.characterId - b.characterId));
@@ -460,7 +493,7 @@ describe('ApplauseStore', () => {
       limit: 80,
     });
     expect(store.getCharacterSnapshot(character.characterId).optimisticDelta).toBe(80);
-    expect(env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0);
+    expect(postsOf(env)).toHaveLength(0);
 
     resolveQuota?.(quotaResponse(env.wall, 200, character.characterId, 50));
     await quotaRequest;
@@ -489,7 +522,7 @@ describe('ApplauseStore', () => {
     store.endLongPress(session.id);
     await env.flush();
 
-    const posts = env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
+    const posts = postsOf(env);
     expect(posts).toHaveLength(1);
     expect(posts.map(([, init]) => decodePostedIncrements(init?.body)[0].delta))
       .toEqual([80]);
@@ -514,7 +547,7 @@ describe('ApplauseStore', () => {
     store.endLongPress(session.id);
     await env.flush();
 
-    const posts = env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
+    const posts = postsOf(env);
     expect(posts.map(([, init]) => decodePostedIncrements(init?.body)[0].delta))
       .toEqual([80]);
     expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({
@@ -528,18 +561,10 @@ describe('ApplauseStore', () => {
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     env.fetchMock.mockImplementation(async (_input, init) => {
       const increments = decodePostedIncrements(init?.body);
-      return jsonResponse({
-        schemaVersion: APPLAUSE_SCHEMA_VERSION,
-        data: {
-          appliedAt: new Date(env.wall).toISOString(),
-          timezone: 'Asia/Shanghai',
-          periods: getBeijingPeriods(new Date(env.wall)),
-          applied: increments.map((increment) => ({
-            ...increment,
-            counts: { day: 80, week: 80, month: 80, year: 80, total: 80 },
-          })),
-        },
-      });
+      return appliedResponse(new Date(env.wall).toISOString(), increments.map((increment) => ({
+        ...increment,
+        counts: uniformCounts(80),
+      })));
     });
     const store = authenticatedStore(env.value);
     const session = store.beginLongPress(character.characterId, true);
@@ -550,7 +575,7 @@ describe('ApplauseStore', () => {
     store.endLongPress(session.id);
     await env.flush();
 
-    const posts = env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
+    const posts = postsOf(env);
     expect(posts).toHaveLength(1);
     expect(decodePostedIncrements(posts[0][1]?.body)[0].delta).toBe(80);
     expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({
@@ -573,29 +598,20 @@ describe('ApplauseStore', () => {
       store.applaud(character.characterId);
       await env.advance(400);
     }
-    const postCalls = () => env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
-    expect(postCalls()).toHaveLength(0);
+    expect(postsOf(env)).toHaveLength(0);
     await env.advance(200);
-    expect(postCalls()).toHaveLength(1);
+    expect(postsOf(env)).toHaveLength(1);
     store.applaud(character.characterId);
     await env.advance(3000);
-    expect(postCalls()).toHaveLength(1);
+    expect(postsOf(env)).toHaveLength(1);
 
-    const increments = decodePostedIncrements(postCalls()[0][1]?.body);
-    resolvePost?.(jsonResponse({
-      schemaVersion: APPLAUSE_SCHEMA_VERSION,
-      data: {
-        appliedAt: new Date(env.wall).toISOString(),
-        timezone: 'Asia/Shanghai',
-        periods: getBeijingPeriods(new Date(env.wall)),
-        applied: increments.map((increment) => ({
-          ...increment,
-          counts: { day: 15, week: 15, month: 15, year: 15, total: 15 },
-        })),
-      },
-    }));
+    const increments = decodePostedIncrements(postsOf(env)[0][1]?.body);
+    resolvePost?.(appliedResponse(new Date(env.wall).toISOString(), increments.map((increment) => ({
+      ...increment,
+      counts: uniformCounts(15),
+    }))));
     await env.flush();
-    expect(postCalls()).toHaveLength(2);
+    expect(postsOf(env)).toHaveLength(2);
   });
 
   it('drops a failed batch without retrying and preserves only later pending clicks', async () => {
@@ -607,18 +623,10 @@ describe('ApplauseStore', () => {
       postAttempts += 1;
       if (postAttempts === 1) throw new TypeError('network failed');
       const increments = decodePostedIncrements(init.body);
-      return jsonResponse({
-        schemaVersion: APPLAUSE_SCHEMA_VERSION,
-        data: {
-          appliedAt: new Date(env.wall).toISOString(),
-          timezone: 'Asia/Shanghai',
-          periods: getBeijingPeriods(new Date(env.wall)),
-          applied: increments.map((increment) => ({
-            ...increment,
-            counts: { day: 11, week: 11, month: 11, year: 11, total: 11 },
-          })),
-        },
-      });
+      return appliedResponse(new Date(env.wall).toISOString(), increments.map((increment) => ({
+        ...increment,
+        counts: uniformCounts(11),
+      })));
     });
     const store = authenticatedStore(env.value);
     await store.ensureWeeklyRanking();
@@ -664,8 +672,7 @@ describe('ApplauseStore', () => {
     ));
     const store = authenticatedStore(env.value);
     await store.ensureWeeklyRanking();
-    const failures: unknown[] = [];
-    store.subscribeActionFailures((failure) => failures.push(failure));
+    const failures = recordFailures(store);
 
     store.applaud(character.characterId);
     await env.advance(1000);
@@ -683,21 +690,13 @@ describe('ApplauseStore', () => {
   it('reports the whole rejected batch when one character has exhausted its quota', async () => {
     const env = new FakeClientEnvironment();
     const [exhausted, other] = ACTIVE_APPLAUSE_CHARACTERS;
-    env.fetchMock.mockImplementation(async (input, init) => {
-      if (isQuotaRequest(input)) return quotaResponseForRequest(input, env.wall, 200);
-      if (init?.method === 'POST') {
-        const quota = quotaResponse(env.wall, 50, exhausted.characterId, 0);
-        return jsonResponse({ schemaVersion: APPLAUSE_SCHEMA_VERSION, data: { error: { code: 'RATE_LIMITED', message: 'limited' } } }, 429, {
-          Date: quota.headers.get('Date')!,
-          RateLimit: quota.headers.get('RateLimit')!,
-        });
-      }
-      return jsonResponse(weeklyBody());
+    const { store, failures } = await weeklyStoreWithPost(env, () => {
+      const quota = quotaResponse(env.wall, 50, exhausted.characterId, 0);
+      return jsonResponse({ schemaVersion: APPLAUSE_SCHEMA_VERSION, data: { error: { code: 'RATE_LIMITED', message: 'limited' } } }, 429, {
+        Date: quota.headers.get('Date')!,
+        RateLimit: quota.headers.get('RateLimit')!,
     });
-    const store = authenticatedStore(env.value);
-    await store.ensureWeeklyRanking();
-    const failures: unknown[] = [];
-    store.subscribeActionFailures((failure) => failures.push(failure));
+    });
 
     store.applaud(exhausted.characterId);
     store.applaud(other.characterId);
@@ -714,19 +713,11 @@ describe('ApplauseStore', () => {
     const env = new FakeClientEnvironment();
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     let failPost: (() => void) | undefined;
-    env.fetchMock.mockImplementation(async (input, init) => {
-      if (isQuotaRequest(input)) return quotaResponseForRequest(input, env.wall, 200);
-      if (init?.method === 'POST') {
-        return new Promise<Response>((_resolve, reject) => {
-          failPost = () => reject(new TypeError('Failed to fetch'));
-        });
-      }
-      return jsonResponse(weeklyBody());
+    const { store, failures } = await weeklyStoreWithPost(env, () => {
+      return new Promise<Response>((_resolve, reject) => {
+        failPost = () => reject(new TypeError('Failed to fetch'));
     });
-    const store = authenticatedStore(env.value);
-    await store.ensureWeeklyRanking();
-    const failures: unknown[] = [];
-    store.subscribeActionFailures((failure) => failures.push(failure));
+    });
 
     expect(store.currentWriteSequence()).toBe(1);
     store.applaud(character.characterId);
@@ -749,19 +740,11 @@ describe('ApplauseStore', () => {
     const env = new FakeClientEnvironment();
     const [sent, held] = ACTIVE_APPLAUSE_CHARACTERS;
     let failPost: (() => void) | undefined;
-    env.fetchMock.mockImplementation(async (input, init) => {
-      if (isQuotaRequest(input)) return quotaResponseForRequest(input, env.wall, 200);
-      if (init?.method === 'POST') {
-        return new Promise<Response>((_resolve, reject) => {
-          failPost = () => reject(new TypeError('Failed to fetch'));
-        });
-      }
-      return jsonResponse(weeklyBody());
+    const { store, failures } = await weeklyStoreWithPost(env, () => {
+      return new Promise<Response>((_resolve, reject) => {
+        failPost = () => reject(new TypeError('Failed to fetch'));
     });
-    const store = authenticatedStore(env.value);
-    await store.ensureWeeklyRanking();
-    const failures: unknown[] = [];
-    store.subscribeActionFailures((failure) => failures.push(failure));
+    });
 
     store.applaud(sent.characterId);
     await env.advance(1000);
@@ -790,19 +773,11 @@ describe('ApplauseStore', () => {
     const env = new FakeClientEnvironment();
     const [sent, waiting] = ACTIVE_APPLAUSE_CHARACTERS;
     let rejectPost: (() => void) | undefined;
-    env.fetchMock.mockImplementation(async (input, init) => {
-      if (isQuotaRequest(input)) return quotaResponseForRequest(input, env.wall, 200);
-      if (init?.method === 'POST') {
-        return new Promise<Response>((resolve) => {
-          rejectPost = () => resolve(jsonResponse({ error: 'invalid' }, 400));
-        });
-      }
-      return jsonResponse(weeklyBody());
+    const { store, failures } = await weeklyStoreWithPost(env, () => {
+      return new Promise<Response>((resolve) => {
+        rejectPost = () => resolve(jsonResponse({ error: 'invalid' }, 400));
     });
-    const store = authenticatedStore(env.value);
-    await store.ensureWeeklyRanking();
-    const failures: unknown[] = [];
-    store.subscribeActionFailures((failure) => failures.push(failure));
+    });
 
     store.applaud(sent.characterId);
     await env.advance(1000);
@@ -843,7 +818,7 @@ describe('ApplauseStore', () => {
     expect(store.getCharacterSnapshot(character.characterId).optimisticDelta).toBe(0);
     await env.advance(2000);
     expect(store.getCharacterSnapshot(character.characterId).writeDisabled).toBe(false);
-    expect(env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
+    expect(postsOf(env)).toHaveLength(1);
   });
 
   it('applies a successful POST even when a concurrent GET service cooldown advanced the generation', async () => {
@@ -866,8 +841,7 @@ describe('ApplauseStore', () => {
     });
     const store = authenticatedStore(env.value);
     await store.ensureWeeklyRanking();
-    const failures: unknown[] = [];
-    store.subscribeActionFailures((failure) => failures.push(failure));
+    const failures = recordFailures(store);
     store.applaud(character.characterId);
     await env.advance(1000);
     expect(store.getCharacterSnapshot(character.characterId).optimisticDelta).toBe(1);
@@ -879,19 +853,11 @@ describe('ApplauseStore', () => {
     expect(store.getCharacterSnapshot(character.characterId).optimisticDelta).toBe(0);
 
     const appliedAt = new Date(env.wall).toISOString();
-    resolvePost?.(jsonResponse({
-      schemaVersion: APPLAUSE_SCHEMA_VERSION,
-      data: {
-        appliedAt,
-        timezone: 'Asia/Shanghai',
-        periods: getBeijingPeriods(new Date(appliedAt)),
-        applied: [{
-          characterId: character.characterId,
-          delta: 1,
-          counts: { day: 11, week: 11, month: 11, year: 11, total: 1_011 },
-        }],
-      },
-    }));
+    resolvePost?.(appliedResponse(appliedAt, [{
+      characterId: character.characterId,
+      delta: 1,
+      counts: { day: 11, week: 11, month: 11, year: 11, total: 1_011 },
+    }]));
     await env.flush();
 
     // Write confirmation must win over the read-driven generation invalidation.
@@ -923,8 +889,7 @@ describe('ApplauseStore', () => {
     });
     const store = authenticatedStore(env.value);
     await store.ensureWeeklyRanking();
-    const failures: unknown[] = [];
-    store.subscribeActionFailures((failure) => failures.push(failure));
+    const failures = recordFailures(store);
 
     store.applaud(sent.characterId);
     await env.advance(1000);
@@ -996,19 +961,11 @@ describe('ApplauseStore', () => {
 
     // A 200 merges confirmed counts (generation mismatch → no inFlight steal).
     const appliedAtA = new Date(env.wall).toISOString();
-    postResolvers[0]!(jsonResponse({
-      schemaVersion: APPLAUSE_SCHEMA_VERSION,
-      data: {
-        appliedAt: appliedAtA,
-        timezone: 'Asia/Shanghai',
-        periods: getBeijingPeriods(new Date(appliedAtA)),
-        applied: [{
-          characterId: character.characterId,
-          delta: 1,
-          counts: { day: 11, week: 11, month: 11, year: 11, total: 1_011 },
-        }],
-      },
-    }));
+    postResolvers[0]!(appliedResponse(appliedAtA, [{
+      characterId: character.characterId,
+      delta: 1,
+      counts: { day: 11, week: 11, month: 11, year: 11, total: 1_011 },
+    }]));
     await env.flush();
     // Drain is scheduled after A settles; fire idle/0 timers so B can seal.
     await env.advance(0);
@@ -1022,19 +979,11 @@ describe('ApplauseStore', () => {
 
     // Batch B success settles its own ownership.
     const appliedAtB = new Date(env.wall).toISOString();
-    postResolvers[1]!(jsonResponse({
-      schemaVersion: APPLAUSE_SCHEMA_VERSION,
-      data: {
-        appliedAt: appliedAtB,
-        timezone: 'Asia/Shanghai',
-        periods: getBeijingPeriods(new Date(appliedAtB)),
-        applied: [{
-          characterId: character.characterId,
-          delta: 2,
-          counts: { day: 13, week: 13, month: 13, year: 13, total: 1_013 },
-        }],
-      },
-    }));
+    postResolvers[1]!(appliedResponse(appliedAtB, [{
+      characterId: character.characterId,
+      delta: 2,
+      counts: { day: 13, week: 13, month: 13, year: 13, total: 1_013 },
+    }]));
     await env.flush();
     expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({
       confirmedWeek: 13,
@@ -1076,18 +1025,10 @@ describe('ApplauseStore', () => {
     env.fetchMock.mockImplementation(async (_input, init) => {
       if (init?.method !== 'POST') return new Response('rate', { status: 429 });
       const increments = decodePostedIncrements(init.body);
-      return jsonResponse({
-        schemaVersion: APPLAUSE_SCHEMA_VERSION,
-        data: {
-          appliedAt: new Date(env.wall).toISOString(),
-          timezone: 'Asia/Shanghai',
-          periods: getBeijingPeriods(new Date(env.wall)),
-          applied: increments.map((increment) => ({
-            ...increment,
-            counts: { day: 1, week: 1, month: 1, year: 1, total: 1 },
-          })),
-        },
-      });
+      return appliedResponse(new Date(env.wall).toISOString(), increments.map((increment) => ({
+        ...increment,
+        counts: uniformCounts(1),
+      })));
     });
     const store = authenticatedStore(env.value);
     await store.ensureWeeklyRanking();
@@ -1253,7 +1194,7 @@ describe('ApplauseStore', () => {
     };
     full.data.characters.push({
       characterId: futureId,
-      counts: { day: 20, week: 20, month: 20, year: 20, total: 20 },
+      counts: uniformCounts(20),
     });
     env.fetchMock.mockImplementation(async (input) => (
       String(input).endsWith('/rankings/weekly')
@@ -1424,19 +1365,11 @@ describe('ApplauseStore', () => {
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     env.fetchMock.mockImplementation(async (_input, init) => {
       if (init?.method === 'POST') {
-        return jsonResponse({
-          schemaVersion: APPLAUSE_SCHEMA_VERSION,
-          data: {
-            appliedAt: '2026-07-13T12:00:00.000Z',
-            timezone: 'Asia/Shanghai',
-            periods: getBeijingPeriods(new Date('2026-07-13T12:00:00.000Z')),
-            applied: [{
-              characterId: character.characterId,
-              delta: 1,
-              counts: { day: 1, week: 50, month: 50, year: 50, total: 50 },
-            }],
-          },
-        });
+        return appliedResponse('2026-07-13T12:00:00.000Z', [{
+          characterId: character.characterId,
+          delta: 1,
+          counts: { day: 1, week: 50, month: 50, year: 50, total: 50 },
+        }]);
       }
       return jsonResponse(weeklyBody(10, '2026-07-10T12:00:00.000Z'));
     });
@@ -1459,19 +1392,11 @@ describe('ApplauseStore', () => {
     let phase: 'initial' | 'stale' | 'newer-low' = 'initial';
     env.fetchMock.mockImplementation(async (_input, init) => {
       if (init?.method === 'POST') {
-        return jsonResponse({
-          schemaVersion: APPLAUSE_SCHEMA_VERSION,
-          data: {
-            appliedAt: '2026-07-10T12:00:05.000Z',
-            timezone: 'Asia/Shanghai',
-            periods: getBeijingPeriods(new Date('2026-07-10T12:00:05.000Z')),
-            applied: [{
-              characterId: character.characterId,
-              delta: 1,
-              counts: { day: 20, week: 20, month: 20, year: 20, total: 1_020 },
-            }],
-          },
-        });
+        return appliedResponse('2026-07-10T12:00:05.000Z', [{
+          characterId: character.characterId,
+          delta: 1,
+          counts: { day: 20, week: 20, month: 20, year: 20, total: 1_020 },
+        }]);
       }
       if (phase === 'stale') {
         return jsonResponse(weeklyBody(12, '2026-07-10T12:00:01.000Z'));
@@ -1795,7 +1720,7 @@ describe('ApplauseStore', () => {
       optimisticDelta: 0,
     });
     await env.advance(APPLAUSE_FULL_CHAIN_FRESH_MS);
-    expect(env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
+    expect(postsOf(env)).toHaveLength(1);
   });
 
   it('flushes at most one keepalive batch in the same hidden epoch', async () => {
@@ -1819,7 +1744,7 @@ describe('ApplauseStore', () => {
       window.dispatchEvent(pageHide);
       await env.flush();
 
-      const posts = env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
+      const posts = postsOf(env);
       expect(posts).toHaveLength(1);
       expect(posts[0][1]?.keepalive).toBe(true);
     } finally {
@@ -2071,18 +1996,10 @@ describe('ApplauseStore daily quota', () => {
       if (init?.method === 'POST') {
         const increments = decodePostedIncrements(init.body);
         const appliedAt = new Date(env.wall).toISOString();
-        return jsonResponse({
-          schemaVersion: APPLAUSE_SCHEMA_VERSION,
-          data: {
-            appliedAt,
-            timezone: 'Asia/Shanghai',
-            periods: getBeijingPeriods(new Date(appliedAt)),
-            applied: increments.map((increment) => ({
-              ...increment,
-              counts: { day: 1, week: 1, month: 1, year: 1, total: 1 },
-            })),
-          },
-        });
+        return appliedResponse(appliedAt, increments.map((increment) => ({
+          ...increment,
+          counts: uniformCounts(1),
+        })));
       }
       return jsonResponse(weeklyBody());
     });
@@ -2219,7 +2136,7 @@ describe('ApplauseStore daily quota', () => {
       window.dispatchEvent(pageHide);
       await env.flush();
 
-      const posts = env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
+      const posts = postsOf(env);
       expect(posts).toHaveLength(1);
       expect(posts[0][1]?.keepalive).toBe(true);
       expect(store.getQuotaSnapshot()).toMatchObject({
@@ -2291,7 +2208,7 @@ describe('ApplauseStore daily quota', () => {
     });
     expect(store.getGlobalSnapshot().notice?.message).toBe("Daily applause used up. Come back tomorrow.");
     await env.advance(3_000);
-    expect(env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0);
+    expect(postsOf(env)).toHaveLength(0);
 
     await env.advance(4 * 60 * 60 * 1000 - 3_000);
     expect(store.getQuotaSnapshot()).toMatchObject({ state: 'unknown', remaining: 200 });
@@ -2375,7 +2292,7 @@ describe('ApplauseStore daily quota', () => {
       quotaExhausted: true,
       writeDisabled: false,
     });
-    expect(env.fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
+    expect(postsOf(env)).toHaveLength(1);
   });
 
   it('keeps quota exhaustion inspectable even when the rejection also carries Retry-After', async () => {

@@ -1,3 +1,5 @@
+import { translate } from '@daoyuan/i18n/core';
+import { registryMessages } from '../src/messages/index';
 import { expect, test, type Page } from '@playwright/test';
 import { compileFixtureStyles, startStaticReactSpa, type StaticReactSpa } from '@daoyuan/config/testing/browser-fixture';
 import { expectNoOverlap, stubDirectoryCardImages, type DirectoryCardRect } from './fixtures/directory-cards';
@@ -10,6 +12,9 @@ declare global {
     sidebarExpandedStates: string[];
   }
 }
+
+const toggleSidebar = 'Toggle directory sidebar';
+const publicContent = translate(registryMessages, 'en', 'public_content');
 
 let fixture: StaticReactSpa;
 test.use({ isMobile: false, hasTouch: false, viewport: { width: 1440, height: 1000 } });
@@ -26,11 +31,11 @@ async function openDirectory(page: Page) {
   await stubDirectoryCardImages(page, 'https://masonry.example');
   await page.goto(fixture.origin);
   await expect(page.getByRole('heading', { name: '120 public items' })).toBeVisible();
-  const content = page.getByRole('region', { name: "Public content", exact: true });
+  const content = page.getByRole('region', { name: publicContent, exact: true });
   await expect.poll(() => content.getByRole('article').count()).toBeGreaterThan(12);
   expect(await content.getByRole('article').count()).toBeLessThan(120);
   await page.evaluate(() => document.fonts.ready);
-  return page.getByRole('button', { name: "Toggle directory sidebar" });
+  return page.getByRole('button', { name: toggleSidebar });
 }
 
 test('a directory card lifts on desktop hover', async ({ page }) => {
@@ -43,7 +48,7 @@ test('a directory card lifts on desktop hover', async ({ page }) => {
 });
 
 async function sampleNextClick(page: Page) {
-  await page.getByRole('button', { name: "Toggle directory sidebar" }).evaluate((button) => {
+  await page.getByRole('button', { name: toggleSidebar }).evaluate((button, regionName) => {
     button.addEventListener('click', () => {
       window.masonryFrames = [];
       window.masonryFramesDone = false;
@@ -53,7 +58,7 @@ async function sampleNextClick(page: Page) {
           time: performance.now() - start,
           scrollY: window.scrollY,
           overflow: document.documentElement.scrollWidth > innerWidth,
-          cards: Array.from(document.querySelectorAll('section[aria-label="Public content"] article'), (card) => {
+          cards: Array.from(document.querySelectorAll(`section[aria-label="${CSS.escape(regionName)}"] article`), (card) => {
             const { x, y, width, height } = card.getBoundingClientRect();
             return { key: card.querySelector('h2 a')?.getAttribute('href') ?? '', x, y, width, height };
           }),
@@ -63,7 +68,7 @@ async function sampleNextClick(page: Page) {
       };
       sample();
     }, { once: true });
-  });
+  }, publicContent);
 }
 
 test('many cards move with the sidebar before changing columns and settle without gaps or overlap', async ({ page }) => {
@@ -168,5 +173,5 @@ test('reduced motion keeps the sidebar responsive and the many-card layout usabl
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded', String(expanded));
   }
-  await expect(page.getByRole('region', { name: "Public content" }).getByRole('article').first()).toBeVisible();
+  await expect(page.getByRole('region', { name: publicContent }).getByRole('article').first()).toBeVisible();
 });

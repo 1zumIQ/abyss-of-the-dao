@@ -20,22 +20,68 @@ import {
   type WorkshopRegistryRouteService,
 } from './handlers';
 import { createWorkshopRegistryHeadHandler } from './head';
+import { inexactZoneFlagEnvironment } from '@/app/workshop/api/_lib/__tests__/handler-http';
 
 import {
   environment, publisherId, packageId, version, exactRelease, listData, latestPackage, releaseHistory, releaseReadme, releaseEntries, releaseAssets, releaseRelations, publisherDetail, publisherPackages, serviceWith, request, packageParams, releaseParams, publisherParams
 } from './__tests__/registry-fixture';
 
+type RegistryHandlers = ReturnType<typeof createWorkshopRegistryHttpHandlers>;
+const packagePath = `/workshop/api/registry/packages/${encodeURIComponent(packageId)}`;
+const releasePath = `${packagePath}/releases/${version}`;
+const publisherPath = `/workshop/api/registry/publishers/${publisherId}`;
+const packageScope = { kind: 'package', packageId } as const;
+const releaseScope = { kind: 'release-availability', packageId, version } as const;
+const publisherScope = { kind: 'publisher-profile', publisherId } as const;
+
+/** Every public Registry read with the cache partitions its response depends on. */
+const publicReadCases: readonly (readonly [
+  name: string,
+  call: (handlers: RegistryHandlers) => Promise<Response>,
+  scopes: readonly RegistryPublicCacheScope[],
+])[] = [
+  ['listPackages', (handlers) => handlers.listPackages(request('/workshop/api/registry/packages?query=winter&limit=5')), [{ kind: 'directory' }]],
+  ['getLatestPackage', (handlers) => handlers.getLatestPackage(request(packagePath), packageParams), [packageScope, { kind: 'package-summary', packageId }]],
+  ['getReleaseHistory', (handlers) => handlers.getReleaseHistory(request(`${packagePath}/releases`), packageParams), [packageScope, { kind: 'package-history', packageId }]],
+  ['getExactRelease', (handlers) => handlers.getExactRelease(request(releasePath), releaseParams), [packageScope, releaseScope]],
+  ['getReleaseReadme', (handlers) => handlers.getReleaseReadme(request(`${releasePath}/readme`), releaseParams), [packageScope]],
+  ['getReleaseReadmeRaw', (handlers) => handlers.getReleaseReadmeRaw(request(`${releasePath}/readme/raw`), releaseParams), [packageScope]],
+  ['getReleaseEntries', (handlers) => handlers.getReleaseEntries(request(`${releasePath}/entries`), releaseParams), [packageScope]],
+  ['getReleaseAssets', (handlers) => handlers.getReleaseAssets(request(`${releasePath}/assets`), releaseParams), [packageScope]],
+  ['getReleaseRelations', (handlers) => handlers.getReleaseRelations(request(`${releasePath}/relations`), releaseParams), [packageScope, releaseScope]],
+  ['getPublisher', (handlers) => handlers.getPublisher(request(publisherPath), publisherParams), [publisherScope]],
+  ['listPublisherPackages', (handlers) => handlers.listPublisherPackages(request(`${publisherPath}/packages`), publisherParams), [publisherScope, { kind: 'publisher-packages', publisherId }]],
+  ['listTargets', (handlers) => handlers.listTargets(request('/workshop/api/registry/targets?query=core')), [{ kind: 'targets' }]],
+];
+
 describe('Workshop Registry HTTP handlers', () => {
-  it('fails closed before parsing input or resolving services unless the zone is exact true', async () => {
+  it.each(publicReadCases)(
+    'fails %s closed before resolving services unless the zone is exact true',
+    async (_name, call) => {
+      const getRequestService = vi.fn<() => WorkshopRegistryRouteService>();
+      const handlers = createWorkshopRegistryHttpHandlers({
+        environment: inexactZoneFlagEnvironment,
+        getRequestService,
+      });
+
+      const response = await call(handlers);
+
+      expect(response.status).toBe(404);
+      expect(getRequestService).not.toHaveBeenCalled();
+    },
+  );
+
+  it('fails closed before parsing a strict query when the zone is disabled', async () => {
     const getRequestService = vi.fn<() => WorkshopRegistryRouteService>();
     const handlers = createWorkshopRegistryHttpHandlers({
-      environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' },
+      environment: inexactZoneFlagEnvironment,
       getRequestService,
     });
 
     const listResponse = await handlers.listPackages(request(
       '/workshop/api/registry/packages?unknown=value',
     ));
+
     expect(listResponse.status).toBe(404);
     expect(getRequestService).not.toHaveBeenCalled();
   });
@@ -95,19 +141,19 @@ describe('Workshop Registry HTTP handlers', () => {
 
     const responses = await Promise.all([
       handlers.getLatestPackage(request(
-        `/workshop/api/registry/packages/${encodeURIComponent(packageId)}`,
+        packagePath,
       ), packageParams),
       handlers.getReleaseHistory(request(
-        `/workshop/api/registry/packages/${encodeURIComponent(packageId)}/releases`,
+        `${packagePath}/releases`,
       ), packageParams),
       handlers.getExactRelease(request(
-        `/workshop/api/registry/packages/${encodeURIComponent(packageId)}/releases/${version}`,
+        releasePath,
       ), releaseParams),
       handlers.getPublisher(request(
-        `/workshop/api/registry/publishers/${publisherId}`,
+        publisherPath,
       ), publisherParams),
       handlers.listPublisherPackages(request(
-        `/workshop/api/registry/publishers/${publisherId}/packages?query=snow&limit=5`,
+        `${publisherPath}/packages?query=snow&limit=5`,
       ), publisherParams),
       handlers.listTargets(request('/workshop/api/registry/targets?query=core')),
     ]);
@@ -179,15 +225,14 @@ describe('Workshop Registry HTTP handlers', () => {
         getReleaseRelations: async () => yankedRelations,
       }),
     });
-    const base = `/workshop/api/registry/packages/${encodeURIComponent(packageId)}`;
     const [latest, exact, relations] = await Promise.all([
-      handlers.getLatestPackage(request(base), packageParams),
+      handlers.getLatestPackage(request(packagePath), packageParams),
       handlers.getExactRelease(
-        request(`${base}/releases/${version}`),
+        request(releasePath),
         releaseParams,
       ),
       handlers.getReleaseRelations(
-        request(`${base}/releases/${version}/relations`),
+        request(`${releasePath}/relations`),
         releaseParams,
       ),
     ]);
@@ -212,14 +257,11 @@ describe('Workshop Registry HTTP handlers', () => {
       environment,
       getRequestService: () => serviceWith(),
     });
-    const base = `/workshop/api/registry/packages/${encodeURIComponent(
-      packageId,
-    )}/releases/${version}`;
     const sections = [
-      [handlers.getReleaseReadme, `${base}/readme`, 1, releaseReadme()],
-      [handlers.getReleaseEntries, `${base}/entries`, 3, releaseEntries()],
-      [handlers.getReleaseAssets, `${base}/assets`, 1, releaseAssets()],
-      [handlers.getReleaseRelations, `${base}/relations`, 1, releaseRelations()],
+      [handlers.getReleaseReadme, `${releasePath}/readme`, 1, releaseReadme()],
+      [handlers.getReleaseEntries, `${releasePath}/entries`, 3, releaseEntries()],
+      [handlers.getReleaseAssets, `${releasePath}/assets`, 1, releaseAssets()],
+      [handlers.getReleaseRelations, `${releasePath}/relations`, 1, releaseRelations()],
     ] as const;
 
     for (const [handler, path, schemaVersion, data] of sections) {
@@ -261,38 +303,38 @@ describe('Workshop Registry HTTP handlers', () => {
     expect(getReleaseReadmeSource).toHaveBeenCalledTimes(2);
   });
 
-  it('rejects malformed params and strict query violations before resolving services', async () => {
+  it.each([
+    ['an unknown list query key', (handlers: RegistryHandlers) => handlers.listPackages(
+      request('/workshop/api/registry/packages?unknown=1'),
+    ), 400],
+    ['a repeated list filter', (handlers: RegistryHandlers) => handlers.listPackages(
+      request('/workshop/api/registry/packages?type=mod&type=dlc'),
+    ), 400],
+    ['a malformed package id', (handlers: RegistryHandlers) => handlers.getLatestPackage(
+      request('/workshop/api/registry/packages/not-valid'),
+      Promise.resolve({ packageId: 'not-valid' }),
+    ), 404],
+    ['a malformed version', (handlers: RegistryHandlers) => handlers.getExactRelease(
+      request(`${packagePath}/releases/nope`),
+      Promise.resolve({ packageId, version: 'nope' }),
+    ), 404],
+    ['a publisher package type filter', (handlers: RegistryHandlers) => handlers.listPublisherPackages(
+      request(`${publisherPath}/packages?type=mod`),
+      publisherParams,
+    ), 400],
+    ['a missing target query', (handlers: RegistryHandlers) => handlers.listTargets(
+      request('/workshop/api/registry/targets'),
+    ), 400],
+    ['a repeated target query', (handlers: RegistryHandlers) => handlers.listTargets(
+      request('/workshop/api/registry/targets?query=a&query=b'),
+    ), 400],
+  ] as const)('rejects %s before resolving services', async (_label, call, status) => {
     const getRequestService = vi.fn(() => serviceWith());
-    const handlers = createWorkshopRegistryHttpHandlers({
-      environment,
-      getRequestService,
-    });
+    const handlers = createWorkshopRegistryHttpHandlers({ environment, getRequestService });
 
-    const responses = await Promise.all([
-      handlers.listPackages(request('/workshop/api/registry/packages?unknown=1')),
-      handlers.listPackages(request('/workshop/api/registry/packages?type=mod&type=dlc')),
-      handlers.getLatestPackage(request(
-        '/workshop/api/registry/packages/not-valid',
-      ), Promise.resolve({ packageId: 'not-valid' })),
-      handlers.getExactRelease(request(
-        `/workshop/api/registry/packages/${encodeURIComponent(packageId)}/releases/nope`,
-      ), Promise.resolve({ packageId, version: 'nope' })),
-      handlers.listPublisherPackages(request(
-        `/workshop/api/registry/publishers/${publisherId}/packages?type=mod`,
-      ), publisherParams),
-      handlers.listTargets(request('/workshop/api/registry/targets')),
-      handlers.listTargets(request('/workshop/api/registry/targets?query=a&query=b')),
-    ]);
+    const response = await call(handlers);
 
-    expect(responses.map(({ status }) => status)).toEqual([
-      400,
-      400,
-      404,
-      404,
-      400,
-      400,
-      400,
-    ]);
+    expect(response.status).toBe(status);
     expect(getRequestService).not.toHaveBeenCalled();
   });
 
@@ -339,10 +381,10 @@ describe('Workshop Registry HTTP handlers', () => {
     });
 
     const corrupt = await corruptHandlers.getExactRelease(request(
-      `/workshop/api/registry/packages/${encodeURIComponent(packageId)}/releases/${version}`,
+      releasePath,
     ), releaseParams);
     const crossed = await crossIdentityHandlers.getReleaseHistory(request(
-      `/workshop/api/registry/packages/${encodeURIComponent(packageId)}/releases`,
+      `${packagePath}/releases`,
     ), packageParams);
     expect(corrupt.status).toBe(503);
     expect(crossed.status).toBe(503);
@@ -368,7 +410,7 @@ describe('Workshop Registry HTTP handlers', () => {
         getRequestService: () => serviceWith({ getLatestPackage }),
       });
       const head = createWorkshopRegistryHeadHandler(handlers.getLatestPackage);
-      const path = `/workshop/api/registry/packages/${encodeURIComponent(packageId)}`;
+      const path = packagePath;
 
       const getResponse = await handlers.getLatestPackage(
         request(path),
@@ -393,30 +435,13 @@ describe('Workshop Registry HTTP handlers', () => {
 });
 
 describe('published Registry cache policy', () => {
-  it('tags every public metadata and content partition with its actual invalidation dependencies', async () => {
-    const handlers = createWorkshopRegistryHttpHandlers({ environment, getRequestService: () => serviceWith() });
-    const packagePath = `/workshop/api/registry/packages/${encodeURIComponent(packageId)}`;
-    const releasePath = `${packagePath}/releases/${version}`;
-    const publisherPath = `/workshop/api/registry/publishers/${publisherId}`;
-    const packageScope = { kind: 'package', packageId } as const;
-    const releaseScope = { kind: 'release-availability', packageId, version } as const;
-    const publisherScope = { kind: 'publisher-profile', publisherId } as const;
-    const calls: readonly [() => Promise<Response>, readonly RegistryPublicCacheScope[]][] = [
-      [() => handlers.listPackages(request('/workshop/api/registry/packages?query=winter&limit=5')), [{ kind: 'directory' }]],
-      [() => handlers.getLatestPackage(request(packagePath), packageParams), [packageScope, { kind: 'package-summary', packageId }]],
-      [() => handlers.getReleaseHistory(request(`${packagePath}/releases`), packageParams), [packageScope, { kind: 'package-history', packageId }]],
-      [() => handlers.getExactRelease(request(releasePath), releaseParams), [packageScope, releaseScope]],
-      [() => handlers.getReleaseReadme(request(`${releasePath}/readme`), releaseParams), [packageScope]],
-      [() => handlers.getReleaseReadmeRaw(request(`${releasePath}/readme/raw`), releaseParams), [packageScope]],
-      [() => handlers.getReleaseEntries(request(`${releasePath}/entries`), releaseParams), [packageScope]],
-      [() => handlers.getReleaseAssets(request(`${releasePath}/assets`), releaseParams), [packageScope]],
-      [() => handlers.getReleaseRelations(request(`${releasePath}/relations`), releaseParams), [packageScope, releaseScope]],
-      [() => handlers.getPublisher(request(publisherPath), publisherParams), [publisherScope]],
-      [() => handlers.listPublisherPackages(request(`${publisherPath}/packages`), publisherParams), [publisherScope, { kind: 'publisher-packages', publisherId }]],
-      [() => handlers.listTargets(request('/workshop/api/registry/targets?query=core')), [{ kind: 'targets' }]],
-    ];
-    for (const [call, scopes] of calls) {
-      const response = await call();
+  it.each(publicReadCases)(
+    'tags %s with its actual invalidation dependencies',
+    async (_name, call, scopes) => {
+      const handlers = createWorkshopRegistryHttpHandlers({ environment, getRequestService: () => serviceWith() });
+
+      const response = await call(handlers);
+
       expect(response.status).toBe(200);
       expect(response.headers.get('cache-control')).toBe('public, max-age=0, must-revalidate');
       expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('public, s-maxage=31536000');
@@ -424,8 +449,8 @@ describe('published Registry cache policy', () => {
         workshopRegistryPublicCacheTag('preview'),
         ...scopes.map(scope => workshopRegistryPublicCacheTag('preview', scope)),
       ].map(encodeCloudflareCacheTag));
-    }
-  });
+    },
+  );
 
   it('tracks a MOD publisher projection only on the package summary that embeds it', async () => {
     const modPackageId = `mod:${publisherId}.snow`;

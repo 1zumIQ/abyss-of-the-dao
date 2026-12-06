@@ -128,88 +128,84 @@ describe('Script Review report codec', () => {
     }).success).toBe(false);
   });
 
-  it('records every analysis stage', () => {
-    const { precheck: _precheck, ...stages } = completedReport().stages;
-    expect(accepts({ ...completedReport(), stages })).toBe(false);
+  /** A report that left classification to the Agent. */
+  const delegated = (report: ScriptReviewReportDataV1) => ({
+    ...report, stages: withStages(report, { classification: 'not_applicable' }), classification: null,
   });
 
-  it('marks a report with failed or unattempted stages incomplete', () => {
-    const report = completedReport();
-    const failed = { ...report, stages: withStages(report, { original_scan: 'failed' }) };
-    expect(accepts(failed)).toBe(true);
-    expect(scriptReviewReportIsComplete(failed)).toBe(false);
-  });
-
-  it('allows skipping only webcrack, its derived scan, classification left to the Agent and a bypassed Agent', () => {
-    const report = completedReport();
-    expect(accepts({ ...report, stages: withStages(report, { original_scan: 'not_applicable' }) }))
-      .toBe(false);
-    const delegated = { ...report, stages: withStages(report, { classification: 'not_applicable' }), classification: null };
-    expect(accepts(delegated)).toBe(true);
-    expect(scriptReviewReportIsComplete(delegated)).toBe(true);
+  it.each<[string, () => unknown, boolean]>([
+    ['a report missing a stage', () => {
+      const { precheck: _precheck, ...stages } = completedReport().stages;
+      return { ...completedReport(), stages };
+    }, false],
+    ['a failed original scan', () => ({ ...completedReport(), stages: withStages(completedReport(), { original_scan: 'failed' }) }), true],
+    // Only webcrack, its derived scan, classification left to the Agent and a bypassed Agent may be skipped.
+    ['a skipped original scan', () => ({
+      ...completedReport(), stages: withStages(completedReport(), { original_scan: 'not_applicable' }),
+    }), false],
+    ['classification left to the Agent', () => delegated(completedReport()), true],
     // Classification left to the Agent records no scores, so it can never bypass the Agent.
-    const bypassed = bypassedReport();
-    expect(accepts({ ...bypassed, stages: withStages(bypassed, { classification: 'not_applicable' }), classification: null }))
-      .toBe(false);
-    expect(accepts({ ...report, stages: withStages(report, { derived_scan: 'succeeded' }) }))
-      .toBe(false);
-    expect(accepts({
-      ...report,
-      stages: withStages(report, { deobfuscation: 'succeeded', derived_scan: 'not_applicable' }),
-    })).toBe(false);
-    expect(accepts({
-      ...report,
-      stages: withStages(report, { deobfuscation: 'succeeded', derived_scan: 'succeeded' }),
-    })).toBe(true);
-  });
-
-  it('records a bypass without presenting it as Agent review', () => {
-    const bypassed = bypassedReport();
-    expect(accepts(bypassed)).toBe(true);
-    expect(scriptReviewReportIsComplete(bypassed)).toBe(true);
-    expect(accepts({ ...bypassed, comments: completedReport().comments })).toBe(false);
-    expect(accepts({ ...bypassed, overallReview: 'Looks fine' })).toBe(false);
-  });
-
-  it('bypasses only complete pre-Agent analysis above the threshold', () => {
-    const bypassed = bypassedReport();
-    expect(accepts({ ...bypassed, stages: withStages(bypassed, { original_scan: 'failed' }) }))
-      .toBe(false);
-    expect(accepts({
-      ...bypassed,
-      configuration: { ...bypassed.configuration, agentBypassThreshold: 0.25 },
+    ['a bypass after classification left to the Agent', () => delegated(bypassedReport()), false],
+    ['a derived scan without webcrack output', () => ({
+      ...completedReport(), stages: withStages(completedReport(), { derived_scan: 'succeeded' }),
+    }), false],
+    ['webcrack output without its derived scan', () => ({
+      ...completedReport(),
+      stages: withStages(completedReport(), { deobfuscation: 'succeeded', derived_scan: 'not_applicable' }),
+    }), false],
+    ['webcrack output and its derived scan', () => ({
+      ...completedReport(),
+      stages: withStages(completedReport(), { deobfuscation: 'succeeded', derived_scan: 'succeeded' }),
+    }), true],
+    // A bypass is never presented as Agent review.
+    ['a bypass', bypassedReport, true],
+    ['a bypass with Agent comments', () => ({ ...bypassedReport(), comments: completedReport().comments }), false],
+    ['a bypass with an overall review', () => ({ ...bypassedReport(), overallReview: 'Looks fine' }), false],
+    // Only complete pre-Agent analysis above the threshold is bypassed.
+    ['a bypass after a failed stage', () => ({
+      ...bypassedReport(), stages: withStages(bypassedReport(), { original_scan: 'failed' }),
+    }), false],
+    ['a bypass at a score equal to its threshold', () => ({
+      ...bypassedReport(),
+      configuration: { ...bypassedReport().configuration, agentBypassThreshold: 0.25 },
       agent: { kind: 'bypassed', bypassScore: 0.25, threshold: 0.25, reason: 'Equal score' },
-    })).toBe(false);
-    expect(accepts({
-      ...bypassed,
+    }), false],
+    ['a bypass under a stale threshold', () => ({
+      ...bypassedReport(),
       agent: { kind: 'bypassed', bypassScore: 0.25, threshold: 0.1, reason: 'Stale threshold' },
-    })).toBe(false);
+    }), false],
+    // The bypass score is the strongest classified risk.
+    ['a bypass score other than the strongest risk', () => ({
+      ...completedReport(), classification: { ...completedReport().classification!, bypassScore: 0.9 },
+    }), false],
+    // Classifications are kept exactly when the classification stage succeeded.
+    ['classifications after a failed classification', () => ({
+      ...completedReport(), stages: withStages(completedReport(), { classification: 'failed' }),
+    }), false],
+    ['a failed classification without classifications', () => ({
+      ...completedReport(), stages: withStages(completedReport(), { classification: 'failed' }), classification: null,
+    }), true],
+    // Stored snippets are bounded by UTF-8 bytes.
+    ['a snippet over its byte bound', () => ({
+      ...completedReport(),
+      comments: [{
+        ...completedReport().comments[0], snippet: '道'.repeat(Math.floor(SCRIPT_REVIEW_SNIPPET_MAX_BYTES / 3) + 1),
+      }],
+    }), false],
+    // Only tools and the Agent report findings; classifications stay apart.
+    ['a finding from the classifier', () => ({
+      ...completedReport(), comments: [{ ...completedReport().comments[0], source: 'classifier' }],
+    }), false],
+  ])('accepts %s: %s', (_case, data, accepted) => {
+    expect(accepts(data())).toBe(accepted);
   });
 
-  it('derives the bypass score from the strongest classified risk', () => {
-    const report = completedReport();
-    expect(accepts({ ...report, classification: { ...report.classification!, bypassScore: 0.9 } }))
-      .toBe(false);
-  });
-
-  it('keeps classifications exactly when the classification stage succeeded', () => {
-    const report = completedReport();
-    const stages = withStages(report, { classification: 'failed' });
-    expect(accepts({ ...report, stages })).toBe(false);
-    expect(accepts({ ...report, stages, classification: null })).toBe(true);
-  });
-
-  it('bounds stored snippets by UTF-8 bytes', () => {
-    const report = completedReport();
-    const [comment] = report.comments;
-    const snippet = '道'.repeat(Math.floor(SCRIPT_REVIEW_SNIPPET_MAX_BYTES / 3) + 1);
-    expect(accepts({ ...report, comments: [{ ...comment, snippet }] })).toBe(false);
-  });
-
-  it('keeps classifications apart from findings, which only tools and the Agent report', () => {
-    const report = completedReport();
-    const [comment] = report.comments;
-    expect(accepts({ ...report, comments: [{ ...comment, source: 'classifier' }] })).toBe(false);
+  it.each<[string, () => ScriptReviewReportDataV1, boolean]>([
+    ['a failed stage', () => ({ ...completedReport(), stages: withStages(completedReport(), { original_scan: 'failed' }) }), false],
+    ['classification left to the Agent', () => delegated(completedReport()), true],
+    ['a bypassed Agent', bypassedReport, true],
+  ])('counts a report with %s complete: %s', (_case, report, complete) => {
+    expect(scriptReviewReportIsComplete(report())).toBe(complete);
   });
 });
 

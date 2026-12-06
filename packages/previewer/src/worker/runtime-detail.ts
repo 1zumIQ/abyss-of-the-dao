@@ -6,7 +6,7 @@ import {
 } from '@daoyuan/previewer/domain/package-release-content';
 import {
   LocalPreviewViewModelProfileError,
-  type LocalPreviewInteractionProjectionV1,
+  type LocalPreviewInteractionNodeV1,
   type LocalPreviewProfileViolationV1,
 } from '@daoyuan/previewer/view-model';
 import { RegistryClientProfileLimitExceededError } from '@daoyuan/domain/registry/snapshot';
@@ -59,7 +59,13 @@ export function profileViolationForError(
 type WorkshopLocalPreviewDetailRequestState = Readonly<{
   latestRevision: number;
   reportFailure: WorkshopPreviewWorkerFailureReporter;
-  createInteractionProjection(): LocalPreviewInteractionProjectionV1;
+  /** Interaction nodes that include the requested one when the graph has it. */
+  createInteractionProjection(
+    request: Readonly<{
+      nodeKind: LocalPreviewInteractionNodeV1['kind'];
+      ownerId: string;
+    }>,
+  ): Readonly<{ nodes: readonly LocalPreviewInteractionNodeV1[] }>;
   readPackageContent(
     packageId: string,
     version: string,
@@ -95,7 +101,7 @@ export function respondToLocalPreviewDetailRequest(
 
   try {
     if (request.kind === 'node') {
-      const node = state.createInteractionProjection().nodes.find((candidate) => (
+      const node = state.createInteractionProjection(request).nodes.find((candidate) => (
         candidate.kind === request.nodeKind
         && candidate.ownerId === request.ownerId
       ));

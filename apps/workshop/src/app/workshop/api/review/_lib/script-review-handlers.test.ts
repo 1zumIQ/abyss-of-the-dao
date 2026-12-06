@@ -5,6 +5,16 @@ import type { ScriptReviewAnalysisView } from '@daoyuan/script-review/domain/ana
 import { ScriptReviewRequestError } from '@daoyuan/script-review/server/retry';
 import { WorkshopIdentityError, type WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
+import {
+  crossSiteMutationHeaders,
+  enabledWorkshopEnvironment as environment,
+  expectPrivateNoStore,
+  expectRefusedBeforeInput,
+  jsonMutationRequest,
+  unobservedParams,
+  workshopRequest as request,
+  type MutationHeaders,
+} from '@/app/workshop/api/_lib/__tests__/handler-http';
 
 const mocks = vi.hoisted(() => ({
   hasWorkshopSession: vi.fn(),
@@ -72,10 +82,6 @@ const actor: WorkshopActor = {
   status: 'active',
   roles: ['admin'],
 };
-const environment = {
-  DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
-  PUBLIC_SITE_ORIGIN: 'https://daoyuan.example',
-};
 const transaction = { active: false };
 const analysisPath = `/workshop/api/review/submissions/${ids.submissionId}/script-review`;
 const retryPath = `${analysisPath}/attempts`;
@@ -94,29 +100,12 @@ const retryCommand = {
   bypassedStages: ['deobfuscation'],
 } as const;
 
-function request(pathname: string, init: RequestInit = {}): Request {
-  return new Request(`https://daoyuan.example${pathname}`, init);
-}
-
-function retryRequest(data: unknown, init: RequestInit = {}, pathname = retryPath): Request {
-  return request(pathname, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      Origin: 'https://daoyuan.example',
-      'Sec-Fetch-Site': 'same-origin',
-    },
-    body: JSON.stringify({ schemaVersion: 1, data }),
-    ...init,
-  });
+function retryRequest(data: unknown, headers: MutationHeaders = {}, pathname = retryPath): Request {
+  return jsonMutationRequest(pathname, { schemaVersion: 1, data }, { headers });
 }
 
 function submissionParameters() {
   return Promise.resolve({ submissionId: ids.submissionId });
-}
-
-function expectPrivateResponse(response: Response): void {
-  expect(response.headers.get('cache-control')).toBe('private, no-store');
 }
 
 beforeEach(() => {
@@ -147,6 +136,25 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+describe.each([
+  ['analysis view', () => request(analysisPath), workshopScriptReviewAnalysisHttpHandler],
+  ['retry', () => retryRequest(retryCommand), workshopScriptReviewRetryHttpHandler],
+] as const)('Script Review %s zone gate', (_name, buildRequest, handler) => {
+  it('fails closed before params, bodies, or identity unless the zone flag is exact', async () => {
+    vi.stubEnv('DAOYUAN_WORKSHOP_ZONE_ENABLED', 'false');
+    const params = unobservedParams();
+    const request = buildRequest();
+
+    const response = await handler(request, params);
+
+    await expectRefusedBeforeInput(response, { request, params }, 404, 'NOT_FOUND', {
+      outcomeUnknown: false,
+    });
+    expect(mocks.withReadOnlyActor).not.toHaveBeenCalled();
+    expect(mocks.withMutationActor).not.toHaveBeenCalled();
+  });
+});
+
 describe('Script Review analysis view', () => {
   it('reads the facts after Review authorizes the submission and the report after the transaction', async () => {
     const facts = { kind: 'available' };
@@ -162,7 +170,7 @@ describe('Script Review analysis view', () => {
     const response = await workshopScriptReviewAnalysisHttpHandler(request(analysisPath), submissionParameters());
 
     expect(response.status).toBe(200);
-    expectPrivateResponse(response);
+    expectPrivateNoStore(response);
     expect(await response.json()).toEqual({ schemaVersion: 1, data: view });
     expect(mocks.authorizeSubmissionAccess).toHaveBeenCalledWith(actor, transaction, ids.submissionId);
     expect(mocks.readFacts).toHaveBeenCalledWith(actor, transaction, {
@@ -183,24 +191,22 @@ describe('Script Review analysis view', () => {
     expect(mocks.present).not.toHaveBeenCalled();
   });
 
-  it('requires a session and rejects disabled zones, extra queries and unknown submissions', async () => {
+  it('requires a verified session', async () => {
     mocks.withReadOnlyActor.mockResolvedValueOnce(null);
-    const unauthenticated = await workshopScriptReviewAnalysisHttpHandler(request(analysisPath), submissionParameters());
-    expect(unauthenticated.status).toBe(401);
 
-    const query = await workshopScriptReviewAnalysisHttpHandler(request(`${analysisPath}?x=1`), submissionParameters());
-    expect(query.status).toBe(400);
+    const response = await workshopScriptReviewAnalysisHttpHandler(request(analysisPath), submissionParameters());
 
-    const invalidId = await workshopScriptReviewAnalysisHttpHandler(
-      request(analysisPath),
-      Promise.resolve({ submissionId: 'not-a-uuid' }),
-    );
-    expect(invalidId.status).toBe(404);
+    expect(response.status).toBe(401);
+  });
 
-    vi.stubEnv('DAOYUAN_WORKSHOP_ZONE_ENABLED', 'false');
-    const disabled = await workshopScriptReviewAnalysisHttpHandler(request(analysisPath), submissionParameters());
-    expect(disabled.status).toBe(404);
-    expect(mocks.withReadOnlyActor).toHaveBeenCalledTimes(1);
+  it.each([
+    ['an extra query', `${analysisPath}?x=1`, submissionParameters(), 400],
+    ['an unknown submission id', analysisPath, Promise.resolve({ submissionId: 'not-a-uuid' }), 404],
+  ] as const)('rejects %s before reading as an actor', async (_label, pathname, params, status) => {
+    const response = await workshopScriptReviewAnalysisHttpHandler(request(pathname), params);
+
+    expect(response.status).toBe(status);
+    expect(mocks.withReadOnlyActor).not.toHaveBeenCalled();
   });
 
   it('answers unavailable when the view cannot be assembled', async () => {
@@ -239,7 +245,7 @@ describe('Script Review retry', () => {
     const created = await workshopScriptReviewRetryHttpHandler(retry, submissionParameters());
 
     expect(created.status).toBe(201);
-    expectPrivateResponse(created);
+    expectPrivateNoStore(created);
     expect(await created.json()).toEqual({ schemaVersion: 1, data: result });
     expect(mocks.retry).toHaveBeenCalledWith(
       expect.objectContaining({ withMutationActor: mocks.withMutationActor }),
@@ -278,36 +284,30 @@ describe('Script Review retry', () => {
     expect(mocks.retry).not.toHaveBeenCalled();
   });
 
-  it('rejects cross-site, malformed and non-canonical requests before retrying', async () => {
-    const crossSite = await workshopScriptReviewRetryHttpHandler(
-      retryRequest(retryCommand, {
-        headers: {
-          'Content-Type': 'application/json; charset=utf-8',
-          Origin: 'https://attacker.example',
-          'Sec-Fetch-Site': 'cross-site',
-        },
-      }),
-      submissionParameters(),
-    );
-    expect(crossSite.status).toBe(403);
+  it.each(crossSiteMutationHeaders)('rejects %s before reading the retry', async (_label, headers) => {
+    const params = unobservedParams();
+    const retry = retryRequest(retryCommand, headers);
 
-    const query = await workshopScriptReviewRetryHttpHandler(
-      retryRequest(retryCommand, {}, `${retryPath}?x=1`),
-      submissionParameters(),
-    );
-    expect(query.status).toBe(400);
+    const response = await workshopScriptReviewRetryHttpHandler(retry, params);
 
-    const unordered = await workshopScriptReviewRetryHttpHandler(
-      retryRequest({ ...retryCommand, bypassedStages: ['derived_scan', 'original_scan'] }),
-      submissionParameters(),
-    );
-    expect(unordered.status).toBe(400);
+    await expectRefusedBeforeInput(response, { request: retry, params }, 403, 'FORBIDDEN', {
+      outcomeUnknown: false,
+    });
+    expect(mocks.retry).not.toHaveBeenCalled();
+  });
 
-    const missing = await workshopScriptReviewRetryHttpHandler(
-      retryRequest({ clientRequestId: ids.clientRequestId }),
-      submissionParameters(),
-    );
-    expect(missing.status).toBe(400);
+  it.each([
+    ['a query string', () => retryRequest(retryCommand, {}, `${retryPath}?x=1`)],
+    ['unordered bypassed stages', () => retryRequest({
+      ...retryCommand,
+      bypassedStages: ['derived_scan', 'original_scan'],
+    })],
+    ['a missing attempt', () => retryRequest({ clientRequestId: ids.clientRequestId })],
+  ] as const)('rejects a retry with %s before retrying', async (_label, retry) => {
+    const response = await workshopScriptReviewRetryHttpHandler(retry(), submissionParameters());
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ data: { code: 'INVALID_REQUEST' } });
     expect(mocks.retry).not.toHaveBeenCalled();
   });
 });

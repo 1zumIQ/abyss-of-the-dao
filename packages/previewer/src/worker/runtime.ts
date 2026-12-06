@@ -29,20 +29,19 @@ import type { LocalPreviewSolverKernelV1 } from '@daoyuan/previewer/domain/resol
 import {
   createLocalSnapshotFromVerifiedWorkshopTavern,
 } from '@daoyuan/previewer/domain/tavern-local-snapshot';
-import {
-  createEmptyLocalPreviewProjectionV1,
-  type LocalPreviewProjectionV1,
-} from '@daoyuan/previewer/view-model';
+import type { LocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
 
 import {
   decodeWorkshopLocalPreviewDetailRequest,
   encodeWorkshopLocalPreviewDetailResponse,
+  isWorkshopLocalPreviewDetailMessage,
   type WorkshopLocalPreviewDetailRequest,
   type WorkshopLocalPreviewDetailResponse,
 } from './detail-protocol';
 import {
   decodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,
+  encodeWorkshopPreviewWorkerStateResponse,
   type WorkshopPreviewPackageIntentDirection,
   type WorkshopPreviewWorkerRequest,
   type WorkshopPreviewWorkerResponse,
@@ -75,9 +74,9 @@ import {
 } from './runtime-expiry';
 import { WorkshopPreviewPackageIntentCoordinator } from './runtime-package-intents';
 import {
-  createWorkshopPreviewInteractionProjection,
-  createWorkshopPreviewProjection,
+  createEmptyWorkshopPreviewStableProjection,
   createWorkshopPreviewViewState,
+  WorkshopPreviewProjectionMemo,
   type WorkshopPreviewProjectionState,
 } from './runtime-projection';
 import {
@@ -112,6 +111,7 @@ import {
 import {
   decodeWorkshopTavernApplyWorkerRequest,
   encodeWorkshopTavernApplyWorkerResponse,
+  isWorkshopTavernApplyWorkerMessage,
   type WorkshopTavernApplyWorkerRequest,
   type WorkshopTavernApplyWorkerResponse,
 } from './tavern-apply-protocol';
@@ -167,7 +167,8 @@ export class WorkshopPreviewWorkerRuntime {
   #pendingHydration: PendingHydration | null = null;
   #readOnly = false;
   #lastStableProjection: LocalPreviewProjectionV1 =
-    createEmptyLocalPreviewProjectionV1();
+    createEmptyWorkshopPreviewStableProjection();
+  readonly #projections = new WorkshopPreviewProjectionMemo();
 
   readonly #packageIntentCoordinator =
     new WorkshopPreviewPackageIntentCoordinator();
@@ -233,52 +234,45 @@ export class WorkshopPreviewWorkerRuntime {
     this.#undo.length = 0;
     this.#actualReleases.clear();
     this.#seenActionIds.clear();
-    this.#lastStableProjection = createEmptyLocalPreviewProjectionV1(
+    this.#lastStableProjection = createEmptyWorkshopPreviewStableProjection(
       'snapshot-expired',
     );
   }
 
   async handleMessage(input: unknown): Promise<boolean> {
+    // Tavern application planning and selected preview details have their own
+    // protocol lineages, named by a discriminant each request carries.
+    const lineage = isWorkshopTavernApplyWorkerMessage(input)
+      ? 'Tavern apply'
+      : isWorkshopLocalPreviewDetailMessage(input)
+        ? 'selected-detail'
+        : 'Preview';
     let tavernApplyRequest: WorkshopTavernApplyWorkerRequest | null = null;
-    let tavernApplyDecodeError: unknown;
-    try {
-      tavernApplyRequest =
-        decodeWorkshopTavernApplyWorkerRequest(input);
-    } catch (error) {
-      // Tavern application planning has an independent protocol lineage.
-      tavernApplyDecodeError = error;
-    }
-    if (tavernApplyRequest !== null) {
-      return this.#handleTavernApplyRequest(tavernApplyRequest);
-    }
-
     let detailRequest: WorkshopLocalPreviewDetailRequest | null = null;
-    let detailDecodeError: unknown;
+    let request: WorkshopPreviewWorkerRequest | null = null;
     try {
-      detailRequest = decodeWorkshopLocalPreviewDetailRequest(input);
-    } catch (error) {
-      // Selected preview details have their own bounded request lineage.
-      detailDecodeError = error;
-    }
-    if (detailRequest !== null) {
-      return this.#handleLocalPreviewDetailRequest(detailRequest);
-    }
-
-    let request: WorkshopPreviewWorkerRequest;
-    try {
-      request = decodeWorkshopPreviewWorkerRequest(input);
+      if (lineage === 'Tavern apply') {
+        tavernApplyRequest = decodeWorkshopTavernApplyWorkerRequest(input);
+      } else if (lineage === 'selected-detail') {
+        detailRequest = decodeWorkshopLocalPreviewDetailRequest(input);
+      } else {
+        request = decodeWorkshopPreviewWorkerRequest(input);
+      }
     } catch (error) {
       if (this.#disposed) return false;
       // Only the owning page can post to this dedicated Worker, so a message
       // of no protocol is a request the page is awaiting.
       throw new WorkshopPreviewWorkerMessageError({
-        cause: new AggregateError(
-          [tavernApplyDecodeError, detailDecodeError, error],
-          'Tavern apply, selected-detail and Preview request decoding failed',
-        ),
+        cause: new AggregateError([error], `${lineage} request decoding failed`),
       });
     }
-    if (this.#disposed) return false;
+    if (tavernApplyRequest !== null) {
+      return this.#handleTavernApplyRequest(tavernApplyRequest);
+    }
+    if (detailRequest !== null) {
+      return this.#handleLocalPreviewDetailRequest(detailRequest);
+    }
+    if (request === null || this.#disposed) return false;
 
     if (!this.#acceptAction(request)) {
       this.#emit({
@@ -373,7 +367,7 @@ export class WorkshopPreviewWorkerRuntime {
       latestRevision: this.#latestRevision,
       reportFailure: this.#reportFailure,
       readOnly: this.#readOnly,
-      createProjection: () => createWorkshopPreviewProjection(
+      createProjection: () => this.#projections.projection(
         this.#projectionState(),
       ),
     }, this.#tavernApplyPreflight);
@@ -389,9 +383,14 @@ export class WorkshopPreviewWorkerRuntime {
     this.#emitLocalPreviewDetail(respondToLocalPreviewDetailRequest(request, {
       latestRevision: this.#latestRevision,
       reportFailure: this.#reportFailure,
-      createInteractionProjection: () => (
-        createWorkshopPreviewInteractionProjection(this.#projectionState())
-      ),
+      createInteractionProjection: ({ nodeKind, ownerId }) => {
+        const node = this.#projections.interactionNode(
+          this.#projectionState(),
+          nodeKind,
+          ownerId,
+        );
+        return { nodes: node === null ? [] : [node] };
+      },
       readPackageContent: (packageId, version) => this.#packageContent.get(
         localPreviewPackageContentKeyV1(packageId, version),
       ),
@@ -959,7 +958,7 @@ export class WorkshopPreviewWorkerRuntime {
       baseline: this.#baseline,
       undoDepth: this.#undo.length,
       lastStableProjection: this.#lastStableProjection,
-    }, checking, packageIntentDirection);
+    }, this.#projections, checking, packageIntentDirection);
     if (!checking) this.#lastStableProjection = state.projection;
     return state;
   }
@@ -980,6 +979,7 @@ export class WorkshopPreviewWorkerRuntime {
       preflightTavernApplyPlan: () => (
         this.#tavernApplyPreflight.plan(tavernApply)
       ),
+      preflightSource: [this.#recognition, this.#binding],
     };
   }
 
@@ -998,7 +998,11 @@ export class WorkshopPreviewWorkerRuntime {
 
   #emit(response: WorkshopPreviewWorkerResponse): void {
     if (this.#disposed) return;
-    this.#postMessage(encodeWorkshopPreviewWorkerResponse(response));
+    this.#postMessage(
+      'state' in response
+        ? encodeWorkshopPreviewWorkerStateResponse(response)
+        : encodeWorkshopPreviewWorkerResponse(response),
+    );
   }
 
   #emitLocalPreviewDetail(

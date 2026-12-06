@@ -52,6 +52,7 @@ describe('change surface classification', () => {
     ['packages/notifications/vitest.config.ts', 'configuration', undefined],
     ['apps/workshop/vitest.workers.config.ts', 'configuration', undefined],
     ['apps/workshop/wrangler.jsonc', 'configuration', undefined],
+    ['packages/config/tsconfig/cloudflare-runtime.d.ts', 'configuration', undefined],
     ['.github/workflows/check.yml', 'configuration', undefined],
     ['tooling/verification/module-boundaries/config.ts', 'registration', undefined],
     ['apps/workshop/module-boundaries.ts', 'registration', undefined],

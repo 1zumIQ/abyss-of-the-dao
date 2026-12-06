@@ -32,11 +32,13 @@ import {
   type VersionedCharacterOverlayMap,
 } from './data-cleaner';
 import {
-  loadExtractionConfig,
+  resolveExtractionConfig,
+  type CompiledExtractionConfig,
 } from '@daoyuan/data/extraction-config';
 import {
   getGeneratedAtForSourceFiles,
   catalogVersionSourceInputs,
+  sourceInputsForExtraction,
   getImagesPathForVersion,
   getSourcePathForVersion,
 } from '@daoyuan/data/catalog-sources';
@@ -205,8 +207,8 @@ function manifestUsageKey(
 
 function buildManifestUsageIndex(
   manifest: ImageAssetManifest,
-): Map<string, ImageAssetManifestEntry> {
-  const index = new Map<string, ImageAssetManifestEntry>();
+) {
+  const byVersion = new Map<ConcreteVersionKey, Map<string, ImageAssetManifestEntry>>();
   for (const entry of Object.values(manifest.entries)) {
     for (const usage of entry.usages) {
       const key = manifestUsageKey(
@@ -214,13 +216,18 @@ function buildManifestUsageIndex(
         usage.name,
         usage.index,
       );
-      if (index.has(key)) {
+      let entries = byVersion.get(usage.version);
+      if (!entries) {
+        entries = new Map();
+        byVersion.set(usage.version, entries);
+      }
+      if (entries.has(key)) {
         throw new Error(`Image Manifest contains duplicate usage: ${key}`);
       }
-      index.set(key, entry);
+      entries.set(key, entry);
     }
   }
-  return index;
+  return byVersion;
 }
 
 function projectManagedImage(
@@ -254,6 +261,7 @@ function createManagedImageProjector(
   version: ConcreteVersionKey,
   sourceImages: SourceImageDomains,
   manifest: ImageAssetManifest,
+  usageIndex?: ReturnType<typeof buildManifestUsageIndex>,
 ): ManagedImageProjector {
   const expectedProfile = createImageProfileFingerprint();
   if (manifest.profileFingerprint !== expectedProfile) {
@@ -264,24 +272,20 @@ function createManagedImageProjector(
     );
   }
 
-  const usageIndex = buildManifestUsageIndex(manifest);
+  const entries = (usageIndex ?? buildManifestUsageIndex(manifest)).get(version);
   const sourceEntries = flattenSourceImageDomains(version, sourceImages);
   const expectedUsageKeys = new Set(sourceEntries.map((entry) => (
     manifestUsageKey(entry.version, entry.name, entry.index)
   )));
-  for (const entry of Object.values(manifest.entries)) {
-    for (const usage of entry.usages) {
-      if (usage.version !== version) continue;
-      const key = manifestUsageKey(usage.version, usage.name, usage.index);
-      if (!expectedUsageKeys.has(key)) {
-        throw new Error(`Image Manifest contains stale usage: ${key}`);
-      }
+  for (const key of entries?.keys() ?? []) {
+    if (!expectedUsageKeys.has(key)) {
+      throw new Error(`Image Manifest contains stale usage: ${key}`);
     }
   }
 
   return (entityType, name, index, sourceImage) => {
     const key = manifestUsageKey(version, name, index);
-    const manifestEntry = usageIndex.get(key);
+    const manifestEntry = entries?.get(key);
     if (!manifestEntry) {
       throw new Error(`Image Manifest is missing usage for ${entityType}: ${key}`);
     }
@@ -382,6 +386,7 @@ export function applyImageAssetManifest(
   loreData: LoreData,
   sourceImages: SourceImageDomains,
   manifest: ImageAssetManifest,
+  usageIndex?: ReturnType<typeof buildManifestUsageIndex>,
 ): Readonly<{ characters: CatalogArtifactData; lore: LoreData }> {
   if (characterData.sourceVersion !== loreData.sourceVersion) {
     throw new Error('Character and Lore image projections must use the same source version');
@@ -390,6 +395,7 @@ export function applyImageAssetManifest(
     characterData.sourceVersion,
     sourceImages,
     manifest,
+    usageIndex,
   );
   return {
     characters: projectCharacterImages(characterData, sourceImages.character, projector),
@@ -828,9 +834,11 @@ export type BuildCatalogDataOptions = Readonly<{
  * every registered card and images-json snapshot, and the tracked shared
  * catalog inputs.
  */
-export function catalogTimestampInputs(): string[] {
+export function catalogTimestampInputs(
+  versionInputs = REGISTERED_VERSION_KEYS.flatMap(catalogVersionSourceInputs),
+): string[] {
   return [
-    ...REGISTERED_VERSION_KEYS.flatMap(catalogVersionSourceInputs),
+    ...versionInputs,
     ...(fs.existsSync(manualOverlayPath) && isGitTrackedSourceFile(manualOverlayPath) ? [manualOverlayPath] : []),
     ...(fs.existsSync(imageAssetManifestPath) && isGitTrackedSourceFile(imageAssetManifestPath) ? [imageAssetManifestPath] : []),
     ...(fs.existsSync(extractionSettingPath) && isGitTrackedSourceFile(extractionSettingPath) ? [extractionSettingPath] : []),
@@ -845,9 +853,11 @@ export async function buildCatalogData(options?: BuildCatalogDataOptions) {
     REGISTERED_VERSION_KEYS.map((version) => [version, readJson(getSourcePathForVersion(version))]),
   ) as Record<ConcreteVersionKey, unknown>;
   const manualOverlays = readOptionalVersionedCharacterOverlay(manualOverlayPath);
+  const rawConfig = readJson(extractionSettingPath);
+  const configLabel = path.relative(packageRoot, extractionSettingPath);
   const extractionConfigs = Object.fromEntries(REGISTERED_VERSION_KEYS.map((version) => (
-    [version, loadExtractionConfig(version, extractionSettingPath)]
-  ))) as Record<ConcreteVersionKey, ReturnType<typeof loadExtractionConfig>>;
+    [version, resolveExtractionConfig(rawConfig, version, configLabel)]
+  ))) as Record<ConcreteVersionKey, CompiledExtractionConfig>;
   const discoveredSourceImages = Object.fromEntries(REGISTERED_VERSION_KEYS.map((version) => {
     const sourcePath = getSourcePathForVersion(version);
     const imagesPath = getImagesPathForVersion(version);
@@ -878,7 +888,9 @@ export async function buildCatalogData(options?: BuildCatalogDataOptions) {
     ];
   })) as Record<ConcreteVersionKey, SourceImageDomains>;
   const imageAssetManifest = readImageAssetManifest(imageAssetManifestPath);
-  const generatedAt = getGeneratedAtForSourceFiles(catalogTimestampInputs());
+  const manifestUsageIndex = buildManifestUsageIndex(imageAssetManifest);
+  const versionInputs = REGISTERED_VERSION_KEYS.flatMap((version) => sourceInputsForExtraction(version, extractionConfigs[version]));
+  const generatedAt = getGeneratedAtForSourceFiles(catalogTimestampInputs(versionInputs));
   const datasets = {} as Record<ConcreteVersionKey, CatalogArtifactData>;
   const loreDatasets = {} as Record<ConcreteVersionKey, LoreData>;
   const fortuneDatasets = {} as Record<ConcreteVersionKey, FortuneData>;
@@ -925,6 +937,7 @@ export async function buildCatalogData(options?: BuildCatalogDataOptions) {
       loreData,
       sourceImages,
       imageAssetManifest,
+      manifestUsageIndex,
     );
     datasets[version] = imageProjection.characters;
     loreDatasets[version] = imageProjection.lore;

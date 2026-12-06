@@ -1,7 +1,5 @@
 import {
   AUTH_FAILURE_ID_HEADER,
-  dpopTokenExchangeErrorCodec,
-  dpopTokenExchangeSuccessCodec,
   encodeDpopTokenExchangeError,
   encodeDpopTokenExchangeSuccess,
   type DpopTokenExchangeError,
@@ -37,7 +35,7 @@ function errorJson(
   failureId?: string,
 ): Response {
   const body = encodeDpopTokenExchangeError({ error });
-  return Response.json(dpopTokenExchangeErrorCodec.currentSchema.parse(body), {
+  return Response.json(body, {
     status: ERROR_STATUS[error],
     headers: {
       ...(failureId === undefined ? {} : { [AUTH_FAILURE_ID_HEADER]: failureId }),
@@ -50,7 +48,7 @@ function errorJson(
 
 function successJson(value: DpopTokenExchangeSuccess): Response {
   const body = encodeDpopTokenExchangeSuccess(value);
-  return Response.json(dpopTokenExchangeSuccessCodec.currentSchema.parse(body));
+  return Response.json(body);
 }
 
 export const POST = defineAuthRoute({

@@ -139,6 +139,17 @@ const releaseAsset = {
   url: 'https://assets.example/packages/snow.webp',
 };
 
+function contractCase<Data>(
+  name: string,
+  codec: {
+    encode: (data: Data) => { schemaVersion: number; data: object };
+    safeDecode: (input: unknown) => { success: boolean };
+  },
+  data: NoInfer<Data>,
+) {
+  return { name, data, encoded: codec.encode(data), decode: (input: unknown) => codec.safeDecode(input) };
+}
+
 describe('Workshop registry public contracts', () => {
   it('accepts current detail and entry responses and rejects retired versions', () => {
     const exactReleaseResponse = { schemaVersion: 3, data: exactReleaseDetail };
@@ -302,17 +313,17 @@ describe('Workshop registry public contracts', () => {
       byteLength: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
       url: `https://assets.example/${'a'.repeat(WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES - 'https://assets.example/'.length)}`,
     }).success).toBe(true);
-    for (const overrides of [
-      { width: WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE + 1 },
-      { height: WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE + 1 },
-      { byteLength: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES + 1 },
-      { mimeType: 'image/png' },
-      { blobId: `sha256:${'0'.repeat(64)}` },
-      { url: `https://assets.example/${'a'.repeat(WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES)}` },
-    ]) {
-      expect(publicReleaseAssetSchemaV1.safeParse({ ...releaseAsset, ...overrides }).success)
-        .toBe(false);
-    }
+  });
+
+  it.each([
+    ['width', WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE + 1],
+    ['height', WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE + 1],
+    ['byteLength', WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES + 1],
+    ['mimeType', 'image/png'],
+    ['blobId', `sha256:${'0'.repeat(64)}`],
+    ['url', `https://assets.example/${'a'.repeat(WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES)}`],
+  ])('rejects an invalid public release image %s', (field, value) => {
+    expect(publicReleaseAssetSchemaV1.safeParse({ ...releaseAsset, [field]: value }).success).toBe(false);
   });
 
   it('normalizes package-list queries and applies explicit V1 defaults', () => {
@@ -673,104 +684,27 @@ describe('Workshop registry public contracts', () => {
     }).success).toBe(true);
   });
 
-  it('roundtrips every retained current envelope codec and rejects future versions', () => {
-    const cases = [
-      {
-        name: 'package list query',
-        encoded: packageListQueryCodec.encode({
-          query: null,
-          type: 'all',
-          tag: null,
-          cursor: null,
-          limit: 30,
-        }),
-        decode: (value: unknown) => packageListQueryCodec.safeDecode(value),
-      },
-      {
-        name: 'publisher package list query',
-        encoded: publisherPackageListQueryCodec.encode({
-          query: null,
-          cursor: null,
-          limit: 30,
-        }),
-        decode: (value: unknown) => publisherPackageListQueryCodec.safeDecode(value),
-      },
-      {
-        name: 'package detail response',
-        encoded: packageDetailResponseCodec.encode({
-          packageId,
-          type: 'mod',
-          publisher,
-          latestRelease: exactReleaseDetail,
-        }),
-        decode: (value: unknown) => packageDetailResponseCodec.safeDecode(value),
-      },
-      {
-        name: 'release history response',
-        encoded: releaseHistoryResponseCodec.encode({
-          packageId,
-          type: 'mod',
-          releases: [{ ...latestRelease, availability: 'available' }],
-        }),
-        decode: (value: unknown) => releaseHistoryResponseCodec.safeDecode(value),
-      },
-      {
-        name: 'exact release response',
-        encoded: exactReleaseDetailResponseCodec.encode(exactReleaseDetail),
-        decode: (value: unknown) => exactReleaseDetailResponseCodec.safeDecode(value),
-      },
-      {
-        name: 'release relations response',
-        encoded: releaseRelationsResponseCodec.encode({
-          packageId,
-          version: exactReleaseDetail.version,
-          availability: 'available',
-          dependencies: [{ targetId: 'daoyuan.core', range: '^5.2.0' }],
-          conflicts: [],
-          truncated: false,
-          completeArtifactUrl: exactReleaseDetail.artifact.downloadUrl,
-        }),
-        decode: (value: unknown) => releaseRelationsResponseCodec.safeDecode(value),
-      },
-      {
-        name: 'registry targets query',
-        encoded: registryTargetsQueryCodec.encode({
-          query: 'snow',
-          cursor: null,
-          limit: 20,
-        }),
-        decode: (value: unknown) => registryTargetsQueryCodec.safeDecode(value),
-      },
-    ];
-
-    for (const contract of cases) {
-      expect(contract.decode(contract.encoded)).toEqual({
-        success: true,
-        data: contract.encoded,
-      });
-      expect(contract.decode({
-        ...contract.encoded,
-        schemaVersion: contract.encoded.schemaVersion + 1,
-      }).success).toBe(false);
-      expect(contract.decode({
-        ...contract.encoded,
-        unknownEnvelopeField: contract.name,
-      })).toEqual({
-        success: true,
-        data: contract.encoded,
-      });
-      expect(contract.decode({
-        ...contract.encoded,
-        data: {
-          ...contract.encoded.data,
-          unknownDataField: contract.name,
-        },
-      })).toEqual({
-        success: true,
-        data: contract.encoded,
-      });
-    }
-  });
+  it.each([
+    contractCase('package list query', packageListQueryCodec, { query: null, type: 'all', tag: null, cursor: null, limit: 30 }),
+    contractCase('publisher package list query', publisherPackageListQueryCodec, { query: null, cursor: null, limit: 30 }),
+    contractCase('package detail response', packageDetailResponseCodec, { packageId, type: 'mod', publisher, latestRelease: exactReleaseDetail }),
+    contractCase('release history response', releaseHistoryResponseCodec, { packageId, type: 'mod', releases: [{ ...latestRelease, availability: 'available' }] }),
+    contractCase('exact release response', exactReleaseDetailResponseCodec, exactReleaseDetail),
+    contractCase('release relations response', releaseRelationsResponseCodec, {
+      packageId, version: exactReleaseDetail.version, availability: 'available',
+      dependencies: [{ targetId: 'daoyuan.core', range: '^5.2.0' }], conflicts: [],
+      truncated: false, completeArtifactUrl: exactReleaseDetail.artifact.downloadUrl,
+    }),
+    contractCase('registry targets query', registryTargetsQueryCodec, { query: 'snow', cursor: null, limit: 20 }),
+  ])(
+    'roundtrips the $name envelope and rejects future versions', ({ name, encoded, data, decode }) => {
+      const expected = { success: true, data: { schemaVersion: encoded.schemaVersion, data } };
+      expect(decode(encoded)).toEqual(expected);
+      expect(decode({ ...encoded, schemaVersion: encoded.schemaVersion + 1 }).success).toBe(false);
+      expect(decode({ ...encoded, unknownEnvelopeField: name })).toEqual(expected);
+      expect(decode({ ...encoded, data: { ...encoded.data, unknownDataField: name } })).toEqual(expected);
+    },
+  );
 
   it('keeps registry error codes strict and transport-independent', () => {
     const error = new WorkshopRegistryError('PACKAGE_NOT_FOUND', 'Package not found');

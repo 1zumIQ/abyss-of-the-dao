@@ -23,7 +23,10 @@ import {
   type LocalPreviewVerdictDiagnosticCode,
   type LocalPreviewVerdictResultV1,
 } from '@daoyuan/previewer/domain/verdict';
-import type { VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
+import {
+  pinnedRegistryLookupV1,
+  type VerifiedPinnedRegistryIndexV1,
+} from '@daoyuan/previewer/domain/pinned-registry';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { analyzeLocalPreviewHistoricalRelationsV1 } from '@daoyuan/previewer/domain';
 import { localPreviewPackageContentKeyV1 } from '@daoyuan/previewer/domain/package-release-content';
@@ -776,17 +779,53 @@ function buildUnresolvedRelations(
     });
 }
 
+type GraphStateIndex = Readonly<{
+  actualComponents: ReadonlyMap<string, NonNullable<LocalPreviewProposalStateV1['actual']>['components'][number]>;
+  actualPackages: ReadonlyMap<string, NonNullable<LocalPreviewProposalStateV1['actual']>['packages'][number]>;
+  availableComponents: ReadonlyMap<string, NonNullable<LocalPreviewProposalStateV1['actual']>['availableComponents'][number]>;
+  proposedPackages: ReadonlyMap<string, LocalPreviewProposalStateV1['packages'][number]>;
+  hardExclusions: ReadonlySet<string>;
+}>;
+
+/** First item per ID, as `find` over the list returns it. */
+function firstById<Item extends Readonly<{ id: string }>>(
+  items: readonly Item[],
+): Map<string, Item> {
+  const byId = new Map<string, Item>();
+  for (const item of items) if (!byId.has(item.id)) byId.set(item.id, item);
+  return byId;
+}
+
+const graphStateIndexes = new WeakMap<LocalPreviewProposalStateV1, GraphStateIndex>();
+
+/** Per-node lookups into the proposal state, built once per state. */
+function graphStateIndex(state: LocalPreviewProposalStateV1): GraphStateIndex {
+  const cached = graphStateIndexes.get(state);
+  if (cached !== undefined) return cached;
+  const index: GraphStateIndex = {
+    actualComponents: firstById(state.actual?.components ?? []),
+    actualPackages: firstById(state.actual?.packages ?? []),
+    availableComponents: firstById(state.actual?.availableComponents ?? []),
+    proposedPackages: firstById(state.packages),
+    hardExclusions: new Set(state.hardExclusions),
+  };
+  // A state that is not frozen may still change, so only a frozen one keeps its index.
+  if (Object.isFrozen(state)) graphStateIndexes.set(state, index);
+  return index;
+}
+
 function proposedNodeDiagnosticCodes(
   diff: LocalPreviewNodeDiffV1,
   state: LocalPreviewProposalStateV1,
 ): readonly LocalPreviewVerdictDiagnosticCode[] {
   if (!state.actual) return [];
+  const index = graphStateIndex(state);
   if (diff.kind === 'component') {
-    return state.actual.components.find(({ id }) => id === diff.id)
+    return index.actualComponents.get(diff.id)
       ?.diagnostics.map(({ code }) => code) ?? [];
   }
-  const actual = state.actual.packages.find(({ id }) => id === diff.id);
-  const proposed = state.packages.find(({ id }) => id === diff.id);
+  const actual = index.actualPackages.get(diff.id);
+  const proposed = index.proposedPackages.get(diff.id);
   return actual && !proposedPackageSupersedesActualDiagnostics(actual, proposed)
     ? actual.diagnostics.map(({ code }) => code)
     : [];
@@ -959,18 +998,13 @@ function canChangeNodeMembership(
   proposed: GraphSideNode | undefined,
 ): boolean {
   if (input.readOnly || proposed === undefined) return false;
+  const index = graphStateIndex(input.state);
   if (node.kind === 'package') {
-    if (input.state.hardExclusions.includes(node.ownerId)) return false;
-    const installed = input.state.actual?.packages.some(({ id }) => (
-      id === node.ownerId
-    )) ?? false;
-    if (installed) return true;
-    return input.state.packages.find(({ id }) => id === node.ownerId)?.provenance
-      === 'user';
+    if (index.hardExclusions.has(node.ownerId)) return false;
+    if (index.actualPackages.has(node.ownerId)) return true;
+    return index.proposedPackages.get(node.ownerId)?.provenance === 'user';
   }
-  const available = input.state.actual?.availableComponents.find(({ id }) => (
-    id === node.ownerId
-  ));
+  const available = index.availableComponents.get(node.ownerId);
   return available !== undefined
     && !available.required
     && available.addressable
@@ -1063,6 +1097,9 @@ export function createLocalPreviewGraphViewModelV1(
     incidentAttention.set(relation.declaredByNodeId, values);
   }
 
+  const registryLookup = input.registryIndex
+    ? pinnedRegistryLookupV1(input.registryIndex)
+    : null;
   const nodes = input.diff.nodes
     .filter((diff) => visibleNodeIds.has(localPreviewViewModelNodeId(diff.kind, diff.id)))
     .map((diff): LocalPreviewGraphNodeViewModelV1 => {
@@ -1094,7 +1131,7 @@ export function createLocalPreviewGraphViewModelV1(
       proposedActualCodes.includes(code)
     ));
     const availability = diff.kind === 'package'
-      ? input.state.packages.find(({ id }) => id === diff.id)?.availability ?? null
+      ? graphStateIndex(input.state).proposedPackages.get(diff.id)?.availability ?? null
       : null;
     const attention = strongestAttention([
       diff.kind === 'component'
@@ -1117,7 +1154,7 @@ export function createLocalPreviewGraphViewModelV1(
       nodeWarningLabel(proposedCodes, availability),
     )];
     const registryPackage = diff.kind === 'package'
-      ? input.registryIndex?.current.packages.find(({ packageId }) => packageId === diff.id)
+      ? registryLookup?.registryPackage(diff.id)
       : undefined;
     const latestAvailableVersion = registryPackage?.availability === 'available'
       ? registryPackage.releases.find((release) => release.availability === 'available')?.version ?? null

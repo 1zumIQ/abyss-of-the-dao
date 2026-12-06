@@ -1,3 +1,4 @@
+import { tavernApplyResponseFor } from '../../../testing/tavern-apply';
 /** @vitest-environment jsdom */
 
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
@@ -500,39 +501,7 @@ function startApplyFlow(): Promise<ApplyOutcome> {
 }
 
 function tavernApplyPlan() {
-  return {
-    source: 'daoyuan-workshop-tavern-apply-worker' as const,
-    type: 'apply-plan' as const,
-    requestId: 'request-test',
-    sessionRevision: 1,
-    plan: {
-      kind: 'source-target' as const,
-      snapshotId: 'snapshot-test',
-      registry: {
-        trustDomain: 'preview' as const,
-        generation: '1',
-        indexSha256: 'a'.repeat(64),
-      },
-      evidence: [],
-      source: {
-        componentSelection: null,
-        packages: [],
-        cardRegexes: [],
-        primaryWorldbooks: [],
-      },
-      target: {
-        componentSelection: {
-          coreVersion: '5.2.0',
-          cardManifestHash: `sha256:${'f'.repeat(64)}`,
-          selectedComponentIds: [],
-        },
-        packages: [],
-        cardRegexes: [],
-        primaryWorldbooks: [],
-      },
-    },
-    releaseDocuments: [],
-  };
+  return tavernApplyResponseFor({ requestId: 'request-test', sessionRevision: 1, snapshotId: 'snapshot-test' });
 }
 
 function tavernApplyDraft() {
@@ -543,20 +512,6 @@ function tavernApplyDraft() {
       indexBytes: new Uint8Array([10, 11]),
     },
   };
-}
-
-function deferredGate(): Readonly<{
-  promise: Promise<void>;
-  resolve(): void;
-  reject(error: unknown): void;
-}> {
-  let resolve!: () => void;
-  let reject!: (error: unknown) => void;
-  const promise = new Promise<void>((settle, fail) => {
-    resolve = settle;
-    reject = fail;
-  });
-  return { promise, resolve, reject };
 }
 
 function deferred<T>(): Readonly<{ promise: Promise<T>; resolve(value: T): void; reject(error: unknown): void }> {
@@ -1728,7 +1683,7 @@ describe('Workshop preview artifact downloads', () => {
 
   it('downloads artifacts concurrently within the bounded pool and keeps evidence order', async () => {
     const releaseCount = 6;
-    const gates = Array.from({ length: releaseCount }, () => deferredGate());
+    const gates = Array.from({ length: releaseCount }, () => deferred<void>());
     let inFlight = 0;
     let peakInFlight = 0;
     privateArtifacts.download.mockImplementation(async (input) => {
@@ -1768,7 +1723,7 @@ describe('Workshop preview artifact downloads', () => {
   });
 
   it('aborts in-flight artifact downloads when one download fails', async () => {
-    const gates = Array.from({ length: 4 }, () => deferredGate());
+    const gates = Array.from({ length: 4 }, () => deferred<void>());
     const inFlightSignals: Array<AbortSignal | undefined> = [];
     privateArtifacts.download.mockImplementation(async (input) => {
       const index = Number(input.release.packageId.split('-').pop());

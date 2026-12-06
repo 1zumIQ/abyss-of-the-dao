@@ -46,64 +46,38 @@ describe('publication image verifier', () => {
     )).resolves.toBeUndefined();
   });
 
-  it('rejects frozen dimension drift', async () => {
-    const image = await fixture();
-    await expect(verifyNormalizedPublicationImage(image.bytes, {
-      ...image.metadata,
-      width: 5,
-    })).rejects.toBeInstanceOf(PublicationImageVerificationError);
-  });
+  type Image = Awaited<ReturnType<typeof fixture>>;
 
-  it('rejects corrupt bytes even when their hash metadata is self-consistent', async () => {
-    const image = await fixture();
-    const corrupt = Buffer.from('not a webp');
-    const sha256 = createHash('sha256').update(corrupt).digest('hex');
-    await expect(verifyNormalizedPublicationImage(corrupt, {
-      normalizerVersion: WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,
-      blobId: `sha256:${sha256}`,
-      sha256,
-      mimeType: 'image/webp',
-      width: 1,
-      height: 1,
-      byteLength: corrupt.byteLength,
-      blurDataURL: image.metadata.blurDataURL,
-    })).rejects.toBeInstanceOf(PublicationImageVerificationError);
-  });
+  /** Metadata whose hash identity matches the given bytes. */
+  function identityOf(bytes: Buffer, metadata: NormalizedPrivateImageMetadataV1) {
+    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    return { ...metadata, blobId: `sha256:${sha256}`, sha256, byteLength: bytes.byteLength };
+  }
 
-  it('rejects a fully decodable lossy WebP under the lossless profile', async () => {
-    const image = await fixture();
-    const lossy = await sharp(image.bytes).webp({ quality: 90 }).toBuffer();
-    const sha256 = createHash('sha256').update(lossy).digest('hex');
-    await expect(verifyNormalizedPublicationImage(lossy, {
-      ...image.metadata,
-      blobId: `sha256:${sha256}`,
-      sha256,
-      byteLength: lossy.byteLength,
-    })).rejects.toBeInstanceOf(PublicationImageVerificationError);
-  });
-
-  it('rejects corrupt LQIP bytes in otherwise current metadata', async () => {
-    const image = await fixture();
-    await expect(verifyNormalizedPublicationImage(image.bytes, {
-      ...image.metadata,
-      blurDataURL: 'data:image/webp;base64,AAAA',
-    })).rejects.toBeInstanceOf(PublicationImageVerificationError);
-  });
-
-  it('rejects metadata outside the current normalized image contract', async () => {
-    const image = await fixture();
-    const historicalMetadata: Record<string, unknown> = { ...image.metadata };
-    Reflect.deleteProperty(historicalMetadata, 'blurDataURL');
-    await expect(verifyNormalizedPublicationImage(
-      image.bytes,
-      historicalMetadata as NormalizedPrivateImageMetadataV1,
-    )).rejects.toBeInstanceOf(PublicationImageVerificationError);
-
-    await expect(verifyNormalizedPublicationImage(image.bytes, {
-      ...image.metadata,
-      legacyField: true,
-    } as NormalizedPrivateImageMetadataV1)).rejects.toBeInstanceOf(
-      PublicationImageVerificationError,
-    );
+  it.each<[string, (image: Image) => Promise<readonly [Buffer, NormalizedPrivateImageMetadataV1]>]>([
+    ['frozen dimension drift', async (image) => [image.bytes, { ...image.metadata, width: 5 }]],
+    ['corrupt bytes even when their hash metadata is self-consistent', async (image) => {
+      const corrupt = Buffer.from('not a webp');
+      return [corrupt, identityOf(corrupt, { ...image.metadata, width: 1, height: 1 })];
+    }],
+    ['a fully decodable lossy WebP under the lossless profile', async (image) => {
+      const lossy = await sharp(image.bytes).webp({ quality: 90 }).toBuffer();
+      return [lossy, identityOf(lossy, image.metadata)];
+    }],
+    ['corrupt LQIP bytes in otherwise current metadata', async (image) => (
+      [image.bytes, { ...image.metadata, blurDataURL: 'data:image/webp;base64,AAAA' }]
+    )],
+    ['historical metadata without an LQIP', async (image) => {
+      const historicalMetadata: Record<string, unknown> = { ...image.metadata };
+      Reflect.deleteProperty(historicalMetadata, 'blurDataURL');
+      return [image.bytes, historicalMetadata as NormalizedPrivateImageMetadataV1];
+    }],
+    ['metadata with a field outside the current contract', async (image) => (
+      [image.bytes, { ...image.metadata, legacyField: true } as NormalizedPrivateImageMetadataV1]
+    )],
+  ])('rejects %s', async (_name, tamper) => {
+    const [bytes, metadata] = await tamper(await fixture());
+    await expect(verifyNormalizedPublicationImage(bytes, metadata))
+      .rejects.toBeInstanceOf(PublicationImageVerificationError);
   });
 });

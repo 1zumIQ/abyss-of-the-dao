@@ -19,9 +19,19 @@ export function normalizeShareId(value: unknown): string | undefined {
   return id;
 }
 
+function sliceCodeUnitSafe(value: string, maxLength: number): string {
+  if (value.length <= maxLength) return value;
+  const last = value.charCodeAt(maxLength - 1);
+  const next = value.charCodeAt(maxLength);
+  if (last >= 0xd800 && last <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) {
+    return value.slice(0, maxLength - 1);
+  }
+  return value.slice(0, maxLength);
+}
+
 export function normalizeShareMessage(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
-  const message = value.trim().slice(0, SHARE_MESSAGE_MAX_LENGTH);
+  const message = sliceCodeUnitSafe(value.trim(), SHARE_MESSAGE_MAX_LENGTH).trim();
   return message || undefined;
 }
 
@@ -33,14 +43,16 @@ export function normalizeShareRev(value: unknown): ShareRev | undefined {
 
 export function normalizeShareFragment(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
-  const fragment = value
-    .replace(/\r\n?/g, '\n')
-    .split('\n')
-    .map((line) => line.trim())
-    .join('\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
-    .slice(0, SHARE_FRAGMENT_MAX_LENGTH);
+  const fragment = sliceCodeUnitSafe(
+    value
+      .replace(/\r\n?/g, '\n')
+      .split('\n')
+      .map((line) => line.trim())
+      .join('\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim(),
+    SHARE_FRAGMENT_MAX_LENGTH,
+  ).trim();
   return fragment || undefined;
 }
 

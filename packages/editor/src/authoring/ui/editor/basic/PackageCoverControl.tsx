@@ -29,13 +29,19 @@ interface PackageCoverControlProps {
   initial: WorkshopAuthoringAssetsReadModelV1;
 }
 
+const byteOptions = {
+  style: 'unit',
+  unit: 'kilobyte',
+  unitDisplay: 'short',
+  maximumFractionDigits: 1,
+} as const;
+const byteFormatters = {
+  en: new Intl.NumberFormat('en-US', byteOptions),
+  zh: new Intl.NumberFormat('zh-CN', byteOptions),
+};
+
 function formatBytes(byteLength: number, locale: import('@daoyuan/i18n/core').Locale): string {
-  return new Intl.NumberFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
-    style: 'unit',
-    unit: 'kilobyte',
-    unitDisplay: 'short',
-    maximumFractionDigits: 1,
-  }).format(byteLength / 1_024);
+  return byteFormatters[locale].format(byteLength / 1_024);
 }
 
 export function PackageCoverControl({

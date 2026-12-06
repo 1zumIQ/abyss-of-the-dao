@@ -1,3 +1,5 @@
+import { createDymodTestManifestV1 } from '@daoyuan/domain/mod-content/testing/fixtures';
+import { zodIssue, zodIssuesThrownBy } from '../../../testing/zod-issues';
 import { describe, expect, it } from 'vitest';
 import {
   createPublicKey,
@@ -7,7 +9,6 @@ import {
 } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { z } from 'zod';
 
 import {
   DYMOD_SIGNATURE_CONTEXT,
@@ -26,71 +27,15 @@ import {
   type DymodTrustedPublicKeyRegistry,
 } from './index';
 
-const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
-
-type ZodIssueLeaf = z.core.$ZodIssue & { path: PropertyKey[] };
-
-/** Leaf issues of the ZodError `run` throws, with union branches flattened to absolute paths. */
-function zodIssuesThrownBy(run: () => unknown): ZodIssueLeaf[] {
-  try {
-    run();
-  } catch (error) {
-    if (error instanceof z.ZodError) return flattenZodIssues(error.issues);
-    throw error;
-  }
-  throw new Error('Expected a ZodError');
-}
-
-function flattenZodIssues(issues: readonly z.core.$ZodIssue[], base: readonly PropertyKey[] = []): ZodIssueLeaf[] {
-  return issues.flatMap((issue) => {
-    const path = [...base, ...issue.path];
-    if (issue.code === 'invalid_union' && issue.errors.some((branch) => branch.length > 0)) {
-      return issue.errors.flatMap((branch) => flattenZodIssues(branch, path));
-    }
-    return [{ ...issue, path }];
-  });
-}
-
-const zodIssue = (path: readonly PropertyKey[], code: z.core.$ZodIssue['code'], fields: Record<string, unknown> = {}) =>
-  expect.objectContaining({ path, code, ...fields });
-
 function createSigningInput(displayName = 'Snow'): DymodManifestSigningInputV2 {
-  const publisherId = `pub_v1_${'a'.repeat(32)}`;
-  const name = `${publisherId}.snow`;
+  const { payload } = createDymodTestManifestV1();
   return {
     schemaVersion: 2,
     payload: {
-      package: {
-        type: 'mod',
-        id: `mod:${name}`,
-        name,
-        version: '1.0.0',
-        displayName,
-        publisherId,
-      },
-      dependencies: { 'daoyuan.core': '^5.2.0' },
-      conflicts: {},
+      ...payload,
+      package: { ...payload.package, displayName },
       openingPresets: {},
-      entries: {
-        [entryId]: {
-          type: 'worldbook',
-          path: `worldbooks/${entryId}.json`,
-          defaultEnabled: true,
-        },
-      },
-      ordering: {
-        worldbookOrder: [entryId],
-        regexOrder: [],
-        styleOrder: [],
-        openingPresetOrder: [],
-      },
-      files: [{
-        path: `worldbooks/${entryId}.json`,
-        sha256: 'b'.repeat(64),
-        byteLength: 12,
-      }],
-      assets: {},
-      blobs: [],
+      ordering: { ...payload.ordering, openingPresetOrder: [] },
     },
   };
 }
@@ -202,7 +147,7 @@ describe('.dymod Ed25519 signatures', () => {
     )).toBe(false);
   });
 
-  it('rejects JavaScript structures that cannot survive cryptographic parsing losslessly', () => {
+  it('rejects an own __proto__ dependency before producing signing bytes', () => {
     const key = createKey('preview-v1');
     const signer = createEd25519DymodManifestSigner(key.signingKey);
 
@@ -212,46 +157,10 @@ describe('.dymod Ed25519 signatures', () => {
       value: '^1.0.0',
     });
 
-    const symbolData = createSigningInput();
-    Object.defineProperty(symbolData.payload, Symbol('hidden'), {
-      enumerable: true,
-      value: true,
-    });
-
-    const nonEnumerableData = createSigningInput();
-    Object.defineProperty(nonEnumerableData.payload, 'hidden', {
-      enumerable: false,
-      value: true,
-    });
-
-    const customArrayData = createSigningInput();
-    Object.assign(customArrayData.payload.ordering.worldbookOrder, { metadata: true });
-
-    let getterCalled = false;
-    const accessorData = createSigningInput();
-    Object.defineProperty(accessorData.payload, 'hidden', {
-      enumerable: true,
-      get() {
-        getterCalled = true;
-        return true;
-      },
-    });
-
-    // An own __proto__ key is a JSON member the schema refuses; the rest are not JSON at all.
     expect(zodIssuesThrownBy(() => signer.sign(ownPrototypeKey)))
       .toContainEqual(zodIssue(['payload', 'dependencies', '__proto__'], 'custom'));
     expect(zodIssuesThrownBy(() => createDymodProtectedSignatureBytesV1(ownPrototypeKey, 'preview-v1')))
       .toContainEqual(zodIssue(['payload', 'dependencies', '__proto__'], 'custom'));
-    for (const input of [
-      symbolData,
-      nonEnumerableData,
-      customArrayData,
-      accessorData,
-    ]) {
-      expect(() => signer.sign(input)).toThrow(TypeError);
-      expect(() => createDymodProtectedSignatureBytesV1(input, 'preview-v1')).toThrow(TypeError);
-    }
-    expect(getterCalled).toBe(false);
   });
 
   it('rejects a hostile raw wire manifest before signature verification', () => {

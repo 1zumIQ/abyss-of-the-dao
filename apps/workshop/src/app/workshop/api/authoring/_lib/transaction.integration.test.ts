@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { createWorkshopPackageCreateHttpHandlers } from '@/app/workshop/api/authoring/_lib/package-create-handlers';
 import { createWorkshopSectionMutationExecutor } from '@/app/workshop/api/authoring/_lib/section-mutation-executor';
@@ -21,8 +21,8 @@ import {
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
 import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
-import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
-import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
+
+import { openWorkshopPersistenceDatabasePerTest } from '../../../../../../tooling/testing/workshop-persistence-fixture';
 
 const origin = 'https://daoyuan.example';
 const clientRequestId = '01890d57-02d8-7cc1-98a1-123456789ac1';
@@ -44,11 +44,10 @@ const environment = {
   }),
 };
 
-let testDatabase: WorkshopPGliteTestDatabase;
+const testDatabase = openWorkshopPersistenceDatabasePerTest();
 let sessionToken: string;
 
 beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
   const { token } = await createDiscordSessionToken({
     id: '123456789012345678',
     username: 'snow',
@@ -56,10 +55,6 @@ beforeEach(async () => {
     avatarHash: null,
   }, readAuthSessionRuntimeConfig(environment), DAOYUAN_WIKI_LEGAL_VERSION);
   sessionToken = token;
-});
-
-afterEach(async () => {
-  await testDatabase.close();
 });
 
 function request(path: string, data: unknown, cookieName = 'daoyuan-session-development') {

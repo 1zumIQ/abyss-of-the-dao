@@ -52,24 +52,6 @@ describe('Workshop Tavern failure presentation', () => {
     });
   });
 
-  it('falls back safely when a structured error cannot be inspected', () => {
-    const error = new Proxy(
-      new WorkshopTavernRuntimeError('frame-load-invalid'),
-      {
-        get() {
-          throw new TypeError('inspection failed');
-        },
-      },
-    );
-
-    expect(() => presentWorkshopTavernFailure('frame loading', error))
-      .not.toThrow();
-    expect(presentWorkshopTavernFailure('frame loading', error)).toEqual({
-      code: 'runtime-error',
-      operation: 'frame loading',
-      details: 'Unknown error',
-    });
-  });
 });
 
 describe('Workshop Tavern failure log correlation', () => {

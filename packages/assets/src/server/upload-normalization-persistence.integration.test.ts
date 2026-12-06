@@ -19,6 +19,7 @@ import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/ident
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopImageUploadIntents,
+  workshopPrivateImageObjects,
   workshopAuthoringDrafts,
   workshopPackages,
   workshopPackageVersionWorkflows,
@@ -29,6 +30,7 @@ import { authoringDraftCodec } from '@daoyuan/domain/mod-content/draft';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 import { isExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import {
+  buildPrivateEntryContentBlobPathname,
   buildPrivateImageBlobPathname,
   type WorkshopBlobPlatformPort,
 } from '@daoyuan/blob/workshop';
@@ -46,7 +48,11 @@ import {
   createDrizzleWorkshopImageUploadPersistence,
 } from './drizzle-upload-persistence';
 import { createDrizzleWorkshopImageAttachmentPersistence } from './drizzle-attachment-persistence';
-import { lockAttachableEntryContents } from './drizzle-entry-content-attachment';
+import {
+  lockAttachableEntryContents,
+  markEntryContentsAttached,
+  readEntryContentAttachmentReplay,
+} from './drizzle-entry-content-attachment';
 import { createDrizzleWorkshopEntryContentPersistence } from './drizzle-entry-content-persistence';
 import { normalizeWorkshopImage } from './image-normalizer';
 import { createWorkshopImageNormalizationOperations } from './normalization-operations';
@@ -1307,6 +1313,149 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
         { schemaVersion: 1, data: { uploadIntentId: nextUploadIntentId } },
         { bytes: source, mediaType: 'image/png' },
       ))).resolves.toMatchObject({ uploadIntentId: nextUploadIntentId });
+    });
+
+    it('attaches, settles, and replays batched entry-content uploads with uppercase UUIDv7 identifiers', async () => {
+      const now = new Date();
+      const deadline = new Date(now.getTime() + WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS);
+      const intentA = '019b1022-8a8e-7a86-96e8-3d458ac37201';
+      const intentB = '019b1022-8a8e-7a86-96e8-3d458ac37202';
+      const objectA = '019b1022-8a8e-7a86-96e8-3d458ac37211';
+      const objectB = '019b1022-8a8e-7a86-96e8-3d458ac37212';
+      const entryA = 'entry_019b1022-8a8e-7a86-96e8-3d458ac37221';
+      const entryB = 'entry_019b1022-8a8e-7a86-96e8-3d458ac37222';
+      const fingerprint = 'f'.repeat(64);
+
+      await inTransaction(async (tx) => {
+        for (const [id, objId, reqId, hashChar] of [
+          [intentA, objectA, '019b1022-8a8e-7a86-96e8-3d458ac37231', '1'],
+          [intentB, objectB, '019b1022-8a8e-7a86-96e8-3d458ac37232', '2'],
+        ] as const) {
+          await tx.insert(workshopImageUploadIntents).values({
+            uploadIntentId: id, clientRequestId: reqId, ownerProfileId: profileId,
+            packageRecordId, draftId, environment: 'preview', resourceKind: 'regex_entry',
+            state: 'reserved', declaredByteLength: 32, declaredMediaType: 'application/json',
+            reservedBytes: 32, privateObjectId: objId,
+            uploadDeadlineAt: deadline, createdAt: now, updatedAt: now,
+          });
+          await tx.update(workshopImageUploadIntents).set({
+            state: 'processing', updatedAt: now,
+          }).where(eq(workshopImageUploadIntents.uploadIntentId, id));
+          const sha256 = hashChar.repeat(64);
+          const pathname = buildPrivateEntryContentBlobPathname({ packageRecordId, sha256 });
+          await tx.insert(workshopPrivateImageObjects).values({
+            privateObjectId: objId, sourceUploadIntentId: id, ownerProfileId: profileId,
+            packageRecordId, environment: 'preview', resourceKind: 'regex_entry', state: 'planned',
+            pathname, blobId: `sha256:${sha256}`,
+            sha256, mimeType: 'application/json',
+            normalizerVersion: 'entry-content-canonical-json-v1', byteLength: 32,
+            entryContentVersion: dymodTestContentVersion, createdAt: now, updatedAt: now,
+          });
+          await tx.update(workshopImageUploadIntents).set({
+            reservedBytes: 0, quotaReleasedAt: now, updatedAt: now,
+          }).where(eq(workshopImageUploadIntents.uploadIntentId, id));
+          await tx.update(workshopPrivateImageObjects).set({
+            state: 'active', blobUrl: `https://blob.example/${pathname}`,
+            etag: `"etag-${objId}"`, unreferencedAt: now, updatedAt: now,
+          }).where(eq(workshopPrivateImageObjects.privateObjectId, objId));
+          await tx.update(workshopImageUploadIntents).set({
+            state: 'ready', resolvedPrivateObjectId: objId, readyAt: now, updatedAt: now,
+          }).where(eq(workshopImageUploadIntents.uploadIntentId, id));
+        }
+      });
+
+      const requestedIds = [intentB.toUpperCase(), intentA.toUpperCase()];
+      const locked = await inTransaction(async (tx) => {
+        const result = await lockAttachableEntryContents(tx, {
+          uploadIntentIds: requestedIds,
+          ownerProfileId: profileId,
+          draftId,
+          packageRecordId,
+          environment: 'preview',
+          attachedAt: now,
+          scriptAuthoringEnabled: false,
+        });
+        await markEntryContentsAttached(tx, {
+          attachments: [
+            { uploadIntentId: requestedIds[0]!, entryId: entryB },
+            { uploadIntentId: requestedIds[1]!, entryId: entryA },
+          ],
+          attachmentFingerprint: fingerprint,
+          draftRevision: 2,
+          attachedAt: now,
+        });
+        return result;
+      });
+
+      expect(locked.map((item) => item.uploadIntentId)).toEqual([intentB, intentA]);
+
+      const replay = await inTransaction((tx) => readEntryContentAttachmentReplay(tx, {
+        uploadIntentIds: requestedIds,
+        ownerProfileId: profileId,
+        draftId,
+        packageRecordId,
+        environment: 'preview',
+        attachmentFingerprint: fingerprint,
+      }));
+      expect(replay).toEqual({ kind: 'replay', revision: 2, entryIds: [entryB, entryA] });
+    });
+
+    it('reports an earlier ready intent unavailable object before a later missing intent', async () => {
+      const now = new Date();
+      const deadline = new Date(now.getTime() + WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS);
+      const earlierIntent = '019b1022-8a8e-7a86-96e8-3d458ac37301';
+      const missingIntent = '019b1022-8a8e-7a86-96e8-3d458ac37309';
+      const inactiveObject = '019b1022-8a8e-7a86-96e8-3d458ac37311';
+
+      await inTransaction(async (tx) => {
+        await tx.insert(workshopImageUploadIntents).values({
+          uploadIntentId: earlierIntent, clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac37331',
+          ownerProfileId: profileId, packageRecordId, draftId, environment: 'preview',
+          resourceKind: 'regex_entry', state: 'reserved', declaredByteLength: 32,
+          declaredMediaType: 'application/json', reservedBytes: 32,
+          privateObjectId: inactiveObject,
+          uploadDeadlineAt: deadline, createdAt: now, updatedAt: now,
+        });
+        await tx.update(workshopImageUploadIntents).set({
+          state: 'processing', updatedAt: now,
+        }).where(eq(workshopImageUploadIntents.uploadIntentId, earlierIntent));
+        const sha256 = '9'.repeat(64);
+        const pathname = buildPrivateEntryContentBlobPathname({ packageRecordId, sha256 });
+        await tx.insert(workshopPrivateImageObjects).values({
+          privateObjectId: inactiveObject, sourceUploadIntentId: earlierIntent,
+          ownerProfileId: profileId, packageRecordId, environment: 'preview',
+          resourceKind: 'regex_entry', state: 'planned',
+          pathname, blobId: `sha256:${sha256}`,
+          sha256, mimeType: 'application/json',
+          normalizerVersion: 'entry-content-canonical-json-v1', byteLength: 32,
+          entryContentVersion: dymodTestContentVersion, createdAt: now, updatedAt: now,
+        });
+        await tx.update(workshopImageUploadIntents).set({
+          reservedBytes: 0, quotaReleasedAt: now, updatedAt: now,
+        }).where(eq(workshopImageUploadIntents.uploadIntentId, earlierIntent));
+        await tx.update(workshopPrivateImageObjects).set({
+          state: 'active', blobUrl: `https://blob.example/${pathname}`,
+          etag: `"etag-${inactiveObject}"`, unreferencedAt: now, updatedAt: now,
+        }).where(eq(workshopPrivateImageObjects.privateObjectId, inactiveObject));
+        await tx.update(workshopImageUploadIntents).set({
+          state: 'ready', resolvedPrivateObjectId: inactiveObject, readyAt: now, updatedAt: now,
+        }).where(eq(workshopImageUploadIntents.uploadIntentId, earlierIntent));
+        await tx.update(workshopPrivateImageObjects).set({
+          state: 'pending_delete', pendingDeleteAt: now, updatedAt: now,
+        }).where(eq(workshopPrivateImageObjects.privateObjectId, inactiveObject));
+      });
+
+      const error: unknown = await inTransaction((tx) => lockAttachableEntryContents(tx, {
+        uploadIntentIds: [earlierIntent, missingIntent],
+        ownerProfileId: profileId,
+        draftId,
+        packageRecordId,
+        environment: 'preview',
+        attachedAt: now,
+        scriptAuthoringEnabled: false,
+      })).catch((cause) => cause);
+
+      expect(error).toMatchObject({ code: 'PRIVATE_IMAGE_NOT_AVAILABLE' });
     });
 
 });

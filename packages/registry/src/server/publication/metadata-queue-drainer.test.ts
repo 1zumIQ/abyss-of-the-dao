@@ -1,11 +1,9 @@
-import { createHash, generateKeyPairSync } from 'node:crypto';
+import { createHash } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { DymodSigningKeyring } from '@daoyuan/domain/dymod/signing';
-import type { DymodTrustedPublicKeyRegistry } from '@daoyuan/domain/dymod/signing';
 import type { RegistryPublicationContext } from './publication-context';
 import {
   workshopRegistryPublicationBusinessPort,
@@ -22,15 +20,12 @@ import {
 import { identifyOpeningDirectory } from '@daoyuan/domain/registry/opening-directory';
 import {
   WorkshopBlobReadLimitError,
-  type PutWorkshopBlobInput,
   type ServerOwnedBlobPathname,
-  type WorkshopBlobMetadata,
   type WorkshopBlobPlatformPort,
-  type WorkshopBlobRead,
-  type WorkshopBlobStorePort,
   type WorkshopRegistryCurrentPointerStorePort,
 } from '@daoyuan/blob/workshop';
 
+import { memoryPointerStore, memoryPublicStore, publicationKeys, unsupported } from '../../../testing/publication-stores';
 import { createOpeningCatalog, type OpeningCatalog } from '../../../testing/opening-catalog-fixture';
 import { composeRegistryBootstrapBaseV1 } from './index-composer';
 import { createRegistryCardManifestSetV1 } from './maintenance';
@@ -57,70 +52,12 @@ const IDS = Object.freeze({
 const NOW = '2026-07-21T03:04:05.006Z';
 const CONTENT_BASE = 'https://workshop-content.example/';
 type Transaction = Readonly<{ id: number }>;
+const failedLedgerWrite = new Error('post-CAS ledger write failed');
+const failedPointerWrite = new Error('pointer write failed before commit');
 type PointerMode = 'normal' | 'lost-response' | 'write-failed';
 
 function sha256Canonical(value: unknown): string {
   return createHash('sha256').update(requireCanonicalJson(value), 'utf8').digest('hex');
-}
-
-function bytesFromBody(body: PutWorkshopBlobInput['body']): Uint8Array<ArrayBuffer> {
-  if (typeof body === 'string') return new TextEncoder().encode(body);
-  if (Buffer.isBuffer(body)) return Uint8Array.from(body);
-  if (body instanceof ArrayBuffer) return new Uint8Array(body);
-  throw new TypeError('Test store accepts only bounded byte bodies');
-}
-
-function readable<Access extends 'public' | 'private'>(
-  bytes: Uint8Array,
-  metadata: WorkshopBlobMetadata<Access>,
-): WorkshopBlobRead<Access> {
-  return {
-    stream: new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(Uint8Array.from(bytes));
-        controller.close();
-      },
-    }),
-    metadata,
-  };
-}
-
-function publicMetadata(
-  pathname: ServerOwnedBlobPathname,
-  bytes: Uint8Array,
-): WorkshopBlobMetadata<'public'> {
-  const url = `https://workshop-public.example/${pathname}`;
-  return {
-    pathname,
-    url,
-    downloadUrl: `${url}?download=1`,
-    contentType: 'application/json',
-    contentDisposition: 'inline',
-    cacheControl: 'public, max-age=31536000',
-    etag: `public-${createHash('sha256').update(bytes).digest('hex')}`,
-    size: bytes.byteLength,
-    uploadedAt: new Date(NOW),
-  };
-}
-
-function privateMetadata(
-  bytes: Uint8Array,
-  etag: string,
-): WorkshopBlobMetadata<'private'> {
-  return {
-    pathname: 'workshop-private/registry/v1/current.json',
-    url: 'https://private.example/current.json',
-    contentType: 'application/json',
-    contentDisposition: 'inline',
-    cacheControl: 'private, no-store',
-    etag,
-    size: bytes.byteLength,
-    uploadedAt: new Date(NOW),
-  };
-}
-
-function unsupported(): Promise<never> {
-  return Promise.reject(new Error('Unexpected test port operation'));
 }
 
 async function createHarness(options: Readonly<{
@@ -156,30 +93,7 @@ async function createHarness(options: Readonly<{
     },
   );
 
-  const keyPair = generateKeyPairSync('ed25519');
-  const signingKey = Object.freeze({
-    trustDomain: 'preview' as const,
-    keyId: 'preview-registry-v1',
-    privateKey: keyPair.privateKey,
-  });
-  const signingKeys: DymodSigningKeyring = Object.freeze({
-    trustDomain: 'preview',
-    activeKeyId: signingKey.keyId,
-    keyIds: [signingKey.keyId],
-    getActiveSigningKey: () => signingKey,
-    getSigningKey: (keyId) => keyId === signingKey.keyId ? signingKey : undefined,
-    requireSigningKey: (keyId) => {
-      if (keyId === signingKey.keyId) return signingKey;
-      throw new Error('missing key');
-    },
-  });
-  const trustedPublicKeys: DymodTrustedPublicKeyRegistry = Object.freeze({
-    trustDomain: 'preview',
-    keyIds: [signingKey.keyId],
-    getPublicKey: (keyId) => keyId === signingKey.keyId
-      ? keyPair.publicKey
-      : undefined,
-  });
+  const { signingKey, signingKeys, trustedPublicKeys } = publicationKeys();
   const signer = createEd25519RegistrySnapshotDescriptorSignerV1(signingKey);
   const previousDescriptor = signer.sign({
     trustDomain: 'preview',
@@ -450,7 +364,7 @@ async function createHarness(options: Readonly<{
     finalizePostCas: async (_transaction, input) => {
       if (failFinalization) {
         failFinalization = false;
-        throw new Error('post-CAS ledger write failed');
+        throw failedLedgerWrite;
       }
       if (snapshot === null || request.requestId !== input.requestId) {
         throw new Error('fence_lost');
@@ -481,49 +395,22 @@ async function createHarness(options: Readonly<{
     },
   } satisfies RegistryPublicationPersistence<Transaction>;
 
-  const publicObjects = new Map<string, Readonly<{
-    bytes: Uint8Array;
-    metadata: WorkshopBlobMetadata<'public'>;
-  }>>();
-  const previousPath = previousSnapshot.indexPathname as ServerOwnedBlobPathname;
-  publicObjects.set(previousPath, {
-    bytes: Uint8Array.from(base.verifiedIndex.identity.bytes),
-    metadata: publicMetadata(previousPath, base.verifiedIndex.identity.bytes),
-  });
-  publicObjects.set(directoryPath, {bytes: directory.identity.bytes, metadata: publicMetadata(directoryPath, directory.identity.bytes)});
-  for (const [pathname, bytes] of catalog?.documents ?? []) {
-    publicObjects.set(pathname, { bytes, metadata: publicMetadata(pathname as ServerOwnedBlobPathname, bytes) });
-  }
-  const publicReads: string[] = [];
+  const { objects: publicObjects, reads: publicReads, seed, store } = memoryPublicStore();
+  seed(previousSnapshot.indexPathname, base.verifiedIndex.identity.bytes);
+  seed(directoryPath, directory.identity.bytes);
+  for (const [pathname, bytes] of catalog?.documents ?? []) seed(pathname, bytes);
   const publicReadFailures = new Map<string, Error>();
-  const put = vi.fn<WorkshopBlobStorePort<'public'>['put']>(async (input) => {
-    const bytes = bytesFromBody(input.body);
-    const metadata = publicMetadata(input.pathname, bytes);
-    publicObjects.set(input.pathname, { bytes: Uint8Array.from(bytes), metadata });
-    return {
-      pathname: metadata.pathname,
-      url: metadata.url,
-      downloadUrl: metadata.downloadUrl,
-      contentType: metadata.contentType,
-      contentDisposition: metadata.contentDisposition,
-      etag: metadata.etag,
-    };
-  });
+  const put = vi.fn(store.put);
   const publicStore = {
-    access: 'public',
-    get: async (pathname) => {
-      publicReads.push(pathname);
+    ...store,
+    async get(pathname: ServerOwnedBlobPathname) {
+      const result = await store.get(pathname);
       const failure = publicReadFailures.get(pathname);
-      if (failure !== undefined) throw failure;
-      const stored = publicObjects.get(pathname);
-      return stored === undefined
-        ? null
-        : readable<'public'>(stored.bytes, stored.metadata);
+      if (failure) throw failure;
+      return result;
     },
-    head: async (pathname) => publicObjects.get(pathname)?.metadata ?? null,
     put,
-    delete: async (pathname) => { publicObjects.delete(pathname); },
-  } satisfies WorkshopBlobStorePort<'public'>;
+  };
   const blobPlatform = {
     environment: 'preview',
     publicStore,
@@ -536,44 +423,17 @@ async function createHarness(options: Readonly<{
     },
   } satisfies WorkshopBlobPlatformPort;
 
-  let pointer = {
-    bytes: Uint8Array.from(previousDescriptor.identity.bytes),
-    etag: 'pointer-1',
-  };
-  let pointerSequence = 1;
-  const compareAndSwap = vi.fn<
-    WorkshopRegistryCurrentPointerStorePort['compareAndSwap']
-  >(async (input) => {
-    if (input.expectedEtag !== pointer.etag) return { status: 'conflict' as const };
-    if (options.pointerMode === 'write-failed') {
-      throw new Error('pointer write failed before commit');
-    }
-    pointer = {
-      bytes: bytesFromBody(input.body),
-      etag: `pointer-${++pointerSequence}`,
-    };
-    if (options.pointerMode === 'lost-response') {
+  const pointer = memoryPointerStore();
+  pointer.commit(previousDescriptor.identity.bytes);
+  const compareAndSwap = vi.fn<WorkshopRegistryCurrentPointerStorePort['compareAndSwap']>(async input => {
+    if (options.pointerMode === 'write-failed') throw failedPointerWrite;
+    const result = await pointer.store.compareAndSwap(input);
+    if (result.status === 'swapped' && options.pointerMode === 'lost-response') {
       throw new Error('pointer response lost after commit');
     }
-    return {
-      status: 'swapped' as const,
-      blob: {
-        pathname: 'workshop-private/registry/v1/current.json',
-        url: 'https://private.example/current.json',
-        contentType: 'application/json',
-        contentDisposition: 'inline',
-        etag: pointer.etag,
-      },
-    };
+    return result;
   });
-  const currentPointerStore = {
-    readFresh: async () => readable<'private'>(
-      pointer.bytes,
-      privateMetadata(pointer.bytes, pointer.etag),
-    ),
-    createIfAbsent: unsupported,
-    compareAndSwap,
-  } satisfies WorkshopRegistryCurrentPointerStorePort;
+  const currentPointerStore = { ...pointer.store, createIfAbsent: unsupported, compareAndSwap };
 
   const publicationPersistence = new Proxy({}, {
     get: () => unsupported,
@@ -607,10 +467,11 @@ async function createHarness(options: Readonly<{
     getRequest: () => request,
     getSnapshot: () => snapshot,
     getHead: () => head,
-    getPointer: () => pointer,
+    getPointer: () => pointer.current!,
     catalog,
     directoryPath,
     publicObjects,
+    seed,
     publicReads,
     publicReadFailures,
   };
@@ -619,13 +480,13 @@ async function createHarness(options: Readonly<{
 type Harness = Awaited<ReturnType<typeof createHarness>>;
 
 /** A renewal of the bootstrap head the default harness publishes. */
-async function bootstrapRenewalSource(): Promise<RegistrySnapshotPublicationSourceDataV5> {
+async function bootstrapRenewalSource() {
   const bootstrap = await composeRegistryBootstrapBaseV1({
     cardManifests: [await loadPublishedCardManifest('5.1.0')],
     packages: [],
   });
   return {
-    kind: 'snapshot_renewal',
+    kind: 'snapshot_renewal' as const,
     indexIdentity: {
       sha256: bootstrap.verifiedIndex.identity.sha256,
       byteLength: bootstrap.verifiedIndex.identity.byteLength,
@@ -710,7 +571,7 @@ describe('Workshop Registry Queue writer', () => {
     const harness = await createHarness({ pointerMode: 'write-failed' });
     const initialPointer = harness.getPointer();
 
-    await expect(harness.service.publishRequest(IDS.request)).rejects.toThrow('pointer write failed before commit');
+    await expect(harness.service.publishRequest(IDS.request)).rejects.toBe(failedPointerWrite);
     expect(harness.compareAndSwap).toHaveBeenCalledTimes(1);
     expect(harness.getPointer()).toEqual(initialPointer);
     expect(harness.getRequest().status).toBe('running');
@@ -721,7 +582,7 @@ describe('Workshop Registry Queue writer', () => {
     const harness = await createHarness({ finalizeFails: true });
     const initialPointer = harness.getPointer();
 
-    await expect(harness.service.publishRequest(IDS.request)).rejects.toThrow('post-CAS ledger write failed');
+    await expect(harness.service.publishRequest(IDS.request)).rejects.toBe(failedLedgerWrite);
     expect(harness.getPointer()).not.toEqual(initialPointer);
     expect(harness.getRequest().status).toBe('running');
     expect(harness.getSnapshot()?.status).toBe('ready');
@@ -764,21 +625,8 @@ describe('Workshop Registry Queue writer', () => {
   });
 
   it('renews the descriptor while reusing the verified Index object and bytes', async () => {
-    const bootstrap = await Promise.all([
-      loadPublishedCardManifest('5.1.0'),
-    ]).then((cardManifests) => composeRegistryBootstrapBaseV1({
-      cardManifests,
-      packages: [],
-    }));
-    const harness = await createHarness({
-      source: {
-        kind: 'snapshot_renewal',
-        indexIdentity: {
-          sha256: bootstrap.verifiedIndex.identity.sha256,
-          byteLength: bootstrap.verifiedIndex.identity.byteLength,
-        },
-      },
-    });
+    const source = await bootstrapRenewalSource();
+    const harness = await createHarness({ source });
 
     await expect(harness.service.publishRequest(IDS.request)).resolves.toMatchObject({
       status: 'succeeded',
@@ -786,13 +634,13 @@ describe('Workshop Registry Queue writer', () => {
       generation: '2',
     });
     expect(harness.put).not.toHaveBeenCalled();
-    expect(harness.getHead().indexSha256).toBe(bootstrap.verifiedIndex.identity.sha256);
+    expect(harness.getHead().indexSha256).toBe(source.indexIdentity.sha256);
     const descriptor = await decodeRegistrySnapshotDescriptorCanonicalBytesV1(
       harness.getPointer().bytes,
     );
     expect(descriptor.wire).toMatchObject({
       generation: '2',
-      indexSha256: bootstrap.verifiedIndex.identity.sha256,
+      indexSha256: source.indexIdentity.sha256,
     });
   });
 
@@ -815,7 +663,7 @@ describe('Workshop Registry Queue writer', () => {
       state: 'oversized',
       arrange: (harness) => {
         const bytes = Uint8Array.from([...harness.publicObjects.get(harness.directoryPath)!.bytes, 0x20]);
-        harness.publicObjects.set(harness.directoryPath, { bytes, metadata: publicMetadata(harness.directoryPath, bytes) });
+        harness.seed(harness.directoryPath, bytes);
       },
       error: expect.any(WorkshopBlobReadLimitError),
     },
@@ -846,7 +694,7 @@ describe('Workshop Registry Queue writer', () => {
       const bytes = state === 'corrupt'
         ? Uint8Array.from(stored.bytes, (byte, position) => position === 0 ? 0x20 : byte)
         : Uint8Array.from([...stored.bytes, 0x20]);
-      harness.publicObjects.set(harness.directoryPath, { bytes, metadata: publicMetadata(harness.directoryPath, bytes) });
+      harness.seed(harness.directoryPath, bytes);
     }
 
     await expect(harness.service.publishRequest(IDS.request)).resolves.toMatchObject({ status: 'succeeded' });

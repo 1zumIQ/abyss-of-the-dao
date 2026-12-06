@@ -659,17 +659,17 @@ describe('pinned not-found recovery', () => {
     registryQuery.mockResolvedValue({ kind, projection });
     renderPage(page);
 
-    expect(await screen.findByRole('heading', { name: 'Recovered Release' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: releaseSummary.displayName })).toBeInTheDocument();
     expect(await screen.findByLabelText(t('downloads_value', { value1: '11' }))).toBeInTheDocument();
   });
 
   it('atomically replaces stale SSR detail with pinned not-found', async () => {
     registryQuery.mockResolvedValue({ kind: 'not-found', resource: 'package' });
     renderPage(<ConsumerPackagePage initialProjection={packageProjection} packageId={detailPackageId} />);
-    expect(screen.getByRole('heading', { name: 'Recovered Release' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: releaseSummary.displayName })).toBeInTheDocument();
 
     expect(await screen.findByText(t('public_content_not_found'))).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Recovered Release' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: releaseSummary.displayName })).not.toBeInTheDocument();
   });
 
   it.each([
@@ -745,7 +745,7 @@ describe('package links slot', () => {
     );
     await flushPendingUpdates();
 
-    expect(screen.getByRole('heading', { name: 'Recovered Release' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: releaseSummary.displayName })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Package elsewhere' })).not.toBeInTheDocument();
   });
 });

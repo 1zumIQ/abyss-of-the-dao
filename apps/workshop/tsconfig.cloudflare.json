@@ -11,6 +11,7 @@
     "src/**/*.d.ts",
     "vinext-worker-entry.d.ts",
     "worker-configuration.d.ts",
+    "../../packages/config/tsconfig/cloudflare-runtime.d.ts",
     "src/platform/providers/cloudflare/**/*.ts",
     "src/platform/providers/client/cloudflare/**/*.ts",
     "src/app/cloudflare-worker.ts"

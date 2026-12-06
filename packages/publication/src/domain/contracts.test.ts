@@ -460,6 +460,49 @@ function releaseFixture(layout: ReleaseFixtureLayout = 'current'): PackageReleas
   };
 }
 
+/** The release artifact's ledger row in the private store, built on the asset row's lifecycle. */
+function artifactObject(status: 'planned' | 'written' | 'verified' = 'planned') {
+  return {
+    ...assetObject(status),
+    objectId: ids.artifactObject,
+    ordinal: 1,
+    store: 'private',
+    storeIdentity: 'workshop-preview-blob-private',
+    pathname: releaseArtifactPathname(ids.packageRecord, version),
+    object: { kind: 'artifact', sha256: hashes.artifact, byteLength: 4_096 },
+  };
+}
+
+/** A pending cleanup item frozen from the planned asset ledger row. */
+function cleanupItem() {
+  const ledger = assetObject('planned');
+  return {
+    cleanupItemId: ids.cleanupItem,
+    cleanupBatchId: ids.cleanupBatch,
+    sourceReleasePublicationId: ids.releasePublication,
+    sourceObjectId: ledger.objectId,
+    ordinal: ledger.ordinal,
+    buildPlanHash: ledger.buildPlanHash,
+    objectInventoryHash: ledger.objectInventoryHash,
+    environment: ledger.environment,
+    store: ledger.store,
+    storeIdentity: ledger.storeIdentity,
+    publicOrigin: ledger.publicOrigin,
+    owner: ledger.owner,
+    pathname: ledger.pathname,
+    object: ledger.object,
+    destination: null,
+    createdAt: times.created,
+    updatedAt: times.created,
+    status: 'pending' as const,
+    deletedAt: null,
+  };
+}
+
+const parsesLedger = (value: unknown) => publicationObjectLedgerSchema.safeParse(value).success;
+const parsesCleanupItem = (value: unknown) => blobCleanupItemDataSchemaV1.safeParse(value).success;
+const parsesRelease = (value: unknown) => packageReleasePrivateDataSchema.safeParse(value).success;
+
 describe('publication build plan v1', () => {
   it('fails closed for M10 lineage-only rows after the rebaseline', () => {
     const legacyLineage: Record<string, unknown> = { ...sourceLineage };
@@ -472,25 +515,24 @@ describe('publication build plan v1', () => {
     expect(publicationBuildPlanCodec.safeDecode(legacy).success).toBe(false);
   });
 
-  it('roundtrips only complete v1 plans and rejects environment drift', () => {
+  it('roundtrips a complete v1 plan', () => {
     const plan = configuredPlan();
     const envelope = publicationBuildPlanCodec.encode(plan);
-    expect(publicationBuildPlanCodec.decode(envelope).data)
-      .toEqual(plan);
+    expect(publicationBuildPlanCodec.decode(envelope).data).toEqual(plan);
     expectOrdinaryEnvelopeCompatibility(publicationBuildPlanCodec, envelope);
-    expect(publicationBuildPlanCodec.safeDecode({
-      schemaVersion: 1,
-      data: { ...plan, trustDomain: 'production' },
-    }).success).toBe(false);
-    expect(publicationBuildPlanCodec.safeDecode({
-      schemaVersion: 1,
-      data: {
-        ...plan,
-        approvalCatalog: { ...plan.approvalCatalog, schemaVersion: 2 },
-      },
-    }).success).toBe(false);
-    expect(publicationBuildPlanCodec.safeDecode({ schemaVersion: 5, data: plan }).success)
-      .toBe(false);
+  });
+
+  it.each([
+    ['a trust domain outside its environment', () => ({
+      schemaVersion: 1, data: { ...configuredPlan(), trustDomain: 'production' },
+    })],
+    ['a v2 approval catalog', () => {
+      const plan = configuredPlan();
+      return { schemaVersion: 1, data: { ...plan, approvalCatalog: { ...plan.approvalCatalog, schemaVersion: 2 } } };
+    }],
+    ['an unknown envelope version', () => ({ schemaVersion: 5, data: configuredPlan() })],
+  ])('rejects a v1 plan with %s', (_case, envelope) => {
+    expect(publicationBuildPlanCodec.safeDecode(envelope()).success).toBe(false);
   });
 });
 
@@ -517,208 +559,137 @@ describe('publication attempt identity', () => {
 });
 
 describe('publication object ledger', () => {
-  it('accepts complete identities and rejects an artifact without content identity', () => {
-    expect(publicationObjectLedgerSchema.safeParse(assetObject()).success).toBe(true);
-    const artifactPathname = releaseArtifactPathname(ids.packageRecord, version);
-    expect(publicationObjectLedgerSchema.safeParse({
-      ...assetObject('planned'),
-      objectId: ids.artifactObject,
-      ordinal: 1,
-      store: 'private',
-      storeIdentity: 'workshop-preview-blob-private',
-      pathname: artifactPathname,
-      object: { kind: 'artifact', sha256: null, byteLength: null },
-    }).success).toBe(false);
-    expect(publicationObjectLedgerSchema.safeParse({
-      ...assetObject('planned'),
-      objectId: ids.artifactObject,
-      ordinal: 1,
-      pathname: artifactPathname,
-      object: { kind: 'artifact', sha256: hashes.artifact, byteLength: 4_096 },
-    }).success).toBe(false);
-  });
-
-  it('accepts a private provider URL that namespaces the artifact below its bucket', () => {
-    const pathname = releaseArtifactPathname(ids.packageRecord, version);
-    const artifact = {
-      ...assetObject(),
-      objectId: ids.artifactObject,
-      ordinal: 1,
-      store: 'private',
-      storeIdentity: 'workshop-preview-blob-private',
-      pathname,
-      object: {
-        kind: 'artifact',
-        sha256: hashes.artifact,
-        byteLength: 4_096,
-      },
+  const privateProviderUrl = (pathname: string) => (
+    `https://account.r2.cloudflarestorage.com/daoyuan-workshop-preview-private/${pathname}`
+  );
+  /** A verified artifact whose private provider URL namespaces it below its bucket. */
+  function verifiedArtifact(url = privateProviderUrl(releaseArtifactPathname(ids.packageRecord, version))) {
+    return {
+      ...artifactObject('verified'),
       destination: {
         store: 'private',
-        url: `https://account.r2.cloudflarestorage.com/daoyuan-workshop-preview-private/${pathname}`,
+        url,
         etag: 'etag-preview-artifact-1',
         contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
       },
     };
+  }
 
-    expect(publicationObjectLedgerSchema.safeParse(artifact).success).toBe(true);
-    expect(publicationObjectLedgerSchema.safeParse({
-      ...artifact,
-      destination: {
-        ...artifact.destination,
-        url: `${artifact.destination.url}.conflict`,
-      },
-    }).success).toBe(false);
+  it.each([
+    ['a verified image', () => assetObject()],
+    ['a planned artifact with its content identity', () => artifactObject()],
+    ['a private provider URL that namespaces the artifact below its bucket', () => verifiedArtifact()],
+  ])('accepts %s', (_case, ledger) => {
+    expect(parsesLedger(ledger())).toBe(true);
   });
 
-  it('rejects wrong download URLs, MIME types, and incomplete written artifacts', () => {
-    const verified = assetObject();
-    expect(publicationObjectLedgerSchema.safeParse({
-      ...verified,
-      destination: {
-        ...verified.destination,
-        downloadUrl: 'https://workshop-assets.example/packages/other?download=1',
-      },
-    }).success).toBe(false);
-    expect(publicationObjectLedgerSchema.safeParse({
-      ...verified,
-      destination: { ...verified.destination, contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE },
-    }).success).toBe(false);
-    expect(publicationObjectLedgerSchema.safeParse({
-      ...assetObject('written'),
-      objectId: ids.artifactObject,
-      ordinal: 1,
-      store: 'private',
-      storeIdentity: 'workshop-preview-blob-private',
-      pathname: releaseArtifactPathname(ids.packageRecord, version),
-      object: { kind: 'artifact', sha256: null, byteLength: null },
-    }).success).toBe(false);
-  });
-
-  it('does not accept a historical envelope wrapper', () => {
-    expect(publicationObjectLedgerSchema.safeParse({
-      schemaVersion: 2,
-      data: assetObject(),
-    }).success).toBe(false);
+  it.each([
+    ['a planned artifact without content identity', () => ({
+      ...artifactObject(), object: { kind: 'artifact', sha256: null, byteLength: null },
+    })],
+    ['an artifact in the public store', () => ({
+      ...artifactObject(), store: 'public', storeIdentity: 'workshop-preview-blob-public',
+    })],
+    ['a written artifact without content identity', () => ({
+      ...artifactObject('written'), object: { kind: 'artifact', sha256: null, byteLength: null },
+    })],
+    ['a private provider URL off the artifact pathname', () => verifiedArtifact(
+      `${privateProviderUrl(releaseArtifactPathname(ids.packageRecord, version))}.conflict`,
+    )],
+    ['a download URL for another object', () => {
+      const verified = assetObject();
+      return {
+        ...verified,
+        destination: { ...verified.destination, downloadUrl: 'https://workshop-assets.example/packages/other?download=1' },
+      };
+    }],
+    ['an artifact MIME type on an image', () => {
+      const verified = assetObject();
+      return { ...verified, destination: { ...verified.destination, contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } };
+    }],
+    ['a historical envelope wrapper', () => ({ schemaVersion: 2, data: assetObject() })],
+  ])('rejects %s', (_case, ledger) => {
+    expect(parsesLedger(ledger())).toBe(false);
   });
 });
 
 describe('publication cleanup handoff', () => {
-  it('rejects a cleanup item whose frozen storage identity does not match its object', () => {
-    const ledger = assetObject('planned');
-    const item = {
-      cleanupItemId: ids.cleanupItem,
-      cleanupBatchId: ids.cleanupBatch,
-      sourceReleasePublicationId: ids.releasePublication,
-      sourceObjectId: ids.object,
-      ordinal: ledger.ordinal,
-      buildPlanHash: ledger.buildPlanHash,
-      objectInventoryHash: ledger.objectInventoryHash,
-      environment: ledger.environment,
-      store: ledger.store,
-      storeIdentity: ledger.storeIdentity,
-      publicOrigin: ledger.publicOrigin,
-      owner: ledger.owner,
-      pathname: ledger.pathname,
-      object: ledger.object,
-      destination: null,
-      createdAt: times.created,
-      updatedAt: times.created,
-      status: 'pending' as const,
-      deletedAt: null,
+  function verifiedAssetDestination() {
+    const { destination } = assetObject('verified');
+    if (destination === null) throw new Error('Verified fixture must have a destination');
+    return destination;
+  }
+  /** A pending item whose object was found at the provider's actual URL during recovery. */
+  function recoveredCleanupItem(url: string) {
+    const { etag, contentType } = verifiedAssetDestination();
+    return {
+      ...cleanupItem(),
+      destination: { store: 'public' as const, url, downloadUrl: providerDownloadUrl(url), etag, contentType },
     };
-    expect(blobCleanupItemDataSchemaV1.safeParse(item).success).toBe(true);
-    expect(blobCleanupItemDataSchemaV1.safeParse({
-      ...item,
+  }
+  const actualProviderUrl = () => verifiedAssetDestination().url.replace(
+    origin,
+    'https://actual-workshop-store.example',
+  );
+
+  it.each([
+    ['a planned item', () => cleanupItem()],
+    ['a recovered item at the provider URL of its pathname', () => recoveredCleanupItem(actualProviderUrl())],
+  ])('accepts %s', (_case, item) => {
+    expect(parsesCleanupItem(item())).toBe(true);
+  });
+
+  it.each([
+    ['an artifact object under the image pathname identity', () => ({
+      ...cleanupItem(),
       sourceObjectId: ids.artifactObject,
       ordinal: 1,
       pathname: releaseArtifactPathname(ids.packageRecord, version),
       object: { kind: 'artifact', sha256: hashes.artifact, byteLength: 4_096 },
-    }).success).toBe(false);
-
-    const verified = assetObject('verified');
-    if (verified.destination === null) throw new Error('Verified fixture must have a destination');
-    const actualProviderUrl = verified.destination.url.replace(
-      origin,
-      'https://actual-workshop-store.example',
-    );
-    const recovered = {
-      ...item,
-      status: 'pending' as const,
-      destination: {
-        store: 'public' as const,
-        url: actualProviderUrl,
-        downloadUrl: providerDownloadUrl(actualProviderUrl),
-        etag: verified.destination.etag,
-        contentType: verified.destination.contentType,
-      },
-    };
-    expect(blobCleanupItemDataSchemaV1.safeParse(recovered).success).toBe(true);
-    expect(blobCleanupItemDataSchemaV1.safeParse({
-      ...recovered,
-      destination: {
-        ...recovered.destination,
-        url: `${actualProviderUrl}-wrong-path`,
-        downloadUrl: providerDownloadUrl(`${actualProviderUrl}-wrong-path`),
-      },
-    }).success).toBe(false);
+    })],
+    ['a recovered provider URL off its pathname', () => recoveredCleanupItem(`${actualProviderUrl()}-wrong-path`)],
+  ])('rejects a cleanup item whose frozen storage identity does not match its object: %s', (_case, item) => {
+    expect(parsesCleanupItem(item())).toBe(false);
   });
 
-  it('reads image cleanup items without the ledger blur placeholder', () => {
-    const ledger = assetObject('planned');
-    if (ledger.object.kind !== 'asset') throw new Error('Expected an asset ledger fixture');
-    const { blurDataURL, ...cleanupObject } = ledger.object;
-    expect(blurDataURL).toMatch(/^data:image\/webp;base64,/u);
-    const item = {
-      cleanupItemId: ids.cleanupItem,
-      cleanupBatchId: ids.cleanupBatch,
-      sourceReleasePublicationId: ids.releasePublication,
-      sourceObjectId: ids.object,
-      ordinal: ledger.ordinal,
-      buildPlanHash: ledger.buildPlanHash,
-      objectInventoryHash: ledger.objectInventoryHash,
-      environment: ledger.environment,
-      store: ledger.store,
-      storeIdentity: ledger.storeIdentity,
-      publicOrigin: ledger.publicOrigin,
-      owner: ledger.owner,
-      pathname: ledger.pathname,
-      object: cleanupObject,
-      destination: null,
-      createdAt: times.created,
-      updatedAt: times.created,
-      status: 'pending' as const,
-      deletedAt: null,
+  describe('image cleanup items without the ledger blur placeholder', () => {
+    const ledgerImage = () => {
+      const { object } = assetObject('planned');
+      if (object.kind !== 'asset') throw new Error('Expected an asset ledger fixture');
+      return object;
     };
-    const parses = (object: unknown) => blobCleanupItemDataSchemaV1.safeParse({ ...item, object }).success;
-    expect(parses(cleanupObject)).toBe(true);
-    expect(parses(ledger.object)).toBe(true);
-    expect(parses({ ...cleanupObject, blobId: `sha256:${'f'.repeat(64)}` })).toBe(false);
-    expect(parses({ ...cleanupObject, mimeType: 'image/png' })).toBe(false);
-    expect(parses({ ...cleanupObject, width: 0 })).toBe(false);
-    expect(parses({ ...cleanupObject, assetId: null })).toBe(false);
-    expect(parses({ ...cleanupObject, blurDataURL: 'not-a-data-url' })).toBe(false);
-    expect(parses({ ...cleanupObject, unexpected: true })).toBe(false);
+    const cleanupImage = () => {
+      const { blurDataURL, ...image } = ledgerImage();
+      void blurDataURL;
+      return image;
+    };
+
+    it('reads an image with or without the ledger blur placeholder', () => {
+      const image = ledgerImage();
+      expect(image.blurDataURL).toMatch(/^data:image\/webp;base64,/u);
+      expect(parsesCleanupItem({ ...cleanupItem(), object: image })).toBe(true);
+      expect(parsesCleanupItem({ ...cleanupItem(), object: cleanupImage() })).toBe(true);
+    });
+
+    it.each([
+      ['another blob ID', { blobId: `sha256:${'f'.repeat(64)}` }],
+      ['a non-WebP MIME type', { mimeType: 'image/png' }],
+      ['a zero width', { width: 0 }],
+      ['no asset ID', { assetId: null }],
+      ['a malformed blur placeholder', { blurDataURL: 'not-a-data-url' }],
+      ['an unknown field', { unexpected: true }],
+    ])('rejects an image with %s', (_case, change) => {
+      expect(parsesCleanupItem({ ...cleanupItem(), object: { ...cleanupImage(), ...change } })).toBe(false);
+    });
   });
 
   it('models Registry ReleaseDocument cleanup without publication build identities', () => {
     const pathname = `packages/${ids.packageRecord}/releases/${version}/release-document.json`;
     const releaseDocument = {
-      cleanupItemId: ids.cleanupItem,
-      cleanupBatchId: ids.cleanupBatch,
-      sourceReleasePublicationId: ids.releasePublication,
-      sourceObjectId: ids.object,
+      ...cleanupItem(),
       ordinal: 101,
       buildPlanHash: null,
       objectInventoryHash: null,
-      environment: 'preview' as const,
-      store: 'public' as const,
-      storeIdentity: 'workshop-preview-blob-public' as const,
-      publicOrigin: origin,
-      owner: {
-        packageRecordId: ids.packageRecord,
-        packageId,
-        version,
-      },
       pathname,
       object: {
         kind: 'registry_release_document' as const,
@@ -733,16 +704,10 @@ describe('publication cleanup handoff', () => {
         etag: 'release-document-etag',
         contentType: REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
       },
-      createdAt: times.created,
-      updatedAt: times.created,
-      status: 'pending' as const,
-      deletedAt: null,
     };
 
-    expect(blobCleanupItemDataSchemaV1.safeParse(releaseDocument).success).toBe(true);
-    expect(blobCleanupItemDataSchemaV1.safeParse({
-      ...releaseDocument, buildPlanHash: hashes.plan,
-    }).success).toBe(false);
+    expect(parsesCleanupItem(releaseDocument)).toBe(true);
+    expect(parsesCleanupItem({ ...releaseDocument, buildPlanHash: hashes.plan })).toBe(false);
   });
 });
 
@@ -752,6 +717,7 @@ describe('PackageRelease closure', () => {
     const envelope = packageReleaseCodec.encode(release);
     expect(packageReleaseCodec.decode(envelope).data)
       .toEqual(release);
+    expect(parsesRelease(release)).toBe(true);
     expectOrdinaryEnvelopeCompatibility(packageReleaseCodec, envelope);
     expectOrdinaryEnvelopeCompatibility(
       packageReleaseAuthoringSnapshotCodec,
@@ -764,115 +730,98 @@ describe('PackageRelease closure', () => {
     );
   });
 
-  it('rejects manifest relation drift and duplicate blob identity', () => {
-    const release = releaseFixture();
-    expect(packageReleasePrivateDataSchema.safeParse(release).success).toBe(true);
-    expect(packageReleasePrivateDataSchema.safeParse({
-      ...release,
-      relations: [],
-    }).success).toBe(false);
-    expect(packageReleasePrivateDataSchema.safeParse({
-      ...release,
-      assets: [...release.assets, release.assets[0]],
-    }).success).toBe(false);
+  it.each([
+    ['manifest relation drift', (release: PackageReleasePrivateData) => ({ ...release, relations: [] })],
+    ['a duplicate blob identity', (release: PackageReleasePrivateData) => ({
+      ...release, assets: [...release.assets, release.assets[0]],
+    })],
+    ['an authoring source that does not rebind to the new release', (release: PackageReleasePrivateData) => {
+      const snapshot = structuredClone(release.authoringSnapshot);
+      const asset = snapshot.data.content.data.assets[assetId];
+      if (asset?.source.kind !== 'inherited_release') throw new Error('Invalid test fixture');
+      asset.source.releaseId = ids.targetPackageRecord;
+      return { ...release, authoringSnapshot: snapshot };
+    }],
+  ])('rejects %s', (_case, change) => {
+    expect(parsesRelease(change(releaseFixture()))).toBe(false);
   });
 
-  it('rejects authoring sources that do not rebind to the new release', () => {
-    const release = releaseFixture();
-    const snapshot = structuredClone(release.authoringSnapshot);
-    const asset = snapshot.data.content.data.assets[assetId];
-    if (asset?.source.kind !== 'inherited_release') throw new Error('Invalid test fixture');
-    asset.source.releaseId = ids.targetPackageRecord;
-    expect(packageReleasePrivateDataSchema.safeParse({
-      ...release,
-      authoringSnapshot: snapshot,
-    }).success).toBe(false);
-  });
-
-  it('rejects current image metadata and private artifact drift', () => {
-    const release = releaseFixture();
-    const asset = release.assets[0];
-    if (!asset) throw new Error('Expected a release asset fixture');
-
-    expect(packageReleasePrivateDataSchema.safeParse({
-      ...release,
-      assets: [{ ...asset, blurDataURL: 'data:image/webp;base64,AAAB' }],
-    }).error?.issues).toEqual([expect.objectContaining({ code: 'custom', path: ['assets', 0] })]);
-    expect(packageReleasePrivateDataSchema.safeParse({
-      ...release,
-      artifact: { ...release.artifact, sha256: 'f'.repeat(64) },
-    }).error?.issues).toEqual([expect.objectContaining({ code: 'custom', path: ['artifact'] })]);
+  it.each([
+    ['current image metadata drift', ['assets', 0], (release: PackageReleasePrivateData) => ({
+      ...release, assets: release.assets.map((asset) => ({ ...asset, blurDataURL: 'data:image/webp;base64,AAAB' })),
+    })],
+    ['private artifact drift', ['artifact'], (release: PackageReleasePrivateData) => ({
+      ...release, artifact: { ...release.artifact, sha256: 'f'.repeat(64) },
+    })],
+  ])('rejects %s at its record', (_case, path, change) => {
+    expect(packageReleasePrivateDataSchema.safeParse(change(releaseFixture())).error?.issues)
+      .toEqual([expect.objectContaining({ code: 'custom', path })]);
   });
 });
 
 describe('publication nested integrity boundaries', () => {
-  it('keeps signed, identity, descriptor, and projection records strict', () => {
-    const planEnvelope = publicationBuildPlanCodec.encode(configuredPlan());
-    expect(publicationBuildPlanCodec.safeDecode({
-      ...planEnvelope,
-      data: {
-        ...planEnvelope.data,
-        sourceLineage: { ...planEnvelope.data.sourceLineage, addedLineageField: true },
-      },
-    }).success).toBe(false);
+  const releaseEnvelope = () => packageReleaseCodec.encode(releaseFixture());
 
-    const release = releaseFixture();
-    expect(publicationBuildCodec.safeDecode({
-      ...release.build,
-      data: {
-        ...release.build.data,
-        signedManifest: {
-          ...release.build.data.signedManifest,
-          addedSignatureRecordField: true,
-        },
-      },
-    }).success).toBe(false);
-
-    expect(publicationObjectLedgerSchema.safeParse({
-      ...assetObject(),
-      object: { ...assetObject().object, addedDescriptorField: true },
-    }).success).toBe(false);
-    expect(publicationObjectLedgerSchema.safeParse({
-      ...assetObject(),
-      destination: {
-        ...assetObject().destination,
-        addedDestinationField: true,
-      },
-    }).success).toBe(false);
-
-    const releaseEnvelope = packageReleaseCodec.encode(release);
-    expect(packageReleaseCodec.safeDecode({
-      ...releaseEnvelope,
-      data: {
-        ...releaseEnvelope.data,
-        relations: [{ ...releaseEnvelope.data.relations[0], addedRelationField: true }],
-      },
-    }).success).toBe(false);
-    expect(packageReleaseCodec.safeDecode({
-      ...releaseEnvelope,
-      data: {
-        ...releaseEnvelope.data,
-        entries: [{ ...releaseEnvelope.data.entries[0], addedEntryField: true }],
-      },
-    }).success).toBe(false);
-    expect(packageReleaseCodec.safeDecode({
-      ...releaseEnvelope,
-      data: {
-        ...releaseEnvelope.data,
-        artifact: { ...releaseEnvelope.data.artifact, addedArtifactField: true },
-      },
-    }).success).toBe(false);
+  it.each([
+    ['a plan source lineage', () => {
+      const plan = publicationBuildPlanCodec.encode(configuredPlan());
+      return publicationBuildPlanCodec.safeDecode({
+        ...plan,
+        data: { ...plan.data, sourceLineage: { ...plan.data.sourceLineage, addedLineageField: true } },
+      }).success;
+    }],
+    ['a build signature record', () => {
+      const { build } = releaseFixture();
+      return publicationBuildCodec.safeDecode({
+        ...build,
+        data: { ...build.data, signedManifest: { ...build.data.signedManifest, addedSignatureRecordField: true } },
+      }).success;
+    }],
+    ['a ledger object descriptor', () => parsesLedger({
+      ...assetObject(), object: { ...assetObject().object, addedDescriptorField: true },
+    })],
+    ['a ledger destination', () => parsesLedger({
+      ...assetObject(), destination: { ...assetObject().destination, addedDestinationField: true },
+    })],
+    ['a release relation projection', () => {
+      const envelope = releaseEnvelope();
+      return packageReleaseCodec.safeDecode({
+        ...envelope,
+        data: { ...envelope.data, relations: [{ ...envelope.data.relations[0], addedRelationField: true }] },
+      }).success;
+    }],
+    ['a release entry projection', () => {
+      const envelope = releaseEnvelope();
+      return packageReleaseCodec.safeDecode({
+        ...envelope,
+        data: { ...envelope.data, entries: [{ ...envelope.data.entries[0], addedEntryField: true }] },
+      }).success;
+    }],
+    ['a release artifact projection', () => {
+      const envelope = releaseEnvelope();
+      return packageReleaseCodec.safeDecode({
+        ...envelope,
+        data: { ...envelope.data, artifact: { ...envelope.data.artifact, addedArtifactField: true } },
+      }).success;
+    }],
+  ])('rejects an added field in %s', (_case, decodes) => {
+    expect(decodes()).toBe(false);
   });
 });
 
-
 describe('publication compiler profile lineage', () => {
-  it('preserves historical selectors and rejects new nested versions under shipped envelopes', () => {
+  it('preserves the historical v1 selector when a shipped v1 plan is read', () => {
     const historical = publicationBuildPlanEnvelopeSchemaV1.parse({ schemaVersion: 1, data: configuredPlan() });
     expect(publicationBuildPlanCodec.decode(historical).data.buildProfile).toEqual(historical.data.buildProfile);
+  });
+
+  it('admits compiler profile v2 in Plan v2 only', () => {
     const shippedProfile = publicationBuildPlanCodec.encode({ ...configuredPlan(), buildProfile: PUBLICATION_BUILD_PROFILE_V2 });
     expect(publicationBuildPlanEnvelopeSchemaV1.safeParse({ ...shippedProfile, schemaVersion: 1 }).success).toBe(false);
     expect(publicationBuildPlanCodec.safeDecode({ ...shippedProfile, schemaVersion: 2 }).success).toBe(true);
+  });
+
+  it('encodes a current plan as v4 and never relabels it as a shipped version', () => {
     const current = publicationBuildPlanCodec.encode(currentPlan());
     expect(current.schemaVersion).toBe(4);
     expect(publicationBuildPlanCodec.safeDecode({ ...current, schemaVersion: 3 }).success).toBe(false);
@@ -882,6 +831,9 @@ describe('publication compiler profile lineage', () => {
       schemaVersion: 2,
       data: { ...current.data, buildProfile: PUBLICATION_BUILD_PROFILE_V2 },
     }).success).toBe(false);
+  });
+
+  it('keeps a current build and release out of shipped envelopes and roundtrips its build', () => {
     const release = releaseFixture();
     expect(publicationBuildEnvelopeSchemaV2.safeParse({ ...release.build, schemaVersion: 2 }).success).toBe(false);
     expect(packageReleaseEnvelopeSchemaV2.safeParse({ schemaVersion: 2, data: release }).success).toBe(false);
@@ -1093,13 +1045,16 @@ describe('frozen publication build plan bytes', () => {
 describe('frozen archive profile limits in publication plans', () => {
   const shippedLimits = JSON.parse(frozenArchiveProfileJson).limits;
 
-  it('keeps the exact shipped v1 limits when a v1, v2 or v3 plan is read by the v4 reader', () => {
-    for (const bytes of [frozenPlanV1, frozenPlanV2, frozenPlanV3]) {
-      const decoded = decodeFrozenBytes(publicationBuildPlanCodec, bytes);
-      expect(decoded.data.buildProfile.archive).toEqual(JSON.parse(frozenArchiveProfileJson));
-      expect(decoded.data.buildProfile.archive.schemaVersion).toBe(1);
-      expect(decoded.data.buildProfile.archive.limits).toEqual(shippedLimits);
-    }
+  it.each([
+    ['v1', frozenPlanV1],
+    ['v2', frozenPlanV2],
+    ['v3', frozenPlanV3],
+  ])('keeps the exact shipped v1 archive profile when a %s plan is read by the v4 reader', (_version, bytes) => {
+    const decoded = decodeFrozenBytes(publicationBuildPlanCodec, bytes);
+    expect(decoded.data.buildProfile.archive).toEqual(JSON.parse(frozenArchiveProfileJson));
+  });
+
+  it('keeps the shipped v1 archive limits in the v1 profile constant', () => {
     // The shipped constant is the frozen literal, not the current capacity.
     expect(DYMOD_ARCHIVE_BUILD_PROFILE_V1.limits).toEqual(shippedLimits);
   });
@@ -1128,19 +1083,20 @@ describe('frozen archive profile limits in publication plans', () => {
       .not.toBe(canonicalJsonSha256({ ...PUBLICATION_BUILD_PROFILE_V4, archive: DYMOD_ARCHIVE_BUILD_PROFILE_V1 }));
   });
 
-  it('rejects an archive profile that mixes versions and limits', () => {
-    const plan = (archive: unknown) => publicationBuildPlanCodec.safeDecode({
-      ...publicationBuildPlanCodec.encode(currentPlan()),
-      data: { ...currentPlan(), buildProfile: { ...PUBLICATION_BUILD_PROFILE_V4, archive } },
-    }).success;
-    expect(plan(DYMOD_ARCHIVE_BUILD_PROFILE_V2)).toBe(true);
-    expect(plan(DYMOD_ARCHIVE_BUILD_PROFILE_V1)).toBe(true);
-    expect(plan({ ...DYMOD_ARCHIVE_BUILD_PROFILE_V1, schemaVersion: 2 })).toBe(false);
-    expect(plan({ ...DYMOD_ARCHIVE_BUILD_PROFILE_V2, schemaVersion: 1 })).toBe(false);
-    expect(plan({
+  it.each([
+    ['archive profile v2', DYMOD_ARCHIVE_BUILD_PROFILE_V2, true],
+    ['archive profile v1', DYMOD_ARCHIVE_BUILD_PROFILE_V1, true],
+    ['v1 limits labelled v2', { ...DYMOD_ARCHIVE_BUILD_PROFILE_V1, schemaVersion: 2 }, false],
+    ['v2 limits labelled v1', { ...DYMOD_ARCHIVE_BUILD_PROFILE_V2, schemaVersion: 1 }, false],
+    ['v2 with altered limits', {
       ...DYMOD_ARCHIVE_BUILD_PROFILE_V2,
       limits: { ...DYMOD_ARCHIVE_BUILD_PROFILE_V2.limits, maxEntryDocumentBytes: 1 },
-    })).toBe(false);
+    }, false],
+  ])('reads a v4 plan with %s only when version and limits match (%s)', (_case, archive, admitted) => {
+    expect(publicationBuildPlanCodec.safeDecode({
+      ...publicationBuildPlanCodec.encode(currentPlan()),
+      data: { ...currentPlan(), buildProfile: { ...PUBLICATION_BUILD_PROFILE_V4, archive } },
+    }).success).toBe(admitted);
   });
 });
 
@@ -1267,26 +1223,25 @@ describe('publication build plan v4', () => {
     expect(publicationImagePathnameVersion(decoded.data.buildProfile)).toBe(1);
   });
 
-  it('admits compiler profile v4 only in a v4 plan, which still reads profiles v1 to v3', () => {
-    const decode = (bytes: string) => publicationBuildPlanCodec.safeDecode(JSON.parse(bytes));
-    expect(decode(planBytesAt(3, 4)).success).toBe(false);
-    const current = decode(planBytesAt(4, 4));
-    if (!current.success) throw new Error('Expected a v4 plan with compiler profile v4');
-    expect(current.data.data.buildProfile.contentCompiler).toEqual(DYMOD_CONTENT_COMPILER_PROFILE_V4);
-    expect(publicationImagePathnameVersion(current.data.data.buildProfile)).toBe(2);
-    for (const [profile, expected] of [
-      [1, DYMOD_CONTENT_COMPILER_PROFILE_V1],
-      [2, DYMOD_CONTENT_COMPILER_PROFILE_V2],
-      [3, DYMOD_CONTENT_COMPILER_PROFILE_V3],
-    ] as const) {
-      const migrated = decode(planBytesAt(4, profile));
-      if (!migrated.success) throw new Error(`Expected a v4 plan to keep compiler profile v${profile}`);
-      expect(migrated.data.data.buildProfile.contentCompiler).toEqual(expected);
-      expect(publicationImagePathnameVersion(migrated.data.data.buildProfile)).toBe(1);
-    }
+  const decodePlan = (bytes: string) => publicationBuildPlanCodec.safeDecode(JSON.parse(bytes));
+
+  it('admits compiler profile v4 only in a v4 plan', () => {
+    expect(decodePlan(planBytesAt(3, 4)).success).toBe(false);
     // New approvals freeze profile v4 and encode the current plan version.
     expect(PUBLICATION_BUILD_PROFILE_V4.contentCompiler).toEqual(DYMOD_CONTENT_COMPILER_PROFILE_V4);
     expect(publicationBuildPlanCodec.encode(currentPlan()).schemaVersion).toBe(4);
+  });
+
+  it.each([
+    [1, DYMOD_CONTENT_COMPILER_PROFILE_V1, 1],
+    [2, DYMOD_CONTENT_COMPILER_PROFILE_V2, 1],
+    [3, DYMOD_CONTENT_COMPILER_PROFILE_V3, 1],
+    [4, DYMOD_CONTENT_COMPILER_PROFILE_V4, 2],
+  ] as const)('reads compiler profile v%s in a v4 plan', (profile, expected, pathnameVersion) => {
+    const decoded = decodePlan(planBytesAt(4, profile));
+    if (!decoded.success) throw decoded.error;
+    expect(decoded.data.data.buildProfile.contentCompiler).toEqual(expected);
+    expect(publicationImagePathnameVersion(decoded.data.data.buildProfile)).toBe(pathnameVersion);
   });
 });
 
@@ -1368,7 +1323,6 @@ describe('publication build v5', () => {
   const planV4ProfileV3 = planBytesAt(4, 3);
   const manifestV4 = frozenManifestJsonAt(4, sharedAssetPathname);
   const manifestV3 = frozenManifestJsonAt(3, frozenAssetPathname);
-  const decodes = (value: unknown) => publicationBuildCodec.safeDecode(value).success;
 
   it('reads shipped Build v4 bytes unchanged with their Plan v3 and Manifest v2', () => {
     const decoded = decodeFrozenBytes(publicationBuildCodec, frozenBuildV4);
@@ -1377,20 +1331,22 @@ describe('publication build v5', () => {
     expect(decoded.data.signedManifest).toEqual(JSON.parse(frozenSignedManifestV2Json));
   });
 
-  it('signs Manifest v4 only in Build v5 under a plan that publishes package-shared images', () => {
-    expect(decodes(buildBytes(5, planV4ProfileV4, manifestV4))).toBe(true);
+  it.each([
+    ['Build v5 signs Manifest v4 under Plan v4 profile v4', 5, planV4ProfileV4, manifestV4, true],
     // Build v4 is frozen with Plan v1-v3 and Manifest v1-v3.
-    expect(decodes(buildBytes(4, planV4ProfileV4, manifestV4))).toBe(false);
-    expect(decodes(buildBytes(4, frozenPlanV3, manifestV4))).toBe(false);
-    expect(decodes(buildBytes(4, planV4ProfileV4, frozenSignedManifestV2Json))).toBe(false);
-    expect(decodes(buildBytes(4, frozenPlanV3, manifestV3))).toBe(true);
+    ['Build v4 refuses Plan v4 with Manifest v4', 4, planV4ProfileV4, manifestV4, false],
+    ['Build v4 refuses Manifest v4 under Plan v3', 4, frozenPlanV3, manifestV4, false],
+    ['Build v4 refuses Plan v4 with Manifest v2', 4, planV4ProfileV4, frozenSignedManifestV2Json, false],
+    ['Build v4 reads Plan v3 with Manifest v3', 4, frozenPlanV3, manifestV3, true],
     // A release-keyed profile never signs Manifest v4, whatever plan version froze it.
-    expect(decodes(buildBytes(5, planV4ProfileV3, manifestV4))).toBe(false);
-    expect(decodes(buildBytes(5, frozenPlanV3, manifestV4))).toBe(false);
-    expect(decodes(buildBytes(5, frozenPlanV1, manifestV4))).toBe(false);
+    ['Build v5 refuses Manifest v4 under Plan v4 profile v3', 5, planV4ProfileV3, manifestV4, false],
+    ['Build v5 refuses Manifest v4 under Plan v3', 5, frozenPlanV3, manifestV4, false],
+    ['Build v5 refuses Manifest v4 under Plan v1', 5, frozenPlanV1, manifestV4, false],
     // Profile v4 down-levels an image-free release to Manifest v2 or v3.
-    expect(decodes(buildBytes(5, planV4ProfileV4, manifestV3))).toBe(true);
-    expect(decodes(buildBytes(5, planV4ProfileV4, frozenSignedManifestV2Json))).toBe(true);
+    ['Build v5 reads Manifest v3 under Plan v4 profile v4', 5, planV4ProfileV4, manifestV3, true],
+    ['Build v5 reads Manifest v2 under Plan v4 profile v4', 5, planV4ProfileV4, frozenSignedManifestV2Json, true],
+  ])('%s', (_case, schemaVersion, plan, manifest, admitted) => {
+    expect(publicationBuildCodec.safeDecode(buildBytes(schemaVersion, plan, manifest)).success).toBe(admitted);
   });
 });
 
@@ -1457,34 +1413,9 @@ describe('publication records that carry no plan', () => {
     };
   }
 
-  function cleanupItemAt(pathname: string) {
-    const ledger = assetObject('planned');
-    return {
-      cleanupItemId: ids.cleanupItem,
-      cleanupBatchId: ids.cleanupBatch,
-      sourceReleasePublicationId: ids.releasePublication,
-      sourceObjectId: ids.object,
-      ordinal: ledger.ordinal,
-      buildPlanHash: ledger.buildPlanHash,
-      objectInventoryHash: ledger.objectInventoryHash,
-      environment: ledger.environment,
-      store: ledger.store,
-      storeIdentity: ledger.storeIdentity,
-      publicOrigin: ledger.publicOrigin,
-      owner: ledger.owner,
-      pathname,
-      object: ledger.object,
-      destination: null,
-      createdAt: times.created,
-      updatedAt: times.created,
-      status: 'pending' as const,
-      deletedAt: null,
-    };
-  }
-
   it.each([
-    ['ledger', (pathname: string) => publicationObjectLedgerSchema.safeParse(ledgerAt(pathname)).success],
-    ['cleanup item', (pathname: string) => blobCleanupItemDataSchemaV1.safeParse(cleanupItemAt(pathname)).success],
+    ['ledger', (pathname: string) => parsesLedger(ledgerAt(pathname))],
+    ['cleanup item', (pathname: string) => parsesCleanupItem({ ...cleanupItem(), pathname })],
   ] as const)('accepts exactly the image\'s own release-keyed or package-shared %s pathname', (_record, parses) => {
     expect(parses(frozenAssetPathname)).toBe(true);
     expect(parses(sharedAssetPathname)).toBe(true);
@@ -1499,17 +1430,8 @@ describe('publication records that carry no plan', () => {
     expect(publicationObjectPathnameSchema.safeParse(`packages/${ids.packageRecord}/artifact.dymod`).success)
       .toBe(false);
     expect(publicationObjectPathnameSchema.safeParse(sharedAssetPathname).success).toBe(true);
-    const artifactLedger = (pathname: string) => publicationObjectLedgerSchema.safeParse({
-      ...assetObject('planned'),
-      objectId: ids.artifactObject,
-      ordinal: 1,
-      store: 'private',
-      storeIdentity: 'workshop-preview-blob-private',
-      pathname,
-      object: { kind: 'artifact', sha256: hashes.artifact, byteLength: 4_096 },
-    }).success;
-    expect(artifactLedger(artifactPathname)).toBe(true);
-    expect(artifactLedger(sharedAssetPathname)).toBe(false);
+    expect(parsesLedger(artifactObject())).toBe(true);
+    expect(parsesLedger({ ...artifactObject(), pathname: sharedAssetPathname })).toBe(false);
   });
 
   it('builds each layout and matches an image only to its own identity', () => {

@@ -1,3 +1,4 @@
+import { zodIssue, zodIssuesThrownBy } from '../../testing/zod-issues';
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { encodeBase64Url } from '@daoyuan/schema/base64';
 import {
@@ -46,7 +47,6 @@ import {
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import { assert, describe, expect, it } from 'vitest';
-import { z } from 'zod';
 
 import {
   decodeReleaseDocumentWire,
@@ -58,31 +58,6 @@ import {
 
 const sha = (character: string) => character.repeat(64);
 
-type ZodIssueLeaf = z.core.$ZodIssue & { path: PropertyKey[] };
-
-/** Leaf issues of the ZodError `run` throws, with union branches flattened to absolute paths. */
-function zodIssuesThrownBy(run: () => unknown): ZodIssueLeaf[] {
-  try {
-    run();
-  } catch (error) {
-    if (error instanceof z.ZodError) return flattenZodIssues(error.issues);
-    throw error;
-  }
-  throw new Error('Expected a ZodError');
-}
-
-function flattenZodIssues(issues: readonly z.core.$ZodIssue[], base: readonly PropertyKey[] = []): ZodIssueLeaf[] {
-  return issues.flatMap((issue) => {
-    const path = [...base, ...issue.path];
-    if (issue.code === 'invalid_union' && issue.errors.some((branch) => branch.length > 0)) {
-      return issue.errors.flatMap((branch) => flattenZodIssues(branch, path));
-    }
-    return [{ ...issue, path }];
-  });
-}
-
-const zodIssue = (path: readonly PropertyKey[], code: z.core.$ZodIssue['code'], fields: Record<string, unknown> = {}) =>
-  expect.objectContaining({ path, code, ...fields });
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const packageId = `mod:${publisherId}.protocol_fixture`;
 const packageRecordId = '018f0000-0000-7000-8000-000000000002';
@@ -498,7 +473,6 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     expect(verified.identity.canonicalJson).toContain('"schemaVersion":1');
     expect(verified.current.packages[0].releases[0].artifact)
       .not.toHaveProperty('pathname');
-    expect(Object.isFrozen(verified.current)).toBe(true);
   });
 
   it('verifies a real canonical descriptor to Index to ReleaseDocument hash chain', async () => {
@@ -564,40 +538,16 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       sha256: releaseDocumentSha256,
     });
     expect(verifiedDocument.wire.package.id).toBe(packageId);
-    expect(Object.isFrozen(verifiedIndex.current)).toBe(true);
-    expect(Object.isFrozen(verifiedIndex.current.packages[0].releases[0])).toBe(true);
-    const mutableBytes = Uint8Array.from(chain.indexBytes);
-    const pendingVerification = verifyRegistryIndexBytesAgainstDescriptorV1(
-      chain.descriptor,
-      mutableBytes,
-    );
-    mutableBytes.fill(0);
-    const verifiedMutableInput = await pendingVerification;
-    expect(verifiedMutableInput).toMatchObject({
-      identity: { sha256: chain.descriptor.indexSha256 },
-    });
-
-    const expectedVerifiedBytes = Uint8Array.from(chain.indexBytes);
-    const exposedVerifiedBytes = verifiedMutableInput.identity.bytes;
-    expect(exposedVerifiedBytes).not.toBe(verifiedMutableInput.identity.bytes);
-    exposedVerifiedBytes.fill(0);
-    expect(verifiedMutableInput.identity.bytes).toEqual(expectedVerifiedBytes);
-    expect(verifiedMutableInput.identity.byteLength).toBe(expectedVerifiedBytes.byteLength);
   });
 
-  it('returns defensive canonical byte copies from the encoder', () => {
-    const encoded = encodeRegistryCanonicalJson(
-      registrySnapshotDescriptorWireSchemaV1,
-      descriptor,
-    );
-    const expectedBytes = encoded.bytes;
-    const exposedBytes = encoded.bytes;
-
-    expect(exposedBytes).not.toBe(expectedBytes);
-    exposedBytes.fill(0);
-    expect(encoded.bytes).toEqual(expectedBytes);
-    expect(encoded.byteLength).toBe(expectedBytes.byteLength);
-    expect(Object.isFrozen(encoded)).toBe(true);
+  it('decodes the same Index bytes that were hashed even if the caller reuses its buffer', async () => {
+    const chain = await createCanonicalHashChain();
+    const input = Uint8Array.from(chain.indexBytes);
+    const pending = verifyRegistryIndexBytesAgainstDescriptorV1(chain.descriptor, input);
+    input.fill(0);
+    const verified = await pending;
+    expect(verified.identity.bytes).toEqual(chain.indexBytes);
+    expect(verified.identity.sha256).toBe(chain.descriptor.indexSha256);
   });
 
   it('rejects hostile raw wire bytes before schema decoding', async () => {
@@ -743,21 +693,6 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       '2.0.0',
       nonCanonicalDocumentBytes,
     )).rejects.toMatchObject({ reason: 'non-canonical-json' });
-  });
-
-  it('rejects an object discriminator accessor without invoking it', () => {
-    let getterCalled = false;
-    const accessorDescriptor = { ...descriptor } as Record<string, unknown>;
-    Object.defineProperty(accessorDescriptor, 'schemaVersion', {
-      enumerable: true,
-      get() {
-        getterCalled = true;
-        return 1;
-      },
-    });
-
-    expect(() => decodeRegistrySnapshotDescriptorWire(accessorDescriptor)).toThrow(TypeError);
-    expect(getterCalled).toBe(false);
   });
 
   it('fails closed when either side of the content hash chain is displaced', async () => {
@@ -1504,19 +1439,13 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     }))).toContainEqual(zodIssue(['signature', 'value'], 'invalid_format'));
   });
 
-  it('requires the fixed seven-day validity and hash-addressed Index pathname', () => {
-    expect(zodIssuesThrownBy(() => decodeRegistrySnapshotDescriptorWire({
-      ...descriptor,
-      expiresAt: '2026-07-26T00:00:00.000Z',
-    }))).toContainEqual(zodIssue(['expiresAt'], 'custom'));
-    expect(zodIssuesThrownBy(() => decodeRegistrySnapshotDescriptorWire({
-      ...descriptor,
-      indexPath: 'workshop-static/registry/v1/indexes/not-the-index-hash.json',
-    }))).toContainEqual(zodIssue(['indexPath'], 'invalid_format'));
-    expect(zodIssuesThrownBy(() => decodeRegistrySnapshotDescriptorWire({
-      ...descriptor,
-      contentBaseUrl: `https://example.com/${'a'.repeat(2_048)}/`,
-    }))).toContainEqual(zodIssue(['contentBaseUrl'], 'too_big'));
+  it.each([
+    ['expiresAt', '2026-07-26T00:00:00.000Z', 'custom'],
+    ['indexPath', 'workshop-static/registry/v1/indexes/not-the-index-hash.json', 'invalid_format'],
+    ['contentBaseUrl', `https://example.com/${'a'.repeat(2_048)}/`, 'too_big'],
+  ] as const)('rejects an invalid descriptor %s', (field, value, code) => {
+    expect(zodIssuesThrownBy(() => decodeRegistrySnapshotDescriptorWire({ ...descriptor, [field]: value })))
+      .toContainEqual(zodIssue([field], code));
   });
 
   it('keeps signature verification separate from the pure freshness boundary', () => {

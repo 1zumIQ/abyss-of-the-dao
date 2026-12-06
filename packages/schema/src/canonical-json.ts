@@ -1,7 +1,6 @@
-import canonicalizePackage from 'canonicalize';
 import { isWellFormedUnicode } from '@daoyuan/schema/text';
 
-type Canonicalize = (input: unknown) => string | undefined;
+type JsonPrimitive = null | boolean | number | string;
 
 const NON_JSON_INPUT_MESSAGE = 'Value cannot be represented as canonical JSON';
 const functionToString = Function.prototype.toString;
@@ -10,33 +9,8 @@ const intrinsicConstructorSources = Object.freeze({
   Object: functionToString.call(Object),
 });
 
-function resolveCanonicalize(candidate: unknown): Canonicalize {
-  let current = candidate;
-  for (let depth = 0; depth < 2; depth += 1) {
-    if (typeof current === 'function') return current as Canonicalize;
-    if (typeof current !== 'object' || current === null || !('default' in current)) break;
-    current = current.default;
-  }
-  throw new TypeError('canonicalize package does not expose its RFC 8785 serializer');
-}
-
 function rejectNonJsonInput(reason: string): never {
   throw new TypeError(`${NON_JSON_INPUT_MESSAGE}: ${reason}`);
-}
-
-type JsonTraversal = Readonly<{
-  active: WeakSet<object>;
-  complete: WeakSet<object>;
-}>;
-
-function assertJsonDataProperty(
-  descriptor: PropertyDescriptor | undefined,
-  traversal: JsonTraversal,
-): void {
-  if (!descriptor || !('value' in descriptor)) {
-    rejectNonJsonInput('accessor properties are not JSON values');
-  }
-  assertStrictJsonValue(descriptor.value, traversal);
 }
 
 function hasConstructorBackReference(
@@ -64,220 +38,325 @@ function isPlainObjectPrototype(prototype: unknown): prototype is object {
     && hasConstructorBackReference(prototype, 'Object');
 }
 
-function hasIntrinsicPrototype(
-  input: object,
-  constructorName: 'Array' | 'Object',
-): boolean {
-  const prototype: unknown = Object.getPrototypeOf(input);
-  if (prototype === null) return constructorName === 'Object';
-  if (constructorName === 'Object') return isPlainObjectPrototype(prototype);
-  if (
-    typeof prototype !== 'object'
-    || !Array.isArray(prototype)
-    || Object.getOwnPropertyDescriptor(prototype, 'toJSON') !== undefined
-    || !hasConstructorBackReference(prototype, 'Array')
-  ) {
-    return false;
-  }
-  return isPlainObjectPrototype(Object.getPrototypeOf(prototype));
+function localPrototypes() {
+  const object = Object.getOwnPropertyDescriptor(Object.prototype, 'toJSON') === undefined
+    && Object.getOwnPropertyDescriptor(Object.prototype, 'constructor')?.value === Object;
+  const array = object && Object.getOwnPropertyDescriptor(Array.prototype, 'toJSON') === undefined
+    && Object.getOwnPropertyDescriptor(Array.prototype, 'constructor')?.value === Array
+    && Object.getPrototypeOf(Array.prototype) === Object.prototype;
+  return { object, array };
 }
 
-/**
- * Whether an object is a plain JSON object: a null or intrinsic `Object`
- * prototype from any realm, so values cloned across a frame boundary qualify
- * while class instances and custom serialization hooks do not.
- */
+type Prototypes = ReturnType<typeof localPrototypes>;
+
+function hasPlainPrototype(prototype: unknown, local: Prototypes): boolean {
+  return prototype === null || (prototype === Object.prototype ? local.object : isPlainObjectPrototype(prototype));
+}
+
+function hasArrayPrototype(prototype: unknown, local: Prototypes): boolean {
+  if (prototype === Array.prototype) return local.array;
+  return Array.isArray(prototype)
+    && Object.getOwnPropertyDescriptor(prototype, 'toJSON') === undefined
+    && hasConstructorBackReference(prototype, 'Array')
+    && isPlainObjectPrototype(Object.getPrototypeOf(prototype));
+}
+
+/** Accept null and intrinsic Object prototypes, including those from another realm. */
 export function isPlainJsonObject(input: object): boolean {
-  return hasIntrinsicPrototype(input, 'Object');
+  return hasPlainPrototype(Object.getPrototypeOf(input), localPrototypes());
 }
 
-function assertStrictJsonArray(input: readonly unknown[], traversal: JsonTraversal): void {
-  if (!hasIntrinsicPrototype(input, 'Array')) {
-    rejectNonJsonInput('array subclasses are not JSON values');
-  }
-
-  const keys = Reflect.ownKeys(input);
-  if (keys.some((key) => typeof key === 'symbol')) {
-    rejectNonJsonInput('symbol-keyed properties are not JSON values');
-  }
-  if (keys.length !== input.length + 1) {
-    rejectNonJsonInput('sparse arrays and custom array properties are not JSON values');
-  }
-
-  for (let index = 0; index < input.length; index += 1) {
-    assertJsonDataProperty(
-      Object.getOwnPropertyDescriptor(input, String(index)),
-      traversal,
-    );
-  }
+function rejectSurrogate(key: boolean): never {
+  throw new TypeError(key ? 'JCS input contains an unpaired Unicode surrogate in a key'
+    : 'JCS input contains an unpaired Unicode surrogate');
 }
 
-function assertStrictJsonObject(
-  input: Readonly<Record<string, unknown>>,
-  traversal: JsonTraversal,
-): void {
-  if (!hasIntrinsicPrototype(input, 'Object')) {
-    rejectNonJsonInput('class instances and exotic objects are not JSON values');
-  }
-
-  for (const key of Reflect.ownKeys(input)) {
-    if (typeof key === 'symbol') {
-      rejectNonJsonInput('symbol-keyed properties are not JSON values');
-    }
-    if (!isWellFormedUnicode(key)) {
-      throw new TypeError('JCS input contains an unpaired Unicode surrogate in a key');
-    }
-    const descriptor = Object.getOwnPropertyDescriptor(input, key);
-    if (!descriptor?.enumerable) {
-      rejectNonJsonInput('non-enumerable properties are not JSON values');
-    }
-    assertJsonDataProperty(descriptor, traversal);
-  }
+function checkKey(key: string): void {
+  if (!isWellFormedUnicode(key)) rejectSurrogate(true);
 }
 
-function assertStrictJsonValue(
-  input: unknown,
-  traversal: JsonTraversal = {
-    active: new WeakSet<object>(),
-    complete: new WeakSet<object>(),
-  },
-): void {
-  if (input === null || typeof input === 'boolean') return;
+function assertPrimitive(input: unknown): asserts input is JsonPrimitive {
   if (typeof input === 'string') {
-    if (!isWellFormedUnicode(input)) {
-      throw new TypeError('JCS input contains an unpaired Unicode surrogate');
-    }
-    return;
-  }
-  if (typeof input === 'number') {
-    if (!Number.isFinite(input)) {
-      rejectNonJsonInput('non-finite numbers are not JSON values');
-    }
-    return;
-  }
-  if (typeof input !== 'object') {
+    if (!isWellFormedUnicode(input)) rejectSurrogate(false);
+  } else if (typeof input === 'number') {
+    if (!Number.isFinite(input)) rejectNonJsonInput('non-finite numbers are not JSON values');
+  } else if (input !== null && typeof input !== 'boolean') {
     rejectNonJsonInput(`${typeof input} is not a JSON value`);
   }
-  if (traversal.active.has(input)) {
-    rejectNonJsonInput('circular references are not JSON values');
-  }
-  if (traversal.complete.has(input)) return;
+}
 
-  traversal.active.add(input);
-  try {
-    if (Array.isArray(input)) {
-      assertStrictJsonArray(input, traversal);
-    } else {
-      assertStrictJsonObject(input as Readonly<Record<string, unknown>>, traversal);
+type Traversal = Readonly<{
+  active: Set<object>;
+  local: Prototypes;
+}>;
+
+function traversal(): Traversal {
+  return { active: new Set(), local: localPrototypes() };
+}
+
+/** Read only data descriptors, in input order, so no getter or serialization hook runs. */
+function visitMembers(
+  input: object,
+  state: Traversal,
+  visit: (key: string, value: unknown) => void,
+  inspectKey: (key: string) => void = checkKey,
+): number {
+  if (state.active.has(input)) rejectNonJsonInput('circular references are not JSON values');
+  state.active.add(input);
+  const prototype: unknown = Object.getPrototypeOf(input);
+  const array = Array.isArray(input);
+  if (array) {
+    if (!hasArrayPrototype(prototype, state.local)) rejectNonJsonInput('array subclasses are not JSON values');
+  } else if (!hasPlainPrototype(prototype, state.local)) {
+    rejectNonJsonInput('class instances and exotic objects are not JSON values');
+  }
+  const keys = Reflect.ownKeys(input);
+  const length = array ? input.length : keys.length;
+  if (array) {
+    if (keys.some((key) => typeof key === 'symbol')) rejectNonJsonInput('symbol-keyed properties are not JSON values');
+    if (keys.length !== length + 1) rejectNonJsonInput('sparse arrays and custom array properties are not JSON values');
+  }
+  for (let i = 0; i < length; i++) {
+    const key = array ? String(i) : keys[i];
+    if (typeof key !== 'string') rejectNonJsonInput('symbol-keyed properties are not JSON values');
+    if (!array) inspectKey(key);
+    const descriptor = Object.getOwnPropertyDescriptor(input, key);
+    if (!array && !descriptor?.enumerable) rejectNonJsonInput('non-enumerable properties are not JSON values');
+    if (!descriptor || !('value' in descriptor)) rejectNonJsonInput('accessor properties are not JSON values');
+    visit(key, descriptor.value);
+  }
+  state.active.delete(input);
+  return length;
+}
+
+// JSON.stringify owns escape spelling. Ordinary well-formed strings need only their quotes.
+const needsEscape = /["\\\u0000-\u001f]/u;
+function quoteJsonString(value: string): string {
+  return value.length > 256 || needsEscape.test(value) ? JSON.stringify(value) : '"' + value + '"';
+}
+
+const quotedKeys = new Map<string, string>();
+function keyPrefix(key: string): string {
+  let prefix = quotedKeys.get(key);
+  if (prefix !== undefined) return prefix;
+  checkKey(key);
+  prefix = quoteJsonString(key) + ':';
+  if (key.length <= 128) {
+    if (quotedKeys.size >= 4096) quotedKeys.clear();
+    quotedKeys.set(key, prefix);
+  }
+  return prefix;
+}
+
+function primitiveJson(value: unknown): string {
+  assertPrimitive(value);
+  return typeof value === 'string' ? quoteJsonString(value) : String(value);
+}
+
+function joinMembers(members: string[]): string {
+  // Flatten long runs once. Small objects often wrap a large body, for which a
+  // rope avoids copying the same bytes at every ancestor.
+  if (members.length >= 16) return members.join(',');
+  let joined = members[0] ?? '';
+  for (let i = 1; i < members.length; i++) joined += ',' + members[i];
+  return joined;
+}
+
+type FieldOrder = { keys: readonly string[]; indexes: number[] };
+
+// Wide records (notably Worldbook extensions) repeat the same field order.
+// Compare every key before reusing an order. Each serialization owns its plans.
+function orderedFields(keys: string[], fields: string[], orders: Map<number, FieldOrder>): string {
+  let first = 1;
+  while (first < keys.length && keys[first - 1]! <= keys[first]!) first++;
+  if (first < keys.length) {
+    if (keys.length > 16) {
+      let order = orders.get(keys.length);
+      if (!order || !keys.every((key, i) => key === order!.keys[i])) {
+        const indexes = fields.map((_, i) => i).sort((a, b) =>
+          keys[a]! < keys[b]! ? -1 : keys[a] === keys[b] ? 0 : 1);
+        order = { keys, indexes };
+        if (keys.length <= 128) orders.set(keys.length, order);
+      }
+      return order.indexes.map(i => fields[i]).join(',');
     }
-  } finally {
-    traversal.active.delete(input);
+    for (let i = first; i < keys.length; i++) {
+      const key = keys[i]!;
+      const field = fields[i]!;
+      let j = i;
+      while (j > 0 && keys[j - 1]! > key) {
+        keys[j] = keys[j - 1]!;
+        fields[j] = fields[j - 1]!;
+        j--;
+      }
+      keys[j] = key;
+      fields[j] = field;
+    }
   }
-  traversal.complete.add(input);
+  return joinMembers(fields);
 }
 
-/** Throws, as `canonicalizeJson` does, unless the value is strict JSON. */
-export function assertStrictJson(input: unknown): void {
-  assertStrictJsonValue(input);
+function serializeStrict(input: unknown, state: Traversal, orders: Map<number, FieldOrder>): string {
+  if (input === null || typeof input !== 'object') return primitiveJson(input);
+  if (state.active.has(input)) rejectNonJsonInput('circular references are not JSON values');
+  state.active.add(input);
+  const prototype: unknown = Object.getPrototypeOf(input);
+  let json: string;
+  if (Array.isArray(input)) {
+    if (!hasArrayPrototype(prototype, state.local)) rejectNonJsonInput('array subclasses are not JSON values');
+    const keys = Reflect.ownKeys(input);
+    const length = input.length;
+    if (keys.some(key => typeof key === 'symbol')) rejectNonJsonInput('symbol-keyed properties are not JSON values');
+    if (keys.length !== length + 1) rejectNonJsonInput('sparse arrays and custom array properties are not JSON values');
+    const items = new Array<string>(length);
+    for (let i = 0; i < length; i++) {
+      const descriptor = Object.getOwnPropertyDescriptor(input, i);
+      if (!descriptor || !('value' in descriptor)) rejectNonJsonInput('accessor properties are not JSON values');
+      items[i] = serializeStrict(descriptor.value, state, orders);
+    }
+    json = '[' + joinMembers(items) + ']';
+  } else {
+    if (!hasPlainPrototype(prototype, state.local)) rejectNonJsonInput('class instances and exotic objects are not JSON values');
+    const keys = Reflect.ownKeys(input);
+    const fields = new Array<string>(keys.length);
+    for (let i = 0; i < keys.length; i++) {
+      const key = keys[i];
+      if (typeof key !== 'string') rejectNonJsonInput('symbol-keyed properties are not JSON values');
+      const prefix = keyPrefix(key);
+      const descriptor = Object.getOwnPropertyDescriptor(input, key);
+      if (!descriptor?.enumerable) rejectNonJsonInput('non-enumerable properties are not JSON values');
+      if (!('value' in descriptor)) rejectNonJsonInput('accessor properties are not JSON values');
+      fields[i] = prefix + serializeStrict(descriptor.value, state, orders);
+    }
+    json = '{' + orderedFields(keys as string[], fields, orders) + '}';
+  }
+  state.active.delete(input);
+  return json;
 }
-
-const canonicalize = resolveCanonicalize(canonicalizePackage);
 
 /** RFC 8785 with strict JSON and I-JSON Unicode validation at the input boundary. */
 export function canonicalizeJson(input: unknown): string {
-  assertStrictJsonValue(input);
-  // The input check already covers the JSON data model and rejects hooks or
-  // accessors. Serialize that tree directly; reparsing the emitted JSON only
-  // repeats validation and allocates complete copies of large documents.
-  const serialized = canonicalize(input);
-  if (serialized === undefined) rejectNonJsonInput('input is outside the JSON data model');
-  return serialized;
+  return serializeStrict(input, traversal(), new Map());
 }
 
 export function requireCanonicalJson(input: unknown): string {
   return canonicalizeJson(input);
 }
 
-function utf8ByteLength(text: string): number {
-  let byteLength = 0;
-  for (let index = 0; index < text.length; index += 1) {
-    const unit = text.charCodeAt(index);
-    if (unit < 0x80) byteLength += 1;
-    else if (unit < 0x800) byteLength += 2;
-    else if (unit >= 0xd800 && unit <= 0xdbff) {
-      // Strict JSON strings are well formed, so a high surrogate starts a pair.
-      byteLength += 4;
-      index += 1;
-    } else byteLength += 3;
-  }
-  return byteLength;
-}
-
-function serializedByteLength(input: unknown): number {
-  // RFC 8785 serializes primitives and member names as JSON.stringify does.
-  if (input === null || typeof input !== 'object') {
-    return utf8ByteLength(JSON.stringify(input));
-  }
+/** For JSON.parse results and detached schema outputs with the same dense-array/plain-data guarantees. */
+export function canonicalizeParsedJson(input: unknown): string {
+  if (input === null || typeof input !== 'object') return primitiveJson(input);
   if (Array.isArray(input)) {
-    let byteLength = input.length === 0 ? 2 : input.length + 1;
-    for (const item of input) byteLength += serializedByteLength(item);
-    return byteLength;
+    const items = new Array<string>(input.length);
+    for (let i = 0; i < items.length; i++) items[i] = canonicalizeParsedJson(input[i]);
+    return '[' + joinMembers(items) + ']';
   }
-  const record = input as Readonly<Record<string, unknown>>;
-  const keys = Object.keys(record);
-  let byteLength = keys.length === 0 ? 2 : keys.length + 1;
-  for (const key of keys) {
-    byteLength += utf8ByteLength(JSON.stringify(key)) + 1 + serializedByteLength(record[key]);
+  const keys = Object.keys(input);
+  for (let i = 1; i < keys.length; i++) {
+    if (keys[i - 1]! > keys[i]!) {
+      keys.sort();
+      break;
+    }
   }
-  return byteLength;
+  const record = input as Record<string, unknown>;
+  let fields = '';
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i]!;
+    if (i) fields += ',';
+    fields += keyPrefix(key) + canonicalizeParsedJson(record[key]);
+  }
+  return '{' + fields + '}';
 }
 
-/**
- * The UTF-8 byte length of the value's RFC 8785 serialization, counted without
- * building it. A value that is not strict JSON throws, as in `canonicalizeJson`.
- */
+/** Count quotes, escapes and UTF-8 bytes while checking surrogate pairs. */
+function quotedByteLength(text: string, key: boolean): number {
+  if (text.length >= 8 && /^[ !#-\[\]-~]*$/u.test(text)) return text.length + 2;
+  let bytes = 2;
+  for (let i = 0; i < text.length; i++) {
+    const unit = text.charCodeAt(i);
+    if (unit < 0x20) {
+      bytes += (unit >= 8 && unit <= 10) || unit === 12 || unit === 13 ? 2 : 6;
+    } else if (unit === 34 || unit === 92) bytes += 2;
+    else if (unit < 0x80) bytes++;
+    else if (unit < 0x800) bytes += 2;
+    else if (unit >= 0xd800 && unit <= 0xdfff) {
+      const low = text.charCodeAt(++i);
+      if (unit > 0xdbff || !(low >= 0xdc00 && low <= 0xdfff)) rejectSurrogate(key);
+      bytes += 4;
+    } else bytes += 3;
+  }
+  return bytes;
+}
+
+// Both modes validate every value. Equality needs just the number of members per container.
+function measure(
+  input: unknown, state: Traversal, complete: WeakMap<object, number>, countBytes: boolean,
+): number {
+  if (input === null || typeof input !== 'object') {
+    if (countBytes && typeof input === 'string') return quotedByteLength(input, false);
+    assertPrimitive(input);
+    return countBytes ? String(input).length : 0;
+  }
+  const cached = complete.get(input);
+  if (cached !== undefined) return cached;
+  let bytes = 2;
+  const members = visitMembers(input, state, (_key, value) => {
+    bytes += measure(value, state, complete, countBytes);
+  }, countBytes ? (key) => { bytes += quotedByteLength(key, true) + 1; } : checkKey);
+  const result = countBytes ? bytes + Math.max(0, members - 1) : members;
+  complete.set(input, result);
+  return result;
+}
+
+/** Throws, as canonicalizeJson does, unless the value is strict JSON. */
+export function assertStrictJson(input: unknown): void {
+  measure(input, traversal(), new WeakMap(), false);
+}
+
+/** The UTF-8 length of the RFC 8785 serialization without building it. */
 export function canonicalJsonByteLength(input: unknown): number {
-  assertStrictJsonValue(input);
-  return serializedByteLength(input);
+  return measure(input, traversal(), new WeakMap(), true);
 }
 
-function sameStrictJsonValue(left: unknown, right: unknown): boolean {
-  // RFC 8785 serializes equal finite numbers, including -0 and 0, identically.
-  if (left === right) return true;
-  if (
-    typeof left !== 'object' || left === null
-    || typeof right !== 'object' || right === null
-    || Array.isArray(left) !== Array.isArray(right)
-  ) {
+function compareValidatedLeft(
+  left: unknown, right: unknown, state: Traversal, leftSizes: WeakMap<object, number>,
+): boolean {
+  if (typeof right !== 'object' || right === null) {
+    assertPrimitive(right);
+    return left === right;
+  }
+  if (left === right && leftSizes.has(right)) return true;
+  if (typeof left !== 'object' || left === null || Array.isArray(left) !== Array.isArray(right)) {
+    measure(right, state, leftSizes, false);
     return false;
   }
-  if (Array.isArray(left)) {
-    const items = right as readonly unknown[];
-    if (left.length !== items.length) return false;
-    for (let index = 0; index < left.length; index += 1) {
-      if (!sameStrictJsonValue(left[index], items[index])) return false;
+  let equal = true;
+  const count = visitMembers(right, state, (key, value) => {
+    // Even after a mismatch every remaining value on the right has to pass validation.
+    if (equal) {
+      const expected: unknown = Object.getOwnPropertyDescriptor(left, key)?.value;
+      equal = compareValidatedLeft(expected, value, state, leftSizes);
+    } else {
+      measure(value, state, leftSizes, false);
     }
-    return true;
-  }
-  const leftRecord = left as Readonly<Record<string, unknown>>;
-  const rightRecord = right as Readonly<Record<string, unknown>>;
-  const keys = Object.keys(leftRecord);
-  if (keys.length !== Object.keys(rightRecord).length) return false;
-  for (const key of keys) {
-    if (!Object.hasOwn(rightRecord, key)
-      || !sameStrictJsonValue(leftRecord[key], rightRecord[key])) return false;
-  }
-  return true;
+  });
+  leftSizes.set(right, count);
+  return equal && count === leftSizes.get(left);
 }
 
-/**
- * Compares two values by their RFC 8785 serialization, without building it.
- * A value that is not strict JSON throws, as in `canonicalizeJson`, instead of
- * reading as a mismatch: a caller that skips a write on equality would
- * otherwise treat malformed state as a change to apply.
- */
+/** Compare by canonical bytes, throwing on either malformed input without building either serialization. */
 export function canonicalJsonEquals(left: unknown, right: unknown): boolean {
-  assertStrictJsonValue(left);
-  assertStrictJsonValue(right);
-  return sameStrictJsonValue(left, right);
+  const state = traversal();
+  const sizes = new WeakMap<object, number>();
+  measure(left, state, sizes, false);
+  return left === right || compareValidatedLeft(left, right, state, sizes);
+}
+
+/** Like `canonicalJsonEquals`, returning `false` instead of throwing when either input is not strict JSON. */
+export function safeCanonicalJsonEquals(left: unknown, right: unknown): boolean {
+  try {
+    return canonicalJsonEquals(left, right);
+  } catch {
+    return false;
+  }
 }

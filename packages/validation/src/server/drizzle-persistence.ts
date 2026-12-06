@@ -716,6 +716,7 @@ export function createDrizzleWorkshopValidationPersistence(
             revision: snapshotRow.revision,
             sourceDraftHash: snapshotRow.sourceDraftHash,
           },
+          true,
         ).envelope.data;
       } catch (cause) {
         return failure('VALIDATION_INFRASTRUCTURE_FAILED', undefined, cause);

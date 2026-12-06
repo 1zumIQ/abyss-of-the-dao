@@ -266,16 +266,18 @@ export function projectReviewResolutionSummaryTransport(
   });
 }
 
+const EN_COLLATOR = new Intl.Collator('en');
+
 function locatorOptions(detail: Pick<ReviewSubmissionDetailReadModelV2, 'content'>) {
   const content = detail.content.data;
   const limit = WORKSHOP_REVIEW_LOCATOR_OPTION_MAX_ITEMS;
   const orderedEntryIds = workshopReleaseInventoryEntryIds(content.ordering);
   const assets = Object.entries(content.assets)
-    .sort(([left], [right]) => left.localeCompare(right, 'en'));
+    .sort(([left], [right]) => EN_COLLATOR.compare(left, right));
   const dependencies = Object.entries(content.dependencies)
-    .sort(([left], [right]) => left.localeCompare(right, 'en'));
+    .sort(([left], [right]) => EN_COLLATOR.compare(left, right));
   const conflicts = Object.entries(content.conflicts)
-    .sort(([left], [right]) => left.localeCompare(right, 'en'));
+    .sort(([left], [right]) => EN_COLLATOR.compare(left, right));
   return {
     entries: orderedEntryIds.slice(0, limit).flatMap((entryId) => {
       const entry = content.entries[entryId];
@@ -382,11 +384,12 @@ export function projectReviewMarkdownPreview(source: string | null) {
 function utf8Prefix(source: string, maxBytes: number): string {
   let byteLength = 0;
   let codeUnitLength = 0;
-  for (const character of source) {
-    const characterBytes = Buffer.byteLength(character, 'utf8');
+  while (codeUnitLength < source.length) {
+    const point = source.codePointAt(codeUnitLength)!;
+    const characterBytes = point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
     if (byteLength + characterBytes > maxBytes) break;
     byteLength += characterBytes;
-    codeUnitLength += character.length;
+    codeUnitLength += point > 0xffff ? 2 : 1;
   }
   return source.slice(0, codeUnitLength);
 }
@@ -455,8 +458,8 @@ export function projectReviewContentSectionTransport(
           relation: 'conflict' as const, targetId, range,
         })),
       ].sort((left, right) => (
-        left.relation.localeCompare(right.relation, 'en')
-        || left.targetId.localeCompare(right.targetId, 'en')
+        EN_COLLATOR.compare(left.relation, right.relation)
+        || EN_COLLATOR.compare(left.targetId, right.targetId)
       ));
       projected = { kind: query.kind, ...paginate(items, query.offset) };
       break;
@@ -529,7 +532,7 @@ export function projectReviewContentSectionTransport(
     }
     case 'assets': {
       const items = Object.entries(content.assets)
-        .sort(([left], [right]) => left.localeCompare(right, 'en'))
+        .sort(([left], [right]) => EN_COLLATOR.compare(left, right))
         .map(([assetId, asset]) => ({ assetId, asset: projectAsset(asset) }));
       projected = { kind: query.kind, ...paginate(items, query.offset) };
       break;

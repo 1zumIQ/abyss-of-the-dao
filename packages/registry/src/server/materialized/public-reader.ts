@@ -6,7 +6,6 @@ import {
 } from '@daoyuan/domain/dymod/media-types';
 import {
   MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS,
-  packageListResponseDataSchemaV1,
   publicExactReleaseDetailSchema,
   publicPackageDetailSchema,
   publicReleaseAssetsProjectionSchemaV1,
@@ -344,10 +343,7 @@ export function createMaterializedRegistryPublicReader(
 
     async listPublisherPackages(publisherId, query) {
       const snapshot = await options.loadSnapshot();
-      return packageListResponseDataSchemaV1.parse(
-        await createMaterializedRegistryQuery(snapshot)
-          .listPublisherPackages(publisherId, query),
-      );
+      return createMaterializedRegistryQuery(snapshot).listPublisherPackages(publisherId, query);
     },
 
     async listTargets(query) {

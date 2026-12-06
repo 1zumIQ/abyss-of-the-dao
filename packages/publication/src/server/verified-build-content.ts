@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { deepFreeze } from '@daoyuan/schema/deep-freeze';
+
 import { createHash } from 'node:crypto';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { inspectDymodRawZipProfile } from '@daoyuan/domain/dymod/archive-profile';
@@ -94,14 +96,6 @@ export function publicationFinalizationIdentity(read: PublicationFinalizationIde
     assets: [...read.assets].sort((left, right) => left.objectId < right.objectId ? -1 : 1),
     relationPackageRecords: read.relationPackageRecords,
   })).digest('hex');
-}
-
-function deepFreeze<Value>(value: Value): Value {
-  if (value === null || typeof value !== 'object' || Object.isFrozen(value)) {
-    return value;
-  }
-  for (const child of Object.values(value)) deepFreeze(child);
-  return Object.freeze(value);
 }
 
 /**

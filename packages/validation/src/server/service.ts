@@ -1,5 +1,6 @@
 import 'server-only';
 
+import type { WorkshopTransactionRunner } from '@daoyuan/database/workshop/contract';
 import type { Ruleset } from '@daoyuan/rule-engine/engine';
 import {
   requireWorkshopCapability,
@@ -46,9 +47,7 @@ type ValidationExecutionFailureCode = Extract<
 >['failure']['code'];
 
 type WorkshopValidationIdGenerator = () => string;
-type WorkshopValidationTransactionRunner<Transaction> = <Result>(
-  operation: (transaction: Transaction) => Promise<Result>,
-) => Promise<Result>;
+type WorkshopValidationTransactionRunner<Transaction> = WorkshopTransactionRunner<Transaction>;
 
 type WorkshopValidationSubmissionMutation = Readonly<{
   outcome: SubmitDraftOutcomeV1;

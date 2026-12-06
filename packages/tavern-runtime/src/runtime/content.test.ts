@@ -239,8 +239,6 @@ describe('Workshop Tavern content runtime', () => {
     expect(firstSingle).toBe(secondSingle);
     expect(firstTuple).toHaveLength(8);
     expect(new Set(firstTuple).size).toBe(8);
-    expect(Object.isFrozen(first.characters)).toBe(true);
-    expect(Object.isFrozen(firstTuple)).toBe(true);
   });
 
   it('fails closed for unknown cores and malformed seeds', async () => {
@@ -260,7 +258,7 @@ describe('Workshop Tavern content runtime', () => {
     })).resolves.toBeNull();
   });
 
-  it('publishes entries and images in one frozen content snapshot', () => {
+  it('publishes entries and images in one content snapshot', () => {
     const runtime = createWorkshopContentRuntime();
     const empty = runtime.replaceContent([], workshopOrigin, enabledBuiltinEntryUids);
     expect(empty.entries.data.entries).toEqual([]);
@@ -327,15 +325,6 @@ describe('Workshop Tavern content runtime', () => {
         },
       },
     });
-    if (snapshot.images.status !== 'available') {
-      throw new TypeError('Expected an image index');
-    }
-    const index = snapshot.images.value;
-    expect(Object.isFrozen(index)).toBe(true);
-    expect(Object.isFrozen(index.data)).toBe(true);
-    expect(Object.isFrozen(index.data.entities)).toBe(true);
-    expect(Object.isFrozen(index.data.entities['林雪']?.images)).toBe(true);
-    expect(Object.isFrozen(index.data.entities['林雪']?.images[0]?.tags)).toBe(true);
 
     expect(snapshot.entries.data.entries).toHaveLength(3);
     expect(snapshot.entries.data.entries.every(

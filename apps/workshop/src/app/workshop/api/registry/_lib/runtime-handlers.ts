@@ -28,4 +28,5 @@ function getRequestService(): WorkshopRegistryRouteService {
 export const workshopRegistryHttpHandlers = createWorkshopRegistryHttpHandlers({
   environment: process.env,
   getRequestService,
+  validatedProjections: true,
 });

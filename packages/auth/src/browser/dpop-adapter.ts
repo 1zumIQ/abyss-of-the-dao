@@ -19,6 +19,8 @@ import type {
   AuthHttpResult,
 } from './ports';
 
+const UTF8_ENCODER = new TextEncoder();
+
 type AuthDpopKeyBinding = Readonly<{
   key: AuthDpopKeyHandle;
   jkt: string;
@@ -30,11 +32,11 @@ type DpopAdapterOptions = Readonly<{
 }>;
 
 function utf8ToBase64Url(value: string): string {
-  return encodeBase64Url(new TextEncoder().encode(value));
+  return encodeBase64Url(UTF8_ENCODER.encode(value));
 }
 
 async function sha256(value: string): Promise<string> {
-  const digest = await digestSha256(new TextEncoder().encode(value));
+  const digest = await digestSha256(UTF8_ENCODER.encode(value));
   return encodeBase64Url(new Uint8Array(digest));
 }
 
@@ -158,7 +160,7 @@ export function createDefaultDpopConsumerPort(
             : { ath: await sha256(input.accessToken) }),
         }));
         const signingInput = `${header}.${payload}`;
-        const signature = await signWithDpopKey(key, new TextEncoder().encode(signingInput));
+        const signature = await signWithDpopKey(key, UTF8_ENCODER.encode(signingInput));
         if (signature.byteLength !== 64) return signingFailure();
         return {
           kind: 'success',

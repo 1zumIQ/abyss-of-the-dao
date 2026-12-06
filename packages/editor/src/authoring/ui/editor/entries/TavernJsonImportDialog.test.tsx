@@ -8,6 +8,7 @@ import { LocaleProvider } from '@daoyuan/i18n/react';
 import { translate, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
 import { presentFindingCode } from '@daoyuan/rules/findings/presentation';
 import { uiMessages } from '@daoyuan/ui/messages';
+import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
 
 import { messages } from './messages';
 import { TavernJsonImportDialog, type TavernJsonImportDialogProps } from './TavernJsonImportDialog';
@@ -16,8 +17,8 @@ const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
 const tUi = (key: keyof typeof uiMessages.en, parameters?: MessageParameters) =>
   translate(uiMessages, 'en', key, parameters);
-// workshop-client does not export its shell catalog, which owns ConfirmDialog's default cancel label.
-const confirmDialogCancel = 'Cancel';
+// The Workshop shell catalog owns ConfirmDialog's default cancel label.
+const confirmDialogCancel = translate(workshopShellMessages, 'en', 'confirmdialog.cancel');
 const pasteJson = () => screen.getByRole('textbox', { name: t('tavernjsonimportsession.pasteTavernJson') });
 const fileInput = () => screen.getByLabelText(t('tavernjsonimportsession.selectTavernJsonFile'));
 const previewButton = () => screen.getByRole('button', { name: t('tavernjsonimportsession.previewConversionResults') });

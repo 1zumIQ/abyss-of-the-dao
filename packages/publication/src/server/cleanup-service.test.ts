@@ -259,6 +259,15 @@ function blobPlatform(
   };
 }
 
+/** A public store holding the handed-off Registry ReleaseDocument. */
+function releaseDocumentBlobPlatform() {
+  return blobPlatform(true, releaseDocumentUrl, releaseDocumentBytes, {
+    pathname: releaseDocumentPathname,
+    contentType: REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
+    etag: releaseDocumentDestination.etag,
+  });
+}
+
 function privateBlobPlatform() {
   let exists = true;
   const privateMetadata = (): WorkshopBlobMetadata<'private'> => ({
@@ -400,33 +409,21 @@ describe('Workshop publication cleanup service', () => {
     );
   });
 
-  it('continues immediately after a terminal Workflow page', async () => {
-    const port = persistence([{
-      kind: 'waiting',
-      workflowRunIds: ['completed-run'],
-    }]);
-    const blobs = blobPlatform(false);
+  it.each([
+    ['continues immediately after a terminal Workflow page', 'completed', 'continue', ['solo-run']],
+    ['keeps waiting while a Workflow run status is unknown', 'unknown', 'workflow_wait', null],
+  ] as const)('%s', async (_name, runStatus, status, forgotten) => {
+    const port = persistence([{ kind: 'waiting', workflowRunIds: ['solo-run'] }]);
 
-    await expect(service(
-      port,
-      blobs.platform,
-      async () => 'completed',
-    ).runCleanup()).resolves.toEqual({ status: 'continue' });
-  });
-
-  it('keeps waiting while a Workflow run status is unknown', async () => {
-    const port = persistence([{
-      kind: 'waiting',
-      workflowRunIds: ['unknown-run'],
-    }]);
-    const blobs = blobPlatform(false);
-
-    await expect(service(
-      port,
-      blobs.platform,
-      async () => 'unknown',
-    ).runCleanup()).resolves.toEqual({ status: 'workflow_wait' });
-    expect(port.forgetTerminalWorkflowRuns).not.toHaveBeenCalled();
+    await expect(service(port, blobPlatform(false).platform, async () => runStatus).runCleanup())
+      .resolves.toEqual({ status });
+    if (forgotten === null) expect(port.forgetTerminalWorkflowRuns).not.toHaveBeenCalled();
+    else {
+      expect(port.forgetTerminalWorkflowRuns).toHaveBeenCalledWith(
+        transaction,
+        expect.objectContaining({ workflowRunIds: forgotten }),
+      );
+    }
   });
 
   it('keeps Workflow runs active when getRun status lookup fails', async () => {
@@ -498,16 +495,7 @@ describe('Workshop publication cleanup service', () => {
   it('deletes a handed-off Registry ReleaseDocument with its JSON identity', async () => {
     const item = pendingReleaseDocumentItem();
     const port = persistence([cleanupClaim([item])]);
-    const blobs = blobPlatform(
-      true,
-      releaseDocumentUrl,
-      releaseDocumentBytes,
-      {
-        pathname: releaseDocumentPathname,
-        contentType: REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
-        etag: releaseDocumentDestination.etag,
-      },
-    );
+    const blobs = releaseDocumentBlobPlatform();
 
     await expect(service(port, blobs.platform).runCleanup()).resolves.toEqual({
       status: 'completed',
@@ -538,16 +526,7 @@ describe('Workshop publication cleanup service', () => {
   it('recovers and deletes a Registry ReleaseDocument written before its ledger update', async () => {
     const item = pendingReleaseDocumentItem(null);
     const port = persistence([cleanupClaim([item])]);
-    const blobs = blobPlatform(
-      true,
-      releaseDocumentUrl,
-      releaseDocumentBytes,
-      {
-        pathname: releaseDocumentPathname,
-        contentType: REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
-        etag: releaseDocumentDestination.etag,
-      },
-    );
+    const blobs = releaseDocumentBlobPlatform();
 
     await expect(service(port, blobs.platform).runCleanup()).resolves.toEqual({
       status: 'completed',

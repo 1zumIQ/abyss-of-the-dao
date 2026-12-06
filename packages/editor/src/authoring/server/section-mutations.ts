@@ -66,7 +66,7 @@ import {
   entryContentAttachmentFingerprint,
   readEntryContentAttachmentReplay,
 } from '@daoyuan/assets/server/drizzle-entry-content-attachment';
-import { attachCreatedResourceEntry } from '@daoyuan/editor/domain/entry-resource-mutations';
+import { attachCreatedResourceEntries } from '@daoyuan/editor/domain/entry-resource-mutations';
 import type { DraftEntryIdentityFactory } from '@daoyuan/editor/domain/kinds';
 import { eq } from 'drizzle-orm';
 import { v4 as uuidV4, v7 as uuidV7 } from 'uuid';
@@ -385,17 +385,14 @@ export async function importWorkshopDraftEntries(
       scriptAuthoringEnabled: entryContent.scriptAuthoringEnabled,
     }, () => readImportReplay(transaction, replayRecord), (currentDraft, uploads) => {
       const imported = reduceDraftImport(currentDraft, command.data, identities);
-      let draft = imported.draft;
-      const attached = uploads.map((upload, index) => {
+      const { draft, entryIds } = attachCreatedResourceEntries(imported.draft, uploads.map((upload, index) => {
         const { name, enabled, localId } = attachments[index]!;
-        const created = attachCreatedResourceEntry(draft, {
-          type: upload.type,
-          metadata: { name, enabled, localId },
-          source: upload.source,
-        }, identities);
-        draft = created.draft;
-        return { uploadIntentId: upload.uploadIntentId, entryId: created.entryId };
-      });
+        return { type: upload.type, metadata: { name, enabled, localId }, source: upload.source };
+      }), identities);
+      const attached = uploads.map((upload, index) => ({
+        uploadIntentId: upload.uploadIntentId,
+        entryId: entryIds[index]!,
+      }));
       const createdEntryIds = [...imported.createdEntryIds, ...attached.map(({ entryId }) => entryId)];
       return {
         draft,

@@ -41,6 +41,14 @@ const termIndex: TermIndex = {
 
 const matcher = createTermMatcher(termIndex);
 
+/** A matcher whose every term is its own lore record. */
+function matcherForTerms(terms: readonly string[]) {
+  return createTermMatcher({
+    ...termIndex,
+    records: terms.map((term, index) => ({ ...termIndex.records[1], id: `lore:${index}`, title: term, terms: [term] })),
+  });
+}
+
 function snapshotFromText(text: string, versionToken = text): NormalizedTextSnapshot {
   return {
     aggregateText: text,
@@ -699,6 +707,60 @@ describe('advanceHighlightState', () => {
     // Full rematch must drop it — "界呀" does not contain 境界.
     expect(resegmented.spans.some((span) => span.text === '境界')).toBe(false);
     expect(resegmented.spans.some((span) => span.runId === 'run-1')).toBe(false);
+  });
+
+  it('finds a match right after a retained one when the flush grows the run (aa over aaaa)', () => {
+    const doubleA = matcherForTerms(['aa']);
+    const streamed = advanceHighlightState({
+      messageId: 30,
+      snapshot: snapshotFromText('aaa'),
+      matcher: doubleA,
+      mode: 'streaming',
+      maxMatches: 256,
+    });
+    expect(streamed.state.committedSpans).toEqual([expect.objectContaining({ start: 0, end: 2 })]);
+
+    const flushed = advanceHighlightState({
+      messageId: 30,
+      previous: streamed.state,
+      snapshot: snapshotFromText('aaaa'),
+      matcher: doubleA,
+      mode: 'final-flush',
+      maxMatches: 256,
+    });
+
+    expect(flushed.reason).toBe('final-flush');
+    expect(flushed.spans.map(({ start, end }) => [start, end])).toEqual([[0, 2], [2, 4]]);
+  });
+
+  it('leaves out a short match that a longer overlapping one displaces in a single scan', () => {
+    // A single scan of accbbacbaa takes bbac@3, which outranks ccb@1, which
+    // outranks c@2; a rematch from inside that cluster would accept c@2.
+    const clustered = matcherForTerms(['c', 'ccb', 'bbac', 'aa']);
+    const text = 'accbbacbaa';
+    let state: HighlightMessageState | undefined;
+    for (let length = 1; length <= text.length; length += 1) {
+      state = advanceHighlightState({
+        messageId: 31,
+        previous: state,
+        snapshot: snapshotFromText(text.slice(0, length)),
+        matcher: clustered,
+        mode: 'streaming',
+        maxMatches: 256,
+      }).state;
+    }
+
+    const flushed = advanceHighlightState({
+      messageId: 31,
+      previous: state,
+      snapshot: snapshotFromText(text),
+      matcher: clustered,
+      mode: 'final-flush',
+      maxMatches: 256,
+    });
+
+    expect(flushed.reason).toBe('final-flush');
+    expect(flushed.spans.map(({ start, end }) => [start, end])).toEqual([[3, 7], [8, 10]]);
   });
 
   it('keeps an empty initial snapshot free of committed spans', () => {

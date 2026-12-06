@@ -227,21 +227,147 @@ export function sameHostValue(left: unknown, right: unknown): boolean {
     ));
 }
 
+/** A value `JSON.stringify` leaves out: omitted as a property, null in an array. */
+const OMITTED: unique symbol = Symbol('omitted');
+
+function hasInternalSlot(read: (this: unknown) => unknown, value: object): boolean {
+  try {
+    read.call(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The value `JSON.stringify` serializes in place of `value` under `key`:
+ * `toJSON` applied, primitive wrappers unwrapped, a non-finite number as null
+ * and -0 as 0. Objects stay as they are, to be compared member by member.
+ * Throws where `JSON.stringify` throws (a BigInt).
+ */
+function persistedJsonValue(value: unknown, key: string): unknown {
+  let current = value;
+  if ((typeof current === 'object' && current !== null) || typeof current === 'bigint') {
+    const toJSON: unknown = (current as { toJSON?: unknown }).toJSON;
+    if (typeof toJSON === 'function') current = toJSON.call(current, key) as unknown;
+  }
+  if (typeof current === 'object' && current !== null && !Array.isArray(current)) {
+    const tag = Object.prototype.toString.call(current);
+    if (tag === '[object Number]' && hasInternalSlot(Number.prototype.valueOf, current)) {
+      current = Number(current);
+    } else if (tag === '[object String]' && hasInternalSlot(String.prototype.valueOf, current)) {
+      // JSON.stringify applies ToString to a String object, as String() does.
+      current = String(current as { toString(): string });
+    } else if (tag === '[object Boolean]' && hasInternalSlot(Boolean.prototype.valueOf, current)) {
+      current = Boolean.prototype.valueOf.call(current);
+    } else if (tag === '[object BigInt]' && hasInternalSlot(BigInt.prototype.valueOf, current)) {
+      current = BigInt.prototype.valueOf.call(current);
+    }
+  }
+  switch (typeof current) {
+    case 'number':
+      return Number.isFinite(current) ? current + 0 : null;
+    case 'bigint':
+      throw new TypeError('BigInt has no JSON form');
+    case 'undefined':
+    case 'function':
+    case 'symbol':
+      return OMITTED;
+    default:
+      return current;
+  }
+}
+
+/** Compares two persisted JSON values; objects on the current path detect cycles. */
+function samePersistedJson(
+  left: unknown,
+  right: unknown,
+  leftPath: Set<object>,
+  rightPath: Set<object>,
+): boolean {
+  if (typeof left !== 'object' || left === null || typeof right !== 'object' || right === null) {
+    return left === right;
+  }
+  // JSON.stringify throws on a cycle, so a cyclic value equals nothing.
+  if (leftPath.has(left) || rightPath.has(right)) throw new TypeError('Cyclic host value');
+  const isArray = Array.isArray(left);
+  if (isArray !== Array.isArray(right)) return false;
+  leftPath.add(left);
+  rightPath.add(right);
+  try {
+    if (isArray) {
+      const leftItems = left as readonly unknown[];
+      const rightItems = right as readonly unknown[];
+      if (leftItems.length !== rightItems.length) return false;
+      for (let index = 0; index < leftItems.length; index += 1) {
+        const key = String(index);
+        const leftItem = persistedJsonValue(leftItems[index], key);
+        const rightItem = persistedJsonValue(rightItems[index], key);
+        if (!samePersistedJson(
+          leftItem === OMITTED ? null : leftItem,
+          rightItem === OMITTED ? null : rightItem,
+          leftPath,
+          rightPath,
+        )) return false;
+      }
+      return true;
+    }
+    const leftRecord = left as Readonly<Record<string, unknown>>;
+    const rightRecord = right as Readonly<Record<string, unknown>>;
+    let rightCount = 0;
+    for (const key of Object.keys(rightRecord)) {
+      if (persistedJsonValue(rightRecord[key], key) !== OMITTED) rightCount += 1;
+    }
+    let leftCount = 0;
+    for (const key of Object.keys(leftRecord)) {
+      const leftValue = persistedJsonValue(leftRecord[key], key);
+      if (leftValue === OMITTED) continue;
+      leftCount += 1;
+      if (!Object.prototype.propertyIsEnumerable.call(rightRecord, key)) return false;
+      const rightValue = persistedJsonValue(rightRecord[key], key);
+      if (rightValue === OMITTED) return false;
+      if (!samePersistedJson(leftValue, rightValue, leftPath, rightPath)) return false;
+    }
+    return leftCount === rightCount;
+  } finally {
+    leftPath.delete(left);
+    rightPath.delete(right);
+  }
+}
+
 /**
  * Whether two host values are equal once SillyTavern persists them as JSON,
  * which stores a non-finite number as null and drops a key whose value is
  * undefined. In-memory character data can hold such values: the Regex editor
  * keeps an empty depth field as `parseInt('')`, NaN, while the saved card
  * holds null.
+ *
+ * Equal to comparing `JSON.parse(JSON.stringify(value))` of each side with
+ * sameHostValue, without serializing either: a value JSON cannot hold (a
+ * cycle, a BigInt, nothing at all) equals nothing.
  */
 export function samePersistedHostValue(left: unknown, right: unknown): boolean {
-  let persisted: readonly [unknown, unknown];
   try {
-    persisted = [JSON.parse(JSON.stringify(left)) as unknown, JSON.parse(JSON.stringify(right)) as unknown];
+    const leftValue = persistedJsonValue(left, '');
+    const rightValue = persistedJsonValue(right, '');
+    if (leftValue === OMITTED || rightValue === OMITTED) return false;
+    return samePersistedJson(leftValue, rightValue, new Set(), new Set());
   } catch {
     return false;
   }
-  return sameHostValue(persisted[0], persisted[1]);
+}
+
+/** Whether a value persists as a JSON object whose `entries` persist as one too. */
+function persistsAsWorldbook(value: unknown): boolean {
+  const persistsAsRecord = (candidate: unknown) => (
+    isRecord(candidate) && persistedJsonValue(candidate, '') === candidate
+  );
+  try {
+    return persistsAsRecord(value)
+      && persistsAsRecord((value as Readonly<Record<string, unknown>>).entries);
+  } catch {
+    return false;
+  }
 }
 
 const AT_DEPTH_POSITION = WORLD_BOOK_POSITION_TYPES.indexOf('at_depth');
@@ -286,6 +412,13 @@ const unsavedEditorValues: ReadonlyMap<string, (
  * a save. Those values are tolerated; any other difference is an edit.
  */
 export function sameWorldbookWorkingCopy(working: unknown, persisted: unknown): boolean {
+  // Equal persisted books need no editor tolerance: the field-wise comparison
+  // below accepts them too, so only a difference pays for both JSON copies.
+  if (
+    persistsAsWorldbook(working)
+    && persistsAsWorldbook(persisted)
+    && samePersistedHostValue(working, persisted)
+  ) return true;
   let copy: unknown;
   let book: unknown;
   try {

@@ -417,6 +417,61 @@ function nodeNotice(
     : null;
 }
 
+function interactionNode(
+  input: LocalPreviewInteractionProjectionInputV1,
+  graphNode: LocalPreviewGraphViewModelV1['nodes'][number],
+): LocalPreviewInteractionNodeV1 {
+  const entries = nodeEntries(input, graphNode);
+  const proposedNode = graphNode.kind === 'component'
+    ? input.state.components.find(({ id }) => id === graphNode.ownerId)
+    : input.state.packages.find(({ id }) => id === graphNode.ownerId);
+  const editableEntries = (proposedNode?.entries.length ?? 0) > 0
+    && proposedNode!.entries.every((entry) => (
+      entry.editable
+      && entry.defaultEnabled !== null
+      && entry.kind !== 'unknown'
+    ));
+  const editable = !input.readOnly
+    && graphNode.membership.proposed
+    && editableEntries;
+  return {
+    nodeId: localPreviewViewModelNodeId(graphNode.kind, graphNode.ownerId),
+    kind: graphNode.kind,
+    ownerId: graphNode.ownerId,
+    label: graphNode.label,
+    packageType: graphNode.packageType,
+    versions: {
+      installed: graphNode.versions.actual,
+      next: graphNode.versions.proposed,
+    },
+    membership: {
+      installed: graphNode.membership.actual,
+      next: graphNode.membership.proposed,
+    },
+    hardPinned: graphNode.hardPinned,
+    hardExcluded: graphNode.hardExcluded,
+    canPinVersion: !input.readOnly
+      && graphNode.kind === 'package'
+      && graphNode.membership.proposed
+      && graphNode.versions.proposed !== null
+      && graphNode.availability.proposed === 'available',
+    canChangeMembership: !input.readOnly && graphNode.canChangeMembership,
+    required: graphNode.required,
+    runtimeStatus: {
+      installed: graphNode.runtimeStatus.actual,
+      next: graphNode.runtimeStatus.proposed,
+    },
+    editable,
+    canResetSwitchDefaults: entries.some(({ canResetSwitchDefault }) => canResetSwitchDefault),
+    canRestoreAllOriginal: entries.some(({ content }) => (
+      content.canRestoreOriginal
+    )),
+    contentStatus: nodeContentStatus(entries),
+    notice: nodeNotice(input, graphNode),
+    entries,
+  };
+}
+
 /**
  * Builds the bounded node/entry inventory used by React. Raw local and release
  * content is deliberately absent; selected content is queried separately.
@@ -424,57 +479,7 @@ function nodeNotice(
 export function createLocalPreviewInteractionProjectionV1(
   input: LocalPreviewInteractionProjectionInputV1,
 ): LocalPreviewInteractionProjectionV1 {
-  const nodes = input.graph.nodes.map((graphNode): LocalPreviewInteractionNodeV1 => {
-    const entries = nodeEntries(input, graphNode);
-    const proposedNode = graphNode.kind === 'component'
-      ? input.state.components.find(({ id }) => id === graphNode.ownerId)
-      : input.state.packages.find(({ id }) => id === graphNode.ownerId);
-    const editableEntries = (proposedNode?.entries.length ?? 0) > 0
-      && proposedNode!.entries.every((entry) => (
-        entry.editable
-        && entry.defaultEnabled !== null
-        && entry.kind !== 'unknown'
-      ));
-    const editable = !input.readOnly
-      && graphNode.membership.proposed
-      && editableEntries;
-    return {
-      nodeId: localPreviewViewModelNodeId(graphNode.kind, graphNode.ownerId),
-      kind: graphNode.kind,
-      ownerId: graphNode.ownerId,
-      label: graphNode.label,
-      packageType: graphNode.packageType,
-      versions: {
-        installed: graphNode.versions.actual,
-        next: graphNode.versions.proposed,
-      },
-      membership: {
-        installed: graphNode.membership.actual,
-        next: graphNode.membership.proposed,
-      },
-      hardPinned: graphNode.hardPinned,
-      hardExcluded: graphNode.hardExcluded,
-      canPinVersion: !input.readOnly
-        && graphNode.kind === 'package'
-        && graphNode.membership.proposed
-        && graphNode.versions.proposed !== null
-        && graphNode.availability.proposed === 'available',
-      canChangeMembership: !input.readOnly && graphNode.canChangeMembership,
-      required: graphNode.required,
-      runtimeStatus: {
-        installed: graphNode.runtimeStatus.actual,
-        next: graphNode.runtimeStatus.proposed,
-      },
-      editable,
-      canResetSwitchDefaults: entries.some(({ canResetSwitchDefault }) => canResetSwitchDefault),
-      canRestoreAllOriginal: entries.some(({ content }) => (
-        content.canRestoreOriginal
-      )),
-      contentStatus: nodeContentStatus(entries),
-      notice: nodeNotice(input, graphNode),
-      entries,
-    };
-  });
+  const nodes = input.graph.nodes.map((graphNode) => interactionNode(input, graphNode));
   const projection = localPreviewInteractionProjectionSchemaV1.parse({
     schemaVersion: 1,
     readOnly: input.readOnly,
@@ -483,3 +488,49 @@ export function createLocalPreviewInteractionProjectionV1(
   return freezeLocalPreviewViewModel(projection);
 }
 
+/** The entry IDs a node's interaction entries enumerate, without building them. */
+function nodeEntryCount(
+  input: LocalPreviewInteractionProjectionInputV1,
+  node: LocalPreviewGraphViewModelV1['nodes'][number],
+): number {
+  const actualNode = node.kind === 'component'
+    ? input.state.actual?.components.find(({ id }) => id === node.ownerId)
+    : input.state.actual?.packages.find(({ id }) => id === node.ownerId);
+  const proposedNode = node.kind === 'component'
+    ? input.state.components.find(({ id }) => id === node.ownerId)
+    : input.state.packages.find(({ id }) => id === node.ownerId);
+  return new Set([
+    ...(actualNode?.entries ?? []).map(({ entryId }) => entryId),
+    ...(proposedNode?.entries ?? []).map(({ entryId }) => entryId),
+  ]).size;
+}
+
+/**
+ * Builds one node of createLocalPreviewInteractionProjectionV1, or null when
+ * the graph has no such node. Only the requested node's entries are built;
+ * the projection-wide budgets are still checked.
+ */
+export function createLocalPreviewInteractionNodeV1(
+  input: LocalPreviewInteractionProjectionInputV1,
+  kind: LocalPreviewInteractionNodeV1['kind'],
+  ownerId: string,
+): LocalPreviewInteractionNodeV1 | null {
+  const nodes = input.graph.nodes;
+  if (nodes.length > localPreviewViewModelProfileV1.graphNodes) {
+    throw new TypeError('Interaction nodes exceed the local preview profile');
+  }
+  const totalEntries = nodes.reduce(
+    (total, graphNode) => total + nodeEntryCount(input, graphNode),
+    0,
+  );
+  if (totalEntries > localPreviewViewModelProfileV1.diffEntryItems) {
+    throw new TypeError('Interaction entries exceed the local preview profile');
+  }
+  const graphNode = nodes.find((candidate) => (
+    candidate.kind === kind && candidate.ownerId === ownerId
+  ));
+  if (graphNode === undefined) return null;
+  return freezeLocalPreviewViewModel(
+    localPreviewInteractionNodeSchemaV1.parse(interactionNode(input, graphNode)),
+  );
+}

@@ -1,3 +1,4 @@
+import { zodIssue, zodIssuesThrownBy } from '../../testing/zod-issues';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
@@ -17,32 +18,6 @@ import {
 import { verifyRegistryIndexCanonicalBytes } from './snapshot-verification';
 import { cardManifestCodec } from '@daoyuan/domain/card-manifest';
 import { V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE } from '@daoyuan/domain/card-manifest/testing/v52-partial-manifest';
-
-type ZodIssueLeaf = z.core.$ZodIssue & { path: PropertyKey[] };
-
-/** Leaf issues of the ZodError `run` throws, with union branches flattened to absolute paths. */
-function zodIssuesThrownBy(run: () => unknown): ZodIssueLeaf[] {
-  try {
-    run();
-  } catch (error) {
-    if (error instanceof z.ZodError) return flattenZodIssues(error.issues);
-    throw error;
-  }
-  throw new Error('Expected a ZodError');
-}
-
-function flattenZodIssues(issues: readonly z.core.$ZodIssue[], base: readonly PropertyKey[] = []): ZodIssueLeaf[] {
-  return issues.flatMap((issue) => {
-    const path = [...base, ...issue.path];
-    if (issue.code === 'invalid_union' && issue.errors.some((branch) => branch.length > 0)) {
-      return issue.errors.flatMap((branch) => flattenZodIssues(branch, path));
-    }
-    return [{ ...issue, path }];
-  });
-}
-
-const zodIssue = (path: readonly PropertyKey[], code: z.core.$ZodIssue['code'], fields: Record<string, unknown> = {}) =>
-  expect.objectContaining({ path, code, ...fields });
 
 // Frozen V3 shape: never construct historical bytes with the current writer.
 const frozenIndexV3 = {
@@ -277,6 +252,16 @@ describe('Registry Index compact wire', () => {
     release.counts = { dependencies: 0, conflicts: 0, worldbookEntries: 0, characterEntries: 0, regexEntries: 0, scriptEntries: 0, styles: 0, assets: 0, openingPresets: 1 };
     release.thumbnail = null;
     expect(decodeRegistryIndexWire(encodeRegistryIndexWire(index))).toEqual(index);
+  });
+
+  it('enforces the expanded opening preset cap on authenticated compact counts', async () => {
+    const wire = encodeRegistryIndexWireAt(5, decodeRegistryIndexWire(frozenIndexV3));
+    const pkg = wire.packages[0];
+    if (pkg.availability === 'withdrawn') throw new Error('Expected available fixture');
+    const release = pkg.releases[0];
+    const invalid = { ...wire, packages: [{ ...pkg, releases: [{ ...release, counts: { openingPresets: Number.MAX_SAFE_INTEGER } }] }] };
+    const bytes = new TextEncoder().encode(requireCanonicalJson(invalid));
+    await expect(verifyRegistryIndexCanonicalBytes(bytes)).rejects.toBeInstanceOf(z.ZodError);
   });
 
   it('rejects invalid compact catalog facts and unknown future versions', () => {

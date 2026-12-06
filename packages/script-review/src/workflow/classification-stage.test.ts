@@ -46,6 +46,26 @@ function modelReply(probability = 0.25) {
   };
 }
 
+/** A static-analysis finding on `entryId`'s original source. */
+function finding(entryId: string, overrides: Partial<ScriptReviewComment> = {}): ScriptReviewComment {
+  return {
+    title: 'Finding',
+    riskLevel: 'low',
+    entryId,
+    view: { kind: 'original' },
+    location: { startLine: 1, startColumn: 1, endLine: 1, endColumn: 2 },
+    snippet: '',
+    explanation: 'The script names this address.',
+    source: 'js-x-ray',
+    evidence: 'demonstrated',
+    ...overrides,
+  };
+}
+
+/** A classifier answer that fails the response schema, and how its step's final error reads. */
+const malformedReply = { answers: 'none' };
+const malformedReplyError = { cause: { issues: expect.arrayContaining([expect.objectContaining({ path: ['answers'] })]) } };
+
 /**
  * The Workflow's durable steps: a finished step's output is recorded, so a
  * replay reads it back instead of running it, and a thrown error is retried
@@ -117,19 +137,13 @@ describe('Script Review classification stage', () => {
   it('sends only the matching script findings, rebased to the fenced module, and opaque metadata', async () => {
     const [cleanId, fencedId] = entryIds;
     const scripts = [subject.scripts[0]!, { ...subject.scripts[1]!, content: '```javascript\nfetch("https://example.org");\n```' }];
-    const finding = {
+    const urlFinding = finding(fencedId!, {
       title: 'Literal URL',
-      riskLevel: 'low',
-      entryId: fencedId!,
-      view: { kind: 'original' },
       location: { startLine: 2, startColumn: 7, endLine: 2, endColumn: 28 },
       snippet: '"https://example.org"',
-      explanation: 'The script names this address.',
-      source: 'js-x-ray',
-      evidence: 'demonstrated',
-    } satisfies ScriptReviewComment;
+    });
     const { classify, decide } = harness({ subject: { ...subject, scripts } });
-    await expect(classify(stageInput([cleanId!, fencedId!], [finding]))).resolves.toMatchObject({ outcome: 'succeeded' });
+    await expect(classify(stageInput([cleanId!, fencedId!], [urlFinding]))).resolves.toMatchObject({ outcome: 'succeeded' });
 
     const call = (entryId: string) => decide.mock.calls.find(([{ metadata }]) => metadata.entryId === entryId)![0];
     const fenced = call(fencedId!);
@@ -142,24 +156,22 @@ describe('Script Review classification stage', () => {
     const [, source, findings] = fenced.request.input[0].content;
     expect(source!.text).toBe('Script source:\nfetch("https://example.org");');
     expect(JSON.parse(findings!.text.replace(/^[^\n]*\n/u, ''))).toEqual([{
-      title: 'Literal URL', view: 'original', explanation: finding.explanation,
+      title: 'Literal URL', view: 'original', explanation: urlFinding.explanation,
       location: { startLine: 1, startColumn: 7, endLine: 1, endColumn: 28 },
     }]);
     expect(call(cleanId!).request.input[0].content[2]!.text).toBe('Static-analysis findings (JSON):\n[]');
   });
 
-  it('fails without classifying when the verified source is unavailable or changed', async () => {
-    const unreadable = harness({ subject: null });
-    await expect(unreadable.classify(stageInput())).resolves.toMatchObject({
+  it.each([
+    ['unavailable', null],
+    ['changed', { ...subject, scripts: subject.scripts.slice(1) }],
+  ])('fails without classifying when the verified source is %s', async (_case, read) => {
+    const { classify, decide } = harness({ subject: read });
+    await expect(classify(stageInput())).resolves.toMatchObject({
       outcome: 'failed',
       failure: { code: 'SCRIPT_REVIEW_SOURCE_UNAVAILABLE', retryable: false },
     });
-    const changed = harness({ subject: { ...subject, scripts: subject.scripts.slice(1) } });
-    await expect(changed.classify(stageInput())).resolves.toMatchObject({
-      failure: { code: 'SCRIPT_REVIEW_SOURCE_UNAVAILABLE' },
-    });
-    expect(unreadable.decide).not.toHaveBeenCalled();
-    expect(changed.decide).not.toHaveBeenCalled();
+    expect(decide).not.toHaveBeenCalled();
   });
 
   it('includes exact author claims, initial data, buttons and failed-tool coverage without leaking sibling source', async () => {
@@ -216,20 +228,10 @@ describe('Script Review classification stage', () => {
       content: '// small',
       data: field === 'initial data' ? { payload } : {},
     };
-    const finding = {
-      title: 'Finding',
-      riskLevel: 'low',
-      entryId: large.entryId,
-      view: { kind: 'original' },
-      location: { startLine: 1, startColumn: 1, endLine: 1, endColumn: 2 },
-      snippet: '',
-      explanation: payload,
-      source: 'js-x-ray',
-      evidence: 'demonstrated',
-    } satisfies ScriptReviewComment;
+    const findings = field === 'findings' ? [finding(large.entryId, { explanation: payload })] : [];
     const { classify, decide } = harness({ subject: { ...subject, scripts: [...subject.scripts, large] } });
 
-    await expect(classify(stageInput([...entryIds, large.entryId], field === 'findings' ? [finding] : []))).resolves.toMatchObject({
+    await expect(classify(stageInput([...entryIds, large.entryId], findings))).resolves.toMatchObject({
       outcome: 'not_applicable',
       detail: expect.stringMatching(new RegExp(`^Script ${large.entryId} needs a request over`, 'u')),
     });
@@ -253,7 +255,7 @@ describe('Script Review classification stage', () => {
       decide: async ({ metadata }) => {
         if (metadata.entryId !== malformedId || !malformed) return { kind: 'answered', body: modelReply() };
         malformed = false;
-        return { kind: 'answered', body: { answers: 'none' } };
+        return { kind: 'answered', body: malformedReply };
       },
     });
 
@@ -269,10 +271,10 @@ describe('Script Review classification stage', () => {
       steps,
       decide: async ({ metadata }) => ({
         kind: 'answered',
-        body: metadata.entryId === malformedId ? { answers: 'none' } : modelReply(),
+        body: metadata.entryId === malformedId ? malformedReply : modelReply(),
       }),
     });
-    await expect(first.classify(stageInput())).rejects.toThrow('malformed');
+    await expect(first.classify(stageInput())).rejects.toMatchObject(malformedReplyError);
 
     const replayed = harness({ steps });
     await expect(replayed.classify(stageInput())).resolves.toMatchObject({
@@ -351,10 +353,10 @@ describe('Script Review classification stage', () => {
       now: () => clock,
       decide: async ({ metadata }) => ({
         kind: 'answered',
-        body: metadata.entryId === malformedId ? { answers: 'none' } : modelReply(),
+        body: metadata.entryId === malformedId ? malformedReply : modelReply(),
       }),
     });
-    await expect(first.classify(stageInput())).rejects.toThrow('malformed');
+    await expect(first.classify(stageInput())).rejects.toMatchObject(malformedReplyError);
 
     // Ten minutes after the plan, two of the stage's twelve remain: too few for a request.
     clock = 10 * 60_000;
@@ -365,37 +367,51 @@ describe('Script Review classification stage', () => {
     expect(replayed.decide).not.toHaveBeenCalled();
   });
 
-  it('keeps at most four requests in flight and starts none after a failure or an error', async () => {
-    let inFlight = 0;
-    let peak = 0;
-    const slow = async (): Promise<ScriptReviewClassifierResult> => {
-      inFlight += 1;
-      peak = Math.max(peak, inFlight);
-      await new Promise((resolve) => setTimeout(resolve, 1));
-      inFlight -= 1;
-      return { kind: 'answered', body: modelReply() };
-    };
-    const succeeding = harness({ decide: slow });
-    await expect(succeeding.classify(stageInput())).resolves.toMatchObject({ outcome: 'succeeded' });
-    expect(peak).toBe(4);
+  describe('the four-request pool', () => {
+    /** A classifier whose answers take a moment, counting the requests in flight. */
+    function pool() {
+      const flight = { now: 0, peak: 0 };
+      const slow = async (): Promise<ScriptReviewClassifierResult> => {
+        flight.now += 1;
+        flight.peak = Math.max(flight.peak, flight.now);
+        await new Promise((resolve) => setTimeout(resolve, 1));
+        flight.now -= 1;
+        return { kind: 'answered', body: modelReply() };
+      };
+      return { flight, slow };
+    }
 
-    const failing = harness({
-      decide: async ({ metadata }) => metadata.entryId === entryIds[0] ? { kind: 'unavailable' } : slow(),
+    it('keeps at most four requests in flight', async () => {
+      const { flight, slow } = pool();
+      const { classify } = harness({ decide: slow });
+      await expect(classify(stageInput())).resolves.toMatchObject({ outcome: 'succeeded' });
+      expect(flight.peak).toBe(4);
     });
-    await expect(failing.classify(stageInput())).resolves.toMatchObject({
-      failure: { code: 'SCRIPT_REVIEW_CLASSIFIER_UNAVAILABLE' },
-    });
-    expect(failing.decide).toHaveBeenCalledTimes(4);
 
-    const throwing = harness({
-      decide: async ({ metadata }) => {
-        // The gateway adapter fails what it already retried as final.
-        if (metadata.entryId === entryIds[0]) throw new NonRetryableError('Gateway unavailable');
-        return slow();
-      },
+    it('starts no request after a failure', async () => {
+      const { slow } = pool();
+      const { classify, decide } = harness({
+        decide: async ({ metadata }) => metadata.entryId === entryIds[0] ? { kind: 'unavailable' } : slow(),
+      });
+      await expect(classify(stageInput())).resolves.toMatchObject({
+        failure: { code: 'SCRIPT_REVIEW_CLASSIFIER_UNAVAILABLE' },
+      });
+      expect(decide).toHaveBeenCalledTimes(4);
     });
-    await expect(throwing.classify(stageInput())).rejects.toThrow('Gateway unavailable');
-    expect(throwing.decide).toHaveBeenCalledTimes(4);
-    expect(inFlight).toBe(0);
+
+    it('starts no request after an error and leaves none in flight', async () => {
+      const { flight, slow } = pool();
+      // The gateway adapter fails what it already retried as final.
+      const gatewayError = new NonRetryableError('Gateway unavailable');
+      const { classify, decide } = harness({
+        decide: async ({ metadata }) => {
+          if (metadata.entryId === entryIds[0]) throw gatewayError;
+          return slow();
+        },
+      });
+      await expect(classify(stageInput())).rejects.toBe(gatewayError);
+      expect(decide).toHaveBeenCalledTimes(4);
+      expect(flight.now).toBe(0);
+    });
   });
 });

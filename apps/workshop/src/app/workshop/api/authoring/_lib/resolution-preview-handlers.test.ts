@@ -9,6 +9,11 @@ import type { WorkshopReadOnlyRequestIdentity } from '@daoyuan/workshop-governan
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import {
+  expectPrivateNoStore,
+  inexactZoneFlagEnvironment,
+} from '@/app/workshop/api/_lib/__tests__/handler-http';
+
+import {
   createWorkshopAuthoringResolutionPreviewHttpHandlers,
 } from './resolution-preview-handlers';
 
@@ -101,7 +106,7 @@ describe('Workshop authoring resolution preview HTTP handler', () => {
     );
 
     expect(response.status).toBe(200);
-    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expectPrivateNoStore(response);
     const payload = await response.json();
     expect(payload).toEqual({
       schemaVersion: 1,
@@ -148,7 +153,7 @@ describe('Workshop authoring resolution preview HTTP handler', () => {
   });
 
   it('fails closed before auth and hides missing or unauthorized Drafts', async () => {
-    const disabled = handlersFor(async () => null, { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' });
+    const disabled = handlersFor(async () => null, inexactZoneFlagEnvironment);
     const request = new Request(
       `${origin}/workshop/api/drafts/${draftId}/resolution-preview`,
     );

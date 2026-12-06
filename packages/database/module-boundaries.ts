@@ -17,6 +17,11 @@ export default {
   },
   testSupportEntries: [
     {
+      id: 'database.test.workshop-fixtures',
+      entryFile: 'packages/database/testing/workshop/fixtures.ts',
+      importPath: '@daoyuan/database/testing/workshop/fixtures',
+    },
+    {
       id: 'database.test.workshop-query-log',
       entryFile: 'packages/database/testing/workshop/query-log.ts',
       importPath: '@daoyuan/database/testing/workshop/query-log',

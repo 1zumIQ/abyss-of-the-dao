@@ -51,6 +51,7 @@
     "@upstash/redis": "catalog:",
     "eslint": "catalog:",
     "fake-indexeddb": "catalog:",
+    "fast-check": "catalog:",
     "jsdom": "catalog:",
     "next": "catalog:",
     "react-dom": "catalog:",

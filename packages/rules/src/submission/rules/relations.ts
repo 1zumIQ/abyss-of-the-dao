@@ -125,7 +125,9 @@ export const relationsGraphRule = defineRule<ValidationSnapshotDataV3, Validatio
 
     if (!resolvePrePublicationCandidate(
       candidate.data,
-      trustedCatalogSnapshotCodec.decode(snapshot.trustedCatalog).data,
+      snapshot.trustedCatalog.schemaVersion === 2
+        ? snapshot.trustedCatalog.data
+        : trustedCatalogSnapshotCodec.decode(snapshot.trustedCatalog).data,
     ).resolvable) {
       findings.push(ruleFinding(
         'dependency_graph_unresolvable',

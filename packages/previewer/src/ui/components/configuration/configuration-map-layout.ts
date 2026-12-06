@@ -55,6 +55,12 @@ type ConfigurationMapLayout = Readonly<{
   height: number;
 }>;
 
+function pushTo(map: Map<string, string[]>, key: string, value: string): void {
+  const values = map.get(key);
+  if (values === undefined) map.set(key, [value]);
+  else values.push(value);
+}
+
 function compareText(left: string, right: string): number {
   if (left < right) return -1;
   if (left > right) return 1;
@@ -92,8 +98,8 @@ export function layoutConfigurationMap(
   for (const edge of edges) {
     if (edge.kind === 'conflict' || edge.kind === 'missing') continue;
     if (!byId.has(edge.sourceId) || !byId.has(edge.targetId)) continue;
-    targets.set(edge.sourceId, [...(targets.get(edge.sourceId) ?? []), edge.targetId]);
-    sources.set(edge.targetId, [...(sources.get(edge.targetId) ?? []), edge.sourceId]);
+    pushTo(targets, edge.sourceId, edge.targetId);
+    pushTo(sources, edge.targetId, edge.sourceId);
   }
 
   // Height: the longest path to the core or to something that builds on nothing drawn. Cycles count once.

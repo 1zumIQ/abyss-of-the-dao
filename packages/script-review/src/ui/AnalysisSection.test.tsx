@@ -23,6 +23,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ScriptReviewAnalysisSection } from './AnalysisSection';
 import { useScriptReviewAnalysis, type ScriptReviewAnalysis } from './data/hooks';
+import { presentScriptReviewFailure } from './failure-presentation';
 import { formatScriptReviewStageList, scriptReviewIntlLocale } from './format';
 import { scriptReviewMessages, type ScriptReviewMessageKey } from './messages';
 
@@ -30,6 +31,7 @@ const { attemptId, submissionId, laterAttemptId } = scriptReviewReportFixtureIds
 const recordedAt = '2026-10-29T08:30:00.000Z';
 
 type AttemptOrigin = NonNullable<ScriptReviewAvailableAnalysisView['attempt']>['origin'];
+type Message = (key: ScriptReviewMessageKey, parameters?: MessageParameters) => string;
 
 afterEach(async () => {
   await act(async () => {
@@ -69,9 +71,7 @@ function renderSection(locale: Locale, analysis: Partial<ScriptReviewAnalysis>) 
       />
     </LocaleProvider>,
   );
-  const message = (key: ScriptReviewMessageKey, parameters?: MessageParameters) => (
-    translate(scriptReviewMessages, locale, key, parameters)
-  );
+  const message: Message = (key, parameters) => translate(scriptReviewMessages, locale, key, parameters);
   const panel = () => screen.getByRole('region', { name: message('panel.title') });
   const decisionRecord = () => within(panel()).getByRole('region', { name: message('record.heading') });
   return { reload, message, panel, decisionRecord };
@@ -202,11 +202,15 @@ describe.each(['en', 'zh'] as const)('ScriptReviewAnalysisSection in %s', (local
     expect(within(decisionRecord()).getByText(formatted)).toHaveAttribute('datetime', recordedAt);
   });
 
-  it.each<[string, AttemptOrigin]>([
-    ['an initial attempt', { reason: 'initial' }],
-    ['a plain retry', { reason: 'retry', bypassedStages: [] }],
-    ['a retry skipping stages', { reason: 'retry', bypassedStages: ['original_scan', 'derived_scan'] }],
-  ])('describes the origin of %s', (_label, origin) => {
+  const bypassedStages: ('original_scan' | 'derived_scan')[] = ['original_scan', 'derived_scan'];
+  it.each<[string, AttemptOrigin, (message: Message) => Readonly<{ text: string; shown: boolean }>]>([
+    ['an initial attempt', { reason: 'initial' }, (message) => ({ text: message('origin.retry'), shown: false })],
+    ['a plain retry', { reason: 'retry', bypassedStages: [] }, (message) => ({ text: message('origin.retry'), shown: true })],
+    ['a retry skipping stages', { reason: 'retry', bypassedStages }, (message) => ({
+      text: message('origin.retryBypassing', { stages: formatScriptReviewStageList(locale, bypassedStages) }),
+      shown: true,
+    })],
+  ])('describes the origin of %s', (_label, origin, expected) => {
     const { panel, message } = renderSection(locale, {
       view: available({
         attempt: { attemptId, status: 'pending', failure: null, origin },
@@ -214,15 +218,9 @@ describe.each(['en', 'zh'] as const)('ScriptReviewAnalysisSection in %s', (local
       }),
     });
     expect(within(panel()).getByRole('status')).toHaveTextContent(message('state.pending'));
-    if (origin.reason === 'initial') {
-      expect(panel()).not.toHaveTextContent(message('origin.retry'));
-    } else if (origin.bypassedStages.length === 0) {
-      expect(panel()).toHaveTextContent(message('origin.retry'));
-    } else {
-      expect(panel()).toHaveTextContent(message('origin.retryBypassing', {
-        stages: formatScriptReviewStageList(locale, origin.bypassedStages),
-      }));
-    }
+    const { text, shown } = expected(message);
+    if (shown) expect(panel()).toHaveTextContent(text);
+    else expect(panel()).not.toHaveTextContent(text);
   });
 
   it('says when a script submission has no analysis attempt yet', () => {
@@ -262,7 +260,7 @@ describe.each(['en', 'zh'] as const)('ScriptReviewAnalysisSection in %s', (local
     });
     const failure = within(panel()).getByRole('alert');
     expect(failure).toHaveTextContent(scriptReviewSandboxFailureFixture.code);
-    expect(failure).toHaveTextContent(locale === 'zh' ? '分析环境暂不可用' : 'Analysis environment unavailable');
+    expect(failure).toHaveTextContent(presentScriptReviewFailure(scriptReviewSandboxFailureFixture.code, locale));
     expect(failure).not.toHaveTextContent(scriptReviewSandboxFailureFixture.safeMessage);
     expect(within(panel()).queryByRole('region', { name: message('retry.heading') })).toBeNull();
     expect(within(panel()).queryByRole('button', { name: message('retry.action') })).toBeNull();

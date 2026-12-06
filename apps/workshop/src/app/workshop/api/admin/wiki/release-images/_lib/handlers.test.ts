@@ -6,6 +6,11 @@ import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document'
 import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
 
 import {
+  expectPrivateNoStore,
+  workshopRequest,
+} from '@/app/workshop/api/_lib/__tests__/handler-http';
+
+import {
   createWikiReleaseImagesHttpHandlers,
   wikiReleaseImagesResponseSchema,
   type WikiReleaseImagesHandlerDependencies,
@@ -55,7 +60,7 @@ function handlers(overrides: Partial<WikiReleaseImagesHandlerDependencies> = {})
 }
 
 function post(body: unknown) {
-  return new Request('https://daoyuan.example/workshop/api/admin/wiki/release-images', {
+  return workshopRequest('/workshop/api/admin/wiki/release-images', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ schemaVersion: 1, data: body }),
@@ -69,7 +74,7 @@ describe('Wiki release image preparation', () => {
     const response = await subject.http.prepare(post({ packageId: 'dlc:daoyuan.example', version: '1.0.0', apply: true }));
 
     expect(response.status).toBe(200);
-    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expectPrivateNoStore(response);
     const { data } = wikiReleaseImagesResponseSchema.parse(await response.json());
     expect(data).toMatchObject({ imageCount: 1, created: 1, reused: 0, pending: 0 });
     expect(data.entries).toEqual([{

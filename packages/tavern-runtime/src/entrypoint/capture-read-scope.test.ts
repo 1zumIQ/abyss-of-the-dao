@@ -264,6 +264,23 @@ function captureConsoleErrors() {
   return vi.spyOn(console, 'error').mockImplementation(() => undefined);
 }
 
+const captureFrame = {
+  source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE, channelId: 'channel_0123456789', sessionNonce: 'session_0123456789',
+} as const;
+
+function captureController(tavern: ReturnType<typeof createTavern>, installationId: string) {
+  let nextId = 0;
+  return new WorkshopTavernController({
+    adapter: tavern.adapter,
+    artifactVerifier: { verify: async () => { throw new Error('Capture does not verify artifacts'); } },
+    ...captureFrame,
+    releaseId: 'local-test',
+    generation: 1,
+    createOpaqueId: () => `opaque_${String(++nextId).padStart(8, '0')}`,
+    createInstallationId: () => installationId,
+  });
+}
+
 describe('Workshop Tavern capture read scope', () => {
   it.each([
     ['managed update', false, false],
@@ -549,23 +566,10 @@ describe('Workshop Tavern capture read scope', () => {
 
   /** One capture through the real owner bridge, adapter and controller. */
   async function captureSnapshot(tavern: ReturnType<typeof createTavern>) {
-    const channelId = 'channel_0123456789';
-    const sessionNonce = 'session_0123456789';
-    let nextId = 0;
-    const controller = new WorkshopTavernController({
-      adapter: tavern.adapter,
-      artifactVerifier: { verify: async () => { throw new Error('Capture does not verify artifacts'); } },
-      channelId,
-      sessionNonce,
-      releaseId: 'local-test',
-      generation: 1,
-      createOpaqueId: () => `opaque_${String(++nextId).padStart(8, '0')}`,
-      createInstallationId: () => '123e4567-e89b-42d3-a456-426614174001',
-    });
+    const controller = captureController(tavern, '123e4567-e89b-42d3-a456-426614174001');
     const emitted: WorkshopTavernHostMessage[] = [];
     await controller.handle({
-      source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE, channelId, sessionNonce,
-      type: 'capture-snapshot', actionId: 'action_capture_0001',
+      ...captureFrame, type: 'capture-snapshot', actionId: 'action_capture_0001',
     }, (event) => { emitted.push(event); });
     const event = emitted.at(-1);
     if (event?.type !== 'snapshot') throw new TypeError('Expected a snapshot');
@@ -1208,32 +1212,13 @@ describe('Workshop Tavern capture read scope', () => {
       },
     });
     tavern.state.worldbooks.get('Second')!.entries = null as never;
-    const channelId = 'channel_0123456789';
-    const sessionNonce = 'session_0123456789';
-    let nextId = 0;
-    const controller = new WorkshopTavernController({
-      adapter: tavern.adapter,
-      artifactVerifier: {
-        verify: async () => {
-          throw new Error('Capture does not verify artifacts');
-        },
-      },
-      channelId,
-      sessionNonce,
-      releaseId: 'local-test',
-      generation: 1,
-      createOpaqueId: () => `opaque_${String(++nextId).padStart(8, '0')}`,
-      createInstallationId: () => '123e4567-e89b-42d3-a456-426614174000',
-    });
+    const controller = captureController(tavern, '123e4567-e89b-42d3-a456-426614174000');
     for (const round of [1, 2]) {
       const content = `Captured round ${round}`;
       tavern.state.worldbooks.get('First')!.entries[1] = persistedWorldbookEntry({ content });
       const emitted: WorkshopTavernHostMessage[] = [];
       await controller.handle({
-        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-        channelId,
-        sessionNonce,
-        type: 'capture-snapshot',
+        ...captureFrame, type: 'capture-snapshot',
         actionId: `action_capture_000${round}`,
       }, (event) => { emitted.push(event); });
       const result = emitted.at(-1);
@@ -1375,25 +1360,12 @@ describe('Workshop Tavern capture read cancellation', () => {
     const tavern = createTavern({ beforeResponse: async (pathname, body) => {
       if (pathname === '/api/worldinfo/get' && body.name === 'First') await never();
     } });
-    const channelId = 'channel_0123456789';
-    const sessionNonce = 'session_0123456789';
-    let nextId = 0;
-    const controller = new WorkshopTavernController({
-      adapter: tavern.adapter,
-      artifactVerifier: { verify: async () => { throw new Error('Capture does not verify artifacts'); } },
-      channelId,
-      sessionNonce,
-      releaseId: 'local-test',
-      generation: 1,
-      createOpaqueId: () => `opaque_${String(++nextId).padStart(8, '0')}`,
-      createInstallationId: () => '123e4567-e89b-42d3-a456-426614174000',
-    });
+    const controller = captureController(tavern, '123e4567-e89b-42d3-a456-426614174000');
     const emitted: WorkshopTavernHostMessage[] = [];
-    const message = { source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE, channelId, sessionNonce } as const;
-    const capture = controller.handle({ ...message, type: 'capture-snapshot', actionId: 'action_capture_0001' },
+    const capture = controller.handle({ ...captureFrame, type: 'capture-snapshot', actionId: 'action_capture_0001' },
       (event) => { emitted.push(event); });
     await vi.waitFor(() => expect(tavern.count('worldinfo', 'First')).toBe(1));
-    await controller.handle({ ...message, type: 'cancel', actionId: 'action_cancel_0001' },
+    await controller.handle({ ...captureFrame, type: 'cancel', actionId: 'action_cancel_0001' },
       (event) => { emitted.push(event); });
     await capture;
 
