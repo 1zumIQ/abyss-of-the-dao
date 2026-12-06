@@ -306,33 +306,19 @@ function omitted(section: Readonly<{ issueCount: number }>): string {
   return `omitted (schema-invalid, ${section.issueCount} issue${section.issueCount === 1 ? '' : 's'})`;
 }
 
-function formatCacheConflictDifference(difference: WorkshopTavernCacheConflictDifferenceV1): string {
-  const uid = (entryUid: number | null) => (entryUid === null ? 'unreadable UID' : `UID ${entryUid}`);
-  const field = (name: string | null) => (name === null ? 'unrepresentable field' : `field ${name}`);
-  switch (difference.kind) {
-    case 'book-uncomparable':
-      return 'book level: document could not be compared';
-    case 'book-shape-mismatch':
-      return 'book level: document shape differs';
-    case 'book-field-cached-only':
-      return `book level: ${field(difference.field)} (cached only)`;
-    case 'book-field-persisted-only':
-      return `book level: ${field(difference.field)} (persisted only)`;
-    case 'book-field-changed':
-      return `book level: ${field(difference.field)} (changed)`;
-    case 'entry-cached-only':
-      return `entry ${uid(difference.uid)} (cached only)`;
-    case 'entry-persisted-only':
-      return `entry ${uid(difference.uid)} (persisted only)`;
-    case 'entry-shape-mismatch':
-      return `entry ${uid(difference.uid)} (shape differs)`;
-    case 'entry-field-cached-only':
-      return `entry ${uid(difference.uid)}, ${field(difference.field)} (cached only)`;
-    case 'entry-field-persisted-only':
-      return `entry ${uid(difference.uid)}, ${field(difference.field)} (persisted only)`;
-    case 'entry-field-changed':
-      return `entry ${uid(difference.uid)}, ${field(difference.field)} (changed)`;
-  }
+function formatCacheConflictDifference(difference: WorkshopTavernCacheConflictDifferenceV1, baseline: 'persisted' | 'superseded'): string {
+  const change = {
+    'cached-only': 'cached only',
+    'expected-only': `${baseline} only`,
+    'changed': 'changed',
+    'shape-mismatch': 'shape differs',
+    'uncomparable': 'could not be compared',
+  }[difference.change];
+  const subject = difference.scope === 'book' ? 'book level'
+    : difference.uid === null ? 'entry unreadable UID' : `entry UID ${difference.uid}`;
+  if (!('field' in difference)) return difference.scope === 'book' ? `${subject}: document ${change}` : `${subject} (${change})`;
+  const field = difference.field === null ? 'unrepresentable field' : `field ${difference.field}`;
+  return `${subject}${difference.scope === 'book' ? ': ' : ', '}${field} (${change})`;
 }
 
 /**
@@ -389,12 +375,13 @@ function formatWorkshopTavernHostEvidence(input: unknown): string {
   if (cacheConflict?.status === 'omitted') {
     lines.push(`Tavern Worldbook cache conflict: ${omitted(cacheConflict)}`);
   } else if (cacheConflict !== undefined) {
-    const counts = cacheConflict.cachedEntryCount !== undefined && cacheConflict.persistedEntryCount !== undefined
-      ? `cached ${cacheConflict.cachedEntryCount} entries, persisted ${cacheConflict.persistedEntryCount} entries`
-      : 'recorded';
-    lines.push(`Tavern Worldbook cache conflict: ${counts}`);
+    const baseline = cacheConflict.baseline ?? 'persisted';
+    const counts = cacheConflict.entryCounts;
+    const summary = counts === undefined ? 'recorded'
+      : `cached ${counts.cached} entries, ${baseline === 'superseded' ? 'superseded revision' : 'persisted'} ${counts.expected} entries`;
+    lines.push(`Tavern Worldbook cache conflict: ${summary}${baseline === 'superseded' ? ' (vs superseded revision)' : ''}`);
     cacheConflict.differences.forEach((difference, index) => {
-      lines.push(`Tavern Worldbook cache difference ${index + 1}: ${formatCacheConflictDifference(difference)}`);
+      lines.push(`Tavern Worldbook cache difference ${index + 1}: ${formatCacheConflictDifference(difference, baseline)}`);
     });
     if (cacheConflict.truncated) {
       lines.push('Tavern Worldbook cache differences truncated: more differences omitted');

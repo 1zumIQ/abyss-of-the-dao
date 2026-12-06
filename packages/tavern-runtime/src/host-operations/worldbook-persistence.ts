@@ -1,18 +1,13 @@
-import type { WorkshopTavernRecordedCacheConflictEvidenceV1 } from '@daoyuan/domain/tavern';
-
 import { withHostReadDeadline } from './deadline';
-import { throwMutationConflict, WorkshopTavernHostError } from './errors';
+import { readAbortReason, throwMutationConflict, WorkshopTavernHostError } from './errors';
 import { hostCapabilityUnavailable, requireHostFunction } from './host-function';
 import { postTavernJson } from './http';
 import type { HostOperationScope } from './scope';
 import { isHostRecord } from './values';
 
 export type WorldInfoModuleLoader = (owner: Window) => Promise<unknown>;
-/**
- * Null when the cached working copy matches the preflight document; otherwise
- * bounded differences that caused the refusal.
- */
-export type WorldbookCacheChecker = (raw: unknown) => WorkshopTavernRecordedCacheConflictEvidenceV1 | null;
+/** A nullish result admits the working copy. Any other value is the owner's refusal evidence. */
+export type WorldbookCacheChecker = (raw: unknown) => unknown;
 export type WorldbookSaveOptions = Readonly<{
   onSubmissionStarted: () => void;
   /** Checks whether the current working copy holds the preflight document. */
@@ -172,6 +167,19 @@ async function loadActiveWorldInfoCache(
   return { module, cache, has, get, set };
 }
 
+function assertActiveCacheMatches(
+  { cache, has, get }: Awaited<ReturnType<typeof loadActiveWorldInfoCache>>,
+  name: string,
+  checkCached: WorldbookCacheChecker,
+): boolean {
+  if (has.call(cache, name) !== true) return false;
+  const conflict = checkCached(get.call(cache, name));
+  if (conflict != null) {
+    throwMutationConflict('Workshop Worldbook cache differs from persisted book', 'cache-diverged', conflict);
+  }
+  return true;
+}
+
 /**
  * Read-only preflight check of SillyTavern's active `worldInfoCache` against
  * the durable preflight document. Leaves the cache and pending saves untouched;
@@ -183,13 +191,11 @@ export async function checkWorldbookCache(
   load: WorldInfoModuleLoader,
   name: string,
   checkCached: WorldbookCacheChecker,
+  signal?: AbortSignal,
 ): Promise<void> {
-  const { cache, has, get } = await loadActiveWorldInfoCache(owner, context, load);
-  if (has.call(cache, name) !== true) return;
-  const conflict = checkCached(get.call(cache, name));
-  if (conflict !== null) {
-    throwMutationConflict('Workshop Worldbook cache differs from persisted book', 'cache-diverged', conflict);
-  }
+  const active = await loadActiveWorldInfoCache(owner, context, load);
+  if (signal?.aborted === true) throw readAbortReason(signal);
+  assertActiveCacheMatches(active, name, checkCached);
 }
 
 export async function persistWorldbook(
@@ -200,32 +206,21 @@ export async function persistWorldbook(
   data: unknown,
   { checkCached, onSubmissionStarted, scope }: WorldbookSaveOptions,
 ): Promise<void> {
-  const { module, cache, has, get, set } = await loadActiveWorldInfoCache(owner, context, load);
+  const active = await loadActiveWorldInfoCache(owner, context, load);
+  const { module, cache, has, get, set } = active;
   const source = context.eventSource;
   if (!isHostRecord(source)) throw hostCapabilityUnavailable('World Info events');
   const emit = requireHostFunction(source, 'emit');
 
-  const hasWorkingCopy = () => has.call(cache, name) === true;
-  const checkPreflight = () => checkCached(get.call(cache, name));
-  const assertCacheMatches = () => {
-    const cached = hasWorkingCopy();
-    if (cached) {
-      const conflict = checkPreflight();
-      if (conflict !== null) {
-        throwMutationConflict('Workshop Worldbook cache differs from persisted book', 'cache-diverged', conflict);
-      }
-    }
-    return cached;
-  };
-  let wasCached = assertCacheMatches();
+  let wasCached = assertActiveCacheMatches(active, name, checkCached);
   const flush = module.flushWorldInfoSaves;
   // TauriTavern 2.3–2.5 can drain their pending native edits, so they need no handover.
   const retainsQueuedSaves = typeof flush !== 'function';
   if (!retainsQueuedSaves) {
     // Drain TauriTavern's pending native edits without staging our revision for a later retry.
-    const drain = async (): Promise<void> => { await flush.call(module, 'workshop'); };
+    const drain = async (): Promise<void> => { await flush.call(module, 'workshop', [name]); };
     await (scope ? withHostReadDeadline(scope, { hostOperation: 'flushWorldInfoSaves' }, drain) : drain());
-    wasCached = assertCacheMatches();
+    wasCached = assertActiveCacheMatches(active, name, checkCached);
   }
   const handover = wasCached && retainsQueuedSaves ? handOverWorkingCopy(cache, set, name, data) : undefined;
   // While the edit was in flight a read may have populated the old document
@@ -236,8 +231,8 @@ export async function persistWorldbook(
   // caller's document.
   const keepWorkshopDocument = (acknowledged: boolean): void => {
     if (handover?.reattach() === true) return;
-    const cached = hasWorkingCopy();
-    if (cached ? checkPreflight() !== null : wasCached || !acknowledged) return;
+    const cached = has.call(cache, name) === true;
+    if (cached ? checkCached(get.call(cache, name)) != null : wasCached || !acknowledged) return;
     const stored = storedWorkingCopy(cache, name);
     const copy = copiedDocument(data);
     if (copy === undefined) set.call(cache, name, data);

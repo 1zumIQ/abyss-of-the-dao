@@ -1017,6 +1017,17 @@ export class WorkshopTavernController {
     }
   }
 
+  async #checkWorldbookCaches(
+    targets: readonly { name: string; expected: WorkshopTavernWorldbookProjection | null }[],
+    stage: (diagnostic: WorkshopTavernFailureDiagnostic) => void,
+  ): Promise<void> {
+    if (targets.length === 0 || this.#adapter.checkWorldbookCache === undefined) return;
+    stage({ stage: 'apply-preflight', field: 'worldbook' });
+    for (const { name, expected } of targets) {
+      await this.#adapter.checkWorldbookCache(name, expected);
+    }
+  }
+
   async #apply(
     action: HostOperationScope,
     message: Extract<WorkshopTavernFrameMessage, {
@@ -1128,27 +1139,19 @@ export class WorkshopTavernController {
       const { regexMutation, scriptMutation, primarySwitches } =
         buildCapacityCheckedMutations(prepared, this.#createOpaqueId, preflight);
 
-      const primaryWrites = [...primarySwitches].filter(([, changes]) => (
-        !changes.every((change) => change.expectedEnabled === change.enabled)
-      ));
+      const primaryWrites = [...primarySwitches]
+        .filter(([, changes]) => changes.some((change) => change.expectedEnabled !== change.enabled))
+        .map(([name, changes]) => ({ name, changes, expected: findWorldbook(preflight.state, name) ?? null }));
       const managedTarget = prepared.targetState.managedWorldbook!;
-      const writesManagedWorldbook = managedTarget !== prepared.sourceState.managedWorldbook;
-
-      // Check the page cache of every Worldbook this apply will write before
-      // mutating character Regexes or scripts, so an existing cache conflict
-      // leaves zero writes on disk. Submission still rechecks the cache.
-      if (this.#adapter.checkWorldbookCache !== undefined) {
-        failureDiagnostic = { stage: 'apply-preflight', field: 'worldbook' };
-        for (const [name] of primaryWrites) {
-          await this.#adapter.checkWorldbookCache(name, findWorldbook(preflight.state, name) ?? null);
-        }
-        if (writesManagedWorldbook) {
-          await this.#adapter.checkWorldbookCache(
-            managedTarget.name,
-            findWorldbook(preflight.state, managedTarget.name) ?? null,
-          );
-        }
-      }
+      const managedWrite = managedTarget === prepared.sourceState.managedWorldbook ? null : {
+        name: managedTarget.name,
+        entries: managedTarget.entries,
+        expected: findWorldbook(preflight.state, managedTarget.name) ?? null,
+      };
+      await this.#checkWorldbookCaches(
+        managedWrite === null ? primaryWrites : [...primaryWrites, managedWrite],
+        (diagnostic) => { failureDiagnostic = diagnostic; },
+      );
       if (!this.#isActionCurrent(actionEpoch)) {
         throw new TypeError('Controller session was invalidated');
       }
@@ -1179,24 +1182,23 @@ export class WorkshopTavernController {
         );
       }
 
-      for (const [name, changes] of primaryWrites) {
+      for (const { name, changes, expected } of primaryWrites) {
         await writeMutation(
           'worldbook', 'primary-worldbook',
           (assertCanSubmit) => this.#adapter.setWorldbookEntriesEnabled(
             name,
             changes,
-            findWorldbook(preflight.state, name),
+            expected ?? undefined,
             assertCanSubmit,
           ),
         );
       }
 
-      if (writesManagedWorldbook) {
-        const expectedManagedWorldbook = findWorldbook(preflight.state, managedTarget.name) ?? null;
+      if (managedWrite !== null) {
         await writeMutation(
           'worldbook', 'managed-worldbook',
           (assertCanSubmit) => this.#adapter.replaceWorldbook(
-            managedTarget.name, expectedManagedWorldbook, managedTarget.entries, assertCanSubmit,
+            managedWrite.name, managedWrite.expected, managedWrite.entries, assertCanSubmit,
           ),
         );
       }
@@ -1595,6 +1597,11 @@ export class WorkshopTavernController {
         });
         return;
       }
+      await this.#checkWorldbookCaches(
+        [...plan.detaches, ...plan.deletes].map((name) => ({ name, expected: preflight.books.get(name) ?? null })),
+        (diagnostic) => { failureDiagnostic = diagnostic; },
+      );
+      if (!this.#isActionCurrent(actionEpoch)) throw new TypeError('Controller session was invalidated');
       this.#activeApplyMutating = true;
       this.#emit(emit, { type: 'apply-state', actionId: message.actionId, state: 'mutating' });
       // The card's ownership changes; a later apply must capture it again.
