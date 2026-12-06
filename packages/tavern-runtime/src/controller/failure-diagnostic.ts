@@ -1,8 +1,8 @@
 import {
   WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT,
-  boundWorkshopTavernFailureEvidenceV2,
+  boundWorkshopTavernFailureEvidenceV3,
   type WorkshopTavernFailureDiagnostic,
-  type WorkshopTavernFailureEvidenceV2,
+  type WorkshopTavernFailureEvidenceV3,
   type WorkshopTavernHostMessage,
 } from '@daoyuan/domain/tavern';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
@@ -273,20 +273,25 @@ function boundedWrites(writes: readonly ApplyWriteRecord[]): readonly ApplyWrite
   return [...writes.slice(0, WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT - 1), writes.at(-1)!];
 }
 
+function cacheConflictEvidence(error: unknown): unknown {
+  return error instanceof WorkshopTavernMutationConflictError ? error.cacheConflict : undefined;
+}
+
 /**
  * The facts a failed action sends to the Workshop page: the same Ledger,
  * persistence and verification evidence the Tavern runtime reports, plus the
- * failed host read. Each section is checked on its own; one that does not fit
- * the wire is marked omitted instead of withholding the others.
+ * failed host read and bounded Worldbook cache-conflict differences. Each
+ * section is checked on its own; one that does not fit the wire is marked
+ * omitted instead of withholding the others.
  */
 export function wireFailureEvidence(input: Readonly<{
   error?: unknown;
   ledger?: ReturnType<typeof capturedLedgerEvidence>;
   persistence?: ReturnType<typeof applyPersistenceEvidence>;
   verification?: ReturnType<typeof applyVerificationEvidence> | MaintenanceVerificationEvidence;
-}>): WorkshopTavernFailureEvidenceV2 {
+}>): WorkshopTavernFailureEvidenceV3 {
   const { persistence, verification } = input;
-  return boundWorkshopTavernFailureEvidenceV2({
+  return boundWorkshopTavernFailureEvidenceV3({
     ledger: input.ledger,
     persistence: persistence === undefined
       ? undefined
@@ -299,5 +304,6 @@ export function wireFailureEvidence(input: Readonly<{
         },
     verification: verification?.status === 'failed' ? { status: 'failed' } : verification,
     hostRead: hostReadEvidence(input.error),
+    cacheConflict: cacheConflictEvidence(input.error),
   });
 }

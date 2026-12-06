@@ -27,6 +27,7 @@ export function sameFixtureJson(left: unknown, right: unknown): boolean {
 
 export class FakeAdapter implements WorkshopTavernAdapter {
   readonly readFreshness: WorkshopTavernReadFreshness[] = [];
+  checkWorldbookCache?: WorkshopTavernAdapter['checkWorldbookCache'];
 
   createReadScope(options?: Readonly<{ freshness?: WorkshopTavernReadFreshness }>) {
     this.readFreshness.push(options?.freshness ?? 'durable');

@@ -8,6 +8,7 @@ import {
 } from '@daoyuan/domain/entry-content';
 
 import {
+  WORKSHOP_TAVERN_CACHE_CONFLICT_DIFFERENCE_LIMIT,
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
@@ -33,7 +34,7 @@ import {
   projectWorkshopTavernObservableV2ToV1,
   projectWorkshopTavernWorldbookObservableV1,
   projectWorkshopTavernWorldbookObservableV2,
-  boundWorkshopTavernFailureEvidenceV2,
+  boundWorkshopTavernFailureEvidenceV3,
   workshopTavernConnectionRequestCodec,
   workshopTavernFrameMessageCodec,
   workshopTavernFrameMessageDataSchemaV1,
@@ -1240,6 +1241,66 @@ describe('Workshop Tavern protocol codecs', () => {
       }
     });
 
+    it('carries bounded cache-conflict differences only in host V11', () => {
+      const conflictWithEvidence = {
+        ...failure,
+        code: 'stale' as const,
+        partial: false,
+        diagnostic: {
+          stage: 'apply-preflight' as const,
+          field: 'worldbook' as const,
+          reason: 'conflict-cache-diverged' as const,
+        },
+        evidence: {
+          persistence: {
+            status: 'recorded' as const,
+            completion: 'not-submitted' as const,
+            confirmedWriteCount: 0,
+            writes: [],
+            omittedWriteCount: 0,
+          },
+          cacheConflict: {
+            status: 'recorded' as const,
+            cachedEntryCount: 101,
+            persistedEntryCount: 102,
+            differences: [
+              { kind: 'book-field-changed' as const, field: 'extensions' },
+              { kind: 'entry-cached-only' as const, uid: 101 },
+              { kind: 'entry-persisted-only' as const, uid: 102 },
+              { kind: 'entry-field-changed' as const, uid: 5, field: 'content' },
+              { kind: 'entry-field-cached-only' as const, uid: 5, field: null },
+            ],
+            truncated: false,
+          },
+        },
+      };
+      const encoded = workshopTavernHostMessageCodec.encode(conflictWithEvidence);
+      expect(encoded.schemaVersion).toBe(11);
+      expect(workshopTavernHostMessageCodec.decode(JSON.parse(JSON.stringify(encoded))).data)
+        .toEqual(conflictWithEvidence);
+      // Shipped v9 and v10 evidence schemas are strict and reject cacheConflict.
+      for (const schemaVersion of [9, 10]) {
+        expect(workshopTavernHostMessageCodec.safeDecode({ schemaVersion, data: conflictWithEvidence }).success).toBe(false);
+      }
+      // Rejects unbounded lists, private values and non-identifier field names.
+      const tooMany = Array.from(
+        { length: WORKSHOP_TAVERN_CACHE_CONFLICT_DIFFERENCE_LIMIT + 1 },
+        (_, uid) => ({ kind: 'entry-cached-only' as const, uid }),
+      );
+      for (const invalid of [
+        { status: 'recorded', differences: [], truncated: false },
+        { status: 'recorded', differences: tooMany, truncated: true },
+        { status: 'recorded', differences: [{ kind: 'entry-field-changed', uid: 1, field: 'bad key!' }], truncated: false },
+        { status: 'recorded', differences: [{ kind: 'entry-field-changed', uid: -1, field: 'content' }], truncated: false },
+        { status: 'recorded', differences: [{ kind: 'entry-field-changed', uid: 1, field: 'content', value: 'secret' }], truncated: false },
+      ]) {
+        expect(workshopTavernHostMessageCodec.safeDecode({
+          schemaVersion: 11,
+          data: { ...conflictWithEvidence, evidence: { cacheConflict: invalid } },
+        }).success).toBe(false);
+      }
+    });
+
     it('round-trips v9 evidence and refuses content or unknown facts', () => {
       const encoded = workshopTavernHostMessageCodec.encode({ ...failure, evidence });
       expect(encoded.schemaVersion).toBe(9);
@@ -1263,19 +1324,21 @@ describe('Workshop Tavern protocol codecs', () => {
     });
 
     it('marks a section outside its schema as omitted and keeps the others', () => {
-      const bounded = boundWorkshopTavernFailureEvidenceV2({
+      const bounded = boundWorkshopTavernFailureEvidenceV3({
         ledger: evidence.ledger,
         persistence: { ...evidence.persistence, writes: [{ target: 'private', outcome: 'confirmed', elapsedMs: -1 }] },
         hostRead: { ...evidence.hostRead, operation: 'not an operation' },
+        cacheConflict: { status: 'recorded', differences: [], truncated: false },
       });
       expect(bounded).toEqual({
         ledger: evidence.ledger,
         persistence: { status: 'omitted', reason: 'schema-invalid', issueCount: expect.any(Number) },
         hostRead: { status: 'omitted', reason: 'schema-invalid', issueCount: 1 },
+        cacheConflict: { status: 'omitted', reason: 'schema-invalid', issueCount: expect.any(Number) },
       });
-      expect(workshopTavernHostMessageCodec.decode(
-        workshopTavernHostMessageCodec.encode({ ...failure, evidence: bounded }),
-      ).data).toMatchObject({ evidence: bounded });
+      const encoded = workshopTavernHostMessageCodec.encode({ ...failure, evidence: bounded });
+      expect(encoded.schemaVersion).toBe(11);
+      expect(workshopTavernHostMessageCodec.decode(encoded).data).toMatchObject({ evidence: bounded });
     });
   });
 

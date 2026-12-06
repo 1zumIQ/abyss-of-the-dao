@@ -13,8 +13,10 @@ import {
   type WorkshopTavernEnvironmentV2,
   type WorkshopTavernExternalRegexV1,
   type WorkshopTavernFailureDiagnostic,
+  workshopTavernCacheConflictEvidenceSchemaV1,
   workshopTavernFailureDiagnosticSchemaV6,
   type WorkshopTavernObservedRegexV1,
+  type WorkshopTavernRecordedCacheConflictEvidenceV1,
   type WorkshopTavernSnapshotCoverageV2,
   type WorkshopTavernSnapshotUnusableItemV1,
   type WorkshopTavernUnusableRegexV1,
@@ -48,6 +50,7 @@ import { withHostReadDeadline } from '../host-operations/deadline';
 import {
   isMutationConflict,
   readMutationConflict,
+  readMutationConflictCacheEvidence,
   WorkshopTavernHostError,
   type MutationConflict,
 } from '../host-operations/errors';
@@ -354,6 +357,15 @@ export type WorkshopTavernAdapter = ReadAdapter & Readonly<{
     mutation: WorkshopTavernCharacterScriptMutation,
     assertCanSubmit?: () => void,
   ): Promise<void>;
+  /**
+   * Read-only preflight check of the host's active World Info cache against
+   * the captured book. Optional so older owner bridges and test doubles keep
+   * working; the submission guard still checks the cache at write time.
+   */
+  checkWorldbookCache?(
+    name: string,
+    expected: WorkshopTavernWorldbookProjection | null,
+  ): Promise<void>;
   /** Current Worldbook saves return `submitted`; final readback confirms them. */
   setWorldbookEntriesEnabled(
     name: string,
@@ -446,15 +458,30 @@ export class WorkshopTavernAdapterError extends Error {
 
 export type WorkshopTavernMutationConflict = MutationConflict;
 
+function parseMutationConflictCacheEvidence(
+  raw: unknown,
+): WorkshopTavernRecordedCacheConflictEvidenceV1 | undefined {
+  if (raw === undefined) return undefined;
+  const parsed = workshopTavernCacheConflictEvidenceSchemaV1.safeParse(raw);
+  return parsed.success && parsed.data.status === 'recorded' ? parsed.data : undefined;
+}
+
 /** A write refused before submission because its admitted target no longer holds. */
 export class WorkshopTavernMutationConflictError extends Error {
   /** The comparison that refused it; null when an owner from an older bundle did not name one. */
   readonly conflict: WorkshopTavernMutationConflict | null;
+  /** Bounded Worldbook cache-conflict differences, when the owner reported them. */
+  readonly cacheConflict: WorkshopTavernRecordedCacheConflictEvidenceV1 | undefined;
 
-  constructor(options?: ErrorOptions & Readonly<{ conflict?: WorkshopTavernMutationConflict }>) {
+  constructor(options?: ErrorOptions & Readonly<{
+    conflict?: WorkshopTavernMutationConflict;
+    cacheConflict?: WorkshopTavernRecordedCacheConflictEvidenceV1;
+  }>) {
     super('Workshop Tavern mutation target changed', options);
     this.name = 'WorkshopTavernMutationConflictError';
     this.conflict = options?.conflict ?? readMutationConflict(options?.cause);
+    this.cacheConflict = options?.cacheConflict
+      ?? parseMutationConflictCacheEvidence(readMutationConflictCacheEvidence(options?.cause));
   }
 }
 
@@ -482,12 +509,14 @@ const worldbookEnabledChangesSchema = z.array(z.strictObject({
 })).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries);
 const hostFunctionSchema = z.custom<HostFunction>((entry) => typeof entry === 'function');
 const applyWorldbookWritesSchema = z.object({
+  checkWorldbookCache: hostFunctionSchema.optional(),
   createOrReplaceWorldbook: hostFunctionSchema,
   setWorkshopWorldbookEntriesEnabled: hostFunctionSchema,
   rebindWorkshopCharacterWorldbooks: hostFunctionSchema,
 });
 
 type ApplyWorldbookWrites = Readonly<{
+  checkWorldbookCache?: HostFunction;
   createOrReplaceWorldbook: HostFunction;
   setWorkshopWorldbookEntriesEnabled: HostFunction;
   rebindWorkshopCharacterWorldbooks: HostFunction;
@@ -1212,7 +1241,7 @@ function toRawCharacterRegex(
  * wrappers ignore it, so an expired wait never cancels a write.
  */
 async function withDeadline<Value>(
-  hostOperation: keyof SillyTavernHost,
+  hostOperation: keyof SillyTavernHost | 'checkWorldbookCache',
   operation: (signal: AbortSignal) => PromiseLike<Value> | Value,
   worldbookName?: string,
   describeReads?: HostFunction,
@@ -1253,7 +1282,10 @@ async function withDiagnostic<Value>(
     if (error instanceof WorkshopTavernAdapterError || error instanceof WorkshopTavernMutationConflictError) {
       throw error;
     }
-    if (diagnostic.stage === 'apply-write' && isMutationConflict(error)) {
+    if (
+      (diagnostic.stage === 'apply-write' || diagnostic.stage === 'apply-preflight')
+      && isMutationConflict(error)
+    ) {
       throw new WorkshopTavernMutationConflictError({ cause: error });
     }
     const submission = workshopTavernMutationNotSubmittedSchema.safeParse(error).success ? 'not-submitted' : 'unknown';
@@ -1894,6 +1926,22 @@ export function createSillyTavernWorkshopAdapter(
             updates,
           }, assertCanSubmit);
         },
+      );
+    },
+
+    async checkWorldbookCache(
+      name: string,
+      expected: WorkshopTavernWorldbookProjection | null,
+    ): Promise<void> {
+      const check = host.applyWorldbookWrites?.checkWorldbookCache;
+      if (check === undefined) return;
+      const parsedName = workshopTavernWorldbookNameSchema.parse(name);
+      if (expected !== null && expected.name !== parsedName) {
+        throw new WorkshopTavernMutationConflictError({ conflict: 'target-changed' });
+      }
+      await withDiagnostic(
+        { stage: 'apply-preflight', field: 'worldbook' },
+        () => withDeadline('checkWorldbookCache', () => check(parsedName, expected?.rawFingerprint ?? null), parsedName),
       );
     },
 

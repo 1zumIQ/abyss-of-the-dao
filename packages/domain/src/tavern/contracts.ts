@@ -2260,6 +2260,44 @@ export const workshopTavernFailureDiagnosticSchemaV6 = z.strictObject({
 /** At most this many apply writes or owned host requests; the rest are counted. */
 export const WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT = 16;
 
+/** At most this many representative cache-conflict differences; more set `truncated`. */
+export const WORKSHOP_TAVERN_CACHE_CONFLICT_DIFFERENCE_LIMIT = 8;
+
+/** Bounded identifier field name for cache-conflict evidence; non-identifier keys are masked as null. */
+const cacheConflictFieldNameSchemaV1 = z.string().regex(/^[A-Za-z_][A-Za-z0-9_-]{0,63}$/u);
+
+/**
+ * One bounded difference between a Tavern tab's cached Worldbook copy and the
+ * persisted preflight book. Never carries entry bodies, field values or book
+ * names.
+ */
+const workshopTavernCacheConflictDifferenceSchemaV1 = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.enum(['book-uncomparable', 'book-shape-mismatch']),
+  }),
+  z.strictObject({
+    kind: z.enum(['book-field-cached-only', 'book-field-persisted-only', 'book-field-changed']),
+    /** Null when the differing key is not a bounded identifier. */
+    field: cacheConflictFieldNameSchemaV1.nullable(),
+  }),
+  z.strictObject({
+    kind: z.enum(['entry-cached-only', 'entry-persisted-only', 'entry-shape-mismatch']),
+    /** Non-negative entry UID; null when unreadable. */
+    uid: nonNegativeSafeIntegerSchema.nullable(),
+  }),
+  z.strictObject({
+    kind: z.enum(['entry-field-cached-only', 'entry-field-persisted-only', 'entry-field-changed']),
+    /** Non-negative entry UID; null when unreadable. */
+    uid: nonNegativeSafeIntegerSchema.nullable(),
+    /** Null when the differing key is not a bounded identifier. */
+    field: cacheConflictFieldNameSchemaV1.nullable(),
+  }),
+]);
+
+export type WorkshopTavernCacheConflictDifferenceV1 = z.infer<
+  typeof workshopTavernCacheConflictDifferenceSchemaV1
+>;
+
 /**
  * A section the host held but could not state within its schema. Its facts
  * are omitted, never guessed, and the failure itself is still delivered.
@@ -2424,14 +2462,50 @@ export type WorkshopTavernFailureEvidenceV2 = z.infer<
 >;
 
 /**
+ * Bounded Worldbook cache-conflict evidence: entry counts when both sides hold
+ * an `entries` record, plus up to eight representative differences that caused
+ * the refusal, never entry bodies or field values.
+ */
+export const workshopTavernCacheConflictEvidenceSchemaV1 = z.union([
+  z.strictObject({
+    status: z.literal('recorded'),
+    cachedEntryCount: nonNegativeSafeIntegerSchema.optional(),
+    persistedEntryCount: nonNegativeSafeIntegerSchema.optional(),
+    differences: z.array(workshopTavernCacheConflictDifferenceSchemaV1)
+      .min(1)
+      .max(WORKSHOP_TAVERN_CACHE_CONFLICT_DIFFERENCE_LIMIT),
+    truncated: z.boolean(),
+  }),
+  workshopTavernOmittedFailureEvidenceSchemaV1,
+]);
+
+export type WorkshopTavernCacheConflictEvidenceV1 = z.infer<
+  typeof workshopTavernCacheConflictEvidenceSchemaV1
+>;
+
+export type WorkshopTavernRecordedCacheConflictEvidenceV1 = Extract<
+  WorkshopTavernCacheConflictEvidenceV1,
+  { status: 'recorded' }
+>;
+
+/** Host v11 evidence adds bounded Worldbook cache-conflict differences. */
+export const workshopTavernFailureEvidenceSchemaV3 = workshopTavernFailureEvidenceSchemaV2.extend({
+  cacheConflict: workshopTavernCacheConflictEvidenceSchemaV1.optional(),
+});
+
+export type WorkshopTavernFailureEvidenceV3 = z.infer<
+  typeof workshopTavernFailureEvidenceSchemaV3
+>;
+
+/**
  * Validates each evidence section on its own. A section outside its schema is
  * replaced by an `omitted` marker with its issue count, so one bad fact never
  * withholds the others or the failure that carries them.
  */
-export function boundWorkshopTavernFailureEvidenceV2(
-  input: Readonly<Partial<Record<keyof WorkshopTavernFailureEvidenceV2, unknown>>>,
-): WorkshopTavernFailureEvidenceV2 {
-  const shape = workshopTavernFailureEvidenceSchemaV2.shape;
+export function boundWorkshopTavernFailureEvidenceV3(
+  input: Readonly<Partial<Record<keyof WorkshopTavernFailureEvidenceV3, unknown>>>,
+): WorkshopTavernFailureEvidenceV3 {
+  const shape = workshopTavernFailureEvidenceSchemaV3.shape;
   const evidence: Record<string, unknown> = {};
   for (const key of Object.keys(shape) as (keyof typeof shape)[]) {
     const value = input[key];
@@ -2441,7 +2515,7 @@ export function boundWorkshopTavernFailureEvidenceV2(
       ? parsed.data
       : { status: 'omitted', reason: 'schema-invalid', issueCount: Math.max(1, parsed.error.issues.length) };
   }
-  return workshopTavernFailureEvidenceSchemaV2.parse(evidence);
+  return workshopTavernFailureEvidenceSchemaV3.parse(evidence);
 }
 
 const workshopTavernHostReadyMessageSchemaV1 = z.strictObject({
@@ -2721,12 +2795,12 @@ export const workshopTavernHostMessageDataSchemaV6 = z.discriminatedUnion('type'
   }),
 ]);
 
-/** Host v11 adds the script namesake reason; v9 and v10 decode unchanged. */
+/** Host v11 adds the script namesake reason and cache-conflict differences; v9 and v10 decode unchanged. */
 export const workshopTavernHostMessageDataSchemaV7 = z.discriminatedUnion('type', [
   ...workshopTavernHostNonFailureMessagesV2,
   workshopTavernHostFailureMessageSchemaV1.extend({
     diagnostic: workshopTavernFailureDiagnosticSchemaV6.optional(),
-    evidence: workshopTavernFailureEvidenceSchemaV2.nullable(),
+    evidence: workshopTavernFailureEvidenceSchemaV3.nullable(),
   }),
 ]);
 
@@ -2860,8 +2934,8 @@ const workshopTavernHostMessageEnvelopeSchemaV11 = createEnvelopeSchema(
  * Scripts writes the lowest version that represents a message exactly: v9,
  * which every Workshop page since installation maintenance reads, for all
  * but a failure that names its write conflict, which needs v10, or a script
- * namesake, which only v11 can hold. A page that reads only an earlier
- * version fails the connection on that one terminal.
+ * namesake or cache-conflict differences, which only v11 can hold. A page
+ * that reads only an earlier version fails the connection on that one terminal.
  */
 export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
