@@ -494,8 +494,11 @@ describe('Workshop apply Worldbook submissions', () => {
     await expect(writers.checkWorldbookCache!('Managed', JSON.stringify(host.server.worldbooks.get('Managed')))).resolves.toBeUndefined();
   });
 
-  it('refuses a local edit made to a live object precondition while World Info is loading', async () => {
-    const before = { entries: { 1: persistedWorldbookEntry({ content: 'Before' }) } };
+  it.each([
+    { label: 'ordinary book', extra: {} },
+    { label: 'book with an unpaired surrogate in metadata', extra: { originalData: { name: '\uD800' } } },
+  ])('refuses a local edit made to a live object precondition while World Info is loading ($label)', async ({ extra }) => {
+    const before = { ...extra, entries: { 1: persistedWorldbookEntry({ content: 'Before' }) } };
     const host = worldbookHost('Managed', before);
     const shown = await host.loadWorldInfo('Managed') as { entries: Record<number, Record<string, unknown>> };
     let releaseModule!: () => void;
@@ -516,6 +519,28 @@ describe('Workshop apply Worldbook submissions', () => {
     });
     expect(host.writesOf('editWorldbook')).toHaveLength(0);
     expect(shown.entries[1]!.content).toBe('Edited while loading');
+  });
+
+  it('snapshots a historical live object precondition before awaiting durable pre-write read', async () => {
+    const before = { entries: { 1: persistedWorldbookEntry({ content: 'Before' }) } };
+    const host = worldbookHost('Managed', before);
+    const shown = await host.loadWorldInfo('Managed') as { entries: Record<number, Record<string, unknown>> };
+    const realFetch = host.window.fetch;
+    let releaseRead!: () => void;
+    const waitRead = new Promise<void>((resolve) => { releaseRead = resolve; });
+    host.window.fetch = async (input, init) => {
+      if (String(input).endsWith('/api/worldinfo/get')) await waitRead;
+      return realFetch(input, init);
+    };
+    const writers = writersOf(host, 'historical');
+    const pending = writers.createOrReplaceWorldbook!('Managed', [projectedWorldbookEntry({ content: 'Workshop' })], {}, shown);
+    // A native save updates both the live object and persisted book during the durable read.
+    shown.entries[1]!.content = 'Native saved';
+    host.server.worldbooks.set('Managed', structuredClone(shown));
+    releaseRead();
+    await expect(pending).rejects.toMatchObject({ conflict: 'target-changed' });
+    expect(host.writesOf('editWorldbook')).toHaveLength(0);
+    expect(host.server.worldbooks.get('Managed')).toMatchObject({ entries: { 1: { content: 'Native saved' } } });
   });
 
   it('reports nine local edits against the superseded revision when persistence also differs by nine switches', async () => {

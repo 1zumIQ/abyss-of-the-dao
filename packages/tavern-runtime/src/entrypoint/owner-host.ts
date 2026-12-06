@@ -437,9 +437,14 @@ const timedEffect = {
 const enabledControl = (cached: unknown) => cached === true;
 const isBoolean = (value: unknown) => typeof value === 'boolean';
 const isNullableBoolean = (value: unknown) => value === null || typeof value === 'boolean';
-const isString = (value: unknown) => typeof value === 'string';
+const isTextareaString = (value: unknown) => typeof value === 'string' && !value.includes('\r');
+const isSingleLineString = (value: unknown) => typeof value === 'string' && !/[\r\n]/u.test(value);
 const isNumber = (value: unknown) => typeof value === 'number';
-const isNullableNumber = (value: unknown) => value === null || typeof value === 'number';
+const isProbabilityNumber = (value: unknown) => typeof value === 'number' && value >= 0 && value <= 100;
+const isScanDepthValue = (value: unknown) => value === null
+  || (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 1000);
+const isSelectiveLogicValue = (value: unknown) => typeof value === 'number'
+  && Number.isInteger(value) && value >= 0 && value < WORLD_BOOK_SECONDARY_LOGIC.length;
 
 /** Native noSave inputs and the paths their handlers pass to setWIOriginalDataValue. */
 const unsavedEditorFieldRules = new Map<string, UnsavedEditorFieldRule>([
@@ -450,7 +455,6 @@ const unsavedEditorFieldRules = new Map<string, UnsavedEditorFieldRule>([
     tolerates: (cached, persisted, entry) => entry.position === AT_DEPTH_POSITION
       ? typeof cached === 'number' && cached === (persisted ?? 0)
       : cached === null,
-    originalDataPath: ['extensions', 'role'],
   }],
   ['selective', { tolerates: enabledControl, originalDataPath: ['selective'] }],
   ['addMemo', { tolerates: (cached, persisted) => cached === true || (persisted === undefined && cached === false) }],
@@ -494,17 +498,14 @@ const unsavedEditorFieldRules = new Map<string, UnsavedEditorFieldRule>([
 
 /** Native noSave controls that mirror an unchanged entry field into originalData. */
 const unchangedOriginalDataMirrors: readonly (readonly [string, readonly string[], (value: unknown) => boolean])[] = [
-  ['comment', ['comment'], isString],
-  ['content', ['content'], isString],
+  ['comment', ['comment'], isTextareaString],
+  ['content', ['content'], isTextareaString],
   ['order', ['insertion_order'], isNumber],
-  ['probability', ['extensions', 'probability'], isNullableNumber],
-  ['depth', ['extensions', 'depth'], isNullableNumber],
-  ['position', ['extensions', 'position'], isNumber],
-  ['constant', ['constant'], isBoolean],
-  ['vectorized', ['extensions', 'vectorized'], isBoolean],
-  ['selectiveLogic', ['selectiveLogic'], isNumber],
-  ['outletName', ['extensions', 'outlet_name'], isString],
-  ['scanDepth', ['extensions', 'scan_depth'], isNullableNumber],
+  ['probability', ['extensions', 'probability'], isProbabilityNumber],
+  ['depth', ['extensions', 'depth'], isNumber],
+  ['selectiveLogic', ['selectiveLogic'], isSelectiveLogicValue],
+  ['outletName', ['extensions', 'outlet_name'], isSingleLineString],
+  ['scanDepth', ['extensions', 'scan_depth'], isScanDepthValue],
   ['groupOverride', ['extensions', 'group_override'], isBoolean],
   ['excludeRecursion', ['extensions', 'exclude_recursion'], isBoolean],
   ['preventRecursion', ['extensions', 'prevent_recursion'], isBoolean],
@@ -517,7 +518,7 @@ const unchangedOriginalDataMirrors: readonly (readonly [string, readonly string[
   ['matchCharacterDepthPrompt', ['extensions', 'match_character_depth_prompt'], isBoolean],
   ['matchScenario', ['extensions', 'match_scenario'], isBoolean],
   ['matchCreatorNotes', ['extensions', 'match_creator_notes'], isBoolean],
-  ['automationId', ['extensions', 'automation_id'], isString],
+  ['automationId', ['extensions', 'automation_id'], isSingleLineString],
   ['ignoreBudget', ['extensions', 'ignore_budget'], isBoolean],
 ];
 
@@ -588,8 +589,42 @@ function matchesOriginalData(
         applyEditorMirror(mirror, original, path, value);
       }
     }
-    if (typeof entry.position === 'number' && sameHostValue(entry.position, stored.position)) {
-      applyEditorMirror(mirror, original, ['position'], entry.position === 0 ? 'before_char' : 'after_char');
+    // SillyTavern's positionInput handler writes position, extensions.position and extensions.role together.
+    if (
+      typeof entry.position === 'number'
+      && Number.isInteger(entry.position)
+      && entry.position >= 0 && entry.position < WORLD_BOOK_POSITION_TYPES.length
+      && sameHostValue(entry.position, stored.position)
+      && (entry.position === AT_DEPTH_POSITION
+        ? typeof entry.role === 'number' && Number.isInteger(entry.role)
+          && entry.role >= 0 && entry.role < WORLD_BOOK_ROLES.length
+          && entry.role === (stored.role ?? 0)
+        : entry.role === null)
+    ) {
+      const mirroredPosition = entry.position === 0 ? 'before_char' : 'after_char';
+      if (
+        mirror.position === mirroredPosition
+        && isRecord(mirror.extensions)
+        && mirror.extensions.position === entry.position
+        && sameHostValue(mirror.extensions.role, entry.role)
+      ) {
+        applyEditorMirror(mirror, original, ['position'], mirroredPosition);
+        applyEditorMirror(mirror, original, ['extensions', 'position'], entry.position);
+        applyEditorMirror(mirror, original, ['extensions', 'role'], entry.role);
+      }
+    }
+    // SillyTavern's entryStateSelector writes constant and extensions.vectorized together.
+    if (
+      typeof entry.constant === 'boolean' && typeof entry.vectorized === 'boolean'
+      && !(entry.constant && entry.vectorized)
+      && sameHostValue(entry.constant, stored.constant)
+      && sameHostValue(entry.vectorized, stored.vectorized)
+      && mirror.constant === entry.constant
+      && isRecord(mirror.extensions)
+      && mirror.extensions.vectorized === entry.vectorized
+    ) {
+      applyEditorMirror(mirror, original, ['constant'], entry.constant);
+      applyEditorMirror(mirror, original, ['extensions', 'vectorized'], entry.vectorized);
     }
   }
   return sameHostValue(cached, expected);

@@ -269,6 +269,42 @@ describe('Worldbook working-copy comparison and conflict localization', () => {
         .toEqual([{ scope: 'book', change: 'changed', field: 'originalData' }]);
     });
 
+    it('reconciles position, extensions.position and extensions.role together and rejects partial edits', () => {
+      const persisted = book(
+        { 7: { uid: 7, position: 0, role: null } },
+        { originalData: { entries: [{ uid: 7, position: 'after_char', extensions: { position: 1, role: null } }] } },
+      );
+      const atomicHandler = book(
+        { 7: { uid: 7, position: 0, role: null } },
+        { originalData: { entries: [{ uid: 7, position: 'before_char', extensions: { position: 0, role: null } }] } },
+      );
+      const partialMirror = book(
+        { 7: { uid: 7, position: 0, role: null } },
+        { originalData: { entries: [{ uid: 7, position: 'before_char', extensions: { position: 1, role: null } }] } },
+      );
+      expect(findWorldbookWorkingCopyDifferences(atomicHandler, persisted)).toBeNull();
+      expect(findWorldbookWorkingCopyDifferences(partialMirror, persisted)?.differences)
+        .toEqual([{ scope: 'book', change: 'changed', field: 'originalData' }]);
+    });
+
+    it.each([
+      {
+        label: 'CRLF in a textarea content mirror',
+        entry: { uid: 7, content: 'line1\r\nline2' },
+        mirror: { content: 'line1\r\nline2' },
+      },
+      {
+        label: 'out-of-range probability mirror',
+        entry: { uid: 7, probability: 150 },
+        mirror: { extensions: { probability: 150 } },
+      },
+    ])('rejects an imported mirror value the native control cannot emit ($label)', ({ entry, mirror }) => {
+      const persisted = book({ 7: entry }, { originalData: { entries: [{ uid: 7 }] } });
+      const working = book({ 7: entry }, { originalData: { entries: [{ uid: 7, ...mirror }] } });
+      expect(findWorldbookWorkingCopyDifferences(working, persisted)?.differences)
+        .toEqual([{ scope: 'book', change: 'changed', field: 'originalData' }]);
+    });
+
     it.each([
       {
         field: 'characterFilter', value: { isExclude: false, names: [], tags: [] },
