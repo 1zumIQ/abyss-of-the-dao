@@ -2264,33 +2264,31 @@ export const WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT = 16;
 export const WORKSHOP_TAVERN_CACHE_CONFLICT_DIFFERENCE_LIMIT = 8;
 
 /** Bounded identifier field name for cache-conflict evidence; non-identifier keys are masked as null. */
-const cacheConflictFieldNameSchemaV1 = z.string().regex(/^[A-Za-z_][A-Za-z0-9_-]{0,63}$/u);
+export const workshopTavernCacheConflictFieldNameSchemaV1 = z.string().regex(/^[A-Za-z_][A-Za-z0-9_-]{0,63}$/u);
 
-/**
- * One bounded difference between a Tavern tab's cached Worldbook copy and the
- * persisted preflight book. Never carries entry bodies, field values or book
- * names.
- */
-const workshopTavernCacheConflictDifferenceSchemaV1 = z.discriminatedUnion('kind', [
+const cacheConflictFieldChangeSchemaV1 = z.enum(['cached-only', 'expected-only', 'changed']);
+
+/** One bounded difference from the expected revision, without entry bodies, field values or book names. */
+const workshopTavernCacheConflictDifferenceSchemaV1 = z.union([
   z.strictObject({
-    kind: z.enum(['book-uncomparable', 'book-shape-mismatch']),
+    scope: z.literal('book'),
+    change: z.enum(['uncomparable', 'shape-mismatch']),
   }),
   z.strictObject({
-    kind: z.enum(['book-field-cached-only', 'book-field-persisted-only', 'book-field-changed']),
-    /** Null when the differing key is not a bounded identifier. */
-    field: cacheConflictFieldNameSchemaV1.nullable(),
+    scope: z.literal('book'),
+    change: cacheConflictFieldChangeSchemaV1,
+    field: workshopTavernCacheConflictFieldNameSchemaV1.nullable(),
   }),
   z.strictObject({
-    kind: z.enum(['entry-cached-only', 'entry-persisted-only', 'entry-shape-mismatch']),
-    /** Non-negative entry UID; null when unreadable. */
+    scope: z.literal('entry'),
     uid: nonNegativeSafeIntegerSchema.nullable(),
+    change: z.enum(['cached-only', 'expected-only', 'shape-mismatch']),
   }),
   z.strictObject({
-    kind: z.enum(['entry-field-cached-only', 'entry-field-persisted-only', 'entry-field-changed']),
-    /** Non-negative entry UID; null when unreadable. */
+    scope: z.literal('entry'),
     uid: nonNegativeSafeIntegerSchema.nullable(),
-    /** Null when the differing key is not a bounded identifier. */
-    field: cacheConflictFieldNameSchemaV1.nullable(),
+    change: cacheConflictFieldChangeSchemaV1,
+    field: workshopTavernCacheConflictFieldNameSchemaV1.nullable(),
   }),
 ]);
 
@@ -2469,8 +2467,11 @@ export type WorkshopTavernFailureEvidenceV2 = z.infer<
 export const workshopTavernCacheConflictEvidenceSchemaV1 = z.union([
   z.strictObject({
     status: z.literal('recorded'),
-    cachedEntryCount: nonNegativeSafeIntegerSchema.optional(),
-    persistedEntryCount: nonNegativeSafeIntegerSchema.optional(),
+    entryCounts: z.strictObject({
+      cached: nonNegativeSafeIntegerSchema,
+      expected: nonNegativeSafeIntegerSchema,
+    }).optional(),
+    baseline: z.literal('superseded').optional(),
     differences: z.array(workshopTavernCacheConflictDifferenceSchemaV1)
       .min(1)
       .max(WORKSHOP_TAVERN_CACHE_CONFLICT_DIFFERENCE_LIMIT),

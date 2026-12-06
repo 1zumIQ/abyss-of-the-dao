@@ -5255,6 +5255,33 @@ describe('Workshop Tavern controller', () => {
       expect(reportedOperations()).toEqual([]);
     });
 
+    it.each([
+      { source: 'malformed', raw: { status: 'recorded', differences: [] }, issueCount: expect.any(Number) },
+      { source: 'already omitted', raw: { status: 'omitted', reason: 'schema-invalid', issueCount: 7 }, issueCount: 7 },
+    ])('delivers the refusal with omitted evidence when owner details are $source', async ({ raw, issueCount }) => {
+      const { adapter, harness, applyMessage } = await prepareApply();
+      const owner = createSillyTavernWorkshopAdapter({
+        ...createWorkshopTavernOwnerBridge(createOwnerHost().window),
+        applyWorldbookWrites: undefined,
+        createOrReplaceWorldbook: () => {
+          throw Object.assign(new TypeError(), {
+            code: 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT', owner: 'daoyuan-workshop-tavern-owner',
+            conflict: 'cache-diverged', cacheConflict: raw,
+          });
+        },
+      });
+      adapter.replaceWorldbook = owner.replaceWorldbook;
+      await harness.send(applyMessage('action_apply_omitted_cache_evidence'));
+
+      expect(harness.emitted.at(-1)).toMatchObject({
+        ...refusal('conflict-cache-diverged', 'managed-worldbook'),
+        evidence: {
+          persistence: { completion: 'not-submitted' },
+          cacheConflict: { status: 'omitted', reason: 'schema-invalid', issueCount },
+        },
+      });
+    });
+
     /** Sets up an installed Regex + managed Worldbook ready for an update or switch-only apply. */
     async function setupManagedRegexInstallation() {
       const adapter = new FakeAdapter();
@@ -5298,7 +5325,7 @@ describe('Workshop Tavern controller', () => {
       }));
       const callsBefore = adapter.calls.length;
       const regexesBefore = structuredClone(adapter.state.regexes);
-      // Stale tab cache: holds an extra entry UID and a modified field.
+      // The stale tab cache holds an extra entry UID.
       host.worldInfoCache.set(managedName, {
         entries: {
           ...structuredClone(persistedBook.entries),
@@ -5326,16 +5353,15 @@ describe('Workshop Tavern controller', () => {
           verification: { status: 'not-reached' },
           cacheConflict: {
             status: 'recorded',
-            cachedEntryCount: 2,
-            persistedEntryCount: 1,
-            differences: [{ kind: 'entry-cached-only', uid: 99 }],
+            entryCounts: { cached: 2, expected: 1 },
+            differences: [{ scope: 'entry', change: 'cached-only', uid: 99 }],
             truncated: false,
           },
         },
       });
       // Neither character Regexes nor the managed Worldbook were written.
       expect(adapter.state.regexes).toEqual(regexesBefore);
-      expect(adapter.calls.slice(callsBefore)).not.toContain('mutateCharacterRegexes');
+      expect(adapter.calls.slice(callsBefore)).toEqual([]);
       expect(host.writesOf('editWorldbook')).toEqual([]);
       expect(JSON.stringify(terminal)).not.toContain('stale extra secret body');
       expect(reportedOperations()).toEqual([]);
@@ -5381,9 +5407,8 @@ describe('Workshop Tavern controller', () => {
           verification: { status: 'not-reached' },
           cacheConflict: {
             status: 'recorded',
-            cachedEntryCount: 1,
-            persistedEntryCount: 1,
-            differences: [{ kind: 'entry-field-changed', uid: 0, field: 'content' }],
+            entryCounts: { cached: 1, expected: 1 },
+            differences: [{ scope: 'entry', change: 'changed', uid: 0, field: 'content' }],
             truncated: false,
           },
         },
@@ -5421,7 +5446,7 @@ describe('Workshop Tavern controller', () => {
       await harness.send(applyPreparedMessage(prepared.previewId, 'action_apply_switch_only_ignores_cache'));
 
       expect(harness.emitted.at(-1)).toMatchObject({ type: 'result', partial: false });
-      expect(adapter.calls.slice(callsBefore)).not.toContain('replaceWorldbook');
+      expect(adapter.calls.slice(callsBefore)).toEqual(['worldbook-switch:User Primary']);
       expect(adapter.state.worldbooks.find(({ name }) => name === 'User Primary')?.entries[0]?.enabled).toBe(false);
     });
   });

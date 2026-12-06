@@ -6,6 +6,7 @@
  */
 import {
   WORKSHOP_TAVERN_CACHE_CONFLICT_DIFFERENCE_LIMIT,
+  workshopTavernCacheConflictFieldNameSchemaV1,
   workshopTavernWorldbookEntrySchemaV2,
   type WorkshopTavernCacheConflictDifferenceV1,
   type WorkshopTavernRecordedCacheConflictEvidenceV1,
@@ -379,11 +380,10 @@ const AT_DEPTH_POSITION = WORLD_BOOK_POSITION_TYPES.indexOf('at_depth');
 const EDITOR_GROUP_WEIGHT_MIN = 1;
 const EDITOR_GROUP_WEIGHT_MAX = 10_000;
 const CANONICAL_UINT = /^(?:0|[1-9][0-9]*)$/u;
-const cacheConflictFieldPattern = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/u;
 /** SillyTavern skips a timed effect whose value is falsy. */
 const isNoTimedEffect = (value: unknown) => value === undefined || value === null || value === 0;
 /** SillyTavern filters by an inclusive filter only once it names a character or tag. */
-const isNoCharacterFilter = (value: unknown) => value === undefined || (
+const isEmptyInclusiveFilter = (value: unknown) => (
   isRecord(value)
   && !value.isExclude
   && Array.isArray(value.names) && value.names.length === 0
@@ -408,46 +408,114 @@ function sameTriggerSet(value: unknown, persisted: unknown): boolean {
     && [...stored].every((trigger) => actual.has(trigger));
 }
 
-/**
- * Values SillyTavern's World Info editor writes into the entries it displays
- * without saving them: `getWorldEntry` fires each control's `input` event with
- * `noSave` (SillyTavern 1.18–1.19, TauriTavern 2.x). Each accepted value is
- * the persisted value's host-equivalent form or what a hidden control always
- * holds, so no edit a person makes differs from the stored entry only here.
- */
-const unsavedEditorValues: ReadonlyMap<string, (
-  value: unknown,
-  persisted: Readonly<Record<string, unknown>>,
-) => boolean> = new Map([
-  ['sticky', (value, persisted) => isNoTimedEffect(value) && isNoTimedEffect(persisted.sticky)],
-  ['cooldown', (value, persisted) => isNoTimedEffect(value) && isNoTimedEffect(persisted.cooldown)],
-  ['delay', (value, persisted) => isNoTimedEffect(value) && isNoTimedEffect(persisted.delay)],
-  // The position control keeps a role only at depth, where none means system.
-  ['role', (value, persisted) => value === (
-    persisted.position === AT_DEPTH_POSITION ? persisted.role ?? 0 : null
-  )],
-  ['selective', (value) => value === true],
-  ['addMemo', (value) => value === true],
-  ['useProbability', (value) => value === true],
-  ['characterFilter', (value, persisted) => isNoCharacterFilter(value) && isNoCharacterFilter(persisted.characterFilter)],
-  // The group input trims its text and groupWeight clamps to [1, 10000] on display.
-  ['group', (value, persisted) => (
-    typeof value === 'string'
-    && (typeof persisted.group === 'string'
-      ? value === persisted.group.trim()
-      : (persisted.group === undefined || persisted.group === null) && value === '')
-  )],
-  ['groupWeight', (value, persisted) => (
-    typeof value === 'number'
-    && (typeof persisted.groupWeight === 'number' && Number.isFinite(persisted.groupWeight)
-      ? value === Math.min(EDITOR_GROUP_WEIGHT_MAX, Math.max(EDITOR_GROUP_WEIGHT_MIN, persisted.groupWeight))
-      : (persisted.groupWeight === undefined || persisted.groupWeight === null) && value === EDITOR_GROUP_WEIGHT_MIN)
-  )],
-  ['triggers', (value, persisted) => sameTriggerSet(value, persisted.triggers)],
+type HostRecord = Record<string, unknown>;
+
+interface UnsavedEditorFieldRule {
+  tolerates(cached: unknown, persisted: unknown, persistedEntry: HostRecord, hasPersisted: boolean): boolean;
+  originalDataPath?: readonly string[];
+}
+
+const timedEffect = (cached: unknown, persisted: unknown) => isNoTimedEffect(cached) && isNoTimedEffect(persisted);
+const enabledControl = (cached: unknown) => cached === true;
+
+/** Native noSave inputs and the paths their handlers pass to setWIOriginalDataValue. */
+const unsavedEditorFieldRules = new Map<string, UnsavedEditorFieldRule>([
+  ['sticky', { tolerates: timedEffect, originalDataPath: ['extensions', 'sticky'] }],
+  ['cooldown', { tolerates: timedEffect, originalDataPath: ['extensions', 'cooldown'] }],
+  ['delay', { tolerates: timedEffect, originalDataPath: ['extensions', 'delay'] }],
+  ['role', {
+    tolerates: (cached, persisted, entry) => cached === (entry.position === AT_DEPTH_POSITION ? persisted ?? 0 : null),
+    originalDataPath: ['extensions', 'role'],
+  }],
+  ['selective', { tolerates: enabledControl, originalDataPath: ['selective'] }],
+  ['addMemo', { tolerates: enabledControl }],
+  ['useProbability', { tolerates: enabledControl }],
+  ['characterFilter', {
+    tolerates: (cached, persisted) => persisted === undefined
+      ? sameHostValue(cached, { isExclude: false, names: [], tags: [] })
+      : cached === undefined && isEmptyInclusiveFilter(persisted),
+    originalDataPath: ['character_filter'],
+  }],
+  ['group', {
+    tolerates: (cached, persisted) => typeof persisted === 'string'
+      ? cached === persisted.replace(/[\r\n]+/gu, '').trim()
+      : (persisted === undefined || persisted === null) && cached === '',
+    originalDataPath: ['extensions', 'group'],
+  }],
+  ['groupWeight', {
+    tolerates: (cached, persisted, _entry, hasPersisted) => {
+      if (!hasPersisted) return cached === 100;
+      if (persisted === null) return cached === EDITOR_GROUP_WEIGHT_MIN;
+      return typeof persisted === 'number'
+        && cached === Math.min(EDITOR_GROUP_WEIGHT_MAX, Math.max(EDITOR_GROUP_WEIGHT_MIN, persisted));
+    },
+    originalDataPath: ['extensions', 'group_weight'],
+  }],
+  ['triggers', { tolerates: sameTriggerSet, originalDataPath: ['extensions', 'triggers'] }],
+  ['delayUntilRecursion', {
+    tolerates: (cached, persisted) => cached === false && (isNoTimedEffect(persisted) || persisted === false),
+    originalDataPath: ['extensions', 'delay_until_recursion'],
+  }],
 ]);
 
 function safeCacheConflictField(field: string): string | null {
-  return cacheConflictFieldPattern.test(field) ? field : null;
+  return workshopTavernCacheConflictFieldNameSchemaV1.safeParse(field).success ? field : null;
+}
+
+function fieldChange(cached: HostRecord, expected: HostRecord, field: string) {
+  const hasCached = Object.hasOwn(cached, field);
+  if (hasCached !== Object.hasOwn(expected, field)) return hasCached ? 'cached-only' : 'expected-only';
+  return hasCached && !sameHostValue(cached[field], expected[field]) ? 'changed' : null;
+}
+
+function entryFieldChange(cached: HostRecord, expected: HostRecord, field: string) {
+  const change = fieldChange(cached, expected, field);
+  if (change !== null && unsavedEditorFieldRules.get(field)?.tolerates(
+    cached[field], expected[field], expected, Object.hasOwn(expected, field),
+  )) return 'editor-initialized';
+  return change;
+}
+
+/** Apply a native mirror to the private JSON comparison copy only if the cached mirror holds that exact value. */
+function applyEditorMirror(cached: HostRecord, expected: HostRecord, path: readonly string[], value: unknown): boolean {
+  const key = path[0]!;
+  if (path.length === 1) {
+    if (!sameHostValue(cached[key], value)) return false;
+    if (value === undefined) delete expected[key];
+    else expected[key] = value;
+    return true;
+  }
+  const child = cached[key];
+  const stored = Object.hasOwn(expected, key) ? expected[key] : {};
+  if (!isRecord(child) || !isRecord(stored) || !applyEditorMirror(child, stored, path.slice(1), value)) return false;
+  expected[key] = stored;
+  return true;
+}
+
+/** The native setter updates only the first imported entry with the same UID. */
+function matchesOriginalData(
+  cached: unknown, expected: unknown, copyEntries: HostRecord, bookEntries: HostRecord,
+): boolean {
+  if (!isRecord(cached) || !isRecord(expected) || !Array.isArray(cached.entries)
+    || !Array.isArray(expected.entries) || cached.entries.length !== expected.entries.length) return false;
+  const seen = new Set<unknown>();
+  for (const [index, original] of expected.entries.entries()) {
+    if (!isRecord(original) || seen.has(original.uid)) continue;
+    const uid = original.uid;
+    seen.add(uid);
+    const mirror: unknown = cached.entries[index];
+    if ((typeof uid !== 'number' && typeof uid !== 'string') || !isRecord(mirror)
+      || mirror.uid !== uid || sameHostValue(mirror, original)) continue;
+    const entry = copyEntries[uid];
+    const stored = bookEntries[uid];
+    if (!isRecord(entry) || !isRecord(stored) || entry.uid !== uid || stored.uid !== uid) continue;
+    for (const [field, rule] of unsavedEditorFieldRules) {
+      if (rule.originalDataPath && entryFieldChange(entry, stored, field) === 'editor-initialized') {
+        applyEditorMirror(mirror, original, rule.originalDataPath, entry[field]);
+      }
+    }
+  }
+  return sameHostValue(cached, expected);
 }
 
 function entryUid(key: string, entry: unknown): number | null {
@@ -472,141 +540,94 @@ function compareEntryKeys(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
-/**
- * Compares a page's working copy of a Worldbook against the persisted book.
- * Returns null when they match (tolerating SillyTavern's `noSave` display
- * initialization values); otherwise returns bounded representative differences
- * that actually caused the refusal, omitting entry bodies and field values.
- */
+function singleCacheConflict(difference: WorkshopTavernCacheConflictDifferenceV1): WorkshopTavernRecordedCacheConflictEvidenceV1 {
+  return { status: 'recorded', differences: [difference], truncated: false };
+}
+
+function allKeys(cached: HostRecord, expected: HostRecord): string[] {
+  return [...new Set([...Object.keys(cached), ...Object.keys(expected)])];
+}
+
+function* worldbookDifferences(
+  copy: HostRecord, book: HostRecord, copyEntries: HostRecord, bookEntries: HostRecord,
+): Generator<WorkshopTavernCacheConflictDifferenceV1> {
+  for (const key of allKeys(copy, book).sort()) {
+    if (key === 'entries') continue;
+    const change = fieldChange(copy, book, key);
+    if (change === null) continue;
+    if (key === 'originalData' && change === 'changed'
+      && matchesOriginalData(copy[key], book[key], copyEntries, bookEntries)) continue;
+    yield { scope: 'book', change, field: safeCacheConflictField(key) };
+  }
+
+  // Report added or removed UIDs before differences such as shifted display indexes.
+  const entryKeys = allKeys(copyEntries, bookEntries).sort(compareEntryKeys);
+  for (const key of entryKeys) {
+    if (!Object.hasOwn(bookEntries, key)) {
+      yield { scope: 'entry', change: 'cached-only', uid: entryUid(key, copyEntries[key]) };
+    } else if (!Object.hasOwn(copyEntries, key)) {
+      yield { scope: 'entry', change: 'expected-only', uid: entryUid(key, bookEntries[key]) };
+    }
+  }
+  for (const key of entryKeys) {
+    if (!Object.hasOwn(copyEntries, key) || !Object.hasOwn(bookEntries, key)) continue;
+    const entry = copyEntries[key];
+    const stored = bookEntries[key];
+    const uid = entryUid(key, stored) ?? entryUid(key, entry);
+    if (!isRecord(entry) || !isRecord(stored)) {
+      if (!sameHostValue(entry, stored)) yield { scope: 'entry', uid, change: 'shape-mismatch' };
+      continue;
+    }
+    for (const field of allKeys(entry, stored).sort()) {
+      const change = entryFieldChange(entry, stored, field);
+      if (change !== null && change !== 'editor-initialized') {
+        yield { scope: 'entry', uid, change, field: safeCacheConflictField(field) };
+      }
+    }
+  }
+}
+
+/** Compares the working copy with an admissible revision, returning only bounded, value-free differences. */
 export function findWorldbookWorkingCopyDifferences(
   working: unknown,
   persisted: unknown,
 ): WorkshopTavernRecordedCacheConflictEvidenceV1 | null {
-  // Equal persisted books need no editor tolerance: the field-wise comparison
-  // below accepts them too, so only a difference pays for both JSON copies.
-  if (
-    persistsAsWorldbook(working)
-    && persistsAsWorldbook(persisted)
-    && samePersistedHostValue(working, persisted)
-  ) return null;
-  if (working === undefined || persisted === undefined) {
-    return {
-      status: 'recorded',
-      differences: [{ kind: 'book-shape-mismatch' }],
-      truncated: false,
-    };
+  if (persistsAsWorldbook(working) && persistsAsWorldbook(persisted) && samePersistedHostValue(working, persisted)) {
+    return null;
   }
   let copy: unknown;
   let book: unknown;
   try {
-    copy = JSON.parse(JSON.stringify(working)) as unknown;
-    book = JSON.parse(JSON.stringify(persisted)) as unknown;
+    const rawCopy = JSON.stringify(working);
+    const rawBook = JSON.stringify(persisted);
+    if (rawCopy === undefined || rawBook === undefined) {
+      return singleCacheConflict({ scope: 'book', change: 'shape-mismatch' });
+    }
+    copy = JSON.parse(rawCopy);
+    book = JSON.parse(rawBook);
   } catch {
-    return {
-      status: 'recorded',
-      differences: [{ kind: 'book-uncomparable' }],
-      truncated: false,
-    };
+    return singleCacheConflict({ scope: 'book', change: 'uncomparable' });
   }
-  if (!isRecord(copy) || !isRecord(book)) {
-    return {
-      status: 'recorded',
-      differences: [{ kind: 'book-shape-mismatch' }],
-      truncated: false,
-    };
-  }
+  if (!isRecord(copy) || !isRecord(book)) return singleCacheConflict({ scope: 'book', change: 'shape-mismatch' });
   if (!isRecord(copy.entries) || !isRecord(book.entries)) {
-    const kind = !Object.hasOwn(book, 'entries')
-      ? 'book-field-cached-only' as const
-      : !Object.hasOwn(copy, 'entries')
-        ? 'book-field-persisted-only' as const
-        : 'book-field-changed' as const;
-    return {
-      status: 'recorded',
-      differences: [{ kind, field: 'entries' }],
-      truncated: false,
-    };
+    const change = fieldChange(copy, book, 'entries');
+    return singleCacheConflict(change === null
+      ? { scope: 'book', change: 'shape-mismatch' }
+      : { scope: 'book', change, field: 'entries' });
   }
 
   const differences: WorkshopTavernCacheConflictDifferenceV1[] = [];
   let truncated = false;
-  const push = (difference: WorkshopTavernCacheConflictDifferenceV1): boolean => {
-    if (differences.length >= WORKSHOP_TAVERN_CACHE_CONFLICT_DIFFERENCE_LIMIT) {
+  for (const difference of worldbookDifferences(copy, book, copy.entries, book.entries)) {
+    if (differences.length === WORKSHOP_TAVERN_CACHE_CONFLICT_DIFFERENCE_LIMIT) {
       truncated = true;
-      return true;
+      break;
     }
     differences.push(difference);
-    return false;
-  };
-
-  const bookKeys = [...new Set([...Object.keys(copy), ...Object.keys(book)])]
-    .filter((key) => key !== 'entries')
-    .sort();
-  for (const key of bookKeys) {
-    const inCached = Object.hasOwn(copy, key);
-    const inPersisted = Object.hasOwn(book, key);
-    if (!inPersisted) {
-      if (push({ kind: 'book-field-cached-only', field: safeCacheConflictField(key) })) break;
-    } else if (!inCached) {
-      if (push({ kind: 'book-field-persisted-only', field: safeCacheConflictField(key) })) break;
-    } else if (!sameHostValue(copy[key], book[key])) {
-      if (push({ kind: 'book-field-changed', field: safeCacheConflictField(key) })) break;
-    }
   }
-
-  const copyEntries = copy.entries;
-  const bookEntries = book.entries;
-  const entryKeys = [...new Set([...Object.keys(copyEntries), ...Object.keys(bookEntries)])]
-    .sort(compareEntryKeys);
-
-  // Report entries present on only one side before per-field changes so an
-  // added or removed entry is not crowded out by shifted display indexes.
-  if (!truncated) {
-    for (const key of entryKeys) {
-      const inCached = Object.hasOwn(copyEntries, key);
-      const inPersisted = Object.hasOwn(bookEntries, key);
-      if (!inPersisted) {
-        if (push({ kind: 'entry-cached-only', uid: entryUid(key, copyEntries[key]) })) break;
-      } else if (!inCached) {
-        if (push({ kind: 'entry-persisted-only', uid: entryUid(key, bookEntries[key]) })) break;
-      }
-    }
-  }
-
-  if (!truncated) {
-    for (const key of entryKeys) {
-      if (!Object.hasOwn(copyEntries, key) || !Object.hasOwn(bookEntries, key)) continue;
-      const entry = copyEntries[key];
-      const stored = bookEntries[key];
-      const uid = entryUid(key, stored) ?? entryUid(key, entry);
-      if (!isRecord(entry) || !isRecord(stored)) {
-        if (!sameHostValue(entry, stored) && push({ kind: 'entry-shape-mismatch', uid })) break;
-        continue;
-      }
-      const fields = [...new Set([...Object.keys(entry), ...Object.keys(stored)])].sort();
-      for (const field of fields) {
-        if (
-          sameHostValue(entry[field], stored[field])
-          || unsavedEditorValues.get(field)?.(entry[field], stored) === true
-        ) continue;
-        const inCached = Object.hasOwn(entry, field);
-        const inPersisted = Object.hasOwn(stored, field);
-        const kind = !inPersisted
-          ? 'entry-field-cached-only' as const
-          : !inCached
-            ? 'entry-field-persisted-only' as const
-            : 'entry-field-changed' as const;
-        if (push({ kind, uid, field: safeCacheConflictField(field) })) break;
-      }
-      if (truncated) break;
-    }
-  }
-
-  if (differences.length === 0) return null;
-  return {
+  return differences.length === 0 ? null : {
     status: 'recorded',
-    cachedEntryCount: Object.keys(copyEntries).length,
-    persistedEntryCount: Object.keys(bookEntries).length,
+    entryCounts: { cached: Object.keys(copy.entries).length, expected: Object.keys(book.entries).length },
     differences,
     truncated,
   };

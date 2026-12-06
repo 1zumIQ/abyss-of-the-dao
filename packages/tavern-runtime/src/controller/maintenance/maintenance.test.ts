@@ -91,6 +91,7 @@ class MaintenanceAdapter implements WorkshopTavernAdapter {
   cards = new Map<string, Readonly<{ name: string; links: string[] }>>([['bob.png', { name: 'Bob', links: [] }]]);
   installationMaintenance = { characterLinks: true, detachWorldbookBinding: true, deleteWorldbook: true };
   readonly calls: string[] = [];
+  checkWorldbookCache?: WorkshopTavernAdapter['checkWorldbookCache'];
   onWrite: ((call: string) => Promise<void> | void) | null = null;
   failRebind = false;
   ignoreRebind = false;
@@ -726,6 +727,39 @@ describe('Workshop Tavern installation maintenance', () => {
     expect(adapter.calls).toHaveLength(3);
   });
 
+  it('refuses a multi-book repair before detaching or rebinding when the book to delete has a local edit', async () => {
+    const adapter = twoClaimants();
+    adapter.books.set(names.e, [ledger(ids.e)]);
+    const host = createOwnerHost();
+    const owner = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge(host.window, undefined, host.loadWorldInfoModule));
+    adapter.checkWorldbookCache = owner.checkWorldbookCache;
+    const harness = await connect(adapter);
+    const prepared = await prepareRepairs(harness, await harness.inspect(), [
+      { op: 'detach', worldbookName: names.a }, { op: 'bind', worldbookName: names.b }, { op: 'delete', worldbookName: names.e },
+    ]);
+    host.worldInfoCache.set(names.e, { entries: { 1: { content: 'Local edit' } } });
+
+    expect(await harness.apply(prepared, 'action_repair_cache_conflict')).toMatchObject({
+      type: 'failure', code: 'stale', partial: false,
+      diagnostic: { stage: 'apply-preflight', field: 'worldbook', reason: 'conflict-cache-diverged' },
+      evidence: { persistence: { completion: 'not-submitted', writes: [] } },
+    });
+    expect(adapter.calls).toEqual([]);
+  });
+
+  it('repairs a binding without reading a Worldbook cache', async () => {
+    const adapter = new MaintenanceAdapter();
+    adapter.books.set(names.b, [binding(ids.b, 'alice.png'), ledger(ids.b)]);
+    const check = vi.fn(async () => { throw new WorkshopTavernMutationConflictError({ conflict: 'cache-diverged' }); });
+    adapter.checkWorldbookCache = check;
+    const harness = await connect(adapter);
+    const prepared = await prepareRepairs(harness, await harness.inspect(), [{ op: 'bind', worldbookName: names.b }]);
+
+    expect(await harness.apply(prepared, 'action_repair_binding_only')).toMatchObject({ type: 'maintenance-result' });
+    expect(adapter.bindings.additional).toEqual([names.b]);
+    expect(check).not.toHaveBeenCalled();
+  });
+
   it('refuses a changed preflight before any write', async () => {
     const adapter = twoClaimants();
     const harness = await connect(adapter);
@@ -879,7 +913,7 @@ describe('Workshop Tavern installation maintenance', () => {
         host.page.listedWorldbooks = [names.b];
       };
     }
-    const owner = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge(host.window));
+    const owner = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge(host.window, undefined, host.loadWorldInfoModule));
     adapter.deleteWorldbook = owner.deleteWorldbook;
     adapter.rebindCurrentCharacter = owner.rebindCurrentCharacter;
     expect(await harness.apply(prepared, 'action_repair_before_close')).toMatchObject({

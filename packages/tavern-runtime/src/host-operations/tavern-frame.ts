@@ -114,7 +114,7 @@ export interface TavernFrame {
    */
   reloadWorldbookNames(): Promise<void>;
   /** Read-only check of the active World Info cache against a preflight document. */
-  checkWorldbookCache(name: string, checkCached: WorldbookCacheChecker): Promise<void>;
+  checkWorldbookCache(name: string, checkCached: WorldbookCacheChecker, signal?: AbortSignal): Promise<void>;
   /** Saves a native Worldbook document and waits for its own persistence acknowledgement. */
   saveWorldbook(name: string, data: unknown, submit: WorldbookSaveOptions): Promise<void>;
   /** Best effort: never throws or rejects. */
@@ -289,8 +289,8 @@ export function connectTavernFrame(frameWindow: Window, loadWorldInfo: WorldInfo
     reloadWorldbookNames: async () => {
       await callContext('updateWorldInfoList');
     },
-    checkWorldbookCache: async (name: string, checkCached: WorldbookCacheChecker) => {
-      await checkWorldbookCache(owner, context(), loadWorldInfo, name, checkCached);
+    checkWorldbookCache: async (name: string, checkCached: WorldbookCacheChecker, signal?: AbortSignal) => {
+      await checkWorldbookCache(owner, context(), loadWorldInfo, name, checkCached, signal);
     },
     saveWorldbook: async (name: string, data: unknown, submit: WorldbookSaveOptions) => {
       await persistWorldbook(owner, context(), loadWorldInfo, name, data, submit);

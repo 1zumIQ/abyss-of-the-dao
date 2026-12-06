@@ -61,7 +61,7 @@ const tavernActionMessages = defineMessages({
     'thirdPartyContentInvalid': "A faulty third-party entry in this character's Tavern data blocked reading. This did not come from DaoYuan Workshop or the Wiki. Check the script or plugin that added or edited it, then read the character again.",
     'controller.input-invalid': 'Operation data incomplete or unsupported. Read the character again and retry.',
     'controller.ownership-ambiguous': 'Cannot identify Workshop-managed content.',
-    'controller.partial-apply': 'Writing failed partway through; local state may have changed partially. Read the character again before continuing.',
+    'controller.partial-apply': 'Writing failed partway through. Local state may have changed partially. {recovery}',
     'controller.replay': 'This operation expired and cannot be repeated.',
     'controller.session-invalid': 'Tavern session expired.',
     'controller.stale': 'Local state changed. Read it again and preview.',
@@ -170,21 +170,26 @@ const tavernActionMessages = defineMessages({
     'reason.inspection-expired': 'The installation check is out of date',
     'reason.repair-unsupported': 'The selected repair is not offered for this installation',
     'reason.repair-postcondition': 'The repairs would leave the current card unresolved',
-    'reason.conflict-cache-diverged': 'This Tavern tab holds a cached copy that differs from the saved target',
+    'reason.conflict-cache-diverged': 'This Tavern tab\'s cached copy differs from the saved target',
     'reason.conflict-target-exists': 'A target to create already exists in Tavern',
     'reason.conflict-target-changed': 'The saved target changed after it was read',
     'reason.conflict-unclassified': 'Tavern refused the write without naming the changed check',
-    'cacheDivergedNotWritten': 'This Tavern tab\'s cached copy differs from the saved file, so nothing was written. Save any unsaved edits or reload Tavern, then read the character again and preview.',
-    'cacheDivergedPartial': 'Writing failed partway through because this Tavern tab\'s cached copy differs from the saved file; local state may have changed partially. Save any unsaved edits or reload Tavern, then read the character again and preview before continuing.',
+    'cacheDivergedNotWritten': '{reason}, so nothing was written. {recovery}',
+    'recovery.cacheDiverged': 'Save any unsaved edits or reload Tavern, then read the character again and verify the preview before applying.',
+    'recovery.preview': 'Read the character again and preview before applying.',
+    'recovery.verify': 'Reopen Workshop and read the character to verify before applying again.',
     'field.primary-worldbooks': 'Character main worldbook entries',
     'field.snapshot-blocked': 'Character readability',
     'diagnosticPackage': ', extension: {packageId}',
     'diagnosticEntry': ', extension: {packageId}, entry: {entryId}',
-    'completion.partialConfirmed': 'Writing stopped partway: {confirmed} of {submitted} writes confirmed; the failed write ({target}) was not applied. Tavern holds a partial change; read the character again and preview before applying.',
-    'completion.partialConfirmedCacheDiverged': 'Writing stopped partway: {confirmed} of {submitted} writes confirmed; the failed write ({target}) was not applied because this Tavern tab\'s cached copy differs from the saved file. Tavern holds a partial change; save any unsaved edits or reload Tavern, then read the character again and preview before applying.',
-    'completion.partialStopped': 'Writing stopped partway: all {confirmed} submitted writes confirmed; the rest were never submitted. Tavern holds a partial change; read the character again and preview before applying.',
-    'completion.partialUnknown': 'Writing stopped partway: {confirmed} of {submitted} writes confirmed; whether the last write ({target}) took effect is unknown. Reopen Workshop and read the character to verify before applying again.',
-    'completion.unknown': 'The result of the write ({target}) was lost; whether it took effect is unknown. Reopen Workshop and read the character to verify before applying again.',
+    'completion.progress': '{confirmed} of {submitted} writes confirmed. {outcome} {recovery}',
+    'completion.partialStopped': 'Tavern confirmed all submitted writes ({confirmed}). The remaining writes were never submitted. {outcome} {recovery}',
+    'completion.notApplied': 'The failed write ({target}) was not applied. {outcome}',
+    'completion.partialChange': 'Tavern holds a partial change.',
+    'completion.uncertain': 'Whether {write} took effect is unknown.',
+    'completion.write': 'the write ({target})',
+    'completion.earlierWrite': 'the earlier write ({target})',
+    'completion.earlierWrites': 'earlier writes',
     'writeTarget.character-regexes': 'character Regexes',
     'writeTarget.character-scripts': 'character scripts',
     'writeTarget.primary-worldbook': 'main worldbook entry switches',
@@ -230,7 +235,7 @@ const tavernActionMessages = defineMessages({
     'thirdPartyContentInvalid': '此角色的 Tavern 数据中有第三方写入的错误条目，无法读取。这并非来自道渊工坊或 Wiki。请检查添加或修改它的脚本或插件，然后重新读取角色。',
     'controller.input-invalid': '操作数据不完整或不受支持，请重新读取当前角色后重试。',
     'controller.ownership-ambiguous': '无法确认哪些内容由道渊工坊管理。',
-    'controller.partial-apply': '写入中途失败，本地状态可能已部分改变；请重新读取当前角色后再继续。',
+    'controller.partial-apply': '写入中途停止，本地状态可能已部分改变。{recovery}',
     'controller.replay': '本次操作已失效，不能重复执行。',
     'controller.session-invalid': 'Tavern 会话已失效。',
     'controller.stale': '本地状态已变化，需要重新读取并预览。',
@@ -339,21 +344,26 @@ const tavernActionMessages = defineMessages({
     'reason.inspection-expired': '安装检查结果已过期',
     'reason.repair-unsupported': '此安装不提供所选修复',
     'reason.repair-postcondition': '这些修复会让当前角色仍处于未解决状态',
-    'reason.conflict-cache-diverged': '当前酒馆标签页中的缓存副本与已保存目标不一致',
+    'reason.conflict-cache-diverged': '当前酒馆标签页中的缓存副本与已保存内容不一致',
     'reason.conflict-target-exists': '要创建的目标已存在于酒馆中',
     'reason.conflict-target-changed': '已保存的目标在读取后发生了变化',
     'reason.conflict-unclassified': '酒馆拒绝了写入，但未说明是哪项检查发生变化',
-    'cacheDivergedNotWritten': '当前酒馆标签页中的缓存副本与已保存文件不一致，未写入任何修改。请先保存未保存的修改或刷新酒馆，然后重新读取当前角色并预览。',
-    'cacheDivergedPartial': '写入中途失败，因为当前酒馆标签页中的缓存副本与已保存文件不一致；本地状态可能已部分改变。请先保存未保存的修改或刷新酒馆，然后重新读取当前角色并预览后再继续。',
+    'cacheDivergedNotWritten': '{reason}，未写入任何修改。{recovery}',
+    'recovery.cacheDiverged': '请先保存当前修改或刷新酒馆，再重新读取当前角色，核对预览后再应用。',
+    'recovery.preview': '请重新读取当前角色，核对预览后再应用。',
+    'recovery.verify': '请重新打开工坊并读取当前角色，确认后再应用。',
     'field.primary-worldbooks': '角色主世界书词条',
     'field.snapshot-blocked': '角色可读状态',
     'diagnosticPackage': '，扩展：{packageId}',
     'diagnosticEntry': '，扩展：{packageId}，条目：{entryId}',
-    'completion.partialConfirmed': '写入中途停止：{submitted} 次写入中已确认 {confirmed} 次，失败的写入（{target}）未生效。酒馆处于部分修改状态；请重新读取当前角色并预览后再应用。',
-    'completion.partialConfirmedCacheDiverged': '写入中途停止：{submitted} 次写入中已确认 {confirmed} 次，失败的写入（{target}）未生效，因为当前酒馆标签页中的缓存副本与已保存文件不一致。酒馆处于部分修改状态；请先保存未保存的修改或刷新酒馆，然后重新读取当前角色并预览后再应用。',
-    'completion.partialStopped': '写入中途停止：已确认 {confirmed} 次写入，其余未提交。酒馆处于部分修改状态；请重新读取当前角色并预览后再应用。',
-    'completion.partialUnknown': '写入中途停止：{submitted} 次写入中已确认 {confirmed} 次，最后一次写入（{target}）是否生效未知。请重新打开工坊并读取当前角色，确认后再重新应用。',
-    'completion.unknown': '写入（{target}）的结果已丢失，无法确定是否生效。请重新打开工坊并读取当前角色，确认后再重新应用。',
+    'completion.progress': '{submitted} 次写入中已确认 {confirmed} 次。{outcome}{recovery}',
+    'completion.partialStopped': '已提交的 {confirmed} 次写入均已确认，其余未提交。{outcome}{recovery}',
+    'completion.notApplied': '失败的写入（{target}）未生效。{outcome}',
+    'completion.partialChange': '酒馆中已有部分修改。',
+    'completion.uncertain': '{write}是否生效未知。',
+    'completion.write': '写入（{target}）',
+    'completion.earlierWrite': '先前的写入（{target}）',
+    'completion.earlierWrites': '先前的写入',
     'writeTarget.character-regexes': '角色 Regex',
     'writeTarget.character-scripts': '角色脚本',
     'writeTarget.primary-worldbook': '主世界书词条开关',
@@ -364,10 +374,16 @@ const tavernActionMessages = defineMessages({
 });
 
 type TavernActionMessageKey = keyof typeof tavernActionMessages.en;
+type TavernActionText = (key: TavernActionMessageKey, parameters?: Readonly<Record<string, string | number>>) => string;
+type WriteCompletion = NonNullable<ReturnType<typeof workshopTavernApplyCompletion>>;
+
+function writeWasNotApplied(outcome: WriteCompletion['writes'][number]['outcome'] | undefined): boolean {
+  return outcome === 'conflict-not-applied' || outcome === 'not-submitted';
+}
 
 function formatDiagnostic(
   diagnostic: WorkshopTavernFailureDiagnostic | undefined,
-  text: (key: TavernActionMessageKey, parameters?: Readonly<Record<string, string | number>>) => string,
+  text: TavernActionText,
 ): string {
   if (diagnostic === undefined) return '';
   const field = diagnostic.field === undefined
@@ -395,33 +411,30 @@ function formatDiagnostic(
  * completion never as safe to retry. Null when the host sent no completion.
  */
 function formatApplyCompletion(
-  error: WorkshopTavernBridgeActionError,
-  text: (key: TavernActionMessageKey, parameters?: Readonly<Record<string, string | number>>) => string,
+  persistence: WriteCompletion | null,
+  recovery: string,
+  text: TavernActionText,
 ): string | null {
-  const persistence = workshopTavernApplyCompletion(error);
   const failed = persistence?.writes.at(-1);
-  if (
-    persistence === null
-    || failed === undefined
-    || (persistence.completion !== 'partial-confirmed'
-      && persistence.completion !== 'partial-unknown'
-      && persistence.completion !== 'unknown')
-  ) return null;
-  const parameters = {
-    confirmed: persistence.confirmedWriteCount,
-    submitted: persistence.writes.length + persistence.omittedWriteCount,
-    target: text(`writeTarget.${failed.target}`),
-  };
-  switch (persistence.completion) {
-    case 'partial-confirmed':
-      // Every submitted write was confirmed; the rest were never submitted.
-      if (failed.outcome === 'confirmed') return text('completion.partialStopped', parameters);
-      return error.diagnostic?.reason === 'conflict-cache-diverged'
-        ? text('completion.partialConfirmedCacheDiverged', parameters)
-        : text('completion.partialConfirmed', parameters);
-    case 'partial-unknown': return text('completion.partialUnknown', parameters);
-    case 'unknown': return text('completion.unknown', parameters);
+  if (persistence === null || failed === undefined) return null;
+  const { completion, writes, confirmedWriteCount: confirmed, omittedWriteCount } = persistence;
+  if (completion !== 'partial-confirmed' && completion !== 'partial-unknown' && completion !== 'unknown') return null;
+
+  let outcome: string;
+  if (completion === 'partial-confirmed') {
+    outcome = text('completion.partialChange');
+    if (failed.outcome === 'confirmed') return text('completion.partialStopped', { confirmed, recovery, outcome });
+  } else {
+    const uncertain = writes.filter((write) => write.outcome === 'unknown').at(-1);
+    const write = uncertain === undefined
+      ? text('completion.earlierWrites')
+      : text(uncertain === failed ? 'completion.write' : 'completion.earlierWrite', { target: text(`writeTarget.${uncertain.target}`) });
+    outcome = text('completion.uncertain', { write });
   }
+  if (writeWasNotApplied(failed.outcome)) {
+    outcome = text('completion.notApplied', { target: text(`writeTarget.${failed.target}`), outcome });
+  }
+  return text('completion.progress', { confirmed, submitted: writes.length + omittedWriteCount, outcome, recovery });
 }
 
 /**
@@ -488,8 +501,10 @@ export function presentWorkshopTavernActionError(
     return failed(text('maintenanceUnsupported'));
   }
   if (!(error instanceof WorkshopTavernBridgeActionError)) return failed(text('unfinished'));
+  const persistence = workshopTavernApplyCompletion(error);
   if (error.partial && error.diagnostic?.stage === 'apply-write'
-    && error.diagnostic.reason === 'host-operation-timeout') {
+    && error.diagnostic.reason === 'host-operation-timeout' && persistence?.completion !== 'partial-confirmed'
+    && !writeWasNotApplied(persistence?.writes.at(-1)?.outcome)) {
     return failed(text('writeConfirmationTimedOut')) + formatDiagnostic(error.diagnostic, text);
   }
   if (
@@ -498,7 +513,6 @@ export function presentWorkshopTavernActionError(
   ) {
     // A write Tavern acknowledged stays unconfirmed until the final comparison
     // matches, so a host that reports one never says the content was written.
-    const persistence = workshopTavernApplyCompletion(error);
     if (persistence?.completion === 'unknown' || persistence?.completion === 'partial-unknown') {
       return failed(text('finalVerificationUnconfirmedWrites', {
         confirmed: persistence.confirmedWriteCount,
@@ -517,24 +531,26 @@ export function presentWorkshopTavernActionError(
         : text('finalVerificationUnfinished');
     return failed(outcome) + formatDiagnostic(error.diagnostic, text);
   }
-  const completion = formatApplyCompletion(error, text);
-  if (completion !== null) return failed(completion) + formatDiagnostic(error.diagnostic, text);
-  const partial = error.partial
-    && error.controllerCode !== 'partial-apply'
-    && error.controllerCode !== 'apply-outcome-unknown'
-    ? text('partialChange')
-    : '';
-  const message = error.diagnostic?.reason === 'conflict-cache-diverged'
-    ? text(error.partial ? 'cacheDivergedPartial' : 'cacheDivergedNotWritten')
-    : error.controllerCode === 'write-failed' && !error.partial
+  const cacheDiverged = error.diagnostic?.reason === 'conflict-cache-diverged';
+  const uncertain = persistence?.completion === 'unknown' || persistence?.completion === 'partial-unknown';
+  const recovery = text(cacheDiverged ? 'recovery.cacheDiverged' : uncertain ? 'recovery.verify' : 'recovery.preview');
+  if (cacheDiverged && !error.partial) {
+    return failed(text('cacheDivergedNotWritten', { reason: text('reason.conflict-cache-diverged'), recovery }))
+      + formatDiagnostic({ ...error.diagnostic, reason: undefined }, text);
+  }
+  const diagnostic = formatDiagnostic(error.diagnostic, text);
+  const completion = formatApplyCompletion(persistence, recovery, text);
+  if (completion !== null) return failed(completion) + diagnostic;
+  if (cacheDiverged || error.controllerCode === 'partial-apply') {
+    return failed(text('controller.partial-apply', { recovery })) + diagnostic;
+  }
+  const partial = error.partial && error.controllerCode !== 'apply-outcome-unknown' ? text('partialChange') : '';
+  const message = error.controllerCode === 'write-failed' && !error.partial
     ? text('preflightUnfinished')
-    : error.controllerCode === 'host-incompatible'
-    && error.diagnostic?.stage === 'artifact-verification'
-    ? text('runtimeVerificationFailed')
-    : text(hostReadFailureMessageKey(error));
-  return failed(message)
-    + formatDiagnostic(error.diagnostic, text)
-    + partial;
+    : error.controllerCode === 'host-incompatible' && error.diagnostic?.stage === 'artifact-verification'
+      ? text('runtimeVerificationFailed')
+      : text(hostReadFailureMessageKey(error));
+  return failed(message) + diagnostic + partial;
 }
 
 export function shouldReportWorkshopTavernActionError(

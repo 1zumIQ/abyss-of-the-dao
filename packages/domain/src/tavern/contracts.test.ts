@@ -35,6 +35,7 @@ import {
   projectWorkshopTavernWorldbookObservableV1,
   projectWorkshopTavernWorldbookObservableV2,
   boundWorkshopTavernFailureEvidenceV3,
+  workshopTavernCacheConflictFieldNameSchemaV1,
   workshopTavernConnectionRequestCodec,
   workshopTavernFrameMessageCodec,
   workshopTavernFrameMessageDataSchemaV1,
@@ -1261,14 +1262,15 @@ describe('Workshop Tavern protocol codecs', () => {
           },
           cacheConflict: {
             status: 'recorded' as const,
-            cachedEntryCount: 101,
-            persistedEntryCount: 102,
+            entryCounts: { cached: 101, expected: 102 },
+            baseline: 'superseded' as const,
             differences: [
-              { kind: 'book-field-changed' as const, field: 'extensions' },
-              { kind: 'entry-cached-only' as const, uid: 101 },
-              { kind: 'entry-persisted-only' as const, uid: 102 },
-              { kind: 'entry-field-changed' as const, uid: 5, field: 'content' },
-              { kind: 'entry-field-cached-only' as const, uid: 5, field: null },
+              { scope: 'book' as const, change: 'shape-mismatch' as const },
+              { scope: 'book' as const, change: 'changed' as const, field: 'extensions' },
+              { scope: 'entry' as const, change: 'cached-only' as const, uid: 101 },
+              { scope: 'entry' as const, change: 'expected-only' as const, uid: 102 },
+              { scope: 'entry' as const, change: 'changed' as const, uid: 5, field: 'content' },
+              { scope: 'entry' as const, change: 'cached-only' as const, uid: 5, field: null },
             ],
             truncated: false,
           },
@@ -1280,24 +1282,37 @@ describe('Workshop Tavern protocol codecs', () => {
         .toEqual(conflictWithEvidence);
       // Shipped v9 and v10 evidence schemas are strict and reject cacheConflict.
       for (const schemaVersion of [9, 10]) {
-        expect(workshopTavernHostMessageCodec.safeDecode({ schemaVersion, data: conflictWithEvidence }).success).toBe(false);
+        expect(workshopTavernHostMessageCodec.safeDecode({ schemaVersion, data: { ...failure, evidence: conflictWithEvidence.evidence } }).success).toBe(false);
       }
       // Rejects unbounded lists, private values and non-identifier field names.
       const tooMany = Array.from(
         { length: WORKSHOP_TAVERN_CACHE_CONFLICT_DIFFERENCE_LIMIT + 1 },
-        (_, uid) => ({ kind: 'entry-cached-only' as const, uid }),
+        (_, uid) => ({ scope: 'entry' as const, change: 'cached-only' as const, uid }),
       );
       for (const invalid of [
         { status: 'recorded', differences: [], truncated: false },
         { status: 'recorded', differences: tooMany, truncated: true },
-        { status: 'recorded', differences: [{ kind: 'entry-field-changed', uid: 1, field: 'bad key!' }], truncated: false },
-        { status: 'recorded', differences: [{ kind: 'entry-field-changed', uid: -1, field: 'content' }], truncated: false },
-        { status: 'recorded', differences: [{ kind: 'entry-field-changed', uid: 1, field: 'content', value: 'secret' }], truncated: false },
+        { ...conflictWithEvidence.evidence.cacheConflict, entryCounts: { cached: 101 } },
+        { ...conflictWithEvidence.evidence.cacheConflict, entryCounts: { expected: 102 } },
+        { ...conflictWithEvidence.evidence.cacheConflict, differences: [{ scope: 'entry', change: 'changed', uid: 1 }] },
+        { ...conflictWithEvidence.evidence.cacheConflict, differences: [{ scope: 'book', change: 'shape-mismatch', field: null }] },
+        { status: 'recorded', differences: [{ scope: 'entry', change: 'changed', uid: 1, field: 'bad key!' }], truncated: false },
+        { status: 'recorded', differences: [{ scope: 'entry', change: 'changed', uid: -1, field: 'content' }], truncated: false },
+        { status: 'recorded', differences: [{ scope: 'entry', change: 'changed', uid: 1, field: 'content', value: 'secret' }], truncated: false },
       ]) {
         expect(workshopTavernHostMessageCodec.safeDecode({
           schemaVersion: 11,
           data: { ...conflictWithEvidence, evidence: { cacheConflict: invalid } },
         }).success).toBe(false);
+      }
+    });
+
+    it('admits bounded identifier field names in cache-conflict reports', () => {
+      for (const name of ['_field-1', 'a'.repeat(64)]) {
+        expect(workshopTavernCacheConflictFieldNameSchemaV1.safeParse(name).success).toBe(true);
+      }
+      for (const name of ['1field', 'nested.value', 'a'.repeat(65)]) {
+        expect(workshopTavernCacheConflictFieldNameSchemaV1.safeParse(name).success).toBe(false);
       }
     });
 
