@@ -379,6 +379,7 @@ function persistsAsWorldbook(value: unknown): boolean {
 const AT_DEPTH_POSITION = WORLD_BOOK_POSITION_TYPES.indexOf('at_depth');
 const EDITOR_GROUP_WEIGHT_MIN = 1;
 const EDITOR_GROUP_WEIGHT_MAX = 10_000;
+const EDITOR_TRIGGER_ORDER = ['normal', 'continue', 'impersonate', 'swipe', 'regenerate', 'quiet'] as const;
 const CANONICAL_UINT = /^(?:0|[1-9][0-9]*)$/u;
 /** SillyTavern skips a timed effect whose value is falsy. */
 const isNoTimedEffect = (value: unknown) => value === undefined || value === null || value === 0;
@@ -408,13 +409,25 @@ function sameTriggerSet(value: unknown, persisted: unknown): boolean {
     && [...stored].every((trigger) => actual.has(trigger));
 }
 
+function isEditorTriggerSequence(value: unknown): boolean {
+  if (!Array.isArray(value)) return false;
+  let previous = -1;
+  for (const item of value) {
+    if (typeof item !== 'string') return false;
+    const index = EDITOR_TRIGGER_ORDER.indexOf(item as (typeof EDITOR_TRIGGER_ORDER)[number]);
+    if (index <= previous) return false;
+    previous = index;
+  }
+  return true;
+}
+
 type HostRecord = Record<string, unknown>;
 
 interface UnsavedEditorFieldRule {
   tolerates(cached: unknown, persisted: unknown, persistedEntry: HostRecord): boolean;
   originalDataPath?: readonly string[];
   /** Defaults to tolerates. Backfills and drawer handlers can produce different values. */
-  mirrors?(cached: unknown): boolean;
+  mirrors?(cached: unknown, persisted: unknown): boolean;
 }
 
 const timedEffect = {
@@ -422,6 +435,11 @@ const timedEffect = {
   mirrors: (cached: unknown) => typeof cached === 'number',
 };
 const enabledControl = (cached: unknown) => cached === true;
+const isBoolean = (value: unknown) => typeof value === 'boolean';
+const isNullableBoolean = (value: unknown) => value === null || typeof value === 'boolean';
+const isString = (value: unknown) => typeof value === 'string';
+const isNumber = (value: unknown) => typeof value === 'number';
+const isNullableNumber = (value: unknown) => value === null || typeof value === 'number';
 
 /** Native noSave inputs and the paths their handlers pass to setWIOriginalDataValue. */
 const unsavedEditorFieldRules = new Map<string, UnsavedEditorFieldRule>([
@@ -435,14 +453,15 @@ const unsavedEditorFieldRules = new Map<string, UnsavedEditorFieldRule>([
     originalDataPath: ['extensions', 'role'],
   }],
   ['selective', { tolerates: enabledControl, originalDataPath: ['selective'] }],
-  ['addMemo', { tolerates: enabledControl }],
+  ['addMemo', { tolerates: (cached, persisted) => cached === true || (persisted === undefined && cached === false) }],
   ['useProbability', { tolerates: enabledControl }],
   ['characterFilter', {
     tolerates: (cached, persisted) => cached === undefined
       ? persisted === null || isEmptyInclusiveFilter(persisted)
       : (persisted === undefined || persisted === null) && sameHostValue(cached, { isExclude: false, names: [], tags: [] }),
     originalDataPath: ['character_filter'],
-    mirrors: (cached) => cached === undefined,
+    mirrors: (cached, persisted) => cached === undefined
+      || (isRecord(cached) && sameHostValue(cached, persisted) && !isEmptyInclusiveFilter(cached)),
   }],
   ['group', {
     tolerates: (cached, persisted) => typeof persisted === 'string'
@@ -459,14 +478,48 @@ const unsavedEditorFieldRules = new Map<string, UnsavedEditorFieldRule>([
     },
     originalDataPath: ['extensions', 'group_weight'],
   }],
-  ['triggers', { tolerates: sameTriggerSet, originalDataPath: ['extensions', 'triggers'] }],
+  ['triggers', {
+    tolerates: sameTriggerSet,
+    originalDataPath: ['extensions', 'triggers'],
+    mirrors: isEditorTriggerSequence,
+  }],
   ['delayUntilRecursion', {
     tolerates: (cached, persisted) => (cached === false && (isNoTimedEffect(persisted) || persisted === false))
       || (cached === 0 && persisted === undefined),
     originalDataPath: ['extensions', 'delay_until_recursion'],
-    mirrors: (cached) => cached === false,
+    mirrors: (cached, persisted) => cached === false
+      || (sameHostValue(cached, persisted) && (cached === true || (typeof cached === 'number' && cached > 0))),
   }],
 ]);
+
+/** Native noSave controls that mirror an unchanged entry field into originalData. */
+const unchangedOriginalDataMirrors: readonly (readonly [string, readonly string[], (value: unknown) => boolean])[] = [
+  ['comment', ['comment'], isString],
+  ['content', ['content'], isString],
+  ['order', ['insertion_order'], isNumber],
+  ['probability', ['extensions', 'probability'], isNullableNumber],
+  ['depth', ['extensions', 'depth'], isNullableNumber],
+  ['position', ['extensions', 'position'], isNumber],
+  ['constant', ['constant'], isBoolean],
+  ['vectorized', ['extensions', 'vectorized'], isBoolean],
+  ['selectiveLogic', ['selectiveLogic'], isNumber],
+  ['outletName', ['extensions', 'outlet_name'], isString],
+  ['scanDepth', ['extensions', 'scan_depth'], isNullableNumber],
+  ['groupOverride', ['extensions', 'group_override'], isBoolean],
+  ['excludeRecursion', ['extensions', 'exclude_recursion'], isBoolean],
+  ['preventRecursion', ['extensions', 'prevent_recursion'], isBoolean],
+  ['caseSensitive', ['extensions', 'case_sensitive'], isNullableBoolean],
+  ['matchWholeWords', ['extensions', 'match_whole_words'], isNullableBoolean],
+  ['useGroupScoring', ['extensions', 'use_group_scoring'], isNullableBoolean],
+  ['matchPersonaDescription', ['extensions', 'match_persona_description'], isBoolean],
+  ['matchCharacterDescription', ['extensions', 'match_character_description'], isBoolean],
+  ['matchCharacterPersonality', ['extensions', 'match_character_personality'], isBoolean],
+  ['matchCharacterDepthPrompt', ['extensions', 'match_character_depth_prompt'], isBoolean],
+  ['matchScenario', ['extensions', 'match_scenario'], isBoolean],
+  ['matchCreatorNotes', ['extensions', 'match_creator_notes'], isBoolean],
+  ['automationId', ['extensions', 'automation_id'], isString],
+  ['ignoreBudget', ['extensions', 'ignore_budget'], isBoolean],
+];
 
 function safeCacheConflictField(field: string): string | null {
   return workshopTavernCacheConflictFieldNameSchemaV1.safeParse(field).success ? field : null;
@@ -522,11 +575,21 @@ function matchesOriginalData(
     for (const [field, rule] of unsavedEditorFieldRules) {
       if (!rule.originalDataPath) continue;
       const value = entry[field];
-      const initialized = rule.tolerates(value, stored[field], stored);
-      if (!(rule.mirrors?.(value) ?? initialized)) continue;
-      if (initialized || sameHostValue(value, stored[field])) {
+      const storedValue = stored[field];
+      const initialized = rule.tolerates(value, storedValue, stored);
+      if (!(rule.mirrors?.(value, storedValue) ?? initialized)) continue;
+      if (initialized || sameHostValue(value, storedValue)) {
         applyEditorMirror(mirror, original, rule.originalDataPath, value);
       }
+    }
+    for (const [field, path, isHandlerValue] of unchangedOriginalDataMirrors) {
+      const value = entry[field];
+      if (isHandlerValue(value) && sameHostValue(value, stored[field])) {
+        applyEditorMirror(mirror, original, path, value);
+      }
+    }
+    if (typeof entry.position === 'number' && sameHostValue(entry.position, stored.position)) {
+      applyEditorMirror(mirror, original, ['position'], entry.position === 0 ? 'before_char' : 'after_char');
     }
   }
   return sameHostValue(cached, expected);
