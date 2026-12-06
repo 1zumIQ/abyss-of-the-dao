@@ -170,15 +170,18 @@ const tavernActionMessages = defineMessages({
     'reason.inspection-expired': 'The installation check is out of date',
     'reason.repair-unsupported': 'The selected repair is not offered for this installation',
     'reason.repair-postcondition': 'The repairs would leave the current card unresolved',
-    'reason.conflict-cache-diverged': 'Tavern holds an unsaved local edit of this target',
+    'reason.conflict-cache-diverged': 'This Tavern tab holds a cached copy that differs from the saved target',
     'reason.conflict-target-exists': 'A target to create already exists in Tavern',
     'reason.conflict-target-changed': 'The saved target changed after it was read',
     'reason.conflict-unclassified': 'Tavern refused the write without naming the changed check',
+    'cacheDivergedNotWritten': 'This Tavern tab\'s cached copy differs from the saved file, so nothing was written. Save any unsaved edits or reload Tavern, then read the character again and preview.',
+    'cacheDivergedPartial': 'Writing failed partway through because this Tavern tab\'s cached copy differs from the saved file; local state may have changed partially. Save any unsaved edits or reload Tavern, then read the character again and preview before continuing.',
     'field.primary-worldbooks': 'Character main worldbook entries',
     'field.snapshot-blocked': 'Character readability',
     'diagnosticPackage': ', extension: {packageId}',
     'diagnosticEntry': ', extension: {packageId}, entry: {entryId}',
     'completion.partialConfirmed': 'Writing stopped partway: {confirmed} of {submitted} writes confirmed; the failed write ({target}) was not applied. Tavern holds a partial change; read the character again and preview before applying.',
+    'completion.partialConfirmedCacheDiverged': 'Writing stopped partway: {confirmed} of {submitted} writes confirmed; the failed write ({target}) was not applied because this Tavern tab\'s cached copy differs from the saved file. Tavern holds a partial change; save any unsaved edits or reload Tavern, then read the character again and preview before applying.',
     'completion.partialStopped': 'Writing stopped partway: all {confirmed} submitted writes confirmed; the rest were never submitted. Tavern holds a partial change; read the character again and preview before applying.',
     'completion.partialUnknown': 'Writing stopped partway: {confirmed} of {submitted} writes confirmed; whether the last write ({target}) took effect is unknown. Reopen Workshop and read the character to verify before applying again.',
     'completion.unknown': 'The result of the write ({target}) was lost; whether it took effect is unknown. Reopen Workshop and read the character to verify before applying again.',
@@ -336,15 +339,18 @@ const tavernActionMessages = defineMessages({
     'reason.inspection-expired': '安装检查结果已过期',
     'reason.repair-unsupported': '此安装不提供所选修复',
     'reason.repair-postcondition': '这些修复会让当前角色仍处于未解决状态',
-    'reason.conflict-cache-diverged': '酒馆中有此目标尚未保存的本地修改',
+    'reason.conflict-cache-diverged': '当前酒馆标签页中的缓存副本与已保存目标不一致',
     'reason.conflict-target-exists': '要创建的目标已存在于酒馆中',
     'reason.conflict-target-changed': '已保存的目标在读取后发生了变化',
     'reason.conflict-unclassified': '酒馆拒绝了写入，但未说明是哪项检查发生变化',
+    'cacheDivergedNotWritten': '当前酒馆标签页中的缓存副本与已保存文件不一致，未写入任何修改。请先保存未保存的修改或刷新酒馆，然后重新读取当前角色并预览。',
+    'cacheDivergedPartial': '写入中途失败，因为当前酒馆标签页中的缓存副本与已保存文件不一致；本地状态可能已部分改变。请先保存未保存的修改或刷新酒馆，然后重新读取当前角色并预览后再继续。',
     'field.primary-worldbooks': '角色主世界书词条',
     'field.snapshot-blocked': '角色可读状态',
     'diagnosticPackage': '，扩展：{packageId}',
     'diagnosticEntry': '，扩展：{packageId}，条目：{entryId}',
     'completion.partialConfirmed': '写入中途停止：{submitted} 次写入中已确认 {confirmed} 次，失败的写入（{target}）未生效。酒馆处于部分修改状态；请重新读取当前角色并预览后再应用。',
+    'completion.partialConfirmedCacheDiverged': '写入中途停止：{submitted} 次写入中已确认 {confirmed} 次，失败的写入（{target}）未生效，因为当前酒馆标签页中的缓存副本与已保存文件不一致。酒馆处于部分修改状态；请先保存未保存的修改或刷新酒馆，然后重新读取当前角色并预览后再应用。',
     'completion.partialStopped': '写入中途停止：已确认 {confirmed} 次写入，其余未提交。酒馆处于部分修改状态；请重新读取当前角色并预览后再应用。',
     'completion.partialUnknown': '写入中途停止：{submitted} 次写入中已确认 {confirmed} 次，最后一次写入（{target}）是否生效未知。请重新打开工坊并读取当前角色，确认后再重新应用。',
     'completion.unknown': '写入（{target}）的结果已丢失，无法确定是否生效。请重新打开工坊并读取当前角色，确认后再重新应用。',
@@ -409,8 +415,9 @@ function formatApplyCompletion(
   switch (persistence.completion) {
     case 'partial-confirmed':
       // Every submitted write was confirmed; the rest were never submitted.
-      return failed.outcome === 'confirmed'
-        ? text('completion.partialStopped', parameters)
+      if (failed.outcome === 'confirmed') return text('completion.partialStopped', parameters);
+      return error.diagnostic?.reason === 'conflict-cache-diverged'
+        ? text('completion.partialConfirmedCacheDiverged', parameters)
         : text('completion.partialConfirmed', parameters);
     case 'partial-unknown': return text('completion.partialUnknown', parameters);
     case 'unknown': return text('completion.unknown', parameters);
@@ -517,7 +524,9 @@ export function presentWorkshopTavernActionError(
     && error.controllerCode !== 'apply-outcome-unknown'
     ? text('partialChange')
     : '';
-  const message = error.controllerCode === 'write-failed' && !error.partial
+  const message = error.diagnostic?.reason === 'conflict-cache-diverged'
+    ? text(error.partial ? 'cacheDivergedPartial' : 'cacheDivergedNotWritten')
+    : error.controllerCode === 'write-failed' && !error.partial
     ? text('preflightUnfinished')
     : error.controllerCode === 'host-incompatible'
     && error.diagnostic?.stage === 'artifact-verification'

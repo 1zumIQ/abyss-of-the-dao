@@ -7,7 +7,7 @@ import {
   type WorkshopTavernApplyPlanV2,
   type WorkshopTavernArtifactTransferV1,
   type WorkshopTavernFailureDiagnostic,
-  type WorkshopTavernFailureEvidenceV2,
+  type WorkshopTavernFailureEvidenceV3,
   type WorkshopTavernFrameMessage,
   type WorkshopTavernHostMessage,
   type WorkshopTavernInstallationInspectionV1,
@@ -210,7 +210,7 @@ type ApplyOutcome =
     code: Extract<WorkshopTavernHostMessage, { type: 'failure' }>['code'];
     partial: boolean;
     diagnostic?: WorkshopTavernFailureDiagnostic;
-    evidence: WorkshopTavernFailureEvidenceV2;
+    evidence: WorkshopTavernFailureEvidenceV3;
   }>;
 
 function verifiedRegistryAuthorityIsCurrent(
@@ -1127,6 +1127,32 @@ export class WorkshopTavernController {
       // an overflow is the same refusal as at preparation, not a host fault.
       const { regexMutation, scriptMutation, primarySwitches } =
         buildCapacityCheckedMutations(prepared, this.#createOpaqueId, preflight);
+
+      const primaryWrites = [...primarySwitches].filter(([, changes]) => (
+        !changes.every((change) => change.expectedEnabled === change.enabled)
+      ));
+      const managedTarget = prepared.targetState.managedWorldbook!;
+      const writesManagedWorldbook = managedTarget !== prepared.sourceState.managedWorldbook;
+
+      // Check the page cache of every Worldbook this apply will write before
+      // mutating character Regexes or scripts, so an existing cache conflict
+      // leaves zero writes on disk. Submission still rechecks the cache.
+      if (this.#adapter.checkWorldbookCache !== undefined) {
+        failureDiagnostic = { stage: 'apply-preflight', field: 'worldbook' };
+        for (const [name] of primaryWrites) {
+          await this.#adapter.checkWorldbookCache(name, findWorldbook(preflight.state, name) ?? null);
+        }
+        if (writesManagedWorldbook) {
+          await this.#adapter.checkWorldbookCache(
+            managedTarget.name,
+            findWorldbook(preflight.state, managedTarget.name) ?? null,
+          );
+        }
+      }
+      if (!this.#isActionCurrent(actionEpoch)) {
+        throw new TypeError('Controller session was invalidated');
+      }
+
       this.#activeApplyMutating = true;
       this.#emit(emit, {
         type: 'apply-state',
@@ -1153,10 +1179,7 @@ export class WorkshopTavernController {
         );
       }
 
-      for (const [name, changes] of primarySwitches) {
-        if (changes.every((change) => change.expectedEnabled === change.enabled)) {
-          continue;
-        }
+      for (const [name, changes] of primaryWrites) {
         await writeMutation(
           'worldbook', 'primary-worldbook',
           (assertCanSubmit) => this.#adapter.setWorldbookEntriesEnabled(
@@ -1168,8 +1191,7 @@ export class WorkshopTavernController {
         );
       }
 
-      const managedTarget = prepared.targetState.managedWorldbook!;
-      if (managedTarget !== prepared.sourceState.managedWorldbook) {
+      if (writesManagedWorldbook) {
         const expectedManagedWorldbook = findWorldbook(preflight.state, managedTarget.name) ?? null;
         await writeMutation(
           'worldbook', 'managed-worldbook',
@@ -1321,6 +1343,7 @@ export class WorkshopTavernController {
           : this.#closed
             ? 'session-invalid'
             : !this.#isActionCurrent(actionEpoch) ? 'cancelled' : 'write-failed';
+    const evidence = wireFailureEvidence({ error, ledger, persistence, verification });
     if (code === 'session-invalid' || code === 'cancelled') {
       // Nothing was written: the mutation stopped because its session ended.
       action.end(code);
@@ -1332,6 +1355,7 @@ export class WorkshopTavernController {
         ...(ledger === undefined ? {} : { ledger }),
         persistence,
         verification,
+        ...(evidence.cacheConflict === undefined ? {} : { cacheConflict: evidence.cacheConflict }),
       });
     }
     const outcome: ApplyOutcome = {
@@ -1340,7 +1364,7 @@ export class WorkshopTavernController {
       partial: mutated,
       diagnostic,
       // The same facts the Tavern runtime reported, so the page agrees with it.
-      evidence: wireFailureEvidence({ error, ledger, persistence, verification }),
+      evidence,
     };
     this.#recordOutcome(input.actionId, outcome);
     this.#replayOutcome(input.emit, input.actionId, outcome);
@@ -1650,7 +1674,7 @@ export class WorkshopTavernController {
     code: Extract<WorkshopTavernHostMessage, { type: 'failure' }>['code'],
     partial: boolean,
     diagnostic?: WorkshopTavernFailureDiagnostic,
-    evidence: WorkshopTavernFailureEvidenceV2 = {},
+    evidence: WorkshopTavernFailureEvidenceV3 = {},
   ): void {
     this.#emit(emit, {
       type: 'failure',

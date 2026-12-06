@@ -1,3 +1,5 @@
+import type { WorkshopTavernRecordedCacheConflictEvidenceV1 } from '@daoyuan/domain/tavern';
+
 import { withHostReadDeadline } from './deadline';
 import { throwMutationConflict, WorkshopTavernHostError } from './errors';
 import { hostCapabilityUnavailable, requireHostFunction } from './host-function';
@@ -6,10 +8,15 @@ import type { HostOperationScope } from './scope';
 import { isHostRecord } from './values';
 
 export type WorldInfoModuleLoader = (owner: Window) => Promise<unknown>;
+/**
+ * Null when the cached working copy matches the preflight document; otherwise
+ * bounded differences that caused the refusal.
+ */
+export type WorldbookCacheChecker = (raw: unknown) => WorkshopTavernRecordedCacheConflictEvidenceV1 | null;
 export type WorldbookSaveOptions = Readonly<{
   onSubmissionStarted: () => void;
-  /** Whether the current working copy holds the preflight document without an unsaved local edit. */
-  matchesCached: (raw: unknown) => boolean;
+  /** Checks whether the current working copy holds the preflight document. */
+  checkCached: WorldbookCacheChecker;
   /** Bounds pre-submission host flush work so an unrelated listener cannot deadlock admission. */
   scope?: HostOperationScope;
 }>;
@@ -147,14 +154,11 @@ function handOverWorkingCopy(
   };
 }
 
-export async function persistWorldbook(
+async function loadActiveWorldInfoCache(
   owner: Window,
   context: Record<string, unknown>,
   load: WorldInfoModuleLoader,
-  name: string,
-  data: unknown,
-  { matchesCached, onSubmissionStarted, scope }: WorldbookSaveOptions,
-): Promise<void> {
+) {
   const read = requireHostFunction(context, 'loadWorldInfo');
   const module = await load(owner);
   if (!isHostRecord(module) || module.loadWorldInfo !== read) {
@@ -165,15 +169,52 @@ export async function persistWorldbook(
   const has = requireHostFunction(cache, 'has');
   const get = requireHostFunction(cache, 'get');
   const set = requireHostFunction(cache, 'set');
+  return { module, cache, has, get, set };
+}
+
+/**
+ * Read-only preflight check of SillyTavern's active `worldInfoCache` against
+ * the durable preflight document. Leaves the cache and pending saves untouched;
+ * throws a `cache-diverged` conflict carrying bounded differences on mismatch.
+ */
+export async function checkWorldbookCache(
+  owner: Window,
+  context: Record<string, unknown>,
+  load: WorldInfoModuleLoader,
+  name: string,
+  checkCached: WorldbookCacheChecker,
+): Promise<void> {
+  const { cache, has, get } = await loadActiveWorldInfoCache(owner, context, load);
+  if (has.call(cache, name) !== true) return;
+  const conflict = checkCached(get.call(cache, name));
+  if (conflict !== null) {
+    throwMutationConflict('Workshop Worldbook cache differs from persisted book', 'cache-diverged', conflict);
+  }
+}
+
+export async function persistWorldbook(
+  owner: Window,
+  context: Record<string, unknown>,
+  load: WorldInfoModuleLoader,
+  name: string,
+  data: unknown,
+  { checkCached, onSubmissionStarted, scope }: WorldbookSaveOptions,
+): Promise<void> {
+  const { module, cache, has, get, set } = await loadActiveWorldInfoCache(owner, context, load);
   const source = context.eventSource;
   if (!isHostRecord(source)) throw hostCapabilityUnavailable('World Info events');
   const emit = requireHostFunction(source, 'emit');
 
   const hasWorkingCopy = () => has.call(cache, name) === true;
-  const matchesPreflight = () => matchesCached(get.call(cache, name));
+  const checkPreflight = () => checkCached(get.call(cache, name));
   const assertCacheMatches = () => {
     const cached = hasWorkingCopy();
-    if (cached && !matchesPreflight()) throwMutationConflict('Workshop Worldbook has a different local edit', 'cache-diverged');
+    if (cached) {
+      const conflict = checkPreflight();
+      if (conflict !== null) {
+        throwMutationConflict('Workshop Worldbook cache differs from persisted book', 'cache-diverged', conflict);
+      }
+    }
     return cached;
   };
   let wasCached = assertCacheMatches();
@@ -196,7 +237,7 @@ export async function persistWorldbook(
   const keepWorkshopDocument = (acknowledged: boolean): void => {
     if (handover?.reattach() === true) return;
     const cached = hasWorkingCopy();
-    if (cached ? !matchesPreflight() : wasCached || !acknowledged) return;
+    if (cached ? checkPreflight() !== null : wasCached || !acknowledged) return;
     const stored = storedWorkingCopy(cache, name);
     const copy = copiedDocument(data);
     if (copy === undefined) set.call(cache, name, data);

@@ -41,10 +41,20 @@ function page(nativeModule: Record<string, unknown> = {}, { preflight = baseline
     loadWorldInfo: context.loadWorldInfo, worldInfoCache: cache, ...nativeModule,
   }));
   const submitted = vi.fn();
+  const checkCached = (raw: unknown) => (
+    isDeepStrictEqual(raw, preflight)
+      ? null
+      : {
+          status: 'recorded' as const,
+          differences: [{ kind: 'entry-field-changed' as const, uid: 3, field: 'content' }],
+          truncated: false,
+        }
+  );
   const save = (scope?: HostOperationScope) => frame.saveWorldbook(book, written, {
-    matchesCached: (raw) => isDeepStrictEqual(raw, preflight), onSubmissionStarted: submitted, scope,
+    checkCached, onSubmissionStarted: submitted, scope,
   });
-  return { cache, disk, eventSource, fetch, saveWorldInfo, submitted, save };
+  const check = () => frame.checkWorldbookCache(book, checkCached);
+  return { cache, disk, eventSource, fetch, saveWorldInfo, submitted, save, check };
 }
 
 /** A SillyTavern page whose own saves go through its shared native debounce. */
@@ -132,8 +142,36 @@ describe('native Worldbook persistence', () => {
     await saveWorldInfo('Other', baseline);
     cache.set(book, localEdit);
 
-    await expect(save()).rejects.toMatchObject({ code: 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT' });
+    await expect(save()).rejects.toMatchObject({
+      code: 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT',
+      conflict: 'cache-diverged',
+      cacheConflict: {
+        status: 'recorded',
+        differences: [{ kind: 'entry-field-changed', uid: 3, field: 'content' }],
+        truncated: false,
+      },
+    });
     expect(submitted).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('checks the active cache read-only without flushing or writing', async () => {
+    const { check, cache, fetch, saveWorldInfo } = tauriPage();
+    await saveWorldInfo('Other', baseline);
+    await expect(check()).resolves.toBeUndefined();
+    cache.set(book, structuredClone(baseline));
+    await expect(check()).resolves.toBeUndefined();
+    cache.set(book, localEdit);
+
+    await expect(check()).rejects.toMatchObject({
+      code: 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT',
+      conflict: 'cache-diverged',
+      cacheConflict: {
+        status: 'recorded',
+        differences: [{ kind: 'entry-field-changed', uid: 3, field: 'content' }],
+        truncated: false,
+      },
+    });
     expect(fetch).not.toHaveBeenCalled();
   });
 
