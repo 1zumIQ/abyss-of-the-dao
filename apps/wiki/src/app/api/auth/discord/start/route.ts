@@ -1,6 +1,5 @@
 import {
   AUTH_FAILURE_ID_HEADER,
-  discordAuthStartResponseCodec,
   encodeDiscordAuthStartResponse,
 } from '@daoyuan/auth/contracts';
 import { NextRequest, NextResponse } from 'next/server';
@@ -50,7 +49,7 @@ export const POST = defineAuthRoute<NextRequest>({
     const response = withoutReferrer(isForm
       ? NextResponse.redirect(authorizeUrl, 303)
       : NextResponse.json(
-          discordAuthStartResponseCodec.currentSchema.parse(encodeDiscordAuthStartResponse({ authorizeUrl })),
+          encodeDiscordAuthStartResponse({ authorizeUrl }),
           { status: 201 },
         ));
     setOAuthStateCookie(

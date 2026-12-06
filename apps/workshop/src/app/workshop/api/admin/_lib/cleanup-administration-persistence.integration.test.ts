@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { eq, sql } from 'drizzle-orm';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
 
 import {
   WORKSHOP_SCRIPT_REVIEW_REPORT_CLEANUP_REPROCESS_EVENT_TYPE,
@@ -8,7 +8,7 @@ import {
 } from '@daoyuan/workshop-administration/domain';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import { publicationFailureCodec } from '@daoyuan/publication/domain/shared';
-import type { WorkshopDatabase, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
 import {
   workshopBlobCleanupBatches,
   workshopBlobCleanupItems,
@@ -18,17 +18,18 @@ import {
   workshopPrivateImageObjects,
   workshopProfileUsage,
   workshopPublisherProfiles,
-  workshopRoleGrants,
   workshopScriptReviewReportCleanups,
   workshopSecurityAuditEvents,
 } from '@daoyuan/database/workshop/schema';
-import {
-  withReplicaFixtureWrites,
-  createWorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
-import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
+import { seedWorkshopPackage } from '@daoyuan/database/testing/workshop/fixtures';
+import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
 
 import { workshopCleanupAdministrationCollaborators } from '@/app/workshop/_lib/cleanup-administration-runtime';
+import {
+  seedWorkshopAccounts,
+  seedWorkshopPackageRelease,
+  openWorkshopPersistenceDatabasePerTest,
+} from '../../../../../../tooling/testing/workshop-persistence-fixture';
 
 import {
   countStalledCleanupIssues,
@@ -65,38 +66,24 @@ const actor: WorkshopActor = Object.freeze({
   roles: ['admin' as const],
 });
 
-let testDatabase: WorkshopPGliteTestDatabase;
+const testDatabase = openWorkshopPersistenceDatabasePerTest();
+const { inTransaction } = testDatabase;
 
 beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
-  await testDatabase.execute(async (database) => {
-    await database.insert(workshopPublisherProfiles).values({
-      profileId: ids.profile,
-      discordSubjectKey: `dsk_v1_${'b'.repeat(64)}`,
-      publisherId: actor.publisherId,
-      lastKnownUsername: 'cleanup-admin',
-      lastKnownDisplayName: 'Cleanup Admin',
-      publicDisplayName: 'Cleanup Admin',
-    });
-    await database.insert(workshopProfileUsage).values({ profileId: ids.profile });
-    await database.insert(workshopRoleGrants).values({
+  await seedWorkshopAccounts(testDatabase, [{
+    profileId: ids.profile,
+    discordSubjectKey: `dsk_v1_${'b'.repeat(64)}`,
+    publisherId: actor.publisherId,
+    lastKnownUsername: 'cleanup-admin',
+    lastKnownDisplayName: 'Cleanup Admin',
+    roleGrants: [{
       roleGrantId: '019b1022-8a8e-7a86-96e8-3d458ac3a0ff',
-      profileId: ids.profile,
       role: 'admin',
       grantSource: 'bootstrap',
-    });
-  });
+      grantedByProfileId: null,
+    }],
+  }]);
 });
-
-afterEach(async () => {
-  await testDatabase.close();
-});
-
-function inTransaction<Result>(
-  operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
-): Promise<Result> {
-  return testDatabase.execute((database) => database.transaction(operation));
-}
 
 async function seedPersistedRows(
   operation: (database: WorkshopDatabase) => Promise<void>,
@@ -333,44 +320,66 @@ describe('Drizzle Workshop cleanup administration', () => {
     ))).resolves.toBe(2);
   });
 
-  it('projects reserved upload expiry at the single upload deadline', async () => {
-    const createdAt = new Date('2030-01-01T07:30:00.000Z');
-    const uploadDeadlineAt = new Date('2030-01-01T07:33:00.000Z');
+  it.each([
+    {
+      state: 'reserved' as const,
+      createdAt: new Date('2030-01-01T07:30:00.000Z'),
+      uploadDeadlineAt: new Date('2030-01-01T07:33:00.000Z'),
+      progress: { reservedBytes: 8 * 1024 * 1024 + 128, updatedAt: new Date('2030-01-01T07:30:00.000Z') },
+    },
+    {
+      state: 'processing' as const,
+      createdAt: new Date('2030-01-01T07:40:00.000Z'),
+      uploadDeadlineAt: new Date('2030-01-01T07:43:00.000Z'),
+      progress: { reservedBytes: 8 * 1024 * 1024, updatedAt: new Date('2030-01-01T07:42:00.000Z') },
+    },
+    {
+      state: 'ready' as const,
+      createdAt: new Date('2030-01-01T07:50:00.000Z'),
+      uploadDeadlineAt: new Date('2030-01-01T07:53:00.000Z'),
+      progress: {
+        reservedBytes: 0,
+        readyAt: new Date('2030-01-01T07:52:00.000Z'),
+        quotaReleasedAt: new Date('2030-01-01T07:51:00.000Z'),
+        updatedAt: new Date('2030-01-01T07:52:00.000Z'),
+      },
+    },
+  ])('projects $state upload expiry at the single upload deadline', async ({
+    state,
+    createdAt,
+    uploadDeadlineAt,
+    progress,
+  }) => {
     await seedPersistedRows(async (database) => {
       await database.insert(workshopImageUploadIntents).values({
         uploadIntentId: ids.uploadIntent,
         clientRequestId: ids.uploadRequest,
         ownerProfileId: ids.profile,
         environment: 'preview',
-        state: 'reserved',
+        state,
         declaredByteLength: 128,
         declaredMediaType: 'image/png',
-        reservedBytes: 8 * 1024 * 1024 + 128,
         privateObjectId: ids.privateObject,
         uploadDeadlineAt,
         createdAt,
-        updatedAt: createdAt,
+        ...progress,
       });
     });
 
     const persistence = createDrizzleCleanupAdministrationPersistence(collaborators);
-    await expect(inTransaction((transaction) => persistence.listUploadCleanup(
+    const list = (now: Date) => inTransaction((transaction) => persistence.listUploadCleanup(
       transaction,
       'preview',
-      new Date(uploadDeadlineAt.getTime() - 1),
-      { cursor: null, limit: 30 },
-    ))).resolves.toMatchObject({ items: [] });
-
-    const result = await inTransaction((transaction) => persistence.listUploadCleanup(
-      transaction,
-      'preview',
-      uploadDeadlineAt,
+      now,
       { cursor: null, limit: 30 },
     ));
+    await expect(list(new Date(uploadDeadlineAt.getTime() - 1))).resolves.toMatchObject({ items: [] });
+
+    const result = await list(uploadDeadlineAt);
     expect(result.items).toHaveLength(1);
     expect(result.items[0]).toMatchObject({
       uploadIntentId: ids.uploadIntent,
-      state: 'reserved',
+      state,
       plannedAt: uploadDeadlineAt.toISOString(),
       overdueMilliseconds: 0,
       scheduling: false,
@@ -382,33 +391,30 @@ describe('Drizzle Workshop cleanup administration', () => {
     const uploadDeadlineAt = new Date('2030-01-01T07:33:00.000Z');
     const packageId = `mod:${actor.publisherId}.thunder`;
     await seedPersistedRows(async (database) => {
-      await database.execute(sql`
-        insert into workshop_packages (
-          package_record_id, type, slug, owner_profile_id, publisher_id,
-          created_by_profile_id, first_published_at, availability_updated_at,
-          created_at, updated_at
-        ) values (
-          ${ids.sourcePackage}, 'mod', 'thunder', ${ids.profile}, ${actor.publisherId},
-          ${ids.profile}, ${createdAt}, ${createdAt}, ${createdAt}, ${createdAt}
-        )
-      `);
+      await seedWorkshopPackage(database, {
+        packageRecordId: ids.sourcePackage,
+        slug: 'thunder',
+        ownerProfileId: ids.profile,
+        publisherId: actor.publisherId,
+        firstPublishedAt: createdAt,
+        availabilityUpdatedAt: createdAt,
+        createdAt,
+        updatedAt: createdAt,
+      });
       for (const [index, version, title] of [[1, '1.0.0', '雷劫'], [2, '1.1.0', '雷劫重制']] as const) {
         const id = (suffix: number) => `019b1022-8a8e-7a86-96e8-3d458ac3a${index}${suffix.toString(16).padStart(2, '0')}`;
-        await database.execute(sql`
-          insert into workshop_package_releases (
-            release_id, release_publication_id, build_id, package_record_id,
-            content_hash, version, display_name, summary, tags, environment,
-            manifest_envelope, manifest_hash, manifest_byte_length,
-            signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
-            published_at
-          ) values (
-            ${id(1)}, ${id(2)}, ${id(3)}, ${ids.sourcePackage},
-            ${String(index).repeat(64)}, ${version}, ${title}, 'Thunder', array[]::text[], 'preview',
-            '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb,
-            ${String(index).repeat(64)}, 1, 'Ed25519', 'preview-key', 'preview', ${id(4)},
-            ${new Date(createdAt.getTime() + index * 60_000)}
-          )
-        `);
+        await seedWorkshopPackageRelease(database, {
+          releaseId: id(1),
+          releasePublicationId: id(2),
+          buildId: id(3),
+          packageRecordId: ids.sourcePackage,
+          contentHash: String(index).repeat(64),
+          version,
+          displayName: title,
+          summary: 'Thunder',
+          artifactObjectId: id(4),
+          publishedAt: new Date(createdAt.getTime() + index * 60_000),
+        });
       }
       await database.insert(workshopImageUploadIntents).values({
         uploadIntentId: ids.uploadIntent,
@@ -458,96 +464,6 @@ describe('Drizzle Workshop cleanup administration', () => {
       publisherLabel: 'Cleanup Admin',
     });
     expect(reply.data.view).not.toHaveProperty('work');
-  });
-
-  it('projects processing upload expiry at the single upload deadline', async () => {
-    const createdAt = new Date('2030-01-01T07:40:00.000Z');
-    const uploadDeadlineAt = new Date('2030-01-01T07:43:00.000Z');
-    await seedPersistedRows(async (database) => {
-      await database.insert(workshopImageUploadIntents).values({
-        uploadIntentId: ids.uploadIntent,
-        clientRequestId: ids.uploadRequest,
-        ownerProfileId: ids.profile,
-        environment: 'preview',
-        state: 'processing',
-        declaredByteLength: 128,
-        declaredMediaType: 'image/png',
-        reservedBytes: 8 * 1024 * 1024,
-        privateObjectId: ids.privateObject,
-        uploadDeadlineAt,
-        createdAt,
-        updatedAt: new Date('2030-01-01T07:42:00.000Z'),
-      });
-    });
-
-    const persistence = createDrizzleCleanupAdministrationPersistence(collaborators);
-    await expect(inTransaction((transaction) => persistence.listUploadCleanup(
-      transaction,
-      'preview',
-      new Date(uploadDeadlineAt.getTime() - 1),
-      { cursor: null, limit: 30 },
-    ))).resolves.toMatchObject({ items: [] });
-
-    const result = await inTransaction((transaction) => persistence.listUploadCleanup(
-      transaction,
-      'preview',
-      uploadDeadlineAt,
-      { cursor: null, limit: 30 },
-    ));
-    expect(result.items).toHaveLength(1);
-    expect(result.items[0]).toMatchObject({
-      uploadIntentId: ids.uploadIntent,
-      state: 'processing',
-      plannedAt: uploadDeadlineAt.toISOString(),
-      overdueMilliseconds: 0,
-      scheduling: false,
-    });
-  });
-
-  it('projects ready upload expiry at the single upload deadline', async () => {
-    const createdAt = new Date('2030-01-01T07:50:00.000Z');
-    const uploadDeadlineAt = new Date('2030-01-01T07:53:00.000Z');
-    await seedPersistedRows(async (database) => {
-      await database.insert(workshopImageUploadIntents).values({
-        uploadIntentId: ids.uploadIntent,
-        clientRequestId: ids.uploadRequest,
-        ownerProfileId: ids.profile,
-        environment: 'preview',
-        state: 'ready',
-        declaredByteLength: 128,
-        declaredMediaType: 'image/png',
-        reservedBytes: 0,
-        privateObjectId: ids.privateObject,
-        uploadDeadlineAt,
-        readyAt: new Date('2030-01-01T07:52:00.000Z'),
-        quotaReleasedAt: new Date('2030-01-01T07:51:00.000Z'),
-        createdAt,
-        updatedAt: new Date('2030-01-01T07:52:00.000Z'),
-      });
-    });
-
-    const persistence = createDrizzleCleanupAdministrationPersistence(collaborators);
-    const beforeDeadline = await inTransaction((transaction) => persistence.listUploadCleanup(
-      transaction,
-      'preview',
-      new Date(uploadDeadlineAt.getTime() - 1),
-      { cursor: null, limit: 30 },
-    ));
-    expect(beforeDeadline.items).toEqual([]);
-
-    const result = await inTransaction((transaction) => persistence.listUploadCleanup(
-      transaction,
-      'preview',
-      uploadDeadlineAt,
-      { cursor: null, limit: 30 },
-    ));
-    expect(result.items).toHaveLength(1);
-    expect(result.items[0]).toMatchObject({
-      uploadIntentId: ids.uploadIntent,
-      plannedAt: uploadDeadlineAt.toISOString(),
-      overdueMilliseconds: 0,
-      scheduling: false,
-    });
   });
 
   it('projects an attached zero-reference canonical object as immediately due', async () => {

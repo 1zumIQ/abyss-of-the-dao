@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps, ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { translate } from '@daoyuan/i18n/core';
 import { ManagementNavigationAccessProvider } from '@daoyuan/workshop-administration/ui/administration-navigation';
 import ConfigurationError from './(consumer)/configurations/error';
 import WorkshopAdministrationError from './(private)/admin/error';
@@ -12,6 +13,9 @@ import AuthoringDashboardError from './(private)/dashboard/error';
 import DraftEditorError from './(private)/drafts/error';
 import WorkshopReviewError from './(private)/review/error';
 import WorkshopError from './error';
+import { messages } from '@/app/workshop/_lib/application-messages';
+
+const t = (key: keyof typeof messages.en) => translate(messages, 'en', key);
 
 // The administration boundary renders inside the management frame, whose rail and menu navigate.
 vi.mock('next/navigation', () => ({
@@ -37,56 +41,56 @@ const cases: readonly {
 }[] = [
   {
     name: 'Workshop root',
-    title: "Couldn't open Workshop",
-    actionLabel: "Reload",
+    title: t('workshoperror.workshopCouldNotBeOpened'),
+    actionLabel: t('workshoperror.reload'),
     renderBoundary: retry => (
       <WorkshopError error={createSensitiveError()} unstable_retry={retry} />
     ),
   },
   {
     name: 'configurations',
-    title: "Couldn't show the local preview",
-    actionLabel: "Retry",
+    title: t('configurationerror.theLocalPreviewCouldNotBeDisplayed'),
+    actionLabel: t('workshopembedaccessgate.tryAgain'),
     renderBoundary: retry => (
       <ConfigurationError error={createSensitiveError()} reset={retry} />
     ),
   },
   {
     name: 'administration',
-    title: "Administration unavailable",
-    actionLabel: "Reload",
+    title: t('workshopadministrationerror.theAdministrationAreaIsTemporarilyUnavailable'),
+    actionLabel: t('workshopadministrationerror.reload'),
     renderBoundary: retry => (
       <WorkshopAdministrationError error={createSensitiveError()} reset={retry} />
     ),
   },
   {
     name: 'create',
-    title: "Couldn't open the creation form",
-    actionLabel: "Retry",
+    title: t('createpackageerror.theCreationFormCouldNotBeOpened'),
+    actionLabel: t('createpackageerror.retry'),
     renderBoundary: retry => (
       <CreatePackageError error={createSensitiveError()} reset={retry} />
     ),
   },
   {
     name: 'dashboard',
-    title: "Couldn't open the creation center",
-    actionLabel: "Retry",
+    title: t('authoringdashboarderror.theCreationCenterCouldNotBeOpened'),
+    actionLabel: t('createpackageerror.retry'),
     renderBoundary: retry => (
       <AuthoringDashboardError error={createSensitiveError()} reset={retry} />
     ),
   },
   {
     name: 'drafts',
-    title: "Couldn't open the draft",
-    actionLabel: "Reload",
+    title: t('drafteditorerror.theDraftCouldNotBeOpened'),
+    actionLabel: t('workshopadministrationerror.reload'),
     renderBoundary: retry => (
       <DraftEditorError error={createSensitiveError()} reset={retry} />
     ),
   },
   {
     name: 'review',
-    title: "Review data unavailable",
-    actionLabel: "Reload",
+    title: t('workshopreviewerror.reviewDataIsTemporarilyUnavailable'),
+    actionLabel: t('workshopadministrationerror.reload'),
     renderBoundary: retry => (
       <WorkshopReviewError error={createSensitiveError()} reset={retry} />
     ),
@@ -135,8 +139,9 @@ describe('administration route error', () => {
       </ManagementNavigationAccessProvider>,
     );
 
+    // The management navigation catalog is private to @daoyuan/workshop-administration.
     expect(screen.getByRole('navigation', { name: 'Administration navigation' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Works' })).toHaveAttribute('href', '/workshop/admin/packages');
-    expect(screen.getByRole('alert')).toHaveTextContent('Administration unavailable');
+    expect(screen.getByRole('alert')).toHaveTextContent(t('workshopadministrationerror.theAdministrationAreaIsTemporarilyUnavailable'));
   });
 });

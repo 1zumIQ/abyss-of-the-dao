@@ -18,6 +18,7 @@ import {
 } from '@daoyuan/rules/findings';
 import {
   MAX_VALIDATION_REPORT_FINDINGS,
+  completedValidationExecutionReportSchemaV1,
   validationExecutionReportDataSchemaV1,
   type ValidationExecutionReportDataV1,
 } from '@daoyuan/validation/domain';
@@ -47,11 +48,11 @@ const validationExecutionIdentitySchemaV1 = z.strictObject({
   snapshotId: z.uuidv7(),
 });
 
-const validationReportFindingFieldsSchemaV1 = validationFindingSchemaV1.omit({
-  source: true,
-  ruleId: true,
-  ruleVersion: true,
-  severity: true,
+const findingRuleIdentity = validationFindingSchemaV1.pick({ ruleId: true, ruleVersion: true, severity: true });
+// Findings are detached and validated while normalizing rule output. Keep
+// the report's own metadata, counts and gate checks on the assembled result.
+const completedRunnerReport = completedValidationExecutionReportSchemaV1.safeExtend({
+  findings: z.custom<ValidationFindingV1[]>(),
 });
 
 const VALIDATION_RULE_TIMEOUT_MS = 5_000;
@@ -140,19 +141,17 @@ type RunValidationRulesetInput = Readonly<{
   entryContent: EntryContentResolver;
 }>;
 
-function compareRuleFindings(
-  left: ValidationRuleFindingV1,
-  right: ValidationRuleFindingV1,
-): number {
-  return compareBinaryText(
-    requireCanonicalJson(left.locator),
-    requireCanonicalJson(right.locator),
-  ) || compareBinaryText(left.code, right.code)
-    || compareBinaryText(left.message, right.message)
-    || compareBinaryText(
-      requireCanonicalJson(left.relatedLocators),
-      requireCanonicalJson(right.relatedLocators),
-    );
+function sortRuleFindings(findings: ValidationRuleFindingV1[]): ValidationRuleFindingV1[] {
+  if (findings.length < 2) return findings;
+  return findings.map(finding => ({
+    finding,
+    locator: requireCanonicalJson(finding.locator),
+    related: requireCanonicalJson(finding.relatedLocators),
+  })).sort((left, right) => compareBinaryText(left.locator, right.locator)
+    || compareBinaryText(left.finding.code, right.finding.code)
+    || compareBinaryText(left.finding.message, right.finding.message)
+    || compareBinaryText(left.related, right.related))
+    .map(({ finding }) => finding);
 }
 
 type ReportSnapshotIdentity = Pick<
@@ -325,15 +324,14 @@ export async function runValidationRuleset(
         );
       },
       normalizeFindings(findings) {
-        const normalized = findings
-          .map((finding) => validationRuleFindingSchemaV1.parse(finding))
-          .sort(compareRuleFindings);
+        const normalized = sortRuleFindings(findings.map(finding => validationRuleFindingSchemaV1.parse(finding)));
         if (findingCount + normalized.length > MAX_VALIDATION_REPORT_FINDINGS) {
           throw new ValidationReportFindingLimitError();
         }
         findingCount += normalized.length;
         // The persisted report has a stricter message contract than the rules.
-        return normalized.map((finding) => validationReportFindingFieldsSchemaV1.parse(finding));
+        for (const finding of normalized) validationFindingSchemaV1.shape.message.parse(finding.message);
+        return normalized;
       },
       onRuleComplete: () => {
         completedRuleCount += 1;
@@ -366,19 +364,16 @@ export async function runValidationRuleset(
       retryable: true,
     });
   }
-  const findings: ValidationFindingV1[] = result.results.flatMap((rule) => (
-    rule.findings.map((finding) => validationFindingSchemaV1.parse({
-      source: 'validation',
-      ruleId: rule.ruleId,
-      ruleVersion: rule.ruleVersion,
-      code: finding.code,
-      severity: rule.severity,
-      message: finding.message,
-      locator: finding.locator,
-      relatedLocators: finding.relatedLocators,
-    }))
-  ));
-  return validationExecutionReportDataSchemaV1.parse({
+  const findings = result.results.flatMap((rule): ValidationFindingV1[] => {
+    if (!rule.findings.length) return [];
+    const identity = findingRuleIdentity.parse({ ruleId: rule.ruleId, ruleVersion: rule.ruleVersion, severity: rule.severity });
+    return rule.findings.map(finding => ({
+      source: 'validation', ruleId: identity.ruleId, ruleVersion: identity.ruleVersion,
+      code: finding.code, severity: identity.severity, message: finding.message,
+      locator: finding.locator, relatedLocators: finding.relatedLocators,
+    }));
+  });
+  return completedRunnerReport.parse({
     ...reportBase(input, snapshot),
     status: 'completed',
     findings,

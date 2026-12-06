@@ -19,11 +19,13 @@ export type WorkerStart = Readonly<{
   subject: SubjectReference;
   /** The registered contract; the worker refuses an implementation that differs from it. */
   contract: Readonly<{ inputSchema: string; mutating: boolean }>;
-  /** Load and compare the implementation without running it. */
-  probe?: true;
 }>;
 
+export type OperationProbe = Pick<WorkerStart, 'implementation' | 'operationId' | 'contract'>;
+export type ProbeBatch = Readonly<{ type: 'probe'; operations: readonly OperationProbe[] }>;
+
 export type WorkerMessage =
+  | Readonly<{ type: 'probe-result'; operationId: string; result: OperationResult }>
   | Readonly<{ type: 'log'; level: 'info' | 'warn' | 'error'; message: string }>
   | Readonly<{ type: 'step-start'; name: string }>
   | Readonly<{ type: 'step'; record: StepRecord; debug?: OperationReference }>

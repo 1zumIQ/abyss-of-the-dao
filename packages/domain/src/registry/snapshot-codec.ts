@@ -1,5 +1,6 @@
-import { digestSha256 } from '@daoyuan/crypto/sha256';
-import { assertStrictJson, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { digestSha256Hex } from '@daoyuan/crypto/sha256';
+import { assertStrictJson, canonicalizeParsedJson, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import { visit, type JSONVisitor } from 'jsonc-parser';
 import { z } from 'zod';
 
@@ -57,6 +58,10 @@ export class UnsupportedRegistryWireSchemaVersionError extends TypeError {
   }
 }
 
+const versionProbe = z.object({
+  schemaVersion: z.number().int().positive(),
+});
+
 export function decodeCurrentRegistryWire<Output>(
   lineage: UnsupportedRegistryWireSchemaVersionError['lineage'],
   currentSchemaVersion: number,
@@ -66,9 +71,16 @@ export function decodeCurrentRegistryWire<Output>(
   // Reject accessors, exotic prototypes, symbols, and other non-JSON values
   // before the version probe can observe user-controlled object properties.
   assertStrictJson(input);
-  const version = z.object({
-    schemaVersion: z.number().int().positive(),
-  }).safeParse(input);
+  return parseCurrentRegistryWire(lineage, currentSchemaVersion, schema, input);
+}
+
+function parseCurrentRegistryWire<Output>(
+  lineage: RegistryWireLineage,
+  currentSchemaVersion: number,
+  schema: z.ZodType<Output>,
+  input: unknown,
+): Output {
+  const version = versionProbe.safeParse(input);
   if (version.success && version.data.schemaVersion !== currentSchemaVersion) {
     throw new UnsupportedRegistryWireSchemaVersionError(
       lineage,
@@ -129,7 +141,7 @@ export async function identifyRegistryCanonicalJson<Output>(
   input: unknown,
 ): Promise<RegistryCanonicalIdentity> {
   const stableBytes = encodeRegistryCanonicalBytes(schema, input);
-  const sha256 = await computeRegistrySha256Hex(stableBytes);
+  const sha256 = await digestSha256Hex(stableBytes);
   return createRegistryCanonicalIdentityView(stableBytes, sha256);
 }
 
@@ -258,25 +270,6 @@ function assertUniqueRegistryJsonObjectKeys(
   }
 }
 
-async function computeRegistrySha256Hex(bytes: Uint8Array): Promise<string> {
-  const digest = await digestSha256(bytes);
-  return Array.from(new Uint8Array(digest), (byte) => (
-    byte.toString(16).padStart(2, '0')
-  )).join('');
-}
-
-function deepFreezeRegistryWire<Output>(wire: Output): Output {
-  const visited = new WeakSet<object>();
-  const freeze = (value: unknown): void => {
-    if (typeof value !== 'object' || value === null || visited.has(value)) return;
-    visited.add(value);
-    for (const child of Object.values(value)) freeze(child);
-    Object.freeze(value);
-  };
-  freeze(wire);
-  return wire;
-}
-
 function assertExpectedRegistryCanonicalIdentity(
   expectedIdentity: RegistryCanonicalWireBytesVerificationBaseOptions['expectedIdentity'],
 ): void {
@@ -320,7 +313,7 @@ async function authenticateRegistryWireIdentity(
     );
   }
 
-  const sha256 = await computeRegistrySha256Hex(stableBytes);
+  const sha256 = await digestSha256Hex(stableBytes);
   if (expectedIdentity && sha256 !== expectedIdentity.sha256) {
     throw new RegistryCanonicalWireBytesVerificationError(
       lineage,
@@ -328,6 +321,25 @@ async function authenticateRegistryWireIdentity(
     );
   }
   return Object.freeze({ lineage, stableBytes, sha256 });
+}
+
+// JSON.parse preserves member insertion order except for integer keys. If its
+// enumerated order is already JCS order, the native serializer emits the same
+// bytes. A surrogate escape needs the full Unicode check (raw UTF-8 was fatal).
+function keysInCanonicalOrder(value: unknown): boolean {
+  if (typeof value === 'number') return Number.isFinite(value);
+  if (value === null || typeof value !== 'object') return true;
+  if (Array.isArray(value)) {
+    for (const item of value) if (!keysInCanonicalOrder(item)) return false;
+  } else {
+    const record = value as Record<string, unknown>;
+    let previous = '';
+    for (const key of Object.keys(record)) {
+      if (previous > key || !keysInCanonicalOrder(record[key])) return false;
+      previous = key;
+    }
+  }
+  return true;
 }
 
 function decodeRegistryCanonicalJsonInput(
@@ -359,7 +371,10 @@ function decodeRegistryCanonicalJsonInput(
   }
   let canonicalJson: string;
   try {
-    canonicalJson = requireCanonicalJson(input);
+    canonicalJson = !/\\u[dD][89a-fA-F]/u.test(text)
+      && !Object.getOwnPropertyDescriptor(Object.prototype, 'toJSON')
+      && !Object.getOwnPropertyDescriptor(Array.prototype, 'toJSON')
+      && keysInCanonicalOrder(input) ? JSON.stringify(input) : canonicalizeParsedJson(input);
   } catch (error) {
     assertUniqueRegistryJsonObjectKeys(text, lineage);
     throw new RegistryCanonicalWireBytesVerificationError(
@@ -400,7 +415,7 @@ export async function authenticateRegistryCanonicalWireBytes<Output>(
   return Object.freeze({
     decode() {
       const verified = decodeRegistryCanonicalJsonInput(authenticated);
-      const wire = deepFreezeRegistryWire(decodeCurrentRegistryWire(
+      const wire = deepFreeze(parseCurrentRegistryWire(
         options.lineage,
         options.currentSchemaVersion,
         options.schema,
@@ -434,7 +449,7 @@ export async function authenticateRegistryVersionedCanonicalWireBytes<
       const decoded = options.decode(verified.input);
       return Object.freeze({
         sourceSchemaVersion: decoded.sourceSchemaVersion,
-        current: deepFreezeRegistryWire(decoded.current),
+        current: deepFreeze(decoded.current),
         identity: verified.identity,
       });
     },

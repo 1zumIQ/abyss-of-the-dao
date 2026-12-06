@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   EntryContentBackfillCapacityError,
@@ -7,9 +7,12 @@ import {
 import { createEntryContentResolver } from '@daoyuan/assets/server/entry-content-read-operations';
 import { createMemoryBlobPlatform } from '@daoyuan/assets/testing/memory-blob-platform';
 import {
-  withReplicaFixtureWrites,
-  createWorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
+  seedWorkshopAuthoringDraft,
+  seedWorkshopPackage,
+  seedWorkshopUnpublishedQuotaAllocation,
+  seedWorkshopVersionWorkflow,
+} from '@daoyuan/database/testing/workshop/fixtures';
+import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
 import { WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES } from '@daoyuan/domain/assets';
 import { materializeWorkshopEntries, WORKSHOP_ENTRY_CONTENT_MAX_BYTES } from '@daoyuan/domain/entry-content/resource';
 import { authoringDraftEnvelopeSchemaV3, legacyAuthoringDraftCodecV3 } from '@daoyuan/domain/mod-content/draft';
@@ -24,6 +27,11 @@ import type { EntryContentBackfillProgress } from '@daoyuan/app-manifest/provisi
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { v7 as uuidV7 } from 'uuid';
 
+import {
+  seedWorkshopAccounts,
+  seedWorkshopPackageRelease,
+  openWorkshopPersistenceDatabasePerTest,
+} from '../testing/workshop-persistence-fixture';
 import {
   applyEntryContentBackfill,
   planEntryContentBackfill,
@@ -98,7 +106,7 @@ const releaseSnapshot = {
   },
 };
 
-let testDatabase: Awaited<ReturnType<typeof createWorkshopPGliteTestDatabase>>;
+const testDatabase = openWorkshopPersistenceDatabasePerTest();
 let blobs: ReturnType<typeof createMemoryBlobPlatform>;
 let dependencies: EntryContentBackfillDependencies;
 
@@ -112,60 +120,81 @@ async function seedLegacyPackage(): Promise<void> {
     data: { ...legacyDraft, entries: { [regexEntryId]: { type: 'regex', content: editedRegex } } },
   }));
   await withReplicaFixtureWrites(database, async () => {
-    await database.query(`
-      insert into workshop_publisher_profiles (
-        profile_id, discord_subject_key, publisher_id, last_known_username, last_known_display_name, public_display_name
-      ) values ($1, $2, $3, 'owner', 'Owner', 'Owner')
-    `, [ids.owner, `dsk_v1_${'a'.repeat(64)}`, publisherId]);
-    await database.query(
-      'insert into workshop_profile_usage (profile_id, unpublished_content_bytes) values ($1, $2)',
-      [ids.owner, materialized.payloadBytes],
-    );
-    await database.query(`
-      insert into workshop_packages (
-        package_record_id, type, slug, owner_profile_id, publisher_id, created_by_profile_id, first_published_at
-      ) values ($1, 'mod', 'snow', $2, $3, $2, '2026-07-18T00:00:00Z')
-    `, [ids.packageRecord, ids.owner, publisherId]);
-    await database.query(`
-      insert into workshop_package_version_workflows (
-        work_item_id, package_record_id, created_by_profile_id, status, completed_at, created_at
-      ) values ($1, $3, $4, 'published', '2026-07-18T00:00:00Z', '2026-07-17T00:00:00Z'),
-        ($2, $3, $4, 'draft', null, '2026-07-19T00:00:00Z')
-    `, [ids.publishedWorkItem, ids.workItem, ids.packageRecord, ids.owner]);
-    await database.query(`
-      insert into workshop_authoring_drafts (
-        draft_id, work_item_id, revision, content_envelope, content_hash, payload_bytes,
-        base_content_hash, base_payload_bytes, created_by_profile_id, updated_by_profile_id, created_at
-      ) values ($1, $2, 2, $3::jsonb, $4, $5, $6, $7, $8, $8, '2026-07-19T00:00:00Z')
-    `, [ids.draft, ids.workItem, JSON.stringify(draftBase), materialized.sha256, materialized.payloadBytes,
-      base.sha256, base.payloadBytes, ids.owner]);
+    await seedWorkshopAccounts(testDatabase, [{
+      profileId: ids.owner,
+      discordSubjectKey: `dsk_v1_${'a'.repeat(64)}`,
+      publisherId,
+      lastKnownUsername: 'owner',
+      lastKnownDisplayName: 'Owner',
+      usage: { unpublishedContentBytes: materialized.payloadBytes },
+    }]);
+    await seedWorkshopPackage(testDatabase, {
+      packageRecordId: ids.packageRecord,
+      slug: 'snow',
+      ownerProfileId: ids.owner,
+      publisherId,
+      firstPublishedAt: new Date('2026-07-18T00:00:00Z'),
+    });
+    await seedWorkshopVersionWorkflow(testDatabase, {
+      workItemId: ids.publishedWorkItem,
+      packageRecordId: ids.packageRecord,
+      createdByProfileId: ids.owner,
+      status: 'published',
+      completedAt: new Date('2026-07-18T00:00:00Z'),
+      createdAt: new Date('2026-07-17T00:00:00Z'),
+    });
+    await seedWorkshopVersionWorkflow(testDatabase, {
+      workItemId: ids.workItem,
+      packageRecordId: ids.packageRecord,
+      createdByProfileId: ids.owner,
+      status: 'draft',
+      completedAt: null,
+      createdAt: new Date('2026-07-19T00:00:00Z'),
+    });
+    // A legacy v1 base whose stored content is the materialized v3 slice.
+    await seedWorkshopAuthoringDraft(testDatabase, {
+      draftId: ids.draft,
+      workItemId: ids.workItem,
+      revision: 2,
+      contentEnvelope: draftBase,
+      contentHash: materialized.sha256,
+      payloadBytes: materialized.payloadBytes,
+      baseContentHash: base.sha256,
+      basePayloadBytes: base.payloadBytes,
+      createdByProfileId: ids.owner,
+      createdAt: new Date('2026-07-19T00:00:00Z'),
+    });
     await database.query(`
       insert into workshop_authoring_draft_slices (
         draft_id, kind, item_key, draft_revision, value_envelope, value_hash, value_bytes, updated_at
       ) values ($1, 'entry', $2, 2, $3::jsonb, $4, $5, '2026-07-19T00:00:00Z')
     `, [ids.draft, regexEntryId, JSON.stringify(draftSlice), slice.sha256, slice.payloadBytes]);
-    await database.query(`
-      insert into workshop_unpublished_quota_allocations (
-        package_record_id, work_item_id, content_owner_profile_id, content_bytes
-      ) values ($1, $2, $3, $4)
-    `, [ids.packageRecord, ids.workItem, ids.owner, materialized.payloadBytes]);
+    await seedWorkshopUnpublishedQuotaAllocation(testDatabase, {
+      packageRecordId: ids.packageRecord,
+      workItemId: ids.workItem,
+      contentOwnerProfileId: ids.owner,
+      contentBytes: materialized.payloadBytes,
+    });
     for (const entryId of [regexEntryId, scriptEntryId]) {
       await database.query(
         'insert into workshop_package_entry_identities (entry_id, package_record_id) values ($1, $2)',
         [entryId.slice('entry_'.length), ids.packageRecord],
       );
     }
-    await database.query(`
-      insert into workshop_package_releases (
-        release_id, release_publication_id, build_id, package_record_id, content_hash, version,
-        display_name, summary, tags, environment, manifest_envelope, manifest_hash,
-        manifest_byte_length, signature_algorithm, signing_key_id, trust_domain, artifact_object_id, published_at
-      ) values (
-        $1, $2, $3, $4, $5, '1.0.0', '示例 MOD', 'Release', array['story']::text[], 'preview',
-        '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb, $6, 1,
-        'Ed25519', 'preview-key', 'preview', $7, '2026-07-18T00:00:00Z'
-      )
-    `, [ids.release, uuidV7(), uuidV7(), ids.packageRecord, releaseSnapshot.data.sourceContentHash, '7'.repeat(64), uuidV7()]);
+    await seedWorkshopPackageRelease(testDatabase, {
+      releaseId: ids.release,
+      releasePublicationId: uuidV7(),
+      buildId: uuidV7(),
+      packageRecordId: ids.packageRecord,
+      contentHash: releaseSnapshot.data.sourceContentHash,
+      version: '1.0.0',
+      displayName: '示例 MOD',
+      summary: 'Release',
+      tags: ['story'],
+      manifestHash: '7'.repeat(64),
+      artifactObjectId: uuidV7(),
+      publishedAt: new Date('2026-07-18T00:00:00Z'),
+    });
     await database.query(`
       insert into workshop_package_release_authoring_snapshots (
         release_id, source_submission_id, source_content_hash, snapshot_envelope, snapshot_hash
@@ -180,7 +209,6 @@ async function query<Row>(text: string, values: unknown[] = []): Promise<Row[]> 
 }
 
 beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
   blobs = createMemoryBlobPlatform();
   dependencies = {
     execute: testDatabase.execute,
@@ -189,10 +217,6 @@ beforeEach(async () => {
     generateId: () => uuidV7(),
   };
   await seedLegacyPackage();
-});
-
-afterEach(async () => {
-  await testDatabase.close();
 });
 
 describe('entry-content maintenance backfill', () => {
@@ -395,20 +419,26 @@ describe('entry-content maintenance backfill', () => {
     const draftId = uuidV7();
     const base = canonicalJsonIdentity(draftBase);
     await withReplicaFixtureWrites(testDatabase.database, async () => {
-      await testDatabase.database.query(`
-        insert into workshop_packages (package_record_id, type, slug, owner_profile_id, publisher_id, created_by_profile_id)
-        values ($1, 'mod', 'later', $2, $3, $2)
-      `, [laterPackage, ids.owner, publisherId]);
-      await testDatabase.database.query(`
-        insert into workshop_package_version_workflows (work_item_id, package_record_id, created_by_profile_id)
-        values ($1, $2, $3)
-      `, [workItem, laterPackage, ids.owner]);
-      await testDatabase.database.query(`
-        insert into workshop_authoring_drafts (
-          draft_id, work_item_id, content_envelope, content_hash, payload_bytes,
-          base_content_hash, base_payload_bytes, created_by_profile_id, updated_by_profile_id
-        ) values ($1, $2, $3::jsonb, $4, $5, $4, $5, $6, $6)
-      `, [draftId, workItem, JSON.stringify(draftBase), 'f'.repeat(64), base.payloadBytes, ids.owner]);
+      await seedWorkshopPackage(testDatabase, {
+        packageRecordId: laterPackage,
+        slug: 'later',
+        ownerProfileId: ids.owner,
+        publisherId,
+      });
+      await seedWorkshopVersionWorkflow(testDatabase, {
+        workItemId: workItem,
+        packageRecordId: laterPackage,
+        createdByProfileId: ids.owner,
+      });
+      // Its recorded identity names no content this envelope can produce.
+      await seedWorkshopAuthoringDraft(testDatabase, {
+        draftId,
+        workItemId: workItem,
+        contentEnvelope: draftBase,
+        contentHash: 'f'.repeat(64),
+        payloadBytes: base.payloadBytes,
+        createdByProfileId: ids.owner,
+      });
     });
 
     // The complete plan still diagnoses an unreadable later package.

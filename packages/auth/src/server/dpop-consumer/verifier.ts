@@ -139,6 +139,10 @@ async function verifyProof(input: Readonly<{
     const rawHeader: unknown = decodeProtectedHeader(input.proof);
     const header = dpopProtectedHeaderSchema.safeParse(rawHeader);
     if (!header.success) return { kind: 'invalid' };
+    // A proof by any key but the bound one is invalid whatever it signs, so it
+    // never reaches key validation, import or signature verification.
+    const jkt = await calculateJwkThumbprint(header.data.jwk, 'sha256');
+    if (!sameDigest(jkt, input.expectedJkt)) return { kind: 'invalid' };
     if (header.data.jwk.kty === 'OKP') {
       const rawKey = decodeCanonicalBase64Url(header.data.jwk.x);
       if (rawKey === null) return { kind: 'invalid' };
@@ -170,8 +174,6 @@ async function verifyProof(input: Readonly<{
       || proof.data.iat > latest
     ) return { kind: 'invalid' };
 
-    const jkt = await calculateJwkThumbprint(header.data.jwk, 'sha256');
-    if (!sameDigest(jkt, input.expectedJkt)) return { kind: 'invalid' };
     if (
       input.expectedAth !== undefined
       && (

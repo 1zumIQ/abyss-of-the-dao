@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
-import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
-import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
+import {
+  collectFailureReports,
+  workshopRequest,
+} from '@/app/workshop/api/_lib/__tests__/handler-http';
 
 import type {
   WorkshopBlobRead,
@@ -16,10 +17,8 @@ import {
   WORKSHOP_REGISTRY_CURRENT_MAXIMUM_BYTES,
 } from './handlers';
 
-const pointerUrl = 'https://daoyuan.example/workshop-static/registry/v1/current.json';
-
 function request(method: 'GET' | 'HEAD' = 'GET', headers: HeadersInit = {}): Request {
-  return new Request(pointerUrl, { method, headers });
+  return workshopRequest('/workshop-static/registry/v1/current.json', { method, headers });
 }
 
 function pointerRead(
@@ -230,17 +229,8 @@ describe('Workshop Registry current pointer Route Handler', () => {
   });
 });
 
-afterEach(() => {
-  installWorkshopFailureReporter(() => undefined);
-});
-
 it.each(['GET', 'HEAD'] as const)('correlates a static pointer %s failure with one sanitized report', async (method) => {
-  const events: SanitizedWorkshopFailure[] = [];
-  installWorkshopFailureReporter((error, context) => {
-    const event = createSanitizedWorkshopFailure(error, 'cloudflare-worker', context);
-    if (event) events.push(event);
-    return event;
-  });
+  const events = collectFailureReports();
   const handlers = enabledHandlers(async () => {
     throw new Error('private pointer provider detail');
   });

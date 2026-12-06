@@ -13,13 +13,15 @@ function isLowSurrogate(codeUnit: number): boolean {
   return codeUnit >= LOW_SURROGATE_START && codeUnit <= LOW_SURROGATE_END;
 }
 
-/** Returns true only when every UTF-16 surrogate is part of a valid pair. */
-export function isWellFormedUnicode(value: string): boolean {
-  const nativeIsWellFormed = (String.prototype as typeof String.prototype & {
-    isWellFormed?: () => boolean;
-  }).isWellFormed;
-  if (typeof nativeIsWellFormed === 'function') return nativeIsWellFormed.call(value);
+const nativeIsWellFormed = (String.prototype as typeof String.prototype & {
+  isWellFormed?: () => boolean;
+}).isWellFormed;
 
+function isAscii(value: string): boolean {
+  return /^[\p{ASCII}]*$/u.test(value);
+}
+
+function hasPairedSurrogates(value: string): boolean {
   for (let index = 0; index < value.length; index += 1) {
     const codeUnit = value.charCodeAt(index);
 
@@ -36,6 +38,15 @@ export function isWellFormedUnicode(value: string): boolean {
   return true;
 }
 
+const checkWellFormed: (value: string) => boolean = typeof nativeIsWellFormed === 'function'
+  ? (value) => nativeIsWellFormed.call(value)
+  : hasPairedSurrogates;
+
+/** Returns true only when every UTF-16 surrogate is part of a valid pair. */
+export function isWellFormedUnicode(value: string): boolean {
+  return checkWellFormed(value);
+}
+
 /** A composable string boundary that rejects lone UTF-16 surrogates. */
 export const wellFormedUnicodeTextSchema = z.string().refine(isWellFormedUnicode, {
   message: 'Text must be well-formed Unicode',
@@ -43,7 +54,7 @@ export const wellFormedUnicodeTextSchema = z.string().refine(isWellFormedUnicode
 
 /** Well-formed text in Unicode NFC with LF line endings. */
 export const normalizedTextSchema = wellFormedUnicodeTextSchema
-  .refine((value) => value.normalize('NFC') === value, {
+  .refine((value) => isAscii(value) || value.normalize('NFC') === value, {
     message: 'Text must use NFC normalization',
   })
   .refine((value) => !value.includes('\r'), {

@@ -127,9 +127,20 @@ const report = {
   },
 };
 const encodedReport = encodeValidationExecutionReport(report);
+const scriptProjection = projectValidationSnapshotToSubmissionContent(
+  createValidDomainValidationSnapshot({ draft: createValidScriptValidationDraft() }),
+);
+if (!scriptProjection.success) throw new TypeError('Expected a valid script submission fixture');
+/** Submission content with one native script entry, `domainValidationTestIds.scriptEntryId`. */
+const scriptData = scriptProjection.data;
 const mutationToken = projectReviewMutationToken({
   submissionId: ids.submission,
   snapshotHash: report.snapshotHash,
+});
+/** A token for a snapshot the submission no longer has. */
+const staleMutationToken = projectReviewMutationToken({
+  submissionId: ids.submission,
+  snapshotHash: 'b'.repeat(64),
 });
 
 function submissionRead(options: Readonly<{
@@ -191,27 +202,34 @@ function submissionRead(options: Readonly<{
   };
 }
 
+/** The frozen lineage and reviewer every stored decision of `submission` carries. */
+function decisionOf({ queueItem }: ReviewSubmissionRead) {
+  return {
+    decisionId: ids.decision,
+    submissionId: queueItem.submissionId,
+    packageRecordId: queueItem.packageRecordId,
+    workItemId: queueItem.workItemId,
+    snapshotId: queueItem.snapshotId,
+    snapshotHash: queueItem.snapshotHash,
+    validationRunId: queueItem.validationRunId,
+    rulesetVersion: queueItem.rulesetVersion,
+    reportHash: queueItem.reportHash,
+    contentHash: queueItem.contentHash,
+    packageId: queueItem.packageId,
+    version: queueItem.version,
+    reviewerProfileId: ids.reviewer,
+    reviewerEffectiveRole: 'moderator',
+    detailsHash: 'c'.repeat(64),
+    decidedAt: '2026-07-19T00:01:00.000Z',
+  };
+}
+
 function approvedDecision(
   submission = submissionRead(),
   note: string | null = null,
 ): ReviewDecisionReadModelV1 {
   return reviewDecisionReadModelSchemaV1.parse({
-    decisionId: ids.decision,
-    submissionId: submission.queueItem.submissionId,
-    packageRecordId: submission.queueItem.packageRecordId,
-    workItemId: submission.queueItem.workItemId,
-    snapshotId: submission.queueItem.snapshotId,
-    snapshotHash: submission.queueItem.snapshotHash,
-    validationRunId: submission.queueItem.validationRunId,
-    rulesetVersion: submission.queueItem.rulesetVersion,
-    reportHash: submission.queueItem.reportHash,
-    contentHash: submission.queueItem.contentHash,
-    packageId: submission.queueItem.packageId,
-    version: submission.queueItem.version,
-    reviewerProfileId: ids.reviewer,
-    reviewerEffectiveRole: 'moderator',
-    detailsHash: 'c'.repeat(64),
-    decidedAt: '2026-07-19T00:01:00.000Z',
+    ...decisionOf(submission),
     outcome: 'approved',
     note,
     releasePublication: {
@@ -223,22 +241,7 @@ function approvedDecision(
 
 function rejectedDecision(submission = submissionRead()): ReviewDecisionReadModelV1 {
   return reviewDecisionReadModelSchemaV1.parse({
-    decisionId: ids.decision,
-    submissionId: submission.queueItem.submissionId,
-    packageRecordId: submission.queueItem.packageRecordId,
-    workItemId: submission.queueItem.workItemId,
-    snapshotId: submission.queueItem.snapshotId,
-    snapshotHash: submission.queueItem.snapshotHash,
-    validationRunId: submission.queueItem.validationRunId,
-    rulesetVersion: submission.queueItem.rulesetVersion,
-    reportHash: submission.queueItem.reportHash,
-    contentHash: submission.queueItem.contentHash,
-    packageId: submission.queueItem.packageId,
-    version: submission.queueItem.version,
-    reviewerProfileId: ids.reviewer,
-    reviewerEffectiveRole: 'moderator',
-    detailsHash: 'c'.repeat(64),
-    decidedAt: '2026-07-19T00:01:00.000Z',
+    ...decisionOf(submission),
     outcome: 'rejected',
     reason: 'Please clarify the entry.',
     feedback: [{
@@ -299,6 +302,57 @@ function contentReads(submission: ReviewSubmissionRead): Partial<TestReviewPersi
   return { readSubmissionAccess, readSubmissionContent };
 }
 
+function lockedTarget(
+  submission: ReviewSubmissionRead,
+  reviewer: WorkshopActor,
+  reviewerEffectiveRole: 'moderator' | 'admin',
+) {
+  return {
+    ...submission,
+    reviewerProfileId: reviewer.profileId,
+    reviewerEffectiveRole,
+    modOwnerProfileStatus: 'active' as const,
+  };
+}
+
+/**
+ * The reads and lock a decision on `submission` uses: a moderator locks it, its
+ * MOD owner `ownerStatus`, and `persistDecision` stores a fresh decision.
+ */
+function decisionPersistence(
+  submission: ReviewSubmissionRead,
+  options: Readonly<{
+    reviewer?: WorkshopActor;
+    role?: 'moderator' | 'admin';
+    ownerStatus?: 'active' | 'banned';
+    persistDecision?: TestReviewPersistence['persistDecision'];
+  }> = {},
+): TestReviewPersistence {
+  const target = lockedTarget(submission, options.reviewer ?? actor(['moderator']), options.role ?? 'moderator');
+  return persistenceMock({
+    readSubmissionAccess: async () => ({ ok: true, value: submission }),
+    lockDecisionTarget: async () => ({
+      ok: true,
+      value: { ...target, modOwnerProfileStatus: options.ownerStatus ?? 'active' },
+    }),
+    ...(options.persistDecision ? { persistDecision: options.persistDecision } : {}),
+  });
+}
+
+function decisionCommand(
+  action: 'approve' | 'reject',
+  viewToken: string | null = null,
+): ReviewDecisionRequestCommandV1 {
+  const identity = {
+    submissionId: ids.submission,
+    mutationToken,
+    ...(viewToken === null ? {} : { analysisViewToken: viewToken }),
+  };
+  return action === 'approve'
+    ? { ...identity, action, note: null }
+    : { ...identity, action, reason: 'Please clarify the entry.', feedback: [] };
+}
+
 function frozenCatalog(value = createValidTrustedCatalog()) {
   const envelope = trustedCatalogSnapshotCodec.encode(value);
   const encoded = sha256CanonicalJson(envelope);
@@ -356,6 +410,10 @@ function service(
 const queueQuery = {
   schemaVersion: 1 as const,
   data: { packageType: 'all' as const, lane: 'all' as const, cursor: null, limit: 30 },
+};
+const emptyQueuePage = {
+  ok: true as const,
+  value: { lanes: { waiting: 0, overdue: 0, stale: 0, scripts: 0 }, items: [], nextCursor: null },
 };
 
 describe('Workshop review operations authorization', () => {
@@ -553,10 +611,7 @@ describe('Workshop review operations authorization', () => {
     const review = service(persistenceMock({
       listQueue: async (_transaction, query) => {
         seen.push(query.allowedPackageTypes);
-        return {
-          ok: true,
-          value: { lanes: { waiting: 0, overdue: 0, stale: 0, scripts: 0 }, items: [], nextCursor: null },
-        };
+        return emptyQueuePage;
       },
     }));
 
@@ -575,10 +630,7 @@ describe('Workshop review operations authorization', () => {
     const review = service(persistenceMock({
       listQueue: async (_transaction, query) => {
         seen.push(query);
-        return {
-          ok: true,
-          value: { lanes: { waiting: 0, overdue: 0, stale: 0, scripts: 0 }, items: [], nextCursor: null },
-        };
+        return emptyQueuePage;
       },
     }), { catalog });
 
@@ -617,25 +669,11 @@ describe('Workshop review operations authorization', () => {
   it('allows a current moderator to self-review an owned MOD', async () => {
     const moderator = actor(['moderator']);
     const owned = submissionRead({ ownerProfileId: moderator.profileId });
-    const persistDecision = vi.fn<
-      TestReviewPersistence['persistDecision']
-    >(async () => ({
-      ok: true as const,
+    const persistDecision = vi.fn<TestReviewPersistence['persistDecision']>(async () => ({
+      ok: true,
       value: approvedDecision(owned, 'Looks good.'),
     }));
-    const review = service(persistenceMock({
-      readSubmissionAccess: async () => ({ ok: true, value: owned }),
-      lockDecisionTarget: async () => ({
-        ok: true,
-        value: {
-          ...owned,
-          reviewerProfileId: moderator.profileId,
-          reviewerEffectiveRole: 'moderator',
-          modOwnerProfileStatus: 'active',
-        },
-      }),
-      persistDecision,
-    }));
+    const review = service(decisionPersistence(owned, { reviewer: moderator, persistDecision }));
     await expect(review.decide(moderator, null, {
       submissionId: ids.submission,
       mutationToken,
@@ -705,87 +743,39 @@ describe('Workshop review decision operation', () => {
     }));
 
     await expect(review.decide(actor(['moderator']), null, {
-      submissionId: ids.submission,
-      mutationToken: projectReviewMutationToken({
-        submissionId: ids.submission,
-        snapshotHash: 'b'.repeat(64),
-      }),
-      action: 'approve',
-      note: null,
+      ...decisionCommand('approve'),
+      mutationToken: staleMutationToken,
     })).rejects.toMatchObject({ code: 'SUBMISSION_SNAPSHOT_CONFLICT' });
     expect(lockDecisionTarget).not.toHaveBeenCalled();
   });
 
-  it('blocks only a fresh approval when the locked MOD owner is banned', async () => {
+  it('blocks a fresh approval when the locked MOD owner is banned', async () => {
+    const persistDecision = vi.fn<TestReviewPersistence['persistDecision']>();
+    const review = service(decisionPersistence(submissionRead(), { ownerStatus: 'banned', persistDecision }));
+
+    await expect(review.decide(actor(['moderator']), null, decisionCommand('approve')))
+      .rejects.toMatchObject({ code: 'REVIEW_OWNER_INELIGIBLE' });
+    expect(persistDecision).not.toHaveBeenCalled();
+  });
+
+  it('replays an approval after its MOD owner is banned', async () => {
+    const approved = approvedDecision();
+    const review = service(decisionPersistence(submissionRead({ decision: approved }), { ownerStatus: 'banned' }));
+
+    await expect(review.decide(actor(['moderator']), null, decisionCommand('approve')))
+      .resolves.toMatchObject({ changed: false, decision: approved });
+  });
+
+  it('rejects a fresh submission whose MOD owner is banned', async () => {
     const fresh = submissionRead();
-    const freshPersist = vi.fn<TestReviewPersistence['persistDecision']>();
-    const freshReview = service(persistenceMock({
-      readSubmissionAccess: async () => ({ ok: true, value: fresh }),
-      lockDecisionTarget: async () => ({
-        ok: true,
-        value: {
-          ...fresh,
-          reviewerProfileId: ids.reviewer,
-          reviewerEffectiveRole: 'moderator',
-          modOwnerProfileStatus: 'banned',
-        },
-      }),
-      persistDecision: freshPersist,
-    }));
-
-    await expect(freshReview.decide(actor(['moderator']), null, {
-      submissionId: ids.submission,
-      mutationToken,
-      action: 'approve',
-      note: null,
-    })).rejects.toMatchObject({ code: 'REVIEW_OWNER_INELIGIBLE' });
-    expect(freshPersist).not.toHaveBeenCalled();
-
-    const approved = approvedDecision(fresh);
-    const alreadyApproved = submissionRead({ decision: approved });
-    const replayReview = service(persistenceMock({
-      readSubmissionAccess: async () => ({ ok: true, value: alreadyApproved }),
-      lockDecisionTarget: async () => ({
-        ok: true,
-        value: {
-          ...alreadyApproved,
-          reviewerProfileId: ids.reviewer,
-          reviewerEffectiveRole: 'moderator',
-          modOwnerProfileStatus: 'banned',
-        },
-      }),
-    }));
-    await expect(replayReview.decide(actor(['moderator']), null, {
-      submissionId: ids.submission,
-      mutationToken,
-      action: 'approve',
-      note: null,
-    })).resolves.toMatchObject({ changed: false, decision: approved });
-
-    const rejectPersist = vi.fn<TestReviewPersistence['persistDecision']>(
+    const persistDecision = vi.fn<TestReviewPersistence['persistDecision']>(
       async () => ({ ok: true, value: rejectedDecision(fresh) }),
     );
-    const rejectReview = service(persistenceMock({
-      readSubmissionAccess: async () => ({ ok: true, value: fresh }),
-      lockDecisionTarget: async () => ({
-        ok: true,
-        value: {
-          ...fresh,
-          reviewerProfileId: ids.reviewer,
-          reviewerEffectiveRole: 'moderator',
-          modOwnerProfileStatus: 'banned',
-        },
-      }),
-      persistDecision: rejectPersist,
-    }));
-    await expect(rejectReview.decide(actor(['moderator']), null, {
-      submissionId: ids.submission,
-      mutationToken,
-      action: 'reject',
-      reason: 'The owner cannot publish this submission.',
-      feedback: [],
-    })).resolves.toMatchObject({ changed: true, decision: { outcome: 'rejected' } });
-    expect(rejectPersist).toHaveBeenCalledTimes(1);
+    const review = service(decisionPersistence(fresh, { ownerStatus: 'banned', persistDecision }));
+
+    await expect(review.decide(actor(['moderator']), null, decisionCommand('reject')))
+      .resolves.toMatchObject({ changed: true, decision: { outcome: 'rejected' } });
+    expect(persistDecision).toHaveBeenCalledTimes(1);
   });
 
   it('shows frozen resolution evidence and reports current fact drift without invalidating it', async () => {
@@ -827,10 +817,8 @@ describe('Workshop review decision operation', () => {
 
   it('accepts harmless catalog drift and freezes exact current catalog B', async () => {
     const target = submissionRead({ baseReleaseId: ids.baseRelease });
-    const persistDecision = vi.fn<
-      TestReviewPersistence['persistDecision']
-    >(async () => ({
-      ok: true as const,
+    const persistDecision = vi.fn<TestReviewPersistence['persistDecision']>(async () => ({
+      ok: true,
       value: approvedDecision(target),
     }));
     const validationCatalog = createValidTrustedCatalog();
@@ -843,28 +831,9 @@ describe('Workshop review decision operation', () => {
     });
     const catalog = frozenCatalog(currentCatalog);
     expect(catalog.catalogHash).not.toBe(snapshot.catalogHash);
-    const review = service(persistenceMock({
-      readSubmissionAccess: async () => ({ ok: true, value: target }),
-      lockDecisionTarget: async () => ({
-        ok: true,
-        value: {
-          ...target,
-          reviewerProfileId: ids.reviewer,
-          reviewerEffectiveRole: 'moderator',
-          modOwnerProfileStatus: 'active',
-        },
-      }),
-      persistDecision,
-    }), {
-      catalog,
-    });
+    const review = service(decisionPersistence(target, { persistDecision }), { catalog });
 
-    await review.decide(actor(['moderator']), null, {
-      submissionId: ids.submission,
-      mutationToken,
-      action: 'approve',
-      note: null,
-    });
+    await review.decide(actor(['moderator']), null, decisionCommand('approve'));
 
     expect(persistDecision).toHaveBeenCalledWith(null, expect.objectContaining({
       decisionId: ids.decision,
@@ -898,22 +867,8 @@ describe('Workshop review decision operation', () => {
   it('replays an exact rejection and conflicts on changed or opposite commands', async () => {
     const existing = rejectedDecision();
     const target = submissionRead({ decision: existing });
-    const persistDecision = vi.fn<
-      TestReviewPersistence['persistDecision']
-    >(async () => { throw new Error('Unexpected decision persistence'); });
-    const review = service(persistenceMock({
-      readSubmissionAccess: async () => ({ ok: true, value: target }),
-      lockDecisionTarget: async () => ({
-        ok: true,
-        value: {
-          ...target,
-          reviewerProfileId: ids.reviewer,
-          reviewerEffectiveRole: 'moderator',
-          modOwnerProfileStatus: 'active',
-        },
-      }),
-      persistDecision,
-    }));
+    const persistDecision = vi.fn<TestReviewPersistence['persistDecision']>();
+    const review = service(decisionPersistence(target, { persistDecision }));
     const command = {
       submissionId: ids.submission,
       mutationToken,
@@ -931,12 +886,8 @@ describe('Workshop review decision operation', () => {
       ...command,
       reason: 'A different reason.',
     })).rejects.toMatchObject({ code: 'SUBMISSION_ALREADY_DECIDED' });
-    await expect(review.decide(actor(['moderator']), null, {
-      submissionId: ids.submission,
-      mutationToken,
-      action: 'approve',
-      note: null,
-    })).rejects.toMatchObject({ code: 'SUBMISSION_ALREADY_DECIDED' });
+    await expect(review.decide(actor(['moderator']), null, decisionCommand('approve')))
+      .rejects.toMatchObject({ code: 'SUBMISSION_ALREADY_DECIDED' });
     expect(persistDecision).not.toHaveBeenCalled();
   });
 
@@ -965,23 +916,8 @@ describe('Workshop review decision operation', () => {
     locator,
     relatedLocators,
   ) => {
-    const target = submissionRead();
-    const persistDecision = vi.fn<
-      TestReviewPersistence['persistDecision']
-    >(async () => { throw new Error('Unexpected decision persistence'); });
-    const review = service(persistenceMock({
-      readSubmissionAccess: async () => ({ ok: true, value: target }),
-      lockDecisionTarget: async () => ({
-        ok: true,
-        value: {
-          ...target,
-          reviewerProfileId: ids.reviewer,
-          reviewerEffectiveRole: 'moderator',
-          modOwnerProfileStatus: 'active',
-        },
-      }),
-      persistDecision,
-    }));
+    const persistDecision = vi.fn<TestReviewPersistence['persistDecision']>();
+    const review = service(decisionPersistence(submissionRead(), { persistDecision }));
 
     await expect(review.decide(actor(['moderator']), null, {
       submissionId: ids.submission,
@@ -1020,30 +956,13 @@ describe('Workshop review decision operation', () => {
         }],
       }],
     });
-    const target = submissionRead();
-    const persistDecision = vi.fn<
-      TestReviewPersistence['persistDecision']
-    >(async () => { throw new Error('Unexpected decision persistence'); });
-    const review = service(persistenceMock({
-      readSubmissionAccess: async () => ({ ok: true, value: target }),
-      lockDecisionTarget: async () => ({
-        ok: true,
-        value: {
-          ...target,
-          reviewerProfileId: ids.reviewer,
-          reviewerEffectiveRole: 'moderator',
-          modOwnerProfileStatus: 'active',
-        },
-      }),
-      persistDecision,
-    }), { catalog: frozenCatalog(current) });
+    const persistDecision = vi.fn<TestReviewPersistence['persistDecision']>();
+    const review = service(decisionPersistence(submissionRead(), { persistDecision }), {
+      catalog: frozenCatalog(current),
+    });
 
-    await expect(review.decide(actor(['moderator']), null, {
-      submissionId: ids.submission,
-      mutationToken,
-      action: 'approve',
-      note: null,
-    })).rejects.toMatchObject({ code: 'REVIEW_DEPENDENCY_INVALID' });
+    await expect(review.decide(actor(['moderator']), null, decisionCommand('approve')))
+      .rejects.toMatchObject({ code: 'REVIEW_DEPENDENCY_INVALID' });
     expect(persistDecision).not.toHaveBeenCalled();
   });
 });
@@ -1062,11 +981,6 @@ describe('Workshop review reads', () => {
 
   describe('raw entry read', () => {
     const scriptEntryId = domainValidationTestIds.scriptEntryId;
-    const scriptProjection = projectValidationSnapshotToSubmissionContent(
-      createValidDomainValidationSnapshot({ draft: createValidScriptValidationDraft() }),
-    );
-    if (!scriptProjection.success) throw new TypeError('Expected a valid script submission fixture');
-    const scriptData = scriptProjection.data;
     const nativeScript = scriptData.entries[scriptEntryId] as Readonly<{
       type: 'script';
       content: Readonly<{ name: string; content: string }>;
@@ -1192,29 +1106,12 @@ describe('Workshop review reads', () => {
       entryContent?: ReviewEntryContentResolverFactory,
     ) {
       const persisted = new Error('Locators resolved; persistence reached');
-      const persistence = persistenceMock({
-        readSubmissionAccess: async () => ({ ok: true, value: submission }),
-        lockDecisionTarget: async () => ({
-          ok: true,
-          value: {
-            ...submission,
-            reviewerProfileId: ids.reviewer,
-            reviewerEffectiveRole: 'moderator',
-            modOwnerProfileStatus: 'active',
-          },
-        }),
+      const review = service(decisionPersistence(submission, {
         persistDecision: async () => { throw persisted; },
-      });
-      const review = service(persistence);
+      }));
       return {
         persisted,
-        decision: (async () => review.decide(actor(['moderator']), null, {
-          submissionId: ids.submission,
-          mutationToken,
-          action: 'reject',
-          reason: 'Please revise this script.',
-          feedback: [{ message: 'Revise this line.', locator: locator as never, relatedLocators: [] }],
-        }, Object.freeze({
+        decision: (async () => review.decide(actor(['moderator']), null, scriptRejection(locator), Object.freeze({
           snapshotHash: submission.queueItem.snapshotHash,
           entries: await readNativeSubmissionEntries(
             submission,
@@ -1232,6 +1129,17 @@ describe('Workshop review reads', () => {
       ...(textRange ? { textRange } : {}),
     });
 
+    /** A rejection with one feedback item at `locator`. */
+    function scriptRejection(locator: Record<string, unknown>) {
+      return {
+        submissionId: ids.submission,
+        mutationToken,
+        action: 'reject' as const,
+        reason: 'Please revise this script.',
+        feedback: [{ message: 'Revise this line.', locator: locator as never, relatedLocators: [] }],
+      };
+    }
+
     it('resolves feedback pointers and text ranges inside a reference-backed script body', async () => {
       const { persisted, decision } = rejectScript(scriptSubmission(), scriptLocator('/content/content', {
         start: { line: 1, column: 1 },
@@ -1241,26 +1149,11 @@ describe('Workshop review reads', () => {
     });
 
     it('refuses feedback bodies read from another snapshot', async () => {
-      const submission = scriptSubmission();
-      const review = service(persistenceMock({
-        readSubmissionAccess: async () => ({ ok: true, value: submission }),
-        lockDecisionTarget: async () => ({
-          ok: true,
-          value: {
-            ...submission,
-            reviewerProfileId: ids.reviewer,
-            reviewerEffectiveRole: 'moderator',
-            modOwnerProfileStatus: 'active',
-          },
-        }),
-      }));
-      await expect(review.decide(actor(['moderator']), null, {
-        submissionId: ids.submission,
-        mutationToken,
-        action: 'reject',
-        reason: 'Please revise this script.',
-        feedback: [{ message: 'Revise this line.', locator: scriptLocator('/content/content') as never, relatedLocators: [] }],
-      }, { snapshotHash: 'f'.repeat(64), entries: {} }))
+      const review = service(decisionPersistence(scriptSubmission()));
+      await expect(review.decide(actor(['moderator']), null, scriptRejection(scriptLocator('/content/content')), {
+        snapshotHash: 'f'.repeat(64),
+        entries: {},
+      }))
         .rejects.toMatchObject({ code: 'SUBMISSION_SNAPSHOT_CONFLICT' });
     });
 
@@ -1281,13 +1174,7 @@ describe('Workshop review reads', () => {
         events.push('decision');
         return { decision: { outcome: 'rejected' }, bodies } as never;
       });
-      const command = {
-        submissionId: ids.submission,
-        mutationToken,
-        action: 'reject' as const,
-        reason: 'Please revise this script.',
-        feedback: [{ message: 'Revise this line.', locator: scriptLocator('/content/content') as never, relatedLocators: [] }],
-      };
+      const command = scriptRejection(scriptLocator('/content/content'));
       await createWorkshopReviewDecisionSubmission(
         { openFeedbackBodies: open as never, decide: decide as never },
         vi.fn(),
@@ -1309,20 +1196,10 @@ describe('Workshop review reads', () => {
     });
 
     describe('through the submission wrapper', () => {
-      const scriptLineRejection = {
-        submissionId: ids.submission,
-        mutationToken,
-        action: 'reject' as const,
-        reason: 'Please revise this script.',
-        feedback: [{
-          message: 'Revise this line.',
-          locator: scriptLocator('/content/content', {
-            start: { line: 1, column: 1 },
-            end: { line: 1, column: 2 },
-          }) as never,
-          relatedLocators: [],
-        }],
-      };
+      const scriptLineRejection = scriptRejection(scriptLocator('/content/content', {
+        start: { line: 1, column: 1 },
+        end: { line: 1, column: 2 },
+      }));
       const sourceUnavailable: ReviewEntryContentResolverFactory = () => {
         throw new Error('Private entry content is unavailable');
       };
@@ -1353,12 +1230,13 @@ describe('Workshop review reads', () => {
         persistDecision?: TestReviewPersistence['persistDecision'];
       }>) {
         const reviewer = input.reviewer ?? actor(['moderator']);
-        const persistence = persistenceMock({
+        const persistence: TestReviewPersistence = {
+          ...decisionPersistence(input.submission, {
+            reviewer,
+            ...(input.persistDecision ? { persistDecision: input.persistDecision } : {}),
+          }),
           readSubmission: async () => ({ ok: true, value: input.submission }),
-          readSubmissionAccess: async () => ({ ok: true, value: input.submission }),
-          lockDecisionTarget: async () => ({ ok: true, value: lockedTarget(input.submission, reviewer, 'moderator') }),
-          ...(input.persistDecision ? { persistDecision: input.persistDecision } : {}),
-        });
+        };
         const identity = {
           withReadOnlyActor: async (
             _request: Request,
@@ -1471,33 +1349,6 @@ describe('Workshop review reads', () => {
 
 const analysisViewToken = 'opaque_analysis-view_1';
 
-function lockedTarget(
-  submission: ReviewSubmissionRead,
-  reviewer: WorkshopActor,
-  reviewerEffectiveRole: 'moderator' | 'admin',
-) {
-  return {
-    ...submission,
-    reviewerProfileId: reviewer.profileId,
-    reviewerEffectiveRole,
-    modOwnerProfileStatus: 'active' as const,
-  };
-}
-
-function decisionCommand(
-  action: 'approve' | 'reject',
-  viewToken: string | null = null,
-): ReviewDecisionRequestCommandV1 {
-  const identity = {
-    submissionId: ids.submission,
-    mutationToken,
-    ...(viewToken === null ? {} : { analysisViewToken: viewToken }),
-  };
-  return action === 'approve'
-    ? { ...identity, action, note: null }
-    : { ...identity, action, reason: 'Please clarify the entry.', feedback: [] };
-}
-
 describe('Workshop review decision analysis participant', () => {
   const reviewers = [
     ['the owning moderator', actor(['moderator'], { profileId: ids.publisher }), 'moderator'],
@@ -1520,9 +1371,9 @@ describe('Workshop review decision analysis participant', () => {
     const decision = action === 'approve' ? approvedDecision(submission) : rejectedDecision(submission);
     let persisted = false;
     const joined: Array<Readonly<{ subject: ReviewDecisionAnalysisSubject; afterPersist: boolean }>> = [];
-    const review = service(persistenceMock({
-      readSubmissionAccess: async () => ({ ok: true, value: submission }),
-      lockDecisionTarget: async () => ({ ok: true, value: lockedTarget(submission, reviewer, role) }),
+    const review = service(decisionPersistence(submission, {
+      reviewer,
+      role,
       persistDecision: async () => {
         persisted = true;
         return { ok: true, value: decision };
@@ -1551,74 +1402,73 @@ describe('Workshop review decision analysis participant', () => {
 
   it('tells the participant the locked snapshot has a script from its verified content', async () => {
     const moderator = actor(['moderator']);
-    const scriptProjection = projectValidationSnapshotToSubmissionContent(
-      createValidDomainValidationSnapshot({ draft: createValidScriptValidationDraft() }),
-    );
-    if (!scriptProjection.success) throw new TypeError('Expected a valid script submission fixture');
     const submission = submissionRead();
     const scriptTarget = {
       ...lockedTarget(submission, moderator, 'moderator'),
-      content: storedReviewContent(scriptProjection.data as never),
+      content: storedReviewContent(scriptData as never),
     };
     const analysis = vi.fn<ReviewDecisionAnalysisParticipant<null>>(async () => 'accepted');
-    const review = service(persistenceMock({
-      readSubmissionAccess: async () => ({ ok: true, value: submission }),
+    const review = service({
+      ...decisionPersistence(submission, {
+        persistDecision: async () => ({ ok: true, value: rejectedDecision(submission) }),
+      }),
       lockDecisionTarget: async () => ({ ok: true, value: scriptTarget }),
-      persistDecision: async () => ({ ok: true, value: rejectedDecision(submission) }),
-    }), { analysis });
+    }, { analysis });
 
     await review.decide(moderator, null, decisionCommand('reject'));
     expect(analysis).toHaveBeenCalledExactlyOnceWith(null, expect.objectContaining({ containsScript: true }));
   });
 
-  it('never joins a replay, a stale token, a conflicting decision or a failure before persistence', async () => {
+  it('never joins a replay', async () => {
     const analysis = vi.fn<ReviewDecisionAnalysisParticipant<null>>(async () => 'accepted');
-    const moderator = actor(['moderator']);
-    const fresh = submissionRead();
-    const existing = approvedDecision(fresh);
-    const decided = submissionRead({ decision: existing });
-    const decidedReview = service(persistenceMock({
-      readSubmissionAccess: async () => ({ ok: true, value: decided }),
-      lockDecisionTarget: async () => ({ ok: true, value: lockedTarget(decided, moderator, 'moderator') }),
-    }), { analysis });
+    const existing = approvedDecision();
+    const review = service(decisionPersistence(submissionRead({ decision: existing })), { analysis });
 
-    await expect(decidedReview.decide(moderator, null, decisionCommand('approve', analysisViewToken)))
+    await expect(review.decide(actor(['moderator']), null, decisionCommand('approve', analysisViewToken)))
       .resolves.toMatchObject({ changed: false, decision: existing });
-    await expect(decidedReview.decide(moderator, null, decisionCommand('reject', analysisViewToken)))
-      .rejects.toMatchObject({ code: 'SUBMISSION_ALREADY_DECIDED' });
-    await expect(decidedReview.decide(moderator, null, {
-      ...decisionCommand('approve', analysisViewToken),
-      mutationToken: projectReviewMutationToken({
-        submissionId: ids.submission,
-        snapshotHash: 'b'.repeat(64),
+    expect(analysis).not.toHaveBeenCalled();
+  });
+
+  it.each<readonly [string, () => TestReviewPersistence, ReviewDecisionRequestCommandV1, string]>([
+    [
+      'a conflicting decision',
+      () => decisionPersistence(submissionRead({ decision: approvedDecision() })),
+      decisionCommand('reject', analysisViewToken),
+      'SUBMISSION_ALREADY_DECIDED',
+    ],
+    [
+      'a stale token',
+      () => decisionPersistence(submissionRead({ decision: approvedDecision() })),
+      { ...decisionCommand('approve', analysisViewToken), mutationToken: staleMutationToken },
+      'SUBMISSION_SNAPSHOT_CONFLICT',
+    ],
+    [
+      'an approval for a banned owner',
+      () => decisionPersistence(submissionRead(), { ownerStatus: 'banned' }),
+      decisionCommand('approve', analysisViewToken),
+      'REVIEW_OWNER_INELIGIBLE',
+    ],
+    [
+      'a decision the actor cannot review',
+      () => persistenceMock({
+        readSubmissionAccess: async () => ({ ok: true, value: submissionRead({ packageType: 'dlc' }) }),
       }),
-    })).rejects.toMatchObject({ code: 'SUBMISSION_SNAPSHOT_CONFLICT' });
-
-    const ineligible = service(persistenceMock({
-      readSubmissionAccess: async () => ({ ok: true, value: fresh }),
-      lockDecisionTarget: async () => ({
-        ok: true,
-        value: { ...lockedTarget(fresh, moderator, 'moderator'), modOwnerProfileStatus: 'banned' },
+      decisionCommand('reject', analysisViewToken),
+      'SUBMISSION_NOT_FOUND',
+    ],
+    [
+      'a decision persistence refuses',
+      () => decisionPersistence(submissionRead(), {
+        persistDecision: async () => ({ ok: false, code: 'SUBMISSION_NOT_REVIEWABLE' }),
       }),
-    }), { analysis });
-    await expect(ineligible.decide(moderator, null, decisionCommand('approve', analysisViewToken)))
-      .rejects.toMatchObject({ code: 'REVIEW_OWNER_INELIGIBLE' });
+      decisionCommand('reject', analysisViewToken),
+      'SUBMISSION_NOT_REVIEWABLE',
+    ],
+  ])('never joins %s', async (_case, persistence, command, code) => {
+    const analysis = vi.fn<ReviewDecisionAnalysisParticipant<null>>(async () => 'accepted');
 
-    const dlc = submissionRead({ packageType: 'dlc' });
-    const hidden = service(persistenceMock({
-      readSubmissionAccess: async () => ({ ok: true, value: dlc }),
-    }), { analysis });
-    await expect(hidden.decide(moderator, null, decisionCommand('reject', analysisViewToken)))
-      .rejects.toMatchObject({ code: 'SUBMISSION_NOT_FOUND' });
-
-    const unpersisted = service(persistenceMock({
-      readSubmissionAccess: async () => ({ ok: true, value: fresh }),
-      lockDecisionTarget: async () => ({ ok: true, value: lockedTarget(fresh, moderator, 'moderator') }),
-      persistDecision: async () => ({ ok: false, code: 'SUBMISSION_NOT_REVIEWABLE' }),
-    }), { analysis });
-    await expect(unpersisted.decide(moderator, null, decisionCommand('reject', analysisViewToken)))
-      .rejects.toMatchObject({ code: 'SUBMISSION_NOT_REVIEWABLE' });
-
+    await expect(service(persistence(), { analysis }).decide(actor(['moderator']), null, command))
+      .rejects.toMatchObject({ code });
     expect(analysis).not.toHaveBeenCalled();
   });
 
@@ -1629,11 +1479,7 @@ describe('Workshop review decision analysis participant', () => {
       ok: true,
       value: approvedDecision(submission),
     }));
-    const review = service(persistenceMock({
-      readSubmissionAccess: async () => ({ ok: true, value: submission }),
-      lockDecisionTarget: async () => ({ ok: true, value: lockedTarget(submission, moderator, 'moderator') }),
-      persistDecision,
-    }), { analysis: async () => 'rejected' });
+    const review = service(decisionPersistence(submission, { persistDecision }), { analysis: async () => 'rejected' });
 
     const failure = await review.decide(moderator, null, decisionCommand('approve', viewToken))
       .then(() => null, (error: unknown) => error);
@@ -1646,9 +1492,7 @@ describe('Workshop review decision analysis participant', () => {
   it('ignores a view token when no participant is bound', async () => {
     const moderator = actor(['moderator']);
     const submission = submissionRead();
-    const review = service(persistenceMock({
-      readSubmissionAccess: async () => ({ ok: true, value: submission }),
-      lockDecisionTarget: async () => ({ ok: true, value: lockedTarget(submission, moderator, 'moderator') }),
+    const review = service(decisionPersistence(submission, {
       persistDecision: async () => ({ ok: true, value: rejectedDecision(submission) }),
     }));
 
@@ -1699,13 +1543,14 @@ describe('Workshop review submission access gate', () => {
     }
   });
 
-  it('passes missing or deleted submissions and persistence failures through as the detail read does', async () => {
-    const admin = actor(['admin']);
-    for (const code of ['SUBMISSION_NOT_FOUND', 'REVIEW_DATA_INTEGRITY_FAILED'] as const) {
+  it.each(['SUBMISSION_NOT_FOUND', 'REVIEW_DATA_INTEGRITY_FAILED'] as const)(
+    'passes the persistence failure %s through as the detail read does',
+    async (code) => {
+      const admin = actor(['admin']);
       const gate = service(persistenceMock({ readSubmissionAccess: async () => ({ ok: false, code }) }));
       const detail = service(persistenceMock({ readSubmission: async () => ({ ok: false, code }) }));
       await expect(gate.authorizeSubmissionAccess(admin, null, ids.submission)).rejects.toMatchObject({ code });
       await expect(detail.getSubmission(admin, null, ids.submission)).rejects.toMatchObject({ code });
-    }
-  });
+    },
+  );
 });

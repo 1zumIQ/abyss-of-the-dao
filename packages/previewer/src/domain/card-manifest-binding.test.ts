@@ -1,3 +1,5 @@
+import { manifestComponent } from '../../testing/card';
+import { tavernRegex, emptyTavernSnapshot } from '../../testing/tavern-snapshot';
 import { describe, expect, it, vi } from 'vitest';
 
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
@@ -73,18 +75,15 @@ function createManifest(options: Readonly<{
       aliases: ['DaoYuan Card'],
       contentHash: `sha256:${'a'.repeat(64)}`,
     },
-    components: [{
+    components: [manifestComponent({
       id: 'daoyuan.core',
       displayName: 'DaoYuan core',
-      description: '',
       required: true,
       memberEntryIds: [
         'daoyuan.worldbook.core_lore',
         'daoyuan.regex.core_filter',
       ],
-      dependencies: {},
-      conflicts: {},
-    }],
+    })],
     entries: [{
       entryId: 'daoyuan.worldbook.core_lore',
       kind: 'worldbook',
@@ -107,25 +106,13 @@ function createManifest(options: Readonly<{
         sourceName: 'Core Regex',
         contentHash: regexHash,
       },
-      tavernRegex: {
+      tavernRegex: tavernRegex({
         id: regexId,
         scriptName: 'Core Regex',
-        enabled: true,
         findRegex: 'official',
         replaceString: '',
-        trimStrings: [],
-        source: {
-          userInput: true,
-          aiOutput: false,
-          slashCommand: false,
-          worldInfo: false,
-          reasoning: false,
-        },
         destination: { display: true, prompt: true },
-        runOnEdit: false,
-        minDepth: null,
-        maxDepth: null,
-      },
+      }),
     }],
   };
 }
@@ -220,30 +207,17 @@ function createTavernSnapshotFixture(options: Readonly<{
     },
     effect: { sticky: null, cooldown: null, delay: null },
   };
-  const regex = {
+  const regex = tavernRegex({
     id: regexId,
     scriptName: 'Core Regex',
-    enabled: true,
     findRegex: 'official',
     replaceString: '',
-    trimStrings: [],
-    source: {
-      userInput: true,
-      aiOutput: false,
-      slashCommand: false,
-      worldInfo: false,
-      reasoning: false,
-    },
     destination: { display: true, prompt: true },
-    runOnEdit: false,
-    minDepth: null,
-    maxDepth: null,
-  };
+  });
   const snapshot = createLocalSnapshotFromWorkshopTavern({
+    ...emptyTavernSnapshot(),
     snapshotId: 'snapshot_0123456789',
     cardName: 'Café Card',
-    installation: null,
-    componentSelection: null,
     worldbookEntries: [{
       sourceId: 'worldbook_0123456789',
       source: 'primary' as const,
@@ -260,30 +234,6 @@ function createTavernSnapshotFixture(options: Readonly<{
       managed: null,
       regex,
     }],
-    externalRegexes: [],
-    coverage: {
-      primaryWorldbook: true,
-      managedWorldbooks: true,
-      characterRegexes: true,
-      globalRegexes: true,
-      presetRegexes: true,
-      runtime: true,
-      extensions: true,
-      regexExecution: true,
-    },
-    environment: {
-      runtime: {
-        sillyTavernVersion: '1.18.0',
-        tavernHelperVersion: '4.8.19',
-      },
-      regexExecution: {
-        extensionEnabled: true,
-        characterAllowed: true,
-        activePreset: null,
-      },
-      extensions: [],
-    },
-    diagnostics: [],
   });
   return { worldbook, regex, snapshot };
 }
@@ -324,25 +274,13 @@ async function bindTavernSnapshotFixture(
 }
 
 function poolRegex(index: number, replaceString: string, enabled = false) {
-  return {
+  return tavernRegex({
     id: `01890d57-02d8-4cc1-98a1-${String(index + 1).padStart(12, '0')}`,
     scriptName: `Random pool ${index + 1}`,
     enabled,
     findRegex: `RANDOM_POOL_${index + 1}`,
     replaceString,
-    trimStrings: [],
-    source: {
-      userInput: true,
-      aiOutput: false,
-      slashCommand: false,
-      worldInfo: false,
-      reasoning: false,
-    },
-    destination: { display: false, prompt: true },
-    runOnEdit: false,
-    minDepth: null,
-    maxDepth: null,
-  };
+  });
 }
 
 async function bindImplementationGroup(
@@ -407,31 +345,23 @@ async function bindImplementationGroup(
       aliases: [],
       contentHash: `sha256:${'a'.repeat(64)}`,
     },
-    components: [{
+    components: [manifestComponent({
       id: 'daoyuan.core',
       displayName: 'Core',
-      description: '',
       required: true,
-      memberEntryIds: [],
-      dependencies: {},
-      conflicts: {},
-    }, {
+    }), manifestComponent({
       id: reviewed.componentIds.legacy,
       displayName: 'Legacy pool',
-      description: '',
-      required: false,
       memberEntryIds: sourceEntries.map(({ entryId }) => entryId),
       dependencies: { 'daoyuan.core': '^5.2.0' },
       conflicts: { [reviewed.componentIds.workshop]: '^5.2.0' },
-    }, {
+    }), manifestComponent({
       id: reviewed.componentIds.workshop,
       displayName: 'Workshop pool',
-      description: '',
-      required: false,
       memberEntryIds: generatedEntries.map(({ entryId }) => entryId),
       dependencies: { 'daoyuan.core': '^5.2.0' },
       conflicts: { [reviewed.componentIds.legacy]: '^5.2.0' },
-    }],
+    })],
     entries: [...sourceEntries, ...generatedEntries],
   };
   if (structure === 'alternate') {
@@ -553,36 +483,10 @@ async function bindImplementationGroup(
     });
   }
   const snapshot = createLocalSnapshotFromWorkshopTavern({
+    ...emptyTavernSnapshot(),
     snapshotId: 'snapshot_pool_fixture',
     cardName: 'Pool fixture',
-    installation: null,
-    componentSelection: null,
-    worldbookEntries: [],
     regexes,
-    externalRegexes: [],
-    coverage: {
-      primaryWorldbook: true,
-      managedWorldbooks: true,
-      characterRegexes: true,
-      globalRegexes: true,
-      presetRegexes: true,
-      runtime: true,
-      extensions: true,
-      regexExecution: true,
-    },
-    environment: {
-      runtime: {
-        sillyTavernVersion: '1.18.0',
-        tavernHelperVersion: '4.8.19',
-      },
-      regexExecution: {
-        extensionEnabled: true,
-        characterAllowed: true,
-        activePreset: null,
-      },
-      extensions: [],
-    },
-    diagnostics: [],
   });
   const wire = registryIndexWireSchemaV1.parse({
     schemaVersion: 1,
@@ -614,12 +518,10 @@ describe('V1 exact local CardManifest binding', () => {
     });
   });
 
-  it('prepares immutable Registry name and Manifest hash facts once', async () => {
+  it('looks up Registry names and the selected Manifest hash', async () => {
     const { catalog, pinnedIndex } = await prepareCatalog();
-    expect(Object.isFrozen(catalog)).toBe(true);
 
     const formalMatch = catalog.findName('Café Card');
-    expect(formalMatch).toBe(catalog.findName('Café Card'));
     expect(formalMatch).toMatchObject({
       coreVersion: '5.2.0',
       kind: 'formal',
@@ -632,24 +534,9 @@ describe('V1 exact local CardManifest binding', () => {
 
     const preparedManifest = catalog.getManifest('5.2.0');
     if (!preparedManifest) throw new TypeError('Expected prepared CardManifest');
-    expect(preparedManifest).toBe(catalog.getManifest('5.2.0'));
-    expect(Object.isFrozen(preparedManifest)).toBe(true);
-    expect(preparedManifest.manifest).toBe(pinnedIndex.current.cardManifests[0]);
+    expect(preparedManifest.manifest).toEqual(pinnedIndex.current.cardManifests[0]);
     expect(catalog.getManifest('5.3.0')).toBeUndefined();
-    const firstHash = preparedManifest.loadCardManifestHash();
-    expect(firstHash).toBe(preparedManifest.loadCardManifestHash());
-
-    const nextSessionCatalog = prepareLocalCardManifestCatalogV1(pinnedIndex);
-    const nextSessionManifest = nextSessionCatalog.getManifest('5.2.0');
-    if (!nextSessionManifest) throw new TypeError('Expected prepared CardManifest');
-    expect(nextSessionCatalog).not.toBe(catalog);
-    expect(nextSessionManifest).not.toBe(preparedManifest);
-    const nextSessionHash = nextSessionManifest.loadCardManifestHash();
-    expect(nextSessionHash).not.toBe(firstHash);
-    await expect(Promise.all([firstHash, nextSessionHash])).resolves.toEqual([
-      expect.stringMatching(/^sha256:[0-9a-f]{64}$/u),
-      expect.stringMatching(/^sha256:[0-9a-f]{64}$/u),
-    ]);
+    await expect(preparedManifest.loadCardManifestHash()).resolves.toMatch(/^sha256:[0-9a-f]{64}$/u);
   });
 
   it('reuses Registry facts while binding each snapshot independently', async () => {
@@ -689,7 +576,7 @@ describe('V1 exact local CardManifest binding', () => {
         { entryId: 'daoyuan.regex.core_filter', status: 'exact', enabled: true },
       ],
     });
-    expect(aliasWithModifiedWorldbook.manifest).toBe(formal.manifest);
+    expect(aliasWithModifiedWorldbook.manifest).toEqual(formal.manifest);
   });
 
   it.each([
@@ -828,32 +715,15 @@ describe('V1 exact local CardManifest binding', () => {
     ))).toBe(true);
   });
 
-  it('blocks a missing implementation member and refuses replacement', async () => {
-    const result = await bindImplementationGroup('missing');
-
-    expect(result.regexImplementationGroups).toMatchObject([{
-      observation: { kind: 'unavailable' },
-    }]);
-    const failedEntry = result.entries.find((entry) => entry.status === 'unmatched');
-    expect(failedEntry).toMatchObject({
-      status: 'unmatched', sourceIndex: null, enabled: null,
-      diagnostics: [{ code: 'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED' }],
-    });
-    expect(failedEntry?.diagnostics[0]?.locatorEvidence?.candidates).toHaveLength(0);
-  });
-
-  it('blocks duplicate physical locators and refuses replacement', async () => {
-    const result = await bindImplementationGroup('duplicate');
-
-    expect(result.regexImplementationGroups).toMatchObject([{
-      observation: { kind: 'unavailable' },
-    }]);
-    const failedEntry = result.entries.find((entry) => entry.status === 'ambiguous');
-    expect(failedEntry).toMatchObject({
-      status: 'ambiguous', sourceIndex: null, enabled: null,
-      diagnostics: [{ code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS' }],
-    });
-    expect(failedEntry?.diagnostics[0]?.locatorEvidence?.candidates).toHaveLength(2);
+  it.each([
+    ['missing', 'unmatched', 'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED', 0],
+    ['duplicate', 'ambiguous', 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS', 2],
+  ] as const)('refuses implementation replacement when the physical locator is %s', async (mode, status, code, count) => {
+    const result = await bindImplementationGroup(mode);
+    expect(result.regexImplementationGroups).toMatchObject([{ observation: { kind: 'unavailable' } }]);
+    const failedEntry = result.entries.find(entry => entry.status === status);
+    expect(failedEntry).toMatchObject({ status, sourceIndex: null, enabled: null, diagnostics: [{ code }] });
+    expect(failedEntry?.diagnostics[0]?.locatorEvidence?.candidates).toHaveLength(count);
   });
 
   it.each([

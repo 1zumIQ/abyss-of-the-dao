@@ -1,3 +1,4 @@
+import { emptyTavernSnapshot } from '../../testing/tavern-snapshot';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import {
   normalizeWorkshopTavernSnapshot,
@@ -239,6 +240,7 @@ function tavernSnapshot(): WorkshopTavernSnapshotV1 {
     { entryId: ENTRY_B, kind: 'character' as const },
   ];
   return {
+    ...emptyTavernSnapshot(),
     snapshotId: 'snapshot_recognition_0123456789',
     cardName: 'Private local card',
     installation: {
@@ -264,7 +266,6 @@ function tavernSnapshot(): WorkshopTavernSnapshotV1 {
         })),
       }],
     },
-    componentSelection: null,
     worldbookEntries: entries.map((identity, index) => ({
       sourceId: `source_recognition_${index}`,
       source: 'managed-additional',
@@ -295,28 +296,6 @@ function tavernSnapshot(): WorkshopTavernSnapshotV1 {
         effect: { sticky: null, cooldown: null, delay: null },
       },
     })),
-    regexes: [],
-    externalRegexes: [],
-    coverage: {
-      primaryWorldbook: true,
-      managedWorldbooks: true,
-      characterRegexes: true,
-      globalRegexes: true,
-      presetRegexes: true,
-      runtime: true,
-      extensions: true,
-      regexExecution: true,
-    },
-    environment: {
-      runtime: { sillyTavernVersion: '1.18.0', tavernHelperVersion: '4.8.19' },
-      extensions: [],
-      regexExecution: {
-        extensionEnabled: true,
-        characterAllowed: true,
-        activePreset: null,
-      },
-    },
-    diagnostics: [],
   };
 }
 

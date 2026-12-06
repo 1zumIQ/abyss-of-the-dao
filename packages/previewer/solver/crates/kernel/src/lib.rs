@@ -1,12 +1,13 @@
 use std::cell::Cell;
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::error::Error;
 use std::fmt::{self, Display};
+use std::ops::Bound;
 
 use pubgrub::{
-    Dependencies, DependencyConstraints, DependencyProvider, DerivationTree, External,
-    PackageResolutionStatistics, PubGrubError, Ranges, resolve,
+    Dependencies, DependencyProvider, DerivationTree, External, PackageResolutionStatistics,
+    PubGrubError, Ranges, resolve,
 };
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::wasm_bindgen;
@@ -21,6 +22,7 @@ const MAX_RELATIONS: usize = 100_000;
 const MAX_REASONS: usize = 4_096;
 const MAX_SOLVER_ITERATIONS: u64 = 10_000_000;
 const MAX_DURATION_MS: u64 = 60_000;
+const DEADLINE_CHECK_INTERVAL: u64 = 256;
 
 /// The wire decoder and the shipped WASM use this kernel-owned resource profile.
 #[wasm_bindgen]
@@ -76,15 +78,55 @@ struct ConstraintInput {
     allowed_version_ids: Vec<u32>,
 }
 
+/// Dense solver package handle. Handles are assigned in lexicographic node ID
+/// order, so ordering handles is ordering node IDs.
+#[derive(Copy, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct NodeIdx(u32);
+
+impl Display for NodeIdx {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "#{}", self.0)
+    }
+}
+
+impl NodeIdx {
+    fn index(self) -> usize {
+        self.0 as usize
+    }
+}
+
 #[derive(Clone, Debug)]
 struct VersionRecord {
-    dependencies: Vec<ConstraintInput>,
+    version_id: u32,
+    /// Precomputed once; PubGrub receives a copy per lookup.
+    dependencies: Vec<(NodeIdx, Ranges<u32>)>,
 }
 
 #[derive(Clone, Debug, Default)]
 struct NodeRecord {
-    versions: BTreeMap<u32, VersionRecord>,
+    /// Sorted by `version_id`.
+    versions: Vec<VersionRecord>,
     preferences: Vec<u32>,
+}
+
+impl NodeRecord {
+    fn version(&self, version_id: u32) -> Option<&VersionRecord> {
+        self.versions
+            .binary_search_by_key(&version_id, |version| version.version_id)
+            .ok()
+            .map(|index| &self.versions[index])
+    }
+
+    fn version_mut(&mut self, version_id: u32) -> Option<&mut VersionRecord> {
+        self.versions
+            .binary_search_by_key(&version_id, |version| version.version_id)
+            .ok()
+            .map(|index| &mut self.versions[index])
+    }
+
+    fn version_ids(&self) -> impl Iterator<Item = u32> + '_ {
+        self.versions.iter().map(|version| version.version_id)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -97,8 +139,13 @@ struct ConflictFact {
 
 #[derive(Debug)]
 struct SolverModel {
-    nodes: BTreeMap<String, NodeRecord>,
-    conflicts: BTreeMap<String, ConflictFact>,
+    /// Indexed by `NodeIdx`; sorted lexicographically.
+    node_ids: Vec<String>,
+    /// Indexed by `NodeIdx`.
+    nodes: Vec<NodeRecord>,
+    /// Indexed by `NodeIdx`; set only for synthetic conflict tokens.
+    conflicts: Vec<Option<ConflictFact>>,
+    root: NodeIdx,
     limits: SolveLimits,
     counters: SolverCounters,
     started_at_ms: f64,
@@ -238,109 +285,124 @@ impl SolverModel {
             return Err(RejectedReason::UnsupportedSchema);
         }
         validate_limits(&input.limits)?;
-        validate_input_shape(&input)?;
+        if input.nodes.len() > MAX_NODES || input.root_requirements.len() > MAX_NODES {
+            return Err(RejectedReason::InvalidInput);
+        }
         normalize_input(&mut input);
+        validate_input_shape(&input)?;
+        validate_relation_versions(&input)?;
 
-        let mut nodes = BTreeMap::new();
-        for node in &input.nodes {
-            let mut versions = BTreeMap::new();
-            for version in &node.versions {
-                versions.insert(
-                    version.version_id,
-                    VersionRecord {
-                        dependencies: version.dependencies.clone(),
-                    },
-                );
-            }
-            nodes.insert(
-                node.node_id.clone(),
-                NodeRecord {
-                    versions,
-                    preferences: node.preferred_version_ids.clone(),
-                },
-            );
+        let conflict_count = input
+            .nodes
+            .iter()
+            .flat_map(|node| &node.versions)
+            .flat_map(|version| &version.conflicts)
+            .filter(|conflict| !conflict.allowed_version_ids.is_empty())
+            .count();
+        let mut node_ids = Vec::with_capacity(input.nodes.len() + conflict_count + 1);
+        node_ids.extend(input.nodes.iter().map(|node| node.node_id.clone()));
+        node_ids.extend((0..conflict_count).map(conflict_token_id));
+        node_ids.push(ROOT_NODE_ID.to_owned());
+        node_ids.sort_unstable();
+        let node_idx = |node_id: &str| -> Result<NodeIdx, RejectedReason> {
+            node_ids
+                .binary_search_by(|candidate| candidate.as_str().cmp(node_id))
+                .map(|index| NodeIdx(index as u32))
+                .map_err(|_| RejectedReason::InvalidInput)
+        };
+        let dependency_constraints = |constraints: &[ConstraintInput]| {
+            constraints
+                .iter()
+                .map(|constraint| {
+                    Ok((
+                        node_idx(&constraint.node_id)?,
+                        ranges_from_ids(&constraint.allowed_version_ids),
+                    ))
+                })
+                .collect::<Result<Vec<_>, RejectedReason>>()
+        };
+
+        let mut nodes = vec![NodeRecord::default(); node_ids.len()];
+        let mut conflicts = vec![None; node_ids.len()];
+        let root = node_idx(ROOT_NODE_ID)?;
+        nodes[root.index()] = NodeRecord {
+            versions: vec![VersionRecord {
+                version_id: 1,
+                dependencies: dependency_constraints(&input.root_requirements)?,
+            }],
+            preferences: vec![1],
+        };
+        for node in &mut input.nodes {
+            let versions = node
+                .versions
+                .iter()
+                .map(|version| {
+                    Ok(VersionRecord {
+                        version_id: version.version_id,
+                        dependencies: dependency_constraints(&version.dependencies)?,
+                    })
+                })
+                .collect::<Result<Vec<_>, RejectedReason>>()?;
+            nodes[node_idx(&node.node_id)?.index()] = NodeRecord {
+                versions,
+                preferences: std::mem::take(&mut node.preferred_version_ids),
+            };
         }
 
-        validate_relation_versions(&input, &nodes)?;
-
-        let mut conflicts = BTreeMap::new();
+        // Each versioned conflict becomes a two-version synthetic token: the source
+        // requires version 1 and every conflicting target version requires version 2.
         let mut conflict_index = 0usize;
         for node in &input.nodes {
+            let source = node_idx(&node.node_id)?;
             for version in &node.versions {
                 for conflict in &version.conflicts {
                     if conflict.allowed_version_ids.is_empty() {
                         continue;
                     }
-                    let token_id = format!("{INTERNAL_NODE_PREFIX}conflict/{conflict_index:08}");
+                    let token = node_idx(&conflict_token_id(conflict_index))?;
                     conflict_index += 1;
-                    let fact = ConflictFact {
+                    let target = node_idx(&conflict.node_id)?;
+
+                    nodes[source.index()]
+                        .version_mut(version.version_id)
+                        .ok_or(RejectedReason::InvalidInput)?
+                        .dependencies
+                        .push((token, ranges_from_ids(&[1])));
+                    for target_version_id in &conflict.allowed_version_ids {
+                        nodes[target.index()]
+                            .version_mut(*target_version_id)
+                            .ok_or(RejectedReason::InvalidInput)?
+                            .dependencies
+                            .push((token, ranges_from_ids(&[2])));
+                    }
+                    nodes[token.index()] = NodeRecord {
+                        versions: vec![
+                            VersionRecord {
+                                version_id: 1,
+                                dependencies: vec![],
+                            },
+                            VersionRecord {
+                                version_id: 2,
+                                dependencies: vec![],
+                            },
+                        ],
+                        preferences: vec![1, 2],
+                    };
+                    conflicts[token.index()] = Some(ConflictFact {
                         source_node_id: node.node_id.clone(),
                         source_version_id: version.version_id,
                         target_node_id: conflict.node_id.clone(),
                         target_version_ids: conflict.allowed_version_ids.clone(),
-                    };
-
-                    nodes
-                        .get_mut(&node.node_id)
-                        .and_then(|record| record.versions.get_mut(&version.version_id))
-                        .ok_or(RejectedReason::InvalidInput)?
-                        .dependencies
-                        .push(ConstraintInput {
-                            node_id: token_id.clone(),
-                            allowed_version_ids: vec![1],
-                        });
-                    for target_version_id in &conflict.allowed_version_ids {
-                        nodes
-                            .get_mut(&conflict.node_id)
-                            .and_then(|record| record.versions.get_mut(target_version_id))
-                            .ok_or(RejectedReason::InvalidInput)?
-                            .dependencies
-                            .push(ConstraintInput {
-                                node_id: token_id.clone(),
-                                allowed_version_ids: vec![2],
-                            });
-                    }
-                    nodes.insert(
-                        token_id.clone(),
-                        NodeRecord {
-                            versions: BTreeMap::from([
-                                (
-                                    1,
-                                    VersionRecord {
-                                        dependencies: vec![],
-                                    },
-                                ),
-                                (
-                                    2,
-                                    VersionRecord {
-                                        dependencies: vec![],
-                                    },
-                                ),
-                            ]),
-                            preferences: vec![1, 2],
-                        },
-                    );
-                    conflicts.insert(token_id, fact);
+                    });
                 }
             }
         }
 
-        nodes.insert(
-            ROOT_NODE_ID.to_owned(),
-            NodeRecord {
-                versions: BTreeMap::from([(
-                    1,
-                    VersionRecord {
-                        dependencies: input.root_requirements,
-                    },
-                )]),
-                preferences: vec![1],
-            },
-        );
-
         Ok(Self {
+            node_ids,
             nodes,
             conflicts,
+            root,
             limits: input.limits,
             counters: SolverCounters::default(),
             started_at_ms: now_ms(),
@@ -358,14 +420,25 @@ impl SolverModel {
         }
     }
 
-    fn versions_in_range(&self, node_id: &str, range: &Ranges<u32>) -> Vec<u32> {
+    fn node_id(&self, node: NodeIdx) -> &str {
+        &self.node_ids[node.index()]
+    }
+
+    fn is_internal(&self, node: NodeIdx) -> bool {
+        is_internal_node(self.node_id(node))
+    }
+
+    fn conflict(&self, node: NodeIdx) -> Option<&ConflictFact> {
+        self.conflicts.get(node.index()).and_then(Option::as_ref)
+    }
+
+    fn versions_in_range(&self, node: NodeIdx, range: &Ranges<u32>) -> Vec<u32> {
         self.nodes
-            .get(node_id)
-            .map(|node| {
-                node.versions
-                    .keys()
+            .get(node.index())
+            .map(|record| {
+                record
+                    .version_ids()
                     .filter(|version_id| range.contains(version_id))
-                    .copied()
                     .collect()
             })
             .unwrap_or_default()
@@ -373,7 +446,7 @@ impl SolverModel {
 
     fn collect_reasons(
         &self,
-        tree: &DerivationTree<String, Ranges<u32>, String>,
+        tree: &DerivationTree<NodeIdx, Ranges<u32>, String>,
         reasons: &mut BTreeSet<ReasonOutput>,
     ) {
         match tree {
@@ -383,42 +456,40 @@ impl SolverModel {
             }
             DerivationTree::External(external) => match external {
                 External::NotRoot(_, _) => {}
-                External::NoVersions(node_id, range) => {
-                    if let Some(conflict) = self.conflicts.get(node_id) {
+                External::NoVersions(node, range) => {
+                    if let Some(conflict) = self.conflict(*node) {
                         reasons.insert(conflict_reason(conflict));
-                    } else if !is_internal_node(node_id) {
+                    } else if !self.is_internal(*node) {
                         reasons.insert(ReasonOutput::NoVersions {
-                            node_id: node_id.clone(),
-                            allowed_version_ids: self.versions_in_range(node_id, range),
+                            node_id: self.node_id(*node).to_owned(),
+                            allowed_version_ids: self.versions_in_range(*node, range),
                         });
                     }
                 }
                 External::FromDependencyOf(source, source_range, target, target_range) => {
-                    if let Some(conflict) = self
-                        .conflicts
-                        .get(source)
-                        .or_else(|| self.conflicts.get(target))
+                    if let Some(conflict) =
+                        self.conflict(*source).or_else(|| self.conflict(*target))
                     {
                         reasons.insert(conflict_reason(conflict));
-                    } else if source == ROOT_NODE_ID && !is_internal_node(target) {
+                    } else if *source == self.root && !self.is_internal(*target) {
                         reasons.insert(ReasonOutput::Presence {
-                            node_id: target.clone(),
-                            allowed_version_ids: self.versions_in_range(target, target_range),
+                            node_id: self.node_id(*target).to_owned(),
+                            allowed_version_ids: self.versions_in_range(*target, target_range),
                         });
-                    } else if !is_internal_node(source) && !is_internal_node(target) {
+                    } else if !self.is_internal(*source) && !self.is_internal(*target) {
                         reasons.insert(ReasonOutput::Dependency {
-                            source_node_id: source.clone(),
-                            source_version_ids: self.versions_in_range(source, source_range),
-                            target_node_id: target.clone(),
-                            allowed_version_ids: self.versions_in_range(target, target_range),
+                            source_node_id: self.node_id(*source).to_owned(),
+                            source_version_ids: self.versions_in_range(*source, source_range),
+                            target_node_id: self.node_id(*target).to_owned(),
+                            allowed_version_ids: self.versions_in_range(*target, target_range),
                         });
                     }
                 }
-                External::Custom(node_id, range, _) => {
-                    if !is_internal_node(node_id) {
+                External::Custom(node, range, _) => {
+                    if !self.is_internal(*node) {
                         reasons.insert(ReasonOutput::NoVersions {
-                            node_id: node_id.clone(),
-                            allowed_version_ids: self.versions_in_range(node_id, range),
+                            node_id: self.node_id(*node).to_owned(),
+                            allowed_version_ids: self.versions_in_range(*node, range),
                         });
                     }
                 }
@@ -428,12 +499,13 @@ impl SolverModel {
 }
 
 impl DependencyProvider for SolverModel {
-    type P = String;
+    type P = NodeIdx;
     type V = u32;
     type VS = Ranges<u32>;
     type M = String;
     type Err = SolverAbort;
-    type Priority = (Reverse<usize>, Reverse<String>);
+    /// `NodeIdx` order is node ID order, so ties break exactly as `Reverse<String>` would.
+    type Priority = (Reverse<usize>, Reverse<NodeIdx>);
 
     fn prioritize(
         &self,
@@ -452,15 +524,14 @@ impl DependencyProvider for SolverModel {
         );
         let candidate_count = self
             .nodes
-            .get(package)
+            .get(package.index())
             .map(|node| {
-                node.versions
-                    .keys()
+                node.version_ids()
                     .filter(|version_id| range.contains(version_id))
                     .count()
             })
             .unwrap_or(0);
-        (Reverse(candidate_count), Reverse(package.clone()))
+        (Reverse(candidate_count), Reverse(*package))
     }
 
     fn choose_version(
@@ -471,7 +542,7 @@ impl DependencyProvider for SolverModel {
         self.counters
             .decisions
             .set(self.counters.decisions.get().saturating_add(1));
-        Ok(self.nodes.get(package).and_then(|node| {
+        Ok(self.nodes.get(package.index()).and_then(|node| {
             node.preferences
                 .iter()
                 .find(|version_id| range.contains(version_id))
@@ -489,24 +560,15 @@ impl DependencyProvider for SolverModel {
             .set(self.counters.dependency_lookups.get().saturating_add(1));
         let Some(record) = self
             .nodes
-            .get(package)
-            .and_then(|node| node.versions.get(version))
+            .get(package.index())
+            .and_then(|node| node.version(*version))
         else {
             return Ok(Dependencies::Unavailable(
                 "candidate dependencies unavailable".to_owned(),
             ));
         };
         Ok(Dependencies::Available(
-            record
-                .dependencies
-                .iter()
-                .map(|constraint| {
-                    (
-                        constraint.node_id.clone(),
-                        ranges_from_ids(&constraint.allowed_version_ids),
-                    )
-                })
-                .collect::<DependencyConstraints<_, _>>(),
+            record.dependencies.iter().cloned().collect(),
         ))
     }
 
@@ -519,7 +581,11 @@ impl DependencyProvider for SolverModel {
         if next_iteration > self.limits.max_solver_iterations {
             return Err(SolverAbort::ResourceExhausted);
         }
-        if now_ms() - self.started_at_ms > self.limits.max_duration_ms as f64 {
+        // Reading the clock crosses the WASM/JS boundary; sample it every
+        // `DEADLINE_CHECK_INTERVAL` iterations instead of on every step.
+        if next_iteration.is_multiple_of(DEADLINE_CHECK_INTERVAL)
+            && now_ms() - self.started_at_ms > self.limits.max_duration_ms as f64
+        {
             return Err(SolverAbort::DeadlineExceeded);
         }
         Ok(())
@@ -558,25 +624,33 @@ fn normalize_constraints(constraints: &mut [ConstraintInput]) {
     constraints.sort_by(|left, right| left.node_id.cmp(&right.node_id));
 }
 
+/// Validates normalized input: every list it checks for duplicates is sorted.
 fn validate_input_shape(input: &SolveInput) -> Result<(), RejectedReason> {
-    if input.nodes.len() > MAX_NODES || input.root_requirements.len() > MAX_NODES {
-        return Err(RejectedReason::InvalidInput);
-    }
-    let mut node_ids = BTreeSet::new();
     let mut version_count = 0usize;
     let mut relation_count = input.root_requirements.len();
     validate_constraints(&input.root_requirements, None)?;
+    if input
+        .nodes
+        .windows(2)
+        .any(|pair| pair[0].node_id == pair[1].node_id)
+    {
+        return Err(RejectedReason::InvalidInput);
+    }
 
     for node in &input.nodes {
         validate_public_node_id(&node.node_id)?;
-        if !node_ids.insert(node.node_id.as_str()) {
+        if node
+            .versions
+            .first()
+            .is_some_and(|version| version.version_id == 0)
+            || node
+                .versions
+                .windows(2)
+                .any(|pair| pair[0].version_id == pair[1].version_id)
+        {
             return Err(RejectedReason::InvalidInput);
         }
-        let mut version_ids = BTreeSet::new();
         for version in &node.versions {
-            if version.version_id == 0 || !version_ids.insert(version.version_id) {
-                return Err(RejectedReason::InvalidInput);
-            }
             validate_constraints(&version.dependencies, Some(&node.node_id))?;
             validate_constraints(&version.conflicts, Some(&node.node_id))?;
             relation_count = relation_count
@@ -584,12 +658,18 @@ fn validate_input_shape(input: &SolveInput) -> Result<(), RejectedReason> {
                 .saturating_add(version.conflicts.len());
         }
         version_count = version_count.saturating_add(node.versions.len());
-        let preferred = node
-            .preferred_version_ids
+        // Version IDs are sorted and distinct, so an equal sorted preference list
+        // is a permutation of them without duplicates.
+        if node.preferred_version_ids.len() != node.versions.len() {
+            return Err(RejectedReason::InvalidInput);
+        }
+        let mut preferred = node.preferred_version_ids.clone();
+        preferred.sort_unstable();
+        if !preferred
             .iter()
             .copied()
-            .collect::<BTreeSet<_>>();
-        if preferred.len() != node.preferred_version_ids.len() || preferred != version_ids {
+            .eq(node.versions.iter().map(|version| version.version_id))
+        {
             return Err(RejectedReason::InvalidInput);
         }
     }
@@ -599,32 +679,31 @@ fn validate_input_shape(input: &SolveInput) -> Result<(), RejectedReason> {
     Ok(())
 }
 
+/// Validates normalized constraints: sorted by target, with sorted version IDs.
 fn validate_constraints(
     constraints: &[ConstraintInput],
     owner: Option<&str>,
 ) -> Result<(), RejectedReason> {
-    let mut targets = BTreeSet::new();
-    for constraint in constraints {
+    for (index, constraint) in constraints.iter().enumerate() {
         validate_public_node_id(&constraint.node_id)?;
-        if owner == Some(constraint.node_id.as_str()) || !targets.insert(&constraint.node_id) {
+        if owner == Some(constraint.node_id.as_str())
+            || index
+                .checked_sub(1)
+                .is_some_and(|previous| constraints[previous].node_id == constraint.node_id)
+        {
             return Err(RejectedReason::InvalidInput);
         }
-        let version_ids = constraint
-            .allowed_version_ids
-            .iter()
-            .copied()
-            .collect::<BTreeSet<_>>();
-        if version_ids.len() != constraint.allowed_version_ids.len() || version_ids.contains(&0) {
+        let version_ids = &constraint.allowed_version_ids;
+        if version_ids.first() == Some(&0) || version_ids.windows(2).any(|pair| pair[0] == pair[1])
+        {
             return Err(RejectedReason::InvalidInput);
         }
     }
     Ok(())
 }
 
-fn validate_relation_versions(
-    input: &SolveInput,
-    nodes: &BTreeMap<String, NodeRecord>,
-) -> Result<(), RejectedReason> {
+/// Every relation must name a known node and only that node's versions.
+fn validate_relation_versions(input: &SolveInput) -> Result<(), RejectedReason> {
     for constraint in input.root_requirements.iter().chain(
         input
             .nodes
@@ -632,14 +711,18 @@ fn validate_relation_versions(
             .flat_map(|node| node.versions.iter())
             .flat_map(|version| version.dependencies.iter().chain(&version.conflicts)),
     ) {
-        let Some(target) = nodes.get(&constraint.node_id) else {
+        let Ok(target) = input
+            .nodes
+            .binary_search_by(|node| node.node_id.as_str().cmp(&constraint.node_id))
+        else {
             return Err(RejectedReason::InvalidInput);
         };
-        if constraint
-            .allowed_version_ids
-            .iter()
-            .any(|version_id| !target.versions.contains_key(version_id))
-        {
+        let versions = &input.nodes[target].versions;
+        if constraint.allowed_version_ids.iter().any(|version_id| {
+            versions
+                .binary_search_by_key(version_id, |version| version.version_id)
+                .is_err()
+        }) {
             return Err(RejectedReason::InvalidInput);
         }
     }
@@ -657,12 +740,20 @@ fn validate_public_node_id(node_id: &str) -> Result<(), RejectedReason> {
     Ok(())
 }
 
+fn conflict_token_id(conflict_index: usize) -> String {
+    format!("{INTERNAL_NODE_PREFIX}conflict/{conflict_index:08}")
+}
+
+/// Builds the union of singletons from sorted, distinct version IDs in O(K).
+///
+/// Singletons are never merged into `[start, end]` runs: `Ranges<u32>` has no notion
+/// of integer adjacency, so a run would leave integer-free gaps such as `(1, 2)` after
+/// set algebra and change PubGrub's emptiness checks.
 fn ranges_from_ids(version_ids: &[u32]) -> Ranges<u32> {
     version_ids
         .iter()
-        .fold(Ranges::empty(), |range, version_id| {
-            range.union(&Ranges::singleton(*version_id))
-        })
+        .map(|version_id| (Bound::Included(*version_id), Bound::Included(*version_id)))
+        .collect()
 }
 
 fn conflict_reason(conflict: &ConflictFact) -> ReasonOutput {
@@ -720,17 +811,21 @@ fn solve(input_json: &str) -> SolveOutput {
         }
     };
 
-    match resolve(&model, ROOT_NODE_ID.to_owned(), 1_u32) {
+    match resolve(&model, model.root, 1_u32) {
         Ok(solution) => {
             let mut selections = solution
                 .into_iter()
-                .filter(|(node_id, _)| !is_internal_node(node_id))
-                .map(|(node_id, version_id)| SelectionOutput {
-                    node_id,
+                .filter(|(node, _)| !model.is_internal(*node))
+                .collect::<Vec<_>>();
+            // `NodeIdx` order is node ID order.
+            selections.sort_unstable_by_key(|(node, _)| *node);
+            let selections = selections
+                .into_iter()
+                .map(|(node, version_id)| SelectionOutput {
+                    node_id: model.node_id(node).to_owned(),
                     version_id,
                 })
-                .collect::<Vec<_>>();
-            selections.sort_by(|left, right| left.node_id.cmp(&right.node_id));
+                .collect();
             SolveOutput::Resolved {
                 schema_version: SCHEMA_VERSION,
                 selections,
@@ -774,6 +869,8 @@ pub fn solve_json(input_json: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use super::*;
 
     fn constraint(node_id: &str, allowed_version_ids: &[u32]) -> ConstraintInput {
@@ -1051,5 +1148,47 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn builds_the_same_ranges_as_unioning_singletons() {
+        for version_ids in [
+            &[][..],
+            &[1],
+            &[1, 2],
+            &[1, 2, 3, 7, 8, 10],
+            &[4, 9, 10, 11, 4_000_000],
+        ] {
+            let unioned = version_ids
+                .iter()
+                .fold(Ranges::empty(), |range, version_id| {
+                    range.union(&Ranges::singleton(*version_id))
+                });
+            assert_eq!(ranges_from_ids(version_ids), unioned);
+        }
+    }
+
+    #[test]
+    fn assigns_node_handles_in_node_id_order() {
+        let model = SolverModel::from_input(input(
+            vec![constraint("a", &[1]), constraint("@a", &[1])],
+            vec![
+                node(
+                    "a",
+                    vec![version(1, vec![], vec![constraint("Z", &[1])])],
+                    &[1],
+                ),
+                node("Z", vec![version(1, vec![], vec![])], &[1]),
+                node("@a", vec![version(1, vec![], vec![])], &[1]),
+                node("@z", vec![version(1, vec![], vec![])], &[1]),
+            ],
+        ))
+        .unwrap();
+
+        let mut sorted = model.node_ids.clone();
+        sorted.sort();
+        assert_eq!(model.node_ids, sorted);
+        assert_eq!(model.node_id(model.root), ROOT_NODE_ID);
+        assert!(model.node_ids.contains(&conflict_token_id(0)));
     }
 }

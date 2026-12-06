@@ -337,32 +337,21 @@ describe('resolver response contract', () => {
     }).data).toEqual(response);
   });
 
-  it('rejects old or unknown envelopes and malformed selected closure projections', () => {
-    const response = createResolvedResponse();
-    expect(resolverResponseCodec.safeDecode({ schemaVersion: 2, data: response }).success)
-      .toBe(false);
-    expect(resolverResponseCodec.safeDecode({ schemaVersion: 99, data: response }).success)
-      .toBe(false);
-    expect(resolvedResponseDataSchemaV1.safeParse({
-      ...response,
-      components: response.components.slice(1),
-    }).success).toBe(false);
-    expect(resolvedResponseDataSchemaV1.safeParse({
-      ...response,
-      components: response.components.map((component) => (
-        component.id === 'daoyuan.core'
-          ? component
-          : { ...component, effectiveVersion: '5.3.0' }
-      )),
-    }).success).toBe(false);
-    expect(resolvedResponseDataSchemaV1.safeParse({
-      ...response,
-      loadOrder: response.loadOrder.slice(0, -1),
-    }).success).toBe(false);
-    expect(resolvedResponseDataSchemaV1.safeParse({
-      ...response,
-      loadOrder: [...response.loadOrder, { kind: 'component', id: legacyComponentId }],
-    }).success).toBe(false);
+  it.each([2, 99])('rejects resolver response envelope version %i', (schemaVersion) => {
+    expect(resolverResponseCodec.safeDecode({ schemaVersion, data: createResolvedResponse() }).success).toBe(false);
+  });
+
+  const selected = createResolvedResponse();
+  it.each([
+    ['missing core', { components: selected.components.slice(1) }],
+    ['inconsistent effective version', {
+      components: selected.components.map((component) => component.id === 'daoyuan.core'
+        ? component : { ...component, effectiveVersion: '5.3.0' }),
+    }],
+    ['incomplete load order', { loadOrder: selected.loadOrder.slice(0, -1) }],
+    ['unselected component in the load order', { loadOrder: [...selected.loadOrder, { kind: 'component', id: legacyComponentId }] }],
+  ] as const)('rejects a selected closure with %s', (_name, invalid) => {
+    expect(resolvedResponseDataSchemaV1.safeParse({ ...selected, ...invalid }).success).toBe(false);
   });
 
   it('accepts structured installation failures and exposes their stable codes', () => {

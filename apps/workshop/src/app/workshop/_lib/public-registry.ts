@@ -8,13 +8,9 @@ import {
 } from '@daoyuan/registry/domain/errors';
 import {
   consumerDirectoryPageCodec,
-  consumerDirectoryPageEnvelopeSchemaV1,
   consumerExactReleasePageCodec,
-  consumerExactReleasePageEnvelopeSchemaV1,
   consumerPackagePageCodec,
-  consumerPackagePageEnvelopeSchemaV1,
   consumerPublisherPageCodec,
-  consumerPublisherPageEnvelopeSchemaV1,
 } from '@daoyuan/registry/domain/public-index-query';
 import {
   packageListQueryCodec,
@@ -24,7 +20,7 @@ import {
 import {
   loadWorkshopMaterializedRegistryContext,
 } from '@/platform/registry/materialized-runtime';
-import { parseWorkshopBrowserJsonForRsc } from '@daoyuan/workshop-client/server/browser-json';
+import { assertWorkshopBrowserJsonSize } from '@daoyuan/workshop-client/server/browser-json';
 
 function registryContext() {
   if (process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') notFound();
@@ -50,8 +46,7 @@ export const loadPublicPackageDirectory = cache(async (
   cursor: string | null,
 ) => {
   const registry = (await registryContext()).query;
-  return parseWorkshopBrowserJsonForRsc(
-    consumerDirectoryPageEnvelopeSchemaV1,
+  return assertWorkshopBrowserJsonSize(
     consumerDirectoryPageCodec.encode(await registry.getConsumerDirectoryPage(
       packageListQueryCodec.encode({
         query,
@@ -66,8 +61,7 @@ export const loadPublicPackageDirectory = cache(async (
 
 export const loadLatestPublicPackage = cache(async (packageId: string) => {
   const registry = (await registryContext()).query;
-  return parseWorkshopBrowserJsonForRsc(
-    consumerPackagePageEnvelopeSchemaV1,
+  return assertWorkshopBrowserJsonSize(
     consumerPackagePageCodec.encode(registry.getConsumerPackagePage(packageId)),
   );
 });
@@ -77,8 +71,7 @@ export const loadExactPublicPackageRelease = cache(async (
   version: string,
 ) => {
   const registry = (await registryContext()).query;
-  return parseWorkshopBrowserJsonForRsc(
-    consumerExactReleasePageEnvelopeSchemaV1,
+  return assertWorkshopBrowserJsonSize(
     consumerExactReleasePageCodec.encode(
       registry.getConsumerExactReleasePage(packageId, version),
     ),
@@ -90,8 +83,7 @@ export const loadPublicPublisher = cache(async (
   cursor: string | null,
 ) => {
   const registry = (await registryContext()).query;
-  return parseWorkshopBrowserJsonForRsc(
-    consumerPublisherPageEnvelopeSchemaV1,
+  return assertWorkshopBrowserJsonSize(
     consumerPublisherPageCodec.encode(await registry.getConsumerPublisherPage(
       publisherId,
       publisherPackageListQueryCodec.encode({ query: null, cursor, limit: 60 }),

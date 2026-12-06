@@ -4,8 +4,15 @@ import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { WorkshopDataProvider } from '@daoyuan/workshop-client/data';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { adminAnnouncementPageCodec, adminMessageListCodec, notificationErrorCodec } from '@daoyuan/notifications/contracts';
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
 
 import { WorkshopNotificationAdministration } from './WorkshopNotificationAdministration';
+
+// The administration and notification catalogs are private to their packages; only the shell's is exported.
+const shell = (key: keyof typeof workshopShellMessages.en, parameters?: MessageParameters) => (
+  translate(workshopShellMessages, 'en', key, parameters)
+);
 
 const auth = vi.hoisted(() => ({ snapshot: { status: 'authenticated', session: { sessionKey: 'admin-session' } as { sessionKey: string } | null } }));
 vi.mock('@daoyuan/workshop-client/shell/useWorkshopBrowserAuth', () => ({ useWorkshopBrowserAuth: () => auth }));
@@ -30,7 +37,7 @@ describe('Workshop notification administration', () => {
 
     expect(screen.getByRole('navigation', { name: 'Administration navigation' })).toBeVisible();
     expect(screen.getByRole('heading', { level: 1, name: 'Notifications' })).toBeVisible();
-    expect(screen.getByRole('heading', { level: 2, name: 'Sign in to manage the Workshop' })).toBeVisible();
+    expect(screen.getByRole('heading', { level: 2, name: shell('failurestate.signInToManageTheWorkshop') })).toBeVisible();
     expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/workshop/admin/notifications');
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -44,10 +51,10 @@ describe('Workshop notification administration', () => {
     render(<NuqsTestingAdapter hasMemory><WorkshopDataProvider scopeKey="admin-session"><WorkshopNotificationAdministration /></WorkshopDataProvider></NuqsTestingAdapter>);
 
     const state = await screen.findByRole('alert');
-    expect(state).toHaveTextContent(/couldn’t load/u);
+    expect(state).toHaveTextContent(shell('failurestate.couldNotLoad', { page: '' }).trim());
     expect(state).toHaveTextContent(failureId.slice(0, 8));
     expect(screen.getByRole('heading', { level: 1, name: 'Notifications' })).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    fireEvent.click(screen.getByRole('button', { name: shell('failurestate.tryAgain') }));
     expect(await screen.findByRole('button', { name: 'New announcement' })).toBeVisible();
     expect(requests).toBe(2);
   });

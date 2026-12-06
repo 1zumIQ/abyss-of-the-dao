@@ -1,3 +1,4 @@
+import type { DymodEntryDocumentsV1 } from '@daoyuan/domain/dymod/manifest-wire';
 import { isDerivedWorkshopPackageIdentity } from '@daoyuan/content/workshop-identity';
 import { isDymodArchiveEntryDocumentPath, isDymodArchivePayloadPath } from '@daoyuan/domain/dymod/archive-profile';
 import { isNormalizedImageBlobId } from '@daoyuan/domain/normalized-image';
@@ -18,7 +19,7 @@ import {
   type ValidationLocatorV1,
 } from '@daoyuan/rules/findings';
 
-import { rulesEntryKind } from '../entry/kinds';
+import { rulesEntryKind, type RulesEntryKind } from '../entry/kinds';
 
 type ManifestSemanticIssueCode =
   | 'asset_blob_mismatch'
@@ -107,9 +108,9 @@ function hasDuplicates(values: readonly string[]): boolean {
 }
 
 function sameMembers(actual: readonly string[], expected: readonly string[]): boolean {
-  return actual.length === expected.length
-    && !hasDuplicates(actual)
-    && actual.every((value) => expected.includes(value));
+  if (actual.length !== expected.length || hasDuplicates(actual)) return false;
+  const expectedSet = new Set(expected);
+  return actual.every((value) => expectedSet.has(value));
 }
 
 function entryIdFromPath(path: string): string | undefined {
@@ -145,6 +146,28 @@ export function validateManifestSemanticsV1(
   }
 
   const manifest = parsedManifest.data;
+  const version = 'contentVersion' in manifest.payload ? manifest.payload.contentVersion : 1;
+  return validateRelationships(manifest, entryDocuments, (kind, document) => kind.signedDocument.parse(document, version));
+}
+
+/** The archive has decoded each document with its signed kind and content version. */
+export function validateDecodedManifestSemantics(
+  manifest: DymodManifestWire,
+  entryDocuments: DymodEntryDocumentsV1,
+): ManifestSemanticValidationResult {
+  return validateRelationships(manifest, entryDocuments, (kind, document) => kind.signedDocument.fromDecoded(document));
+}
+
+type SignedKind = RulesEntryKind<DymodManifestWire['payload']['entries'][string]['type']>;
+
+function validateRelationships<Document>(
+  manifest: DymodManifestWire,
+  entryDocuments: Readonly<Record<string, Document>>,
+  readDocument: (
+    kind: SignedKind,
+    document: Document,
+  ) => ReturnType<SignedKind['signedDocument']['parse']>,
+): ManifestSemanticValidationResult {
   const { payload } = manifest;
   const findings: ValidationFindingV1[] = [];
   const addIssue = (
@@ -225,7 +248,7 @@ export function validateManifestSemanticsV1(
 
     const kind = rulesEntryKind(index.type);
     entryIdsByOrdering.get(workshopEntryOrderingKey(index.type))?.push(entryId);
-    const document = kind.signedDocument.parse(rawDocument, 'contentVersion' in payload ? payload.contentVersion : 1);
+    const document = readDocument(kind, rawDocument);
     if (!document.success) {
       for (const issue of document.issues) {
         addIssue(
@@ -347,7 +370,8 @@ export function validateManifestSemanticsV1(
       'Asset paths must be unique within a release',
     );
   }
-  if (hasDuplicates(assetBlobIds)) {
+  const referencedBlobs = new Set(assetBlobIds);
+  if (referencedBlobs.size !== assetBlobIds.length) {
     addIssue(
       'asset_blob_mismatch',
       ['payload', 'assets'],
@@ -355,7 +379,7 @@ export function validateManifestSemanticsV1(
     );
   }
   for (const [assetId, asset] of Object.entries(payload.assets)) {
-    if (!blobIds.includes(asset.blobId)) {
+    if (!blobsById.has(asset.blobId)) {
       addIssue(
         'asset_blob_mismatch',
         ['payload', 'assets', assetId, 'blobId'],
@@ -364,11 +388,14 @@ export function validateManifestSemanticsV1(
     }
   }
 
-  for (const blobId of blobIds) {
-    if (!assetBlobIds.includes(blobId)) {
+  const firstUnreferenced = new Map<string, number>();
+  for (const [index, blobId] of blobIds.entries()) {
+    if (!referencedBlobs.has(blobId)) {
+      const firstIndex = firstUnreferenced.get(blobId) ?? index;
+      firstUnreferenced.set(blobId, firstIndex);
       addIssue(
         'blob_unreferenced',
-        ['blobs', payload.blobs.findIndex((blob) => blob.blobId === blobId)],
+        ['blobs', firstIndex],
         'Every declared blob must be referenced by exactly one asset',
       );
     }

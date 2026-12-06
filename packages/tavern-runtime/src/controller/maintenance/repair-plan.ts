@@ -14,6 +14,7 @@ import { inspectCurrentCardOwnership, type InstallationMaintenanceView } from '.
 import { WorkshopTavernMaintenanceRejection, type ResolvedMaintenanceRepair } from './handles';
 
 const MAINTENANCE_PLAN_HASH_DOMAIN = 'daoyuan.workshop.tavern.installation-maintenance.v1';
+const utf8Encoder = new TextEncoder();
 
 /** One durable maintenance read: the classified view and the whole books a plan rewrites or deletes. */
 export type MaintenanceRead = Readonly<{
@@ -73,7 +74,7 @@ export async function maintenanceFactsDigest(
     links: includeLinks ? links : null,
     touched: [...read.books].map(([name, book]) => [name, book.rawFingerprint]),
   });
-  return bytesToHex(new Uint8Array(await digestSha256(new TextEncoder().encode(facts))));
+  return bytesToHex(new Uint8Array(await digestSha256(utf8Encoder.encode(facts))));
 }
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {

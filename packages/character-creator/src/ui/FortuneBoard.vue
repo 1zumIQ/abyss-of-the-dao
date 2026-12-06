@@ -48,6 +48,10 @@ const filters = computed(() => {
     { key: 'chosen', label: ccText('Chosen'), count: counts.chosen },
   ] as const).filter((item) => item.key === 'all' || item.key === 'chosen' || item.count > 0);
 });
+/** Each pool candidate's searched text, lowercased once per pool rather than per keystroke. */
+const searchTexts = computed(() => new Map(pool.value.map((candidate) => (
+  [candidate, `${candidate.fortune.name} ${candidate.fortune.description}`.toLocaleLowerCase()] as const
+))));
 const matches = computed(() => {
   const query = search.value.trim().toLocaleLowerCase();
   return pool.value.filter((candidate) => {
@@ -55,7 +59,7 @@ const matches = computed(() => {
     if (filter.value === 'ero' && candidate.kind !== 'ero') return false;
     if (filter.value === 'true' && !candidate.isTrue) return false;
     if (filter.value === 'chosen' && !isSelected(candidate)) return false;
-    return !query || `${candidate.fortune.name} ${candidate.fortune.description}`.toLocaleLowerCase().includes(query);
+    return !query || searchTexts.value.get(candidate)!.includes(query);
   });
 });
 const { visible, remaining, size, more } = usePaged(matches, [search, filter, free]);

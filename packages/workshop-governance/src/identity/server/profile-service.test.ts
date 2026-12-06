@@ -54,42 +54,58 @@ const config = readWorkshopIdentityKeyConfig({
   }),
 });
 
+type Persistence = WorkshopProfilePersistence<typeof transaction>;
+
+/** Persistence whose every path fails unless the test supplies it. */
+function persistenceWith(overrides: Partial<Persistence>): Persistence {
+  const unexpected = (path: string) => async () => {
+    throw new Error(`${path} persistence must not be called`);
+  };
+  return {
+    findProfile: unexpected('findProfile'),
+    findMaintainedProfile: unexpected('findMaintainedProfile'),
+    withReadOnlyProfile: unexpected('withReadOnlyProfile'),
+    withMaintainedProfile: unexpected('withMaintainedProfile'),
+    withCallerLockedMutationProfile: unexpected('withCallerLockedMutationProfile'),
+    withMutationProfile: unexpected('withMutationProfile'),
+    ...overrides,
+  };
+}
+
+function serviceWith(persistence: Persistence, generateProfileId = () => profileId) {
+  return createWorkshopIdentityService(persistence, generateProfileId, () => observedAt);
+}
+
+const expectedLookup = {
+  discordAccountId: session.principal.subject,
+  identitySnapshot: session.identitySnapshot,
+  identitySnapshotObservedAt,
+  requestObservedAt: observedAt,
+};
+
+async function reportActorAndTransaction(
+  resolvedActor: WorkshopActor,
+  resolvedTransaction: typeof transaction,
+) {
+  return {
+    profileId: resolvedActor.profileId,
+    sameTransaction: resolvedTransaction === transaction,
+  };
+}
+
 describe('Workshop identity service', () => {
   it('uses maintained lookup persistence for reads and does not create a missing profile', async () => {
     let capturedLookup: WorkshopProfileLookup | undefined;
-    const persistence: WorkshopProfilePersistence<typeof transaction> = {
-      async findProfile() {
-        throw new Error('Unmaintained read persistence must not be called');
-      },
+    const service = serviceWith(persistenceWith({
       async findMaintainedProfile(lookup) {
         capturedLookup = lookup;
         return null;
       },
-      async withReadOnlyProfile() {
-        throw new Error('Read-only profile persistence must not be called');
-      },
-      async withMaintainedProfile() {
-        throw new Error('Existing profile persistence must not be called');
-      },
-      async withCallerLockedMutationProfile() {
-        throw new Error('Caller-locked mutation persistence must not be called');
-      },
-      async withMutationProfile() {
-        throw new Error('Mutation persistence must not be called');
-      },
-    };
-    const service = createWorkshopIdentityService(
-      persistence,
-      () => profileId,
-      () => observedAt,
-    );
+    }));
 
     await expect(service.readActor(session, config)).resolves.toBeNull();
     expect(capturedLookup).toMatchObject({
-      discordAccountId: session.principal.subject,
-      identitySnapshot: session.identitySnapshot,
-      identitySnapshotObservedAt,
-      requestObservedAt: observedAt,
+      ...expectedLookup,
       candidates: [
         { keyVersion: 2, isActive: true },
         { keyVersion: 1, isActive: false },
@@ -100,16 +116,7 @@ describe('Workshop identity service', () => {
   it('runs an existing-profile callback with the current actor and transaction', async () => {
     let capturedLookup: WorkshopProfileLookup | undefined;
     const generateProfileId = vi.fn(() => profileId);
-    const persistence: WorkshopProfilePersistence<typeof transaction> = {
-      async findProfile() {
-        throw new Error('Detached read persistence must not be called');
-      },
-      async findMaintainedProfile() {
-        throw new Error('Detached read persistence must not be called');
-      },
-      async withReadOnlyProfile() {
-        throw new Error('Read-only profile persistence must not be called');
-      },
+    const service = serviceWith(persistenceWith({
       async withMaintainedProfile(lookup, callback) {
         capturedLookup = lookup;
         return {
@@ -117,57 +124,23 @@ describe('Workshop identity service', () => {
           result: await callback(actor, transaction),
         };
       },
-      async withCallerLockedMutationProfile() {
-        throw new Error('Caller-locked mutation persistence must not be called');
-      },
-      async withMutationProfile() {
-        throw new Error('Mutation persistence must not be called');
-      },
-    };
-    const service = createWorkshopIdentityService(
-      persistence,
-      generateProfileId,
-      () => observedAt,
-    );
+    }), generateProfileId);
 
-    await expect(service.withExistingActor(
-      session,
-      config,
-      async (resolvedActor, resolvedTransaction) => ({
-        profileId: resolvedActor.profileId,
-        sameTransaction: resolvedTransaction === transaction,
-      }),
-    )).resolves.toEqual({
-      actor,
-      created: false,
-      lookupKeyRotated: false,
-      result: { profileId, sameTransaction: true },
-    });
-    expect(capturedLookup).toMatchObject({
-      discordAccountId: session.principal.subject,
-      identitySnapshot: session.identitySnapshot,
-      identitySnapshotObservedAt,
-      requestObservedAt: observedAt,
-    });
+    await expect(service.withExistingActor(session, config, reportActorAndTransaction))
+      .resolves.toEqual({
+        actor,
+        created: false,
+        lookupKeyRotated: false,
+        result: { profileId, sameTransaction: true },
+      });
+    expect(capturedLookup).toMatchObject(expectedLookup);
     expect(generateProfileId).not.toHaveBeenCalled();
   });
 
   it('uses the explicit read-only persistence path for query composition', async () => {
     let capturedLookup: WorkshopProfileLookup | undefined;
-    const callback = vi.fn(async (
-      resolvedActor: WorkshopActor,
-      resolvedTransaction: typeof transaction,
-    ) => ({
-      profileId: resolvedActor.profileId,
-      sameTransaction: resolvedTransaction === transaction,
-    }));
-    const persistence: WorkshopProfilePersistence<typeof transaction> = {
-      async findProfile() {
-        throw new Error('Detached read persistence must not be called');
-      },
-      async findMaintainedProfile() {
-        throw new Error('Detached read persistence must not be called');
-      },
+    const callback = vi.fn(reportActorAndTransaction);
+    const service = serviceWith(persistenceWith({
       async withReadOnlyProfile(lookup, read) {
         capturedLookup = lookup;
         return {
@@ -175,63 +148,27 @@ describe('Workshop identity service', () => {
           result: await read(actor, transaction),
         };
       },
-      async withMaintainedProfile() {
-        throw new Error('Locked profile persistence must not be called');
-      },
-      async withCallerLockedMutationProfile() {
-        throw new Error('Caller-locked mutation persistence must not be called');
-      },
-      async withMutationProfile() {
-        throw new Error('Mutation persistence must not be called');
-      },
-    };
-    const service = createWorkshopIdentityService(
-      persistence,
-      () => profileId,
-      () => observedAt,
-    );
+    }));
 
     await expect(service.withReadOnlyActor(session, config, callback)).resolves.toEqual({
       actor,
       result: { profileId, sameTransaction: true },
     });
-    expect(capturedLookup).toMatchObject({
-      discordAccountId: session.principal.subject,
-      identitySnapshot: session.identitySnapshot,
-      identitySnapshotObservedAt,
-      requestObservedAt: observedAt,
-    });
+    expect(capturedLookup).toMatchObject(expectedLookup);
     expect(callback).toHaveBeenCalledOnce();
   });
 
   it('returns null for a missing existing profile without invoking the callback', async () => {
     const callback = vi.fn(async () => 'must-not-run');
     const generateProfileId = vi.fn(() => profileId);
-    const persistence: WorkshopProfilePersistence<typeof transaction> = {
-      async findProfile() {
-        throw new Error('Detached read persistence must not be called');
-      },
-      async findMaintainedProfile() {
-        throw new Error('Detached read persistence must not be called');
-      },
+    const service = serviceWith(persistenceWith({
       async withReadOnlyProfile() {
         return null;
       },
       async withMaintainedProfile() {
         return null;
       },
-      async withCallerLockedMutationProfile() {
-        throw new Error('Caller-locked mutation persistence must not be called');
-      },
-      async withMutationProfile() {
-        throw new Error('Mutation persistence must not be called');
-      },
-    };
-    const service = createWorkshopIdentityService(
-      persistence,
-      generateProfileId,
-      () => observedAt,
-    );
+    }), generateProfileId);
 
     await expect(service.withExistingActor(session, config, callback)).resolves.toBeNull();
     expect(callback).not.toHaveBeenCalled();
@@ -240,22 +177,7 @@ describe('Workshop identity service', () => {
 
   it('runs a persistent mutation with the resolved current actor and transaction', async () => {
     let capturedInput: WorkshopProfileMutationInput | undefined;
-    const persistence: WorkshopProfilePersistence<typeof transaction> = {
-      async findProfile() {
-        throw new Error('Read persistence must not be called');
-      },
-      async findMaintainedProfile() {
-        throw new Error('Read persistence must not be called');
-      },
-      async withReadOnlyProfile() {
-        throw new Error('Read-only profile persistence must not be called');
-      },
-      async withMaintainedProfile() {
-        throw new Error('Existing profile persistence must not be called');
-      },
-      async withCallerLockedMutationProfile() {
-        throw new Error('Caller-locked mutation persistence must not be called');
-      },
+    const service = serviceWith(persistenceWith({
       async withMutationProfile(input, mutation) {
         capturedInput = input;
         return {
@@ -263,29 +185,20 @@ describe('Workshop identity service', () => {
           result: unwrapDecision(await mutation(actor, transaction)),
         };
       },
-    };
-    const service = createWorkshopIdentityService(
-      persistence,
-      () => profileId,
-      () => observedAt,
-    );
+    }));
 
     const outcome = await service.withMutationActor(
       session,
       config,
-      async (resolvedActor, resolvedTransaction) => commitWorkshopProfileMutation({
-        profileId: resolvedActor.profileId,
-        sameTransaction: resolvedTransaction === transaction,
-      }),
+      async (resolvedActor, resolvedTransaction) => commitWorkshopProfileMutation(
+        await reportActorAndTransaction(resolvedActor, resolvedTransaction),
+      ),
     );
 
     expect(capturedInput).toMatchObject({
-      discordAccountId: session.principal.subject,
+      ...expectedLookup,
       profileId,
       publisherId: 'pub_v3_63946616ac52ea881682e0572e8d0745',
-      identitySnapshot: session.identitySnapshot,
-      identitySnapshotObservedAt,
-      requestObservedAt: observedAt,
     });
     expect(outcome).toEqual({
       actor,
@@ -304,7 +217,7 @@ describe('Workshop identity service', () => {
     const downstreamMutation = vi.fn(async () => (
       commitWorkshopProfileMutation('should-not-run')
     ));
-    const persistence: WorkshopProfilePersistence<typeof transaction> = {
+    const service = serviceWith(persistenceWith({
       async findProfile() {
         return { actor: bannedActor };
       },
@@ -323,21 +236,13 @@ describe('Workshop identity service', () => {
           result: await callback(bannedActor, transaction),
         };
       },
-      async withCallerLockedMutationProfile() {
-        throw new Error('Caller-locked mutation persistence must not be called');
-      },
       async withMutationProfile(_input, mutation) {
         return {
           resolution: { actor: bannedActor, created: false, lookupKeyRotated: false },
           result: unwrapDecision(await mutation(bannedActor, transaction)),
         };
       },
-    };
-    const service = createWorkshopIdentityService(
-      persistence,
-      () => profileId,
-      () => observedAt,
-    );
+    }));
 
     await expect(service.readActor(session, config)).resolves.toEqual(bannedActor);
     await expect(service.withMutationActor(

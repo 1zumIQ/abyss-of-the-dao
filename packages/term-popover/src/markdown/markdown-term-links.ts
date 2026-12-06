@@ -260,7 +260,30 @@ function phrasingText(node: PhrasingContent): string {
   return '';
 }
 
-function slicePhrasingNode(node: PhrasingContent, start: number, end: number): PhrasingContent | null {
+/** Text lengths of the phrasing containers one highlight pass slices, computed once each. */
+type PhrasingLengths = Map<PhrasingContent, number>;
+
+function phrasingLength(node: PhrasingContent, lengths: PhrasingLengths): number {
+  if (node.type === 'text' || node.type === 'inlineCode') return node.value.length;
+  if (node.type === 'break') return 1;
+  if ('children' in node && Array.isArray(node.children)) {
+    let length = lengths.get(node);
+    if (length === undefined) {
+      length = 0;
+      for (const child of node.children as PhrasingContent[]) length += phrasingLength(child, lengths);
+      lengths.set(node, length);
+    }
+    return length;
+  }
+  return 0;
+}
+
+function slicePhrasingNode(
+  node: PhrasingContent,
+  start: number,
+  end: number,
+  lengths: PhrasingLengths,
+): PhrasingContent | null {
   if (start >= end) return null;
 
   if (node.type === 'text') {
@@ -278,23 +301,7 @@ function slicePhrasingNode(node: PhrasingContent, start: number, end: number): P
 
   if ('children' in node && Array.isArray(node.children)) {
     const children: PhrasingContent[] = [];
-    let cursor = 0;
-
-    for (const child of node.children as PhrasingContent[]) {
-      const childText = phrasingText(child);
-      const childStart = cursor;
-      const childEnd = childStart + childText.length;
-      const overlapStart = Math.max(start, childStart);
-      const overlapEnd = Math.min(end, childEnd);
-
-      if (overlapStart < overlapEnd) {
-        const sliced = slicePhrasingNode(child, overlapStart - childStart, overlapEnd - childStart);
-        if (sliced) children.push(sliced);
-      }
-
-      cursor = childEnd;
-    }
-
+    appendPhrasingRange(children, node.children as PhrasingContent[], start, end, lengths);
     if (children.length === 0) return null;
     return { ...node, children } as PhrasingContent;
   }
@@ -302,19 +309,25 @@ function slicePhrasingNode(node: PhrasingContent, start: number, end: number): P
   return null;
 }
 
-function appendPhrasingRange(output: PhrasingContent[], children: PhrasingContent[], start: number, end: number) {
+function appendPhrasingRange(
+  output: PhrasingContent[],
+  children: PhrasingContent[],
+  start: number,
+  end: number,
+  lengths: PhrasingLengths,
+) {
   if (start >= end) return;
   let cursor = 0;
 
   for (const child of children) {
-    const childText = phrasingText(child);
     const childStart = cursor;
-    const childEnd = childStart + childText.length;
+    if (childStart >= end) break;
+    const childEnd = childStart + phrasingLength(child, lengths);
     const overlapStart = Math.max(start, childStart);
     const overlapEnd = Math.min(end, childEnd);
 
     if (overlapStart < overlapEnd) {
-      const sliced = slicePhrasingNode(child, overlapStart - childStart, overlapEnd - childStart);
+      const sliced = slicePhrasingNode(child, overlapStart - childStart, overlapEnd - childStart, lengths);
       if (sliced) output.push(sliced);
     }
 
@@ -376,12 +389,13 @@ function highlightSearchSegment(
   if (matches.length === 0) return children;
 
   const parts: PhrasingContent[] = [];
+  const lengths: PhrasingLengths = new Map();
   let rangeStart = 0;
 
   for (const match of matches) {
-    appendPhrasingRange(parts, children, rangeStart, match.start);
+    appendPhrasingRange(parts, children, rangeStart, match.start, lengths);
     const highlightedChildren: PhrasingContent[] = [];
-    appendPhrasingRange(highlightedChildren, children, match.start, match.end);
+    appendPhrasingRange(highlightedChildren, children, match.start, match.end, lengths);
     parts.push(createSearchHighlightNode(
       highlightedChildren.length > 0
         ? highlightedChildren
@@ -390,7 +404,7 @@ function highlightSearchSegment(
     rangeStart = match.end;
   }
 
-  appendPhrasingRange(parts, children, rangeStart, text.length);
+  appendPhrasingRange(parts, children, rangeStart, text.length, lengths);
   return parts;
 }
 
@@ -476,12 +490,13 @@ export function remarkShareHighlight(
       if (matches.length === 0) return;
 
       const parts: PhrasingContent[] = [];
+      const lengths: PhrasingLengths = new Map();
       let rangeStart = 0;
 
       for (const match of matches) {
-        appendPhrasingRange(parts, node.children, rangeStart, match.start);
+        appendPhrasingRange(parts, node.children, rangeStart, match.start, lengths);
         const highlightedChildren: PhrasingContent[] = [];
-        appendPhrasingRange(highlightedChildren, node.children, match.start, match.end);
+        appendPhrasingRange(highlightedChildren, node.children, match.start, match.end, lengths);
         const children = highlightedChildren.length > 0
           ? highlightedChildren
           : [{ type: 'text', value: text.slice(match.start, match.end) } satisfies Text];
@@ -496,7 +511,7 @@ export function remarkShareHighlight(
         rangeStart = match.end;
       }
 
-      appendPhrasingRange(parts, node.children, rangeStart, text.length);
+      appendPhrasingRange(parts, node.children, rangeStart, text.length, lengths);
       node.children = parts;
       return SKIP;
     });

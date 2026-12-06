@@ -144,6 +144,21 @@ function editorModel(overrides: Partial<Editor> = {}): Editor {
   };
 }
 
+const passingEditor = () => editorModel({ validation: passedValidation });
+
+type Publication = NonNullable<Editor['publication']>;
+
+function publication(status: Publication['status'], failure: Publication['failure'] = null): Publication {
+  return {
+    releasePublicationId: nextDraftId,
+    version: '1.2.0',
+    status,
+    failure,
+    createdAt: submittedAt,
+    updatedAt: submittedAt,
+  };
+}
+
 function frozenEditor(): Editor {
   return editorModel({
     stage: 'awaiting_review',
@@ -420,6 +435,8 @@ const openSaveFailureDetails = async () => {
   const [viewDetails] = await screen.findAllByRole('button', { name: t('autosavestatus.viewFailureDetails') });
   await click(viewDetails!);
 };
+/** The diagnostics report inside `container` that names the failure ID. */
+const failureReport = (container: HTMLElement) => within(container).getByText(new RegExp(failureId, 'u'));
 const releaseAction = {
   Validate: { button: validateButton, route: 'startValidation', operation: 'validate_draft' },
   Submit: { button: submitButton, route: 'submit', operation: 'submit_draft' },
@@ -443,16 +460,7 @@ describe('VersionSubmissionWorkspace publication progress', () => {
       retryable: true,
       safeMessage: 'PRIVATE_PROVIDER_MARKER',
     } as const;
-    await renderWorkspace(editorModel({
-      publication: {
-        releasePublicationId: nextDraftId,
-        version: '1.2.0',
-        status: 'failed',
-        failure,
-        createdAt: submittedAt,
-        updatedAt: submittedAt,
-      },
-    }));
+    await renderWorkspace(editorModel({ publication: publication('failed', failure) }));
 
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent(presentPublicationFailure(failure, 'en'));
@@ -465,14 +473,7 @@ describe('VersionSubmissionWorkspace publication progress', () => {
       stage: 'publishing',
       draft: { ...editorModel().draft, frozen: true },
       submission: { submissionId, version: '1.2.0', submittedAt },
-      publication: {
-        releasePublicationId: nextDraftId,
-        version: '1.2.0',
-        status: 'running',
-        failure: null,
-        createdAt: submittedAt,
-        updatedAt: submittedAt,
-      },
+      publication: publication('running'),
       permissions: {
         ...basePermissions,
         canEdit: false,
@@ -540,12 +541,18 @@ describe('VersionSubmissionWorkspace package actions', () => {
     expect(screen.getByRole('button', { name: t('versionsubmissionworkspace.edit') })).toBeEnabled();
   });
 
+  async function openDeleteDialog() {
+    await click(screen.getByRole('button', { name: t('versionsubmissionworkspace.deleteWork') }));
+    return screen.getByRole('dialog', { name: t('versionsubmissionworkspace.deleteWork') });
+  }
+  const permanentlyDelete = (dialog: HTMLElement) => click(
+    within(dialog).getByRole('button', { name: t('versionsubmissionworkspace.permanentlyDelete') }),
+  );
+
   it('asks for confirmation before deleting the work', async () => {
     await renderWorkspace();
 
-    await click(screen.getByRole('button', { name: t('versionsubmissionworkspace.deleteWork') }));
-
-    expect(screen.getByRole('dialog', { name: t('versionsubmissionworkspace.deleteWork') })).toBeVisible();
+    expect(await openDeleteDialog()).toBeVisible();
     expect(server.writesTo('deletePackage')).toEqual([]);
   });
 
@@ -553,9 +560,8 @@ describe('VersionSubmissionWorkspace package actions', () => {
     await renderWorkspace();
     server.hold('deletePackage');
 
-    await click(screen.getByRole('button', { name: t('versionsubmissionworkspace.deleteWork') }));
-    const dialog = screen.getByRole('dialog', { name: t('versionsubmissionworkspace.deleteWork') });
-    await click(within(dialog).getByRole('button', { name: t('versionsubmissionworkspace.permanentlyDelete') }));
+    const dialog = await openDeleteDialog();
+    await permanentlyDelete(dialog);
 
     expect(within(dialog).getByRole('button', { name: t('styleeditor.deleting') })).toBeDisabled();
     expect(server.writesTo('deletePackage')).toHaveLength(1);
@@ -564,10 +570,7 @@ describe('VersionSubmissionWorkspace package actions', () => {
   it('returns to the dashboard after the package is deleted', async () => {
     await renderWorkspace();
 
-    await click(screen.getByRole('button', { name: t('versionsubmissionworkspace.deleteWork') }));
-    await click(within(screen.getByRole('dialog')).getByRole('button', {
-      name: t('versionsubmissionworkspace.permanentlyDelete'),
-    }));
+    await permanentlyDelete(await openDeleteDialog());
 
     await waitFor(() => {
       expect(navigation.push).toHaveBeenCalledWith('/workshop/dashboard');
@@ -586,22 +589,18 @@ describe('VersionSubmissionWorkspace release gate', () => {
   });
 
   it('enables both release actions for a completed passing validation', async () => {
-    await renderWorkspace(editorModel({ validation: passedValidation }));
+    await renderWorkspace(passingEditor());
 
     expect(await screen.findByText(t('validationstatus.validationPassed'))).toBeInTheDocument();
     expect(validateButton()).toBeEnabled();
     expect(submitButton()).toBeEnabled();
   });
 
-  it('disables the release actions while the draft is frozen', async () => {
-    await renderWorkspace(frozenEditor());
-
-    expect(validateButton()).toBeDisabled();
-    expect(submitButton()).toBeDisabled();
-  });
-
-  it('locks both release actions while a validation run is running', async () => {
-    await renderWorkspace(editorModel({ validation: runningValidation }));
+  it.each([
+    ['the draft is frozen', frozenEditor],
+    ['a validation run is running', () => editorModel({ validation: runningValidation })],
+  ] as const)('locks both release actions while %s', async (_state, editor) => {
+    await renderWorkspace(editor());
 
     expect(validateButton()).toBeDisabled();
     expect(submitButton()).toBeDisabled();
@@ -677,7 +676,7 @@ describe('VersionSubmissionWorkspace validation', () => {
   });
 
   it('adopts a new run that a later shell read reports', async () => {
-    await renderWorkspace(editorModel({ validation: passedValidation }));
+    await renderWorkspace(passingEditor());
     server.recordValidation({ ...queuedValidation, validationRunId: laterRunId });
 
     window.dispatchEvent(new Event('focus'));
@@ -688,7 +687,7 @@ describe('VersionSubmissionWorkspace validation', () => {
   });
 
   it('lists findings from a completed report with localized copy and a locator link', async () => {
-    await renderWorkspace(editorModel({ validation: passedValidation }), (workshop) => {
+    await renderWorkspace(passingEditor(), (workshop) => {
       workshop.setFindings([summaryFinding]);
     });
 
@@ -700,7 +699,7 @@ describe('VersionSubmissionWorkspace validation', () => {
   });
 
   it('shows a safe findings error when the findings cannot be loaded', async () => {
-    await renderWorkspace(editorModel({ validation: passedValidation }), (workshop) => {
+    await renderWorkspace(passingEditor(), (workshop) => {
       workshop.fail('findings', 'network');
     });
 
@@ -721,7 +720,7 @@ describe('VersionSubmissionWorkspace validation', () => {
 
     const pollAlert = screen.getByRole('alert');
     expect(pollAlert).toHaveTextContent(t('versionsubmissionworkspace.validationStatusCouldNotBeRefreshedRepeatedly'));
-    const report = within(pollAlert).getByText(new RegExp(failureId, 'u'));
+    const report = failureReport(pollAlert);
     expect(report).toHaveTextContent('SERVICE_UNAVAILABLE');
     expect(report).toHaveTextContent('read_validation_run');
     expect(within(pollAlert).getByRole('button', { name: t('commonrelationshortcut.retry') })).toBeEnabled();
@@ -731,7 +730,7 @@ describe('VersionSubmissionWorkspace validation', () => {
 
 describe('VersionSubmissionWorkspace submission', () => {
   async function renderAndSubmit() {
-    await renderWorkspace(editorModel({ validation: passedValidation }));
+    await renderWorkspace(passingEditor());
     await click(submitButton());
   }
 
@@ -758,7 +757,7 @@ describe('VersionSubmissionWorkspace submission', () => {
   });
 
   it('reports a submission whose validation could not finish as an error notice', async () => {
-    await renderWorkspace(editorModel({ validation: passedValidation }));
+    await renderWorkspace(passingEditor());
     server.failValidationService();
 
     await click(submitButton());
@@ -772,7 +771,7 @@ describe('VersionSubmissionWorkspace submission', () => {
 describe('VersionSubmissionWorkspace release command failures', () => {
   describe.each(Object.entries(releaseAction))('%s', (_label, { button, route, operation }) => {
     async function renderAndFail(failure: Failure) {
-      await renderWorkspace(editorModel({ validation: passedValidation }));
+      await renderWorkspace(passingEditor());
       server.fail(route, failure);
       await click(button());
     }
@@ -790,7 +789,7 @@ describe('VersionSubmissionWorkspace release command failures', () => {
     it('carries the rate-limited admission diagnostics in the notice details', async () => {
       await renderAndFail(rateLimited);
 
-      const report = within(await openNoticeDetails()).getByText(new RegExp(failureId, 'u'));
+      const report = failureReport(await openNoticeDetails());
       expect(report).toHaveTextContent('VALIDATION_RATE_LIMITED');
       expect(report).toHaveTextContent(operation);
     });
@@ -807,7 +806,7 @@ describe('VersionSubmissionWorkspace release command failures', () => {
     it('carries the integrity failure id in the notice details', async () => {
       await renderAndFail(integrity);
 
-      expect(within(await openNoticeDetails()).getByText(new RegExp(failureId, 'u'))).toBeInTheDocument();
+      expect(failureReport(await openNoticeDetails())).toBeInTheDocument();
     });
 
     it('sends the command again on retry and keeps the integrity guidance', async () => {
@@ -839,7 +838,7 @@ describe('VersionSubmissionWorkspace release command failures', () => {
     committed: boolean,
     recovery: 'network' | null,
   ) {
-    await renderWorkspace(editorModel({ validation: passedValidation }));
+    await renderWorkspace(passingEditor());
     server.fail(action.route, { status: 503, code: 'SERVICE_UNAVAILABLE', failureId, committed });
     if (recovery) server.fail('editor', recovery);
     await click(action.button());
@@ -849,7 +848,7 @@ describe('VersionSubmissionWorkspace release command failures', () => {
   it.each(unconfirmed)('keeps the original 503 diagnostics in the save failure dialog for %s', async (_label, action, { committed }, recovery) => {
     await failUnconfirmed(action, committed, recovery);
 
-    const report = within(screen.getByRole('dialog')).getByText(new RegExp(failureId, 'u'));
+    const report = failureReport(screen.getByRole('dialog'));
     expect(report).toHaveTextContent(action.operation);
     expect(report).toHaveTextContent('SERVICE_UNAVAILABLE');
     expect(screen.queryByText(`private ${action.route} detail`)).not.toBeInTheDocument();
@@ -860,7 +859,7 @@ describe('VersionSubmissionWorkspace release command failures', () => {
     await failUnconfirmed(action, committed, recovery);
     await click(screen.getByRole('button', { name: t('autosavestatus.returnToDraft') }));
 
-    const report = within(await openNoticeDetails()).getByText(new RegExp(failureId, 'u'));
+    const report = failureReport(await openNoticeDetails());
     expect(report).toHaveTextContent(action.operation);
     expect(report).toHaveTextContent('SERVICE_UNAVAILABLE');
   });
@@ -912,7 +911,7 @@ describe('VersionSubmissionWorkspace release command failures', () => {
     await openSaveFailureDetails();
 
     const dialog = screen.getByRole('dialog');
-    const report = within(dialog).getByText(new RegExp(failureId, 'u'));
+    const report = failureReport(dialog);
     expect(report).toHaveTextContent('SERVICE_UNAVAILABLE');
     expect(report).toHaveTextContent('validate_draft');
     expect(dialog).toHaveTextContent(authoring('failure.reloadAfterCommit'));

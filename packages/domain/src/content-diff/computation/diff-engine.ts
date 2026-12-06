@@ -2,16 +2,14 @@ import 'server-only';
 
 import { diffLines } from 'diff';
 import { create as createJsonDiffPatch } from 'jsondiffpatch';
-import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
+import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import {
   reviewDiffDataSchemaV1,
-  reviewJsonValueChangeSchemaV1,
   type ReviewAssetDiffV1,
   type ReviewDiffDataV1,
   type ReviewEntryDiffV1,
-  type ReviewJsonValueChangeV1,
   type ReviewRelationDiffV1,
   type ReviewTextFileDiffV1,
 } from '@daoyuan/domain/content-diff';
@@ -46,7 +44,7 @@ function objectIdentity(value: object): string | undefined {
   // inside script data, match by canonical value. Unchanged items then never
   // read as changes, and any edit, insertion or reorder still reports the
   // whole array at its own pointer.
-  return `value:${canonicalJsonSha256(value)}`;
+  return `value:${requireCanonicalJson(value)}`;
 }
 
 const structuredDiffOptions = {
@@ -69,30 +67,37 @@ function appendPointer(pointer: string, segment: string): string {
   return `${pointer}/${encodePointerSegment(segment)}`;
 }
 
+// jsondiffpatch returns unknown values. The public diff schema validates them
+// once at the output boundary, together with their final JSON pointers.
+type PendingValueChange =
+  | { kind: 'added'; pointer: string; after: unknown }
+  | { kind: 'removed'; pointer: string; before: unknown }
+  | { kind: 'changed'; pointer: string; before: unknown; after: unknown };
+
 function changeFromTerminalDelta(
   delta: readonly unknown[],
   pointer: string,
-): ReviewJsonValueChangeV1 {
+): PendingValueChange {
   if (delta.length === 1) {
-    return reviewJsonValueChangeSchemaV1.parse({
+    return {
       kind: 'added',
       pointer,
       after: delta[0],
-    });
+    };
   }
   if (delta.length === 3 && delta[1] === 0 && delta[2] === 0) {
-    return reviewJsonValueChangeSchemaV1.parse({
+    return {
       kind: 'removed',
       pointer,
       before: delta[0],
-    });
+    };
   }
-  return reviewJsonValueChangeSchemaV1.parse({
+  return {
     kind: 'changed',
     pointer,
     before: delta[0],
     after: delta[1],
-  });
+  };
 }
 
 /** Maps dependency output to the public model without exposing its raw delta. */
@@ -101,7 +106,7 @@ function mapStructuredDelta(
   before: unknown,
   after: unknown,
   pointer = '',
-): ReviewJsonValueChangeV1[] {
+): PendingValueChange[] {
   if (Array.isArray(delta)) {
     return [changeFromTerminalDelta(delta, pointer)];
   }
@@ -109,12 +114,12 @@ function mapStructuredDelta(
 
   const deltaRecord = delta as Readonly<Record<string, unknown>>;
   if (deltaRecord._t === 'a') {
-    return [reviewJsonValueChangeSchemaV1.parse({
+    return [{
       kind: 'changed',
       pointer,
       before,
       after,
-    })];
+    }];
   }
 
   const beforeRecord = typeof before === 'object' && before !== null
@@ -252,8 +257,11 @@ function compareEntries(
   });
 }
 
-function entryChanges(comparisons: readonly EntryComparison[]): ReviewEntryDiffV1[] {
-  return comparisons.flatMap(({ entryId, before, after, moved, delta }): ReviewEntryDiffV1[] => {
+type PendingEntryDiff = Exclude<ReviewEntryDiffV1, { kind: 'changed' }>
+  | (Omit<Extract<ReviewEntryDiffV1, { kind: 'changed' }>, 'fields'> & { fields: PendingValueChange[] });
+
+function entryChanges(comparisons: readonly EntryComparison[]) {
+  return comparisons.flatMap(({ entryId, before, after, moved, delta }): PendingEntryDiff[] => {
     if (!before && after) {
       return [{ kind: 'added', entryId, afterIndex: after.order, after: publicEntry(after) }];
     }
@@ -351,7 +359,7 @@ function assetChanges(
           : { before: before.blobId, after: after.blobId },
         metadataChanges: before.label === after.label
           ? []
-          : [changeFromTerminalDelta([before.label, after.label], '/label')],
+          : [{ kind: 'changed', pointer: '/label', before: before.label, after: after.label }],
       }];
     });
 }

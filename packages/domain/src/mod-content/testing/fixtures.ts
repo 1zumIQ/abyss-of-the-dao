@@ -1,6 +1,6 @@
 import type { WorkshopDymodWorldbookEntryV1 } from '@daoyuan/domain/dymod/contracts';
 import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
-import type { PackageIdentityV1 } from '../manifest';
+import type { DymodManifestV1, PackageIdentityV1 } from '../manifest';
 
 /**
  * The current entry-content version, for fixtures that build current models
@@ -19,6 +19,42 @@ export function createDymodTestPackage(): PackageIdentityV1 {
     version: '1.0.0',
     displayName: 'Snow',
     publisherId,
+  };
+}
+
+export function createDymodTestManifestV1(): DymodManifestV1 {
+  const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
+  return {
+    schemaVersion: 1,
+    payload: {
+      package: createDymodTestPackage(),
+      dependencies: { 'daoyuan.core': '^5.2.0' },
+      conflicts: {},
+      entries: {
+        [entryId]: {
+          type: 'worldbook',
+          path: `worldbooks/${entryId}.json`,
+          defaultEnabled: true,
+        },
+      },
+      ordering: {
+        worldbookOrder: [entryId],
+        regexOrder: [],
+        styleOrder: [],
+      },
+      files: [{
+        path: `worldbooks/${entryId}.json`,
+        sha256: 'b'.repeat(64),
+        byteLength: 12,
+      }],
+      assets: {},
+      blobs: [],
+    },
+    signature: {
+      algorithm: 'Ed25519',
+      keyId: 'workshop-v1',
+      value: 'A'.repeat(86),
+    },
   };
 }
 

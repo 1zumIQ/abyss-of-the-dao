@@ -10,7 +10,7 @@ import {
   dependencyDeclarationSchemaV1,
   packageNodeRefSchemaV1,
   componentNodeRefSchemaV1,
-  resolverRequestDataSchemaV1,
+  type ResolverRequestDataV1,
   resolverIssueSchemaV1,
   trustedPackageEntryDefinitionsSchema,
   trustedPackageReleaseBaseSchemaV1,
@@ -26,7 +26,7 @@ import {
   type SelectedDependencyDeclaration,
   type SelectedResolutionNode,
 } from './graph';
-import { resolveWorkshopConfiguration } from './solver';
+import { prepareWorkshopCatalog } from './solver';
 
 const CANDIDATE_ARTIFACT_PLACEHOLDER = '0'.repeat(64);
 
@@ -234,7 +234,7 @@ function catalogWithCandidate(
 
 function selectedGraphNodes(
   candidate: PrePublicationPackageCandidateV1,
-  catalog: TrustedCatalogSnapshotDataV2,
+  packagesById: ReadonlyMap<string, TrustedCatalogSnapshotDataV2['packages'][number]>,
   manifest: TrustedCardManifestV1,
   response: ResolvedResponseDataV1,
 ): readonly SelectedResolutionNode[] {
@@ -254,7 +254,7 @@ function selectedGraphNodes(
       };
     });
   const packageNodes = response.packages.map((selected): SelectedResolutionNode => {
-    const workshopPackage = catalog.packages.find(({ id }) => id === selected.id);
+    const workshopPackage = packagesById.get(selected.id);
     const release = workshopPackage?.releases.find((candidateRelease) => (
       candidateRelease.version === selected.version
       && candidateRelease.artifactSha256 === selected.artifactSha256
@@ -286,20 +286,20 @@ function selectedGraphNodes(
 function safeDeclaration(
   declaration: SelectedDependencyDeclaration,
 ) {
-  return safeDependencyDeclarationSchemaV1.parse({
+  return {
     declaredById: declaration.dependentId,
     targetId: declaration.dependencyId,
     range: declaration.range,
-  });
+  };
 }
 
 function resolvedAttempt(
   candidate: PrePublicationPackageCandidateV1,
-  catalog: TrustedCatalogSnapshotDataV2,
+  packagesById: ReadonlyMap<string, TrustedCatalogSnapshotDataV2['packages'][number]>,
   manifest: TrustedCardManifestV1,
   response: ResolvedResponseDataV1,
 ): PrePublicationCandidateResolutionAttemptV1 {
-  const nodes = selectedGraphNodes(candidate, catalog, manifest, response);
+  const nodes = selectedGraphNodes(candidate, packagesById, manifest, response);
   const analysis = analyzeSelectedDependencyGraph(nodes);
   const dependencyPath = findSelectedDependencyPathToCore(nodes, candidate.id);
   const analyzedLoadOrder = analysis.loadOrder;
@@ -315,13 +315,13 @@ function resolvedAttempt(
   ) {
     throw new TypeError('Resolved response and selected dependency graph disagree');
   }
-  return prePublicationCandidateResolutionAttemptSchemaV1.parse({
+  return {
     coreVersion: manifest.coreVersion,
     status: 'resolved',
     loadOrder: response.loadOrder,
     dependencyDeclarations: analysis.declarations.map(safeDeclaration),
     dependencyPath: dependencyPath.map(safeDeclaration),
-  });
+  };
 }
 
 /**
@@ -336,20 +336,21 @@ export function resolvePrePublicationCandidate(
 ): PrePublicationCandidateResolutionV1 {
   const candidate = prePublicationPackageCandidateSchemaV1.parse(candidateValue);
   const catalog = catalogWithCandidate(candidate, snapshot);
+  const { packagesById, resolve } = prepareWorkshopCatalog(catalog);
   const attempts = [...catalog.cardManifests]
     .sort((left, right) => semver.compare(left.coreVersion, right.coreVersion))
     .map((manifest): PrePublicationCandidateResolutionAttemptV1 => {
-      const request = resolverRequestDataSchemaV1.parse({
+      const request: ResolverRequestDataV1 = {
         coreVersion: manifest.coreVersion,
         retainedComponentIds: [],
         replaceableComponentPreferences: [],
         packages: [{ id: candidate.id, selection: { kind: 'solve' } }],
         candidateSelections: [],
         excludedPackageIds: [],
-      });
-      const response = resolveWorkshopConfiguration(request, catalog);
+      };
+      const response = resolve(request);
       return response.status === 'resolved'
-        ? resolvedAttempt(candidate, catalog, manifest, response)
+        ? resolvedAttempt(candidate, packagesById, manifest, response)
         : {
             coreVersion: manifest.coreVersion,
             status: 'failed',

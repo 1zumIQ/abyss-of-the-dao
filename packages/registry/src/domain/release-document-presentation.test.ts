@@ -1,3 +1,5 @@
+import { zodIssues } from '../../testing/zod-issues';
+import { regexIndexRelease } from '../../testing/index-release';
 import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
@@ -6,7 +8,6 @@ import { WORKSHOP_CONTENT_NAME_MAX_LENGTH } from '@daoyuan/domain/dymod/content-
 import { workshopModalAssetCodecV4 } from '@daoyuan/domain/modal-asset';
 
 import { describe, expect, it } from 'vitest';
-import { z } from 'zod';
 
 import { decodeReleaseDocumentWire } from '@daoyuan/domain/registry/release-document';
 import {
@@ -30,27 +31,6 @@ const packageRecordId = '018f0000-0000-7000-8000-000000000001';
 const version = '1.0.0';
 const contentBaseUrl = 'https://workshop-content.example/';
 const artifactSha256 = 'a'.repeat(64);
-
-/** The issues of a rejected parse, with union branches flattened. */
-function zodIssues(run: () => unknown): z.core.$ZodIssue[] {
-  try {
-    run();
-  } catch (error) {
-    if (error instanceof z.ZodError) {
-      const flatten = (issues: readonly z.core.$ZodIssue[]): z.core.$ZodIssue[] => issues.flatMap((issue) => (
-        issue.code === 'invalid_union'
-          ? issue.errors.flatMap((branch) => flatten(branch).map((nested) => ({
-            ...nested,
-            path: [...issue.path, ...nested.path],
-          })))
-          : [issue]
-      ));
-      return flatten(error.issues);
-    }
-    throw error;
-  }
-  throw new Error('Expected a ZodError');
-}
 
 const entryId = (ordinal: number) => (
   `entry_018f0000-0000-7000-8000-${String(ordinal).padStart(12, '0')}`
@@ -136,33 +116,10 @@ function fixture(availability: 'available' | 'yanked' = 'available') {
     styles: {},
     assets,
   });
-  const commonRelease = {
-    version,
-    availability,
-    displayName: document.package.displayName,
-    summary: document.summary,
-    tags: document.tags,
-    publishedAt: '2026-07-20T00:00:00.000000Z',
-    counts: {
-      dependencies: Object.keys(document.dependencies).length,
-      conflicts: 0,
-      worldbookEntries: 0,
-      characterEntries: 0,
-      regexEntries: entryIds.length,
-      styles: 0,
-      assets: Object.keys(assets).length,
-    },
-    dependencies,
-    conflicts: {},
-    thumbnail: null,
-    artifact: document.artifact,
-    releaseDocument: {
-      pathname: `packages/${packageRecordId}/releases/${version}/release-document.json`,
-      sha256: 'b'.repeat(64),
-      byteLength: 1_024,
-      mediaType: 'application/json',
-    },
-  } as const;
+  const commonRelease = regexIndexRelease(document, availability, '2026-07-20T00:00:00.000000Z', {
+    pathname: `packages/${packageRecordId}/releases/${version}/release-document.json`,
+    sha256: 'b'.repeat(64), byteLength: 1_024,
+  });
   const workshopPackage = registryAvailablePackageSchemaV1.parse({
     packageId,
     type: 'dlc',

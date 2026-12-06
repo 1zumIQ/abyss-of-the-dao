@@ -6,6 +6,7 @@ import {
   createWorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
+import { seedWorkshopPackage } from '@daoyuan/database/testing/workshop/fixtures';
 
 import {
   createDrizzleWorkshopAuthoringRegistryRelationLookup,
@@ -25,23 +26,32 @@ let testDatabase: WorkshopPGliteTestDatabase;
 beforeEach(async () => {
   testDatabase = await createWorkshopPGliteTestDatabase();
   await withReplicaFixtureWrites(testDatabase.database, async () => {
-    await testDatabase.database.query(`
-      insert into workshop_packages (
-        package_record_id, type, slug, owner_profile_id, publisher_id,
-        created_by_profile_id, first_published_at, deleted_at,
-        deleted_by_profile_id, availability_revision,
-        availability_updated_at, created_at, updated_at
-      ) values
-        ($1, 'mod', 'available', $4, $5, $4, '2026-07-18T00:00:00Z', null, null,
-          0, '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z',
-          '2026-07-18T00:00:00Z'),
-        ($2, 'mod', 'deleted', $4, $5, $4, '2026-07-18T00:00:00Z',
-          '2026-07-19T00:00:00Z', $4, 1, '2026-07-19T00:00:00Z',
-          '2026-07-18T00:00:00Z', '2026-07-19T00:00:00Z'),
-        ($3, 'mod', 'unpublished', $4, $5, $4, null, null, null,
-          0, '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z',
-          '2026-07-18T00:00:00Z')
-    `, [uuid(1), uuid(2), uuid(3), uuid(4), publisherId]);
+    const ownerProfileId = uuid(4);
+    const created = new Date('2026-07-18T00:00:00Z');
+    const deleted = new Date('2026-07-19T00:00:00Z');
+    for (const seed of [
+      { packageRecordId: uuid(1), slug: 'available', firstPublishedAt: created },
+      {
+        packageRecordId: uuid(2),
+        slug: 'deleted',
+        firstPublishedAt: created,
+        deletedAt: deleted,
+        deletedByProfileId: ownerProfileId,
+        availabilityRevision: 1,
+        availabilityUpdatedAt: deleted,
+        updatedAt: deleted,
+      },
+      { packageRecordId: uuid(3), slug: 'unpublished', firstPublishedAt: null },
+    ]) {
+      await seedWorkshopPackage(testDatabase, {
+        ownerProfileId,
+        publisherId,
+        availabilityUpdatedAt: created,
+        createdAt: created,
+        updatedAt: created,
+        ...seed,
+      });
+    }
   });
 });
 

@@ -2,7 +2,6 @@ import 'server-only';
 import {
   AUTH_BROWSER_SCHEMA_VERSION,
   AUTH_FAILURE_ID_HEADER,
-  authHttpResponseSchema,
   encodeAuthErrorResponse,
   type AuthErrorCode,
   type AuthErrorResponse,
@@ -27,7 +26,8 @@ type AuthJsonBody = SchemaEnvelope<
 >;
 
 export function authJson(body: AuthJsonBody, status = 200): NextResponse {
-  return NextResponse.json(authHttpResponseSchema.parse(body), {
+  // Bodies come from the contract encoders, which already validated them.
+  return NextResponse.json(body, {
     status,
     headers: AUTH_NO_STORE_HEADERS,
   });

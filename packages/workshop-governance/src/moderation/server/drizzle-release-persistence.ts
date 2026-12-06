@@ -2,7 +2,6 @@ import 'server-only';
 
 import type { z } from 'zod';
 
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopPackageReleaseModerationAuditCodec,
@@ -190,16 +189,6 @@ function auditState(
     yankedAt: state.yankedAt,
     yankedByProfileId: state.yankedByProfileId,
   });
-}
-
-function encodeAuditDetails(
-  details: WorkshopPackageReleaseModerationAuditDataV1,
-): unknown {
-  const envelope = workshopPackageReleaseModerationAuditCodec.encode(
-    workshopPackageReleaseModerationAuditDataSchemaV1.parse(details),
-  );
-  requireCanonicalJson(envelope);
-  return envelope;
 }
 
 function sameInstant(left: string, right: string): boolean {
@@ -430,7 +419,7 @@ async function mutateRelease(
     packageRecordId: before.packageRecordId,
     eventType: yanking ? 'package_release_yanked' : 'package_release_restored',
     actorProfileId: record.actor.profileId,
-    detailsEnvelope: encodeAuditDetails(details),
+    detailsEnvelope: { schemaVersion: workshopPackageReleaseModerationAuditCodec.schemaVersion, data: details },
     occurredAt,
   }).onConflictDoNothing({
     target: workshopPackageAuditEvents.eventId,

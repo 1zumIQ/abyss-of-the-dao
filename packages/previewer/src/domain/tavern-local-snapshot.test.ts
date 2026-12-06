@@ -1,3 +1,4 @@
+import { emptyTavernSnapshot } from '../../testing/tavern-snapshot';
 import { describe, expect, it } from 'vitest';
 import {
   decodeWorkshopTavernSnapshotBytes,
@@ -18,11 +19,9 @@ const regexId = '123e4567-e89b-42d3-a456-426614174000';
 
 function snapshot() {
   return {
+    ...emptyTavernSnapshot(),
     snapshotId: 'snapshot_0123456789',
     cardName: '桃幽',
-    installation: null,
-    componentSelection: null,
-    diagnostics: [],
     worldbookEntries: [{
       sourceId: 'source_0123456789',
       source: 'managed-additional' as const,
@@ -93,17 +92,6 @@ function snapshot() {
         maxDepth: null,
       },
     }],
-    externalRegexes: [],
-    coverage: {
-      primaryWorldbook: true,
-      managedWorldbooks: true,
-      characterRegexes: true,
-      globalRegexes: true,
-      presetRegexes: true,
-      runtime: true,
-      extensions: true,
-      regexExecution: true,
-    },
     environment: {
       runtime: {
         sillyTavernVersion: '1.18.0',

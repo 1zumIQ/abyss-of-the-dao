@@ -161,14 +161,7 @@ describe('daoyuan applause V2 web component', () => {
   });
 
   it('keeps the primary pointer as gesture owner when another touch starts', async () => {
-    document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
-    const element = getElement();
-    const iframe = await getRuntimeFrame();
-    const channelId = getChannelId(iframe);
-    const postMessage = installFrameWindow(iframe).postMessage;
-    const surface = element.shadowRoot?.querySelector<HTMLButtonElement>('button');
-    if (!surface) throw new Error('Expected native applause surface.');
-    dispatchFrameMessage(iframe, createApplauseEmbedReadyMessage(channelId));
+    const { postMessage, surface } = await mountReadyApplause();
 
     surface.dispatchEvent(pointerEvent('pointerdown', {
       isPrimary: true,
@@ -196,14 +189,7 @@ describe('daoyuan applause V2 web component', () => {
   });
 
   it('accepts touch pointerdown events that report button -1', async () => {
-    document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
-    const element = getElement();
-    const iframe = await getRuntimeFrame();
-    const channelId = getChannelId(iframe);
-    const postMessage = installFrameWindow(iframe).postMessage;
-    const surface = element.shadowRoot?.querySelector<HTMLButtonElement>('button');
-    if (!surface) throw new Error('Expected native applause surface.');
-    dispatchFrameMessage(iframe, createApplauseEmbedReadyMessage(channelId));
+    const { postMessage, surface } = await mountReadyApplause();
 
     surface.dispatchEvent(pointerEvent('pointerdown', {
       button: -1,
@@ -403,12 +389,7 @@ describe('daoyuan applause V2 web component', () => {
   });
 
   it('ignores messages for stale revisions after configuration changes', async () => {
-    document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
-    const element = getElement();
-    const iframe = await getRuntimeFrame();
-    const channelId = getChannelId(iframe);
-    const postMessage = installFrameWindow(iframe).postMessage;
-    dispatchFrameMessage(iframe, createApplauseEmbedReadyMessage(channelId));
+    const { element, iframe, postMessage } = await mountReadyApplause();
     element.shadowRoot?.querySelector('button')?.dispatchEvent(pointerEvent('pointerdown'));
     const gesture = lastPostedHostGesture(postMessage);
 
@@ -425,12 +406,7 @@ describe('daoyuan applause V2 web component', () => {
   });
 
   it('rejects a delayed auth close after a new applause interaction starts', async () => {
-    document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
-    const element = getElement();
-    const iframe = await getRuntimeFrame();
-    const channelId = getChannelId(iframe);
-    const postMessage = installFrameWindow(iframe).postMessage;
-    dispatchFrameMessage(iframe, createApplauseEmbedReadyMessage(channelId));
+    const { element, iframe, postMessage } = await mountReadyApplause();
     const surface = element.shadowRoot?.querySelector<HTMLButtonElement>('button');
     if (!surface) throw new Error('Expected native applause surface.');
 
@@ -945,6 +921,19 @@ function fakeRuntimeElement(
       return enabled;
     },
   } as unknown as DaoyuanApplauseElementPort;
+}
+
+/** Mounts one applause button whose shared runtime frame has reported ready. */
+async function mountReadyApplause() {
+  document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
+  const element = getElement();
+  const iframe = await getRuntimeFrame();
+  const channelId = getChannelId(iframe);
+  const { postMessage } = installFrameWindow(iframe);
+  const surface = element.shadowRoot?.querySelector<HTMLButtonElement>('button');
+  if (!surface) throw new Error('Expected native applause surface.');
+  dispatchFrameMessage(iframe, createApplauseEmbedReadyMessage(channelId));
+  return { element, iframe, channelId, postMessage, surface };
 }
 
 function getElement(): HTMLElement {

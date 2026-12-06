@@ -27,12 +27,14 @@ import {
 } from '@daoyuan/domain/card-manifest';
 import {
   canonicalizeJson,
+  canonicalJsonEquals,
 } from '@daoyuan/schema/canonical-json';
 import {
   createCardManifestExactNameIndex,
   type CardManifestExactNameMatch,
 } from '@daoyuan/rules/card-manifest-integrity';
 
+import { isRecord } from './bounded-json';
 import {
   localRegexSourceLocatorSchema,
   hasIncompleteCharacterScriptObservationV1,
@@ -219,6 +221,10 @@ type BuildGeneratedRegexDefinitionV1 = Extract<
   Readonly<{ provenance: 'build-generated' }>
 >;
 
+const utf8Encoder = new TextEncoder();
+// The collator String#localeCompare(_, 'en') would build for each comparison.
+const entryIdCollator = new Intl.Collator('en');
+
 function isReplacementSourceRegex(
   definition: SourceBackedRegexDefinitionV1,
 ): definition is SourceBackedReplacementRegexDefinitionV1 {
@@ -232,10 +238,6 @@ const diagnostic = (
   code,
   ...(locatorEvidence === undefined ? {} : { locatorEvidence }),
 });
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function parseField<Output>(
   schema: Readonly<{ safeParse(value: unknown):
@@ -342,7 +344,7 @@ async function computeLocalIdentityHash(
           projectWorkshopTavernObservableV2ToV1(identity.value),
         ),
   );
-  const bytes = new TextEncoder().encode(canonical);
+  const bytes = utf8Encoder.encode(canonical);
   return sourceContentHashSchema.parse(`sha256:${await digestSha256Hex(bytes)}`);
 }
 
@@ -495,7 +497,7 @@ function observableContentEqual(
   left: LocalRegexObservableContentV1 | null,
   right: LocalRegexObservableContentV1,
 ): boolean {
-  return left !== null && canonicalizeJson(left) === canonicalizeJson(right);
+  return left !== null && canonicalJsonEquals(left, right);
 }
 
 function customRegexCarrierComponentId(
@@ -778,7 +780,7 @@ function bindRegexImplementationGroups(input: Readonly<{
         observation.kind === 'unavailable' || !implementationEntryIds.has(entryId)
       )),
       ...implementationBindings.values(),
-    ].sort((left, right) => left.entryId.localeCompare(right.entryId, 'en'))),
+    ].sort((left, right) => entryIdCollator.compare(left.entryId, right.entryId))),
     groups: Object.freeze([group]),
     diagnostics: Object.freeze([]),
   });

@@ -30,6 +30,7 @@ import type {
   ConsumerReleaseContentV1,
   ConsumerReleaseEntryDetailPageV1,
 } from '@daoyuan/registry/domain/release-document-presentation';
+import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
 import { registryMessages } from '@daoyuan/registry/messages';
 import {
   WorkshopConsumerRegistryContext,
@@ -45,10 +46,9 @@ const t = (key: keyof typeof registryMessages.en, parameters?: MessageParameters
 const modalT = (key: keyof typeof modalMessages.en) => translate(modalMessages, 'en', key);
 // Presentation labels come through the domain's public lookups; their catalog is not a package entry.
 const userInputPlacement = regexPlacementLabelsForLocale('en')[1]!;
-// The pager's labels come from @daoyuan/workshop-client's shell catalog, which the package does not export.
-const NEXT_PAGE = 'Next page';
-const NEXT_SECTION = 'Next section';
-const PREVIOUS_SECTION = 'Previous section';
+const NEXT_PAGE = translate(workshopShellMessages, 'en', 'pagerlabels.nextPage');
+const NEXT_SECTION = translate(workshopShellMessages, 'en', 'pagerlabels.nextSection');
+const PREVIOUS_SECTION = translate(workshopShellMessages, 'en', 'pagerlabels.previousSection');
 
 const packageId = 'dlc:daoyuan.consumer_content';
 const version = '1.0.0';

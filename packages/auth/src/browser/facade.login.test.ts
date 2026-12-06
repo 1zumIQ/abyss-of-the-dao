@@ -26,6 +26,17 @@ const POLL_UNAVAILABLE = {
   kind: 'retryable', stage: 'result-poll', reason: 'server-unavailable',
 } as const satisfies AuthAdapterFailure;
 
+
+/** Starts a prompt login and returns from the OAuth popup with an embed grant. */
+async function loginThroughEmbedPopup(
+  harness: ReturnType<typeof createHarness>,
+  facade: ReturnType<typeof startFacade>['facade'],
+): Promise<void> {
+  facade.startLogin('prompt');
+  await flushMicrotasks();
+  harness.completePopup({ surface: 'embed', grant: 'embed-grant' });
+  await flushMicrotasks();
+}
 describe('browser Auth facade login', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -323,10 +334,7 @@ describe('browser Auth facade login', () => {
     const harness = createHarness();
     harness.answerStorageAccess({ attempted: true, granted: true });
     const { facade, results } = startFacade(harness, 'wiki-iframe');
-    facade.startLogin('prompt');
-    await flushMicrotasks();
-    harness.completePopup({ surface: 'embed', grant: 'embed-grant' });
-    await flushMicrotasks();
+    await loginThroughEmbedPopup(harness, facade);
     expect(harness.requests('embed-sync')).toHaveLength(1);
     expect(harness.requests('embed-bootstrap')).toEqual([]);
     expect(results[0]).toMatchObject({ kind: 'authenticated', context: { transport: 'embed-cookie' } });
@@ -337,10 +345,7 @@ describe('browser Auth facade login', () => {
     harness.signOut();
     harness.fail('embed-bootstrap', { kind: 'terminal', stage: 'credential-establishment', reason: 'invalid-credential' });
     const { facade, results } = startFacade(harness, 'wiki-iframe');
-    facade.startLogin('prompt');
-    await flushMicrotasks();
-    harness.completePopup({ surface: 'embed', grant: 'embed-grant' });
-    await flushMicrotasks();
+    await loginThroughEmbedPopup(harness, facade);
     expect(results).toEqual([]);
     expect(facade.getSnapshot().flow.continuation).toBe('confirm-session');
     harness.answerStorageAccess({ attempted: true, granted: true });
@@ -367,10 +372,7 @@ describe('browser Auth facade login', () => {
     } satisfies AuthAdapterFailure;
     harness.respondOnce('embed-bootstrap', async () => ({ kind: 'failure', failure }));
     const { facade, results, failures } = startFacade(harness, 'wiki-iframe');
-    facade.startLogin('prompt');
-    await flushMicrotasks();
-    harness.completePopup({ surface: 'embed', grant: 'embed-grant' });
-    await flushMicrotasks();
+    await loginThroughEmbedPopup(harness, facade);
 
     expect(results).toEqual([]);
     expect(facade.getSnapshot().flow).toMatchObject({ continuation: 'confirm-session', noticeKey });
@@ -387,10 +389,7 @@ describe('browser Auth facade login', () => {
     const harness = createHarness();
     harness.signOut();
     const { facade, results } = startFacade(harness, 'wiki-iframe');
-    facade.startLogin('prompt');
-    await flushMicrotasks();
-    harness.completePopup({ surface: 'embed', grant: 'embed-grant' });
-    await flushMicrotasks();
+    await loginThroughEmbedPopup(harness, facade);
     expect(results).toEqual([]);
     expect(facade.getSnapshot().flow).toMatchObject({
       continuation: 'confirm-session', noticeKey: 'browserSessionStorageFailed',
@@ -408,10 +407,7 @@ describe('browser Auth facade login', () => {
     harness.answerStorageAccess({ attempted: true, granted: true });
     harness.respondOnce('embed-sync', async () => ({ kind: 'failure', failure }));
     const { facade, results, failures } = startFacade(harness, 'wiki-iframe', { reporterThrows: true });
-    facade.startLogin('prompt');
-    await flushMicrotasks();
-    harness.completePopup({ surface: 'embed', grant: 'embed-grant' });
-    await flushMicrotasks();
+    await loginThroughEmbedPopup(harness, facade);
 
     expect(results).toEqual([]);
     expect(facade.getSnapshot().flow).toMatchObject({

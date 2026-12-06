@@ -2,8 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
-import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
-import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import {
+  collectFailureReports,
+  enabledWorkshopEnvironment,
+  expectPrivateNoStore,
+  expectRefusedBeforeInput,
+  jsonMutationRequest,
+  unobservedParams,
+  workshopRequest as request,
+} from '@/app/workshop/api/_lib/__tests__/handler-http';
 
 const mocks = vi.hoisted(() => ({
   readActor: vi.fn(),
@@ -85,20 +92,11 @@ function status() {
   };
 }
 
-function request(pathname: string, init: RequestInit = {}): Request {
-  return new Request(`https://daoyuan.example${pathname}`, init);
-}
+const publicationPath = `/workshop/api/review/publications/${ids.publication}`;
+const attemptsPath = `${publicationPath}/attempts`;
 
 function retryRequest(data: unknown): Request {
-  return request(`/workshop/api/review/publications/${ids.publication}/attempts`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      Origin: 'https://daoyuan.example',
-      'Sec-Fetch-Site': 'same-origin',
-    },
-    body: JSON.stringify({ schemaVersion: 1, data }),
-  });
+  return jsonMutationRequest(attemptsPath, { schemaVersion: 1, data });
 }
 
 function publicationParameters(value = ids.publication) {
@@ -107,8 +105,7 @@ function publicationParameters(value = ids.publication) {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.stubEnv('DAOYUAN_WORKSHOP_ZONE_ENABLED', 'true');
-  vi.stubEnv('PUBLIC_SITE_ORIGIN', 'https://daoyuan.example');
+  for (const [key, value] of Object.entries(enabledWorkshopEnvironment)) vi.stubEnv(key, value);
   mocks.readActor.mockResolvedValue(actor);
   mocks.readStatus.mockResolvedValue(status());
   mocks.listOperations.mockResolvedValue({ items: [], nextCursor: null });
@@ -120,35 +117,45 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  installWorkshopFailureReporter(() => undefined);
   vi.unstubAllEnvs();
 });
 
-describe('Workshop publication HTTP handlers', () => {
+describe.each([
+  [
+    'status',
+    () => request(publicationPath),
+    getWorkshopPublicationStatusHttpHandler,
+  ],
+  [
+    'operations',
+    () => request('/workshop/api/review/publications?packageType=mod'),
+    (value: Request) => listWorkshopPublicationOperationsHttpHandler(value),
+  ],
+  [
+    'retry',
+    () => retryRequest({ clientRequestId: ids.clientRequest }),
+    workshopPublicationRetryHttpHandler,
+  ],
+] as const)('Workshop publication %s zone gate', (_name, buildRequest, handler) => {
   it('fails closed before resolving identity, params, or bodies', async () => {
     vi.stubEnv('DAOYUAN_WORKSHOP_ZONE_ENABLED', 'TRUE');
-    const rejectedParams = Promise.reject(new Error('must not be observed'));
-    const bodyRequest = retryRequest({ clientRequestId: ids.clientRequest });
+    const params = unobservedParams();
+    const bodyRequest = buildRequest();
 
-    const [statusResponse, retryResponse] = await Promise.all([
-      getWorkshopPublicationStatusHttpHandler(
-        request(`/workshop/api/review/publications/${ids.publication}`),
-        rejectedParams,
-      ),
-      workshopPublicationRetryHttpHandler(bodyRequest, rejectedParams),
-    ]);
-    rejectedParams.catch(() => undefined);
+    const response = await handler(bodyRequest, params);
 
-    expect(statusResponse.status).toBe(404);
-    expect(retryResponse.status).toBe(404);
-    expect(bodyRequest.bodyUsed).toBe(false);
+    await expectRefusedBeforeInput(response, { request: bodyRequest, params }, 404, 'NOT_FOUND', {
+      outcomeUnknown: false,
+    });
     expect(mocks.readActor).not.toHaveBeenCalled();
     expect(mocks.retry).not.toHaveBeenCalled();
   });
+});
 
+describe('Workshop publication HTTP handlers', () => {
   it('serves strict private status and operation projections through read identity', async () => {
     const detail = await getWorkshopPublicationStatusHttpHandler(
-      request(`/workshop/api/review/publications/${ids.publication}`),
+      request(publicationPath),
       publicationParameters(),
     );
     const operations = await listWorkshopPublicationOperationsHttpHandler(
@@ -157,7 +164,7 @@ describe('Workshop publication HTTP handlers', () => {
 
     expect(detail.status).toBe(200);
     expect(await detail.json()).toEqual({ schemaVersion: 1, data: status() });
-    expect(detail.headers.get('cache-control')).toBe('private, no-store');
+    expectPrivateNoStore(detail);
     expect(await operations.json()).toEqual({
       schemaVersion: 1,
       data: { items: [], nextCursor: null },
@@ -169,39 +176,27 @@ describe('Workshop publication HTTP handlers', () => {
     });
   });
 
-  it('rejects malformed params, query keys, GET bodies, and retry media types', async () => {
-    const malformedParam = await getWorkshopPublicationStatusHttpHandler(
+  it.each([
+    ['a malformed publication id', () => getWorkshopPublicationStatusHttpHandler(
       request('/workshop/api/review/publications/not-an-id'),
       publicationParameters('not-an-id'),
-    );
-    const query = await getWorkshopPublicationStatusHttpHandler(
-      request(`/workshop/api/review/publications/${ids.publication}?extra=1`),
+    ), 404],
+    ['an unknown query key', () => getWorkshopPublicationStatusHttpHandler(
+      request(`${publicationPath}?extra=1`),
       publicationParameters(),
-    );
-    const getBody = await getWorkshopPublicationStatusHttpHandler(
-      request(`/workshop/api/review/publications/${ids.publication}`, {
-        method: 'POST',
-        body: 'unexpected',
-      }),
+    ), 400],
+    ['a status request body', () => getWorkshopPublicationStatusHttpHandler(
+      request(publicationPath, { method: 'POST', body: 'unexpected' }),
       publicationParameters(),
-    );
-    const media = await workshopPublicationRetryHttpHandler(
-      request(`/workshop/api/review/publications/${ids.publication}/attempts`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'text/plain',
-          Origin: 'https://daoyuan.example',
-          'Sec-Fetch-Site': 'same-origin',
-        },
-        body: 'unexpected',
-      }),
+    ), 400],
+    ['a non-JSON retry', () => workshopPublicationRetryHttpHandler(
+      jsonMutationRequest(attemptsPath, 'unexpected', { headers: { 'Content-Type': 'text/plain' } }),
       publicationParameters(),
-    );
+    ), 415],
+  ] as const)('rejects %s before reading or retrying', async (_label, respond, status) => {
+    const response = await respond();
 
-    expect(malformedParam.status).toBe(404);
-    expect(query.status).toBe(400);
-    expect(getBody.status).toBe(400);
-    expect(media.status).toBe(415);
+    expect(response.status).toBe(status);
     expect(mocks.readStatus).not.toHaveBeenCalled();
     expect(mocks.retry).not.toHaveBeenCalled();
   });
@@ -270,29 +265,24 @@ describe('Workshop publication HTTP handlers', () => {
     );
   });
 
-  it('marks post-commit dispatch and receipt presentation failures as unknown', async () => {
-    mocks.retry.mockRejectedValueOnce(
+  it.each([
+    ['a lost post-commit dispatch', () => mocks.retry.mockRejectedValueOnce(
       new WorkshopMutationOutcomeUnknownError(new Error('dispatch unavailable')),
-    );
-    const dispatchFailure = await workshopPublicationRetryHttpHandler(
-      retryRequest({ clientRequestId: ids.clientRequest }),
-      publicationParameters(),
-    );
-    expect(dispatchFailure.status).toBe(503);
-    expect(await dispatchFailure.json()).toMatchObject({
-      data: { code: 'SERVICE_UNAVAILABLE', outcomeUnknown: true },
-    });
-
-    mocks.retry.mockResolvedValueOnce({
+    )],
+    ['an unpresentable receipt', () => mocks.retry.mockResolvedValueOnce({
       releasePublicationId: ids.publication,
       changed: true,
-    });
-    const presentationFailure = await workshopPublicationRetryHttpHandler(
+    })],
+  ])('marks %s as an unknown outcome', async (_label, arrange) => {
+    arrange();
+
+    const response = await workshopPublicationRetryHttpHandler(
       retryRequest({ clientRequestId: ids.clientRequest }),
       publicationParameters(),
     );
-    expect(presentationFailure.status).toBe(503);
-    expect(await presentationFailure.json()).toMatchObject({
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({
       data: { code: 'SERVICE_UNAVAILABLE', outcomeUnknown: true },
     });
   });
@@ -301,7 +291,7 @@ describe('Workshop publication HTTP handlers', () => {
     mocks.readStatus.mockResolvedValue({ ...status(), canRetry: true });
 
     const response = await getWorkshopPublicationStatusHttpHandler(
-      request(`/workshop/api/review/publications/${ids.publication}`),
+      request(publicationPath),
       publicationParameters(),
     );
 
@@ -311,15 +301,9 @@ describe('Workshop publication HTTP handlers', () => {
   it('correlates a status failure with its publication without exposing diagnostics in the response', async () => {
     const error = new Error('database details');
     mocks.readStatus.mockRejectedValueOnce(error);
-    const reported: unknown[] = [];
-    installWorkshopFailureReporter((caught, context) => {
-      expect(caught).toBe(error);
-      const failure = createSanitizedWorkshopFailure(caught, 'cloudflare-worker', context);
-      reported.push(failure);
-      return failure;
-    });
+    const reported = collectFailureReports();
     const response = await getWorkshopPublicationStatusHttpHandler(
-      request(`/workshop/api/review/publications/${ids.publication}`),
+      request(publicationPath),
       publicationParameters(),
     );
     expect(reported).toEqual([expect.objectContaining({

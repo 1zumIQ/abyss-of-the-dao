@@ -12,6 +12,7 @@ import { z } from 'zod';
 import type { AuthDpopKeyHandle } from './ports';
 
 const base64UrlX = z.string().regex(/^[A-Za-z0-9_-]{43}$/u);
+const UTF8_ENCODER = new TextEncoder();
 
 export const publicP256JwkSchema = z.strictObject({
   crv: z.literal('P-256'),
@@ -35,7 +36,7 @@ export async function dpopJwkThumbprint(jwk: PublicDpopJwk): Promise<string> {
   const canonical = jwk.kty === 'EC'
     ? JSON.stringify({ crv: jwk.crv, kty: jwk.kty, x: jwk.x, y: jwk.y })
     : JSON.stringify({ crv: jwk.crv, kty: jwk.kty, x: jwk.x });
-  return encodeBase64Url(new Uint8Array(await digestSha256(new TextEncoder().encode(canonical))));
+  return encodeBase64Url(new Uint8Array(await digestSha256(UTF8_ENCODER.encode(canonical))));
 }
 
 /** The fully specified RFC 9864 identifier; the server accepts no other name for this key. */
@@ -58,7 +59,7 @@ export async function createFallbackDpopKeyMaterial(): Promise<Readonly<{
   };
 }
 
-const PAIRING_CHALLENGE = new TextEncoder().encode('daoyuan-dpop-persistent-key:v2');
+const PAIRING_CHALLENGE = UTF8_ENCODER.encode('daoyuan-dpop-persistent-key:v2');
 
 /**
  * Proves the stored private key belongs to the stored public key. A crypto failure rejects instead

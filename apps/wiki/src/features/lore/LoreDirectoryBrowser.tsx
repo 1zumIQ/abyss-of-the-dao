@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Search } from 'lucide-react';
 import { useTranslations } from '@daoyuan/i18n/react';
@@ -23,12 +23,22 @@ export function LoreDirectoryBrowser({ source, groups, currentCategory, currentE
   const [category, setCategory] = useState(currentCategory);
   const [query, setQuery] = useState('');
   const normalized = query.normalize('NFC').trim().toLocaleLowerCase();
-  const matches = groups.flatMap((group) => {
-    const entries = group.category.toLocaleLowerCase().includes(normalized)
-      ? group.entries
-      : group.entries.filter((entry) => entry.title.toLocaleLowerCase().includes(normalized));
-    return entries.length > 0 ? [{ ...group, entries }] : [];
-  });
+  // Lowercased once per directory, not on every keystroke.
+  const searchable = useMemo(() => groups.map((group) => ({
+    group,
+    category: group.category.toLocaleLowerCase(),
+    titles: group.entries.map((entry) => entry.title.toLocaleLowerCase()),
+  })), [groups]);
+  const matches = useMemo(() => {
+    // Every category matches an empty query, with all its entries.
+    if (normalized === '') return groups.filter((group) => group.entries.length > 0);
+    return searchable.flatMap(({ group, category: categoryText, titles }) => {
+      const entries = categoryText.includes(normalized)
+        ? group.entries
+        : group.entries.filter((_entry, index) => titles[index].includes(normalized));
+      return entries.length > 0 ? [{ ...group, entries }] : [];
+    });
+  }, [groups, normalized, searchable]);
   const selected = matches.find((group) => group.category === category) ?? matches[0];
 
   return (

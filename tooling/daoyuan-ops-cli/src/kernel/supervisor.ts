@@ -19,7 +19,7 @@ import { exitCodeFor } from './envelope';
 import { inputJsonSchema, parseFlags, renderCommandLine, renderReference } from './flags';
 import type { OperationContract } from './operation';
 import { implementationModule } from './operation';
-import type { WorkerMessage, WorkerStart } from './protocol';
+import type { ProbeBatch, WorkerMessage, WorkerStart } from './protocol';
 import type { CommandDefinition, CommandRegistry } from './registry';
 import { commandName, commandsUnder, resolveCommand } from './registry';
 import type { RunDirectory } from './run-directory';
@@ -227,7 +227,7 @@ function killProcessGroup(child: WorkerChild): void {
  */
 function runWorker(
   child: WorkerChild,
-  start: WorkerStart,
+  start: WorkerStart | ProbeBatch,
   onMessage: (message: WorkerMessage) => void,
 ): Promise<Readonly<{ exit: number | null; result?: ResultMessage }>> {
   return new Promise((resolvePromise) => {
@@ -271,30 +271,46 @@ function registeredContract(contract: OperationContract): WorkerStart['contract'
 
 const CLI_TARGET: RunTarget = { workspace: CLI_WORKSPACE, conditions: [], subject: { kind: 'cli' } };
 
-/** Loads a contract's implementation in the CLI workspace and checks it against the registered contract. */
+export async function probeOperations(
+  contracts: readonly OperationContract[],
+  options: SupervisorOptions,
+): Promise<Map<string, OperationResult>> {
+  const groups = new Map<string, { conditions: readonly string[]; contracts: OperationContract[] }>();
+  for (const contract of contracts) {
+    const conditions = contract.runsIn.kind === 'cli' ? contract.runsIn.conditions ?? [] : [];
+    const key = JSON.stringify(conditions);
+    const group = groups.get(key) ?? { conditions, contracts: [] };
+    group.contracts.push(contract);
+    groups.set(key, group);
+  }
+  const results = new Map<string, OperationResult>();
+  for (const group of groups.values()) {
+    const operations = group.contracts.map((contract) => ({
+      operationId: contract.id,
+      implementation: implementationUrl(contract, options),
+      contract: registeredContract(contract),
+    }));
+    const child = forkWorker({ ...CLI_TARGET, conditions: group.conditions }, options);
+    child.stdout!.resume();
+    child.stderr!.resume();
+    const timer = setTimeout(() => killProcessGroup(child), PROBE_TIMEOUT_MS);
+    try {
+      await runWorker(child, { type: 'probe', operations }, (message) => {
+        if (message.type === 'probe-result') results.set(message.operationId, message.result);
+      });
+    } finally {
+      clearTimeout(timer);
+      killProcessGroup(child);
+    }
+    for (const { operationId } of operations) {
+      if (!results.has(operationId)) results.set(operationId, { status: 'failed', reason: 'Worker exited before reporting' });
+    }
+  }
+  return results;
+}
+
 export async function probeOperation(contract: OperationContract, options: SupervisorOptions): Promise<OperationResult> {
-  // App modules load only when a subject resolves, so every implementation loads in the CLI workspace.
-  const conditions = contract.runsIn.kind === 'cli' ? contract.runsIn.conditions ?? [] : [];
-  const child = forkWorker({ ...CLI_TARGET, conditions }, options);
-  child.stdout!.resume();
-  child.stderr!.resume();
-  const timer = setTimeout(() => killProcessGroup(child), PROBE_TIMEOUT_MS);
-  const { result } = await runWorker(child, {
-    type: 'start',
-    implementation: implementationUrl(contract, options),
-    operationId: contract.id,
-    input: {},
-    repositoryRoot: options.repositoryRoot,
-    runId: 'probe',
-    runDirectory: options.repositoryRoot,
-    deadline: Date.now() + PROBE_TIMEOUT_MS,
-    subject: CLI_TARGET.subject,
-    contract: registeredContract(contract),
-    probe: true,
-  }, () => undefined);
-  clearTimeout(timer);
-  killProcessGroup(child);
-  return result?.result ?? { status: 'failed', reason: 'Worker exited before reporting' };
+  return (await probeOperations([contract], options)).get(contract.id)!;
 }
 
 type TargetRun = Readonly<{
