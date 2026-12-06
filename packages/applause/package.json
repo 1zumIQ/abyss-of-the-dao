@@ -66,6 +66,7 @@
     "@upstash/redis": "catalog:",
     "@vitejs/plugin-react": "catalog:",
     "eslint": "catalog:",
+    "fast-check": "catalog:",
     "jsdom": "catalog:",
     "tsrs": "catalog:",
     "tsx": "catalog:",

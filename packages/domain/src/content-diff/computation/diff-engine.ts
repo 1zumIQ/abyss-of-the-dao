@@ -113,7 +113,7 @@ function mapStructuredDelta(
   if (typeof delta !== 'object' || delta === null) return [];
 
   const deltaRecord = delta as Readonly<Record<string, unknown>>;
-  if (deltaRecord._t === 'a') {
+  if (deltaRecord._t === 'a' && (Array.isArray(before) || Array.isArray(after))) {
     return [{
       kind: 'changed',
       pointer,
@@ -129,7 +129,6 @@ function mapStructuredDelta(
     ? after as Readonly<Record<string, unknown>>
     : {};
   return Object.keys(deltaRecord)
-    .filter((key) => key !== '_t')
     .sort(compareUtf16CodeUnits)
     .flatMap((key) => mapStructuredDelta(
       deltaRecord[key],
@@ -144,8 +143,8 @@ function countStructuredDelta(delta: unknown): number {
   if (typeof delta !== 'object' || delta === null) return 0;
   const record = delta as Readonly<Record<string, unknown>>;
   if (record._t === 'a') return 1;
-  return Object.entries(record).reduce((count, [key, value]) => (
-    count + (key === '_t' ? 0 : countStructuredDelta(value))
+  return Object.values(record).reduce<number>((count, value) => (
+    count + countStructuredDelta(value)
   ), 0);
 }
 
@@ -205,8 +204,34 @@ function movedIdentityIds<Item extends object>(
   after: readonly Item[],
   getIdentity: (item: Item) => string,
 ): ReadonlySet<string> {
-  // Move detection only needs identity order, not every entry/file body.
-  const delta = structuredDiffer.diff(before.map(getIdentity), after.map(getIdentity));
+  const beforeIds = before.map(getIdentity);
+  const afterIds = after.map(getIdentity);
+  const positions = new Map(beforeIds.map((id, index) => [id, index]));
+  if (positions.size === beforeIds.length && new Set(afterIds).size === afterIds.length) {
+    // In after order, keep the smallest before index ending each LIS length.
+    // This matches jsondiffpatch backtracking toward earlier before indices
+    // on an LCS tie. Predecessors recover that particular subsequence.
+    const tails: number[] = [];
+    const previous: number[] = [];
+    const moved = new Set<string>();
+    for (const id of afterIds) {
+      const position = positions.get(id);
+      if (position === undefined) continue;
+      moved.add(id);
+      let low = 0;
+      let high = tails.length;
+      while (low < high) {
+        const mid = Math.floor((low + high) / 2);
+        if (tails[mid] < position) low = mid + 1;
+        else high = mid;
+      }
+      previous[position] = low === 0 ? -1 : tails[low - 1];
+      tails[low] = position;
+    }
+    for (let i = tails.at(-1) ?? -1; i >= 0; i = previous[i]) moved.delete(beforeIds[i]);
+    return moved;
+  }
+  const delta = structuredDiffer.diff(beforeIds, afterIds);
   if (typeof delta !== 'object' || delta === null || Array.isArray(delta)) {
     return new Set();
   }

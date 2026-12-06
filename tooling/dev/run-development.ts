@@ -52,25 +52,12 @@ function zoneFilters(arguments_: readonly string[]): string[] {
     });
 }
 
-type DevelopmentProvider = 'cloudflare' | 'vercel';
-
-function parseProvider(arguments_: readonly string[]): DevelopmentProvider {
-  return arguments_.includes('--vercel') ? 'vercel' : 'cloudflare';
-}
-
 function developmentOrigin(zone: DevelopmentZone): string {
   return `http://127.0.0.1:${zonePorts[zone]}`;
 }
 
-function developmentEnvironment(
-  provider: DevelopmentProvider,
-): NodeJS.ProcessEnv {
+function developmentEnvironment(): NodeJS.ProcessEnv {
   const offset = developmentPortOffset(process.env);
-  if (provider === 'vercel' && offset !== 0) {
-    throw new Error(
-      'DAOYUAN_DEV_PORT_OFFSET is only supported for Cloudflare development',
-    );
-  }
   const siteOrigin = developmentOrigin('wiki');
   return {
     ...process.env,
@@ -119,13 +106,12 @@ async function removeDevelopmentArtifacts(): Promise<void> {
 }
 
 function runDevelopmentServer(
-  provider: DevelopmentProvider,
   environment: NodeJS.ProcessEnv,
   arguments_: readonly string[],
 ): void {
   const child = spawn(
     resolve(root, 'node_modules/.bin/turbo'),
-    ['run', `dev:${provider}`, ...arguments_],
+    ['run', 'dev:cloudflare', ...arguments_],
     {
       cwd: root,
       env: environment,
@@ -157,24 +143,23 @@ async function main(): Promise<void> {
   const arguments_ = process.argv.slice(2);
   const separator = arguments_.indexOf('--');
   const launcherArguments = separator === -1 ? arguments_ : arguments_.slice(0, separator);
-  const provider = parseProvider(launcherArguments);
   const clean = launcherArguments.includes('--clean');
   const forwardedArguments = [
     ...launcherArguments.filter(
-      (argument) => argument !== '--clean' && argument !== '--vercel' && !argument.startsWith('--zone='),
+      (argument) => argument !== '--clean' && !argument.startsWith('--zone='),
     ),
     ...(separator === -1 ? [] : arguments_.slice(separator)),
   ];
-  // Resolve (and validate) the zones and the provider environment before any
+  // Resolve (and validate) the zones and the environment before any
   // destructive cleanup so an unsupported combination fails without killing
   // ports or deleting caches.
   const filters = zoneFilters(launcherArguments);
-  const environment = developmentEnvironment(provider);
+  const environment = developmentEnvironment();
   if (clean) {
     releaseZonePorts();
     await removeDevelopmentArtifacts();
   }
-  runDevelopmentServer(provider, environment, [...filters, ...forwardedArguments]);
+  runDevelopmentServer(environment, [...filters, ...forwardedArguments]);
 }
 
 void main().catch((error: unknown) => {

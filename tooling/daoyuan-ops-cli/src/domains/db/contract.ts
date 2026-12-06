@@ -74,26 +74,3 @@ export const dbGrantRoleContract = defineOperationContract({
   runsIn: inProvision('identity'),
   timeoutMs: 120_000,
 });
-
-export const dbEntryContentBackfillContract = defineOperationContract({
-  id: 'db.entry-content-backfill',
-  summary: 'Plan the move of inline Regex/script bodies to resources; with --apply, convert packages and write a receipt',
-  input: z.strictObject({
-    target: targetSchema,
-    maxPackages: z.string().regex(/^[1-9]\d{0,5}$/u).optional()
-      .describe('Packages converted by this run (default 100); rerun to continue'),
-    apply: switchFlag('Write resources, references and converted rows'),
-  }),
-  mutating: true,
-  runsIn: inProvision('entryContentBackfill'),
-  timeoutMs: 1_800_000,
-});
-
-export const dbEntryContentVerifyContract = defineOperationContract({
-  id: 'db.entry-content-verify',
-  summary: 'Verify that no inline Regex/script body remains and every resource reference agrees (read-only)',
-  input: z.strictObject({ target: targetSchema }),
-  mutating: false,
-  runsIn: inProvision('entryContentBackfill'),
-  timeoutMs: 1_800_000,
-});

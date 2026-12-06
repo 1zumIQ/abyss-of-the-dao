@@ -216,44 +216,6 @@ export interface ImagesProvision {
   clean(request: Readonly<{ manifest: unknown; directory: string; apply: boolean; client: unknown }>): Promise<ImageCleanupResult>;
 }
 
-/** Whether every owner's historical resources fit the private-blob allowance. */
-export type EntryContentBackfillCapacityResult = Readonly<{
-  passed: boolean;
-  overCapacityOwners: readonly unknown[];
-}>;
-
-/** Completion of one package's read-only preflight or committed conversion. */
-export type EntryContentBackfillProgress = Readonly<{
-  phase: 'preflight' | 'conversion';
-  packageRecordId: string;
-  completedPackages: number;
-  totalPackages: number;
-  status: 'passed' | 'failed';
-  durationMs: number;
-  reason?: string;
-}>;
-
-type EntryContentBackfillProgressOptions = Readonly<{
-  onProgress?: (progress: EntryContentBackfillProgress) => void;
-}>;
-
-/** The maintenance-window Regex/script resource backfill, for the `db entry-content-*` commands. */
-export interface EntryContentBackfillProvision {
-  /** Opens the target's database and private store; blocks on missing configuration. */
-  environment(target: Target, context: ProvisionContext): Promise<unknown>;
-  /** Read-only inventory with the private-blob capacity preflight. */
-  plan(environment: unknown, options?: EntryContentBackfillProgressOptions): Promise<Readonly<{ packageCount: number; capacity: EntryContentBackfillCapacityResult }>>;
-  /** Refuses to convert anything, and writes nothing, when the capacity preflight fails. */
-  apply(environment: unknown, options: EntryContentBackfillProgressOptions & Readonly<{ maxPackages: number }>): Promise<Readonly<{
-    capacity: EntryContentBackfillCapacityResult;
-    convertedPackages: readonly string[];
-    failedPackages: readonly unknown[];
-    remainingPackageCount: number;
-  }>>;
-  verify(environment: unknown): Promise<Readonly<{ verified: boolean }>>;
-  close(environment: unknown): Promise<void>;
-}
-
 /** One disposable Tavern fixture's identity and host state, for `tavern fixture`. */
 export type TavernFixtureStatus = Readonly<{
   manifestPath: string;
@@ -536,7 +498,6 @@ export type Provisions = Readonly<{
   creator: CreatorProvision;
   scripts: ScriptsProvision;
   images: ImagesProvision;
-  entryContentBackfill: EntryContentBackfillProvision;
   tavernFixture: TavernFixtureProvision;
   catalogVersions: CatalogVersionsProvision;
   cardVersions: CardVersionsProvision;
@@ -558,7 +519,6 @@ const provisionNameSet = {
   creator: true,
   scripts: true,
   images: true,
-  entryContentBackfill: true,
   tavernFixture: true,
   catalogVersions: true,
   cardVersions: true,

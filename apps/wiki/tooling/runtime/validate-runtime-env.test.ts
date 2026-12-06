@@ -41,18 +41,7 @@ describe('runtime environment validation', () => {
     }))).toEqual([]);
   });
 
-  it('selects the legacy Vercel asset and font contracts without Cloudflare Analytics', () => {
-    expect(validateRuntimeEnvironment(validEnv({
-      DAOYUAN_WIKI_PLATFORM_PROVIDER: 'vercel',
-      DAOYUAN_ENVIRONMENT: undefined,
-      VERCEL_ENV: 'preview',
-      DAOYUAN_AUTH_ORIGIN: 'https://preview.daoyuan.example',
-      NEXT_PUBLIC_ASSET_CDN_BASE_URL: 'https://cdn.daoyuan.example',
-      NEXT_PUBLIC_FONT_CDN_BASE_URL: 'https://fonts.daoyuan.example',
-    }))).toEqual([]);
-  });
-
-  it('requires the selected font origin outside development', () => {
+  it('requires the Cloudflare font origin outside development', () => {
     expect(validateRuntimeEnvironment(validEnv({
       DAOYUAN_ENVIRONMENT: 'preview',
       DAOYUAN_AUTH_ORIGIN: 'https://preview.daoyuan.example',
@@ -60,15 +49,6 @@ describe('runtime environment validation', () => {
       DAOYUAN_ASSET_ORIGIN: 'https://assets.daoyuan.example',
     }))).toEqual([
       { category: 'Fonts', variable: 'DAOYUAN_FONT_ORIGIN' },
-    ]);
-    expect(validateRuntimeEnvironment(validEnv({
-      DAOYUAN_WIKI_PLATFORM_PROVIDER: 'vercel',
-      DAOYUAN_ENVIRONMENT: undefined,
-      VERCEL_ENV: 'preview',
-      DAOYUAN_AUTH_ORIGIN: 'https://preview.daoyuan.example',
-      NEXT_PUBLIC_ASSET_CDN_BASE_URL: 'https://cdn.daoyuan.example',
-    }))).toEqual([
-      { category: 'Fonts', variable: 'NEXT_PUBLIC_FONT_CDN_BASE_URL' },
     ]);
   });
 

@@ -1,6 +1,7 @@
 import { zodIssues } from '../../testing/zod-issues';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
+import { findSelectedDependencyPathToCore, type SelectedResolutionNode } from '@daoyuan/domain/resolution/graph';
 import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 import { describe, expect, it } from 'vitest';
 
@@ -506,6 +507,65 @@ describe('consumer Registry Index projections', () => {
         },
       },
     }))).toEqual([expect.objectContaining({ code: 'custom', path: ['data', 'release', 'relations', 'truncated'] })]);
+  });
+
+  it('matches the newest reachable manifest path across diamonds, cycles and older-only targets', async () => {
+    const core = 'daoyuan.core';
+    const shared = 'daoyuan.track.shared';
+    const legacy = 'daoyuan.track.legacy';
+    const pkg = (key: string) => `dlc:daoyuan.track_${key}`;
+    const edges: Record<string, Record<string, string>> = {
+      [pkg('diamond')]: { [pkg('z')]: '*', [pkg('a')]: '^1.0.0', [pkg('missing')]: '*' },
+      [pkg('z')]: { [shared]: '*' },
+      [pkg('a')]: { [shared]: '*', [pkg('diamond')]: '*' },
+      [pkg('fallback')]: { [legacy]: '*' },
+      [pkg('orphan')]: { [pkg('missing')]: '*' },
+    };
+    const manifests = await Promise.all((['5.1.0', '5.2.0'] as const).map(async (version) => {
+      const manifest = await loadPublishedCardManifest(version);
+      const component = (id: string) => ({
+        id, displayName: id, description: '', required: false, memberEntryIds: [],
+        dependencies: { [core]: version }, conflicts: {},
+      });
+      return { ...manifest, components: [
+        ...manifest.components, component(shared), ...(version === '5.1.0' ? [component(legacy)] : []),
+      ] };
+    }));
+    const index = decodeRegistryIndexWire({
+      ...indexWireFixture(), cardManifests: manifests,
+      packages: Object.entries(edges).sort(([a], [b]) => a.localeCompare(b)).map(([packageId, dependencies], i) => ({
+        packageId, type: 'dlc', availability: 'available', publisher: null,
+        releases: [{ ...release(recordId(i + 1), '1.0.0', { dependencyCount: Object.keys(dependencies).length }), dependencies }],
+      })),
+    });
+    const reader = createPublicIndexQuery(index, contentBaseUrl);
+    const input = registryTargetsQueryCodec.encode({ query: 'track', cursor: null, limit: 50 });
+    const graphs = [...manifests].reverse().map((manifest): SelectedResolutionNode[] => {
+      const nodes = [
+        ...manifest.components.map(({ id, dependencies }) => ({
+          id, dependencies, kind: 'component' as const, version: manifest.coreVersion, conflicts: {},
+        })),
+        ...Object.entries(edges).map(([id, dependencies]) => ({
+          id, dependencies, kind: 'dlc' as const, version: '1.0.0', conflicts: {},
+        })),
+      ];
+      const known = new Set(nodes.map(({ id }) => id));
+      return nodes.map((node) => ({ ...node, dependencies: Object.fromEntries(
+        Object.entries(node.dependencies).filter(([id]) => known.has(id)),
+      ) }));
+    });
+    const expected = [shared, legacy, ...Object.keys(edges)].sort().flatMap((targetId) => {
+      for (const graph of graphs) {
+        const path = findSelectedDependencyPathToCore(graph, targetId);
+        if (path) return [{ targetId, path: path.map(({ dependentId, dependencyId, range }) =>
+          ({ declaredById: dependentId, targetId: dependencyId, range })) }];
+      }
+      return [];
+    });
+    const page = await reader.listTargets(input);
+    expect(page.targets.map(({ targetId, knownCoreDependencyPath: path }) => ({ targetId, path }))).toEqual(expected);
+    page.targets[0].knownCoreDependencyPath[0].range = 'changed';
+    expect((await reader.listTargets(input)).targets[0].knownCoreDependencyPath).toEqual(expected[0].path);
   });
 
   it('fills target pages past unavailable paths without losing cursor order', async () => {

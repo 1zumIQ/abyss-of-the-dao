@@ -42,6 +42,7 @@
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
     "eslint": "catalog:",
+    "fast-check": "catalog:",
     "jsdom": "catalog:",
     "react-dom": "catalog:",
     "tsrs": "catalog:",

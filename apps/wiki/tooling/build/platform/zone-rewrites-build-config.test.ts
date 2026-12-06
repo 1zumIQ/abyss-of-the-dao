@@ -13,13 +13,12 @@ type RewritesShape = {
   beforeFiles: Array<{ source: string; destination: string }>;
 };
 
-function runWithProvider(
-  provider: 'cloudflare' | 'vercel',
+function runCloudflareConfig(
   overrides: Readonly<Record<string, string>> = {},
 ) {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
-    DAOYUAN_WIKI_PLATFORM_PROVIDER: provider,
+    DAOYUAN_WIKI_PLATFORM_PROVIDER: 'cloudflare',
     // Keep the negotiation rewrites out of the inspected config (unset
     // enables them by default), and drop zone env a developer may have
     // exported so only the per-case overrides decide.
@@ -49,7 +48,7 @@ const workshopRewritesFor = (origin: string) => [
 
 describe('Cloudflare Workshop zone rewrites', () => {
   it('registers Workshop rewrites only for loopback origins in development', () => {
-    const result = runWithProvider('cloudflare', {
+    const result = runCloudflareConfig({
       DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
       WORKSHOP_ZONE_ORIGIN: 'http://127.0.0.1:3001',
     });
@@ -60,7 +59,7 @@ describe('Cloudflare Workshop zone rewrites', () => {
   });
 
   it('keeps Workshop rewrites unregistered for non-loopback origins', () => {
-    const result = runWithProvider('cloudflare', {
+    const result = runCloudflareConfig({
       DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
       WORKSHOP_ZONE_ORIGIN: 'https://daoyuan.mayuworld.com',
     });
@@ -71,7 +70,7 @@ describe('Cloudflare Workshop zone rewrites', () => {
   });
 
   it('does not fail configuration loading when the zone is enabled without an origin', () => {
-    const result = runWithProvider('cloudflare', {
+    const result = runCloudflareConfig({
       DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
     });
 
@@ -81,7 +80,7 @@ describe('Cloudflare Workshop zone rewrites', () => {
   });
 
   it('never registers Scripts rewrites on Cloudflare (proxy.ts owns the zone)', () => {
-    const result = runWithProvider('cloudflare', {
+    const result = runCloudflareConfig({
       DAOYUAN_SCRIPTS_ZONE_ENABLED: 'true',
       SCRIPTS_ZONE_ORIGIN: 'http://127.0.0.1:3002',
       DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
@@ -91,19 +90,5 @@ describe('Cloudflare Workshop zone rewrites', () => {
     expect(result.status).toBe(0);
     const rewrites = JSON.parse(result.stdout ?? '') as RewritesShape;
     expect(rewrites.beforeFiles).toEqual(workshopRewritesFor('http://127.0.0.1:3001'));
-  });
-
-  it('keeps the Vercel provider semantics unchanged', () => {
-    const result = runWithProvider('vercel', {
-      DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
-      WORKSHOP_ZONE_ORIGIN: 'https://workshop.example',
-      NEXT_PUBLIC_ASSET_CDN_BASE_URL: 'https://assets.example',
-    });
-
-    expect(result.status).toBe(0);
-    const rewrites = JSON.parse(result.stdout ?? '') as RewritesShape;
-    expect(rewrites.beforeFiles).toEqual(
-      workshopRewritesFor('https://workshop.example'),
-    );
   });
 });

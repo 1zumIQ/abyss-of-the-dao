@@ -37,14 +37,15 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
     "@daoyuan/config": "workspace:*",
     "@types/node": "catalog:",
     "eslint": "catalog:",
+    "fast-check": "catalog:",
     "jsdom": "catalog:",
     "tsrs": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:",
-    "@cloudflare/workers-types": "catalog:"
+    "vitest": "catalog:"
   },
   "imports": {
     "#monitoring/control-flow": "./src/tracing/control-flow.ts",

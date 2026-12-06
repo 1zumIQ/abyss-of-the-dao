@@ -232,6 +232,16 @@ function stableOutcome(output: LocalPreviewSolverOutputV1): unknown {
 }
 
 describe('PubGrub WASM differential properties', () => {
+  it('rejects duplicate root allowed versions at both wire boundaries', () => {
+    const input = buildInput({ nodeCount: 1, bytes: new Uint8Array(192) });
+    input.rootRequirements = [{ nodeId: NODE_IDS[0], allowedVersionIds: [1, 1] }];
+    expect(localPreviewSolverInputSchemaV1.safeParse(input).error?.issues).toMatchObject([
+      { code: 'custom', path: ['rootRequirements', 0, 'allowedVersionIds'] },
+    ]);
+    expect(decodeLocalPreviewSolverOutputV1(JSON.parse(solveJson(JSON.stringify(input)))))
+      .toMatchObject({ status: 'rejected', reason: 'invalid-input' });
+  });
+
   it('agrees with bounded exhaustive search for random dependency and conflict graphs', async () => {
     const subject = kernel();
     await fc.assert(fc.asyncProperty(graphCaseArbitrary, async (generated) => {

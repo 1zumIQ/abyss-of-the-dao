@@ -10,9 +10,7 @@ import { z } from 'zod';
 
 const projectRoot = dirname(fileURLToPath(import.meta.url));
 const monorepoRoot = resolve(projectRoot, '../..');
-const platformProvider = z.enum(['cloudflare', 'vercel']).parse(
-  process.env.DAOYUAN_WIKI_PLATFORM_PROVIDER,
-);
+z.literal('cloudflare').parse(process.env.DAOYUAN_WIKI_PLATFORM_PROVIDER);
 const appEntranceCss = transformSync(`@layer app-entrance {${[
   '@daoyuan/ui/tokens.css',
   '@daoyuan/ui/app-entrance.css',
@@ -40,12 +38,9 @@ const architectureBaselineDistDir = (() => {
   }
   return normalized;
 })();
-function readAssetRemotePatterns(value, variable, required) {
+function readAssetRemotePatterns(value, variable) {
   const rawOrigin = value?.trim();
-  if (!rawOrigin) {
-    if (required) throw new Error(`${variable} is required by the Vercel Wiki provider.`);
-    return [];
-  }
+  if (!rawOrigin) return [];
   let origin;
   try {
     origin = new URL(rawOrigin);
@@ -69,7 +64,7 @@ function readAssetRemotePatterns(value, variable, required) {
   }];
 }
 
-function parseBareZoneOrigin(value, allowHttps) {
+function parseLoopbackZoneOrigin(value) {
   let origin;
   try {
     origin = new URL(value);
@@ -78,36 +73,16 @@ function parseBareZoneOrigin(value, allowHttps) {
   }
   const isLoopbackDevelopment = origin.protocol === 'http:'
     && (origin.hostname === '127.0.0.1' || origin.hostname === 'localhost');
-  if (origin.protocol !== 'https:' && !isLoopbackDevelopment) return undefined;
-  if (!allowHttps && origin.protocol !== 'http:') return undefined;
+  if (!isLoopbackDevelopment) return undefined;
   if (origin.pathname !== '/' || origin.search || origin.hash || origin.username || origin.password) {
     return undefined;
   }
   return origin.origin;
 }
 
-function readZoneOrigin({ enabledVariable, originVariable, zone }) {
-  if (process.env[enabledVariable] !== 'true') return undefined;
-  const rawOrigin = process.env[originVariable]?.trim();
-  if (!rawOrigin) {
-    throw new Error(`${zone} zone requires ${originVariable} when enabled.`);
-  }
-  const origin = parseBareZoneOrigin(rawOrigin, true);
-  if (!origin) {
-    throw new Error(
-      `${zone} zone origin must be a bare HTTPS origin or loopback HTTP origin.`,
-    );
-  }
-  return origin;
-}
-
-const assetOriginVariable = platformProvider === 'cloudflare'
-  ? 'DAOYUAN_ASSET_ORIGIN'
-  : 'NEXT_PUBLIC_ASSET_CDN_BASE_URL';
 const assetRemotePatterns = readAssetRemotePatterns(
-  process.env[assetOriginVariable],
-  assetOriginVariable,
-  platformProvider === 'vercel',
+  process.env.DAOYUAN_ASSET_ORIGIN,
+  'DAOYUAN_ASSET_ORIGIN',
 );
 // Cloudflare composes the Workshop zone only in loopback development: the
 // production worker never sees /workshop (edge route patterns route it to
@@ -115,26 +90,13 @@ const assetRemotePatterns = readAssetRemotePatterns(
 // Scripts zone composes the same way through its CF zone proxy, not rewrites.
 function readCloudflareZoneOrigin({ enabledVariable, originVariable }) {
   if (process.env[enabledVariable] !== 'true') return undefined;
-  return parseBareZoneOrigin(process.env[originVariable]?.trim(), false);
+  return parseLoopbackZoneOrigin(process.env[originVariable]?.trim());
 }
 
-const workshopOrigin = platformProvider === 'vercel'
-  ? readZoneOrigin({
-    enabledVariable: 'DAOYUAN_WORKSHOP_ZONE_ENABLED',
-    originVariable: 'WORKSHOP_ZONE_ORIGIN',
-    zone: 'Workshop',
-  })
-  : readCloudflareZoneOrigin({
-    enabledVariable: 'DAOYUAN_WORKSHOP_ZONE_ENABLED',
-    originVariable: 'WORKSHOP_ZONE_ORIGIN',
-  });
-const scriptsOrigin = platformProvider === 'vercel'
-  ? readZoneOrigin({
-    enabledVariable: 'DAOYUAN_SCRIPTS_ZONE_ENABLED',
-    originVariable: 'SCRIPTS_ZONE_ORIGIN',
-    zone: 'Scripts',
-  })
-  : undefined;
+const workshopOrigin = readCloudflareZoneOrigin({
+  enabledVariable: 'DAOYUAN_WORKSHOP_ZONE_ENABLED',
+  originVariable: 'WORKSHOP_ZONE_ORIGIN',
+});
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -173,8 +135,7 @@ const nextConfig = {
   },
   async rewrites() {
     // The zone prefixes of `@daoyuan/content/zones`, literal because this file
-    // imports no TypeScript; zone-rewrites-build-config.test.ts checks the
-    // Workshop ones. Scripts rewrites exist only for the Vercel provider.
+    // imports no TypeScript; zone-rewrites-build-config.test.ts checks them.
     return {
       beforeFiles: [
         ...(workshopOrigin ? [
@@ -183,13 +144,6 @@ const nextConfig = {
           {
             source: '/workshop-static/:path+',
             destination: `${workshopOrigin}/workshop-static/:path+`,
-          },
-        ] : []),
-        ...(scriptsOrigin ? [
-          { source: '/scripts/:path*', destination: `${scriptsOrigin}/scripts/:path*` },
-          {
-            source: '/scripts-static/:path+',
-            destination: `${scriptsOrigin}/scripts-static/:path+`,
           },
         ] : []),
       ],
@@ -201,7 +155,7 @@ const nextConfig = {
         source: '/:path*',
         headers: [{ key: 'X-Daoyuan-Zone', value: 'wiki' }],
       },
-      ...createPublicMetadataDiscoveryHeaderRules(platformProvider),
+      ...createPublicMetadataDiscoveryHeaderRules(),
       {
         source: '/applause-character-registry.json',
         headers: [
@@ -248,53 +202,6 @@ const nextConfig = {
       },
     ];
   },
-  ...(platformProvider === 'vercel' ? {
-    webpack(config) {
-      if (process.env.DAOYUAN_WIKI_FIXTURE_MANIFEST) {
-        config.resolve.alias['@/features/modal/assets/generated/manifest'] = resolve(projectRoot, process.env.DAOYUAN_WIKI_FIXTURE_MANIFEST);
-      }
-      config.module.rules.push({
-        test: /\.png$/i,
-        resourceQuery: /inline/,
-        type: 'asset/inline',
-      });
-      config.module.rules.push({
-        test: /\.woff$/i,
-        resourceQuery: /inline/,
-        type: 'asset/inline',
-      });
-      return config;
-    },
-    turbopack: {
-      rules: {
-        '*': {
-          condition: {
-            all: [
-              { not: 'foreign' },
-              {
-                path: /^apps\/wiki\/src\/modules\/catalog\/publishing\/server\/assets\/icon-192\.png$/,
-              },
-              { query: /[?&]inline(?=&|$)/ },
-            ],
-          },
-          type: 'bytes',
-        },
-        '*.woff': {
-          condition: {
-            query: /[?&]inline(?=&|$)/,
-          },
-          type: 'bytes',
-        },
-      },
-      resolveAlias: {
-        ...(process.env.DAOYUAN_WIKI_FIXTURE_MANIFEST ? {
-          '@/features/modal/assets/generated/manifest': process.env.DAOYUAN_WIKI_FIXTURE_MANIFEST,
-        } : {}),
-        'tw-animate-css': './node_modules/tw-animate-css/dist/tw-animate.css',
-      },
-      root: monorepoRoot,
-    },
-  } : {}),
 };
 
 export default nextConfig;
