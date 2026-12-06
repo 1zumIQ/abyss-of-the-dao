@@ -1,5 +1,5 @@
 'use client';
-import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { translate } from '@daoyuan/i18n/core';
 import { messages } from '../messages';
 
@@ -175,7 +175,7 @@ function resetDiagnostics(
 function defaultEqual(left: unknown, right: unknown): boolean {
   if (Object.is(left, right)) return true;
   try {
-    return canonicalizeJson(left) === canonicalizeJson(right);
+    return canonicalJsonEquals(left, right);
   } catch {
     return false;
   }
@@ -193,8 +193,10 @@ function isPlainRecord(value: unknown): value is Readonly<Record<string, unknown
  * the fresh read. Arrays are replaced whole.
  */
 function rebaseLocalEdits(acknowledged: unknown, local: unknown, fresh: unknown): unknown {
-  if (defaultEqual(local, acknowledged)) return fresh;
-  if (!isPlainRecord(acknowledged) || !isPlainRecord(local) || !isPlainRecord(fresh)) return local;
+  if (Object.is(local, acknowledged)) return fresh;
+  if (!isPlainRecord(acknowledged) || !isPlainRecord(local) || !isPlainRecord(fresh)) {
+    return defaultEqual(local, acknowledged) ? fresh : local;
+  }
   const rebased: Record<string, unknown> = {};
   for (const key of new Set([...Object.keys(fresh), ...Object.keys(local)])) {
     const value = rebaseLocalEdits(acknowledged[key], local[key], fresh[key]);

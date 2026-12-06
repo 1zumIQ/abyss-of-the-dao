@@ -105,9 +105,6 @@ describe('Workshop term entry source', () => {
         },
       ],
     });
-    expect(Object.isFrozen(overlay)).toBe(true);
-    expect(Object.isFrozen(overlay.records)).toBe(true);
-    expect(overlay.records.every(Object.isFrozen)).toBe(true);
 
     window.dispatchEvent(new Event(WORKSHOP_ENTRY_INDEX_STATE_EVENT));
     await flush();

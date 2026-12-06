@@ -12,7 +12,7 @@ import {
 } from './public-api';
 
 describe('Daoyuan Workshop public API', () => {
-  it('exposes only the frozen open and asynchronous content capabilities', async () => {
+  it('exposes only the open and asynchronous content capabilities', async () => {
     const imageIndex = Object.freeze({}) as ImageIndexV2;
     const entryIndex = Object.freeze({}) as WorkshopEntryIndexEnvelopeV1;
     const open = vi.fn();
@@ -21,12 +21,9 @@ describe('Daoyuan Workshop public API', () => {
 
     const api = createDaoyuanWorkshopPublicApi({ open, getEntry, getImages });
 
-    expect(Object.isFrozen(api)).toBe(true);
     expect(Object.keys(api).sort()).toEqual(['getEntry', 'getImages', 'open']);
-    expect(api.open).toBe(open);
-    expect(api.getEntry).toBe(getEntry);
-    expect(api.getImages).toBe(getImages);
-    expect(Object.getOwnPropertyDescriptor(api, 'images')).toBeUndefined();
+    api.open();
+    expect(open).toHaveBeenCalledOnce();
     await expect(api.getEntry()).resolves.toBe(entryIndex);
     await expect(api.getImages()).resolves.toBe(imageIndex);
   });

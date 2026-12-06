@@ -488,65 +488,20 @@ describe('browser Auth facade Workshop iframe login', () => {
     expect(harness.requests('external-poll')).toEqual([]);
   });
 
+  /** Starts a signed-out relayed Workshop login, optionally with blocked embed Cookies. */
+  async function startRelayedLogin(setup: (harness: ReturnType<typeof createHarness>) => void) {
+    const harness = createHarness();
+    harness.setExternalBridge(EXTERNAL_BRIDGE);
+    harness.signOut();
+    setup(harness);
+    const started = startFacade(harness, 'workshop-tavern-iframe');
+    started.facade.startLogin('settings', { returnTo: '/workshop/dashboard' });
+    await flushMicrotasks();
+    return { harness, ...started };
+  }
+
   it('stops a relayed Workshop login before OAuth when the embed Cookie probe fails', async () => {
-    const harness = createHarness();
-    harness.setExternalBridge(EXTERNAL_BRIDGE);
-    harness.signOut();
-    harness.blockEmbedCookies();
-    const { facade, results } = startFacade(
-      harness,
-      'workshop-tavern-iframe',
-    );
-
-    facade.startLogin('settings', { returnTo: '/workshop/dashboard' });
-    await flushMicrotasks();
-
-    expect(results[0]).toMatchObject({
-      kind: 'failure',
-      failure: {
-        kind: 'capability-unavailable',
-        reason: 'cookie-roundtrip-missed',
-      },
-    });
-    expect(harness.navigations).toEqual([]);
-    expect(harness.requests('external-create')).toEqual([]);
-  });
-
-  it('does not fall back to a Workshop popup after a verified external attempt fails', async () => {
-    const harness = createHarness();
-    harness.setExternalBridge(EXTERNAL_BRIDGE);
-    harness.signOut();
-    harness.fail('external-create', { kind: 'terminal', stage: 'attempt-create', reason: 'unauthorized' });
-    const { facade, results } = startFacade(
-      harness,
-      'workshop-tavern-iframe',
-    );
-
-    facade.startLogin('settings', { returnTo: '/workshop/dashboard' });
-    await flushMicrotasks();
-
-    expect(results[0]).toMatchObject({
-      kind: 'failure',
-      failure: {
-        stage: 'attempt-create',
-        reason: 'unauthorized',
-      },
-    });
-    expect(harness.navigationsOf('login-form')).toEqual([]);
-  });
-
-  it('stops before OAuth on explicit Cookie unavailability and does not cache it', async () => {
-    const harness = createHarness();
-    harness.setExternalBridge(EXTERNAL_BRIDGE);
-    harness.signOut();
-    harness.blockEmbedCookies();
-    const { facade, results } = startFacade(
-      harness,
-      'workshop-tavern-iframe',
-    );
-
-    facade.startLogin('settings', { returnTo: '/workshop/dashboard' });
-    await flushMicrotasks();
+    const { harness, results } = await startRelayedLogin((target) => target.blockEmbedCookies());
 
     expect(results[0]).toMatchObject({
       kind: 'failure',
@@ -558,7 +513,28 @@ describe('browser Auth facade Workshop iframe login', () => {
         actions: ['open-top-level-workshop'],
       },
     });
+    expect(harness.navigations).toEqual([]);
+    expect(harness.requests('external-create')).toEqual([]);
+  });
+
+  it('does not fall back to a Workshop popup after a verified external attempt fails', async () => {
+    const { harness, results } = await startRelayedLogin((target) => target.fail(
+      'external-create',
+      { kind: 'terminal', stage: 'attempt-create', reason: 'unauthorized' },
+    ));
+
+    expect(results[0]).toMatchObject({
+      kind: 'failure',
+      failure: {
+        stage: 'attempt-create',
+        reason: 'unauthorized',
+      },
+    });
     expect(harness.navigationsOf('login-form')).toEqual([]);
+  });
+
+  it('does not cache explicit Cookie unavailability', async () => {
+    const { harness, facade, results } = await startRelayedLogin((target) => target.blockEmbedCookies());
     expect(facade.getSnapshot().flow.continuation).toBeUndefined();
 
     harness.popup.closed = false;

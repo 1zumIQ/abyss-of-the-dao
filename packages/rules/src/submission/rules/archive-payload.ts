@@ -26,12 +26,17 @@ export const archivePayloadRule = defineRule<ValidationSnapshotDataV3, Validatio
   target: 'archive',
   evaluate(snapshot) {
     const resources = analyzeSnapshotResourceReferences(snapshot);
+    if (!resources.complete || resources.findings.length > 0) return [];
     const projection = projectValidationSnapshotToSubmissionContent(snapshot);
-    if (!projection.success || !resources.complete || resources.findings.length > 0) return [];
+    if (!projection.success) return [];
     // Publication compiles only the referenced assets, as the submission candidate keeps.
-    const assets = Object.fromEntries(Object.entries(projection.data.assets)
-      .filter(([assetId]) => resources.referencedAssetIds.has(assetId)));
-    if (checkDymodContentWriterLimits({ ...projection.data, assets }) !== 'exceeded') return [];
+    const { data } = projection;
+    const assetIds = Object.keys(data.assets);
+    const content = assetIds.every((id) => resources.referencedAssetIds.has(id)) ? data : {
+      ...data,
+      assets: Object.fromEntries(assetIds.filter((id) => resources.referencedAssetIds.has(id)).map((id) => [id, data.assets[id]])),
+    };
+    if (checkDymodContentWriterLimits(content) !== 'exceeded') return [];
     return [ruleFinding(
       'archive_payload_exceeded',
       'Release content exceeds the archive size limits',

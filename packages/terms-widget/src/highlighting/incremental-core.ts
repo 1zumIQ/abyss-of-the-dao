@@ -304,10 +304,16 @@ function rematchFromUnstableSuffix(args: {
       : previousRun.text.length;
   });
   const retained: CommittedTermSpan[] = [];
+  const previousRunIndexById = new Map<string, number>();
+  args.previous.lastSnapshot.matchableRuns.forEach((run, runIndex) => {
+    if (!previousRunIndexById.has(run.id)) {
+      previousRunIndexById.set(run.id, runIndex);
+    }
+  });
 
   for (const span of args.previous.committedSpans) {
-    const runIndex = args.previous.lastSnapshot.matchableRuns.findIndex((run) => run.id === span.runId);
-    if (runIndex < 0) {
+    const runIndex = previousRunIndexById.get(span.runId);
+    if (runIndex === undefined) {
       continue;
     }
     const previousRun = args.previous.lastSnapshot.matchableRuns[runIndex];
@@ -328,6 +334,16 @@ function rematchFromUnstableSuffix(args: {
   }
 
   const nextSpans = [...retained];
+  // The spans of each run, so overlap checks read only the run they concern.
+  const spansByRunId = new Map<string, CommittedTermSpan[]>();
+  for (const span of retained) {
+    const runSpans = spansByRunId.get(span.runId);
+    if (runSpans) {
+      runSpans.push(span);
+    } else {
+      spansByRunId.set(span.runId, [span]);
+    }
+  }
   const stableBoundaries: Record<string, number> = {};
   let pendingTail: PendingTail | undefined;
 
@@ -348,9 +364,17 @@ function rematchFromUnstableSuffix(args: {
     const budget = Math.max(0, args.maxMatches - nextSpans.length);
     if (budget > 0 && searchFrom < fullText.length) {
       const rematchText = fullText.slice(searchFrom);
-      const duplicateAllowance = nextSpans.filter((span) => (
-        span.runId === nextRun.id && span.start >= searchFrom
-      )).length;
+      let runSpans = spansByRunId.get(nextRun.id);
+      if (!runSpans) {
+        runSpans = [];
+        spansByRunId.set(nextRun.id, runSpans);
+      }
+      let duplicateAllowance = 0;
+      for (const span of runSpans) {
+        if (span.start >= searchFrom) {
+          duplicateAllowance += 1;
+        }
+      }
       const matches = args.matcher.findMatches(rematchText, {
         maxMatches: budget + duplicateAllowance,
       });
@@ -360,10 +384,12 @@ function rematchFromUnstableSuffix(args: {
         if (!args.commitUnstable && end > stableEnd) {
           continue;
         }
-        if (nextSpans.some((span) => span.runId === nextRun.id && rangesOverlap(span.start, span.end, start, end))) {
+        if (runSpans.some((span) => rangesOverlap(span.start, span.end, start, end))) {
           continue;
         }
-        nextSpans.push(matchToSpan(nextRun.id, match, searchFrom));
+        const span = matchToSpan(nextRun.id, match, searchFrom);
+        nextSpans.push(span);
+        runSpans.push(span);
         if (nextSpans.length >= args.maxMatches) {
           break;
         }
@@ -530,9 +556,12 @@ export function rangesOverlap(aStart: number, aEnd: number, bStart: number, bEnd
   return aStart < bEnd && bStart < aEnd;
 }
 
+/** `String.prototype.localeCompare` without arguments compares with the default locale's collator. */
+const DEFAULT_COLLATOR = new Intl.Collator();
+
 function compareSpans(a: CommittedTermSpan, b: CommittedTermSpan): number {
   if (a.runId !== b.runId) {
-    return a.runId.localeCompare(b.runId);
+    return DEFAULT_COLLATOR.compare(a.runId, b.runId);
   }
   return a.start - b.start || a.end - b.end;
 }

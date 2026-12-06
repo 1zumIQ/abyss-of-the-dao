@@ -211,6 +211,7 @@ export default {
       'workshop-observability.failure',
     ],
     'editor.drafts': [
+      'schema.canonical-json',
       'database.workshop.contract',
       'database.workshop.schema',
       'domain.entry-content',

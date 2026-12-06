@@ -9,6 +9,9 @@ import {
 import { mixUint32 } from '@daoyuan/ui/stable-random';
 import type { BuiltinGalleryCharacter, GalleryCharacter, GalleryFeaturedRow, GalleryOrderMode } from '@/features/gallery/gallery';
 
+/** `localeCompare(…, 'zh-CN')` as one collator instead of one per comparison. */
+const ZH_CN_COLLATOR = new Intl.Collator('zh-CN');
+
 export interface WeeklyRanking {
   state: 'idle' | 'loading' | 'ready' | 'failed';
   counts?: ReadonlyMap<number, number>;
@@ -88,7 +91,7 @@ function legacyOrder(
     const realmDelta = realmSortWeight(a.realmTier) - realmSortWeight(b.realmTier);
     if (realmDelta !== 0) return realmDelta;
 
-    const nameDelta = a.name.localeCompare(b.name, 'zh-CN');
+    const nameDelta = ZH_CN_COLLATOR.compare(a.name, b.name);
     if (nameDelta !== 0) return nameDelta;
     return a.id - b.id;
   });

@@ -173,6 +173,18 @@ export async function restoreOramaSnapshot({
   });
 }
 
+/** Each restored index's titles normalized as queries are, once per document list rather than per query. */
+const normalizedTitlesOfDocuments = new WeakMap<readonly OramaSearchDocument<string>[], readonly string[]>();
+
+function normalizedTitles(documents: readonly OramaSearchDocument<string>[]): readonly string[] {
+  let titles = normalizedTitlesOfDocuments.get(documents);
+  if (!titles) {
+    titles = documents.map((document) => normalizeSearchQuery(document.title));
+    normalizedTitlesOfDocuments.set(documents, titles);
+  }
+  return titles;
+}
+
 type OramaTierQuery = Readonly<{
   term: string;
   properties: readonly string[];
@@ -261,16 +273,17 @@ export function createOramaSearchProvider<
 
         // Title matches are a catalog contract, not a tokenizer heuristic.
         // Resolve them directly so compound names and punctuation stay searchable.
-        for (const document of index.documents) {
-          const title = normalizeSearchQuery(document.title);
-          if (!raw || !title.includes(raw)) continue;
+        const titles = normalizedTitles(index.documents);
+        index.documents.forEach((document, documentIndex) => {
+          const title = titles[documentIndex];
+          if (!raw || !title.includes(raw)) return;
           keepBestHit({
             key: document.key,
             matchTier: title === raw ? tiers.titleExact : tiers.important,
             score: Number.MAX_SAFE_INTEGER,
             provider,
           });
-        }
+        });
 
         for (const tierQuery of queries) {
           throwIfSearchAborted(signal);

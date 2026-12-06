@@ -1,12 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
-import { workshopPublisherProfiles, workshopRoleGrants } from '@daoyuan/database/workshop/schema';
-import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
-import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
-
+import {
+  seedWorkshopAccounts,
+  openWorkshopPersistenceDatabasePerTest,
+} from '../../../../../../../tooling/testing/workshop-persistence-fixture';
 import { createWorkshopNotificationPeople } from './people';
 
-let testDatabase: WorkshopPGliteTestDatabase;
+const testDatabase = openWorkshopPersistenceDatabasePerTest();
 
 const profiles = [
   { profileId: '019b1022-8a8e-7a86-96e8-3d458ac3b001', discordAccountId: '100000000000000001', publisherId: `pub_v1_${'1'.repeat(32)}`, lastKnownUsername: 'qingfeng', lastKnownDisplayName: '清风' },
@@ -15,24 +15,19 @@ const profiles = [
   { profileId: '019b1022-8a8e-7a86-96e8-3d458ac3b003', discordAccountId: null, publisherId: `pub_v1_${'3'.repeat(32)}`, lastKnownUsername: 'qinglegacy', lastKnownDisplayName: '清风旧号' },
 ];
 
-beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
-  await testDatabase.execute(async (database) => {
-    await database.insert(workshopPublisherProfiles).values(profiles.map((profile, index) => ({
-      ...profile,
-      discordSubjectKey: `dsk_v1_${String(index).repeat(64)}`,
-      publicDisplayName: profile.lastKnownDisplayName,
-    })));
-    await database.insert(workshopRoleGrants).values([
-      { roleGrantId: '019b1022-8a8e-7a86-96e8-3d458ac3c001', profileId: profiles[0]!.profileId, role: 'moderator', grantSource: 'operator' },
-      { roleGrantId: '019b1022-8a8e-7a86-96e8-3d458ac3c002', profileId: profiles[1]!.profileId, role: 'moderator', grantSource: 'operator', grantedAt: new Date('2026-01-01T00:00:00Z'), revokedAt: new Date('2026-02-01T00:00:00Z'), revokedByProfileId: profiles[0]!.profileId },
-      { roleGrantId: '019b1022-8a8e-7a86-96e8-3d458ac3c003', profileId: profiles[2]!.profileId, role: 'moderator', grantSource: 'operator' },
-    ]);
-  });
-});
+const roleGrants = [
+  [{ roleGrantId: '019b1022-8a8e-7a86-96e8-3d458ac3c001', role: 'moderator', grantSource: 'operator', grantedByProfileId: null }],
+  [{ roleGrantId: '019b1022-8a8e-7a86-96e8-3d458ac3c002', role: 'moderator', grantSource: 'operator', grantedByProfileId: null, grantedAt: new Date('2026-01-01T00:00:00Z'), revokedAt: new Date('2026-02-01T00:00:00Z'), revokedByProfileId: profiles[0]!.profileId }],
+  [{ roleGrantId: '019b1022-8a8e-7a86-96e8-3d458ac3c003', role: 'moderator', grantSource: 'operator', grantedByProfileId: null }],
+] as const;
 
-afterEach(async () => {
-  await testDatabase.close();
+beforeEach(async () => {
+  await seedWorkshopAccounts(testDatabase, profiles.map((profile, index) => ({
+    ...profile,
+    discordSubjectKey: `dsk_v1_${String(index).repeat(64)}`,
+    usage: false,
+    roleGrants: roleGrants[index],
+  })));
 });
 
 describe('notification people directory', () => {

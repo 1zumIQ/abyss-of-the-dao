@@ -159,6 +159,17 @@ const rejectButton = () => screen.getByRole('button', { name: t('reviewdecisionf
 const approvalDialogName = t('reviewdecisionconfirmationpolicy.approveAndStartPublication');
 const textbox = (key: keyof typeof messages.en) => screen.getByRole('textbox', { name: t(key) });
 
+/** Renders the form beside a mounted view of the submission, once that view has read it. */
+async function renderWithShownSubmission() {
+  renderForm({}, { withSubmissionView: true });
+  await waitFor(() => expect(api.submissionReads()).toBe(1));
+}
+
+const decisionTabs = () => ({
+  approveTab: screen.getByRole('tab', { name: t('reviewdecisionform.approveAndPublish') }),
+  rejectTab: screen.getByRole('tab', { name: t('reviewdecisionform.rejectAndRequestRevisions') }),
+});
+
 function type(element: HTMLElement, value: string) {
   fireEvent.change(element, { target: { value } });
 }
@@ -220,8 +231,7 @@ describe('ReviewDecisionForm preparation', () => {
 
   it('starts on the approval tab and shows only its panel', () => {
     renderForm();
-    const approveTab = screen.getByRole('tab', { name: t('reviewdecisionform.approveAndPublish') });
-    const rejectTab = screen.getByRole('tab', { name: t('reviewdecisionform.rejectAndRequestRevisions') });
+    const { approveTab, rejectTab } = decisionTabs();
 
     expect(approveTab).toHaveAttribute('aria-selected', 'true');
     expect(rejectTab).toHaveAttribute('tabindex', '-1');
@@ -230,8 +240,7 @@ describe('ReviewDecisionForm preparation', () => {
 
   it('moves selection and focus between the decision tabs with the arrow keys', () => {
     renderForm();
-    const approveTab = screen.getByRole('tab', { name: t('reviewdecisionform.approveAndPublish') });
-    const rejectTab = screen.getByRole('tab', { name: t('reviewdecisionform.rejectAndRequestRevisions') });
+    const { approveTab, rejectTab } = decisionTabs();
     approveTab.focus();
 
     fireEvent.keyDown(approveTab, { key: 'ArrowRight' });
@@ -245,8 +254,7 @@ describe('ReviewDecisionForm preparation', () => {
 
   it('keeps both decision drafts when the reviewer switches tabs', () => {
     renderForm();
-    const approveTab = screen.getByRole('tab', { name: t('reviewdecisionform.approveAndPublish') });
-    const rejectTab = screen.getByRole('tab', { name: t('reviewdecisionform.rejectAndRequestRevisions') });
+    const { approveTab, rejectTab } = decisionTabs();
     type(textbox('reviewdecisionform.reviewNotesOptional'), '保留批准备注');
     fireEvent.keyDown(approveTab, { key: 'End' });
     type(textbox('reviewdecisionform.overallRejectionReason'), '保留驳回原因');
@@ -347,8 +355,7 @@ describe('ReviewDecisionForm command outcome', () => {
   });
 
   it('reloads the mounted submission after the decision commits', async () => {
-    renderForm({}, { withSubmissionView: true });
-    await waitFor(() => expect(api.submissionReads()).toBe(1));
+    await renderWithShownSubmission();
 
     confirmApproval();
 
@@ -357,8 +364,7 @@ describe('ReviewDecisionForm command outcome', () => {
   });
 
   it('marks a committed decision stale when the shown submission fails to reload, without offering a resubmission', async () => {
-    renderForm({}, { withSubmissionView: true });
-    await waitFor(() => expect(api.submissionReads()).toBe(1));
+    await renderWithShownSubmission();
     api.setSubmissionReadable(false);
 
     confirmApproval();
@@ -372,8 +378,7 @@ describe('ReviewDecisionForm command outcome', () => {
   });
 
   it('reloads a stale decision without resubmitting it', async () => {
-    renderForm({}, { withSubmissionView: true });
-    await waitFor(() => expect(api.submissionReads()).toBe(1));
+    await renderWithShownSubmission();
     api.setSubmissionReadable(false);
     confirmApproval();
     const reload = await screen.findByRole('button', { name: t('reviewdecisionform.reloadSavedDecision') });
@@ -459,8 +464,7 @@ describe('ReviewDecisionForm rejected commands', () => {
 
   it('keeps the note and both decisions available after a rejected approval, without a refresh', async () => {
     api.fail(dependencyInvalid);
-    renderForm({}, { withSubmissionView: true });
-    await waitFor(() => expect(api.submissionReads()).toBe(1));
+    await renderWithShownSubmission();
     type(textbox('reviewdecisionform.reviewNotesOptional'), '保留这段审核备注');
 
     confirmApproval();

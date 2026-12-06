@@ -11,7 +11,7 @@ import {
 } from '@daoyuan/domain/registry/authority';
 import 'server-only';
 
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { and, eq, getTableColumns, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
@@ -291,8 +291,7 @@ function decodeStoredSource(
 
 export function normalizeFailure(input: unknown): RegistryPublicationFailureRead {
   try {
-    const decoded = registryPublicationFailureCodec.decode(input);
-    const envelope = registryPublicationFailureCodec.encode(decoded.data);
+    const envelope = registryPublicationFailureCodec.decode(input);
     return Object.freeze({
       envelope,
       data: envelope.data,
@@ -638,7 +637,7 @@ export function ensureExactEnvironment(
 
 export function canonicalEqual(left: unknown, right: unknown): boolean {
   try {
-    return requireCanonicalJson(left) === requireCanonicalJson(right);
+    return canonicalJsonEquals(left, right);
   } catch (error) {
     throw persistenceError(
       'data_integrity',

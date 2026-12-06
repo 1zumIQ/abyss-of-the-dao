@@ -18,6 +18,10 @@ const betaId = 'dlc:daoyuan.beta' as const;
 const missingId = `mod:${publisherId}.missing` as const;
 const legacyComponentId = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy;
 const workshopComponentId = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop;
+const legacyPreference: ResolverRequestDataV1['replaceableComponentPreferences'] = [{
+  preferredComponentId: legacyComponentId,
+  candidateComponentIds: [legacyComponentId, workshopComponentId],
+}];
 const artifactA = 'a'.repeat(64);
 const artifactB = 'b'.repeat(64);
 const artifactC = 'c'.repeat(64);
@@ -193,10 +197,7 @@ describe('Workshop installation resolver', () => {
 
   it('retains the preferred replaceable implementation when unconstrained', () => {
     const response = expectResolved(resolve(request({
-      replaceableComponentPreferences: [{
-        preferredComponentId: legacyComponentId,
-        candidateComponentIds: [legacyComponentId, workshopComponentId],
-      }],
+      replaceableComponentPreferences: legacyPreference,
     }), catalog(injectionComponents())));
 
     expect(response.components.map(({ id }) => id)).toEqual([
@@ -207,10 +208,7 @@ describe('Workshop installation resolver', () => {
 
   it('lets an installation dependency replace a soft implementation preference', () => {
     const response = expectResolved(resolve(request({
-      replaceableComponentPreferences: [{
-        preferredComponentId: legacyComponentId,
-        candidateComponentIds: [legacyComponentId, workshopComponentId],
-      }],
+      replaceableComponentPreferences: legacyPreference,
       packages: [{ id: alphaId, selection: { kind: 'solve' } }],
     }), catalog(injectionComponents(), [
       availablePackage(alphaId, [release('1.0.0', { [workshopComponentId]: '^5.2.0' })]),
@@ -225,10 +223,7 @@ describe('Workshop installation resolver', () => {
 
   it('tries another implementation when the preferred component conflicts', () => {
     const response = expectResolved(resolve(request({
-      replaceableComponentPreferences: [{
-        preferredComponentId: legacyComponentId,
-        candidateComponentIds: [legacyComponentId, workshopComponentId],
-      }],
+      replaceableComponentPreferences: legacyPreference,
       packages: [{ id: alphaId, selection: { kind: 'solve' } }],
     }), catalog(injectionComponents(), [
       availablePackage(alphaId, [release('1.0.0', undefined, {
@@ -245,10 +240,7 @@ describe('Workshop installation resolver', () => {
 
   it('fails when every replaceable implementation conflicts', () => {
     const response = expectFailed(resolve(request({
-      replaceableComponentPreferences: [{
-        preferredComponentId: legacyComponentId,
-        candidateComponentIds: [legacyComponentId, workshopComponentId],
-      }],
+      replaceableComponentPreferences: legacyPreference,
       packages: [{ id: alphaId, selection: { kind: 'solve' } }],
     }), catalog(injectionComponents(), [
       availablePackage(alphaId, [release('1.0.0', undefined, {
@@ -263,10 +255,7 @@ describe('Workshop installation resolver', () => {
 
   it('fails when independent dependencies require both exclusive implementations', () => {
     const response = expectFailed(resolve(request({
-      replaceableComponentPreferences: [{
-        preferredComponentId: legacyComponentId,
-        candidateComponentIds: [legacyComponentId, workshopComponentId],
-      }],
+      replaceableComponentPreferences: legacyPreference,
       packages: [
         { id: alphaId, selection: { kind: 'solve' } },
         { id: betaId, selection: { kind: 'solve' } },
@@ -283,10 +272,7 @@ describe('Workshop installation resolver', () => {
 
   it('rejects a declared replaceable group that is not mutually exclusive in the manifest', () => {
     const response = expectFailed(resolve(request({
-      replaceableComponentPreferences: [{
-        preferredComponentId: legacyComponentId,
-        candidateComponentIds: [legacyComponentId, workshopComponentId],
-      }],
+      replaceableComponentPreferences: legacyPreference,
     }), catalog([
       component(legacyComponentId),
       component(workshopComponentId),
@@ -432,25 +418,17 @@ describe('Workshop installation resolver', () => {
     ]));
   });
 
-  it('reports cycles, incompatible core ranges and unsupported core versions', () => {
-    const cyclic = expectFailed(resolve(request({
+  it.each([
+    ['a dependency cycle', { [alphaId]: '^1.0.0' }, 'DEPENDENCY_CYCLE'],
+    ['an incompatible core range', { 'daoyuan.core': '^9.0.0' }, 'DEPENDENCY_RANGE_UNSATISFIED'],
+  ] as const)('reports %s', (_name, dependencies, code) => {
+    const response = expectFailed(resolve(request({
       packages: [{ id: alphaId, selection: { kind: 'solve' } }],
-    }), catalog([], [availablePackage(alphaId, [
-      release('1.0.0', { [alphaId]: '^1.0.0' }),
-    ])])));
-    expect(cyclic.issues).toEqual(expect.arrayContaining([
-      expect.objectContaining({ code: 'DEPENDENCY_CYCLE' }),
-    ]));
+    }), catalog([], [availablePackage(alphaId, [release('1.0.0', dependencies)])])));
+    expect(response.issues).toContainEqual(expect.objectContaining({ code }));
+  });
 
-    const incompatible = expectFailed(resolve(request({
-      packages: [{ id: alphaId, selection: { kind: 'solve' } }],
-    }), catalog([], [availablePackage(alphaId, [
-      release('1.0.0', { 'daoyuan.core': '^9.0.0' }),
-    ])])));
-    expect(incompatible.issues).toEqual(expect.arrayContaining([
-      expect.objectContaining({ code: 'DEPENDENCY_RANGE_UNSATISFIED' }),
-    ]));
-
+  it('reports the unsupported core version', () => {
     const unsupportedCore = expectFailed(resolve(request({ coreVersion: '5.3.0' }), catalog()));
     expect(unsupportedCore.issues).toEqual([
       expect.objectContaining({

@@ -1,3 +1,4 @@
+import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import semver from 'semver';
 
 import {
@@ -13,7 +14,7 @@ import {
 } from '@daoyuan/domain/card-manifest';
 import {
   cardManifestExternalNodeInventorySchemaV1,
-  validateCardManifestCatalogIntegrity,
+  validateDecodedCardManifestCatalogIntegrity,
   type CardManifestExternalNodeV1,
 } from '@daoyuan/rules/card-manifest-integrity';
 
@@ -71,12 +72,6 @@ export type PublishedCardManifestSnapshot = Readonly<{
   manifest: CardManifestDataV1;
 }>;
 
-function deepFreezeManifest<T>(value: T): T {
-  if (typeof value !== 'object' || value === null || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value)) deepFreezeManifest(child);
-  return Object.freeze(value);
-}
-
 /**
  * Creates an exact lookup over reviewed, immutable CardManifest sources.
  *
@@ -122,7 +117,7 @@ export function createPublishedCardManifestLoader(
         { cause: parsed.error },
       );
     }
-    return [coreVersion, deepFreezeManifest(parsed.data)] as const;
+    return [coreVersion, deepFreeze(parsed.data)] as const;
   });
   const externalNodesByCoreVersion = Object.freeze(Object.fromEntries(
     parsedInventoryEntries,
@@ -172,7 +167,7 @@ export function createPublishedCardManifestLoader(
         });
       }
 
-      const envelope = deepFreezeManifest(cardManifestCodec.encode(decoded.data.data));
+      const envelope = deepFreeze(decoded.data);
       const cardManifestHash = await computeCardManifestHash(envelope);
       return Object.freeze({
         cardManifestHash,
@@ -196,13 +191,13 @@ export function createPublishedCardManifestLoader(
     const pending = (async (): Promise<PublishedCardManifestSnapshot> => {
       const reviewed = await loadReviewedSnapshot(coreVersion);
       try {
-        const validatedManifest = validateCardManifestCatalogIntegrity(
+        const validatedManifest = validateDecodedCardManifestCatalogIntegrity(
           reviewed.manifest,
           externalNodesByCoreVersion[coreVersion] ?? [],
         );
         return Object.freeze({
           cardManifestHash: reviewed.cardManifestHash,
-          manifest: deepFreezeManifest(validatedManifest),
+          manifest: validatedManifest,
         });
       } catch (error) {
         throw new InvalidPublishedCardManifestError(coreVersion, { cause: error });

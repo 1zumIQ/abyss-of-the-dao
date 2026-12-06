@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 
 import {
   assertWorkshopDeploymentManifest,
@@ -11,68 +11,47 @@ import {
 } from './contracts';
 
 describe('Workshop deployment selection', () => {
-  it('writes the configuration identity and fails closed for stale manifests', async () => {
+  const fingerprint = 'a'.repeat(64);
+  const manifest = {
+    provider: 'cloudflare',
+    target: 'preview',
+    buildConfigurationSha256: fingerprint,
+  };
+
+  async function manifestPath(): Promise<string> {
     const directory = await mkdtemp(join(tmpdir(), 'workshop-manifest-'));
-    const path = join(directory, 'workshop-deployment.json');
-    const fingerprint = 'a'.repeat(64);
-    const manifest = {
-      provider: 'cloudflare',
-      target: 'preview',
-      buildConfigurationSha256: fingerprint,
-    };
-    try {
-      await writeWorkshopDeploymentManifest(
-        path,
-        'cloudflare',
-        'preview',
-        fingerprint,
-      );
-      expect(JSON.parse(await readFile(path, 'utf8'))).toEqual(manifest);
-      // The guard throws plain operator errors; 'does not match' separates a stale
-      // manifest from a missing one ('is unavailable').
-      await expect(assertWorkshopDeploymentManifest(
-        path,
-        'cloudflare',
-        'preview',
-        fingerprint,
-      )).resolves.toBeUndefined();
-      await expect(assertWorkshopDeploymentManifest(
-        path,
-        'cloudflare',
-        'preview',
-        'b'.repeat(64),
-      )).rejects.toThrow('does not match');
+    onTestFinished(() => rm(directory, { recursive: true, force: true }));
+    return join(directory, 'workshop-deployment.json');
+  }
 
-      await writeFile(path, JSON.stringify({
-        provider: 'cloudflare',
-        target: 'preview',
-      }));
-      await expect(assertWorkshopDeploymentManifest(
-        path,
-        'cloudflare',
-        'preview',
-        fingerprint,
-      )).rejects.toThrow('does not match');
+  it('writes the configuration identity it later accepts', async () => {
+    const path = await manifestPath();
+    await writeWorkshopDeploymentManifest(path, 'cloudflare', 'preview', fingerprint);
 
-      await writeFile(path, JSON.stringify({ ...manifest, futureField: true }));
-      await expect(assertWorkshopDeploymentManifest(
-        path,
-        'cloudflare',
-        'preview',
-        fingerprint,
-      )).rejects.toThrow('does not match');
+    expect(JSON.parse(await readFile(path, 'utf8'))).toEqual(manifest);
+    await expect(assertWorkshopDeploymentManifest(path, 'cloudflare', 'preview', fingerprint))
+      .resolves.toBeUndefined();
+  });
 
-      // A manifest written by an earlier build in its Envelope is regenerated.
-      await writeFile(path, JSON.stringify({ schemaVersion: 1, data: manifest }));
-      await expect(assertWorkshopDeploymentManifest(
-        path,
-        'cloudflare',
-        'preview',
-        fingerprint,
-      )).rejects.toThrow('does not match');
-    } finally {
-      await rm(directory, { recursive: true, force: true });
-    }
+  it('fails closed for a manifest built with another configuration', async () => {
+    const path = await manifestPath();
+    await writeWorkshopDeploymentManifest(path, 'cloudflare', 'preview', fingerprint);
+    // The guard throws plain operator errors; 'does not match' separates a stale
+    // manifest from a missing one ('is unavailable').
+    await expect(assertWorkshopDeploymentManifest(path, 'cloudflare', 'preview', 'b'.repeat(64)))
+      .rejects.toThrow('does not match');
+  });
+
+  it.each([
+    ['without a configuration identity', { provider: 'cloudflare', target: 'preview' }],
+    ['with an unknown field', { ...manifest, futureField: true }],
+    // A manifest written by an earlier build in its Envelope is regenerated.
+    ['in an earlier build\'s Envelope', { schemaVersion: 1, data: manifest }],
+  ])('fails closed for a stale manifest %s', async (_label, stale) => {
+    const path = await manifestPath();
+    await writeFile(path, JSON.stringify(stale));
+    await expect(assertWorkshopDeploymentManifest(path, 'cloudflare', 'preview', fingerprint))
+      .rejects.toThrow('does not match');
   });
 
   it('accepts the provider from the internal Turbo build task', () => {

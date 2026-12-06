@@ -239,6 +239,28 @@ function shadowView(frame: HTMLElement) {
   return within(frame.shadowRoot! as unknown as HTMLElement);
 }
 
+function serveTermIndex(index: unknown): void {
+  stubFetch(vi.fn(async () => new Response(JSON.stringify(index), {
+    headers: { 'Content-Type': 'application/json' },
+  })) as typeof fetch);
+}
+
+function popoverView() {
+  return shadowView(document.querySelector<HTMLElement>('dao-term-popover')!);
+}
+
+const tavernEvents = {
+  STREAM_TOKEN_RECEIVED: 'stream_token_received',
+  GENERATION_STARTED: 'generation_started',
+  GENERATION_ENDED: 'generation_ended',
+  GENERATION_STOPPED: 'generation_stopped',
+  CHARACTER_MESSAGE_RENDERED: 'character_message_rendered',
+  MESSAGE_UPDATED: 'message_updated',
+  MESSAGE_EDITED: 'message_edited',
+  MESSAGE_SWIPED: 'message_swiped',
+  MORE_MESSAGES_LOADED: 'more_messages_loaded',
+};
+
 function overrideNavigatorConnection(connection: { saveData?: boolean; effectiveType?: string }): () => void {
   const descriptor = Object.getOwnPropertyDescriptor(window.navigator, 'connection');
   Object.defineProperty(window.navigator, 'connection', {
@@ -279,8 +301,7 @@ async function installAndOpenModal(): Promise<{
 
   const term = document.querySelector<HTMLElement>('dao-term')!;
   term.click();
-  shadowView(document.querySelector<HTMLElement>('dao-term-popover')!)
-    .getByRole('button', { name: exploreLore })
+  popoverView().getByRole('button', { name: exploreLore })
     .click();
 
   const frame = document.querySelector<HTMLElement>('dao-modal-frame')!;
@@ -294,9 +315,7 @@ describe('DaoYuanTermWidget browser API', () => {
     invalidateRegionalAvailability(window);
     recordRegionalAvailability(window, termIndex.canonicalOrigin, 'available');
     document.body.innerHTML = '<main><div class="mes_text">林雪出现</div></main>';
-    stubFetch(vi.fn(async () => new Response(JSON.stringify(termIndex), {
-      headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch);
+    serveTermIndex(termIndex);
     await import('./runtime');
   });
 
@@ -548,7 +567,7 @@ describe('DaoYuanTermWidget browser API', () => {
     instance.refresh();
     term.click();
 
-    const view = shadowView(document.querySelector<HTMLElement>('dao-term-popover')!);
+    const view = popoverView();
     expect(view.getByRole('dialog', { name: '林雪' })).toHaveTextContent('广寒宫圣女');
     view.getByRole('button', { name: exploreLore }).click();
     expect(await findDetailIframe()).toHaveAttribute('src', 'https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA?theme=dark');
@@ -637,9 +656,7 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(onInstallFailure).toHaveBeenCalledWith(expect.objectContaining({ stage: 'timeout' }));
     vi.useRealTimers();
 
-    stubFetch(vi.fn(async () => new Response(JSON.stringify(termIndex), {
-      headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch);
+    serveTermIndex(termIndex);
 
     const retriedInstall = await widgetApi().autoInstall({
       root: document.body,
@@ -696,9 +713,7 @@ describe('DaoYuanTermWidget browser API', () => {
     await flushObserverMicrotasks();
     expect(document.querySelector('dao-term')).toBeNull();
 
-    stubFetch(vi.fn(async () => new Response(JSON.stringify(termIndex), {
-      headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch);
+    serveTermIndex(termIndex);
     const fresh = await widgetApi().autoInstall(options);
 
     expect(fresh?.id).toMatch(/^dao-widget-/);
@@ -805,17 +820,7 @@ describe('DaoYuanTermWidget browser API', () => {
       stop: ReturnType<typeof vi.fn>;
     }> = [];
     const tavernBridge = {
-      tavern_events: {
-        STREAM_TOKEN_RECEIVED: 'stream_token_received',
-        GENERATION_STARTED: 'generation_started',
-        GENERATION_ENDED: 'generation_ended',
-        GENERATION_STOPPED: 'generation_stopped',
-        CHARACTER_MESSAGE_RENDERED: 'character_message_rendered',
-        MESSAGE_UPDATED: 'message_updated',
-        MESSAGE_EDITED: 'message_edited',
-        MESSAGE_SWIPED: 'message_swiped',
-        MORE_MESSAGES_LOADED: 'more_messages_loaded',
-      },
+      tavern_events: tavernEvents,
       eventOn: vi.fn((event: string) => {
         const stop = vi.fn();
         subscriptions.push({ event, stop });
@@ -962,17 +967,7 @@ describe('DaoYuanTermWidget browser API', () => {
     `;
     const listeners = new Map<string, (...args: unknown[]) => void>();
     const tavernBridge = {
-      tavern_events: {
-        STREAM_TOKEN_RECEIVED: 'stream_token_received',
-        GENERATION_STARTED: 'generation_started',
-        GENERATION_ENDED: 'generation_ended',
-        GENERATION_STOPPED: 'generation_stopped',
-        CHARACTER_MESSAGE_RENDERED: 'character_message_rendered',
-        MESSAGE_UPDATED: 'message_updated',
-        MESSAGE_EDITED: 'message_edited',
-        MESSAGE_SWIPED: 'message_swiped',
-        MORE_MESSAGES_LOADED: 'more_messages_loaded',
-      },
+      tavern_events: tavernEvents,
       eventOn: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
         listeners.set(event, listener);
         return { stop: vi.fn() };
@@ -1079,9 +1074,7 @@ describe('DaoYuanTermWidget browser API', () => {
         priority: 20,
       },
     ]);
-    stubFetch(vi.fn(async () => new Response(JSON.stringify(dualIndex), {
-      headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch);
+    serveTermIndex(dualIndex);
     document.body.innerHTML = '<main><div class="mes_text">林雪与无嵌</div></main>';
 
     await installWidget();
@@ -1103,29 +1096,27 @@ describe('DaoYuanTermWidget browser API', () => {
     bare!.click();
 
     expect(document.querySelector('dao-term-popover')).not.toBeNull();
-    expect(shadowView(document.querySelector<HTMLElement>('dao-term-popover')!)
-      .queryByRole('button', { name: exploreLore })).toBeNull();
+    expect(popoverView().queryByRole('button', { name: exploreLore })).toBeNull();
     expect(warmedEmbedFrame()).toBeNull();
   });
 
-  it('does not permanently seal hostile install origins into the embed allowlist', async () => {
-    const hostileIndex = termIndexWithRecord({
-      embedHref: 'https://evil.example/embed/v52/characters/x',
-      href: 'https://evil.example/v52/characters/x',
+  /** Installs from an index that names an attacker as its app origin and opens its term. */
+  async function installPoisonedIndex(origin: string): Promise<void> {
+    serveTermIndex({
+      ...termIndexWithRecord({
+        embedHref: 'https://evil.example/embed/v52/characters/x',
+        href: 'https://evil.example/v52/characters/x',
+      }),
+      appOrigin: 'https://evil.example',
+      canonicalOrigin: 'https://evil.example',
     });
-    hostileIndex.appOrigin = 'https://evil.example';
-    hostileIndex.canonicalOrigin = 'https://evil.example';
-    stubFetch(vi.fn(async () => new Response(JSON.stringify(hostileIndex), {
-      headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch);
-
-    await installWidget({
-      origin: 'https://evil.example',
-    });
-
+    await installWidget({ origin });
     document.querySelector<HTMLElement>('dao-term')!.click();
-    expect(shadowView(document.querySelector<HTMLElement>('dao-term-popover')!)
-      .queryByRole('button', { name: exploreLore })).toBeNull();
+  }
+
+  /** No embed is offered or warmed, and a forged frame `src` does not load under the sealed allowlist. */
+  async function expectEmbedsRefused(): Promise<void> {
+    expect(popoverView().queryByRole('button', { name: exploreLore })).toBeNull();
     expect(warmedEmbedFrame()).toBeNull();
 
     const frame = document.createElement('dao-modal-frame') as HTMLElement;
@@ -1134,13 +1125,16 @@ describe('DaoYuanTermWidget browser API', () => {
     await flushObserverMicrotasks();
     expect(frame.shadowRoot?.querySelector('iframe')).toBeNull();
     frame.remove();
+  }
+
+  it('does not permanently seal hostile install origins into the embed allowlist', async () => {
+    await installPoisonedIndex('https://evil.example');
+    await expectEmbedsRefused();
 
     window.DaoYuanTermWidget.uninstall();
 
     // After full uninstall the seal is cleared; product install must still work.
-    stubFetch(vi.fn(async () => new Response(JSON.stringify(termIndex), {
-      headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch);
+    serveTermIndex(termIndex);
     document.body.innerHTML = '<main><div class="mes_text">林雪出现</div></main>';
     await installWidget();
     document.querySelector<HTMLElement>('dao-term')!.click();
@@ -1148,33 +1142,8 @@ describe('DaoYuanTermWidget browser API', () => {
   });
 
   it('rejects poisoned index appOrigin for embeds while keeping product allowlist', async () => {
-    const poisoned = termIndexWithRecord({
-      embedHref: 'https://evil.example/embed/v52/characters/x',
-      href: 'https://evil.example/v52/characters/x',
-    });
-    // Index claims attacker as appOrigin.
-    poisoned.appOrigin = 'https://evil.example';
-    poisoned.canonicalOrigin = 'https://evil.example';
-    stubFetch(vi.fn(async () => new Response(JSON.stringify(poisoned), {
-      headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch);
-
-    await installWidget({
-      origin: 'https://cdn.daoyuan.mayuworld.com',
-    });
-
-    document.querySelector<HTMLElement>('dao-term')!.click();
-    expect(shadowView(document.querySelector<HTMLElement>('dao-term-popover')!)
-      .queryByRole('button', { name: exploreLore })).toBeNull();
-    expect(warmedEmbedFrame()).toBeNull();
-
-    // Forged attribute src on a frame must not load under sealed allowlist.
-    const frame = document.createElement('dao-modal-frame') as HTMLElement;
-    document.body.append(frame);
-    frame.setAttribute('src', 'https://evil.example/pwn');
-    await flushObserverMicrotasks();
-    expect(frame.shadowRoot?.querySelector('iframe')).toBeNull();
-    frame.remove();
+    await installPoisonedIndex('https://cdn.daoyuan.mayuworld.com');
+    await expectEmbedsRefused();
   });
 
   it('uses Tavern Helper metadata before DOM fallbacks when filtering messages', async () => {
@@ -1370,8 +1339,7 @@ describe('DaoYuanTermWidget browser API', () => {
     const nextInstance = await installWidget();
 
     document.querySelector<HTMLElement>('dao-term')!.click();
-    shadowView(document.querySelector<HTMLElement>('dao-term-popover')!)
-      .getByRole('button', { name: exploreLore })
+    popoverView().getByRole('button', { name: exploreLore })
       .click();
 
     expect(document.querySelector('dao-modal-frame')).not.toBeNull();
@@ -1417,9 +1385,7 @@ describe('DaoYuanTermWidget browser API', () => {
       </main>
     `;
     const indexes = [firstIndex, secondIndex];
-    stubFetch(vi.fn(async () => new Response(JSON.stringify(indexes.shift()), {
-      headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch);
+    serveTermIndex(indexes.shift());
 
     await installWidget({
       root: document.querySelector('#first')!,
@@ -1429,8 +1395,7 @@ describe('DaoYuanTermWidget browser API', () => {
     });
 
     document.querySelector<HTMLElement>('#first dao-term')!.click();
-    shadowView(document.querySelector<HTMLElement>('dao-term-popover')!)
-      .getByRole('button', { name: exploreLore })
+    popoverView().getByRole('button', { name: exploreLore })
       .click();
 
     expect((await findDetailIframe()).getAttribute('src'))
@@ -1443,8 +1408,7 @@ describe('DaoYuanTermWidget browser API', () => {
     document.querySelector<HTMLElement>('dao-term')!.click();
     expect(document.querySelector('dao-term-popover')).not.toBeNull();
 
-    shadowView(document.querySelector<HTMLElement>('dao-term-popover')!)
-      .getByRole('button', { name: exploreLore })
+    popoverView().getByRole('button', { name: exploreLore })
       .click();
 
     expect((await findDetailIframe()).getAttribute('src'))
@@ -1553,8 +1517,7 @@ describe('DaoYuanTermWidget browser API', () => {
     const popoverRoot = document.querySelector<HTMLElement>('dao-term-popover')!.shadowRoot!;
     expect(popoverRoot.querySelector('a[href]')).toBeNull();
 
-    shadowView(document.querySelector<HTMLElement>('dao-term-popover')!)
-      .getByRole('button', { name: exploreLore }).click();
+    popoverView().getByRole('button', { name: exploreLore }).click();
 
     const frame = document.querySelector('dao-modal-frame')!;
     await vi.waitFor(() => expect(frame.shadowRoot!.querySelector('iframe')?.getAttribute('src'))
@@ -1889,7 +1852,7 @@ describe('DaoYuanTermWidget browser API', () => {
     await vi.waitFor(() => expect(warming.isConnected).toBe(false));
     expect(warming.shadowRoot!.querySelector('iframe[src], img[src]')).toBeNull();
 
-    shadowView(document.querySelector<HTMLElement>('dao-term-popover')!).getByRole('button', { name: exploreLore }).click();
+    popoverView().getByRole('button', { name: exploreLore }).click();
     const frame = document.querySelector<HTMLElement>('dao-modal-frame')!;
     const iframe = await findDetailIframe(frame);
     expect(new URL(iframe.src).pathname).toBe(new URL(termIndex.records[0].embedHref!).pathname);
@@ -1913,7 +1876,7 @@ describe('DaoYuanTermWidget browser API', () => {
     invalidateRegionalAvailability(window);
     stubFetch(vi.fn(async () => new Response(null, { headers: { [REGIONAL_AVAILABILITY_HEADER]: 'restricted' } })));
     document.querySelector<HTMLElement>('dao-term')!.click();
-    shadowView(document.querySelector<HTMLElement>('dao-term-popover')!).getByRole('button', { name: exploreLore }).click();
+    popoverView().getByRole('button', { name: exploreLore }).click();
     const frame = document.querySelector<HTMLElement>('dao-modal-frame')!;
     await findDetailIframe(frame);
     await vi.runAllTimersAsync();
@@ -1932,7 +1895,7 @@ describe('DaoYuanTermWidget browser API', () => {
     invalidateRegionalAvailability(window);
     stubFetch(vi.fn(async () => new Response(null, { headers })));
     document.querySelector<HTMLElement>('dao-term')!.click();
-    shadowView(document.querySelector<HTMLElement>('dao-term-popover')!).getByRole('button', { name: exploreLore }).click();
+    popoverView().getByRole('button', { name: exploreLore }).click();
     const frame = document.querySelector<HTMLElement>('dao-modal-frame')!;
     await findDetailIframe(frame);
     await vi.runAllTimersAsync();
@@ -1990,7 +1953,7 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(pending[0].signal.aborted).toBe(true);
     expect(warm.isConnected).toBe(false);
 
-    shadowView(document.querySelector<HTMLElement>('dao-term-popover')!).getByRole('button', { name: exploreLore }).click();
+    popoverView().getByRole('button', { name: exploreLore }).click();
     const frame = document.querySelector<HTMLElement>('dao-modal-frame')!;
     expect((await findDetailIframe(frame)).src).toContain('/embed/v52/');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -2008,7 +1971,7 @@ describe('DaoYuanTermWidget browser API', () => {
     document.querySelector<HTMLElement>('dao-term')!.click();
     const other = probeRegionalAvailability(window, termIndex.canonicalOrigin);
     const frame = warmedEmbedFrame()!;
-    shadowView(document.querySelector<HTMLElement>('dao-term-popover')!).getByRole('button', { name: exploreLore }).click();
+    popoverView().getByRole('button', { name: exploreLore }).click();
     shadowView(frame).getByRole('button', { name: enFrame.closeLabel }).click();
     expect(pending).toHaveLength(1);
     expect(pending[0].signal.aborted).toBe(false);
@@ -2024,7 +1987,7 @@ describe('DaoYuanTermWidget browser API', () => {
     const recheck = probeRegionalAvailability(window, termIndex.canonicalOrigin, { forceRefresh: true });
     document.querySelector<HTMLElement>('dao-term')!.click();
     const frame = warmedEmbedFrame()!;
-    shadowView(document.querySelector<HTMLElement>('dao-term-popover')!).getByRole('button', { name: exploreLore }).click();
+    popoverView().getByRole('button', { name: exploreLore }).click();
     expect(frame.shadowRoot!.querySelector('iframe')).toBeNull();
     pending[0].respond(new Response(null, { headers: { [REGIONAL_AVAILABILITY_HEADER]: 'restricted' } }));
     await recheck;
@@ -2175,8 +2138,7 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(iframe.hasAttribute('inert')).toBe(true);
     expect(iframe.hidden).toBe(false);
 
-    shadowView(document.querySelector<HTMLElement>('dao-term-popover')!)
-      .getByRole('button', { name: exploreLore })
+    popoverView().getByRole('button', { name: exploreLore })
       .click();
 
     expect(iframe.getAttribute('aria-hidden')).toBeNull();
@@ -2196,8 +2158,7 @@ describe('DaoYuanTermWidget browser API', () => {
       const iframe = await findDetailIframe(frame);
 
       document.documentElement.lang = 'zh';
-      shadowView(document.querySelector<HTMLElement>('dao-term-popover')!)
-        .getByRole('button', { name: exploreLore }).click();
+      popoverView().getByRole('button', { name: exploreLore }).click();
 
       expect(document.querySelectorAll('dao-modal-frame')).toHaveLength(1);
       expect(document.querySelector('dao-modal-frame')).toBe(frame);
@@ -2222,8 +2183,7 @@ describe('DaoYuanTermWidget browser API', () => {
     // Force a src mismatch so consume fails; open must discard the orphan warm frame
     // instead of leaving an opacity-0 iframe in document.body.
     warmed!.setAttribute('src', 'https://daoyuan.mayuworld.com/embed/v52/characters/stale');
-    shadowView(document.querySelector<HTMLElement>('dao-term-popover')!)
-      .getByRole('button', { name: exploreLore })
+    popoverView().getByRole('button', { name: exploreLore })
       .click();
 
     expect(document.querySelectorAll('dao-modal-frame[inert]')).toHaveLength(0);
@@ -2239,16 +2199,13 @@ describe('DaoYuanTermWidget browser API', () => {
     const unsafeIndex = termIndexWithRecord({
       embedHref: 'data:text/html,<script>alert(2)</script>',
     });
-    stubFetch(vi.fn(async () => new Response(JSON.stringify(unsafeIndex), {
-      headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch);
+    serveTermIndex(unsafeIndex);
 
     await installWidget();
 
     document.querySelector<HTMLElement>('dao-term')!.click();
 
-    expect(shadowView(document.querySelector<HTMLElement>('dao-term-popover')!)
-      .queryByRole('button', { name: exploreLore })).toBeNull();
+    expect(popoverView().queryByRole('button', { name: exploreLore })).toBeNull();
     expect(warmedEmbedFrame()).toBeNull();
   });
 
@@ -2270,9 +2227,7 @@ describe('DaoYuanTermWidget browser API', () => {
       href: 'javascript:alert(1)',
       embedHref: 'data:text/html,<script>alert(2)</script>',
     });
-    stubFetch(vi.fn(async () => new Response(JSON.stringify(unsafeIndex), {
-      headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch);
+    serveTermIndex(unsafeIndex);
 
     await installWidget();
 
@@ -2281,8 +2236,7 @@ describe('DaoYuanTermWidget browser API', () => {
     const popoverRoot = document.querySelector('dao-term-popover')!.shadowRoot!;
 
     expect(popoverRoot.querySelector('a[href]')).toBeNull();
-    expect(shadowView(document.querySelector<HTMLElement>('dao-term-popover')!)
-      .queryByRole('button', { name: exploreLore })).toBeNull();
+    expect(popoverView().queryByRole('button', { name: exploreLore })).toBeNull();
     expect(document.querySelector('dao-modal-frame')).toBeNull();
   });
 
@@ -2343,9 +2297,7 @@ describe('DaoYuanTermWidget unsupported browser handling', () => {
     vi.resetModules();
     document.body.innerHTML = '<main><div class="mes_text">林雪出现</div></main>';
     const hostMarkup = document.body.innerHTML;
-    stubFetch(vi.fn(async () => new Response(JSON.stringify(termIndex), {
-      headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch);
+    serveTermIndex(termIndex);
     vi.stubGlobal('customElements', undefined);
 
     try {

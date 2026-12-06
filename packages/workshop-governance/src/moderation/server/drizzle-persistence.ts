@@ -2,7 +2,6 @@ import 'server-only';
 
 import type { z } from 'zod';
 
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopModerationAuditCodec,
@@ -179,14 +178,6 @@ function auditState(
   });
 }
 
-function encodeAuditDetails(data: WorkshopModerationAuditDataV1): unknown {
-  const envelope = workshopModerationAuditCodec.encode(
-    workshopModerationAuditDataSchemaV1.parse(data),
-  );
-  requireCanonicalJson(envelope);
-  return envelope;
-}
-
 async function insertAudit(
   transaction: WorkshopDatabaseTransaction,
   input: Readonly<{
@@ -203,7 +194,7 @@ async function insertAudit(
     packageRecordId: input.packageRecordId,
     eventType: input.eventType,
     actorProfileId: input.actorProfileId,
-    detailsEnvelope: encodeAuditDetails(input.details),
+    detailsEnvelope: { schemaVersion: workshopModerationAuditCodec.schemaVersion, data: input.details },
     occurredAt: input.occurredAt,
   });
   const [inserted] = await insertion.onConflictDoNothing({

@@ -1,13 +1,5 @@
-import type { LocalJsonObject } from '@daoyuan/previewer/domain/bounded-json';
+import { isRecord } from '@daoyuan/previewer/domain/bounded-json';
 import type { PreviewerContentField } from './behavior';
-
-export function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-export function isLocalJsonObject(value: unknown): value is LocalJsonObject {
-  return isRecord(value);
-}
 
 export function pickFields<
   Value extends Readonly<Record<string, unknown>>,

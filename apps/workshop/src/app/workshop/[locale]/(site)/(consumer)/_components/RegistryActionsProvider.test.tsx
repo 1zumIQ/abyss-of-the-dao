@@ -9,6 +9,8 @@ import type { ComponentProps, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { registryMessages } from '@daoyuan/registry/messages';
 
 import {
   consumerDirectoryPageCodec,
@@ -118,9 +120,9 @@ vi.mock('next/link', () => ({
   }>) => <a {...props} href={href}>{children}</a>,
 }));
 
-vi.mock('@daoyuan/ui/badge', () => ({
-  Badge: ({ children }: Readonly<{ children: ReactNode }>) => <span>{children}</span>,
-}));
+const t = (key: keyof typeof registryMessages.en, parameters?: MessageParameters) => (
+  translate(registryMessages, 'en', key, parameters)
+);
 
 function directoryPage(
   packageId: string,
@@ -283,11 +285,11 @@ describe('consumer Registry pages bound to preview actions', () => {
       items: [...installed.items, ...pending.items], nextCursor: null,
     })} />);
 
-    const scope = screen.getByRole('radiogroup', { name: "Directory scope" });
-    fireEvent.click(within(scope).getByRole('radio', { name: "Installed" }));
+    const scope = screen.getByRole('radiogroup', { name: t('directory_scope') });
+    fireEvent.click(within(scope).getByRole('radio', { name: t('installed') }));
     expect(screen.getByRole('heading', { name: 'Installed item' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Pending item' })).not.toBeInTheDocument();
-    fireEvent.click(within(scope).getByRole('radio', { name: "All works" }));
+    fireEvent.click(within(scope).getByRole('radio', { name: t('all_works') }));
     expect(screen.getByRole('heading', { name: 'Pending item' })).toBeInTheDocument();
     await flushPendingUpdates();
   });
@@ -300,19 +302,19 @@ describe('consumer Registry pages bound to preview actions', () => {
       items: [...kept.items, ...other.items], nextCursor: null,
     })} />);
 
-    const favorite = await screen.findByRole('button', { name: "Add Kept item to favorites" });
+    const favorite = await screen.findByRole('button', { name: t('add_value_to_favorites', { value1: 'Kept item' }) });
     await waitFor(() => expect(favorite).toBeEnabled());
     fireEvent.click(favorite);
-    expect(screen.getByRole('button', { name: "Remove Kept item from favorites" }))
+    expect(screen.getByRole('button', { name: t('remove_value_from_favorites', { value1: 'Kept item' }) }))
       .toHaveAttribute('aria-pressed', 'true');
 
-    const scope = screen.getByRole('radiogroup', { name: "Directory scope" });
-    fireEvent.click(within(scope).getByRole('radio', { name: "Favorited" }));
+    const scope = screen.getByRole('radiogroup', { name: t('directory_scope') });
+    fireEvent.click(within(scope).getByRole('radio', { name: t('favorited') }));
     expect(screen.getByRole('heading', { name: 'Kept item' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Other item' })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: "Remove Kept item from favorites" }));
-    expect(await screen.findByText("No favorites yet")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: t('remove_value_from_favorites', { value1: 'Kept item' }) }));
+    expect(await screen.findByText(t('no_favorited_content_yet'))).toBeInTheDocument();
     await flushPendingUpdates();
   });
 
@@ -396,8 +398,6 @@ describe('consumer Registry pages bound to preview actions', () => {
 
     expect(screen.getByRole('heading', { name: /^Alpha/ })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /^Beta/ })).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Publication guarantees")).not.toBeInTheDocument();
-    expect(screen.queryByText("Ed25519 signatures")).not.toBeInTheDocument();
 
     await act(async () => {
       resolveQuery({

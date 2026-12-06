@@ -1,3 +1,4 @@
+import { completeTavernCoverage as COMPLETE_COVERAGE } from '../../testing/tavern-snapshot';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -21,18 +22,6 @@ const PACKAGE_ID = 'dlc:daoyuan.verdict';
 const ENTRY_ID = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
 const HASH_A = 'a'.repeat(64);
 const HASH_B = 'b'.repeat(64);
-const COMPLETE_COVERAGE = Object.freeze({
-  primaryWorldbook: true,
-  managedWorldbooks: true,
-  characterRegexes: true,
-  globalRegexes: true,
-  presetRegexes: true,
-  runtime: true,
-  extensions: true,
-  regexExecution: true,
-  characterScripts: true,
-  scriptExecution: true,
-});
 
 function actual(overrides: Partial<LocalPreviewActualStateV1> = {}): LocalPreviewActualStateV1 {
   return deepFreezeLocalPreviewValue({

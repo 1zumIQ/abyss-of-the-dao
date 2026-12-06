@@ -126,42 +126,33 @@ describe('buildScriptReviewReportView states', () => {
     });
   });
 
-  it('keeps the failure of an attempt whose recorded report could not be read', () => {
-    expect(view('failed', { kind: 'unavailable' }, scriptReviewClassificationFailureFixture)).toEqual({
-      state: 'unavailable',
-      attemptId,
-      failure: scriptReviewClassificationFailureFixture,
-    });
-  });
-
+  // A report saved for another attempt is never shown.
+  const otherAttemptReport = present({ ...completedScriptReviewReport(), attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37fff' });
   it.each([
     ['a completed attempt without a report', 'completed', { kind: 'none' }, null],
     ['a completed attempt whose report could not be read', 'completed', { kind: 'unavailable' }, null],
+    ['a failed attempt whose report could not be read', 'failed', { kind: 'unavailable' }, scriptReviewClassificationFailureFixture],
     ['a failed attempt without its failure', 'failed', present(partialScriptReviewReport()), null],
-  ] as const)('treats %s as unavailable', (_name, status, report, failure) => {
+    ['a completed attempt with another attempt\'s report', 'completed', otherAttemptReport, null],
+    ['a failed attempt with another attempt\'s report', 'failed', otherAttemptReport, scriptReviewClassificationFailureFixture],
+  ] as const)('treats %s as unavailable, keeping its failure', (_name, status, report, failure) => {
     expect(view(status, report, failure)).toEqual({ state: 'unavailable', attemptId, failure });
   });
 
-  it('never shows a report saved for another attempt', () => {
-    const other = { ...completedScriptReviewReport(), attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37fff' };
-    expect(view('completed', present(other)).state).toBe('unavailable');
-    expect(view('failed', present(other), scriptReviewClassificationFailureFixture)).toEqual({
-      state: 'unavailable',
-      attemptId,
-      failure: scriptReviewClassificationFailureFixture,
-    });
-  });
-
-  it('derives completeness from the report stages, not the attempt status alone', () => {
-    expect(bodyOf(view('completed', present(partialScriptReviewReport()))).complete).toBe(false);
-    expect(bodyOf(view('failed', present(completedScriptReviewReport()), scriptReviewReportWriteFailureFixture)).complete)
-      .toBe(false);
+  it.each([
+    ['a completed attempt with a partial report', 'completed', partialScriptReviewReport(), null],
+    ['a failed attempt with a complete report', 'failed', completedScriptReviewReport(), scriptReviewReportWriteFailureFixture],
+  ] as const)('derives completeness from the report stages for %s', (_name, status, report, failure) => {
+    expect(bodyOf(view(status, present(report), failure)).complete).toBe(false);
   });
 });
 
 describe('buildScriptReviewReportView content', () => {
+  /** The completed report's body, with the badge script named and the sync script unnamed. */
+  const namedBody = () => bodyOf(view('completed', present(completedScriptReviewReport()), null, { [badgeEntryId]: 'Round badge' }));
+
   it('groups comments by script, then orders them by view and location', () => {
-    const body = bodyOf(view('completed', present(completedScriptReviewReport()), null, { [badgeEntryId]: 'Round badge' }));
+    const body = namedBody();
     expect(body.scripts.map(({ entryId, name, comments }) => [entryId, name, comments.map(({ index }) => index)]))
       .toEqual([
         [badgeEntryId, 'Round badge', [1, 4, 3, 2]],
@@ -170,7 +161,7 @@ describe('buildScriptReviewReportView content', () => {
   });
 
   it('heads each script summary with the script name, keeping the ID of an unnamed script', () => {
-    const body = bodyOf(view('completed', present(completedScriptReviewReport()), null, { [badgeEntryId]: 'Round badge' }));
+    const body = namedBody();
     expect(body.overallReview).toContain('### Round badge\n');
     expect(body.overallReview).not.toContain(`### ${badgeEntryId}`);
     expect(body.overallReview).toContain(`### ${syncEntryId}\n`);

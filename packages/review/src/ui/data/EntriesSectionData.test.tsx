@@ -10,12 +10,16 @@ import type { ReviewEntrySummaryTransport } from '@daoyuan/review/domain';
 import {
   reviewDisplayMessages as displayMessages,
 } from '@daoyuan/review/testing/messages';
+import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
 
 import { messages } from './messages';
 import { EntriesSectionData } from './EntriesSectionData';
 
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) => (
   translate(messages, 'en', key, parameters)
+);
+const shell = (key: keyof typeof workshopShellMessages.en, parameters?: MessageParameters) => (
+  translate(workshopShellMessages, 'en', key, parameters)
 );
 const td = (key: keyof typeof displayMessages.en, parameters?: MessageParameters) => (
   translate(displayMessages, 'en', key, parameters)
@@ -125,8 +129,7 @@ describe('EntriesSectionData', () => {
     renderEntries();
     await entryButton('条目甲');
 
-    // The pager's buttons are the shared list pager's copy, owned by workshop-client.
-    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    fireEvent.click(screen.getByRole('button', { name: shell('pagerlabels.nextPage') }));
 
     expect(await entryButton('条目乙')).toBeInTheDocument();
     expect(fetchStub).toHaveBeenLastCalledWith(`${sectionPath}?section=entries&offset=100`, expect.anything());

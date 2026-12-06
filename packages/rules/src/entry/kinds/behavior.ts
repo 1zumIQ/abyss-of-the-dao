@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 
-import type { WorkshopDraftEntry, WorkshopEntryContentVersion } from '@daoyuan/domain/entry-content';
+import type { WorkshopDraftEntry, WorkshopEntryContentVersion, workshopPublishedEntrySchemaAt } from '@daoyuan/domain/entry-content';
 import type { WorkshopEntryKind } from '@daoyuan/domain/entry-content/kinds';
 import type { WorkshopDymodTavernProjectionFacts } from '@daoyuan/rules/tavern-projection';
 
@@ -15,6 +15,8 @@ export type AuthoringEntryFinding = Readonly<{
   textRange?: ScriptCodeTextRange;
 }>;
 
+type PublishedDocument = z.output<ReturnType<typeof workshopPublishedEntrySchemaAt>>;
+
 type RulesDraftEntry<Kind extends WorkshopEntryKind> = Extract<WorkshopDraftEntry, { type: Kind }>;
 
 /** One signed entry document, checked against its manifest index entry. */
@@ -27,6 +29,23 @@ type RulesSignedEntryDocument =
       localId: number | string | null;
       imageUrls: readonly string[];
     }>;
+
+/** Each kind projects the same facts after either its public parser or archive decoder admits the body. */
+export function signedDocumentFacts<Document extends PublishedDocument>(
+  schemaAt: (version: WorkshopEntryContentVersion) => z.ZodType<Document>,
+  describe: (document: Document) => Omit<Extract<RulesSignedEntryDocument, { success: true }>, 'success'>,
+) {
+  return {
+    parse(document: unknown, version: WorkshopEntryContentVersion): RulesSignedEntryDocument {
+      const parsed = schemaAt(version).safeParse(document);
+      return parsed.success ? { success: true, ...describe(parsed.data) } : { success: false, issues: parsed.error.issues };
+    },
+    fromDecoded(document: PublishedDocument): RulesSignedEntryDocument {
+      // The archive selected the document schema with this same signed index kind.
+      return { success: true, ...describe(document as Document) };
+    },
+  };
+}
 
 /**
  * What Rules checks differently per entry kind. Hooks a kind does not define
@@ -42,6 +61,7 @@ export type RulesEntryKind<Kind extends WorkshopEntryKind> = Readonly<{
   }>[];
   signedDocument: Readonly<{
     parse(document: unknown, version: WorkshopEntryContentVersion): RulesSignedEntryDocument;
+    fromDecoded(document: PublishedDocument): RulesSignedEntryDocument;
     localIdIssue: Readonly<{ path: readonly string[]; message: string }> | null;
     defaultEnabledMessage: string;
   }>;

@@ -89,6 +89,12 @@ type SnapshotWalkContext = {
   budget: HighlightSafetyBudget;
   widgetId?: string;
   optimizeStreamTextSegments: boolean;
+  /**
+   * Whether a closest-ancestor skip rule matches above the root. Only an own
+   * term root leaves this open: any other root that is not skipped has no such
+   * ancestor.
+   */
+  skippedAboveRoot: boolean;
 };
 
 /**
@@ -118,6 +124,8 @@ export function extractNormalizedTextSnapshot(
     budget,
     widgetId: options.widgetId,
     optimizeStreamTextSegments: usesDefaultAutoInstallSkipPolicy(options.scanRules.raw.skip),
+    skippedAboveRoot: isOwnWidgetTerm(root, options.widgetId)
+      && ancestorMatchesClosestAncestorSkip(root.parentElement, options.scanRules, options.widgetId),
   };
   const walkResult = walkForSegments(
     root,
@@ -173,7 +181,7 @@ function walkForSegments(
   entryBoundary: SnapshotBoundaryKind,
   context: SnapshotWalkContext,
 ): 'ok' | SnapshotExtractionResult {
-  const { root, scanRules, budget, widgetId } = context;
+  const { root, budget, widgetId } = context;
   const { segments } = walkState;
   if (segments.length > budget.maxSegmentsPerSnapshot) {
     return { status: 'budget-exceeded', reason: 'max-segments-per-snapshot' };
@@ -209,7 +217,7 @@ function walkForSegments(
     }
   }
 
-  if (element !== root && isSkippedElement(element, scanRules, widgetId)) {
+  if (element !== root && isSkippedDescendant(element, context)) {
     return 'ok';
   }
 
@@ -457,6 +465,21 @@ function isSkippedElement(
   // Ancestor walk: only closest-ancestor rules. mode:self on a wrapper must not
   // hide non-matching descendants. Own dao-term is transparent (not a skip hit).
   return ancestorMatchesClosestAncestorSkip(element.parentElement, scanRules, widgetId);
+}
+
+/**
+ * `isSkippedElement` for an element the walk reached from the root: every
+ * ancestor up to the root was walked without being skipped, so only the
+ * element itself and what lies above the root can match.
+ */
+function isSkippedDescendant(element: Element, context: SnapshotWalkContext): boolean {
+  if (isOwnWidgetTerm(element, context.widgetId)) {
+    return false;
+  }
+  const skippedSelf = context.optimizeStreamTextSegments
+    ? matchesDefaultAutoInstallSkip(element)
+    : elementMatchesAnySkip(element, context.scanRules);
+  return skippedSelf || context.skippedAboveRoot;
 }
 
 function ancestorMatchesClosestAncestorSkip(

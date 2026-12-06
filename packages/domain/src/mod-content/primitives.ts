@@ -59,10 +59,14 @@ export const dlcPackageIdSchemaV1 = z.string().regex(WORKSHOP_DLC_PACKAGE_ID_PAT
 export const modPackageIdSchemaV1 = z.string().regex(WORKSHOP_MOD_PACKAGE_ID_PATTERN);
 
 /** The package ID every versioned schema accepts: a DLC or a MOD ID. */
-export const packageIdSchemaV1 = z.union([
-  dlcPackageIdSchemaV1,
-  modPackageIdSchemaV1,
-]);
+const packageIdDiagnostics = z.union([dlcPackageIdSchemaV1, modPackageIdSchemaV1]);
+export const packageIdSchemaV1 = z.unknown().transform((input, context): string => {
+  if (typeof input === 'string' && WORKSHOP_MOD_PACKAGE_ID_PATTERN.test(input)) return input;
+  const result = packageIdDiagnostics.safeParse(input);
+  if (result.success) return result.data;
+  for (const issue of result.error.issues) context.addIssue({ ...issue, path: issue.path });
+  return z.NEVER;
+});
 
 export type BlobId = z.infer<typeof blobIdSchema>;
 export type AssetId = z.infer<typeof assetIdSchema>;

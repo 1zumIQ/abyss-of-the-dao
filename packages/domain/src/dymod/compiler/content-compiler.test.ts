@@ -888,16 +888,12 @@ describe('dymod content compiler', () => {
     );
   });
 
-  it('rechecks release image count and distinct byte quotas before payload output', () => {
-    expect(() => compileDymodContent(createImageHeavyInput(
-      WORKSHOP_DYMOD_LIMITS.imageCount + 1,
-      1,
-    ))).toThrow(expect.objectContaining({ code: 'CONTENT_LIMIT_EXCEEDED' }));
-
-    expect(() => compileDymodContent(createImageHeavyInput(
-      13,
-      WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
-    ))).toThrow(expect.objectContaining({ code: 'CONTENT_LIMIT_EXCEEDED' }));
+  it.each([
+    ['image count', WORKSHOP_DYMOD_LIMITS.imageCount + 1, 1],
+    ['distinct image bytes', 13, WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES],
+  ] as const)('rejects excess %s before payload output', (_name, count, byteLength) => {
+    expect(() => compileDymodContent(createImageHeavyInput(count, byteLength)))
+      .toThrow(expect.objectContaining({ code: 'CONTENT_LIMIT_EXCEEDED' }));
   });
 
   it('profile v3 emits Manifest v2 for entry-content 1, replays a recorded version exactly, and never emits v4', () => {

@@ -126,6 +126,12 @@ type ExistingReleaseReplayRow = Pick<
   keyof typeof existingReleaseReplayColumns
 >;
 
+const buildManifestWireSchema = z.object({
+  data: z.object({
+    signedManifest: z.object({ manifest: z.unknown() }),
+  }),
+});
+
 function sameReleaseReplay(
   row: ExistingReleaseReplayRow,
   release: PackageReleasePrivateData,
@@ -135,11 +141,7 @@ function sameReleaseReplay(
   const content = release.authoringSnapshot.data.content.data;
   const lineage = release.sourceLineage;
   const manifest = build.data.signedManifest;
-  const buildWire = z.object({
-    data: z.object({
-      signedManifest: z.object({ manifest: z.unknown() }),
-    }),
-  }).safeParse(build.envelope);
+  const buildWire = buildManifestWireSchema.safeParse(build.envelope);
   if (!buildWire.success) return false;
   const persistedTags = workshopPackageTagsSchema.safeParse(row.tags);
   if (!persistedTags.success) return false;

@@ -41,9 +41,16 @@ export const newPackageLocalNameSchema = z.string()
   .max(WORKSHOP_NEW_PACKAGE_LOCAL_NAME_MAX_LENGTH)
   .regex(WORKSHOP_PACKAGE_LOCAL_NAME_PATTERN);
 
+const stableReleasePattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 export const packageVersionSchema = z.string()
-  .regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/)
-  .refine((value) => semver.valid(value) === value, 'Expected a canonical release SemVer');
+  .regex(stableReleasePattern)
+  .refine((value) => {
+    if (stableReleasePattern.test(value)) {
+      return value.length < 20 || value.split('.').every(part => Number.isSafeInteger(Number(part)));
+    }
+    // Invalid stable releases retain the separate historical SemVer issue.
+    return semver.valid(value) === value;
+  }, 'Expected a canonical release SemVer');
 
 export const semverRangeSchema = z.string().min(1).refine(
   (value) => semver.validRange(value) !== null,
@@ -146,5 +153,15 @@ export const dymodManifestSchemaV4 = z.strictObject({ schemaVersion: z.literal(4
 export type DymodManifestV4 = z.infer<typeof dymodManifestSchemaV4>;
 export type ManifestPayloadV4 = z.infer<typeof workshopDymodManifestPayloadSchemaV4>;
 
-export const dymodManifestWireSchema = z.union([dymodManifestSchemaV1, dymodManifestSchemaV2, dymodManifestSchemaV3, dymodManifestSchemaV4]);
+const manifestVersions = [dymodManifestSchemaV1, dymodManifestSchemaV2, dymodManifestSchemaV3, dymodManifestSchemaV4] as const;
+const taggedManifest = z.discriminatedUnion('schemaVersion', manifestVersions);
+const manifestDiagnostics = z.union(manifestVersions);
+export const dymodManifestWireSchema = z.unknown().transform((input, context) => {
+  const parsed = taggedManifest.safeParse(input);
+  if (parsed.success) return parsed.data;
+  const original = manifestDiagnostics.safeParse(input);
+  if (original.success) return original.data;
+  for (const issue of original.error.issues) context.addIssue({ ...issue, path: issue.path });
+  return z.NEVER;
+});
 export type DymodManifestWire = z.infer<typeof dymodManifestWireSchema>;

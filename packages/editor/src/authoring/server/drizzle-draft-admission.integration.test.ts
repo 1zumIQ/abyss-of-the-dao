@@ -5,11 +5,11 @@ import { authoringDraftDataSchema } from '@daoyuan/domain/mod-content/draft';
 import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
-  workshopAuthoringDrafts,
-  workshopPackages,
-  workshopPackageVersionWorkflows,
-  workshopPublisherProfiles,
-} from '@daoyuan/database/workshop/schema';
+  seedWorkshopAuthoringDraft,
+  seedWorkshopPackage,
+  seedWorkshopPublisherProfile,
+  seedWorkshopVersionWorkflow,
+} from '@daoyuan/database/testing/workshop/fixtures';
 import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import { encodeAuthoringDraftForStorage } from '@daoyuan/editor/drafts/draft-storage';
@@ -46,19 +46,17 @@ function transaction<T>(operation: (tx: WorkshopDatabaseTransaction) => Promise<
 
 async function seedDraft(target: typeof editable, slug: string) {
   await transaction(async (tx) => {
-    await tx.insert(workshopPackages).values({
-      packageRecordId: target.packageRecordId, type: 'mod', slug,
-      ownerProfileId, publisherId, createdByProfileId: ownerProfileId,
+    await seedWorkshopPackage(tx, {
+      packageRecordId: target.packageRecordId, slug, ownerProfileId, publisherId,
     });
-    await tx.insert(workshopPackageVersionWorkflows).values({
+    await seedWorkshopVersionWorkflow(tx, {
       workItemId: target.workItemId, packageRecordId: target.packageRecordId,
       status: 'draft', createdByProfileId: ownerProfileId,
     });
-    await tx.insert(workshopAuthoringDrafts).values({
+    await seedWorkshopAuthoringDraft(tx, {
       draftId: target.draftId, workItemId: target.workItemId, revision: 3,
       contentEnvelope: stored.envelope, contentHash: stored.contentHash, payloadBytes: stored.payloadBytes,
-      baseContentHash: stored.contentHash, basePayloadBytes: stored.payloadBytes,
-      createdByProfileId: ownerProfileId, updatedByProfileId: ownerProfileId,
+      createdByProfileId: ownerProfileId,
     });
   });
 }
@@ -138,9 +136,8 @@ async function holdDraftLock(target: typeof editable) {
 
 beforeEach(async () => {
   testDatabase = await createWorkshopPGliteTestDatabase({ preparedTransactions: true });
-  await transaction((tx) => tx.insert(workshopPublisherProfiles).values({
-    profileId: ownerProfileId, discordSubjectKey: `dsk_v1_${'1'.repeat(64)}`, publisherId,
-    lastKnownUsername: 'owner', lastKnownDisplayName: 'Owner', publicDisplayName: 'Owner',
+  await transaction((tx) => seedWorkshopPublisherProfile(tx, {
+    profileId: ownerProfileId, publisherId, lastKnownUsername: 'owner', lastKnownDisplayName: 'Owner',
   }));
   await seedDraft(editable, 'snow');
   await seedDraft(other, 'frost');

@@ -51,23 +51,30 @@ async function flush(): Promise<void> {
   await Promise.resolve();
 }
 
+const tavernEvents = {
+  STREAM_TOKEN_RECEIVED: 'stream_token_received',
+  GENERATION_STARTED: 'generation_started',
+  GENERATION_ENDED: 'generation_ended',
+  GENERATION_STOPPED: 'generation_stopped',
+  CHARACTER_MESSAGE_RENDERED: 'character_message_rendered',
+  MESSAGE_UPDATED: 'message_updated',
+  MESSAGE_EDITED: 'message_edited',
+  MESSAGE_SWIPED: 'message_swiped',
+  MORE_MESSAGES_LOADED: 'more_messages_loaded',
+};
+
+/** Reports `messageId` as SillyTavern's active streaming message. */
+function streamingMessage(messageId: number): void {
+  vi.stubGlobal('SillyTavern', { getContext: () => ({ streamingProcessor: { messageId } }) });
+}
+
 function createBridgeWithListeners(): {
   bridge: TavernHelperGlobals;
   listeners: Map<string, (...args: unknown[]) => void>;
 } {
   const listeners = new Map<string, (...args: unknown[]) => void>();
   const bridge: TavernHelperGlobals = {
-    tavern_events: {
-      STREAM_TOKEN_RECEIVED: 'stream_token_received',
-      GENERATION_STARTED: 'generation_started',
-      GENERATION_ENDED: 'generation_ended',
-      GENERATION_STOPPED: 'generation_stopped',
-      CHARACTER_MESSAGE_RENDERED: 'character_message_rendered',
-      MESSAGE_UPDATED: 'message_updated',
-      MESSAGE_EDITED: 'message_edited',
-      MESSAGE_SWIPED: 'message_swiped',
-      MORE_MESSAGES_LOADED: 'more_messages_loaded',
-    },
+    tavern_events: tavernEvents,
     eventOn: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
       listeners.set(event, listener);
       return { stop: vi.fn() };
@@ -168,9 +175,7 @@ describe('streaming highlight controller + tavern adapter', () => {
 
   it('prefers SillyTavern streamingProcessor.messageId for stream bookkeeping', async () => {
     const { bridge, listeners } = createBridgeWithListeners();
-    (globalThis as { SillyTavern?: unknown }).SillyTavern = {
-      getContext: () => ({ streamingProcessor: { messageId: 1 } }),
-    };
+    streamingMessage(1);
 
     const controller = createController(bridge, {
       widgetId: 'w-stream',
@@ -197,9 +202,7 @@ describe('streaming highlight controller + tavern adapter', () => {
 
   it('uses paint-only spans during streaming and hydrates interactive terms on final flush', async () => {
     const { bridge, listeners } = createBridgeWithListeners();
-    (globalThis as { SillyTavern?: unknown }).SillyTavern = {
-      getContext: () => ({ streamingProcessor: { messageId: 1 } }),
-    };
+    streamingMessage(1);
     const paint = vi.fn((
       _messageId: number,
       _snapshot: unknown,
@@ -255,9 +258,7 @@ describe('streaming highlight controller + tavern adapter', () => {
 
   it('paints a term at the end of a closed semantic run before final flush', async () => {
     const { bridge } = createBridgeWithListeners();
-    (globalThis as { SillyTavern?: unknown }).SillyTavern = {
-      getContext: () => ({ streamingProcessor: { messageId: 1 } }),
-    };
+    streamingMessage(1);
     const paint = vi.fn((
       _messageId: number,
       _snapshot: unknown,
@@ -295,9 +296,7 @@ describe('streaming highlight controller + tavern adapter', () => {
 
   it('hydrates before post-response MVU work when SillyTavern emits chat.length at generation end', async () => {
     const { bridge, listeners } = createBridgeWithListeners();
-    (globalThis as { SillyTavern?: unknown }).SillyTavern = {
-      getContext: () => ({ streamingProcessor: { messageId: 1 } }),
-    };
+    streamingMessage(1);
     const clear = vi.fn();
     const controller = createController(bridge, {
       widgetId: 'w-mvu-boundary',
@@ -389,9 +388,7 @@ describe('streaming highlight controller + tavern adapter', () => {
 
   it('treats GENERATION_STOPPED as best-effort reconcile, not canonical final flush', async () => {
     const { bridge, listeners } = createBridgeWithListeners();
-    (globalThis as { SillyTavern?: unknown }).SillyTavern = {
-      getContext: () => ({ streamingProcessor: { messageId: 1 } }),
-    };
+    streamingMessage(1);
     const controller = createController(bridge, {
       widgetId: 'w-stream',
     });
@@ -727,9 +724,7 @@ describe('streaming highlight controller + tavern adapter', () => {
 
   it('reapplies after Tavern-style pure-append innerHTML rewrite (Issue 5 host-safe)', async () => {
     const { bridge, listeners } = createBridgeWithListeners();
-    (globalThis as { SillyTavern?: unknown }).SillyTavern = {
-      getContext: () => ({ streamingProcessor: { messageId: 1 } }),
-    };
+    streamingMessage(1);
     // Short terms so first stream tick can commit mid-stream.
     const shortMatcher = createTermMatcher(shortTermIndex);
     const controller = createController(bridge, {
@@ -761,9 +756,7 @@ describe('streaming highlight controller + tavern adapter', () => {
 
   it('commits cross-token term after incomplete stream with fade wrappers', async () => {
     const { bridge, listeners } = createBridgeWithListeners();
-    (globalThis as { SillyTavern?: unknown }).SillyTavern = {
-      getContext: () => ({ streamingProcessor: { messageId: 1 } }),
-    };
+    streamingMessage(1);
     const shortMatcher = createTermMatcher({
       ...termIndex,
       records: [{
@@ -1166,9 +1159,7 @@ describe('streaming highlight controller + tavern adapter', () => {
   });
 
   it('resumes correct highlighting after eligibility flips back mid-stream (default rules)', async () => {
-    (globalThis as { SillyTavern?: unknown }).SillyTavern = {
-      getContext: () => ({ streamingProcessor: { messageId: 1 } }),
-    };
+    streamingMessage(1);
     const defaultRules = compileScanRules(DEFAULT_AUTO_INSTALL_SCAN_RULES);
     const { bridge, hidden } = createEligibilityFlipBridge();
     const controller = createController(bridge, {

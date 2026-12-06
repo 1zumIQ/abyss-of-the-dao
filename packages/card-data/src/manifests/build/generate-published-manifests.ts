@@ -10,6 +10,7 @@ import {
 import {
   WORKSHOP_CHARACTER_POOL_SLOTS,
   type CardManifestEnvelopeV1,
+  type WorkshopLegacyCharacterPools,
 } from '@daoyuan/domain/card-manifest';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
@@ -20,11 +21,11 @@ import {
 } from '@daoyuan/content/versioning/cards';
 
 import {
-  buildCardManifestFromSource,
-  buildWorkshopCharacterPoolArtifacts,
+  buildCardManifestFromParsedSource,
+  cardSourceJsonSchema,
 } from './source-builder';
 import {
-  createReviewedCardManifestSourcePlan,
+  planReviewedCardSource,
 } from './reviewed-source-plan';
 
 const OUTPUT_DIRECTORY = fileURLToPath(
@@ -61,9 +62,13 @@ function readSource(coreVersion: CardManifestCoreVersion): unknown {
 export function buildReviewedCardManifestEnvelope(
   coreVersion: CardManifestCoreVersion,
 ): CardManifestEnvelopeV1 {
-  const source = readSource(coreVersion);
-  const plan = createReviewedCardManifestSourcePlan(source, coreVersion);
-  return buildCardManifestFromSource(source, plan);
+  return buildReviewedCardArtifacts(coreVersion).envelope;
+}
+
+function buildReviewedCardArtifacts(coreVersion: CardManifestCoreVersion) {
+  const source = cardSourceJsonSchema.parse(readSource(coreVersion));
+  const { plan, characterPoolArtifacts } = planReviewedCardSource(source, coreVersion);
+  return { coreVersion, envelope: buildCardManifestFromParsedSource(source, plan), pools: characterPoolArtifacts?.legacyPools };
 }
 
 export function buildReviewedCardManifestExactNameIndex(): CardManifestExactNameIndex {
@@ -75,9 +80,8 @@ export function buildReviewedCardManifestExactNameIndex(): CardManifestExactName
 }
 
 function renderPublishedCardManifestModule(
-  coreVersion: CardManifestCoreVersion,
+  envelope: CardManifestEnvelopeV1,
 ): string {
-  const envelope = buildReviewedCardManifestEnvelope(coreVersion);
   return [
     '/* This file is generated from reviewed built-in identity facts and source.json. */',
     '/* Run the card-data CardManifest generator; do not edit this projection. */',
@@ -88,16 +92,11 @@ function renderPublishedCardManifestModule(
   ].join('\n');
 }
 
-function renderPublishedWorkshopCharacterPoolsModule(): string {
+function renderPublishedWorkshopCharacterPoolsModule(poolsByVersion: ReadonlyMap<CardManifestCoreVersion, WorkshopLegacyCharacterPools | undefined>): string {
   const uniquePools = new Map<string, string>();
   const versionPools = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.coreVersions.map((coreVersion) => {
-    const source = readSource(coreVersion);
-    const plan = createReviewedCardManifestSourcePlan(source, coreVersion);
-    const sourceRegexEntries = plan.entries.filter((entry): entry is Extract<
-      typeof entry,
-      { kind: 'regex'; provenance: 'source-backed' }
-    > => entry.kind === 'regex' && entry.provenance === 'source-backed');
-    const { legacyPools } = buildWorkshopCharacterPoolArtifacts(source, plan.coreVersion, sourceRegexEntries);
+    const legacyPools = poolsByVersion.get(coreVersion);
+    if (!legacyPools) throw new Error(`Missing character pools for ${coreVersion}`);
     const serialized = JSON.stringify(legacyPools, null, 2);
     let name = uniquePools.get(serialized);
     if (name === undefined) {
@@ -153,15 +152,17 @@ export type PublishedCardManifestArtifact = Readonly<{
 
 /** Every CardManifest projection with the bytes generation would write. */
 export function renderPublishedCardManifestArtifacts(): readonly PublishedCardManifestArtifact[] {
-  buildReviewedCardManifestExactNameIndex();
+  const cards = CARD_MANIFEST_CORE_VERSIONS.map(buildReviewedCardArtifacts);
+  createCardManifestExactNameIndex(cards.map(({ envelope }) => envelope.data));
+  const pools = new Map(cards.map(({ coreVersion, pools }) => [coreVersion, pools]));
   return [
     { path: LOADERS_OUTPUT_PATH, label: 'published-loaders', contents: renderPublishedCardManifestLoaders() },
-    { path: CHARACTER_POOLS_OUTPUT_PATH, label: 'character-pools', contents: renderPublishedWorkshopCharacterPoolsModule() },
-    ...CARD_MANIFEST_CORE_VERSIONS.map((coreVersion) => ({
+    { path: CHARACTER_POOLS_OUTPUT_PATH, label: 'character-pools', contents: renderPublishedWorkshopCharacterPoolsModule(pools) },
+    ...cards.map(({ coreVersion, envelope }) => ({
       path: manifestOutputPath(coreVersion),
       label: `manifest:${coreVersion}`,
       coreVersion,
-      contents: renderPublishedCardManifestModule(coreVersion),
+      contents: renderPublishedCardManifestModule(envelope),
     })),
   ];
 }

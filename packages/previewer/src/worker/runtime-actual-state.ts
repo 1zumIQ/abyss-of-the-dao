@@ -48,12 +48,14 @@ export function rebuildWorkshopPreviewActualReleases(
     }
     return;
   }
-  const releasesByPackageId = new Map<string, InstalledPackageRecognitionV1[
-    'releases'
-  ]>();
+  const releasesByPackageId = new Map<
+    string,
+    InstalledPackageRecognitionV1['releases'][number][]
+  >();
   for (const release of evidence.recognition?.releases ?? []) {
-    const releases = releasesByPackageId.get(release.packageId) ?? [];
-    releasesByPackageId.set(release.packageId, [...releases, release]);
+    const releases = releasesByPackageId.get(release.packageId);
+    if (releases === undefined) releasesByPackageId.set(release.packageId, [release]);
+    else releases.push(release);
   }
   for (const [packageId, releases] of releasesByPackageId) {
     const release = releases.length === 1 ? releases[0] : undefined;

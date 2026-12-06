@@ -9,6 +9,7 @@ import type {
   ConsumerReleaseReadmePageV1,
 } from '@daoyuan/registry/domain/release-document-presentation';
 
+import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
 import { registryMessages } from '@daoyuan/registry/messages';
 
 import { ReadmeSection } from './ReadmeSection';
@@ -110,8 +111,7 @@ describe('ReadmeSection', () => {
   it('pages a continuation by section', async () => {
     await renderSection({ page: continuationPage('## 续篇标题') });
 
-    // The pager's labels come from @daoyuan/workshop-client's shell catalog, which the package does not export.
-    expect(screen.getByRole('button', { name: 'Previous section' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Next section' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: translate(workshopShellMessages, 'en', 'pagerlabels.previousSection') })).toBeEnabled();
+    expect(screen.getByRole('button', { name: translate(workshopShellMessages, 'en', 'pagerlabels.nextSection') })).toBeDisabled();
   });
 });

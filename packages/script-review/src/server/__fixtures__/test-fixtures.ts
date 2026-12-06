@@ -4,6 +4,12 @@ import { createHash } from 'node:crypto';
 
 import type { WorkshopBlobMetadata } from '@daoyuan/blob/workshop';
 import { WorkshopBlobPreconditionFailedError } from '@daoyuan/blob/workshop/server/errors';
+import {
+  seedWorkshopPublisherProfile,
+  seedWorkshopSubmission,
+  seedWorkshopValidationRun,
+  seedWorkshopValidationSnapshot,
+} from '@daoyuan/database/testing/workshop/fixtures';
 import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import type { MaterializedAuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
@@ -68,50 +74,54 @@ export async function seedScriptReviewSubmission(
     createStoredSubmissionContent(projected.data, scriptReviewTestEntryContent).content,
   );
   const { sha256: contentHash, payloadBytes } = canonicalJsonIdentity(envelope);
-  const { database } = testDatabase;
   for (const [index, profileId] of (input.publisherProfileIds ?? []).entries()) {
     const digit = (index + 1).toString(16);
-    await database.query(`
-      insert into workshop_publisher_profiles (
-        profile_id, discord_subject_key, publisher_id, last_known_username, last_known_display_name
-      ) values ($1, $2, $3, $4, $4)
-    `, [profileId, `dsk_v1_${digit.repeat(64)}`, `pub_v1_${digit.repeat(32)}`, `publisher-${digit}`]);
+    await seedWorkshopPublisherProfile(testDatabase, {
+      profileId,
+      discordSubjectKey: `dsk_v1_${digit.repeat(64)}`,
+      publisherId: `pub_v1_${digit.repeat(32)}`,
+      lastKnownUsername: `publisher-${digit}`,
+      lastKnownDisplayName: `publisher-${digit}`,
+    });
   }
-  await withReplicaFixtureWrites(database, async () => {
-    await database.query(`
-      insert into workshop_validation_snapshots (
-        snapshot_id, package_record_id, work_item_id, draft_id, revision,
-        source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
-        created_by_profile_id
-      ) values ($1, $2, $3, $4, 0, $5, $6, '{"schemaVersion":3,"data":{}}'::jsonb, 32, $7)
-    `, [ids.snapshot, ids.packageRecord, ids.workItem, ids.draft, 'a'.repeat(64), snapshotHash, ids.profile]);
-    await database.query(`
-      insert into workshop_validation_runs (
-        validation_run_id, snapshot_id, ruleset_version,
-        status,
-        report_envelope, report_hash, error_count, warning_count, info_count,
-        submission_candidate_envelope, submission_content_hash, submission_payload_bytes,
-        created_by_profile_id, started_at, completed_at
-      ) values (
-        $1, $2, 'test-ruleset', 'completed',
-        '{"schemaVersion":1,"data":{}}'::jsonb, $3, 0, 0, 0,
-        $4::jsonb, $5, $6, $7, now(), now()
-      )
-    `, [
-      ids.validationRun, ids.snapshot, 'd'.repeat(64),
-      JSON.stringify(envelope), contentHash, payloadBytes, ids.profile,
-    ]);
-    await database.query(`
-      insert into workshop_submissions (
-        submission_id, package_record_id, package_id, work_item_id,
-        validation_run_id, content_hash, review_queue_summary_envelope,
-        version, submitted_by_profile_id
-      ) values (
-        $1, $2, 'snow', $3, $4, $5,
-        '{"schemaVersion":1,"data":{"packageId":"snow","packageType":"mod","version":"1.0.0","displayName":"Snow"}}'::jsonb,
-        '1.0.0', $6
-      )
-    `, [ids.submission, ids.packageRecord, ids.workItem, ids.validationRun, contentHash, ids.profile]);
+  // The lineage stands alone: its package, work item and Draft rows are left out.
+  await withReplicaFixtureWrites(testDatabase.database, async () => {
+    await seedWorkshopValidationSnapshot(testDatabase, {
+      snapshotId: ids.snapshot,
+      packageRecordId: ids.packageRecord,
+      workItemId: ids.workItem,
+      draftId: ids.draft,
+      sourceDraftHash: 'a'.repeat(64),
+      snapshotHash,
+      contentEnvelope: { schemaVersion: 3, data: {} },
+      payloadBytes: 32,
+      createdByProfileId: ids.profile,
+    });
+    await seedWorkshopValidationRun(testDatabase, {
+      validationRunId: ids.validationRun,
+      snapshotId: ids.snapshot,
+      rulesetVersion: 'test-ruleset',
+      reportEnvelope: { schemaVersion: 1, data: {} },
+      reportHash: 'd'.repeat(64),
+      submissionCandidateEnvelope: envelope,
+      submissionContentHash: contentHash,
+      submissionPayloadBytes: payloadBytes,
+      createdByProfileId: ids.profile,
+    });
+    await seedWorkshopSubmission(testDatabase, {
+      submissionId: ids.submission,
+      packageRecordId: ids.packageRecord,
+      packageId: 'snow',
+      workItemId: ids.workItem,
+      validationRunId: ids.validationRun,
+      contentHash,
+      reviewQueueSummaryEnvelope: {
+        schemaVersion: 1,
+        data: { packageId: 'snow', packageType: 'mod', version: '1.0.0', displayName: 'Snow' },
+      },
+      version: '1.0.0',
+      submittedByProfileId: ids.profile,
+    });
   });
 }
 
@@ -179,6 +189,14 @@ export function deleteScriptReviewPackage(
 
 type StoredObject = Readonly<{ bytes: Buffer; contentType: string; etag: string }>;
 
+/** The failure a memory store created with `loseWriteResponse` throws after storing. */
+export class LostWriteResponseError extends Error {
+  constructor(options?: ErrorOptions) {
+    super('Lost write response', options);
+    this.name = 'LostWriteResponseError';
+  }
+}
+
 /**
  * A private report store in memory that, like the Blob store, writes each
  * pathname once and checks the declared checksum. `loseWriteResponse` stores
@@ -209,7 +227,7 @@ export function createMemoryScriptReviewReportStore(options: Readonly<{
       if (input.expectedSha256 !== sha256) throw new Error('Checksum mismatch');
       const object = { bytes, contentType: input.contentType, etag: `"${sha256}"` };
       objects.set(input.pathname, object);
-      if (options.loseWriteResponse) throw new Error('Lost write response');
+      if (options.loseWriteResponse) throw new LostWriteResponseError();
       const { url, contentType, contentDisposition, etag } = metadata(input.pathname, object);
       return { pathname: input.pathname, url, contentType, contentDisposition, etag, verifiedSha256: sha256 };
     },

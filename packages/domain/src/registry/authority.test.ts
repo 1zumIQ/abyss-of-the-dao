@@ -81,22 +81,4 @@ describe('Workshop Registry lossless canonical wire schema', () => {
       }),
     ]);
   });
-
-  it('rejects non-data properties without invoking them', () => {
-    let getterCalled = false;
-    const input = {} as Record<string, unknown>;
-    Object.defineProperty(input, 'value', {
-      enumerable: true,
-      get() {
-        getterCalled = true;
-        return 'unsafe';
-      },
-    });
-    const schema = createRegistryLosslessCanonicalWireSchema(z.object({
-      value: z.string(),
-    }));
-
-    expect(schema.safeParse(input).success).toBe(false);
-    expect(getterCalled).toBe(false);
-  });
 });

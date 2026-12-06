@@ -3,7 +3,7 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { createHash } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -19,13 +19,20 @@ import {
   type RegistryAvailabilityGovernanceProducer,
 } from '@daoyuan/registry/server/publication';
 import {
-  withReplicaFixtureWrites,
-  createWorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
+  seedWorkshopPackage,
+  seedWorkshopPackageAuditEvent,
+  seedWorkshopRoleGrant,
+} from '@daoyuan/database/testing/workshop/fixtures';
+import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 import { createDrizzleWorkshopModerationPersistence } from '@daoyuan/workshop-governance/moderation/server/drizzle-persistence';
 import { listWorkshopPublishedPackages } from '@daoyuan/workshop-governance/moderation/server/package-governance';
+import {
+  seedWorkshopAccounts,
+  seedWorkshopPackageRelease,
+  openWorkshopPersistenceDatabasePerTest,
+} from '../../../../../../../tooling/testing/workshop-persistence-fixture';
 import {
   restoreWorkshopPackage,
   softDeleteWorkshopPackage,
@@ -214,19 +221,14 @@ const bannedModerator: WorkshopActor = {
   status: 'banned',
 };
 
-let testDatabase: WorkshopPGliteTestDatabase;
+const testDatabase = openWorkshopPersistenceDatabasePerTest();
+const { inTransaction } = testDatabase;
 let database: WorkshopPGliteTestDatabase['database'];
 let observedTimes: Date[];
 let mutationSequence: number;
 let registryReservationCalls: string[];
 let registryPrepareCalls: string[];
 let registryPrepareFailure: Error | null;
-
-function inTransaction<Result>(
-  operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
-): Promise<Result> {
-  return testDatabase.execute((workshopDatabase) => workshopDatabase.transaction(operation));
-}
 
 function moderation() {
   const options = {
@@ -439,8 +441,7 @@ async function seedRegistryReleaseReservation(
       : ids.registryFailedRequest;
   const generation = state === 'failed_failed' ? 2 : 1;
 
-  await database.exec('set session_replication_role = replica');
-  try {
+  await withReplicaFixtureWrites(database, async () => {
     const coreStatus = state === 'failed_failed'
       ? 'failed'
       : state === 'running_ready'
@@ -577,13 +578,10 @@ async function seedRegistryReleaseReservation(
         ? '2026-07-19T01:00:00Z'
         : '2026-07-19T00:31:00Z',
     ]);
-  } finally {
-    await database.exec('set session_replication_role = origin');
-  }
+  });
 }
 
 beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
   database = testDatabase.database;
   mutationSequence = 0;
   observedTimes = [
@@ -596,105 +594,81 @@ beforeEach(async () => {
   registryPrepareCalls = [];
   registryPrepareFailure = null;
 
+  const publishedAt = new Date('2026-07-19T00:00:00Z');
+  const dlcPublishedAt = new Date('2026-07-19T01:00:00Z');
   await withReplicaFixtureWrites(database, async () => {
-    await database.query(`
-      insert into workshop_publisher_profiles (
-        profile_id, discord_subject_key, publisher_id,
-        last_known_username, last_known_display_name, public_display_name
-      ) values
-        ($1, $2, $3, 'owner', 'Owner', 'Owner'),
-        ($4, $5, $6, 'moderator', 'Moderator', 'Moderator')
-    `, [
-      ids.owner,
-      `dsk_v1_${'a'.repeat(64)}`,
-      ownerPublisherId,
-      ids.moderator,
-      `dsk_v1_${'b'.repeat(64)}`,
-      moderatorPublisherId,
+    await seedWorkshopAccounts(testDatabase, [
+      {
+        profileId: ids.owner,
+        discordSubjectKey: `dsk_v1_${'a'.repeat(64)}`,
+        publisherId: ownerPublisherId,
+        lastKnownUsername: 'owner',
+        lastKnownDisplayName: 'Owner',
+      },
+      {
+        profileId: ids.moderator,
+        discordSubjectKey: `dsk_v1_${'b'.repeat(64)}`,
+        publisherId: moderatorPublisherId,
+        lastKnownUsername: 'moderator',
+        lastKnownDisplayName: 'Moderator',
+        roleGrants: [{ roleGrantId: ids.roleGrant, role: 'moderator' }],
+      },
     ]);
-    await database.query(`
-      insert into workshop_profile_usage (profile_id) values ($1), ($2)
-    `, [ids.owner, ids.moderator]);
-    await database.query(`
-      insert into workshop_role_grants (
-        role_grant_id, profile_id, role, grant_source, granted_by_profile_id
-      ) values ($1, $2, 'moderator', 'admin', $2)
-    `, [ids.roleGrant, ids.moderator]);
-    await database.query(`
-      insert into workshop_packages (
-        package_record_id, type, slug, owner_profile_id, publisher_id,
-        created_by_profile_id, first_published_at, availability_revision,
-        availability_updated_at, created_at, updated_at
-      ) values
-        ($1, 'mod', 'snow', $2, $3, $2,
-          '2026-07-19T00:00:00Z', 0, '2026-07-19T00:00:00Z',
-          '2026-07-19T00:00:00Z', '2026-07-19T00:00:00Z'),
-        ($4, 'mod', 'rain', $2, $3, $2,
-          null, 0, '2026-07-19T00:00:00Z',
-          '2026-07-19T00:00:00Z', '2026-07-19T00:00:00Z'),
-        ($5, 'mod', 'mist', $2, $3, $2,
-          '2026-07-19T00:00:00Z', 0, '2026-07-19T00:00:00Z',
-          '2026-07-19T00:00:00Z', '2026-07-19T00:00:00Z'),
-        ($6, 'dlc', 'official', null, null, $2,
-          '2026-07-19T01:00:00Z', 0, '2026-07-19T01:00:00Z',
-          '2026-07-19T01:00:00Z', '2026-07-19T01:00:00Z')
-    `, [
-      ids.publishedPackage,
-      ids.owner,
-      ownerPublisherId,
-      ids.unpublishedPackage,
-      ids.markerOnlyPackage,
-      ids.dlcPackage,
-    ]);
-    await database.query(`
-      insert into workshop_package_releases (
-        release_id, release_publication_id, build_id, package_record_id,
-        content_hash, version, display_name, summary, tags, environment,
-        manifest_envelope, manifest_hash, manifest_byte_length,
-        signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
-        published_at
-      ) values (
-        $1, $2, $3, $4, $5, '1.0.0', 'Snow', 'Snow package',
-        array['story']::text[], 'preview',
-        '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb,
-        $5, 1, 'Ed25519', 'preview-key', 'preview', $6,
-        '2026-07-19T00:00:00Z'
-      )
-    `, [
-      ids.release,
-      ids.publication,
-      ids.build,
-      ids.publishedPackage,
-      hash,
-      ids.artifactObject,
-    ]);
-    await database.query(`
-      insert into workshop_package_releases (
-        release_id, release_publication_id, build_id, package_record_id,
-        content_hash, version, display_name, summary, tags, environment,
-        manifest_envelope, manifest_hash, manifest_byte_length,
-        signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
-        published_at
-      ) values (
-        $1, $2, $3, $4, $5, '2.0.0', 'Official', 'Official package',
-        array['utility']::text[], 'preview',
-        '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb,
-        $5, 1, 'Ed25519', 'preview-key', 'preview', $6,
-        '2026-07-19T01:00:00Z'
-      )
-    `, [
-      ids.dlcRelease,
-      ids.dlcPublication,
-      ids.dlcBuild,
-      ids.dlcPackage,
-      hash,
-      ids.dlcArtifactObject,
-    ]);
+    for (const [packageRecordId, slug, firstPublishedAt] of [
+      [ids.publishedPackage, 'snow', publishedAt],
+      [ids.unpublishedPackage, 'rain', null],
+      [ids.markerOnlyPackage, 'mist', publishedAt],
+    ] as const) {
+      await seedWorkshopPackage(testDatabase, {
+        packageRecordId,
+        slug,
+        ownerProfileId: ids.owner,
+        publisherId: ownerPublisherId,
+        firstPublishedAt,
+        availabilityRevision: 0,
+        availabilityUpdatedAt: publishedAt,
+        createdAt: publishedAt,
+        updatedAt: publishedAt,
+      });
+    }
+    await seedWorkshopPackage(testDatabase, {
+      type: 'dlc',
+      packageRecordId: ids.dlcPackage,
+      slug: 'official',
+      createdByProfileId: ids.owner,
+      firstPublishedAt: dlcPublishedAt,
+      availabilityRevision: 0,
+      availabilityUpdatedAt: dlcPublishedAt,
+      createdAt: dlcPublishedAt,
+      updatedAt: dlcPublishedAt,
+    });
+    await seedWorkshopPackageRelease(testDatabase, {
+      releaseId: ids.release,
+      releasePublicationId: ids.publication,
+      buildId: ids.build,
+      packageRecordId: ids.publishedPackage,
+      contentHash: hash,
+      version: '1.0.0',
+      displayName: 'Snow',
+      summary: 'Snow package',
+      tags: ['story'],
+      artifactObjectId: ids.artifactObject,
+      publishedAt,
+    });
+    await seedWorkshopPackageRelease(testDatabase, {
+      releaseId: ids.dlcRelease,
+      releasePublicationId: ids.dlcPublication,
+      buildId: ids.dlcBuild,
+      packageRecordId: ids.dlcPackage,
+      contentHash: hash,
+      version: '2.0.0',
+      displayName: 'Official',
+      summary: 'Official package',
+      tags: ['utility'],
+      artifactObjectId: ids.dlcArtifactObject,
+      publishedAt: dlcPublishedAt,
+    });
   });
-});
-
-afterEach(async () => {
-  await testDatabase.close();
 });
 
 describe('Drizzle Workshop moderation persistence', () => {
@@ -809,30 +783,19 @@ describe('Drizzle Workshop moderation persistence', () => {
   });
 
   it('names works by their latest release and publisher and searches those names', async () => {
-    await withReplicaFixtureWrites(database, async () => {
-      await database.query(`
-        insert into workshop_package_releases (
-          release_id, release_publication_id, build_id, package_record_id,
-          content_hash, version, display_name, summary, tags, environment,
-          manifest_envelope, manifest_hash, manifest_byte_length,
-          signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
-          published_at
-        ) values (
-          $1, $2, $3, $4, $5, '1.1.0', 'Peak 50%', 'Snow package',
-          array['story']::text[], 'preview',
-          '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb,
-          $5, 1, 'Ed25519', 'preview-key', 'preview', $6,
-          '2026-07-19T02:00:00Z'
-        )
-      `, [
-        ids.laterRelease,
-        ids.laterPublication,
-        ids.laterBuild,
-        ids.publishedPackage,
-        hash,
-        ids.laterArtifactObject,
-      ]);
-    });
+    await withReplicaFixtureWrites(database, () => seedWorkshopPackageRelease(testDatabase, {
+      releaseId: ids.laterRelease,
+      releasePublicationId: ids.laterPublication,
+      buildId: ids.laterBuild,
+      packageRecordId: ids.publishedPackage,
+      contentHash: hash,
+      version: '1.1.0',
+      displayName: 'Peak 50%',
+      summary: 'Snow package',
+      tags: ['story'],
+      artifactObjectId: ids.laterArtifactObject,
+      publishedAt: new Date('2026-07-19T02:00:00Z'),
+    }));
     const list = (search: string) => inTransaction((transaction) => (
       listWorkshopPublishedPackages(moderator, transaction, {
         search,
@@ -1143,73 +1106,73 @@ describe('Drizzle Workshop moderation persistence', () => {
     expect(await readPackageAvailability()).toMatchObject({ deleted_at: null });
   });
 
-  it('rejects reuse of a current mutation ID across command identities', async () => {
+  type DeletedMutation = Awaited<ReturnType<ReturnType<typeof moderation>['softDeletePackage']>>;
+
+  it.each<[string, (service: ReturnType<typeof moderation>, deleted: DeletedMutation) => Promise<unknown>]>([
+    ['another moderator', async (service) => {
+      await seedWorkshopRoleGrant(testDatabase, {
+        roleGrantId: '019b1022-8a8e-7a86-96e8-3d458ac391ff',
+        profileId: ids.owner,
+        role: 'moderator',
+      });
+      const otherModerator: WorkshopActor = {
+        profileId: ids.owner,
+        publisherId: ownerPublisherId,
+        status: 'active',
+        roles: ['moderator'],
+      };
+      return inTransaction((transaction) => service.softDeletePackage(
+        otherModerator,
+        transaction,
+        deleteCommandV1(),
+      ));
+    }],
+    ['the opposite command', (service, deleted) => inTransaction((transaction) => service.restorePackage(
+      moderator,
+      transaction,
+      restoreCommandV1({
+        mutationId: ids.mutationDelete,
+        expectedAvailabilityRevision: deleted.mutation.state.availabilityRevision,
+        expectedAvailabilityUpdatedAt: deleted.mutation.state.availabilityUpdatedAt,
+      }),
+    ))],
+    ['another package', (service) => inTransaction((transaction) => service.softDeletePackage(
+      moderator,
+      transaction,
+      deleteCommandV1({
+        mutationId: ids.mutationDelete,
+        packageRecordId: ids.dlcPackage,
+        expectedAvailabilityUpdatedAt: '2026-07-19T01:00:00.000Z',
+      }),
+    ))],
+    ['another reason', (service) => inTransaction((transaction) => service.softDeletePackage(
+      moderator,
+      transaction,
+      deleteCommandV1({
+        mutationId: ids.mutationDelete,
+        reason: 'Different reason',
+      }),
+    ))],
+    ['another expected availability token', (service, deleted) => inTransaction((transaction) => service.softDeletePackage(
+      moderator,
+      transaction,
+      deleteCommandV1({
+        mutationId: ids.mutationDelete,
+        expectedAvailabilityRevision: 2,
+        expectedAvailabilityUpdatedAt: deleted.mutation.state.availabilityUpdatedAt,
+      }),
+    ))],
+  ])('rejects a current mutation ID reused by %s', async (_identity, reuse) => {
     const service = moderation();
-    const command = deleteCommandV1();
     const deleted = await inTransaction((transaction) => service.softDeletePackage(
       moderator,
       transaction,
-      command,
+      deleteCommandV1(),
     ));
-    const otherModerator: WorkshopActor = {
-      profileId: ids.owner,
-      publisherId: ownerPublisherId,
-      status: 'active',
-      roles: ['moderator'],
-    };
-    await database.query(`
-      insert into workshop_role_grants (
-        role_grant_id, profile_id, role, grant_source, granted_by_profile_id
-      ) values ('019b1022-8a8e-7a86-96e8-3d458ac391ff', $1, 'moderator', 'admin', $1)
-    `, [ids.owner]);
-    const attempts = [
-      () => inTransaction((transaction) => service.softDeletePackage(
-        otherModerator,
-        transaction,
-        command,
-      )),
-      () => inTransaction((transaction) => service.restorePackage(
-        moderator,
-        transaction,
-        restoreCommandV1({
-          mutationId: ids.mutationDelete,
-          expectedAvailabilityRevision: deleted.mutation.state.availabilityRevision,
-          expectedAvailabilityUpdatedAt: deleted.mutation.state.availabilityUpdatedAt,
-        }),
-      )),
-      () => inTransaction((transaction) => service.softDeletePackage(
-        moderator,
-        transaction,
-        deleteCommandV1({
-          mutationId: ids.mutationDelete,
-          packageRecordId: ids.dlcPackage,
-          expectedAvailabilityUpdatedAt: '2026-07-19T01:00:00.000Z',
-        }),
-      )),
-      () => inTransaction((transaction) => service.softDeletePackage(
-        moderator,
-        transaction,
-        deleteCommandV1({
-          mutationId: ids.mutationDelete,
-          reason: 'Different reason',
-        }),
-      )),
-      () => inTransaction((transaction) => service.softDeletePackage(
-        moderator,
-        transaction,
-        deleteCommandV1({
-          mutationId: ids.mutationDelete,
-          expectedAvailabilityRevision: 2,
-          expectedAvailabilityUpdatedAt: deleted.mutation.state.availabilityUpdatedAt,
-        }),
-      )),
-    ];
 
-    for (const attempt of attempts) {
-      await expect(attempt()).rejects.toMatchObject({
-        code: 'MUTATION_ID_CONFLICT',
-      });
-    }
+    await expect(reuse(service, deleted)).rejects.toMatchObject({
+      code: 'MUTATION_ID_CONFLICT',
+    });
     expect(await readAudits()).toHaveLength(1);
   });
 
@@ -1287,18 +1250,14 @@ describe('Drizzle Workshop moderation persistence', () => {
       },
       reason: command.data.reason,
     });
-    await database.query(`
-      insert into workshop_package_audit_events (
-        event_id, package_record_id, event_type, actor_profile_id,
-        details_envelope, occurred_at
-      ) values ($1, $2, 'package_soft_deleted', $3, $4::jsonb,
-        '2026-07-19T01:00:00Z')
-    `, [
-      ids.mutationSecond,
-      ids.publishedPackage,
-      ids.moderator,
-      JSON.stringify(mismatchedEnvelope),
-    ]);
+    await seedWorkshopPackageAuditEvent(testDatabase, {
+      eventId: ids.mutationSecond,
+      packageRecordId: ids.publishedPackage,
+      eventType: 'package_soft_deleted',
+      actorProfileId: ids.moderator,
+      detailsEnvelope: mismatchedEnvelope,
+      occurredAt: new Date('2026-07-19T01:00:00Z'),
+    });
 
     await expect(inTransaction((transaction) => moderation().softDeletePackage(
       moderator,
@@ -1450,13 +1409,14 @@ describe('Drizzle Workshop moderation persistence', () => {
   });
 
   it('rolls back the package transition and audit when Registry request preparation fails', async () => {
-    registryPrepareFailure = new Error('Registry request preparation failed');
+    const preparationFailure = new Error('Registry request preparation failed');
+    registryPrepareFailure = preparationFailure;
 
     await expect(inTransaction((transaction) => moderation().softDeletePackage(
       moderator,
       transaction,
       deleteCommandV1(),
-    ))).rejects.toThrow('Registry request preparation failed');
+    ))).rejects.toBe(preparationFailure);
 
     expect(registryReservationCalls).toEqual([ids.publishedPackage]);
     expect(registryPrepareCalls).toEqual([ids.publishedPackage]);
@@ -1752,17 +1712,14 @@ describe('Drizzle Workshop moderation persistence', () => {
       },
       reason: command.data.reason,
     });
-    await database.query(`
-      insert into workshop_package_audit_events (
-        event_id, package_record_id, event_type, actor_profile_id,
-        details_envelope, occurred_at
-      ) values ($1, $2, 'seed_collision', $3, $4::jsonb, '2026-07-19T00:00:00Z')
-    `, [
-      command.data.mutationId,
-      ids.publishedPackage,
-      ids.moderator,
-      JSON.stringify(existingDetails),
-    ]);
+    await seedWorkshopPackageAuditEvent(testDatabase, {
+      eventId: command.data.mutationId,
+      packageRecordId: ids.publishedPackage,
+      eventType: 'seed_collision',
+      actorProfileId: ids.moderator,
+      detailsEnvelope: existingDetails,
+      occurredAt: new Date('2026-07-19T00:00:00Z'),
+    });
 
     await expect(inTransaction((transaction) => moderation().softDeletePackage(
       moderator,

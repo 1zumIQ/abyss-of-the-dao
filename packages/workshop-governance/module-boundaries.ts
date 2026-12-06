@@ -24,7 +24,6 @@ export default {
       'database.workshop.schema',
       'domain.entry-content.facts',
       'domain.mod-content',
-      'schema.canonical-json',
       'workshop-governance.identity.domain',
       'workshop-governance.identity.server',
       'workshop-governance.moderation.domain',

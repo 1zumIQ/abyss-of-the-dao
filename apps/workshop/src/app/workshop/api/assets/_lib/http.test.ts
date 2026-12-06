@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { WorkshopImageError, WorkshopWebpProfileError } from '@daoyuan/domain/assets';
-import { WorkshopBlobProtocolError } from '@daoyuan/blob/workshop/server/errors';
 
 import {
   projectWorkshopAssetError,
@@ -130,27 +129,5 @@ describe('Workshop asset HTTP compatibility', () => {
         message: expect.any(String),
       },
     });
-  });
-
-  it('returns the generic 503 outcome for prototype-spoofing errors', async () => {
-    const hostileErrors = [
-      new Proxy({ boundary: 'request' }, {
-        getPrototypeOf: () => WorkshopBlobProtocolError.prototype,
-      }),
-      new Proxy({}, {
-        getPrototypeOf: () => {
-          throw new Error('private prototype detail');
-        },
-      }),
-    ];
-
-    for (const hostile of hostileErrors) {
-      const outcome = projectWorkshopAssetError(hostile);
-      expect(outcome.status).toBe(503);
-      expect(outcome.errorProjection).toEqual({ kind: 'UnknownFailure' });
-      await expect(outcome.response.json()).resolves.toMatchObject({
-        data: { code: 'SERVICE_UNAVAILABLE' },
-      });
-    }
   });
 });

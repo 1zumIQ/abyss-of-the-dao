@@ -52,7 +52,8 @@ export function drawOpeningFortunes(draft: OpeningDraft, coreVersion: string, rn
   const lockedEro = next.random.selected.find((entry) => entry.kind === 'ero');
   const draw = (pool: readonly SourceFortune[], count: number, kind: 'normal' | 'ero', locked?: OpeningFortuneCandidate) => {
     let remaining = count;
-    if (locked) { generated.push(structuredClone(locked)); names.add(locked.fortune.name); remaining -= 1; }
+    // `locked` already belongs to `next`, this draw's own clone.
+    if (locked) { generated.push(locked); names.add(locked.fortune.name); remaining -= 1; }
     const indices = Array.from({ length: pool.length }, (_, index) => index);
     let added = 0;
     while (added < remaining && indices.length) {

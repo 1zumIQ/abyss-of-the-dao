@@ -26,6 +26,19 @@ import type { CatalogSearchSession } from '@/shared/search/search-session';
 import type { Route } from 'next';
 import { VERSION_LABELS, VERSION_SELECTOR_ORDER } from '@daoyuan/content/versioning';
 import { MOD_PACKAGE_ID, TEMPLATE_PACKAGE_ID, workshopEntryUuid } from '@/shared/testing/workshop-datasets';
+import { messages as galleryClientMessages } from './gallery-client-messages';
+import { messages as galleryComponentMessages } from './components/messages';
+import { messages as modalNavigationMessages } from '@/features/modal/navigation/messages';
+import { messages as preferenceMessages } from '@/features/preferences/messages';
+
+const galleryClient = (key: keyof typeof galleryClientMessages.en, parameters?: MessageParameters) =>
+  translate(galleryClientMessages, 'en', key, parameters);
+const galleryComponents = (key: keyof typeof galleryComponentMessages.en, parameters?: MessageParameters) =>
+  translate(galleryComponentMessages, 'en', key, parameters);
+const modalNavigation = (key: keyof typeof modalNavigationMessages.en, parameters?: MessageParameters) =>
+  translate(modalNavigationMessages, 'en', key, parameters);
+const prefs = (key: keyof typeof preferenceMessages.en, parameters?: MessageParameters) =>
+  translate(preferenceMessages, 'en', key, parameters);
 
 const pushMock = vi.hoisted(() => vi.fn());
 const replaceMock = vi.hoisted(() => vi.fn());
@@ -256,7 +269,7 @@ describe('Gallery application integration', () => {
     renderGallery();
 
     const linCard = await screen.findByTestId('character-card-林若悠');
-    const openLink = within(linCard).getByRole('link', { name: "View 林若悠 details" });
+    const openLink = within(linCard).getByRole('link', { name: galleryComponents('viewCharacterDetails', { p0: '林若悠' }) });
 
     expect(openLink).toHaveAttribute('href', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
 
@@ -273,7 +286,7 @@ describe('Gallery application integration', () => {
     renderGallery();
 
     const linCard = await screen.findByTestId('character-card-林若悠');
-    const openLink = within(linCard).getByRole('link', { name: "View 林若悠 details" });
+    const openLink = within(linCard).getByRole('link', { name: galleryComponents('viewCharacterDetails', { p0: '林若悠' }) });
 
     expect(openLink).toHaveAttribute('href', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
 
@@ -296,9 +309,9 @@ describe('Gallery application integration', () => {
       fireEvent.load(thumbnail);
     });
     const decodedThumbnailUrl = thumbnail.currentSrc || thumbnail.src;
-    await user.click(within(linCard).getByRole('link', { name: "View 林若悠 details" }));
+    await user.click(within(linCard).getByRole('link', { name: galleryComponents('viewCharacterDetails', { p0: '林若悠' }) }));
 
-    const dialog = screen.getByRole('dialog', { name: "Opening 林若悠 details" });
+    const dialog = screen.getByRole('dialog', { name: modalNavigation('openingCharacterDetails', { name: '林若悠' }) });
     expect(dialog).toBeInTheDocument();
     const modalThumbnail = within(dialog).getAllByAltText('').find((image) => (
       image.getAttribute('src') === decodedThumbnailUrl
@@ -307,7 +320,7 @@ describe('Gallery application integration', () => {
 
     await user.click(screen.getByRole('button', { name: "Cancel" }));
 
-    expect(screen.queryByRole('dialog', { name: "Opening 林若悠 details" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: modalNavigation('openingCharacterDetails', { name: '林若悠' }) })).not.toBeInTheDocument();
     expect(replaceMock).not.toHaveBeenCalledWith('/v51', MODAL_NAVIGATION_OPTIONS);
   });
 
@@ -317,7 +330,7 @@ describe('Gallery application integration', () => {
     renderGallery({ showModalInteractionSnapshot: true });
 
     const linCard = await screen.findByTestId('character-card-林若悠');
-    const openLink = within(linCard).getByRole('link', { name: "View 林若悠 details" });
+    const openLink = within(linCard).getByRole('link', { name: galleryComponents('viewCharacterDetails', { p0: '林若悠' }) });
 
     await user.click(openLink);
 
@@ -329,7 +342,7 @@ describe('Gallery application integration', () => {
     });
 
     window.history.replaceState({}, '', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
-    await user.click(within(linCard).getByRole('button', { name: "Add 林若悠 to favorites" }));
+    await user.click(within(linCard).getByRole('button', { name: prefs('favoriteCharacter', { p0: '林若悠' }) }));
 
     await waitFor(() => {
       const state = JSON.parse(screen.getByTestId('modal-interaction-snapshot').textContent ?? '{}') as {
@@ -362,7 +375,7 @@ describe('Gallery application integration', () => {
     expect(pushMock).toHaveBeenCalledWith('/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', MODAL_NAVIGATION_OPTIONS);
 
     window.history.replaceState({}, '', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
-    await user.click(within(linCard).getByRole('button', { name: "Add 林若悠 to favorites" }));
+    await user.click(within(linCard).getByRole('button', { name: prefs('favoriteCharacter', { p0: '林若悠' }) }));
 
     await waitFor(() => {
       const state = JSON.parse(screen.getByTestId('modal-interaction-snapshot').textContent ?? '{}') as {
@@ -389,7 +402,7 @@ describe('Gallery application integration', () => {
       expect(window.location.search).toBe('?sort=legacy&searchMode=fulltext&favorites=false&affiliation=');
     });
 
-    await user.click(screen.getByRole('button', { name: "Clear filters" }));
+    await user.click(screen.getByRole('button', { name: galleryComponents('clearFilters') }));
 
     await waitFor(() => {
       expect(window.location.search).toBe('?sort=legacy&searchMode=fulltext');
@@ -405,14 +418,14 @@ describe('Gallery application integration', () => {
     await waitFor(() => {
       expect(pushMock).toHaveBeenCalledWith('/modal/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89', MODAL_NAVIGATION_OPTIONS);
     });
-    expect(screen.getByRole('dialog', { name: "Opening 乔梦玉 details" })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: modalNavigation('openingCharacterDetails', { name: '乔梦玉' }) })).toBeInTheDocument();
   });
 
   it('prefetches the full modal route on card intent without manual image preloads', async () => {
     renderGallery();
 
     const linCard = await screen.findByTestId('character-card-林若悠');
-    const openLink = within(linCard).getByRole('link', { name: "View 林若悠 details" });
+    const openLink = within(linCard).getByRole('link', { name: galleryComponents('viewCharacterDetails', { p0: '林若悠' }) });
     const imageSrc = within(linCard).getByRole('img', { name: '林若悠' }).getAttribute('src') ?? '';
     expect(imageSrc).toBe('/fresh-lin.webp');
 
@@ -433,7 +446,7 @@ describe('Gallery application integration', () => {
     renderGallery();
 
     const linCard = await screen.findByTestId('character-card-林若悠');
-    const openLink = within(linCard).getByRole('link', { name: "View 林若悠 details" });
+    const openLink = within(linCard).getByRole('link', { name: galleryComponents('viewCharacterDetails', { p0: '林若悠' }) });
     const preventJsdomNavigation = (event: MouseEvent) => event.preventDefault();
 
     document.addEventListener('click', preventJsdomNavigation);
@@ -451,7 +464,7 @@ describe('Gallery application integration', () => {
   it('searches through the real hook and restores the unfiltered gallery when cleared', async () => {
     const user = userEvent.setup();
     renderGallery();
-    const searchbox = screen.getByRole('searchbox', { name: "Search characters" });
+    const searchbox = screen.getByRole('searchbox', { name: galleryClient('searchCharacters') });
     await user.type(searchbox, '   ');
     expect(screen.getByText('林若悠')).toBeInTheDocument();
     expect(screen.getByText('乔梦玉')).toBeInTheDocument();
@@ -468,15 +481,15 @@ describe('Gallery application integration', () => {
     let resolveSearch!: (result: ReturnType<typeof searchResult>) => void;
     searchMocks.search.mockImplementation(() => new Promise((resolve) => { resolveSearch = resolve; }));
     renderGallery();
-    const searchbox = screen.getByRole('searchbox', { name: "Search characters" });
+    const searchbox = screen.getByRole('searchbox', { name: galleryClient('searchCharacters') });
     await user.type(searchbox, '灵根设定');
     expect(await screen.findByRole('status')).toHaveTextContent("Loading search");
     expect(screen.getByRole('region', { name: "Character list" })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: "View 林若悠 details" })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: "View 乔梦玉 details" })).toBeInTheDocument();
-    expect(screen.queryByText("No matching characters")).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: galleryComponents('viewCharacterDetails', { p0: '林若悠' }) })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: galleryComponents('viewCharacterDetails', { p0: '乔梦玉' }) })).toBeInTheDocument();
+    expect(screen.queryByText(galleryComponents('noMatchingCharacters'))).not.toBeInTheDocument();
     await act(async () => resolveSearch(searchResult([1])));
-    await waitFor(() => expect(screen.queryByRole('link', { name: "View 乔梦玉 details" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole('link', { name: galleryComponents('viewCharacterDetails', { p0: '乔梦玉' }) })).not.toBeInTheDocument());
     await user.clear(searchbox);
     await waitFor(() => expect(window.location.search).toBe(''));
   });
@@ -485,15 +498,15 @@ describe('Gallery application integration', () => {
     const user = userEvent.setup();
     searchMocks.search.mockImplementation(async () => ({ status: 'unavailable', reason: 'provider-failed' }));
     renderGallery();
-    const searchbox = screen.getByRole('searchbox', { name: "Search characters" });
+    const searchbox = screen.getByRole('searchbox', { name: galleryClient('searchCharacters') });
     await user.type(searchbox, '灵根设定');
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent("Full-text search unavailable");
     searchMocks.search.mockResolvedValue(searchResult([1]));
     await user.click(within(alert).getByRole('button', { name: "Reload" }));
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
-    expect(screen.getByRole('link', { name: "View 林若悠 details" })).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: "View 乔梦玉 details" })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: galleryComponents('viewCharacterDetails', { p0: '林若悠' }) })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: galleryComponents('viewCharacterDetails', { p0: '乔梦玉' }) })).not.toBeInTheDocument();
     await user.clear(searchbox);
     await waitFor(() => expect(window.location.search).toBe(''));
   });
@@ -505,7 +518,7 @@ describe('Gallery application integration', () => {
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
     expect(screen.getByText('乔梦玉')).toBeInTheDocument();
 
-    const searchbox = screen.getByRole('searchbox', { name: "Search characters" });
+    const searchbox = screen.getByRole('searchbox', { name: galleryClient('searchCharacters') });
     await user.type(searchbox, '阵天宗');
 
     await waitFor(() => {
@@ -547,7 +560,7 @@ describe('Gallery application integration', () => {
       expect(screen.getAllByTestId(/^character-card-/).length).toBeGreaterThan(0);
     });
 
-    const searchbox = screen.getByRole('searchbox', { name: "Search characters" });
+    const searchbox = screen.getByRole('searchbox', { name: galleryClient('searchCharacters') });
     await user.type(searchbox, '唯一检索关键词');
 
     expect(await screen.findByTestId('character-card-测试角色47')).toBeInTheDocument();
@@ -570,11 +583,11 @@ describe('Gallery application integration', () => {
     await user.click(within(affiliationGroup).getByRole('button', { name: "Clear" }));
 
     expect(screen.getByText("0/2 characters")).toBeInTheDocument();
-    expect(screen.getByText("No matching characters")).toBeInTheDocument();
+    expect(screen.getByText(galleryComponents('noMatchingCharacters'))).toBeInTheDocument();
     expect(screen.queryByText('林若悠')).not.toBeInTheDocument();
     expect(screen.queryByText('乔梦玉')).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: "Clear filters" }));
+    await user.click(screen.getByRole('button', { name: galleryComponents('clearFilters') }));
 
     expect(await screen.findByText("2/2 characters")).toBeInTheDocument();
     expect(screen.getByText('林若悠')).toBeInTheDocument();
@@ -586,7 +599,7 @@ describe('Gallery application integration', () => {
     renderGallery();
 
     const linCard = await screen.findByTestId('character-card-林若悠');
-    await user.click(within(linCard).getByRole('button', { name: "Add 林若悠 to favorites" }));
+    await user.click(within(linCard).getByRole('button', { name: prefs('favoriteCharacter', { p0: '林若悠' }) }));
 
     await waitFor(() => {
       expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(
@@ -771,7 +784,7 @@ describe('Gallery with the Workshop source', () => {
     window.history.replaceState({}, '', '/characters/workshop?gender=%E7%94%B7');
     renderGallery({ initialData: workshopData, searchSession: null, rankingsHref: undefined, showModalInteractionSnapshot: true });
 
-    const link = await screen.findByRole('link', { name: 'View Su details' });
+    const link = await screen.findByRole('link', { name: galleryComponents('viewCharacterDetails', { p0: 'Su' }) });
     expect(link).toHaveAttribute('href', `/characters/workshop/${workshopEntryUuid(4)}`);
     fireEvent.click(link);
 
@@ -825,7 +838,7 @@ describe('Gallery with the Workshop source', () => {
   it('offers no package filter for a gallery of one package', async () => {
     renderWorkshopGallery({ ...workshopData, packages: workshopData.packages.slice(0, 1), characters: [lin, su] });
 
-    expect(await screen.findByRole('link', { name: 'View Lin details' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: galleryComponents('viewCharacterDetails', { p0: 'Lin' }) })).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Package' })).not.toBeInTheDocument();
   });
 
@@ -857,7 +870,7 @@ describe('Gallery with the Workshop source', () => {
   it('offers no filter group for a facet with nothing to choose from', async () => {
     renderWorkshopGallery({ ...workshopData, characters: [mayor] });
 
-    expect(await screen.findByRole('link', { name: 'View Mayor details' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: galleryComponents('viewCharacterDetails', { p0: 'Mayor' }) })).toBeInTheDocument();
     expect(within(screen.getByRole('group', { name: 'Gender' })).getAllByRole('checkbox')).toHaveLength(1);
     expect(screen.queryByRole('group', { name: 'Sect / faction' })).not.toBeInTheDocument();
   });
@@ -893,7 +906,7 @@ describe('Gallery with the Workshop source', () => {
     });
     const { unmount } = renderWorkshopGallery(workshopData, workshopSession);
 
-    await user.type(screen.getByRole('searchbox', { name: 'Search characters' }), 'healer');
+    await user.type(screen.getByRole('searchbox', { name: galleryClient('searchCharacters') }), 'healer');
     await waitFor(() => expect(shownCharacters()).toEqual(['Mayor', 'Su']));
     expect(searchMocks.get).toHaveBeenCalledWith(
       { sourceVersion: 'workshop', scope: 'characters' },
@@ -908,7 +921,7 @@ describe('Gallery with the Workshop source', () => {
     // Without the catalog's Workshop search, a query the URL still names is ignored.
     searchMocks.get.mockClear();
     renderWorkshopGallery();
-    expect(await screen.findByRole('link', { name: 'View Lin details' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: galleryComponents('viewCharacterDetails', { p0: 'Lin' }) })).toBeInTheDocument();
     expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
     expect(searchMocks.get).not.toHaveBeenCalled();
   });
@@ -917,7 +930,7 @@ describe('Gallery with the Workshop source', () => {
     const user = userEvent.setup();
     renderWorkshopGallery();
 
-    await user.click(within(await screen.findByTestId('character-card-Su')).getByRole('button', { name: 'Add Su to favorites' }));
+    await user.click(within(await screen.findByTestId('character-card-Su')).getByRole('button', { name: prefs('favoriteCharacter', { p0: 'Su' }) }));
     await waitFor(() => {
       expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(encodeFavoriteListPreference([su.entryId]));
     });
@@ -928,6 +941,6 @@ describe('Gallery with the Workshop source', () => {
   it('shows the gallery\'s empty state for a catalog without Workshop characters', async () => {
     renderWorkshopGallery({ ...workshopData, packages: [], characters: [] });
 
-    expect(await screen.findByText('No matching characters')).toBeInTheDocument();
+    expect(await screen.findByText(galleryComponents('noMatchingCharacters'))).toBeInTheDocument();
   });
 });

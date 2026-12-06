@@ -47,12 +47,15 @@ describe('module boundary verification', () => {
       'src/app/client.ts': "'use client';\nimport { secret } from './secret';\nvoid secret;\n",
       'src/app/secret.ts': "import 'server-only';\nexport { value as secret } from './value';\n",
       'src/app/value.ts': "import './secret';\nexport const value = 1;\n",
+      'src/app/other-client.ts': "'use client';\nimport './value';\n",
     }, (projectRoot) => {
       const report = evaluateModuleBoundaries(buildGraph(projectRoot), emptyConfig);
-      expect(report.issues.map((issue) => issue.rule)).toEqual(expect.arrayContaining([
-        'client-runtime-poisoning',
-        'file-cycle',
-      ]));
+      expect(report.issues.some(({ rule }) => rule === 'file-cycle')).toBe(true);
+      expect(report.issues.filter(({ rule }) => rule === 'client-runtime-poisoning')
+        .map(({ from, to }) => [from, to])).toEqual([
+        ['src/app/client.ts', 'src/app/secret.ts'],
+        ['src/app/other-client.ts', 'src/app/secret.ts'],
+      ]);
     });
   });
 

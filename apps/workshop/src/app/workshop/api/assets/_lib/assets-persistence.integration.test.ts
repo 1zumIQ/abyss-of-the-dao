@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import sharp from 'sharp';
 
@@ -17,14 +17,10 @@ import {
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import { WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION } from '@daoyuan/domain/dymod/contracts';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
-import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type { WorkshopBlobPlatformPort } from '@daoyuan/blob/workshop';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
-import {
-  createWorkshopPGliteTestDatabase,
-  withReplicaFixtureWrites,
-} from '@daoyuan/database/testing/workshop/pglite';
+import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
 import { asServerOwnedPathname, buildPrivateImageBlobPathname } from '@daoyuan/blob/workshop';
 import {
   createDrizzleWorkshopImagePreviewPersistence,
@@ -43,6 +39,12 @@ import { normalizeWorkshopImage } from '@daoyuan/assets/server/image-normalizer'
 import { createWorkshopImageNormalizationOperations } from '@daoyuan/assets/server/normalization-operations';
 import { unwrapImagePersistenceResult } from '@daoyuan/assets/server/operation-primitives';
 import { createWorkshopImageUploadOperations } from '@daoyuan/assets/server/upload-operations';
+
+import {
+  createFixedActorRequestIdentity,
+  seedWorkshopAccounts,
+  openWorkshopPersistenceDatabasePerTest,
+} from '../../../../../../tooling/testing/workshop-persistence-fixture';
 
 const draftUpdates = Object.freeze({ apply: applyDraftUpdate });
 
@@ -70,25 +72,30 @@ const adminActor: WorkshopActor = {
   roles: ['admin'],
 };
 
-let testDatabase: WorkshopPGliteTestDatabase;
+const testDatabase = openWorkshopPersistenceDatabasePerTest();
+const { inTransaction } = testDatabase;
 let database: WorkshopPGliteTestDatabase['database'];
 
 beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
   database = testDatabase.database;
-  await database.exec(`
-    insert into workshop_publisher_profiles (
-      profile_id, discord_subject_key, publisher_id,
-      last_known_username, last_known_display_name
-    ) values (
-      '${profileId}', 'dsk_v1_${'c'.repeat(64)}', '${publisherId}', 'snow', 'Snow'
-    ), (
-      '${adminProfileId}', 'dsk_v1_${'f'.repeat(64)}', '${adminPublisherId}', 'admin', 'Admin'
-    );
-    insert into workshop_profile_usage (profile_id) values ('${profileId}'), ('${adminProfileId}');
-  `);
+  await seedWorkshopAccounts(testDatabase, [
+    {
+      profileId,
+      discordSubjectKey: `dsk_v1_${'c'.repeat(64)}`,
+      publisherId,
+      lastKnownUsername: 'snow',
+      lastKnownDisplayName: 'Snow',
+    },
+    {
+      profileId: adminProfileId,
+      discordSubjectKey: `dsk_v1_${'f'.repeat(64)}`,
+      publisherId: adminPublisherId,
+      lastKnownUsername: 'admin',
+      lastKnownDisplayName: 'Admin',
+    },
+  ]);
   const authoringIds = [packageRecordId, workItemId, draftId][Symbol.iterator]();
-  await testDatabase.execute((db) => db.transaction((transaction) => createWorkshopPackageDraft(
+  await inTransaction((transaction) => createWorkshopPackageDraft(
     actor,
     transaction,
     'mod',
@@ -97,18 +104,8 @@ beforeEach(async () => {
       data: { clientRequestId, displayName: 'Snow', slug: 'snow' },
     },
     () => authoringIds.next().value!,
-  )));
+  ));
 });
-
-afterEach(async () => {
-  await testDatabase.close();
-});
-
-function inTransaction<Result>(
-  operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
-): Promise<Result> {
-  return testDatabase.execute((db) => db.transaction(operation));
-}
 
 type AssetTestOperationsOptions = Readonly<{
   blobPlatform: WorkshopBlobPlatformPort;
@@ -127,18 +124,7 @@ function createAssetTestOperations(options: AssetTestOperationsOptions) {
   const now = options.now ?? (() => new Date());
   const operationActor = options.actor ?? actor;
   const requestFor = () => new Request('https://workshop.example/workshop/api/assets/test');
-  const requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction> = {
-    readActor: async () => operationActor,
-    async withExistingActor(_request, callback) {
-      const result = await inTransaction(transaction => callback(operationActor, transaction));
-      return { actor: operationActor, created: false, lookupKeyRotated: false, result };
-    },
-    async withMutationActor(_request, mutation) {
-      const decision = await inTransaction(transaction => mutation(operationActor, transaction));
-      if (decision.status === 'rollback') throw decision.error;
-      return { actor: operationActor, created: false, lookupKeyRotated: false, result: decision.value };
-    },
-  };
+  const requestIdentity = createFixedActorRequestIdentity(operationActor, inTransaction);
   const uploadPersistence = createDrizzleWorkshopImageUploadPersistence(drizzleDraftAdmission);
   const normalizationPersistence = createDrizzleWorkshopImageNormalizationPersistence(drizzleDraftAdmission);
   const attachmentPersistence = createDrizzleWorkshopImageAttachmentPersistence(drizzleDraftAdmission, draftUpdates);

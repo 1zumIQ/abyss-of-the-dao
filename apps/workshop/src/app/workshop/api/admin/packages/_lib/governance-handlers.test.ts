@@ -5,6 +5,12 @@ import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/ident
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import {
+  expectPrivateNoStore,
+  inexactZoneFlagEnvironment,
+  workshopRequest,
+} from '@/app/workshop/api/_lib/__tests__/handler-http';
+
+import {
   createPackageGovernanceHandlers,
   parsePackageGovernanceQuery,
 } from './governance-handlers';
@@ -31,7 +37,7 @@ const moderator: WorkshopActor = {
 };
 
 function request(query = ''): Request {
-  return new Request(`https://daoyuan.example/workshop/api/admin/packages${query}`);
+  return workshopRequest(`/workshop/api/admin/packages${query}`);
 }
 
 function requestIdentity(): WorkshopRequestIdentity<WorkshopDatabaseTransaction> {
@@ -107,8 +113,7 @@ describe('Workshop package governance HTTP handlers', () => {
       request('?packageType=dlc&deletion=deleted'),
     );
     expect(response.status).toBe(200);
-    expect(response.headers.get('cache-control')).toBe('private, no-store');
-    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
+    expectPrivateNoStore(response);
     expect(response.headers.get('cross-origin-resource-policy')).toBe('same-origin');
     await expect(response.json()).resolves.toMatchObject({
       schemaVersion: 1,
@@ -141,7 +146,7 @@ describe('Workshop package governance HTTP handlers', () => {
     const handlers = createPackageGovernanceHandlers({
       requestIdentity: identity,
       requirePrimarySession: allowPrimarySession,
-      environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' },
+      environment: inexactZoneFlagEnvironment,
     });
     const response = await handlers.listPublishedPackages(request());
     expect(response.status).toBe(404);
@@ -161,7 +166,7 @@ describe('Workshop package governance HTTP handlers', () => {
     expect(response.status).toBe(403);
     expect(response.headers.get('cross-origin-resource-policy')).toBe('same-origin');
     const body = await response.text();
-    expect(body).toContain('FORBIDDEN');
+    expect(JSON.parse(body)).toMatchObject({ data: { code: 'FORBIDDEN' } });
     expect(body).not.toContain('private role state');
   });
 });

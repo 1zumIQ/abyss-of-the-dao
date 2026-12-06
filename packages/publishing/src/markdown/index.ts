@@ -186,10 +186,7 @@ export async function renderCharacterMarkdown(data: CharacterMarkdownData): Prom
     ['Female portrait', femalePortrait],
   ]);
   const linkedProfile = await linkMarkdownTerms(normalizeMarkdownContent(character.rawText), {
-    targets: [
-      ...characterTargets(siteUrl, version, data.charactersForNavigation),
-      ...loreTargets(siteUrl, version, data.loreEntriesForLinks),
-    ],
+    matcher: versionTermMatcher(siteUrl, version, data.charactersForNavigation, data.loreEntriesForLinks),
     excludeTerms: new Set([canonicalName, ...character.aliases]),
   });
 
@@ -224,10 +221,7 @@ export async function renderLoreMarkdown(data: LoreMarkdownData): Promise<string
     ['Keys', nonEmptyArray(entry.keys).join(', ')],
   ]);
   const linkedEntry = await linkMarkdownTerms(normalizeMarkdownContent(entry.rawText), {
-    targets: [
-      ...characterTargets(siteUrl, version, data.characterLinks),
-      ...loreTargets(siteUrl, version, data.loreEntriesForLinks),
-    ],
+    matcher: versionTermMatcher(siteUrl, version, data.characterLinks, data.loreEntriesForLinks),
     excludeTerms: new Set([entry.title, ...entry.keys]),
   });
 
@@ -309,10 +303,16 @@ function entriesByPackage<Entry extends Readonly<{ packageId: string }>>(
   packages: readonly Readonly<{ packageId: string; title: string }>[],
   entries: readonly Entry[],
 ): readonly Readonly<{ packageId: string; title: string; entries: readonly Entry[] }>[] {
+  const byPackage = new Map<string, Entry[]>();
+  for (const entry of entries) {
+    const packageEntries = byPackage.get(entry.packageId);
+    if (packageEntries) packageEntries.push(entry);
+    else byPackage.set(entry.packageId, [entry]);
+  }
   return packages.map(({ packageId, title }) => ({
     packageId,
     title,
-    entries: entries.filter((entry) => entry.packageId === packageId),
+    entries: byPackage.get(packageId) ?? [],
   }));
 }
 
@@ -355,7 +355,9 @@ function workshopSitemapSections(siteUrl: URL, indexes: WorkshopMarkdownSitemapI
       parts.push(`### ${workshopPackage.title}`, packageLink('lore', 'Package Lore', workshopPackage.packageId));
       const categories = new Map<string, string[]>();
       for (const entry of workshopPackage.entries) {
-        categories.set(entry.category, [...categories.get(entry.category) ?? [], link('lore', entry)]);
+        const links = categories.get(entry.category);
+        if (links) links.push(link('lore', entry));
+        else categories.set(entry.category, [link('lore', entry)]);
       }
       for (const [category, links] of categories) parts.push(`#### ${category}`, links.join('\n'));
     }
@@ -500,10 +502,56 @@ function joinMarkdownParts(parts: readonly string[]): string {
     .join('\n\n');
 }
 
+type TermLinkCharacter = Pick<CharacterNavigationEntry, 'name' | 'aliases'>;
+type TermLinkLoreEntry = Pick<LoreIndexEntry, 'id' | 'category' | 'title' | 'keys'>;
+
+type CachedVersionTermMatcher = {
+  /** The link sources the matcher was built from, serialized. */
+  sources: string;
+  matcher: ResolvedTermMatcher<AutoLinkTarget>;
+};
+
+/** Most site URL and version pairs a process serves; older matchers are rebuilt on demand. */
+const VERSION_TERM_MATCHER_LIMIT = 16;
+const versionTermMatchers = new Map<string, CachedVersionTermMatcher>();
+
+/**
+ * The term matcher over a version's characters and Lore entries. Every detail
+ * page of a version links the same terms, so the matcher is built once per
+ * site URL, version and link sources; a page's own names are excluded per
+ * match instead.
+ */
+function versionTermMatcher(
+  siteUrl: URL,
+  version: VersionKey,
+  characters: readonly TermLinkCharacter[],
+  loreEntries: readonly TermLinkLoreEntry[],
+): ResolvedTermMatcher<AutoLinkTarget> {
+  const key = `${siteUrl.href}\n${version}`;
+  const sources = JSON.stringify([
+    characters.map(({ name, aliases }) => [name, aliases]),
+    loreEntries.map(({ id, category, title, keys }) => [id, category, title, keys]),
+  ]);
+  const cached = versionTermMatchers.get(key);
+  if (cached?.sources === sources) return cached.matcher;
+
+  const matcher = createResolvedTermMatcher([
+    ...characterTargets(siteUrl, version, characters),
+    ...loreTargets(siteUrl, version, loreEntries),
+  ]);
+  versionTermMatchers.delete(key);
+  versionTermMatchers.set(key, { sources, matcher });
+  if (versionTermMatchers.size > VERSION_TERM_MATCHER_LIMIT) {
+    const oldest = versionTermMatchers.keys().next();
+    if (!oldest.done) versionTermMatchers.delete(oldest.value);
+  }
+  return matcher;
+}
+
 function characterTargets(
   siteUrl: URL,
   version: VersionKey,
-  characters: readonly Pick<CharacterNavigationEntry, 'name' | 'aliases'>[],
+  characters: readonly TermLinkCharacter[],
 ): AutoLinkTarget[] {
   return characters.map((character) => ({
     id: `character:${character.name}`,
@@ -518,7 +566,7 @@ function characterTargets(
 function loreTargets(
   siteUrl: URL,
   version: VersionKey,
-  entries: readonly Pick<LoreIndexEntry, 'id' | 'category' | 'title' | 'keys'>[],
+  entries: readonly TermLinkLoreEntry[],
 ): AutoLinkTarget[] {
   return entries.map((entry) => ({
     id: `lore:${entry.category}:${entry.id}`,
@@ -532,15 +580,13 @@ function loreTargets(
 }
 
 async function linkMarkdownTerms(markdown: string, options: {
-  targets: readonly AutoLinkTarget[];
+  matcher: ResolvedTermMatcher<AutoLinkTarget>;
   excludeTerms: ReadonlySet<string>;
 }): Promise<string> {
-  const matcher = createResolvedTermMatcher(linkableTargets(options.targets, options.excludeTerms));
-
   const processor = unified()
     .use(remarkParse)
     .use(() => (tree: Root) => {
-      linkTextNodes(tree, matcher);
+      linkTextNodes(tree, options.matcher, options.excludeTerms);
     })
     .use(remarkStringify, {
       bullet: '-',
@@ -552,18 +598,11 @@ async function linkMarkdownTerms(markdown: string, options: {
   return String(file).trim();
 }
 
-function linkableTargets(targets: readonly AutoLinkTarget[], excludeTerms: ReadonlySet<string>): AutoLinkTarget[] {
-  return targets
-    .map((target) => ({
-      ...target,
-      terms: target.terms
-        .map((term) => term.trim())
-        .filter((term) => term && !excludeTerms.has(term)),
-    }))
-    .filter((target) => target.terms.length > 0);
-}
-
-function linkTextNodes(tree: Root, matcher: ResolvedTermMatcher<AutoLinkTarget>) {
+function linkTextNodes(
+  tree: Root,
+  matcher: ResolvedTermMatcher<AutoLinkTarget>,
+  excludeTerms: ReadonlySet<string>,
+) {
   visit(tree, (node, index, parent) => {
     if (node.type === 'link' || node.type === 'linkReference' || node.type === 'code' || node.type === 'inlineCode') {
       return SKIP;
@@ -571,7 +610,7 @@ function linkTextNodes(tree: Root, matcher: ResolvedTermMatcher<AutoLinkTarget>)
 
     if (node.type !== 'text' || !parent || index == null || !Array.isArray(parent.children)) return;
 
-    const parts = splitTextNode(node, matcher);
+    const parts = splitTextNode(node, matcher, excludeTerms);
     if (!parts) return;
 
     parent.children.splice(index, 1, ...parts);
@@ -579,8 +618,12 @@ function linkTextNodes(tree: Root, matcher: ResolvedTermMatcher<AutoLinkTarget>)
   });
 }
 
-function splitTextNode(node: Text, matcher: ResolvedTermMatcher<AutoLinkTarget>): PhrasingContent[] | null {
-  const matches = matcher.findMatches(node.value);
+function splitTextNode(
+  node: Text,
+  matcher: ResolvedTermMatcher<AutoLinkTarget>,
+  excludeTerms: ReadonlySet<string>,
+): PhrasingContent[] | null {
+  const matches = matcher.findMatches(node.value, { excludeTerms });
   if (matches.length === 0) return null;
 
   const parts: PhrasingContent[] = [];

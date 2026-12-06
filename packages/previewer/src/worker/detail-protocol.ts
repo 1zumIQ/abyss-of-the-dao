@@ -104,6 +104,17 @@ export type WorkshopLocalPreviewDetailErrorCode = z.infer<
   typeof workshopLocalPreviewDetailErrorCodeSchema
 >;
 
+/**
+ * Whether a message claims the selected-detail lineage. Its decoder still
+ * validates the whole message; this only routes it without a failed parse.
+ */
+export function isWorkshopLocalPreviewDetailMessage(input: unknown): boolean {
+  return typeof input === 'object'
+    && input !== null
+    && (input as Readonly<{ channel?: unknown }>).channel
+      === 'local-preview-detail';
+}
+
 export function encodeWorkshopLocalPreviewDetailRequest(
   input: WorkshopLocalPreviewDetailRequest,
 ): WorkshopLocalPreviewDetailRequest {

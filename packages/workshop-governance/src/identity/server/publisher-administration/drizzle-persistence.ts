@@ -9,6 +9,10 @@ import {
   workshopActorSchema,
   workshopAdminSearchPattern,
   workshopPublisherAdministrationAuditCodec,
+  workshopPublisherListReadModelSchemaV1,
+  workshopPublisherDetailReadModelSchemaV1,
+  workshopPublisherPunishmentHistoryReadModelSchemaV1,
+  workshopPublisherRoleHistoryReadModelSchemaV1,
   workshopPublisherWorkSchemaV1,
   workshopSecurityAuditCodec,
   type WorkshopActor,
@@ -822,7 +826,7 @@ WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
         readRolesByProfile(transaction, profileIds),
         readPackageCounts(transaction, profileIds),
       ]);
-      return Object.freeze({
+      return workshopPublisherListReadModelSchemaV1.parse({
         items: page.map((profile) => summaryFromRow(
           profile,
           roles.get(profile.profileId) ?? [],
@@ -842,7 +846,7 @@ WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
         readRolesByProfile(transaction, [profile.profileId]),
         readPackageCounts(transaction, [profile.profileId]),
       ]);
-      return Object.freeze({
+      return workshopPublisherDetailReadModelSchemaV1.parse({
         ...summaryFromRow(
           profile,
           roles.get(profile.profileId) ?? [],
@@ -958,7 +962,7 @@ WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
         });
       });
       const cursorSource = rows.length > query.limit ? page.at(-1) : undefined;
-      return Object.freeze({
+      return workshopPublisherPunishmentHistoryReadModelSchemaV1.parse({
         publisherId,
         securityRevision: target.securityRevision,
         items,
@@ -1064,7 +1068,7 @@ WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
         });
       });
       const cursorSource = rows.length > query.limit ? page.at(-1) : undefined;
-      return Object.freeze({
+      return workshopPublisherRoleHistoryReadModelSchemaV1.parse({
         publisherId,
         securityRevision: target.securityRevision,
         currentRoles: canonicalRoles(roles.get(target.profileId) ?? []),

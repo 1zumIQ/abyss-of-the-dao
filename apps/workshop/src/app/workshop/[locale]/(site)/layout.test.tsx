@@ -18,7 +18,10 @@ import {
   vi,
 } from 'vitest';
 
+import { translate } from '@daoyuan/i18n/core';
+import { uiMessages } from '@daoyuan/ui/messages';
 import { useWorkshopBrowserAuth } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
+import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
 
 import WorkshopConsumerLayout from './(consumer)/layout';
 import WorkshopLayout from './layout';
@@ -62,7 +65,7 @@ vi.mock(
             >
               Read Tavern character
             </button>
-            <output data-testid="card-name">{cardName}</output>
+            <output aria-label="Card name">{cardName}</output>
             {children}
           </section>
         );
@@ -98,11 +101,15 @@ function sessionResponse(data: unknown): Response {
 function AuthRevisionProbe() {
   const { snapshot } = useWorkshopBrowserAuth();
   return (
-    <output data-testid="auth-revision">
+    <output aria-label="Auth revision">
       {snapshot.sessionRevision}
     </output>
   );
 }
+
+// The settings dialog hides the page behind it from the accessibility tree while it is open.
+const cardName = () => screen.getByRole('status', { name: 'Card name', hidden: true });
+const authRevision = () => screen.getByRole('status', { name: 'Auth revision', hidden: true });
 
 describe('Workshop root layout lifecycle', () => {
   beforeEach(() => {
@@ -129,16 +136,19 @@ describe('Workshop root layout lifecycle', () => {
       </WorkshopLayout></NuqsTestingAdapter>,
     );
 
-    expect(screen.getByTestId('auth-revision')).toHaveTextContent('0');
+    expect(authRevision()).toHaveTextContent('0');
     fireEvent.click(screen.getByRole('button', {
       name: 'Read Tavern character',
     }));
-    expect(screen.getByTestId('card-name')).toHaveTextContent('《道渊》v5.2');
+    expect(cardName()).toHaveTextContent('《道渊》v5.2');
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      fireEvent.click(screen.getByRole('button', {
+        name: translate(workshopShellMessages, 'en', 'workshopheader.settings'),
+      }));
     });
 
+    // The account settings dialog's catalog is private to @daoyuan/ui.
     expect(await screen.findByRole('button', {
       name: 'Sign in with Discord',
     })).toBeInTheDocument();
@@ -149,20 +159,19 @@ describe('Workshop root layout lifecycle', () => {
         cache: 'no-store',
       }),
     ));
-    await waitFor(() => expect(screen.getByTestId('auth-revision'))
-      .toHaveTextContent('1'));
+    await waitFor(() => expect(authRevision()).toHaveTextContent('1'));
 
-    expect(screen.getByTestId('card-name')).toHaveTextContent('《道渊》v5.2');
+    expect(cardName()).toHaveTextContent('《道渊》v5.2');
     expect(lifecycle.previewMounted).toHaveBeenCalledTimes(1);
     expect(lifecycle.previewUnmounted).not.toHaveBeenCalled();
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+      fireEvent.click(screen.getByRole('button', { name: translate(uiMessages, 'en', 'close') }));
     });
     await waitFor(() => expect(screen.queryByRole('dialog'))
       .not.toBeInTheDocument());
 
-    expect(screen.getByTestId('card-name')).toHaveTextContent('《道渊》v5.2');
+    expect(cardName()).toHaveTextContent('《道渊》v5.2');
     expect(lifecycle.previewMounted).toHaveBeenCalledTimes(1);
     expect(lifecycle.previewUnmounted).not.toHaveBeenCalled();
   });

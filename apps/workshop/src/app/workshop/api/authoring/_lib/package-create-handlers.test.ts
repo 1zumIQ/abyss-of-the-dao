@@ -1,31 +1,22 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
-import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
-import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';
 import { recordFailurePhase } from '@daoyuan/monitoring/failure-phase';
-import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
+import {
+  collectFailureReports,
+  enabledWorkshopEnvironment as environment,
+  expectRefusedBeforeInput,
+  inexactZoneFlagEnvironment,
+  jsonMutationRequest,
+} from '@/app/workshop/api/_lib/__tests__/handler-http';
 
 import { createWorkshopPackageCreateHttpHandlers } from './package-create-handlers';
 
-const origin = 'https://daoyuan.example';
-const environment = Object.freeze({
-  DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
-  PUBLIC_SITE_ORIGIN: origin,
-});
 const clientRequestId = '01890d57-02d8-7cc1-98a1-123456789abf';
 
 function request(body: unknown): Request {
-  return new Request(`${origin}/workshop/api/authoring/mods`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      Origin: origin,
-      'Sec-Fetch-Site': 'same-origin',
-    },
-    body: JSON.stringify(body),
-  });
+  return jsonMutationRequest('/workshop/api/authoring/mods', body);
 }
 
 function requestIdentity(error = new Error('Unexpected identity mutation')) {
@@ -36,19 +27,12 @@ function requestIdentity(error = new Error('Unexpected identity mutation')) {
   } satisfies WorkshopRequestIdentity<WorkshopDatabaseTransaction>;
 }
 
-afterEach(() => installWorkshopFailureReporter(() => undefined));
-
 describe('Workshop package-create HTTP handlers', () => {
   it.each([
     ['createMod', 'create_mod'],
     ['createDlc', 'create_dlc'],
   ] as const)('keeps the %s operation on an early configuration failure', async (handlerName, operation) => {
-    const reports: SanitizedWorkshopFailure[] = [];
-    installWorkshopFailureReporter((error, context) => {
-      const report = reportWorkshopServerFailure(error, 'cloudflare-worker', context);
-      if (report) reports.push(report);
-      return report;
-    });
+    const reports = collectFailureReports();
     const identity = requestIdentity();
     const handlers = createWorkshopPackageCreateHttpHandlers({
       requestIdentity: identity,
@@ -58,8 +42,7 @@ describe('Workshop package-create HTTP handlers', () => {
 
     const response = await handlers[handlerName](currentRequest);
 
-    expect(response.status).toBe(503);
-    expect(currentRequest.bodyUsed).toBe(false);
+    await expectRefusedBeforeInput(response, { request: currentRequest }, 503, 'SERVICE_UNAVAILABLE');
     expect(identity.withMutationActor).not.toHaveBeenCalled();
     expect(reports).toHaveLength(1);
     expect(reports[0]).toMatchObject({
@@ -71,31 +54,28 @@ describe('Workshop package-create HTTP handlers', () => {
     expect(response.headers.get('X-Workshop-Failure-Id')).toBe(reports[0]!.failureId);
   });
 
-  it('checks the exact zone flag before consuming the body or opening identity mutation', async () => {
-    const identity = requestIdentity();
-    const handlers = createWorkshopPackageCreateHttpHandlers({
-      requestIdentity: identity,
-      environment: { ...environment, DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' },
-    });
-    const currentRequest = request({
-      schemaVersion: 1,
-      data: { clientRequestId, displayName: 'Snow', slug: 'snow' },
-    });
+  it.each(['createMod', 'createDlc'] as const)(
+    'checks the exact zone flag before %s consumes the body or opens identity mutation',
+    async (handlerName) => {
+      const identity = requestIdentity();
+      const handlers = createWorkshopPackageCreateHttpHandlers({
+        requestIdentity: identity,
+        environment: { ...environment, ...inexactZoneFlagEnvironment },
+      });
+      const currentRequest = request({
+        schemaVersion: 1,
+        data: { clientRequestId, displayName: 'Snow', slug: 'snow' },
+      });
 
-    const response = await handlers.createMod(currentRequest);
+      const response = await handlers[handlerName](currentRequest);
 
-    expect(response.status).toBe(404);
-    expect(currentRequest.bodyUsed).toBe(false);
-    expect(identity.withMutationActor).not.toHaveBeenCalled();
-  });
+      await expectRefusedBeforeInput(response, { request: currentRequest }, 404, 'NOT_FOUND');
+      expect(identity.withMutationActor).not.toHaveBeenCalled();
+    },
+  );
 
   it('maps only the known package-slug constraint to the stable conflict response', async () => {
-    const reports: SanitizedWorkshopFailure[] = [];
-    installWorkshopFailureReporter((error, context) => {
-      const report = reportWorkshopServerFailure(error, 'cloudflare-worker', context);
-      if (report) reports.push(report);
-      return report;
-    });
+    const reports = collectFailureReports();
     const error = Object.assign(new Error('private SQL and unique conflict detail'), {
       code: '23505',
       constraint: 'workshop_packages_mod_owner_slug_unique',

@@ -7,7 +7,7 @@ import {
 } from '@daoyuan/content/versioning';
 import { catalogDataPackageRoot, monorepoRoot } from '@daoyuan/data/paths';
 
-import { loadExtractionConfig } from '@daoyuan/data/extraction-config';
+import { loadExtractionConfig, type CompiledExtractionConfig } from '@daoyuan/data/extraction-config';
 
 /**
  * Registered catalog source inputs and their Git provenance: the commit that
@@ -26,20 +26,22 @@ export function getImagesPathForVersion(version: ConcreteVersionKey): string {
 
 /** The inputs one version's own content comes from: its card and, when it reads one, its images snapshot. */
 export function catalogVersionSourceInputs(version: ConcreteVersionKey): string[] {
+  return sourceInputsForExtraction(version, loadExtractionConfig(version));
+}
+
+export function sourceInputsForExtraction(
+  version: ConcreteVersionKey,
+  { imageDiscovery }: CompiledExtractionConfig,
+): string[] {
   return [
     getSourcePathForVersion(version),
-    ...(loadExtractionConfig(version).imageDiscovery === 'images-json'
+    ...(imageDiscovery === 'images-json'
       ? [getImagesPathForVersion(version)]
       : []),
   ];
 }
 
-function getSourceDateEpochTimestamp(): Date | undefined {
-  const sourceDateEpoch = process.env.SOURCE_DATE_EPOCH;
-  if (!sourceDateEpoch) {
-    return undefined;
-  }
-
+function getSourceDateEpochTimestamp(sourceDateEpoch: string): Date {
   if (!/^\d+$/.test(sourceDateEpoch)) {
     throw new Error('SOURCE_DATE_EPOCH must be a non-negative integer epoch timestamp');
   }
@@ -117,14 +119,16 @@ function hasCompleteGitHistory(repositoryRoot: string): boolean {
   }
 }
 
-function findSourceCommits(pathnames: readonly string[], repositoryRoot: string): (SourceCommit | undefined)[] {
+function* findSourceCommits(pathnames: readonly string[], repositoryRoot: string): Generator<SourceCommit | undefined> {
   if (pathnames.length === 0) {
     throw new Error('At least one source file is required');
   }
   // A shallow boundary can look like an input's creation commit. Never use
   // that checkout-dependent commit as source provenance.
   const hasHistory = hasCompleteGitHistory(repositoryRoot);
-  return pathnames.map((pathname) => hasHistory ? findSourceFileCommit(pathname, repositoryRoot) : undefined);
+  for (const pathname of pathnames) {
+    yield hasHistory ? findSourceFileCommit(pathname, repositoryRoot) : undefined;
+  }
 }
 
 function missingSourcePaths(
@@ -139,14 +143,16 @@ function missingSourcePaths(
 }
 
 export function getGeneratedAtForSourceFiles(pathnames: string[], repositoryRoot = monorepoRoot): Date {
-  const commits = findSourceCommits(pathnames, repositoryRoot);
+  const epoch = process.env.SOURCE_DATE_EPOCH;
+  const commits = [];
+  for (const commit of findSourceCommits(pathnames, repositoryRoot)) {
+    // Full source history takes precedence. Once an input lacks history the
+    // fallback is final and the remaining inputs need no Git subprocesses.
+    if (!commit && epoch) return getSourceDateEpochTimestamp(epoch);
+    commits.push(commit);
+  }
   if (commits.every((commit): commit is SourceCommit => Boolean(commit))) {
     return new Date(Math.max(...commits.map(({ timestamp }) => Date.parse(timestamp))));
-  }
-
-  const sourceDateEpochTimestamp = getSourceDateEpochTimestamp();
-  if (sourceDateEpochTimestamp) {
-    return sourceDateEpochTimestamp;
   }
 
   throw new Error(
@@ -163,7 +169,7 @@ export function getSourceCommitForSourceFiles(
   pathnames: readonly string[],
   repositoryRoot = monorepoRoot,
 ): string {
-  const commits = findSourceCommits(pathnames, repositoryRoot);
+  const commits = [...findSourceCommits(pathnames, repositoryRoot)];
   if (!commits.every((commit): commit is SourceCommit => Boolean(commit))) {
     throw new Error(
       `Cannot determine the source commit of ${missingSourcePaths(pathnames, commits, repositoryRoot)}. Run in a git checkout with full source history and commit the inputs.`,

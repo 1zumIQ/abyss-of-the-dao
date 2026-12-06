@@ -315,11 +315,13 @@ function schemaVersionLabel(value: unknown): string {
     : 'invalid';
 }
 
+const recordIdCollator = new Intl.Collator('zh-Hans-CN');
+
 function compareRecordIds(left: string, right: string): number {
   const leftKind = left.startsWith('character:') ? 0 : 1;
   const rightKind = right.startsWith('character:') ? 0 : 1;
   if (leftKind !== rightKind) return leftKind - rightKind;
-  return left.localeCompare(right, 'zh-Hans-CN');
+  return recordIdCollator.compare(left, right);
 }
 
 function containsMarkdownOrHtml(value: string): boolean {

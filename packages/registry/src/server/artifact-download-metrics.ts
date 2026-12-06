@@ -126,8 +126,10 @@ export interface ArtifactDownloadCountAuthority {
   readSnapshot(): Promise<ArtifactDownloadCountSnapshot>;
 }
 
+const identifierSchema = z.string().regex(/^[0-9a-f]{64}$/u);
+
 function requireIdentifier(value: string): string {
-  return z.string().regex(/^[0-9a-f]{64}$/u).parse(value);
+  return identifierSchema.parse(value);
 }
 
 function beijingDayBucket(date: Date): number {

@@ -880,16 +880,17 @@ function normalizeOverlayRealmTier(value: string, label: string): RealmTier {
   throw new Error(`${label} must be one of: ${REALM_TIERS.join(', ')}`);
 }
 
+const labelPattern = new RegExp(
+  [
+    `(?:^|\\n|[ \\t]+|[-·*#][ \\t]*)(?:[-·*# \\t]*)(?:\\*\\*)?(${labelPatternSource})(?:\\*\\*)?\\s*[:：]\\s*`,
+    `(?:^|\\n)[ \\t]*(?:#{1,6}[ \\t]*)?(?:[-·][ \\t]*)?(?:\\*\\*)?(${sectionHeadingPatternSource})(?:\\*\\*)?[ \\t]*$`,
+    `(?:^|\\n|[ \\t]+|[-·*#][ \\t]*)(?:[-·*# \\t]*)(?:\\*\\*)?(${genericBoundaryLabelPatternSource})(?:\\*\\*)?\\s*[:：]\\s*`,
+  ].join('|'),
+  'gm',
+);
+
 function extractFields(content: string): Record<string, string[]> {
   const fields: Record<string, string[]> = {};
-  const labelPattern = new RegExp(
-    [
-      `(?:^|\\n|[ \\t]+|[-·*#][ \\t]*)(?:[-·*# \\t]*)(?:\\*\\*)?(${labelPatternSource})(?:\\*\\*)?\\s*[:：]\\s*`,
-      `(?:^|\\n)[ \\t]*(?:#{1,6}[ \\t]*)?(?:[-·][ \\t]*)?(?:\\*\\*)?(${sectionHeadingPatternSource})(?:\\*\\*)?[ \\t]*$`,
-      `(?:^|\\n|[ \\t]+|[-·*#][ \\t]*)(?:[-·*# \\t]*)(?:\\*\\*)?(${genericBoundaryLabelPatternSource})(?:\\*\\*)?\\s*[:：]\\s*`,
-    ].join('|'),
-    'gm',
-  );
   const labelSource = maskBracketedText(content);
   const matches = [...labelSource.matchAll(labelPattern)];
 

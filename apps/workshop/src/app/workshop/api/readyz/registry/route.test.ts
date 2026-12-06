@@ -12,6 +12,8 @@ vi.mock('@/platform/monitoring/registry-readiness', () => ({
   probeWorkshopRegistryReadiness,
 }));
 
+import { workshopRequest } from '@/app/workshop/api/_lib/__tests__/handler-http';
+
 import {
   dynamic,
   GET,
@@ -21,7 +23,7 @@ import {
 const readinessSecret = Buffer.alloc(32, 7).toString('base64url');
 
 function request(secret = readinessSecret): Request {
-  return new Request('https://daoyuan.example/workshop/api/readyz/registry', {
+  return workshopRequest('/workshop/api/readyz/registry', {
     headers: { authorization: `Bearer ${secret}` },
   });
 }

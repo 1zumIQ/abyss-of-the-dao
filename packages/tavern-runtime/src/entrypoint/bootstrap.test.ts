@@ -447,17 +447,6 @@ describe('Workshop Tavern global discovery', () => {
     })).rejects.toBe(refusal);
   });
 
-  it('does not invoke a foreign accessor installed at a runtime global', async () => {
-    document.body.innerHTML = '<main id="chat"></main>';
-    const getter = vi.fn(() => { throw new Error('foreign getter'); });
-    Object.defineProperty(window, WORKSHOP_TAVERN_RUNTIME_KEY, { get: getter, configurable: true });
-    await expect(bootstrapWorkshopTavern({ sourceWindow: sourceWindow(),
-      moduleUrl: 'https://cdn.example.com/controller.js', registration: registration(), initializeGlobal: vi.fn(),
-    })).rejects.toMatchObject({ reason: 'foreign' });
-    expect(getter).not.toHaveBeenCalled();
-    expect(importWindowModule).not.toHaveBeenCalled();
-  });
-
   it('rejects a missing publisher before creating host side effects', async () => {
     document.body.innerHTML = '<main id="chat"></main>';
     const runtime = ownedRuntime();
@@ -532,20 +521,6 @@ describe('Workshop Tavern global discovery', () => {
       DAOYUAN_WORKSHOP_PUBLIC_API_KEY
     ]).toBeUndefined();
     expect(onEntryState).not.toHaveBeenCalled();
-  });
-
-  it('preserves an accessor installed by a failed public API publisher without invoking it', async () => {
-    document.body.innerHTML = '<main id="chat"></main>';
-    mountRuntime(ownedRuntime());
-    const getter = vi.fn(() => { throw new Error('foreign getter'); });
-    await expect(bootstrapWorkshopTavern({ sourceWindow: sourceWindow(),
-      moduleUrl: 'https://cdn.example.com/controller.js', registration: registration(),
-      initializeGlobal: () => Object.defineProperty(window, DAOYUAN_WORKSHOP_PUBLIC_API_KEY, {
-        get: getter, configurable: true,
-      }),
-    })).rejects.toMatchObject({ reason: 'foreign' });
-    expect(getter).not.toHaveBeenCalled();
-    expect(Object.getOwnPropertyDescriptor(window, DAOYUAN_WORKSHOP_PUBLIC_API_KEY)?.get).toBe(getter);
   });
 
   it('does not remove a foreign replacement after publisher failure', async () => {

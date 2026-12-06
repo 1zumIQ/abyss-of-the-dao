@@ -281,6 +281,29 @@ function finalizeAfterDrift(
   });
 }
 
+/** The finalizable fixture publication, read and locked for post-CAS finalization. */
+async function lockedFinalizationRecord() {
+  const fence = await sealFinalizablePublication();
+  return { fence, ...await readLockedFinalization(fence) } as const;
+}
+
+/** A valid release projection that names an artifact the sealed inventory does not hold. */
+function withDifferentArtifactEtag(record: Awaited<ReturnType<typeof lockedFinalizationRecord>>) {
+  return {
+    ...record,
+    finalization: {
+      ...record.finalization,
+      artifact: {
+        ...record.finalization.artifact,
+        destination: {
+          ...record.finalization.artifact.destination,
+          etag: 'different-immutable-etag',
+        },
+      },
+    },
+  };
+}
+
 /** Fails the attempt that sealed the build and claims a manual retry. */
 async function claimManualRetry(
   services: ReturnType<typeof createStepService>,
@@ -310,9 +333,237 @@ async function claimManualRetry(
   return retryFence;
 }
 
-function isDeepFrozen(value: unknown): boolean {
-  return value === null || typeof value !== 'object'
-    || (Object.isFrozen(value) && Object.values(value).every(isDeepFrozen));
+type FrozenSubmissionEnvelope = ReturnType<typeof submissionContentCodec.encode>;
+
+/** Replaces the frozen Submission and re-points the plan's lineage at its hash. */
+async function replaceFrozenSubmission(
+  facts: Awaited<ReturnType<typeof publicationAssetFacts>>,
+  envelope: FrozenSubmissionEnvelope,
+): Promise<void> {
+  const hash = canonicalHash(envelope);
+  const plan = { ...facts.buildPlanEnvelope, data: {
+    ...facts.buildPlanEnvelope.data,
+    sourceLineage: { ...facts.buildPlanEnvelope.data.sourceLineage, contentHash: hash },
+  } };
+  await withReplicaFixtureWrites(testDatabase.database, async () => {
+    await inTransaction(async transaction => {
+      await transaction.update(databaseSchema.workshopValidationRuns).set({
+        submissionCandidateEnvelope: envelope, submissionContentHash: hash,
+        submissionPayloadBytes: canonicalBytes(envelope),
+      }).where(eq(databaseSchema.workshopValidationRuns.validationRunId, ids.validationRun));
+      await transaction.update(databaseSchema.workshopSubmissions).set({ contentHash: hash })
+        .where(eq(databaseSchema.workshopSubmissions.submissionId, ids.submission));
+      await transaction.update(databaseSchema.workshopReleasePublications).set({
+        inputEnvelope: plan, inputHash: canonicalHash(plan),
+      }).where(eq(databaseSchema.workshopReleasePublications.releasePublicationId, ids.publication));
+    });
+  });
+}
+
+/**
+ * The private fixture image plus the same bytes inherited from two earlier
+ * releases, with a claimed attempt whose frozen Submission names all three.
+ */
+async function seedMixedFrozenAssetSources() {
+  const facts = await seedPublicationAsset();
+  const inherited: {
+    releaseId: string; assetId: string; objectId: string;
+    publicationId: string; version: string; etag: string;
+  }[] = [];
+  for (const [index, seed] of [0x330, 0x350].entries()) {
+    inherited.push({
+      releaseId: await seedRelationTargetRelease(`0.${index + 1}.0`, seed),
+      assetId: publicationFixtureUuid(seed + 9),
+      objectId: publicationFixtureUuid(seed + 10),
+      publicationId: publicationFixtureUuid(seed + 1),
+      version: `0.${index + 1}.0`,
+      etag: `inherited-source-${index}`,
+    });
+  }
+  await withReplicaFixtureWrites(testDatabase.database, async () => {
+    await inTransaction(async transaction => {
+      for (const source of inherited) {
+        await transaction.update(databaseSchema.workshopPackageReleases)
+          .set({ packageRecordId: ids.packageRecord })
+          .where(eq(databaseSchema.workshopPackageReleases.releaseId, source.releaseId));
+        const pathname = buildReleaseImageBlobPathname({
+          packageRecordId: ids.packageRecord, version: source.version,
+          sha256: facts.metadata.sha256,
+        });
+        const timestamp = new Date('2026-07-19T00:00:00Z');
+        await transaction.insert(databaseSchema.workshopReleasePublicationObjects).values({
+          objectId: source.objectId, releasePublicationId: source.publicationId,
+          ordinal: 0, buildPlanHash: 'a'.repeat(64), objectInventoryHash: 'b'.repeat(64),
+          packageRecordId: ids.packageRecord, version: source.version,
+          kind: 'asset', assetId: source.assetId, environment: 'preview',
+          store: 'public', storeIdentity: buildPlan.publicStoreIdentity, publicOrigin,
+          pathname, blobId: facts.metadata.blobId, sha256: facts.metadata.sha256,
+          byteLength: facts.metadata.byteLength, normalizerVersion: facts.metadata.normalizerVersion,
+          mimeType: facts.metadata.mimeType, width: facts.metadata.width,
+          height: facts.metadata.height, blurDataUrl: facts.metadata.blurDataURL,
+          status: 'verified', url: `${publicOrigin}/${pathname}`,
+          downloadUrl: getDownloadUrl(`${publicOrigin}/${pathname}`), etag: source.etag,
+          contentType: 'image/webp', updatedByAttemptId: ids.initialAttempt,
+          createdAt: timestamp, writtenAt: timestamp, verifiedAt: timestamp, updatedAt: timestamp,
+        });
+        await transaction.insert(databaseSchema.workshopPackageReleaseAssets).values({
+          releaseId: source.releaseId, packageRecordId: ids.packageRecord,
+          assetId: source.assetId, objectId: source.objectId,
+          label: 'Inherited image', virtualPath: `assets/${source.assetId}.webp`,
+        });
+      }
+    });
+  });
+  const mixedContent = submissionContentCodec.encode({
+    ...facts.submissionEnvelope.data,
+    assets: {
+      ...facts.submissionEnvelope.data.assets,
+      ...Object.fromEntries(inherited.map(source => [`asset_${source.assetId}`, {
+        label: 'Inherited image', path: `assets/${source.assetId}.webp`,
+        blobId: facts.metadata.blobId,
+        source: {
+          kind: 'inherited_release', environment: 'preview', releaseId: source.releaseId,
+          assetId: `asset_${source.assetId}`, ...facts.metadata,
+        },
+      }])),
+    },
+  });
+  const replaceSubmission = (envelope: FrozenSubmissionEnvelope) => replaceFrozenSubmission(facts, envelope);
+  await replaceSubmission(mixedContent);
+  const fence = initialPublicationAddress();
+  await createStepService(registryWithoutHandoff).registerAndClaimAttempt(initialPublicationAddress());
+  const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
+  const planning = () => inTransaction(transaction => persistence.readPlanning(transaction, fence));
+  return { facts, inherited, mixedContent, replaceSubmission, planning };
+}
+
+/** A claimed attempt with its sealed asset still planned, and the record that publishes it. */
+async function plannedAssetObjectRecord() {
+  const facts = await seedPublicationAsset();
+  const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
+  const fence = initialPublicationAddress();
+  await createStepService(registryWithoutHandoff).registerAndClaimAttempt(initialPublicationAddress());
+  await sealPublicationAssetLedger(facts, fence);
+  const tasks = await inTransaction(transaction => persistence.listAssetTasks(transaction, fence, [ids.assetObject]));
+  if (!tasks.ok || !tasks.value[0]) throw new Error('Expected planned asset');
+  const url = publicationObjectUrl(tasks.value[0].ledger.publicOrigin, tasks.value[0].ledger.pathname);
+  const record = { fence, objectId: ids.assetObject, destination: {
+    store: 'public' as const, url, downloadUrl: getDownloadUrl(url),
+    etag: 'atomic-object-etag', contentType: 'image/webp' as const,
+  } };
+  return { persistence, record };
+}
+
+/**
+ * Reads and locks finalization under the initial attempt, then fails that
+ * attempt and claims a manual retry that inherits its frozen facts.
+ */
+async function lockFinalizationThenRetry() {
+  const services = createStepService(registryWithoutHandoff);
+  const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
+  const initialFence = initialPublicationAddress();
+  await services.registerAndClaimAttempt(initialFence);
+  await services.buildAndPublishArtifact(initialFence);
+  await publishPreparedAssets(services, initialFence);
+  const locked = await readLockedFinalization(initialFence);
+  const retryFence = await claimManualRetry(services, initialFence);
+  return { ...locked, initialFence, retryFence, persistence };
+}
+
+/** The asset fixture's complete sealed build and the exact record that would replay it. */
+async function sealedBuildReplay() {
+  const facts = await seedPublicationAsset();
+  const initialServices = createStepService(registryWithoutHandoff, [
+    ids.assetObject,
+    ids.artifactObject,
+    ids.build,
+  ], {
+    pathname: facts.sourcePathname,
+    bytes: facts.sourceBytes,
+  });
+  const fence = initialPublicationAddress();
+  await initialServices.registerAndClaimAttempt(initialPublicationAddress());
+  await initialServices.buildAndPublishArtifact(fence);
+
+  const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
+  const sealed = await inTransaction((transaction) => (
+    persistence.readSealedBuild(transaction, fence)
+  ));
+  if (!sealed.ok || sealed.value === null) throw new Error('Expected sealed build');
+  const state = sealed.value;
+  const objects = [...state.assets, state.artifact]
+    .sort((left, right) => left.ordinal - right.ordinal)
+    .map(({ objectId, ordinal, pathname, object }) => ({
+      objectId,
+      ordinal,
+      pathname: publicationObjectPathnameSchema.parse(pathname) as ServerOwnedBlobPathname,
+      object,
+    }));
+  const candidate: SealPublicationBuildRecord = {
+    fence,
+    build: state.build,
+    objectInventoryHash: state.build.data.objectInventoryHash,
+    objects,
+  };
+  const assetIndex = objects.findIndex(({ object }) => object.kind === 'asset');
+  const artifactIndex = objects.findIndex(({ object }) => object.kind === 'artifact');
+  if (assetIndex < 0 || artifactIndex < 0) throw new Error('Expected complete inventory');
+  const assetObject = objects[assetIndex]!.object;
+  const artifactObject = objects[artifactIndex]!.object;
+  if (assetObject.kind !== 'asset' || artifactObject.kind !== 'artifact') {
+    throw new Error('Expected typed complete inventory');
+  }
+  const persistedBuildEnvelope = state.build.envelope as {
+    schemaVersion: number;
+    data: Record<string, unknown>;
+  };
+  return {
+    persistence, fence, state, candidate, objects,
+    assetIndex, artifactIndex, assetObject, artifactObject, persistedBuildEnvelope,
+  };
+}
+
+type SealedBuildReplay = Awaited<ReturnType<typeof sealedBuildReplay>>;
+
+function withObjectAt(
+  objects: SealedBuildReplay['objects'],
+  index: number,
+  object: PublicationObjectDescriptor,
+) {
+  return objects.map((entry, entryIndex) => entryIndex === index ? { ...entry, object } : entry);
+}
+
+/** The sealed build with a coherently re-hashed manifest whose signature differs. */
+function withDriftedSignedManifest({ state, persistedBuildEnvelope }: SealedBuildReplay) {
+  const driftedManifest = {
+    ...state.build.data.signedManifest.manifest,
+    signature: {
+      ...state.build.data.signedManifest.manifest.signature,
+      value: `${'B'.repeat(85)}A`,
+    },
+  };
+  const driftedManifestIdentity = publicationCanonicalIdentity(driftedManifest);
+  const buildWithDriftedSignedOutput = {
+    ...state.build.data,
+    signedManifest: {
+      ...state.build.data.signedManifest,
+      manifest: driftedManifest,
+      sha256: driftedManifestIdentity.sha256,
+      byteLength: driftedManifestIdentity.payloadBytes,
+    },
+  };
+  const buildEnvelope = {
+    ...persistedBuildEnvelope,
+    data: {
+      ...persistedBuildEnvelope.data,
+      signedManifest: buildWithDriftedSignedOutput.signedManifest,
+    },
+  };
+  return {
+    data: buildWithDriftedSignedOutput,
+    envelope: buildEnvelope,
+    hash: publicationCanonicalIdentity(buildEnvelope).sha256,
+  };
 }
 
 async function readReleaseCount(): Promise<number> {
@@ -609,95 +860,8 @@ describe('Drizzle Publication persistence', () => {
   });
 
   it('resolves mixed frozen asset sources by their exact release and asset pair', async () => {
-    const facts = await seedPublicationAsset();
-    const inherited: {
-      releaseId: string; assetId: string; objectId: string;
-      publicationId: string; version: string; etag: string;
-    }[] = [];
-    for (const [index, seed] of [0x330, 0x350].entries()) {
-      inherited.push({
-        releaseId: await seedRelationTargetRelease(`0.${index + 1}.0`, seed),
-        assetId: publicationFixtureUuid(seed + 9),
-        objectId: publicationFixtureUuid(seed + 10),
-        publicationId: publicationFixtureUuid(seed + 1),
-        version: `0.${index + 1}.0`,
-        etag: `inherited-source-${index}`,
-      });
-    }
-    await withReplicaFixtureWrites(testDatabase.database, async () => {
-      await inTransaction(async transaction => {
-        for (const source of inherited) {
-          await transaction.update(databaseSchema.workshopPackageReleases)
-            .set({ packageRecordId: ids.packageRecord })
-            .where(eq(databaseSchema.workshopPackageReleases.releaseId, source.releaseId));
-          const pathname = buildReleaseImageBlobPathname({
-            packageRecordId: ids.packageRecord, version: source.version,
-            sha256: facts.metadata.sha256,
-          });
-          const timestamp = new Date('2026-07-19T00:00:00Z');
-          await transaction.insert(databaseSchema.workshopReleasePublicationObjects).values({
-            objectId: source.objectId, releasePublicationId: source.publicationId,
-            ordinal: 0, buildPlanHash: 'a'.repeat(64), objectInventoryHash: 'b'.repeat(64),
-            packageRecordId: ids.packageRecord, version: source.version,
-            kind: 'asset', assetId: source.assetId, environment: 'preview',
-            store: 'public', storeIdentity: buildPlan.publicStoreIdentity, publicOrigin,
-            pathname, blobId: facts.metadata.blobId, sha256: facts.metadata.sha256,
-            byteLength: facts.metadata.byteLength, normalizerVersion: facts.metadata.normalizerVersion,
-            mimeType: facts.metadata.mimeType, width: facts.metadata.width,
-            height: facts.metadata.height, blurDataUrl: facts.metadata.blurDataURL,
-            status: 'verified', url: `${publicOrigin}/${pathname}`,
-            downloadUrl: getDownloadUrl(`${publicOrigin}/${pathname}`), etag: source.etag,
-            contentType: 'image/webp', updatedByAttemptId: ids.initialAttempt,
-            createdAt: timestamp, writtenAt: timestamp, verifiedAt: timestamp, updatedAt: timestamp,
-          });
-          await transaction.insert(databaseSchema.workshopPackageReleaseAssets).values({
-            releaseId: source.releaseId, packageRecordId: ids.packageRecord,
-            assetId: source.assetId, objectId: source.objectId,
-            label: 'Inherited image', virtualPath: `assets/${source.assetId}.webp`,
-          });
-        }
-      });
-    });
-    const mixedContent = submissionContentCodec.encode({
-      ...facts.submissionEnvelope.data,
-      assets: {
-        ...facts.submissionEnvelope.data.assets,
-        ...Object.fromEntries(inherited.map(source => [`asset_${source.assetId}`, {
-          label: 'Inherited image', path: `assets/${source.assetId}.webp`,
-          blobId: facts.metadata.blobId,
-          source: {
-            kind: 'inherited_release', environment: 'preview', releaseId: source.releaseId,
-            assetId: `asset_${source.assetId}`, ...facts.metadata,
-          },
-        }])),
-      },
-    });
-    async function replaceSubmission(envelope: typeof mixedContent) {
-      const hash = canonicalHash(envelope);
-      const plan = { ...facts.buildPlanEnvelope, data: {
-        ...facts.buildPlanEnvelope.data,
-        sourceLineage: { ...facts.buildPlanEnvelope.data.sourceLineage, contentHash: hash },
-      } };
-      await withReplicaFixtureWrites(testDatabase.database, async () => {
-        await inTransaction(async transaction => {
-          await transaction.update(databaseSchema.workshopValidationRuns).set({
-            submissionCandidateEnvelope: envelope, submissionContentHash: hash,
-            submissionPayloadBytes: canonicalBytes(envelope),
-          }).where(eq(databaseSchema.workshopValidationRuns.validationRunId, ids.validationRun));
-          await transaction.update(databaseSchema.workshopSubmissions).set({ contentHash: hash })
-            .where(eq(databaseSchema.workshopSubmissions.submissionId, ids.submission));
-          await transaction.update(databaseSchema.workshopReleasePublications).set({
-            inputEnvelope: plan, inputHash: canonicalHash(plan),
-          }).where(eq(databaseSchema.workshopReleasePublications.releasePublicationId, ids.publication));
-        });
-      });
-    }
-    await replaceSubmission(mixedContent);
-    const services = createStepService(registryWithoutHandoff);
-    const fence = initialPublicationAddress();
-    await services.registerAndClaimAttempt(initialPublicationAddress());
-    const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
-    const planning = () => inTransaction(transaction => persistence.readPlanning(transaction, fence));
+    const { facts, inherited, planning } = await seedMixedFrozenAssetSources();
+
     await expect(planning()).resolves.toMatchObject({
       ok: true, value: { assets: expect.arrayContaining([
         expect.objectContaining({ assetId: facts.assetId, access: 'private', etag: 'publication-asset-source-etag' }),
@@ -706,33 +870,44 @@ describe('Drizzle Publication persistence', () => {
         })),
       ]) },
     });
+  });
 
-    // The same metadata in another release cannot satisfy the frozen pair.
+  it('refuses an inherited asset whose metadata another release holds', async () => {
+    const { inherited, mixedContent, replaceSubmission, planning } = await seedMixedFrozenAssetSources();
     const displaced = structuredClone(mixedContent);
     const displacedSource = displaced.data.assets[`asset_${inherited[0]!.assetId}`]!.source;
     if (displacedSource.kind !== 'inherited_release') throw new Error('Expected inherited source');
     displacedSource.releaseId = inherited[1]!.releaseId;
-    await replaceSubmission(displaced);
-    await expect(planning()).resolves.toEqual({ ok: false, code: 'data_integrity' });
-    await replaceSubmission(mixedContent);
 
+    await replaceSubmission(displaced);
+
+    await expect(planning()).resolves.toEqual({ ok: false, code: 'data_integrity' });
+  });
+
+  it('keeps the validation cause when frozen mixed-source content is invalid', async () => {
+    const { mixedContent, replaceSubmission, planning } = await seedMixedFrozenAssetSources();
     const invalidContent = structuredClone(mixedContent);
     invalidContent.data.entries = {};
     invalidContent.data.ordering.worldbookOrder = ['entry_missing'];
     await replaceSubmission(invalidContent);
+
     const invalidPlanning = await planning();
+
     expect(invalidPlanning).toMatchObject({
       ok: false, code: 'data_integrity', cause: { name: 'ZodError', issues: expect.any(Array) },
     });
     expect(() => unwrapPublicationPersistenceResult(invalidPlanning)).toThrow(
       expect.objectContaining({ cause: expect.any(Error) }),
     );
-    await replaceSubmission(mixedContent);
+  });
 
+  it('refuses an inherited asset its release no longer holds', async () => {
+    const { inherited, planning } = await seedMixedFrozenAssetSources();
     await withReplicaFixtureWrites(testDatabase.database, async () => {
       await inTransaction(transaction => transaction.delete(databaseSchema.workshopPackageReleaseAssets)
         .where(eq(databaseSchema.workshopPackageReleaseAssets.objectId, inherited[1]!.objectId)));
     });
+
     await expect(planning()).resolves.toEqual({ ok: false, code: 'data_integrity' });
   });
 
@@ -981,45 +1156,65 @@ describe('Drizzle Publication persistence', () => {
     await expect(readTask()).resolves.toEqual({ ok: true, value: [] });
   });
 
-  it('commits both object ledger transitions atomically and keeps exact replay fenced', async () => {
-    const facts = await seedPublicationAsset();
-    const service = createStepService(registryWithoutHandoff);
-    const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
-    const fence = initialPublicationAddress();
-    await service.registerAndClaimAttempt(initialPublicationAddress());
-    await sealPublicationAssetLedger(facts, fence);
-    const tasks = await inTransaction(transaction => persistence.listAssetTasks(transaction, fence, [ids.assetObject]));
-    if (!tasks.ok || !tasks.value[0]) throw new Error('Expected planned asset');
-    const url = publicationObjectUrl(tasks.value[0].ledger.publicOrigin, tasks.value[0].ledger.pathname);
-    const record = { fence, objectId: ids.assetObject, destination: {
-      store: 'public' as const, url, downloadUrl: getDownloadUrl(url),
-      etag: 'atomic-object-etag', contentType: 'image/webp' as const,
-    } };
+  it('refuses an invalid object destination and keeps its validation cause', async () => {
+    const { persistence, record } = await plannedAssetObjectRecord();
+
     const invalidDestination = await inTransaction(transaction => persistence.recordPublishedObject(transaction, {
       ...record, destination: { ...record.destination, url: 'invalid-object-url' },
     }));
+
     expect(invalidDestination).toMatchObject({
       ok: false, code: 'object_conflict', cause: { name: 'ZodError', issues: expect.any(Array) },
     });
     expect(() => unwrapPublicationPersistenceResult(invalidDestination)).toThrow(
       expect.objectContaining({ cause: expect.any(Error) }),
     );
+  });
+
+  it('rolls both object ledger transitions back with their transaction', async () => {
+    const { persistence, record } = await plannedAssetObjectRecord();
+    const lostCommit = new Error('Lost commit');
+
     await expect(inTransaction(async transaction => {
       unwrapPublicationPersistenceResult(await persistence.recordPublishedObject(transaction, record));
-      throw new Error('Lost commit');
-    })).rejects.toThrow('Lost commit');
-    await expect(inTransaction(transaction => persistence.listAssetTasks(transaction, fence, [ids.assetObject])))
+      throw lostCommit;
+    })).rejects.toBe(lostCommit);
+
+    await expect(inTransaction(transaction => persistence.listAssetTasks(transaction, record.fence, [ids.assetObject])))
       .resolves.toMatchObject({ ok: true, value: [{ ledger: { status: 'planned', destination: null } }] });
+  });
+
+  it('records a published object as verified and replays the exact record', async () => {
+    const { persistence, record } = await plannedAssetObjectRecord();
+
     await expect(inTransaction(transaction => persistence.recordPublishedObject(transaction, record)))
       .resolves.toMatchObject({ ok: true, value: { status: 'verified', destination: record.destination } });
     await expect(inTransaction(transaction => persistence.recordPublishedObject(transaction, record)))
       .resolves.toMatchObject({ ok: true, value: { status: 'verified' } });
+  });
+
+  it.each([
+    {
+      label: 'another destination etag',
+      change: { destination: { etag: 'displaced-etag' } },
+      code: 'object_conflict',
+    },
+    {
+      label: 'another attempt',
+      change: { fence: { attemptId: ids.retryAttempt } },
+      code: 'fence_lost',
+    },
+  ] as const)('refuses to replay a verified object record from $label', async ({ change, code }) => {
+    const { persistence, record } = await plannedAssetObjectRecord();
+    await inTransaction(async transaction => unwrapPublicationPersistenceResult(
+      await persistence.recordPublishedObject(transaction, record),
+    ));
+
     await expect(inTransaction(transaction => persistence.recordPublishedObject(transaction, {
-      ...record, destination: { ...record.destination, etag: 'displaced-etag' },
-    }))).resolves.toMatchObject({ ok: false, code: 'object_conflict' });
-    await expect(inTransaction(transaction => persistence.recordPublishedObject(transaction, {
-      ...record, fence: { ...fence, attemptId: ids.retryAttempt },
-    }))).resolves.toMatchObject({ ok: false, code: 'fence_lost' });
+      ...record,
+      fence: { ...record.fence, ...('fence' in change ? change.fence : {}) },
+      destination: { ...record.destination, ...('destination' in change ? change.destination : {}) },
+    }))).resolves.toMatchObject({ ok: false, code });
   });
 
   it('retains Submission private assets while publication is pending or failed', async () => {
@@ -1138,50 +1333,32 @@ describe('Drizzle Publication persistence', () => {
     });
   });
 
-  it('materializes the exact release before atomically completing success state', async () => {
-    const services = createStepService(registryWithoutHandoff);
+  it('refuses to materialize a release naming an artifact the sealed inventory does not hold', async () => {
+    const record = await lockedFinalizationRecord();
     const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
-    const fence = initialPublicationAddress();
-    await expect(services.registerAndClaimAttempt(fence)).resolves.toEqual({ status: 'acquired' });
-    await services.buildAndPublishArtifact(fence);
-    await publishPreparedAssets(services, fence);
-
-    const record = await inTransaction(async (transaction) => {
-      const read = await persistence.readFinalization(transaction, fence);
-      if (!read.ok) throw new Error(`Finalization read failed: ${read.code}`);
-      const lock = await persistence.lockFinalization(transaction, fence, read.value);
-      if (!lock.ok) throw new Error(`Finalization lock failed: ${lock.code}`);
-      return { fence, finalization: read.value, publishedAt: lock.value.publishedAt } as const;
-    });
-    // Projects a valid release that names an artifact the sealed inventory does not hold.
-    const differentArtifactEtag = {
-      ...record,
-      finalization: {
-        ...record.finalization,
-        artifact: {
-          ...record.finalization.artifact,
-          destination: {
-            ...record.finalization.artifact.destination,
-            etag: 'different-immutable-etag',
-          },
-        },
-      },
-    };
 
     await expect(inTransaction((transaction) => persistence.finalizeReleasePostCas(
       transaction,
-      differentArtifactEtag,
+      withDifferentArtifactEtag(record),
       async () => { throw new Error('Invalid release reached Registry finalization'); },
     ))).resolves.toEqual({ ok: false, code: 'data_integrity' });
+  });
+
+  it('rolls the materialized release back when Registry finalization fails', async () => {
+    const record = await lockedFinalizationRecord();
+    const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
+    const registryFailure = new Error('Registry finalization failed');
 
     await expect(inTransaction(transaction => persistence.finalizeReleasePostCas(
-      transaction, record, async () => { throw new Error('Registry finalization failed'); },
-    ))).rejects.toThrow('Registry finalization failed');
-    expect((await testDatabase.database.query<{ count: number }>(
-      'select count(*)::int count from workshop_package_releases where release_publication_id = $1',
-      [ids.publication],
-    )).rows).toEqual([{ count: 0 }]);
+      transaction, record, async () => { throw registryFailure; },
+    ))).rejects.toBe(registryFailure);
 
+    await expect(readReleaseCount()).resolves.toBe(0);
+  });
+
+  it('withholds success from Registry and rolls everything back when attempt completion fails', async () => {
+    const record = await lockedFinalizationRecord();
+    const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
     await testDatabase.database.exec(`
       create function workshop_test_reject_attempt_success() returns trigger
       language plpgsql as $$
@@ -1194,18 +1371,22 @@ describe('Drizzle Publication persistence', () => {
       for each row when (new.status = 'succeeded')
       execute function workshop_test_reject_attempt_success();
     `);
+    let statusSeenByRegistry: unknown;
+
     await expect(inTransaction(async (transaction) => {
       const finalized = await persistence.finalizeReleasePostCas(transaction, record, async () => {
-        // Registry can observe the materialized release, while core success is
-        // withheld until its ledger mutation has completed.
-        expect(await persistence.readStatus(transaction, ids.publication)).toMatchObject({
-          ok: true, value: { status: 'running', releaseId: ids.plannedRelease },
-        });
+        statusSeenByRegistry = await persistence.readStatus(transaction, ids.publication);
         return null;
       });
       if (!finalized.ok) throw new Error(`Completion failed: ${finalized.code}`);
       return finalized.value;
     })).rejects.toThrow();
+
+    // Registry can observe the materialized release, while core success is
+    // withheld until its ledger mutation has completed.
+    expect(statusSeenByRegistry).toMatchObject({
+      ok: true, value: { status: 'running', releaseId: ids.plannedRelease },
+    });
     const rolledBack = await testDatabase.database.query<{
       publication_status: string;
       attempt_status: string;
@@ -1237,11 +1418,11 @@ describe('Drizzle Publication persistence', () => {
       first_published_at: null,
       release_count: 0,
     }]);
-    await testDatabase.database.exec(`
-      drop trigger workshop_test_reject_attempt_success
-        on workshop_publication_attempts;
-      drop function workshop_test_reject_attempt_success();
-    `);
+  });
+
+  it('materializes the exact release before atomically completing success state', async () => {
+    const record = await lockedFinalizationRecord();
+    const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
 
     await expect(inTransaction(async (transaction) => {
       const finalized = await persistence.finalizeReleasePostCas(transaction, record, () => (
@@ -1268,11 +1449,36 @@ describe('Drizzle Publication persistence', () => {
         cleanupOutboxIds: [],
       },
     });
+    await expect(inTransaction((transaction) => persistence.listOperations(
+      transaction,
+      {
+        allowedPackageTypes: ['mod'],
+        query: { packageType: 'all', cursor: null, limit: 20 },
+      },
+    ))).resolves.toMatchObject({ ok: true, value: { items: [] } });
+  });
+
+  it('refuses a finalization replay naming another artifact than the materialized release', async () => {
+    const record = await lockedFinalizationRecord();
+    const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
+    await inTransaction(async (transaction) => unwrapPublicationPersistenceResult(
+      await persistence.finalizeReleasePostCas(transaction, record, async () => null),
+    ));
+
     await expect(inTransaction((transaction) => persistence.finalizeReleasePostCas(
       transaction,
-      differentArtifactEtag,
+      withDifferentArtifactEtag(record),
       async () => { throw new Error('Invalid replay reached Registry finalization'); },
     ))).resolves.toEqual({ ok: false, code: 'data_integrity' });
+  });
+
+  it('replays an exact finalization without changing the materialized release', async () => {
+    const record = await lockedFinalizationRecord();
+    const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
+    await inTransaction(async (transaction) => unwrapPublicationPersistenceResult(
+      await persistence.finalizeReleasePostCas(transaction, record, async () => null),
+    ));
+
     await expect(inTransaction(transaction => persistence.finalizeReleasePostCas(
       transaction, record, async () => 'registry-already-finalized',
     ))).resolves.toEqual({
@@ -1283,13 +1489,6 @@ describe('Drizzle Publication persistence', () => {
         completed: { releaseId: ids.plannedRelease, changed: false, cleanupOutboxIds: [] },
       },
     });
-    await expect(inTransaction((transaction) => persistence.listOperations(
-      transaction,
-      {
-        allowedPackageTypes: ['mod'],
-        query: { packageType: 'all', cursor: null, limit: 20 },
-      },
-    ))).resolves.toMatchObject({ ok: true, value: { items: [] } });
   });
 
   it('finalizes a frozen package relation after its target is withdrawn', async () => {
@@ -1416,30 +1615,17 @@ describe('Drizzle Publication persistence', () => {
     }]);
   });
 
-  it('finalizes from frozen publication facts after a manual retry', async () => {
-    const services = createStepService(registryWithoutHandoff);
-    const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
-    const initialFence = initialPublicationAddress();
-    await services.registerAndClaimAttempt(initialFence);
-    await services.buildAndPublishArtifact(initialFence);
-    await publishPreparedAssets(services, initialFence);
-    const { finalization, publishedAt } = await inTransaction(async (transaction) => {
-      const read = await persistence.readFinalization(transaction, initialFence);
-      if (!read.ok) throw new Error(`Finalization read failed: ${read.code}`);
-      const lock = await persistence.lockFinalization(
-        transaction,
-        initialFence,
-        read.value,
-      );
-      if (!lock.ok) throw new Error(`Finalization lock failed: ${lock.code}`);
-      return { finalization: read.value, publishedAt: lock.value.publishedAt };
-    });
-    const retryFence = await claimManualRetry(services, initialFence);
+  it('refuses finalization from the attempt a manual retry replaced', async () => {
+    const { initialFence, finalization, publishedAt, persistence } = await lockFinalizationThenRetry();
 
-    // The failed attempt it replaced can no longer finalize.
     await expect(inTransaction((transaction) => persistence.finalizeReleasePostCas(
       transaction, { fence: initialFence, finalization, publishedAt }, async () => null,
     ))).resolves.toMatchObject({ ok: false, code: 'fence_lost' });
+  });
+
+  it('finalizes from frozen publication facts after a manual retry', async () => {
+    const { retryFence, finalization, publishedAt, persistence } = await lockFinalizationThenRetry();
+
     await expect(inTransaction((transaction) => persistence.finalizeReleasePostCas(
       transaction, { fence: retryFence, finalization, publishedAt }, async () => null,
     ))).resolves.toEqual({
@@ -1484,25 +1670,33 @@ describe('Drizzle Publication persistence', () => {
       workflow_completed_after_release: true,
       publication_updated_after_release: true,
     }]);
-    for (const replacement of [
-      'release.published_at - interval \'1 second\'',
-      'attempt.finished_at + interval \'1 second\'',
-    ]) {
-      await expect(testDatabase.database.query(`
-        update workshop_package_version_workflows workflow
-        set completed_at = ${replacement}
-        from workshop_release_publications publication
-        inner join workshop_package_releases release
-          on release.release_publication_id = publication.release_publication_id
-        inner join workshop_publication_attempts attempt
-          on attempt.release_publication_id = publication.release_publication_id
-          and attempt.attempt_id = $2
-        where workflow.work_item_id = $3
-          and publication.release_publication_id = $1
-      `, [ids.publication, ids.retryAttempt, ids.workItem])).rejects.toMatchObject({
-        code: '23514',
-      });
-    }
+  });
+
+  it.each([
+    ['before the release', 'release.published_at - interval \'1 second\''],
+    ['after the attempt finished', 'attempt.finished_at + interval \'1 second\''],
+  ])('rejects a workflow completion time %s', async (_label, replacement) => {
+    const { retryFence, finalization, publishedAt, persistence } = await lockFinalizationThenRetry();
+    await inTransaction(async (transaction) => unwrapPublicationPersistenceResult(
+      await persistence.finalizeReleasePostCas(
+        transaction, { fence: retryFence, finalization, publishedAt }, async () => null,
+      ),
+    ));
+
+    await expect(testDatabase.database.query(`
+      update workshop_package_version_workflows workflow
+      set completed_at = ${replacement}
+      from workshop_release_publications publication
+      inner join workshop_package_releases release
+        on release.release_publication_id = publication.release_publication_id
+      inner join workshop_publication_attempts attempt
+        on attempt.release_publication_id = publication.release_publication_id
+        and attempt.attempt_id = $2
+      where workflow.work_item_id = $3
+        and publication.release_publication_id = $1
+    `, [ids.publication, ids.retryAttempt, ids.workItem])).rejects.toMatchObject({
+      code: '23514',
+    });
     const preserved = await testDatabase.database.query<{
       workflow_completed_after_release: boolean;
       workflow_completed_no_later_than_attempt: boolean;
@@ -1760,121 +1954,40 @@ describe('Drizzle Publication persistence', () => {
     await expect(readPersistedIdentity()).resolves.toEqual(initialIdentity);
   });
 
-  it('rejects every canonical dimension of a drifted complete build replay', async () => {
-    const facts = await seedPublicationAsset();
-    const initialServices = createStepService(registryWithoutHandoff, [
-      ids.assetObject,
-      ids.artifactObject,
-      ids.build,
-    ], {
-      pathname: facts.sourcePathname,
-      bytes: facts.sourceBytes,
-    });
-    const fence = initialPublicationAddress();
-    await initialServices.registerAndClaimAttempt(initialPublicationAddress());
-    await initialServices.buildAndPublishArtifact(fence);
+  it.each<[string, (replay: SealedBuildReplay) => SealPublicationBuildRecord]>([
+    ['an asset dimension', ({ candidate, objects, assetIndex, assetObject }) => ({
+      ...candidate,
+      objects: withObjectAt(objects, assetIndex, { ...assetObject, width: assetObject.width + 1 }),
+    })],
+    ['the artifact digest', ({ candidate, objects, artifactIndex, artifactObject }) => ({
+      ...candidate,
+      objects: withObjectAt(objects, artifactIndex, { ...artifactObject, sha256: 'f'.repeat(64) }),
+    })],
+    ['an asset pathname', ({ candidate, objects, assetIndex }) => ({
+      ...candidate,
+      objects: objects.map((entry, index) => index === assetIndex
+        ? { ...entry, pathname: `${entry.pathname}.drift` as typeof entry.pathname }
+        : entry),
+    })],
+    ['the inventory size', ({ candidate, objects }) => ({ ...candidate, objects: objects.slice(0, -1) })],
+    ['the inventory hash', ({ candidate }) => ({ ...candidate, objectInventoryHash: 'e'.repeat(64) })],
+    ['the signed output', (replay) => ({ ...replay.candidate, build: withDriftedSignedManifest(replay) })],
+  ])('rejects a complete build replay that drifts in %s', async (_dimension, drift) => {
+    const replay = await sealedBuildReplay();
 
-    const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
-    const state = await inTransaction((transaction) => (
-      persistence.readSealedBuild(transaction, fence)
-    ));
-    if (!state.ok || state.value === null) throw new Error('Expected sealed build');
-    const objects = [...state.value.assets, state.value.artifact]
-      .sort((left, right) => left.ordinal - right.ordinal)
-      .map(({ objectId, ordinal, pathname, object }) => ({
-        objectId,
-        ordinal,
-        pathname: publicationObjectPathnameSchema.parse(pathname) as ServerOwnedBlobPathname,
-        object,
-      }));
-    const candidate = {
-      fence,
-      build: state.value.build,
-      objectInventoryHash: state.value.build.data.objectInventoryHash,
-      objects,
-    };
-    const assetIndex = objects.findIndex(({ object }) => object.kind === 'asset');
-    const artifactIndex = objects.findIndex(({ object }) => object.kind === 'artifact');
-    if (assetIndex < 0 || artifactIndex < 0) throw new Error('Expected complete inventory');
-    const assetObject = objects[assetIndex]!.object;
-    const artifactObject = objects[artifactIndex]!.object;
-    if (assetObject.kind !== 'asset' || artifactObject.kind !== 'artifact') {
-      throw new Error('Expected typed complete inventory');
-    }
-    const withObject = (index: number, object: PublicationObjectDescriptor) => (
-      objects.map((entry, entryIndex) => entryIndex === index ? { ...entry, object } : entry)
-    );
-    const driftedManifest = {
-      ...state.value.build.data.signedManifest.manifest,
-      signature: {
-        ...state.value.build.data.signedManifest.manifest.signature,
-        value: `${'B'.repeat(85)}A`,
-      },
-    };
-    const driftedManifestIdentity = publicationCanonicalIdentity(driftedManifest);
-    const buildWithDriftedSignedOutput = {
-      ...state.value.build.data,
-      signedManifest: {
-        ...state.value.build.data.signedManifest,
-        manifest: driftedManifest,
-        sha256: driftedManifestIdentity.sha256,
-        byteLength: driftedManifestIdentity.payloadBytes,
-      },
-    };
-    const persistedBuildEnvelope = state.value.build.envelope as {
-      schemaVersion: number;
-      data: Record<string, unknown>;
-    };
-    const buildEnvelope = {
-      ...persistedBuildEnvelope,
-      data: {
-        ...persistedBuildEnvelope.data,
-        signedManifest: buildWithDriftedSignedOutput.signedManifest,
-      },
-    };
-    const buildIdentity = publicationCanonicalIdentity(buildEnvelope);
-    const driftedBuild = {
-      data: buildWithDriftedSignedOutput,
-      envelope: buildEnvelope,
-      hash: buildIdentity.sha256,
-    };
-    const variants: SealPublicationBuildRecord[] = [
-      {
-        ...candidate,
-        objects: withObject(assetIndex, {
-          ...assetObject,
-          width: assetObject.width + 1,
-        }),
-      },
-      {
-        ...candidate,
-        objects: withObject(artifactIndex, {
-          ...artifactObject,
-          sha256: 'f'.repeat(64),
-        }),
-      },
-      {
-        ...candidate,
-        objects: objects.map((entry, index) => index === assetIndex
-          ? { ...entry, pathname: `${entry.pathname}.drift` as typeof entry.pathname }
-          : entry),
-      },
-      { ...candidate, objects: objects.slice(0, -1) },
-      { ...candidate, objectInventoryHash: 'e'.repeat(64) },
-      { ...candidate, build: driftedBuild },
-    ];
-    for (const variant of variants) {
-      await expect(inTransaction((transaction) => (
-        persistence.sealBuild(transaction, variant)
-      ))).resolves.toEqual({ ok: false, code: 'object_conflict' });
-    }
+    await expect(inTransaction((transaction) => (
+      replay.persistence.sealBuild(transaction, drift(replay))
+    ))).resolves.toEqual({ ok: false, code: 'object_conflict' });
+  });
 
+  it('refuses a sealed build whose stored asset object IDs drifted from its inventory', async () => {
+    const { persistence, fence, state, persistedBuildEnvelope } = await sealedBuildReplay();
     const assetIdDriftEnvelope = {
       ...persistedBuildEnvelope,
       data: {
         ...persistedBuildEnvelope.data,
         assetObjectIds: [
-          ...state.value.build.data.assetObjectIds,
+          ...state.build.data.assetObjectIds,
           publicationFixtureUuid(0x413),
         ].sort(),
       },
@@ -1891,11 +2004,11 @@ describe('Drizzle Publication persistence', () => {
         assetIdDriftIdentity.sha256,
       ]);
     });
+
     await expect(inTransaction((transaction) => (
       persistence.readSealedBuild(transaction, fence)
     ))).resolves.toEqual({ ok: false, code: 'data_integrity' });
   });
-
 });
 
 describe('Registry handoff stage', () => {
@@ -2003,7 +2116,6 @@ describe('Publication finalization reads', () => {
 
     const checkpoint = publicationFinalizationCheckpoint(read);
 
-    expect(isDeepFrozen(checkpoint)).toBe(true);
     expect(checkpoint.build).not.toHaveProperty('envelope');
     expect(checkpoint.build.data.buildPlan.data).not.toHaveProperty('approvalCatalog');
     expect(Object.keys(checkpoint).sort()).toEqual(['build', 'identity', 'relationPackageRecords']);

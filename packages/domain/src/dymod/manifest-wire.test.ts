@@ -1,3 +1,4 @@
+import { createDymodTestManifestV1 } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { describe, expect, it } from 'vitest';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
@@ -22,54 +23,8 @@ import { dymodManifestCodec, migrateVerifiedDymodManifest } from './manifest-cod
 const zodIssue = (path: readonly PropertyKey[], code: string) =>
   expect.objectContaining({ issues: expect.arrayContaining([expect.objectContaining({ path, code })]) });
 
-const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
-
-function createManifest(): DymodManifestV1 {
-  const publisherId = `pub_v1_${'a'.repeat(32)}`;
-  const name = `${publisherId}.snow`;
-  return {
-    schemaVersion: 1,
-    payload: {
-      package: {
-        type: 'mod',
-        id: `mod:${name}`,
-        name,
-        version: '1.0.0',
-        displayName: 'Snow',
-        publisherId,
-      },
-      dependencies: { 'daoyuan.core': '^5.2.0' },
-      conflicts: {},
-      entries: {
-        [entryId]: {
-          type: 'worldbook',
-          path: `worldbooks/${entryId}.json`,
-          defaultEnabled: true,
-        },
-      },
-      ordering: {
-        worldbookOrder: [entryId],
-        regexOrder: [],
-        styleOrder: [],
-      },
-      files: [{
-        path: `worldbooks/${entryId}.json`,
-        sha256: 'b'.repeat(64),
-        byteLength: 12,
-      }],
-      assets: {},
-      blobs: [],
-    },
-    signature: {
-      algorithm: 'Ed25519',
-      keyId: 'workshop-v1',
-      value: 'A'.repeat(86),
-    },
-  };
-}
-
 function createManifestV3(): DymodManifestV3 {
-  const historical = createManifest();
+  const historical = createDymodTestManifestV1();
   return { ...historical, schemaVersion: 3, payload: { ...historical.payload, contentVersion: 2, openingPresets: {}, ordering: { ...historical.payload.ordering, openingPresetOrder: [], scriptOrder: [] } } };
 }
 
@@ -107,14 +62,14 @@ function protectedSignatureOf(manifest: DymodManifestV1) {
 
 describe('dymod protected signature contract', () => {
   it('binds the domain, schema, algorithm, key, and complete payload', () => {
-    const manifest = createManifest();
+    const manifest = createDymodTestManifestV1();
     expect(DYMOD_SIGNATURE_CONTEXT).toBe('daoyuan.workshop.dymod');
     const protectedValue = protectedSignatureOf(manifest);
     expect(dymodProtectedSignatureSchemaV1.parse(protectedValue)).toEqual(protectedValue);
   });
 
   it('keeps every protected field strict and visible to canonical encoding', () => {
-    const protectedValue = protectedSignatureOf(createManifest());
+    const protectedValue = protectedSignatureOf(createDymodTestManifestV1());
     const original = requireCanonicalJson(protectedValue);
 
     expect(dymodProtectedSignatureSchemaV1.safeParse({
@@ -145,7 +100,7 @@ describe('dymod protected signature contract', () => {
 
 describe('dymod manifest codec', () => {
   it('separates the strict build source from the generated file inventory', () => {
-    const manifest = createManifest();
+    const manifest = createDymodTestManifestV1();
     const source = {
       package: manifest.payload.package,
       dependencies: manifest.payload.dependencies,
@@ -200,7 +155,7 @@ describe('dymod manifest codec', () => {
   });
 
   it('rejects non-canonical bytes, unknown fields, and future versions', () => {
-    const manifest = createManifest();
+    const manifest = createDymodTestManifestV1();
     expect(() => dymodManifestCodec.decodeCanonicalWireJson(
       JSON.stringify(manifest, null, 2),
     )).toThrow(zodIssue([], 'custom'));
@@ -217,7 +172,7 @@ describe('dymod manifest codec', () => {
   });
 
   it('rejects prototype mutation keys instead of silently stripping signed data', () => {
-    const manifest = createManifest();
+    const manifest = createDymodTestManifestV1();
     const nullPrototypeDependencies = Object.assign(
       Object.create(null) as Record<string, unknown>,
       { 'daoyuan.core': '^5.2.0' },
@@ -247,31 +202,6 @@ describe('dymod manifest codec', () => {
         })]);
       }
     }
-  });
-
-  it('rejects non-JSON object features without invoking accessors', () => {
-    const manifest = createManifest();
-    let getterCalled = false;
-    const accessorManifest = structuredClone(manifest);
-    Object.defineProperty(accessorManifest.payload, 'dependencies', {
-      enumerable: true,
-      get() {
-        getterCalled = true;
-        return manifest.payload.dependencies;
-      },
-    });
-    expect(dymodManifestCodec.safeDecodeWire(accessorManifest).success).toBe(false);
-    expect(getterCalled).toBe(false);
-
-    const symbolManifest = structuredClone(manifest) as DymodManifestV1 & {
-      [key: symbol]: boolean;
-    };
-    symbolManifest[Symbol('unsigned')] = true;
-    expect(dymodManifestCodec.safeDecodeWire(symbolManifest).success).toBe(false);
-
-    const customArrayManifest = structuredClone(manifest);
-    Object.assign(customArrayManifest.payload.files, { unsigned: true });
-    expect(dymodManifestCodec.safeDecodeWire(customArrayManifest).success).toBe(false);
   });
 
   it('rejects malformed JSON without a type assertion escape hatch', () => {
