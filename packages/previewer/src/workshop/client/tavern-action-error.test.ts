@@ -302,7 +302,8 @@ describe('Tavern write completion from host v8 evidence', () => {
     const stopped = failure('partial-confirmed', [write('character-regexes', 'confirmed')]);
     expect(workshopTavernStateOutcome(stopped)).toBe('partially-written');
     const message = presentWorkshopTavernActionError('apply', stopped);
-    expect(message).toContain('all 1 submitted writes confirmed; the rest were never submitted');
+    expect(message).toContain('confirmed all submitted writes (1)');
+    expect(message).toContain('never submitted');
     expect(message).not.toMatch(/failed write|unknown/i);
     expect(presentWorkshopTavernActionError('apply', stopped, 'zh')).toContain('其余未提交');
   });
@@ -410,9 +411,9 @@ describe('Tavern write completion from host v8 evidence', () => {
   });
 
   it('states each completion in Chinese', () => {
-    expect(presentWorkshopTavernActionError('apply', partialConfirmed, 'zh')).toContain('2 次写入中已确认 1 次，失败的写入（工坊世界书）未生效');
+    expect(presentWorkshopTavernActionError('apply', partialConfirmed, 'zh')).toContain('（工坊世界书）未生效');
     expect(presentWorkshopTavernActionError('apply', partialUnknown, 'zh')).toContain('是否生效未知');
-    expect(presentWorkshopTavernActionError('apply', unknown, 'zh')).toContain('无法确定是否生效');
+    expect(presentWorkshopTavernActionError('apply', unknown, 'zh')).toContain('是否生效未知');
   });
 
   it('copies the completion, writes and outcome the notice states', () => {
@@ -499,14 +500,13 @@ describe('Worldbook cache conflict presentation and diagnostics', () => {
       verification: { status: 'not-reached' },
       cacheConflict: {
         status: 'recorded',
-        cachedEntryCount: 101,
-        persistedEntryCount: 102,
+        entryCounts: { cached: 101, expected: 102 },
         differences: [
-          { kind: 'book-field-changed', field: 'extensions' },
-          { kind: 'entry-persisted-only', uid: 102 },
-          { kind: 'entry-cached-only', uid: 205 },
-          { kind: 'entry-field-changed', uid: 5, field: 'content' },
-          { kind: 'entry-field-cached-only', uid: 5, field: null },
+          { scope: 'book', change: 'changed', field: 'extensions' },
+          { scope: 'entry', change: 'expected-only', uid: 102 },
+          { scope: 'entry', change: 'cached-only', uid: 205 },
+          { scope: 'entry', change: 'changed', uid: 5, field: 'content' },
+          { scope: 'entry', change: 'cached-only', uid: 5, field: null },
         ],
         truncated: true,
       },
@@ -532,44 +532,108 @@ describe('Worldbook cache conflict presentation and diagnostics', () => {
       verification: { status: 'not-reached' },
       cacheConflict: {
         status: 'recorded',
-        cachedEntryCount: 101,
-        persistedEntryCount: 101,
-        differences: [{ kind: 'entry-field-changed', uid: 7, field: 'constant' }],
+        entryCounts: { cached: 101, expected: 101 },
+        differences: [{ scope: 'entry', change: 'changed', uid: 7, field: 'constant' }],
         truncated: false,
       },
     },
   );
 
-  it.each([
-    {
-      locale: 'en' as const,
-      notWritten: /cached copy differs from the saved file, so nothing was written/u,
-      partial: /1 of 2 writes confirmed; the failed write \(Workshop worldbook\) was not applied because this Tavern tab's cached copy differs/u,
-      recovery: /reload Tavern/u,
-      oldBlame: /unsaved local edit/u,
-    },
-    {
-      locale: 'zh' as const,
-      notWritten: /缓存副本与已保存文件不一致，未写入任何修改/u,
-      partial: /2 次写入中已确认 1 次，失败的写入（工坊世界书）未生效，因为当前酒馆标签页中的缓存副本与已保存文件不一致/u,
-      recovery: /刷新酒馆/u,
-      oldBlame: /尚未保存的本地修改/u,
-    },
-  ])('describes the mismatch, recovery and write distinction in $locale', ({ locale, notWritten, partial, recovery, oldBlame }) => {
-    const beforeMessage = presentWorkshopTavernActionError('apply', preflightConflict, locale);
-    expect(beforeMessage).toMatch(notWritten);
-    expect(beforeMessage).toMatch(recovery);
-    expect(beforeMessage).not.toMatch(oldBlame);
+  it('reports only the conflict that follows an earlier write', () => {
     expect(workshopTavernStateOutcome(preflightConflict)).toBe('not-modified');
     expect(shouldReportWorkshopTavernActionError(preflightConflict)).toBe(false);
-
-    const partialMessage = presentWorkshopTavernActionError('apply', partialConflict, locale);
-    expect(partialMessage).toMatch(partial);
-    expect(partialMessage).toMatch(recovery);
-    expect(partialMessage).not.toMatch(oldBlame);
     expect(workshopTavernStateOutcome(partialConflict)).toBe('partially-written');
     expect(shouldReportWorkshopTavernActionError(partialConflict)).toBe(true);
   });
+
+  it.each([
+    { locale: 'en', saved: 'saved target', notWritten: 'nothing was written', partial: '1 of 2 writes confirmed', recovery: 'reload Tavern' },
+    { locale: 'zh', saved: '已保存内容', notWritten: '未写入任何修改', partial: '2 次写入中已确认 1 次', recovery: '刷新酒馆' },
+  ] as const)('explains cache recovery and partial writes in $locale', ({ locale, saved, notWritten, partial, recovery }) => {
+    const before = presentWorkshopTavernActionError('apply', preflightConflict, locale);
+    expect(before).toContain(notWritten);
+    const after = presentWorkshopTavernActionError('apply', partialConflict, locale);
+    expect(after).toContain(partial);
+    for (const message of [before, after]) {
+      expect(message).toContain(saved);
+      expect(message).toContain(recovery);
+    }
+  });
+
+  it.each([
+    { completion: 'unknown', initial: [], refused: 'conflict-not-applied' },
+    { completion: 'partial-unknown', initial: [{ target: 'character-regexes', outcome: 'confirmed', elapsedMs: 3 }], refused: 'not-submitted' },
+  ] as const)('identifies the earlier unknown primary write and the refused managed write for $completion', ({ completion, initial, refused }) => {
+    const error = new WorkshopTavernBridgeActionError('partial-apply', true, partialConflict.diagnostic, undefined, {
+      persistence: {
+        status: 'recorded', completion, confirmedWriteCount: initial.length, omittedWriteCount: 0,
+        writes: [
+          ...initial,
+          { target: 'primary-worldbook', outcome: 'unknown', elapsedMs: 7 },
+          { target: 'managed-worldbook', outcome: refused, elapsedMs: 4 },
+        ],
+      },
+    });
+    const english = presentWorkshopTavernActionError('apply', error);
+    expect(english).toContain('(Workshop worldbook) was not applied');
+    expect(english).toMatch(/earlier write \(main worldbook entry switches\).*unknown/u);
+    expect(english).toContain('reload Tavern');
+    const chinese = presentWorkshopTavernActionError('apply', error, 'zh');
+    expect(chinese).toMatch(/先前的写入（主世界书词条开关）是否生效未知/u);
+    expect(chinese).toContain('（工坊世界书）未生效');
+    expect(chinese).toContain('刷新酒馆');
+  });
+
+  it('names no target for an earlier uncertain write omitted from bounded evidence', () => {
+    const error = new WorkshopTavernBridgeActionError('partial-apply', true, partialConflict.diagnostic, undefined, {
+      persistence: {
+        status: 'recorded', completion: 'partial-unknown', confirmedWriteCount: 15, omittedWriteCount: 1,
+        writes: [
+          ...Array.from({ length: 15 }, () => ({ target: 'primary-worldbook' as const, outcome: 'confirmed' as const, elapsedMs: 3 })),
+          { target: 'managed-worldbook', outcome: 'conflict-not-applied', elapsedMs: 4 },
+        ],
+      },
+    });
+    const message = presentWorkshopTavernActionError('apply', error);
+    expect(message).toMatch(/earlier writes.*unknown/u);
+    expect(message).toContain('(Workshop worldbook) was not applied');
+  });
+
+  it.each([
+    ['partial-confirmed', 'confirmed', 'not-submitted'],
+    ['unknown', 'unknown', 'conflict-not-applied'],
+  ] as const)('reports the refused write after a pre-submission timeout with %s completion', (completion, first, last) => {
+    const error = new WorkshopTavernBridgeActionError('partial-apply', true,
+      { stage: 'apply-write', field: 'worldbook', reason: 'host-operation-timeout' }, undefined, {
+        persistence: {
+          status: 'recorded', completion, confirmedWriteCount: first === 'confirmed' ? 1 : 0, omittedWriteCount: 0,
+          writes: [
+            { target: 'primary-worldbook', outcome: first, elapsedMs: 4 },
+            { target: 'managed-worldbook', outcome: last, elapsedMs: 30000 },
+          ],
+        },
+      });
+    const message = presentWorkshopTavernActionError('apply', error);
+    expect(message).toContain('(Workshop worldbook) was not applied');
+    expect(message).not.toContain('pending operation');
+  });
+
+  it.each([
+    { locale: 'en', field: 'Character scripts', saved: 'saved target', recovery: 'reload Tavern', partial: /changed partially/giu },
+    { locale: 'zh', field: '角色脚本', saved: '已保存内容', recovery: '刷新酒馆', partial: /可能已部分改变/gu },
+  ] as const)('uses target-neutral guidance for script cache refusals and states a partial change once in $locale',
+    ({ locale, field, saved, recovery, partial }) => {
+      const diagnostic = { stage: 'apply-write', field: 'character-scripts', reason: 'conflict-cache-diverged' } as const;
+      const before = new WorkshopTavernBridgeActionError('stale', false, diagnostic);
+      const after = new WorkshopTavernBridgeActionError('write-failed', true, diagnostic);
+      for (const failure of [before, after]) {
+        const message = presentWorkshopTavernActionError('apply', failure, locale);
+        expect(message).toContain(field);
+        expect(message).toContain(saved);
+        expect(message).toContain(recovery);
+      }
+      expect(presentWorkshopTavernActionError('apply', after, locale).match(partial)).toHaveLength(1);
+    });
 
   it('copies bounded book-level, one-sided entry and entry-field cache differences', () => {
     const report = formatWorkshopLocalPreviewFailureDetails([{
@@ -586,6 +650,19 @@ describe('Worldbook cache conflict presentation and diagnostics', () => {
     expect(report).toContain('Tavern Worldbook cache difference 4: entry UID 5, field content (changed)');
     expect(report).toContain('Tavern Worldbook cache difference 5: entry UID 5, unrepresentable field (cached only)');
     expect(report).toContain('Tavern Worldbook cache differences truncated: more differences omitted');
+  });
+
+  it('labels expected-only differences from a superseded revision in the copied report', () => {
+    const report = formatWorkshopLocalPreviewFailureDetails([{
+      code: 'stale',
+      hostEvidence: { cacheConflict: {
+        status: 'recorded', baseline: 'superseded', entryCounts: { cached: 2, expected: 3 },
+        differences: [{ scope: 'entry', uid: 7, change: 'expected-only' }], truncated: false,
+      } },
+    }]);
+    expect(report).toContain('cached 2 entries, superseded revision 3 entries');
+    expect(report).toContain('(vs superseded revision)');
+    expect(report).toContain('UID 7 (superseded only)');
   });
 
   it('reports an omitted cacheConflict section without hiding the other evidence', () => {

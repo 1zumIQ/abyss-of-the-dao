@@ -238,6 +238,34 @@ describe('Workshop owner bridge installation maintenance', () => {
     expect([...page.worldbooks.keys()]).toEqual(['Personal notes']);
   });
 
+  it('preserves a book whose cached copy diverges before deletion', async () => {
+    const name = `${prefix}e`;
+    const book = { entries: { 1: { uid: 1, content: 'Persisted' } } };
+    const page = tavernPage({ worldbooks: { [name]: book }, listedNames: [] });
+    page.host.hooks.reloadWorldbookList = async () => {
+      await page.updateWorldInfoList();
+      page.host.worldInfoCache.set(name, { entries: { 1: { uid: 1, content: 'Local edit' } } });
+    };
+    const remove = page.bridge.deleteWorldbook as (name: string, expected: string) => Promise<void>;
+
+    await expect(remove(name, JSON.stringify(book))).rejects.toMatchObject({
+      conflict: 'cache-diverged',
+      cacheConflict: { differences: [{ scope: 'entry', uid: 1, change: 'changed', field: 'content' }] },
+    });
+    expect(page.deleteWorldbook).not.toHaveBeenCalled();
+    expect(page.worldbooks.get(name)).toEqual(book);
+  });
+
+  it('refuses deletion when the stored document was replaced by a string containing its JSON', async () => {
+    const name = `${prefix}e`;
+    const fingerprint = JSON.stringify({ entries: {} });
+    const page = tavernPage({ worldbooks: { [name]: fingerprint } });
+    const remove = page.bridge.deleteWorldbook as (name: string, expected: string) => Promise<void>;
+
+    await expect(remove(name, fingerprint)).rejects.toMatchObject({ conflict: 'target-changed' });
+    expect(page.worldbooks.get(name)).toBe(fingerprint);
+  });
+
   it('detaches by removing only the Binding entry from the stored raw book', async () => {
     const binding = { uid: 0, comment: 'DaoYuan Workshop · Character Binding', extra: { daoyuanWorkshop: 'binding' } };
     const ledger = { uid: 1, comment: 'DaoYuan Workshop · Installation Ledger', extra: { daoyuanWorkshop: 'ledger' } };

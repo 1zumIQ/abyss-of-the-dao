@@ -13,10 +13,10 @@ import {
   type WorkshopTavernEnvironmentV2,
   type WorkshopTavernExternalRegexV1,
   type WorkshopTavernFailureDiagnostic,
-  workshopTavernCacheConflictEvidenceSchemaV1,
+  boundWorkshopTavernFailureEvidenceV3,
   workshopTavernFailureDiagnosticSchemaV6,
   type WorkshopTavernObservedRegexV1,
-  type WorkshopTavernRecordedCacheConflictEvidenceV1,
+  type WorkshopTavernCacheConflictEvidenceV1,
   type WorkshopTavernSnapshotCoverageV2,
   type WorkshopTavernSnapshotUnusableItemV1,
   type WorkshopTavernUnusableRegexV1,
@@ -458,30 +458,21 @@ export class WorkshopTavernAdapterError extends Error {
 
 export type WorkshopTavernMutationConflict = MutationConflict;
 
-function parseMutationConflictCacheEvidence(
-  raw: unknown,
-): WorkshopTavernRecordedCacheConflictEvidenceV1 | undefined {
-  if (raw === undefined) return undefined;
-  const parsed = workshopTavernCacheConflictEvidenceSchemaV1.safeParse(raw);
-  return parsed.success && parsed.data.status === 'recorded' ? parsed.data : undefined;
-}
-
 /** A write refused before submission because its admitted target no longer holds. */
 export class WorkshopTavernMutationConflictError extends Error {
   /** The comparison that refused it; null when an owner from an older bundle did not name one. */
   readonly conflict: WorkshopTavernMutationConflict | null;
   /** Bounded Worldbook cache-conflict differences, when the owner reported them. */
-  readonly cacheConflict: WorkshopTavernRecordedCacheConflictEvidenceV1 | undefined;
+  readonly cacheConflict: WorkshopTavernCacheConflictEvidenceV1 | undefined;
 
   constructor(options?: ErrorOptions & Readonly<{
     conflict?: WorkshopTavernMutationConflict;
-    cacheConflict?: WorkshopTavernRecordedCacheConflictEvidenceV1;
   }>) {
     super('Workshop Tavern mutation target changed', options);
     this.name = 'WorkshopTavernMutationConflictError';
     this.conflict = options?.conflict ?? readMutationConflict(options?.cause);
-    this.cacheConflict = options?.cacheConflict
-      ?? parseMutationConflictCacheEvidence(readMutationConflictCacheEvidence(options?.cause));
+    const raw = readMutationConflictCacheEvidence(options?.cause);
+    this.cacheConflict = raw === undefined ? undefined : boundWorkshopTavernFailureEvidenceV3({ cacheConflict: raw }).cacheConflict;
   }
 }
 
@@ -1241,7 +1232,7 @@ function toRawCharacterRegex(
  * wrappers ignore it, so an expired wait never cancels a write.
  */
 async function withDeadline<Value>(
-  hostOperation: keyof SillyTavernHost | 'checkWorldbookCache',
+  hostOperation: keyof SillyTavernHost | keyof ApplyWorldbookWrites,
   operation: (signal: AbortSignal) => PromiseLike<Value> | Value,
   worldbookName?: string,
   describeReads?: HostFunction,
@@ -1941,7 +1932,7 @@ export function createSillyTavernWorkshopAdapter(
       }
       await withDiagnostic(
         { stage: 'apply-preflight', field: 'worldbook' },
-        () => withDeadline('checkWorldbookCache', () => check(parsedName, expected?.rawFingerprint ?? null), parsedName),
+        () => withDeadline('checkWorldbookCache', (signal) => check(parsedName, expected?.rawFingerprint ?? null, signal), parsedName),
       );
     },
 

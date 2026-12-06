@@ -273,10 +273,6 @@ function boundedWrites(writes: readonly ApplyWriteRecord[]): readonly ApplyWrite
   return [...writes.slice(0, WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT - 1), writes.at(-1)!];
 }
 
-function cacheConflictEvidence(error: unknown): unknown {
-  return error instanceof WorkshopTavernMutationConflictError ? error.cacheConflict : undefined;
-}
-
 /**
  * The facts a failed action sends to the Workshop page: the same Ledger,
  * persistence and verification evidence the Tavern runtime reports, plus the
@@ -304,6 +300,6 @@ export function wireFailureEvidence(input: Readonly<{
         },
     verification: verification?.status === 'failed' ? { status: 'failed' } : verification,
     hostRead: hostReadEvidence(input.error),
-    cacheConflict: cacheConflictEvidence(input.error),
+    cacheConflict: input.error instanceof WorkshopTavernMutationConflictError ? input.error.cacheConflict : undefined,
   });
 }

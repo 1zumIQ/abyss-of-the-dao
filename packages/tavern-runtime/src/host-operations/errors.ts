@@ -1,7 +1,4 @@
-import type {
-  WorkshopTavernFailureDiagnostic,
-  WorkshopTavernRecordedCacheConflictEvidenceV1,
-} from '@daoyuan/domain/tavern';
+import type { WorkshopTavernFailureDiagnostic } from '@daoyuan/domain/tavern';
 
 import { isHostRecord, readProperty } from './values';
 
@@ -39,7 +36,7 @@ export function isMutationConflict(error: unknown): boolean {
 export function throwMutationConflict(
   message: string,
   conflict: MutationConflict = 'target-changed',
-  cacheConflict?: WorkshopTavernRecordedCacheConflictEvidenceV1,
+  cacheConflict?: unknown,
 ): never {
   throw Object.assign(new TypeError(message), {
     code: MUTATION_CONFLICT_CODE,
