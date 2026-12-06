@@ -9,6 +9,7 @@ import type { ImportGraph, ImportGraphNode } from '@daoyuan/build-analysis/impor
 import { projectRelativePath } from '@daoyuan/build-analysis/import-graph';
 import {
   buildImportPolicy,
+  createAreaLookup,
   checkForbiddenImport,
   checkImportPolicy,
   importsPackage,
@@ -112,13 +113,15 @@ export function evaluateModuleBoundaries(
   issues.push(...findMissingStylesheets(graph));
   if (configIssues.length === 0) {
     const { expanded, patternEntryFiles } = expandEntryPatterns(graph, config);
-    issues.push(...findStrictArchitectureIssues(graph, expanded));
+    const areaOf = createAreaLookup(createSourceAreas(expanded));
+    issues.push(...findStrictArchitectureIssues(graph, expanded, areaOf));
     issues.push(...findEntryClosureViolations(graph, expanded));
-    issues.push(...findUnusedEntryEdges(graph, expanded));
+    issues.push(...findUnusedEntryEdges(graph, expanded, areaOf));
     issues.push(...findUnusedPublicEntries(
       toolingGraph ? [graph, toolingGraph] : [graph],
       expanded,
       patternEntryFiles,
+      areaOf,
     ));
   }
 
@@ -144,7 +147,7 @@ export function expandEntryPatterns(
   if (!config.publicEntries.some((entry) => publicEntriesOf(entry).some(isPatternEntry))) {
     return { expanded: config, patternEntryFiles };
   }
-  const areas = createSourceAreas(config);
+  const areaOf = createAreaLookup(createSourceAreas(config));
   const sources = [...graph.nodes.values()].map((node) => projectRelativePath(graph, node.file));
   const publicEntries = config.publicEntries.map((entry) => {
     const declared = publicEntriesOf(entry);
@@ -158,7 +161,7 @@ export function expandEntryPatterns(
         file.startsWith(prefix)
         && file.endsWith(suffix)
         && file.length >= prefix.length + suffix.length
-        && findArea(file, areas)?.id === entry.id
+        && areaOf(file)?.id === entry.id
       ));
       if (matched.length === 0) byFile.set(pattern.entryFile, pattern);
       for (const file of matched) {
@@ -297,39 +300,40 @@ function resolvesInstalledFile(containingFile: string, specifier: string): boole
 function findClientRuntimePoisoning(graph: ImportGraph): BoundaryIssue[] {
   const issues: BoundaryIssue[] = [];
   const clientRoots = [...graph.nodes.values()].filter((node) => node.directives.has('use client'));
+  const safe = new Set<ImportGraphNode>();
   for (const root of clientRoots) {
-    const queue: Array<{ node: ImportGraphNode; chain: string[] }> = [{
-      node: root,
-      chain: [projectRelativePath(graph, root.file)],
-    }];
-    const visited = new Set<string>();
-    while (queue.length > 0) {
-      const current = queue.shift();
-      if (!current || visited.has(current.node.file)) continue;
-      visited.add(current.node.file);
-      if (current.node !== root && current.node.directives.has('use server')) continue;
-
-      const poison = runtimePoison(current.node);
+    if (safe.has(root)) continue;
+    const queue = [root];
+    const parents = new Map<ImportGraphNode, ImportGraphNode | undefined>([[root, undefined]]);
+    let poisoned = false;
+    for (let head = 0; head < queue.length; head++) {
+      const current = queue[head]!;
+      const poison = runtimePoison(current);
       if (poison.length > 0) {
+        poisoned = true;
+        const chain = [];
+        for (let node: ImportGraphNode | undefined = current; node; node = parents.get(node)) {
+          chain.push(projectRelativePath(graph, node.file));
+        }
         issues.push({
           rule: 'client-runtime-poisoning',
           from: projectRelativePath(graph, root.file),
-          to: projectRelativePath(graph, current.node.file),
-          message: `${poison.join(', ')} reached through ${current.chain.join(' -> ')}.`,
+          to: projectRelativePath(graph, current.file),
+          message: `${poison.join(', ')} reached through ${chain.reverse().join(' -> ')}.`,
         });
         continue;
       }
 
-      for (const edge of current.node.imports) {
+      for (const edge of current.imports) {
         if (edge.typeOnly || !edge.to) continue;
         const target = graph.nodes.get(edge.to);
-        if (!target || visited.has(target.file)) continue;
-        queue.push({
-          node: target,
-          chain: [...current.chain, projectRelativePath(graph, target.file)],
-        });
+        if (!target || parents.has(target) || safe.has(target) || target.directives.has('use server')) continue;
+        parents.set(target, current);
+        queue.push(target);
       }
     }
+    // A clean traversal proves every reachable node safe, including cycles.
+    if (!poisoned) for (const node of queue) safe.add(node);
   }
   return issues;
 }
@@ -444,9 +448,9 @@ function findFileCycles(graph: ImportGraph): BoundaryIssue[] {
 function findStrictArchitectureIssues(
   graph: ImportGraph,
   config: ModuleBoundaryConfig,
+  areaOf: (file: string) => SourceArea | undefined,
 ): BoundaryIssue[] {
   const issues: BoundaryIssue[] = findUnownedSrcTopLevelRoots(graph, config);
-  const areas = createSourceAreas(config);
   const policy = buildImportPolicy(config);
 
   for (const entry of config.publicEntries) {
@@ -473,7 +477,7 @@ function findStrictArchitectureIssues(
       });
       continue;
     }
-    const sourceArea = findArea(sourcePath, areas);
+    const sourceArea = areaOf(sourcePath);
     const sourceIsApp = isAppPath(sourcePath);
     if (isStrictPath(sourcePath, config) && !sourceArea) {
       issues.push({
@@ -493,7 +497,7 @@ function findStrictArchitectureIssues(
       }
       if (!edge.to) continue;
       const targetPath = projectRelativePath(graph, edge.to);
-      const targetArea = findArea(targetPath, areas);
+      const targetArea = areaOf(targetPath);
       if (targetArea) {
         issues.push(...validateRuntimeEdge(node, sourceArea, targetArea, sourcePath, targetPath));
       }
@@ -817,15 +821,15 @@ function validateConfig(graph: ImportGraph, config: ModuleBoundaryConfig): Bound
 function findUnusedEntryEdges(
   graph: ImportGraph,
   config: ModuleBoundaryConfig,
+  areaOf: (file: string) => SourceArea | undefined,
 ): BoundaryIssue[] {
-  const areas = createSourceAreas(config);
   const usedRelations = new Set<string>();
   for (const node of graph.nodes.values()) {
-    const sourceArea = findArea(projectRelativePath(graph, node.file), areas);
+    const sourceArea = areaOf(projectRelativePath(graph, node.file));
     if (!sourceArea) continue;
     for (const edge of node.imports) {
       if (!edge.to) continue;
-      const targetArea = findArea(projectRelativePath(graph, edge.to), areas);
+      const targetArea = areaOf(projectRelativePath(graph, edge.to));
       if (targetArea && targetArea.id !== sourceArea.id) {
         usedRelations.add(`${sourceArea.id}\0${targetArea.id}`);
       }
@@ -854,16 +858,16 @@ function findUnusedPublicEntries(
   graphs: readonly ImportGraph[],
   config: ModuleBoundaryConfig,
   patternEntryFiles: ReadonlySet<string>,
+  areaOf: (file: string) => SourceArea | undefined,
 ): BoundaryIssue[] {
-  const areas = createSourceAreas(config);
   const reachedFiles = new Set<string>();
   for (const graph of graphs) {
     for (const node of graph.nodes.values()) {
-      const sourceArea = findArea(projectRelativePath(graph, node.file), areas);
+      const sourceArea = areaOf(projectRelativePath(graph, node.file));
       for (const edge of node.imports) {
         if (!edge.to) continue;
         const targetPath = projectRelativePath(graph, edge.to);
-        if (findArea(targetPath, areas)?.id !== sourceArea?.id) reachedFiles.add(targetPath);
+        if (areaOf(targetPath)?.id !== sourceArea?.id) reachedFiles.add(targetPath);
       }
     }
   }

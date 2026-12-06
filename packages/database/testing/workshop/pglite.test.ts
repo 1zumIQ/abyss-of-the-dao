@@ -30,7 +30,8 @@ async function readJournal(database: WorkshopPGliteTestDatabase) {
 
 describe('independent PGlite test databases', () => {
   it('preserves the complete journal produced by cold committed migrations', async () => {
-    const cold = await createDatabase();
+    const cold = await createColdDatabase();
+    databases.push(cold);
     const loaded = await createDatabase();
     expect(await readJournal(cold)).toEqual(readWorkshopTestExpectedMigrationJournal());
     expect(await readJournal(loaded)).toEqual(await readJournal(cold));

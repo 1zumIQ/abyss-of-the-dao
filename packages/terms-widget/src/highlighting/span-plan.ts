@@ -4,6 +4,7 @@ import type {
   NormalizedTextSegment,
   NormalizedTextSnapshot,
 } from './normalized-text-snapshot';
+import { firstSegmentEndingFrom, runSegmentsTouching } from './segment-search';
 
 export type HighlightSpanPlan = {
   span: CommittedTermSpan;
@@ -66,10 +67,12 @@ export function resolveHighlightSpanRange(
     return { status: 'missing', reason: 'offset-unmapped' };
   }
 
-  const touched = plan.run.segmentIndexes.filter((segmentIndex) => {
-    const segment = snapshot.segments[segmentIndex];
-    return segment.end > plan.absoluteStart && segment.start < plan.absoluteEnd;
-  });
+  const touched = runSegmentsTouching(
+    snapshot.segments,
+    plan.run.segmentIndexes,
+    plan.absoluteStart,
+    plan.absoluteEnd,
+  );
   for (let index = 1; index < touched.length; index += 1) {
     const previous = snapshot.segments[touched[index - 1]];
     const current = snapshot.segments[touched[index]];
@@ -104,9 +107,18 @@ function pointAtAggregateOffset(
     return undefined;
   }
 
-  for (let index = 0; index < snapshot.segments.length; index += 1) {
+  // Segments ending before the offset never hold it; from the first that
+  // reaches it, the scan ends at the first segment starting after it.
+  for (
+    let index = firstSegmentEndingFrom(snapshot.segments, absoluteOffset);
+    index < snapshot.segments.length;
+    index += 1
+  ) {
     const segment = snapshot.segments[index];
-    if (absoluteOffset < segment.start || absoluteOffset > segment.end) {
+    if (absoluteOffset < segment.start) {
+      break;
+    }
+    if (absoluteOffset > segment.end) {
       continue;
     }
     if (absoluteOffset === segment.end && bias === 'start' && segment.end !== snapshot.aggregateText.length) {

@@ -89,6 +89,7 @@ type FailureSubject = Readonly<{ packageId: string; entryId?: string }>;
 
 /** At most this many observed Regexes enter one piece of evidence. */
 const REGEX_EVIDENCE_LIMIT = 8;
+const utf8Encoder = new TextEncoder();
 
 /** One captured character Regex a check looked at; never its body. */
 type ObservedRegexEvidence = Readonly<{
@@ -237,7 +238,7 @@ export function bytesToHex(bytes: Uint8Array): string {
 
 /** SHA-256 of `value`'s canonical JSON under a fixed domain, so hashes of different purposes never collide. */
 export async function domainHash(domain: string, value: unknown): Promise<string> {
-  const input = new TextEncoder().encode(requireCanonicalJson({ domain, value }));
+  const input = utf8Encoder.encode(requireCanonicalJson({ domain, value }));
   const digest = await digestSha256(input);
   return bytesToHex(new Uint8Array(digest));
 }

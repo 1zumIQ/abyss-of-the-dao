@@ -93,17 +93,27 @@ function decodeCursorEnvelope(value: string): unknown {
   return raw;
 }
 
+// Adjacent pages normally share a scope. Retain only the last validated scope
+// and its digest, independently of the position carried in each cursor.
+let lastListScope: { scope: PackageListCursorScopeInputV1; fingerprint: string } | undefined;
+
 export async function fingerprintPackageListQuery(
   input: PackageListCursorScopeInputV1,
 ): Promise<string> {
   const scope = packageListCursorScopeSchemaV1.parse(input);
-  return sha256(requireCanonicalJson({
+  if (lastListScope && lastListScope.scope.query === scope.query && lastListScope.scope.type === scope.type
+    && lastListScope.scope.tag === scope.tag && lastListScope.scope.publisherId === scope.publisherId) {
+    return lastListScope.fingerprint;
+  }
+  const fingerprint = await sha256(requireCanonicalJson({
     schemaVersion: PackageListCursorSchemaVersion,
     query: scope.query,
     type: scope.type,
     tag: scope.tag,
     publisherId: scope.publisherId,
   }));
+  lastListScope = { scope, fingerprint };
+  return fingerprint;
 }
 
 export async function encodePackageListCursor(

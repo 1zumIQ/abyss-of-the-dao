@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { createMemoryBlobPlatform } from '@daoyuan/assets/testing/memory-blob-platform';
 import {
@@ -25,11 +25,13 @@ import { isAuthenticWorkshopImageError, WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS } from
 import { WORKSHOP_ENTRY_CONTENT_UPLOAD_DEADLINE_MS as UPLOAD_LIFETIME_MS } from '@daoyuan/domain/assets/entry-content';
 import { parseTavernJsonImport } from '@daoyuan/editor/domain/tavern-json-import';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
-import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
-import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
 import { v7 as uuidV7 } from 'uuid';
+
+import {
+  createFixedActorRequestIdentity,
+  seedWorkshopAccounts,
+  openWorkshopPersistenceDatabasePerTest,
+} from '../../../../../../tooling/testing/workshop-persistence-fixture';
 
 const profileId = '019b1022-8a8e-7a86-96e8-3d458ac37001';
 const adminProfileId = '019b1022-8a8e-7a86-96e8-3d458ac37021';
@@ -45,21 +47,26 @@ const adminActor: WorkshopActor = {
 };
 const encoder = new TextEncoder();
 
-let testDatabase: WorkshopPGliteTestDatabase;
+const testDatabase = openWorkshopPersistenceDatabasePerTest();
+const { inTransaction } = testDatabase;
 
 beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
-  await testDatabase.database.exec(`
-    insert into workshop_publisher_profiles (
-      profile_id, discord_subject_key, publisher_id,
-      last_known_username, last_known_display_name
-    ) values (
-      '${profileId}', 'dsk_v1_${'c'.repeat(64)}', '${publisherId}', 'snow', 'Snow'
-    ), (
-      '${adminProfileId}', 'dsk_v1_${'f'.repeat(64)}', '${adminPublisherId}', 'admin', 'Admin'
-    );
-    insert into workshop_profile_usage (profile_id) values ('${profileId}'), ('${adminProfileId}');
-  `);
+  await seedWorkshopAccounts(testDatabase, [
+    {
+      profileId,
+      discordSubjectKey: `dsk_v1_${'c'.repeat(64)}`,
+      publisherId,
+      lastKnownUsername: 'snow',
+      lastKnownDisplayName: 'Snow',
+    },
+    {
+      profileId: adminProfileId,
+      discordSubjectKey: `dsk_v1_${'f'.repeat(64)}`,
+      publisherId: adminPublisherId,
+      lastKnownUsername: 'admin',
+      lastKnownDisplayName: 'Admin',
+    },
+  ]);
   const authoringIds = [packageRecordId, workItemId, draftId][Symbol.iterator]();
   await inTransaction((transaction) => createWorkshopPackageDraft(
     actor,
@@ -70,15 +77,6 @@ beforeEach(async () => {
   ));
 });
 
-afterEach(async () => {
-  await testDatabase.close();
-});
-
-function inTransaction<Result>(
-  operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
-): Promise<Result> {
-  return testDatabase.execute((db) => db.transaction(operation));
-}
 
 function nativeRegex(findRegex: string, scriptName = 'Trim'): Uint8Array {
   return encoder.encode(JSON.stringify({
@@ -128,18 +126,7 @@ function createTestOperations(options: Readonly<{
       return blob.platform.privateStore.put(input);
     },
   };
-  const requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction> = {
-    readActor: async () => operationActor,
-    async withExistingActor(_request, callback) {
-      const result = await inTransaction(transaction => callback(operationActor, transaction));
-      return { actor: operationActor, created: false, lookupKeyRotated: false, result };
-    },
-    async withMutationActor(_request, mutation) {
-      const decision = await inTransaction(transaction => mutation(operationActor, transaction));
-      if (decision.status === 'rollback') throw decision.error;
-      return { actor: operationActor, created: false, lookupKeyRotated: false, result: decision.value };
-    },
-  };
+  const requestIdentity = createFixedActorRequestIdentity(operationActor, inTransaction);
   const now = options.now ?? (() => new Date());
   const operations = createWorkshopEntryContentOperations({
     persistence: createDrizzleWorkshopEntryContentPersistence(drizzleDraftAdmission),

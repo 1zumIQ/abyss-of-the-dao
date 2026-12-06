@@ -1,18 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
-import { authoringDraftCodec } from '@daoyuan/domain/mod-content/draft';
 import { createDraftFromRejectedSubmission } from '@daoyuan/editor/authoring/server/rejected-revision';
 import { createDrizzleWorkshopReviewReadPersistence } from '@daoyuan/review/server/drizzle-read-persistence';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import {
-  workshopAuthoringDrafts,
-  workshopPackages,
-  workshopPackageVersionWorkflows,
-  workshopUnpublishedQuotaAllocations,
-} from '@daoyuan/database/workshop/schema';
-import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
-import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
 import { createStaticWorkshopValidationCatalogPort } from '@daoyuan/validation/testing/static-catalog';
 
 import { packageReleaseAuthoringSnapshotCodec } from '@daoyuan/domain/submission/published-authoring-snapshot';
@@ -27,6 +18,13 @@ import {
   validationTestIds,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
 import { drizzleDraftAdmission } from '@daoyuan/editor/authoring/server/drizzle-draft-admission';
+
+import {
+  encodeWorkshopDraft,
+  seedWorkshopAccounts,
+  seedWorkshopModDraft,
+  openWorkshopPersistenceDatabasePerTest,
+} from '../../../../../../tooling/testing/workshop-persistence-fixture';
 
 const actor: WorkshopActor = {
   profileId: '01890d57-02d8-7cc1-98a1-123456789aa0',
@@ -45,41 +43,23 @@ const current = {
 };
 let sequence: number;
 const submissionId = fixtureId(300);
-let testDatabase: WorkshopPGliteTestDatabase;
+// Prepared transactions let a test hold a Draft's row lock as another transaction would.
+const testDatabase = openWorkshopPersistenceDatabasePerTest({ preparedTransactions: true });
+const transaction = testDatabase.inTransaction;
 let persistence: ReturnType<typeof createDrizzleWorkshopValidationPersistence>;
 const catalog = createStaticWorkshopValidationCatalogPort<WorkshopDatabaseTransaction>(
   createValidTrustedCatalog(),
 );
 
-function transaction<T>(operation: (tx: WorkshopDatabaseTransaction) => Promise<T>) {
-  return testDatabase.execute((database) => database.transaction(operation));
-}
-
 async function seedDraft(target: typeof current, slug: string) {
-  const envelope = authoringDraftCodec.encode(createValidStoredValidationSnapshot().draft.data);
-  const encoded = sha256CanonicalJson(envelope);
-  const payloadBytes = Buffer.byteLength(encoded.canonicalJson);
-  await transaction(async (tx) => {
-    await tx.insert(workshopPackages).values({
-      packageRecordId: target.packageRecordId,
-      type: 'mod', slug, ownerProfileId: actor.profileId,
-      publisherId: actor.publisherId, createdByProfileId: actor.profileId,
-    });
-    await tx.insert(workshopPackageVersionWorkflows).values({
-      workItemId: target.workItemId, packageRecordId: target.packageRecordId,
-      status: 'draft', createdByProfileId: actor.profileId,
-    });
-    await tx.insert(workshopAuthoringDrafts).values({
-      draftId: target.draftId, workItemId: target.workItemId, revision: 7,
-      contentEnvelope: envelope, contentHash: encoded.sha256, payloadBytes,
-      baseContentHash: encoded.sha256, basePayloadBytes: payloadBytes,
-      createdByProfileId: actor.profileId, updatedByProfileId: actor.profileId,
-    });
-    await tx.insert(workshopUnpublishedQuotaAllocations).values({
-      packageRecordId: target.packageRecordId, workItemId: target.workItemId,
-      contentOwnerProfileId: actor.profileId, contentBytes: payloadBytes,
-    });
-  });
+  await transaction((tx) => seedWorkshopModDraft(tx, {
+    ...target,
+    slug,
+    ownerProfileId: actor.profileId,
+    publisherId: actor.publisherId,
+    revision: 7,
+    draft: encodeWorkshopDraft(createValidStoredValidationSnapshot().draft.data),
+  }));
 }
 
 async function insertSnapshot(
@@ -145,7 +125,6 @@ async function prepare(
 
 beforeEach(async () => {
   sequence = 200;
-  testDatabase = await createWorkshopPGliteTestDatabase({ preparedTransactions: true });
   persistence = createDrizzleWorkshopValidationPersistence({
     blobEnvironment: 'preview',
     drafts: drizzleDraftAdmission,
@@ -153,15 +132,13 @@ beforeEach(async () => {
       decode: (persisted: unknown) => packageReleaseAuthoringSnapshotCodec.decode(persisted).data,
     },
   });
-  await testDatabase.database.query(`
-    insert into workshop_publisher_profiles (
-      profile_id, discord_subject_key, publisher_id,
-      last_known_username, last_known_display_name
-    ) values ($1, $2, $3, 'snow', 'Snow');
-  `, [actor.profileId, `dsk_v1_${'b'.repeat(64)}`, actor.publisherId]);
-  await testDatabase.database.query(
-    'insert into workshop_profile_usage (profile_id) values ($1)', [actor.profileId],
-  );
+  await seedWorkshopAccounts(testDatabase, [{
+    profileId: actor.profileId,
+    publisherId: actor.publisherId,
+    discordSubjectKey: `dsk_v1_${'b'.repeat(64)}`,
+    lastKnownUsername: 'snow',
+    lastKnownDisplayName: 'Snow',
+  }]);
   await seedDraft(historical, 'snow');
   await seedDraft(current, 'new_snow');
   await testDatabase.database.query(`
@@ -169,8 +146,6 @@ beforeEach(async () => {
     values ($1, $2)
   `, [historical.entryId.slice('entry_'.length), historical.packageRecordId]);
 });
-
-afterEach(async () => { await testDatabase.close(); });
 
 describe('editable Draft validation snapshot quotas', () => {
   it('admits thirteen queued runs for the same profile without a rate window', async () => {
@@ -328,16 +303,20 @@ describe('retained submission evidence across Draft validation and revision', ()
       profileId: fixtureId(400), publisherId: `pub_v1_${'c'.repeat(32)}`,
       status: 'active', roles: ['admin'],
     };
-    await testDatabase.database.query(`
-      insert into workshop_publisher_profiles (
-        profile_id, discord_subject_key, publisher_id,
-        last_known_username, last_known_display_name
-      ) values ($1, $2, $3, 'reviewer', 'Reviewer')
-    `, [reviewer.profileId, `dsk_v1_${'c'.repeat(64)}`, reviewer.publisherId]);
-    await testDatabase.database.query(`
-      insert into workshop_role_grants (role_grant_id, profile_id, role, grant_source)
-      values ($1, $2, 'admin', 'bootstrap')
-    `, [fixtureId(401), reviewer.profileId]);
+    await seedWorkshopAccounts(testDatabase, [{
+      profileId: reviewer.profileId,
+      publisherId: reviewer.publisherId,
+      discordSubjectKey: `dsk_v1_${'c'.repeat(64)}`,
+      lastKnownUsername: 'reviewer',
+      lastKnownDisplayName: 'Reviewer',
+      usage: false,
+      roleGrants: [{
+        roleGrantId: fixtureId(401),
+        role: 'admin',
+        grantSource: 'bootstrap',
+        grantedByProfileId: null,
+      }],
+    }]);
     const detailsEnvelope = {
       schemaVersion: 1,
       data: { outcome: 'rejected', reason: 'Clarify the summary.', feedback: [] },
@@ -392,7 +371,10 @@ describe('retained submission evidence across Draft validation and revision', ()
     // The submitted snapshot leaves only with its submission.
     await expect(testDatabase.database.query(
       'delete from workshop_validation_snapshots where snapshot_id = $1', [execution.snapshotId],
-    )).rejects.toThrow('Workshop submissions are immutable');
+    )).rejects.toMatchObject({
+      code: '23514',
+      where: expect.stringContaining('workshop_guard_submission'),
+    });
   });
 
 });

@@ -1,6 +1,7 @@
 import type { WorkshopInstallableEntryKind } from '@daoyuan/domain/entry-content/facts';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
+import { isRecord } from './bounded-json';
 import {
   PREVIEWER_ENTRY_SOURCES,
   previewerEntryKind,
@@ -152,10 +153,6 @@ const diagnosticOrder = new Map(
     [code, index] as const
   )),
 );
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function readLocalSourceArrays(snapshot: LocalSnapshotV1): Readonly<{
   worldbooks: readonly unknown[];

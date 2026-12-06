@@ -176,14 +176,64 @@ async function unexpectedImageVerification(): Promise<never> {
   throw new Error('Unexpected image verification');
 }
 
+function planningFence(input: ReturnType<typeof coverOnlyFixture>): PublicationFence {
+  return {
+    releasePublicationId: input.buildPlan.data.sourceLineage.releasePublicationId,
+    attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37203',
+  };
+}
+
+/** A step service over the given planning reads whose Blob stores record every PUT and allow nothing else. */
+function writeFreeStepService(
+  input: ReturnType<typeof coverOnlyFixture>,
+  reads: Partial<WorkshopPublicationPersistence<Readonly<{ test: string }>>>,
+) {
+  const putPublic = vi.fn<WorkshopBlobStorePort<'public'>['put']>();
+  const putPrivate = vi.fn<WorkshopBlobStorePort<'private'>['put']>();
+  const unsupported = async (): Promise<never> => {
+    throw new Error('Unexpected publication operation');
+  };
+  const persistence = {
+    assertCurrentAttempt: async () => ({ ok: true as const, value: undefined }),
+    readSealedBuild: async () => ({ ok: true as const, value: null }),
+    ...reads,
+  } as unknown as WorkshopPublicationPersistence<Readonly<{ test: string }>>;
+  const service = createWorkshopPublicationStepService({
+    persistence,
+    verifyImage: unexpectedImageVerification,
+    runTransaction: async (operation) => operation({ test: 'artifact-prewrite' }),
+    blobPlatform: {
+      environment: 'preview',
+      publicStore: {
+        access: 'public', get: unsupported, head: unsupported, put: putPublic, delete: unsupported,
+      } satisfies WorkshopBlobStorePort<'public'>,
+      privateStore: {
+        access: 'private', get: unsupported, head: unsupported, put: putPrivate, delete: unsupported,
+      } satisfies WorkshopBlobPlatformPort['privateStore'],
+    },
+    crypto: {
+      resolve: () => ({
+        manifestSigner: input.manifestSigner,
+        signatureVerifier: input.signatureVerifier,
+      }),
+    },
+  });
+  return { service, putPublic, putPrivate };
+}
+
 describe('publication artifact builder', () => {
   it.each([1, 2] as const)('uses original source envelope v%i for unsealed historical plans', async (version) => {
     const built = await buildPublicationArtifact(legacyFixture(version));
     expect(built.manifest.schemaVersion).toBe(version);
   });
 
-  it.each([1, 2] as const)('replays sealed legacy-profile manifest v%i without accessing a signer', async (version) => {
-    const input = legacyFixture(version);
+  it.each([
+    ['a sealed legacy-profile Manifest v1', () => legacyFixture(1)],
+    ['a sealed legacy-profile Manifest v2', () => legacyFixture(2)],
+    ['a current Manifest v4 build with images', () => coverOnlyFixture('current')],
+    ['a historical profile v3 build with images', () => coverOnlyFixture('profile-v3')],
+  ] as const)('replays %s to its recorded bytes without a signer', async (_name, create) => {
+    const input = create();
     const original = await buildPublicationArtifact(input);
     const replay = await buildPublicationArtifact({
       ...input,
@@ -283,22 +333,6 @@ describe('publication artifact builder', () => {
         ),
       }],
     })).rejects.toBeInstanceOf(PublicationArtifactInputError);
-  });
-
-  it.each([
-    ['a current Manifest v4 build', 'current'],
-    ['a historical profile v3 build', 'profile-v3'],
-  ] as const)('replays %s with images to its recorded bytes without a signer', async (_name, profile) => {
-    const input = coverOnlyFixture(profile);
-    const original = await buildPublicationArtifact(input);
-    const replay = await buildPublicationArtifact({
-      ...input,
-      sealedBuild: sealedBuildFixture(input, original),
-      get manifestSigner(): never { throw new Error('Sealed replay must not resolve a private key'); },
-    });
-    expect(replay.artifactBytes).toEqual(original.artifactBytes);
-    expect(replay.manifest).toEqual(original.manifest);
-    expect(replay.manifestSha256).toBe(original.manifestSha256);
   });
 
   it('rejects sealed artifact identity drift before accessing a signer', async () => {
@@ -407,130 +441,31 @@ describe('publication artifact builder', () => {
 
   it('performs no public or private PUT when the production artifact build exceeds compiled limits', async () => {
     const input = compiledOverBudgetFixture();
-    const asset = input.assets[0];
-    if (!asset) throw new Error('Expected planned asset fixture');
-    const owner = {
-      packageRecordId: input.buildPlan.data.sourceLineage.packageRecordId,
-      packageId: input.buildPlan.data.sourceLineage.packageId,
-      version: input.buildPlan.data.sourceLineage.version,
-    };
-    const fence: PublicationFence = {
-      releasePublicationId: input.buildPlan.data.sourceLineage.releasePublicationId,
-      attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37203',
-    };
-    const read: PublicationPlanningRead = {
-      buildPlan: input.buildPlan,
-      submissionContent: input.submissionContent,
-      trustedCatalog: input.trustedCatalog,
-      assets: [{
-        assetId: asset.assetId,
-        sourceKind: 'draft_private',
-        environment: 'preview',
-        access: 'private',
-        pathname: buildPrivateImageBlobPathname({
-          packageRecordId: owner.packageRecordId,
-          draftId: '019b1022-8a8e-7a86-96e8-3d458ac37204',
-          privateObjectId: '019b1022-8a8e-7a86-96e8-3d458ac37205',
-          sha256: asset.metadata.sha256,
-        }),
-        etag: 'source-etag',
-        metadata: asset.metadata,
-      }],
-    };
-    const putPublic = vi.fn<WorkshopBlobStorePort<'public'>['put']>();
-    const putPrivate = vi.fn<WorkshopBlobStorePort<'private'>['put']>();
-    const unsupported = async (): Promise<never> => {
-      throw new Error('Unexpected publication operation');
-    };
-    const publicStore = {
-      access: 'public',
-      get: unsupported,
-      head: unsupported,
-      put: putPublic,
-      delete: unsupported,
-    } satisfies WorkshopBlobStorePort<'public'>;
-    const privateStore = {
-      access: 'private',
-      get: unsupported,
-      head: unsupported,
-      put: putPrivate,
-      delete: unsupported,
-    } satisfies WorkshopBlobPlatformPort['privateStore'];
-    const transaction = Object.freeze({ test: 'artifact-prewrite' });
-    const persistence = {
-      assertCurrentAttempt: async () => ({ ok: true as const, value: undefined }),
-      readSealedBuild: async () => ({ ok: true as const, value: null }),
-      readPlanning: async () => ({ ok: true as const, value: read }),
-    } as unknown as WorkshopPublicationPersistence<typeof transaction>;
-    const service = createWorkshopPublicationStepService({
-      persistence,
-      verifyImage: unexpectedImageVerification,
-      runTransaction: async (operation) => operation(transaction),
-      blobPlatform: { environment: 'preview', publicStore, privateStore },
-      crypto: {
-        resolve: () => ({
-          manifestSigner: input.manifestSigner,
-          signatureVerifier: input.signatureVerifier,
-        }),
-      },
+    const writes = writeFreeStepService(input, {
+      readPlanning: async () => ({ ok: true as const, value: prewritePlanningRead(input) }),
     });
 
-    await expect(service.buildAndPublishArtifact(fence)).rejects.toEqual(
+    await expect(writes.service.buildAndPublishArtifact(planningFence(input))).rejects.toEqual(
       expect.objectContaining({ code: 'CONTENT_LIMIT_EXCEEDED' }),
     );
-    expect(putPublic).not.toHaveBeenCalled();
-    expect(putPrivate).not.toHaveBeenCalled();
+    expect(writes.putPublic).not.toHaveBeenCalled();
+    expect(writes.putPrivate).not.toHaveBeenCalled();
   });
 
   it('performs no Blob PUT when the complete build cannot be sealed', async () => {
     const input = coverOnlyFixture();
-    const read = prewritePlanningRead(input);
-    const timestamp = '2026-08-20T00:00:00.000Z';
-    const fence: PublicationFence = {
-      releasePublicationId: input.buildPlan.data.sourceLineage.releasePublicationId,
-      attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37213',
-    };
-    const putPublic = vi.fn<WorkshopBlobStorePort<'public'>['put']>();
-    const putPrivate = vi.fn<WorkshopBlobStorePort<'private'>['put']>();
-    const unsupported = async (): Promise<never> => {
-      throw new Error('Unexpected publication operation');
-    };
-    const persistence = {
-      assertCurrentAttempt: async () => ({ ok: true as const, value: undefined }),
-      readSealedBuild: async () => ({ ok: true as const, value: null }),
-      readPlanning: async () => ({ ok: true as const, value: read }),
-      readStatementTimestamp: async () => timestamp,
+    const writes = writeFreeStepService(input, {
+      readPlanning: async () => ({ ok: true as const, value: prewritePlanningRead(input) }),
+      readStatementTimestamp: async () => '2026-08-20T00:00:00.000Z',
       sealBuild: async () => ({ ok: false as const, code: 'object_conflict' as const }),
-    } as unknown as WorkshopPublicationPersistence<Readonly<{ test: string }>>;
-    const service = createWorkshopPublicationStepService({
-      persistence,
-      verifyImage: unexpectedImageVerification,
-      runTransaction: async (operation) => operation({ test: 'artifact-seal' }),
-      blobPlatform: {
-        environment: 'preview',
-        publicStore: {
-          access: 'public', get: unsupported, head: unsupported,
-          put: putPublic, delete: unsupported,
-        },
-        privateStore: {
-          access: 'private', get: unsupported, head: unsupported,
-          put: putPrivate, delete: unsupported,
-        },
-      },
-      crypto: {
-        resolve: () => ({
-          manifestSigner: input.manifestSigner,
-          signatureVerifier: input.signatureVerifier,
-        }),
-      },
     });
 
-    await expect(service.buildAndPublishArtifact(fence)).rejects.toMatchObject({
+    await expect(writes.service.buildAndPublishArtifact(planningFence(input))).rejects.toMatchObject({
       code: 'PUBLICATION_OBJECT_IDENTITY_CONFLICT',
       failure: { retryable: false },
     });
-    expect(putPublic).not.toHaveBeenCalled();
-    expect(putPrivate).not.toHaveBeenCalled();
+    expect(writes.putPublic).not.toHaveBeenCalled();
+    expect(writes.putPrivate).not.toHaveBeenCalled();
   });
 
   it('uses verified raw plan, catalog, and content identities before stripping additions', async () => {

@@ -17,6 +17,13 @@ import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mob
 import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import type { LoreCategoryGroup, LoreEntryCard, LoreIndexEntry, LoreRecord } from '@daoyuan/content/lore/domain';
+import { translate } from '@daoyuan/i18n/core';
+import { uiMessages } from '@daoyuan/ui/messages';
+import { messages as loreMessages } from '@/features/lore/messages';
+import { messages as loreNavigationMessages } from '@/features/lore/navigation-messages';
+
+const lore = (key: keyof typeof loreMessages.en) => translate(loreMessages, 'en', key);
+const loreNavigation = (key: keyof typeof loreNavigationMessages.en) => translate(loreNavigationMessages, 'en', key);
 
 const mockUsePathname = vi.hoisted(() => vi.fn(() => '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C'));
 const mockUseSearchParams = vi.hoisted(() => vi.fn(() => new URLSearchParams(window.location.search)));
@@ -142,8 +149,36 @@ function getMobileTopbar(): HTMLElement {
 }
 
 function openMobileLoreSearch(): HTMLElement {
-  fireEvent.click(within(getMobileTopbar()).getByRole('button', { name: "Search lore" }));
-  return within(getMobileTopbar()).getByRole('searchbox', { name: "Search lore" });
+  fireEvent.click(within(getMobileTopbar()).getByRole('button', { name: lore('searchLore') }));
+  return within(getMobileTopbar()).getByRole('searchbox', { name: lore('searchLore') });
+}
+
+function loreCategoryShell() {
+  return (
+    <TestMobileShell>
+      <LoreCatalogShell
+        source={builtinLoreSource('v51')}
+        groups={loreGroups}
+      >
+        <LoreCategoryPage
+          source={builtinLoreSource('v51')}
+          category="境界体系"
+          entries={[loreEntry]}
+        />
+      </LoreCatalogShell>
+    </TestMobileShell>
+  );
+}
+
+/** Puts the browser and the mocked router on a lore route, with an optional query string. */
+function visitLoreRoute(pathname: string, search = ''): void {
+  window.history.replaceState(null, '', `${pathname}${search}`);
+  mockUsePathname.mockReturnValue(pathname);
+}
+
+/** A neighbor link's accessible name: its direction label followed by the entry title. */
+function neighbor(direction: 'previousEntry' | 'nextEntry', title: string): RegExp {
+  return new RegExp(`${loreNavigation(direction)}\\s*${title}`, 'u');
 }
 
 describe('MarkdownSection detail route prefetching', () => {
@@ -546,13 +581,13 @@ describe('LoreEntryPage detail route prefetching', () => {
       <LoreDirectory {...unfilteredDirectoryProps} onQueryChange={onQueryChange} />,
     );
 
-    const directory = screen.getAllByRole('navigation', { name: "Lore directory" })[0];
+    const directory = screen.getAllByRole('navigation', { name: lore('loreDirectory') })[0];
     expect(within(directory).getByRole('link', { name: '炼气期' })).toHaveAttribute(
       'href',
       '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F',
     );
 
-    const searchBox = screen.getAllByRole('searchbox', { name: "Search lore" })[0];
+    const searchBox = screen.getAllByRole('searchbox', { name: lore('searchLore') })[0];
     fireEvent.change(searchBox, { target: { value: '炼气' } });
     expect(onQueryChange).toHaveBeenCalledWith('炼气');
 
@@ -574,34 +609,21 @@ describe('LoreEntryPage detail route prefetching', () => {
   it('migrates mobile lore search and directory filters into the iOS shell chrome', async () => {
     mockUsePathname.mockReturnValue('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB');
 
-    render(
-      <TestMobileShell>
-        <LoreCatalogShell
-          source={builtinLoreSource('v51')}
-          groups={loreGroups}
-        >
-          <LoreCategoryPage
-            source={builtinLoreSource('v51')}
-            category="境界体系"
-            entries={[loreEntry]}
-          />
-        </LoreCatalogShell>
-      </TestMobileShell>,
-    );
+    render(loreCategoryShell());
 
-    const reader = screen.getByLabelText("Lore content");
+    const reader = screen.getByLabelText(lore('loreContent'));
     expect(within(reader).queryByLabelText('移动设定目录控制')).not.toBeInTheDocument();
 
     const topbar = getMobileTopbar();
-    expect(within(topbar).getByRole('button', { name: "Search lore" })).toBeInTheDocument();
+    expect(within(topbar).getByRole('button', { name: lore('searchLore') })).toBeInTheDocument();
     // The top bar shows the current location; page content owns version and counts.
     expect(within(topbar).getByText('境界体系')).toBeInTheDocument();
 
-    fireEvent.pointerDown(within(topbar).getByRole('button', { name: "Open filters and settings" }), { button: 0, ctrlKey: false });
-    const filterActions = await screen.findByRole('group', { name: "Filter actions" });
+    fireEvent.pointerDown(within(topbar).getByRole('button', { name: translate(uiMessages, 'en', 'openSettings') }), { button: 0, ctrlKey: false });
+    const filterActions = await screen.findByRole('group', { name: lore('loreFilterActions') });
     fireEvent.click(within(filterActions).getByRole('menuitem', { name: "Filters" }));
-    const directorySheet = await screen.findByRole('dialog', { name: "Lore directory" });
-    expect(within(directorySheet).getByRole('navigation', { name: "Lore categories" })).toBeInTheDocument();
+    const directorySheet = await screen.findByRole('dialog', { name: lore('loreDirectory') });
+    expect(within(directorySheet).getByRole('navigation', { name: lore('loreCategories') })).toBeInTheDocument();
     expect(within(directorySheet).getByRole('button', { name: /境界体系/ })).toHaveAttribute('aria-pressed', 'true');
     expect(within(directorySheet).getByRole('link', { name: '炼气期' })).toBeInTheDocument();
   });
@@ -615,33 +637,20 @@ describe('LoreEntryPage detail route prefetching', () => {
   it('renders filtered lore search results in the reader panel while searching', async () => {
     mockUsePathname.mockReturnValue('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB');
 
-    render(
-      <TestMobileShell>
-        <LoreCatalogShell
-          source={builtinLoreSource('v51')}
-          groups={loreGroups}
-        >
-          <LoreCategoryPage
-            source={builtinLoreSource('v51')}
-            category="境界体系"
-            entries={[loreEntry]}
-          />
-        </LoreCatalogShell>
-      </TestMobileShell>,
-    );
+    render(loreCategoryShell());
 
-    const reader = screen.getByLabelText("Lore content");
+    const reader = screen.getByLabelText(lore('loreContent'));
     expect(within(reader).getByRole('heading', { name: '境界体系' })).toBeInTheDocument();
 
     const searchBox = openMobileLoreSearch();
     fireEvent.change(searchBox, { target: { value: '淬体' } });
 
     await waitFor(() => {
-      expect(within(reader).getByRole('heading', { name: "Search results" })).toBeInTheDocument();
+      expect(within(reader).getByRole('heading', { name: lore('searchResults') })).toBeInTheDocument();
     });
     expect(within(reader).queryByRole('heading', { name: '境界体系' })).not.toBeInTheDocument();
 
-    const results = within(reader).getByLabelText("Lore search results");
+    const results = within(reader).getByLabelText(lore('loreSearchResults'));
     expect(within(results).getByRole('link', { name: '炼气期' })).toBeInTheDocument();
     expect(within(results).queryByRole('link', { name: '境界' })).not.toBeInTheDocument();
 
@@ -649,61 +658,25 @@ describe('LoreEntryPage detail route prefetching', () => {
   });
 
   it('restores lore search text from the URL when returning to a filtered page', async () => {
-    window.history.replaceState(
-      null,
-      '',
-      '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB?q=%E6%B7%AC%E4%BD%93',
-    );
-    mockUsePathname.mockReturnValue('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB');
+    visitLoreRoute('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB', '?q=%E6%B7%AC%E4%BD%93');
 
-    render(
-      <TestMobileShell>
-        <LoreCatalogShell
-          source={builtinLoreSource('v51')}
-          groups={loreGroups}
-        >
-          <LoreCategoryPage
-            source={builtinLoreSource('v51')}
-            category="境界体系"
-            entries={[loreEntry]}
-          />
-        </LoreCatalogShell>
-      </TestMobileShell>,
-    );
+    render(loreCategoryShell());
 
-    const reader = screen.getByLabelText("Lore content");
+    const reader = screen.getByLabelText(lore('loreContent'));
     const searchBox = openMobileLoreSearch();
     await waitFor(() => expect(searchBox).toHaveValue('淬体'));
     await waitFor(() => {
-      expect(within(reader).getByRole('heading', { name: "Search results" })).toBeInTheDocument();
+      expect(within(reader).getByRole('heading', { name: lore('searchResults') })).toBeInTheDocument();
     });
     expect(within(reader).getByRole('link', { name: '炼气期' })).toBeInTheDocument();
   });
 
   it('preserves lore search text in result links and shows detail content after entering a term', async () => {
-    window.history.replaceState(
-      null,
-      '',
-      '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB?q=%E6%B7%AC%E4%BD%93',
-    );
-    mockUsePathname.mockReturnValue('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB');
+    visitLoreRoute('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB', '?q=%E6%B7%AC%E4%BD%93');
 
-    const { rerender } = render(
-      <TestMobileShell>
-        <LoreCatalogShell
-          source={builtinLoreSource('v51')}
-          groups={loreGroups}
-        >
-          <LoreCategoryPage
-            source={builtinLoreSource('v51')}
-            category="境界体系"
-            entries={[loreEntry]}
-          />
-        </LoreCatalogShell>
-      </TestMobileShell>,
-    );
+    const { rerender } = render(loreCategoryShell());
 
-    const reader = screen.getByLabelText("Lore content");
+    const reader = screen.getByLabelText(lore('loreContent'));
     const categorySearchBox = openMobileLoreSearch();
     await waitFor(() => expect(categorySearchBox).toHaveValue('淬体'));
 
@@ -713,18 +686,13 @@ describe('LoreEntryPage detail route prefetching', () => {
       '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F?q=%E6%B7%AC%E4%BD%93',
     );
 
-    const directory = screen.getAllByRole('navigation', { name: "Lore directory" })[0];
+    const directory = screen.getAllByRole('navigation', { name: lore('loreDirectory') })[0];
     expect(within(directory).getByRole('link', { name: '炼气期' })).toHaveAttribute(
       'href',
       '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F?q=%E6%B7%AC%E4%BD%93',
     );
 
-    window.history.replaceState(
-      null,
-      '',
-      '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F?q=%E6%B7%AC%E4%BD%93',
-    );
-    mockUsePathname.mockReturnValue('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F');
+    visitLoreRoute('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F', '?q=%E6%B7%AC%E4%BD%93');
     act(() => {
       window.dispatchEvent(new PopStateEvent('popstate'));
     });
@@ -746,144 +714,46 @@ describe('LoreEntryPage detail route prefetching', () => {
       </TestMobileShell>,
     );
 
-    const entrySearchBox = within(getMobileTopbar()).getByRole('searchbox', { name: "Search lore" });
+    const entrySearchBox = within(getMobileTopbar()).getByRole('searchbox', { name: lore('searchLore') });
     await waitFor(() => expect(entrySearchBox).toHaveValue('淬体'));
     expect(within(reader).getByRole('heading', { name: '炼气期' })).toBeInTheDocument();
-    expect(within(reader).queryByRole('heading', { name: "Search results" })).not.toBeInTheDocument();
+    expect(within(reader).queryByRole('heading', { name: lore('searchResults') })).not.toBeInTheDocument();
     expect(reader.querySelector('mark')).toHaveTextContent('淬体');
   });
 
-  it('uses the filtered search result order for neighboring lore entry links', async () => {
-    const searchGroups: LoreCategoryGroup[] = [
-      {
-        category: '世界规则',
-        count: 2,
-        entries: [
-          {
-            id: 67,
-            title: '仙界天骄大比',
-            category: '世界规则',
-            keys: ['赛事'],
-            searchText: '仙界天骄大比\n参赛需要缴纳灵石押金',
-          },
-          {
-            id: 88,
-            title: '报名规则',
-            category: '世界规则',
-            keys: ['赛事'],
-            searchText: '报名规则\n灵石押金退还规则',
-          },
-        ],
-      },
-      {
-        category: '经济体系',
-        count: 2,
-        entries: [
-          {
-            id: 19,
-            title: '玄天界灵石体系',
-            category: '经济体系',
-            keys: ['货币'],
-            searchText: '玄天界灵石体系\n玄天界货币说明',
-          },
-          {
-            id: 74,
-            title: '突破丹药',
-            category: '经济体系',
-            keys: ['灵石消耗'],
-            searchText: '突破丹药\n丹药价格',
-          },
-        ],
-      },
-    ];
-    const currentEntry = {
-      id: 67,
-      title: '仙界天骄大比',
-      category: '世界规则',
-      keys: ['赛事'],
-      enabled: true,
-      sourceComment: '仙界天骄大比',
-      rawText: '参赛需要缴纳灵石押金',
-      images: [],
-    } satisfies LoreRecord;
-
-    window.history.replaceState(
-      null,
-      '',
-      '/v51/lore/%E4%B8%96%E7%95%8C%E8%A7%84%E5%88%99/67-%E4%BB%99%E7%95%8C%E5%A4%A9%E9%AA%84%E5%A4%A7%E6%AF%94?q=%E7%81%B5%E7%9F%B3',
-    );
-    mockUsePathname.mockReturnValue('/v51/lore/%E4%B8%96%E7%95%8C%E8%A7%84%E5%88%99/67-%E4%BB%99%E7%95%8C%E5%A4%A9%E9%AA%84%E5%A4%A7%E6%AF%94');
-
-    render(
-      <TestMobileShell>
-        <LoreCatalogShell
-          source={builtinLoreSource('v51')}
-          groups={searchGroups}
-        >
-          <LoreEntryPage
-            source={{ kind: 'builtin', version: 'v51', entry: currentEntry }}
-            entries={searchGroups.flatMap((group) => group.entries)}
-            characterLinks={[baseCharacter]}
-            previousEntry={null}
-            nextEntry={null}
-          />
-        </LoreCatalogShell>
-      </TestMobileShell>,
-    );
-
-    const reader = screen.getByLabelText("Lore content");
-    const searchBox = openMobileLoreSearch();
-    await waitFor(() => expect(searchBox).toHaveValue('灵石'));
-
-    const bottomNav = within(reader).getByRole('navigation', { name: "Lore entry navigation" });
-    await waitFor(() => {
-      expect(within(bottomNav).getByRole('link', { name: /Previous entry\s*玄天界灵石体系/u })).toHaveAttribute(
-        'href',
-        '/v51/lore/%E7%BB%8F%E6%B5%8E%E4%BD%93%E7%B3%BB/19-%E7%8E%84%E5%A4%A9%E7%95%8C%E7%81%B5%E7%9F%B3%E4%BD%93%E7%B3%BB?q=%E7%81%B5%E7%9F%B3',
-      );
-    });
-    expect(within(bottomNav).getByRole('link', { name: /Next entry\s*报名规则/u })).toHaveAttribute(
-      'href',
-      '/v51/lore/%E4%B8%96%E7%95%8C%E8%A7%84%E5%88%99/88-%E6%8A%A5%E5%90%8D%E8%A7%84%E5%88%99?q=%E7%81%B5%E7%9F%B3',
-    );
+  const tianjiao = (searchText: string): LoreIndexEntry => ({
+    id: 67, title: '仙界天骄大比', category: '世界规则', keys: ['赛事'], searchText,
   });
+  const baoming: LoreIndexEntry = {
+    id: 88, title: '报名规则', category: '世界规则', keys: ['赛事'], searchText: '报名规则\n灵石押金退还规则',
+  };
+  const economy: LoreCategoryGroup = {
+    category: '经济体系',
+    count: 2,
+    entries: [
+      { id: 19, title: '玄天界灵石体系', category: '经济体系', keys: ['货币'], searchText: '玄天界灵石体系\n玄天界货币说明' },
+      { id: 74, title: '突破丹药', category: '经济体系', keys: ['灵石消耗'], searchText: '突破丹药\n丹药价格' },
+    ],
+  };
+  const lingshiHref = '/v51/lore/%E7%BB%8F%E6%B5%8E%E4%BD%93%E7%B3%BB/19-%E7%8E%84%E5%A4%A9%E7%95%8C%E7%81%B5%E7%9F%B3%E4%BD%93%E7%B3%BB?q=%E7%81%B5%E7%9F%B3';
 
-  it('falls back to the search result sequence when the current lore entry is outside the results', async () => {
-    const searchGroups: LoreCategoryGroup[] = [
-      {
-        category: '世界规则',
-        count: 1,
-        entries: [
-          {
-            id: 67,
-            title: '仙界天骄大比',
-            category: '世界规则',
-            keys: ['赛事'],
-            searchText: '仙界天骄大比\n飞升者必须参与',
-          },
-        ],
-      },
-      {
-        category: '经济体系',
-        count: 2,
-        entries: [
-          {
-            id: 19,
-            title: '玄天界灵石体系',
-            category: '经济体系',
-            keys: ['货币'],
-            searchText: '玄天界灵石体系\n玄天界货币说明',
-          },
-          {
-            id: 74,
-            title: '突破丹药',
-            category: '经济体系',
-            keys: ['灵石消耗'],
-            searchText: '突破丹药\n丹药价格',
-          },
-        ],
-      },
-    ];
+  it.each([
+    {
+      behaviour: 'uses the filtered search result order for neighboring lore entry links',
+      rawText: '参赛需要缴纳灵石押金',
+      rules: [tianjiao('仙界天骄大比\n参赛需要缴纳灵石押金'), baoming],
+      previous: ['玄天界灵石体系', lingshiHref],
+      next: ['报名规则', '/v51/lore/%E4%B8%96%E7%95%8C%E8%A7%84%E5%88%99/88-%E6%8A%A5%E5%90%8D%E8%A7%84%E5%88%99?q=%E7%81%B5%E7%9F%B3'],
+    },
+    {
+      behaviour: 'falls back to the search result sequence when the current lore entry is outside the results',
+      rawText: '飞升者必须参与',
+      rules: [tianjiao('仙界天骄大比\n飞升者必须参与')],
+      previous: ['突破丹药', '/v51/lore/%E7%BB%8F%E6%B5%8E%E4%BD%93%E7%B3%BB/74-%E7%AA%81%E7%A0%B4%E4%B8%B9%E8%8D%AF?q=%E7%81%B5%E7%9F%B3'],
+      next: ['玄天界灵石体系', lingshiHref],
+    },
+  ])('$behaviour', async ({ rawText, rules, previous, next }) => {
+    const searchGroups: LoreCategoryGroup[] = [{ category: '世界规则', count: rules.length, entries: rules }, economy];
     const currentEntry = {
       id: 67,
       title: '仙界天骄大比',
@@ -891,23 +761,14 @@ describe('LoreEntryPage detail route prefetching', () => {
       keys: ['赛事'],
       enabled: true,
       sourceComment: '仙界天骄大比',
-      rawText: '飞升者必须参与',
+      rawText,
       images: [],
     } satisfies LoreRecord;
-
-    window.history.replaceState(
-      null,
-      '',
-      '/v51/lore/%E4%B8%96%E7%95%8C%E8%A7%84%E5%88%99/67-%E4%BB%99%E7%95%8C%E5%A4%A9%E9%AA%84%E5%A4%A7%E6%AF%94?q=%E7%81%B5%E7%9F%B3',
-    );
-    mockUsePathname.mockReturnValue('/v51/lore/%E4%B8%96%E7%95%8C%E8%A7%84%E5%88%99/67-%E4%BB%99%E7%95%8C%E5%A4%A9%E9%AA%84%E5%A4%A7%E6%AF%94');
+    visitLoreRoute('/v51/lore/%E4%B8%96%E7%95%8C%E8%A7%84%E5%88%99/67-%E4%BB%99%E7%95%8C%E5%A4%A9%E9%AA%84%E5%A4%A7%E6%AF%94', '?q=%E7%81%B5%E7%9F%B3');
 
     render(
       <TestMobileShell>
-        <LoreCatalogShell
-          source={builtinLoreSource('v51')}
-          groups={searchGroups}
-        >
+        <LoreCatalogShell source={builtinLoreSource('v51')} groups={searchGroups}>
           <LoreEntryPage
             source={{ kind: 'builtin', version: 'v51', entry: currentEntry }}
             entries={searchGroups.flatMap((group) => group.entries)}
@@ -919,39 +780,24 @@ describe('LoreEntryPage detail route prefetching', () => {
       </TestMobileShell>,
     );
 
-    const reader = screen.getByLabelText("Lore content");
+    const reader = screen.getByLabelText(lore('loreContent'));
     const searchBox = openMobileLoreSearch();
     await waitFor(() => expect(searchBox).toHaveValue('灵石'));
 
-    const bottomNav = within(reader).getByRole('navigation', { name: "Lore entry navigation" });
-    expect(within(bottomNav).getByRole('link', { name: /Previous entry\s*突破丹药/u })).toHaveAttribute(
-      'href',
-      '/v51/lore/%E7%BB%8F%E6%B5%8E%E4%BD%93%E7%B3%BB/74-%E7%AA%81%E7%A0%B4%E4%B8%B9%E8%8D%AF?q=%E7%81%B5%E7%9F%B3',
-    );
-    expect(within(bottomNav).getByRole('link', { name: /Next entry\s*玄天界灵石体系/u })).toHaveAttribute(
-      'href',
-      '/v51/lore/%E7%BB%8F%E6%B5%8E%E4%BD%93%E7%B3%BB/19-%E7%8E%84%E5%A4%A9%E7%95%8C%E7%81%B5%E7%9F%B3%E4%BD%93%E7%B3%BB?q=%E7%81%B5%E7%9F%B3',
-    );
+    const bottomNav = within(reader).getByRole('navigation', { name: loreNavigation('loreEntryNavigation') });
+    await waitFor(() => {
+      expect(within(bottomNav).getByRole('link', { name: neighbor('previousEntry', previous[0]!) }))
+        .toHaveAttribute('href', previous[1]);
+    });
+    expect(within(bottomNav).getByRole('link', { name: neighbor('nextEntry', next[0]!) }))
+      .toHaveAttribute('href', next[1]);
   });
 
   it('stores lore search text in the current URL entry without changing the route filter', () => {
     window.history.replaceState(null, '', '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB');
     mockUsePathname.mockReturnValue('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB');
 
-    render(
-      <TestMobileShell>
-        <LoreCatalogShell
-          source={builtinLoreSource('v51')}
-          groups={loreGroups}
-        >
-          <LoreCategoryPage
-            source={builtinLoreSource('v51')}
-            category="境界体系"
-            entries={[loreEntry]}
-          />
-        </LoreCatalogShell>
-      </TestMobileShell>,
-    );
+    render(loreCategoryShell());
 
     const searchBox = openMobileLoreSearch();
     fireEvent.change(searchBox, { target: { value: '淬体' } });
@@ -974,9 +820,9 @@ describe('LoreEntryPage detail route prefetching', () => {
       />,
     );
 
-    const bottomNav = screen.getByRole('navigation', { name: "Lore entry navigation" });
-    const previousLink = within(bottomNav).getByRole('link', { name: /Previous entry\s*境界/u });
-    const nextLink = within(bottomNav).getByRole('link', { name: /Next entry\s*炼气期/u });
+    const bottomNav = screen.getByRole('navigation', { name: loreNavigation('loreEntryNavigation') });
+    const previousLink = within(bottomNav).getByRole('link', { name: neighbor('previousEntry', '境界') });
+    const nextLink = within(bottomNav).getByRole('link', { name: neighbor('nextEntry', '炼气期') });
     expect(previousLink).toHaveAttribute('href', '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C');
     expect(nextLink).toHaveAttribute('href', '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F');
 

@@ -1,3 +1,4 @@
+import { completeTavernCoverage as COMPLETE_TAVERN_COVERAGE } from '../../testing/tavern-snapshot';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -33,18 +34,6 @@ const HASH_B = 'b'.repeat(64);
 const HASH_C = 'c'.repeat(64);
 const PEACH_COMPONENT_ID = 'daoyuan.桃花灼灼';
 const PEACH_ENTRY_ID = 'daoyuan.character.桃幽';
-const COMPLETE_TAVERN_COVERAGE = Object.freeze({
-  primaryWorldbook: true,
-  managedWorldbooks: true,
-  characterRegexes: true,
-  globalRegexes: true,
-  presetRegexes: true,
-  runtime: true,
-  extensions: true,
-  regexExecution: true,
-  characterScripts: true,
-  scriptExecution: true,
-});
 
 function actual(options: Readonly<{
   packageVersion?: string;

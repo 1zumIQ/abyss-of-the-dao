@@ -11,7 +11,6 @@ const searchAssetTargetRoots = [
   path.join(monorepoRoot, 'apps/wiki/public/_daoyuan/catalog-search'),
   path.join(monorepoRoot, 'apps/wiki/dist/client/_daoyuan/catalog-search'),
 ] as const;
-const materializeSearchAssets = process.env.DAOYUAN_WIKI_PLATFORM_PROVIDER !== 'vercel';
 
 function syncWikiPublicCatalogArtifacts(): void {
   if (!fs.existsSync(sourcePath)) {
@@ -21,10 +20,7 @@ function syncWikiPublicCatalogArtifacts(): void {
     version,
     source: path.join(searchAssetSourceRoot, version, 'search'),
   }));
-  if (
-    materializeSearchAssets
-    && searchSources.some(({ source }) => !fs.existsSync(source))
-  ) {
+  if (searchSources.some(({ source }) => !fs.existsSync(source))) {
     throw new Error('Catalog search artifacts are missing. Run pnpm build:data first.');
   }
 
@@ -33,7 +29,6 @@ function syncWikiPublicCatalogArtifacts(): void {
 
   for (const targetRoot of searchAssetTargetRoots) {
     fs.rmSync(targetRoot, { force: true, recursive: true });
-    if (!materializeSearchAssets) continue;
     for (const { version, source } of searchSources) {
       fs.cpSync(source, path.join(targetRoot, version), {
         recursive: true,

@@ -1,4 +1,4 @@
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import {
   createVersionedEnvelopeCodec,
   createEnvelopeSchema,
@@ -313,7 +313,7 @@ function refinePackageReleasePrivateDataSchemaV1(release: z.infer<typeof package
     release.releasePublicationId !== lineage.releasePublicationId
     || release.releaseId !== plan.plannedReleaseId
     || build.releasePublicationId !== release.releasePublicationId
-    || requireCanonicalJson(plan.sourceLineage) !== requireCanonicalJson(lineage)
+    || !canonicalJsonEquals(plan.sourceLineage, lineage)
     || plan.environment !== release.environment
   ) {
     context.addIssue({
@@ -338,8 +338,7 @@ function refinePackageReleasePrivateDataSchemaV1(release: z.infer<typeof package
     });
   }
   if (
-    requireCanonicalJson(manifest.payload.package)
-      !== requireCanonicalJson(snapshot.content.data.package)
+    !canonicalJsonEquals(manifest.payload.package, snapshot.content.data.package)
   ) {
     context.addIssue({
       code: 'custom',
@@ -348,14 +347,10 @@ function refinePackageReleasePrivateDataSchemaV1(release: z.infer<typeof package
     });
   }
   if (
-    requireCanonicalJson(manifest.payload.dependencies)
-      !== requireCanonicalJson(snapshot.content.data.dependencies)
-    || requireCanonicalJson(manifest.payload.conflicts)
-      !== requireCanonicalJson(snapshot.content.data.conflicts)
-    || requireCanonicalJson(completeOrdering(manifest.payload.ordering))
-      !== requireCanonicalJson(completeOrdering(snapshot.content.data.ordering))
-    || requireCanonicalJson(manifest.schemaVersion === 1 ? {} : manifest.payload.openingPresets)
-      !== requireCanonicalJson(snapshot.content.schemaVersion === 1 ? {} : snapshot.content.data.openingPresets)
+    !canonicalJsonEquals(manifest.payload.dependencies, snapshot.content.data.dependencies)
+    || !canonicalJsonEquals(manifest.payload.conflicts, snapshot.content.data.conflicts)
+    || !canonicalJsonEquals(completeOrdering(manifest.payload.ordering), completeOrdering(snapshot.content.data.ordering))
+    || !canonicalJsonEquals(manifest.schemaVersion === 1 ? {} : manifest.payload.openingPresets, snapshot.content.schemaVersion === 1 ? {} : snapshot.content.data.openingPresets)
   ) {
     context.addIssue({
       code: 'custom',
@@ -430,6 +425,13 @@ function refinePackageReleasePrivateDataSchemaV1(release: z.infer<typeof package
       message: 'PackageRelease entries must exactly cover the signed manifest',
     });
   }
+  const ordinals = new Map<string, number>();
+  for (const [group, ids] of Object.entries(manifest.payload.ordering)) {
+    for (const [ordinal, id] of ids.entries()) {
+      const key = `${group}:${id}`;
+      if (!ordinals.has(key)) ordinals.set(key, ordinal);
+    }
+  }
   for (const [index, entry] of release.entries.entries()) {
     const manifestEntry = manifest.payload.entries[entry.entryId];
     const manifestFile = manifestFiles.get(entry.archivePath);
@@ -443,7 +445,7 @@ function refinePackageReleasePrivateDataSchemaV1(release: z.infer<typeof package
       || manifestEntry.defaultEnabled !== entry.defaultEnabled
       || manifestFile?.sha256 !== entry.contentHash
       || manifestFile?.byteLength !== entry.byteLength
-      || packageReleaseEntryOrdinal(entry.entryId, entry.kind, manifest.payload.ordering) !== entry.ordinal
+      || (ordinals.get(`${workshopEntryOrderingKey(entry.kind)}:${entry.entryId}`) ?? -1) !== entry.ordinal
     ) {
       context.addIssue({
         code: 'custom',
@@ -470,7 +472,7 @@ function refinePackageReleasePrivateDataSchemaV1(release: z.infer<typeof package
     || release.assets.length !== manifestBlobs.size
     || release.assets.reduce((total, asset) => total + asset.byteLength, 0)
       > WORKSHOP_DYMOD_LIMITS.releaseImageBytes
-    || requireCanonicalJson(assetObjectIds) !== requireCanonicalJson(build.assetObjectIds)
+    || !canonicalJsonEquals(assetObjectIds, build.assetObjectIds)
   ) {
     context.addIssue({
       code: 'custom',

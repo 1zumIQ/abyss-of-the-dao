@@ -416,11 +416,17 @@ function fitVisualLineWithEllipsis(line: FragmentVisualLine, fontSize: number): 
     chars.pop();
   }
 
-  let contentWidthPx = estimateInlineSegmentsWidth(chars, fontSize);
-  while (chars.length && contentWidthPx + ellipsisWidth > line.widthPx) {
-    chars.pop();
-    contentWidthPx = estimateInlineSegmentsWidth(chars, fontSize);
+  // `estimateInlineSegmentsWidth` of each prefix, summed in its order: one
+  // pass instead of re-summing the line after every removed character.
+  const prefixWidths = [0];
+  for (const char of chars) {
+    prefixWidths.push(prefixWidths[prefixWidths.length - 1] + estimateInlineSegmentWidth(char, fontSize));
   }
+  let length = chars.length;
+  while (length && prefixWidths[length] + ellipsisWidth > line.widthPx) {
+    length -= 1;
+  }
+  chars.length = length;
 
   const segments: FragmentInlineSegment[] = [];
   for (const char of chars) {
@@ -436,19 +442,39 @@ function fitVisualLineWithEllipsis(line: FragmentVisualLine, fontSize: number): 
   };
 }
 
-function isNarrowInlineChar(char: string): boolean {
-  return /^[\w\s'"`|/\\-]$/u.test(char);
+const NARROW_INLINE_CHAR = /^[\w\s'"`|/\\-]$/u;
+const HALF_WIDTH_PUNCTUATION = /^[,.;:!?()[\]{}<>]$/u;
+const NARROW_CHAR_CLASS = 1;
+const HALF_WIDTH_CHAR_CLASS = 2;
+const FULL_WIDTH_CHAR_CLASS = 3;
+/** Each UTF-16 code unit's width class once classified; 0 until then. */
+const charClassesByCodeUnit = new Uint8Array(0x10000);
+
+function classifyInlineChar(char: string): number {
+  return NARROW_INLINE_CHAR.test(char)
+    ? NARROW_CHAR_CLASS
+    : HALF_WIDTH_PUNCTUATION.test(char)
+      ? HALF_WIDTH_CHAR_CLASS
+      : FULL_WIDTH_CHAR_CLASS;
 }
 
-function isHalfWidthPunctuation(char: string): boolean {
-  return /^[,.;:!?()[\]{}<>]$/u.test(char);
+/** The width class of a character, classified once per code unit rather than per occurrence. */
+function inlineCharClass(char: string): number {
+  if (char.length !== 1) return classifyInlineChar(char);
+  const code = char.charCodeAt(0);
+  let charClass = charClassesByCodeUnit[code];
+  if (charClass === 0) {
+    charClass = classifyInlineChar(char);
+    charClassesByCodeUnit[code] = charClass;
+  }
+  return charClass;
 }
 
 function estimateInlineSegmentWidth(segment: FragmentInlineSegment, fontSize: number): number {
-  const char = segment.text;
-  const baseWidth = isNarrowInlineChar(char)
+  const charClass = inlineCharClass(segment.text);
+  const baseWidth = charClass === NARROW_CHAR_CLASS
     ? fontSize * 0.56
-    : isHalfWidthPunctuation(char)
+    : charClass === HALF_WIDTH_CHAR_CLASS
       ? fontSize * 0.38
       : fontSize;
   return baseWidth * (segment.strong ? 1.04 : 1);

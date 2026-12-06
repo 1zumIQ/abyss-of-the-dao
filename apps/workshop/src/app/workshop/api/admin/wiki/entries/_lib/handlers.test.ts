@@ -15,6 +15,13 @@ import {
   type WikiEntryContent,
 } from '@daoyuan/content/wiki-dataset/entry-content';
 import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
+import {
+  expectPrivateNoStore,
+  inexactZoneFlagEnvironment,
+  jsonMutationRequest,
+  unobservedParams,
+  workshopRequest,
+} from '@/app/workshop/api/_lib/__tests__/handler-http';
 
 const editor = vi.hoisted(() => ({
   readWikiEntryEditorState: vi.fn(),
@@ -155,15 +162,14 @@ function handlers(overrides: Partial<Dependencies> = {}) {
 const entryParams = Promise.resolve({ entryId });
 
 function post(data: unknown) {
-  return new Request(`https://daoyuan.example/workshop/api/admin/wiki/entries/${entryId}/revisions`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ schemaVersion: 1, data }),
-  });
+  return jsonMutationRequest(
+    `/workshop/api/admin/wiki/entries/${entryId}/revisions`,
+    { schemaVersion: 1, data },
+  );
 }
 
 function get(path = `entries/${entryId}`) {
-  return new Request(`https://daoyuan.example/workshop/api/admin/wiki/${path}`);
+  return workshopRequest(`/workshop/api/admin/wiki/${path}`);
 }
 
 beforeEach(() => {
@@ -174,6 +180,37 @@ beforeEach(() => {
   }]);
   revisions.saveWikiEntryRevision.mockResolvedValue({
     status: 'selected', revision: { ...revision, revisionId: operationId },
+  });
+});
+
+type EditorHttp = ReturnType<typeof createWikiEntryEditorHttpHandlers>;
+
+describe.each([
+  ['selectRevision', () => post({ operationId, base: headId, action: { type: 'save', content } }),
+    (http: EditorHttp, request: Request, params: Promise<Readonly<Record<string, string>>>) => (
+      http.selectRevision(request, params)
+    )],
+  ['getEntry', () => get(),
+    (http: EditorHttp, request: Request, params: Promise<Readonly<Record<string, string>>>) => (
+      http.getEntry(request, params)
+    )],
+  ['listPackageEntries', () => get(`packages/${packageRecordId}/entries`),
+    (http: EditorHttp, request: Request, params: Promise<Readonly<Record<string, string>>>) => (
+      http.listPackageEntries(request, params)
+    )],
+] as const)('Wiki entry %s zone gate', (_name, buildRequest, call) => {
+  it('fails closed before the mutation boundary, access, params, or body', async () => {
+    const subject = handlers({ environment: inexactZoneFlagEnvironment });
+    const params = unobservedParams();
+    const request = buildRequest();
+
+    const response = await call(subject.http, request, params);
+
+    expect(response.status).toBe(404);
+    expect(request.bodyUsed).toBe(false);
+    expect(params.then).not.toHaveBeenCalled();
+    expect(subject.evaluateMutationRequest).not.toHaveBeenCalled();
+    expect(subject.requireAccess).not.toHaveBeenCalled();
   });
 });
 
@@ -284,35 +321,48 @@ describe('Wiki entry revision selection', () => {
     },
   );
 
-  it('maps unusable requests and sources without writing', async () => {
+  it('answers 503 without writing when no available release holds a first revision\'s entry', async () => {
     editor.readWikiEntryEditorState.mockResolvedValue(state({ head: null, initialSource: null, public: false }));
-    revisions.setWikiEntryVisibility.mockResolvedValue({ status: 'rejected', reason: 'visibility_unchanged' });
     const subject = handlers();
-    const statusOf = async (data: unknown) => (await subject.http.selectRevision(post(data), entryParams)).status;
 
-    // No available release holds the entry.
-    expect(await statusOf({ operationId, base: null, action: { type: 'save', content } })).toBe(503);
-    expect(await statusOf({
-      operationId, base: headId, action: { type: 'set_visibility', visibility: 'listed' },
-    })).toBe(400);
-    expect(await statusOf({
-      operationId, base: headId, action: { type: 'save', content: { ...content, category: 'a/b' } },
-    })).toBe(400);
+    const response = await subject.http.selectRevision(
+      post({ operationId, base: null, action: { type: 'save', content } }),
+      entryParams,
+    );
+
+    expect(response.status).toBe(503);
     expect(revisions.saveWikiEntryRevision).not.toHaveBeenCalled();
     expect(subject.requestPublication).not.toHaveBeenCalled();
   });
 
-  it('requires moderation access and a browser mutation boundary', async () => {
-    const denied = handlers({
-      requireAccess: vi.fn(async () => { throw new WorkshopIdentityError('FORBIDDEN', 'denied'); }),
-    });
-    const crossSite = handlers({
-      evaluateMutationRequest: vi.fn(() => ({ ok: false as const, reason: 'ORIGIN_MISMATCH' as never })),
-    });
-    const body = { operationId, base: headId, action: { type: 'save', content } };
+  it.each([
+    ['an unchanged visibility', { type: 'set_visibility', visibility: 'listed' }],
+    ['an invalid category', { type: 'save', content: { ...content, category: 'a/b' } }],
+  ])('rejects %s with 400 and starts no publication', async (_label, action) => {
+    revisions.setWikiEntryVisibility.mockResolvedValue({ status: 'rejected', reason: 'visibility_unchanged' });
+    const subject = handlers();
 
-    expect((await denied.http.selectRevision(post(body), entryParams)).status).toBe(403);
-    expect((await crossSite.http.selectRevision(post(body), entryParams)).status).toBe(404);
+    const response = await subject.http.selectRevision(post({ operationId, base: headId, action }), entryParams);
+
+    expect(response.status).toBe(400);
+    expect(revisions.saveWikiEntryRevision).not.toHaveBeenCalled();
+    expect(subject.requestPublication).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['moderation access is denied', {
+      requireAccess: vi.fn(async () => { throw new WorkshopIdentityError('FORBIDDEN', 'denied'); }),
+    }, 403],
+    ['the browser mutation boundary refuses the origin', {
+      evaluateMutationRequest: vi.fn(() => ({ ok: false as const, reason: 'ORIGIN_MISMATCH' as never })),
+    }, 404],
+  ] as const)('writes nothing when %s', async (_label, overrides, status) => {
+    const request = post({ operationId, base: headId, action: { type: 'save', content } });
+
+    const response = await handlers(overrides).http.selectRevision(request, entryParams);
+
+    expect(response.status).toBe(status);
+    expect(request.bodyUsed).toBe(false);
     expect(revisions.saveWikiEntryRevision).not.toHaveBeenCalled();
   });
 });
@@ -324,7 +374,7 @@ describe('Wiki entry editor reads', () => {
     const response = await subject.http.getEntry(get(), entryParams);
 
     expect(response.status).toBe(200);
-    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expectPrivateNoStore(response);
     const { data } = wikiEntryEditorResponseSchema.parse(await response.json());
     expect(data).toMatchObject({
       kind: 'lore',
@@ -362,24 +412,21 @@ describe('Wiki entry editor reads', () => {
       .toEqual({ ...character, extras: {} });
   });
 
-  it('compares the selection with what the catalog publishes', async () => {
-    const publishedState = async (
-      published: string | null | undefined,
-      overrides: Partial<WikiEntryEditorState> = {},
-    ) => {
-      editor.readWikiEntryEditorState.mockResolvedValue(state(overrides));
-      const subject = handlers({ readPublishedRevision: vi.fn(async () => published) });
-      const response = await subject.http.getEntry(get(), entryParams);
-      return wikiEntryEditorResponseSchema.parse(await response.json()).data.published;
-    };
-    const live = wikiEntryDocumentRevision(headDocument);
+  // Hidden or otherwise not public: the catalog should show nothing.
+  it.each([
+    ['another publication', 'f'.repeat(64), true, 'pending'],
+    ['no publication', null, true, 'pending'],
+    ['the head published while hidden', 'head', false, 'pending'],
+    ['nothing published while hidden', null, false, 'absent'],
+    ['an unreadable publication', undefined, true, 'unknown'],
+  ] as const)('compares the selection with %s in the catalog', async (_label, published, isPublic, expected) => {
+    editor.readWikiEntryEditorState.mockResolvedValue(state({ public: isPublic }));
+    const revisionOf = published === 'head' ? wikiEntryDocumentRevision(headDocument) : published;
+    const subject = handlers({ readPublishedRevision: vi.fn(async () => revisionOf) });
 
-    expect(await publishedState('f'.repeat(64))).toBe('pending');
-    expect(await publishedState(null)).toBe('pending');
-    // Hidden or otherwise not public: the catalog should show nothing.
-    expect(await publishedState(live, { public: false })).toBe('pending');
-    expect(await publishedState(null, { public: false })).toBe('absent');
-    expect(await publishedState(undefined)).toBe('unknown');
+    const response = await subject.http.getEntry(get(), entryParams);
+
+    expect(wikiEntryEditorResponseSchema.parse(await response.json()).data.published).toBe(expected);
   });
 
   it('still answers when the source release cannot be read', async () => {
@@ -428,18 +475,31 @@ describe('Wiki entry editor reads', () => {
     }]);
   });
 
-  it('answers 404 for an unknown entry or a malformed ID', async () => {
+  it.each([
+    ['an unknown entry', entryParams],
+    ['a malformed entry ID', Promise.resolve({ entryId: 'not-a-uuid' })],
+  ])('answers 404 for %s', async (_label, params) => {
     editor.readWikiEntryEditorState.mockResolvedValue(null);
-    const subject = handlers();
 
-    expect((await subject.http.getEntry(get(), entryParams)).status).toBe(404);
-    expect((await subject.http.getEntry(get(), Promise.resolve({ entryId: 'not-a-uuid' }))).status).toBe(404);
-    expect((await subject.http.listPackageEntries(
+    expect((await handlers().http.getEntry(get(), params)).status).toBe(404);
+  });
+
+  it('answers 404 for a malformed package record ID', async () => {
+    const response = await handlers().http.listPackageEntries(
       get('packages/x/entries'), Promise.resolve({ packageRecordId: 'dlc%3Adaoyuan.example' }),
-    )).status).toBe(404);
+    );
+
+    expect(response.status).toBe(404);
+    expect(editor.readWikiPackageEntries).not.toHaveBeenCalled();
+  });
+
+  it('answers 404 for a package whose work cannot be read', async () => {
     editor.readWikiPackageEntries.mockResolvedValue({ packageId, withdrawn: false, release: null, entries: [] });
-    expect((await handlers({ readWork: vi.fn(async () => null) }).http.listPackageEntries(
+
+    const response = await handlers({ readWork: vi.fn(async () => null) }).http.listPackageEntries(
       get(`packages/${packageRecordId}/entries`), Promise.resolve({ packageRecordId }),
-    )).status).toBe(404);
+    );
+
+    expect(response.status).toBe(404);
   });
 });

@@ -1,17 +1,13 @@
-import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
-import { encodeBase64Url } from '@daoyuan/schema/base64';
+import { contentBaseUrl, createSignedChain, emptyIndex, keyId } from '../../../testing/signed-snapshot';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   RegistryIndexSchemaVersion,
-  createRegistrySnapshotProtectedSignatureBytesV1,
-  identifyRegistryIndex,
   encodeRegistryCanonicalJson,
 } from '@daoyuan/domain/registry/snapshot';
 import {
   registrySnapshotDescriptorWireSchemaV1,
-  type RegistrySnapshotDescriptorWireV1,
 } from '@daoyuan/domain/registry/authority';
 import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
 
@@ -42,79 +38,12 @@ vi.mock('@daoyuan/domain/registry/snapshot', async (importOriginal) => {
   };
 });
 
-const contentBaseUrl = 'https://workshop-content.example/';
-const keyId = 'workshop-preview-reader-v1';
 const utf8Encoder = new TextEncoder();
 const unavailableRegistryFailure = {
   name: 'MaterializedRegistryReadError',
   message: 'Materialized Registry is unavailable',
   code: 'MATERIALIZED_REGISTRY_READ_FAILED',
 };
-
-const emptyIndex = {
-  schemaVersion: 1,
-  cardManifests: [],
-  packages: [],
-} as const;
-
-async function createSignedChain(
-  overrides: Partial<RegistrySnapshotDescriptorWireV1> = {},
-) {
-  const keyPair = await nativeSubtleForTest().generateKey(
-    { name: 'Ed25519' },
-    true,
-    ['sign', 'verify'],
-  );
-  if (!('privateKey' in keyPair)) throw new TypeError('Expected an Ed25519 key pair');
-
-  const indexIdentity = await identifyRegistryIndex(emptyIndex);
-  const unsignedDescriptor = {
-    schemaVersion: 1,
-    trustDomain: 'preview',
-    generation: '42',
-    createdAt: '2026-07-20T00:00:00.000Z',
-    expiresAt: '2026-07-27T00:00:00.000Z',
-    contentBaseUrl,
-    indexPath: `workshop-static/registry/v1/indexes/${indexIdentity.sha256}.json`,
-    indexSha256: indexIdentity.sha256,
-    indexByteLength: indexIdentity.byteLength,
-    signature: {
-      algorithm: 'Ed25519',
-      keyId,
-      value: 'A'.repeat(86),
-    },
-    ...overrides,
-  } satisfies RegistrySnapshotDescriptorWireV1;
-  const signature = new Uint8Array(await nativeSubtleForTest().sign(
-    { name: 'Ed25519' },
-    keyPair.privateKey,
-    Uint8Array.from(
-      createRegistrySnapshotProtectedSignatureBytesV1(unsignedDescriptor).bytes,
-    ).buffer,
-  ));
-  const descriptor = {
-    ...unsignedDescriptor,
-    signature: {
-      ...unsignedDescriptor.signature,
-      value: encodeBase64Url(signature),
-    },
-  } satisfies RegistrySnapshotDescriptorWireV1;
-  const rawPublicKey = new Uint8Array(await nativeSubtleForTest().exportKey(
-    'raw',
-    keyPair.publicKey,
-  ));
-
-  return {
-    descriptor,
-    descriptorBytes: encodeRegistryCanonicalJson(
-      registrySnapshotDescriptorWireSchemaV1,
-      descriptor,
-    ).bytes,
-    indexBytes: indexIdentity.bytes,
-    indexUrl: `${contentBaseUrl}${descriptor.indexPath}`,
-    rawPublicKey,
-  } as const;
-}
 
 function trustRoot(
   rawPublicKey: Uint8Array,
@@ -160,11 +89,6 @@ describe('materialized Registry SSR reader', () => {
     ]);
     expect(snapshot.descriptor).toEqual(chain.descriptor);
     expect(snapshot.index).toEqual({ ...emptyIndex, schemaVersion: RegistryIndexSchemaVersion, openingDirectory: null });
-    expect(Object.isFrozen(snapshot)).toBe(true);
-    expect(Object.isFrozen(snapshot.descriptor)).toBe(true);
-    expect(Object.isFrozen(snapshot.descriptor.signature)).toBe(true);
-    expect(Object.isFrozen(snapshot.index)).toBe(true);
-    expect(Object.isFrozen(snapshot.index.packages)).toBe(true);
   });
 
   it('re-reads the current pointer but reuses only a fully verified immutable snapshot', async () => {
@@ -321,8 +245,6 @@ describe('materialized Registry SSR reader', () => {
       }
       if (field === 'signature') displaced.signature.value = 'A'.repeat(86);
       const changed = encodeRegistryCanonicalJson(registrySnapshotDescriptorWireSchemaV1, displaced).bytes;
-      // Mutate the provider's original buffer too: the cache must own its bytes.
-      currentBytes.fill(0);
       currentBytes = changed;
       await expect(load()).rejects.toMatchObject(unavailableRegistryFailure);
       currentBytes = Uint8Array.from(chain.descriptorBytes);

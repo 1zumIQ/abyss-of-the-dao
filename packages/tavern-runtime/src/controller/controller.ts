@@ -38,12 +38,13 @@ import { WorkshopTavernHostError, type HostOperationEnding } from '../host-opera
 import type { HostFailureReporter } from '../host-operations/report';
 import {
   createHostOperationScope,
+  createRandomHexToken,
   runHostOperation,
   type HostOperationScope,
 } from '../host-operations/scope';
 import { workshopTavernFailureReporter } from '../runtime/console-diagnostics';
 
-import { bytesToHex, applyHash, failureEvidenceRegexIds } from './support';
+import { applyHash, failureEvidenceRegexIds } from './support';
 import { createApplyWriter } from './apply-writer';
 import { classifyInstallations, otherClaimantIds } from './maintenance/classify';
 import {
@@ -240,9 +241,7 @@ function unavailableTavernEnvironment(): CapturedWorkshopTavernState['environmen
 }
 
 function randomToken(): string {
-  const bytes = new Uint8Array(18);
-  globalThis.crypto.getRandomValues(bytes);
-  return `id_${bytesToHex(bytes)}`;
+  return `id_${createRandomHexToken(18)}`;
 }
 
 function maintenanceUnavailable(): WorkshopTavernMaintenanceRejection {

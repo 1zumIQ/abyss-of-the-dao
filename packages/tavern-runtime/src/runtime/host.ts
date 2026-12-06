@@ -93,7 +93,7 @@ import {
   type WorkshopTavernFailurePresentation,
   type WorkshopTavernFailureOperation,
 } from './console-diagnostics';
-import { createHostOperationScope, type HostOperationScope } from '../host-operations/scope';
+import { createHostOperationScope, createRandomHexToken, type HostOperationScope } from '../host-operations/scope';
 import {
   configureWorkshopTavernSentryReporter,
   removeWorkshopTavernSentryBridge,
@@ -249,11 +249,7 @@ function lifecycleBridge(value: unknown): WorkshopTavernLifecycleBridge {
 }
 
 function randomToken(prefix: string): string {
-  const bytes = new Uint8Array(18);
-  globalThis.crypto.getRandomValues(bytes);
-  return `${prefix}_${[...bytes]
-    .map((value) => value.toString(16).padStart(2, '0'))
-    .join('')}`;
+  return `${prefix}_${createRandomHexToken(18)}`;
 }
 
 function ensureStyles(document: Document): void {

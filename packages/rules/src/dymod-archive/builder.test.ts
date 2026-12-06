@@ -196,6 +196,39 @@ describe('deterministic Dymod archive builder', () => {
     expect(sign).not.toHaveBeenCalled();
   });
 
+  it('rejects changed file bytes after signing even when the build owns the supplied buffer', async () => {
+    const { input, options } = createDymodTestBuild();
+    await expect(buildDymodArchive(input, {
+      ...options,
+      filesOwned: true,
+      manifestSigner: {
+        ...options.manifestSigner,
+        async sign(unsigned) {
+          const signed = await options.manifestSigner.sign(unsigned);
+          input.files[0]!.bytes[0] ^= 1;
+          return signed;
+        },
+      },
+    })).rejects.toMatchObject({ code: 'FILE_INTEGRITY_INVALID' });
+  });
+
+  it('checks the current catalog if it changes during signing', async () => {
+    const { input, options } = createDymodTestBuild();
+    const context = structuredClone(options.verificationContext);
+    await expect(buildDymodArchive(input, {
+      ...options,
+      verificationContext: context,
+      manifestSigner: {
+        ...options.manifestSigner,
+        async sign(unsigned) {
+          const signed = await options.manifestSigner.sign(unsigned);
+          context.trustedCatalog.cardManifests.length = 0;
+          return signed;
+        },
+      },
+    })).rejects.toMatchObject({ code: 'DEPENDENCY_CLOSURE_INVALID' });
+  });
+
   it('does not permit a signer to change the frozen payload', async () => {
     const fixture = createDymodTestBuild();
     await expect(buildDymodArchive(fixture.input, {

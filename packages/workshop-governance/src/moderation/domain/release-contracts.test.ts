@@ -115,26 +115,18 @@ describe('Workshop package release moderation commands', () => {
       .toEqual(restoreCommand);
   });
 
-  it('fails closed on future, malformed, and direction-mismatched commands', () => {
-    expect(yankWorkshopPackageReleaseCommandCodec.safeDecode({
-      schemaVersion: 2,
-      data: yankCommand,
-    }).success).toBe(false);
-    expect(yankWorkshopPackageReleaseCommandCodec.safeDecode({
-      schemaVersion: 1,
-      data: { ...yankCommand, expectedAvailability: 'yanked' },
-    }).success).toBe(false);
-    expect(yankWorkshopPackageReleaseCommandCodec.safeDecode({
-      schemaVersion: 1,
-      data: { ...yankCommand, reason: ' padded ' },
-    }).success).toBe(false);
-    expect(yankWorkshopPackageReleaseCommandCodec.safeDecode({
-      schemaVersion: 1,
-      data: {
-        ...yankCommand,
-        expectedAvailabilityRevision: Number.MAX_SAFE_INTEGER + 1,
-      },
-    }).success).toBe(false);
+  it.each([
+    ['a future schema version', 2, yankCommand],
+    ['a direction-mismatched precondition', 1, { ...yankCommand, expectedAvailability: 'yanked' }],
+    ['a padded reason', 1, { ...yankCommand, reason: ' padded ' }],
+    ['an unsafe revision integer', 1,
+      { ...yankCommand, expectedAvailabilityRevision: Number.MAX_SAFE_INTEGER + 1 }],
+  ])('fails closed on a yank command with %s', (_case, schemaVersion, data) => {
+    expect(yankWorkshopPackageReleaseCommandCodec.safeDecode({ schemaVersion, data }).success)
+      .toBe(false);
+  });
+
+  it('fails closed on malformed command JSON', () => {
     expect(yankWorkshopPackageReleaseCommandCodec.safeDecodeJson('{')).toMatchObject({
       success: false,
     });

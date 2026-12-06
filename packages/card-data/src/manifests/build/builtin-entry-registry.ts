@@ -341,8 +341,8 @@ export const builtinEntryRegistrySchema = z.strictObject({
 export type CardManifestCoreVersion = z.infer<typeof coreVersionSchema>;
 export type V1CardComponentId = z.infer<typeof v1CardComponentIdSchema>;
 type BuiltinEntryRegistry = z.infer<typeof builtinEntryRegistrySchema>;
-export type ReviewedBuiltinEntry = BuiltinEntryRegistry['entries'][number];
-export type ReviewedBuiltinEntryBinding = ReviewedBuiltinEntry['bindings'][number];
+type ReviewedBuiltinEntry = BuiltinEntryRegistry['entries'][number];
+type ReviewedBuiltinEntryBinding = ReviewedBuiltinEntry['bindings'][number];
 
 /**
  * The JSON file is the reviewed, checked-in identity authority. Production
@@ -353,24 +353,25 @@ export const BUILTIN_ENTRY_REGISTRY = builtinEntryRegistrySchema.parse(
   reviewedRegistryJson,
 );
 
-export function getReviewedBuiltinEntriesForCoreVersion(
-  coreVersion: CardManifestCoreVersion,
-): ReadonlyArray<Readonly<{
+type BoundEntry = Readonly<{
   entryId: string;
   kind: ReviewedBuiltinEntry['kind'];
   componentId: V1CardComponentId;
   sourceLocator: ReviewedBuiltinEntryBinding['sourceLocator'];
-}>> {
-  return BUILTIN_ENTRY_REGISTRY.entries.flatMap((entry) => {
-    const binding = entry.bindings.find(({ coreVersions }) => (
-      coreVersions.includes(coreVersion)
-    ));
-    if (!binding) return [];
-    return [{
-      entryId: entry.entryId,
-      kind: entry.kind,
-      componentId: entry.componentId,
-      sourceLocator: binding.sourceLocator,
-    }];
-  });
+}>;
+
+const entriesByVersion = new Map<CardManifestCoreVersion, BoundEntry[]>();
+for (const { entryId, kind, componentId, bindings } of BUILTIN_ENTRY_REGISTRY.entries) {
+  for (const { coreVersions, sourceLocator } of bindings) {
+    for (const version of coreVersions) {
+      const entry = { entryId, kind, componentId, sourceLocator };
+      const entries = entriesByVersion.get(version);
+      if (entries) entries.push(entry);
+      else entriesByVersion.set(version, [entry]);
+    }
+  }
+}
+
+export function getReviewedBuiltinEntriesForCoreVersion(coreVersion: CardManifestCoreVersion): readonly BoundEntry[] {
+  return entriesByVersion.get(coreVersion) ?? [];
 }

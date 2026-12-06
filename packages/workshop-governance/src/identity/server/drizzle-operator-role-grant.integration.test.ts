@@ -2,6 +2,11 @@ import { PGlite } from '@electric-sql/pglite';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
+import {
+  seedWorkshopProfileUsage,
+  seedWorkshopPublisherProfile,
+  seedWorkshopRoleGrant,
+} from '@daoyuan/database/testing/workshop/fixtures';
 
 import {
   createDrizzleOperatorRoleGrantPersistence,
@@ -25,52 +30,33 @@ const occurredAt = new Date('2030-07-22T05:00:00.000Z');
 const openDatabases: WorkshopPGliteTestDatabase[] = [];
 
 async function seedProfile(
-  database: PGlite,
-  profile: Readonly<{
-    profileId: string;
-    publisherId: string;
-    subjectKeyHex: string;
-    username: string;
-  }>,
+  testDatabase: WorkshopPGliteTestDatabase,
+  profileId: string,
+  publisherId: string,
+  username: string,
 ): Promise<void> {
-  await database.query(`
-    insert into workshop_publisher_profiles (
-      profile_id, discord_subject_key, publisher_id,
-      last_known_username, last_known_display_name
-    ) values ($1, $2, $3, $4, $4)
-  `, [
-    profile.profileId,
-    `dsk_v1_${profile.subjectKeyHex.repeat(64)}`,
-    profile.publisherId,
-    profile.username,
-  ]);
-  await database.query(
-    'insert into workshop_profile_usage (profile_id) values ($1)',
-    [profile.profileId],
-  );
+  await seedWorkshopPublisherProfile(testDatabase, {
+    profileId,
+    publisherId,
+    lastKnownUsername: username,
+    lastKnownDisplayName: username,
+  });
+  await seedWorkshopProfileUsage(testDatabase, { profileId });
 }
 
 async function createHarness(withBootstrap = true) {
   const testDatabase = await createWorkshopPGliteTestDatabase();
   openDatabases.push(testDatabase);
-  await seedProfile(testDatabase.database, {
-    profileId: adminProfileId,
-    publisherId: adminPublisherId,
-    subjectKeyHex: 'a',
-    username: 'admin',
-  });
-  await seedProfile(testDatabase.database, {
-    profileId: targetProfileId,
-    publisherId: targetPublisherId,
-    subjectKeyHex: 'b',
-    username: 'target',
-  });
+  await seedProfile(testDatabase, adminProfileId, adminPublisherId, 'admin');
+  await seedProfile(testDatabase, targetProfileId, targetPublisherId, 'target');
   if (withBootstrap) {
-    await testDatabase.database.query(`
-      insert into workshop_role_grants (
-        role_grant_id, profile_id, role, grant_source
-      ) values ($1, $2, 'admin', 'bootstrap')
-    `, [bootstrapGrantId, adminProfileId]);
+    await seedWorkshopRoleGrant(testDatabase, {
+      roleGrantId: bootstrapGrantId,
+      profileId: adminProfileId,
+      role: 'admin',
+      grantSource: 'bootstrap',
+      grantedByProfileId: null,
+    });
   }
   return testDatabase;
 }

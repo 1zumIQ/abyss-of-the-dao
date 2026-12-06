@@ -210,51 +210,30 @@ describe('publication object storage', () => {
     });
   });
 
-  it('never overwrites an existing object with conflicting bytes', async () => {
-    const fixture = createPublicStore({
-      initial: {
-        bytes: Buffer.from('different bytes'),
-        metadata: metadata({ size: Buffer.byteLength('different bytes') }),
-      },
-    });
+  it.each([
+    ['an existing object with conflicting bytes', {
+      bytes: Buffer.from('different bytes'),
+      metadata: metadata({ size: Buffer.byteLength('different bytes') }),
+    }],
+    ['readback bytes that differ from the written input', {
+      bytes: Buffer.from('X'.repeat(bytes.byteLength)),
+      metadata: metadata(),
+    }],
+    ['provider URL and download URL drift during readback', {
+      bytes,
+      metadata: metadata({ downloadUrl: `${url}?download=0` }),
+    }],
+  ] as const)('never overwrites %s', async (_name, initial) => {
+    const fixture = createPublicStore({ initial });
 
-    await expect(putImmutablePublicationObject({
+    const rejection = putImmutablePublicationObject({
       store: fixture.store,
       identity: identity(),
       body: bytes,
       cacheControlMaxAge: 31_536_000,
-    })).rejects.toBeInstanceOf(PublicationObjectStorageError);
-    expect(fixture.put).not.toHaveBeenCalled();
-  });
-
-  it('rejects readback bytes that differ from the written input', async () => {
-    const fixture = createPublicStore({
-      initial: { bytes: Buffer.from('X'.repeat(bytes.byteLength)), metadata: metadata() },
     });
-
-    await expect(putImmutablePublicationObject({
-      store: fixture.store,
-      identity: identity(),
-      body: bytes,
-      cacheControlMaxAge: 31_536_000,
-    })).rejects.toMatchObject({ code: 'OBJECT_IDENTITY_CONFLICT' });
-    expect(fixture.put).not.toHaveBeenCalled();
-  });
-
-  it('rejects provider URL and download URL drift during readback', async () => {
-    const fixture = createPublicStore({
-      initial: {
-        bytes,
-        metadata: metadata({ downloadUrl: `${url}?download=0` }),
-      },
-    });
-
-    await expect(putImmutablePublicationObject({
-      store: fixture.store,
-      identity: identity(),
-      body: bytes,
-      cacheControlMaxAge: 31_536_000,
-    })).rejects.toMatchObject({ code: 'OBJECT_IDENTITY_CONFLICT' });
+    await expect(rejection).rejects.toBeInstanceOf(PublicationObjectStorageError);
+    await expect(rejection).rejects.toMatchObject({ code: 'OBJECT_IDENTITY_CONFLICT' });
     expect(fixture.put).not.toHaveBeenCalled();
   });
 
@@ -273,23 +252,14 @@ describe('publication object storage', () => {
     });
   });
 
-  it('maps conditional-delete races and unconfirmed deletion', async () => {
-    const race = createPublicStore({
-      initial: { bytes, metadata: metadata() },
-      deleteError: new WorkshopBlobPreconditionFailedError(),
-    });
+  it.each([
+    ['a conditional-delete race', { deleteError: new WorkshopBlobPreconditionFailedError() }, 'OBJECT_DELETE_RACE'],
+    ['an unconfirmed deletion', { keepAfterDelete: true }, 'OBJECT_DELETE_UNCONFIRMED'],
+  ] as const)('maps %s to %s', async (_name, options, code) => {
+    const fixture = createPublicStore({ initial: { bytes, metadata: metadata() }, ...options });
     await expect(deleteVerifiedPublicationObject({
-      store: race.store,
+      store: fixture.store,
       identity: identity({ etag: 'etag-v1' }),
-    })).rejects.toMatchObject({ code: 'OBJECT_DELETE_RACE' });
-
-    const unconfirmed = createPublicStore({
-      initial: { bytes, metadata: metadata() },
-      keepAfterDelete: true,
-    });
-    await expect(deleteVerifiedPublicationObject({
-      store: unconfirmed.store,
-      identity: identity({ etag: 'etag-v1' }),
-    })).rejects.toMatchObject({ code: 'OBJECT_DELETE_UNCONFIRMED' });
+    })).rejects.toMatchObject({ code });
   });
 });

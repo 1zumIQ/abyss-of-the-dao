@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
-import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
-import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
+import {
+  collectFailureReports,
+  workshopRequest,
+} from '@/app/workshop/api/_lib/__tests__/handler-http';
 
 import { readDymodPublicKeyRegistryDocument } from '@/platform/dymod-keys/public-key-registry';
 import { WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES } from '@/platform/dymod-keys/signing-config';
@@ -15,16 +16,13 @@ const rfc8032PublicKey = Buffer.from(
   'hex',
 ).toString('base64url');
 
+function ed25519PublicKey(value = rfc8032PublicKey) {
+  return { algorithm: 'Ed25519', format: 'raw', encoding: 'base64url', value } as const;
+}
+
 function registryJson(data: Readonly<Record<string, unknown>> = {
   trustDomain: 'preview',
-  keys: {
-    'preview-rfc8032-v1': {
-      algorithm: 'Ed25519',
-      format: 'raw',
-      encoding: 'base64url',
-      value: rfc8032PublicKey,
-    },
-  },
+  keys: { 'preview-rfc8032-v1': ed25519PublicKey() },
 }): string {
   return JSON.stringify({ schemaVersion: 1, data });
 }
@@ -42,13 +40,29 @@ function environment(
 }
 
 function request(headers: HeadersInit = {}, query = ''): Request {
-  return new Request(
-    `https://daoyuan.example/workshop/api/registry/dymod-keys${query}`,
-    { headers },
-  );
+  return workshopRequest(`/workshop/api/registry/dymod-keys${query}`, { headers });
 }
 
 const readCurrentPublishedKeyIds = async () => ['preview-rfc8032-v1'] as const;
+
+type Dependencies = Parameters<typeof createWorkshopDymodKeyRegistryHttpHandlers>[0];
+
+function handlersWith(overrides: Partial<Dependencies> = {}) {
+  return createWorkshopDymodKeyRegistryHttpHandlers({
+    environment: environment(),
+    publishedSigningKeyIdReader: readCurrentPublishedKeyIds,
+    ...overrides,
+  });
+}
+
+/** A public failure: no body, no stored copy anywhere, and retry guidance. */
+async function expectUncachedUnavailable(response: Response): Promise<void> {
+  expect(response.status).toBe(503);
+  await expect(response.text()).resolves.toBe('');
+  expect(response.headers.get('cache-control')).toBe('no-store');
+  expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
+  expect(response.headers.get('retry-after')).toBe('60');
+}
 
 describe('Workshop public .dymod key registry HTTP handlers', () => {
   it('returns exact canonical registry bytes with public CORS, browser revalidation, and a strong ETag', async () => {
@@ -84,9 +98,7 @@ describe('Workshop public .dymod key registry HTTP handlers', () => {
   it('fails closed when canonical JCS bytes exceed the shared browser ceiling', async () => {
     const document = readDymodPublicKeyRegistryDocument(environment());
     const canonicalJson = 'x'.repeat(MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES + 1);
-    const handlers = createWorkshopDymodKeyRegistryHttpHandlers({
-      environment: environment(),
-      publishedSigningKeyIdReader: readCurrentPublishedKeyIds,
+    const handlers = handlersWith({
       readRegistry: () => ({
         ...document,
         canonicalJson,
@@ -96,9 +108,7 @@ describe('Workshop public .dymod key registry HTTP handlers', () => {
 
     const response = await handlers.get(request());
 
-    expect(response.status).toBe(503);
-    await expect(response.text()).resolves.toBe('');
-    expect(response.headers.get('cache-control')).toBe('no-store');
+    await expectUncachedUnavailable(response);
   });
 
   it.each([
@@ -134,20 +144,14 @@ describe('Workshop public .dymod key registry HTTP handlers', () => {
     expect(publishedSigningKeyIdReader).toHaveBeenCalledWith('preview');
   });
 
-  it('ignores malformed or non-matching validators and returns the current representation', async () => {
-    const handlers = createWorkshopDymodKeyRegistryHttpHandlers({
-      environment: environment(),
-      publishedSigningKeyIdReader: readCurrentPublishedKeyIds,
-    });
+  it.each(['W/"unterminated', '"other"'])(
+    'ignores the malformed or non-matching validator %s and returns the current representation',
+    async (validator) => {
+      const response = await handlersWith().get(request({ 'If-None-Match': validator }));
 
-    expect((await handlers.get(request({
-      'If-None-Match': 'W/"unterminated',
-    }))).status)
-      .toBe(200);
-    expect((await handlers.get(request({
-      'If-None-Match': '"other"',
-    }))).status).toBe(200);
-  });
+      expect(response.status).toBe(200);
+    },
+  );
 
   it('returns 404 before resolving any key configuration when the zone is disabled', async () => {
     const readRegistry = vi.fn(() => {
@@ -180,48 +184,22 @@ describe('Workshop public .dymod key registry HTTP handlers', () => {
     ['empty registry', registryJson({ trustDomain: 'preview', keys: {} })],
     ['duplicate public material', registryJson({
       trustDomain: 'preview',
-      keys: {
-        'preview-v1': {
-          algorithm: 'Ed25519',
-          format: 'raw',
-          encoding: 'base64url',
-          value: rfc8032PublicKey,
-        },
-        'preview-v1-alias': {
-          algorithm: 'Ed25519',
-          format: 'raw',
-          encoding: 'base64url',
-          value: rfc8032PublicKey,
-        },
-      },
+      keys: { 'preview-v1': ed25519PublicKey(), 'preview-v1-alias': ed25519PublicKey() },
     })],
     ['trust-domain mismatch', registryJson({
       trustDomain: 'production',
-      keys: {
-        'production-v1': {
-          algorithm: 'Ed25519',
-          format: 'raw',
-          encoding: 'base64url',
-          value: rfc8032PublicKey,
-        },
-      },
+      keys: { 'production-v1': ed25519PublicKey() },
     })],
   ])('maps %s to a non-cacheable 503', async (_label, registry) => {
-    const handlers = createWorkshopDymodKeyRegistryHttpHandlers({
+    const handlers = handlersWith({
       environment: environment({
-        [WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES.trustedPublicKeyRegistry]:
-          registry,
+        [WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES.trustedPublicKeyRegistry]: registry,
       }),
-      publishedSigningKeyIdReader: readCurrentPublishedKeyIds,
     });
 
     const response = await handlers.get(request());
 
-    expect(response.status).toBe(503);
-    await expect(response.text()).resolves.toBe('');
-    expect(response.headers.get('cache-control')).toBe('no-store');
-    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
-    expect(response.headers.get('retry-after')).toBe('60');
+    await expectUncachedUnavailable(response);
     expect(response.headers.get('access-control-allow-origin')).toBe('*');
     expect(response.headers.get('access-control-allow-credentials')).toBeNull();
   });
@@ -278,18 +256,8 @@ describe('Workshop public .dymod key registry HTTP handlers', () => {
         registryJson({
           trustDomain: 'preview',
           keys: {
-            'preview-rfc8032-v1': {
-              algorithm: 'Ed25519',
-              format: 'raw',
-              encoding: 'base64url',
-              value: rfc8032PublicKey,
-            },
-            'preview-historical-v1': {
-              algorithm: 'Ed25519',
-              format: 'raw',
-              encoding: 'base64url',
-              value: secondPublicKey,
-            },
+            'preview-rfc8032-v1': ed25519PublicKey(),
+            'preview-historical-v1': ed25519PublicKey(secondPublicKey),
           },
         }),
     });
@@ -310,17 +278,11 @@ describe('Workshop public .dymod key registry HTTP handlers', () => {
 
   it('fails closed without exposing a published key omitted from public config', async () => {
     const missingKeyId = 'preview-retired-but-published-v1';
-    const handlers = createWorkshopDymodKeyRegistryHttpHandlers({
-      environment: environment(),
-      publishedSigningKeyIdReader: async () => [missingKeyId],
-    });
+    const handlers = handlersWith({ publishedSigningKeyIdReader: async () => [missingKeyId] });
 
     const response = await handlers.get(request());
 
-    expect(response.status).toBe(503);
-    await expect(response.text()).resolves.toBe('');
-    expect(response.headers.get('cache-control')).toBe('no-store');
-    expect(response.headers.get('retry-after')).toBe('60');
+    await expectUncachedUnavailable(response);
   });
 
   it('runs the append-only preflight before honoring a matching ETag', async () => {
@@ -337,10 +299,8 @@ describe('Workshop public .dymod key registry HTTP handlers', () => {
       'If-None-Match': expected.etag,
     }));
 
-    expect(response.status).toBe(503);
-    await expect(response.text()).resolves.toBe('');
+    await expectUncachedUnavailable(response);
     expect(response.headers.get('etag')).toBeNull();
-    expect(response.headers.get('cache-control')).toBe('no-store');
   });
 
   it('never reads the private signing keyring while serving public keys', async () => {
@@ -372,19 +332,9 @@ describe('Workshop public .dymod key registry HTTP handlers', () => {
   });
 });
 
-afterEach(() => {
-  installWorkshopFailureReporter(() => undefined);
-});
-
 it('correlates a published-key read failure with one sanitized report', async () => {
-  const events: SanitizedWorkshopFailure[] = [];
-  installWorkshopFailureReporter((error, context) => {
-    const event = createSanitizedWorkshopFailure(error, 'cloudflare-worker', context);
-    if (event) events.push(event);
-    return event;
-  });
-  const handlers = createWorkshopDymodKeyRegistryHttpHandlers({
-    environment: environment(),
+  const events = collectFailureReports();
+  const handlers = handlersWith({
     publishedSigningKeyIdReader: async () => {
       throw new Error('private published-key provider detail');
     },

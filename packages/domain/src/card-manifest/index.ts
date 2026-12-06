@@ -46,4 +46,5 @@ export {
 export {
   canonicalizeCardManifest,
   computeCardManifestHash,
+  computeDecodedCardManifestHash,
 } from './hash';

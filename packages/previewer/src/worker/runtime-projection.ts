@@ -8,15 +8,17 @@ import {
 import type { LocalPreviewProposalStateV1 } from '@daoyuan/previewer/domain/proposal';
 import type { HydratedReleaseDocumentClosureV1 } from '@daoyuan/previewer/domain/release-document-closure';
 import {
+  createEmptyLocalPreviewProjectionV1,
   createLocalPreviewEffectiveProposalStateV1,
-  createLocalPreviewInteractionProjectionV1,
+  createLocalPreviewInteractionNodeV1,
   createLocalPreviewProjectionV1,
-  type LocalPreviewInteractionProjectionV1,
+  localPreviewProjectionSchemaV1,
+  type LocalPreviewInteractionNodeV1,
   type LocalPreviewProjectionV1,
 } from '@daoyuan/previewer/view-model';
 
 import {
-  workshopPreviewWorkerViewStateSchema,
+  createWorkshopPreviewWorkerViewState,
   type WorkshopPreviewPackageIntentDirection,
   type WorkshopPreviewWorkerViewState,
 } from './protocol';
@@ -35,6 +37,8 @@ export type WorkshopPreviewProjectionState = Readonly<{
   latestRevision: number;
   readOnly: boolean;
   preflightTavernApplyPlan: NonNullable<Parameters<typeof createLocalPreviewProjectionV1>[0]['preflightTavernApplyPlan']>;
+  /** The other Worker values the Tavern apply preflight reads. */
+  preflightSource: readonly unknown[];
 }>;
 
 function createProjectionInput(state: WorkshopPreviewProjectionState) {
@@ -66,25 +70,92 @@ function createProjectionInput(state: WorkshopPreviewProjectionState) {
   } as const;
 }
 
-export function createWorkshopPreviewProjection(
-  state: WorkshopPreviewProjectionState,
+/** The runtime's first stable projection, built by the projection schema. */
+export function createEmptyWorkshopPreviewStableProjection(
+  reason?: Parameters<typeof createEmptyLocalPreviewProjectionV1>[0],
 ): LocalPreviewProjectionV1 {
-  return createLocalPreviewProjectionV1(createProjectionInput(state));
+  return localPreviewProjectionSchemaV1.parse(
+    createEmptyLocalPreviewProjectionV1(reason),
+  );
 }
 
-export function createWorkshopPreviewInteractionProjection(
-  state: WorkshopPreviewProjectionState,
-): LocalPreviewInteractionProjectionV1 {
-  const input = createProjectionInput(state);
-  const projection = createLocalPreviewProjectionV1(input);
-  return createLocalPreviewInteractionProjectionV1({
-    state: createLocalPreviewEffectiveProposalStateV1(input),
-    graph: projection.graph,
-    packageContent: input.packageContent,
-    closure: input.closure,
-    registryIndex: input.registryIndex,
-    readOnly: state.readOnly,
-  });
+type WorkshopPreviewProjectionInput = ReturnType<typeof createProjectionInput>;
+
+/** Identities of every Worker value a projection reads, map entries included. */
+function projectionSource(state: WorkshopPreviewProjectionState): readonly unknown[] {
+  const source: unknown[] = [
+    state.registry,
+    state.snapshot,
+    state.actualState,
+    state.proposalState,
+    state.evidenceClosure,
+    state.latestRevision,
+    state.readOnly,
+    ...state.preflightSource,
+  ];
+  for (const map of [state.packageContent, state.packageIntents]) {
+    source.push(map.size);
+    for (const [key, value] of map) source.push(key, value);
+  }
+  return source;
+}
+
+function sameSource(left: readonly unknown[], right: readonly unknown[]): boolean {
+  return left.length === right.length
+    && left.every((value, index) => Object.is(value, right[index]));
+}
+
+/**
+ * Remembers the last projection with the identities of every Worker value it
+ * read. Those values are immutable and replaced on change (the maps hold
+ * frozen values that are replaced too), so equal identities mean an equal
+ * projection, and a selected-detail request reuses the one the view built.
+ */
+export class WorkshopPreviewProjectionMemo {
+  #source: readonly unknown[] = [];
+  #projected: Readonly<{
+    input: WorkshopPreviewProjectionInput;
+    projection: LocalPreviewProjectionV1;
+  }> | null = null;
+  #effectiveState: LocalPreviewProposalStateV1 | null = null;
+
+  #project(state: WorkshopPreviewProjectionState) {
+    const source = projectionSource(state);
+    if (this.#projected !== null && sameSource(this.#source, source)) {
+      return this.#projected;
+    }
+    const input = createProjectionInput(state);
+    const projected = Object.freeze({
+      input,
+      projection: createLocalPreviewProjectionV1(input),
+    });
+    this.#source = source;
+    this.#projected = projected;
+    this.#effectiveState = null;
+    return projected;
+  }
+
+  projection(state: WorkshopPreviewProjectionState): LocalPreviewProjectionV1 {
+    return this.#project(state).projection;
+  }
+
+  /** The interaction data of one graph node, as the whole interaction projection would build it. */
+  interactionNode(
+    state: WorkshopPreviewProjectionState,
+    kind: LocalPreviewInteractionNodeV1['kind'],
+    ownerId: string,
+  ): LocalPreviewInteractionNodeV1 | null {
+    const { input, projection } = this.#project(state);
+    this.#effectiveState ??= createLocalPreviewEffectiveProposalStateV1(input);
+    return createLocalPreviewInteractionNodeV1({
+      state: this.#effectiveState,
+      graph: projection.graph,
+      packageContent: input.packageContent,
+      closure: input.closure,
+      registryIndex: input.registryIndex,
+      readOnly: state.readOnly,
+    }, kind, ownerId);
+  }
 }
 
 /**
@@ -99,6 +170,7 @@ export function createWorkshopPreviewViewState(
     undoDepth: number;
     lastStableProjection: LocalPreviewProjectionV1;
   }>,
+  projections: WorkshopPreviewProjectionMemo,
   checking: boolean,
   packageIntentDirection: WorkshopPreviewPackageIntentDirection | null,
 ): WorkshopPreviewWorkerViewState {
@@ -116,7 +188,7 @@ export function createWorkshopPreviewViewState(
 
   const projection = checking
     ? state.lastStableProjection
-    : createWorkshopPreviewProjection(state);
+    : projections.projection(state);
   const projectionVerdict = projection.graph.verdict;
   const analysis = state.readOnly
     ? {
@@ -135,13 +207,14 @@ export function createWorkshopPreviewViewState(
             : 'initializing' as const,
         }
       : projectionVerdict;
-  return workshopPreviewWorkerViewStateSchema.parse({
+  // Both projections come out of the projection schema (the runtime keeps a
+  // schema-built empty projection as the first stable one).
+  return createWorkshopPreviewWorkerViewState({
     analysis,
     readOnly: state.readOnly,
     card,
     baseline: state.baseline,
     undoDepth: state.undoDepth,
     packageIntentDirection,
-    projection,
-  });
+  }, projection);
 }

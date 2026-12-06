@@ -1,3 +1,4 @@
+import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import 'server-only';
 
 import { createHash } from 'node:crypto';
@@ -18,11 +19,6 @@ export type ProjectedReleaseDocument = VerifiedRegistryCanonicalWireBytes<Releas
 
 const projectedReleaseDocuments = new WeakSet<object>();
 
-function deepFreeze(value: unknown): void {
-  if (typeof value !== 'object' || value === null || Object.isFrozen(value)) return;
-  Object.freeze(value);
-  for (const child of Object.values(value)) deepFreeze(child);
-}
 
 /**
  * Seals the projector's schema-validated wire. The wire is frozen so the Index

@@ -58,13 +58,31 @@ function normalizeCatalogProse(text: string): string {
   return lines.join('\n');
 }
 
+type PreparedCatalogMarkdown = Readonly<ReturnType<typeof prepareTemplateMarkdown>>;
+
+/** Bodies prepared most recently; a server render prepares one body for its term prefilter and its renderer. */
+const PREPARED_BODY_LIMIT = 8;
+const preparedBodies = new Map<string, PreparedCatalogMarkdown>();
+
 /**
  * Share the same prepared body between the renderer and its server-side term prefilter.
  * Normalize catalog prose after protecting authored template expressions from typography changes.
  */
-export function prepareCatalogMarkdown(body: string) {
+export function prepareCatalogMarkdown(body: string): PreparedCatalogMarkdown {
+  const cached = preparedBodies.get(body);
+  if (cached) return cached;
+
   const template = prepareTemplateMarkdown(dedentCatalogBody(body));
-  return { ...template, source: normalizeCatalogProse(template.source) };
+  const prepared: PreparedCatalogMarkdown = Object.freeze({
+    source: normalizeCatalogProse(template.source),
+    remarkPlugins: Object.freeze([...template.remarkPlugins]) as PreparedCatalogMarkdown['remarkPlugins'],
+  });
+  preparedBodies.set(body, prepared);
+  if (preparedBodies.size > PREPARED_BODY_LIMIT) {
+    const oldest = preparedBodies.keys().next();
+    if (!oldest.done) preparedBodies.delete(oldest.value);
+  }
+  return prepared;
 }
 
 function unwrapDefault<Value>(value: unknown): Value {
@@ -81,9 +99,13 @@ const remarkParse = unwrapDefault<typeof remarkParseModule.default>(remarkParseM
 const remarkGfm = unwrapDefault<typeof remarkGfmModule.default>(remarkGfmModule.default ?? remarkGfmModule);
 const catalogMarkdown = unified().use(remarkParse).use(remarkGfm);
 
+const linkableText = new WeakMap<PreparedCatalogMarkdown, string>();
+
 /** The body's texts the section's term matcher reads, parsed as the section parses its normalized Markdown. */
 function linkableBodyText(body: string): string {
   const template = prepareCatalogMarkdown(body);
+  const cached = linkableText.get(template);
+  if (cached !== undefined) return cached;
   const parsed = catalogMarkdown.parse(template.source);
   const tree = template.remarkPlugins.length
     ? catalogMarkdown().use(template.remarkPlugins).runSync(parsed) as Root
@@ -94,24 +116,155 @@ function linkableBodyText(body: string): string {
     if (parent?.type !== 'link') texts.push(node.value);
   });
   // No term holds a NUL, so no term matches across two texts.
-  return texts.join('\0');
+  const text = texts.join('\0');
+  linkableText.set(template, text);
+  return text;
 }
 
-/** The sources one of whose terms occurs in the text, with every other source sharing a kept source's page. */
-function sourcesWithTermsIn<Source>(
-  text: string,
+/** One UTF-16 code unit of a term prefix; `sourceIndexes` lists the sources holding the complete term. */
+type SourceTermNode = {
+  children: Map<number, SourceTermNode> | undefined;
+  sourceIndexes: number[] | undefined;
+};
+
+type SourceTermTrie = Map<number, SourceTermNode>;
+
+function sourceTermTrie<Source>(
   sources: readonly Source[],
   termsOf: (source: Source) => readonly string[],
-  pageOf: (source: Source) => string,
-): Source[] {
-  const pages = new Set<string>();
-  for (const source of sources) {
-    if (termsOf(source).some((term) => {
+): SourceTermTrie {
+  const trie: SourceTermTrie = new Map();
+  sources.forEach((source, sourceIndex) => {
+    for (const term of termsOf(source)) {
       const trimmed = term.trim();
-      return trimmed !== '' && text.includes(trimmed);
-    })) pages.add(pageOf(source));
+      if (trimmed === '') continue;
+      let children = trie;
+      let node: SourceTermNode | undefined;
+      for (let index = 0; index < trimmed.length; index += 1) {
+        const code = trimmed.charCodeAt(index);
+        node = children.get(code);
+        if (!node) {
+          node = { children: undefined, sourceIndexes: undefined };
+          children.set(code, node);
+        }
+        if (index < trimmed.length - 1) {
+          node.children ??= new Map();
+          children = node.children;
+        }
+      }
+      const sourceIndexes = node!.sourceIndexes ??= [];
+      if (sourceIndexes[sourceIndexes.length - 1] !== sourceIndex) sourceIndexes.push(sourceIndex);
+    }
+  });
+  return trie;
+}
+
+/** Whether each source has a term occurring in the text, found in one scan of the text. */
+function sourcesMatchedIn(text: string, trie: SourceTermTrie, firstCodes: Uint8Array): Set<number> {
+  const matched = new Set<number>();
+  const seen = new Set<SourceTermNode>();
+  for (let position = 0; position < text.length; position += 1) {
+    const first = text.charCodeAt(position);
+    if (!firstCodes[first]) continue;
+    let node = trie.get(first);
+    let cursor = position;
+    while (node) {
+      cursor += 1;
+      if (node.sourceIndexes && !seen.has(node)) {
+        seen.add(node);
+        for (const sourceIndex of node.sourceIndexes) matched.add(sourceIndex);
+      }
+      if (!node.children || cursor >= text.length) break;
+      node = node.children.get(text.charCodeAt(cursor));
+    }
   }
-  return sources.filter((source) => pages.has(pageOf(source)));
+  return matched;
+}
+
+type CatalogSource = CharacterTermLinkSource | LoreTermLinkSource;
+type CompiledSources = {
+  trie: SourceTermTrie;
+  firstCodes: Uint8Array;
+  snapshots?: CatalogSource[];
+  pages?: { version: VersionKey; paths: string[]; groups: Map<string, number[]> };
+};
+
+const characterTries = new WeakMap<readonly CharacterTermLinkSource[], CompiledSources>();
+const loreTries = new WeakMap<readonly LoreTermLinkSource[], CompiledSources>();
+
+function sameTerms(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+function catalogUnchanged<Source>(sources: readonly Source[], snapshots: readonly CatalogSource[],
+  unchanged: (old: CatalogSource, source: Source) => boolean): boolean {
+  if (snapshots.length !== sources.length) return false;
+  for (let i = 0; i < sources.length; i++) {
+    const old = snapshots[i];
+    const source = sources[i];
+    if (old === undefined ? source !== undefined : source === undefined || !unchanged(old, source)) return false;
+  }
+  return true;
+}
+
+// Frozen accessors may still compute a different value on each read.
+function frozenDataArray(value: readonly unknown[]): boolean {
+  if (!Object.isFrozen(value)) return false;
+  for (let i = 0; i < value.length; i++) {
+    const item = Object.getOwnPropertyDescriptor(value, i);
+    if (!item || !('value' in item)) return false;
+  }
+  return true;
+}
+
+function immutableSource(source: CatalogSource, snapshot: CatalogSource): boolean {
+  if (!Object.isFrozen(source)) return false;
+  for (const key of Object.keys(snapshot)) {
+    const field = Object.getOwnPropertyDescriptor(source, key);
+    if (!field || !('value' in field) || (Array.isArray(field.value) && !frozenDataArray(field.value))) return false;
+  }
+  return true;
+}
+
+/** Share the trie across bodies. Mutable catalog arrays may be edited or reordered in place. */
+function sourcesWithTermsIn<Source extends CatalogSource>(
+  text: string, version: VersionKey, sources: readonly Source[],
+  cache: WeakMap<readonly Source[], CompiledSources>,
+  termsOf: (source: Source) => readonly string[],
+  pageOf: (source: Source) => string,
+  snapshot: (source: Source) => CatalogSource,
+  unchanged: (old: CatalogSource, source: Source) => boolean,
+): Source[] {
+  let compiled = cache.get(sources);
+  if (!compiled || (compiled.snapshots && !catalogUnchanged(sources, compiled.snapshots, unchanged))) {
+    const trie = sourceTermTrie(sources, termsOf);
+    const firstCodes = new Uint8Array(65536);
+    for (const code of trie.keys()) firstCodes[code] = 1;
+    const snapshots = sources.map(snapshot);
+    const immutable = frozenDataArray(sources) && sources.every((source, i) => immutableSource(source, snapshots[i]!));
+    compiled = { trie, firstCodes, snapshots: immutable ? undefined : snapshots };
+    cache.set(sources, compiled);
+  }
+  const matched = sourcesMatchedIn(text, compiled.trie, compiled.firstCodes);
+  if (!matched.size) return [];
+  if (compiled.pages?.version !== version) {
+    const paths = sources.map(pageOf);
+    const groups = new Map<string, number[]>();
+    paths.forEach((path, i) => {
+      const group = groups.get(path);
+      if (group) group.push(i);
+      else groups.set(path, [i]);
+    });
+    compiled.pages = { version, paths, groups };
+  }
+  const { paths, groups } = compiled.pages;
+  const pages = new Set<string>();
+  for (const i of matched) pages.add(paths[i]!);
+  const indices: number[] = [];
+  for (const page of pages) for (const i of groups.get(page)!) indices.push(i);
+  return indices.sort((a, b) => a - b).map(i => sources[i]!);
 }
 
 /**
@@ -133,17 +286,20 @@ export function versionTermLinkSourcesInBody<
 ): { characters: Character[]; lore: Lore[] } {
   const text = linkableBodyText(body);
   return {
-    characters: sourcesWithTermsIn(
-      text,
-      sources.characters,
+    characters: sourcesWithTermsIn<Character>(
+      text, version, sources.characters, characterTries,
       (character) => [character.name, ...character.aliases],
       (character) => characterPath(version, character.name),
+      ({ name, aliases }) => ({ name, aliases: [...aliases] }),
+      (old, source) => 'name' in old && old.name === source.name && sameTerms(old.aliases, source.aliases),
     ),
-    lore: sourcesWithTermsIn(
-      text,
-      sources.lore,
+    lore: sourcesWithTermsIn<Lore>(
+      text, version, sources.lore, loreTries,
       (entry) => [entry.title, ...entry.keys],
       (entry) => loreEntryPath(version, entry),
+      ({ title, id, category, keys }) => ({ title, id, category, keys: [...keys] }),
+      (old, source) => 'title' in old && old.title === source.title && old.id === source.id
+        && old.category === source.category && sameTerms(old.keys, source.keys),
     ),
   };
 }

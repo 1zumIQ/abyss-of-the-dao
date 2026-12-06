@@ -715,9 +715,14 @@ const acknowledgedWorldbookWrites = new WeakMap<Window, Map<string, Acknowledged
 function worldbookFingerprint(raw: unknown): string | undefined {
   if (typeof raw === 'string') return raw;
   try {
-    return requireCanonicalJson(JSON.parse(JSON.stringify(raw)));
+    // Strict JSON is its own persisted form; only other values need the JSON copy.
+    return requireCanonicalJson(raw);
   } catch {
-    return undefined;
+    try {
+      return requireCanonicalJson(JSON.parse(JSON.stringify(raw)));
+    } catch {
+      return undefined;
+    }
   }
 }
 

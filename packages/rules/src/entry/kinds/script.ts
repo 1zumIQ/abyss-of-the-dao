@@ -1,7 +1,7 @@
 import { requireNativeWorkshopEntry, workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
 import { scriptEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
 
-import type { RulesEntryKind } from './behavior';
+import { signedDocumentFacts, type RulesEntryKind } from './behavior';
 import { analyzeTavernHelperScriptCode } from './script-code';
 
 export const scriptRulesKind: RulesEntryKind<'script'> = {
@@ -10,17 +10,17 @@ export const scriptRulesKind: RulesEntryKind<'script'> = {
   // the lossy Worldbook and Regex Tavern projections have no script analogue.
   tavernProjections: () => [],
   signedDocument: {
-    parse(document) {
-      const parsed = scriptEntrySchemaV1.safeParse(document);
-      if (!parsed.success) return { success: false, issues: parsed.error.issues };
-      // Native script IDs are host locators, never part of the signed body.
-      return {
-        success: true,
-        defaultEnabled: workshopEntryDefaultEnabled({ type: 'script', content: parsed.data }),
-        localId: null,
-        imageUrls: [],
-      };
-    },
+    ...signedDocumentFacts(
+      () => scriptEntrySchemaV1,
+      (document) => {
+        // Native script IDs are host locators, never part of the signed body.
+        return {
+          defaultEnabled: workshopEntryDefaultEnabled({ type: 'script', content: document }),
+          localId: null,
+          imageUrls: [],
+        };
+      },
+    ),
     localIdIssue: null,
     defaultEnabledMessage: 'Script defaultEnabled must be derived from enabled',
   },

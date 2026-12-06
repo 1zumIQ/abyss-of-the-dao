@@ -340,9 +340,9 @@ export async function readPlanning(
   let approvalCatalog: PublicationPlanningRead['trustedCatalog'];
   try {
     buildPlan = decodePlanEnvelope(publication);
-    approvalCatalog = trustedCatalogSnapshotCodec.decode(
-      buildPlan.data.approvalCatalog,
-    ).data;
+    approvalCatalog = buildPlan.data.approvalCatalog.schemaVersion === 2
+      ? buildPlan.data.approvalCatalog.data
+      : trustedCatalogSnapshotCodec.decode(buildPlan.data.approvalCatalog).data;
   } catch (cause) {
     return failure('data_integrity', cause);
   }

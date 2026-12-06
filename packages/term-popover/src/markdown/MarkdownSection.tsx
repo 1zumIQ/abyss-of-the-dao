@@ -427,7 +427,10 @@ export function MarkdownSection({
             return <a {...anchorProps} href={href}>{children}</a>;
           }
 
-          const resolution = resolveTermCandidates(parsed.term, markdownTermCandidates);
+          // Unique ids keep the matcher's merged candidates identical to a scan of the list.
+          const resolution = markdownTermMatcher && markdownTermCandidateById.size === markdownTermCandidates.length
+            ? markdownTermMatcher.resolveTerm(parsed.term)
+            : resolveTermCandidates(parsed.term, markdownTermCandidates);
           const className = termLinkClassName(candidate);
           const intentHandlers = intentPrefetchHandlers(
             anchorProps,
@@ -606,6 +609,7 @@ export function MarkdownSection({
       loreLinkByTerm,
       markdownTermCandidateById,
       markdownTermCandidates,
+      markdownTermMatcher,
       onIntentPrefetchCharacter,
       onIntentPrefetchCharacterLink,
       onIntentPrefetchLoreLink,

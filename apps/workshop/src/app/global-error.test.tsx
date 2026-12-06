@@ -5,6 +5,9 @@ import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, expect, it, vi } from 'vitest';
 
+import { translate } from '@daoyuan/i18n/core';
+import { messages } from '@/app/workshop/_lib/application-messages';
+
 import WorkshopGlobalError from './global-error';
 
 const reporter = vi.hoisted(() => ({ sendWorkshopClientFailure: vi.fn(async () => 'sent' as const) }));
@@ -46,8 +49,11 @@ it('uses the saved locale for the error document and diagnostic controls without
 
     const page = within(document.body);
     expect(document.documentElement).toHaveAttribute('lang', 'zh');
-    expect(page.getByRole('heading', { name: /工坊/u })).toBeInTheDocument();
-    fireEvent.click(page.getByRole('button', { name: '重试' }));
+    expect(page.getByRole('heading', {
+      name: translate(messages, 'zh', 'workshopglobalerror.workshopIsTemporarilyUnavailable'),
+    })).toBeInTheDocument();
+    fireEvent.click(page.getByRole('button', { name: translate(messages, 'zh', 'workshopembedaccessgate.tryAgain') }));
+    // The shared diagnostics catalog is private to @daoyuan/ui.
     expect(reset).toHaveBeenCalledOnce();
     fireEvent.click(page.getByText('诊断信息'));
     expect(page.getByRole('button', { name: '复制诊断信息' })).toBeEnabled();

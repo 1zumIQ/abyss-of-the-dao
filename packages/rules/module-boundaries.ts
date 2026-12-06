@@ -112,6 +112,7 @@ export default {
       'domain.resource-references',
       'rules.manifest-semantics',
       'schema.canonical-json',
+      'schema.deep-freeze',
       'schema.text',
     ],
   },

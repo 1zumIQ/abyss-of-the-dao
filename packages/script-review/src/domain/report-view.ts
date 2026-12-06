@@ -225,34 +225,6 @@ type CodeRange = {
   alone: boolean;
 };
 
-function strongestCitingRisk(placements: readonly CommentPlacement[], number: number): ScriptReviewRiskLevel | null {
-  let strongest: ScriptReviewRiskLevel | null = null;
-  for (const { comment, lastCited } of placements) {
-    if (number < comment.location.startLine || number > lastCited) continue;
-    if (strongest === null || RISK_ORDER[comment.riskLevel] < RISK_ORDER[strongest]) strongest = comment.riskLevel;
-  }
-  return strongest;
-}
-
-/** Splits lines after each line that has comments, so the comments sit directly under their code. */
-function segmentsOf(lines: readonly ScriptReviewCodeLine[], placements: readonly CommentPlacement[]): ScriptReviewCodeSegment[] {
-  const segments: ScriptReviewCodeSegment[] = [];
-  let pending: ScriptReviewCodeLine[] = [];
-  const lastNumber = lines.at(-1)!.number;
-  for (const line of lines) {
-    pending.push(line);
-    const comments = placements
-      .filter(({ lastCited }) => Math.min(lastCited, lastNumber) === line.number)
-      .map(({ comment }) => comment);
-    if (comments.length > 0) {
-      segments.push({ lines: pending, comments });
-      pending = [];
-    }
-  }
-  if (pending.length > 0) segments.push({ lines: pending, comments: [] });
-  return segments;
-}
-
 function excerptHunk(comment: ScriptReviewCommentView): ScriptReviewCodeHunk {
   const excerpt = comment.storedSnippet.endsWith('\n') ? comment.storedSnippet.slice(0, -1) : comment.storedSnippet;
   const excerptLines = excerpt.split('\n');
@@ -271,20 +243,48 @@ function excerptHunk(comment: ScriptReviewCommentView): ScriptReviewCodeHunk {
 }
 
 function rangeHunk(range: CodeRange, sourceLines: readonly string[], previousLast: number): ScriptReviewCodeHunk {
-  const lines = sourceLines.slice(range.first - 1, range.last).map((line, index) => {
+  const visibleLines = sourceLines.slice(range.first - 1, range.last);
+  if (visibleLines.length === 0) throw new TypeError('A source hunk requires at least one line');
+  const last = range.first + visibleLines.length - 1;
+  const commentsAt = new Map<number, ScriptReviewCommentView[]>();
+  const starts = new Map<number, ScriptReviewRiskLevel[]>();
+  const ends = new Map<number, ScriptReviewRiskLevel[]>();
+  function addAt<T>(map: Map<number, T[]>, line: number, value: T) {
+    const atLine = map.get(line);
+    if (atLine) atLine.push(value);
+    else map.set(line, [value]);
+  }
+  for (const { comment, lastCited } of range.placements) {
+    if (lastCited < range.first) continue;
+    addAt(commentsAt, Math.min(lastCited, last), comment);
+    addAt(starts, Math.max(range.first, comment.location.startLine), comment.riskLevel);
+    addAt(ends, lastCited + 1, comment.riskLevel);
+  }
+  const active = { high: 0, medium: 0, low: 0 };
+  const segments: ScriptReviewCodeSegment[] = [];
+  let pending: ScriptReviewCodeLine[] = [];
+  const start = range.alone ? range.placements[0]!.comment.location : null;
+  for (const [index, line] of visibleLines.entries()) {
     const number = range.first + index;
+    for (const risk of ends.get(number) ?? []) active[risk] -= 1;
+    for (const risk of starts.get(number) ?? []) active[risk] += 1;
     const text = line.endsWith('\r') ? line.slice(0, -1) : line;
-    const start = range.alone ? range.placements[0]!.comment.location : null;
-    return {
+    pending.push({
       number,
       text: markScriptReviewHiddenCharacters(clipLine(text, start?.startLine === number ? start.startColumn - 1 : 0)),
-      risk: strongestCitingRisk(range.placements, number),
-    };
-  });
+      risk: active.high > 0 ? 'high' : active.medium > 0 ? 'medium' : active.low > 0 ? 'low' : null,
+    });
+    const comments = commentsAt.get(number);
+    if (comments) {
+      segments.push({ lines: pending, comments });
+      pending = [];
+    }
+  }
+  if (pending.length > 0) segments.push({ lines: pending, comments: [] });
   return {
     skippedBefore: Math.max(0, range.first - previousLast - 1),
     inContext: true,
-    segments: segmentsOf(lines, range.placements),
+    segments,
   };
 }
 

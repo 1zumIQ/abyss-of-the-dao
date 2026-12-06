@@ -5,6 +5,11 @@ import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/ident
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import {
+  expectPrivateNoStore,
+  inexactZoneFlagEnvironment,
+} from '@/app/workshop/api/_lib/__tests__/handler-http';
+
+import {
   createReleaseGovernanceHandlers,
   parseReleaseGovernanceQuery,
 } from './release-governance-handlers';
@@ -106,7 +111,7 @@ describe('Workshop PackageRelease governance HTTP handlers', () => {
       Promise.resolve({ packageRecordId }),
     );
     expect(response.status).toBe(200);
-    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expectPrivateNoStore(response);
     await expect(response.json()).resolves.toEqual({
       schemaVersion: 1,
       data: model,
@@ -152,7 +157,7 @@ describe('Workshop PackageRelease governance HTTP handlers', () => {
     const identity = requestIdentity();
     const disabled = handlers({
       requestIdentity: identity,
-      environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' },
+      environment: inexactZoneFlagEnvironment,
     });
     await expect(disabled.readPackageReleases(
       request(),

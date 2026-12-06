@@ -40,7 +40,7 @@ describe('Opening preset editor page', () => {
     render(<DraftEditorProvider draftId={draftId} revision={4}>{page}</DraftEditorProvider>);
     expect(screen.getByRole('textbox', { name: "Preset name" })).toHaveValue('第二份预设');
     expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('林白');
-    expect(within(screen.getByRole('region', { name: "Loaded result" })).getByText('林白')).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: "Loaded result" })).getByText('林白')).toBeInTheDocument();
   });
 
   it('falls back to the first preset for an invalid preset selector', async () => {

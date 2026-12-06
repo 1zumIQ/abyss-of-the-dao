@@ -1,12 +1,13 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
+import * as crypto from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 /** Lowercase hex SHA-256 of a text's UTF-8 bytes: the identity of stored bytes kept in their own format. */
 export function sha256Utf8(text: string): string {
-  return createHash('sha256').update(text, 'utf8').digest('hex');
+  return typeof crypto.hash === 'function' ? crypto.hash('sha256', text, 'hex')
+    : crypto.createHash('sha256').update(text, 'utf8').digest('hex');
 }
 
 /** Canonical bytes, hash, and length that persisted Workshop envelopes are verified against. */

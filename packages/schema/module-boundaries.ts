@@ -19,6 +19,7 @@ export default {
       'schema.base64',
       'schema.canonical-json',
       'schema.canonical-json-identity',
+      'schema.deep-freeze',
       'schema.platform-provider',
       'schema.runtime-environment',
       'schema.text',

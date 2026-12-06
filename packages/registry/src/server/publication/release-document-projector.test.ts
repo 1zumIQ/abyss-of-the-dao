@@ -1,12 +1,11 @@
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
-import { createStoredSubmissionContent } from '@daoyuan/domain/submission/testing/validation-fixtures';
-import { submissionContentCodec, type SubmissionContentData } from '@daoyuan/domain/submission/content';
+import { canonicalIdentity, createFinalizationFixture, finalizationSubmission } from '../../../testing/publication-finalization';
+import type { SubmissionContentData } from '@daoyuan/domain/submission/content';
 import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import { WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE } from '@daoyuan/domain/normalized-image';
 import {
   DYMOD_ARTIFACT_MEDIA_TYPE,
-  DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
 } from '@daoyuan/domain/dymod/media-types';
 
 import { createHash } from 'node:crypto';
@@ -49,7 +48,6 @@ import {
 } from '@daoyuan/publication/domain/build-plan';
 import {
   publicationObjectUrl,
-  releaseArtifactPathname,
   releaseAssetPathname,
   type PublicationImagePathnameVersion,
 } from '@daoyuan/publication/domain/shared';
@@ -141,14 +139,6 @@ const times = Object.freeze({
 });
 const registrySnapshotKeyId = 'registry-snapshot-projector-test-v1';
 const registryObservedAt = Date.parse('2026-07-21T00:00:00.000Z');
-
-function canonicalIdentity(value: unknown) {
-  const canonicalJson = requireCanonicalJson(value);
-  return Object.freeze({
-    hash: createHash('sha256').update(canonicalJson, 'utf8').digest('hex'),
-    bytes: Buffer.byteLength(canonicalJson, 'utf8'),
-  });
-}
 
 function worldbook(id: number, enabled: boolean) {
   return {
@@ -343,53 +333,10 @@ function verifiedAssetLedger(
   return parsed as PublicationFinalizationRead['assets'][number];
 }
 
-function verifiedArtifactLedger(variant: FixtureVariant): PublicationFinalizationRead['artifact'] {
-  const pathname = releaseArtifactPathname(ids.packageRecord, version);
-  const url = `https://private-workshop-store.example/${pathname}`;
-  const parsed = publicationObjectLedgerSchema.parse({
-    objectId: ids.artifactObject,
-    releasePublicationId: ids.releasePublication,
-    ordinal: 2,
-    buildPlanHash: variant.buildPlanHash,
-    objectInventoryHash: inventoryHash,
-    owner: { packageRecordId: ids.packageRecord, packageId, version },
-    environment: 'preview',
-    store: 'private',
-    storeIdentity: 'workshop-preview-blob-private',
-    publicOrigin,
-    pathname,
-    object: {
-      kind: 'artifact',
-      sha256: artifactHash,
-      byteLength: 8_192,
-    },
-    status: 'verified',
-    destination: {
-      store: 'private',
-      url,
-      etag: 'etag-artifact',
-      contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
-    },
-    createdAt: times.frozen,
-    updatedAt: times.verified,
-    writtenAt: times.written,
-    verifiedAt: times.verified,
-  });
-  if (
-    parsed.status !== 'verified'
-    || parsed.object.kind !== 'artifact'
-  ) {
-    throw new Error('Expected a verified artifact fixture');
-  }
-  return parsed as PublicationFinalizationRead['artifact'];
-}
-
 const content = contentFixture();
 /** The frozen stored form: Regex/script bodies are resources the compiler read. */
-const storedContent = createStoredSubmissionContent(content).content;
+const submissionContent = finalizationSubmission(content);
 const { scriptOrder: _scriptOrder, ...v2Ordering } = content.ordering;
-const submissionEnvelope = submissionContentCodec.encode(storedContent);
-const submissionIdentity = canonicalIdentity(submissionEnvelope);
 const approvalCatalog = Object.freeze({
   schemaVersion: 1,
   data: {
@@ -428,7 +375,7 @@ const plan: FrozenPublicationPlan = {
     validationRunId: ids.validationRun,
     rulesetVersion: 'workshop-validation-v1',
     reportHash: '8'.repeat(64),
-    contentHash: submissionIdentity.hash,
+    contentHash: submissionContent.hash,
     packageId,
     version,
     baseReleaseId: null,
@@ -448,9 +395,7 @@ const plan: FrozenPublicationPlan = {
 };
 type FixtureVariant = Readonly<{
   plan: FrozenPublicationPlan;
-  planEnvelope: ReturnType<typeof publicationBuildPlanCodec.encode>;
   buildPlanHash: string;
-  buildProfileHash: string;
   pathnameVersion: PublicationImagePathnameVersion;
   manifestVersion: 2 | 3 | 4;
 }>;
@@ -464,9 +409,7 @@ function fixtureVariant(
   const planEnvelope = publicationBuildPlanCodec.encode(variantPlan);
   return Object.freeze({
     plan: variantPlan,
-    planEnvelope,
     buildPlanHash: canonicalIdentity(planEnvelope).hash,
-    buildProfileHash: canonicalIdentity(variantPlan.buildProfile).hash,
     pathnameVersion,
     manifestVersion,
   });
@@ -480,7 +423,7 @@ const taggedHistoricalVariant = fixtureVariant(DYMOD_CONTENT_COMPILER_PROFILE_V3
 const sharedImageVariant = fixtureVariant(DYMOD_CONTENT_COMPILER_PROFILE_V4, 2, 4);
 const fixtureVariants = [historicalVariant, taggedHistoricalVariant, sharedImageVariant] as const;
 
-function buildFixture(variant: FixtureVariant) {
+function fixture(variant: FixtureVariant = historicalVariant): PublicationFinalizationRead {
   const compiled = compileFixtureContent(variant);
   const manifest = {
     schemaVersion: compiled.manifestVersion,
@@ -498,37 +441,11 @@ function buildFixture(variant: FixtureVariant) {
       value: 'A'.repeat(86),
     },
   };
-  const manifestIdentity = canonicalIdentity(manifest);
-  const buildData = publicationBuildCodec.currentSchema.shape.data.parse({
-    buildId: ids.build,
-    releasePublicationId: ids.releasePublication,
-    attemptId: ids.attempt,
-    generation: 1,
-    buildPlan: variant.planEnvelope,
-    buildPlanHash: variant.buildPlanHash,
-    buildProfileHash: variant.buildProfileHash,
-    objectInventoryHash: inventoryHash,
-    artifactObjectId: ids.artifactObject,
-    assetObjectIds: [ids.assetObjectA, ids.assetObjectB],
-    signedManifest: {
-      manifest,
-      sha256: manifestIdentity.hash,
-      byteLength: manifestIdentity.bytes,
-      signature: {
-        algorithm: 'Ed25519',
-        keyId: 'workshop-preview-v1',
-        trustDomain: 'preview',
-      },
-    },
-    artifact: { sha256: artifactHash, byteLength: 8_192 },
-    verification: 'hostile_reader_verified',
-    builtAt: times.built,
-  });
-  const envelope = publicationBuildCodec.encode(buildData);
-  return Object.freeze({
-    data: buildData,
-    envelope,
-    hash: canonicalIdentity(envelope).hash,
+  return createFinalizationFixture({
+    plan: variant.plan, buildId: ids.build, manifest, submissionContent, assets: fixtureAssets(variant),
+    artifactObjectId: ids.artifactObject, artifact: { sha256: artifactHash, byteLength: 8_192 },
+    inventoryHash, privateOrigin: 'https://private-workshop-store.example', etag: 'etag-artifact',
+    writtenAt: times.written, verifiedAt: times.verified, builtAt: times.built,
   });
 }
 
@@ -537,21 +454,6 @@ function fixtureAssets(variant: FixtureVariant = historicalVariant): Publication
     verifiedAssetLedger(ids.assetObjectA, 0, snowAssetId, snowHash, variant),
     verifiedAssetLedger(ids.assetObjectB, 1, nightAssetId, nightHash, variant),
   ];
-}
-
-function fixture(variant: FixtureVariant = historicalVariant): PublicationFinalizationRead {
-  return Object.freeze({
-    build: buildFixture(variant),
-    submissionContent: Object.freeze({
-      data: storedContent,
-      envelope: submissionEnvelope,
-      hash: submissionIdentity.hash,
-      payloadBytes: submissionIdentity.bytes,
-    }),
-    artifact: verifiedArtifactLedger(variant),
-    assets: fixtureAssets(variant),
-    relationPackageRecords: Object.freeze({}),
-  });
 }
 
 async function signedProjectionFixture() {

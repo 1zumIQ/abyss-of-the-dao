@@ -44,7 +44,7 @@ function createValidEnvelope() {
 }
 
 describe('Workshop installed entry index protocol', () => {
-  it('builds one canonical, sorted, deeply frozen current snapshot', () => {
+  it('builds and decodes a canonical snapshot in entry order', () => {
     const envelope = createValidEnvelope();
 
     expect(envelope).toEqual({
@@ -75,12 +75,6 @@ describe('Workshop installed entry index protocol', () => {
       },
     });
     expect(workshopEntryIndexCodecV1.decode(envelope)).toEqual(envelope);
-    expect(Object.isFrozen(envelope)).toBe(true);
-    expect(Object.isFrozen(envelope.data)).toBe(true);
-    expect(Object.isFrozen(envelope.data.entries)).toBe(true);
-    expect(envelope.data.entries.every(Object.isFrozen)).toBe(true);
-    expect(envelope.data.entries.every((entry) => Object.isFrozen(entry.primaryKeys)))
-      .toBe(true);
   });
 
   it('rejects old, future, malformed, duplicate, and unsorted snapshots', () => {

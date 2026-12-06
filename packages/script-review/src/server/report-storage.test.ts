@@ -7,6 +7,7 @@ import { scriptReviewReportFixtureIds } from '@daoyuan/script-review/testing/rep
 import {
   createMemoryScriptReviewReportStore,
   failedScriptReviewReport,
+  LostWriteResponseError,
 } from './__fixtures__/test-fixtures';
 import type { ScriptReviewReportDescriptor } from './persistence';
 import {
@@ -20,6 +21,8 @@ import {
 
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac30002';
 const { attemptId, submissionId, snapshotHash } = scriptReviewReportFixtureIds;
+
+type DeleteInput = Parameters<typeof deleteScriptReviewReport>[1];
 
 function failedAttempt(report: ScriptReviewReportDescriptor) {
   return {
@@ -55,7 +58,7 @@ describe('Script Review report storage', () => {
   it('accepts only the identical object after a lost write response', async () => {
     const lossy = createMemoryScriptReviewReportStore({ loseWriteResponse: true });
     await expect(writeScriptReviewReport(lossy.store, { packageRecordId, report: failedScriptReviewReport() }))
-      .rejects.toThrow('Lost write response');
+      .rejects.toBeInstanceOf(LostWriteResponseError);
     const { store, objects } = createMemoryScriptReviewReportStore();
     for (const [pathname, object] of lossy.objects) objects.set(pathname, object);
 
@@ -67,27 +70,25 @@ describe('Script Review report storage', () => {
     })).rejects.toBeInstanceOf(ScriptReviewReportIntegrityError);
   });
 
-  it('rejects tampered bytes and reports that do not match their attempt', async () => {
+  it.each([
+    ['snapshot hash', { snapshotHash: 'f'.repeat(64) }],
+    ['bypass threshold', { agentBypassThreshold: 0.5 }],
+    ['status', { status: 'completed' }],
+  ] as const)('rejects a report whose %s does not match its attempt', async (_field, attempt) => {
+    const { store } = createMemoryScriptReviewReportStore();
+    const descriptor = await writeScriptReviewReport(store, { packageRecordId, report: failedScriptReviewReport() });
+    await expect(readScriptReviewReport(store, { ...failedAttempt(descriptor), ...attempt }))
+      .rejects.toBeInstanceOf(ScriptReviewReportIntegrityError);
+  });
+
+  it('rejects tampered report bytes', async () => {
     const { store, objects } = createMemoryScriptReviewReportStore();
     const descriptor = await writeScriptReviewReport(store, { packageRecordId, report: failedScriptReviewReport() });
-    await expect(readScriptReviewReport(store, {
-      ...failedAttempt(descriptor),
-      snapshotHash: 'f'.repeat(64),
-    })).rejects.toThrow('does not match its attempt');
-    await expect(readScriptReviewReport(store, {
-      ...failedAttempt(descriptor),
-      agentBypassThreshold: 0.5,
-    })).rejects.toThrow('does not match its attempt');
-    await expect(readScriptReviewReport(store, {
-      ...failedAttempt(descriptor),
-      status: 'completed',
-    })).rejects.toThrow('does not match its attempt');
-
     const stored = objects.get(descriptor.pathname)!;
     const tampered = Buffer.from(stored.bytes.toString('utf8').replace('Sandbox', 'Sandbax'), 'utf8');
     objects.set(descriptor.pathname, { ...stored, bytes: tampered });
     await expect(readScriptReviewReport(store, failedAttempt(descriptor)))
-      .rejects.toThrow('do not match their hash');
+      .rejects.toBeInstanceOf(ScriptReviewReportIntegrityError);
   });
 
   it('refuses a report beyond its stored byte limit', async () => {
@@ -121,7 +122,11 @@ describe('Script Review report storage', () => {
     await expect(deleteScriptReviewReport(store, input)).resolves.toBeUndefined();
   });
 
-  it('never deletes an object other than the one its attempt recorded', async () => {
+  it.each<[string, (report: ScriptReviewReportDescriptor) => Partial<DeleteInput>]>([
+    ['a replaced ETag', (report) => ({ report: { ...report, etag: '"another-object"' } })],
+    ['a replaced byte length', (report) => ({ report: { ...report, byteLength: report.byteLength + 1 } })],
+    ['another package', () => ({ packageRecordId: '019b1022-8a8e-7a86-96e8-3d458ac30999' })],
+  ])('never deletes an object its attempt did not record (%s)', async (_case, change) => {
     const { store, objects } = createMemoryScriptReviewReportStore();
     const report = await writeScriptReviewReport(store, { packageRecordId, report: failedScriptReviewReport() });
 
@@ -129,20 +134,9 @@ describe('Script Review report storage', () => {
       packageRecordId,
       attemptId,
       submissionId,
-      report: { ...report, etag: '"another-object"' },
-    })).rejects.toThrow('was replaced');
-    await expect(deleteScriptReviewReport(store, {
-      packageRecordId,
-      attemptId,
-      submissionId,
-      report: { ...report, byteLength: report.byteLength + 1 },
-    })).rejects.toThrow('was replaced');
-    await expect(deleteScriptReviewReport(store, {
-      packageRecordId: '019b1022-8a8e-7a86-96e8-3d458ac30999',
-      attemptId,
-      submissionId,
       report,
-    })).rejects.toThrow('not owned by its attempt');
+      ...change(report),
+    })).rejects.toBeInstanceOf(ScriptReviewReportIntegrityError);
     expect(objects.has(report.pathname)).toBe(true);
   });
 

@@ -1,5 +1,4 @@
 import {
-  dpopAttemptCreateResponseCodec,
   encodeDpopAttemptCreateResponse,
 } from '@daoyuan/auth/contracts';
 import {
@@ -34,6 +33,6 @@ export const POST = defineAuthRoute({
     );
     stage('response');
     const body = encodeDpopAttemptCreateResponse(attempt);
-    return Response.json(dpopAttemptCreateResponseCodec.currentSchema.parse(body), { status: 201 });
+    return Response.json(body, { status: 201 });
   },
 });

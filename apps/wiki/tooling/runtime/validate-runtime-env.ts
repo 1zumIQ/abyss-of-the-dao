@@ -18,23 +18,13 @@ export type RuntimeEnvValidationIssue = Readonly<{
 export function validateRuntimeEnvironment(
   env: Readonly<Record<string, string | undefined>>,
 ): readonly RuntimeEnvValidationIssue[] {
-  const provider = resolvePlatformProvider(env, 'DAOYUAN_WIKI_PLATFORM_PROVIDER');
+  if (resolvePlatformProvider(env, 'DAOYUAN_WIKI_PLATFORM_PROVIDER') !== 'cloudflare') {
+    throw new Error('Wiki Cloudflare provider selection is required');
+  }
   const auth = parseDiscordOAuthRuntimeConfigSchema(env);
-  const analytics = provider === 'cloudflare'
-    ? parseCloudflareWebAnalyticsConfig(env)
-    : { invalidVariables: [] };
-  const assets = parseAssetOriginConfig(
-    env,
-    provider === 'cloudflare'
-      ? 'DAOYUAN_ASSET_ORIGIN'
-      : 'NEXT_PUBLIC_ASSET_CDN_BASE_URL',
-  );
-  const fonts = parseFontOriginConfig(
-    env,
-    provider === 'cloudflare'
-      ? 'DAOYUAN_FONT_ORIGIN'
-      : 'NEXT_PUBLIC_FONT_CDN_BASE_URL',
-  );
+  const analytics = parseCloudflareWebAnalyticsConfig(env);
+  const assets = parseAssetOriginConfig(env, 'DAOYUAN_ASSET_ORIGIN');
+  const fonts = parseFontOriginConfig(env, 'DAOYUAN_FONT_ORIGIN');
   const applause = parseConsumerSubjectRuntimeConfigSchema(env);
   const redis = parseRedisRestConfigSchema(env);
   const datasets = parseWikiDatasetSourceConfig(env);

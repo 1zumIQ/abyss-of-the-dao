@@ -24,19 +24,21 @@ import {
   packageVersionSchema,
   publisherIdSchema,
 } from '@daoyuan/domain/mod-content/manifest';
-import { cardComponentIdSchema } from '@daoyuan/domain/card-manifest';
-import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import {
-  compareBinaryText,
-  findSelectedDependencyPathToCore,
-  type SelectedResolutionNode,
-} from '@daoyuan/domain/resolution/graph';
+  cardComponentIdSchema,
+  DAOYUAN_CORE_COMPONENT_ID,
+} from '@daoyuan/domain/card-manifest';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
+import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 
 import {
   boundedReleaseRelationsSchemaV1,
   projectBoundedReleaseRelations,
 } from './bounded-release-relations';
 import {
+  compareIsoInstants,
+  compareIsoInstantKeys,
+  isoInstantSortKey,
   MAX_REGISTRY_TARGET_AVAILABLE_VERSIONS,
   packageListQueryCodec,
   packageListResponseDataSchemaV1,
@@ -699,6 +701,7 @@ type AvailableIndexRelease = Extract<
 >;
 
 type DirectoryCandidate = Readonly<{
+  publishedAtKey: ReturnType<typeof isoInstantSortKey>;
   package: RegistryAvailablePackageV6;
   latestRelease: AvailableIndexRelease;
 }>;
@@ -732,20 +735,53 @@ function publicPublisher(
 ): PublicPublisherSummaryV1 | null {
   return publisher === null
     ? null
-    : publicPublisherSummarySchemaV1.parse(publisher);
+    : {
+        publisherId: publisher.publisherId,
+        currentDisplayName: publisher.currentDisplayName,
+        currentAvatarUrl: publisher.currentAvatarUrl,
+      };
 }
 
-function releaseSummary(
-  release: RegistryAvailablePackageReleaseV6,
-): z.infer<typeof materializedReleaseHistoryItemSchemaV1> {
-  return materializedReleaseHistoryItemSchemaV1.parse({
+function releaseSummary<Release extends RegistryAvailablePackageReleaseV6>(release: Release) {
+  return {
     version: release.version,
     displayName: release.displayName,
     summary: release.summary,
-    tags: release.tags,
+    tags: [...release.tags],
     publishedAt: release.publishedAt,
-    availability: release.availability,
-  });
+    availability: release.availability as Release['availability'],
+  };
+}
+
+const contentCountKeys = workshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION)
+  .map(kind => [kind, registryEntryCountKey(kind)] as const);
+
+const releaseContentCounts = new WeakMap<RegistryAvailablePackageReleaseV6, MaterializedExactReleaseV1['contentCounts']>();
+function contentCounts(release: RegistryAvailablePackageReleaseV6) {
+  let counts = releaseContentCounts.get(release);
+  if (!counts) {
+    counts = {
+      ...Object.fromEntries(contentCountKeys.map(([kind, key]) => [kind, release.counts[key]])) as Record<typeof contentCountKeys[number][0], number>,
+      openingPresets: release.counts.openingPresets, styles: release.counts.styles, assets: release.counts.assets,
+    };
+    releaseContentCounts.set(release, counts);
+  }
+  return { ...counts };
+}
+
+const artifactPaths = new WeakMap<RegistryAvailablePackageV6, Map<string, string>>();
+function artifactDownloadPath(pkg: RegistryAvailablePackageV6, version: string): string {
+  let paths = artifactPaths.get(pkg);
+  if (!paths) {
+    paths = new Map();
+    artifactPaths.set(pkg, paths);
+  }
+  let path = paths.get(version);
+  if (path === undefined) {
+    path = registryArtifactDownloadApiPath(pkg.packageId, version);
+    paths.set(version, path);
+  }
+  return path;
 }
 
 function exactRelease(
@@ -759,41 +795,26 @@ function exactRelease(
     version: release.version,
     displayName: release.displayName,
     summary: release.summary,
-    tags: release.tags,
+    tags: [...release.tags],
     publishedAt: release.publishedAt,
-    contentCounts: {
-      ...Object.fromEntries(workshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION)
-        .map((kind) => [kind, release.counts[registryEntryCountKey(kind)]])),
-      openingPresets: release.counts.openingPresets,
-      styles: release.counts.styles,
-      assets: release.counts.assets,
-    },
+    contentCounts: contentCounts(release),
     relationCounts: {
       dependencies: release.counts.dependencies,
       conflicts: release.counts.conflicts,
     },
-    dependencies: release.dependencies,
-    conflicts: release.conflicts,
-    releaseDocument: release.releaseDocument,
-  } as const;
+    dependencies: { ...release.dependencies },
+    conflicts: { ...release.conflicts },
+    releaseDocument: { ...release.releaseDocument },
+  };
 
-  return materializedExactReleaseSchemaV1.parse(release.availability === 'available'
-    ? {
-        ...common,
-        availability: release.availability,
-        artifact: {
-          ...release.artifact,
-          downloadUrl: registryArtifactDownloadApiPath(
-            workshopPackage.packageId,
-            release.version,
-          ),
-        },
-      }
-    : {
-        ...common,
-        availability: release.availability,
-        artifact: release.artifact,
-      });
+  if (release.availability === 'available') {
+    const downloadUrl = artifactDownloadPath(workshopPackage, release.version);
+    const result = { ...common, availability: release.availability, artifact: { ...release.artifact, downloadUrl } };
+    // The public download URL has a separate maximum length. Preserve its exact
+    // schema diagnostics if a valid Registry ID produces an oversized path.
+    return downloadUrl.length > registryArtifactDownloadPathSchemaV1.maxLength! ? materializedExactReleaseSchemaV1.parse(result) : result;
+  }
+  return { ...common, availability: release.availability, artifact: { ...release.artifact } };
 }
 
 function consumerExactRelease(
@@ -837,7 +858,7 @@ function resolveAuthenticatedThumbnailUrl(
   contentBaseUrl: string,
   pathname: string,
 ): string {
-  const baseUrl = registryContentBaseUrlSchema.parse(contentBaseUrl);
+  const baseUrl = contentBaseUrl;
   const resolved = new URL(pathname, baseUrl).toString();
   if (resolved !== `${baseUrl}${pathname}`) {
     throw new TypeError('Registry thumbnail escaped its authenticated content origin');
@@ -861,7 +882,10 @@ function projectListItem(
   return publicPackageListItemSchemaV1.parse({
     packageId: workshopPackage.packageId,
     type: workshopPackage.type,
-    latestRelease: releaseSummary(release),
+    latestRelease: {
+      version: release.version, displayName: release.displayName, summary: release.summary,
+      tags: [...release.tags], publishedAt: release.publishedAt,
+    },
     publisher: publicPublisher(workshopPackage.publisher),
     thumbnail,
   });
@@ -877,39 +901,14 @@ function projectConsumerDirectoryItem(
     ))
     .slice(0, CONSUMER_DIRECTORY_RECENT_VERSION_LIMIT)
     .map(({ version }) => version);
-  return consumerDirectoryItemSchemaV1.parse({
+  return {
     ...projectListItem(candidate.package, candidate.latestRelease, contentBaseUrl),
     recentAvailableVersions,
-  });
-}
-
-function compareIsoInstants(left: string, right: string): number {
-  const leftMilliseconds = Date.parse(left);
-  const rightMilliseconds = Date.parse(right);
-  if (leftMilliseconds !== rightMilliseconds) {
-    return leftMilliseconds < rightMilliseconds ? -1 : 1;
-  }
-
-  const subMilliseconds = (value: string) => (
-    value.match(/\.(\d+)(?:Z|[+-]\d{2}:\d{2})$/u)?.[1].slice(3) ?? ''
-  );
-  const leftFraction = subMilliseconds(left);
-  const rightFraction = subMilliseconds(right);
-  const width = Math.max(leftFraction.length, rightFraction.length);
-  const normalizedLeft = leftFraction.padEnd(width, '0');
-  const normalizedRight = rightFraction.padEnd(width, '0');
-  return normalizedLeft < normalizedRight
-    ? -1
-    : normalizedLeft > normalizedRight
-      ? 1
-      : 0;
+  };
 }
 
 function compareDirectoryCandidates(left: DirectoryCandidate, right: DirectoryCandidate): number {
-  const byPublishedAt = compareIsoInstants(
-    right.latestRelease.publishedAt,
-    left.latestRelease.publishedAt,
-  );
+  const byPublishedAt = compareIsoInstantKeys(right.publishedAtKey, left.publishedAtKey);
   return byPublishedAt !== 0
     ? byPublishedAt
     : compareBinaryText(left.package.packageId, right.package.packageId);
@@ -1032,69 +1031,59 @@ function targetCandidateMatchesQuery(
   ].some((value) => value?.toLowerCase().includes(normalizedQuery) === true);
 }
 
-function selectedTargetGraphNodes(
-  manifest: MaterializedCardManifest,
-  packageCandidates: readonly MaterializedPackageTargetCandidate[],
-): SelectedResolutionNode[] {
-  const rawNodes: SelectedResolutionNode[] = [
-    ...manifest.components.map((component) => ({
-      id: component.id,
-      kind: 'component' as const,
-      version: manifest.coreVersion,
-      dependencies: component.dependencies,
-      conflicts: component.conflicts,
-    })),
-    ...packageCandidates.map((candidate) => ({
-      id: candidate.targetId,
-      kind: candidate.workshopPackage.type,
-      version: candidate.latestRelease.version,
-      dependencies: candidate.latestRelease.dependencies,
-      conflicts: candidate.latestRelease.conflicts,
-    })),
-  ];
-  const knownIds = new Set(rawNodes.map(({ id }) => id));
-  return rawNodes.map((node) => ({
-    ...node,
-    dependencies: Object.fromEntries(Object.entries(node.dependencies).filter(
-      ([dependencyId]) => knownIds.has(dependencyId),
-    )),
-  }));
-}
-
-type KnownCoreDependencyPath = readonly Readonly<{
+type KnownCoreDependencyStep = Readonly<{
   declaredById: string;
   targetId: string;
   range: string;
-}>[];
+}>;
+type KnownCoreDependencyPath = readonly KnownCoreDependencyStep[];
 
-/** Searches each card manifest's target graph, newest core first. */
-function knownCoreDependencyPath(
-  targetId: string,
-  manifestGraphs: readonly (readonly SelectedResolutionNode[])[],
-): KnownCoreDependencyPath | null {
-  for (const nodes of manifestGraphs) {
-    if (!nodes.some(({ id }) => id === targetId)) continue;
-    const path = findSelectedDependencyPathToCore(nodes, targetId);
-    if (path === null) continue;
-    return path.map(({ dependentId, dependencyId, range }) => ({
-      declaredById: dependentId,
-      targetId: dependencyId,
-      range,
-    }));
+/** Index only the next hop of each shortest path, sharing suffixes. */
+function manifestCorePaths(
+  manifest: MaterializedCardManifest,
+  packages: readonly MaterializedPackageTargetCandidate[],
+) {
+  const core = DAOYUAN_CORE_COMPONENT_ID;
+  const nextHop = new Map<string, KnownCoreDependencyStep | null>();
+  if (!manifest.components.some(({ id }) => id === core)) return nextHop;
+
+  const dependents = new Map<string, KnownCoreDependencyStep[]>();
+  function addDependencies(id: string, dependencies: Readonly<Record<string, string>>) {
+    for (const [targetId, range] of Object.entries(dependencies)) {
+      const step = { declaredById: id, targetId, range };
+      const existing = dependents.get(targetId);
+      if (existing) existing.push(step);
+      else dependents.set(targetId, [step]);
+    }
   }
-  return null;
+  for (const component of manifest.components) addDependencies(component.id, component.dependencies);
+  for (const pkg of packages) addDependencies(pkg.targetId, pkg.latestRelease.dependencies);
+
+  // Unknown targets cannot enter the queue. A layer only considers nodes
+  // absent from earlier layers, so every candidate edge is a shortest hop.
+  nextHop.set(core, null);
+  let layer: string[] = [core];
+  while (layer.length > 0) {
+    const next = new Map<string, KnownCoreDependencyStep>();
+    for (const id of layer) {
+      for (const step of dependents.get(id) ?? []) {
+        if (nextHop.has(step.declaredById)) continue;
+        const best = next.get(step.declaredById);
+        // From the same dependent, declarations to distinct registry IDs
+        // first differ at targetId. That first hop therefore decides the
+        // full declaration-list tie, regardless of the rest of either path.
+        if (!best || compareBinaryText(step.targetId, best.targetId) < 0) {
+          next.set(step.declaredById, step);
+        }
+      }
+    }
+    for (const [id, step] of next) nextHop.set(id, step);
+    layer = [...next.keys()];
+  }
+  return nextHop;
 }
 
-/**
- * Creates a read-only projection over one already verified Registry generation.
- * The closure owns no persistence dependency and can therefore neither query
- * Neon nor fall back to an older request-time read model.
- */
-export function createPublicIndexQuery(
-  index: RegistryIndex,
-  contentBaseUrl: string,
-): PublicIndexQuery {
-  const authenticatedContentBaseUrl = registryContentBaseUrlSchema.parse(contentBaseUrl);
+function indexLookups(index: RegistryIndex) {
   const packages = new Map<string, RegistryAvailablePackageV6>();
   const publishers = new Map<string, NonNullable<RegistryAvailablePackageV6['publisher']>>();
 
@@ -1118,7 +1107,7 @@ export function createPublicIndexQuery(
   const getDirectoryCandidates = (): DirectoryCandidate[] => {
     directoryCandidates ??= [...packages.values()].flatMap((workshopPackage) => {
       const latestRelease = latestAvailableRelease(workshopPackage);
-      return latestRelease === null ? [] : [{ package: workshopPackage, latestRelease }];
+      return latestRelease === null ? [] : [{ package: workshopPackage, latestRelease, publishedAtKey: isoInstantSortKey(latestRelease.publishedAt) }];
     }).sort(compareDirectoryCandidates);
     return directoryCandidates;
   };
@@ -1126,7 +1115,7 @@ export function createPublicIndexQuery(
   // functions of this generation: derive them once, not on every read.
   let targetState: Readonly<{
     candidates: readonly MaterializedTargetCandidate[];
-    manifestGraphs: readonly (readonly SelectedResolutionNode[])[];
+    manifestPaths: readonly (() => ReturnType<typeof manifestCorePaths>)[];
     paths: Map<string, KnownCoreDependencyPath | null>;
   }> | undefined;
   const getTargetState = () => {
@@ -1156,20 +1145,33 @@ export function createPublicIndexQuery(
       ));
       targetState = Object.freeze({
         candidates,
-        manifestGraphs: manifests.map((manifest) => selectedTargetGraphNodes(manifest, packageCandidates)),
+        manifestPaths: manifests.map((manifest) => {
+          let hops: ReturnType<typeof manifestCorePaths> | undefined;
+          return () => hops ??= manifestCorePaths(manifest, packageCandidates);
+        }),
         paths: new Map(),
       });
     }
     return targetState;
   };
   const getKnownCoreDependencyPath = (targetId: string) => {
-    const { manifestGraphs, paths } = getTargetState();
-    let path = paths.get(targetId);
-    if (path === undefined) {
-      path = knownCoreDependencyPath(targetId, manifestGraphs);
+    const { manifestPaths, paths } = getTargetState();
+    const cached = paths.get(targetId);
+    if (cached !== undefined) return cached;
+    for (const getHops of manifestPaths) {
+      const hops = getHops();
+      let step = hops.get(targetId);
+      if (step === undefined) continue;
+      const path: KnownCoreDependencyStep[] = [];
+      while (step) {
+        path.push(step);
+        step = hops.get(step.targetId);
+      }
       paths.set(targetId, path);
+      return path;
     }
-    return path;
+    paths.set(targetId, null);
+    return null;
   };
   // This provider is scoped to this already verified, pinned Registry Index
   // closure. Replacing the Registry generation replaces the entire query and
@@ -1185,6 +1187,29 @@ export function createPublicIndexQuery(
       })),
   });
 
+  return { packages, publishers, getDirectoryCandidates, getTargetState, getKnownCoreDependencyPath, directorySearchProvider };
+}
+
+const queriesByIndex = new WeakMap<RegistryIndex, {
+  origin: string;
+  query: PublicIndexQuery;
+  lookups: ReturnType<typeof indexLookups>;
+}>();
+
+/**
+ * Creates a read-only projection over one already verified Registry generation.
+ * The closure owns no persistence dependency and can therefore neither query
+ * Neon nor fall back to an older request-time read model.
+ */
+export function createPublicIndexQuery(
+  index: RegistryIndex,
+  contentBaseUrl: string,
+): PublicIndexQuery {
+  const cached = queriesByIndex.get(index);
+  if (cached && cached.origin === contentBaseUrl) return cached.query;
+  const authenticatedContentBaseUrl = registryContentBaseUrlSchema.parse(contentBaseUrl);
+  const lookups = cached?.lookups ?? indexLookups(index);
+  const { packages, publishers, getDirectoryCandidates, getTargetState, getKnownCoreDependencyPath, directorySearchProvider } = lookups;
   const requirePackage = (rawPackageId: string): RegistryAvailablePackageV6 => {
     const packageId = parsePackageId(rawPackageId);
     const workshopPackage = packages.get(packageId);
@@ -1196,7 +1221,7 @@ export function createPublicIndexQuery(
     const publisherId = parsePublisherId(rawPublisherId);
     const publisher = publishers.get(publisherId);
     if (!publisher) throw registryNotFound('PUBLISHER_NOT_FOUND');
-    return publicPublisherDetailSchemaV1.parse(publisher);
+    return { publisherId, currentDisplayName: publisher.currentDisplayName, currentAvatarUrl: publisher.currentAvatarUrl };
   };
 
   const history = (workshopPackage: RegistryAvailablePackageV6) => (
@@ -1225,12 +1250,12 @@ export function createPublicIndexQuery(
     workshopPackage: RegistryAvailablePackageV6,
   ) => {
     const release = latestAvailableRelease(workshopPackage);
-    return consumerPackageSummarySchemaV1.parse({
+    return {
       packageId: workshopPackage.packageId,
       type: workshopPackage.type,
       publisher: publicPublisher(workshopPackage.publisher),
       latestRelease: release === null ? null : releaseSummary(release),
-    });
+    };
   };
 
   const consumerPackageDetail = (
@@ -1259,13 +1284,16 @@ export function createPublicIndexQuery(
     return release;
   };
 
-  const exact = (
-    workshopPackage: RegistryAvailablePackageV6,
-    rawVersion: string,
-  ): MaterializedExactReleaseV1 => exactRelease(
-    workshopPackage,
-    requireExactRelease(workshopPackage, rawVersion),
-  );
+  // An exact page and its content sections read the same validated coordinate.
+  // Only source records are shared; every projection remains detached.
+  let lastCoordinate: { pkg: RegistryAvailablePackageV6; release: RegistryAvailablePackageReleaseV6 } | undefined;
+  const requireCoordinate = (rawPackageId: string, rawVersion: string) => {
+    if (lastCoordinate && lastCoordinate.pkg.packageId === rawPackageId && lastCoordinate.release.version === rawVersion) return lastCoordinate;
+    const pkg = requirePackage(rawPackageId);
+    const release = requireExactRelease(pkg, rawVersion);
+    lastCoordinate = { pkg, release };
+    return lastCoordinate;
+  };
 
   type DirectoryListInput = Readonly<{
     query: string | null;
@@ -1304,19 +1332,19 @@ export function createPublicIndexQuery(
             .map((hit) => hit.key),
         );
       });
-    const selected = getDirectoryCandidates().filter((candidate) => (
-      (input.type === 'all' || candidate.package.type === input.type)
-      && (input.tag === null || candidate.latestRelease.tags.includes(input.tag))
-      && (
-        input.publisherId === null
-        || candidate.package.publisher?.publisherId === input.publisherId
-      )
-      && (
-        searchKeys === null
-        || searchKeys.has(candidate.package.packageId)
-      )
-      && candidateIsAfterCursor(candidate, after)
-    ));
+    const selected: DirectoryCandidate[] = [];
+    for (const candidate of getDirectoryCandidates()) {
+      if (
+        (input.type === 'all' || candidate.package.type === input.type)
+        && (input.tag === null || candidate.latestRelease.tags.includes(input.tag))
+        && (input.publisherId === null || candidate.package.publisher?.publisherId === input.publisherId)
+        && (searchKeys === null || searchKeys.has(candidate.package.packageId))
+        && candidateIsAfterCursor(candidate, after)
+      ) {
+        selected.push(candidate);
+        if (selected.length > input.limit) break;
+      }
+    }
     const page = selected.slice(0, input.limit);
     const last = page.at(-1);
     const nextCursor = selected.length > input.limit && last
@@ -1340,6 +1368,19 @@ export function createPublicIndexQuery(
     });
   };
 
+  const directoryItems = new WeakMap<DirectoryCandidate, ConsumerDirectoryItemV1>();
+  const directoryItem = (candidate: DirectoryCandidate): ConsumerDirectoryItemV1 => {
+    let item = directoryItems.get(candidate);
+    if (!item) {
+      item = projectConsumerDirectoryItem(candidate, authenticatedContentBaseUrl);
+      directoryItems.set(candidate, item);
+    }
+    return {
+      ...(item.type === 'dlc' ? item : { ...item, publisher: { ...item.publisher } }), thumbnail: item.thumbnail && { ...item.thumbnail },
+      latestRelease: { ...item.latestRelease, tags: [...item.latestRelease.tags] },
+      recentAvailableVersions: [...item.recentAvailableVersions],
+    };
+  };
   const consumerList = async (
     input: DirectoryListInput,
   ): Promise<ConsumerDirectoryPageV1> => {
@@ -1347,13 +1388,10 @@ export function createPublicIndexQuery(
       ...input,
       limit: Math.min(input.limit, CONSUMER_DIRECTORY_MAX_PAGE_SIZE),
     });
-    return consumerDirectoryPageSchemaV1.parse({
-      items: page.map((candidate) => projectConsumerDirectoryItem(candidate, authenticatedContentBaseUrl)),
-      nextCursor,
-    });
+    return { items: page.map(directoryItem), nextCursor };
   };
 
-  return Object.freeze({
+  const query: PublicIndexQuery = Object.freeze({
     async listPackages(query) {
       const input = packageListQueryCodec.decode(query).data;
       return list({ ...input, publisherId: null });
@@ -1387,7 +1425,8 @@ export function createPublicIndexQuery(
     },
 
     getExactRelease(rawPackageId, rawVersion) {
-      return exact(requirePackage(rawPackageId), rawVersion);
+      const { pkg, release } = requireCoordinate(rawPackageId, rawVersion);
+      return exactRelease(pkg, release);
     },
 
     async getConsumerDirectoryPage(query) {
@@ -1404,27 +1443,21 @@ export function createPublicIndexQuery(
         tag: null,
         publisherId: publisher.publisherId,
       });
-      return consumerPublisherPageSchemaV1.parse({ publisher, packages });
+      return { publisher, packages };
     },
 
     getConsumerPackagePage(rawPackageId) {
       const workshopPackage = requirePackage(rawPackageId);
-      return consumerPackagePageSchemaV1.parse({
-        detail: consumerPackageDetail(workshopPackage),
-        history: history(workshopPackage),
-      });
+      return { detail: consumerPackageDetail(workshopPackage), history: history(workshopPackage) };
     },
 
     getConsumerExactReleasePage(rawPackageId, rawVersion) {
-      const workshopPackage = requirePackage(rawPackageId);
-      return consumerExactReleasePageSchemaV1.parse({
+      const { pkg: workshopPackage, release } = requireCoordinate(rawPackageId, rawVersion);
+      return {
         package: consumerPackageSummary(workshopPackage),
-        release: consumerExactRelease(
-          workshopPackage,
-          requireExactRelease(workshopPackage, rawVersion),
-        ),
+        release: consumerExactRelease(workshopPackage, release),
         history: history(workshopPackage),
-      });
+      };
     },
 
     async listTargets(query) {
@@ -1479,4 +1512,6 @@ export function createPublicIndexQuery(
       return registryTargetsResponseDataSchemaV1.parse({ targets, nextCursor });
     },
   });
+  queriesByIndex.set(index, { origin: authenticatedContentBaseUrl, query, lookups });
+  return query;
 }

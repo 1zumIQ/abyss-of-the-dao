@@ -20,40 +20,63 @@ import {
 const mutationId = '01890d57-02d8-7cc1-98a1-123456789abc';
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 
+const statusCommand = {
+  schemaVersion: 1,
+  data: {
+    mutationId,
+    publisherId,
+    expectedSecurityRevision: 0,
+    expectedStatus: 'active',
+    status: 'banned',
+    reason: 'Repeated publication policy violations',
+  },
+} as const;
+
+const statusAudit: WorkshopPublisherAdministrationAuditDataV1 = {
+  action: 'status_changed' as const,
+  mutationId,
+  publisherId,
+  reason: 'Repeated publication policy violations',
+  before: { securityRevision: 0, status: 'active', roles: ['moderator'] },
+  after: { securityRevision: 1, status: 'banned', roles: ['moderator'] },
+};
+
+const publishedWork = {
+  packageRecordId: '0198a111-2222-7333-8444-555555555560',
+  packageId: `mod:${publisherId}.snow`,
+  packageType: 'mod' as const,
+  title: '青云宗扩展',
+  latestVersion: '1.0.0',
+  releaseCount: 3,
+  lastPublishedAt: '2026-07-19T00:00:00.000Z',
+  availability: 'withdrawn' as const,
+  availabilityRevision: 3,
+  availabilityUpdatedAt: '2026-07-20T00:00:00.000Z',
+};
+
 describe('Workshop publisher administration contracts', () => {
-  it('accepts versioned V1 status commands with normalized reasons', () => {
-    const command = {
-      schemaVersion: 1,
-      data: {
-        mutationId,
-        publisherId,
-        expectedSecurityRevision: 0,
-        expectedStatus: 'active',
-        status: 'banned',
-        reason: 'Repeated publication policy violations',
-      },
-    } as const;
-
-    expect(setWorkshopPublisherStatusCommandSchemaV1.parse(command)).toEqual(command);
-    expect(setWorkshopPublisherStatusCommandSchemaV1.safeParse({
-      ...command,
-      schemaVersion: 2,
-    }).success).toBe(false);
+  it('accepts a versioned V1 status command and strips client additions', () => {
+    expect(setWorkshopPublisherStatusCommandSchemaV1.parse(statusCommand)).toEqual(statusCommand);
     expect(setWorkshopPublisherStatusCommandSchemaV1.parse({
-      ...command,
-      data: { ...command.data, trustedByClient: true },
-    })).toEqual(command);
-    expect(setWorkshopPublisherStatusCommandSchemaV1.safeParse({
-      ...command,
-      data: { ...command.data, reason: ' surrounding whitespace ' },
-    }).success).toBe(false);
-    expect(setWorkshopPublisherStatusCommandSchemaV1.safeParse({
-      ...command,
-      data: { ...command.data, status: 'active' },
-    }).success).toBe(false);
+      ...statusCommand,
+      data: { ...statusCommand.data, trustedByClient: true },
+    })).toEqual(statusCommand);
   });
 
-  it('binds role intent, expected assignment, and mutation identity', () => {
+  it.each([
+    ['a future schema version', { ...statusCommand, schemaVersion: 2 }],
+    ['an unnormalized reason',
+      { ...statusCommand, data: { ...statusCommand.data, reason: ' surrounding whitespace ' } }],
+    ['a status equal to the expected status',
+      { ...statusCommand, data: { ...statusCommand.data, status: 'active' } }],
+  ])('rejects a status command with %s', (_case, command) => {
+    expect(setWorkshopPublisherStatusCommandSchemaV1.safeParse(command).success).toBe(false);
+  });
+
+  it.each([
+    [false, true],
+    [true, false],
+  ])('binds a grant to expected assignment %s (accepted: %s)', (expectedAssigned, accepted) => {
     expect(grantWorkshopPublisherRoleCommandSchemaV1.safeParse({
       schemaVersion: 1,
       data: {
@@ -62,52 +85,30 @@ describe('Workshop publisher administration contracts', () => {
         expectedSecurityRevision: 0,
         action: 'grant',
         role: 'moderator',
-        expectedAssigned: false,
+        expectedAssigned,
         reason: 'Assign moderation coverage',
       },
-    }).success).toBe(true);
-    expect(grantWorkshopPublisherRoleCommandSchemaV1.safeParse({
-      schemaVersion: 1,
-      data: {
-        mutationId,
-        publisherId,
-        expectedSecurityRevision: 0,
-        action: 'grant',
-        role: 'moderator',
-        expectedAssigned: true,
-        reason: 'Assign moderation coverage',
-      },
-    }).success).toBe(false);
+    }).success).toBe(accepted);
   });
 
-  it('validates audit transitions, strips same-version additions, and fails future closed', () => {
-    const data: WorkshopPublisherAdministrationAuditDataV1 = {
-      action: 'status_changed' as const,
-      mutationId,
-      publisherId,
-      reason: 'Repeated publication policy violations',
-      before: { securityRevision: 0, status: 'active', roles: ['moderator'] },
-      after: { securityRevision: 1, status: 'banned', roles: ['moderator'] },
-    };
-    expect(workshopPublisherAdministrationAuditCodec.encode(data)).toEqual({
+  it('encodes audit transitions and strips same-version additions', () => {
+    expect(workshopPublisherAdministrationAuditCodec.encode(statusAudit)).toEqual({
       schemaVersion: 1,
-      data,
+      data: statusAudit,
     });
-    expect(workshopPublisherAdministrationAuditCodec.safeDecode({
-      schemaVersion: 2,
-      data,
-    }).success).toBe(false);
     expect(workshopPublisherAdministrationAuditCodec.decode({
       schemaVersion: 1,
-      data: { ...data, hiddenSubject: 'discord-subject' },
-    })).toEqual({ schemaVersion: 1, data });
-    expect(workshopPublisherAdministrationAuditCodec.safeDecode({
-      schemaVersion: 1,
-      data: {
-        ...data,
-        after: { ...data.after, securityRevision: 2 },
-      },
-    }).success).toBe(false);
+      data: { ...statusAudit, hiddenSubject: 'discord-subject' },
+    })).toEqual({ schemaVersion: 1, data: statusAudit });
+  });
+
+  it.each([
+    ['a future schema version', 2, statusAudit],
+    ['a security revision jump', 1,
+      { ...statusAudit, after: { ...statusAudit.after, securityRevision: 2 } }],
+  ])('fails closed on an audit with %s', (_case, schemaVersion, data) => {
+    expect(workshopPublisherAdministrationAuditCodec.safeDecode({ schemaVersion, data }).success)
+      .toBe(false);
   });
 
   it('reads the shipped frozen v1 audit bytes at the current reader', () => {
@@ -124,15 +125,19 @@ describe('Workshop publisher administration contracts', () => {
   });
 
   it('normalizes list search text and bounds it before matching', () => {
-    expect(workshopAdminSearchSchemaV1.parse('  Café \n  Studio ')).toBe('Café Studio');
+    expect(workshopAdminSearchSchemaV1.parse('  Café \n  Studio ')).toBe('Café Studio');
     expect(workshopAdminSearchSchemaV1.parse('   ')).toBe('');
     expect(workshopAdminSearchSchemaV1.safeParse('a'.repeat(WORKSHOP_ADMIN_SEARCH_MAX_CHARS)).success)
       .toBe(true);
-    expect(workshopAdminSearchSchemaV1.safeParse('a'.repeat(WORKSHOP_ADMIN_SEARCH_MAX_CHARS + 1)).success)
-      .toBe(false);
-    expect(workshopAdminSearchSchemaV1.safeParse('\uD800').success).toBe(false);
     expect(listWorkshopPublishersQuerySchemaV1.parse({})).toMatchObject({ search: '' });
     expect(workshopAdminSearchPattern('50%_off\\')).toBe('%50\\%\\_off\\\\%');
+  });
+
+  it.each([
+    ['text over the character bound', 'a'.repeat(WORKSHOP_ADMIN_SEARCH_MAX_CHARS + 1)],
+    ['a lone surrogate', '\uD800'],
+  ])('rejects list search %s', (_case, search) => {
+    expect(workshopAdminSearchSchemaV1.safeParse(search).success).toBe(false);
   });
 
   it('preserves auth-valid Discord display data in safe publisher DTOs', () => {
@@ -169,25 +174,15 @@ describe('Workshop publisher administration contracts', () => {
   });
 
   it('names one published work with the availability token its moderation needs', () => {
-    const work = {
-      packageRecordId: '0198a111-2222-7333-8444-555555555560',
-      packageId: `mod:${publisherId}.snow`,
-      packageType: 'mod' as const,
-      title: '青云宗扩展',
-      latestVersion: '1.0.0',
-      releaseCount: 3,
-      lastPublishedAt: '2026-07-19T00:00:00.000Z',
-      availability: 'withdrawn' as const,
-      availabilityRevision: 3,
-      availabilityUpdatedAt: '2026-07-20T00:00:00.000Z',
-    };
+    expect(workshopPublisherWorkSchemaV1.parse(publishedWork)).toEqual(publishedWork);
+  });
 
-    expect(workshopPublisherWorkSchemaV1.parse(work)).toEqual(work);
-    expect(workshopPublisherWorkSchemaV1.safeParse({ ...work, availabilityRevision: 2 }).success)
-      .toBe(false);
-    expect(workshopPublisherWorkSchemaV1.safeParse({ ...work, packageType: 'dlc' }).success)
-      .toBe(false);
-    expect(workshopPublisherWorkSchemaV1.safeParse({ ...work, releaseCount: 0 }).success)
+  it.each([
+    ['an availability revision of the wrong parity', { availabilityRevision: 2 }],
+    ['a DLC type on a mod package identity', { packageType: 'dlc' }],
+    ['no releases', { releaseCount: 0 }],
+  ])('rejects a published work with %s', (_case, patch) => {
+    expect(workshopPublisherWorkSchemaV1.safeParse({ ...publishedWork, ...patch }).success)
       .toBe(false);
   });
 

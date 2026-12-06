@@ -15,7 +15,7 @@ import type { SubjectReference } from './declarations';
 import { importDeclaration } from './declarations';
 import { inputJsonSchema } from './flags';
 import type { CapabilityContext, Operation } from './operation';
-import type { WorkerMessage, WorkerStart } from './protocol';
+import type { OperationProbe, ProbeBatch, WorkerMessage, WorkerStart } from './protocol';
 
 /**
  * Operation worker entry. The supervisor forks it inside the target's
@@ -112,7 +112,7 @@ async function resolveSubject(repositoryRoot: string, reference: SubjectReferenc
   return { name: reference.name, ruleset, packageFilter: declaration.waf.packageFilter } as CapabilityContext['subject'];
 }
 
-async function execute(start: WorkerStart): Promise<WorkerMessage> {
+async function loadOperation(start: OperationProbe): Promise<Operation> {
   const module = await import(start.implementation) as { default?: Operation };
   const operation = module.default;
   if (!operation || operation.id !== start.operationId) {
@@ -125,7 +125,11 @@ async function execute(start: WorkerStart): Promise<WorkerMessage> {
   ) {
     throw new Error(`${start.operationId} differs from its registered contract`);
   }
-  if (start.probe) return { type: 'result', result: { status: 'passed' } };
+  return operation;
+}
+
+async function execute(start: WorkerStart): Promise<WorkerMessage> {
+  const operation = await loadOperation(start);
   const controller = new AbortController();
   const deadline = start.deadline === undefined
     ? undefined
@@ -155,8 +159,21 @@ async function execute(start: WorkerStart): Promise<WorkerMessage> {
 // A supervisor that dies without stopping the group must not leave a write running unobserved.
 process.once('disconnect', () => process.exit(1));
 
-process.once('message', (start: WorkerStart) => {
-  void execute(start)
+async function handleStart(start: WorkerStart | ProbeBatch): Promise<void> {
+  if (start.type === 'probe') {
+    for (const probe of start.operations) {
+      let result: OperationResult = { status: 'passed' };
+      try {
+        await loadOperation(probe);
+      } catch (error) {
+        const outcome = outcomeOf(error);
+        result = { status: outcome.status, reason: outcome.message };
+      }
+      await send({ type: 'probe-result', operationId: probe.operationId, result });
+    }
+    process.exit(0);
+  }
+  await execute(start)
     .catch((error: unknown): WorkerMessage => {
       const outcome = outcomeOf(error);
       return {
@@ -170,4 +187,6 @@ process.once('message', (start: WorkerStart) => {
       await send(message);
       process.exit(0);
     });
-});
+}
+
+process.once('message', (start: WorkerStart | ProbeBatch) => { void handleStart(start); });

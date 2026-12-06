@@ -62,9 +62,10 @@ export function isAllowedReadmeImageUrl(
   source: unknown,
   allowedImageUrls: ReadonlySet<string>,
 ): source is string {
+  // The set lookup is cheap and rejects most sources before any URL is parsed.
   return typeof source === 'string'
-    && isCanonicalHttpsObjectUrl(source)
-    && allowedImageUrls.has(source);
+    && allowedImageUrls.has(source)
+    && isCanonicalHttpsObjectUrl(source);
 }
 
 type SafeImageProps = ComponentProps<'img'> & { node?: unknown };

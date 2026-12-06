@@ -2,14 +2,14 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 
 import { PROVISION_NAMES } from '@daoyuan/app-manifest/provisions';
 import { CLI_WORKSPACE, declaredNames, declarationPaths, loadDeclarations } from '../kernel/declarations';
 import { implementationModule } from '../kernel/operation';
 import { FORBIDDEN_INPUT_KEYS } from '../kernel/registry';
-import { probeOperation } from '../kernel/supervisor';
+import { probeOperations } from '../kernel/supervisor';
 import { commands } from '.';
 
 const repositoryRoot = fileURLToPath(new URL('../../../..', import.meta.url)).replace(/\/$/u, '');
@@ -49,10 +49,15 @@ describe('registered operations', () => {
 
   // Implementations are loaded by module path in the worker, out of reach
   // of typechecking and lint: load each and compare it with its contract.
-  it.each(operations)('$name loads and matches its contract', async ({ contract }) => {
-    expect(existsSync(join(repositoryRoot, implementationModule(contract.id)))).toBe(true);
-    expect(await probeOperation(contract, { repositoryRoot, environment: process.env })).toEqual({ status: 'passed' });
+  let probes: Awaited<ReturnType<typeof probeOperations>>;
+  beforeAll(async () => {
+    probes = await probeOperations(operations.map(({ contract }) => contract), { repositoryRoot, environment: process.env });
   }, 120_000);
+
+  it.each(operations)('$name loads and matches its contract', ({ contract }) => {
+    expect(existsSync(join(repositoryRoot, implementationModule(contract.id)))).toBe(true);
+    expect(probes.get(contract.id)).toEqual({ status: 'passed' });
+  });
 });
 
 describe('one implementation per capability', () => {

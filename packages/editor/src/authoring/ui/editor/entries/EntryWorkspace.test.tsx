@@ -8,6 +8,7 @@ import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { ENTRY_RECURSION_ACTIVATION_FINDING_CODE } from '@daoyuan/rules/entry';
 import { presentFindingCode } from '@daoyuan/rules/findings/presentation';
 import { uiMessages } from '@daoyuan/ui/messages';
+import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
 import type { WebMcpRegisterToolOptions, WebMcpTool } from '@daoyuan/webmcp/registration';
 
 import {
@@ -45,8 +46,8 @@ const tComponent = (key: keyof typeof componentMessages.en, parameters?: Message
   translate(componentMessages, 'en', key, parameters);
 const tUi = (key: keyof typeof uiMessages.en, parameters?: MessageParameters) =>
   translate(uiMessages, 'en', key, parameters);
-// workshop-client does not export its shell catalog, which owns ConfirmDialog's default cancel label.
-const confirmDialogCancel = 'Cancel';
+// The Workshop shell catalog owns ConfirmDialog's default cancel label.
+const confirmDialogCancel = translate(workshopShellMessages, 'en', 'confirmdialog.cancel');
 // @daoyuan/ui keeps the Markdown view tab labels private to MarkdownViewTabs.
 const markdownSourceView = 'Source';
 const markdownPreviewView = 'Preview';
@@ -143,47 +144,41 @@ function entryReadModel(
   entryId: string,
   label: string,
   revision: number,
+  type: 'worldbook' | 'character' = 'worldbook',
 ): WorkshopAuthoringEntryReadModel {
   const created = createDraftEntry(
     createBlankAuthoringDraft('Entry workspace test'),
-    { type: 'worldbook', label },
+    { type, label },
     {
       entryId: () => entryId,
       regexId: () => '550e8400-e29b-41d4-a716-446655440000',
     },
   );
   const entry = created.draft.entries[entryId];
-  if (!entry || entry.type === 'script') throw new TypeError('Expected an entry fixture');
+  if (!entry || entry.type === 'script') throw new TypeError(`Expected a ${type} entry fixture`);
   return { draftId, revision, contentVersion: 2, entryId, entry };
 }
 
-function characterEntryReadModel(
-  entryId: string,
-  label: string,
-  revision: number,
+const characterEntryReadModel = (entryId: string, label: string, revision: number) =>
+  entryReadModel(entryId, label, revision, 'character');
+/** Worldbook entry A at the initial revision. */
+const worldbookA = () => entryReadModel(entryA, 'A', 1);
+/** Character entry B at the initial revision. */
+const characterB = (label = 'B') => characterEntryReadModel(entryB, label, 1);
+
+/** Entry A with recursion open, then the given recursion extensions applied at `revision`. */
+function recursiveEntryReadModel(
+  revision = 1,
+  extensions: Readonly<{ exclude_recursion?: boolean; prevent_recursion?: boolean }> = {},
 ): WorkshopAuthoringEntryReadModel {
-  const created = createDraftEntry(
-    createBlankAuthoringDraft('Character workspace test'),
-    { type: 'character', label },
-    {
-      entryId: () => entryId,
-      regexId: () => '550e8400-e29b-41d4-a716-446655440000',
-    },
-  );
-  const entry = created.draft.entries[entryId];
-  if (!entry || entry.type === 'script') throw new TypeError('Expected a character entry fixture');
-  return { draftId, revision, contentVersion: 2, entryId, entry };
-}
-
-function recursiveEntryReadModel(): WorkshopAuthoringEntryReadModel {
-  const model = entryReadModel(entryA, 'A', 1);
+  const model = entryReadModel(entryA, 'A', revision);
   if (model.entry.type !== 'worldbook') throw new TypeError('Expected worldbook fixture');
-  model.entry.content.worldbook.extensions.prevent_recursion = false;
+  Object.assign(model.entry.content.worldbook.extensions, { prevent_recursion: false, ...extensions });
   return model;
 }
 
 function entryWithImages(): WorkshopAuthoringEntryReadModel {
-  const model = entryReadModel(entryA, 'A', 1);
+  const model = worldbookA();
   if (model.entry.type === 'regex' || model.entry.type === 'script') {
     throw new TypeError('Expected an entity entry fixture');
   }
@@ -337,11 +332,19 @@ const moveDown = (label: string) => screen.getByRole('button', {
   name: t('assetstylesworkspace.moveDown', { value1: label }),
 });
 const savedStatus = () => screen.getByRole('status', { name: t('compactStateCopy.saved') });
+const bulkSelection = () => screen.getByRole('button', { name: t('entryworkspace.bulkSelection') });
+const selectionBox = (label: string) => screen.getByRole('checkbox', { name: t('entryordergroup.select', { value1: label }) });
+const search = () => screen.getByRole('textbox', { name: t('entryworkspace.searchEntries') });
+const typeFilter = () => screen.getByRole('combobox', { name: t('entryworkspace.filterEntryTypes') });
+const newEntryName = () => screen.getByRole('textbox', { name: t('entryworkspace.newEntryName') });
+const preventDefault = (event: React.MouseEvent<HTMLAnchorElement>) => {
+  event.preventDefault();
+};
 
 async function startSelection(user: ReturnType<typeof userEvent.setup>, labels: readonly string[]) {
-  await user.click(screen.getByRole('button', { name: t('entryworkspace.bulkSelection') }));
+  await user.click(bulkSelection());
   for (const label of labels) {
-    await user.click(screen.getByRole('checkbox', { name: t('entryordergroup.select', { value1: label }) }));
+    await user.click(selectionBox(label));
   }
 }
 
@@ -359,6 +362,24 @@ function pasteTavernJson(value: unknown) {
 }
 
 const importedLore = { entries: { 7: { uid: 7, comment: 'Imported lore', content: 'Snow lore' } } };
+
+/** Pastes `value` into the open import session, previews it and appends its one entry. */
+async function appendTavernImport(user: ReturnType<typeof userEvent.setup>, value: unknown) {
+  pasteTavernJson(value);
+  await user.click(screen.getByRole('button', { name: t('tavernjsonimportsession.previewConversionResults') }));
+  await user.click(screen.getByRole('button', { name: t('tavernjsonimportsession.appendEntries', { value1: 1 }) }));
+}
+
+/** Deletes the open entry through its confirmation dialog; returns the confirm button. */
+function confirmEntryDeletion(): HTMLElement {
+  fireEvent.click(screen.getByRole('button', { name: t('entryeditor.deleteEntry') }));
+  const confirm = within(screen.getByRole('dialog')).getByRole('button', { name: t('entryeditor.deleteEntry') });
+  fireEvent.click(confirm);
+  return confirm;
+}
+
+const entriesWithout = (...removed: readonly string[]) =>
+  initialEntries.filter(({ entryId }) => !removed.includes(entryId));
 
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class {
@@ -389,8 +410,6 @@ describe('EntryWorkspace bulk deletion', () => {
   const deleteSelected = (count: number) => screen.getByRole('button', {
     name: t('entryworkspace.deleteSelected', { value1: count }),
   });
-  const search = () => screen.getByRole('textbox', { name: t('entryworkspace.searchEntries') });
-
   it('marks select-all as partial, then selects every visible entry', async () => {
     const user = userEvent.setup();
     renderWorkspace();
@@ -404,7 +423,7 @@ describe('EntryWorkspace bulk deletion', () => {
 
   it.each([
     ['type filter', async (user: ReturnType<typeof userEvent.setup>) => {
-      await user.selectOptions(screen.getByRole('combobox', { name: t('entryworkspace.filterEntryTypes') }), 'regex');
+      await user.selectOptions(typeFilter(), 'regex');
     }, 2],
     ['search', async (user: ReturnType<typeof userEvent.setup>) => {
       await user.type(search(), 'Regex A');
@@ -445,7 +464,7 @@ describe('EntryWorkspace bulk deletion', () => {
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: confirmDialogCancel }));
 
     await waitFor(() => expect(remove).toHaveFocus());
-    expect(screen.getByRole('checkbox', { name: t('entryordergroup.select', { value1: 'A' }) })).toBeChecked();
+    expect(selectionBox('A')).toBeChecked();
     expect(api.deleteEntries).not.toHaveBeenCalled();
   });
 
@@ -456,21 +475,20 @@ describe('EntryWorkspace bulk deletion', () => {
 
     await user.click(screen.getByRole('button', { name: t('entryworkspace.exitBulkSelection') }));
 
-    await waitFor(() => expect(screen.getByRole('button', { name: t('entryworkspace.bulkSelection') })).toHaveFocus());
+    await waitFor(() => expect(bulkSelection()).toHaveFocus());
     expect(moveDown('A')).toBeEnabled();
   });
 
   describe('with a pending entry edit and reorder', () => {
     beforeEach(() => {
-      const remaining = initialEntries.filter(({ entryId }) => entryId !== entryA && entryId !== regexA);
-      api.getEntryList.mockResolvedValue(entryList(4, remaining));
+      api.getEntryList.mockResolvedValue(entryList(4, entriesWithout(entryA, regexA)));
       api.updateEntry.mockResolvedValue({ revision: 2, changed: true });
       api.reorderEntries.mockResolvedValue({ revision: 3, changed: true });
       api.deleteEntries.mockResolvedValue({ revision: 4, changed: true });
     });
 
     function renderEditedWorkspace() {
-      renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
+      renderWorkspace({ initialEntry: worldbookA() });
       fireEvent.change(nameField(), { target: { value: 'Changed A' } });
       fireEvent.click(moveDown('A'));
     }
@@ -479,7 +497,7 @@ describe('EntryWorkspace bulk deletion', () => {
       const user = userEvent.setup();
       renderEditedWorkspace();
 
-      await user.click(screen.getByRole('button', { name: t('entryworkspace.bulkSelection') }));
+      await user.click(bulkSelection());
 
       expect(screen.queryByRole('textbox', { name: t('entryeditor.worldbookName') })).not.toBeInTheDocument();
       expect(new URL(window.location.href).searchParams.has('entry')).toBe(false);
@@ -505,7 +523,7 @@ describe('EntryWorkspace bulk deletion', () => {
       await confirmBatchDeletion(user, 2);
 
       await waitFor(() => expect(displayedEntryLabels()).toEqual(['B', 'C']));
-      await waitFor(() => expect(screen.getByRole('button', { name: t('entryworkspace.bulkSelection') })).toHaveFocus());
+      await waitFor(() => expect(bulkSelection()).toHaveFocus());
     });
   });
 
@@ -535,7 +553,7 @@ describe('EntryWorkspace bulk deletion', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.getByRole('alert', { name: t('entryworkspace.entryActions') }))
       .toHaveTextContent(t('entryworkspace.theSelectedEntriesCouldNotBeDeleted'));
-    expect(screen.getByRole('checkbox', { name: t('entryordergroup.select', { value1: 'A' }) })).toBeChecked();
+    expect(selectionBox('A')).toBeChecked();
     expect(deleteSelected(1)).toBeEnabled();
   });
 
@@ -548,22 +566,22 @@ describe('EntryWorkspace bulk deletion', () => {
     await confirmBatchDeletion(user, 1);
     await waitFor(() => expect(screen.getByRole('alert', { name: t('entryworkspace.entryActionResults') }))
       .toHaveTextContent(t('entryworkspace.deletionCompletedButTheEntryListCouldNotBe')));
-    expect(screen.getByRole('button', { name: t('entryworkspace.bulkSelection') })).toBeDisabled();
-    expect(screen.getByRole('textbox', { name: t('entryworkspace.newEntryName') })).toBeDisabled();
+    expect(bulkSelection()).toBeDisabled();
+    expect(newEntryName()).toBeDisabled();
     expect(api.deleteEntries).toHaveBeenCalledTimes(1);
   });
 
   it('does not offer deletion for read-only drafts', () => {
     renderWorkspace({ editable: false });
-    expect(screen.getByRole('button', { name: t('entryworkspace.bulkSelection') })).toBeDisabled();
+    expect(bulkSelection()).toBeDisabled();
   });
 
   it('keeps the current editor open if its pending changes cannot be saved', async () => {
     const user = userEvent.setup();
     api.updateEntry.mockRejectedValue(new Error('Save unavailable'));
-    renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
+    renderWorkspace({ initialEntry: worldbookA() });
     fireEvent.change(nameField(), { target: { value: '未保存内容' } });
-    await user.click(screen.getByRole('button', { name: t('entryworkspace.bulkSelection') }));
+    await user.click(bulkSelection());
     expect(nameField()).toHaveValue('未保存内容');
     expect(screen.queryByRole('checkbox', { name: t('entryworkspace.selectAllCurrentResults') })).not.toBeInTheDocument();
     expect(api.deleteEntries).not.toHaveBeenCalled();
@@ -576,7 +594,7 @@ describe('EntryWorkspace bulk deletion', () => {
     await startSelection(user, ['A']);
     await confirmBatchDeletion(user, 1);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(screen.getByRole('checkbox', { name: t('entryordergroup.select', { value1: 'A' }) })).toBeChecked();
+    expect(selectionBox('A')).toBeChecked();
     expect(deleteSelected(1)).toBeDisabled();
     expect(api.deleteEntries).toHaveBeenCalledTimes(1);
   });
@@ -590,9 +608,9 @@ describe('EntryWorkspace bulk deletion', () => {
     await user.click(selectAll());
     await confirmBatchDeletion(user, 5);
     await screen.findByText(t('entryworkspace.noMatchingEntries'));
-    expect(screen.getByRole('button', { name: t('entryworkspace.bulkSelection') })).toBeDisabled();
+    expect(bulkSelection()).toBeDisabled();
     await waitFor(() => expect(screen.getByRole('complementary')).toHaveFocus());
-    expect(screen.getByRole('textbox', { name: t('entryworkspace.newEntryName') })).toBeEnabled();
+    expect(newEntryName()).toBeEnabled();
   });
 });
 
@@ -602,7 +620,7 @@ describe('EntryWorkspace character dependency notice', () => {
   it('links to relations only after confirming the dependency is missing', async () => {
     const response = deferred<WorkshopAuthoringEditorRelationsV1>();
     api.getRelationsSection.mockReturnValue(response.promise);
-    renderWorkspace({ initialEntry: characterEntryReadModel(entryB, '雪', 1) });
+    renderWorkspace({ initialEntry: characterB('雪') });
     expect(dependencyLink()).not.toBeInTheDocument();
 
     await act(async () => response.resolve({ draftId, revision: 1, dependencies: {}, conflicts: {} }));
@@ -613,7 +631,7 @@ describe('EntryWorkspace character dependency notice', () => {
 
   it('withdraws the dependency advice once the character is disabled', async () => {
     const user = userEvent.setup();
-    renderWorkspace({ initialEntry: characterEntryReadModel(entryB, '雪', 1) });
+    renderWorkspace({ initialEntry: characterB('雪') });
     await screen.findByRole('link', { name: t('characterdependencynotice.setCharacterPoolDependency') });
 
     await user.click(screen.getByRole('switch', { name: t('worldbookfields.enableEntry') }));
@@ -623,7 +641,7 @@ describe('EntryWorkspace character dependency notice', () => {
 
   it('keeps pool choices independent when the parent entry is toggled', async () => {
     const user = userEvent.setup();
-    renderWorkspace({ initialEntry: characterEntryReadModel(entryB, '雪', 1) });
+    renderWorkspace({ initialEntry: characterB('雪') });
     const rankings = screen.getByRole('switch', { name: t('worldbookfields.beautyRankings') });
     const encounters = screen.getByRole('switch', { name: t('worldbookfields.automaticEncounters') });
     const enabled = screen.getByRole('switch', { name: t('worldbookfields.enableEntry') });
@@ -640,7 +658,7 @@ describe('EntryWorkspace character dependency notice', () => {
   });
 
   it('does not apply editable-draft dependency advice to a read-only character', () => {
-    renderWorkspace({ editable: false, initialEntry: characterEntryReadModel(entryB, '雪', 1) });
+    renderWorkspace({ editable: false, initialEntry: characterB('雪') });
     expect(dependencyLink()).not.toBeInTheDocument();
   });
 });
@@ -648,7 +666,7 @@ describe('EntryWorkspace character dependency notice', () => {
 describe('EntryWorkspace entry fields', () => {
   it('keeps character naming guidance inside the accessible help hint', async () => {
     const user = userEvent.setup();
-    renderWorkspace({ initialEntry: characterEntryReadModel(entryB, '雪', 1) });
+    renderWorkspace({ initialEntry: characterB('雪') });
 
     const help = screen.getByRole('button', { name: tUi('viewHelpFor', { label: t('entryeditor.characterName') }) });
     act(() => {
@@ -666,7 +684,7 @@ describe('EntryWorkspace entry fields', () => {
   it('returns from content preview and focuses source when its issue is selected', async () => {
     renderWorkspace({
       feedback: [{ entryId: entryA, pointer: '/content/worldbook/content', message: '正文资源引用无效' }],
-      initialEntry: entryReadModel(entryA, 'A', 1),
+      initialEntry: worldbookA(),
     });
     const views = screen.getByRole('group', { name: t('worldbookfields.injectedContentView') });
     fireEvent.click(within(views).getByRole('button', { name: markdownPreviewView }));
@@ -681,7 +699,7 @@ describe('EntryWorkspace entry fields', () => {
 
   it('keeps real keyboard input and validates the field after blur', async () => {
     const user = userEvent.setup();
-    renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
+    renderWorkspace({ initialEntry: worldbookA() });
 
     const editor = screen.getByRole('article', { name: 'A' });
     await user.type(nameField(), ' ');
@@ -695,8 +713,8 @@ describe('EntryWorkspace entry fields', () => {
   });
 
   it.each([
-    ['worldbook', 'entryeditor.worldbookName', () => entryReadModel(entryA, 'A', 1)],
-    ['character', 'entryeditor.characterName', () => characterEntryReadModel(entryB, 'B', 1)],
+    ['worldbook', 'entryeditor.worldbookName', () => worldbookA()],
+    ['character', 'entryeditor.characterName', () => characterB()],
   ] as const)('leaves an unchanged %s name saved after blur', async (_kind, label, fixture) => {
     vi.useFakeTimers();
     renderWorkspace({ initialEntry: fixture() });
@@ -712,13 +730,12 @@ describe('EntryWorkspace entry fields', () => {
 
   it('keeps unsaved selected content while searching and filtering the entry browser', async () => {
     const user = userEvent.setup();
-    renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
+    renderWorkspace({ initialEntry: worldbookA() });
     await user.type(nameField(), ' edited');
 
-    const search = screen.getByRole('textbox', { name: t('entryworkspace.searchEntries') });
-    await user.type(search, 'Regex A');
-    expect(search).toHaveFocus();
-    await user.selectOptions(screen.getByRole('combobox', { name: t('entryworkspace.filterEntryTypes') }), 'regex');
+    await user.type(search(), 'Regex A');
+    expect(search()).toHaveFocus();
+    await user.selectOptions(typeFilter(), 'regex');
     expect(nameField()).toHaveValue('A edited');
     expect(screen.getByRole('article', { name: 'A edited' })).toBeInTheDocument();
 
@@ -746,7 +763,7 @@ describe('EntryWorkspace entry fields', () => {
 
   it('shows current entry JSON only while the read-only data view is open', async () => {
     const user = userEvent.setup();
-    renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
+    renderWorkspace({ initialEntry: worldbookA() });
     const summary = screen.getByText(t('entryeditor.viewEntryDataReadOnly'));
     expect(screen.queryByText(/"displayName":/u)).not.toBeInTheDocument();
 
@@ -759,7 +776,7 @@ describe('EntryWorkspace entry fields', () => {
 
   it('shows unsaved edits in the read-only data view', async () => {
     const user = userEvent.setup();
-    renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
+    renderWorkspace({ initialEntry: worldbookA() });
 
     await user.type(nameField(), ' edited');
     await user.click(screen.getByText(t('entryeditor.viewEntryDataReadOnly')));
@@ -806,14 +823,9 @@ describe('EntryWorkspace entry fields', () => {
 
   it('disables recursion for every entry and refreshes the open entry', async () => {
     const user = userEvent.setup();
-    const model = recursiveEntryReadModel();
-    const closedModel = structuredClone(model);
-    if (closedModel.entry.type !== 'worldbook') throw new TypeError('Expected worldbook fixture');
-    closedModel.entry.content.worldbook.extensions.prevent_recursion = true;
-    closedModel.revision = 3;
-    api.getEntry.mockResolvedValue(closedModel);
+    api.getEntry.mockResolvedValue(recursiveEntryReadModel(3, { prevent_recursion: true }));
     api.disableEntryRecursion.mockResolvedValue({ revision: 3, changed: true });
-    renderWorkspace({ initialEntry: model });
+    renderWorkspace({ initialEntry: recursiveEntryReadModel() });
 
     const editor = screen.getByRole('article', { name: 'A' });
     await user.click(within(editor).getByRole('button', { name: t('entryeditor.disableRecursionForAllEntries') }));
@@ -828,17 +840,11 @@ describe('EntryWorkspace entry fields', () => {
 
   it('saves both the disabled recursion and text typed while it was being disabled for every entry', async () => {
     const user = userEvent.setup();
-    const model = recursiveEntryReadModel();
-    const closedModel = structuredClone(model);
-    if (closedModel.entry.type !== 'worldbook') throw new TypeError('Expected worldbook fixture');
-    closedModel.entry.content.worldbook.extensions.exclude_recursion = true;
-    closedModel.entry.content.worldbook.extensions.prevent_recursion = true;
-    closedModel.revision = 3;
     const bulkWrite = deferred<{ revision: number; changed: boolean }>();
     api.disableEntryRecursion.mockReturnValueOnce(bulkWrite.promise);
-    api.getEntry.mockResolvedValue(closedModel);
+    api.getEntry.mockResolvedValue(recursiveEntryReadModel(3, { exclude_recursion: true, prevent_recursion: true }));
     api.updateEntry.mockResolvedValue({ revision: 4, changed: true });
-    renderWorkspace({ initialEntry: model });
+    renderWorkspace({ initialEntry: recursiveEntryReadModel() });
     const editor = screen.getByRole('article', { name: 'A' });
     await user.click(within(editor).getByRole('button', { name: t('entryeditor.disableRecursionForAllEntries') }));
     await user.type(nameField(), ' edited');
@@ -872,7 +878,7 @@ describe('EntryWorkspace entry fields', () => {
 
     it('focuses the name from its invalid-name issue', async () => {
       const user = userEvent.setup();
-      renderWorkspace({ initialEntry: characterEntryReadModel(entryB, '雪', 1) });
+      renderWorkspace({ initialEntry: characterB('雪') });
       await enterName(user, '雪_夜');
 
       await user.click(screen.getByRole('button', { name: invalidNameIssue() }));
@@ -883,7 +889,7 @@ describe('EntryWorkspace entry fields', () => {
 
     it('clears the invalid-name issue once the name is corrected', async () => {
       const user = userEvent.setup();
-      renderWorkspace({ initialEntry: characterEntryReadModel(entryB, '雪', 1) });
+      renderWorkspace({ initialEntry: characterB('雪') });
       await enterName(user, '雪_夜');
 
       await enterName(user, '艾琳·夜风');
@@ -892,13 +898,14 @@ describe('EntryWorkspace entry fields', () => {
       expect(characterName()).toHaveValue('艾琳·夜风');
     });
 
-    function renderKeyedCharacter() {
-      const model = characterEntryReadModel(entryB, '雪', 1);
+    function renderCharacterWithKeys(keys: string[], secondaryKeys?: string[]) {
+      const model = characterB('雪');
       if (model.entry.type !== 'character') throw new Error('Expected character fixture');
-      model.entry.content.worldbook.keys = ['雪', '艾', '别名'];
-      model.entry.content.worldbook.secondary_keys = ['冬季'];
+      model.entry.content.worldbook.keys = keys;
+      if (secondaryKeys) model.entry.content.worldbook.secondary_keys = secondaryKeys;
       renderWorkspace({ initialEntry: model });
     }
+    const renderKeyedCharacter = () => renderCharacterWithKeys(['雪', '艾', '别名'], ['冬季']);
 
     it('keeps an unrelated keyword that a partially typed name matches', async () => {
       const user = userEvent.setup();
@@ -950,11 +957,8 @@ describe('EntryWorkspace entry fields', () => {
     });
 
     it('adds a missing name after editing a legacy character without writing on open', async () => {
-      const model = characterEntryReadModel(entryB, '雪', 1);
-      if (model.entry.type !== 'character') throw new Error('Expected character fixture');
-      model.entry.content.worldbook.keys = ['冬季'];
       const user = userEvent.setup();
-      renderWorkspace({ initialEntry: model });
+      renderCharacterWithKeys(['冬季']);
       expect(screen.queryByRole('button', { name: t('autosavestatus.saveChangesNow') })).not.toBeInTheDocument();
 
       await user.click(characterName());
@@ -967,7 +971,7 @@ describe('EntryWorkspace entry fields', () => {
 
   it('does not create name keys when renaming a normal worldbook', async () => {
     const user = userEvent.setup();
-    renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
+    renderWorkspace({ initialEntry: worldbookA() });
     await user.clear(nameField());
     await user.type(nameField(), '普通世界书');
     await user.tab();
@@ -976,8 +980,8 @@ describe('EntryWorkspace entry fields', () => {
   });
 
   it.each([
-    ['character to a worldbook', 'entryeditor.convertToWorldbook', entryB, 'worldbook', () => characterEntryReadModel(entryB, 'B', 1)],
-    ['worldbook to a character', 'entryeditor.convertToCharacter', entryA, 'character', () => entryReadModel(entryA, 'A', 1)],
+    ['character to a worldbook', 'entryeditor.convertToWorldbook', entryB, 'worldbook', () => characterB()],
+    ['worldbook to a character', 'entryeditor.convertToCharacter', entryA, 'character', () => worldbookA()],
   ] as const)('converts a %s through the discriminant-only command', async (_change, action, entryId, targetType, fixture) => {
     renderWorkspace({ initialEntry: fixture() });
 
@@ -1010,8 +1014,8 @@ describe('EntryWorkspace entry fields', () => {
 
 describe('EntryWorkspace entry images', () => {
   const fixtures = [
-    ['worldbook', () => entryReadModel(entryA, 'A', 1)],
-    ['character', () => characterEntryReadModel(entryB, 'B', 1)],
+    ['worldbook', () => worldbookA()],
+    ['character', () => characterB()],
   ] as const;
   const theme = () => screen.getByRole('textbox', { name: t('entryimageseditor.theme') });
   const addImage = () => screen.getByRole('button', { name: t('entryimageseditor.addEntryImage') });
@@ -1068,7 +1072,7 @@ describe('EntryWorkspace entry images', () => {
       getRandomValues: globalThis.crypto.getRandomValues.bind(globalThis.crypto),
     });
     preparePortraitUpload();
-    renderWorkspace({ initialEntry: characterEntryReadModel(entryB, 'B', 1) });
+    renderWorkspace({ initialEntry: characterB() });
 
     fireEvent.click(addImage());
     const dropZone = screen.getByRole('button', { name: t('entryimagequickupload.selectEntryImage') });
@@ -1098,7 +1102,7 @@ describe('EntryWorkspace entry images', () => {
 
   it('immediately saves the first image dropped on an empty entry', async () => {
     preparePortraitUpload();
-    renderWorkspace({ initialEntry: characterEntryReadModel(entryB, 'B', 1) });
+    renderWorkspace({ initialEntry: characterB() });
 
     const file = new File(['portrait'], 'portrait.png', { type: 'image/png' });
     fireEvent.drop(addImage(), { dataTransfer: { files: [file] } });
@@ -1119,7 +1123,7 @@ describe('EntryWorkspace entry images', () => {
   it('keeps the first dropped image visible when its immediate entry save fails', async () => {
     preparePortraitUpload();
     api.updateEntry.mockRejectedValueOnce(new Error('entry save unavailable'));
-    renderWorkspace({ initialEntry: characterEntryReadModel(entryB, 'B', 1) });
+    renderWorkspace({ initialEntry: characterB() });
 
     const file = new File(['portrait'], 'portrait.png', { type: 'image/png' });
     fireEvent.drop(addImage(), { dataTransfer: { files: [file] } });
@@ -1130,35 +1134,21 @@ describe('EntryWorkspace entry images', () => {
     expect(screen.queryByRole('button', { name: t('stateCopy.saveFailedClickToRetry') })).not.toBeInTheDocument();
   });
 
-  it('saves a moved image order', async () => {
+  const dayImage = expect.objectContaining({ theme: 'day', comment: 'Day scene' });
+  const nightImage = expect.objectContaining({ theme: 'night', comment: 'Night scene' });
+
+  it.each([
+    ['a moved image order', 'entryimageseditor.moveImageDown', [nightImage, dayImage]],
+    ['an image deletion', 'entryimageseditor.deleteImage', [nightImage]],
+  ] as const)('saves %s', async (_change, action, images) => {
     renderWorkspace({ initialEntry: entryWithImages() });
 
-    fireEvent.click(screen.getByRole('button', { name: t('entryimageseditor.moveImageDown', { value1: 1 }) }));
+    fireEvent.click(screen.getByRole('button', { name: t(action, { value1: 1 }) }));
     fireEvent.click(saveNow());
 
     await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
       entry: expect.objectContaining({
-        content: expect.objectContaining({
-          images: [
-            expect.objectContaining({ theme: 'night', comment: 'Night scene' }),
-            expect.objectContaining({ theme: 'day', comment: 'Day scene' }),
-          ],
-        }),
-      }),
-    })));
-  });
-
-  it('saves an image deletion', async () => {
-    renderWorkspace({ initialEntry: entryWithImages() });
-
-    fireEvent.click(screen.getByRole('button', { name: t('entryimageseditor.deleteImage', { value1: 1 }) }));
-    fireEvent.click(saveNow());
-
-    await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
-      entry: expect.objectContaining({
-        content: expect.objectContaining({
-          images: [expect.objectContaining({ theme: 'night', comment: 'Night scene' })],
-        }),
+        content: expect.objectContaining({ images }),
       }),
     })));
   });
@@ -1223,9 +1213,7 @@ describe('EntryWorkspace ordering coordination', () => {
   };
 
   it('flushes a newly reordered list before replaying an immediate section navigation', async () => {
-    const onNavigate = vi.fn((event: React.MouseEvent<HTMLAnchorElement>) => {
-      event.preventDefault();
-    });
+    const onNavigate = vi.fn(preventDefault);
     renderWorkspace({ onNavigate });
 
     fireEvent.click(moveDown('A'));
@@ -1284,9 +1272,7 @@ describe('EntryWorkspace ordering coordination', () => {
   });
 
   describe('after an ordering revision conflict', () => {
-    const onNavigate = vi.fn((event: React.MouseEvent<HTMLAnchorElement>) => {
-      event.preventDefault();
-    });
+    const onNavigate = vi.fn(preventDefault);
 
     async function renderConflicted() {
       api.reorderEntries.mockRejectedValueOnce(new DraftRevisionConflictError('草稿版本冲突'));
@@ -1333,9 +1319,7 @@ describe('EntryWorkspace ordering coordination', () => {
     renderWorkspace();
 
     fireEvent.click(moveDown('A'));
-    fireEvent.change(screen.getByRole('textbox', { name: t('entryworkspace.newEntryName') }), {
-      target: { value: 'New' },
-    });
+    fireEvent.change(newEntryName(), { target: { value: 'New' } });
     fireEvent.click(screen.getByRole('button', { name: t('entryworkspace.create') }));
 
     await waitFor(() => expect(api.createEntry).toHaveBeenCalledWith({
@@ -1358,7 +1342,7 @@ describe('EntryWorkspace ordering coordination', () => {
       label: 'Imported lore',
       order: 0,
     }]));
-    renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
+    renderWorkspace({ initialEntry: worldbookA() });
 
     fireEvent.click(moveDown('A'));
     fireEvent.click(screen.getByRole('button', { name: t('entryworkspace.importTavernJson') }));
@@ -1392,9 +1376,7 @@ describe('EntryWorkspace ordering coordination', () => {
     renderWorkspace();
 
     await user.click(screen.getByRole('button', { name: t('entryworkspace.importTavernJson') }));
-    pasteTavernJson(importedLore);
-    await user.click(screen.getByRole('button', { name: t('tavernjsonimportsession.previewConversionResults') }));
-    await user.click(screen.getByRole('button', { name: t('tavernjsonimportsession.appendEntries', { value1: 1 }) }));
+    await appendTavernImport(user, importedLore);
     const appended = t('entryworkspace.appendedImportedEntries', { value1: 1 });
     expect(await screen.findByRole('status', { name: t('entryworkspace.importResults') })).toHaveTextContent(appended);
 
@@ -1445,9 +1427,7 @@ describe('EntryWorkspace ordering coordination', () => {
     api.getEntry.mockResolvedValue(entryReadModel(newEntryId, 'New', 2));
     renderWorkspace();
 
-    fireEvent.change(screen.getByRole('textbox', { name: t('entryworkspace.newEntryName') }), {
-      target: { value: 'New' },
-    });
+    fireEvent.change(newEntryName(), { target: { value: 'New' } });
     fireEvent.click(screen.getByRole('button', { name: t('entryworkspace.create') }));
     await act(async () => {
       await Promise.resolve();
@@ -1478,19 +1458,11 @@ describe('EntryWorkspace ordering coordination', () => {
 
   it('flushes ordering before delete and focuses the next entry of the reloaded list', async () => {
     api.deleteEntry.mockResolvedValue({ revision: 3, changed: true });
-    api.getEntryList.mockResolvedValue(entryList(3, [
-      initialEntries[1]!,
-      initialEntries[2]!,
-      initialEntries[3]!,
-      initialEntries[4]!,
-    ]));
-    renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
+    api.getEntryList.mockResolvedValue(entryList(3, entriesWithout(entryA)));
+    renderWorkspace({ initialEntry: worldbookA() });
 
     fireEvent.click(moveDown('A'));
-    fireEvent.click(screen.getByRole('button', { name: t('entryeditor.deleteEntry') }));
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', {
-      name: t('entryeditor.deleteEntry'),
-    }));
+    confirmEntryDeletion();
 
     await waitFor(() => expect(api.deleteEntry).toHaveBeenCalledWith({
       draftId,
@@ -1517,12 +1489,12 @@ describe('EntryWorkspace ordering coordination', () => {
       },
     });
     api.deleteEntry.mockResolvedValue({ revision: 2, changed: true });
-    api.getEntryList.mockResolvedValue(entryList(2, initialEntries.filter(({ entryId }) => entryId !== entryA)));
+    api.getEntryList.mockResolvedValue(entryList(2, entriesWithout(entryA)));
     renderWorkspace({
-      initialEntry: entryReadModel(entryA, 'A', 1),
+      initialEntry: worldbookA(),
       editor: editorReadModel(),
     });
-    fireEvent.change(screen.getByRole('textbox', { name: t('entryworkspace.searchEntries') }), { target: { value: 'C' } });
+    fireEvent.change(search(), { target: { value: 'C' } });
     await waitFor(() => expect(tools.has('daoyuan.workshop.manage_entries')).toBe(true));
     await act(async () => {
       await expect(tools.get('daoyuan.workshop.manage_entries')!.execute({
@@ -1538,18 +1510,10 @@ describe('EntryWorkspace ordering coordination', () => {
     vi.useFakeTimers();
     const deleteResult = deferred<{ revision: number; changed: boolean }>();
     api.deleteEntry.mockReturnValue(deleteResult.promise);
-    api.getEntryList.mockResolvedValue(entryList(2, [
-      initialEntries[1]!,
-      initialEntries[2]!,
-      initialEntries[3]!,
-      initialEntries[4]!,
-    ]));
-    renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
+    api.getEntryList.mockResolvedValue(entryList(2, entriesWithout(entryA)));
+    renderWorkspace({ initialEntry: worldbookA() });
 
-    fireEvent.click(screen.getByRole('button', { name: t('entryeditor.deleteEntry') }));
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', {
-      name: t('entryeditor.deleteEntry'),
-    }));
+    confirmEntryDeletion();
     await waitForWithFakeTimers(() => expect(api.deleteEntry).toHaveBeenCalledTimes(1));
 
     const dragHandle = screen.getByRole('button', {
@@ -1587,7 +1551,7 @@ function SaveEntryButton() {
 }
 
 function renderSingleCharacter(editable = true) {
-  const initial = characterEntryReadModel(entryB, '小雪', 1);
+  const initial = characterB('小雪');
   return render(
     <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false }}>
       <DraftEditorProvider draftId={draftId} revision={initial.revision}>
@@ -1716,6 +1680,8 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
   }
   const scriptName = () => screen.getByRole('textbox', { name: t('resourceentry.name') });
   const newEntryType = () => screen.getByRole('combobox', { name: t('entryworkspace.newEntryType') });
+  const renderOpenScript = (options: Parameters<typeof renderWorkspace>[0] = {}) =>
+    renderWorkspace({ initialList: scriptList(), initialEntry: scriptReadModel(), ...options });
 
   it('lists findings that point into a script body on the script entry', () => {
     renderWorkspace({
@@ -1738,13 +1704,13 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
 
   it('keeps the entry search and type filter when the section remounts after a section switch', () => {
     const { unmount } = renderWorkspace();
-    fireEvent.change(screen.getByRole('textbox', { name: t('entryworkspace.searchEntries') }), { target: { value: 'Regex' } });
-    fireEvent.change(screen.getByRole('combobox', { name: t('entryworkspace.filterEntryTypes') }), { target: { value: 'regex' } });
+    fireEvent.change(search(), { target: { value: 'Regex' } });
+    fireEvent.change(typeFilter(), { target: { value: 'regex' } });
     unmount();
 
     renderWorkspace();
-    expect(screen.getByRole('textbox', { name: t('entryworkspace.searchEntries') })).toHaveValue('Regex');
-    expect(screen.getByRole('combobox', { name: t('entryworkspace.filterEntryTypes') })).toHaveValue('regex');
+    expect(search()).toHaveValue('Regex');
+    expect(typeFilter()).toHaveValue('regex');
   });
 
   it('asks for a file instead of a name when creating a script', async () => {
@@ -1767,9 +1733,7 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
 
     await user.selectOptions(newEntryType(), 'script');
     await user.click(screen.getByRole('button', { name: t('entryworkspace.importEntryFile') }));
-    pasteTavernJson(exportedScript);
-    await user.click(screen.getByRole('button', { name: t('tavernjsonimportsession.previewConversionResults') }));
-    await user.click(screen.getByRole('button', { name: t('tavernjsonimportsession.appendEntries', { value1: 1 }) }));
+    await appendTavernImport(user, exportedScript);
 
     await waitFor(() => expect(api.importEntries).toHaveBeenCalledExactlyOnceWith({
       draftId, expectedRevision: 1, mode: 'append', entries: [],
@@ -1786,9 +1750,7 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
   it('saves a script name and default switch as metadata without sending content', async () => {
     const user = userEvent.setup();
     api.updateEntryMetadata.mockResolvedValue({ revision: 2, changed: true });
-    renderWorkspace({
-      scriptEditingEnabled: true, initialList: scriptList(), initialEntry: scriptReadModel(),
-    });
+    renderOpenScript({ scriptEditingEnabled: true });
 
     await user.clear(scriptName());
     await user.type(scriptName(), 'Rounds');
@@ -1802,9 +1764,7 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
   });
 
   it('offers no editor for the script body', () => {
-    renderWorkspace({
-      scriptEditingEnabled: true, initialList: scriptList(), initialEntry: scriptReadModel(),
-    });
+    renderOpenScript({ scriptEditingEnabled: true });
 
     expect(within(screen.getByRole('article', { name: 'Round counter' })).getAllByRole('textbox')).toEqual([scriptName()]);
   });
@@ -1816,9 +1776,7 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
     api.prepareEntryContent.mockResolvedValue(preparedScript(intentId));
     api.attachEntryContent.mockResolvedValue({ draftId, entryId: scriptId, revision: 2, status: 'attached' });
     api.getEntry.mockResolvedValue(scriptReadModel(2, { blobId: replacedBlobId }));
-    renderWorkspace({
-      scriptEditingEnabled: true, initialList: scriptList(), initialEntry: scriptReadModel(),
-    });
+    renderOpenScript({ scriptEditingEnabled: true });
 
     const file = new File([JSON.stringify(exportedScript)], 'script.json', { type: 'application/json' });
     Object.defineProperty(file, 'arrayBuffer', {
@@ -1871,14 +1829,11 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
     api.reorderEntries.mockReturnValue(orderSave.promise);
     api.deleteEntry.mockResolvedValue({ revision: 3, changed: true });
     api.getEntryList.mockResolvedValue(entryList(3));
-    renderWorkspace({ initialList: scriptList(), initialEntry: scriptReadModel() });
+    renderOpenScript();
 
     expect(screen.getByRole('button', { name: scriptRowName('Round counter') })).toBeInTheDocument();
     fireEvent.click(moveDown('A'));
-    fireEvent.click(screen.getByRole('button', { name: t('entryeditor.deleteEntry') }));
-    const dialog = screen.getByRole('dialog');
-    const confirm = within(dialog).getByRole('button', { name: t('entryeditor.deleteEntry') });
-    fireEvent.click(confirm);
+    const confirm = confirmEntryDeletion();
 
     await waitFor(() => expect(api.reorderEntries).toHaveBeenCalledTimes(1));
     expect(api.deleteEntry).not.toHaveBeenCalled();
@@ -1893,18 +1848,17 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
   });
 
   it('does not delete a script when the draft is read-only', () => {
-    renderWorkspace({ editable: false, initialList: scriptList(), initialEntry: scriptReadModel() });
+    renderOpenScript({ editable: false });
 
     expect(screen.getByRole('button', { name: t('entryeditor.deleteEntry') })).toBeDisabled();
   });
 
   it('does not delete a script if pending order changes cannot be saved', async () => {
     api.reorderEntries.mockRejectedValue(new Error('Save unavailable'));
-    renderWorkspace({ initialList: scriptList(), initialEntry: scriptReadModel() });
+    renderOpenScript();
 
     fireEvent.click(moveDown('A'));
-    fireEvent.click(screen.getByRole('button', { name: t('entryeditor.deleteEntry') }));
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: t('entryeditor.deleteEntry') }));
+    confirmEntryDeletion();
 
     await waitFor(() => expect(api.reorderEntries).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(within(screen.getByRole('dialog')).getByRole('button', { name: t('entryeditor.deleteEntry') })).toBeEnabled());

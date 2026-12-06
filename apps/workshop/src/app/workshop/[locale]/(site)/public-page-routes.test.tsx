@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { translate } from '@daoyuan/i18n/core';
+
+import { messages } from '@/app/workshop/_lib/application-messages';
 
 import WorkshopDirectoryPage, * as workshopDirectoryRoute from './(consumer)/page';
 import { WorkshopDirectoryProjection } from '../../_components/WorkshopDirectoryProjection';
@@ -67,7 +70,18 @@ describe('Workshop public page routes', () => {
       .toEqual(staticParams);
   });
 
-  it('uses the route language for directory metadata and names each language address', async () => {
+  it.each(['en', 'zh'] as const)('words directory metadata in the route language (%s)', async (locale) => {
+    const metadata = await workshopDirectoryRoute.generateMetadata({
+      params: Promise.resolve({ locale }),
+    });
+
+    expect(metadata).toMatchObject({
+      title: translate(messages, locale, 'metadata.publicDirectory'),
+      description: translate(messages, locale, 'metadata.publicDirectoryDescription'),
+    });
+  });
+
+  it('names each language address of the directory', async () => {
     vi.stubEnv('PUBLIC_SITE_ORIGIN', 'https://daoyuan.example');
     try {
       const english = await workshopDirectoryRoute.generateMetadata({
@@ -77,9 +91,6 @@ describe('Workshop public page routes', () => {
         params: Promise.resolve({ locale: 'zh' }),
       });
 
-      expect(english.title).toContain('directory');
-      expect(chinese.title).toContain('目录');
-      expect(chinese.description).toContain('浏览');
       expect(english.alternates?.canonical?.toString()).toBe('https://daoyuan.example/workshop');
       expect(chinese.alternates?.canonical?.toString()).toBe('https://daoyuan.example/workshop/zh');
       expect(chinese.alternates?.languages).toEqual(english.alternates?.languages);

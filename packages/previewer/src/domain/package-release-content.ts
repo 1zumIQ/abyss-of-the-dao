@@ -1,4 +1,4 @@
-import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson, canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import { workshopContentNameSchema } from '@daoyuan/domain/dymod/content-text';
 import type {
@@ -29,7 +29,12 @@ import {
   type InstalledPackageMarkerSourceV1,
   type InstalledPackageReleaseRecognitionV1,
 } from './installed-package-recognition';
-import type { LocalJsonObject, LocalJsonValue } from './bounded-json';
+import {
+  isLocalJsonObject,
+  isRecord,
+  type LocalJsonObject,
+  type LocalJsonValue,
+} from './bounded-json';
 import type {
   LocalEntryContentIdentityV1,
   LocalSnapshotV1,
@@ -385,14 +390,6 @@ function fail(code: LocalPreviewPackageContentInvariantErrorCode): never {
   throw new LocalPreviewPackageContentInvariantError(code);
 }
 
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function isLocalJsonObject(value: unknown): value is LocalJsonObject {
-  return isRecord(value);
-}
-
 function normalizeControlledContent(
   kind: ReleaseDocumentEntry['type'],
   raw: LocalJsonObject,
@@ -408,7 +405,7 @@ function contentEqual(
   right: LocalPreviewPackageControlledContentV1,
 ): boolean {
   return left.kind === right.kind
-    && canonicalizeJson(left.value) === canonicalizeJson(right.value);
+    && canonicalJsonEquals(left.value, right.value);
 }
 
 function currentContentEqual(
@@ -470,15 +467,6 @@ function readSourceArrays(snapshot: LocalSnapshotV1): Readonly<{
     fail('RELEASE_IDENTITY_MISMATCH');
   }
   return { worldbooks, regexes } as const;
-}
-
-function sourceProjection(
-  snapshot: LocalSnapshotV1,
-  source: InstalledPackageMarkerSourceV1,
-) {
-  return previewerEntrySource(source.kind).projections(snapshot).find(
-    ({ sourceIndex }) => sourceIndex === source.sourceIndex,
-  );
 }
 
 function locateSource(
@@ -660,7 +648,7 @@ function resolveUnrecordedLedgerRegex(
   installed: CapturedInstalledPackageV1,
   entryId: string,
   recordedRegexId: string,
-  signed: WorkshopTavernSignedRegexEvidenceV1 | null,
+  signed: WorkshopTavernSignedRegexEvidenceV1,
 ): WorkshopTavernUnrecordedLedgerRegexResultV1 {
   return resolveWorkshopTavernUnrecordedLedgerRegexV1({
     release: {
@@ -683,6 +671,20 @@ type SplitLedgerRegexesV1 = Readonly<{
   recordedRegexIds: ReadonlyMap<string, string>;
 }>;
 
+function indexRegexClaims(snapshot: LocalSnapshotV1, installed: CapturedInstalledPackageV1) {
+  const entriesById = new Map<string, CapturedInstalledPackageV1['entries'][number]>();
+  for (const entry of installed.entries) {
+    if (!entriesById.has(entry.entryId)) entriesById.set(entry.entryId, entry);
+  }
+  const located = new Map<number, boolean>();
+  for (const { sourceIndex, locator } of previewerEntrySource('regex').projections(snapshot)) {
+    if (!located.has(sourceIndex)) located.set(sourceIndex, Boolean(locator));
+  }
+  const context = unrecordedLedgerRegexContext(snapshot);
+  const observedIds = new Set(context.observedRegexes.map(({ id }) => id));
+  return { entriesById, located, context, observedIds };
+}
+
 function splitLedgerRegexes(
   snapshot: LocalSnapshotV1,
   recognition: InstalledPackageReleaseRecognitionV1,
@@ -701,28 +703,18 @@ function splitLedgerRegexes(
   ) {
     return null;
   }
-  const context = unrecordedLedgerRegexContext(snapshot);
+  let index: ReturnType<typeof indexRegexClaims> | undefined;
   const recordedRegexIds = new Map<string, string>();
   for (const claim of recognition.entries) {
     const source = claim.sources.length === 1 ? claim.sources[0] : undefined;
-    const recorded = ledgerRegexEntry(installed.entries.find(
-      ({ entryId }) => entryId === claim.entryId,
-    ));
-    if (source?.kind !== 'regex' || !recorded) continue;
-    if (
-      sourceProjection(snapshot, source)?.locator
-      && resolveUnrecordedLedgerRegex(
-        context,
-        installed,
-        claim.entryId,
-        recorded.regexId,
-        null,
-      ).status !== 'recorded-present'
-    ) {
+    if (source?.kind !== 'regex') continue;
+    index ??= indexRegexClaims(snapshot, installed);
+    const recorded = ledgerRegexEntry(index.entriesById.get(claim.entryId));
+    if (recorded && index.located.get(source.sourceIndex) && !index.observedIds.has(recorded.regexId)) {
       recordedRegexIds.set(claim.entryId, recorded.regexId);
     }
   }
-  return { installed, context, recordedRegexIds };
+  return index ? { installed, context: index.context, recordedRegexIds } : null;
 }
 
 /**
@@ -1027,7 +1019,7 @@ function rawEntryEnabled(
 
 function jsonEqual(left: unknown, right: unknown): boolean {
   try {
-    return canonicalizeJson(left) === canonicalizeJson(right);
+    return canonicalJsonEquals(left, right);
   } catch {
     return false;
   }
@@ -1164,10 +1156,9 @@ function changedFromActual(
   );
 }
 
-function projectInventoryEntry(
-  entry: LocalPreviewPackageContentEntryStateV1,
-): LocalPreviewPackageContentInventoryV1['entries'][number] {
-  return packageContentInventoryEntrySchemaV1.parse({
+/** The inventory schema validates each projected entry once, as part of the whole. */
+function projectInventoryEntry(entry: LocalPreviewPackageContentEntryStateV1) {
+  return {
     detailId: entry.entryId,
     entryId: entry.entryId,
     kind: entry.kind,
@@ -1180,7 +1171,7 @@ function projectInventoryEntry(
     defaultEnabled: entry.defaultEnabled,
     switchChangedFromActual: entry.actual.enabled !== entry.proposed.enabled,
     diagnostics: diagnostics(entry),
-  });
+  };
 }
 
 /**
@@ -1248,23 +1239,24 @@ function detailFieldsEqual(
     return left.status === right.status;
   }
   if (left.status !== 'value' || right.status !== 'value') return null;
-  return canonicalizeJson(left.value) === canonicalizeJson(right.value);
+  return canonicalJsonEquals(left.value, right.value);
 }
+
+const utf8Encoder = new TextEncoder();
 
 function truncateUtf8(input: string, maxBytes: number): Readonly<{
   value: string;
   utf8Bytes: number;
   truncated: boolean;
 }> {
-  const encoder = new TextEncoder();
-  const inputBytes = encoder.encode(input).byteLength;
+  const inputBytes = utf8Encoder.encode(input).byteLength;
   if (inputBytes <= maxBytes) {
     return Object.freeze({ value: input, utf8Bytes: inputBytes, truncated: false });
   }
   let value = '';
   let utf8Bytes = 0;
   for (const character of input) {
-    const characterBytes = encoder.encode(character).byteLength;
+    const characterBytes = utf8Encoder.encode(character).byteLength;
     if (utf8Bytes + characterBytes > maxBytes) break;
     value += character;
     utf8Bytes += characterBytes;

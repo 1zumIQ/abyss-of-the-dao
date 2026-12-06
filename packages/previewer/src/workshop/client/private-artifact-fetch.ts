@@ -89,6 +89,8 @@ function bytesToHex(bytes: Uint8Array): string {
     .join('');
 }
 
+const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
+
 function abortReason(signal: AbortSignal): Error {
   return signal.reason instanceof WorkshopPrivateArtifactReadError
     ? signal.reason
@@ -405,7 +407,7 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
         let capability: ReturnType<typeof artifactDownloadCapabilityResponseCodec.decode>['data'];
         try {
           const capabilityInput: unknown = JSON.parse(
-            new TextDecoder('utf-8', { fatal: true }).decode(capabilityBytes),
+            utf8Decoder.decode(capabilityBytes),
           );
           capability = artifactDownloadCapabilityResponseCodec.decode(capabilityInput).data;
         } catch (cause) {

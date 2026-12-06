@@ -16,6 +16,9 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
+const utf8Encoder = new TextEncoder();
+const controlEntryUidSchema = z.number().int().nonnegative().safe();
+
 export const WORKSHOP_TAVERN_BINDING_ENTRY_NAME =
   'DaoYuan Workshop · Character Binding' as const;
 export const WORKSHOP_TAVERN_LEDGER_ENTRY_NAME =
@@ -232,7 +235,7 @@ export function createWorkshopTavernControlEntry(
       workshopTavernInstallationLedgerDataSchemaV4.parse(data),
     );
   const entry = workshopTavernWorldbookEntrySchemaV2.parse({
-    uid: z.number().int().nonnegative().safe().parse(uid),
+    uid: controlEntryUidSchema.parse(uid),
     name: controlEntryName(kind),
     enabled: false,
     strategy: {
@@ -326,7 +329,7 @@ function controlEntryBaseMatches(
 
 function fitsControlEntryBudget(value: unknown): boolean {
   try {
-    return new TextEncoder().encode(JSON.stringify(value)).byteLength
+    return utf8Encoder.encode(JSON.stringify(value)).byteLength
       <= CONTROL_ENTRY_EXTRA_MAX_BYTES;
   } catch {
     return false;

@@ -1,6 +1,7 @@
 import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 import { createHash } from 'node:crypto';
 
+import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
@@ -26,7 +27,22 @@ import {
 } from '@daoyuan/validation/server/drizzle-persistence';
 import { createWorkshopValidationService } from '@daoyuan/validation/server/service';
 import { createStaticWorkshopValidationCatalogPort } from '@daoyuan/validation/testing/static-catalog';
-import { workshopDraftPrivateImageReferences } from '@daoyuan/database/workshop/schema';
+import {
+  seedWorkshopPackage,
+  seedWorkshopProfileUsage,
+  seedWorkshopPublisherProfile,
+  seedWorkshopRoleGrant,
+} from '@daoyuan/database/testing/workshop/fixtures';
+import {
+  workshopDraftPrivateImageReferences,
+  workshopImageUploadIntents,
+  workshopPackageAssetIdentities,
+  workshopPackageEntryIdentities,
+  workshopPackageReleaseAssets,
+  workshopPackageReleaseAuthoringSnapshots,
+  workshopReleaseEntryContentReferences,
+  workshopReleasePublicationObjects,
+} from '@daoyuan/database/workshop/schema';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
   withReplicaFixtureWrites,
@@ -41,6 +57,7 @@ import { persistNextVersionDraft } from './drizzle-persistence';
 import { decodeAuthoringDraftFromStorage } from '@daoyuan/editor/drafts/draft-storage';
 import { updateWorkshopDraftBasic } from './section-mutations';
 import { createWorkshopNextVersionDraft } from './package-mutations';
+import { seedPackageRelease, seedPrivateImageObject, seedRows } from './__fixtures__/authoring-seed';
 import { readAuthoringEditorShell } from './editor-query';
 import { createDraftFromRejectedSubmission } from './rejected-revision';
 import { resetWorkshopDraftToRelease } from './reset-draft';
@@ -290,133 +307,111 @@ async function seedRelease(release: SeededRelease, includeAsset: boolean): Promi
   const suffix = release.releaseId.slice(-2);
   const hash = (character: string) => character.repeat(64);
   const releasePublicationId = `019b1022-8a8e-7a86-96e8-3d458ac381${suffix}`;
-  const buildId = `019b1022-8a8e-7a86-96e8-3d458ac382${suffix}`;
-  const artifactObjectId = `019b1022-8a8e-7a86-96e8-3d458ac387${suffix}`;
-  const publishedAt = release.version === '10.0.0'
+  const publishedAt = new Date(release.version === '10.0.0'
     ? '2026-07-19T00:00:00Z'
-    : '2026-07-20T00:00:00Z';
-  await database.query(`
-    insert into workshop_package_releases (
-      release_id, release_publication_id, build_id, package_record_id,
-      content_hash, version, display_name, summary, tags, environment,
-      manifest_envelope, manifest_hash, manifest_byte_length,
-      signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
-      published_at
-    ) values (
-      $1, $2, $3, $4, $5, $6, 'Snow Workshop', 'Release ' || $6,
-      array['story']::text[], 'preview',
-      '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb, $7, 1,
-      'Ed25519', 'preview-key', 'preview', $8, $9
-    )
-  `, [
-    release.releaseId,
+    : '2026-07-20T00:00:00Z');
+  await seedPackageRelease(testDatabase, {
+    releaseId: release.releaseId,
     releasePublicationId,
-    buildId,
-    ids.packageRecord,
-    release.sourceContentHash,
-    release.version,
-    hash('7'),
-    artifactObjectId,
+    buildId: `019b1022-8a8e-7a86-96e8-3d458ac382${suffix}`,
+    packageRecordId: ids.packageRecord,
+    contentHash: release.sourceContentHash,
+    version: release.version,
+    displayName: 'Snow Workshop',
+    summary: `Release ${release.version}`,
+    tags: ['story'],
+    manifestHash: hash('7'),
+    signingKeyId: 'preview-key',
+    artifactObjectId: `019b1022-8a8e-7a86-96e8-3d458ac387${suffix}`,
     publishedAt,
-  ]);
-  await database.query(`
-    insert into workshop_package_release_authoring_snapshots (
-      release_id, source_submission_id, source_content_hash,
-      snapshot_envelope, snapshot_hash
-    ) values ($1, $2, $3, $4::jsonb, $5)
-  `, [
-    release.releaseId,
-    release.submissionId,
-    release.sourceContentHash,
-    JSON.stringify(release.snapshotEnvelope),
-    release.snapshotHash,
-  ]);
+  });
+  await seedRows(testDatabase, workshopPackageReleaseAuthoringSnapshots, {
+    releaseId: release.releaseId,
+    sourceSubmissionId: release.submissionId,
+    sourceContentHash: release.sourceContentHash,
+    snapshotEnvelope: release.snapshotEnvelope,
+    snapshotHash: release.snapshotHash,
+  });
   if (includeAsset) {
     const objectId = '019b1022-8a8e-7a86-96e8-3d458ac38805';
-    const pathname =
-      `packages/${ids.packageRecord}/releases/${release.version}/assets/${assetSha256}.webp`;
-    await database.query(`
-      insert into workshop_release_publication_objects (
-        object_id, release_publication_id, ordinal, build_plan_hash,
-        object_inventory_hash, package_record_id, version, kind, asset_id,
-        environment, store, store_identity, public_origin, pathname, blob_id,
-        sha256, byte_length, normalizer_version, mime_type, width, height,
-        blur_data_url, status, url, download_url, etag, content_type,
-        updated_by_attempt_id,
-        created_at, written_at, verified_at, updated_at
-      ) values (
-        $1, $2, 1, $3, $4, $5, $6, 'asset', $7, 'preview', 'public',
-        'workshop-preview-blob-public', 'https://public.example', $8, $9, $10,
-        12345, 'static-lossless-webp-v3', 'image/webp', 640, 960,
-        'data:image/webp;base64,AAAA', 'verified',
-        'https://public.example/snow.webp',
-        'https://public.example/snow.webp?download=1', 'snow-etag', 'image/webp',
-        $11, $12, $12, $12, $12
-      )
-    `, [
+    await seedRows(testDatabase, workshopReleasePublicationObjects, {
       objectId,
       releasePublicationId,
-      hash('4'),
-      hash('5'),
-      ids.packageRecord,
-      release.version,
-      ids.asset,
-      pathname,
-      assetBlobId,
-      assetSha256,
-      `019b1022-8a8e-7a86-96e8-3d458ac386${suffix}`,
-      publishedAt,
-    ]);
-    await database.query(`
-      insert into workshop_package_release_assets (
-        release_id, package_record_id, asset_id, object_id, label, virtual_path
-      ) values ($1, $2, $3, $4, 'Snow portrait', 'assets/snow.webp')
-    `, [
-      release.releaseId,
-      ids.packageRecord,
-      ids.asset,
+      ordinal: 1,
+      buildPlanHash: hash('4'),
+      objectInventoryHash: hash('5'),
+      packageRecordId: ids.packageRecord,
+      version: release.version,
+      kind: 'asset',
+      assetId: ids.asset,
+      environment: 'preview',
+      store: 'public',
+      storeIdentity: 'workshop-preview-blob-public',
+      publicOrigin: 'https://public.example',
+      pathname: `packages/${ids.packageRecord}/releases/${release.version}/assets/${assetSha256}.webp`,
+      blobId: assetBlobId,
+      sha256: assetSha256,
+      byteLength: 12_345,
+      normalizerVersion: 'static-lossless-webp-v3',
+      mimeType: 'image/webp',
+      width: 640,
+      height: 960,
+      blurDataUrl: 'data:image/webp;base64,AAAA',
+      status: 'verified',
+      url: 'https://public.example/snow.webp',
+      downloadUrl: 'https://public.example/snow.webp?download=1',
+      etag: 'snow-etag',
+      contentType: 'image/webp',
+      updatedByAttemptId: `019b1022-8a8e-7a86-96e8-3d458ac386${suffix}`,
+      createdAt: publishedAt,
+      writtenAt: publishedAt,
+      verifiedAt: publishedAt,
+      updatedAt: publishedAt,
+    });
+    await seedRows(testDatabase, workshopPackageReleaseAssets, {
+      releaseId: release.releaseId,
+      packageRecordId: ids.packageRecord,
+      assetId: ids.asset,
       objectId,
-    ]);
+      label: 'Snow portrait',
+      virtualPath: 'assets/snow.webp',
+    });
   }
+}
+
+function seedPublisher(profileId: string, profilePublisherId: string, name: string) {
+  return seedWorkshopPublisherProfile(testDatabase, {
+    profileId,
+    publisherId: profilePublisherId,
+    lastKnownUsername: name.toLowerCase(),
+    lastKnownDisplayName: name,
+  });
 }
 
 async function seedPublishedPackage(): Promise<void> {
   const older = createRelease(ids.olderRelease, ids.olderSubmission, '2.0.0', false);
   const latest = createRelease(ids.latestRelease, ids.latestSubmission, '10.0.0', true);
   await withReplicaFixtureWrites(database, async () => {
-    await database.query(`
-      insert into workshop_publisher_profiles (
-        profile_id, discord_subject_key, publisher_id,
-        last_known_username, last_known_display_name, public_display_name
-      ) values
-        ($1, $2, $3, 'owner', 'Owner', 'Owner'),
-        ($4, $5, $6, 'other', 'Other', 'Other')
-    `, [
-      ids.owner,
-      `dsk_v1_${'a'.repeat(64)}`,
+    for (const [profileId, profilePublisherId, name] of [
+      [ids.owner, publisherId, 'Owner'],
+      [ids.other, otherPublisherId, 'Other'],
+    ] as const) {
+      await seedPublisher(profileId, profilePublisherId, name);
+      await seedWorkshopProfileUsage(testDatabase, { profileId });
+    }
+    await seedWorkshopPackage(testDatabase, {
+      packageRecordId: ids.packageRecord,
+      slug: 'snow',
+      ownerProfileId: ids.owner,
       publisherId,
-      ids.other,
-      `dsk_v1_${'b'.repeat(64)}`,
-      otherPublisherId,
-    ]);
-    await database.query(
-      'insert into workshop_profile_usage (profile_id) values ($1), ($2)',
-      [ids.owner, ids.other],
-    );
-    await database.query(`
-      insert into workshop_packages (
-        package_record_id, type, slug, owner_profile_id, publisher_id,
-        created_by_profile_id, first_published_at
-      ) values ($1, 'mod', 'snow', $2, $3, $2, '2026-07-18T00:00:00Z')
-    `, [ids.packageRecord, ids.owner, publisherId]);
-    await database.query(`
-      insert into workshop_package_entry_identities (entry_id, package_record_id)
-      values ($1, $2)
-    `, [ids.entry, ids.packageRecord]);
-    await database.query(`
-      insert into workshop_package_asset_identities (asset_id, package_record_id)
-      values ($1, $2)
-    `, [ids.asset, ids.packageRecord]);
+      firstPublishedAt: new Date('2026-07-18T00:00:00Z'),
+    });
+    await seedRows(testDatabase, workshopPackageEntryIdentities, {
+      entryId: ids.entry, packageRecordId: ids.packageRecord,
+    });
+    await seedRows(testDatabase, workshopPackageAssetIdentities, {
+      assetId: ids.asset, packageRecordId: ids.packageRecord,
+    });
     await seedRelease(older, false);
     await seedRelease(latest, true);
   });
@@ -429,47 +424,37 @@ async function seedActivePrivateImage(): Promise<void> {
       set unpublished_private_blob_bytes = unpublished_private_blob_bytes + 4096
       where profile_id = $1
     `, [ids.owner]);
-    await database.query(`
-      insert into workshop_image_upload_intents (
-        upload_intent_id, client_request_id, owner_profile_id, package_record_id,
-        draft_id, environment, state, declared_byte_length, declared_media_type,
-        reserved_bytes, private_object_id, upload_deadline_at, quota_released_at,
-        ready_at, created_at, updated_at
-      ) values (
-        $1, $2, $3, $4, $5, 'preview', 'ready', 4096, 'image/png', 0, $6,
-        statement_timestamp() + interval '3 minutes', statement_timestamp(),
-        statement_timestamp(), statement_timestamp(), statement_timestamp()
-      )
-    `, [
-      ids.uploadIntent,
-      ids.clientRequest,
-      ids.owner,
-      ids.packageRecord,
-      ids.draft,
-      ids.privateObject,
-    ]);
-    await database.query(`
-      insert into workshop_private_image_objects (
-        private_object_id, source_upload_intent_id, owner_profile_id,
-        package_record_id, environment, state, pathname, blob_url, blob_id,
-        sha256, mime_type, normalizer_version, width, height, byte_length,
-        blur_data_url, etag, unreferenced_at
-      ) values (
-        $1, $2, $3, $4, 'preview', 'active', $5,
-        'https://private.example/mixed.webp', $6, $7, 'image/webp',
-        'static-lossless-webp-v3', 128, 128, 4096,
-        'data:image/webp;base64,AAAA', 'private-etag',
-        statement_timestamp()
-      )
-    `, [
-      ids.privateObject,
-      ids.uploadIntent,
-      ids.owner,
-      ids.packageRecord,
-      `packages/${ids.packageRecord}/drafts/${ids.draft}/assets/${ids.privateObject}/${privateAssetSha256}.webp`,
-      privateAssetBlobId,
-      privateAssetSha256,
-    ]);
+    await seedRows(testDatabase, workshopImageUploadIntents, {
+      uploadIntentId: ids.uploadIntent,
+      clientRequestId: ids.clientRequest,
+      ownerProfileId: ids.owner,
+      packageRecordId: ids.packageRecord,
+      draftId: ids.draft,
+      environment: 'preview',
+      state: 'ready',
+      declaredByteLength: 4096,
+      declaredMediaType: 'image/png',
+      reservedBytes: 0,
+      privateObjectId: ids.privateObject,
+      uploadDeadlineAt: sql`statement_timestamp() + interval '3 minutes'`,
+      quotaReleasedAt: sql`statement_timestamp()`,
+      readyAt: sql`statement_timestamp()`,
+      createdAt: sql`statement_timestamp()`,
+      updatedAt: sql`statement_timestamp()`,
+    });
+    await seedPrivateImageObject(testDatabase, {
+      privateObjectId: ids.privateObject,
+      sourceUploadIntentId: ids.uploadIntent,
+      ownerProfileId: ids.owner,
+      packageRecordId: ids.packageRecord,
+      pathname: `packages/${ids.packageRecord}/drafts/${ids.draft}/assets/${ids.privateObject}/${privateAssetSha256}.webp`,
+      blobUrl: 'https://private.example/mixed.webp',
+      sha256: privateAssetSha256,
+      width: 128,
+      height: 128,
+      byteLength: 4096,
+      unreferencedAt: sql`statement_timestamp()`,
+    });
   });
 }
 
@@ -485,6 +470,36 @@ async function readCurrentDraft(draftId: string) {
   ));
   if (!source) throw new Error('Expected the current next-version Draft source');
   return source;
+}
+
+function createNextVersion(
+  actor: WorkshopActor = owner,
+  generated: readonly [workItemId: string, draftId: string] = [ids.workItem, ids.draft],
+  clientRequestId: string = ids.creationRequest,
+) {
+  const generatedIds = generated[Symbol.iterator]();
+  return inTransaction((transaction) => createWorkshopNextVersionDraft(
+    actor,
+    transaction,
+    nextVersionCommand(clientRequestId),
+    () => generatedIds.next().value!,
+  ));
+}
+
+/** Saves the next-version Draft's revision 0 as version 10.0.1. */
+async function saveNextPatchVersion() {
+  const { draft } = await readCurrentDraft(ids.draft);
+  return inTransaction((transaction) => updateWorkshopDraftBasic(owner, transaction, {
+    schemaVersion: 1,
+    data: {
+      draftId: ids.draft,
+      expectedRevision: 0,
+      version: '10.0.1',
+      displayName: draft.displayName,
+      summary: draft.summary,
+      tags: draft.tags,
+    },
+  }));
 }
 
 function createTestValidationCatalog() {
@@ -549,11 +564,7 @@ describe('Workshop next-version Draft persistence', () => {
       "update workshop_packages set authoring_mode = 'single_character' where package_record_id = $1",
       [ids.packageRecord],
     );
-    const generatedIds = [ids.workItem, ids.draft][Symbol.iterator]();
-    const created = await inTransaction((transaction) => createWorkshopNextVersionDraft(
-      owner, transaction, nextVersionCommand(),
-      () => generatedIds.next().value!,
-    ));
+    const created = await createNextVersion();
     const result = await database.query<{ authoring_mode: string }>(`
       select package.authoring_mode
       from workshop_authoring_drafts draft
@@ -565,14 +576,7 @@ describe('Workshop next-version Draft persistence', () => {
   });
 
   it('clones the highest SemVer release with stable IDs and inherited public assets', async () => {
-    const generatedIds = [ids.workItem, ids.draft][Symbol.iterator]();
-
-    await expect(inTransaction((transaction) => createWorkshopNextVersionDraft(
-      owner,
-      transaction,
-      nextVersionCommand(),
-      () => generatedIds.next().value!,
-    ))).resolves.toEqual({
+    await expect(createNextVersion()).resolves.toEqual({
       packageRecordId: ids.packageRecord,
       packageId,
       workItemId: ids.workItem,
@@ -650,10 +654,9 @@ describe('Workshop next-version Draft persistence', () => {
         'update workshop_package_releases set content_hash = $2 where release_id = $1',
         [ids.latestRelease, latest.sourceContentHash],
       );
-      await database.query(
-        'insert into workshop_package_entry_identities (entry_id, package_record_id) values ($1, $2)',
-        [regexEntryId.slice('entry_'.length), ids.packageRecord],
-      );
+      await seedRows(testDatabase, workshopPackageEntryIdentities, {
+        entryId: regexEntryId.slice('entry_'.length), packageRecordId: ids.packageRecord,
+      });
     });
     await seedTestEntryContentObjects(database, {
       profileId: ids.owner,
@@ -664,14 +667,14 @@ describe('Workshop next-version Draft persistence', () => {
     });
     await withReplicaFixtureWrites(database, async () => {
       // The release's own binding, as finalization records it through the counting trigger.
-      await database.query(`
-        insert into workshop_release_entry_content_references (
-          release_id, entry_id, package_record_id, private_object_id, blob_id, resource_kind
-        ) values ($1, $2, $3, $4, $5, 'regex_entry')
-      `, [
-        ids.latestRelease, regexEntryId.slice('entry_'.length), ids.packageRecord,
-        regexResource.source.privateObjectId, regexResource.source.blobId,
-      ]);
+      await seedRows(testDatabase, workshopReleaseEntryContentReferences, {
+        releaseId: ids.latestRelease,
+        entryId: regexEntryId.slice('entry_'.length),
+        packageRecordId: ids.packageRecord,
+        privateObjectId: regexResource.source.privateObjectId,
+        blobId: regexResource.source.blobId,
+        resourceKind: 'regex_entry',
+      });
       await database.query(`
         update workshop_private_image_objects set reference_count = 1, unreferenced_at = null
         where private_object_id = $1
@@ -682,10 +685,7 @@ describe('Workshop next-version Draft persistence', () => {
       [ids.owner],
     );
 
-    const generatedIds = [ids.workItem, ids.draft][Symbol.iterator]();
-    await inTransaction((transaction) => createWorkshopNextVersionDraft(
-      owner, transaction, nextVersionCommand(), () => generatedIds.next().value!,
-    ));
+    await createNextVersion();
 
     const { draft } = await readCurrentDraft(ids.draft);
     expect(draft.entries[regexEntryId]).toEqual({
@@ -730,13 +730,7 @@ describe('Workshop next-version Draft persistence', () => {
       JSON.parse(new TextDecoder().decode(prepared.canonicalBytes)),
     );
     const reads: string[] = [];
-    await inTransaction((transaction) => updateWorkshopDraftBasic(owner, transaction, {
-      schemaVersion: 1,
-      data: {
-        draftId: ids.draft, expectedRevision: 0, version: '10.0.1',
-        displayName: draft.displayName, summary: draft.summary, tags: draft.tags,
-      },
-    }));
+    await saveNextPatchVersion();
     const validation = createTestValidationService('preview', {
       read: async (source) => {
         reads.push(source.privateObjectId);
@@ -773,13 +767,7 @@ describe('Workshop next-version Draft persistence', () => {
   });
 
   it('advances Draft time beyond the locked persisted timestamp', async () => {
-    const authoringIds = [ids.workItem, ids.draft][Symbol.iterator]();
-    await inTransaction((transaction) => createWorkshopNextVersionDraft(
-      owner,
-      transaction,
-      nextVersionCommand(),
-      () => authoringIds.next().value!,
-    ));
+    await createNextVersion();
 
     await withReplicaFixtureWrites(database, async () => {
       await database.query(`
@@ -793,23 +781,8 @@ describe('Workshop next-version Draft persistence', () => {
       from workshop_authoring_drafts
       where draft_id = $1
     `, [ids.draft], { rowMode: 'object' });
-    const loaded = await readCurrentDraft(ids.draft);
 
-    await expect(inTransaction((transaction) => updateWorkshopDraftBasic(
-      owner,
-      transaction,
-      {
-        schemaVersion: 1,
-        data: {
-          draftId: ids.draft,
-          expectedRevision: 0,
-          version: '10.0.1',
-          displayName: loaded.draft.displayName,
-          summary: loaded.draft.summary,
-          tags: loaded.draft.tags,
-        },
-      },
-    ))).resolves.toMatchObject({ revision: 1, changed: true });
+    await expect(saveNextPatchVersion()).resolves.toMatchObject({ revision: 1, changed: true });
 
     const after = await database.query<{ updated_at: Date }>(`
       select updated_at
@@ -821,29 +794,9 @@ describe('Workshop next-version Draft persistence', () => {
   });
 
   it('validates and submits the inherited next version without private Blob references', async () => {
-    const authoringIds = [ids.workItem, ids.draft][Symbol.iterator]();
-    await inTransaction((transaction) => createWorkshopNextVersionDraft(
-      owner,
-      transaction,
-      nextVersionCommand(),
-      () => authoringIds.next().value!,
-    ));
+    await createNextVersion();
     const loaded = await readCurrentDraft(ids.draft);
-    await expect(inTransaction((transaction) => updateWorkshopDraftBasic(
-      owner,
-      transaction,
-      {
-        schemaVersion: 1,
-        data: {
-          draftId: ids.draft,
-          expectedRevision: 0,
-          version: '10.0.1',
-          displayName: loaded.draft.displayName,
-          summary: loaded.draft.summary,
-          tags: loaded.draft.tags,
-        },
-      },
-    ))).resolves.toMatchObject({ revision: 1, changed: true });
+    await expect(saveNextPatchVersion()).resolves.toMatchObject({ revision: 1, changed: true });
     await expect(inTransaction((transaction) => renameWorkshopDraftAsset(
       owner,
       transaction,
@@ -944,13 +897,7 @@ describe('Workshop next-version Draft persistence', () => {
   });
 
   it('validates and submits mixed inherited and private next-version assets', async () => {
-    const authoringIds = [ids.workItem, ids.draft][Symbol.iterator]();
-    await inTransaction((transaction) => createWorkshopNextVersionDraft(
-      foreignAdmin,
-      transaction,
-      nextVersionCommand(),
-      () => authoringIds.next().value!,
-    ));
+    await createNextVersion(foreignAdmin);
     await seedActivePrivateImage();
     const mixedDraft = await inTransaction(async (transaction) => {
       const mutation = await persistWorkshopDraftMutation(transaction, {
@@ -1120,25 +1067,8 @@ describe('Workshop next-version Draft persistence', () => {
     'poisoned_release_asset',
     'wrong_environment',
   ] as const)('rejects %s before inherited validation evidence is frozen', async (failure) => {
-    const authoringIds = [ids.workItem, ids.draft][Symbol.iterator]();
-    await inTransaction((transaction) => createWorkshopNextVersionDraft(
-      owner,
-      transaction,
-      nextVersionCommand(),
-      () => authoringIds.next().value!,
-    ));
-    const loaded = await readCurrentDraft(ids.draft);
-    await inTransaction((transaction) => updateWorkshopDraftBasic(owner, transaction, {
-      schemaVersion: 1,
-      data: {
-        draftId: ids.draft,
-        expectedRevision: 0,
-        version: '10.0.1',
-        displayName: loaded.draft.displayName,
-        summary: loaded.draft.summary,
-        tags: loaded.draft.tags,
-      },
-    }));
+    await createNextVersion();
+    await saveNextPatchVersion();
 
     if (failure !== 'wrong_environment') {
       await withReplicaFixtureWrites(database, async () => {
@@ -1179,25 +1109,8 @@ describe('Workshop next-version Draft persistence', () => {
   it.each(['blob_identity', 'dimensions'] as const)(
     'rechecks inherited %s after validation and before submission promotion',
     async (tampering) => {
-      const authoringIds = [ids.workItem, ids.draft][Symbol.iterator]();
-      await inTransaction((transaction) => createWorkshopNextVersionDraft(
-        owner,
-        transaction,
-        nextVersionCommand(),
-        () => authoringIds.next().value!,
-      ));
-      const loaded = await readCurrentDraft(ids.draft);
-      await inTransaction((transaction) => updateWorkshopDraftBasic(owner, transaction, {
-        schemaVersion: 1,
-        data: {
-          draftId: ids.draft,
-          expectedRevision: 0,
-          version: '10.0.1',
-          displayName: loaded.draft.displayName,
-          summary: loaded.draft.summary,
-          tags: loaded.draft.tags,
-        },
-      }));
+      await createNextVersion();
+      await saveNextPatchVersion();
 
       const validation = createTestValidationService();
       const prepared = await inTransaction((transaction) => (
@@ -1278,24 +1191,12 @@ describe('Workshop next-version Draft persistence', () => {
   });
 
   it('replays one next-version creation without duplicating workflow quota', async () => {
-    const firstIds = [ids.workItem, ids.draft][Symbol.iterator]();
-    const created = await inTransaction((transaction) => createWorkshopNextVersionDraft(
-      owner,
-      transaction,
-      nextVersionCommand(),
-      () => firstIds.next().value!,
-    ));
-    const retryIds = [
+    const created = await createNextVersion();
+
+    await expect(createNextVersion(owner, [
       '019b1022-8a8e-7a86-96e8-3d458ac38018',
       '019b1022-8a8e-7a86-96e8-3d458ac38019',
-    ][Symbol.iterator]();
-
-    await expect(inTransaction((transaction) => createWorkshopNextVersionDraft(
-      owner,
-      transaction,
-      nextVersionCommand(),
-      () => retryIds.next().value!,
-    ))).resolves.toEqual(created);
+    ])).resolves.toEqual(created);
     const counts = await database.query<{
       workflows: number;
       drafts: number;
@@ -1310,13 +1211,7 @@ describe('Workshop next-version Draft persistence', () => {
   });
 
   it('rechecks current package authorization before returning a replay', async () => {
-    const firstIds = [ids.workItem, ids.draft][Symbol.iterator]();
-    await inTransaction((transaction) => createWorkshopNextVersionDraft(
-      owner,
-      transaction,
-      nextVersionCommand(),
-      () => firstIds.next().value!,
-    ));
+    await createNextVersion();
     await withReplicaFixtureWrites(database, async () => {
       await database.query(`
         update workshop_packages
@@ -1324,35 +1219,20 @@ describe('Workshop next-version Draft persistence', () => {
         where package_record_id = $1
       `, [ids.packageRecord]);
     });
-    const retryIds = [
+
+    await expect(createNextVersion(owner, [
       '019b1022-8a8e-7a86-96e8-3d458ac3801e',
       '019b1022-8a8e-7a86-96e8-3d458ac3801f',
-    ][Symbol.iterator]();
-
-    await expect(inTransaction((transaction) => createWorkshopNextVersionDraft(
-      owner,
-      transaction,
-      nextVersionCommand(),
-      () => retryIds.next().value!,
-    ))).rejects.toMatchObject({ code: 'PACKAGE_NOT_FOUND' });
+    ])).rejects.toMatchObject({ code: 'PACKAGE_NOT_FOUND' });
   });
 
   it('converges concurrent next-version retries on one workflow', async () => {
-    const create = (workItemId: string, draftId: string) => {
-      const generatedIds = [workItemId, draftId][Symbol.iterator]();
-      return inTransaction((transaction) => createWorkshopNextVersionDraft(
-        owner,
-        transaction,
-        nextVersionCommand(),
-        () => generatedIds.next().value!,
-      ));
-    };
     const [left, right] = await Promise.all([
-      create(ids.workItem, ids.draft),
-      create(
+      createNextVersion(),
+      createNextVersion(owner, [
         '019b1022-8a8e-7a86-96e8-3d458ac3801a',
         '019b1022-8a8e-7a86-96e8-3d458ac3801b',
-      ),
+      ]),
     ]);
 
     expect(right).toEqual(left);
@@ -1363,18 +1243,11 @@ describe('Workshop next-version Draft persistence', () => {
   });
 
   it('rejects reuse of a next-version request for a different package command', async () => {
+    await createNextVersion();
     const generatedIds = [
-      ids.workItem,
-      ids.draft,
       '019b1022-8a8e-7a86-96e8-3d458ac3801c',
       '019b1022-8a8e-7a86-96e8-3d458ac3801d',
     ][Symbol.iterator]();
-    await inTransaction((transaction) => createWorkshopNextVersionDraft(
-      owner,
-      transaction,
-      nextVersionCommand(),
-      () => generatedIds.next().value!,
-    ));
 
     await expect(inTransaction((transaction) => createWorkshopNextVersionDraft(
       owner,
@@ -1439,14 +1312,7 @@ describe('Workshop next-version Draft persistence', () => {
     const usageBefore = await database.query<{ unpublished_content_bytes: bigint }>(`
       select unpublished_content_bytes from workshop_profile_usage where profile_id = $1
     `, [ids.owner], { rowMode: 'object' });
-    const generatedIds = [ids.workItem, ids.draft][Symbol.iterator]();
-
-    await expect(inTransaction((transaction) => createWorkshopNextVersionDraft(
-      owner,
-      transaction,
-      nextVersionCommand(),
-      () => generatedIds.next().value!,
-    ))).rejects.toMatchObject({
+    await expect(createNextVersion()).rejects.toMatchObject({
       code: 'PACKAGE_RELEASE_DATA_INVALID',
     } satisfies Partial<WorkshopAuthoringError>);
     await expect(database.query(
@@ -1475,13 +1341,7 @@ describe('Workshop next-version Draft persistence', () => {
         where release_id = $1
       `, [ids.latestRelease]);
     });
-    const generatedIds = [ids.workItem, ids.draft][Symbol.iterator]();
-    await expect(inTransaction((transaction) => createWorkshopNextVersionDraft(
-      owner,
-      transaction,
-      nextVersionCommand(),
-      () => generatedIds.next().value!,
-    ))).rejects.toMatchObject({
+    await expect(createNextVersion()).rejects.toMatchObject({
       code: 'PACKAGE_RELEASE_DATA_INVALID',
     } satisfies Partial<WorkshopAuthoringError>);
     await expect(database.query(
@@ -1492,25 +1352,8 @@ describe('Workshop next-version Draft persistence', () => {
 
 /** Creates, validates, submits and rejects version 10.0.1 through the shipped flows. */
 async function rejectNextVersion(): Promise<Readonly<{ snapshotHash: string }>> {
-  const authoringIds = [ids.workItem, ids.draft][Symbol.iterator]();
-  await inTransaction((transaction) => createWorkshopNextVersionDraft(
-    owner,
-    transaction,
-    nextVersionCommand(),
-    () => authoringIds.next().value!,
-  ));
-  const loaded = await readCurrentDraft(ids.draft);
-  await inTransaction((transaction) => updateWorkshopDraftBasic(owner, transaction, {
-    schemaVersion: 1,
-    data: {
-      draftId: ids.draft,
-      expectedRevision: 0,
-      version: '10.0.1',
-      displayName: loaded.draft.displayName,
-      summary: loaded.draft.summary,
-      tags: loaded.draft.tags,
-    },
-  }));
+  await createNextVersion();
+  await saveNextPatchVersion();
   const validation = createTestValidationService();
   const prepared = await inTransaction((transaction) => validation.prepareValidationRun(
     owner,
@@ -1535,17 +1378,10 @@ async function rejectNextVersion(): Promise<Readonly<{ snapshotHash: string }>> 
   if (!snapshotHash) throw new Error('Expected the submitted next version');
 
   await withReplicaFixtureWrites(database, async () => {
-    await database.query(`
-      insert into workshop_publisher_profiles (
-        profile_id, discord_subject_key, publisher_id,
-        last_known_username, last_known_display_name, public_display_name
-      ) values ($1, $2, $3, 'reviewer', 'Reviewer', 'Reviewer')
-    `, [ids.reviewer, `dsk_v1_${'c'.repeat(64)}`, reviewer.publisherId]);
-    await database.query(`
-      insert into workshop_role_grants (
-        role_grant_id, profile_id, role, grant_source, granted_by_profile_id
-      ) values ($1, $2, 'moderator', 'admin', $2)
-    `, [ids.reviewerRoleGrant, ids.reviewer]);
+    await seedPublisher(ids.reviewer, reviewer.publisherId, 'Reviewer');
+    await seedWorkshopRoleGrant(testDatabase, {
+      roleGrantId: ids.reviewerRoleGrant, profileId: ids.reviewer, role: 'moderator',
+    });
   });
   const review = createDrizzleWorkshopReviewDecisionStep({
     catalog: createTestValidationCatalog(),
@@ -1601,13 +1437,11 @@ async function readOwnerContentUsage(): Promise<number> {
 }
 
 function createSupersedingNextVersion() {
-  const generated = [ids.supersedingWorkItem, ids.supersedingDraft][Symbol.iterator]();
-  return inTransaction((transaction) => createWorkshopNextVersionDraft(
+  return createNextVersion(
     owner,
-    transaction,
-    nextVersionCommand(ids.otherCreationRequest),
-    () => generated.next().value!,
-  ));
+    [ids.supersedingWorkItem, ids.supersedingDraft],
+    ids.otherCreationRequest,
+  );
 }
 
 describe('Workshop next version after a rejected later version', () => {
@@ -1722,8 +1556,7 @@ function resetCommand(expectedRevision = 0) {
 }
 
 async function createResetFixture() {
-  const generated = [ids.workItem, ids.draft][Symbol.iterator]();
-  await inTransaction(tx => createWorkshopNextVersionDraft(owner, tx, nextVersionCommand(), () => generated.next().value!));
+  await createNextVersion();
   return readCurrentDraft(ids.draft);
 }
 
