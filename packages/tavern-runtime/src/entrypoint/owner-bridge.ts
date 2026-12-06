@@ -732,6 +732,18 @@ function worldbookCacheBaseline(raw: unknown): unknown {
   return typeof raw === 'string' ? JSON.parse(raw) : raw ?? { entries: {} };
 }
 
+/** Detaches a mutable host object precondition into an immutable JSON string at entry. */
+function snapshotWorldbookPrecondition(expectedRaw: unknown): unknown {
+  if (!isRecord(expectedRaw)) return expectedRaw;
+  const canonical = canonicalJsonFingerprint(expectedRaw);
+  if (canonical !== undefined) return canonical;
+  try {
+    return JSON.stringify(expectedRaw);
+  } catch {
+    return undefined;
+  }
+}
+
 function createCachedWorldbookChecker(
   ownerWindow: Window,
   name: string,
@@ -817,12 +829,16 @@ async function saveWorkshopWorldbook(
 ): Promise<void> {
   const { name, data, expectedRaw } = target;
   // Historical callers can pass the very object the native save updates in place;
-  // snapshot its canonical JSON before submission so live edits cannot alias the baseline.
-  let replaced = isRecord(expectedRaw) ? canonicalJsonFingerprint(expectedRaw) : undefined;
+  // detach it into an immutable JSON string before submission so live edits cannot alias it.
+  const precondition = snapshotWorldbookPrecondition(expectedRaw);
+  if (precondition === undefined) {
+    throw new TypeError('Workshop Worldbook precondition is invalid');
+  }
+  let replaced = isRecord(expectedRaw) ? canonicalJsonFingerprint(precondition) : undefined;
   const checkCached = createCachedWorldbookChecker(
     frame.ownerWindow,
     name,
-    replaced ?? expectedRaw,
+    precondition,
     replaced,
   );
   await withMutationSubmission(target.assertCanSubmit, (onSubmissionStarted) => frame.saveWorldbook(name, data, {
@@ -831,10 +847,10 @@ async function saveWorkshopWorldbook(
     scope: write,
   }));
   if (!isRecord(expectedRaw)) {
-    replaced = expectedRaw === null
+    replaced = precondition === null
       ? canonicalJsonFingerprint({ entries: {} })
-      : typeof expectedRaw === 'string'
-        ? canonicalJsonFingerprint(expectedRaw)
+      : typeof precondition === 'string'
+        ? canonicalJsonFingerprint(precondition)
         : undefined;
   }
   const written = canonicalJsonFingerprint(data);
@@ -880,7 +896,12 @@ function matchesExpectedWorldbookRaw(
   if (!isRecord(raw)) return false;
   if (typeof expected !== 'string') return sameHostValue(raw, expected) || samePersistedHostValue(raw, expected);
   const fingerprint = canonicalJsonFingerprint(expected);
-  return fingerprint !== undefined && canonicalJsonFingerprint(raw) === fingerprint;
+  if (fingerprint !== undefined) return canonicalJsonFingerprint(raw) === fingerprint;
+  try {
+    return samePersistedHostValue(raw, JSON.parse(expected));
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -913,10 +934,14 @@ function durableWorldbookWriter(
     }
     worldbookWriteOptionsSchema.parse(options);
     workshopTavernWorldbookNameSchema.parse(worldbookName);
+    const precondition = snapshotWorldbookPrecondition(expectedRaw);
+    if (precondition === undefined) {
+      throw new TypeError('Workshop Worldbook precondition is invalid');
+    }
     return runOwnerWrite('managed worldbook write', async (write) => {
       let target: Readonly<Record<string, unknown>>;
       try {
-        if (expectedRaw === null) {
+        if (precondition === null) {
           // Native creation refuses names that differ only by case or accents,
           // including on filesystems that would address the same file.
           const names = await readForWrite(write, 'readWorkshopWorldbookSnapshot', (signal) => store.listNames(signal), worldbookName);
@@ -927,24 +952,24 @@ function durableWorldbookWriter(
           }
         } else if (!applyPreflightCaptured) {
           const state = await readWorldbookBeforeWrite(write, store, worldbookName);
-          if (state.status !== 'present' || !matchesExpectedWorldbookRaw(state.raw, expectedRaw)) {
+          if (state.status !== 'present' || !matchesExpectedWorldbookRaw(state.raw, precondition)) {
             throwMutationConflict('Workshop Worldbook target changed');
           }
         }
-        target = materializeManagedWorldbookRaw(targetEntries, expectedRaw);
+        target = materializeManagedWorldbookRaw(targetEntries, precondition);
       } catch (cause) {
         if (isMutationConflict(cause)) throw cause;
         throwMutationNotSubmitted(cause);
       }
       await saveWorkshopWorldbook(write, frame, store, {
-        name: worldbookName, data: target, expectedRaw, verifyPersistence: !applyPreflightCaptured, assertCanSubmit,
+        name: worldbookName, data: target, expectedRaw: precondition, verifyPersistence: !applyPreflightCaptured, assertCanSubmit,
       });
-      if (expectedRaw === null && frame.has('updateWorldInfoList')) {
+      if (precondition === null && frame.has('updateWorldInfoList')) {
         // The file is committed; binding retries the reload if the book is still unlisted.
         void frame.reloadWorldbookNames().catch(() => undefined);
       }
       frame.requestWorldbookEditorReload(worldbookName);
-      return expectedRaw === null;
+      return precondition === null;
     });
   };
 }
@@ -999,10 +1024,14 @@ async function deleteWorkshopWorldbook(
     throw new TypeError('Workshop Worldbook precondition is invalid');
   }
   workshopTavernWorldbookNameSchema.parse(worldbookName);
+  const precondition = snapshotWorldbookPrecondition(expectedRaw);
+  if (precondition === undefined) {
+    throw new TypeError('Workshop Worldbook precondition is invalid');
+  }
   return runOwnerWrite('managed worldbook deletion', async (write) => {
     const deleted = await withMutationSubmission(assertCanSubmit, async (onSubmissionStarted) => {
       const state = await readWorldbookBeforeWrite(write, store, worldbookName);
-      if (state.status !== 'present' || !matchesExpectedWorldbookRaw(state.raw, expectedRaw)) {
+      if (state.status !== 'present' || !matchesExpectedWorldbookRaw(state.raw, precondition)) {
         throwMutationConflict('Workshop Worldbook target changed');
       }
       await reloadUnlistedWorldbookNames(write, frame, [worldbookName]);
