@@ -6169,6 +6169,34 @@ describe('Workshop Tavern controller', () => {
     expect(reportedOperations()).toContain('prepared apply');
   });
 
+  it('releases a cancelled apply for the next capture while the World Info module is still loading', async () => {
+    const { adapter, harness, applyMessage } = await prepareApply();
+    const host = createOwnerHost();
+    const started = deferred();
+    const loading = deferred<never>();
+    const owner = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge(host.window, undefined, () => {
+      started.resolve();
+      return loading.promise;
+    }));
+    adapter.checkWorldbookCache = owner.checkWorldbookCache;
+    const actionId = 'action_apply_cancel_cache_preflight';
+    const pending = harness.send(applyMessage(actionId));
+    await started.promise;
+
+    await harness.send({ ...frameBase(), type: 'cancel', actionId: 'action_cancel_cache_preflight' });
+    const captureId = 'action_capture_after_cancel';
+    await harness.send({ ...frameBase(), type: 'capture-snapshot', actionId: captureId });
+    await pending;
+    expect(harness.emitted.find((event) => event.type === 'failure' && event.actionId === actionId))
+      .toMatchObject({ code: 'cancelled', partial: false });
+    expect(harness.emitted.find((event) => event.actionId === captureId)).toMatchObject({ type: 'snapshot' });
+
+    loading.reject(new Error('Late World Info module failure'));
+    await harness.send(applyMessage(actionId));
+    expect(harness.emitted.at(-1)).toMatchObject({ type: 'failure', actionId, code: 'cancelled' });
+    expect(adapter.calls).toEqual([]);
+  });
+
   it('does not restore a preparation that was cancelled while verification was pending', async () => {
     const harness = createHarness();
     const snapshot = await capture(harness);

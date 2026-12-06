@@ -411,30 +411,38 @@ function sameTriggerSet(value: unknown, persisted: unknown): boolean {
 type HostRecord = Record<string, unknown>;
 
 interface UnsavedEditorFieldRule {
-  tolerates(cached: unknown, persisted: unknown, persistedEntry: HostRecord, hasPersisted: boolean): boolean;
+  tolerates(cached: unknown, persisted: unknown, persistedEntry: HostRecord): boolean;
   originalDataPath?: readonly string[];
+  /** Defaults to tolerates. Backfills and drawer handlers can produce different values. */
+  mirrors?(cached: unknown): boolean;
 }
 
-const timedEffect = (cached: unknown, persisted: unknown) => isNoTimedEffect(cached) && isNoTimedEffect(persisted);
+const timedEffect = {
+  tolerates: (cached: unknown, persisted: unknown) => isNoTimedEffect(cached) && isNoTimedEffect(persisted),
+  mirrors: (cached: unknown) => typeof cached === 'number',
+};
 const enabledControl = (cached: unknown) => cached === true;
 
 /** Native noSave inputs and the paths their handlers pass to setWIOriginalDataValue. */
 const unsavedEditorFieldRules = new Map<string, UnsavedEditorFieldRule>([
-  ['sticky', { tolerates: timedEffect, originalDataPath: ['extensions', 'sticky'] }],
-  ['cooldown', { tolerates: timedEffect, originalDataPath: ['extensions', 'cooldown'] }],
-  ['delay', { tolerates: timedEffect, originalDataPath: ['extensions', 'delay'] }],
+  ['sticky', { ...timedEffect, originalDataPath: ['extensions', 'sticky'] }],
+  ['cooldown', { ...timedEffect, originalDataPath: ['extensions', 'cooldown'] }],
+  ['delay', { ...timedEffect, originalDataPath: ['extensions', 'delay'] }],
   ['role', {
-    tolerates: (cached, persisted, entry) => cached === (entry.position === AT_DEPTH_POSITION ? persisted ?? 0 : null),
+    tolerates: (cached, persisted, entry) => entry.position === AT_DEPTH_POSITION
+      ? typeof cached === 'number' && cached === (persisted ?? 0)
+      : cached === null,
     originalDataPath: ['extensions', 'role'],
   }],
   ['selective', { tolerates: enabledControl, originalDataPath: ['selective'] }],
   ['addMemo', { tolerates: enabledControl }],
   ['useProbability', { tolerates: enabledControl }],
   ['characterFilter', {
-    tolerates: (cached, persisted) => persisted === undefined
-      ? sameHostValue(cached, { isExclude: false, names: [], tags: [] })
-      : cached === undefined && isEmptyInclusiveFilter(persisted),
+    tolerates: (cached, persisted) => cached === undefined
+      ? persisted === null || isEmptyInclusiveFilter(persisted)
+      : (persisted === undefined || persisted === null) && sameHostValue(cached, { isExclude: false, names: [], tags: [] }),
     originalDataPath: ['character_filter'],
+    mirrors: (cached) => cached === undefined,
   }],
   ['group', {
     tolerates: (cached, persisted) => typeof persisted === 'string'
@@ -443,8 +451,8 @@ const unsavedEditorFieldRules = new Map<string, UnsavedEditorFieldRule>([
     originalDataPath: ['extensions', 'group'],
   }],
   ['groupWeight', {
-    tolerates: (cached, persisted, _entry, hasPersisted) => {
-      if (!hasPersisted) return cached === 100;
+    tolerates: (cached, persisted) => {
+      if (persisted === undefined) return cached === 100;
       if (persisted === null) return cached === EDITOR_GROUP_WEIGHT_MIN;
       return typeof persisted === 'number'
         && cached === Math.min(EDITOR_GROUP_WEIGHT_MAX, Math.max(EDITOR_GROUP_WEIGHT_MIN, persisted));
@@ -453,8 +461,10 @@ const unsavedEditorFieldRules = new Map<string, UnsavedEditorFieldRule>([
   }],
   ['triggers', { tolerates: sameTriggerSet, originalDataPath: ['extensions', 'triggers'] }],
   ['delayUntilRecursion', {
-    tolerates: (cached, persisted) => cached === false && (isNoTimedEffect(persisted) || persisted === false),
+    tolerates: (cached, persisted) => (cached === false && (isNoTimedEffect(persisted) || persisted === false))
+      || (cached === 0 && persisted === undefined),
     originalDataPath: ['extensions', 'delay_until_recursion'],
+    mirrors: (cached) => cached === false,
   }],
 ]);
 
@@ -471,7 +481,7 @@ function fieldChange(cached: HostRecord, expected: HostRecord, field: string) {
 function entryFieldChange(cached: HostRecord, expected: HostRecord, field: string) {
   const change = fieldChange(cached, expected, field);
   if (change !== null && unsavedEditorFieldRules.get(field)?.tolerates(
-    cached[field], expected[field], expected, Object.hasOwn(expected, field),
+    cached[field], expected[field], expected,
   )) return 'editor-initialized';
   return change;
 }
@@ -510,8 +520,12 @@ function matchesOriginalData(
     const stored = bookEntries[uid];
     if (!isRecord(entry) || !isRecord(stored) || entry.uid !== uid || stored.uid !== uid) continue;
     for (const [field, rule] of unsavedEditorFieldRules) {
-      if (rule.originalDataPath && entryFieldChange(entry, stored, field) === 'editor-initialized') {
-        applyEditorMirror(mirror, original, rule.originalDataPath, entry[field]);
+      if (!rule.originalDataPath) continue;
+      const value = entry[field];
+      const initialized = rule.tolerates(value, stored[field], stored);
+      if (!(rule.mirrors?.(value) ?? initialized)) continue;
+      if (initialized || sameHostValue(value, stored[field])) {
+        applyEditorMirror(mirror, original, rule.originalDataPath, value);
       }
     }
   }
@@ -540,8 +554,10 @@ function compareEntryKeys(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
-function singleCacheConflict(difference: WorkshopTavernCacheConflictDifferenceV1): WorkshopTavernRecordedCacheConflictEvidenceV1 {
-  return { status: 'recorded', differences: [difference], truncated: false };
+type WorldbookComparison = Readonly<{ evidence: WorkshopTavernRecordedCacheConflictEvidenceV1; totalDifferences: number }>;
+
+function singleCacheConflict(difference: WorkshopTavernCacheConflictDifferenceV1): WorldbookComparison {
+  return { evidence: { status: 'recorded', differences: [difference], truncated: false }, totalDifferences: 1 };
 }
 
 function allKeys(cached: HostRecord, expected: HostRecord): string[] {
@@ -592,6 +608,15 @@ export function findWorldbookWorkingCopyDifferences(
   working: unknown,
   persisted: unknown,
 ): WorkshopTavernRecordedCacheConflictEvidenceV1 | null {
+  return compareWorldbookWorkingCopy(working, persisted)?.evidence ?? null;
+}
+
+/** Counts past the first omitted difference only when ranking two truncated comparisons. */
+export function compareWorldbookWorkingCopy(
+  working: unknown,
+  persisted: unknown,
+  options?: Readonly<{ countAll?: boolean }>,
+): WorldbookComparison | null {
   if (persistsAsWorldbook(working) && persistsAsWorldbook(persisted) && samePersistedHostValue(working, persisted)) {
     return null;
   }
@@ -617,19 +642,23 @@ export function findWorldbookWorkingCopyDifferences(
   }
 
   const differences: WorkshopTavernCacheConflictDifferenceV1[] = [];
-  let truncated = false;
+  let totalDifferences = 0;
   for (const difference of worldbookDifferences(copy, book, copy.entries, book.entries)) {
-    if (differences.length === WORKSHOP_TAVERN_CACHE_CONFLICT_DIFFERENCE_LIMIT) {
-      truncated = true;
+    totalDifferences += 1;
+    if (totalDifferences <= WORKSHOP_TAVERN_CACHE_CONFLICT_DIFFERENCE_LIMIT) {
+      differences.push(difference);
+    } else if (!options?.countAll) {
       break;
     }
-    differences.push(difference);
   }
-  return differences.length === 0 ? null : {
-    status: 'recorded',
-    entryCounts: { cached: Object.keys(copy.entries).length, expected: Object.keys(book.entries).length },
-    differences,
-    truncated,
+  return totalDifferences === 0 ? null : {
+    evidence: {
+      status: 'recorded',
+      entryCounts: { cached: Object.keys(copy.entries).length, expected: Object.keys(book.entries).length },
+      differences,
+      truncated: totalDifferences > WORKSHOP_TAVERN_CACHE_CONFLICT_DIFFERENCE_LIMIT,
+    },
+    totalDifferences,
   };
 }
 

@@ -29,6 +29,22 @@ describe('Tavern action failure presentation', () => {
     expect(presentWorkshopTavernActionError('apply', confirmationTimeout, locale)).toMatch(blocked);
   });
 
+  it('asks the user to verify a submitted deletion when its readback times out', () => {
+    const timeout = new WorkshopTavernBridgeActionError('partial-apply', true, confirmationTimeout.diagnostic, undefined, {
+      hostRead: {
+        status: 'timed-out', operation: 'readWorkshopWorldbookSnapshot', elapsedMs: 30000,
+        deadlineMs: 30000, requests: null, omittedRequestCount: 0,
+      },
+      persistence: {
+        status: 'recorded', completion: 'unknown', confirmedWriteCount: 0, omittedWriteCount: 0,
+        writes: [{ target: 'worldbook-deletion', outcome: 'unknown', elapsedMs: 30000 }],
+      },
+    });
+    const message = presentWorkshopTavernActionError('apply-maintenance', timeout);
+    expect(message).toContain('Reopen Workshop and read the character to verify before applying again');
+    expect(message).not.toContain('another save is blocked');
+  });
+
   it.each([
     { locale: 'en' as const, limit: '4194304 UTF-16 code units', present: ['Character Regex replacement'], absent: /MiB/u },
     { locale: 'zh' as const, limit: '4194304 个 UTF-16 代码单元', present: ['读取角色失败'], absent: /failed|Diagnostic|MiB/u },
@@ -584,12 +600,36 @@ describe('Worldbook cache conflict presentation and diagnostics', () => {
     expect(chinese).toContain('刷新酒馆');
   });
 
-  it('names no target for an earlier uncertain write omitted from bounded evidence', () => {
+  it.each([
+    { locale: 'en', earlier: 'Whether earlier writes took effect is unknown', all: 'Whether the unconfirmed writes took effect is unknown' },
+    { locale: 'zh', earlier: '先前的写入是否生效未知', all: '未确认的写入是否生效未知' },
+  ] as const)('uses plural wording for the unconfirmed writes in $locale', ({ locale, earlier, all }) => {
+    const writes = [
+      { target: 'primary-worldbook', outcome: 'unknown', elapsedMs: 3 },
+      { target: 'managed-worldbook', outcome: 'unknown', elapsedMs: 4 },
+    ] as const;
+    const message = (bindingRefused: boolean) => presentWorkshopTavernActionError('apply',
+      new WorkshopTavernBridgeActionError('partial-apply', true, undefined, undefined, {
+        persistence: {
+          status: 'recorded', completion: 'unknown', confirmedWriteCount: 0, omittedWriteCount: 0,
+          writes: bindingRefused ? [...writes, { target: 'character-binding', outcome: 'conflict-not-applied', elapsedMs: 1 }] : [...writes],
+        },
+      }), locale);
+    expect(message(true)).toContain(earlier);
+    expect(message(false)).toContain(all);
+  });
+
+  it.each([0, 1])('includes omitted uncertain writes when %i earlier uncertain writes are visible', (visibleUnknown) => {
+    const confirmed = 15 - visibleUnknown;
     const error = new WorkshopTavernBridgeActionError('partial-apply', true, partialConflict.diagnostic, undefined, {
       persistence: {
-        status: 'recorded', completion: 'partial-unknown', confirmedWriteCount: 15, omittedWriteCount: 1,
+        status: 'recorded', completion: 'partial-unknown', confirmedWriteCount: confirmed, omittedWriteCount: 1,
         writes: [
-          ...Array.from({ length: 15 }, () => ({ target: 'primary-worldbook' as const, outcome: 'confirmed' as const, elapsedMs: 3 })),
+          ...Array.from({ length: 15 }, (_, i) => ({
+            target: 'primary-worldbook' as const,
+            outcome: i < confirmed ? 'confirmed' as const : 'unknown' as const,
+            elapsedMs: 3,
+          })),
           { target: 'managed-worldbook', outcome: 'conflict-not-applied', elapsedMs: 4 },
         ],
       },
