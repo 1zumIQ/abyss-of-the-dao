@@ -64,6 +64,7 @@ describe('Worldbook working-copy comparison and conflict localization', () => {
     { change: 'clamps a null group weight', stored: { groupWeight: null }, cached: { groupWeight: 1 } },
     { change: 'displays zero recursion delay as off', stored: { delayUntilRecursion: 0 }, cached: { delayUntilRecursion: false } },
     { change: 'backfills a missing recursion delay', stored: { delayUntilRecursion: undefined }, cached: { delayUntilRecursion: 0 } },
+    { change: 'backfills a missing addMemo flag while collapsed', stored: { addMemo: undefined }, cached: { addMemo: false } },
     {
       change: 'initializes a missing character filter',
       stored: {},
@@ -135,6 +136,7 @@ describe('Worldbook working-copy comparison and conflict localization', () => {
     { change: 'sets a null group weight to the default', stored: { groupWeight: null }, cached: { groupWeight: 100 }, field: 'groupWeight' },
     { change: 'disables a recursion level', stored: { delayUntilRecursion: 2 }, cached: { delayUntilRecursion: false }, field: 'delayUntilRecursion' },
     { change: 'turns off an enabled recursion delay', stored: { delayUntilRecursion: true }, cached: { delayUntilRecursion: false }, field: 'delayUntilRecursion' },
+    { change: 'turns off a stored addMemo flag', stored: { addMemo: true }, cached: { addMemo: false }, field: 'addMemo' },
     {
       change: 'modifies vendor data in an empty filter',
       stored: { characterFilter: { isExclude: false, names: [], tags: [], vendor: 1 } },
@@ -236,6 +238,35 @@ describe('Worldbook working-copy comparison and conflict localization', () => {
       const persisted = book({ 7: { uid: 7, characterFilter: null } }, { originalData: { entries: [{ uid: 7, character_filter: null }] } });
       const working = book({ 7: { uid: 7, delayUntilRecursion: false } }, { originalData: { entries: [{ uid: 7, extensions: { delay_until_recursion: false } }] } });
       expect(findWorldbookWorkingCopyDifferences(working, persisted)).toBeNull();
+    });
+
+    it('admits drawer mirrors for unchanged exclusion filter, recursion level and groupOverride', () => {
+      const filter = { isExclude: true, names: [], tags: [] };
+      const entry = { uid: 7, characterFilter: filter, delayUntilRecursion: 2, groupOverride: false };
+      const persisted = book({ 7: entry }, { originalData: { entries: [{ uid: 7 }] } });
+      const working = book(
+        { 7: entry },
+        { originalData: { entries: [{ uid: 7, character_filter: filter, extensions: { delay_until_recursion: 2, group_override: false } }] } },
+      );
+      expect(findWorldbookWorkingCopyDifferences(working, persisted)).toBeNull();
+    });
+
+    it('requires option order for imported trigger mirrors while rejecting non-select order', () => {
+      const persisted = book(
+        { 7: { uid: 7, triggers: ['swipe', 'normal'] } },
+        { originalData: { entries: [{ uid: 7, extensions: { triggers: ['quiet'] } }] } },
+      );
+      const nativeEditor = book(
+        { 7: { uid: 7, triggers: ['normal', 'swipe'] } },
+        { originalData: { entries: [{ uid: 7, extensions: { triggers: ['normal', 'swipe'] } }] } },
+      );
+      const nonSelectMirror = book(
+        { 7: { uid: 7, triggers: ['swipe', 'normal'] } },
+        { originalData: { entries: [{ uid: 7, extensions: { triggers: ['swipe', 'normal'] } }] } },
+      );
+      expect(findWorldbookWorkingCopyDifferences(nativeEditor, persisted)).toBeNull();
+      expect(findWorldbookWorkingCopyDifferences(nonSelectMirror, persisted)?.differences)
+        .toEqual([{ scope: 'book', change: 'changed', field: 'originalData' }]);
     });
 
     it.each([

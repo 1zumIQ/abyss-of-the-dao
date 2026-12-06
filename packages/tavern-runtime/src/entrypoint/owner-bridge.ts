@@ -735,12 +735,19 @@ function worldbookCacheBaseline(raw: unknown): unknown {
 function createCachedWorldbookChecker(
   ownerWindow: Window,
   name: string,
-  baseline: unknown,
+  expectedRaw: unknown,
+  precomputedExpected?: string,
 ): (cached: unknown) => WorkshopTavernRecordedCacheConflictEvidenceV1 | null {
-  let expected: string | null | undefined;
+  let hasBaseline = false;
+  let baseline: unknown;
+  let expected: string | null | undefined = precomputedExpected;
   let parsedWrite: AcknowledgedWorldbookWrite | undefined;
   let supersededBaseline: unknown;
   return (cached) => {
+    if (!hasBaseline) {
+      baseline = worldbookCacheBaseline(expectedRaw);
+      hasBaseline = true;
+    }
     const result = compareWorldbookWorkingCopy(cached, baseline);
     if (result === null) return null;
 
@@ -787,7 +794,7 @@ async function checkWorkshopWorldbookCache(
   const signal = readOptionalSignal(options);
   const ifAvailable = isRecord(options) && options.ifAvailable === true;
   if (ifAvailable && !frame.has('loadWorldInfo')) return;
-  const checkCached = createCachedWorldbookChecker(frame.ownerWindow, worldbookName, worldbookCacheBaseline(expectedRaw));
+  const checkCached = createCachedWorldbookChecker(frame.ownerWindow, worldbookName, expectedRaw);
   await frame.checkWorldbookCache(worldbookName, checkCached, signal);
 }
 
@@ -809,16 +816,27 @@ async function saveWorkshopWorldbook(
   }>,
 ): Promise<void> {
   const { name, data, expectedRaw } = target;
-  const baseline = worldbookCacheBaseline(expectedRaw);
-  // Historical callers can pass the very object the native save updates in place.
-  let replaced = isRecord(expectedRaw) ? canonicalJsonFingerprint(baseline) : undefined;
-  const checkCached = createCachedWorldbookChecker(frame.ownerWindow, name, baseline);
+  // Historical callers can pass the very object the native save updates in place;
+  // snapshot its canonical JSON before submission so live edits cannot alias the baseline.
+  let replaced = isRecord(expectedRaw) ? canonicalJsonFingerprint(expectedRaw) : undefined;
+  const checkCached = createCachedWorldbookChecker(
+    frame.ownerWindow,
+    name,
+    replaced ?? expectedRaw,
+    replaced,
+  );
   await withMutationSubmission(target.assertCanSubmit, (onSubmissionStarted) => frame.saveWorldbook(name, data, {
     checkCached,
     onSubmissionStarted,
     scope: write,
   }));
-  if (!isRecord(expectedRaw) && isRecord(baseline)) replaced = canonicalJsonFingerprint(baseline);
+  if (!isRecord(expectedRaw)) {
+    replaced = expectedRaw === null
+      ? canonicalJsonFingerprint({ entries: {} })
+      : typeof expectedRaw === 'string'
+        ? canonicalJsonFingerprint(expectedRaw)
+        : undefined;
+  }
   const written = canonicalJsonFingerprint(data);
   if (replaced === undefined || written === undefined) {
     acknowledgedWorldbookWrites.get(frame.ownerWindow)?.delete(name);
