@@ -554,6 +554,8 @@ export class WorkshopTavernController {
     this.#prepared = null;
     this.#clearMaintenance();
     this.#endActions('cancelled');
+    // The cancelled preflight is still unwinding on the queue. A new capture can queue behind it.
+    this.#activeApplyActionId = null;
     this.#emitFailure(emit, message.actionId, 'cancelled', false);
   }
 
@@ -1018,13 +1020,17 @@ export class WorkshopTavernController {
   }
 
   async #checkWorldbookCaches(
-    targets: readonly { name: string; expected: WorkshopTavernWorldbookProjection | null }[],
+    action: HostOperationScope,
+    targets: readonly { name: string; expected: WorkshopTavernWorldbookProjection | null; ifAvailable?: boolean }[],
     stage: (diagnostic: WorkshopTavernFailureDiagnostic) => void,
   ): Promise<void> {
     if (targets.length === 0 || this.#adapter.checkWorldbookCache === undefined) return;
     stage({ stage: 'apply-preflight', field: 'worldbook' });
-    for (const { name, expected } of targets) {
-      await this.#adapter.checkWorldbookCache(name, expected);
+    for (const { name, expected, ifAvailable } of targets) {
+      action.throwIfEnded();
+      await this.#adapter.checkWorldbookCache(name, expected, {
+        signal: action.signal, ...(ifAvailable ? { ifAvailable: true } : {}),
+      });
     }
   }
 
@@ -1149,6 +1155,7 @@ export class WorkshopTavernController {
         expected: findWorldbook(preflight.state, managedTarget.name) ?? null,
       };
       await this.#checkWorldbookCaches(
+        action,
         managedWrite === null ? primaryWrites : [...primaryWrites, managedWrite],
         (diagnostic) => { failureDiagnostic = diagnostic; },
       );
@@ -1598,7 +1605,11 @@ export class WorkshopTavernController {
         return;
       }
       await this.#checkWorldbookCaches(
-        [...plan.detaches, ...plan.deletes].map((name) => ({ name, expected: preflight.books.get(name) ?? null })),
+        action,
+        [
+          ...plan.detaches.map((name) => ({ name, expected: preflight.books.get(name) ?? null })),
+          ...plan.deletes.map((name) => ({ name, expected: preflight.books.get(name) ?? null, ifAvailable: true })),
+        ],
         (diagnostic) => { failureDiagnostic = diagnostic; },
       );
       if (!this.#isActionCurrent(actionEpoch)) throw new TypeError('Controller session was invalidated');

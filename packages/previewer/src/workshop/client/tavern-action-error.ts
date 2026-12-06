@@ -190,6 +190,7 @@ const tavernActionMessages = defineMessages({
     'completion.write': 'the write ({target})',
     'completion.earlierWrite': 'the earlier write ({target})',
     'completion.earlierWrites': 'earlier writes',
+    'completion.unconfirmedWrites': 'the unconfirmed writes',
     'writeTarget.character-regexes': 'character Regexes',
     'writeTarget.character-scripts': 'character scripts',
     'writeTarget.primary-worldbook': 'main worldbook entry switches',
@@ -364,6 +365,7 @@ const tavernActionMessages = defineMessages({
     'completion.write': '写入（{target}）',
     'completion.earlierWrite': '先前的写入（{target}）',
     'completion.earlierWrites': '先前的写入',
+    'completion.unconfirmedWrites': '未确认的写入',
     'writeTarget.character-regexes': '角色 Regex',
     'writeTarget.character-scripts': '角色脚本',
     'writeTarget.primary-worldbook': '主世界书词条开关',
@@ -419,22 +421,30 @@ function formatApplyCompletion(
   if (persistence === null || failed === undefined) return null;
   const { completion, writes, confirmedWriteCount: confirmed, omittedWriteCount } = persistence;
   if (completion !== 'partial-confirmed' && completion !== 'partial-unknown' && completion !== 'unknown') return null;
+  const submitted = writes.length + omittedWriteCount;
 
   let outcome: string;
   if (completion === 'partial-confirmed') {
     outcome = text('completion.partialChange');
     if (failed.outcome === 'confirmed') return text('completion.partialStopped', { confirmed, recovery, outcome });
   } else {
-    const uncertain = writes.filter((write) => write.outcome === 'unknown').at(-1);
-    const write = uncertain === undefined
-      ? text('completion.earlierWrites')
-      : text(uncertain === failed ? 'completion.write' : 'completion.earlierWrite', { target: text(`writeTarget.${uncertain.target}`) });
+    const unknownWrites = writes.filter((write) => write.outcome === 'unknown');
+    const totalUnknown = submitted - confirmed - (writeWasNotApplied(failed.outcome) ? 1 : 0);
+    let write: string;
+    if (totalUnknown === 1 && unknownWrites.length === 1) {
+      const uncertain = unknownWrites[0]!;
+      write = text(uncertain === failed ? 'completion.write' : 'completion.earlierWrite', {
+        target: text(`writeTarget.${uncertain.target}`),
+      });
+    } else {
+      write = text(unknownWrites.includes(failed) ? 'completion.unconfirmedWrites' : 'completion.earlierWrites');
+    }
     outcome = text('completion.uncertain', { write });
   }
   if (writeWasNotApplied(failed.outcome)) {
     outcome = text('completion.notApplied', { target: text(`writeTarget.${failed.target}`), outcome });
   }
-  return text('completion.progress', { confirmed, submitted: writes.length + omittedWriteCount, outcome, recovery });
+  return text('completion.progress', { confirmed, submitted, outcome, recovery });
 }
 
 /**
@@ -504,6 +514,7 @@ export function presentWorkshopTavernActionError(
   const persistence = workshopTavernApplyCompletion(error);
   if (error.partial && error.diagnostic?.stage === 'apply-write'
     && error.diagnostic.reason === 'host-operation-timeout' && persistence?.completion !== 'partial-confirmed'
+    && error.evidence?.hostRead?.status !== 'timed-out'
     && !writeWasNotApplied(persistence?.writes.at(-1)?.outcome)) {
     return failed(text('writeConfirmationTimedOut')) + formatDiagnostic(error.diagnostic, text);
   }

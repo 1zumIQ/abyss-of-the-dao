@@ -295,8 +295,16 @@ describe('Workshop owner bridge installation maintenance', () => {
     });
   });
 
-  it('offers detach only when the active World Info loader is available', () => {
-    expect(tavernPage({ loadWorldInfo: false }).bridge).not.toHaveProperty('detachWorkshopWorldbookBinding');
+  it('skips an unavailable cache only for deletion and still requires it for saves', async () => {
+    const { bridge } = tavernPage({ loadWorldInfo: false });
+    const { checkWorldbookCache } = bridge.applyWorldbookWrites as {
+      checkWorldbookCache: (name: string, expected: string, options?: unknown) => Promise<void>;
+    };
+    const name = `${prefix}e`;
+    const raw = JSON.stringify({ entries: {} });
+    await expect(checkWorldbookCache(name, raw, { ifAvailable: true })).resolves.toBeUndefined();
+    await expect(checkWorldbookCache(name, raw)).rejects.toMatchObject({ reason: 'host-capability-unavailable' });
+    expect(bridge).not.toHaveProperty('detachWorkshopWorldbookBinding');
   });
 
   it('reports a deletion Helper did not perform', async () => {
