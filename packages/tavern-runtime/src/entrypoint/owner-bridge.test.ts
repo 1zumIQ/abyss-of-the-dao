@@ -458,6 +458,61 @@ describe('Workshop apply Worldbook submissions', () => {
     });
   });
 
+  it('checks a cold or matching cache without decoding either Worldbook revision', async () => {
+    const before = { entries: { 1: { uid: 1, disable: false } } };
+    const host = worldbookHost('Primary', before);
+    const writers = writersOf(host, 'apply');
+    const replaced = requireCanonicalJson(before);
+    await writers.setWorkshopWorldbookEntriesEnabled!('Primary', [{ uid: 1, expectedEnabled: true, enabled: false }], replaced);
+    const written = host.server.worldbooks.get('Primary') as typeof before;
+    // Canonicalizing a host object with an undefined member would parse its persisted JSON.
+    const baseline = { ...written, optional: undefined };
+    const serialized = JSON.stringify(baseline);
+    const parse = vi.spyOn(JSON, 'parse');
+    try {
+      host.worldInfoCache.delete('Primary');
+      await writers.checkWorldbookCache!('Primary', baseline);
+      host.worldInfoCache.set('Primary', written);
+      await writers.checkWorldbookCache!('Primary', baseline);
+      const decoded = parse.mock.calls.map(([raw]) => raw);
+      expect(decoded).not.toContain(serialized);
+      expect(decoded).not.toContain(replaced);
+    } finally {
+      parse.mockRestore();
+    }
+  });
+
+  it('remembers the replaced revision when the save updates the caller\'s raw object in place', async () => {
+    const before = { entries: { 1: persistedWorldbookEntry({ content: 'Before' }) } };
+    const host = worldbookHost('Managed', before);
+    const shown = await host.loadWorldInfo('Managed');
+    const writers = writersOf(host, 'apply');
+    await writers.createOrReplaceWorldbook!('Managed', [projectedWorldbookEntry({ content: 'After' })], {}, shown);
+    expect(shown).toMatchObject({ entries: { 1: { content: 'After' } } });
+    host.worldInfoCache.set('Managed', before);
+    await expect(writers.checkWorldbookCache!('Managed', JSON.stringify(host.server.worldbooks.get('Managed')))).resolves.toBeUndefined();
+  });
+
+  it('reports nine local edits against the superseded revision when persistence also differs by nine switches', async () => {
+    const uids = Array.from({ length: 9 }, (_, uid) => uid);
+    const before = { entries: Object.fromEntries(uids.map((uid) => [uid, { uid, disable: false, content: 'Stored' }])) };
+    const host = worldbookHost('Primary', before);
+    const finishRead = delayNativeRead(host, 'Primary');
+    const writers = writersOf(host, 'apply');
+    await writers.setWorkshopWorldbookEntriesEnabled!(
+      'Primary', uids.map((uid) => ({ uid, expectedEnabled: true, enabled: false })), JSON.stringify(before),
+    );
+    const shown = await finishRead();
+    for (const uid of uids) shown.entries[uid]!.content = 'Local edit';
+
+    await expect(writers.checkWorldbookCache!('Primary', JSON.stringify(host.server.worldbooks.get('Primary')))).rejects.toMatchObject({
+      conflict: 'cache-diverged', cacheConflict: {
+        baseline: 'superseded', entryCounts: { cached: 9, expected: 9 }, truncated: true,
+        differences: uids.slice(0, 8).map((uid) => ({ scope: 'entry', change: 'changed', uid, field: 'content' })),
+      },
+    });
+  });
+
   it.each([
     { added: 9, edits: 1, truncated: false },
     { added: 1, edits: 1, truncated: false },

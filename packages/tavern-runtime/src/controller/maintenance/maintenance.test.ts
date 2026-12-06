@@ -244,7 +244,7 @@ function frame() {
   return { source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE, channelId, sessionNonce } as const;
 }
 
-async function connect(adapter: MaintenanceAdapter) {
+async function connect(adapter: WorkshopTavernAdapter) {
   let next = 0;
   const controller = new WorkshopTavernController({
     adapter,
@@ -727,7 +727,11 @@ describe('Workshop Tavern installation maintenance', () => {
     expect(adapter.calls).toHaveLength(3);
   });
 
-  it('refuses a multi-book repair before detaching or rebinding when the book to delete has a local edit', async () => {
+  it.each([
+    { failure: 'the book to delete has a local edit', code: 'stale', reason: 'conflict-cache-diverged' },
+    { failure: 'the detach loses its World Info loader', code: 'write-failed', reason: 'host-capability-unavailable' },
+  ])('refuses a multi-book repair before any writes when $failure', async ({ code, reason }) => {
+    const errors = captureConsoleErrors();
     const adapter = twoClaimants();
     adapter.books.set(names.e, [ledger(ids.e)]);
     const host = createOwnerHost();
@@ -737,14 +741,38 @@ describe('Workshop Tavern installation maintenance', () => {
     const prepared = await prepareRepairs(harness, await harness.inspect(), [
       { op: 'detach', worldbookName: names.a }, { op: 'bind', worldbookName: names.b }, { op: 'delete', worldbookName: names.e },
     ]);
-    host.worldInfoCache.set(names.e, { entries: { 1: { content: 'Local edit' } } });
+    if (reason === 'host-capability-unavailable') delete host.context.loadWorldInfo;
+    else host.worldInfoCache.set(names.e, { entries: { 1: { content: 'Local edit' } } });
 
     expect(await harness.apply(prepared, 'action_repair_cache_conflict')).toMatchObject({
-      type: 'failure', code: 'stale', partial: false,
-      diagnostic: { stage: 'apply-preflight', field: 'worldbook', reason: 'conflict-cache-diverged' },
+      type: 'failure', code, partial: false,
+      diagnostic: { stage: 'apply-preflight', field: 'worldbook', reason },
       evidence: { persistence: { completion: 'not-submitted', writes: [] } },
     });
     expect(adapter.calls).toEqual([]);
+    expect(errors).toHaveBeenCalledTimes(reason === 'host-capability-unavailable' ? 1 : 0);
+  });
+
+  it('inspects, prepares and verifies a Helper deletion on a host without the World Info loader', async () => {
+    const host = createOwnerHost();
+    const character = { avatar: 'alice.png', name: 'Alice', data: { extensions: {} } };
+    host.page.characterId = character.avatar;
+    host.page.characterName = character.name;
+    host.page.bindings = { primary: null, additional: [] };
+    Object.assign(host.context, { characterId: 0, characters: [character] });
+    delete host.context.loadWorldInfo;
+    host.hooks.respond = ({ pathname }) => pathname === '/api/characters/get' ? jsonResponse(character) : undefined;
+    host.server.worldbooks.set(names.e, { entries: {} });
+    host.page.listedWorldbooks = [names.e];
+    host.globals.deleteWorldbook = (name: string) => host.server.worldbooks.delete(name);
+    const owner = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge(host.window, undefined, host.loadWorldInfoModule));
+    const harness = await connect(owner);
+    const prepared = await prepareRepairs(harness, await harness.inspect(), [{ op: 'delete', worldbookName: names.e }]);
+
+    expect(await harness.apply(prepared, 'action_delete_without_loader')).toMatchObject({
+      type: 'maintenance-result', inspection: { records: [] },
+    });
+    expect(host.server.worldbooks.has(names.e)).toBe(false);
   });
 
   it('repairs a binding without reading a Worldbook cache', async () => {

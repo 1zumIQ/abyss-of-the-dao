@@ -56,7 +56,7 @@ import {
   getCurrentCharacterRegexState,
   sameHostValue,
   samePersistedHostValue,
-  findWorldbookWorkingCopyDifferences,
+  compareWorldbookWorkingCopy,
   parseCharacterWorldbookBindings,
   createPersistedWorldbookStore,
   readWorkshopWorldbookState,
@@ -728,44 +728,41 @@ function canonicalJsonFingerprint(value: unknown): string | undefined {
   }
 }
 
-function closerCacheConflict(
-  candidate: WorkshopTavernRecordedCacheConflictEvidenceV1,
-  persisted: WorkshopTavernRecordedCacheConflictEvidenceV1,
-): boolean {
-  if (candidate.truncated !== persisted.truncated) return !candidate.truncated;
-  if (!candidate.truncated) return candidate.differences.length < persisted.differences.length;
-  return candidate.entryCounts?.cached === candidate.entryCounts?.expected
-    && persisted.entryCounts?.cached !== persisted.entryCounts?.expected;
+function worldbookCacheBaseline(raw: unknown): unknown {
+  return typeof raw === 'string' ? JSON.parse(raw) : raw ?? { entries: {} };
 }
 
 function createCachedWorldbookChecker(
   ownerWindow: Window,
   name: string,
-  expectedRaw: unknown,
-): Readonly<{
-  expected: string | undefined;
-  checkCached: (cached: unknown) => WorkshopTavernRecordedCacheConflictEvidenceV1 | null;
-}> {
-  const baseline: unknown = typeof expectedRaw === 'string' ? JSON.parse(expectedRaw) : expectedRaw ?? { entries: {} };
-  const expected = isRecord(baseline) ? canonicalJsonFingerprint(baseline) : undefined;
-  const previous = acknowledgedWorldbookWrites.get(ownerWindow)?.get(name);
-  // A native read that began before this page's last acknowledged write can
-  // still cache the revision that write replaced when it resolves. While
-  // persistence holds the written revision, that cached copy is not an edit.
-  const supersededBaseline: unknown = previous !== undefined && previous.written === expected
-    ? JSON.parse(previous.replaced)
-    : undefined;
-  return {
-    expected,
-    checkCached: (cached) => {
-      const baselineDiff = findWorldbookWorkingCopyDifferences(cached, baseline);
-      if (baselineDiff === null || supersededBaseline === undefined) return baselineDiff;
-      const supersededDiff = findWorldbookWorkingCopyDifferences(cached, supersededBaseline);
-      if (supersededDiff === null) return null;
-      return closerCacheConflict(supersededDiff, baselineDiff)
-        ? { ...supersededDiff, baseline: 'superseded' }
-        : baselineDiff;
-    },
+  baseline: unknown,
+): (cached: unknown) => WorkshopTavernRecordedCacheConflictEvidenceV1 | null {
+  let expected: string | null | undefined;
+  let parsedWrite: AcknowledgedWorldbookWrite | undefined;
+  let supersededBaseline: unknown;
+  return (cached) => {
+    const result = compareWorldbookWorkingCopy(cached, baseline);
+    if (result === null) return null;
+
+    // A late native read can cache the revision this page's last acknowledged write replaced.
+    const previous = acknowledgedWorldbookWrites.get(ownerWindow)?.get(name);
+    if (previous === undefined || !isRecord(baseline)) return result.evidence;
+    if (expected === undefined) expected = canonicalJsonFingerprint(baseline) ?? null;
+    if (previous.written !== expected) return result.evidence;
+    if (parsedWrite !== previous) {
+      supersededBaseline = JSON.parse(previous.replaced);
+      parsedWrite = previous;
+    }
+    const superseded = compareWorldbookWorkingCopy(cached, supersededBaseline);
+    if (superseded === null) return null;
+
+    let persistedTotal = result.totalDifferences;
+    let supersededTotal = superseded.totalDifferences;
+    if (result.evidence.truncated && superseded.evidence.truncated) {
+      persistedTotal = compareWorldbookWorkingCopy(cached, baseline, { countAll: true })!.totalDifferences;
+      supersededTotal = compareWorldbookWorkingCopy(cached, supersededBaseline, { countAll: true })!.totalDifferences;
+    }
+    return supersededTotal < persistedTotal ? { ...superseded.evidence, baseline: 'superseded' } : result.evidence;
   };
 }
 
@@ -778,7 +775,7 @@ async function checkWorkshopWorldbookCache(
   frame: TavernFrame,
   worldbookName: unknown,
   expectedRaw: unknown,
-  signal?: AbortSignal,
+  options?: unknown,
 ): Promise<void> {
   if (typeof worldbookName !== 'string') {
     throw new TypeError('Workshop Worldbook name is invalid');
@@ -787,8 +784,11 @@ async function checkWorkshopWorldbookCache(
     throw new TypeError('Workshop Worldbook precondition is invalid');
   }
   workshopTavernWorldbookNameSchema.parse(worldbookName);
-  const { checkCached } = createCachedWorldbookChecker(frame.ownerWindow, worldbookName, expectedRaw);
-  await frame.checkWorldbookCache(worldbookName, checkCached, readOptionalSignal({ signal }));
+  const signal = readOptionalSignal(options);
+  const ifAvailable = isRecord(options) && options.ifAvailable === true;
+  if (ifAvailable && !frame.has('loadWorldInfo')) return;
+  const checkCached = createCachedWorldbookChecker(frame.ownerWindow, worldbookName, worldbookCacheBaseline(expectedRaw));
+  await frame.checkWorldbookCache(worldbookName, checkCached, signal);
 }
 
 /**
@@ -808,18 +808,25 @@ async function saveWorkshopWorldbook(
     assertCanSubmit?: () => void;
   }>,
 ): Promise<void> {
-  const { name, data } = target;
-  const acknowledged = acknowledgedWorldbookWrites.get(frame.ownerWindow) ?? new Map<string, AcknowledgedWorldbookWrite>();
-  acknowledgedWorldbookWrites.set(frame.ownerWindow, acknowledged);
-  const { expected, checkCached } = createCachedWorldbookChecker(frame.ownerWindow, name, target.expectedRaw);
+  const { name, data, expectedRaw } = target;
+  const baseline = worldbookCacheBaseline(expectedRaw);
+  // Historical callers can pass the very object the native save updates in place.
+  let replaced = isRecord(expectedRaw) ? canonicalJsonFingerprint(baseline) : undefined;
+  const checkCached = createCachedWorldbookChecker(frame.ownerWindow, name, baseline);
   await withMutationSubmission(target.assertCanSubmit, (onSubmissionStarted) => frame.saveWorldbook(name, data, {
     checkCached,
     onSubmissionStarted,
     scope: write,
   }));
+  if (!isRecord(expectedRaw) && isRecord(baseline)) replaced = canonicalJsonFingerprint(baseline);
   const written = canonicalJsonFingerprint(data);
-  if (expected === undefined || written === undefined) acknowledged.delete(name);
-  else acknowledged.set(name, { replaced: expected, written });
+  if (replaced === undefined || written === undefined) {
+    acknowledgedWorldbookWrites.get(frame.ownerWindow)?.delete(name);
+  } else {
+    const acknowledged = acknowledgedWorldbookWrites.get(frame.ownerWindow) ?? new Map<string, AcknowledgedWorldbookWrite>();
+    acknowledged.set(name, { replaced, written });
+    acknowledgedWorldbookWrites.set(frame.ownerWindow, acknowledged);
+  }
   if (target.verifyPersistence) {
     const persisted = await rereadWorkshopWorldbook(write, store, name, data);
     if (!sameHostValue(persisted, data)) {
@@ -982,7 +989,7 @@ async function deleteWorkshopWorldbook(
       }
       await reloadUnlistedWorldbookNames(write, frame, [worldbookName]);
       if (frame.has('loadWorldInfo')) {
-        const { checkCached } = createCachedWorldbookChecker(frame.ownerWindow, worldbookName, expectedRaw);
+        const checkCached = createCachedWorldbookChecker(frame.ownerWindow, worldbookName, state.raw);
         await readForWrite(write, 'checkWorldbookCache',
           (signal) => frame.checkWorldbookCache(worldbookName, checkCached, signal), worldbookName);
       }
@@ -1758,8 +1765,8 @@ export function createWorkshopTavernOwnerBridge(
   // adapters use the individually verified writers above. Binding still
   // requires its own settings confirmation.
   bridge.applyWorldbookWrites = Object.freeze({
-    checkWorldbookCache: (name: unknown, expectedRaw: unknown, signal?: AbortSignal) => (
-      checkWorkshopWorldbookCache(frame, name, expectedRaw, signal)
+    checkWorldbookCache: (name: unknown, expectedRaw: unknown, options?: unknown) => (
+      checkWorkshopWorldbookCache(frame, name, expectedRaw, options)
     ),
     createOrReplaceWorldbook: durableWorldbookWriter(frame, persistedWorldbooks, true),
     setWorkshopWorldbookEntriesEnabled: (name: unknown, changes: unknown, rawFingerprint: unknown, assertCanSubmit?: () => void) => (

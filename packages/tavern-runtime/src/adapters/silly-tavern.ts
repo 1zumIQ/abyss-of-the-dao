@@ -365,6 +365,7 @@ export type WorkshopTavernAdapter = ReadAdapter & Readonly<{
   checkWorldbookCache?(
     name: string,
     expected: WorkshopTavernWorldbookProjection | null,
+    options?: Readonly<{ signal?: AbortSignal; ifAvailable?: boolean }>,
   ): Promise<void>;
   /** Current Worldbook saves return `submitted`; final readback confirms them. */
   setWorldbookEntriesEnabled(
@@ -1236,8 +1237,12 @@ async function withDeadline<Value>(
   operation: (signal: AbortSignal) => PromiseLike<Value> | Value,
   worldbookName?: string,
   describeReads?: HostFunction,
+  externalSignal?: AbortSignal,
 ): Promise<Value> {
-  const wait = createHostOperationScope({ operation: hostOperation });
+  const wait = createHostOperationScope({
+    operation: hostOperation,
+    ...(externalSignal === undefined ? {} : { signal: externalSignal }),
+  });
   try {
     return await withHostReadDeadline(wait, {
       hostOperation,
@@ -1920,10 +1925,7 @@ export function createSillyTavernWorkshopAdapter(
       );
     },
 
-    async checkWorldbookCache(
-      name: string,
-      expected: WorkshopTavernWorldbookProjection | null,
-    ): Promise<void> {
+    async checkWorldbookCache(name, expected, options): Promise<void> {
       const check = host.applyWorldbookWrites?.checkWorldbookCache;
       if (check === undefined) return;
       const parsedName = workshopTavernWorldbookNameSchema.parse(name);
@@ -1932,7 +1934,9 @@ export function createSillyTavernWorkshopAdapter(
       }
       await withDiagnostic(
         { stage: 'apply-preflight', field: 'worldbook' },
-        () => withDeadline('checkWorldbookCache', (signal) => check(parsedName, expected?.rawFingerprint ?? null, signal), parsedName),
+        () => withDeadline('checkWorldbookCache', (signal) => check(parsedName, expected?.rawFingerprint ?? null, {
+          signal, ...(options?.ifAvailable ? { ifAvailable: true } : {}),
+        }), parsedName, undefined, options?.signal),
       );
     },
 
