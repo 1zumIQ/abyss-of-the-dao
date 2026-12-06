@@ -41,10 +41,5 @@ export default defineApp({
       load: () => import('./tooling/wiki/history-provision').then((module) => module.workshopWikiHistory),
       conditions: ['react-server', 'workshop-node'],
     },
-    // The backfill reuses Draft storage codecs from the Editor server graph.
-    entryContentBackfill: {
-      load: () => import('./tooling/database/entry-content-backfill-provision').then((module) => module.workshopEntryContentBackfill),
-      conditions: ['react-server'],
-    },
   },
 });

@@ -6,7 +6,7 @@ import {
 } from '@daoyuan/content/versioning/card-identity';
 import {
   cardManifestCodec,
-  computeCardManifestHash,
+  computeDecodedCardManifestHash,
   type CardCoreVersion,
   type CardManifestDataV1,
   type CardManifestEnvelopeV1,
@@ -168,7 +168,7 @@ export function createPublishedCardManifestLoader(
       }
 
       const envelope = deepFreeze(decoded.data);
-      const cardManifestHash = await computeCardManifestHash(envelope);
+      const cardManifestHash = await computeDecodedCardManifestHash(envelope);
       return Object.freeze({
         cardManifestHash,
         envelope,

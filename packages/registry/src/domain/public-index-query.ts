@@ -24,13 +24,12 @@ import {
   packageVersionSchema,
   publisherIdSchema,
 } from '@daoyuan/domain/mod-content/manifest';
-import { cardComponentIdSchema } from '@daoyuan/domain/card-manifest';
-import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import {
-  compareBinaryText,
-  findSelectedDependencyPathToCore,
-  type SelectedResolutionNode,
-} from '@daoyuan/domain/resolution/graph';
+  cardComponentIdSchema,
+  DAOYUAN_CORE_COMPONENT_ID,
+} from '@daoyuan/domain/card-manifest';
+import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
+import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 
 import {
   boundedReleaseRelationsSchemaV1,
@@ -1032,57 +1031,56 @@ function targetCandidateMatchesQuery(
   ].some((value) => value?.toLowerCase().includes(normalizedQuery) === true);
 }
 
-function selectedTargetGraphNodes(
-  manifest: MaterializedCardManifest,
-  packageCandidates: readonly MaterializedPackageTargetCandidate[],
-): SelectedResolutionNode[] {
-  const rawNodes: SelectedResolutionNode[] = [
-    ...manifest.components.map((component) => ({
-      id: component.id,
-      kind: 'component' as const,
-      version: manifest.coreVersion,
-      dependencies: component.dependencies,
-      conflicts: component.conflicts,
-    })),
-    ...packageCandidates.map((candidate) => ({
-      id: candidate.targetId,
-      kind: candidate.workshopPackage.type,
-      version: candidate.latestRelease.version,
-      dependencies: candidate.latestRelease.dependencies,
-      conflicts: candidate.latestRelease.conflicts,
-    })),
-  ];
-  const knownIds = new Set(rawNodes.map(({ id }) => id));
-  return rawNodes.map((node) => ({
-    ...node,
-    dependencies: Object.fromEntries(Object.entries(node.dependencies).filter(
-      ([dependencyId]) => knownIds.has(dependencyId),
-    )),
-  }));
-}
-
-type KnownCoreDependencyPath = readonly Readonly<{
+type KnownCoreDependencyStep = Readonly<{
   declaredById: string;
   targetId: string;
   range: string;
-}>[];
+}>;
+type KnownCoreDependencyPath = readonly KnownCoreDependencyStep[];
 
-/** Searches each card manifest's target graph, newest core first. */
-function knownCoreDependencyPath(
-  targetId: string,
-  manifestGraphs: readonly (readonly SelectedResolutionNode[])[],
-): KnownCoreDependencyPath | null {
-  for (const nodes of manifestGraphs) {
-    if (!nodes.some(({ id }) => id === targetId)) continue;
-    const path = findSelectedDependencyPathToCore(nodes, targetId);
-    if (path === null) continue;
-    return path.map(({ dependentId, dependencyId, range }) => ({
-      declaredById: dependentId,
-      targetId: dependencyId,
-      range,
-    }));
+/** Index only the next hop of each shortest path, sharing suffixes. */
+function manifestCorePaths(
+  manifest: MaterializedCardManifest,
+  packages: readonly MaterializedPackageTargetCandidate[],
+) {
+  const core = DAOYUAN_CORE_COMPONENT_ID;
+  const nextHop = new Map<string, KnownCoreDependencyStep | null>();
+  if (!manifest.components.some(({ id }) => id === core)) return nextHop;
+
+  const dependents = new Map<string, KnownCoreDependencyStep[]>();
+  function addDependencies(id: string, dependencies: Readonly<Record<string, string>>) {
+    for (const [targetId, range] of Object.entries(dependencies)) {
+      const step = { declaredById: id, targetId, range };
+      const existing = dependents.get(targetId);
+      if (existing) existing.push(step);
+      else dependents.set(targetId, [step]);
+    }
   }
-  return null;
+  for (const component of manifest.components) addDependencies(component.id, component.dependencies);
+  for (const pkg of packages) addDependencies(pkg.targetId, pkg.latestRelease.dependencies);
+
+  // Unknown targets cannot enter the queue. A layer only considers nodes
+  // absent from earlier layers, so every candidate edge is a shortest hop.
+  nextHop.set(core, null);
+  let layer: string[] = [core];
+  while (layer.length > 0) {
+    const next = new Map<string, KnownCoreDependencyStep>();
+    for (const id of layer) {
+      for (const step of dependents.get(id) ?? []) {
+        if (nextHop.has(step.declaredById)) continue;
+        const best = next.get(step.declaredById);
+        // From the same dependent, declarations to distinct registry IDs
+        // first differ at targetId. That first hop therefore decides the
+        // full declaration-list tie, regardless of the rest of either path.
+        if (!best || compareBinaryText(step.targetId, best.targetId) < 0) {
+          next.set(step.declaredById, step);
+        }
+      }
+    }
+    for (const [id, step] of next) nextHop.set(id, step);
+    layer = [...next.keys()];
+  }
+  return nextHop;
 }
 
 function indexLookups(index: RegistryIndex) {
@@ -1117,7 +1115,7 @@ function indexLookups(index: RegistryIndex) {
   // functions of this generation: derive them once, not on every read.
   let targetState: Readonly<{
     candidates: readonly MaterializedTargetCandidate[];
-    manifestGraphs: readonly (readonly SelectedResolutionNode[])[];
+    manifestPaths: readonly (() => ReturnType<typeof manifestCorePaths>)[];
     paths: Map<string, KnownCoreDependencyPath | null>;
   }> | undefined;
   const getTargetState = () => {
@@ -1147,20 +1145,33 @@ function indexLookups(index: RegistryIndex) {
       ));
       targetState = Object.freeze({
         candidates,
-        manifestGraphs: manifests.map((manifest) => selectedTargetGraphNodes(manifest, packageCandidates)),
+        manifestPaths: manifests.map((manifest) => {
+          let hops: ReturnType<typeof manifestCorePaths> | undefined;
+          return () => hops ??= manifestCorePaths(manifest, packageCandidates);
+        }),
         paths: new Map(),
       });
     }
     return targetState;
   };
   const getKnownCoreDependencyPath = (targetId: string) => {
-    const { manifestGraphs, paths } = getTargetState();
-    let path = paths.get(targetId);
-    if (path === undefined) {
-      path = knownCoreDependencyPath(targetId, manifestGraphs);
+    const { manifestPaths, paths } = getTargetState();
+    const cached = paths.get(targetId);
+    if (cached !== undefined) return cached;
+    for (const getHops of manifestPaths) {
+      const hops = getHops();
+      let step = hops.get(targetId);
+      if (step === undefined) continue;
+      const path: KnownCoreDependencyStep[] = [];
+      while (step) {
+        path.push(step);
+        step = hops.get(step.targetId);
+      }
       paths.set(targetId, path);
+      return path;
     }
-    return path;
+    paths.set(targetId, null);
+    return null;
   };
   // This provider is scoped to this already verified, pinned Registry Index
   // closure. Replacing the Registry generation replaces the entire query and

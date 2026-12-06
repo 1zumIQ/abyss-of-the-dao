@@ -1,7 +1,7 @@
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "daoyuan-check-ip",
-  "compatibility_date": "2026-07-29",
+  "compatibility_date": "2026-10-12",
   "compatibility_flags": ["nodejs_compat"],
   "upload_source_maps": true,
   "main": "src/app/cloudflare-worker.ts",

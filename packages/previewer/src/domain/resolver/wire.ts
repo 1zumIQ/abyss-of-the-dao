@@ -11,7 +11,9 @@ const versionIdsSchemaV1 = z.array(versionIdSchemaV1).max(256);
 
 const solverConstraintSchemaV1 = z.strictObject({
   nodeId: resolutionNodeIdSchemaV1,
-  allowedVersionIds: versionIdsSchemaV1,
+  allowedVersionIds: versionIdsSchemaV1.refine((ids) => new Set(ids).size === ids.length, {
+    message: 'Allowed solver version IDs must be unique',
+  }),
 });
 
 const solverVersionSchemaV1 = z.strictObject({
@@ -79,17 +81,6 @@ export const localPreviewSolverInputSchemaV1 = z.strictObject({
             });
           }
           targets.add(constraint.nodeId);
-          if (new Set(constraint.allowedVersionIds).size
-            !== constraint.allowedVersionIds.length) {
-            context.addIssue({
-              code: 'custom',
-              path: [
-                'nodes', nodeIndex, 'versions', versionIndex, kind,
-                constraintIndex, 'allowedVersionIds',
-              ],
-              message: 'Allowed solver version IDs must be unique',
-            });
-          }
         });
       }
     });

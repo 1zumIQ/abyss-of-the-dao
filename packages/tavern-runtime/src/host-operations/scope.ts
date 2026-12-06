@@ -64,11 +64,15 @@ type Root = {
   readonly fingerprints: Set<string>;
 };
 
-export function createHostTraceId(): string {
-  const bytes = new Uint8Array(16);
+export function createRandomHexToken(byteLength: number): string {
+  const bytes = new Uint8Array(byteLength);
   // getRandomValues is also available to Tavern pages served without HTTPS.
   globalThis.crypto.getRandomValues(bytes);
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+export function createHostTraceId(): string {
+  return createRandomHexToken(16);
 }
 
 /** A failure as its owned work's abort reason; a thrown primitive cannot be one. */

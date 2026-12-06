@@ -14,7 +14,7 @@ import {
   workshopImageUploadIntents,
   workshopPrivateImageObjects,
 } from '@daoyuan/database/workshop/schema';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 
 import {
   entryKindOfStored,
@@ -57,99 +57,123 @@ type AttachableEntryContentRecord = IntentOwner & Readonly<{
   scriptAuthoringEnabled: boolean;
 }>;
 
-/**
- * Locks one owner's ready upload of the locked Draft and its active object.
- * Runs under the Draft lock; throws the authentic image error that refuses it.
- */
-async function lockAttachableEntryContent(
-  transaction: ReadTransaction,
-  record: AttachableEntryContentRecord & Readonly<{ uploadIntentId: string }>,
-): Promise<AttachableEntryContent> {
-  const [intent] = await transaction
-    .select()
-    .from(workshopImageUploadIntents)
-    .where(and(
-      eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
-      inArray(workshopImageUploadIntents.resourceKind, WORKSHOP_STORED_ENTRY_RESOURCE_KINDS),
-      eq(workshopImageUploadIntents.ownerProfileId, record.ownerProfileId),
-      eq(workshopImageUploadIntents.draftId, record.draftId),
-      eq(workshopImageUploadIntents.environment, record.environment),
-    ))
-    .for('update');
-  if (!intent) throw markExpectedRejection(new WorkshopImageError(
-    'UPLOAD_INTENT_NOT_FOUND',
-    'The requested entry-content upload does not exist',
-  ));
-  if (intent.packageRecordId !== record.packageRecordId) throw new WorkshopImageError(
-    'UPLOAD_INTENT_NOT_FOUND',
-    'The requested entry-content upload does not exist',
-  );
-  if (intent.state !== 'ready' || intent.resolvedPrivateObjectId === null) {
-    const error = new WorkshopImageError(
-      'UPLOAD_INTENT_STATE_CONFLICT',
-      'The entry-content upload is not ready to attach',
-    );
-    if (intent.state === 'expired') markExpectedRejection(error);
-    throw error;
-  }
-  if (intent.uploadDeadlineAt <= record.attachedAt) throw markExpectedRejection(new WorkshopImageError(
-    'UPLOAD_INTENT_EXPIRED',
-    'The entry-content upload has expired before attachment',
-  ));
-  const type = entryKindOfStored(intent.resourceKind);
-  if (type === 'script' && !record.scriptAuthoringEnabled) throw new WorkshopImageError(
-    'SCRIPT_AUTHORING_UNAVAILABLE',
-    'Script authoring is not available',
-  );
-  const [object] = await transaction
-    .select()
-    .from(workshopPrivateImageObjects)
-    .where(and(
-      eq(workshopPrivateImageObjects.privateObjectId, intent.resolvedPrivateObjectId),
-      eq(workshopPrivateImageObjects.packageRecordId, record.packageRecordId),
-      eq(workshopPrivateImageObjects.environment, record.environment),
-      eq(workshopPrivateImageObjects.resourceKind, intent.resourceKind),
-    ))
-    .for('update');
-  // Unlike an image, an equal resource may already back other entries.
-  if (!object || object.state !== 'active' || object.quotaReleasedAt !== null) {
-    throw new WorkshopImageError(
-      'PRIVATE_IMAGE_NOT_AVAILABLE',
-      'The entry-content resource is not referenceable',
-    );
-  }
-  return Object.freeze({
-    uploadIntentId: intent.uploadIntentId,
-    type,
-    source: {
-      kind: 'draft_private' as const,
-      privateObjectId: object.privateObjectId,
-      blobId: object.blobId,
-      byteLength: object.byteLength,
-    },
-  });
+function canonicalizeUuid(value: string): string {
+  return value.toLowerCase();
 }
 
 /**
- * Locks several uploads for one command in intent order, so concurrent
- * commands never wait on each other's intents crosswise, and returns them in
- * the requested order. Any refused upload refuses the whole command.
+ * Locks several uploads for one command in deterministic intent/object order,
+ * so concurrent commands never wait on each other's rows crosswise, and
+ * returns them in the requested order. Any refused upload refuses the whole
+ * command.
  */
 export async function lockAttachableEntryContents(
   transaction: ReadTransaction,
   record: AttachableEntryContentRecord & Readonly<{ uploadIntentIds: readonly string[] }>,
 ): Promise<readonly AttachableEntryContent[]> {
-  if (new Set(record.uploadIntentIds).size !== record.uploadIntentIds.length) {
+  if (record.uploadIntentIds.length === 0) return [];
+  const canonicalIds = record.uploadIntentIds.map(canonicalizeUuid);
+  if (new Set(canonicalIds).size !== canonicalIds.length) {
     throw new WorkshopImageError(
       'UPLOAD_INTENT_STATE_CONFLICT',
       'One entry-content upload cannot be attached twice',
     );
   }
+  const orderedIds = [...canonicalIds].sort();
+  const intentRows = await transaction
+    .select()
+    .from(workshopImageUploadIntents)
+    .where(and(
+      inArray(workshopImageUploadIntents.uploadIntentId, orderedIds),
+      inArray(workshopImageUploadIntents.resourceKind, WORKSHOP_STORED_ENTRY_RESOURCE_KINDS),
+      eq(workshopImageUploadIntents.ownerProfileId, record.ownerProfileId),
+      eq(workshopImageUploadIntents.draftId, record.draftId),
+      eq(workshopImageUploadIntents.environment, record.environment),
+    ))
+    .orderBy(asc(workshopImageUploadIntents.uploadIntentId))
+    .for('update');
+  const intentsById = new Map(
+    intentRows.map((row) => [canonicalizeUuid(row.uploadIntentId), row]),
+  );
+
+  const orderedObjectIds = [...new Set(
+    intentRows
+      .filter((row) => (
+        row.packageRecordId === record.packageRecordId
+        && row.state === 'ready'
+        && row.resolvedPrivateObjectId !== null
+      ))
+      .map((row) => canonicalizeUuid(row.resolvedPrivateObjectId!)),
+  )].sort();
+  const objectRows = orderedObjectIds.length === 0
+    ? []
+    : await transaction
+        .select()
+        .from(workshopPrivateImageObjects)
+        .where(and(
+          inArray(workshopPrivateImageObjects.privateObjectId, orderedObjectIds),
+          eq(workshopPrivateImageObjects.packageRecordId, record.packageRecordId),
+          eq(workshopPrivateImageObjects.environment, record.environment),
+        ))
+        .orderBy(asc(workshopPrivateImageObjects.privateObjectId))
+        .for('update');
+  const objectsById = new Map(
+    objectRows.map((row) => [canonicalizeUuid(row.privateObjectId), row]),
+  );
+
   const locked = new Map<string, AttachableEntryContent>();
-  for (const uploadIntentId of [...record.uploadIntentIds].sort()) {
-    locked.set(uploadIntentId, await lockAttachableEntryContent(transaction, { ...record, uploadIntentId }));
+  for (const uploadIntentId of orderedIds) {
+    const intent = intentsById.get(uploadIntentId);
+    if (!intent) throw markExpectedRejection(new WorkshopImageError(
+      'UPLOAD_INTENT_NOT_FOUND',
+      'The requested entry-content upload does not exist',
+    ));
+    if (intent.packageRecordId !== record.packageRecordId) throw new WorkshopImageError(
+      'UPLOAD_INTENT_NOT_FOUND',
+      'The requested entry-content upload does not exist',
+    );
+    if (intent.state !== 'ready' || intent.resolvedPrivateObjectId === null) {
+      const error = new WorkshopImageError(
+        'UPLOAD_INTENT_STATE_CONFLICT',
+        'The entry-content upload is not ready to attach',
+      );
+      if (intent.state === 'expired') markExpectedRejection(error);
+      throw error;
+    }
+    if (intent.uploadDeadlineAt <= record.attachedAt) throw markExpectedRejection(new WorkshopImageError(
+      'UPLOAD_INTENT_EXPIRED',
+      'The entry-content upload has expired before attachment',
+    ));
+    const type = entryKindOfStored(intent.resourceKind);
+    if (type === 'script' && !record.scriptAuthoringEnabled) throw new WorkshopImageError(
+      'SCRIPT_AUTHORING_UNAVAILABLE',
+      'Script authoring is not available',
+    );
+    const object = objectsById.get(canonicalizeUuid(intent.resolvedPrivateObjectId));
+    // Unlike an image, an equal resource may already back other entries.
+    if (
+      !object
+      || object.resourceKind !== intent.resourceKind
+      || object.state !== 'active'
+      || object.quotaReleasedAt !== null
+    ) {
+      throw new WorkshopImageError(
+        'PRIVATE_IMAGE_NOT_AVAILABLE',
+        'The entry-content resource is not referenceable',
+      );
+    }
+    locked.set(uploadIntentId, Object.freeze({
+      uploadIntentId: intent.uploadIntentId,
+      type,
+      source: {
+        kind: 'draft_private' as const,
+        privateObjectId: object.privateObjectId,
+        blobId: object.blobId,
+        byteLength: object.byteLength,
+      },
+    }));
   }
-  return record.uploadIntentIds.map((uploadIntentId) => locked.get(uploadIntentId)!);
+  return canonicalIds.map((uploadIntentId) => locked.get(uploadIntentId)!);
 }
 
 /**
@@ -166,7 +190,9 @@ export async function markEntryContentsAttached(
     attachedAt: Date;
   }>,
 ): Promise<void> {
-  for (const { uploadIntentId, entryId } of record.attachments) {
+  if (record.attachments.length === 0) return;
+  if (record.attachments.length === 1) {
+    const { uploadIntentId, entryId } = record.attachments[0]!;
     const [attached] = await transaction.update(workshopImageUploadIntents).set({
       state: 'attached',
       attachmentFingerprint: record.attachmentFingerprint,
@@ -175,11 +201,44 @@ export async function markEntryContentsAttached(
       attachedAt: record.attachedAt,
       updatedAt: record.attachedAt,
     }).where(and(
-      eq(workshopImageUploadIntents.uploadIntentId, uploadIntentId),
+      eq(workshopImageUploadIntents.uploadIntentId, canonicalizeUuid(uploadIntentId)),
       eq(workshopImageUploadIntents.state, 'ready'),
       sql`${workshopImageUploadIntents.uploadDeadlineAt} > clock_timestamp()`,
     )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
     if (!attached) throw markExpectedRejection(new WorkshopImageError(
+      'UPLOAD_INTENT_EXPIRED',
+      'The entry-content upload expired before the attachment committed',
+    ));
+    return;
+  }
+
+  const orderedAttachments = record.attachments
+    .map(({ uploadIntentId, entryId }) => ({
+      uploadIntentId: canonicalizeUuid(uploadIntentId),
+      entryUuid: entryUuid(entryId),
+    }))
+    .sort((left, right) => (
+      left.uploadIntentId < right.uploadIntentId ? -1 : left.uploadIntentId > right.uploadIntentId ? 1 : 0
+    ));
+  const values = orderedAttachments.map(
+    ({ uploadIntentId, entryUuid: targetEntryUuid }) => sql`(${uploadIntentId}::uuid, ${targetEntryUuid}::uuid)`,
+  );
+  const attached = await transaction.execute(sql`
+    update ${workshopImageUploadIntents} as intent
+    set state = 'attached',
+      attachment_fingerprint = ${record.attachmentFingerprint},
+      attached_entry_id = attachment.entry_id,
+      attached_draft_revision = ${record.draftRevision},
+      attached_at = ${record.attachedAt},
+      updated_at = ${record.attachedAt}
+    from (values ${sql.join(values, sql`, `)}) as attachment(upload_intent_id, entry_id)
+    where intent.upload_intent_id = attachment.upload_intent_id
+      and intent.state = 'ready'
+      and intent.upload_deadline_at > clock_timestamp()
+    returning intent.upload_intent_id
+  `);
+  if (attached.rows.length !== orderedAttachments.length) {
+    throw markExpectedRejection(new WorkshopImageError(
       'UPLOAD_INTENT_EXPIRED',
       'The entry-content upload expired before the attachment committed',
     ));
@@ -210,6 +269,7 @@ export async function readEntryContentAttachmentReplay(
   }>,
 ): Promise<EntryContentAttachmentReplay> {
   if (record.uploadIntentIds.length === 0) return { kind: 'none' };
+  const canonicalIds = record.uploadIntentIds.map(canonicalizeUuid);
   const rows = await transaction
     .select({
       uploadIntentId: workshopImageUploadIntents.uploadIntentId,
@@ -221,7 +281,7 @@ export async function readEntryContentAttachmentReplay(
     })
     .from(workshopImageUploadIntents)
     .where(and(
-      inArray(workshopImageUploadIntents.uploadIntentId, [...record.uploadIntentIds]),
+      inArray(workshopImageUploadIntents.uploadIntentId, canonicalIds),
       inArray(workshopImageUploadIntents.resourceKind, WORKSHOP_STORED_ENTRY_RESOURCE_KINDS),
       eq(workshopImageUploadIntents.ownerProfileId, record.ownerProfileId),
       eq(workshopImageUploadIntents.environment, record.environment),
@@ -230,11 +290,11 @@ export async function readEntryContentAttachmentReplay(
         eq(workshopImageUploadIntents.draftId, record.draftId),
       ),
     ));
-  const byId = new Map(rows.map((row) => [row.uploadIntentId, row]));
-  const attached = record.uploadIntentIds.map((uploadIntentId) => byId.get(uploadIntentId))
+  const byId = new Map(rows.map((row) => [canonicalizeUuid(row.uploadIntentId), row]));
+  const attached = canonicalIds.map((uploadIntentId) => byId.get(uploadIntentId))
     .filter((row) => row?.state === 'attached');
   if (attached.length === 0) return { kind: 'none' };
-  if (attached.length !== record.uploadIntentIds.length) return { kind: 'conflict' };
+  if (attached.length !== canonicalIds.length) return { kind: 'conflict' };
   const revision = attached[0]!.attachedDraftRevision;
   const entryIds: string[] = [];
   for (const row of attached) {

@@ -79,9 +79,7 @@ const appTurbo = {
   e2e: readJson<TurboConfig>('e2e/turbo.json'),
 } as const;
 const vercelConfigs = [
-  readJson<VercelConfig>('apps/wiki/vercel.json'),
   readJson<VercelConfig>('apps/scripts/vercel.json'),
-  readJson<VercelConfig>('apps/check-ip/vercel.json'),
 ];
 
 function scriptValues(pkg: PackageJson): string[] {
@@ -309,12 +307,9 @@ describe('monorepo operational safety', () => {
     for (const zone of ['WIKI', 'WORKSHOP']) {
       expect(cloudflare).toContain(`DAOYUAN_${zone}_PLATFORM_PROVIDER=cloudflare`);
     }
-    // Workshop is Cloudflare-only; the Vercel build keeps Wiki and excludes Workshop.
-    const vercel = rootPackage.scripts?.['build:vercel']?.split(/\s+/u);
-    expect(vercel).toContain('DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel');
-    expect(vercel).toContain('--filter=!@daoyuan/workshop');
-    expect(vercel?.some((part) => part.startsWith('DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=')))
-      .toBe(false);
+    expect(rootPackage.scripts).not.toHaveProperty('build:vercel');
+    expect(rootPackage.scripts).not.toHaveProperty('verify:vercel');
+    expect(rootPackage.scripts).not.toHaveProperty('verify:vercel:optional');
   });
 
   it('preserves the supported public commands without duplicating their implementations', () => {
@@ -510,9 +505,9 @@ describe('monorepo operational safety', () => {
         'SOURCE_DATE_EPOCH',
       ]));
     }
-    for (const buildEnv of [buildEnvByZone.wiki, buildEnvByZone.scripts]) {
-      expect(buildEnv).toContain('VERCEL_ENV');
-    }
+    expect(buildEnvByZone.scripts).toContain('VERCEL_ENV');
+    expect(buildEnvByZone.wiki).toContain('DAOYUAN_ENVIRONMENT');
+    expect(buildEnvByZone.wiki).not.toContain('VERCEL_ENV');
     expect(buildEnvByZone.workshop).toContain('DAOYUAN_ENVIRONMENT');
     expect(buildEnvByZone.workshop).not.toContain('VERCEL_ENV');
 
@@ -523,7 +518,6 @@ describe('monorepo operational safety', () => {
       'DAOYUAN_WIKI_PLATFORM_PROVIDER',
       'DAOYUAN_WORKSHOP_ZONE_ENABLED',
       'DAOYUAN_SCRIPTS_ZONE_ENABLED',
-      'NEXT_PUBLIC_ASSET_CDN_BASE_URL',
       'WORKSHOP_ZONE_ORIGIN',
       'SCRIPTS_ZONE_ORIGIN',
     ]));
@@ -1039,7 +1033,6 @@ describe('monorepo operational safety', () => {
       'verify:resolver-wasm',
       'pnpm build',
       'test:e2e:workshop-cloudflare-preview',
-      'verify:vercel:optional',
       'pnpm test:e2e:capabilities',
       'pnpm test:e2e:tavern-transport',
       'pnpm test:e2e:character-creator',
@@ -1065,11 +1058,34 @@ describe('monorepo operational safety', () => {
     expect(audit).toContain('--audit-level high');
     expect(verify).not.toMatch(/publish|release:script|db:migrate/u);
     expect(verify).not.toContain('pnpm build:vercel');
-    const vercel = rootPackage.scripts?.['verify:vercel'] ?? '';
-    expect(vercel).toContain('pnpm build:vercel');
-    expect(vercel).toContain('verify:route-runtime-boundaries --assume-fresh');
-    expect(vercel).not.toContain('@daoyuan/workshop');
     const prePushHook = readFileSync(resolve(root, '.husky/pre-push'), 'utf8');
     expect(prePushHook).toContain('pnpm verify:local');
+  });
+
+  it('keeps apps sharing cloudflare-runtime.d.ts aligned on compatibility date and flags', () => {
+    const runtimeHeader = readFileSync(
+      resolve(root, 'packages/config/tsconfig/cloudflare-runtime.d.ts'),
+      'utf8',
+    ).split('\n', 4).join('\n');
+    const headerMatch = runtimeHeader.match(
+      /^\/\/ Runtime types generated with workerd@[^\s]+ (\d{4}-\d{2}-\d{2})(.*)$/mu,
+    );
+    expect(headerMatch).not.toBeNull();
+    const expectedDate = headerMatch![1]!;
+    const expectedFlags = headerMatch![2]!.trim().split(/\s+/u).filter(Boolean).sort();
+
+    for (const appName of ['wiki', 'workshop', 'check-ip'] as const) {
+      const tsconfigText = readFileSync(
+        resolve(root, `apps/${appName}/tsconfig.cloudflare.json`),
+        'utf8',
+      );
+      if (!tsconfigText.includes('cloudflare-runtime.d.ts')) continue;
+      const wranglerText = readFileSync(resolve(root, `apps/${appName}/wrangler.jsonc`), 'utf8');
+      const dateMatch = wranglerText.match(/"compatibility_date"\s*:\s*"(\d{4}-\d{2}-\d{2})"/u);
+      const flagsMatch = wranglerText.match(/"compatibility_flags"\s*:\s*\[([^\]]*)\]/u);
+      expect(dateMatch?.[1], `${appName} compatibility_date`).toBe(expectedDate);
+      const appFlags = Array.from(flagsMatch?.[1]?.matchAll(/"([^"]+)"/gu) ?? [], (m) => m[1]).sort();
+      expect(appFlags, `${appName} compatibility_flags`).toEqual(expectedFlags);
+    }
   });
 });

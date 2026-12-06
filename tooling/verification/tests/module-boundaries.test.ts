@@ -7,6 +7,8 @@ import { selectEntryIds } from '@daoyuan/verification/module-boundaries/entry-se
 import { buildImportGraph } from '@daoyuan/build-analysis/import-graph';
 import { evaluateModuleBoundaries, expandEntryPatterns } from '@daoyuan/verification/module-boundaries/rules';
 
+import { createAreaLookup, findArea } from '../module-boundaries/import-policy';
+
 const emptyConfig: ModuleBoundaryConfig = {
   srcTopLevelRoots: ['src/app', 'src/modules', 'src/platform', 'src/shared', 'src/generated'],
   strictSourceRoots: ['src/modules', 'src/platform', 'src/shared', 'src/generated'],
@@ -19,6 +21,18 @@ const emptyConfig: ModuleBoundaryConfig = {
 };
 
 describe('module boundary verification', () => {
+  it('preserves first-declared area precedence for exact and nested paths', () => {
+    const parent = { id: 'parent', sourceRoot: 'src/search' };
+    const child = { id: 'child', sourceRoot: 'src/search/query' };
+    const duplicate = { ...child, id: 'second-child' };
+    for (const areas of [[parent, child, duplicate], [child, duplicate, parent], [duplicate, parent, child]]) {
+      const lookup = createAreaLookup(areas);
+      for (const file of ['src/search', 'src/search/query', 'src/search/query/index.ts', 'src/searchable']) {
+        expect(lookup(file)).toBe(findArea(file, areas));
+      }
+    }
+  });
+
   it('treats a top-level use-server module as a legal client graph stop', () => {
     usingProject({
       'src/app/client.ts': "'use client';\nimport { save } from './action';\nvoid save;\n",

@@ -162,17 +162,9 @@ export function planHighlightDiff(options: PlanHighlightDiffOptions): HighlightD
 
   // Kept ranges must not overlap insert ranges (ambiguous ownership / double-wrap risk).
   if (insert.length > 0 && keep.length > 0) {
-    const keepRanges = keep.map((item) => absoluteSpanRange(options.snapshot, item.span));
-    for (const span of insert) {
-      const range = absoluteSpanRange(options.snapshot, span);
-      if (!range) {
-        return { mode: 'full', reason: 'insert-range-unmapped', desiredSpans: desired };
-      }
-      for (const kept of keepRanges) {
-        if (kept && rangesOverlap(kept.start, kept.end, range.start, range.end)) {
-          return { mode: 'full', reason: 'keep-insert-overlap', desiredSpans: desired };
-        }
-      }
+    const conflict = firstInsertConflict(options.snapshot, keep.map((item) => item.span), insert);
+    if (conflict) {
+      return { mode: 'full', reason: conflict, desiredSpans: desired };
     }
   }
 
@@ -196,8 +188,56 @@ export function orderSpansByAbsoluteOffset(
     if (leftStart !== rightStart) {
       return leftStart - rightStart;
     }
-    return left.end - right.end;
+    return (runStarts.get(left.runId) ?? 0) + left.end - ((runStarts.get(right.runId) ?? 0) + right.end);
   });
+}
+
+/**
+ * Why inserting beside the kept spans is unsafe: the first insert, in order,
+ * that has no snapshot range or overlaps a kept range. Both lists keep the
+ * absolute-offset order of the desired spans, so one sweep finds every
+ * overlap: a kept range ending at or before an insert's start ends before
+ * every later insert too, and when any remaining kept range overlaps the
+ * insert, the earliest-starting one does.
+ */
+export function firstInsertConflict(
+  snapshot: NormalizedTextSnapshot,
+  keep: readonly CommittedTermSpan[],
+  insert: readonly CommittedTermSpan[],
+): 'insert-range-unmapped' | 'keep-insert-overlap' | undefined {
+  const keepRanges: { start: number; end: number }[] = [];
+  for (const span of keep) {
+    const range = absoluteSpanRange(snapshot, span);
+    if (range) {
+      keepRanges.push(range);
+    }
+  }
+  // Order holds unless runs share an id; then each insert checks every kept range.
+  let ordered = keepRanges.every((range, index) => index === 0 || keepRanges[index - 1].start <= range.start);
+  let previousStart = Number.NEGATIVE_INFINITY;
+  let nextKept = 0;
+  for (const span of insert) {
+    const range = absoluteSpanRange(snapshot, span);
+    if (!range) {
+      return 'insert-range-unmapped';
+    }
+    ordered &&= previousStart <= range.start;
+    previousStart = range.start;
+    if (!ordered) {
+      if (keepRanges.some((kept) => rangesOverlap(kept.start, kept.end, range.start, range.end))) {
+        return 'keep-insert-overlap';
+      }
+      continue;
+    }
+    while (nextKept < keepRanges.length && keepRanges[nextKept].end <= range.start) {
+      nextKept += 1;
+    }
+    const kept = keepRanges[nextKept];
+    if (kept && rangesOverlap(kept.start, kept.end, range.start, range.end)) {
+      return 'keep-insert-overlap';
+    }
+  }
+  return undefined;
 }
 
 export function termMatchesSpan(

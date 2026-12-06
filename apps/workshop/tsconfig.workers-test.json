@@ -6,6 +6,7 @@
   "include": [
     "vinext-worker-entry.d.ts",
     "worker-configuration.d.ts",
+    "../../packages/config/tsconfig/cloudflare-runtime.d.ts",
     "vitest.workers.config.ts",
     "src/**/*.workers.test.ts"
   ],

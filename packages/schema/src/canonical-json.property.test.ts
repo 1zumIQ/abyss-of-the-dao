@@ -1,0 +1,172 @@
+import fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+
+import {
+  decodeCanonicalBase64,
+  decodeCanonicalBase64Url,
+  encodeBase64Url,
+} from '@daoyuan/schema/base64';
+import {
+  assertStrictJson,
+  canonicalJsonByteLength,
+  canonicalJsonEquals,
+  canonicalizeJson,
+  canonicalizeParsedJson,
+  safeCanonicalJsonEquals,
+} from '@daoyuan/schema/canonical-json';
+import { isWellFormedUnicode } from '@daoyuan/schema/text';
+
+const wellFormedStringArb = fc
+  .oneof(
+    fc.string({ maxLength: 32 }),
+    fc.constantFrom(
+      '',
+      '__proto__',
+      'constructor',
+      'toString',
+      'hasOwnProperty',
+      '\u0000',
+      '\b\t\n\f\r"\\',
+      '\uE000',
+      '\u{10000}',
+      '\u{1F600}',
+      '道渊·林雪',
+    ),
+  )
+  .filter(isWellFormedUnicode);
+
+const strictJsonValueArb: fc.Arbitrary<unknown> = fc.letrec((tie) => ({
+  value: fc.oneof(
+    { depthSize: 'small' },
+    fc.constant(null),
+    fc.boolean(),
+    fc.double({ noNaN: true, noDefaultInfinity: true }).map((n) => (Object.is(n, -0) ? 0 : n)),
+    fc.integer(),
+    wellFormedStringArb,
+    fc.array(tie('value'), { maxLength: 6 }),
+    fc
+      .array(fc.tuple(wellFormedStringArb, tie('value')), { maxLength: 8 })
+      .map((entries) => {
+        const record: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
+        for (const [key, value] of entries) record[key] = value;
+        return record;
+      }),
+  ),
+})).value;
+
+function permuteKeysDeep(value: unknown, seed: number): unknown {
+  if (Array.isArray(value)) {
+    return value.map((item, index) => permuteKeysDeep(item, seed + index + 1));
+  }
+  if (typeof value !== 'object' || value === null) return value;
+  const keys = Object.keys(value);
+  const rotated = keys.length > 0
+    ? [...keys.slice(seed % keys.length), ...keys.slice(0, seed % keys.length)].reverse()
+    : keys;
+  const record: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
+  for (const key of rotated) {
+    record[key] = permuteKeysDeep((value as Record<string, unknown>)[key], seed + 7);
+  }
+  return record;
+}
+
+describe('RFC 8785 canonical JSON & canonical base64', () => {
+  it('exhaustively verifies all 65,536 single UTF-16 code units (63,488 valid, 2,048 lone surrogates rejected)', () => {
+    for (let unit = 0; unit <= 0xffff; unit += 1) {
+      const sample = String.fromCharCode(unit);
+      if (unit >= 0xd800 && unit <= 0xdfff) {
+        expect(isWellFormedUnicode(sample)).toBe(false);
+        expect(() => canonicalizeJson(sample)).toThrow(TypeError);
+        expect(() => canonicalizeParsedJson(sample)).toThrow(TypeError);
+        expect(() => canonicalJsonByteLength(sample)).toThrow(TypeError);
+      } else {
+        expect(isWellFormedUnicode(sample)).toBe(true);
+        const expected = JSON.stringify(sample);
+        expect(canonicalizeJson(sample)).toBe(expected);
+        expect(canonicalizeParsedJson(sample)).toBe(expected);
+        expect(canonicalJsonByteLength(sample)).toBe(Buffer.byteLength(expected, 'utf8'));
+      }
+    }
+  });
+
+  it('guarantees key-order invariance, parse idempotence, exact UTF-8 byte length, and equality equivalence', () => {
+    fc.assert(
+      fc.property(strictJsonValueArb, fc.nat(97), (value, rotationSeed) => {
+        const canonical = canonicalizeJson(value);
+        const permuted = permuteKeysDeep(value, rotationSeed);
+        const parsed = JSON.parse(canonical) as unknown;
+
+        expect(canonicalizeJson(permuted)).toBe(canonical);
+        expect(canonicalizeParsedJson(parsed)).toBe(canonical);
+        expect(canonicalizeJson(parsed)).toBe(canonical);
+        expect(canonicalJsonByteLength(value)).toBe(Buffer.byteLength(canonical, 'utf8'));
+        expect(canonicalJsonEquals(value, permuted)).toBe(true);
+        expect(safeCanonicalJsonEquals(value, permuted)).toBe(true);
+        expect(() => assertStrictJson(value)).not.toThrow();
+      }),
+      { numRuns: 200, seed: 20261206 },
+    );
+  });
+
+  it('orders astral keys before U+E000 by UTF-16 code units per RFC 8785 and normalizes -0 to 0', () => {
+    const obj: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
+    obj['\uE000'] = 1;
+    obj['\u{10000}'] = 2;
+    obj['__proto__'] = -0;
+    obj['constructor'] = 0;
+
+    const canonical = canonicalizeJson(obj);
+    expect(canonical).toBe('{"__proto__":0,"constructor":0,"\u{10000}":2,"\uE000":1}');
+    expect(canonicalJsonEquals(-0, 0)).toBe(true);
+  });
+
+  it('rejects non-finite numbers, sparse arrays, getters, circular graphs, and lone surrogates without invoking getters', () => {
+    let getterInvoked = false;
+    const withGetter = Object.defineProperty({}, 'x', {
+      enumerable: true,
+      get() {
+        getterInvoked = true;
+        return 1;
+      },
+    });
+    expect(() => canonicalizeJson(withGetter)).toThrow(TypeError);
+    expect(safeCanonicalJsonEquals(withGetter, { x: 1 })).toBe(false);
+    expect(getterInvoked).toBe(false);
+
+    const cyclic: Record<string, unknown> = {};
+    cyclic.self = cyclic;
+    expect(() => canonicalizeJson(cyclic)).toThrow(TypeError);
+    expect(safeCanonicalJsonEquals(cyclic, {})).toBe(false);
+
+    for (const nonFinite of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      expect(() => canonicalizeJson(nonFinite)).toThrow(TypeError);
+      expect(safeCanonicalJsonEquals(nonFinite, 0)).toBe(false);
+    }
+
+    const sparse = new Array<number>(2);
+    sparse[1] = 1;
+    expect(() => canonicalizeJson(sparse)).toThrow(TypeError);
+  });
+
+  it('proves canonical Base64URL and standard Base64 round-trip bijection and rejects non-canonical trailing bits', () => {
+    fc.assert(
+      fc.property(fc.uint8Array({ minLength: 0, maxLength: 192 }), (bytes) => {
+        const encodedUrl = encodeBase64Url(bytes);
+        expect(decodeCanonicalBase64Url(encodedUrl)).toEqual(bytes);
+
+        const encodedStd = Buffer.from(bytes).toString('base64');
+        expect(decodeCanonicalBase64(encodedStd)).toEqual(bytes);
+
+        // Non-canonical trailing padding bits when byteLength % 3 !== 0 must be rejected.
+        if (bytes.length % 3 !== 0 && encodedUrl.length > 0) {
+          const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+          const lastIdx = alphabet.indexOf(encodedUrl[encodedUrl.length - 1]!);
+          const flippedLast = alphabet[lastIdx ^ 1]!;
+          const nonCanonical = `${encodedUrl.slice(0, -1)}${flippedLast}`;
+          expect(decodeCanonicalBase64Url(nonCanonical)).toBeNull();
+        }
+      }),
+      { numRuns: 200, seed: 20261207 },
+    );
+  });
+});

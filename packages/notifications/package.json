@@ -44,14 +44,15 @@
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "esbuild": "catalog:",
     "eslint": "catalog:",
+    "fast-check": "catalog:",
     "jsdom": "catalog:",
+    "miniflare": "catalog:",
     "react-dom": "catalog:",
+    "tailwindcss": "catalog:",
     "tsrs": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:",
-    "tailwindcss": "catalog:",
-    "esbuild": "catalog:",
-    "miniflare": "catalog:"
+    "vitest": "catalog:"
   }
 }

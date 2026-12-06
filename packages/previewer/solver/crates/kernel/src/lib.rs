@@ -1191,4 +1191,116 @@ mod tests {
         assert_eq!(model.node_id(model.root), ROOT_NODE_ID);
         assert!(model.node_ids.contains(&conflict_token_id(0)));
     }
+
+    /// Independent brute-force assignment oracle for bounded formal verification.
+    /// Enumerates all subsets of nodes (each version 1 or absent) and checks whether
+    /// at least one subset satisfies every root requirement, transitive dependency,
+    /// and conflict exclusion.
+    fn oracle_satisfiable_3_node(root_mask: u8, edge_bits: u16) -> bool {
+        // 6 ordered pairs (i, j) with i != j:
+        // (0,1), (0,2), (1,0), (1,2), (2,0), (2,1).
+        // Each pair has 2 bits: bit 0 = dependency i->j, bit 1 = conflict i->j.
+        const PAIRS: [(usize, usize); 6] = [(0, 1), (0, 2), (1, 0), (1, 2), (2, 0), (2, 1)];
+        'candidate: for subset in 0u8..8u8 {
+            if (subset & root_mask) != root_mask {
+                continue;
+            }
+            for (pair_idx, &(src, dst)) in PAIRS.iter().enumerate() {
+                let code = (edge_bits >> (pair_idx * 2)) & 0b11;
+                let has_dep = (code & 0b01) != 0;
+                let has_conflict = (code & 0b10) != 0;
+                let src_on = ((subset >> src) & 1) != 0;
+                let dst_on = ((subset >> dst) & 1) != 0;
+                if src_on && has_dep && !dst_on {
+                    continue 'candidate;
+                }
+                if src_on && dst_on && has_conflict {
+                    continue 'candidate;
+                }
+            }
+            return true;
+        }
+        false
+    }
+
+    #[test]
+    fn exhaustively_proves_soundness_and_completeness_on_all_32768_three_node_graphs() {
+        const NAMES: [&str; 3] = ["a", "b", "c"];
+        const PAIRS: [(usize, usize); 6] = [(0, 1), (0, 2), (1, 0), (1, 2), (2, 0), (2, 1)];
+        let mut resolved_count = 0usize;
+        let mut unsat_count = 0usize;
+
+        for root_mask in 0u8..8u8 {
+            for edge_bits in 0u16..4096u16 {
+                let mut roots = Vec::new();
+                for (idx, name) in NAMES.iter().enumerate() {
+                    if ((root_mask >> idx) & 1) != 0 {
+                        roots.push(constraint(name, &[1]));
+                    }
+                }
+                let mut deps: [Vec<ConstraintInput>; 3] = [Vec::new(), Vec::new(), Vec::new()];
+                let mut conflicts: [Vec<ConstraintInput>; 3] = [Vec::new(), Vec::new(), Vec::new()];
+                for (pair_idx, &(src, dst)) in PAIRS.iter().enumerate() {
+                    let code = (edge_bits >> (pair_idx * 2)) & 0b11;
+                    if (code & 0b01) != 0 {
+                        deps[src].push(constraint(NAMES[dst], &[1]));
+                    }
+                    if (code & 0b10) != 0 {
+                        conflicts[src].push(constraint(NAMES[dst], &[1]));
+                    }
+                }
+                let req = input(
+                    roots,
+                    (0..3)
+                        .map(|i| {
+                            node(
+                                NAMES[i],
+                                vec![version(1, deps[i].clone(), conflicts[i].clone())],
+                                &[1],
+                            )
+                        })
+                        .collect(),
+                );
+                let oracle_sat = oracle_satisfiable_3_node(root_mask, edge_bits);
+                let output = solve(&serde_json::to_string(&req).unwrap());
+                match output {
+                    SolveOutput::Resolved { selections, .. } => {
+                        assert!(oracle_sat, "soundness violation at root={root_mask} edges={edge_bits}");
+                        let mut sel_mask = 0u8;
+                        for sel in selections {
+                            let idx = NAMES.iter().position(|&n| n == sel.node_id).unwrap();
+                            assert_eq!(sel.version_id, 1);
+                            assert_eq!(
+                                (sel_mask >> idx) & 1,
+                                0,
+                                "duplicate selection for {} at root={root_mask} edges={edge_bits}",
+                                sel.node_id
+                            );
+                            sel_mask |= 1 << idx;
+                        }
+                        assert_eq!(sel_mask & root_mask, root_mask);
+                        for (pair_idx, &(src, dst)) in PAIRS.iter().enumerate() {
+                            let code = (edge_bits >> (pair_idx * 2)) & 0b11;
+                            if ((sel_mask >> src) & 1) != 0 {
+                                if (code & 0b01) != 0 {
+                                    assert_ne!((sel_mask >> dst) & 1, 0);
+                                }
+                                if (code & 0b10) != 0 {
+                                    assert_eq!((sel_mask >> dst) & 1, 0);
+                                }
+                            }
+                        }
+                        resolved_count += 1;
+                    }
+                    SolveOutput::Unsatisfiable { .. } => {
+                        assert!(!oracle_sat, "completeness violation at root={root_mask} edges={edge_bits}");
+                        unsat_count += 1;
+                    }
+                    other => panic!("unexpected solver status {other:?}"),
+                }
+            }
+        }
+        assert_eq!(resolved_count + unsat_count, 32_768);
+        assert!(resolved_count > 0 && unsat_count > 0);
+    }
 }
