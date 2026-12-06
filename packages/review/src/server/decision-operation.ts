@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
+import { safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { workshopScriptEntryIds } from '@daoyuan/domain/entry-content/facts';
 import { reviewFeedbackSchemaV1 } from '@daoyuan/review/domain/feedback';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
@@ -116,13 +116,7 @@ export function createWorkshopReviewFeedbackBodyOpener<Transaction>(options: Rea
   };
 }
 
-function canonicalEqual(left: unknown, right: unknown): boolean {
-  try {
-    return canonicalJsonEquals(left, right);
-  } catch {
-    return false;
-  }
-}
+const canonicalEqual = safeCanonicalJsonEquals;
 
 function replayMatches(
   existing: ReviewDecisionReadModelV1,

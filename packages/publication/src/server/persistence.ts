@@ -1,5 +1,6 @@
 import 'server-only';
 
+import type { WorkshopTransactionRunner } from '@daoyuan/database/workshop/contract';
 import type { NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import type { TrustedCatalogSnapshotDataV2 } from '@daoyuan/domain/resolution/contracts';
@@ -381,6 +382,4 @@ export interface WorkshopPublicationPersistence<Transaction> {
   ): Promise<PublicationPersistenceResult<Readonly<{ changed: boolean }>>>;
 }
 
-export type WorkshopPublicationTransactionRunner<Transaction> = <Result>(
-  operation: (transaction: Transaction) => Promise<Result>,
-) => Promise<Result>;
+export type WorkshopPublicationTransactionRunner<Transaction> = WorkshopTransactionRunner<Transaction>;

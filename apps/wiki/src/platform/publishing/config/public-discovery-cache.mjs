@@ -5,14 +5,7 @@ export const PUBLIC_METADATA_DISCOVERY_PATHS = Object.freeze([
 export const PUBLIC_DISCOVERY_BROWSER_CACHE_CONTROL = 'public, max-age=0, must-revalidate';
 export const PUBLIC_DISCOVERY_CDN_CACHE_CONTROL = 'public, s-maxage=3600';
 
-/**
- * @param {'cloudflare' | 'vercel'} platformProvider
- */
-export function createPublicMetadataDiscoveryHeaderRules(platformProvider) {
-  const cdnCacheControlHeader = platformProvider === 'cloudflare'
-    ? 'Cloudflare-CDN-Cache-Control'
-    : 'Vercel-CDN-Cache-Control';
-
+export function createPublicMetadataDiscoveryHeaderRules() {
   return PUBLIC_METADATA_DISCOVERY_PATHS.map((source) => ({
     source,
     headers: [
@@ -21,7 +14,7 @@ export function createPublicMetadataDiscoveryHeaderRules(platformProvider) {
         value: PUBLIC_DISCOVERY_BROWSER_CACHE_CONTROL,
       },
       {
-        key: cdnCacheControlHeader,
+        key: 'Cloudflare-CDN-Cache-Control',
         value: PUBLIC_DISCOVERY_CDN_CACHE_CONTROL,
       },
     ],

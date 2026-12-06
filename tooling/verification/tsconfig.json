@@ -15,7 +15,6 @@
     "tests",
     "vitest.config.ts",
     "check-affected.ts",
-    "run-optional-vercel.ts",
     "../../e2e/module-boundaries.ts",
     "../../apps/*/module-boundaries.ts",
     "../../packages/*/module-boundaries.ts",

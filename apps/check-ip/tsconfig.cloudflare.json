@@ -9,6 +9,7 @@
   },
   "include": [
     "vinext-worker-entry.d.ts",
+    "../../packages/config/tsconfig/cloudflare-runtime.d.ts",
     "worker-configuration.d.ts",
     "src/app/cloudflare-worker.ts",
     "vite.config.ts",

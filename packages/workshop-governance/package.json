@@ -54,6 +54,7 @@
     "@types/pg": "catalog:",
     "@types/semver": "catalog:",
     "eslint": "catalog:",
+    "fast-check": "catalog:",
     "pg": "catalog:",
     "tsrs": "catalog:",
     "typescript": "catalog:",

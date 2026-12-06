@@ -5,7 +5,9 @@ import {
   type CardManifestEnvelopeV1,
   type SourceContentHash,
 } from './contracts';
-import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeParsedJson } from '@daoyuan/schema/canonical-json';
+
+const UTF8_ENCODER = new TextEncoder();
 
 /**
  * Returns the RFC 8785 JCS representation of the normalized current envelope.
@@ -14,14 +16,21 @@ import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
  */
 export function canonicalizeCardManifest(manifestInput: unknown): string {
   const normalizedEnvelope: CardManifestEnvelopeV1 = cardManifestCodec.decode(manifestInput);
-  return canonicalizeJson(normalizedEnvelope);
+  return canonicalizeParsedJson(normalizedEnvelope);
+}
+
+/** Computes the immutable CardManifest identity for an already-decoded envelope. */
+export async function computeDecodedCardManifestHash(
+  envelope: CardManifestEnvelopeV1,
+): Promise<SourceContentHash> {
+  const canonical = canonicalizeParsedJson(envelope);
+  const bytes = UTF8_ENCODER.encode(canonical);
+  return sourceContentHashSchema.parse(`sha256:${await digestSha256Hex(bytes)}`);
 }
 
 /** Computes the immutable CardManifest identity used by resolver snapshots. */
 export async function computeCardManifestHash(
   manifestInput: unknown,
 ): Promise<SourceContentHash> {
-  const canonical = canonicalizeCardManifest(manifestInput);
-  const bytes = new TextEncoder().encode(canonical);
-  return sourceContentHashSchema.parse(`sha256:${await digestSha256Hex(bytes)}`);
+  return computeDecodedCardManifestHash(cardManifestCodec.decode(manifestInput));
 }

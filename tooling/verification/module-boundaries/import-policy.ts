@@ -297,10 +297,21 @@ function denied(rule: ImportPolicyRuleId, detail: string): ImportPolicyVerdict {
 }
 
 export function createAreaLookup<T extends PolicyArea>(areas: readonly T[]) {
+  const roots = new Map<string, number>();
+  areas.forEach(({ sourceRoot }, index) => {
+    if (!roots.has(sourceRoot)) roots.set(sourceRoot, index);
+  });
   const cache = new Map<string, T | undefined>();
   return (file: string): T | undefined => {
-    if (!cache.has(file)) cache.set(file, findArea(file, areas));
-    return cache.get(file);
+    if (cache.has(file)) return cache.get(file);
+    let first = roots.get(file);
+    for (let slash = file.indexOf('/'); slash >= 0; slash = file.indexOf('/', slash + 1)) {
+      const index = roots.get(file.slice(0, slash));
+      if (index !== undefined && (first === undefined || index < first)) first = index;
+    }
+    const area = first === undefined ? undefined : areas[first];
+    cache.set(file, area);
+    return area;
   };
 }
 

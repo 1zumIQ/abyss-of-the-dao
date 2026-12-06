@@ -351,3 +351,12 @@ export function canonicalJsonEquals(left: unknown, right: unknown): boolean {
   measure(left, state, sizes, false);
   return left === right || compareValidatedLeft(left, right, state, sizes);
 }
+
+/** Like `canonicalJsonEquals`, returning `false` instead of throwing when either input is not strict JSON. */
+export function safeCanonicalJsonEquals(left: unknown, right: unknown): boolean {
+  try {
+    return canonicalJsonEquals(left, right);
+  } catch {
+    return false;
+  }
+}

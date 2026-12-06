@@ -22,7 +22,6 @@ const projects: Readonly<Record<string, readonly string[]>> = {
     'development-launchers',
     'development-ports',
     'module-boundaries',
-    'optional-vercel',
     'playwright-selection',
     'react-compiler-lint',
     'workshop-auth-preview',

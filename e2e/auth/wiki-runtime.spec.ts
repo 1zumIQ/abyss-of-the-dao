@@ -5,9 +5,7 @@ import {
 } from '@daoyuan/auth/contracts';
 import { expect, test } from '@playwright/test';
 
-const provider = process.env.DAOYUAN_WIKI_PLATFORM_PROVIDER ?? 'vercel';
-
-test('serves the Wiki login contract from the selected framework runtime', async ({
+test('serves the Wiki login contract from the Cloudflare framework runtime', async ({
   baseURL,
   request,
 }) => {
@@ -17,24 +15,13 @@ test('serves the Wiki login contract from the selected framework runtime', async
     authenticated: false,
     reason: 'cookie-missing',
   });
-  const selectedCacheHeader = provider === 'cloudflare'
-    ? 'cloudflare-cdn-cache-control'
-    : 'vercel-cdn-cache-control';
-  const otherCacheHeader = provider === 'cloudflare'
-    ? 'vercel-cdn-cache-control'
-    : 'cloudflare-cdn-cache-control';
-  if (provider === 'cloudflare') {
-    // Completed-response admission owns the final policy on GET responses.
-    expect(session.headers()['cache-control']).toContain('no-store');
-    expect(session.headers()['cache-control']).not.toContain('public');
-    expect(session.headers()[selectedCacheHeader]).toBeUndefined();
-    expect(session.headers()['cdn-cache-control']).toBeUndefined();
-    expect(session.headers()['cache-tag']).toBeUndefined();
-  } else {
-    expect(session.headers()['cache-control']).toBe('private, no-store');
-    expect(session.headers()[selectedCacheHeader]).toBe('no-store');
-  }
-  expect(session.headers()[otherCacheHeader]).toBeUndefined();
+  // Completed-response admission owns the final policy on GET responses.
+  expect(session.headers()['cache-control']).toContain('no-store');
+  expect(session.headers()['cache-control']).not.toContain('public');
+  expect(session.headers()['cloudflare-cdn-cache-control']).toBeUndefined();
+  expect(session.headers()['vercel-cdn-cache-control']).toBeUndefined();
+  expect(session.headers()['cdn-cache-control']).toBeUndefined();
+  expect(session.headers()['cache-tag']).toBeUndefined();
 
   const cookieProbe = await request.post('/api/auth/embed/cookie-probe', {
     data: encodeEmbedCookieProbeRequest({ operation: 'issue' }),
@@ -45,9 +32,7 @@ test('serves the Wiki login contract from the selected framework runtime', async
   });
   expect(cookieProbe.status()).toBe(200);
   expect(cookieProbe.headers()['cache-control']).toBe('private, no-store');
-  expect(cookieProbe.headers()[selectedCacheHeader]).toBe(
-    provider === 'cloudflare' ? undefined : 'no-store',
-  );
+  expect(cookieProbe.headers()['cloudflare-cdn-cache-control']).toBeUndefined();
   expect(decodeEmbedCookieProbeResponse(await cookieProbe.json())).toMatchObject({
     operation: 'issued',
     challenge: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/u),

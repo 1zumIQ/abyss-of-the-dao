@@ -1,3 +1,4 @@
+import { diff as referenceDiff } from 'jsondiffpatch';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -17,8 +18,8 @@ import {
   validationTestIds,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
 
-import { createReviewDiff, createReviewDiffMetadata } from './diff-engine';
-import { projectSubmissionForReviewDiff } from './diff-projection';
+import { createReviewDiff, createReviewDiffFromProjections, createReviewDiffMetadata } from './diff-engine';
+import { projectSubmissionForReviewDiff, type ReviewDiffEntryProjectionV1 } from './diff-projection';
 
 const secondEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac1';
 const secondAssetHash = 'e'.repeat(64);
@@ -122,6 +123,51 @@ function withReviewContent(options: Readonly<{
 }
 
 describe('Workshop review diff projection', () => {
+  it.each<[ReviewDiffEntryProjectionV1['content'], ReviewDiffEntryProjectionV1['content'], object]>([
+    [{}, { _t: 'a' }, { kind: 'added', pointer: '/content/data/_t', after: 'a' }],
+    [{ _t: 'a' }, {}, { kind: 'removed', pointer: '/content/data/_t', before: 'a' }],
+    [{ _t: 'a' }, { _t: 'b' }, { kind: 'changed', pointer: '/content/data/_t', before: 'a', after: 'b' }],
+    [{ _t: { value: 1 } }, { _t: { value: 2 } }, { kind: 'changed', pointer: '/content/data/_t/value', before: 1, after: 2 }],
+    [{ _t: [1] }, { _t: [2] }, { kind: 'changed', pointer: '/content/data/_t', before: [1], after: [2] }],
+  ])('retains authored _t changes in entry fields (%j to %j)', (before, after, field) => {
+    const base = projectSubmissionForReviewDiff(withReviewContent());
+    const entry = base.entries[0];
+    const project = (data: ReviewDiffEntryProjectionV1['content']) => ({
+      ...base, entries: [{ ...entry, type: 'script' as const, orderGroup: 'script' as const, content: { data } }],
+    });
+    const diff = createReviewDiffFromProjections({ baseline: project(before), current: project(after) });
+    expect(diff.entryChanges).toMatchObject([{ entryId: entry.entryId, fields: [field] }]);
+  });
+
+  it('matches jsondiffpatch move identities across permutation ties, insertions and deletions', () => {
+    const base = projectSubmissionForReviewDiff(withReviewContent());
+    const project = (ids: number[]) => ({
+      ...base, entries: ids.map((id, order) => ({
+        ...base.entries[0], entryId: `entry_01890d57-02d8-7cc1-98a1-123456789ac${id}`, order,
+      })),
+    });
+    function check(before: number[], after: number[]) {
+      const baseline = project(before);
+      const current = project(after);
+      const ids = baseline.entries.map((entry) => entry.entryId);
+      const delta = referenceDiff(ids, current.entries.map((entry) => entry.entryId));
+      const expected = Object.entries(delta ?? {}).flatMap(([key, value]) =>
+        key.startsWith('_') && Array.isArray(value) && value[2] === 3 ? [ids[Number(key.slice(1))]] : []);
+      const changes = createReviewDiffFromProjections({ baseline, current }).entryChanges;
+      expect(changes.flatMap((change) => change.kind === 'changed' && change.moved ? [change.entryId] : []))
+        .toEqual([...new Set(expected)].sort());
+    }
+    function permute(prefix: number[], rest: number[]) {
+      if (rest.length === 0) {
+        check([0, 1, 2, 3, 4], prefix);
+        check([0, 1, 5, 3, 4], prefix);
+      }
+      for (const id of rest) permute([...prefix, id], rest.filter((other) => other !== id));
+    }
+    permute([], [0, 1, 2, 3, 4]);
+    check([0, 1, 0, 3], [3, 0, 1, 0]);
+  });
+
   it('includes preset fields and explicit preset ordering without turning them into runtime entries', () => {
     const baseline = withReviewContent();
     const presetId = 'entry_01890d57-02d8-7cc1-98a1-123456789af1';

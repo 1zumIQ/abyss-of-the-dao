@@ -469,15 +469,6 @@ function readSourceArrays(snapshot: LocalSnapshotV1): Readonly<{
   return { worldbooks, regexes } as const;
 }
 
-function sourceProjection(
-  snapshot: LocalSnapshotV1,
-  source: InstalledPackageMarkerSourceV1,
-) {
-  return previewerEntrySource(source.kind).projections(snapshot).find(
-    ({ sourceIndex }) => sourceIndex === source.sourceIndex,
-  );
-}
-
 function locateSource(
   snapshot: LocalSnapshotV1,
   claims: ReadonlyMap<string, InstalledPackageReleaseRecognitionV1['entries'][number]>,
@@ -657,7 +648,7 @@ function resolveUnrecordedLedgerRegex(
   installed: CapturedInstalledPackageV1,
   entryId: string,
   recordedRegexId: string,
-  signed: WorkshopTavernSignedRegexEvidenceV1 | null,
+  signed: WorkshopTavernSignedRegexEvidenceV1,
 ): WorkshopTavernUnrecordedLedgerRegexResultV1 {
   return resolveWorkshopTavernUnrecordedLedgerRegexV1({
     release: {
@@ -680,6 +671,20 @@ type SplitLedgerRegexesV1 = Readonly<{
   recordedRegexIds: ReadonlyMap<string, string>;
 }>;
 
+function indexRegexClaims(snapshot: LocalSnapshotV1, installed: CapturedInstalledPackageV1) {
+  const entriesById = new Map<string, CapturedInstalledPackageV1['entries'][number]>();
+  for (const entry of installed.entries) {
+    if (!entriesById.has(entry.entryId)) entriesById.set(entry.entryId, entry);
+  }
+  const located = new Map<number, boolean>();
+  for (const { sourceIndex, locator } of previewerEntrySource('regex').projections(snapshot)) {
+    if (!located.has(sourceIndex)) located.set(sourceIndex, Boolean(locator));
+  }
+  const context = unrecordedLedgerRegexContext(snapshot);
+  const observedIds = new Set(context.observedRegexes.map(({ id }) => id));
+  return { entriesById, located, context, observedIds };
+}
+
 function splitLedgerRegexes(
   snapshot: LocalSnapshotV1,
   recognition: InstalledPackageReleaseRecognitionV1,
@@ -698,28 +703,18 @@ function splitLedgerRegexes(
   ) {
     return null;
   }
-  const context = unrecordedLedgerRegexContext(snapshot);
+  let index: ReturnType<typeof indexRegexClaims> | undefined;
   const recordedRegexIds = new Map<string, string>();
   for (const claim of recognition.entries) {
     const source = claim.sources.length === 1 ? claim.sources[0] : undefined;
-    const recorded = ledgerRegexEntry(installed.entries.find(
-      ({ entryId }) => entryId === claim.entryId,
-    ));
-    if (source?.kind !== 'regex' || !recorded) continue;
-    if (
-      sourceProjection(snapshot, source)?.locator
-      && resolveUnrecordedLedgerRegex(
-        context,
-        installed,
-        claim.entryId,
-        recorded.regexId,
-        null,
-      ).status !== 'recorded-present'
-    ) {
+    if (source?.kind !== 'regex') continue;
+    index ??= indexRegexClaims(snapshot, installed);
+    const recorded = ledgerRegexEntry(index.entriesById.get(claim.entryId));
+    if (recorded && index.located.get(source.sourceIndex) && !index.observedIds.has(recorded.regexId)) {
       recordedRegexIds.set(claim.entryId, recorded.regexId);
     }
   }
-  return { installed, context, recordedRegexIds };
+  return index ? { installed, context: index.context, recordedRegexIds } : null;
 }
 
 /**
