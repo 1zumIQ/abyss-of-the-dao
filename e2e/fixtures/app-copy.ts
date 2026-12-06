@@ -36,8 +36,10 @@ export const wikiChrome = catalog({
 
 /** apps/wiki/src/features/lore/messages.ts */
 export const wikiLore = catalog({
+  loreCategories: 'Lore categories',
   loreContent: 'Lore content',
   noMatchingLore: 'No matching lore entries',
+  viewCategory: 'View category',
 });
 
 /** apps/wiki/src/app/[locale]/[version]/fortunes/_components/messages.ts */
