@@ -1,3 +1,4 @@
+import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
 
 import {
@@ -141,17 +142,6 @@ function classifySnapshotFailure(
   return asWorkshopRegistrySnapshotUnavailableError(error, fallback);
 }
 
-function deepFreeze<Output>(value: Output): Output {
-  const visited = new WeakSet<object>();
-  const freeze = (input: unknown): void => {
-    if (typeof input !== 'object' || input === null || visited.has(input)) return;
-    visited.add(input);
-    for (const child of Object.values(input)) freeze(child);
-    Object.freeze(input);
-  };
-  freeze(value);
-  return value;
-}
 
 function createSnapshotHandle(
   descriptor: RegistrySnapshotDescriptor,
@@ -279,7 +269,7 @@ async function verifyCompleteSnapshotBytes(
   } catch (error) {
     throw asWorkshopRegistrySnapshotUnavailableError(error, 'INDEX_INTEGRITY_INVALID');
   }
-  const index = deepFreeze(verifiedIndex.current);
+  const index = verifiedIndex.current;
   return Object.freeze({
     handle: createSnapshotHandle(
       verifiedDescriptor.descriptor,

@@ -41,6 +41,8 @@ vi.mock('@daoyuan/editor/authoring/server/section-read-query', () => ({
   readAuthoringStyleList: vi.fn(),
 }));
 
+import { expectPrivateNoStore } from '@/app/workshop/api/_lib/__tests__/handler-http';
+
 import { getWorkshopAuthoringDashboardPage } from './dashboard-read-handler';
 import { createUnprovisionedAuthoringDashboardPage, type WorkshopAuthoringDashboardQueryV1 } from '@daoyuan/editor/authoring/domain/dashboard-page';
 import { workshopDraftSectionReads } from '@daoyuan/editor/authoring/server/section-reads';
@@ -111,7 +113,7 @@ describe('Workshop authoring read HTTP handlers', () => {
     );
 
     expect(response.status).toBe(200);
-    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expectPrivateNoStore(response);
     await expect(response.json()).resolves.toEqual({ schemaVersion: 1, data: basic });
   });
 

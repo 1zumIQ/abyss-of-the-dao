@@ -282,32 +282,32 @@ function rematchFromUnstableSuffix(args: {
 } {
   const unstable = args.capabilities.unstableSuffixLength;
   const maxTermLength = args.capabilities.maxTermLength;
-  const searchFromByRun = args.summary.matchableRuns.map((_, runIndex) => {
-    const previousRun = args.previous.lastSnapshot.matchableRuns[runIndex];
-    if (!previousRun) {
-      return 0;
-    }
-
-    // Pure right-append can only extend the terminal matchable run. Earlier
-    // runs are closed by a semantic/forced boundary and stay fully stable.
-    return runIndex === args.summary.matchableRuns.length - 1
-      ? computeSearchFrom(previousRun.text.length, unstable, maxTermLength)
-      : previousRun.text.length;
-  });
+  const terminalRunIndex = args.summary.matchableRuns.length - 1;
+  // Pure right-append can only extend the terminal matchable run. Earlier
+  // runs are closed by a semantic/forced boundary and stay fully stable.
   const retainBeforeByRun = args.summary.matchableRuns.map((_, runIndex) => {
     const previousRun = args.previous.lastSnapshot.matchableRuns[runIndex];
     if (!previousRun) {
       return 0;
     }
-    return runIndex === args.summary.matchableRuns.length - 1
+    return runIndex === terminalRunIndex
       ? computeRetainBefore(previousRun.text.length, unstable)
       : previousRun.text.length;
   });
   const retained: CommittedTermSpan[] = [];
+  const previousRunIndexById = new Map<string, number>();
+  args.previous.lastSnapshot.matchableRuns.forEach((run, runIndex) => {
+    if (!previousRunIndexById.has(run.id)) {
+      previousRunIndexById.set(run.id, runIndex);
+    }
+  });
+  // The end of the last retained span of each run, where the full scan has
+  // just accepted a span and holds no pending candidate.
+  const retainedEndByRunId = new Map<string, number>();
 
   for (const span of args.previous.committedSpans) {
-    const runIndex = args.previous.lastSnapshot.matchableRuns.findIndex((run) => run.id === span.runId);
-    if (runIndex < 0) {
+    const runIndex = previousRunIndexById.get(span.runId);
+    if (runIndex === undefined) {
       continue;
     }
     const previousRun = args.previous.lastSnapshot.matchableRuns[runIndex];
@@ -316,14 +316,14 @@ function rematchFromUnstableSuffix(args: {
       continue;
     }
     // Closed runs retain every committed span. The terminal run retains spans
-    // before its old unstable boundary; the overlap search may see some of
-    // these again, so matching below reserves duplicate allowance for them.
+    // before its old unstable boundary; the rematch below starts after them.
     const retainBefore = retainBeforeByRun[runIndex] ?? 0;
     if (span.end <= retainBefore) {
       retained.push({
         ...span,
         runId: nextRun.id,
       });
+      retainedEndByRunId.set(nextRun.id, Math.max(retainedEndByRunId.get(nextRun.id) ?? 0, span.end));
     }
   }
 
@@ -343,30 +343,21 @@ function rematchFromUnstableSuffix(args: {
     });
     stableBoundaries[nextRun.id] = stableEnd;
 
-    const searchFrom = searchFromByRun[runIndex] ?? 0;
+    const retainBefore = retainBeforeByRun[runIndex] ?? 0;
+    const searchFrom = runIndex === terminalRunIndex
+      ? computeSearchFrom(retainBefore, maxTermLength, retainedEndByRunId.get(nextRun.id) ?? 0)
+      : retainBefore;
 
     const budget = Math.max(0, args.maxMatches - nextSpans.length);
     if (budget > 0 && searchFrom < fullText.length) {
-      const rematchText = fullText.slice(searchFrom);
-      const duplicateAllowance = nextSpans.filter((span) => (
-        span.runId === nextRun.id && span.start >= searchFrom
-      )).length;
-      const matches = args.matcher.findMatches(rematchText, {
-        maxMatches: budget + duplicateAllowance,
-      });
+      // Every retained span ends at or before `searchFrom`, so no match found
+      // here repeats or overlaps one.
+      const matches = args.matcher.findMatches(fullText.slice(searchFrom), { maxMatches: budget });
       for (const match of matches) {
-        const start = searchFrom + match.start;
-        const end = searchFrom + match.end;
-        if (!args.commitUnstable && end > stableEnd) {
-          continue;
-        }
-        if (nextSpans.some((span) => span.runId === nextRun.id && rangesOverlap(span.start, span.end, start, end))) {
+        if (!args.commitUnstable && searchFrom + match.end > stableEnd) {
           continue;
         }
         nextSpans.push(matchToSpan(nextRun.id, match, searchFrom));
-        if (nextSpans.length >= args.maxMatches) {
-          break;
-        }
       }
     }
 
@@ -389,18 +380,27 @@ function computeRetainBefore(previousRunLength: number, unstable: number): numbe
 }
 
 /**
- * Rematch search start: retainBefore expanded left by (maxTermLength - 1) so
- * matches that end in the unstable/promote zone but start earlier are found.
- * Used for both streaming incremental append and tail-only final-flush.
+ * Where the terminal run's rematch starts. A fresh scan finds what the full
+ * scan finds only from a position the full scan reaches with no candidate
+ * pending, and every span the full scan accepts before that position must be
+ * retained. Under `longest-non-overlap` an overlapping candidate replaces the
+ * pending one only when strictly longer, so such positions are:
+ * - the end of the last retained span, where the full scan accepted it; and
+ * - any position up to the first candidate after that. Its cluster's accepted
+ *   span ends past `retainBefore`, or it would be retained, so that span
+ *   starts at least `retainBefore + 1 - maxTermLength`, and the shorter
+ *   candidates it replaced reach back at most `1 + 2 + … + (maxTermLength - 2)`
+ *   further: `maxTermLength * (maxTermLength - 1) / 2` before `retainBefore`.
+ * Both need `unstableSuffixLength >= maxTermLength - 1`, which keeps every
+ * candidate starting before a retained end final.
  */
 function computeSearchFrom(
-  previousRunLength: number,
-  unstable: number,
+  retainBefore: number,
   maxTermLength: number,
+  retainedEnd: number,
 ): number {
-  const retainBefore = computeRetainBefore(previousRunLength, unstable);
-  const expand = Math.max(0, maxTermLength > 0 ? maxTermLength - 1 : unstable);
-  return Math.max(0, retainBefore - expand);
+  const clusterReach = maxTermLength > 1 ? (maxTermLength * (maxTermLength - 1)) / 2 : 0;
+  return Math.max(0, retainedEnd, retainBefore - clusterReach);
 }
 
 function matchSnapshot(args: {
@@ -530,9 +530,12 @@ export function rangesOverlap(aStart: number, aEnd: number, bStart: number, bEnd
   return aStart < bEnd && bStart < aEnd;
 }
 
+/** `String.prototype.localeCompare` without arguments compares with the default locale's collator. */
+const DEFAULT_COLLATOR = new Intl.Collator();
+
 function compareSpans(a: CommittedTermSpan, b: CommittedTermSpan): number {
   if (a.runId !== b.runId) {
-    return a.runId.localeCompare(b.runId);
+    return DEFAULT_COLLATOR.compare(a.runId, b.runId);
   }
   return a.start - b.start || a.end - b.end;
 }

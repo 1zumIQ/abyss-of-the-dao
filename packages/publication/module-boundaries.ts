@@ -71,6 +71,7 @@ export default {
       'rules.dymod-archive',
       'schema.canonical-json',
       'schema.canonical-json-identity',
+      'schema.deep-freeze',
       'schema.text',
       'workshop-governance.identity.domain',
       'workshop-governance.identity.server',

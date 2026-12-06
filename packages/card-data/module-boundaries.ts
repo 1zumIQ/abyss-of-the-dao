@@ -27,7 +27,7 @@ export default {
       'content.versioning',
       'data.paths',
     ],
-    'card-data.opening': ['rules.opening', 'domain.opening', 'card-data.opening-contracts', 'content.versioning'],
+    'card-data.opening': ['rules.opening', 'domain.opening', 'card-data.opening-contracts', 'content.versioning', 'schema.deep-freeze'],
     // Compatibility evidence and artifact generation behind `daoyuan version`.
     'card-data.version-compatibility': [
       'card-data.manifests.build',

@@ -171,18 +171,18 @@ export function animateGridFrames(
 /** The mounted items' visible key sequence, in document order. The key is the
  * view-transition name: it is also how a baseline matches an element, so a
  * remounted node still reads as the same item. */
-function mountedItemSequence(grid: HTMLElement, itemSelector: string): string {
-  return Array.from(
-    grid.querySelectorAll<HTMLElement>(itemSelector),
-    (element) => element.style.viewTransitionName,
-  ).join('\n');
+function mountedItemSequence(items: Iterable<HTMLElement>): string {
+  return Array.from(items, (element) => element.style.viewTransitionName).join('\n');
 }
 
 function hasUsableBaseline(
   frames: ReadonlyMap<string | HTMLElement, GridFrame> | null,
 ): frames is Map<string | HTMLElement, GridFrame> {
-  return frames !== null
-    && Array.from(frames.values()).some((frame) => frame.width > 0 && frame.height > 0);
+  if (frames === null) return false;
+  for (const frame of frames.values()) {
+    if (frame.width > 0 && frame.height > 0) return true;
+  }
+  return false;
 }
 
 /** A CSS entrance animation on a card root means something else already owns the
@@ -194,10 +194,13 @@ function hasUsableBaseline(
  * retargets those itself. Environments without `getAnimations` (jsdom) are read
  * as "no animation". */
 function hasEntryAnimation(grid: HTMLElement): boolean {
-  return Array.from(grid.querySelectorAll<HTMLElement>('article'), (card) => (
-    typeof card.getAnimations === 'function'
-    && card.getAnimations().some((animation) => 'animationName' in animation)
-  )).some(Boolean);
+  for (const card of grid.querySelectorAll<HTMLElement>('article')) {
+    if (
+      typeof card.getAnimations === 'function'
+      && card.getAnimations().some((animation) => 'animationName' in animation)
+    ) return true;
+  }
+  return false;
 }
 
 /**
@@ -240,7 +243,9 @@ export function useGridReorderFlip({
     if (!grid) return;
     const running = motions.current;
     const previous = framesRef.current;
-    const sequence = mountedItemSequence(grid, itemSelector);
+    // Read once: nothing below mounts or removes items before the capture.
+    const mountedItems = grid.querySelectorAll<HTMLElement>(itemSelector);
+    const sequence = mountedItemSequence(mountedItems);
     // The reorder signal must come from the item order, not from the mounted
     // window: scrolling moves the window and changes its key sequence, which is
     // the window moving rather than the list being reordered. A new item array
@@ -252,12 +257,8 @@ export function useGridReorderFlip({
       && sequenceRef.current !== null
       && sequenceRef.current !== sequence;
     sequenceRef.current = sequence;
-    const capture = () => {
-      framesRef.current = captureSettledFrames(
-        grid,
-        grid.querySelectorAll<HTMLElement>(itemSelector),
-        running,
-      );
+    const capture = (items: Iterable<HTMLElement>) => {
+      framesRef.current = captureSettledFrames(grid, items, running);
     };
     // The document entrance owns motion until its state clears. Sampling every
     // initialization commit forces geometry work and records transformed card
@@ -269,7 +270,7 @@ export function useGridReorderFlip({
       const observer = new MutationObserver(() => {
         if (root.hasAttribute('data-app-entrance')) return;
         observer.disconnect();
-        capture();
+        capture(grid.querySelectorAll<HTMLElement>(itemSelector));
       });
       observer.observe(root, { attributes: true, attributeFilter: ['data-app-entrance'] });
       return () => observer.disconnect();
@@ -288,6 +289,6 @@ export function useGridReorderFlip({
     ) {
       animateGridFrames(grid, targets(grid), previous, running);
     }
-    capture();
+    capture(mountedItems);
   });
 }

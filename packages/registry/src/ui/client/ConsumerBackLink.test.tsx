@@ -5,6 +5,9 @@ import type { Route } from 'next';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { translate } from '@daoyuan/i18n/core';
+import { registryMessages } from '@daoyuan/registry/messages';
+
 import { ConsumerBackLink } from './ConsumerBackLink';
 
 vi.mock('next/link', () => ({
@@ -24,12 +27,13 @@ function listSessionEntries(paths: readonly string[], currentIndex: number) {
 }
 
 function renderLink() {
+  const label = translate(registryMessages, 'en', 'back_to_directory');
   render(
     <ConsumerBackLink fallbackHref={'/workshop' as Route}>
-      Back to directory
+      {label}
     </ConsumerBackLink>,
   );
-  return screen.getByRole('link', { name: "Back to directory" });
+  return screen.getByRole('link', { name: label });
 }
 
 describe('ConsumerBackLink', () => {

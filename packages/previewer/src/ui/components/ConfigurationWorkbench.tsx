@@ -296,6 +296,8 @@ export interface ConfigurationRailToggle {
 }
 
 const noRailToggle = (): void => undefined;
+// The collator String#localeCompare would build for each comparison.
+const publisherLabelCollator = new Intl.Collator();
 
 export interface ConfigurationWorkbenchProps extends DetailProps {
   graph: LocalPreviewGraphViewModelV1;
@@ -443,7 +445,11 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     const conflicts = new Map<string, string[]>();
     // Declared ranges by dependent and requirement; a conflict's either way.
     const ranges = new Map<string, string>();
-    const push = (map: Map<string, string[]>, key: string, value: string) => map.set(key, [...(map.get(key) ?? []), value]);
+    const push = (map: Map<string, string[]>, key: string, value: string) => {
+      const values = map.get(key);
+      if (values === undefined) map.set(key, [value]);
+      else values.push(value);
+    };
     for (const edge of graph.edges) {
       const range = edgeRange(edge);
       if (range !== null) ranges.set(`${edge.sourceNodeId}\u0000${edge.targetNodeId}`, range);
@@ -730,7 +736,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
       if (publisherKey !== null && !labels.has(publisherKey)) labels.set(publisherKey, by);
     }
     return [...labels].map(([key, label]) => ({ key, label }))
-      .sort((left, right) => left.label.localeCompare(right.label));
+      .sort((left, right) => publisherLabelCollator.compare(left.label, right.label));
   }, [listView]);
 
   // Emphasis on the overview: the open list's items, or what the open tab is about.

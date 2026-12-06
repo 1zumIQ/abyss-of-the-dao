@@ -1,3 +1,5 @@
+import { translate } from '@daoyuan/i18n/core';
+import { registryMessages } from '../src/messages/index';
 import { expect, test, type Page } from '@playwright/test';
 import { compileFixtureStyles, startStaticReactSpa, type StaticReactSpa } from '@daoyuan/config/testing/browser-fixture';
 import { tokenLength } from '@daoyuan/config/testing/browser-geometry';
@@ -6,6 +8,8 @@ import type {
   SampleReport,
 } from './fixtures/directory-interaction/instrumentation';
 import { expectNoOverlap, stubDirectoryCardImages } from './fixtures/directory-cards';
+
+const publicContent = translate(registryMessages, 'en', 'public_content');
 
 let fixture: StaticReactSpa;
 test.use({ isMobile: false, hasTouch: false, viewport: { width: 390, height: 844 } });
@@ -21,7 +25,7 @@ test.afterAll(async () => { await fixture?.close(); });
 async function openDirectory(page: Page, query = '') {
   await stubDirectoryCardImages(page, 'https://directory.example');
   await page.goto(`${fixture.origin}${query}`);
-  const region = page.getByRole('region', { name: "Public content", exact: true });
+  const region = page.getByRole('region', { name: publicContent, exact: true });
   await expect(region).toBeAttached();
   await expect(region.getByRole('article').first()).toBeVisible();
   await page.evaluate(() => document.fonts.ready);

@@ -21,9 +21,15 @@ const locationMessages = defineMessages({
 
 function normalizeIp(value: string | null | undefined): string | undefined {
   const candidate = value?.trim();
-  if (!candidate || !ipaddr.isValid(candidate)) return undefined;
+  if (!candidate) return undefined;
 
-  const address = ipaddr.parse(candidate);
+  // `parse` throws exactly when `isValid` is false, after the same validation.
+  let address: ipaddr.IPv4 | ipaddr.IPv6;
+  try {
+    address = ipaddr.parse(candidate);
+  } catch {
+    return undefined;
+  }
   if (address instanceof ipaddr.IPv6 && address.isIPv4MappedAddress()) {
     return address.toIPv4Address().toString();
   }

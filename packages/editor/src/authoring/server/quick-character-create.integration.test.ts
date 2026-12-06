@@ -8,6 +8,10 @@ import { workshopPackages, workshopPackageEntryIdentities } from '@daoyuan/datab
 import { workshopProfileUsage } from '@daoyuan/database/workshop/schema';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
+import {
+  seedWorkshopProfileUsage,
+  seedWorkshopPublisherProfile,
+} from '@daoyuan/database/testing/workshop/fixtures';
 
 import { createWorkshopQuickCharacterDraft } from './quick-character-create';
 import { createWorkshopPackageDraft } from './package-create';
@@ -45,12 +49,11 @@ function create() {
 
 beforeEach(async () => {
   testDatabase = await createWorkshopPGliteTestDatabase();
-  await testDatabase.database.exec(`
-    insert into workshop_publisher_profiles (
-      profile_id, discord_subject_key, publisher_id, last_known_username, last_known_display_name
-    ) values ('${actor.profileId}', 'dsk_v1_${'b'.repeat(64)}', '${actor.publisherId}', 'snow', 'Snow');
-    insert into workshop_profile_usage (profile_id) values ('${actor.profileId}');
-  `);
+  await seedWorkshopPublisherProfile(testDatabase, {
+    profileId: actor.profileId, publisherId: actor.publisherId,
+    lastKnownUsername: 'snow', lastKnownDisplayName: 'Snow',
+  });
+  await seedWorkshopProfileUsage(testDatabase, { profileId: actor.profileId });
 });
 afterEach(async () => { await testDatabase.close(); });
 
@@ -63,11 +66,10 @@ describe('quick character creation persistence', () => {
       status: 'active',
       roles: ['admin'],
     };
-    await testDatabase.database.query(`
-      insert into workshop_publisher_profiles (
-        profile_id, discord_subject_key, publisher_id, last_known_username, last_known_display_name
-      ) values ($1, $2, $3, 'admin', 'Admin')
-    `, [admin.profileId, `dsk_v1_${'c'.repeat(64)}`, admin.publisherId]);
+    await seedWorkshopPublisherProfile(testDatabase, {
+      profileId: admin.profileId, publisherId: admin.publisherId,
+      lastKnownUsername: 'admin', lastKnownDisplayName: 'Admin',
+    });
     const relations = {
       schemaVersion: 1 as const,
       data: {

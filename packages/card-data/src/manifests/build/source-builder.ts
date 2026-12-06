@@ -48,7 +48,7 @@ import {
   canonicalizeJson,
 } from '@daoyuan/schema/canonical-json';
 import {
-  validateCardManifestCatalogIntegrity,
+  validateDecodedCardManifestCatalogIntegrity,
 } from '@daoyuan/rules/card-manifest-integrity';
 import {
   getCardManifestRegistration,
@@ -232,7 +232,7 @@ function hasCompleteUniqueCharacterMatching(
 }
 
 export function buildWorkshopCharacterPoolArtifacts(
-  sourceInput: unknown,
+  source: z.infer<typeof cardSourceJsonSchema>,
   coreVersion: string,
   sourcePlanEntries: readonly SourceBackedRegexPlanEntry[],
 ): Readonly<{
@@ -247,7 +247,6 @@ export function buildWorkshopCharacterPoolArtifacts(
       `Core ${coreVersion} does not support Workshop character-pool injection`,
     );
   }
-  const source = cardSourceJsonSchema.parse(sourceInput);
   const mappingsByEntryId = new Map(
     sourcePlanEntries.map((entry) => [entry.entryId, entry] as const),
   );
@@ -410,7 +409,7 @@ function sourceMappingKey(sourceType: CardSourceType, sourceId: number | string)
 }
 
 function resolveSourcePlan(
-  sourceInput: unknown,
+  source: z.infer<typeof cardSourceJsonSchema>,
   planInput: unknown,
 ): Readonly<{
   components: readonly CardComponentV1[];
@@ -419,7 +418,6 @@ function resolveSourcePlan(
   source: CardSourceDescriptorV1;
   coverage: CardManifestSourceCoverage;
 }> {
-  const source = cardSourceJsonSchema.parse(sourceInput);
   const plan = cardManifestSourcePlanSchema.parse(planInput);
   const registration = getCardManifestRegistration(plan.coreVersion);
   if (registration?.catalogVersion !== plan.source.catalogVersion) {
@@ -694,7 +692,14 @@ export function buildCardManifestFromSource(
   sourceInput: unknown,
   planInput: unknown,
 ): CardManifestEnvelopeV1 {
-  const resolved = resolveSourcePlan(sourceInput, planInput);
+  return buildCardManifestFromParsedSource(cardSourceJsonSchema.parse(sourceInput), planInput);
+}
+
+export function buildCardManifestFromParsedSource(
+  source: z.infer<typeof cardSourceJsonSchema>,
+  planInput: unknown,
+): CardManifestEnvelopeV1 {
+  const resolved = resolveSourcePlan(source, planInput);
   if (
     resolved.coverage.unmappedWorldbooks.length > 0
     || resolved.coverage.unmappedRegex.length > 0
@@ -710,6 +715,6 @@ export function buildCardManifestFromSource(
     components: [...resolved.components],
     entries: [...resolved.entries],
   });
-  validateCardManifestCatalogIntegrity(manifest.data);
+  validateDecodedCardManifestCatalogIntegrity(manifest.data);
   return manifest;
 }

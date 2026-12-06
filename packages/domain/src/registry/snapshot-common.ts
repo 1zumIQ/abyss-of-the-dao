@@ -77,6 +77,17 @@ type RegistryReleaseLocatorPartsV1 = Readonly<{
 export function parseRegistryReleaseLocatorPathnameV1(
   pathname: string,
 ): RegistryReleaseLocatorPartsV1 | null {
+  const groups = (
+    WORKSHOP_RELEASE_DOCUMENT_PATHNAME_PATTERN.exec(pathname)
+    ?? WORKSHOP_RELEASE_ARTIFACT_PATHNAME_PATTERN.exec(pathname)
+  )?.groups;
+  if (groups) return Object.freeze({
+    packageRecordId: groups.packageRecordId!,
+    version: groups.version!,
+    // The pathname's last segment: release-document.json or artifact.dymod.
+    resource: pathname.slice(pathname.lastIndexOf('/') + 1) as RegistryReleaseLocatorPartsV1['resource'],
+    assetSha256: null,
+  });
   const asset = workshopDymodReleaseAssetPathnameSchemaV1.safeParse(pathname);
   if (asset.success) {
     const identity = parseWorkshopDymodReleaseAssetPathnameV1(asset.data);
@@ -87,18 +98,7 @@ export function parseRegistryReleaseLocatorPathnameV1(
       assetSha256: identity.sha256,
     });
   }
-  const groups = (
-    WORKSHOP_RELEASE_DOCUMENT_PATHNAME_PATTERN.exec(pathname)
-    ?? WORKSHOP_RELEASE_ARTIFACT_PATHNAME_PATTERN.exec(pathname)
-  )?.groups;
-  if (!groups) return null;
-  return Object.freeze({
-    packageRecordId: groups.packageRecordId!,
-    version: groups.version!,
-    // The pathname's last segment: release-document.json or artifact.dymod.
-    resource: pathname.slice(pathname.lastIndexOf('/') + 1) as RegistryReleaseLocatorPartsV1['resource'],
-    assetSha256: null,
-  });
+  return null;
 }
 
 export const registryPackageAvailabilitySchemaV1 = z.enum([

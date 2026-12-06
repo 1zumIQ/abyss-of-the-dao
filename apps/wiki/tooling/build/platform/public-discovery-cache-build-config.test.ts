@@ -17,17 +17,14 @@ const METADATA_DISCOVERY_PATHS = ['/robots.txt', '/sitemap.xml'] as const;
 const BROWSER_CACHE_CONTROL = 'public, max-age=0, must-revalidate';
 const CDN_CACHE_CONTROL = 'public, s-maxage=3600';
 
-function headersFor(provider: 'cloudflare' | 'vercel'): HeaderRule[] {
+function cloudflareHeaders(): HeaderRule[] {
   const result = spawnSync(process.execPath, ['--input-type=module', '--eval', inspectHeaders], {
     cwd: root,
     encoding: 'utf8',
     env: {
       ...process.env,
       DAOYUAN_ENABLE_AGENT_FRIENDLY: 'false',
-      DAOYUAN_WIKI_PLATFORM_PROVIDER: provider,
-      ...(provider === 'vercel'
-        ? { NEXT_PUBLIC_ASSET_CDN_BASE_URL: 'https://assets.example' }
-        : {}),
+      DAOYUAN_WIKI_PLATFORM_PROVIDER: 'cloudflare',
     },
   });
 
@@ -36,8 +33,8 @@ function headersFor(provider: 'cloudflare' | 'vercel'): HeaderRule[] {
   return JSON.parse(result.stdout) as HeaderRule[];
 }
 
-function publicDiscoveryPolicyRulesFor(provider: 'cloudflare' | 'vercel') {
-  return headersFor(provider)
+function publicDiscoveryPolicyRules() {
+  return cloudflareHeaders()
     .filter(({ headers }) => headers.some(({ key, value }) =>
       value === BROWSER_CACHE_CONTROL
       || key === 'Cloudflare-CDN-Cache-Control'
@@ -50,15 +47,12 @@ function publicDiscoveryPolicyRulesFor(provider: 'cloudflare' | 'vercel') {
 }
 
 describe('public discovery document build cache policy', () => {
-  it.each([
-    ['cloudflare', 'Cloudflare-CDN-Cache-Control'],
-    ['vercel', 'Vercel-CDN-Cache-Control'],
-  ] as const)('uses the %s CDN override on exactly the discovery paths', (provider, cdnHeader) => {
-    expect(publicDiscoveryPolicyRulesFor(provider)).toEqual(METADATA_DISCOVERY_PATHS.map((source) => ({
+  it('uses the Cloudflare CDN override on exactly the discovery paths', () => {
+    expect(publicDiscoveryPolicyRules()).toEqual(METADATA_DISCOVERY_PATHS.map((source) => ({
       source,
       headers: {
         'Cache-Control': BROWSER_CACHE_CONTROL,
-        [cdnHeader]: CDN_CACHE_CONTROL,
+        'Cloudflare-CDN-Cache-Control': CDN_CACHE_CONTROL,
       },
     })));
   });

@@ -19,6 +19,9 @@ import {
   type WorkshopDymodTavernIncompatibilityFinding,
 } from './support';
 
+const worldbookFieldsSchemaV1 = workshopTavernWorldbookEntrySchemaV1.omit({ uid: true, name: true, enabled: true, });
+const worldbookFieldsSchemaV2 = workshopTavernWorldbookEntrySchemaV2.omit({ uid: true, name: true, enabled: true, });
+
 export { workshopDymodWorldbookEntrySchemaV1 };
 
 const positionByLocalValue = Object.freeze([
@@ -108,11 +111,7 @@ function worldbookFieldsCandidate(
 export function projectWorldbookFieldsV1(
   source: WorkshopDymodWorldbookEntryV1,
 ): Omit<WorkshopTavernWorldbookEntryV1, 'uid' | 'name' | 'enabled'> {
-  return workshopTavernWorldbookEntrySchemaV1.omit({
-    uid: true,
-    name: true,
-    enabled: true,
-  }).parse(worldbookFieldsCandidate(source, source.secondary_keys));
+  return worldbookFieldsSchemaV1.parse(worldbookFieldsCandidate(source, source.secondary_keys));
 }
 
 function worldbookFieldsCandidateV2(
@@ -184,11 +183,7 @@ export function prepareWorldbookProjection(
   return Object.freeze({
     kind,
     source,
-    target: workshopTavernWorldbookEntrySchemaV2.omit({
-      uid: true,
-      name: true,
-      enabled: true,
-    }).safeParse(worldbookFieldsCandidateV2(source)),
+    target: worldbookFieldsSchemaV2.safeParse(worldbookFieldsCandidateV2(source)),
   });
 }
 

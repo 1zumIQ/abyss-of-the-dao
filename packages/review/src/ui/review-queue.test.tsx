@@ -87,6 +87,10 @@ const olderUpdate = row({
 });
 const newerWork = row({ submissionId: ids.newer, submittedAt: '2026-07-21T21:00:00.000Z' });
 
+function renderRows(...items: ReviewQueueRowTransportV1[]) {
+  return render(<ReviewQueue now={now} query={query()} queue={queue(['mod'], items)} />);
+}
+
 /** The desktop table's body rows, oldest first. */
 function tableRows(): HTMLElement[] {
   return within(screen.getByRole('table')).getAllByRole('row').slice(1);
@@ -133,7 +137,7 @@ describe('ReviewQueue triage', () => {
 
 describe('ReviewQueue rows', () => {
   it('names the work and its publisher, without the package ID', () => {
-    render(<ReviewQueue now={now} query={query()} queue={queue(['mod'], [olderUpdate])} />);
+    renderRows(olderUpdate);
 
     const [older] = tableRows();
     expect(within(older!).getByRole('link', { name: '雷劫重制' }))
@@ -144,7 +148,7 @@ describe('ReviewQueue rows', () => {
   });
 
   it('describes an update by its base version, checks, contents and wait', () => {
-    render(<ReviewQueue now={now} query={query()} queue={queue(['mod'], [olderUpdate])} />);
+    renderRows(olderUpdate);
 
     const [older] = tableRows();
     expect(within(older!).getByText(t('reviewqueue.updateFrom', { value1: '2.4.1' }))).toBeVisible();
@@ -158,7 +162,7 @@ describe('ReviewQueue rows', () => {
   });
 
   it('describes new work that passed its checks and has no images or scripts', () => {
-    render(<ReviewQueue now={now} query={query()} queue={queue(['mod'], [newerWork])} />);
+    renderRows(newerWork);
 
     const [newer] = tableRows();
     expect(within(newer!).getByText(t('reviewqueue.newWork'))).toBeVisible();
@@ -168,7 +172,7 @@ describe('ReviewQueue rows', () => {
   });
 
   it('opens a review from its row action', () => {
-    render(<ReviewQueue now={now} query={query()} queue={queue(['mod'], [newerWork])} />);
+    renderRows(newerWork);
 
     const [newer] = tableRows();
     expect(within(newer!).getByRole('link', { name: t('reviewqueue.openReviewOf', { value1: '雷劫重制 v1.0.0' }) }))
@@ -186,7 +190,7 @@ describe('ReviewQueue rows', () => {
     });
 
     it('names who has each submission open, the viewer as You', () => {
-      render(<ReviewQueue now={now} query={query()} queue={queue(['mod'], [watched, newerWork])} />);
+      renderRows(watched, newerWork);
 
       expect(within(screen.getByRole('table')).getByRole('columnheader', { name: t('reviewqueue.reviewer') })).toBeVisible();
       const [older, newer] = tableRows();
@@ -198,7 +202,7 @@ describe('ReviewQueue rows', () => {
     });
 
     it('says who is reviewing in the phone row link', () => {
-      render(<ReviewQueue now={now} query={query()} queue={queue(['mod'], [watched])} />);
+      renderRows(watched);
 
       const reviewing = `${t('reviewqueue.reviewing', { value1: '墨轩' })}, ${t('reviewqueue.youAreReviewing')}`;
       expect(phoneRows().getByRole('link', { name: new RegExp(reviewing, 'u') }))

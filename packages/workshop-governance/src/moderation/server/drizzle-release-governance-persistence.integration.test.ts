@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -6,6 +7,10 @@ import {
   createWorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
+import {
+  seedWorkshopPackage,
+  seedWorkshopPublisherProfile,
+} from '@daoyuan/database/testing/workshop/fixtures';
 
 import {
   createDrizzleWorkshopPackageReleaseReadPersistence,
@@ -93,56 +98,50 @@ beforeEach(async () => {
   database = testDatabase.database;
 
   await withReplicaFixtureWrites(database, async () => {
-    for (const [profileId, account, subjectKeyDigit] of [
-      [ids.owner, owner, 'a'],
-      [ids.moderator, moderator, 'b'],
-    ] as const) {
-      await database.query(`
-        insert into workshop_publisher_profiles (
-          profile_id, discord_subject_key, publisher_id,
-          last_known_username, last_known_display_name, public_display_name,
-          public_projection_revision, public_projection_changed_at,
-          identity_snapshot_observed_at, created_at, updated_at, last_seen_at
-        ) values (
-          $1, $2, $3, $4, $5, $5, 0,
-          '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z',
-          '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z',
-          '2026-07-18T00:00:00Z'
-        )
-      `, [
+    const seededAt = new Date('2026-07-18T00:00:00Z');
+    for (const [profileId, account] of [[ids.owner, owner], [ids.moderator, moderator]] as const) {
+      await seedWorkshopPublisherProfile(testDatabase, {
         profileId,
-        `dsk_v1_${subjectKeyDigit.repeat(64)}`,
-        account.publisherId,
-        account.username,
-        account.displayName,
-      ]);
+        publisherId: account.publisherId,
+        lastKnownUsername: account.username,
+        lastKnownDisplayName: account.displayName,
+        publicProjectionChangedAt: seededAt,
+        identitySnapshotObservedAt: seededAt,
+        createdAt: seededAt,
+        updatedAt: seededAt,
+        lastSeenAt: seededAt,
+      });
     }
-    await database.query(`
-      insert into workshop_packages (
-        package_record_id, type, slug, owner_profile_id, publisher_id,
-        created_by_profile_id, first_published_at, deleted_at,
-        deleted_by_profile_id, availability_revision,
-        availability_updated_at, created_at, updated_at
-      ) values
-        ($1, 'mod', 'snow', $2, $3, $2,
-          '2026-07-19T00:00:00.999999Z', '2026-07-20T00:00:00.999999Z',
-          $6, 1, '2026-07-20T00:00:00.999999Z',
-          '2026-07-18T00:00:00Z', '2026-07-20T00:00:00.999999Z'),
-        ($4, 'mod', 'rain', $2, $3, $2,
-          null, null, null, 0, '2026-07-18T00:00:00Z',
-          '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z'),
-        ($5, 'mod', 'mist', $2, $3, $2,
-          '2026-07-19T00:00:00Z', null, null, 0,
-          '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z',
-          '2026-07-18T00:00:00Z')
-    `, [
-      ids.withdrawnPackage,
-      ids.owner,
+    // Microsecond timestamps the read model truncates to milliseconds.
+    const withdrawnAt = sql`'2026-07-20T00:00:00.999999Z'::timestamptz`;
+    await seedWorkshopPackage(testDatabase, {
+      packageRecordId: ids.withdrawnPackage,
+      slug: 'snow',
+      ownerProfileId: ids.owner,
       publisherId,
-      ids.unpublishedPackage,
-      ids.emptyPublishedPackage,
-      ids.moderator,
-    ]);
+      firstPublishedAt: sql`'2026-07-19T00:00:00.999999Z'::timestamptz`,
+      deletedAt: withdrawnAt,
+      deletedByProfileId: ids.moderator,
+      availabilityRevision: 1,
+      availabilityUpdatedAt: withdrawnAt,
+      createdAt: seededAt,
+      updatedAt: withdrawnAt,
+    });
+    for (const [packageRecordId, slug, firstPublishedAt] of [
+      [ids.unpublishedPackage, 'rain', null],
+      [ids.emptyPublishedPackage, 'mist', new Date('2026-07-19T00:00:00Z')],
+    ] as const) {
+      await seedWorkshopPackage(testDatabase, {
+        packageRecordId,
+        slug,
+        ownerProfileId: ids.owner,
+        publisherId,
+        firstPublishedAt,
+        availabilityUpdatedAt: seededAt,
+        createdAt: seededAt,
+        updatedAt: seededAt,
+      });
+    }
     await seedRelease({
       releaseId: ids.olderRelease,
       sequence: '11',

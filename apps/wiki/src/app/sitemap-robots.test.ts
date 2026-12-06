@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
@@ -171,7 +170,7 @@ describe('Sitemap & Robots routing files', () => {
   });
 
   describe('Next config agent routing', () => {
-    it('leaves Cloudflare Vary to the proxy and defines one Vercel transform per route', async () => {
+    it('leaves Cloudflare Vary to the proxy', async () => {
       vi.stubEnv('DAOYUAN_ENABLE_AGENT_FRIENDLY', 'true');
       vi.stubEnv('DAOYUAN_WIKI_PLATFORM_PROVIDER', 'cloudflare');
       const configUrl = pathToFileURL(join(root, 'next.config.mjs'));
@@ -185,7 +184,6 @@ describe('Sitemap & Robots routing files', () => {
         };
       };
       const headers = await configModule.default.headers();
-      const vercelConfig = JSON.parse(readFileSync(join(root, 'vercel.json'), 'utf8'));
       const cloudflareVaryRules = headers.filter(
         ({ headers: ruleHeaders }) => ruleHeaders.some(
           ({ key, value }) => key === 'Vary' && value === 'Accept',
@@ -193,44 +191,6 @@ describe('Sitemap & Robots routing files', () => {
       );
 
       expect(cloudflareVaryRules).toEqual([]);
-      expect(vercelConfig.routes).toEqual([
-        {
-          src: '/',
-          transforms: [
-            {
-              type: 'response.headers',
-              op: 'append',
-              target: { key: 'Vary' },
-              args: 'Accept',
-            },
-          ],
-          continue: true,
-        },
-        {
-          src: '/v[0-9]+/characters/[^/]+',
-          transforms: [
-            {
-              type: 'response.headers',
-              op: 'append',
-              target: { key: 'Vary' },
-              args: 'Accept',
-            },
-          ],
-          continue: true,
-        },
-        {
-          src: '/v[0-9]+/lore/[^/]+/[^/]+',
-          transforms: [
-            {
-              type: 'response.headers',
-              op: 'append',
-              target: { key: 'Vary' },
-              args: 'Accept',
-            },
-          ],
-          continue: true,
-        },
-      ]);
     });
   });
 });

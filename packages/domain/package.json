@@ -119,6 +119,7 @@
     "@types/node": "catalog:",
     "@types/semver": "catalog:",
     "eslint": "catalog:",
+    "fast-check": "catalog:",
     "tsrs": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

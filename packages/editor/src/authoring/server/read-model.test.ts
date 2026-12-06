@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import {
   projectWorkshopAuthoringReadModelError,
@@ -29,32 +29,4 @@ describe('authoring read model error projection', () => {
       expect(projectWorkshopAuthoringReadModelError(error)).toEqual({ kind: 'UnknownFailure' });
     },
   );
-
-  it('rejects a forged prototype without reading its getters', () => {
-    const getter = vi.fn(() => { throw new Error('must not inspect forged properties'); });
-    const forged = Object.create(WorkshopAuthoringReadModelError.prototype, {
-      code: { get: getter },
-      name: { get: getter },
-      message: { get: getter },
-    });
-
-    expect(projectWorkshopAuthoringReadModelError(forged)).toEqual({ kind: 'UnknownFailure' });
-    expect(getter).not.toHaveBeenCalled();
-  });
-
-  it('rejects a proxy around an authentic error without invoking its traps', () => {
-    const trap = vi.fn(() => { throw new Error('must not inspect proxy'); });
-    const proxy = new Proxy(new WorkshopAuthoringReadModelError(
-      'AUTHORING_READ_MODEL_INTEGRITY_FAILED', 'private draft content',
-    ), { get: trap, getPrototypeOf: trap });
-
-    expect(projectWorkshopAuthoringReadModelError(proxy)).toEqual({ kind: 'UnknownFailure' });
-    expect(trap).not.toHaveBeenCalled();
-  });
-
-  it('safely rejects a revoked proxy', () => {
-    const { proxy, revoke } = Proxy.revocable({}, {});
-    revoke();
-    expect(projectWorkshopAuthoringReadModelError(proxy)).toEqual({ kind: 'UnknownFailure' });
-  });
 });

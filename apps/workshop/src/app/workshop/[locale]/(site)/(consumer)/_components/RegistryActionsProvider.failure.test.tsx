@@ -4,6 +4,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { ToastProvider } from '@daoyuan/ui/toast';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { afterEach, expect, it, vi } from 'vitest';
+import { translate } from '@daoyuan/i18n/core';
+import { registryMessages } from '@daoyuan/registry/messages';
 
 import { createWorkshopConsumerRegistrySession } from '@daoyuan/registry/client/consumer-session';
 import { createWorkshopRegistrySnapshotClient } from '@daoyuan/registry/client';
@@ -26,17 +28,20 @@ vi.mock('@daoyuan/workshop-client/data', async (importOriginal) => ({
   requestWorkshopData: () => new Promise(() => undefined),
 }));
 
+const t = (key: keyof typeof registryMessages.en) => translate(registryMessages, 'en', key);
+const failureId = '69a0ae69-c45e-4e80-9e12-06e81c594f08';
+
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
 
-it.each([
-  { content: 'missing', serverReported: true },
-  { content: 'server', serverReported: true },
-  { content: 'missing', serverReported: false },
-] as const)('passes current 503 through client/session to $content content and clipboard (server report: $serverReported)', async ({ content, serverReported }) => {
+/** Renders the directory over a Registry whose current pointer answers 503, with the console and clipboard captured. */
+function renderUnavailableDirectory({ content, serverReported }: Readonly<{
+  content: 'missing' | 'server';
+  serverReported: boolean;
+}>) {
   vi.stubEnv('NEXT_PUBLIC_DAOYUAN_WORKSHOP_REGISTRY_BUILD_PUBLIC_KEY_REGISTRY', JSON.stringify({
     schemaVersion: 1,
     data: { trustDomain: 'preview', keys: { 'preview-v1': {
@@ -45,7 +50,6 @@ it.each([
     } } },
   }));
   vi.stubEnv('NEXT_PUBLIC_DAOYUAN_WORKSHOP_REGISTRY_BUILD_CONTENT_BASE_URL', 'https://content.example/');
-  const failureId = '69a0ae69-c45e-4e80-9e12-06e81c594f08';
   const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
   const writeText = vi.fn(async (_text: string) => undefined);
   vi.stubGlobal('navigator', { clipboard: { writeText } });
@@ -89,30 +93,43 @@ it.each([
     </NuqsTestingAdapter>,
     { wrapper: ToastProvider },
   );
+  return { log, session, writeText };
+}
+
+it('keeps server-rendered directory content browsable and read-only when Registry answers 503', async () => {
+  renderUnavailableDirectory({ content: 'server', serverReported: true });
+
+  const alert = await screen.findByRole('alert');
+  expect(screen.getByRole('heading', { name: t('public_directory'), level: 1 })).toBeInTheDocument();
+  // PackageIntentActions' catalog is not exported by @daoyuan/previewer.
+  expect(alert).toHaveTextContent('Installation adjustments paused');
+  expect(screen.getByRole('heading', { name: /可浏览的首屏内容/ })).toBeVisible();
+  await waitFor(() => expect(screen.queryByText(t('arranging_directory_content'))).not.toBeInTheDocument());
+  expect(screen.queryByText(t('loading_more_content'))).not.toBeInTheDocument();
+  expect(screen.getByRole('radio', { name: t('sort_by_downloads') })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: t('retry_loading') })).not.toBeInTheDocument();
+});
+
+it.each([
+  { content: 'missing', serverReported: true },
+  { content: 'server', serverReported: true },
+  { content: 'missing', serverReported: false },
+] as const)('passes current 503 through client/session to $content content and clipboard (server report: $serverReported)', async ({ content, serverReported }) => {
+  const { log, session, writeText } = renderUnavailableDirectory({ content, serverReported });
 
   const alert = await screen.findByRole('alert');
   const displayedId = serverReported ? failureId : session.getSnapshot().failureId;
   expect(displayedId).toEqual(expect.any(String));
-  if (content === 'server') {
-    expect(screen.getByRole('heading', { name: "Public directory", level: 1 })).toBeInTheDocument();
-    expect(alert).toHaveTextContent("Installation adjustments paused");
-    expect(screen.getByRole('heading', { name: /可浏览的首屏内容/ })).toBeVisible();
-    await waitFor(() => expect(screen.queryByText("Sorting…")).not.toBeInTheDocument());
-    expect(screen.queryByText("Loading more…")).not.toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: "Sort by downloads" })).toBeDisabled();
-    expect(screen.queryByRole('button', { name: "Retry" })).not.toBeInTheDocument();
-  } else {
-    expect(alert).toHaveTextContent(/directory/i);
-  }
+  // The shared diagnostics catalog is private to @daoyuan/ui.
   const detailsScope = content === 'server'
     ? within(screen.getByRole('alertdialog', { hidden: true }))
     : within(alert);
   if (content === 'missing') {
-    fireEvent.click(detailsScope.getByText("Diagnostics"));
+    fireEvent.click(detailsScope.getByText('Diagnostics'));
   }
   await act(async () => {
     fireEvent.click(detailsScope.getByRole('button', {
-      name: content === 'server' ? "Copy error" : "Copy diagnostics",
+      name: content === 'server' ? 'Copy error' : 'Copy diagnostics',
       hidden: true,
     }));
   });

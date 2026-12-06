@@ -121,15 +121,15 @@ describe('modal Catalog static asset materialization', () => {
 });
 
 describe('modal Catalog asset origin', () => {
-  it('embeds the asset origin of the selected build provider', () => {
+  it('embeds the Cloudflare asset origin', () => {
     const environment = {
       DAOYUAN_ENVIRONMENT: 'preview',
       DAOYUAN_ASSET_ORIGIN: 'https://cloudflare-assets.example',
-      NEXT_PUBLIC_ASSET_CDN_BASE_URL: 'https://vercel-assets.example',
+      NEXT_PUBLIC_ASSET_CDN_BASE_URL: 'https://ignored.example',
     };
     expect(resolveModalAssetOrigin({ ...environment, DAOYUAN_WIKI_PLATFORM_PROVIDER: 'cloudflare' }))
       .toBe('https://cloudflare-assets.example');
-    expect(resolveModalAssetOrigin({ ...environment, DAOYUAN_WIKI_PLATFORM_PROVIDER: 'vercel' }))
-      .toBe('https://vercel-assets.example');
+    expect(() => resolveModalAssetOrigin({ ...environment, DAOYUAN_WIKI_PLATFORM_PROVIDER: 'vercel' }))
+      .toThrow('Wiki Cloudflare provider selection is required');
   });
 });

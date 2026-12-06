@@ -50,6 +50,19 @@ import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import {
+  seedWorkshopAuthoringDraft,
+  seedWorkshopPackage,
+  seedWorkshopPackageAuditEvent,
+  seedWorkshopProfileUsage,
+  seedWorkshopPublisherProfile,
+  seedWorkshopReviewDecision,
+  seedWorkshopSubmission,
+  seedWorkshopUnpublishedQuotaAllocation,
+  seedWorkshopValidationRun,
+  seedWorkshopValidationSnapshot,
+  seedWorkshopVersionWorkflow,
+} from '@daoyuan/database/testing/workshop/fixtures';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import {
   createDrizzleWorkshopPublicationPersistence,
@@ -806,48 +819,38 @@ async function seedFixtureEntryContentObjects(database: typeof testDatabase.data
 
 async function seedApprovedPublication(): Promise<void> {
   const database = testDatabase.database;
+  const fixtureTime = new Date('2026-07-19T00:00:00Z');
   await withReplicaFixtureWrites(database, async () => {
-    await database.query(`
-      insert into workshop_publisher_profiles (
-        profile_id, discord_subject_key, publisher_id,
-        last_known_username, last_known_display_name, public_display_name,
-        public_projection_changed_at, identity_snapshot_observed_at,
-        created_at, updated_at
-      ) values (
-        $1, $2, $3, 'publisher', 'Publisher', 'Publisher',
-        '2026-07-19T00:00:00Z', '2026-07-19T00:00:00Z',
-        '2026-07-19T00:00:00Z', '2026-07-19T00:00:00Z'
-      )
-    `, [ids.profile, `dsk_v1_${'d'.repeat(64)}`, publisherId]);
-    await database.query(`
-      insert into workshop_profile_usage (profile_id, unpublished_content_bytes)
-      values ($1, $2)
-    `, [ids.profile, canonicalBytes(submissionEnvelope)]);
-    await database.query(`
-      insert into workshop_packages (
-        package_record_id, type, slug, owner_profile_id, publisher_id,
-        created_by_profile_id
-      ) values ($1, 'mod', 'snow', $2, $3, $2)
-    `, [ids.packageRecord, ids.profile, publisherId]);
-    await database.query(`
-      insert into workshop_package_version_workflows (
-        work_item_id, package_record_id, status, created_by_profile_id
-      ) values ($1, $2, 'approved', $3)
-    `, [ids.workItem, ids.packageRecord, ids.profile]);
-    await database.query(`
-      insert into workshop_authoring_drafts (
-        draft_id, work_item_id, content_envelope, content_hash, payload_bytes,
-        base_content_hash, base_payload_bytes, created_by_profile_id,
-        updated_by_profile_id, frozen_at
-      ) values ($1, $2, $3::jsonb, $4, $5, $4, $5, $6, $6, statement_timestamp())
-    `, [
-      ids.draft,
-      ids.workItem,
-      JSON.stringify(storedDraftEnvelope),
-      canonicalHash(storedDraftEnvelope),
-      canonicalBytes(storedDraftEnvelope),
-      ids.profile,
-    ]);
+    await seedWorkshopPublisherProfile(testDatabase, {
+      profileId: ids.profile,
+      discordSubjectKey: `dsk_v1_${'d'.repeat(64)}`,
+      publisherId,
+      lastKnownUsername: 'publisher',
+      lastKnownDisplayName: 'Publisher',
+      publicDisplayName: 'Publisher',
+      publicProjectionChangedAt: fixtureTime,
+      identitySnapshotObservedAt: fixtureTime,
+      createdAt: fixtureTime,
+      updatedAt: fixtureTime,
+    });
+    await seedWorkshopProfileUsage(testDatabase, {
+      profileId: ids.profile, unpublishedContentBytes: canonicalBytes(submissionEnvelope),
+    });
+    await seedWorkshopPackage(testDatabase, {
+      packageRecordId: ids.packageRecord, slug: 'snow', ownerProfileId: ids.profile, publisherId,
+    });
+    await seedWorkshopVersionWorkflow(testDatabase, {
+      workItemId: ids.workItem, packageRecordId: ids.packageRecord, status: 'approved', createdByProfileId: ids.profile,
+    });
+    await seedWorkshopAuthoringDraft(testDatabase, {
+      draftId: ids.draft,
+      workItemId: ids.workItem,
+      contentEnvelope: storedDraftEnvelope,
+      contentHash: canonicalHash(storedDraftEnvelope),
+      payloadBytes: canonicalBytes(storedDraftEnvelope),
+      createdByProfileId: ids.profile,
+      frozenAt: sql`statement_timestamp()`,
+    });
     for (const entryIdentity of [ids.entry, ids.regexEntry, ids.scriptEntry, ids.secondScriptEntry]) {
       await database.query(`
         insert into workshop_package_entry_identities (entry_id, package_record_id)
@@ -855,61 +858,38 @@ async function seedApprovedPublication(): Promise<void> {
       `, [entryIdentity, ids.packageRecord]);
     }
     await seedFixtureEntryContentObjects(database);
-    await database.query(`
-      insert into workshop_validation_snapshots (
-        snapshot_id, package_record_id, work_item_id, draft_id, revision,
-        source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
-        created_by_profile_id
-      ) values ($1, $2, $3, $4, 0, $5, $6, $7::jsonb, $8, $9)
-    `, [
-      ids.snapshot,
-      ids.packageRecord,
-      ids.workItem,
-      ids.draft,
-      storedSnapshotData.sourceDraftHash,
+    await seedWorkshopValidationSnapshot(testDatabase, {
+      snapshotId: ids.snapshot,
+      packageRecordId: ids.packageRecord,
+      workItemId: ids.workItem,
+      draftId: ids.draft,
+      sourceDraftHash: storedSnapshotData.sourceDraftHash,
       snapshotHash,
-      JSON.stringify(snapshotEnvelope),
-      canonicalBytes(snapshotEnvelope),
-      ids.profile,
-    ]);
-    await database.query(`
-      insert into workshop_validation_runs (
-        validation_run_id, snapshot_id, ruleset_version, status,
-        report_envelope, report_hash, error_count, warning_count, info_count,
-        submission_candidate_envelope, submission_content_hash,
-        submission_payload_bytes, created_by_profile_id, started_at, completed_at
-      ) values (
-        $1, $2, $3, 'completed',
-        $4::jsonb, $5, 0, 0, 0,
-        $6::jsonb, $7, $8, $9, statement_timestamp(), statement_timestamp()
-      )
-    `, [
-      ids.validationRun,
-      ids.snapshot,
+      contentEnvelope: snapshotEnvelope,
+      payloadBytes: canonicalBytes(snapshotEnvelope),
+      createdByProfileId: ids.profile,
+    });
+    await seedWorkshopValidationRun(testDatabase, {
+      validationRunId: ids.validationRun,
+      snapshotId: ids.snapshot,
       rulesetVersion,
-      JSON.stringify(reportEnvelope),
+      reportEnvelope,
       reportHash,
-      JSON.stringify(submissionEnvelope),
-      contentHash,
-      canonicalBytes(submissionEnvelope),
-      ids.profile,
-    ]);
-    await database.query(`
-      insert into workshop_submissions (
-        submission_id, package_record_id, package_id, work_item_id,
-        validation_run_id, content_hash, review_queue_summary_envelope,
-        version, submitted_by_profile_id
-      ) values (
-        $1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9
-      )
-    `, [
-      ids.submission,
-      ids.packageRecord,
+      submissionCandidateEnvelope: submissionEnvelope,
+      submissionContentHash: contentHash,
+      submissionPayloadBytes: canonicalBytes(submissionEnvelope),
+      createdByProfileId: ids.profile,
+      startedAt: sql`statement_timestamp()`,
+      completedAt: sql`statement_timestamp()`,
+    });
+    await seedWorkshopSubmission(testDatabase, {
+      submissionId: ids.submission,
+      packageRecordId: ids.packageRecord,
       packageId,
-      ids.workItem,
-      ids.validationRun,
+      workItemId: ids.workItem,
+      validationRunId: ids.validationRun,
       contentHash,
-      JSON.stringify({
+      reviewQueueSummaryEnvelope: {
         schemaVersion: 1,
         data: {
           packageId: submissionEnvelope.data.package.id,
@@ -917,53 +897,33 @@ async function seedApprovedPublication(): Promise<void> {
           version: submissionEnvelope.data.package.version,
           displayName: submissionEnvelope.data.package.displayName,
         },
-      }),
-      draft.version,
-      ids.profile,
-    ]);
-    await database.query(`
-      insert into workshop_unpublished_quota_allocations (
-        package_record_id, work_item_id, content_owner_profile_id, content_bytes
-      ) values ($1, $2, $3, $4)
-    `, [
-      ids.packageRecord,
-      ids.workItem,
-      ids.profile,
-      canonicalBytes(submissionEnvelope),
-    ]);
-    await database.query(`
-      insert into workshop_package_audit_events (
-        event_id, package_record_id, event_type, actor_profile_id,
-        details_envelope
-      ) values (
-        $1, $2, 'submission_review_approved', $3, $4::jsonb
-      )
-    `, [
-      ids.decisionAudit,
-      ids.packageRecord,
-      ids.profile,
-      JSON.stringify({
-        schemaVersion: 1,
-        data: { decisionId: ids.decision },
-      }),
-    ]);
-    await database.query(`
-      insert into workshop_review_decisions (
-        decision_id, submission_id, package_record_id, outcome,
-        reviewer_profile_id, reviewer_effective_role, details_envelope,
-        details_hash, audit_event_id
-      ) values (
-        $1, $2, $3, 'approved', $4, 'moderator', $5::jsonb, $6, $7
-      )
-    `, [
-      ids.decision,
-      ids.submission,
-      ids.packageRecord,
-      ids.profile,
-      JSON.stringify(decisionEnvelope),
-      canonicalHash(decisionEnvelope),
-      ids.decisionAudit,
-    ]);
+      },
+      version: draft.version,
+      submittedByProfileId: ids.profile,
+    });
+    await seedWorkshopUnpublishedQuotaAllocation(testDatabase, {
+      packageRecordId: ids.packageRecord,
+      workItemId: ids.workItem,
+      contentOwnerProfileId: ids.profile,
+      contentBytes: canonicalBytes(submissionEnvelope),
+    });
+    await seedWorkshopPackageAuditEvent(testDatabase, {
+      eventId: ids.decisionAudit,
+      packageRecordId: ids.packageRecord,
+      eventType: 'submission_review_approved',
+      actorProfileId: ids.profile,
+      detailsEnvelope: { schemaVersion: 1, data: { decisionId: ids.decision } },
+    });
+    await seedWorkshopReviewDecision(testDatabase, {
+      decisionId: ids.decision,
+      submissionId: ids.submission,
+      packageRecordId: ids.packageRecord,
+      outcome: 'approved',
+      reviewerProfileId: ids.profile,
+      detailsEnvelope: decisionEnvelope,
+      detailsHash: canonicalHash(decisionEnvelope),
+      auditEventId: ids.decisionAudit,
+    });
     await database.query(`
       insert into workshop_release_publications (
         release_publication_id, approval_decision_id, submission_id,
@@ -1266,12 +1226,13 @@ async function seedPackageRelationPublication(): Promise<void> {
   const facts = packageRelationPublicationFacts();
   const database = testDatabase.database;
   await withReplicaFixtureWrites(database, async () => {
-    await database.query(`
-      insert into workshop_packages (
-        package_record_id, type, slug, owner_profile_id, publisher_id,
-        created_by_profile_id, first_published_at
-      ) values ($1, 'mod', 'frost', $2, $3, $2, '2026-07-18T00:00:00Z')
-    `, [relationTargetPackageRecordId, ids.profile, publisherId]);
+    await seedWorkshopPackage(testDatabase, {
+      packageRecordId: relationTargetPackageRecordId,
+      slug: 'frost',
+      ownerProfileId: ids.profile,
+      publisherId,
+      firstPublishedAt: new Date('2026-07-18T00:00:00Z'),
+    });
     await database.query(`
       update workshop_validation_snapshots
       set source_draft_hash = $2,

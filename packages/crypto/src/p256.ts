@@ -1,5 +1,5 @@
 import { CryptoOperationError, operationFailure, type CryptoOperation } from '@daoyuan/crypto/errors';
-import { nativeSubtle, type NativeSubtleMethod } from '@daoyuan/crypto/native';
+import { nativeBufferInput, nativeSubtle, type NativeSubtleMethod } from '@daoyuan/crypto/native';
 
 // Native only: a P-256 private key is held as a nonextractable CryptoKey, which no JavaScript
 // implementation can reproduce, so these operations have no fallback.
@@ -39,7 +39,7 @@ export async function generateNonextractableP256KeyPair(): Promise<Readonly<{
 export async function signP256(privateKey: CryptoKey, bytes: Uint8Array): Promise<Uint8Array<ArrayBuffer>> {
   try {
     return new Uint8Array(await requireSubtle('sign', 'sign').sign(
-      SIGNATURE_ALGORITHM, privateKey, Uint8Array.from(bytes).buffer,
+      SIGNATURE_ALGORITHM, privateKey, nativeBufferInput(bytes),
     ));
   } catch (error) {
     throw operationFailure(error, 'P-256', 'sign');
@@ -60,8 +60,8 @@ export async function verifyP256(
     return await requireSubtle('verify', operation).verify(
       SIGNATURE_ALGORITHM,
       publicKey,
-      Uint8Array.from(signature).buffer,
-      Uint8Array.from(bytes).buffer,
+      nativeBufferInput(signature),
+      nativeBufferInput(bytes),
     );
   } catch (error) {
     throw operationFailure(error, 'P-256', operation);

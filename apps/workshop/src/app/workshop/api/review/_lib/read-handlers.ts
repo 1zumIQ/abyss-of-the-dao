@@ -9,11 +9,8 @@ import {
   reviewDiffDataTransportCodec,
   reviewDiffDataTransportResponseSchemaV2,
   reviewQueueTransportResponseSchemaV1,
-  reviewSubmissionDetailTransportResponseSchemaV4,
   reviewSubmissionDetailTransportCodec,
   reviewSubmissionSectionTransportCodec,
-  reviewSubmissionEntryRawTransportCodec,
-  reviewSubmissionEntryRawTransportResponseSchemaV2,
   reviewSubmissionSectionQuerySchemaV2,
   reviewSubmissionSectionTransportResponseSchemaV3,
   WorkshopReviewProtocolSchemaVersion,
@@ -29,7 +26,10 @@ import {
   WORKSHOP_API_NO_STORE_HEADERS,
   hasNoQueryParameters,
 } from '@/app/workshop/api/_lib/http';
-import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
+import {
+  workshopBrowserJsonResponse,
+  workshopValidatedBrowserJsonResponse,
+} from '@daoyuan/workshop-client/server/browser-json';
 import { z } from 'zod';
 
 import {
@@ -174,9 +174,11 @@ async function getSubmission(
         { includeInitialSections },
       )
     ));
-    return workshopBrowserJsonResponse(
-      reviewSubmissionDetailTransportResponseSchemaV4,
-      reviewSubmissionDetailTransportCodec.encode(detail),
+    return workshopValidatedBrowserJsonResponse(
+      {
+        schemaVersion: reviewSubmissionDetailTransportCodec.schemaVersion,
+        data: detail,
+      },
       { headers: WORKSHOP_API_NO_STORE_HEADERS },
     );
   });
@@ -248,8 +250,7 @@ async function getSubmissionEntry(
     ));
     const entry = await readEntry();
     return workshopReviewRawJsonResponse(
-      reviewSubmissionEntryRawTransportResponseSchemaV2,
-      reviewSubmissionEntryRawTransportCodec.encode(entry),
+      entry,
       {
         headers: {
           ...REVIEW_SOURCE_HEADERS,

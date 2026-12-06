@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 
@@ -112,9 +113,9 @@ describe('Workshop package release governance reads', () => {
   });
 
   it.each([
-    ['ordinary publisher', { ...moderator, roles: [] }],
-    ['banned moderator', { ...moderator, status: 'banned' as const }],
-  ])('does not expose release governance data to a %s', async (_label, actor) => {
+    ['ordinary publisher', { ...moderator, roles: [] }, 'FORBIDDEN'],
+    ['banned moderator', { ...moderator, status: 'banned' as const }, 'PROFILE_BANNED'],
+  ])('does not expose release governance data to a %s', async (_label, actor, code) => {
     persistence();
 
     await expect(readWorkshopPackageReleases(
@@ -123,9 +124,7 @@ describe('Workshop package release governance reads', () => {
       ids.packageRecord,
       { cursor: null, limit: 50 },
       adapter,
-    )).rejects.toMatchObject({
-      code: actor.status === 'banned' ? 'PROFILE_BANNED' : 'FORBIDDEN',
-    });
+    )).rejects.toMatchObject({ code });
     expect(adapter.readPackageReleases).not.toHaveBeenCalled();
   });
 
@@ -141,7 +140,7 @@ describe('Workshop package release governance reads', () => {
       packageRecordId,
       query,
       adapter,
-    )).rejects.toMatchObject({ name: 'ZodError' });
+    )).rejects.toBeInstanceOf(z.ZodError);
     expect(adapter.readPackageReleases).not.toHaveBeenCalled();
   });
 
@@ -161,7 +160,7 @@ describe('Workshop package release governance reads', () => {
       ids.packageRecord,
       { cursor: null, limit: 50 },
       adapter,
-    )).rejects.toMatchObject({ name: 'ZodError' });
+    )).rejects.toBeInstanceOf(z.ZodError);
   });
 });
 
@@ -178,22 +177,27 @@ describe('Workshop work head reads', () => {
     expect(adapter.readPackage).toHaveBeenCalledWith(transaction, ids.packageRecord);
   });
 
-  it('resolves a package ID to its record only for a moderator', async () => {
+  it('resolves a package ID to its record for a moderator', async () => {
     adapter.findPackageRecordId.mockReset().mockResolvedValue(ids.packageRecord);
 
     await expect(findWorkshopPackageRecordId(moderator, transaction, packageId, adapter))
       .resolves.toBe(ids.packageRecord);
     expect(adapter.findPackageRecordId).toHaveBeenCalledWith(transaction, packageId);
+  });
 
-    adapter.findPackageRecordId.mockClear();
-    await expect(findWorkshopPackageRecordId(
-      { ...moderator, roles: [] },
-      transaction,
-      packageId,
-      adapter,
-    )).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  it('forbids an ordinary publisher from resolving a package ID before persistence', async () => {
+    adapter.findPackageRecordId.mockReset();
+
+    await expect(findWorkshopPackageRecordId({ ...moderator, roles: [] }, transaction, packageId, adapter))
+      .rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(adapter.findPackageRecordId).not.toHaveBeenCalled();
+  });
+
+  it('rejects an invalid package ID before persistence', async () => {
+    adapter.findPackageRecordId.mockReset();
+
     await expect(findWorkshopPackageRecordId(moderator, transaction, 'not a package', adapter))
-      .rejects.toMatchObject({ name: 'ZodError' });
+      .rejects.toBeInstanceOf(z.ZodError);
     expect(adapter.findPackageRecordId).not.toHaveBeenCalled();
   });
 });

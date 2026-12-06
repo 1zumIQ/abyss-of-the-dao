@@ -5,7 +5,7 @@ import {
   createUnversionedLegacySchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
-import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson, canonicalJsonByteLength, canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 import { characterInjectionSchema } from '@daoyuan/domain/entry-content/kind-content';
 import { imageSchemaV2 } from '@daoyuan/content/images';
@@ -1128,23 +1128,6 @@ export class WorkshopTavernSnapshotLimitError extends TypeError {
   }
 }
 
-/** UTF-8 length of a well-formed string, as `TextEncoder` would encode it. */
-function utf8ByteLength(value: string): number {
-  let bytes = 0;
-  for (let index = 0; index < value.length; index += 1) {
-    const unit = value.charCodeAt(index);
-    if (unit < 0x80) bytes += 1;
-    else if (unit < 0x800) bytes += 2;
-    else if (unit < 0xd800 || unit > 0xdbff) bytes += 3;
-    else {
-      // Canonical JSON has already rejected lone surrogates.
-      bytes += 4;
-      index += 1;
-    }
-  }
-  return bytes;
-}
-
 function encodeBoundedCanonicalSnapshot(
   snapshot: unknown,
   byteLimit: number = WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes,
@@ -1234,9 +1217,10 @@ export function encodeWorkshopTavernSnapshotBytesV5(input: unknown): Uint8Array 
 
 /** The only runtime writer: Envelope v6. */
 export function encodeWorkshopTavernSnapshotBytes(input: unknown): Uint8Array {
-  return encodeBoundedCanonicalSnapshot(workshopTavernSnapshotCodec.encode(
-    workshopTavernSnapshotSchemaV4.parse(input),
-  ));
+  return encodeBoundedCanonicalSnapshot({
+    schemaVersion: WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION,
+    data: workshopTavernSnapshotSchemaV4.parse(input),
+  });
 }
 
 /**
@@ -1246,10 +1230,10 @@ export function encodeWorkshopTavernSnapshotBytes(input: unknown): Uint8Array {
  */
 export function measureWorkshopTavernSnapshotBytes(snapshot: WorkshopTavernSnapshotV4): number {
   const limit = WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes;
-  const byteLength = utf8ByteLength(canonicalizeJson({
+  const byteLength = canonicalJsonByteLength({
     schemaVersion: WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION,
     data: snapshot,
-  }));
+  });
   if (byteLength > limit) throw new WorkshopTavernSnapshotLimitError(limit, byteLength);
   return byteLength;
 }
@@ -1271,6 +1255,7 @@ export function decodeWorkshopTavernSnapshotBytes(
   if (canonicalizeJson(persisted) !== canonical) {
     throw new TypeError('Workshop Tavern snapshot bytes are not canonical');
   }
+  if ('schemaVersion' in persisted && persisted.schemaVersion === WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION) return persisted.data;
   return workshopTavernSnapshotCodec.decode(persisted).data;
 }
 
@@ -1516,8 +1501,7 @@ function addCardRegexTransitionIssues(
     const desired = targetBySourceId.get(initial.sourceId);
     if (
       desired === undefined
-      || canonicalizeJson(desired.sourceIdentity)
-        !== canonicalizeJson(initial.sourceIdentity)
+      || !canonicalJsonEquals(desired.sourceIdentity, initial.sourceIdentity)
     ) {
       context.addIssue({
         code: 'custom',
@@ -1531,7 +1515,7 @@ function addCardRegexTransitionIssues(
         initial.componentId !== null
         || desired.componentId !== null
         || initial.entryId !== desired.entryId
-        || canonicalizeJson(initial.content) !== canonicalizeJson(desired.content)
+        || !canonicalJsonEquals(initial.content, desired.content)
         || initial.enabled === desired.enabled
       ) {
         context.addIssue({
@@ -1582,8 +1566,7 @@ function addCardRegexTransitionIssues(
   const hasMutation = implementationTransitions.some((transition) => (
     transition.source.entryId !== transition.target.entryId
     || transition.source.enabled !== transition.target.enabled
-    || canonicalizeJson(transition.source.content)
-      !== canonicalizeJson(transition.target.content)
+    || !canonicalJsonEquals(transition.source.content, transition.target.content)
   ));
   if (
     implementationTransitions.length !== expectedMembers.length

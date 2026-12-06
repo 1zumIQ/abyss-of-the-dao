@@ -148,6 +148,17 @@ export type WorkshopTavernApplyPlanWorkerResponse = Extract<
   { type: 'apply-plan' }
 >;
 
+/**
+ * Whether a message claims the Tavern apply lineage. Its decoder still
+ * validates the whole message; this only routes it without a failed parse.
+ */
+export function isWorkshopTavernApplyWorkerMessage(input: unknown): boolean {
+  return typeof input === 'object'
+    && input !== null
+    && (input as Readonly<{ source?: unknown }>).source
+      === WORKSHOP_TAVERN_APPLY_WORKER_SOURCE;
+}
+
 export function encodeWorkshopTavernApplyWorkerRequest(
   input: WorkshopTavernApplyWorkerRequest,
 ): WorkshopTavernApplyWorkerRequest {

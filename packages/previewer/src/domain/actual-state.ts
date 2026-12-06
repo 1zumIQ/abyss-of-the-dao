@@ -281,15 +281,21 @@ const actualDiagnosticOrder = new Map(
   localPreviewActualDiagnosticCodes.map((code, index) => [code, index] as const),
 );
 
+/**
+ * Roots and descendants this module has deep-frozen. Membership is permanent:
+ * a frozen object cannot gain unfrozen children, so a shared subtree that was
+ * already frozen here (actual state, undo history) is not traversed again.
+ */
+const deeplyFrozenLocalPreviewValues = new WeakSet<object>();
+
 /** Deep-freezes JSON-like local preview projections without retaining raw input. */
 export function deepFreezeLocalPreviewValue<Value>(value: Value): Readonly<Value> {
   if (typeof value !== 'object' || value === null) return value;
   const pending: object[] = [value];
-  const visited = new WeakSet<object>();
   while (pending.length > 0) {
-    const current = pending.pop();
-    if (current === undefined || visited.has(current)) continue;
-    visited.add(current);
+    const current = pending.pop()!;
+    if (deeplyFrozenLocalPreviewValues.has(current)) continue;
+    deeplyFrozenLocalPreviewValues.add(current);
     for (const nested of Object.values(
       current as Readonly<Record<string, unknown>>,
     )) {
@@ -297,6 +303,7 @@ export function deepFreezeLocalPreviewValue<Value>(value: Value): Readonly<Value
         typeof nested === 'object'
         && nested !== null
         && !ArrayBuffer.isView(nested)
+        && !deeplyFrozenLocalPreviewValues.has(nested)
       ) {
         pending.push(nested);
       }
@@ -962,7 +969,9 @@ function tavernCaptureDiagnosticCodes(
   const unusableByCode = new Map<LocalPreviewActualDiagnosticCode, WorkshopTavernSnapshotUnusableItemV1[]>();
   for (const item of tavern.unusableItems) {
     const code = unusableItemDiagnosticCode[item.scope];
-    unusableByCode.set(code, [...unusableByCode.get(code) ?? [], item]);
+    const items = unusableByCode.get(code);
+    if (items === undefined) unusableByCode.set(code, [item]);
+    else items.push(item);
   }
   const unusable = [...unusableByCode].map(([code, items]) => diagnostic(code, [{
     kind: 'third-party-entries' as const,
@@ -994,7 +1003,9 @@ function tavernEnvironmentDiagnostics(
   // Every stored character Regex that runs, an unusable one included, holds its ID.
   const characterNamesById = new Map<string, (string | null)[]>();
   const addCharacterRegex = (id: string, name: string | null) => {
-    characterNamesById.set(id, [...characterNamesById.get(id) ?? [], name]);
+    const names = characterNamesById.get(id);
+    if (names === undefined) characterNamesById.set(id, [name]);
+    else names.push(name);
   };
   for (const { effectiveEnabled, locator } of snapshot.projection.regexes) {
     if (effectiveEnabled !== true || locator === null) continue;

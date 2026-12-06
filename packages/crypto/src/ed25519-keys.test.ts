@@ -61,6 +61,16 @@ describe('JavaScript-managed Ed25519 keys', () => {
     expect(await isStrictEd25519PublicKey(new Uint8Array(32).fill(255))).toBe(false);
   });
 
+  it('checks the current bytes when a caller reuses a public key buffer', async () => {
+    const { publicKey } = await generateEd25519KeyPair();
+    const saved = publicKey.slice();
+    expect(await isStrictEd25519PublicKey(publicKey)).toBe(true);
+    publicKey.fill(0);
+    expect(await isStrictEd25519PublicKey(publicKey)).toBe(false);
+    publicKey.set(saved);
+    expect(await isStrictEd25519PublicKey(publicKey)).toBe(true);
+  });
+
   it('keeps a fallback load failure distinct from a rejected key', async () => {
     vi.resetModules();
     const cause = new Error('chunk unavailable');

@@ -22,6 +22,8 @@ import { z } from 'zod';
 
 import {
   decodeBoundedLocalJsonBytes,
+  isLocalJsonObject,
+  isRecord,
   readBoundedLocalJsonFile,
   type BoundedLocalJsonDocument,
   type BrowserJsonFile,
@@ -305,14 +307,6 @@ export function isLocalSnapshotCoverageComplete(
     && coverage.globalRegexes
     && coverage.presetRegexes
     && coverage.regexExecution;
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function isLocalJsonObject(value: unknown): value is LocalJsonObject {
-  return isRecord(value);
 }
 
 function countVisibleEntries(value: unknown): Readonly<{

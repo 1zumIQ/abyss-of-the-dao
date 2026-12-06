@@ -6,6 +6,7 @@ import type {
   WorkshopTavernRegistrySnapshotTransferV1,
 } from '@daoyuan/domain/tavern';
 
+import { deepFreezeLocalPreviewValue } from '@daoyuan/previewer/domain/actual-state';
 import { assertLocalJsonInputBytes, readLocalJsonFileBytes } from '@daoyuan/previewer/domain/bounded-json';
 import { isLocalSnapshotDecodeError } from '@daoyuan/previewer/domain/errors';
 import type {
@@ -43,12 +44,14 @@ import {
 import {
   decodeWorkshopLocalPreviewDetailResponse,
   encodeWorkshopLocalPreviewDetailRequest,
+  isWorkshopLocalPreviewDetailMessage,
   type WorkshopLocalPreviewDetailRequest,
   type WorkshopLocalPreviewDetailResponse,
 } from '@daoyuan/previewer/worker/detail-protocol';
 import {
   decodeWorkshopTavernApplyWorkerResponse,
   encodeWorkshopTavernApplyWorkerRequest,
+  isWorkshopTavernApplyWorkerMessage,
   type WorkshopTavernApplyPlanWorkerResponse,
 } from '@daoyuan/previewer/worker/tavern-apply-protocol';
 import {
@@ -312,19 +315,7 @@ type WorkshopPreviewWorkerRequestPayload =
     : never;
 
 function freezeTree<Value>(value: Value): Value {
-  const pending: object[] = [];
-  const visited = new WeakSet<object>();
-  if (typeof value === 'object' && value !== null) pending.push(value);
-  while (pending.length > 0) {
-    const current = pending.pop();
-    if (!current || visited.has(current)) continue;
-    visited.add(current);
-    for (const child of Object.values(current as Record<PropertyKey, unknown>)) {
-      if (typeof child === 'object' && child !== null) pending.push(child);
-    }
-    Object.freeze(current);
-  }
-  return value;
+  return deepFreezeLocalPreviewValue(value) as Value;
 }
 
 function createEmptyState(): WorkshopPreviewWorkerViewState {
@@ -1304,11 +1295,16 @@ export class WorkshopPreviewSession {
 
   #handleWorkerMessage(input: unknown): void {
     if (this.#terminated) return;
-    let tavernDecodeError: unknown;
-    let detailDecodeError: unknown;
-    try {
-      const tavernResponse =
-        decodeWorkshopTavernApplyWorkerResponse(input);
+    // Tavern application planning and preview details have their own protocol
+    // lineages, named by a discriminant each response carries.
+    if (isWorkshopTavernApplyWorkerMessage(input)) {
+      let tavernResponse;
+      try {
+        tavernResponse = decodeWorkshopTavernApplyWorkerResponse(input);
+      } catch (error) {
+        this.#failWorkerProtocol('Tavern apply', error);
+        return;
+      }
       const pending = this.#pendingTavernApplyPlans.get(
         tavernResponse.requestId,
       );
@@ -1335,13 +1331,16 @@ export class WorkshopPreviewSession {
         pending.resolve(tavernResponse);
       }
       return;
-    } catch (error) {
-      // Tavern application planning has an independent protocol lineage.
-      tavernDecodeError = error;
     }
 
-    try {
-      const detailResponse = decodeWorkshopLocalPreviewDetailResponse(input);
+    if (isWorkshopLocalPreviewDetailMessage(input)) {
+      let detailResponse;
+      try {
+        detailResponse = decodeWorkshopLocalPreviewDetailResponse(input);
+      } catch (error) {
+        this.#failWorkerProtocol('selected-detail', error);
+        return;
+      }
       const pending = this.#pendingLocalPreviewDetails.get(
         detailResponse.requestId,
       );
@@ -1389,24 +1388,13 @@ export class WorkshopPreviewSession {
       pending.detachExternalAbort();
       pending.resolve(freezeTree(detailResponse.result));
       return;
-    } catch (error) {
-      // Preview details and actions use separate protocol lineages.
-      detailDecodeError = error;
     }
 
     let response;
     try {
       response = decodeWorkshopPreviewWorkerResponse(input);
     } catch (decodeError) {
-      const error = new WorkshopPreviewWorkerProtocolError({
-        cause: new AggregateError(
-          [tavernDecodeError, detailDecodeError, decodeError],
-          'Tavern apply, selected-detail and Preview response decoding failed',
-        ),
-      });
-      this.#pending?.reject(error);
-      this.#pending = null;
-      this.#endFromWorkerFailure(error);
+      this.#failWorkerProtocol('Preview', decodeError);
       return;
     }
 
@@ -1487,6 +1475,18 @@ export class WorkshopPreviewSession {
     const state = freezeTree(response.state);
     this.#setState(state);
     pending.resolve(state);
+  }
+
+  #failWorkerProtocol(lineage: string, decodeError: unknown): void {
+    const error = new WorkshopPreviewWorkerProtocolError({
+      cause: new AggregateError(
+        [decodeError],
+        `${lineage} response decoding failed`,
+      ),
+    });
+    this.#pending?.reject(error);
+    this.#pending = null;
+    this.#endFromWorkerFailure(error);
   }
 
   #finishLocalPreviewDetail(

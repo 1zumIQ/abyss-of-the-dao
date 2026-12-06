@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { and, eq, sql } from 'drizzle-orm';
 
 import {
@@ -42,13 +42,7 @@ export const failure = <Value = never>(
   ok: false, code, ...(cause === undefined ? {} : { cause }),
 });
 
-export function canonicalEqual(left: unknown, right: unknown): boolean {
-  try {
-    return requireCanonicalJson(left) === requireCanonicalJson(right);
-  } catch {
-    return false;
-  }
-}
+export const canonicalEqual = safeCanonicalJsonEquals;
 
 export function iso(value: Date): string {
   return value.toISOString();

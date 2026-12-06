@@ -1,0 +1,36 @@
+import type { WorkshopTavernRegexV1, WorkshopTavernSnapshotCoverageV2 } from '@daoyuan/domain/tavern';
+
+const legacyCoverage = {
+  primaryWorldbook: true, managedWorldbooks: true, characterRegexes: true,
+  globalRegexes: true, presetRegexes: true, runtime: true, extensions: true, regexExecution: true,
+} as const;
+
+export const completeTavernCoverage = Object.freeze({
+  ...legacyCoverage, characterScripts: true, scriptExecution: true,
+}) satisfies WorkshopTavernSnapshotCoverageV2;
+
+/** A fully observed V1 Tavern with no installation or entries. Each capture has fresh collections. */
+export function emptyTavernSnapshot() {
+  return {
+    installation: null, componentSelection: null,
+    worldbookEntries: [], regexes: [], externalRegexes: [], diagnostics: [],
+    coverage: { ...legacyCoverage },
+    environment: {
+      runtime: { sillyTavernVersion: '1.18.0', tavernHelperVersion: '4.8.19' },
+      regexExecution: { extensionEnabled: true, characterAllowed: true, activePreset: null },
+      extensions: [],
+    },
+  };
+}
+
+export function tavernRegex(
+  fields: Pick<WorkshopTavernRegexV1, 'id' | 'scriptName' | 'findRegex' | 'replaceString'> & Partial<WorkshopTavernRegexV1>,
+): WorkshopTavernRegexV1 {
+  return {
+    enabled: true, trimStrings: [],
+    source: { userInput: true, aiOutput: false, slashCommand: false, worldInfo: false, reasoning: false },
+    destination: { display: false, prompt: true },
+    runOnEdit: false, minDepth: null, maxDepth: null,
+    ...fields,
+  };
+}

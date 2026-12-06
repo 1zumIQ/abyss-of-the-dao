@@ -190,6 +190,11 @@ function projectCurrentRelease(
   };
 }
 
+const releaseAddressSchema = z.strictObject({
+  packageRecordId: uuidV7Schema,
+  releaseId: uuidV7Schema,
+});
+
 export function createDrizzleRegistryAvailabilityAuthorityPersistence(
   environment: RegistryPublicationEnvironment,
   publication: Pick<
@@ -629,10 +634,7 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
       transaction: WorkshopDatabaseTransaction,
       inputValue: Readonly<{ packageRecordId: string; releaseId: string }>,
     ): Promise<RegistryReleaseAvailabilityTarget> {
-      const input = z.strictObject({
-        packageRecordId: uuidV7Schema,
-        releaseId: uuidV7Schema,
-      }).parse(inputValue);
+      const input = releaseAddressSchema.parse(inputValue);
       await lockOwnerProfileThenPackage(transaction, input.packageRecordId);
       const [lockedRelease] = await transaction.select({
         releaseId: workshopPackageReleases.releaseId,

@@ -10,6 +10,7 @@ import {
 } from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { workshopDymodPackageReleaseRootAssetIds } from '@daoyuan/domain/dymod/release-root-policy';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import { z } from 'zod';
 
 import { WORKSHOP_DYMOD_LIMITS } from '@daoyuan/domain/dymod/contracts';
@@ -23,7 +24,7 @@ import {
   type DymodManifestWire,
 } from '@daoyuan/domain/mod-content/manifest';
 import {
-  validateManifestSemanticsV1,
+  validateDecodedManifestSemantics,
 } from '@daoyuan/rules/manifest-semantics';
 import {
   inspectCssResourceReferences,
@@ -85,10 +86,19 @@ export type DymodArchiveVerificationContextV1 = z.infer<
   typeof dymodArchiveVerificationContextSchemaV1
 >;
 
+const validatedContexts = new WeakSet<object>();
+
 export function decodeDymodArchiveVerificationContext(
   value: unknown,
+  options?: Readonly<{ freeze: true }>,
 ): DymodArchiveVerificationContextV1 {
-  return dymodArchiveVerificationContextSchemaV1.parse(value);
+  if (!options?.freeze) return dymodArchiveVerificationContextSchemaV1.parse(value);
+  if (typeof value === 'object' && value !== null && validatedContexts.has(value)) {
+    return value as DymodArchiveVerificationContextV1;
+  }
+  const context = deepFreeze(dymodArchiveVerificationContextSchemaV1.parse(value));
+  validatedContexts.add(context);
+  return context;
 }
 
 function sha256(bytes: Uint8Array): string {
@@ -398,12 +408,11 @@ function assertDependencyClosure(
   }
 }
 
-function parseVerificationContext(
+export function parseVerificationContext(
   value: DymodArchiveVerificationContextV1,
 ): DymodArchiveVerificationContextV1 {
-  let result: DymodArchiveVerificationContextV1;
   try {
-    result = decodeDymodArchiveVerificationContext(value);
+    return decodeDymodArchiveVerificationContext(value, { freeze: true });
   } catch (error) {
     throw new DymodArchiveError(
       'RESOURCE_CLOSURE_INVALID',
@@ -411,21 +420,13 @@ function parseVerificationContext(
       { cause: error },
     );
   }
-  const freeze = (value: unknown, visited = new WeakSet<object>()): void => {
-    if (typeof value !== 'object' || value === null || visited.has(value)) return;
-    visited.add(value);
-    Object.values(value).forEach((child) => freeze(child, visited));
-    Object.freeze(value);
-  };
-  freeze(result);
-  return result;
 }
 
 export function assertDymodArchiveClosure(
   manifestInput: DymodManifestWire,
   filesInput: readonly DymodArchiveContentFile[],
   verificationContextInput: DymodArchiveVerificationContextV1,
-): DymodManifestWire {
+): DymodArchiveVerificationContextV1 {
   const verificationContext = parseVerificationContext(verificationContextInput);
   let manifest: DymodManifestWire;
   try {
@@ -479,7 +480,6 @@ export function assertDymodArchiveClosure(
   if (
     files.size !== declaredPaths.length
     || declaredPaths.some((path) => !files.has(path))
-    || [...files.keys()].some((path) => !declaredPaths.includes(path))
   ) {
     throw new DymodArchiveError(
       'FILE_INVENTORY_INVALID',
@@ -531,7 +531,7 @@ export function assertDymodArchiveClosure(
     }
   }
 
-  const semanticResult = validateManifestSemanticsV1(manifest, entryDocuments);
+  const semanticResult = validateDecodedManifestSemantics(manifest, entryDocuments);
   if (!semanticResult.success) {
     throw new DymodArchiveError(
       'SEMANTIC_CLOSURE_INVALID',
@@ -546,5 +546,5 @@ export function assertDymodArchiveClosure(
     verificationContext,
   );
   assertDependencyClosure(semanticResult.manifest, verificationContext);
-  return semanticResult.manifest;
+  return verificationContext;
 }

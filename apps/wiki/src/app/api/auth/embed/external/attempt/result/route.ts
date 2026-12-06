@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import {
   encodeExternalAuthAttemptResultResponse,
-  externalAuthAttemptResultResponseCodec,
   type ExternalAuthAttemptResultResponse,
 } from '@daoyuan/auth/contracts';
 import {
@@ -24,7 +23,7 @@ export const dynamic = 'force-dynamic';
 
 function resultJson(result: ExternalAuthAttemptResultResponse): Response {
   const body = encodeExternalAuthAttemptResultResponse(result);
-  return Response.json(externalAuthAttemptResultResponseCodec.currentSchema.parse(body));
+  return Response.json(body);
 }
 
 export const POST = defineAuthRoute({

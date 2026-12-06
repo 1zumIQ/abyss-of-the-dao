@@ -86,6 +86,12 @@ export type AuthoringDraftReadProjection = Readonly<{
   style?: Readonly<{ path: string; content: string }> | null;
 }>;
 
+const projectionContentSchema = z.object({
+  fixed: z.array(z.unknown()).optional(), summary: z.unknown().optional(),
+  entryList: z.unknown().optional(), styleList: z.unknown().optional(),
+  ordering: z.unknown().optional(), entry: z.unknown().optional(), style: z.unknown().optional(),
+});
+
 const versionSchema = z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]);
 const integerSchema = z.number().int().nonnegative().safe();
 const persistedSliceSchema = z.object({
@@ -322,11 +328,7 @@ export async function readAuthoringDraftProjections(
 
   return new Map(rows.map((row) => {
     const baseVersion = versionSchema.parse(row.baseVersion);
-    const raw = z.object({
-      fixed: z.array(z.unknown()).optional(), summary: z.unknown().optional(),
-      entryList: z.unknown().optional(), styleList: z.unknown().optional(),
-      ordering: z.unknown().optional(), entry: z.unknown().optional(), style: z.unknown().optional(),
-    }).parse(row.content);
+    const raw = projectionContentSchema.parse(row.content);
     const result: { -readonly [Key in keyof AuthoringDraftReadProjection]: AuthoringDraftReadProjection[Key] } = {
       draftId: row.draftId, revision: row.revision,
     };

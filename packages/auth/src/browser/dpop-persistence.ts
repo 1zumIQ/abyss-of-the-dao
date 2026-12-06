@@ -43,6 +43,7 @@ export const DPOP_STATE_STORE_NAME = 'state';
 export const DPOP_ACTIVE_STATE_KEY = 'active';
 const DPOP_STATE_SCHEMA_VERSION = 3 as const;
 const DPOP_FALLBACK_SEED_BYTES = 32;
+const UTF8_DECODER = new TextDecoder('utf-8', { fatal: true });
 
 const generationSchema = z.string().uuid();
 // A build that reads only version 2 would erase any other record, so version 2 stays registered for
@@ -153,7 +154,7 @@ function decodeBase64UrlJson(value: string): unknown | null {
   const bytes = value.length > 4_096 ? null : decodeCanonicalBase64Url(value);
   if (bytes === null) return null;
   try {
-    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as unknown;
+    return JSON.parse(UTF8_DECODER.decode(bytes)) as unknown;
   } catch {
     return null;
   }

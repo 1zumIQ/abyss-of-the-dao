@@ -22,6 +22,17 @@ import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry'
 import { ToastProvider, useToast } from '@daoyuan/ui/toast';
 import type { GalleryCharacter, GalleryData, GalleryOrderMode } from '@/features/gallery/gallery';
 import type { AlternatePortraitVariant, PortraitPreferences } from '@/features/preferences/preferences';
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { messages as galleryClientMessages } from './gallery-client-messages';
+import { messages as galleryComponentMessages } from './components/messages';
+import { uiMessages } from '@daoyuan/ui/messages';
+
+const galleryClient = (key: keyof typeof galleryClientMessages.en, parameters?: MessageParameters) =>
+  translate(galleryClientMessages, 'en', key, parameters);
+const galleryComponents = (key: keyof typeof galleryComponentMessages.en, parameters?: MessageParameters) =>
+  translate(galleryComponentMessages, 'en', key, parameters);
+const ui = (key: keyof typeof uiMessages.en, parameters?: MessageParameters) =>
+  translate(uiMessages, 'en', key, parameters);
 
 const replaceMock = vi.hoisted(() => vi.fn());
 const pushMock = vi.hoisted(() => vi.fn());
@@ -346,7 +357,7 @@ function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
 }
 
 async function resetGalleryFilters(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole('button', { name: 'Search characters', exact: true }));
+  await user.click(screen.getByRole('button', { name: galleryClient('searchCharacters'), exact: true }));
   await user.click(screen.getByRole('button', { name: 'Reset', exact: true }));
   await user.click(screen.getByRole('button', { name: 'Cancel', exact: true }));
 }
@@ -541,25 +552,25 @@ describe('GalleryClient', () => {
     const user = userEvent.setup();
     renderGallery();
 
-    await user.type(screen.getByRole('searchbox', { name: 'Search characters' }), '林');
+    await user.type(screen.getByRole('searchbox', { name: galleryClient('searchCharacters') }), '林');
     await waitFor(() => {
-      expect(screen.getByRole('searchbox', { name: 'Search characters' })).toHaveValue('林');
+      expect(screen.getByRole('searchbox', { name: galleryClient('searchCharacters') })).toHaveValue('林');
     });
 
-    const collapseButton = screen.getByRole('button', { name: "Collapse filter panel" });
+    const collapseButton = screen.getByRole('button', { name: galleryComponents('collapseFilterPanel') });
     expect(collapseButton).toHaveAttribute('aria-expanded', 'true');
     await user.click(collapseButton);
 
-    const expandButton = screen.getByRole('button', { name: "Expand filter panel" });
+    const expandButton = screen.getByRole('button', { name: galleryComponents('expandFilterPanel') });
     expect(expandButton).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.getByRole('searchbox', { name: 'Search characters' })).toHaveValue('林');
+    expect(screen.getByRole('searchbox', { name: galleryClient('searchCharacters') })).toHaveValue('林');
 
     await user.click(expandButton);
-    expect(screen.getByRole('button', { name: "Collapse filter panel" })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: galleryComponents('collapseFilterPanel') })).toHaveAttribute(
       'aria-expanded',
       'true',
     );
-    expect(screen.getByRole('searchbox', { name: 'Search characters' })).toHaveValue('林');
+    expect(screen.getByRole('searchbox', { name: galleryClient('searchCharacters') })).toHaveValue('林');
   });
 
   it('keeps filtering from preserved modal background search on canonical detail URLs', async () => {
@@ -571,7 +582,7 @@ describe('GalleryClient', () => {
     await flushPendingUpdates();
 
     await waitFor(() => {
-      expect(screen.getByRole('searchbox', { name: 'Search characters' })).toHaveValue('林');
+      expect(screen.getByRole('searchbox', { name: galleryClient('searchCharacters') })).toHaveValue('林');
     });
     expect(screen.getByRole('button', { name: '林若悠' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '乔梦玉' })).not.toBeInTheDocument();
@@ -594,7 +605,7 @@ describe('GalleryClient', () => {
     renderGallery();
 
     await waitFor(() => {
-      expect(screen.getByText("Updating results")).toBeInTheDocument();
+      expect(screen.getByText(galleryClient('updatingCharacterResults'))).toBeInTheDocument();
     });
     expect(screen.getByRole('button', { name: '乔梦玉' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '林若悠' })).not.toBeInTheDocument();
@@ -607,14 +618,14 @@ describe('GalleryClient', () => {
     renderGallery('?q=%E6%9E%97&sort=legacy');
 
     await waitFor(() => {
-      expect(screen.getByRole('searchbox', { name: 'Search characters' })).toHaveValue('林');
+      expect(screen.getByRole('searchbox', { name: galleryClient('searchCharacters') })).toHaveValue('林');
       expect(sortButton('Traditional')).toHaveAttribute('aria-pressed', 'true');
     });
 
     await resetGalleryFilters(user);
 
     await waitFor(() => {
-      expect(screen.getByRole('searchbox', { name: 'Search characters' })).toHaveValue('');
+      expect(screen.getByRole('searchbox', { name: galleryClient('searchCharacters') })).toHaveValue('');
       expect(sortButton('Traditional')).toHaveAttribute('aria-pressed', 'true');
     });
     expect(screen.getByRole('button', { name: '林若悠' })).toBeInTheDocument();
@@ -788,7 +799,7 @@ describe('GalleryClient', () => {
     const initialNames = readNames();
     expect(initialNames).toHaveLength(8);
 
-    const search = screen.getByRole('searchbox', { name: 'Search characters' });
+    const search = screen.getByRole('searchbox', { name: galleryClient('searchCharacters') });
     await user.type(search, '韩立');
     await waitFor(() => {
       expect(readNames()).toEqual(['韩立']);
@@ -829,11 +840,11 @@ describe('GalleryClient', () => {
 
     await waitFor(() => {
       expect(sortButton("Weekly rankings")).toHaveAttribute('aria-pressed', 'true');
-      expect(screen.getByRole('searchbox', { name: 'Search characters' })).toHaveValue('林');
+      expect(screen.getByRole('searchbox', { name: galleryClient('searchCharacters') })).toHaveValue('林');
     });
     await resetGalleryFilters(user);
     await waitFor(() => {
-      expect(screen.getByRole('searchbox', { name: 'Search characters' })).toHaveValue('');
+      expect(screen.getByRole('searchbox', { name: galleryClient('searchCharacters') })).toHaveValue('');
       expect(sortButton("Weekly rankings")).toHaveAttribute('aria-pressed', 'true');
       expect(window.location.search).toBe('?sort=ranked');
     });
@@ -941,7 +952,7 @@ describe('GalleryClient', () => {
       expect(screen.getByRole('button', { name: 'Special portraits' })).toHaveAttribute('aria-pressed', 'true');
     });
 
-    await user.type(screen.getByRole('searchbox', { name: 'Search characters' }), '林');
+    await user.type(screen.getByRole('searchbox', { name: galleryClient('searchCharacters') }), '林');
     await resetGalleryFilters(user);
 
     expect(screen.getByRole('button', { name: 'Female portraits' })).toHaveAttribute('aria-pressed', 'true');
@@ -955,12 +966,12 @@ describe('GalleryClient', () => {
   it('keeps the topbar and sidebar expansion controls synchronized', async () => {
     const user = userEvent.setup();
     renderGallery();
-    const topbar = screen.getByRole('button', { name: "Collapse filters" });
+    const topbar = screen.getByRole('button', { name: galleryClient('collapseCharacterFilters') });
     await user.click(topbar);
-    expect(screen.getByRole('button', { name: "Expand filters" })).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.getByRole('button', { name: "Expand filter panel" })).toHaveAttribute('aria-expanded', 'false');
-    await user.click(screen.getByRole('button', { name: "Expand filter panel" }));
-    expect(screen.getByRole('button', { name: "Collapse filters" })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: galleryClient('expandCharacterFilters') })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: galleryComponents('expandFilterPanel') })).toHaveAttribute('aria-expanded', 'false');
+    await user.click(screen.getByRole('button', { name: galleryComponents('expandFilterPanel') }));
+    expect(screen.getByRole('button', { name: galleryClient('collapseCharacterFilters') })).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('opens topbar navigation while retaining direct settings and ranking actions', async () => {
@@ -968,16 +979,16 @@ describe('GalleryClient', () => {
 
     renderGallery();
 
-    const trigger = screen.getByRole('button', { name: "Switch section: Character list" });
+    const trigger = screen.getByRole('button', { name: ui('switchSection', { label: 'Character list' }) });
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
 
     const rankingsLink = screen.getByRole('link', { name: "Rankings" });
     expect(rankingsLink).toHaveAttribute('href', LATEST_RANKINGS_HREF);
 
     expect(screen.queryByRole('link', { name: "Lore" })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: "Fortune library" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: galleryClient('fortuneLibrary') })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: "Changelog" })).not.toBeInTheDocument();
-    const workshopLink = screen.getByRole('link', { name: "Daoyuan Workshop" });
+    const workshopLink = screen.getByRole('link', { name: galleryClient('daoyuanWorkshop') });
     expect(workshopLink).toHaveAttribute('href', '/workshop');
 
     expect(screen.getByRole('button', { name: "Settings" })).toBeInTheDocument();
@@ -997,8 +1008,8 @@ describe('GalleryClient', () => {
 
     }
 
-    expect(within(screen.getByRole('navigation', { name: "Main navigation" }))
-      .queryByRole('link', { name: "Daoyuan Workshop" })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('navigation', { name: galleryClient('wikiMainNavigation') }))
+      .queryByRole('link', { name: galleryClient('daoyuanWorkshop') })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: "Settings" })).toBeInTheDocument();
   });
 
@@ -1007,9 +1018,9 @@ describe('GalleryClient', () => {
     pendingMainNavigationHref.current = '/v51/fortunes';
 
     renderGallery();
-    await user.click(screen.getByRole('button', { name: "Switch section: Character list" }));
+    await user.click(screen.getByRole('button', { name: ui('switchSection', { label: 'Character list' }) }));
 
-    const trigger = screen.getByRole('button', { name: "Switch section: Character list" });
+    const trigger = screen.getByRole('button', { name: ui('switchSection', { label: 'Character list' }) });
 
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
   });

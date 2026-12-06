@@ -28,7 +28,7 @@ import {
   type WorkshopTavernObservedScriptV1,
   type TavernHelperScriptObservationReportV1,
 } from '@daoyuan/domain/tavern/helper-script';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonEquals, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
 import {
@@ -460,6 +460,33 @@ export class WorkshopTavernMutationConflictError extends Error {
 
 type HostFunction = (...args: unknown[]) => unknown;
 
+// Host reply and mutation schemas, built once rather than per call.
+const booleanSchema = z.boolean();
+const nonEmptyStringSchema = z.string().min(1);
+const nonEmptyStringsSchema = z.array(nonEmptyStringSchema);
+const unknownArraySchema = z.array(z.unknown());
+const boundedRawEntriesSchema = z.array(z.unknown())
+  .max(WORKSHOP_TAVERN_READ_LIMITS.entries);
+const characterNameSchema = z.string().max(WORKSHOP_TAVERN_READ_LIMITS.name);
+const worldbookNamesSchema = z.array(z.string())
+  .max(WORKSHOP_TAVERN_READ_LIMITS.worldbookNames);
+const workshopWorldbookNamesSchema = z.array(workshopTavernWorldbookNameSchema);
+const linkingCharacterIdsSchema = z.array(workshopTavernCharacterIdSchema)
+  .max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.linkingCards);
+const managedOrderIdsSchema = z.array(z.string().min(1).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.identifier))
+  .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries);
+const worldbookEnabledChangesSchema = z.array(z.strictObject({
+  uid: z.number().int().nonnegative().safe(),
+  expectedEnabled: z.boolean(),
+  enabled: z.boolean(),
+})).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries);
+const hostFunctionSchema = z.custom<HostFunction>((entry) => typeof entry === 'function');
+const applyWorldbookWritesSchema = z.object({
+  createOrReplaceWorldbook: hostFunctionSchema,
+  setWorkshopWorldbookEntriesEnabled: hostFunctionSchema,
+  rebindWorkshopCharacterWorldbooks: hostFunctionSchema,
+});
+
 type ApplyWorldbookWrites = Readonly<{
   createOrReplaceWorldbook: HostFunction;
   setWorkshopWorldbookEntriesEnabled: HostFunction;
@@ -534,11 +561,7 @@ function requireHost(value: unknown): SillyTavernHost {
   ] as const;
   const applyWorldbookWrites = value.applyWorldbookWrites === undefined
     ? undefined
-    : z.object({
-        createOrReplaceWorldbook: z.custom<HostFunction>((entry) => typeof entry === 'function'),
-        setWorkshopWorldbookEntriesEnabled: z.custom<HostFunction>((entry) => typeof entry === 'function'),
-        rebindWorkshopCharacterWorldbooks: z.custom<HostFunction>((entry) => typeof entry === 'function'),
-      }).parse(value.applyWorldbookWrites);
+    : applyWorldbookWritesSchema.parse(value.applyWorldbookWrites);
   return Object.freeze({
     ...(applyWorldbookWrites === undefined ? {} : { applyWorldbookWrites }),
     ...Object.fromEntries(functionNames.map((name) => [name, value[name]])),
@@ -823,7 +846,7 @@ function sameObservedRegex(
   left: WorkshopTavernObservedRegexV1,
   right: WorkshopTavernObservedRegexV1,
 ): boolean {
-  return requireCanonicalJson(left) === requireCanonicalJson(right);
+  return canonicalJsonEquals(left, right);
 }
 
 function claimsWorkshopIdentity(input: unknown): boolean {
@@ -1053,8 +1076,7 @@ async function readRegexCollection(
   return withDiagnostic(
     { stage: 'content-projection', field: 'regexes' },
     async () => {
-      const rawRegexes = z.array(z.unknown())
-        .max(WORKSHOP_TAVERN_READ_LIMITS.entries)
+      const rawRegexes = boundedRawEntriesSchema
         .parse(await withDeadline(hostOperation, operation));
       const regexes: WorkshopTavernObservedRegexV1[] = [];
       const unusableItems: WorkshopTavernUnusableRegexV1[] = [];
@@ -1297,7 +1319,7 @@ async function readOwnershipControls(
 ): Promise<Readonly<{ rawControls: unknown[]; controls: ControlEntryScan[] }>> {
   const rawEntries = await withDiagnostic(
     { stage: 'ownership-scan', field: 'worldbook-control-entry' },
-    async () => z.array(z.unknown()).parse(
+    async () => unknownArraySchema.parse(
       await withDeadline(
         'getWorldbook',
         (signal) => host.getWorldbook(name, {
@@ -1334,7 +1356,7 @@ async function readCharacterWorldbooks(
     getCurrentCharacterId(),
     withDiagnostic(
       { stage: 'character-session', field: 'card-name' },
-      async () => z.string().max(WORKSHOP_TAVERN_READ_LIMITS.name).parse(
+      async () => characterNameSchema.parse(
         await withDeadline('getCurrentCharacterName', () => host.getCurrentCharacterName()),
       ),
     ),
@@ -1351,8 +1373,7 @@ async function readCharacterWorldbooks(
     ),
     withDiagnostic(
       { stage: 'ownership-scan', field: 'worldbook-names' },
-      async () => z.array(z.string())
-        .max(WORKSHOP_TAVERN_READ_LIMITS.worldbookNames)
+      async () => worldbookNamesSchema
         .parse(await withDeadline(
           'getWorldbookNames',
           (signal) => host.getWorldbookNames({ signal }),
@@ -1401,7 +1422,7 @@ function createReadAdapter(
       }
       const candidateNames = await withDiagnostic(
         { stage: 'ownership-scan', field: 'worldbook-names' },
-        async () => z.array(workshopTavernWorldbookNameSchema).parse(uniqueNames.filter((name) => (
+        async () => workshopWorldbookNamesSchema.parse(uniqueNames.filter((name) => (
           name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)
         ))),
       );
@@ -1560,8 +1581,7 @@ function createReadAdapter(
               'SillyTavern character links are unavailable',
             );
           }
-          const requested = z.array(workshopTavernCharacterIdSchema)
-            .max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.linkingCards)
+          const requested = linkingCharacterIdsSchema
             .parse([...new Set(characterIds)]);
           return characterLinksSchema.parse(await withDeadline(
             'describeWorkshopCharacterLinks',
@@ -1801,7 +1821,7 @@ export function createSillyTavernWorkshopAdapter(
                 expectedScriptName: target.expected.scriptName,
                 expected: target.raw,
                 mode: 'merge' as const,
-                fields: { disabled: !z.boolean().parse(update.enabled) },
+                fields: { disabled: !booleanSchema.parse(update.enabled) },
               };
             }
             const regex = workshopTavernObservedRegexSchemaV1.parse(update.regex);
@@ -1825,8 +1845,7 @@ export function createSillyTavernWorkshopAdapter(
               fields: toRawCharacterRegex(regex),
             };
           });
-          const managedOrderIds = z.array(z.string().min(1).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.identifier))
-            .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries)
+          const managedOrderIds = managedOrderIdsSchema
             .parse(mutation.managedOrderIds);
           await host.mutateWorkshopCharacterRegexes({
             target: characterRegexTargetSchema.parse(mutation.target),
@@ -1857,14 +1876,14 @@ export function createSillyTavernWorkshopAdapter(
           const capture = characterScriptCaptureSchema.shape.rawTrees.parse(
             mutation.expectedRawTrees,
           );
-          const removals = z.array(z.string().min(1)).parse(mutation.removals);
+          const removals = nonEmptyStringsSchema.parse(mutation.removals);
           const updates = mutation.updates.map((update) => (
             update.kind === 'enabled'
-              ? { id: z.string().min(1).parse(update.id), mode: 'enabled' as const, enabled: z.boolean().parse(update.enabled) }
+              ? { id: nonEmptyStringSchema.parse(update.id), mode: 'enabled' as const, enabled: booleanSchema.parse(update.enabled) }
               : {
                   id: update.script.id,
                   mode: 'replace' as const,
-                  existing: z.boolean().parse(update.existing),
+                  existing: booleanSchema.parse(update.existing),
                   fields: toRawCharacterScript(update.script),
                 }
           ));
@@ -1887,11 +1906,7 @@ export function createSillyTavernWorkshopAdapter(
       if (expected !== undefined && expected.name !== name) {
         throw new WorkshopTavernMutationConflictError({ conflict: 'target-changed' });
       }
-      const parsedChanges = z.array(z.strictObject({
-        uid: z.number().int().nonnegative().safe(),
-        expectedEnabled: z.boolean(),
-        enabled: z.boolean(),
-      })).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries).parse(changes);
+      const parsedChanges = worldbookEnabledChangesSchema.parse(changes);
       const applyWrites = expected === undefined ? undefined : host.applyWorldbookWrites;
       await withDiagnostic(
         { stage: 'apply-write', field: 'worldbook-entry' },

@@ -1,6 +1,9 @@
 import { realmSortWeight } from './character';
 import type { CharacterRecord } from './contracts';
 
+/** `localeCompare(…, 'zh-CN')` as one collator instead of one per comparison. */
+const ZH_CN_COLLATOR = new Intl.Collator('zh-CN');
+
 export type WeeklySortableCharacter = Pick<CharacterRecord, 'id' | 'name' | 'realmTier'>;
 
 export function compareWeeklyCharacters(
@@ -15,7 +18,7 @@ export function compareWeeklyCharacters(
   const realmDelta = realmSortWeight(a.realmTier) - realmSortWeight(b.realmTier);
   if (realmDelta !== 0) return realmDelta;
 
-  const nameDelta = a.name.localeCompare(b.name, 'zh-CN');
+  const nameDelta = ZH_CN_COLLATOR.compare(a.name, b.name);
   if (nameDelta !== 0) return nameDelta;
   return a.id - b.id;
 }

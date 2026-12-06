@@ -14,7 +14,8 @@ import { atomicLabels, summarizeValue } from './fields';
 const props = defineProps<{ state: OpeningDirectoryClientState; step: number; mode: Mode; field: AtomicField; targetName?: string; disabled: boolean; sourceUrl: (packageId: string, version: string) => string }>();
 const emit = defineEmits<{ select: [field: AtomicField, value: unknown]; refresh: []; access: [] }>();
 const search = ref('');
-const candidates = computed(() => {
+/** Every candidate of the field with its searched text, lowercased once per directory and field. */
+const searchableCandidates = computed(() => {
   const directory = props.state.directory;
   if (!directory) return [];
   const fields: AtomicField[] = [props.field];
@@ -30,8 +31,13 @@ const candidates = computed(() => {
     const value = getOpeningAtomicValue(directory, field, coordinate);
     const summary = summarizeValue(value);
     const title = value && typeof value === 'object' && 'name' in value && typeof value.name === 'string' ? value.name : typeof value === 'string' ? (value.length > 80 ? preset.displayName : value) : props.field === 'opening' ? (value && typeof value === 'object' && 'kind' in value && value.kind === 'fixed' ? ccText('Fixed opening') : ccText('Generated opening')) : preset.displayName;
-    return { key: `${field}:${index}:${typeof coordinate === 'number' ? '' : coordinate.itemIndex}`, preset, source, value, title, summary };
-  })).filter((candidate) => `${candidate.title} ${candidate.summary} ${candidate.preset.displayName} ${candidate.source.displayName}`.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase()));
+    const candidate = { key: `${field}:${index}:${typeof coordinate === 'number' ? '' : coordinate.itemIndex}`, preset, source, value, title, summary };
+    return { candidate, searchText: `${title} ${summary} ${preset.displayName} ${source.displayName}`.toLocaleLowerCase() };
+  }));
+});
+const candidates = computed(() => {
+  const query = search.value.trim().toLocaleLowerCase();
+  return searchableCandidates.value.filter(({ searchText }) => searchText.includes(query)).map(({ candidate }) => candidate);
 });
 const { visible, remaining, size, more } = usePaged(candidates, [search, () => props.field], 20);
 const adds = computed(() => ['protagonist.techniques', 'protagonist.fortunes', 'companions'].includes(props.field));

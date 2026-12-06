@@ -23,34 +23,21 @@ import {
   readModalNavigationPendingPath,
   readModalNavigationState,
 } from "./modal-history";
+import {
+  MODAL_NAVIGATION_DEPTH_STORAGE_KEY,
+  MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY,
+  MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY,
+  MODAL_NAVIGATION_SESSION_STORAGE_KEY,
+  mockHistoryLength,
+  readModalNavigationSessionPath,
+  readStoredScalar,
+  setModalNavigationPending,
+} from '@/shared/testing/modal-navigation-storage';
 
 const backMock = vi.hoisted(() => vi.fn());
 const replaceMock = vi.hoisted(() => vi.fn());
 const pushMock = vi.hoisted(() => vi.fn());
 const prefetchMock = vi.hoisted(() => vi.fn());
-const MODAL_NAVIGATION_DEPTH_STORAGE_KEY = 'daoyuan_modal_navigation_depth';
-const MODAL_NAVIGATION_SESSION_STORAGE_KEY = 'daoyuan_modal_navigation_session';
-const MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY = 'daoyuan_modal_navigation_pending_path';
-const MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY = 'daoyuan_modal_navigation_pending_at';
-
-function readStoredScalar(key: string): string | null {
-  const raw = window.sessionStorage.getItem(key);
-  if (raw === null) return null;
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (
-      typeof parsed === 'object'
-      && parsed !== null
-      && 'data' in parsed
-      && (typeof parsed.data === 'string' || typeof parsed.data === 'number')
-    ) {
-      return String(parsed.data);
-    }
-  } catch {
-    // Legacy scalar fixture.
-  }
-  return raw;
-}
 
 vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation'); return createNextNavigationMock({
   useRouter: () => ({ back: backMock, replace: replaceMock, push: pushMock, prefetch: prefetchMock }),
@@ -81,21 +68,6 @@ function createEmbedRouteAdapter(
   };
 }
 
-function readModalNavigationSessionPath() {
-  const stored = window.sessionStorage.getItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY);
-  if (!stored) return null;
-  try {
-    const parsed = JSON.parse(stored) as {
-      currentPath?: unknown;
-      data?: { currentPath?: unknown };
-    };
-    if (typeof parsed.data?.currentPath === 'string') return parsed.data.currentPath;
-    return typeof parsed.currentPath === 'string' ? parsed.currentPath : stored;
-  } catch {
-    return stored;
-  }
-}
-
 function setModalNavigationSession(depth: number, currentPath: string) {
   window.sessionStorage.setItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY, String(depth));
   window.sessionStorage.setItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY, JSON.stringify({
@@ -110,27 +82,6 @@ function setModalNavigationSession(depth: number, currentPath: string) {
 function setLegacyModalNavigationSession(depth: number, currentPath: string) {
   window.sessionStorage.setItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY, String(depth));
   window.sessionStorage.setItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY, currentPath);
-}
-
-function setModalNavigationPending(path: string, ageMs = 0) {
-  window.sessionStorage.setItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY, path);
-  window.sessionStorage.setItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY, String(Date.now() - ageMs));
-}
-
-function mockHistoryLength(length: number) {
-  const ownDescriptor = Object.getOwnPropertyDescriptor(window.history, 'length');
-  Object.defineProperty(window.history, 'length', {
-    configurable: true,
-    get: () => length,
-  });
-
-  return () => {
-    if (ownDescriptor) {
-      Object.defineProperty(window.history, 'length', ownDescriptor);
-      return;
-    }
-    Reflect.deleteProperty(window.history, 'length');
-  };
 }
 
 function waitForAnimationFrame() {

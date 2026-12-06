@@ -3,7 +3,11 @@ import type {
   AuthoringDraftEntry,
   ReadonlyAuthoringDraftData,
 } from '@daoyuan/domain/mod-content/draft';
-import { workshopEntryLocalId, workshopEntryOrderingKey } from '@daoyuan/domain/entry-content/facts';
+import {
+  workshopEntryLocalId,
+  workshopEntryOrderingKey,
+  type WorkshopEntryOrderingKey,
+} from '@daoyuan/domain/entry-content/facts';
 import {
   isWorkshopEntryResourceReference,
   type EntryContentSourceV1,
@@ -27,6 +31,12 @@ function referenceOf(
     : { type, name: metadata.name, enabled: metadata.enabled, source };
 }
 
+type CreatedResourceEntryInput = Readonly<{
+  type: WorkshopEntryResourceKind;
+  metadata: WorkshopEntryResourceMetadata;
+  source: EntryContentSourceV1;
+}>;
+
 /**
  * Appends a new Regex/script entry bound to an attached resource. Metadata is
  * seeded from the imported native object; an imported Regex ID is kept when
@@ -34,40 +44,59 @@ function referenceOf(
  */
 export function attachCreatedResourceEntry(
   current: ReadonlyAuthoringDraftData,
-  input: Readonly<{
-    type: WorkshopEntryResourceKind;
-    metadata: WorkshopEntryResourceMetadata;
-    source: EntryContentSourceV1;
-  }>,
+  input: CreatedResourceEntryInput,
   identities: DraftEntryIdentityFactory,
 ): Readonly<{ draft: ReadonlyAuthoringDraftData; entryId: string }> {
-  const entryId = entryIdSchema.parse(identities.entryId());
-  if (entryId in current.entries) {
-    throw new WorkshopAuthoringError('ENTRY_IDENTITY_CHANGED', 'Entry identity already exists');
-  }
-  let localId: string | null = null;
-  if (input.type === 'regex') {
-    const used = new Set(Object.values(current.entries).map((entry) => workshopEntryLocalId(entry)));
-    const imported = input.metadata.localId === null
-      ? null
-      : regexLocalIdSchema.safeParse(input.metadata.localId);
-    localId = imported?.success && !used.has(imported.data)
-      ? imported.data
-      : regexLocalIdSchema.parse(identities.regexId());
-    if (used.has(localId)) {
-      throw new WorkshopAuthoringError('ENTRY_IDENTITY_CHANGED', 'Generated Regex identity already exists');
+  const { draft, entryIds } = attachCreatedResourceEntries(current, [input], identities);
+  return Object.freeze({ entryId: entryIds[0]!, draft });
+}
+
+/**
+ * Appends Regex/script entries in input order, as consecutive
+ * {@link attachCreatedResourceEntry} calls would, copying the Draft once.
+ * A collision, also with an entry earlier in the batch, throws before any
+ * Draft is returned.
+ */
+export function attachCreatedResourceEntries(
+  current: ReadonlyAuthoringDraftData,
+  inputs: readonly CreatedResourceEntryInput[],
+  identities: DraftEntryIdentityFactory,
+): Readonly<{ draft: ReadonlyAuthoringDraftData; entryIds: readonly string[] }> {
+  const entries: Record<string, AuthoringDraftEntry> = { ...current.entries };
+  const ordering: Partial<Record<WorkshopEntryOrderingKey, string[]>> = {};
+  // Built on the first Regex only; script-only batches never scan the Draft.
+  let usedLocalIds: Set<number | string | null> | undefined;
+  const entryIds: string[] = [];
+  for (const input of inputs) {
+    const entryId = entryIdSchema.parse(identities.entryId());
+    if (entryId in entries) {
+      throw new WorkshopAuthoringError('ENTRY_IDENTITY_CHANGED', 'Entry identity already exists');
     }
+    let localId: string | null = null;
+    if (input.type === 'regex') {
+      usedLocalIds ??= new Set(Object.values(entries).map((entry) => workshopEntryLocalId(entry)));
+      const imported = input.metadata.localId === null
+        ? null
+        : regexLocalIdSchema.safeParse(input.metadata.localId);
+      localId = imported?.success && !usedLocalIds.has(imported.data)
+        ? imported.data
+        : regexLocalIdSchema.parse(identities.regexId());
+      if (usedLocalIds.has(localId)) {
+        throw new WorkshopAuthoringError('ENTRY_IDENTITY_CHANGED', 'Generated Regex identity already exists');
+      }
+      usedLocalIds.add(localId);
+    }
+    entries[entryId] = referenceOf(input.type, input.metadata, localId, input.source) as AuthoringDraftEntry;
+    const orderingKey = workshopEntryOrderingKey(input.type);
+    (ordering[orderingKey] ??= [...current.ordering[orderingKey]]).push(entryId);
+    entryIds.push(entryId);
   }
-  const orderingKey = workshopEntryOrderingKey(input.type);
   return Object.freeze({
-    entryId,
+    entryIds: Object.freeze(entryIds),
     draft: {
       ...current,
-      entries: {
-        ...current.entries,
-        [entryId]: referenceOf(input.type, input.metadata, localId, input.source) as AuthoringDraftEntry,
-      },
-      ordering: { ...current.ordering, [orderingKey]: [...current.ordering[orderingKey], entryId] },
+      entries,
+      ordering: { ...current.ordering, ...ordering },
     },
   });
 }

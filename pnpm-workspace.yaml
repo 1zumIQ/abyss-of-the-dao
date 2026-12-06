@@ -31,7 +31,6 @@ catalog:
   # Exact, like webcrack: Script Review reports record these tool versions, and
   # its Sandbox image (apps/workshop/containers/script-review) pins the same.
   '@nodesecure/js-x-ray': 16.2.0
-  canonicalize: ^2.1.0
   '@orama/orama': 3.1.18
   '@orama/stopwords': 3.1.18
   '@orama/tokenizers': 3.1.18
@@ -68,10 +67,8 @@ catalog:
   '@unpic/react': 1.0.2
   '@upstash/ratelimit': 2.2.0
   '@upstash/redis': 1.38.2
-  '@vercel/analytics': ^2.0.1
   '@vercel/blob': ^2.6.1
   '@vercel/functions': ^3.7.5
-  '@vercel/speed-insights': ^2.0.0
   '@vinext/cloudflare': 1.5.0
   '@zip.js/zip.js': 2.8.31
   # Exact: the Tavern Helper script syntax rule's accepted grammar follows this

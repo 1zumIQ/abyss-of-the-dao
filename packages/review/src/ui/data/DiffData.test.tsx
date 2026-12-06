@@ -12,12 +12,16 @@ import {
   reviewClientMessages as clientMessages,
   reviewDisplayMessages as displayMessages,
 } from '@daoyuan/review/testing/messages';
+import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
 
 import { messages } from './messages';
 import { DiffData } from './DiffData';
 
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) => (
   translate(messages, 'en', key, parameters)
+);
+const shell = (key: keyof typeof workshopShellMessages.en, parameters?: MessageParameters) => (
+  translate(workshopShellMessages, 'en', key, parameters)
 );
 const tc = (key: keyof typeof clientMessages.en, parameters?: MessageParameters) => (
   translate(clientMessages, 'en', key, parameters)
@@ -135,8 +139,8 @@ describe('DiffData', () => {
       .toBeInTheDocument();
     expect(alert).toHaveTextContent(t('reviewerrorview.noSubmissionOrPublicationTaskChangedRetryLaterIf'));
     expect(summary()).toBeInTheDocument();
-    // The diagnostics disclosure and its labels are the shared failure details' copy, owned by workshop-client.
-    fireEvent.click(within(alert).getByText('Diagnostics · copy for support'));
+    // The diagnostic labels are workshop-observability's support report copy, which has no catalog.
+    fireEvent.click(within(alert).getByText(shell('failuredetails.line')));
     expect(within(alert).getByText(/Diagnostic ID:/u)).toHaveTextContent(failureId);
     expect(within(alert).getByText(/Error code/u)).toHaveTextContent('SERVICE_UNAVAILABLE');
   });
@@ -147,8 +151,7 @@ describe('DiffData', () => {
     expand();
     const alert = await screen.findByRole('alert');
 
-    // "Try again" is the shared failure state's copy, owned by workshop-client.
-    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+    fireEvent.click(within(alert).getByRole('button', { name: shell('failurestate.tryAgain') }));
 
     expect(await screen.findByText('/displayName')).toBeInTheDocument();
     expect(fetchStub).toHaveBeenCalledTimes(2);
@@ -163,7 +166,7 @@ describe('DiffData', () => {
     const alert = await screen.findByRole('alert');
     expect(summary()).toBeInTheDocument();
     expect(screen.queryByRole('tab')).not.toBeInTheDocument();
-    fireEvent.click(within(alert).getByText('Diagnostics · copy for support'));
+    fireEvent.click(within(alert).getByText(shell('failuredetails.line')));
     expect(within(alert).getByText(/REVIEW_DATA_INTEGRITY_FAILED/u)).toBeVisible();
   });
 });

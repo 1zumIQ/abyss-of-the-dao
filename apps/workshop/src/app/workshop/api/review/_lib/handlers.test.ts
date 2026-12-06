@@ -4,6 +4,17 @@ import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain
 import { WorkshopReviewError, type ReviewQueueTransportV1 } from '@daoyuan/review/domain';
 import { ReviewDecisionAnalysisRejectedError } from '@daoyuan/review/server/decision-participant';
 import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
+import {
+  browserMutationRequest,
+  crossSiteMutationHeaders,
+  enabledWorkshopEnvironment as environment,
+  expectPrivateNoStore,
+  expectRefusedBeforeInput,
+  jsonMutationRequest,
+  unobservedParams,
+  workshopRequest as request,
+  type MutationHeaders,
+} from '@/app/workshop/api/_lib/__tests__/handler-http';
 
 const mocks = vi.hoisted(() => ({
   hasWorkshopSession: vi.fn(),
@@ -105,10 +116,6 @@ const actor: WorkshopActor = {
   status: 'active',
   roles: ['moderator'],
 };
-const environment = {
-  DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
-  PUBLIC_SITE_ORIGIN: 'https://daoyuan.example',
-};
 const queue: ReviewQueueTransportV1 = {
   allowedPackageTypes: ['mod'],
   lanes: { waiting: 0, overdue: 0, stale: 0, scripts: 0 },
@@ -117,30 +124,27 @@ const queue: ReviewQueueTransportV1 = {
 };
 const transaction = { active: false };
 
-function request(pathname: string, init: RequestInit = {}): Request {
-  return new Request(`https://daoyuan.example${pathname}`, init);
-}
+const decisionPath = `/workshop/api/review/submissions/${ids.submissionId}/decisions`;
+const presencePath = `/workshop/api/review/submissions/${ids.submissionId}/presence`;
+const approveCommand = Object.freeze({
+  mutationToken: `review_cas_v1_${'c'.repeat(43)}`,
+  action: 'approve',
+  note: null,
+} as const);
 
 function mutationRequest(pathname: string, data: unknown): Request {
-  return request(pathname, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      Origin: 'https://daoyuan.example',
-      'Sec-Fetch-Site': 'same-origin',
-    },
-    body: JSON.stringify({ schemaVersion: 1, data }),
-  });
+  return jsonMutationRequest(pathname, { schemaVersion: 1, data });
+}
+
+function presenceRequest(
+  method: 'PUT' | 'DELETE',
+  options: Readonly<{ headers?: MutationHeaders; body?: string }> = {},
+): Request {
+  return browserMutationRequest(presencePath, { method, ...options });
 }
 
 function submissionParameters() {
   return Promise.resolve({ submissionId: ids.submissionId });
-}
-
-function expectPrivateResponse(response: Response): void {
-  expect(response.headers.get('cache-control')).toBe('private, no-store');
-  expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
-  expect(response.headers.get('x-content-type-options')).toBe('nosniff');
 }
 
 beforeEach(() => {
@@ -189,29 +193,37 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe('Workshop review HTTP handlers', () => {
-  it('fails closed before observing params or mutation bodies', async () => {
+describe.each([
+  ['the decision', () => mutationRequest(decisionPath, approveCommand), workshopReviewDecisionHttpHandler],
+  ['the presence renewal', () => presenceRequest('PUT'), workshopReviewPresenceHttpHandlers.renew],
+  ['the presence leave', () => presenceRequest('DELETE'), workshopReviewPresenceHttpHandlers.leave],
+  [
+    'the asset preview',
+    () => request(`/workshop/api/review/submissions/${ids.submissionId}/assets/${ids.assetId}/preview`),
+    workshopReviewAssetPreviewHttpHandler,
+  ],
+  [
+    'the submission detail',
+    () => request(`/workshop/api/review/submissions/${ids.submissionId}`),
+    workshopReviewReadHttpHandlers.getSubmission,
+  ],
+] as const)('Workshop review zone gate for %s', (_name, buildRequest, handler) => {
+  it('fails closed before observing params, bodies, or identity', async () => {
     vi.stubEnv('DAOYUAN_WORKSHOP_ZONE_ENABLED', 'TRUE');
-    const rejectedParams = Promise.reject(new Error('must not be observed'));
-    const bodyRequest = mutationRequest(
-      `/workshop/api/review/submissions/${ids.submissionId}/decisions`,
-      {
-        mutationToken: `review_cas_v1_${'c'.repeat(43)}`,
-        action: 'approve',
-        note: null,
-      },
-    );
+    const params = unobservedParams();
+    const request = buildRequest();
 
-    const response = await workshopReviewDecisionHttpHandler(
-      bodyRequest,
-      rejectedParams,
-    );
-    rejectedParams.catch(() => undefined);
+    const response = await handler(request, params);
 
-    expect(response.status).toBe(404);
-    expect(bodyRequest.bodyUsed).toBe(false);
+    await expectRefusedBeforeInput(response, { request, params }, 404, 'NOT_FOUND', {
+      outcomeUnknown: false,
+    });
     expect(mocks.withMutationActor).not.toHaveBeenCalled();
+    expect(mocks.withReadOnlyActor).not.toHaveBeenCalled();
   });
+});
+
+describe('Workshop review HTTP handlers', () => {
 
   it('distinguishes a missing verified session from a verified account without access', async () => {
     mocks.withReadOnlyActor.mockResolvedValue(null);
@@ -245,7 +257,7 @@ describe('Workshop review HTTP handlers', () => {
 
     expect(queueResponse.status).toBe(200);
     expect(await queueResponse.json()).toEqual({ schemaVersion: 1, data: queue });
-    expectPrivateResponse(queueResponse);
+    expectPrivateNoStore(queueResponse);
     expect(mocks.listQueue).toHaveBeenCalledWith(
       actor,
       transaction,
@@ -264,7 +276,7 @@ describe('Workshop review HTTP handlers', () => {
       schemaVersion: 1,
       data: { allowedPackageTypes: ['mod'], items: [], nextCursor: null },
     });
-    expectPrivateResponse(response);
+    expectPrivateNoStore(response);
     expect(mocks.listDecisions).toHaveBeenCalledWith(
       actor,
       transaction,
@@ -285,7 +297,7 @@ describe('Workshop review HTTP handlers', () => {
       Promise.resolve({ submissionId: ids.submissionId }),
     );
     expect(response.status).toBe(200);
-    expect(response.headers.get('cache-control')).toContain('no-store');
+    expectPrivateNoStore(response);
     expect(await response.json()).toEqual({ schemaVersion: 3, data: section });
     expect(mocks.getSubmissionSection.mock.calls[0]?.at(-1)).toEqual({ kind: 'opening-preset', entryId });
   });
@@ -392,16 +404,9 @@ describe('Workshop review request transaction boundaries', () => {
         status: 'pending' as const,
       },
     };
-    const command = {
-      mutationToken: `review_cas_v1_${'c'.repeat(43)}`,
-      action: 'approve',
-      note: null,
-    } as const;
+    const command = approveCommand;
     mocks.submitDecision.mockResolvedValueOnce({ value: decision, decision, changed: true });
-    const decisionRequest = mutationRequest(
-      `/workshop/api/review/submissions/${ids.submissionId}/decisions`,
-      command,
-    );
+    const decisionRequest = mutationRequest(decisionPath, command);
 
     const created = await workshopReviewDecisionHttpHandler(
       decisionRequest,
@@ -422,7 +427,7 @@ describe('Workshop review request transaction boundaries', () => {
 
     mocks.submitDecision.mockResolvedValueOnce({ value: decision, decision, changed: false });
     const replay = await workshopReviewDecisionHttpHandler(
-      mutationRequest(`/workshop/api/review/submissions/${ids.submissionId}/decisions`, command),
+      mutationRequest(decisionPath, command),
       submissionParameters(),
     );
     expect(replay.status).toBe(200);
@@ -437,10 +442,7 @@ describe('Workshop review request transaction boundaries', () => {
       feedback: [],
     } as const;
     mocks.submitDecision.mockRejectedValueOnce(new ReviewDecisionAnalysisRejectedError());
-    const decisionRequest = mutationRequest(
-      `/workshop/api/review/submissions/${ids.submissionId}/decisions`,
-      command,
-    );
+    const decisionRequest = mutationRequest(decisionPath, command);
 
     const response = await workshopReviewDecisionHttpHandler(decisionRequest, submissionParameters());
 
@@ -462,14 +464,7 @@ describe('Workshop review request transaction boundaries', () => {
     );
 
     const response = await workshopReviewDecisionHttpHandler(
-      mutationRequest(
-        `/workshop/api/review/submissions/${ids.submissionId}/decisions`,
-        {
-          mutationToken: `review_cas_v1_${'c'.repeat(43)}`,
-          action: 'approve',
-          note: null,
-        },
-      ),
+      mutationRequest(decisionPath, approveCommand),
       submissionParameters(),
     );
 
@@ -544,7 +539,7 @@ describe('Workshop review request transaction boundaries', () => {
 
     expect(response.status).toBe(200);
     expect(mocks.readSubmissionAccess).toHaveBeenCalledOnce();
-    expectPrivateResponse(response);
+    expectPrivateNoStore(response);
     expect(response.headers.get('content-type')).toBe('image/webp');
     expect(response.headers.get('content-length')).toBe(String(byteLength));
     expect(pullCount).toBe(0);
@@ -586,14 +581,6 @@ describe('review detail initial-section query', () => {
 });
 
 describe('Workshop review presence handlers', () => {
-  function presenceRequest(method: 'PUT' | 'DELETE', init: RequestInit = {}): Request {
-    return request(`/workshop/api/review/submissions/${ids.submissionId}/presence`, {
-      method,
-      headers: { Origin: 'https://daoyuan.example', 'Sec-Fetch-Site': 'same-origin' },
-      ...init,
-    });
-  }
-
   it('renews the viewer and names the other reviewers in a private response', async () => {
     const others = [{ publisherId, displayName: '墨轩', username: 'moxuan' }];
     mocks.renewPresence.mockResolvedValueOnce({ others });
@@ -604,7 +591,7 @@ describe('Workshop review presence handlers', () => {
     );
 
     expect(response.status).toBe(200);
-    expectPrivateResponse(response);
+    expectPrivateNoStore(response);
     await expect(response.json()).resolves.toEqual({ schemaVersion: 1, data: { others } });
     expect(mocks.renewPresence).toHaveBeenCalledWith(actor, transaction, ids.submissionId);
   });
@@ -619,23 +606,34 @@ describe('Workshop review presence handlers', () => {
     expect(mocks.leavePresence).toHaveBeenCalledWith(actor, transaction, ids.submissionId);
   });
 
-  it('rejects a cross-site heartbeat, a body and a hidden submission', async () => {
-    const crossSite = await workshopReviewPresenceHttpHandlers.renew(
-      presenceRequest('PUT', { headers: { Origin: 'https://elsewhere.example', 'Sec-Fetch-Site': 'cross-site' } }),
+  it.each(crossSiteMutationHeaders)('rejects a heartbeat with %s', async (_label, headers) => {
+    const response = await workshopReviewPresenceHttpHandlers.renew(
+      presenceRequest('PUT', { headers }),
       submissionParameters(),
     );
-    expect(crossSite.status).toBe(403);
-    const withBody = await workshopReviewPresenceHttpHandlers.renew(
+
+    expect(response.status).toBe(403);
+    expect(mocks.renewPresence).not.toHaveBeenCalled();
+  });
+
+  it('rejects a heartbeat with a body', async () => {
+    const response = await workshopReviewPresenceHttpHandlers.renew(
       presenceRequest('PUT', { body: '{}' }),
       submissionParameters(),
     );
-    expect(withBody.status).toBe(400);
+
+    expect(response.status).toBe(400);
+    expect(mocks.renewPresence).not.toHaveBeenCalled();
+  });
+
+  it('hides a submission the reviewer cannot see', async () => {
     mocks.renewPresence.mockRejectedValueOnce(new WorkshopReviewError('SUBMISSION_NOT_FOUND', 'hidden'));
-    const hidden = await workshopReviewPresenceHttpHandlers.renew(
+
+    const response = await workshopReviewPresenceHttpHandlers.renew(
       presenceRequest('PUT'),
       submissionParameters(),
     );
-    expect(hidden.status).toBe(404);
-    expect(mocks.renewPresence).toHaveBeenCalledTimes(1);
+
+    expect(response.status).toBe(404);
   });
 });

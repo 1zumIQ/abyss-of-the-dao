@@ -107,6 +107,12 @@ export function decodePersistedPublicationBuild(
   expectedHash: string,
 ) {
   requireHash(persisted, expectedHash, 'PUBLICATION_BUILD_HASH_MISMATCH');
+  verifyPublicationBuildIdentities(persisted);
+  return publicationBuildCodec.decode(persisted);
+}
+
+/** Bind nested original wire values, including additive fields, to the sealed build. */
+export function verifyPublicationBuildIdentities(persisted: unknown): void {
   const wire = publicationBuildIdentityWireSchema.parse(persisted);
   const buildPlanWire = requireCurrentBuildPlanWire(
     wire.data.buildPlan,
@@ -125,5 +131,4 @@ export function decodePersistedPublicationBuild(
   if (manifestIdentity.payloadBytes !== wire.data.signedManifest.byteLength) {
     throw new PublicationCanonicalError('PUBLICATION_MANIFEST_PAYLOAD_BYTES_MISMATCH');
   }
-  return publicationBuildCodec.decode(persisted);
 }
