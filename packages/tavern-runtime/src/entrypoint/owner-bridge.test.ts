@@ -471,6 +471,7 @@ describe('Workshop apply Worldbook submissions', () => {
     const parse = vi.spyOn(JSON, 'parse');
     try {
       host.worldInfoCache.delete('Primary');
+      await writers.checkWorldbookCache!('Primary', serialized);
       await writers.checkWorldbookCache!('Primary', baseline);
       host.worldInfoCache.set('Primary', written);
       await writers.checkWorldbookCache!('Primary', baseline);
@@ -491,6 +492,30 @@ describe('Workshop apply Worldbook submissions', () => {
     expect(shown).toMatchObject({ entries: { 1: { content: 'After' } } });
     host.worldInfoCache.set('Managed', before);
     await expect(writers.checkWorldbookCache!('Managed', JSON.stringify(host.server.worldbooks.get('Managed')))).resolves.toBeUndefined();
+  });
+
+  it('refuses a local edit made to a live object precondition while World Info is loading', async () => {
+    const before = { entries: { 1: persistedWorldbookEntry({ content: 'Before' }) } };
+    const host = worldbookHost('Managed', before);
+    const shown = await host.loadWorldInfo('Managed') as { entries: Record<number, Record<string, unknown>> };
+    let releaseModule!: () => void;
+    const waitModule = new Promise<void>((resolve) => { releaseModule = resolve; });
+    const bridge = createWorkshopTavernOwnerBridge(host.window, undefined, async () => {
+      await waitModule;
+      return host.loadWorldInfoModule();
+    });
+    const writes = bridge.applyWorldbookWrites as {
+      createOrReplaceWorldbook: (name: unknown, entries: unknown, options: unknown, expected: unknown) => Promise<boolean>;
+    };
+    const pending = writes.createOrReplaceWorldbook('Managed', [projectedWorldbookEntry({ content: 'After' })], {}, shown);
+    shown.entries[1]!.content = 'Edited while loading';
+    releaseModule();
+    await expect(pending).rejects.toMatchObject({
+      conflict: 'cache-diverged',
+      cacheConflict: { differences: [{ scope: 'entry', change: 'changed', uid: 1, field: 'content' }] },
+    });
+    expect(host.writesOf('editWorldbook')).toHaveLength(0);
+    expect(shown.entries[1]!.content).toBe('Edited while loading');
   });
 
   it('reports nine local edits against the superseded revision when persistence also differs by nine switches', async () => {
