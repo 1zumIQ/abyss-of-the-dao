@@ -1,5 +1,6 @@
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
+import type { WorkshopTavernRecordedCacheConflictEvidenceV1 } from '@daoyuan/domain/tavern';
 import { collectTavernHelperScriptIdsV1, inspectTavernHelperScriptTreesV1 } from '@daoyuan/domain/tavern/helper-script';
 
 import { withHostReadDeadline } from '../host-operations/deadline';
@@ -54,7 +55,7 @@ import {
   getCurrentCharacterRegexState,
   sameHostValue,
   samePersistedHostValue,
-  sameWorldbookWorkingCopy,
+  findWorldbookWorkingCopyDifferences,
   parseCharacterWorldbookBindings,
   createPersistedWorldbookStore,
   readWorkshopWorldbookState,
@@ -726,6 +727,59 @@ function worldbookFingerprint(raw: unknown): string | undefined {
   }
 }
 
+function createCachedWorldbookChecker(
+  ownerWindow: Window,
+  name: string,
+  expectedRaw: unknown,
+): Readonly<{
+  expected: string | undefined;
+  checkCached: (cached: unknown) => WorkshopTavernRecordedCacheConflictEvidenceV1 | null;
+}> {
+  const baseline = expectedRaw ?? { entries: {} };
+  const acknowledged = acknowledgedWorldbookWrites.get(ownerWindow);
+  const expected = worldbookFingerprint(baseline);
+  const previous = acknowledged?.get(name);
+  // A native read that began before this page's last acknowledged write can
+  // still cache the revision that write replaced when it resolves. While
+  // persistence holds the written revision, that cached copy is not an edit.
+  const superseded = previous !== undefined && previous.written === expected ? previous.replaced : undefined;
+  return {
+    expected,
+    checkCached: (cached) => {
+      const conflict = compareCachedWorldbookRaw(cached, baseline);
+      if (conflict === null) return null;
+      if (superseded !== undefined && compareCachedWorldbookRaw(cached, superseded) === null) return null;
+      return conflict;
+    },
+  };
+}
+
+/**
+ * Read-only preflight check of SillyTavern's active `worldInfoCache` against
+ * the durable preflight document, using the same comparator and page-local
+ * superseded-read tolerance as `saveWorkshopWorldbook`.
+ */
+async function checkWorkshopWorldbookCache(
+  frame: TavernFrame,
+  worldbookName: unknown,
+  expectedRaw: unknown,
+): Promise<void> {
+  if (typeof worldbookName !== 'string') {
+    throw new TypeError('Workshop Worldbook name is invalid');
+  }
+  if (expectedRaw !== null && typeof expectedRaw !== 'string' && !isRecord(expectedRaw)) {
+    throw new TypeError('Workshop Worldbook precondition is invalid');
+  }
+  workshopTavernWorldbookNameSchema.parse(worldbookName);
+  const { checkCached } = createCachedWorldbookChecker(frame.ownerWindow, worldbookName, expectedRaw);
+  try {
+    await frame.checkWorldbookCache(worldbookName, checkCached);
+  } catch (cause) {
+    if (isMutationConflict(cause)) throw cause;
+    throwMutationNotSubmitted(cause);
+  }
+}
+
 /**
  * The native write stays pending until persistence settles. The controller owns
  * the user-visible deadline and retains its writer across a timeout. Historical
@@ -744,18 +798,11 @@ async function saveWorkshopWorldbook(
   }>,
 ): Promise<void> {
   const { name, data } = target;
-  const expectedRaw = target.expectedRaw ?? { entries: {} };
   const acknowledged = acknowledgedWorldbookWrites.get(frame.ownerWindow) ?? new Map<string, AcknowledgedWorldbookWrite>();
   acknowledgedWorldbookWrites.set(frame.ownerWindow, acknowledged);
-  const expected = worldbookFingerprint(expectedRaw);
-  const previous = acknowledged.get(name);
-  // A native read that began before this page's last acknowledged write can
-  // still cache the revision that write replaced when it resolves. While
-  // persistence holds the written revision, that cached copy is not an edit.
-  const superseded = previous !== undefined && previous.written === expected ? previous.replaced : undefined;
+  const { expected, checkCached } = createCachedWorldbookChecker(frame.ownerWindow, name, target.expectedRaw);
   await withMutationSubmission(target.assertCanSubmit, (onSubmissionStarted) => frame.saveWorldbook(name, data, {
-    matchesCached: (cached) => matchesCachedWorldbookRaw(cached, expectedRaw)
-      || (superseded !== undefined && matchesCachedWorldbookRaw(cached, superseded)),
+    checkCached,
     onSubmissionStarted,
     scope: write,
   }));
@@ -808,16 +855,24 @@ function matchesExpectedWorldbookRaw(
 }
 
 /**
- * Whether the page's cached working copy holds `expected` without an unsaved
- * edit. Persistence comparisons stay exact; only the cache may also hold the
- * values SillyTavern's editor writes without saving.
+ * Compares the page's cached working copy against `expected`. Returns null
+ * when they match (tolerating only SillyTavern's `noSave` display values);
+ * otherwise returns bounded representative differences. Persistence
+ * comparisons stay exact.
  */
-function matchesCachedWorldbookRaw(cached: unknown, expected: unknown): boolean {
-  if (matchesExpectedWorldbookRaw(cached, expected)) return true;
+function compareCachedWorldbookRaw(
+  cached: unknown,
+  expected: unknown,
+): WorkshopTavernRecordedCacheConflictEvidenceV1 | null {
+  if (matchesExpectedWorldbookRaw(cached, expected)) return null;
   try {
-    return sameWorldbookWorkingCopy(cached, typeof expected === 'string' ? JSON.parse(expected) : expected);
+    return findWorldbookWorkingCopyDifferences(cached, typeof expected === 'string' ? JSON.parse(expected) : expected);
   } catch {
-    return false;
+    return {
+      status: 'recorded',
+      differences: [{ kind: 'book-uncomparable' }],
+      truncated: false,
+    };
   }
 }
 
@@ -1716,6 +1771,9 @@ export function createWorkshopTavernOwnerBridge(
   // adapters use the individually verified writers above. Binding still
   // requires its own settings confirmation.
   bridge.applyWorldbookWrites = Object.freeze({
+    checkWorldbookCache: (name: unknown, expectedRaw: unknown) => (
+      checkWorkshopWorldbookCache(frame, name, expectedRaw)
+    ),
     createOrReplaceWorldbook: durableWorldbookWriter(frame, persistedWorldbooks, true),
     setWorkshopWorldbookEntriesEnabled: (name: unknown, changes: unknown, rawFingerprint: unknown, assertCanSubmit?: () => void) => (
       setWorkshopWorldbookEntriesEnabled(frame, persistedWorldbooks, name, changes, { rawFingerprint }, assertCanSubmit)

@@ -348,16 +348,38 @@ describe('Workshop apply Worldbook submissions', () => {
     {
       // getWorldEntry's noSave inputs: an empty timed effect reads as 0 and the hidden memo toggle is on.
       outcome: 'replaces', change: 'initializes the entry drawer',
+      stored: {},
       view: (entry: Record<string, unknown>) => Object.assign(entry, { sticky: 0, cooldown: 0, delay: 0, addMemo: true }),
       settled: { value: false }, persisted: 'new', cached: 'new',
     },
     {
-      outcome: 'refuses', change: 'stages a local edit',
-      view: (entry: Record<string, unknown>) => Object.assign(entry, { content: 'edited in Tavern' }),
-      settled: { error: MUTATION_CONFLICT }, persisted: 'old', cached: 'edited in Tavern',
+      // SillyTavern's noSave inputs reorder triggers to option order, trim group and clamp groupWeight to 10000.
+      outcome: 'replaces', change: 'normalizes triggers, group and groupWeight on display',
+      stored: { triggers: ['swipe', 'normal'], group: ' Group ', groupWeight: 10_001 },
+      view: (entry: Record<string, unknown>) => Object.assign(entry, { triggers: ['normal', 'swipe'], group: 'Group', groupWeight: 10_000 }),
+      settled: { value: false }, persisted: 'new', cached: 'new',
     },
-  ])('$outcome a cold-loaded book after the native editor $change', async ({ view, settled, persisted, cached }) => {
-    const before = { entries: { 1: persistedWorldbookEntry({ content: 'old' }) } };
+    {
+      outcome: 'refuses', change: 'stages a local edit',
+      stored: {},
+      view: (entry: Record<string, unknown>) => Object.assign(entry, { content: 'edited in Tavern' }),
+      settled: {
+        error: {
+          ...MUTATION_CONFLICT,
+          conflict: 'cache-diverged',
+          cacheConflict: {
+            status: 'recorded',
+            cachedEntryCount: 1,
+            persistedEntryCount: 1,
+            differences: [{ kind: 'entry-field-changed', uid: 1, field: 'content' }],
+            truncated: false,
+          },
+        },
+      },
+      persisted: 'old', cached: 'edited in Tavern',
+    },
+  ])('$outcome a cold-loaded book after the native editor $change', async ({ stored, view, settled, persisted, cached }) => {
+    const before = { entries: { 1: persistedWorldbookEntry({ content: 'old', ...stored }) } };
     const host = worldbookHost('Managed', before);
     // A cold load caches the very document it gives the editor.
     const shown = await host.loadWorldInfo('Managed') as { entries: Record<string, Record<string, unknown>> };
@@ -368,6 +390,36 @@ describe('Workshop apply Worldbook submissions', () => {
     ))).resolves.toMatchObject(settled);
     expect(host.server.worldbooks.get('Managed')).toMatchObject({ entries: { 1: { content: persisted } } });
     expect(host.worldInfoCache.get('Managed')).toMatchObject({ entries: { 1: { content: cached } } });
+  });
+
+  it('checks the Worldbook cache read-only in preflight with the same tolerance and conflict evidence', async () => {
+    const before = { entries: { 1: persistedWorldbookEntry({ content: 'old', triggers: ['swipe', 'normal'] }) } };
+    const host = worldbookHost('Managed', before);
+    const writers = writersOf(host, 'apply');
+    const fingerprint = requireCanonicalJson(before);
+
+    // Cold cache passes without writing.
+    await expect(writers.checkWorldbookCache!('Managed', fingerprint)).resolves.toBeUndefined();
+    // Editor-normalized working copy passes.
+    const shown = await host.loadWorldInfo('Managed') as { entries: Record<string, Record<string, unknown>> };
+    shown.entries[1]!.triggers = ['normal', 'swipe'];
+    await expect(writers.checkWorldbookCache!('Managed', fingerprint)).resolves.toBeUndefined();
+    // Stale/extra entry in cache refuses with bounded UID/side evidence and zero edits.
+    shown.entries[2] = persistedWorldbookEntry({ uid: 2, content: 'stale extra entry' });
+    await expect(settle(writers.checkWorldbookCache!('Managed', fingerprint))).resolves.toMatchObject({
+      error: {
+        ...MUTATION_CONFLICT,
+        conflict: 'cache-diverged',
+        cacheConflict: {
+          status: 'recorded',
+          cachedEntryCount: 2,
+          persistedEntryCount: 1,
+          differences: [{ kind: 'entry-cached-only', uid: 2 }],
+          truncated: false,
+        },
+      },
+    });
+    expect(host.writesOf('editWorldbook')).toEqual([]);
   });
 
   it.each([

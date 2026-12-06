@@ -1,4 +1,7 @@
-import type { WorkshopTavernFailureDiagnostic } from '@daoyuan/domain/tavern';
+import type {
+  WorkshopTavernFailureDiagnostic,
+  WorkshopTavernRecordedCacheConflictEvidenceV1,
+} from '@daoyuan/domain/tavern';
 
 import { isHostRecord, readProperty } from './values';
 
@@ -33,14 +36,28 @@ export function isMutationConflict(error: unknown): boolean {
   return isHostRecord(error) && error.code === MUTATION_CONFLICT_CODE && error.owner === HOST_FAILURE_OWNER;
 }
 
-export function throwMutationConflict(message: string, conflict: MutationConflict = 'target-changed'): never {
-  throw Object.assign(new TypeError(message), { code: MUTATION_CONFLICT_CODE, owner: HOST_FAILURE_OWNER, conflict });
+export function throwMutationConflict(
+  message: string,
+  conflict: MutationConflict = 'target-changed',
+  cacheConflict?: WorkshopTavernRecordedCacheConflictEvidenceV1,
+): never {
+  throw Object.assign(new TypeError(message), {
+    code: MUTATION_CONFLICT_CODE,
+    owner: HOST_FAILURE_OWNER,
+    conflict,
+    ...(cacheConflict === undefined ? {} : { cacheConflict }),
+  });
 }
 
 /** The comparison a refusal names; null from an owner released before refusals named one. */
 export function readMutationConflict(error: unknown): MutationConflict | null {
   const conflict = readProperty(error, 'conflict');
   return typeof conflict === 'string' && mutationConflicts.has(conflict) ? conflict as MutationConflict : null;
+}
+
+/** Raw Worldbook cache-conflict details carried by an owner refusal, decoded by the adapter. */
+export function readMutationConflictCacheEvidence(error: unknown): unknown {
+  return readProperty(error, 'cacheConflict');
 }
 
 export function throwMutationNotSubmitted(cause: unknown): never {
