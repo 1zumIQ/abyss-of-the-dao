@@ -298,8 +298,9 @@ projection. Raising a floor follows reader retirement.
 
 The host snapshot registers nothing: snapshot v6 is always written. Host
 messages register v9 and v10 below v11, so a page that reads v9 fails the
-connection only on a terminal that names its write conflict or a script
-namesake, and a page that reads v10 only on the namesake; pages that read only
+connection only on a terminal that names its write conflict, cache-conflict
+differences or a script namesake, and a page that reads v10 only on the
+namesake or cache-conflict differences; pages that read only
 v8 also reject the v6 snapshots and reload either way. The codec registrations own all
 down-level selection, including frame v1 only when it represents the complete
 plan.

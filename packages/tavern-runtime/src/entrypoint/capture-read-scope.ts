@@ -124,7 +124,7 @@ type WorkshopWorldbookSnapshot =
  * Read options are optional so historical adapters keep calling without them.
  * The wait signal can belong to another bundle's realm, so check its shape.
  */
-function readOptionalSignal(options: unknown): AbortSignal | undefined {
+export function readOptionalSignal(options: unknown): AbortSignal | undefined {
   if (!isRecord(options) || options.signal === undefined) return undefined;
   const signal = options.signal;
   if (
