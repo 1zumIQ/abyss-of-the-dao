@@ -485,6 +485,7 @@ describe('Tavern frame HTTP', () => {
   }
 
   it.each([
+    ['fetchCharacters', '/api/characters/all', {}],
     ['fetchCharacter', '/api/characters/get', { avatar_url: 'a.png' }],
     ['fetchSettings', '/api/settings/get', {}],
     ['fetchWorldbook', '/api/worldinfo/get', { name: 'book' }],
@@ -494,9 +495,9 @@ describe('Tavern frame HTTP', () => {
     const onResponse = log.fn('onResponse');
     const read = method === 'fetchCharacter'
       ? frame.fetchCharacter('a.png', { signal, onResponse })
-      : method === 'fetchSettings'
-        ? frame.fetchSettings({ signal, onResponse })
-        : frame.fetchWorldbook('book', { signal, onResponse });
+      : method === 'fetchWorldbook'
+        ? frame.fetchWorldbook('book', { signal, onResponse })
+        : frame[method]({ signal, onResponse });
 
     await expect(read).resolves.toEqual({ ok: 1 });
     expect(requests()).toEqual([{
