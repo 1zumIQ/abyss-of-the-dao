@@ -761,7 +761,10 @@ describe('Workshop Tavern installation maintenance', () => {
     host.page.bindings = { primary: null, additional: [] };
     Object.assign(host.context, { characterId: 0, characters: [character] });
     delete host.context.loadWorldInfo;
-    host.hooks.respond = ({ pathname }) => pathname === '/api/characters/get' ? jsonResponse(character) : undefined;
+    host.hooks.respond = ({ pathname }) => {
+      if (pathname === '/api/characters/all') return jsonResponse([character]);
+      if (pathname === '/api/characters/get') return jsonResponse(character);
+    };
     host.server.worldbooks.set(names.e, { entries: {} });
     host.page.listedWorldbooks = [names.e];
     host.globals.deleteWorldbook = (name: string) => host.server.worldbooks.delete(name);

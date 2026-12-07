@@ -21,6 +21,94 @@ export const loadWorldInfoModule: WorldInfoModuleLoader = (owner) => (
   import(/* @vite-ignore */ new URL('scripts/world-info.js', owner.document.baseURI).href)
 );
 
+const nativeSaves = Symbol.for('@daoyuan/workshop/tavern/native-saves');
+const allBooks = Symbol('unknown Worldbook');
+type SaveTarget = string | typeof allBooks | null; // null denotes settings.
+type NativeSaveObservation = Readonly<{
+  waitForWorldbook(name: string, signal: AbortSignal): Promise<void>;
+  assertWorldbookIdle(name: string): void;
+  settingsRevision(): number;
+}>;
+
+function nativeSaveTarget(owner: Window, input: RequestInfo | URL, init?: RequestInit): SaveTarget | undefined {
+  const request = typeof input === 'object' && 'url' in input ? input : undefined;
+  if ((init?.method ?? request?.method)?.toUpperCase() !== 'POST') return;
+  const href = typeof input === 'string' ? input : request?.url ?? (input as URL).href;
+  // The two native writers use root-relative paths. Accept equivalent same-origin URLs.
+  let path = href;
+  if (path !== '/api/settings/save' && path !== '/api/worldinfo/edit') {
+    const base = owner.document?.baseURI;
+    if (!base) return;
+    const url = new URL(href, base);
+    if (url.origin !== new URL(owner.location?.href ?? base).origin) return;
+    path = url.pathname;
+  }
+  if (path === '/api/settings/save') return null;
+  if (path !== '/api/worldinfo/edit') return;
+  if (typeof init?.body === 'string') {
+    try {
+      const body: unknown = JSON.parse(init.body);
+      if (isHostRecord(body) && typeof body.name === 'string') return body.name;
+    } catch { /* Do not consume or change the host request. */ }
+  }
+  return allBooks;
+}
+
+/** Observe actual HTTP completion on the Tavern page, across runner/owner recreation. */
+export function observeNativeSaves(owner: Window): NativeSaveObservation {
+  const page = owner as Window & { [nativeSaves]?: NativeSaveObservation };
+  if (page[nativeSaves]) return page[nativeSaves];
+  const pending = new Map<Promise<void>, SaveTarget>();
+  const uncertain = new Set<SaveTarget>();
+  let settingsRevision = 0;
+  const original = owner.fetch;
+  owner.fetch = function (this: Window, ...args: Parameters<typeof fetch>) {
+    let target: SaveTarget | undefined;
+    try { target = nativeSaveTarget(owner, ...args); } catch { /* Delegate invalid fetch arguments unchanged. */ }
+    if (target === undefined) return original.apply(this, args);
+    if (target === null) settingsRevision++;
+    let finish!: () => void;
+    const done = new Promise<void>((resolve) => { finish = resolve; });
+    pending.set(done, target);
+    const settle = (response?: Response) => {
+      // A transport failure or proxy error may precede delivery to the native writer.
+      if (!(response?.ok || (response && response.status >= 400 && response.status < 500))) uncertain.add(target);
+      pending.delete(done);
+      finish();
+    };
+    try {
+      const response = original.apply(this, args);
+      void response.then(settle, () => settle());
+      return response;
+    } catch (error) {
+      settle();
+      throw error;
+    }
+  };
+  const matches = (target: SaveTarget, name: string | null) => target === name || (name !== null && target === allBooks);
+  const assertIdle = (name: string | null) => {
+    if ([...uncertain, ...pending.values()].some(target => matches(target, name))) {
+      throwMutationConflict('An earlier Tavern save is unconfirmed');
+    }
+  };
+  return page[nativeSaves] = {
+    async waitForWorldbook(name, signal) {
+      // Stock queues one callback across all books with debounce_timeout.relaxed.
+      // An already queued callback dispatches first; only its HTTP response orders the write.
+      const pageWindow = owner.document.defaultView ?? owner;
+      await new Promise<void>(resolve => pageWindow.setTimeout(resolve, 1_000));
+      if (signal.aborted) throw readAbortReason(signal);
+      await Promise.all([...pending].filter(([, target]) => matches(target, name)).map(([done]) => done));
+      assertIdle(name);
+    },
+    assertWorldbookIdle: assertIdle,
+    settingsRevision() {
+      assertIdle(null);
+      return settingsRevision;
+    },
+  };
+}
+
 const updated = 'worldinfo_updated';
 
 /** Nesting kept in place: the book, its entry map and each entry, which the editor reaches by UID. */
@@ -149,7 +237,7 @@ function handOverWorkingCopy(
   };
 }
 
-async function loadActiveWorldInfoCache(
+export async function loadActiveWorldInfoModule(
   owner: Window,
   context: Record<string, unknown>,
   load: WorldInfoModuleLoader,
@@ -159,6 +247,15 @@ async function loadActiveWorldInfoCache(
   if (!isHostRecord(module) || module.loadWorldInfo !== read) {
     throw hostCapabilityUnavailable('active World Info module');
   }
+  return module;
+}
+
+async function loadActiveWorldInfoCache(
+  owner: Window,
+  context: Record<string, unknown>,
+  load: WorldInfoModuleLoader,
+) {
+  const module = await loadActiveWorldInfoModule(owner, context, load);
   const cache = module.worldInfoCache;
   if (!isHostRecord(cache)) throw hostCapabilityUnavailable('World Info cache');
   const has = requireHostFunction(cache, 'has');

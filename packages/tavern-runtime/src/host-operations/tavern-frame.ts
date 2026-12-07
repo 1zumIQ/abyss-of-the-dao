@@ -19,6 +19,8 @@ import { postTavern, postTavernJson, type TavernResponseObserver } from './http'
 import { isHostRecord, readProperty } from './values';
 import {
   checkWorldbookCache,
+  loadActiveWorldInfoModule,
+  observeNativeSaves,
   loadWorldInfoModule,
   persistWorldbook,
   type WorldbookCacheChecker,
@@ -105,6 +107,9 @@ export interface TavernFrame {
   selectCharacter(sessionIndex: string | number): Promise<void>;
   reloadChat(): Promise<void>;
   scheduleSettingsSave(): void;
+  observeNativeSaves(): ReturnType<typeof observeNativeSaves>;
+  /** A synchronous view of the active module's binding rows, including later replacements. */
+  loadCharacterBindingRows(): Promise<() => unknown>;
   /** SillyTavern's cached Worldbook load; it cannot be aborted. */
   loadWorldbook(name: string): Promise<unknown>;
   /**
@@ -143,6 +148,7 @@ export interface TavernFrame {
   toast(level: 'error' | 'warning', message: string, title: string, options: Readonly<Record<string, unknown>>): void;
 
   // SillyTavern HTTP API through the Tavern page's fetch; see findTavernHttpWindow.
+  fetchCharacters(options?: TavernRequestOptions): Promise<unknown>;
   fetchCharacter(avatar: string, options?: TavernRequestOptions): Promise<unknown>;
   mergeCharacterAttributes(
     avatar: string,
@@ -282,6 +288,15 @@ export function connectTavernFrame(frameWindow: Window, loadWorldInfo: WorldInfo
     reloadChat: async () => {
       await callContext('reloadCurrentChat');
     },
+    observeNativeSaves: () => observeNativeSaves(owner),
+    loadCharacterBindingRows: async () => {
+      const module = await loadActiveWorldInfoModule(owner, context(), loadWorldInfo);
+      return () => {
+        if (!isHostRecord(module.world_info)) throw hostCapabilityUnavailable('World Info settings');
+        const rows = module.world_info.charLore;
+        return rows === undefined ? [] : rows;
+      };
+    },
     scheduleSettingsSave: () => {
       callContext('saveSettingsDebounced');
     },
@@ -344,6 +359,9 @@ export function connectTavernFrame(frameWindow: Window, loadWorldInfo: WorldInfo
       showTavernToast(frameWindow, level, message, title, options);
     },
 
+    fetchCharacters: (options?: TavernRequestOptions) => postTavernJson(
+      owner, context(), '/api/characters/all', {}, options?.signal, options?.onResponse,
+    ),
     fetchCharacter: async (avatar: string, options?: TavernRequestOptions) => postTavernJson(
       owner, context(), '/api/characters/get', { avatar_url: avatar }, options?.signal, options?.onResponse,
     ),
