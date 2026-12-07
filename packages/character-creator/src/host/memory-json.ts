@@ -21,19 +21,30 @@ function isPlainObject(value: object): boolean {
     && Object.prototype.toString.call(value) === '[object Object]');
 }
 
+const diagnosticTypes = new Set([
+  'string', 'number', 'int', 'boolean', 'bigint', 'symbol', 'undefined', 'null', 'never', 'void', 'date',
+  'array', 'object', 'tuple', 'record', 'map', 'set', 'file', 'nonoptional', 'nan', 'function',
+  'NaN', 'Infinity', '-Infinity', 'Invalid Date', 'Date', 'Map', 'Set', 'RegExp', 'Error', 'Promise',
+  'String', 'Number', 'Boolean', 'BigInt', 'Symbol', 'QuickReplyConfig', 'QuickReplySetLink', 'HTMLElement', 'HTMLDivElement',
+]);
+export function diagnosticTypeName(value: unknown, fallback = 'unknown'): string {
+  if (value === 'Object') return 'object';
+  if (value === 'Array') return 'array';
+  return typeof value === 'string' && diagnosticTypes.has(value) ? value : fallback;
+}
+
 /** Describe a live host input without retaining it or invoking its constructor getter. */
 export function hostValueType(value: unknown): string {
   if (value === null) return 'null';
   if (typeof value === 'number' && !Number.isFinite(value)) return String(value);
   if (typeof value !== 'object') return typeof value;
   try {
-    if (Array.isArray(value)) return 'Array';
+    if (Array.isArray(value)) return 'array';
     const proto = Object.getPrototypeOf(value) as object | null;
     const ctor: unknown = proto && Object.getOwnPropertyDescriptor(proto, 'constructor')?.value;
     const name: unknown = typeof ctor === 'function' && Object.getOwnPropertyDescriptor(ctor, 'name')?.value;
-    if (typeof name === 'string' && /^[A-Za-z_$][A-Za-z0-9_$-]{0,63}$/u.test(name)) return name;
-  } catch { /* A host proxy can also reject prototype inspection. */ }
-  return 'object';
+    return diagnosticTypeName(name, 'object');
+  } catch { return 'object'; }
 }
 
 export function readOpeningMemoryJsonDiagnostic(issue: z.core.$ZodIssueCustom): string | null {

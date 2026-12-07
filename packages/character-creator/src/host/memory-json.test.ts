@@ -48,7 +48,7 @@ describe('live Tavern JSON persistence', () => {
   it.each([
     ['function', () => true], ['symbol', Symbol()], ['bigint', 1n], ['NaN', NaN], ['non-finite number', Infinity],
     ['non-finite number', -Infinity], ['HTMLDivElement', document.createElement('div')], ['Map', new Map()], ['Set', new Set()],
-    ['RegExp', /x/u], ['Error', new Error('private error data')], ['Number', Object(3)], ['Extension', new class Extension {}()],
+    ['RegExp', /x/u], ['Error', new Error('private error data')], ['Number', Object(3)], ['object', new class Extension {}()],
   ] as const)('rejects unsupported %s values directly and in serializer results', (type, input) => {
     const result = openingMemoryJsonSchema.safeParse({ direct: input, projected: { toJSON: () => input } });
     expect(result.error?.issues).toMatchObject([
@@ -70,7 +70,7 @@ describe('live Tavern JSON persistence', () => {
     });
     const issues = result.error?.issues;
     expect(issues?.map((issue) => issue.path)).toEqual([['link'], ['config'], ['setting'], ['slots', 0]]);
-    expect(issues?.[0]?.message).toContain('toJSON() threw on Object');
+    expect(issues?.[0]?.message).toContain('toJSON() threw on object');
     expect(JSON.stringify(issues)).not.toContain('private-quick-reply-contents');
   });
 

@@ -6,7 +6,7 @@ import {
 } from '@daoyuan/tavern-runtime/host-operations';
 import { CreatorError, creatorMessageOf, type CreatorMessage, type CreatorMessageKey } from './i18n';
 import { OpeningStorageError } from './persistence/chat-draft';
-import { hostValueType, readOpeningMemoryJsonDiagnostic } from './host/memory-json';
+import { diagnosticTypeName, hostValueType, readOpeningMemoryJsonDiagnostic } from './host/memory-json';
 import { characterCreatorBuildIdentity } from './build-identity';
 
 export type CreatorOperation =
@@ -139,12 +139,19 @@ const diagnosticFields = new Set([
   'random', 'spiritRootRolls', 'fortuneRolls', 'spiritRootResult', 'candidates', 'selected', 'fortune', 'isTrue', 'cheat', 'ero', 'heavy',
   'customSelection', 'entryId', 'scope', 'displayName',
 ]);
+// The two opening messages can store their swipe variables as either an array or an indexed record.
+const indexedVariableRecords = new Set([
+  'variables', 'message.variables', 'reply.variables', 'chat[0].variables', 'chat[1].variables',
+  'chatFile[1].variables', 'chatFile[2].variables', 'baseline.message.variables',
+  'pending.baseline.message.variables', 'data.pending.baseline.message.variables',
+]);
 
 function formatZodPath(path: PropertyKey[]): string {
   let result = '';
   let redactChildren = false;
   for (const key of path) {
-    if ((typeof key === 'number' && Number.isInteger(key) && key >= 0) || (typeof key === 'string' && /^\d{1,12}$/u.test(key))) {
+    if ((typeof key === 'number' && Number.isInteger(key) && key >= 0)
+      || (typeof key === 'string' && /^(?:0|[1-9]\d{0,11})$/u.test(key) && indexedVariableRecords.has(result))) {
       result += `[${key}]`;
     } else if (!redactChildren && typeof key === 'string' && diagnosticFields.has(key)) {
       result += `${result ? '.' : ''}${key}`;
@@ -162,16 +169,13 @@ function hasDeeperIssue(issue: ZodIssue, depth: number): boolean {
     && issue.errors.some((branch) => branch.some((child) => hasDeeperIssue(child, depth + 1))));
 }
 
-const diagnosticTypes = new Set([
-  'string', 'number', 'int', 'boolean', 'bigint', 'symbol', 'undefined', 'null', 'never', 'void', 'date',
-  'array', 'object', 'tuple', 'record', 'map', 'set', 'file', 'nonoptional', 'nan', 'function',
-  'NaN', 'Infinity', '-Infinity', 'Invalid Date', 'Date', 'Map', 'Set', 'RegExp', 'Error', 'Promise',
-  'QuickReplyConfig', 'QuickReplySetLink', 'HTMLElement', 'HTMLDivElement',
-]);
-function typeName(value: unknown): string {
-  if (value === 'Object') return 'object';
-  if (value === 'Array') return 'array';
-  return typeof value === 'string' && diagnosticTypes.has(value) ? value : 'unknown';
+const primitiveTypes = ['string', 'number', 'boolean', 'null', 'undefined', 'bigint', 'symbol', 'NaN'] as const;
+function canonicalReceivedType(issue: ZodIssue, expected: string): string {
+  if (expected === 'unknown') return 'unknown';
+  // Default Zod 4 errors omit the input. Compare complete stock messages without invoking an accessor.
+  const message: unknown = Object.getOwnPropertyDescriptor(issue, 'message')?.value;
+  const label = expected === 'nan' ? 'NaN' : expected;
+  return primitiveTypes.find((token) => message === `Invalid input: expected ${label}, received ${token}`) ?? 'unknown';
 }
 
 function describeZodIssues(issues: ZodIssue[]): string {
@@ -203,13 +207,14 @@ function describeZodIssues(issues: ZodIssue[]): string {
     }
     if (issue.code === 'invalid_type') {
       const explicit = 'received' in issue ? issue.received : undefined;
-      const received = typeName(explicit ?? ('input' in issue ? hostValueType(issue.input) : undefined));
-      const expected = typeName(issue.expected);
+      const expected = diagnosticTypeName(issue.expected);
+      const received = explicit !== undefined ? diagnosticTypeName(explicit)
+        : 'input' in issue ? hostValueType(issue.input) : canonicalReceivedType(issue, expected);
       if (!union) { add(path, `expected ${expected}, received ${received}`); return; }
       if (union.expected.size < 8) union.expected.add(expected);
       else if (!union.expected.has(expected)) truncated = true;
       // A number branch can explicitly identify Infinity where another branch only saw a number.
-      if (explicit !== undefined || union.received === 'unknown') union.received = received;
+      if (explicit !== undefined || 'input' in issue || union.received === 'unknown') union.received = received;
     } else if (issue.code === 'unrecognized_keys') {
       add(path, `unrecognized_keys (${issue.keys.length})`);
     } else if (issue.code === 'invalid_union') {
@@ -217,7 +222,7 @@ function describeZodIssues(issues: ZodIssue[]): string {
     } else if (issue.code === 'custom') {
       add(path, readOpeningMemoryJsonDiagnostic(issue) ?? 'custom');
     } else if (issue.code === 'too_small' || issue.code === 'too_big' || issue.code === 'invalid_key' || issue.code === 'invalid_element') {
-      add(path, `${issue.code} (${typeName(issue.origin)})`);
+      add(path, `${issue.code} (${diagnosticTypeName(issue.origin)})`);
     } else if (issue.code === 'invalid_format' || issue.code === 'invalid_value' || issue.code === 'not_multiple_of') {
       add(path, issue.code);
     } else {
