@@ -2,8 +2,8 @@ import { createRandomHexToken } from './scope';
 import { isHostRecord } from './values';
 
 type Generation = {
+  id: string;
   failed: boolean;
-  messages?: object[];
   unmark?: () => void;
 };
 
@@ -32,11 +32,14 @@ function eventOutcome(frame: string): 'error' | 'done' | undefined {
 }
 
 function observeResponse(response: Response, generation: Generation): Response {
+  const mediaType = response.headers.get('content-type');
+  // SillyTavern 1.19 forwards the upstream SSE bytes and status without its headers.
   if (response.status !== 200 || !response.body
-    || response.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase() !== 'text/event-stream') return response;
+    || (mediaType !== null && mediaType.split(';', 1)[0]!.trim().toLowerCase() !== 'text/event-stream')) return response;
 
   const decoder = new TextDecoder();
-  let frame = '';
+  const fragments: string[] = [];
+  let trailingLF = '';
   let previousCR = false;
   const body = response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
     transform(chunk, controller) {
@@ -44,10 +47,13 @@ function observeResponse(response: Response, generation: Generation): Response {
       if (decoded) {
         const text = previousCR && decoded.startsWith('\n') ? decoded.slice(1) : decoded;
         previousCR = decoded.endsWith('\r');
-        const frames = (frame + text.replace(/\r\n?/gu, '\n')).split('\n\n');
-        frame = frames.pop()!;
+        // Only the last newline can form a separator with the next chunk.
+        const frames = (trailingLF + text.replace(/\r\n?/gu, '\n')).split('\n\n');
+        const last = frames.pop()!;
         for (const complete of frames) {
-          const outcome = eventOutcome(complete);
+          fragments.push(complete);
+          const outcome = eventOutcome(fragments.join(''));
+          fragments.length = 0;
           if (!outcome) continue;
           // Helper can swallow a read error or return accumulated text at EOF.
           // End its reader without forwarding the provider's private error body.
@@ -56,6 +62,8 @@ function observeResponse(response: Response, generation: Generation): Response {
           controller.terminate();
           return;
         }
+        trailingLF = last.endsWith('\n') ? '\n' : '';
+        if (last.length > trailingLF.length) fragments.push(last.slice(0, last.length - trailingLF.length));
       }
       controller.enqueue(chunk);
     },
@@ -65,12 +73,18 @@ function observeResponse(response: Response, generation: Generation): Response {
 
 function installDispatcher(owner: Owner, emitter: Emitter) {
   const generations = new Map<string, Generation>();
+  const prompts = new WeakMap<object, Generation>();
   const tokens = new Map<string, Generation>();
+  const delegates = new WeakMap<typeof fetch, typeof fetch>();
+  const prefix = 'dy-generation-' + createRandomHexToken(16) + '-';
+  const envelopePattern = new RegExp('^\\{"' + prefix + '(\\d+)":(?=\\{)', 'u');
+  let sequence = 0;
   const prepared = new Set<() => void>();
-  const delegate = owner.fetch;
   const emit = emitter.emit;
   const ownEmit = Object.hasOwn(emitter, 'emit');
   let starting: Generation | undefined;
+  let front: typeof fetch | undefined;
+  let releaseFetch: (() => void) | undefined;
 
   // Helper reads this exact object's prompt synchronously after emitting
   // js_generation_started. Other extensions can edit it during generate_after_data.
@@ -85,8 +99,14 @@ function installDispatcher(owner: Owner, emitter: Emitter) {
       const generation = starting;
       starting = undefined;
       restore();
-      if (generation && Array.isArray(property.value)) generation.messages = property.value.filter(isHostRecord);
-      return property.value;
+      const messages: unknown = property.value;
+      if (!generation || !Array.isArray(messages)) return messages;
+      // Native filter and DeepSeek flatMap preserve the array species even
+      // when they copy or remove every message. Keep the authored objects intact.
+      const HostArray = messages.constructor as ArrayConstructor;
+      class Prompt extends HostArray<unknown> {}
+      prompts.set(Prompt.prototype, generation);
+      return Prompt.from(messages);
     };
     Object.defineProperty(data, 'prompt', {
       configurable: true, enumerable: property.enumerable, get, set(value: unknown) { property.value = value; },
@@ -94,18 +114,23 @@ function installDispatcher(owner: Owner, emitter: Emitter) {
     prepared.add(restore);
   }
 
-  function ownerOf(messages: unknown): Generation | undefined {
-    if (!Array.isArray(messages) || !messages.length) return;
-    // Native createGenerationParameters filters the array, retaining its message
-    // objects. Equal authored text in concurrent generations shares no identity.
-    const matches = [...generations.values()].filter(({ messages: prompt }) =>
-      prompt?.length === messages.length && prompt.every((message, index) => message === messages[index]));
-    return matches.length === 1 ? matches[0] : undefined;
+  function reserve(messages: unknown): Generation | undefined {
+    if (!Array.isArray(messages)) return;
+    const prototype = Reflect.getPrototypeOf(messages);
+    if (!prototype) return;
+    const generation = prompts.get(prototype);
+    if (!generation) return;
+    prompts.delete(prototype);
+    // Settings listeners see the host's ordinary normalized array. A nested
+    // settings event cannot borrow this invocation, even if it reuses that array.
+    Object.setPrototypeOf(messages, Reflect.getPrototypeOf(prototype));
+    return generation;
   }
 
   function mark(settings: Record<string, unknown>, generation: Generation) {
     if (!Object.isExtensible(settings) || 'toJSON' in settings) return;
-    const token = 'dy-generation-' + createRandomHexToken(16);
+    interceptFetch();
+    const token = String(++sequence);
     const unmark = () => {
       if (Object.getOwnPropertyDescriptor(settings, 'toJSON')?.value === envelope) Reflect.deleteProperty(settings, 'toJSON');
       tokens.delete(token);
@@ -114,7 +139,7 @@ function installDispatcher(owner: Owner, emitter: Emitter) {
     // Only the outer serialization of this settings object gets an envelope.
     // JSON.stringify serializes the original settings inside it, exactly once.
     function envelope(key: string): unknown {
-      return key === '' && owner.fetch === fetch && tokens.has(token) ? { [token]: settings } : settings;
+      return key === '' && owner.fetch === front && settings.stream === true ? { [prefix + token]: settings } : settings;
     }
     Object.defineProperty(settings, 'toJSON', { value: envelope, configurable: true });
     tokens.set(token, generation);
@@ -123,45 +148,70 @@ function installDispatcher(owner: Owner, emitter: Emitter) {
 
   function dispatch(this: Emitter, event: string, ...args: unknown[]): unknown {
     const data = args[0];
-    const generation = event === 'chat_completion_settings_ready' && isHostRecord(data) ? ownerOf(data.messages) : undefined;
+    const generation = event === 'chat_completion_settings_ready' && isHostRecord(data) ? reserve(data.messages) : undefined;
     const result = emit.call(this, event, ...args);
     if (event === 'js_generation_started') {
       // Helper does not await this event. Arm after native dispatch returns so
       // a suspended listener cannot associate a later, unrelated prompt.
       starting = typeof data === 'string' ? generations.get(data) : undefined;
       if (starting) queueMicrotask(() => { starting = undefined; });
-    } else if (event === 'generate_after_data' && isHostRecord(data)) {
+    } else if (event === 'generate_after_data' && args[1] !== true && isHostRecord(data)) {
       return Promise.resolve(result).then(value => { if (generations.size) watchPrompt(data); return value; });
     } else if (generation && isHostRecord(data)) {
       // Downstream settings listeners may await, replace messages, or serialize
       // their own copy. Tag only the final object the requesting reader receives.
       return Promise.resolve(result).then(value => {
-        if (generation.messages) { delete generation.messages; mark(data, generation); }
+        if (generations.get(generation.id) === generation) mark(data, generation);
         return value;
       });
     }
     return result;
   }
 
-  function fetch(this: Window, ...args: Parameters<typeof delegate>): Promise<Response> {
-    const [input, init] = args;
-    const body = init?.body;
-    const match = typeof body === 'string' && /^\{"(dy-generation-[0-9a-f]{32})":(?=\{)/u.exec(body);
-    const generation = match && tokens.get(match[1]!);
-    if (!generation || !match || typeof body !== 'string') return delegate.apply(this, args);
-    generation.unmark?.();
-    const result = delegate.call(this, input, { ...init, body: body.slice(match[0].length, -1) });
-    const url = new URL(typeof input === 'string' ? input : 'url' in input ? input.url : input.href, owner.location.href);
-    return init?.method?.toUpperCase() === 'POST' && url.protocol === owner.location.protocol
-      && url.host === owner.location.host && url.pathname === endpoint
-      ? result.then(response => observeResponse(response, generation)) : result;
+  function wrap(delegate: typeof fetch): typeof fetch {
+    const wrapped: typeof fetch = function (this: Window, ...args) {
+      const [input, init] = args;
+      const body = init?.body;
+      const match = typeof body === 'string' && envelopePattern.exec(body);
+      if (!match || typeof body !== 'string') return delegate.apply(this, args);
+      const clean = { ...init, body: body.slice(match[0].length, -1) };
+      const generation = tokens.get(match[1]!);
+      if (!generation || init?.method?.toUpperCase() !== 'POST') return delegate.call(this, input, clean);
+      const url = new URL(typeof input === 'string' ? input : 'url' in input ? input.url : input.href, owner.location.href);
+      if (url.protocol !== owner.location.protocol || url.host !== owner.location.host || url.pathname !== endpoint) {
+        return delegate.call(this, input, clean);
+      }
+      generation.unmark?.();
+      return delegate.call(this, input, clean).then(response => observeResponse(response, generation));
+    };
+    delegates.set(wrapped, delegate);
+    return wrapped;
   }
 
+  // Use the fetch installed by the final settings listener. If another
+  // extension wraps it before submission, unwrap the body ahead of that layer too.
+  function interceptFetch() {
+    const originalFetch = owner.fetch;
+    if (front === originalFetch) return;
+    const property = Object.getOwnPropertyDescriptor(owner, 'fetch');
+    let delegate = originalFetch;
+    front = wrap(delegate);
+    const getFetch = () => front;
+    Object.defineProperty(owner, 'fetch', {
+      configurable: true, enumerable: property?.enumerable, get: getFetch,
+      set(next: typeof fetch) { delegate = delegates.get(next) ?? next; front = wrap(delegate); },
+    });
+    releaseFetch = () => {
+      if (Object.getOwnPropertyDescriptor(owner, 'fetch')?.get !== getFetch) return;
+      if (property) Object.defineProperty(owner, 'fetch', property);
+      else Reflect.deleteProperty(owner, 'fetch');
+      if (delegate !== originalFetch) owner.fetch = delegate;
+    };
+  }
   emitter.emit = dispatch;
-  owner.fetch = fetch;
   return {
     acquire(id: string) {
-      const generation: Generation = { failed: false };
+      const generation: Generation = { id, failed: false };
       // Helper itself rejects duplicate active IDs. Keep the first call's registration.
       if (!generations.has(id)) generations.set(id, generation);
       return {
@@ -169,7 +219,6 @@ function installDispatcher(owner: Owner, emitter: Emitter) {
         release() {
           if (generations.get(id) !== generation) return;
           generations.delete(id);
-          delete generation.messages;
           generation.unmark?.();
           if (generations.size) return;
           for (const restore of prepared) restore();
@@ -177,7 +226,7 @@ function installDispatcher(owner: Owner, emitter: Emitter) {
             if (ownEmit) emitter.emit = emit;
             else Reflect.deleteProperty(emitter, 'emit');
           }
-          if (owner.fetch === fetch) owner.fetch = delegate;
+          releaseFetch?.();
           delete owner[DISPATCHER];
         },
       };

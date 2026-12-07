@@ -288,10 +288,8 @@ export function connectTavernHost(frameWindow: Window, options: TavernHostOption
         const stream = request.should_stream !== undefined
           ? request.should_stream === true
           : (readProperty(settings, 'stream_openai') === true && !usesNonStreamingO1(settings));
-        if (stream) {
-          observation = observeGenerationStream(ownerWindow, eventSource, generationId);
-          if (observation) call.defer(observation.release);
-        }
+        observation = observeGenerationStream(ownerWindow, eventSource, generationId);
+        if (observation) call.defer(observation.release);
         const result = await requireHostFunction(originHelper, 'generate').call(ownerWindow, {
           ...request, should_stream: stream, generation_id: generationId,
         });
@@ -303,7 +301,6 @@ export function connectTavernHost(frameWindow: Window, options: TavernHostOption
           throw new Error('Tavern Helper generation failed', { cause: error });
         }
       } finally {
-        observation?.release();
         finishStop();
       }
       throw new Error('The generation stream reported an error');
