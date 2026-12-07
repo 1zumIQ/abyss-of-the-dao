@@ -1246,10 +1246,11 @@ function characterDataRegexScripts(data: unknown): unknown {
 // carry the parsed v2 card in data. Both views answer the same admission proofs.
 function readCharacterCardView(
   character: Readonly<Record<string, unknown>>,
-): unknown {
-  return typeof character.json_data === 'string'
-    ? character.json_data
-    : character.data;
+): string | Record<string, unknown> | undefined {
+  const raw = character.json_data;
+  if (typeof raw === 'string') return raw;
+  const data = character.data;
+  return isRecord(data) ? data : undefined;
 }
 
 function parseCharacterJsonDataRegexScripts(raw: string): unknown {
@@ -1264,15 +1265,6 @@ function parseCharacterJsonDataRegexScripts(raw: string): unknown {
     );
   }
   return isRecord(decoded) ? characterDataRegexScripts(decoded.data) : undefined;
-}
-
-function readCharacterCardRegexScripts(character: Readonly<Record<string, unknown>>, stored: unknown): unknown {
-  const raw = character.json_data;
-  if (typeof raw === 'string') return parseCharacterJsonDataRegexScripts(raw);
-  // A stripped card exposes the live Regex array that the native panel assigns IDs to.
-  return isRecord(character.data)
-    ? withoutHostAssignedRegexIds(characterDataRegexScripts(character.data), stored)
-    : undefined;
 }
 
 function confirmCurrentCharacterRegexState(
@@ -1298,16 +1290,21 @@ function confirmCurrentCharacterRegexState(
 
   const refreshedCard = readCharacterCardView(refreshed.character);
   const matchesPersistedRegexes = (regexes: unknown) => Array.isArray(regexes) && sameHostValue(regexes, persistedExpected);
-  if (!matchesPersistedRegexes(readCharacterCardRegexScripts(refreshed.character, persistedExpected))) {
+  // The live reader above treats a malformed collection as empty. Check its raw shape on stripped cards.
+  const cardMatches = typeof refreshedCard === 'string'
+    ? matchesPersistedRegexes(parseCharacterJsonDataRegexScripts(refreshedCard))
+    : refreshedCard !== undefined && Array.isArray(characterDataRegexScripts(refreshedCard));
+  if (!cardMatches) {
     throw new WorkshopTavernHostError(
       'character-response-invalid',
       'SillyTavern character editor state was not synchronized',
     );
   }
   const editorJsonData = readCurrentCharacterEditorJsonData(frame.window);
+  // A native edit rebuilds the card without scoped Regexes when the form has no JSON.
   const editorMatches = typeof refreshedCard === 'string'
     ? editorJsonData === refreshedCard
-    : editorJsonData === '' || matchesPersistedRegexes(parseCharacterJsonDataRegexScripts(editorJsonData));
+    : matchesPersistedRegexes(editorJsonData === '' ? [] : parseCharacterJsonDataRegexScripts(editorJsonData));
   if (!editorMatches) {
     throw new WorkshopTavernHostError(
       'character-response-invalid',
