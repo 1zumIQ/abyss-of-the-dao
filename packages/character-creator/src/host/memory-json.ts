@@ -4,6 +4,7 @@ type JsonValue = z.infer<ReturnType<typeof z.json>>;
 type JsonPath = (string | number)[];
 const MAX_JSON_DEPTH = 64;
 const MAX_MEMORY_JSON_ISSUES = 5;
+const MEMORY_JSON_DIAGNOSTIC = Symbol('memory-json-diagnostic');
 const INVALID = Symbol('invalid');
 const OMITTED = Symbol('omitted');
 type Normalized = JsonValue | typeof INVALID | typeof OMITTED;
@@ -20,8 +21,13 @@ function isPlainObject(value: object): boolean {
     && Object.prototype.toString.call(value) === '[object Object]');
 }
 
-function objectType(value: object): string {
+/** Describe a live host input without retaining it or invoking its constructor getter. */
+export function hostValueType(value: unknown): string {
+  if (value === null) return 'null';
+  if (typeof value === 'number' && !Number.isFinite(value)) return String(value);
+  if (typeof value !== 'object') return typeof value;
   try {
+    if (Array.isArray(value)) return 'Array';
     const proto = Object.getPrototypeOf(value) as object | null;
     const ctor: unknown = proto && Object.getOwnPropertyDescriptor(proto, 'constructor')?.value;
     const name: unknown = typeof ctor === 'function' && Object.getOwnPropertyDescriptor(ctor, 'name')?.value;
@@ -30,12 +36,19 @@ function objectType(value: object): string {
   return 'object';
 }
 
+export function readOpeningMemoryJsonDiagnostic(issue: z.core.$ZodIssueCustom): string | null {
+  const params: unknown = issue.params;
+  if (typeof params !== 'object' || params === null || !(MEMORY_JSON_DIAGNOSTIC in params)) return null;
+  const summary = params[MEMORY_JSON_DIAGNOSTIC];
+  return typeof summary === 'string' ? summary : null;
+}
+
 /** Project live Tavern values as the host saves them, while reporting unsupported data at its field. */
 export const openingMemoryJsonSchema: z.ZodType<JsonValue> = z.unknown().transform((input, ctx): JsonValue => {
   const seen = new Set<object>();
   let issueCount = 0;
   function invalid(path: JsonPath, message: string): typeof INVALID {
-    ctx.addIssue({ code: 'custom', path, message });
+    ctx.addIssue({ code: 'custom', path, message, params: { [MEMORY_JSON_DIAGNOSTIC]: message } });
     issueCount += 1;
     return INVALID;
   }
@@ -58,7 +71,7 @@ export const openingMemoryJsonSchema: z.ZodType<JsonValue> = z.unknown().transfo
         if (typeof toJson === 'function') {
           let serialized: unknown;
           try { serialized = Reflect.apply(toJson as (key: string) => unknown, value, [key]); }
-          catch { return invalid(path, `toJSON() threw on ${objectType(value)}`); }
+          catch { return invalid(path, `toJSON() threw on ${hostValueType(value)}`); }
           // JSON calls the hook once per property. Its result's children get their own hooks.
           if (serialized !== value) return normalizeValue(serialized, key, path, false);
         }
@@ -67,7 +80,7 @@ export const openingMemoryJsonSchema: z.ZodType<JsonValue> = z.unknown().transfo
         const childPath = [...path, property];
         let item: unknown;
         try { item = Reflect.get(value, property); }
-        catch { return invalid(childPath, `Property getter threw on ${objectType(value)}`); }
+        catch { return invalid(childPath, `Property getter threw on ${hostValueType(value)}`); }
         return normalizeValue(item, String(property), childPath);
       };
       if (Array.isArray(value)) {
@@ -79,7 +92,7 @@ export const openingMemoryJsonSchema: z.ZodType<JsonValue> = z.unknown().transfo
         }
         return array;
       }
-      if (!isPlainObject(value)) return invalid(path, `Invalid input: expected JSON value, received ${objectType(value)}`);
+      if (!isPlainObject(value)) return invalid(path, `Invalid input: expected JSON value, received ${hostValueType(value)}`);
       const object: Record<string, JsonValue> = {};
       for (const property of Object.keys(value)) {
         if (issueCount >= MAX_MEMORY_JSON_ISSUES) break;
@@ -90,7 +103,7 @@ export const openingMemoryJsonSchema: z.ZodType<JsonValue> = z.unknown().transfo
       }
       return object;
     } catch {
-      return invalid(path, `Could not read properties of ${objectType(value)}`);
+      return invalid(path, `Could not read properties of ${hostValueType(value)}`);
     } finally {
       seen.delete(value);
     }

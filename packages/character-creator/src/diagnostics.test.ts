@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { creatorFailureOf, describeCreatorError } from './diagnostics';
+import { openingMemoryJsonSchema } from './host/memory-json';
 import { OpeningStorageError } from './persistence/chat-draft';
 
 afterEach(() => { document.body.replaceChildren(); });
@@ -9,7 +10,7 @@ describe('creator failure diagnostics', () => {
   it.each([[false, 'boolean'], [Infinity, 'Infinity']] as const)('coalesces the union failure for %s in a foreign Zod error with its trace and outcome', (value, received) => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const schema = z.object({ characterId: z.union([z.string(), z.number()]) });
-    const issues = schema.safeParse({ characterId: value }).error!.issues;
+    const issues = schema.safeParse({ characterId: value }, { reportInput: true }).error!.issues;
     const frame = document.createElement('iframe');
     document.body.append(frame);
     const tavern = frame.contentWindow as Window & typeof globalThis;
@@ -25,7 +26,7 @@ describe('creator failure diagnostics', () => {
 
   it('keeps the deepest failing fields of recursive JSON unions', () => {
     class QuickReplySetLink { set = { name: 'Default' }; }
-    const error = z.object({ reply: z.json() }).safeParse({ reply: { swipe_info: [new Date(), new QuickReplySetLink()] } }).error;
+    const error = z.object({ reply: z.json() }).safeParse({ reply: { swipe_info: [new Date(), new QuickReplySetLink()] } }, { reportInput: true }).error;
     const report = describeCreatorError(error);
     expect(report).toContain('2 issue(s)');
     expect(report).toMatch(/reply\.swipe_info\[0\]: expected [^;]+, received Date/u);
@@ -44,8 +45,20 @@ describe('creator failure diagnostics', () => {
 
   it('keeps distinct type failures at redacted paths and lists identical ones once', () => {
     const schema = z.record(z.string(), z.union([z.string(), z.number()]));
-    const report = describeCreatorError(schema.safeParse({ 'first note': false, 'second note': null, 'third note': true }).error);
+    const report = describeCreatorError(schema.safeParse({ 'first note': false, 'second note': null, 'third note': true }, { reportInput: true }).error);
     expect(report).toBe('ZodError: 2 issue(s): [<key>]: expected string | number, received boolean; [<key>]: expected string | number, received null');
+  });
+
+  it.each([
+    [['chat', 1, 'variables', 0, 'SecretHeroBackstory', 'name'], 'chat[1].variables[0][<key>][<key>]'],
+    [['chatMetadata', 'private-model-prompt', 12, 'set'], 'chatMetadata[<key>][12][<key>]'],
+    [['variables', 0, 'stat_data', 'model', 'name'], 'variables[0].stat_data[<key>][<key>]'],
+    [['variables', 0, 'initialized_lorebooks', 'name'], 'variables[0].initialized_lorebooks[<key>]'],
+    [['chatMetadata', 'timedWorldInfo', 'sticky', 'data', 0, 'name'], 'chatMetadata.timedWorldInfo.sticky[<key>][0][<key>]'],
+    [['chatMetadata', 'timedWorldInfo', 'cooldown', 'model'], 'chatMetadata.timedWorldInfo.cooldown[<key>]'],
+  ] as const)('redacts dynamic field names in %j', (path, field) => {
+    const error = new z.ZodError([{ code: 'custom', path: [...path], message: 'Private validation detail' }]);
+    expect(describeCreatorError(error)).toBe(`ZodError: 1 issue(s): ${field}: custom`);
   });
 
   it('retains the issue for a discriminated union with no matching branch', () => {
@@ -55,8 +68,8 @@ describe('creator failure diagnostics', () => {
     expect(report).not.toContain('private-kind-value');
   });
 
-  it('bounds the number of distinct fields, union depth and fallback text', () => {
-    const many = z.array(z.union([z.string(), z.number()])).safeParse(Array<unknown>(20).fill(null)).error;
+  it('bounds the number of distinct fields and the union depth', () => {
+    const many = z.array(z.union([z.string(), z.number()])).safeParse(Array<unknown>(20).fill(null), { reportInput: true }).error;
     const report = describeCreatorError(many);
     expect(report).toContain('5+ issue(s)');
     expect(report).toContain('[4]: expected string | number, received null; ...');
@@ -67,9 +80,45 @@ describe('creator failure diagnostics', () => {
     const deep = describeCreatorError(z.json().safeParse(nested).error);
     expect(deep).toContain('+ issue(s)');
     expect(deep).not.toContain('unreachable');
-    const verbose = new z.ZodError([{ code: 'custom', path: [], message: 'x'.repeat(400) }]);
-    expect(describeCreatorError(verbose)).toContain('x'.repeat(160));
-    expect(describeCreatorError(verbose)).not.toContain('x'.repeat(161));
+  });
+
+  it('excludes custom messages, literal options and private type or format names from the report', () => {
+    const secret = 'SecretHeroBackstory';
+    const message = `Private model instructions, received ${secret}`;
+    const error = new z.ZodError([
+      { code: 'custom', path: ['name'], message, params: { [Symbol('memory-json-diagnostic')]: message } },
+      { code: 'invalid_value', path: ['kind'], values: [secret], message },
+      { code: 'invalid_format', path: ['chatId'], format: secret, message },
+      { code: 'invalid_type', path: ['avatar'], expected: 'string', message: `Invalid input: expected string, received ${secret}` },
+    ]);
+    for (const issue of error.issues) {
+      Object.defineProperty(issue, 'message', { get() { throw new Error('Untrusted message accessed'); } });
+    }
+    const report = describeCreatorError(error);
+    expect(report).toContain('name: custom');
+    expect(report).toContain('kind: invalid_value');
+    expect(report).toContain('chatId: invalid_format');
+    expect(report).toContain('avatar: expected string, received unknown');
+    expect(report).not.toContain(secret);
+    expect(report).not.toContain('Private model instructions');
+  });
+
+  it('retains the memory decoder’s controlled summary after the host labels an issue', () => {
+    const cycle = {}; Object.assign(cycle, { data: cycle });
+    let deep: unknown = null;
+    for (let i = 0; i < 65; i += 1) deep = [deep];
+    const fail = () => { throw new Error('private-extension-setting'); };
+    for (const [value, detail] of [
+      [new Date(NaN), 'expected valid Date, received Invalid Date'], [new Map(), 'expected JSON value, received Map'],
+      [cycle, 'Cyclic structure is not valid JSON'], [deep, 'Maximum JSON nesting depth exceeded'],
+      [{ toJSON: fail }, 'toJSON() threw on Object'], [{ get name() { return fail(); } }, 'Property getter threw on Object'],
+    ] as const) {
+      const issues = openingMemoryJsonSchema.safeParse(value).error!.issues;
+      const error = new z.ZodError(issues.map((issue) => ({ ...issue, path: ['chatMetadata', ...issue.path], message: 'private-extension-setting' })));
+      const report = describeCreatorError(error);
+      expect(report).toContain(detail);
+      expect(report).not.toContain('private-extension-setting');
+    }
   });
 
   it('keeps errors raised in the Tavern window realm, including their causes', () => {

@@ -5,12 +5,12 @@ import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits'
 import { connectTavernHost, type HostOperationScope, type TavernHost } from '@daoyuan/tavern-runtime/host-operations';
 import { jsonObjectSchema, openingCompletionCodec, OPENING_OWNERSHIP_KEY, openingMessageSchema, openingTargetSchema, type OpeningTarget } from '../persistence/contracts';
 import type { OpeningMvuCommand } from './mvu-update';
-import { openingMemoryJsonSchema } from './memory-json';
+import { hostValueType, openingMemoryJsonSchema } from './memory-json';
 import { ccText, CreatorError } from '../i18n';
 
 const recordSchema = z.record(z.string(), z.unknown());
 const hostListSchema = z.custom<unknown[]>(Array.isArray, 'Expected an array');
-const characterIdSchema = z.union([z.string(), z.number().finite()]);
+const characterIdSchema = z.union([z.string(), z.number()]);
 const characterSchema = z.object({
   name: z.string(), avatar: z.string(), chat: z.string(),
   data: z.object({ name: z.string(), alternate_greetings: z.array(z.string()) }),
@@ -36,7 +36,13 @@ const HOST_TIMEOUT_MS = 20_000;
 export const REPLY_CONFIRMATION_TIMEOUT_MS = 180_000;
 
 function parseHost<T>(boundary: readonly (string | number)[], schema: z.ZodType<T>, value: unknown): T {
-  const result = schema.safeParse(value);
+  const result = schema.safeParse(value, {
+    error(issue) {
+      // Zod omits the input when finalizing a failure. Keep only its type for the copied report.
+      if (issue.code === 'invalid_type' && !('received' in issue)) Object.assign(issue, { received: hostValueType(issue.input) });
+      return undefined;
+    },
+  });
   if (result.success) return result.data;
   throw new z.ZodError(result.error.issues.map((issue) => ({ ...issue, path: [...boundary, ...issue.path] })));
 }
@@ -46,7 +52,8 @@ function targetUnavailable(field: string): CreatorError {
     undefined, `The active character or chat is temporarily unavailable or changed. Changed fields: /target (${field} unavailable).`);
 }
 
-function persistedChatMetadata(value: unknown, boundary: readonly (string | number)[] = ['chatMetadata']): z.infer<typeof jsonObjectSchema> {
+function persistedChatMetadata(value: unknown): z.infer<typeof jsonObjectSchema> {
+  const boundary = ['chatMetadata'];
   const metadata = parseHost(boundary, jsonObjectSchema, parseHost(boundary, openingMemoryJsonSchema, value));
   // TauriTavern excludes this display-only cursor from native chat saves.
   delete metadata.lastInContextMessageId;
@@ -91,6 +98,7 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
     const index = Number(characterId);
     const rawCharacter = Number.isInteger(index) && index >= 0 ? characters[index] : undefined;
     if (rawCharacter === undefined || rawCharacter === null) throw targetUnavailable('chatState.characters');
+    if (state.chatId === undefined || state.chatId === null || state.chatId === '') throw targetUnavailable('chatState.chatId');
     const character = parseHost(['chatState', 'characters', index], characterSchema, rawCharacter);
     const identity = getOpeningCardIdentity(character.data.name);
     if (!identity || !character.data.alternate_greetings.includes('[重塑仙缘]')) {
@@ -98,7 +106,6 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
       throw new CreatorError('Use a supported DaoYuan character card ({versions}).', { versions: supported },
         `Only verified DaoYuan ${supported} alternate openings are supported. Use a supported character card.`);
     }
-    if (state.chatId === undefined || state.chatId === null || state.chatId === '') throw targetUnavailable('chatState.chatId');
     const chatId = parseHost(['chatState', 'chatId'], z.string(), state.chatId);
     const chat = parseHost(['chatState', 'chat'], hostListSchema, state.chat);
     if (!chat.length) throw new CreatorError('The current chat has no initial message.');
@@ -124,8 +131,8 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
   const readChat = async (scope: HostOperationScope, target: OpeningTarget): Promise<OpeningCapture> => {
     const raw = await host.readChatFile(scope, { characterName: target.characterName, chatId: target.chatId, avatar: target.avatar });
     const list = parseHost(['chatFile'], z.array(z.unknown()).min(2), raw);
-    const header = parseHost(['chatFile', 0], chatHeaderSchema, list[0]);
-    const metadata = persistedChatMetadata(header.chat_metadata, ['chatFile', 0, 'chat_metadata']);
+    const { chat_metadata: metadata } = parseHost(['chatFile', 0], chatHeaderSchema, list[0]);
+    delete metadata.lastInContextMessageId;
     const message = parseHost(['chatFile', 1], openingMessageSchema, list[1]);
     const reply = list[2] === undefined ? null : parseHost(['chatFile', 2], openingMessageSchema, list[2]);
     return { target, message, reply, messageCount: list.length - 1, metadata,
@@ -155,17 +162,22 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
       const completion = openingCompletionCodec.safeDecode(parsed.success ? parsed.data.extra?.[OPENING_OWNERSHIP_KEY] : undefined);
       return completion.success ? completion.data.data : null;
     },
-    unbindOpeningWorldbook: async (scope: HostOperationScope, name: string, includeChat = true): Promise<void> => {
+    unbindOpeningWorldbook: async (scope: HostOperationScope, name: string, includeChat = true, assertTarget?: () => void): Promise<void> => {
       if (includeChat && parseHost(['chatMetadata'], recordSchema, host.readChatState().chatMetadata).world_info === name) {
         await host.setChatWorldbook(scope, null);
+        assertTarget?.();
         await host.saveChat(scope);
       }
       // Inspect bindings only, never load the other books' contents.
       const globalBooks = parseHost(['globalWorldbooks'], z.array(z.string()), host.readGlobalWorldbookNames());
-      if (globalBooks.includes(name)) await host.rebindGlobalWorldbooks(scope, globalBooks.filter((book) => book !== name));
+      if (globalBooks.includes(name)) {
+        assertTarget?.();
+        await host.rebindGlobalWorldbooks(scope, globalBooks.filter((book) => book !== name));
+      }
       const characterBooks = parseHost(['characterWorldbooks'], z.object({ primary: z.string().nullable(), additional: z.array(z.string()) }),
         host.readCharacterWorldbookNames());
       if (characterBooks.primary === name || characterBooks.additional.includes(name)) {
+        assertTarget?.();
         await host.rebindCharacterWorldbooks(scope, {
           primary: characterBooks.primary === name ? null : characterBooks.primary,
           additional: characterBooks.additional.filter((book) => book !== name),
