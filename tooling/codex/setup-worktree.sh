@@ -157,13 +157,17 @@ daoyuan_ensure_vercel_app \
   check-ip \
   VERCEL_OIDC_TOKEN
 
-# third-party/ is gitignored and never tracked, so each worktree must clone the
-# local runtimes itself. Existing checkouts are reused untouched.
+daoyuan_is_git_checkout() {
+  # Git resolves both clone metadata directories and linked worktree gitfiles.
+  git -C "$1" rev-parse --resolve-git-dir .git >/dev/null 2>&1
+}
+
+# third-party/ is gitignored. Clone only entries that are missing locally.
 daoyuan_ensure_third_party() {
   local entry dir url branch
   for entry in "${daoyuan_third_party[@]}"; do
     read -r dir url branch <<< "$entry"
-    if [[ -d "$daoyuan_repo_root/third-party/$dir/.git" ]]; then
+    if daoyuan_is_git_checkout "$daoyuan_repo_root/third-party/$dir"; then
       daoyuan_log "reusing third-party/$dir"
     elif [[ -e "$daoyuan_repo_root/third-party/$dir" ]]; then
       daoyuan_fail "third-party/$dir exists but is not a Git checkout; remove it and rerun"
@@ -182,7 +186,7 @@ daoyuan_ensure_agent_sdks() {
   local entry dir url branch
   for entry in "${daoyuan_agent_sdks[@]}"; do
     read -r dir url branch <<< "$entry"
-    if [[ -d "$daoyuan_repo_root/third-party/$dir/.git" ]]; then
+    if daoyuan_is_git_checkout "$daoyuan_repo_root/third-party/$dir"; then
       daoyuan_log "reusing third-party/$dir"
     elif [[ -e "$daoyuan_repo_root/third-party/$dir" ]]; then
       daoyuan_fail "third-party/$dir exists but is not a Git checkout; remove it and rerun"
