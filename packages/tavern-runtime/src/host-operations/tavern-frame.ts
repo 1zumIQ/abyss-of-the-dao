@@ -17,7 +17,14 @@ import {
 } from './host-window';
 import { postTavern, postTavernJson, type TavernResponseObserver } from './http';
 import { isHostRecord, readProperty } from './values';
-import { loadWorldInfoModule, persistWorldbook, type WorldbookSaveOptions, type WorldInfoModuleLoader } from './worldbook-persistence';
+import {
+  checkWorldbookCache,
+  loadWorldInfoModule,
+  persistWorldbook,
+  type WorldbookCacheChecker,
+  type WorldbookSaveOptions,
+  type WorldInfoModuleLoader,
+} from './worldbook-persistence';
 
 export type { TavernBodyProgress, TavernResponseObserver } from './http';
 
@@ -106,6 +113,8 @@ export interface TavernFrame {
    * deletion checks read, from persistence. It cannot be aborted.
    */
   reloadWorldbookNames(): Promise<void>;
+  /** Read-only check of the active World Info cache against a preflight document. */
+  checkWorldbookCache(name: string, checkCached: WorldbookCacheChecker, signal?: AbortSignal): Promise<void>;
   /** Saves a native Worldbook document and waits for its own persistence acknowledgement. */
   saveWorldbook(name: string, data: unknown, submit: WorldbookSaveOptions): Promise<void>;
   /** Best effort: never throws or rejects. */
@@ -279,6 +288,9 @@ export function connectTavernFrame(frameWindow: Window, loadWorldInfo: WorldInfo
     loadWorldbook: async (name: string) => callContext('loadWorldInfo', name),
     reloadWorldbookNames: async () => {
       await callContext('updateWorldInfoList');
+    },
+    checkWorldbookCache: async (name: string, checkCached: WorldbookCacheChecker, signal?: AbortSignal) => {
+      await checkWorldbookCache(owner, context(), loadWorldInfo, name, checkCached, signal);
     },
     saveWorldbook: async (name: string, data: unknown, submit: WorldbookSaveOptions) => {
       await persistWorldbook(owner, context(), loadWorldInfo, name, data, submit);

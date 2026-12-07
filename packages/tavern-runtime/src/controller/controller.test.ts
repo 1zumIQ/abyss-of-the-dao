@@ -5254,6 +5254,201 @@ describe('Workshop Tavern controller', () => {
       expect(harness.emitted.at(-1)).toMatchObject(refusal('conflict-unclassified', 'managed-worldbook'));
       expect(reportedOperations()).toEqual([]);
     });
+
+    it.each([
+      { source: 'malformed', raw: { status: 'recorded', differences: [] }, issueCount: expect.any(Number) },
+      { source: 'already omitted', raw: { status: 'omitted', reason: 'schema-invalid', issueCount: 7 }, issueCount: 7 },
+    ])('delivers the refusal with omitted evidence when owner details are $source', async ({ raw, issueCount }) => {
+      const { adapter, harness, applyMessage } = await prepareApply();
+      const owner = createSillyTavernWorkshopAdapter({
+        ...createWorkshopTavernOwnerBridge(createOwnerHost().window),
+        applyWorldbookWrites: undefined,
+        createOrReplaceWorldbook: () => {
+          throw Object.assign(new TypeError(), {
+            code: 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT', owner: 'daoyuan-workshop-tavern-owner',
+            conflict: 'cache-diverged', cacheConflict: raw,
+          });
+        },
+      });
+      adapter.replaceWorldbook = owner.replaceWorldbook;
+      await harness.send(applyMessage('action_apply_omitted_cache_evidence'));
+
+      expect(harness.emitted.at(-1)).toMatchObject({
+        ...refusal('conflict-cache-diverged', 'managed-worldbook'),
+        evidence: {
+          persistence: { completion: 'not-submitted' },
+          cacheConflict: { status: 'omitted', reason: 'schema-invalid', issueCount },
+        },
+      });
+    });
+
+    /** Sets up an installed Regex + managed Worldbook ready for an update or switch-only apply. */
+    async function setupManagedRegexInstallation() {
+      const adapter = new FakeAdapter();
+      const harness = createHarness(adapter);
+      const initialSnapshot = await capture(harness);
+      await apply(
+        harness,
+        managedRegexPlan(initialSnapshot.snapshotId, [0]),
+        'action_apply_cache_guard_initial',
+      );
+      const managedName = adapter.state.worldbooks[0]!.name;
+      const persistedBook = {
+        entries: {
+          0: persistedWorldbookEntry({ uid: 0, comment: 'Stored entry', content: 'persisted body' }),
+        },
+      };
+      // Give the fake adapter a real SillyTavern raw book fingerprint so the
+      // owner bridge compares against the same JSON structure it sees on Tavern.
+      adapter.state = {
+        ...adapter.state,
+        worldbooks: adapter.state.worldbooks.map((book) => (
+          book.name === managedName ? { ...book, rawFingerprint: JSON.stringify(persistedBook) } : book
+        )),
+      };
+      const host = createOwnerHost({ nativeWorldbooks: true });
+      host.server.worldbooks.set(managedName, structuredClone(persistedBook));
+      const owner = createSillyTavernWorkshopAdapter(
+        createWorkshopTavernOwnerBridge(host.window, undefined, host.loadWorldInfoModule),
+      );
+      adapter.checkWorldbookCache = (...args) => owner.checkWorldbookCache!(...args);
+      const snapshot = await capture(harness);
+      return { adapter, harness, host, owner, managedName, persistedBook, snapshot };
+    }
+
+    it('stops before writing character Regexes when the managed Worldbook cache already diverges', async () => {
+      const { adapter, harness, host, owner, managedName, persistedBook, snapshot } = await setupManagedRegexInstallation();
+      const prepared = await prepare(harness, managedRegexPlan(snapshot.snapshotId, [0], {
+        version: '1.1.0',
+        sha256: upgradedArtifactSha256,
+        documentSha256: upgradedReleaseDocumentSha256,
+      }));
+      const callsBefore = adapter.calls.length;
+      const regexesBefore = structuredClone(adapter.state.regexes);
+      // The stale tab cache holds an extra entry UID.
+      host.worldInfoCache.set(managedName, {
+        entries: {
+          ...structuredClone(persistedBook.entries),
+          99: persistedWorldbookEntry({ uid: 99, content: 'stale extra secret body' }),
+        },
+      });
+      adapter.replaceWorldbook = (...args) => owner.replaceWorldbook(...args);
+
+      await harness.send(applyPreparedMessage(prepared.previewId, 'action_apply_preflight_cache_conflict'));
+
+      const terminal = harness.emitted.at(-1);
+      expect(terminal).toMatchObject({
+        type: 'failure',
+        code: 'stale',
+        partial: false,
+        diagnostic: { stage: 'apply-preflight', field: 'worldbook', reason: 'conflict-cache-diverged' },
+        evidence: {
+          persistence: {
+            status: 'recorded',
+            completion: 'not-submitted',
+            confirmedWriteCount: 0,
+            writes: [],
+            omittedWriteCount: 0,
+          },
+          verification: { status: 'not-reached' },
+          cacheConflict: {
+            status: 'recorded',
+            entryCounts: { cached: 2, expected: 1 },
+            differences: [{ scope: 'entry', change: 'cached-only', uid: 99 }],
+            truncated: false,
+          },
+        },
+      });
+      // Neither character Regexes nor the managed Worldbook were written.
+      expect(adapter.state.regexes).toEqual(regexesBefore);
+      expect(adapter.calls.slice(callsBefore)).toEqual([]);
+      expect(host.writesOf('editWorldbook')).toEqual([]);
+      expect(JSON.stringify(terminal)).not.toContain('stale extra secret body');
+      expect(reportedOperations()).toEqual([]);
+    });
+
+    it('proceeds when the cache matches at preflight and still catches divergence introduced before Worldbook submission', async () => {
+      const { adapter, harness, host, owner, managedName, persistedBook, snapshot } = await setupManagedRegexInstallation();
+      const prepared = await prepare(harness, managedRegexPlan(snapshot.snapshotId, [0], {
+        version: '1.1.0',
+        sha256: upgradedArtifactSha256,
+        documentSha256: upgradedReleaseDocumentSha256,
+      }));
+      // Matching cache at preflight passes; divergence is introduced after Regexes save.
+      host.worldInfoCache.set(managedName, structuredClone(persistedBook));
+      adapter.replaceWorldbook = (...args) => {
+        host.worldInfoCache.set(managedName, {
+          entries: {
+            0: persistedWorldbookEntry({ uid: 0, comment: 'Stored entry', content: 'edited mid-apply secret' }),
+          },
+        });
+        return owner.replaceWorldbook(...args);
+      };
+
+      await harness.send(applyPreparedMessage(prepared.previewId, 'action_apply_mid_apply_cache_conflict'));
+
+      const terminal = harness.emitted.at(-1);
+      expect(terminal).toMatchObject({
+        type: 'failure',
+        code: 'partial-apply',
+        partial: true,
+        diagnostic: { stage: 'apply-write', field: 'worldbook', reason: 'conflict-cache-diverged' },
+        evidence: {
+          persistence: {
+            status: 'recorded',
+            completion: 'partial-confirmed',
+            confirmedWriteCount: 1,
+            writes: [
+              { target: 'character-regexes', outcome: 'confirmed' },
+              { target: 'managed-worldbook', outcome: 'conflict-not-applied' },
+            ],
+            omittedWriteCount: 0,
+          },
+          verification: { status: 'not-reached' },
+          cacheConflict: {
+            status: 'recorded',
+            entryCounts: { cached: 1, expected: 1 },
+            differences: [{ scope: 'entry', change: 'changed', uid: 0, field: 'content' }],
+            truncated: false,
+          },
+        },
+      });
+      expect(host.writesOf('editWorldbook')).toEqual([]);
+      expect(JSON.stringify(terminal)).not.toContain('edited mid-apply secret');
+    });
+
+    it('leaves an update that does not write the managed Worldbook unaffected by its cache', async () => {
+      const { adapter, harness, host, managedName } = await setupManagedRegexInstallation();
+      adapter.state = {
+        ...adapter.state,
+        bindings: { ...adapter.state.bindings, primary: 'User Primary' },
+        worldbooks: [
+          ...adapter.state.worldbooks,
+          { name: 'User Primary', entries: [{ ...entry(), uid: 41, name: 'Primary entry', enabled: true }] },
+        ],
+      };
+      const snapshot = await capture(harness);
+      const primaryEntry = snapshot.worldbookEntries.find((candidate) => candidate.source === 'primary')!;
+      // Switch-only apply toggles a primary Worldbook entry while keeping the installed package untouched.
+      const prepared = await prepare(
+        harness,
+        withPrimarySwitches(
+          managedRegexPlan(snapshot.snapshotId, [0], { bodyMode: 'preserve-current', enabled: true }),
+          [{ sourceId: primaryEntry.sourceId, enabled: false }],
+        ),
+        [],
+      );
+      const callsBefore = adapter.calls.length;
+      host.worldInfoCache.set(managedName, {
+        entries: { 99: persistedWorldbookEntry({ uid: 99, content: 'unrelated cache divergence' }) },
+      });
+
+      await harness.send(applyPreparedMessage(prepared.previewId, 'action_apply_switch_only_ignores_cache'));
+
+      expect(harness.emitted.at(-1)).toMatchObject({ type: 'result', partial: false });
+      expect(adapter.calls.slice(callsBefore)).toEqual(['worldbook-switch:User Primary']);
+      expect(adapter.state.worldbooks.find(({ name }) => name === 'User Primary')?.entries[0]?.enabled).toBe(false);
+    });
   });
 
   it('sends a known partial change when the failed write was proved not applied', async () => {
@@ -5972,6 +6167,34 @@ describe('Workshop Tavern controller', () => {
       packages: [{ packageId }],
     });
     expect(reportedOperations()).toContain('prepared apply');
+  });
+
+  it('releases a cancelled apply for the next capture while the World Info module is still loading', async () => {
+    const { adapter, harness, applyMessage } = await prepareApply();
+    const host = createOwnerHost();
+    const started = deferred();
+    const loading = deferred<never>();
+    const owner = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge(host.window, undefined, () => {
+      started.resolve();
+      return loading.promise;
+    }));
+    adapter.checkWorldbookCache = owner.checkWorldbookCache;
+    const actionId = 'action_apply_cancel_cache_preflight';
+    const pending = harness.send(applyMessage(actionId));
+    await started.promise;
+
+    await harness.send({ ...frameBase(), type: 'cancel', actionId: 'action_cancel_cache_preflight' });
+    const captureId = 'action_capture_after_cancel';
+    await harness.send({ ...frameBase(), type: 'capture-snapshot', actionId: captureId });
+    await pending;
+    expect(harness.emitted.find((event) => event.type === 'failure' && event.actionId === actionId))
+      .toMatchObject({ code: 'cancelled', partial: false });
+    expect(harness.emitted.find((event) => event.actionId === captureId)).toMatchObject({ type: 'snapshot' });
+
+    loading.reject(new Error('Late World Info module failure'));
+    await harness.send(applyMessage(actionId));
+    expect(harness.emitted.at(-1)).toMatchObject({ type: 'failure', actionId, code: 'cancelled' });
+    expect(adapter.calls).toEqual([]);
   });
 
   it('does not restore a preparation that was cancelled while verification was pending', async () => {

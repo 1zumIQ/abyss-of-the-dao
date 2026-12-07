@@ -41,10 +41,20 @@ function page(nativeModule: Record<string, unknown> = {}, { preflight = baseline
     loadWorldInfo: context.loadWorldInfo, worldInfoCache: cache, ...nativeModule,
   }));
   const submitted = vi.fn();
+  const checkCached = (raw: unknown) => (
+    isDeepStrictEqual(raw, preflight)
+      ? undefined
+      : {
+          status: 'recorded' as const,
+          differences: [{ scope: 'entry' as const, change: 'changed' as const, uid: 3, field: 'content' }],
+          truncated: false,
+        }
+  );
   const save = (scope?: HostOperationScope) => frame.saveWorldbook(book, written, {
-    matchesCached: (raw) => isDeepStrictEqual(raw, preflight), onSubmissionStarted: submitted, scope,
+    checkCached, onSubmissionStarted: submitted, scope,
   });
-  return { cache, disk, eventSource, fetch, saveWorldInfo, submitted, save };
+  const check = (signal?: AbortSignal) => frame.checkWorldbookCache(book, checkCached, signal);
+  return { cache, disk, eventSource, fetch, saveWorldInfo, submitted, save, check };
 }
 
 /** A SillyTavern page whose own saves go through its shared native debounce. */
@@ -57,13 +67,15 @@ function sillyTavernPage(documents?: Documents) {
 // Native flushes retry dirty books in order. A failed edit stays dirty for the next flush.
 function tauriPage() {
   const dirtyWorldInfos = new Map<string, unknown>();
-  const flushWorldInfoSaves = async () => {
-    for (const [name, data] of dirtyWorldInfos) {
+  const flushWorldInfoSaves = vi.fn(async (_reason?: string, names: readonly string[] = [...dirtyWorldInfos.keys()]) => {
+    for (const name of names) {
+      if (!dirtyWorldInfos.has(name)) continue;
+      const data = dirtyWorldInfos.get(name);
       const response = await host.fetch('/api/worldinfo/edit', { body: JSON.stringify({ name, data }) });
       if (!response.ok) throw new Error('Native Worldbook save failed');
       dirtyWorldInfos.delete(name);
     }
-  };
+  });
   const host = page({ flushWorldInfoSaves });
   host.saveWorldInfo.mockImplementation(async (name, data) => {
     host.cache.set(name, data);
@@ -132,9 +144,50 @@ describe('native Worldbook persistence', () => {
     await saveWorldInfo('Other', baseline);
     cache.set(book, localEdit);
 
-    await expect(save()).rejects.toMatchObject({ code: 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT' });
+    await expect(save()).rejects.toMatchObject({
+      code: 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT',
+      conflict: 'cache-diverged',
+      cacheConflict: {
+        status: 'recorded',
+        differences: [{ scope: 'entry', change: 'changed', uid: 3, field: 'content' }],
+        truncated: false,
+      },
+    });
     expect(submitted).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('checks the active cache read-only without flushing or writing', async () => {
+    const { check, cache, fetch, saveWorldInfo } = tauriPage();
+    await saveWorldInfo('Other', baseline);
+    await expect(check()).resolves.toBeUndefined();
+    cache.set(book, structuredClone(baseline));
+    await expect(check()).resolves.toBeUndefined();
+    cache.set(book, localEdit);
+
+    await expect(check()).rejects.toMatchObject({
+      code: 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT',
+      conflict: 'cache-diverged',
+      cacheConflict: {
+        status: 'recorded',
+        differences: [{ scope: 'entry', change: 'changed', uid: 3, field: 'content' }],
+        truncated: false,
+      },
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('skips the cache read when its caller aborts during the module load', async () => {
+    const { cache, check } = page();
+    cache.set(book, localEdit);
+    const read = vi.spyOn(cache, 'get');
+    const wait = new AbortController();
+    const pending = check(wait.signal);
+    const reason = new Error('Read ended');
+    wait.abort(reason);
+
+    await expect(pending).rejects.toBe(reason);
+    expect(read).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -330,12 +383,14 @@ describe('native Worldbook persistence', () => {
     });
   });
 
-  it('flushes a pending TauriTavern edit before posting the Workshop book', async () => {
+  it('flushes only the target and leaves other TauriTavern books queued', async () => {
     const host = tauriPage();
     await host.saveWorldInfo('Other', localEdit);
     await host.save();
 
-    expect([...host.disk]).toEqual([['Other', localEdit], [book, target]]);
+    expect(host.flushWorldInfoSaves).toHaveBeenCalledWith('workshop', [book]);
+    expect([...host.disk]).toEqual([[book, target]]);
+    expect(host.dirtyWorldInfos.get('Other')).toEqual(localEdit);
   });
 
   it('posts a queued TauriTavern save of the book before the Workshop edit and leaves its object alone', async () => {
@@ -361,14 +416,14 @@ describe('native Worldbook persistence', () => {
     expect(host.disk.has(book)).toBe(false);
   });
 
-  it('does not submit or stage the Workshop edit if a pending native save fails', async () => {
+  it('does not submit or stage the Workshop edit if its pending native save fails', async () => {
     const host = tauriPage();
-    await host.saveWorldInfo('Other', localEdit);
+    await host.saveWorldInfo(book, baseline);
     host.fetch.mockResolvedValueOnce(new Response(null, { status: 500 }));
     await expect(host.save()).rejects.toThrow();
 
     expect(host.submitted).not.toHaveBeenCalled();
-    expect([...host.dirtyWorldInfos.keys()]).toEqual(['Other']);
+    expect([...host.dirtyWorldInfos]).toEqual([[book, baseline]]);
     expect(host.fetch).toHaveBeenCalledTimes(1);
     expect(host.disk.has(book)).toBe(false);
   });
