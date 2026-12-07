@@ -47,11 +47,11 @@ initialization in the worktree's Git directory. Existing initialized worktrees
 need a manual rerun when the repository inventory changes.
 
 Setup clones missing entries with `git clone --single-branch --branch <branch>`.
-It reuses existing checkouts without fetching, switching branches, resetting or
-overwriting local changes. A directory that exists without the expected `.git`
-directory causes setup to fail; inspect or move that directory before retrying.
-The [`.worktreeinclude`](../../.worktreeinclude) file copies local configuration,
-while setup creates the third-party checkouts independently in each worktree.
+It reuses existing clones and linked Git worktrees without fetching, switching
+branches, resetting or overwriting local changes. Setup stops when an existing
+checkout path has missing or invalid Git metadata. Inspect or move that
+directory before retrying. The [`.worktreeinclude`](../../.worktreeinclude) file
+copies local configuration.
 
 The command also installs the locked monorepo dependencies, initializes Husky,
 restores missing local runtime files from the primary checkout, uses Vercel
