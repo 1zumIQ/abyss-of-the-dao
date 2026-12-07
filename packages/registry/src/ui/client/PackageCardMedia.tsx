@@ -69,7 +69,7 @@ function TitlePlaceholder({
         {marks ? (
           <span className="c-pub-card__art-marks">
             {seal === undefined ? null : <span aria-hidden="true" className="c-pub-card__seal">{seal}</span>}
-            {version === undefined ? null : <span className="c-pub-card__art-version">v{version}</span>}
+            {version === undefined ? null : <span className="c-pub-card__art-version" title={`v${version}`}>v{version}</span>}
           </span>
         ) : null}
         <span aria-hidden="true" className="c-pub-card__art-title">{coverTitle}</span>

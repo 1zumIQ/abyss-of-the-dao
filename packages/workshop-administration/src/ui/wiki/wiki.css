@@ -286,6 +286,7 @@ button.c-wiki-generate__work > svg {
   margin: 0;
   padding: 0;
   list-style: none;
+  overflow-wrap: anywhere;
 }
 
 .c-wiki-runs__outcomes > li {
@@ -323,12 +324,10 @@ button.c-wiki-generate__work > svg {
 
 .c-wiki-runs__proposal dd {
   margin: 0;
-  overflow-wrap: anywhere;
 }
 
 .c-wiki-runs__reason {
   min-width: 0;
-  overflow-wrap: anywhere;
   color: var(--text-muted);
 }
 
