@@ -19,10 +19,7 @@ import {
 import { LocalPreviewCopyFailureButton } from './WorkshopPreviewFailureNotices';
 import { workshopPreviewUiFailureDetails } from './failure-details';
 
-const MIGRATION_TOAST_ID = 'workshop-migration-handoff';
-let nextMigrationToastSequence = 0;
-
-const workshopMigrationHandoffMessages = defineMessages({
+export const workshopMigrationHandoffMessages = defineMessages({
   en: {
     copying: 'Copying from {source}',
     copyingDescription: 'Reading the character, then adding {count} extensions.',
@@ -81,11 +78,9 @@ export function WorkshopMigrationHandoffConsumer({ preview }: Readonly<{
     const handoff = takeWorkshopMigrationHandoff();
     if (handoff === null) return;
     startedRun.current = completedRuns;
-    const toastId = `${MIGRATION_TOAST_ID}-${++nextMigrationToastSequence}`;
     const source = handoff.sourceLabel;
     const total = handoff.packages.length;
-    showToast({
-      id: toastId,
+    const toastId = showToast({
       message: t('copying', { source }),
       description: t('copyingDescription', { count: total }),
       tone: 'info',
@@ -94,7 +89,7 @@ export function WorkshopMigrationHandoffConsumer({ preview }: Readonly<{
     const present = (outcome: WorkshopPreviewMigrationOutcome) => {
       if (outcome.status === 'blocked') {
         if (outcome.feedbackReported) {
-          closeToast(toastId);
+          if (toastId !== undefined) closeToast(toastId);
           return;
         }
         showToast({
