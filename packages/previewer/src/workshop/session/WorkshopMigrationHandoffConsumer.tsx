@@ -20,6 +20,7 @@ import { LocalPreviewCopyFailureButton } from './WorkshopPreviewFailureNotices';
 import { workshopPreviewUiFailureDetails } from './failure-details';
 
 const MIGRATION_TOAST_ID = 'workshop-migration-handoff';
+let nextMigrationToastSequence = 0;
 
 const workshopMigrationHandoffMessages = defineMessages({
   en: {
@@ -80,10 +81,11 @@ export function WorkshopMigrationHandoffConsumer({ preview }: Readonly<{
     const handoff = takeWorkshopMigrationHandoff();
     if (handoff === null) return;
     startedRun.current = completedRuns;
+    const toastId = `${MIGRATION_TOAST_ID}-${++nextMigrationToastSequence}`;
     const source = handoff.sourceLabel;
     const total = handoff.packages.length;
     showToast({
-      id: MIGRATION_TOAST_ID,
+      id: toastId,
       message: t('copying', { source }),
       description: t('copyingDescription', { count: total }),
       tone: 'info',
@@ -92,11 +94,11 @@ export function WorkshopMigrationHandoffConsumer({ preview }: Readonly<{
     const present = (outcome: WorkshopPreviewMigrationOutcome) => {
       if (outcome.status === 'blocked') {
         if (outcome.feedbackReported) {
-          closeToast(MIGRATION_TOAST_ID);
+          closeToast(toastId);
           return;
         }
         showToast({
-          id: MIGRATION_TOAST_ID,
+          id: toastId,
           message: t('blocked'),
           description: t(`blocked.${outcome.reason}`),
           tone: 'warning',
@@ -112,7 +114,7 @@ export function WorkshopMigrationHandoffConsumer({ preview }: Readonly<{
             failed: outcome.failed.join(', '),
           });
       showToast({
-        id: MIGRATION_TOAST_ID,
+        id: toastId,
         message: outcome.failed.length === 0 ? t('copied', { source }) : t('partlyCopied', { source }),
         description: outcome.failure
           ? <>{description}<p>{preview.presentMessage(outcome.failure.message, locale)}</p></>
