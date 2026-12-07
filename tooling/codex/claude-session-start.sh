@@ -12,15 +12,18 @@
 
 set -uo pipefail
 
-daoyuan_session_cwd="$(node -e '
-let input = "";
-process.stdin.on("data", (chunk) => { input += chunk; });
-process.stdin.on("end", () => {
-  try { process.stdout.write(String(JSON.parse(input).cwd || "")); } catch {}
-});
-' 2>/dev/null)"
-[[ -n "$daoyuan_session_cwd" ]] || daoyuan_session_cwd="$PWD"
-cd "$daoyuan_session_cwd" 2>/dev/null || exit 0
+daoyuan_session_cwd=""
+# A direct terminal invocation uses the shell's current directory.
+if [[ ! -t 0 ]]; then
+  daoyuan_session_cwd="$(node -e '
+    let input = "";
+    process.stdin.on("data", (chunk) => { input += chunk; });
+    process.stdin.on("end", () => {
+      try { process.stdout.write(String(JSON.parse(input).cwd || "")); } catch {}
+    });
+  ' 2>/dev/null)"
+fi
+cd "${daoyuan_session_cwd:-$PWD}" 2>/dev/null || exit 0
 
 daoyuan_repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
 daoyuan_git_dir="$(cd "$(git rev-parse --git-dir)" && pwd -P)" || exit 0
