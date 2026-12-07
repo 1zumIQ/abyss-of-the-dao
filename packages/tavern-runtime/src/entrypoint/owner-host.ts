@@ -383,6 +383,8 @@ const EDITOR_TRIGGER_ORDER = ['normal', 'continue', 'impersonate', 'swipe', 'reg
 const CANONICAL_UINT = /^(?:0|[1-9][0-9]*)$/u;
 /** SillyTavern skips a timed effect whose value is falsy. */
 const isNoTimedEffect = (value: unknown) => value === undefined || value === null || value === 0;
+const isDisabledRecursionDelay = (value: unknown) => isNoTimedEffect(value) || value === false;
+const isFirstRecursionDelayLevel = (value: unknown) => value === true || value === 1;
 /** SillyTavern filters by an inclusive filter only once it names a character or tag. */
 const isEmptyInclusiveFilter = (value: unknown) => (
   isRecord(value)
@@ -430,15 +432,22 @@ interface UnsavedEditorFieldRule {
   mirrors?(cached: unknown, persisted: unknown): boolean;
 }
 
+function singleLineTextInput(originalDataPath: readonly string[]): UnsavedEditorFieldRule {
+  return {
+    tolerates: (cached, persisted) => typeof persisted === 'string'
+      ? cached === persisted.replace(/[\r\n]+/gu, '')
+      : (persisted === undefined || persisted === null) && cached === '',
+    originalDataPath,
+  };
+}
+
 const timedEffect = {
   tolerates: (cached: unknown, persisted: unknown) => isNoTimedEffect(cached) && isNoTimedEffect(persisted),
   mirrors: (cached: unknown) => typeof cached === 'number',
 };
-const enabledControl = (cached: unknown) => cached === true;
 const isBoolean = (value: unknown) => typeof value === 'boolean';
 const isNullableBoolean = (value: unknown) => value === null || typeof value === 'boolean';
 const isTextareaString = (value: unknown) => typeof value === 'string' && !value.includes('\r');
-const isSingleLineString = (value: unknown) => typeof value === 'string' && !/[\r\n]/u.test(value);
 const isNumber = (value: unknown) => typeof value === 'number';
 const isProbabilityNumber = (value: unknown) => typeof value === 'number' && value >= 0 && value <= 100;
 const isScanDepthValue = (value: unknown) => value === null
@@ -456,9 +465,11 @@ const unsavedEditorFieldRules = new Map<string, UnsavedEditorFieldRule>([
       ? typeof cached === 'number' && cached === (persisted ?? 0)
       : cached === null,
   }],
-  ['selective', { tolerates: enabledControl, originalDataPath: ['selective'] }],
+  ['selective', { tolerates: (cached) => cached === true, originalDataPath: ['selective'] }],
   ['addMemo', { tolerates: (cached, persisted) => cached === true || (persisted === undefined && cached === false) }],
-  ['useProbability', { tolerates: enabledControl }],
+  ['useProbability', {
+    tolerates: (cached, persisted, entry) => cached === true && (Boolean(persisted) || entry.probability === 100),
+  }],
   ['characterFilter', {
     tolerates: (cached, persisted) => cached === undefined
       ? persisted === null || isEmptyInclusiveFilter(persisted)
@@ -473,6 +484,8 @@ const unsavedEditorFieldRules = new Map<string, UnsavedEditorFieldRule>([
       : (persisted === undefined || persisted === null) && cached === '',
     originalDataPath: ['extensions', 'group'],
   }],
+  ['outletName', singleLineTextInput(['extensions', 'outlet_name'])],
+  ['automationId', singleLineTextInput(['extensions', 'automation_id'])],
   ['groupWeight', {
     tolerates: (cached, persisted) => {
       if (persisted === undefined) return cached === 100;
@@ -488,11 +501,12 @@ const unsavedEditorFieldRules = new Map<string, UnsavedEditorFieldRule>([
     mirrors: isEditorTriggerSequence,
   }],
   ['delayUntilRecursion', {
-    tolerates: (cached, persisted) => (cached === false && (isNoTimedEffect(persisted) || persisted === false))
-      || (cached === 0 && persisted === undefined),
+    tolerates: (cached, persisted) => ((cached === false || cached === 0) && isDisabledRecursionDelay(persisted))
+      || (isFirstRecursionDelayLevel(cached) && isFirstRecursionDelayLevel(persisted)),
     originalDataPath: ['extensions', 'delay_until_recursion'],
     mirrors: (cached, persisted) => cached === false
-      || (sameHostValue(cached, persisted) && (cached === true || (typeof cached === 'number' && cached > 0))),
+      || (isFirstRecursionDelayLevel(cached) && isFirstRecursionDelayLevel(persisted))
+      || (sameHostValue(cached, persisted) && typeof cached === 'number' && cached > 0),
   }],
 ]);
 
@@ -504,7 +518,6 @@ const unchangedOriginalDataMirrors: readonly (readonly [string, readonly string[
   ['probability', ['extensions', 'probability'], isProbabilityNumber],
   ['depth', ['extensions', 'depth'], isNumber],
   ['selectiveLogic', ['selectiveLogic'], isSelectiveLogicValue],
-  ['outletName', ['extensions', 'outlet_name'], isSingleLineString],
   ['scanDepth', ['extensions', 'scan_depth'], isScanDepthValue],
   ['groupOverride', ['extensions', 'group_override'], isBoolean],
   ['excludeRecursion', ['extensions', 'exclude_recursion'], isBoolean],
@@ -518,7 +531,6 @@ const unchangedOriginalDataMirrors: readonly (readonly [string, readonly string[
   ['matchCharacterDepthPrompt', ['extensions', 'match_character_depth_prompt'], isBoolean],
   ['matchScenario', ['extensions', 'match_scenario'], isBoolean],
   ['matchCreatorNotes', ['extensions', 'match_creator_notes'], isBoolean],
-  ['automationId', ['extensions', 'automation_id'], isSingleLineString],
   ['ignoreBudget', ['extensions', 'ignore_budget'], isBoolean],
 ];
 
@@ -939,7 +951,7 @@ export function materializeManagedWorldbookRaw(
       comment: name,
       disable: !enabled,
       constant: strategy.type === 'constant',
-      selective: strategy.type === 'selective',
+      selective: strategy.type !== 'constant',
       vectorized: strategy.type === 'vectorized',
       key: strategy.keys,
       keysecondary: strategy.keys_secondary.keys,
@@ -998,8 +1010,8 @@ export function projectPersistedWorldbookEntries(
 }
 
 /**
- * SillyTavern's Regex panel gives a stored item without an ID a random one, in
- * memory only. That is not a change to the item, so memory compares as stored.
+ * SillyTavern's Regex panel assigns a UUIDv4 in memory when the stored ID is
+ * falsy. Restore the stored representation for comparison and unrelated writes.
  */
 export function withoutHostAssignedRegexIds(current: unknown, persisted: unknown): unknown {
   if (!Array.isArray(current) || !Array.isArray(persisted) || current.length !== persisted.length) {
@@ -1007,9 +1019,11 @@ export function withoutHostAssignedRegexIds(current: unknown, persisted: unknown
   }
   return current.map((item: unknown, index) => {
     const stored: unknown = persisted[index];
-    if (!isRecord(item) || !isRecord(stored) || Object.hasOwn(stored, 'id')) return item;
+    if (!isRecord(item) || !isRecord(stored) || stored.id
+      || typeof item.id !== 'string' || !z.regexes.uuid4.test(item.id)) return item;
     const asStored: Record<string, unknown> = { ...item };
-    delete asStored.id;
+    if (Object.hasOwn(stored, 'id') && stored.id !== undefined) asStored.id = stored.id;
+    else delete asStored.id;
     return asStored;
   });
 }
