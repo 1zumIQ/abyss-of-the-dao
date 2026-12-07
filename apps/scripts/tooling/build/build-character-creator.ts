@@ -30,7 +30,7 @@ const BUILD_CHECKS = { bundlerTimings: false } as const;
 export const characterCreatorRegexSchema = z.object({
   id: z.uuidv4(), scriptName: z.string().min(1), findRegex: z.literal('\\[重塑仙缘\\]'),
   replaceString: z.string().min(1), trimStrings: z.array(z.string()).length(0),
-  placement: z.tuple([z.literal(2)]), disabled: z.literal(false),
+  placement: z.tuple([z.literal(2), z.literal(3)]), disabled: z.literal(false),
   markdownOnly: z.literal(true), promptOnly: z.literal(false), runOnEdit: z.literal(true),
   substituteRegex: z.literal(0), minDepth: z.null(), maxDepth: z.null(),
 });
@@ -208,7 +208,7 @@ export async function buildCharacterCreator(options: BuildCharacterCreatorOption
   if (!chunks[0].code.includes(BUILD_ID_PLACEHOLDER)) throw new Error('Character creator bundle lost its build identity');
   const regexFor = (bundle: string) => characterCreatorRegexSchema.parse({
     id: CHARACTER_CREATOR_REGEX_ID, scriptName: 'Reshape Your Fate · Workshop opening creator',
-    findRegex: '\\[重塑仙缘\\]', replaceString: `\`\`\`html\n${createCharacterCreatorHtml(bundle, css, createCharacterCreatorBootstrapScript(CHARACTER_CREATOR_GLOBAL))}\n\`\`\``, trimStrings: [], placement: [2],
+    findRegex: '\\[重塑仙缘\\]', replaceString: `\`\`\`html\n${createCharacterCreatorHtml(bundle, css, createCharacterCreatorBootstrapScript(CHARACTER_CREATOR_GLOBAL))}\n\`\`\``, trimStrings: [], placement: [2, 3],
     disabled: false, markdownOnly: true, promptOnly: false, runOnEdit: true, substituteRegex: 0, minDepth: null, maxDepth: null,
   });
   // Hash the complete shipped Regex (bundle, CSS, loader, boot and metadata) with the
