@@ -6,6 +6,7 @@ import {
 } from '@daoyuan/tavern-runtime/host-operations';
 import { CreatorError, creatorMessageOf, type CreatorMessage, type CreatorMessageKey } from './i18n';
 import { OpeningStorageError } from './persistence/chat-draft';
+import { hostValueType, readOpeningMemoryJsonDiagnostic } from './host/memory-json';
 import { characterCreatorBuildIdentity } from './build-identity';
 
 export type CreatorOperation =
@@ -119,14 +120,39 @@ function isErrorLike(value: unknown): value is ErrorLike {
   return tag === '[object Error]' || tag === '[object DOMException]' || typeof error.stack === 'string';
 }
 
+// Keys below these fields belong to the player, card or extension.
+const dynamicMapFields = new Set(['stat_data', 'statData', 'schema', 'initialized_lorebooks', 'sticky', 'cooldown', 'delay', 'entries']);
+const diagnosticFields = new Set([
+  ...dynamicMapFields,
+  'chatState', 'characterId', 'characters', 'chatId', 'chat', 'chatMetadata', 'chatFile', 'chat_metadata',
+  'world_info', 'quickReply', 'setList', 'set', 'isVisible', 'timedWorldInfo', 'lastInContextMessageId',
+  'settings', 'world_names', 'worldbook', 'globalWorldbooks', 'characterWorldbooks', 'primary', 'additional', 'generate',
+  'target', 'avatar', 'characterName', 'coreVersion', 'messageId', 'swipeId', 'name', 'data', 'alternate_greetings',
+  'reply', 'mes', 'is_user', 'is_system', 'swipe_id', 'swipes', 'variables', 'extra', 'swipe_info', 'send_date',
+  'gen_started', 'gen_finished', 'model', 'type', 'display_text', 'is_ejs_processed',
+  'daoyuanOpening', 'daoyuanOpeningSetup', 'daoyuanOpeningReply',
+  // Creator recovery, receipts, drafts and presets.
+  'schemaVersion', 'step', 'pending', 'attemptId', 'baseline', 'message', 'worldbookName', 'worldbookHash', 'cardManifestHash',
+  'retainedHash', 'settingHash', 'layout', 'values', 'firstText', 'setupText', 'settingEntries', 'comment', 'content', 'mvu', 'skipped',
+  'mode', 'protagonist', 'companion', 'companions', 'opening', 'kind', 'scene', 'text', 'gender', 'race', 'appearance', 'identity',
+  'realm', 'spiritRoot', 'techniques', 'fortunes', 'description', 'proficiency', 'clothing', 'personality', 'age', 'abilities', 'backstory',
+  'random', 'spiritRootRolls', 'fortuneRolls', 'spiritRootResult', 'candidates', 'selected', 'fortune', 'isTrue', 'cheat', 'ero', 'heavy',
+  'customSelection', 'entryId', 'scope', 'displayName',
+]);
+
 function formatZodPath(path: PropertyKey[]): string {
   let result = '';
+  let redactChildren = false;
   for (const key of path) {
     if ((typeof key === 'number' && Number.isInteger(key) && key >= 0) || (typeof key === 'string' && /^\d{1,12}$/u.test(key))) {
       result += `[${key}]`;
-    } else if (typeof key === 'string' && /^[A-Za-z_$][A-Za-z0-9_$-]{0,47}$/u.test(key)) {
+    } else if (!redactChildren && typeof key === 'string' && diagnosticFields.has(key)) {
       result += `${result ? '.' : ''}${key}`;
-    } else result += '[<key>]';
+      redactChildren = dynamicMapFields.has(key);
+    } else {
+      result += '[<key>]';
+      redactChildren = true;
+    }
   }
   return result || '(root)';
 }
@@ -136,8 +162,16 @@ function hasDeeperIssue(issue: ZodIssue, depth: number): boolean {
     && issue.errors.some((branch) => branch.some((child) => hasDeeperIssue(child, depth + 1))));
 }
 
+const diagnosticTypes = new Set([
+  'string', 'number', 'int', 'boolean', 'bigint', 'symbol', 'undefined', 'null', 'never', 'void', 'date',
+  'array', 'object', 'tuple', 'record', 'map', 'set', 'file', 'nonoptional', 'nan', 'function',
+  'NaN', 'Infinity', '-Infinity', 'Invalid Date', 'Date', 'Map', 'Set', 'RegExp', 'Error', 'Promise',
+  'QuickReplyConfig', 'QuickReplySetLink', 'HTMLElement', 'HTMLDivElement',
+]);
 function typeName(value: unknown): string {
-  return typeof value === 'string' && /^-?[A-Za-z_$][A-Za-z0-9_$-]{0,63}$/u.test(value) ? value : 'unknown';
+  if (value === 'Object') return 'object';
+  if (value === 'Array') return 'array';
+  return typeof value === 'string' && diagnosticTypes.has(value) ? value : 'unknown';
 }
 
 function describeZodIssues(issues: ZodIssue[]): string {
@@ -169,7 +203,7 @@ function describeZodIssues(issues: ZodIssue[]): string {
     }
     if (issue.code === 'invalid_type') {
       const explicit = 'received' in issue ? issue.received : undefined;
-      const received = typeName(explicit ?? /, received ([\w$-]+)$/u.exec(issue.message)?.[1]);
+      const received = typeName(explicit ?? ('input' in issue ? hostValueType(issue.input) : undefined));
       const expected = typeName(issue.expected);
       if (!union) { add(path, `expected ${expected}, received ${received}`); return; }
       if (union.expected.size < 8) union.expected.add(expected);
@@ -178,8 +212,16 @@ function describeZodIssues(issues: ZodIssue[]): string {
       if (explicit !== undefined || union.received === 'unknown') union.received = received;
     } else if (issue.code === 'unrecognized_keys') {
       add(path, `unrecognized_keys (${issue.keys.length})`);
+    } else if (issue.code === 'invalid_union') {
+      add(path, typeof issue.discriminator === 'string' ? 'Invalid discriminator' : 'invalid_union');
+    } else if (issue.code === 'custom') {
+      add(path, readOpeningMemoryJsonDiagnostic(issue) ?? 'custom');
+    } else if (issue.code === 'too_small' || issue.code === 'too_big' || issue.code === 'invalid_key' || issue.code === 'invalid_element') {
+      add(path, `${issue.code} (${typeName(issue.origin)})`);
+    } else if (issue.code === 'invalid_format' || issue.code === 'invalid_value' || issue.code === 'not_multiple_of') {
+      add(path, issue.code);
     } else {
-      add(path, issue.message.slice(0, 160));
+      add(path, 'unknown issue');
     }
   }
   for (const issue of issues) {

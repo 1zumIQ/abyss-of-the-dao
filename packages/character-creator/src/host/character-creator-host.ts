@@ -431,9 +431,9 @@ export async function createCharacterCreatorSession(adapter: TavernOpeningAdapte
   // Best-effort migration is limited to the exact book referenced by this chat.
   // Deleted, unfamiliar or unavailable books must not block opening/recovery.
   const maintainBook = async (scope: HostOperationScope, name: string, existing?: OpeningWorldbook, includeChat = true) => {
-    try { await checked(scope, () => adapter.unbindOpeningWorldbook(scope, name, includeChat)); }
+    try { await checked(scope, () => adapter.unbindOpeningWorldbook(scope, name, includeChat, () => assertActive(scope))); }
     catch {
-      scope.throwIfEnded();
+      assertActive(scope);
       console.warn('Opening guide unlinking did not complete. It will retry on recovery.');
     }
     try {
@@ -446,7 +446,7 @@ export async function createCharacterCreatorSession(adapter: TavernOpeningAdapte
       if (!jsonEqual(saved, result.worldbook)) console.warn('The converted legacy opening guide still requires save confirmation.');
     } catch {
       // Keep the old book usable; conversion is not a submission gate.
-      scope.throwIfEnded();
+      assertActive(scope);
     }
   };
   const clearLegacyPending = (pending: OpeningPending): void => {
@@ -679,7 +679,10 @@ export async function createCharacterCreatorSession(adapter: TavernOpeningAdapte
       // Probe only its result; verify the full live chat before saving below.
       emit({ type: 'progress', message: { key: 'Waiting for MVU to process the first turn.' } });
       await cancellableStep(scope, () => waitForHostState(scope, { hostOperation: 'waitForMvuReply', timeoutMs: REPLY_CONFIRMATION_TIMEOUT_MS },
-        () => adapter.mvuReplyReady() || undefined));
+        () => {
+          assertActive(scope);
+          return adapter.mvuReplyReady() || undefined;
+        }));
     } catch (error) {
       assertActive(scope);
       if (readHostFailureReason(error) !== 'host-operation-timeout') throw error;
