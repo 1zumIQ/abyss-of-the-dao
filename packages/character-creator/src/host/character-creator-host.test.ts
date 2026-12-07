@@ -182,13 +182,16 @@ async function hostFixture(version = '5.3.0', swipeId = 0, mvuSchema?: z.ZodType
       modelRequests.push([...setup.map((prompt) => prompt.content), ...[...prompts.keys()].sort().map((id) => prompts.get(id)!)]);
       if (state.failGenerate) throw modelFailure;
       if (input.should_stream) {
+        const controller = new AbortController();
         const prepared = { prompt: setup };
         await context.eventSource.emit('generate_after_data', prepared, false);
         void context.eventSource.emit('js_generation_started', input.generation_id);
-        const settings = { messages: prepared.prompt.filter(Boolean), stream: true };
+        const prompt = prepared.prompt;
+        const signal = controller.signal;
+        const settings = { messages: prompt.filter(Boolean), stream: true };
         await context.eventSource.emit('chat_completion_settings_ready', settings);
         const response = await window.fetch('/api/backends/chat-completions/generate', { method: 'POST',
-          headers: context.getRequestHeaders(), body: JSON.stringify(settings), signal: new AbortController().signal });
+          headers: context.getRequestHeaders(), body: JSON.stringify(settings), signal });
         // The historical Helper returns the accumulated deltas when its reader ends.
         let text = '';
         for (const line of (await response.text()).split('\n')) {
