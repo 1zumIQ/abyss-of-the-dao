@@ -1060,19 +1060,29 @@ async function deleteWorkshopWorldbook(
   return runOwnerWrite('managed worldbook deletion', async (write) => {
     const deleted = await withMutationSubmission(assertCanSubmit, async (onSubmissionStarted) => {
       await reloadUnlistedWorldbookNames(write, frame, [worldbookName]);
-      await readForWrite(write, 'waitForWorldbookSaves',
-        signal => saves.waitForWorldbook(worldbookName, signal), worldbookName);
-      const state = await readWorldbookBeforeWrite(write, store, worldbookName);
-      if (state.status !== 'present' || !matchesExpectedWorldbookRaw(state.raw, precondition)) {
-        throwMutationConflict('Workshop Worldbook target changed');
+      const native = await readForWrite(write, 'checkWorldbookCache', () => frame.loadWorldbookDeletion(worldbookName), worldbookName);
+      const readExpected = async () => {
+        const state = await readWorldbookBeforeWrite(write, store, worldbookName);
+        if (state.status !== 'present' || !matchesExpectedWorldbookRaw(state.raw, precondition)) {
+          throwMutationConflict('Workshop Worldbook target changed');
+        }
+        return state.raw;
+      };
+      if (native.flush) {
+        // Tauri 2.3 can already be saving this book. Drain its native queue
+        // only after checking the disk revision and the actual data it would flush.
+        const before = await readExpected();
+        native.check(cached => compareWorldbookWorkingCopy(cached, before)?.evidence);
+        await readForWrite(write, 'flushWorldInfoSaves', native.flush, worldbookName);
       }
-      if (frame.has('loadWorldInfo')) {
-        const checkCached = createCachedWorldbookChecker(frame.ownerWindow, worldbookName, state.raw);
-        await readForWrite(write, 'checkWorldbookCache',
-          (signal) => frame.checkWorldbookCache(worldbookName, checkCached, signal), worldbookName);
-      }
+      const raw = await readExpected();
+      const checkCached = createCachedWorldbookChecker(frame.ownerWindow, worldbookName, raw);
       return frame.deleteWorldbook(worldbookName, { onSubmissionStarted: () => {
-        saves.assertWorldbookIdle(worldbookName);
+        const cached = native.check(checkCached);
+        // Every stock save puts the target in this cache before queuing or dispatching.
+        // Even identical bytes may still be queued on its private, rearmable debounce.
+        if (native.stock && cached) throwMutationConflict('The stock editor may still save this Worldbook');
+        if (native.stock || native.flush) saves.assertWorldbookIdle(worldbookName);
         onSubmissionStarted();
       } });
     });
@@ -1704,13 +1714,16 @@ async function rebindWorkshopCharacterWorldbooks(
   if (targetBindings.primary !== expectedBindings.primary) {
     throw new TypeError('Workshop character primary binding is immutable');
   }
-  return runOwnerWrite('character binding write', (write) => withMutationSubmission(assertCanSubmit, async (submitted) => {
+  const bind = (locked: boolean) => runOwnerWrite('character binding write', (write) => withMutationSubmission(assertCanSubmit, async (submitted) => {
     await reloadUnlistedWorldbookNames(write, frame, targetBindings.additional);
     assertCanSubmit?.();
-    const revision = saves.settingsRevision();
+    const checkWrites = saves.checkSettingsWrites();
     const liveRows = await readForWrite(write, 'loadCharacterBindingRows', () => frame.loadCharacterBindingRows());
-    const rows = decodePersistedCharLore(await readForWrite(write, 'readPersistedSettings',
-      (signal) => readPersistedTavernSettings(frame, signal)));
+    const settings = await readForWrite(write, 'readPersistedSettings', signal => readPersistedTavernSettings(frame, signal));
+    // This top-level revision is supplied by the Tauri settings endpoint, outside the user settings JSON.
+    const revisionAware = isRecord(settings) && settings.tauritavern_settings_revision != null;
+    if (!locked && !revisionAware) throwMutationConflict('Exclusive access to Tavern settings is unavailable');
+    const rows = decodePersistedCharLore(settings);
     const additional = additionalBindingsFromRows(rows, expectedCharacterId);
     if (!sameHostValue(distinctWorldbookNames(additional), expectedBindings.additional)) {
       throwMutationConflict('Workshop character bindings changed');
@@ -1719,9 +1732,9 @@ async function rebindWorkshopCharacterWorldbooks(
     // runs, and SillyTavern selects another card before it announces the chat
     // change, so the target is checked again as the setter is called.
     const assertTargetCanSubmit = () => {
+      checkWrites(revisionAware);
       if (
-        saves.settingsRevision() !== revision
-        || !sameHostValue(liveRows(), rows)
+        !sameHostValue(liveRows(), rows)
         || frame.readCurrentCharacterId() !== expectedCharacterId
         || !sameHostValue(distinctBindings(frame.readCharacterWorldbooks()), expectedBindings)
       ) {
@@ -1738,6 +1751,12 @@ async function rebindWorkshopCharacterWorldbooks(
       assertTargetCanSubmit,
     );
   }));
+  const locks = frame.ownerWindow.navigator?.locks;
+  if (!locks) return bind(false);
+  return locks.request('daoyuan-workshop-character-bindings', { ifAvailable: true }, lock => {
+    if (lock === null) throwMutationConflict('Another Workshop tab is saving character bindings');
+    return bind(true);
+  });
 }
 
 const pendingWorldbooks = Symbol.for('@daoyuan/workshop/tavern/pending-worldbooks');
@@ -1747,8 +1766,9 @@ export function createWorkshopTavernOwnerBridge(
   sourceWindow: Window,
   characterRefresh?: WorkshopTavernCharacterRefresh,
   loadWorldInfoModule?: (owner: Window) => Promise<unknown>,
+  loadScriptModule?: (owner: Window) => Promise<unknown>,
 ): Readonly<Record<string, unknown>> {
-  const frame = connectTavernFrame(sourceWindow, loadWorldInfoModule);
+  const frame = connectTavernFrame(sourceWindow, loadWorldInfoModule, loadScriptModule);
   const getOneCharacter = requireOwnerRuntimeCapabilities(frame, characterRefresh);
   for (const name of requiredOwnerFunctions) {
     if (!frame.has(name)) {

@@ -447,6 +447,9 @@ export function createWorkshopReadScope(
     (owned) => track('character', (onResponse) => readPersistedCharacter(frame, avatar, owned, onResponse)),
     signal,
   );
+  const readRoster = (signal?: AbortSignal) => share(
+    'roster', owned => track('character', onResponse => frame.fetchCharacters({ signal: owned, onResponse })), signal,
+  );
   let characterAvatar: string | undefined;
   const readCurrentCharacter: PersistedCharacterReader = (avatar, signal) => {
     if (characterAvatar !== undefined && characterAvatar !== avatar) {
@@ -510,7 +513,7 @@ export function createWorkshopReadScope(
       readCachedWorldbook,
     ),
     /** Shares settings and character reads with the rest of this scope. */
-    describeWorkshopCharacterLinks: (input: unknown) => describeWorkshopCharacterLinks(frame, input, readSettings, readCharacter),
+    describeWorkshopCharacterLinks: (input: unknown) => describeWorkshopCharacterLinks(frame, input, readSettings, readCharacter, readRoster),
     /**
      * Pending requests first, so a timeout names what it was still waiting
      * for; as many as failure evidence carries, the rest counted.

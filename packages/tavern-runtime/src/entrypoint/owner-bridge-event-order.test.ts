@@ -1,3 +1,4 @@
+import { locks } from 'node:worker_threads';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
@@ -34,6 +35,7 @@ describe('owner save confirmation with earlier asynchronous host listeners', () 
   it('confirms persisted character bindings while an earlier extension listener is blocked', async () => {
     vi.useFakeTimers();
     const host = createOwnerHost();
+    host.globals.navigator = { locks: { request: (_name: string, options: LockOptions, run: LockGrantedCallback<unknown>) => locks.request('event-order', options, run) } };
     host.globals.eventMakeFirst = host.events.makeFirst;
     host.hooks.settingsSave = 'deferred';
     const release = holdListener(host, 'settings_updated');
