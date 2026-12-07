@@ -38,6 +38,7 @@ import {
   createWorkshopReadBridge,
   createWorkshopReadScope,
 } from './capture-read-scope';
+import { prepareBindingWrite } from './binding-write-slot';
 import { describeWorkshopCharacterLinks } from './character-links';
 import {
   captureWorkshopRegexExecution,
@@ -1071,6 +1072,7 @@ async function deleteWorkshopWorldbook(
       if (native.flush) {
         // Tauri 2.3 can already be saving this book. Drain its native queue
         // only after checking the disk revision and the actual data it would flush.
+        saves.assertWorldbookIdle(worldbookName);
         const before = await readExpected();
         native.check(cached => compareWorldbookWorkingCopy(cached, before)?.evidence);
         await readForWrite(write, 'flushWorldInfoSaves', native.flush, worldbookName);
@@ -1078,11 +1080,8 @@ async function deleteWorkshopWorldbook(
       const raw = await readExpected();
       const checkCached = createCachedWorldbookChecker(frame.ownerWindow, worldbookName, raw);
       return frame.deleteWorldbook(worldbookName, { onSubmissionStarted: () => {
-        const cached = native.check(checkCached);
-        // Every stock save puts the target in this cache before queuing or dispatching.
-        // Even identical bytes may still be queued on its private, rearmable debounce.
-        if (native.stock && cached) throwMutationConflict('The stock editor may still save this Worldbook');
-        if (native.stock || native.flush) saves.assertWorldbookIdle(worldbookName);
+        native.check(checkCached);
+        if (!native.serialized) saves.assertWorldbookIdle(worldbookName);
         onSubmissionStarted();
       } });
     });
@@ -1635,12 +1634,12 @@ async function saveAndConfirmAdditionalBindings(
   target: readonly string[],
   otherRows: readonly unknown[],
   onSubmissionStarted: () => void,
+  deadline: number,
 ): Promise<void> {
   const saves = watchHostEvent(write, frame.ownerFirstEvents, 'settings_updated');
   await frame.setCharacterAdditionalWorldbooks(target, { onSubmissionStarted });
   frame.scheduleSettingsSave();
   const expected = distinctWorldbookNames(target);
-  const deadline = performance.now() + HOST_READ_TIMEOUT_MS;
   for (;;) {
     // Saves that arrive together are checked by one read.
     const saved = await saves.next(deadline);
@@ -1714,49 +1713,74 @@ async function rebindWorkshopCharacterWorldbooks(
   if (targetBindings.primary !== expectedBindings.primary) {
     throw new TypeError('Workshop character primary binding is immutable');
   }
-  const bind = (locked: boolean) => runOwnerWrite('character binding write', (write) => withMutationSubmission(assertCanSubmit, async (submitted) => {
-    await reloadUnlistedWorldbookNames(write, frame, targetBindings.additional);
-    assertCanSubmit?.();
-    const checkWrites = saves.checkSettingsWrites();
-    const liveRows = await readForWrite(write, 'loadCharacterBindingRows', () => frame.loadCharacterBindingRows());
-    const settings = await readForWrite(write, 'readPersistedSettings', signal => readPersistedTavernSettings(frame, signal));
-    // This top-level revision is supplied by the Tauri settings endpoint, outside the user settings JSON.
-    const revisionAware = isRecord(settings) && settings.tauritavern_settings_revision != null;
-    if (!locked && !revisionAware) throwMutationConflict('Exclusive access to Tavern settings is unavailable');
-    const rows = decodePersistedCharLore(settings);
-    const additional = additionalBindingsFromRows(rows, expectedCharacterId);
-    if (!sameHostValue(distinctWorldbookNames(additional), expectedBindings.additional)) {
-      throwMutationConflict('Workshop character bindings changed');
-    }
-    // Helper's setter replaces the links of whichever card is current when it
-    // runs, and SillyTavern selects another card before it announces the chat
-    // change, so the target is checked again as the setter is called.
-    const assertTargetCanSubmit = () => {
-      checkWrites(revisionAware);
-      if (
-        !sameHostValue(liveRows(), rows)
-        || frame.readCurrentCharacterId() !== expectedCharacterId
-        || !sameHostValue(distinctBindings(frame.readCharacterWorldbooks()), expectedBindings)
-      ) {
-        throwMutationConflict('Workshop character binding target changed');
+  let slot: Awaited<ReturnType<typeof prepareBindingWrite>> | undefined;
+  let claimed = false;
+  let confirmed = false;
+  let drain: Promise<void> | null | undefined;
+  let finish: ReturnType<typeof saves.beginBindingSave> | undefined;
+  try {
+    await runOwnerWrite('character binding write', (write) => withMutationSubmission(assertCanSubmit, async (submitted) => {
+      const factory = frame.ownerWindow.indexedDB;
+      if (factory) slot = await prepareBindingWrite(factory);
+      await reloadUnlistedWorldbookNames(write, frame, targetBindings.additional);
+      assertCanSubmit?.();
+      const checkWrites = await readForWrite(write, 'checkSettingsWrites', saves.checkSettingsWrites);
+      const liveRows = await readForWrite(write, 'loadCharacterBindingRows', () => frame.loadCharacterBindingRows());
+      const settings = await readForWrite(write, 'readPersistedSettings', signal => readPersistedTavernSettings(frame, signal));
+      // This top-level revision is supplied by the Tauri settings endpoint, outside the user settings JSON.
+      const revisionAware = isRecord(settings) && settings.tauritavern_settings_revision != null;
+      if (!slot && !revisionAware) throwMutationConflict('Exclusive access to Tavern settings is unavailable');
+      const rows = decodePersistedCharLore(settings);
+      const additional = additionalBindingsFromRows(rows, expectedCharacterId);
+      if (!sameHostValue(distinctWorldbookNames(additional), expectedBindings.additional)) {
+        throwMutationConflict('Workshop character bindings changed');
       }
-      submitted();
-    };
-    await saveAndConfirmAdditionalBindings(
-      write,
-      frame,
-      expectedCharacterId,
-      targetBindings.additional,
-      otherCharacterRows(rows, expectedCharacterId),
-      assertTargetCanSubmit,
-    );
-  }));
-  const locks = frame.ownerWindow.navigator?.locks;
-  if (!locks) return bind(false);
-  return locks.request('daoyuan-workshop-character-bindings', { ifAvailable: true }, lock => {
-    if (lock === null) throwMutationConflict('Another Workshop tab is saving character bindings');
-    return bind(true);
-  });
+      // Helper's setter replaces the links of whichever card is current when it
+      // runs, and SillyTavern selects another card before it announces the chat
+      // change, so the target is checked again as the setter is called.
+      const assertTargetCanSubmit = () => {
+        checkWrites(revisionAware);
+        if (
+          !sameHostValue(liveRows(), rows)
+          || frame.readCurrentCharacterId() !== expectedCharacterId
+          || !sameHostValue(distinctBindings(frame.readCharacterWorldbooks()), expectedBindings)
+        ) {
+          throwMutationConflict('Workshop character binding target changed');
+        }
+        submitted();
+        if (claimed) finish = saves.beginBindingSave();
+      };
+      if (slot && !revisionAware) {
+        await slot.claim();
+        claimed = true;
+      }
+      const deadline = performance.now() + HOST_READ_TIMEOUT_MS;
+      await saveAndConfirmAdditionalBindings(
+        write,
+        frame,
+        expectedCharacterId,
+        targetBindings.additional,
+        otherCharacterRows(rows, expectedCharacterId),
+        assertTargetCanSubmit, deadline,
+      );
+      drain = finish?.();
+      finish = undefined;
+      if (drain) await withHostReadDeadline(write, {
+        hostOperation: 'waitForSettingsReceipt', timeoutMs: Math.max(0, deadline - performance.now()),
+      }, () => drain!);
+    }));
+    confirmed = true;
+  } finally {
+    if (finish) drain = finish();
+    if (slot) {
+      if (!claimed || drain === null) slot.close();
+      else if (!confirmed && drain) {
+        // An unknown outcome retains the durable claim. A positive late
+        // receipt releases it without delaying the caller.
+        void drain.then(slot.release).catch(slot.close);
+      } else await slot.release();
+    }
+  }
 }
 
 const pendingWorldbooks = Symbol.for('@daoyuan/workshop/tavern/pending-worldbooks');
@@ -1766,9 +1790,8 @@ export function createWorkshopTavernOwnerBridge(
   sourceWindow: Window,
   characterRefresh?: WorkshopTavernCharacterRefresh,
   loadWorldInfoModule?: (owner: Window) => Promise<unknown>,
-  loadScriptModule?: (owner: Window) => Promise<unknown>,
 ): Readonly<Record<string, unknown>> {
-  const frame = connectTavernFrame(sourceWindow, loadWorldInfoModule, loadScriptModule);
+  const frame = connectTavernFrame(sourceWindow, loadWorldInfoModule);
   const getOneCharacter = requireOwnerRuntimeCapabilities(frame, characterRefresh);
   for (const name of requiredOwnerFunctions) {
     if (!frame.has(name)) {
