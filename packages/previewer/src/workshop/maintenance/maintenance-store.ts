@@ -182,7 +182,11 @@ export function createWorkshopTavernMaintenanceStore(
         // Our own apply publishes its verifying inspection when it settles.
         if (state.operation.status === 'applying') return;
         generation += 1;
-        publish({ inspection: null, operation: IDLE });
+        publish({
+          inspection: null,
+          operation: IDLE,
+          failure: state.failure?.action === 'apply-maintenance' ? state.failure : null,
+        });
       };
       bridge.subscribe(onBridgeState);
       bridge.subscribeMutationTerminals(invalidateHandles);

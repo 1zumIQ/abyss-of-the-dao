@@ -14,6 +14,7 @@ import { forgetRememberedState } from '@daoyuan/workshop-client/shell/use-rememb
 import {
   takeWorkshopMigrationHandoff,
 } from '@daoyuan/previewer/workshop/client/migration-handoff';
+import { WorkshopTavernBridgeActionError } from '@daoyuan/previewer/workshop/client/errors';
 import type {
   WorkshopTavernBridgeClient,
   WorkshopTavernBridgeState,
@@ -268,7 +269,6 @@ describe('Settings › Migration section', () => {
       await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: t('doctor.keep') }));
       });
-      return screen.findByRole('dialog', { name: t('confirm.title') });
     }
 
     it('confirms nothing until a worldbook is chosen', async () => {
@@ -288,6 +288,9 @@ describe('Settings › Migration section', () => {
 
     it('uses a fresh inspection for repairs after leaving Settings and cancelling Local Preview', async () => {
       const { fake, store, cancel, unmount, onNavigateToPreview, candidates } = await renderCandidates();
+      fake.prepareMaintenance.mockRejectedValueOnce(new WorkshopTavernBridgeActionError('stale', false));
+      await keepUnlinked();
+      expect(screen.getByRole('alert')).toHaveTextContent(t('failureTitle'));
       unmount();
       cancel();
       fake.inspectInstallations.mockResolvedValueOnce({ ...candidates, inspectionId: 'inspection_refreshed' });
@@ -295,7 +298,7 @@ describe('Settings › Migration section', () => {
       render(<TavernMigrationSection onNavigateToPreview={onNavigateToPreview} store={store} />);
       await keepUnlinked();
 
-      expect(fake.prepareMaintenance).toHaveBeenCalledExactlyOnceWith('inspection_refreshed', [
+      expect(fake.prepareMaintenance).toHaveBeenLastCalledWith('inspection_refreshed', [
         { op: 'detach', handle: 'linked_01234' },
         { op: 'bind', handle: 'unlinked_012' },
       ]);
@@ -303,7 +306,8 @@ describe('Settings › Migration section', () => {
 
     it('confirms the repair’s summary and saves it', async () => {
       const { fake } = await renderCandidates();
-      const dialog = await keepUnlinked();
+      await keepUnlinked();
+      const dialog = await screen.findByRole('dialog', { name: t('confirm.title') });
       expect(dialog).toHaveTextContent(t('summary.bind', { count: 1 }));
       expect(dialog).toHaveTextContent(t('summary.detach', { count: 1 }));
       await act(async () => {
