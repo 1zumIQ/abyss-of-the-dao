@@ -2326,6 +2326,46 @@ describe('Workshop Tavern installation maintenance client', () => {
     connection.close();
   });
 
+  it('notifies cancellation subscribers when the host accepts a cancel', async () => {
+    const connection = await connectMaintenanceHost(true, (message, reply) => {
+      if (message.type === 'cancel') {
+        reply({ type: 'failure', actionId: message.actionId, code: 'cancelled', partial: false, evidence: null });
+      }
+    });
+    const cancelled = vi.fn();
+    const terminal = vi.fn();
+    const unsubscribe = connection.bridge.subscribeCancellations(cancelled);
+    connection.bridge.subscribeMutationTerminals(terminal);
+
+    await connection.bridge.cancelPrepared();
+    expect(cancelled).toHaveBeenCalledOnce();
+    unsubscribe();
+    await connection.bridge.cancelPrepared();
+    expect(cancelled).toHaveBeenCalledOnce();
+    expect(terminal).not.toHaveBeenCalled();
+    connection.close();
+  });
+
+  it.each([
+    ['cancel', 'busy'],
+    ['cancel', 'session-invalid'],
+    ['inspect-installations', 'cancelled'],
+    ['inspect-installations', 'stale'],
+  ] as const)('keeps handles when %s fails with %s', async (type, code) => {
+    const connection = await connectMaintenanceHost(true, (message, reply) => {
+      if (message.type === type) {
+        reply({ type: 'failure', actionId: message.actionId, code, partial: false, evidence: null });
+      }
+    });
+    const cancelled = vi.fn();
+    connection.bridge.subscribeCancellations(cancelled);
+
+    const action = type === 'cancel' ? connection.bridge.cancelPrepared() : connection.bridge.inspectInstallations();
+    await expect(action).rejects.toMatchObject({ controllerCode: code });
+    expect(cancelled).not.toHaveBeenCalled();
+    connection.close();
+  });
+
   it('inspects, prepares and applies a repair, acknowledging its mutation terminal', async () => {
     const connection = await connectMaintenanceHost(true, (message, reply) => {
       if (message.type === 'inspect-installations') {

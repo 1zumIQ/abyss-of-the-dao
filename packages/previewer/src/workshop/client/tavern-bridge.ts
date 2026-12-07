@@ -110,6 +110,8 @@ export type WorkshopTavernBridgeClient = Readonly<{
   subscribeMutationTerminals(
     listener: (terminal: WorkshopTavernMutationTerminal) => void,
   ): () => void;
+  /** An accepted host cancel clears prepared applies, prepared repairs and inspection handles. */
+  subscribeCancellations(listener: () => void): () => void;
   dismissModal(): void;
 }>;
 
@@ -292,6 +294,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   const clearTimer = options.clearTimer ?? cancelGlobalTimeout;
   const listeners = new Set<() => void>();
   const terminalListeners = new Set<(terminal: WorkshopTavernMutationTerminal) => void>();
+  const cancellationListeners = new Set<() => void>();
   const pendingActions = new Map<string, PendingAction>();
   let leases = 0;
   let state = UNAVAILABLE_STATE;
@@ -316,6 +319,16 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         listener(terminal);
       } catch {
         // A feature's cleanup must not interrupt the terminal acknowledgement.
+      }
+    }
+  }
+
+  function notifyCancellation(): void {
+    for (const listener of [...cancellationListeners]) {
+      try {
+        listener();
+      } catch {
+        // Other subscribers still need to discard their expired handles.
       }
     }
   }
@@ -981,11 +994,12 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       return;
     }
     if (message.type === 'failure') {
-      settlePending(message.actionId, pending, (current) => {
-        if (current.kind === 'cancel' && message.code === 'cancelled') {
-          current.resolve();
+      const cancelled = pending.kind === 'cancel' && message.code === 'cancelled';
+      const settled = settlePending(message.actionId, pending, () => {
+        if (cancelled) {
+          pending.resolve();
         } else {
-          current.reject(new WorkshopTavernBridgeActionError(
+          pending.reject(new WorkshopTavernBridgeActionError(
             message.code,
             message.partial,
             message.diagnostic,
@@ -994,6 +1008,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
           ));
         }
       });
+      if (settled && cancelled) notifyCancellation();
       return;
     }
     failConnection(
@@ -1463,6 +1478,10 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       terminalListeners.add(listener);
       return () => terminalListeners.delete(listener);
     },
+    subscribeCancellations(listener: () => void): () => void {
+      cancellationListeners.add(listener);
+      return () => cancellationListeners.delete(listener);
+    },
     dismissModal(): void {
       requestModalDismissal();
     },
@@ -1505,6 +1524,7 @@ const SERVER_BRIDGE_CLIENT: WorkshopTavernBridgeClient = Object.freeze({
     'unavailable',
   )),
   subscribeMutationTerminals: () => () => undefined,
+  subscribeCancellations: () => () => undefined,
   dismissModal: () => undefined,
 });
 
