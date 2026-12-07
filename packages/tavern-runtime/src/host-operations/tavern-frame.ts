@@ -204,18 +204,9 @@ const contextMembers: ReadonlySet<string> = new Set<TavernContextMember>([
   'setExtensionPrompt', 'extensionPrompts', 'getCurrentChatId', 'updateWorldInfoList',
 ]);
 
-/** The main module already loaded by the page, including its cache-busting query. */
-export function findTavernScriptUrl(target: Window): string | undefined {
-  return Array.from(target.document.scripts ?? []).find((script) => (
-    script.type === 'module' && script.src !== ''
-    && new URL(script.src).pathname === new URL('script.js', target.document.baseURI).pathname
-    && new URL(script.src).origin === target.location.origin
-  ))?.src;
-}
-
 /** Binds the named host operations to one script frame; nothing is looked up until an operation runs. */
 export function connectTavernFrame(
-  frameWindow: Window, loadWorldInfo: WorldInfoModuleLoader = loadWorldInfoModule, loadScript?: WorldInfoModuleLoader,
+  frameWindow: Window, loadWorldInfo: WorldInfoModuleLoader = loadWorldInfoModule,
 ): TavernFrame {
   const frame = frameWindow as Window & Record<string, unknown>;
   const owner = findTavernHttpWindow(frameWindow);
@@ -302,12 +293,7 @@ export function connectTavernFrame(
       await callContext('reloadCurrentChat');
     },
     loadWorldbookDeletion: (name: string) => loadWorldbookDeletion(owner, context(), loadWorldInfo, name),
-    observeNativeSaves: () => {
-      const current = context();
-      const src = loadScript ? undefined : findTavernScriptUrl(owner);
-      return observeNativeSaves(owner, current, nativeTavernEvents(current, true) ?? firstEvents,
-        loadScript ?? (src ? () => import(/* @vite-ignore */ src) : undefined));
-    },
+    observeNativeSaves: () => observeNativeSaves(owner, context()),
     loadCharacterBindingRows: async () => {
       const module = await loadActiveWorldInfoModule(owner, context(), loadWorldInfo);
       return () => {
