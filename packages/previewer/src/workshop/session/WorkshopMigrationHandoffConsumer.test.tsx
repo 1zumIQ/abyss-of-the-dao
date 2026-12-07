@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
-import { act, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   hasWorkshopMigrationHandoff,
@@ -10,10 +10,15 @@ import {
   takeWorkshopMigrationHandoff,
 } from '@daoyuan/previewer/workshop/client/migration-handoff';
 import { createPreviewContextFixture } from '@daoyuan/previewer/testing/workshop-preview-context';
-import * as toast from '@daoyuan/ui/toast';
+import { ToastProvider } from '@daoyuan/ui/toast';
 
-import { WorkshopPreviewMigrationContext, type WorkshopPreviewMigration } from './WorkshopPreviewContexts';
+import {
+  WorkshopPreviewMigrationContext,
+  type WorkshopPreviewMigration,
+  type WorkshopPreviewMigrationOutcome,
+} from './WorkshopPreviewContexts';
 import { WorkshopMigrationHandoffConsumer } from './WorkshopMigrationHandoffConsumer';
+import { WORKSHOP_PREVIEW_UI_ERRORS } from './failure-policy';
 
 const READY_BRIDGE = { status: 'ready', releaseId: 'release-1', generation: 1, dismissible: true } as const;
 
@@ -27,11 +32,11 @@ function renderConsumer(migration: WorkshopPreviewMigration) {
       },
     });
     return (
-      <toast.ToastProvider>
+      <ToastProvider>
         <WorkshopPreviewMigrationContext.Provider value={migration}>
           <WorkshopMigrationHandoffConsumer preview={preview} />
         </WorkshopPreviewMigrationContext.Provider>
-      </toast.ToastProvider>
+      </ToastProvider>
     );
   }
   const view = render(consumer(true), { reactStrictMode: true });
@@ -48,11 +53,11 @@ const handoff = {
 const second = { ...handoff, sourceLabel: 'Carol' };
 const completed = { status: 'completed', added: ['One', 'Two'], failed: [] } as const;
 
-function startMigration() {
+function startMigration(outcome: WorkshopPreviewMigrationOutcome = completed) {
   let finish!: () => void;
   let fail!: (error: Error) => void;
-  const first = new Promise<typeof completed>((resolve, reject) => {
-    finish = () => resolve(completed);
+  const first = new Promise<WorkshopPreviewMigrationOutcome>((resolve, reject) => {
+    finish = () => resolve(outcome);
     fail = reject;
   });
   const migratePackages = vi.fn<WorkshopPreviewMigration['migratePackages']>()
@@ -110,24 +115,30 @@ describe('Workshop migration handoff consumer', () => {
     expect(snapshots).toEqual([true, false]);
   });
 
-  it('finishes the first copy and starts the next, announcing each source in order', async () => {
-    const showToast = vi.fn();
-    const notifications = vi.spyOn(toast, 'useToast').mockReturnValue({ showToast, closeToast: vi.fn() });
-    onTestFinished(() => notifications.mockRestore());
-    const { migratePackages, finish } = startMigration();
+  it('keeps a partial copy and its diagnostics visible while the next source copies and finishes', async () => {
+    const { migratePackages, finish } = startMigration({
+      status: 'completed', added: ['One'], failed: ['Two'], failure: WORKSHOP_PREVIEW_UI_ERRORS.presetOnlyPackage,
+    });
+    let finishSecond!: () => void;
+    migratePackages.mockImplementationOnce(() => new Promise((resolve) => {
+      finishSecond = () => resolve(completed);
+    }));
     act(() => publishWorkshopMigrationHandoff(second));
     expect(migratePackages).toHaveBeenCalledExactlyOnceWith(handoff);
-
     await act(async () => finish());
 
-    expect(migratePackages.mock.calls).toEqual([[handoff], [second]]);
+    const partial = screen.getByRole('alertdialog', { hidden: true });
+    expect(partial).toHaveTextContent(handoff.sourceLabel);
+    expect(partial).toHaveTextContent('Two');
+    const copyError = within(partial).getByRole('button', { name: 'Copy error', hidden: true });
+    expect(copyError).toBeVisible();
+    expect(screen.getByRole('dialog')).toHaveAccessibleName(/copying.*Carol/iu);
     expect(hasWorkshopMigrationHandoff()).toBe(false);
-    expect(showToast.mock.calls.map(([{ tone, message }]) => [tone, message])).toEqual([
-      ['info', expect.stringContaining(handoff.sourceLabel)],
-      ['success', expect.stringContaining(handoff.sourceLabel)],
-      ['info', expect.stringContaining(second.sourceLabel)],
-      ['success', expect.stringContaining(second.sourceLabel)],
-    ]);
+
+    await act(async () => finishSecond());
+
+    expect(screen.getByRole('dialog')).toHaveAccessibleName(/Carol.*ready/iu);
+    expect(copyError).toBeVisible();
   });
 
   it('copies only the latest untaken source after a running copy finishes', async () => {

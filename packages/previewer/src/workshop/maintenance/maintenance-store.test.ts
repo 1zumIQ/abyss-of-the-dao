@@ -127,6 +127,26 @@ describe('Workshop Tavern maintenance store', () => {
   const repair = { kind: 'repair', keepHandle: 'record_0123456789' } as const;
   const repairs = [{ op: 'bind', handle: repair.keepHandle }] as const;
 
+  it.each(['inspect', 'prepare-maintenance'] as const)('clears a previous %s failure on cancellation', async (action) => {
+    const { bridge, fake, cancel } = createBridge();
+    const store = createWorkshopTavernMaintenanceStore(bridge);
+    store.activate();
+    const error = new WorkshopTavernBridgeActionError('stale', false);
+    if (action === 'inspect') {
+      fake.inspectInstallations.mockRejectedValueOnce(error);
+      await store.inspect();
+    } else {
+      await store.inspect();
+      fake.prepareMaintenance.mockRejectedValueOnce(error);
+      await store.prepare(repair, repairs);
+    }
+    expect(store.getSnapshot().failure?.action).toBe(action);
+
+    cancel();
+
+    expect(store.getSnapshot()).toMatchObject({ inspection: null, failure: null });
+  });
+
   it('drops a prepared repair and its inspection when the host accepts a cancel', async () => {
     const { bridge, cancel } = createBridge();
     const store = createWorkshopTavernMaintenanceStore(bridge);
@@ -169,7 +189,7 @@ describe('Workshop Tavern maintenance store', () => {
   });
 
   it('records a reportable failure with its diagnostic and drops handles after a failed repair', async () => {
-    const { bridge, fake } = createBridge();
+    const { bridge, fake, cancel } = createBridge();
     fake.applyMaintenance.mockRejectedValueOnce(new WorkshopTavernBridgeActionError('partial-apply', true, {
       stage: 'apply-write',
     }, 'action_0123456789', null));
@@ -194,6 +214,8 @@ describe('Workshop Tavern maintenance store', () => {
         outcome: 'possibly-partial',
       },
     });
+    cancel();
+    expect(store.getSnapshot().failure).toEqual(failure);
   });
 
   it('copies the comparison that refused a repair, its write and the Scripts release', async () => {
