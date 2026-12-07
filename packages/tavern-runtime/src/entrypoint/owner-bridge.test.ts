@@ -1,3 +1,4 @@
+import { locks } from 'node:worker_threads';
 import { runInNewContext } from 'node:vm';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
@@ -26,6 +27,7 @@ function operations(value: unknown): Operations {
 
 /** The owner bridge over `host`, with its operations callable. */
 function ownerBridge(host: OwnerHost): Operations {
+  host.globals.navigator ??= { locks };
   return operations(createWorkshopTavernOwnerBridge(host.window, undefined, host.loadWorldInfoModule));
 }
 
@@ -184,6 +186,16 @@ function settingsTab(file: { json: string }, name: string) {
   const live = settings.world_info_settings.world_info;
   const load = host.loadWorldInfoModule;
   host.loadWorldInfoModule = async () => ({ ...await load(), world_info: live });
+  const extensions = {};
+  host.context.extensionSettings = extensions;
+  const json = { stringify: JSON.stringify };
+  host.globals.JSON = json;
+  const script = { getRequestHeaders: host.context.getRequestHeaders, settings };
+  const writers = (path = 'direct') => {
+    host.globals.navigator = { locks };
+    const bridge = operations(createWorkshopTavernOwnerBridge(host.window, undefined, host.loadWorldInfoModule, async () => script));
+    return path === 'apply' ? operations(bridge.applyWorldbookWrites) : bridge;
+  };
   const bindings = { primary: null, additional: [] };
   host.page.characterId = name + '.png';
   host.page.bindings = bindings;
@@ -202,10 +214,15 @@ function settingsTab(file: { json: string }, name: string) {
     }
     return jsonResponse({ settings: file.json, world_names: [] });
   };
-  const save = async (compression?: Promise<void>) => {
-    const body = JSON.stringify(settings);
+  const save = async (compression?: Promise<void>, revision?: string) => {
+    const payload = { ...settings, extension_settings: extensions, accountStorage: {} };
+    const body = json.stringify(payload);
     if (compression) await compression;
-    await host.window.fetch('/api/settings/save', { method: 'POST', body });
+    const response = await host.window.fetch('/api/settings/save', { method: 'POST', body,
+      headers: revision ? { 'X-TauriTavern-Settings-Revision': revision } : undefined,
+    });
+    if (!response.ok) throw new Error('Settings save failed: ' + response.status);
+    script.settings = payload;
     await host.events.emit('settings_updated');
   };
   host.context.saveSettingsDebounced = () => { void save(); };
@@ -216,19 +233,19 @@ function settingsTab(file: { json: string }, name: string) {
     const response = await host.window.fetch('/api/settings/get', { method: 'POST' });
     return (JSON.parse((await response.json() as { settings: string }).settings) as SettingsFile).world_info_settings.world_info.charLore;
   };
-  return { host, live, bind, save, saved, setRows, holdDelivery: (wait: Promise<void>) => { beforeDelivery = wait; } };
+  return { host, live, writers, bind, save, saved, setRows, holdDelivery: (wait: Promise<void>) => { beforeDelivery = wait; } };
 }
 
-describe('stock whole-file settings saves', () => {
+describe('native whole-file settings saves', () => {
   const file = () => ({ json: JSON.stringify({ world_info_settings: { world_info: {} } }) });
 
   it.each(['direct', 'apply'])('refuses a stale %s tab before Helper can overwrite another card', async (path) => {
     const disk = file();
     const a = settingsTab(disk, 'A');
     const b = settingsTab(disk, 'B');
-    await b.bind(ownerBridge(b.host));
+    await b.bind(b.writers());
 
-    await expect(a.bind(writersOf(a.host, path))).rejects.toMatchObject(MUTATION_CONFLICT);
+    await expect(a.bind(a.writers(path))).rejects.toMatchObject(MUTATION_CONFLICT);
     expect(a.setRows).not.toHaveBeenCalled();
     expect(a.host.requestPaths()).not.toContain('/api/settings/save');
     const rows = await a.saved();
@@ -236,13 +253,74 @@ describe('stock whole-file settings saves', () => {
     expect(rows?.find(row => row.name === 'B')?.extraBooks).toEqual(['Book B']);
   });
 
+  it('serializes simultaneous direct and apply bindings through persisted confirmation', async () => {
+    const disk = file();
+    const a = settingsTab(disk, 'A');
+    const b = settingsTab(disk, 'B');
+    const captured = gate();
+    const release = gate();
+    const respond = a.host.hooks.respond!;
+    a.host.hooks.respond = async request => {
+      const snapshot = await respond(request);
+      if (request.pathname === '/api/settings/get') { captured.open(); await release.promise; }
+      return snapshot!;
+    };
+    const first = a.bind(a.writers());
+    await captured.promise;
+    const second = settle(b.bind(b.writers('apply')));
+    release.open();
+    await first;
+    expect(await second).toMatchObject({ error: MUTATION_CONFLICT });
+    expect(b.setRows).not.toHaveBeenCalled();
+    expect(b.host.requestPaths()).not.toContain('/api/settings/save');
+    expect(await b.saved()).toEqual([{ name: 'A', extraBooks: ['Book A'] }]);
+    const refreshed = settingsTab(disk, 'B');
+    await refreshed.bind(refreshed.writers('apply'));
+    expect(await refreshed.saved()).toEqual([{ name: 'A', extraBooks: ['Book A'] }, { name: 'B', extraBooks: ['Book B'] }]);
+  });
+
+  it.each([
+    { revisionAware: true, conditional: true, admitted: true },
+    { revisionAware: true, conditional: false, admitted: false },
+    { revisionAware: false, conditional: true, admitted: false },
+  ])('admits a queued binding with revision-aware host=$revisionAware and conditional predecessor=$conditional',
+    async ({ revisionAware, conditional, admitted }) => {
+      const disk = file();
+      const tab = settingsTab(disk, 'A');
+      const respond = tab.host.hooks.respond!;
+      tab.host.hooks.respond = request => request.pathname === '/api/settings/get' && revisionAware
+        ? jsonResponse({ world_names: [], settings: disk.json, tauritavern_settings_revision: { token: 'base' } })
+        : respond(request);
+      const writers = tab.writers();
+      const hold = gate();
+      tab.holdDelivery(hold.promise);
+      const previous = tab.host.window.fetch('/api/settings/save', {
+        method: 'POST', headers: conditional ? { 'X-TauriTavern-Settings-Revision': '{"token":"base"}' } : {},
+        body: disk.json,
+      });
+      const queued = gate();
+      tab.host.context.saveSettingsDebounced = () => { queued.open(); void previous.then(() => tab.save(undefined, '{"token":"next"}')); };
+      const binding = settle(tab.bind(writers));
+      try {
+        if (admitted) await queued.promise;
+        else {
+          expect(await binding).toMatchObject({ error: MUTATION_CONFLICT });
+          expect(tab.setRows).not.toHaveBeenCalled();
+        }
+      } finally { hold.open(); await previous; }
+      if (admitted) {
+        expect(await binding).toEqual({ value: undefined });
+        expect(await tab.saved()).toEqual([{ name: 'A', extraBooks: ['Book A'] }]);
+      }
+    });
+
   it('fences a dispatched save across owner recreation and admits a retry after delivery', async () => {
     const tab = settingsTab(file(), 'A');
-    ownerBridge(tab.host);
+    tab.writers();
     const delivery = gate();
     tab.holdDelivery(delivery.promise);
     const old = tab.save();
-    const writers = writersOf(tab.host, 'apply');
+    const writers = tab.writers('apply');
     await expect(tab.bind(writers)).rejects.toMatchObject(MUTATION_CONFLICT);
     expect(tab.setRows).not.toHaveBeenCalled();
 
@@ -255,7 +333,7 @@ describe('stock whole-file settings saves', () => {
 
   it('refuses a settings POST dispatched during the final settings read', async () => {
     const tab = settingsTab(file(), 'A');
-    const writers = ownerBridge(tab.host);
+    const writers = tab.writers();
     const respond = tab.host.hooks.respond!;
     const delivery = gate();
     let old!: Promise<void>;
@@ -274,7 +352,7 @@ describe('stock whole-file settings saves', () => {
 
   it('keeps a lost settings response indeterminate on a later binding attempt', async () => {
     const tab = settingsTab(file(), 'A');
-    const writers = ownerBridge(tab.host);
+    const writers = tab.writers();
     const respond = tab.host.hooks.respond!;
     tab.host.hooks.respond = request => {
       if (request.pathname === '/api/settings/save') throw new TypeError('Connection lost');
@@ -299,23 +377,52 @@ describe('stock whole-file settings saves', () => {
       }
       return respond(request);
     };
-    const failure = expect(tab.bind(ownerBridge(tab.host))).rejects.toMatchObject({ reason: 'readback-mismatch' });
+    const failure = expect(tab.bind(tab.writers())).rejects.toMatchObject({ reason: 'readback-mismatch' });
     await vi.advanceTimersByTimeAsync(HOST_READ_TIMEOUT_MS);
     await failure;
     expect(await tab.saved()).toEqual([{ name: 'A', extraBooks: ['Book A'] }]);
   });
 
-  // Stock has no primitive to discover either payload before Workshop confirms.
-  it.fails.each(['before owner attachment', 'in compression'])('preserves bindings against a save %s (#884)', async (when) => {
+  it('refuses before Helper while an earlier stock snapshot is compressed and admits a retry after its acknowledgement', async () => {
+    const tab = settingsTab(file(), 'A');
+    const writers = tab.writers();
+    const hold = gate();
+    const old = tab.save(hold.promise);
+    try {
+      await expect(tab.bind(writers)).rejects.toMatchObject(MUTATION_CONFLICT);
+      expect(tab.setRows).not.toHaveBeenCalled();
+      expect(tab.host.requestPaths()).not.toContain('/api/settings/save');
+    } finally { hold.open(); await old; }
+    await tab.bind(writers);
+    expect(await tab.saved()).toEqual([{ name: 'A', extraBooks: ['Book A'] }]);
+  });
+
+  it('settles the actual pre-attachment stock POST and reads its file independently (#884)', async () => {
     const tab = settingsTab(file(), 'A');
     const hold = gate();
-    if (when === 'in compression') ownerBridge(tab.host);
-    else tab.holdDelivery(hold.promise);
-    const old = tab.save(when === 'in compression' ? hold.promise : undefined);
-    await tab.bind(ownerBridge(tab.host));
-    hold.open();
-    await old;
-    expect(await tab.saved()).toEqual([{ name: 'A', extraBooks: ['Book A'] }]);
+    tab.holdDelivery(hold.promise);
+    const old = tab.save();
+    const writers = tab.writers();
+    const target = [{ name: 'A', extraBooks: ['Book A'] }];
+    let refused = false;
+    try {
+      const outcome = await settle(tab.bind(writers));
+      if (typeof outcome === 'object' && outcome !== null && 'error' in outcome) {
+        expect(outcome.error).toMatchObject(MUTATION_CONFLICT);
+        expect(tab.setRows).not.toHaveBeenCalled();
+        refused = true;
+      } else {
+        expect(outcome).toEqual({ value: undefined });
+        expect(await tab.saved()).toEqual(target);
+      }
+    } finally { hold.open(); await old; }
+    // The native endpoint always writes the held body. If the first binding
+    // succeeded this is the remaining data loss, reproduced on stock 1.19.
+    expect(await tab.saved()).toBeUndefined();
+    if (refused) {
+      await tab.bind(writers);
+      expect(await tab.saved()).toEqual(target);
+    }
   });
 });
 

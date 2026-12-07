@@ -38,6 +38,7 @@ export async function describeWorkshopCharacterLinks(
   input: unknown,
   readSettings: PersistedSettingsReader,
   readCharacter = (avatar: string, signal?: AbortSignal) => readPersistedCharacter(frame, avatar, signal),
+  readRoster = (signal?: AbortSignal) => frame.fetchCharacters({ signal }),
 ): Promise<unknown> {
   const { characterIds, signal } = characterLinksRequestSchema.parse(input);
   // The caller bounds the read and aborts it through `signal`. A read scope
@@ -76,10 +77,6 @@ export async function describeWorkshopCharacterLinks(
       return;
     }
     if (candidates.has(avatar)) return;
-    if (candidates.size === limit) {
-      diagnostic ??= { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'size-limit-exceeded' };
-      return;
-    }
     candidates.set(avatar, {
       displayName: typeof row.name === 'string' && row.name.length <= WORKSHOP_TAVERN_READ_LIMITS.name ? row.name : null,
       primary: durable ? readCharacterPrimaryWorldbook(row) : undefined,
@@ -87,7 +84,7 @@ export async function describeWorkshopCharacterLinks(
   }
 
   try {
-    const roster = await frame.fetchCharacters({ signal });
+    const roster = await readRoster(signal);
     if (!Array.isArray(roster)) invalid();
     else for (const row of roster) discover(row, true);
   } catch (error) {
@@ -102,8 +99,12 @@ export async function describeWorkshopCharacterLinks(
   }
   const missing = [...candidates].filter(([, card]) => card.primary === undefined);
   const concurrency = 4;
-  for (let i = 0; i < missing.length; i += concurrency) {
-    await Promise.all(missing.slice(i, i + concurrency).map(async ([avatar, card]) => {
+  if (missing.length > limit) {
+    diagnostic ??= { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'size-limit-exceeded' };
+  }
+  const fallback = missing.slice(0, limit);
+  for (let i = 0; i < fallback.length; i += concurrency) {
+    await Promise.all(fallback.slice(i, i + concurrency).map(async ([avatar, card]) => {
       if (signal?.aborted) throw readAbortReason(signal);
       try {
         const row = await readCharacter(avatar, signal);
@@ -136,7 +137,7 @@ export async function describeWorkshopCharacterLinks(
   const listed = new Set(listedLinks.map(({ characterKey }) => characterKey));
   const requested = [...new Set(characterIds.map(workshopTavernCharacterLinkKey))]
     .filter((key) => !listed.has(key))
-    .map((key) => card(key, []));
+    .map((key) => card(key, linkedNames.get(key) ?? []));
   if (linked.length > WORKSHOP_TAVERN_MAINTENANCE_LIMITS.linkingCards) {
     diagnostic ??= { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'size-limit-exceeded' };
   }
