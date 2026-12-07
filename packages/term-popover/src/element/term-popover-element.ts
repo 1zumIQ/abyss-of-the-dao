@@ -442,6 +442,7 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
           line-height: 1.45;
           margin: 0.375rem 0 0;
           overflow: hidden;
+          overflow-wrap: anywhere;
         }
 
         .c-term-popover__summary--attribution {
