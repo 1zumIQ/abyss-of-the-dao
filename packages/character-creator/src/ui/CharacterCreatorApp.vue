@@ -56,6 +56,7 @@ const draftBackup = computed<DraftBackup>(() => {
   return DEFINITE_NON_WRITES.has(failure.reason) ? 'earlier' : 'uncertain';
 });
 const starting = computed(() => activeAction.value === 'start');
+const startProgress = computed(() => starting.value ? ccText(status.value?.key ?? 'Starting story…', status.value?.params) : null);
 const showPendingBanner = computed(() => Boolean(pending.value) && !starting.value);
 const showPendingStatus = computed(() => showPendingBanner.value && status.value !== globalError.value && (busy.value || isCreatorFailure(status.value)));
 const feedbackStatus = computed(() => starting.value || showPendingStatus.value || status.value === globalError.value ? null : status.value);
@@ -129,6 +130,7 @@ async function startFromOverview() {
   await closeOverview();
   if (isCreatorFailure(status.value)) (pendingStatus.value ?? feedback.value)?.focus();
 }
+function requestStart(event: MouseEvent) { if (event.detail > 1) return; void run('start'); }
 function requestStop(event: MouseEvent) { if (event.detail > 1) return; cancel(); }
 let unmountAccess: (() => void) | undefined;
 let disconnectLocale: (() => void) | undefined;
@@ -322,7 +324,7 @@ function switchOpening(kind: 'fixed' | 'generated') {
           role="status"
           aria-live="polite"
           aria-atomic="true"
-        >{{ starting ? ccText(status?.key ?? 'Starting story…', status?.params) : statusMessage ?? saveLabel }}</span>
+        >{{ startProgress ?? statusMessage ?? saveLabel }}</span>
         <button
           type="button"
           class="cc-icon-button cc-icon-button--xs"
@@ -679,7 +681,8 @@ function switchOpening(kind: 'fixed' | 'generated') {
         :start-disabled="startDisabled"
         :starting="starting"
         :disabled="!canEdit"
-        :pending="Boolean(pending)"
+        :pending="showPendingBanner"
+        :progress="overviewSheet ? startProgress : null"
         :can-stop="busy && canCancel && !showPendingBanner"
         @edit="goToStep"
         @start="startFromOverview"
@@ -739,7 +742,7 @@ function switchOpening(kind: 'fixed' | 'generated') {
           type="button"
           class="cc-button cc-button--primary"
           :disabled="startDisabled"
-          @click="run('start')"
+          @click="requestStart"
         >
           {{ ccText(starting ? 'Starting story…' : 'Start game') }}<CcIcon name="forward" />
         </button>
