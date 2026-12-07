@@ -2690,20 +2690,26 @@ describe('Workshop Tavern controller', () => {
         })),
       };
       const snapshot = await capture(harness);
+      const replace = vi.spyOn(harness.adapter, 'replaceWorldbook');
 
       const result = await apply(
         harness,
-        plan(snapshot.snapshotId, { bodyMode: 'preserve-current' }),
+        plan(snapshot.snapshotId, { bodyMode: 'preserve-current', enabled: false }),
         `action_preserve_${type}_secondary_01`,
         [],
       );
 
+      const expected = {
+        enabled: false,
+        strategy: { type, keys: ['red'], keysSecondary: { logic: 'and_any', keys: secondary } },
+      };
+      expect(replace).toHaveBeenCalledTimes(1);
+      const submitted = replace.mock.calls[0]![2].find((entry) => entry.name.startsWith('[MOD]'));
+      expect(submitted).toMatchObject(expected);
       expect(result.partial).toBe(false);
       const after = decodeWorkshopTavernSnapshotBytes(result.snapshotBytes);
       const installed = after.worldbookEntries.find(({ managed }) => managed?.kind === 'worldbook');
-      expect(installed?.entry.strategy).toMatchObject({
-        type, keys: ['red'], keysSecondary: { logic: 'and_any', keys: secondary },
-      });
+      expect(installed?.entry).toMatchObject(expected);
     },
   );
 

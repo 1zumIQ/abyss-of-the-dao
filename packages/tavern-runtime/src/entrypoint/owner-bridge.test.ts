@@ -411,26 +411,30 @@ describe('Workshop apply Worldbook submissions', () => {
     expect(host.writesOf('editWorldbook')).toEqual([]);
   });
 
-  it('refuses a queued native probability change in preflight and before the TauriTavern flush', async () => {
-    const stored = persistedWorldbookEntry({ useProbability: false, probability: 17 });
+  it.each([
+    { field: 'useProbability', fields: { useProbability: false, probability: 17 } },
+    { field: 'selective', fields: { constant: false, vectorized: true, selective: false, key: ['red'], keysecondary: ['blue'] } },
+  ])('refuses a queued native $field change in preflight and before the TauriTavern flush', async ({ field, fields }) => {
+    const stored = persistedWorldbookEntry(fields);
     const before = { entries: { 1: stored } };
     const host = worldbookHost('Managed', before);
-    const queued = { entries: { 1: { ...stored, useProbability: true } } };
-    host.worldInfoCache.set('Managed', queued);
+    const queued = { entries: { 1: { ...stored, [field]: true } } };
     const flushWorldInfoSaves = vi.fn(async () => { host.server.worldbooks.set('Managed', queued); });
     const bridge = createWorkshopTavernOwnerBridge(host.window, undefined, async () => ({
       ...await host.loadWorldInfoModule(), flushWorldInfoSaves,
     }));
     const writers = operations(bridge.applyWorldbookWrites);
     const raw = requireCanonicalJson(before);
+    const target = await operations(bridge).getWorldbook!('Managed');
+    host.worldInfoCache.set('Managed', queued);
     const conflict = {
       ...MUTATION_CONFLICT, conflict: 'cache-diverged',
-      cacheConflict: { differences: [{ scope: 'entry', uid: 1, field: 'useProbability' }] },
+      cacheConflict: { differences: [{ scope: 'entry', uid: 1, field }] },
     };
 
     await expect(writers.checkWorldbookCache!('Managed', raw)).rejects.toMatchObject(conflict);
     await expect(writers.createOrReplaceWorldbook!(
-      'Managed', [projectedWorldbookEntry({ probability: 100 })], { render: 'debounced' }, raw,
+      'Managed', target, { render: 'debounced' }, raw,
     )).rejects.toMatchObject(conflict);
     expect(flushWorldInfoSaves).not.toHaveBeenCalled();
     expect(host.requestPaths()).not.toContain('/api/worldinfo/edit');
@@ -1064,8 +1068,8 @@ describe('Workshop Tavern lifecycle bridge', () => {
         data: { extensions: { regex_scripts: unknown[] } };
       }>)[characterId]!;
       const { extensions } = character.data;
+      setCharacterEditorJsonData(character.json_data ?? JSON.stringify({ chat: 'current-chat', data: character.data }));
       extensions.regex_scripts = renderRegexPanel(extensions.regex_scripts);
-      if (character.json_data !== undefined) setCharacterEditorJsonData(character.json_data);
     };
     const reloadCurrentChat = async () => {
       expect(persistenceEvents).toEqual([
@@ -1382,15 +1386,24 @@ describe('Workshop Tavern lifecycle bridge', () => {
     ['editor JSON desynchronization', 'json-data', { reason: 'character-response-invalid' }, ['merge', 'refresh', 'select', 'reload']],
     ['host-assigned ID copied into editor JSON', 'json-data-id', { reason: 'character-response-invalid' }, ['merge', 'refresh', 'select', 'reload']],
     ['editor desynchronization', 'editor', { reason: 'character-response-invalid' }, ['merge', 'refresh', 'select', 'reload']],
+    ['stale stripped-card form', 'editor', { reason: 'character-response-invalid' }, ['merge', 'refresh', 'select', 'reload'], 'stripped'],
+    ['malformed stripped-card form', 'malformed-editor', { reason: 'character-response-invalid' }, ['merge', 'refresh', 'select', 'reload'], 'stripped'],
+    ...[{}, { id: '' }, { id: null }].map((storedId) => [
+      `UUID serialized in a stripped-card form for ${JSON.stringify(storedId)}`,
+      'json-data-id', { reason: 'character-response-invalid' }, ['merge', 'refresh', 'select', 'reload'], 'stripped', storedId,
+    ] as const),
   ] as const)('fails closed for character persistence %s', async (
     _caseName,
     failure,
     expectedError,
     expectedSteps,
+    card?: 'stripped',
+    storedId = { id: null },
   ) => {
+    const withJsonData = card !== 'stripped';
     const hostFailure = new Error('host command failed');
     const hostSteps: string[] = [];
-    const rawRegexes = [{ id: 'managed', scriptName: 'Managed' }, { id: null, scriptName: 'Third-party' }];
+    const rawRegexes = [{ id: 'managed', scriptName: 'Managed' }, { ...storedId, scriptName: 'Third-party' }];
     let persistedRegexes = JSON.parse(JSON.stringify(rawRegexes)) as unknown[];
     let readCount = 0;
     const fetch = async (pathname: string, init: RequestInit) => {
@@ -1440,14 +1453,14 @@ describe('Workshop Tavern lifecycle bridge', () => {
     };
     const data = { extensions: { regex_scripts: rawRegexes } };
     const otherData = { extensions: { regex_scripts: [] } };
-    setCharacterEditorJsonData(JSON.stringify({ data }));
+    setCharacterEditorJsonData(JSON.stringify({ data: withJsonData ? data : otherData }));
     const context: Record<string, unknown> = {
       characterId: 1,
       characters: {
         1: {
           avatar: 'target.png',
           data,
-          json_data: JSON.stringify({ data }),
+          ...(withJsonData && { json_data: JSON.stringify({ data }) }),
         },
         2: {
           avatar: 'other.png',
@@ -1474,12 +1487,13 @@ describe('Workshop Tavern lifecycle bridge', () => {
         };
         const cardData = failure === 'json-data' ? data : structuredClone(nextData);
         if (failure === 'json-data-id') {
-          cardData.extensions.regex_scripts[1] = { ...rawRegexes[1], id: crypto.randomUUID() };
+          const formSource = withJsonData ? cardData : nextData;
+          formSource.extensions.regex_scripts[1] = { ...rawRegexes[1], id: crypto.randomUUID() };
         }
         (context.characters as Record<number, unknown>)[1] = {
           avatar: 'target.png',
           data: nextData,
-          json_data: JSON.stringify({ data: cardData }),
+          ...(withJsonData && { json_data: JSON.stringify({ data: cardData }) }),
         };
       }
       if (failure === 'identity') context.characterId = 2;
@@ -1497,9 +1511,11 @@ describe('Workshop Tavern lifecycle bridge', () => {
       if (failure === 'identity') context.characterId = characterId;
       if (failure !== 'editor') {
         const selected = (context.characters as Record<number, {
-          json_data: string;
+          json_data?: string;
+          data: unknown;
         }>)[characterId]!;
-        setCharacterEditorJsonData(selected.json_data);
+        const form = selected.json_data ?? JSON.stringify({ data: selected.data });
+        setCharacterEditorJsonData(failure === 'malformed-editor' ? '{' : form);
       }
     };
     context.reloadCurrentChat = async () => {
@@ -2195,10 +2211,8 @@ describe('Workshop Tavern lifecycle bridge', () => {
       hostSteps.push('select');
       expect(characterId).toBe(3);
       expect(options).toEqual({ switchMenu: false });
-      if (withJsonData) {
-        const selected = (context.characters as Record<number, { json_data: string }>)[characterId]!;
-        setCharacterEditorJsonData(selected.json_data);
-      }
+      const selected = (context.characters as Record<number, { json_data?: string }>)[characterId]!;
+      setCharacterEditorJsonData(selected.json_data ?? '');
     };
     const reloadCurrentChat = async () => { hostSteps.push('reload'); };
     context.getOneCharacter = getOneCharacter;
