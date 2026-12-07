@@ -430,8 +430,8 @@ export async function createCharacterCreatorSession(adapter: TavernOpeningAdapte
   };
   // Best-effort migration is limited to the exact book referenced by this chat.
   // Deleted, unfamiliar or unavailable books must not block opening/recovery.
-  const maintainBook = async (scope: HostOperationScope, name: string, includeChat = true) => {
-    try { await checked(scope, () => adapter.unbindOpeningWorldbook(scope, name, includeChat)); }
+  const maintainBook = async (scope: HostOperationScope, name: string) => {
+    try { await checked(scope, () => adapter.unbindOpeningWorldbook(scope, name)); }
     catch {
       scope.throwIfEnded();
       console.warn('Opening guide unlinking did not complete. It will retry on recovery.');
@@ -552,9 +552,7 @@ export async function createCharacterCreatorSession(adapter: TavernOpeningAdapte
     // Once present in the persisted target, never initialize it again: native
     // MVU may already have added its status bar or changed that message's state.
     if (hasOwnCompletion(server.message, pending)) {
-      // This iframe may be stale. Defer chat-unbinding until a native reload;
-      // book conversion and other bindings do not rewrite the completed chat.
-      await maintainBook(scope, pending.worldbookName, false);
+      await maintainBook(scope, pending.worldbookName);
       await finish(scope, pending, false); return;
     }
     requireBaseline(pending, server);
@@ -587,7 +585,7 @@ export async function createCharacterCreatorSession(adapter: TavernOpeningAdapte
     preparing = null;
     let server = await cancellableStep(scope, () => adapter.readChat(scope, pending.target));
     if (hasOwnCompletion(server.message, pending)) {
-      await maintainBook(scope, pending.worldbookName, false);
+      await maintainBook(scope, pending.worldbookName);
       await finish(scope, pending, false); return;
     }
     const issues = [...validateOpeningStart(pending.values), ...validateOpeningRandomState(pending.target.coreVersion, pending.values)];

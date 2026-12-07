@@ -102,7 +102,7 @@ async function hostFixture(version = '5.3.0', swipeId = 0, mvuSchema?: z.ZodType
   const books = new Map<string, OpeningWorldbook>([['shared', clone(shared)]]);
   const events = new Map<string, Set<() => void>>();
   const bindings = { global: ['unrelated-global'], character: { primary: 'main-card' as string | null, additional: ['unrelated-character'] } };
-  const state = { dropSaves: false, throwAfterSave: false, failChatRead: false, failWorldWrite: false, failGenerate: false, generated: 0, reloads: 0,
+  const state = { dropSaves: false, throwAfterSave: false, failWorldWrite: false, failGenerate: false, generated: 0, reloads: 0,
     appended: 0, parsed: 0, failMvu: false, deferMvu: false, failAppend: false, throwAfterAppend: false, dropReplySave: false };
   const processReply = () => {
     const reply = context.chat[1]!;
@@ -133,7 +133,6 @@ async function hostFixture(version = '5.3.0', swipeId = 0, mvuSchema?: z.ZodType
       }
       if (url === '/api/chats/get') {
         expect(body).toEqual({ ch_name: context.characters[0]!.name, file_name: 'chat-one', avatar_url: 'card.png' });
-        if (state.failChatRead) return { ok: false };
         return { ok: true, json: async () => clone(server) };
       }
       throw new Error(`Unexpected endpoint ${url}`);
@@ -190,7 +189,7 @@ async function hostFixture(version = '5.3.0', swipeId = 0, mvuSchema?: z.ZodType
     injectPrompts: exposed.injectPrompts,
     exportWorldbook: () => clone(editor.data),
     server: () => clone(server),
-    appendSavedMessage: (message: OpeningMessage) => server.push(clone(message)),
+    replaceSavedChat: (file: unknown[]) => { server = clone(file); },
     notifyCurrentChat: () => { for (const listener of events.get('chat_id_changed') ?? []) listener(); },
     switchChat: () => { context.characters[0]!.chat = 'chat-two'; for (const listener of events.get('chat_id_changed') ?? []) listener(); } };
 }
@@ -352,6 +351,27 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
 
     expect(capture.message).toEqual(before.message);
     expect(capture.messageCount).toBe(f.context.chat.length);
+  });
+  it('captures native timestamps from both windows as their saved ISO strings', async () => {
+    const f = await hostFixture();
+    const dates = { gen_started: runInNewContext('new Date(1000)') as Date, gen_finished: new Date(2000) };
+    Object.assign(f.context.chat[0]!, dates);
+    Object.assign(f.context.chat[0]!.swipe_info[0]!, dates);
+    expect(f.adapter.capture().message).toEqual(clone(f.context.chat[0]!));
+    f.host.dispose();
+  });
+  it.each([
+    ['an invalid Date', new Date(NaN)],
+    ['a Date that serializes to epoch milliseconds', Object.assign(new Date(2000), { toJSON: Date.prototype.getTime })],
+    ['a Date with an inherited ISO formatter', new (class extends Date {
+      override toISOString() { return 'custom timestamp'; }
+    })(2000)],
+    ['an object with a custom JSON serializer', { toJSON: () => '1970-01-01T00:00:02.000Z' }],
+  ])('rejects %s when capturing opening timestamps', async (_kind, timestamp) => {
+    const f = await hostFixture();
+    Object.assign(f.context.chat[0]!, { gen_finished: timestamp });
+    expect(() => f.adapter.capture()).toThrow(z.ZodError);
+    f.host.dispose();
   });
 
   it('renders authored setup facts literally while preserving their original bytes in the model context', async () => {
@@ -735,15 +755,12 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     expect(reads).toEqual([]);
     expect(f.context.chatMetadata.world_info).toBe('shared'); f.host.dispose();
   });
-  it.each([false, true])('detaches only the completed opening book even when its read fails=%s', async (readFails) => {
+  it.each([false, true])('detaches the completed guide from global and character bindings even when its read fails=%s', async (readFails) => {
     const f = await hostFixture(); await f.host.start(f.draft, 4);
-    const completed = f.adapter.completedOpening()!;
-    const name = completed.worldbookName;
-    f.context.chat.push({ written_by: 'another extension', optional: undefined } as never);
-    f.context.chatMetadata.world_info = name; await f.context.saveChat();
-    const messages = f.server().slice(1);
-    Object.assign(f.context.chatMetadata, { lastInContextMessageId: 2 });
-    f.bindings.global.push(name); f.bindings.character.additional.push(name);
+    const { worldbookName } = f.adapter.completedOpening()!;
+    f.context.chatMetadata.world_info = worldbookName; await f.context.saveChat();
+    const persisted = f.server();
+    f.bindings.global.push(worldbookName); f.bindings.character.additional.push(worldbookName);
     const read = f.adapter.readWorldbook;
     const readNames: string[] = [];
     f.adapter.readWorldbook = async (scope, bookName) => {
@@ -751,113 +768,40 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
       if (readFails) throw new Error('Unreadable opening book');
       return read(scope, bookName);
     };
-    await expect(f.host.maintainCompletedOpening()).resolves.toBeUndefined();
-    expect(readNames).toEqual([name]);
-    expect(f.context.chatMetadata).not.toHaveProperty('world_info');
-    expect((f.server()[0] as { chat_metadata: object }).chat_metadata).not.toHaveProperty('world_info');
-    expect(f.bindings.global).toEqual(['unrelated-global']);
-    expect(f.bindings.character).toEqual({ primary: 'main-card', additional: ['unrelated-character'] });
-    expect(f.server().slice(1)).toEqual(messages); expect(f.context.chat).toEqual(messages);
+    await f.host.maintainCompletedOpening();
+    expect(readNames).toEqual([worldbookName]);
+    expect(f.context.chatMetadata.world_info).toBe(worldbookName);
+    expect(f.server()).toEqual(persisted);
+    expect(f.bindings).toEqual({ global: ['unrelated-global'], character: { primary: 'main-card', additional: ['unrelated-character'] } });
     expect(f.books.get('shared')).toEqual(f.shared);
     f.host.dispose();
   });
-  it('keeps a message appended after the Helper saves the chat binding', async () => {
+  it('preserves a concurrent fourth message and author note while maintaining a completed guide', async () => {
     const f = await hostFixture(); await f.host.start(f.draft, 4);
-    const { worldbookName } = f.adapter.completedOpening()!;
-    Object.assign(f.context.chatMetadata, { world_info: worldbookName, lastInContextMessageId: 2 });
+    const { attemptId, worldbookName } = f.adapter.completedOpening()!;
+    f.books.get(worldbookName)!.entries['0'] = legacyGuideEntry(f, attemptId);
+    f.context.chat.push({ ...clone(f.context.chat[1]!), mes: '继续前往山门。', is_user: true });
+    Object.assign(f.context.chatMetadata, { world_info: worldbookName, note_prompt: '原注释', lastInContextMessageId: 2 });
     await f.context.saveChat();
-    const messages = f.server().slice(1);
-    const appended = { mes: '另一窗口的后续消息', is_user: true };
-    const unbind = f.helper.setChatLorebook;
-    f.helper.setChatLorebook = async () => {
-      await unbind();
-      f.appendSavedMessage(appended);
-    };
+    const peerFile = [{ chat_metadata: { world_info: worldbookName, note_prompt: '另一窗口的作者注释' } },
+      ...f.server().slice(1), { mes: '山门缓缓开启。', is_user: false }];
+    const read = f.adapter.sourceWindow.fetch;
+    const fetch = vi.spyOn(f.adapter.sourceWindow, 'fetch').mockImplementationOnce(async (...args) => {
+      // The other tab commits after this response is captured, before maintenance can use it.
+      const snapshot = await (await read(...args)).json();
+      f.replaceSavedChat(peerFile);
+      return Response.json(snapshot);
+    });
     const save = vi.spyOn(f.context, 'saveChat');
 
     await f.host.maintainCompletedOpening();
-    expect(f.server()).toEqual([{ chat_metadata: { lastInContextMessageId: 2 } }, ...messages, appended]);
-    expect(save).toHaveBeenCalledTimes(1);
+    expect(f.server()).toEqual(peerFile);
+    expect(f.context.chatMetadata.world_info).toBe(worldbookName);
+    expect(save).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalledWith('/api/chats/get', expect.anything());
+    expect(f.books.get(worldbookName)!.entries['0']).toMatchObject({ comment: '青.禾-人物设定', content: expect.stringContaining('身份: 游方散修') });
     f.host.dispose();
   });
-  const savedFinish = '1970-01-01T00:00:02.000Z';
-  it.each([
-    { timestamp: 'matching Date', saved: savedFinish, live: new Date(2000), unbind: true },
-    { timestamp: 'edited Date', saved: savedFinish, live: new Date(3000), unbind: false },
-    { timestamp: 'invalid Date', saved: null, live: new Date(NaN), unbind: false },
-    { timestamp: 'custom toJSON', saved: savedFinish, live: { toJSON: () => savedFinish }, unbind: false },
-  ])('compares native reply and swipe timestamps before unbinding ($timestamp)', async ({ saved, live, unbind }) => {
-    const f = await hostFixture(); await f.host.start(f.draft, 4);
-    const { worldbookName } = f.adapter.completedOpening()!;
-    const third = clone(f.context.chat[1]!);
-    const dates = { gen_started: runInNewContext('new Date(1000)') as Date, gen_finished: new Date(2000) };
-    Object.assign(third, dates, { swipe_info: [{ ...dates, gen_finished: saved }] });
-    f.context.chat.push(third);
-    f.context.chatMetadata.world_info = worldbookName;
-    await f.context.saveChat();
-    const messages = f.server().slice(1);
-    Object.assign(third.swipe_info[0]!, { gen_finished: live });
-    const save = vi.spyOn(f.context, 'saveChat');
-
-    await f.host.maintainCompletedOpening();
-    expect(f.server()).toEqual([{ chat_metadata: unbind ? {} : { world_info: worldbookName } }, ...messages]);
-    expect(save).toHaveBeenCalledTimes(unbind ? 1 : 0);
-    f.host.dispose();
-  });
-  it.each(['new third message', 'edited third message', 'changed metadata', 'changed saved cursor', 'live edit during read', 'failed chat read'])(
-    'preserves the saved chat and maintains its completed guide (%s)', async (change) => {
-      const f = await hostFixture(); await f.host.start(f.draft, 4);
-      const { attemptId, worldbookName } = f.adapter.completedOpening()!;
-      f.books.get(worldbookName)!.entries['0'] = legacyGuideEntry(f, attemptId);
-      f.context.chatMetadata.world_info = worldbookName;
-      f.bindings.global.push(worldbookName); f.bindings.character.additional.push(worldbookName);
-
-      const third = { ...clone(f.context.chat[1]!), mes: '继续前往山门。', is_user: true };
-      if (change === 'edited third message') f.context.chat.push(third);
-      const memory = clone(f.context.chat); const metadata = clone(f.context.chatMetadata);
-      if (change === 'new third message') f.context.chat.push(third);
-      if (change === 'edited third message') third.mes = '另一窗口修改了这条消息。';
-      if (change === 'changed metadata') Object.assign(f.context.chatMetadata, { note_prompt: '另一窗口的注释' });
-      if (change === 'changed saved cursor') {
-        Object.assign(metadata, { lastInContextMessageId: 1 });
-        Object.assign(f.context.chatMetadata, { lastInContextMessageId: 2 });
-      }
-      await f.context.saveChat();
-      const persisted = f.server();
-      f.context.chat = memory; f.context.chatMetadata = metadata;
-      if (change === 'live edit during read') {
-        const read = f.adapter.sourceWindow.fetch;
-        vi.spyOn(f.adapter.sourceWindow, 'fetch').mockImplementation(async (...args) => {
-          const response = await read(...args);
-          if (args[0] === '/api/chats/get') f.context.chat = [...memory, third];
-          return response;
-        });
-      }
-      f.state.failChatRead = change === 'failed chat read';
-      const warning = f.state.failChatRead ? vi.spyOn(console, 'warn').mockImplementation(() => undefined) : null;
-      const save = vi.spyOn(f.context, 'saveChat');
-
-      await f.host.maintainCompletedOpening();
-      expect(f.server()).toEqual(persisted);
-      expect(save).not.toHaveBeenCalled();
-      expect(f.context.chatMetadata.world_info).toBe(worldbookName);
-      expect(f.bindings).toEqual({ global: ['unrelated-global'], character: { primary: 'main-card', additional: ['unrelated-character'] } });
-      expect(f.books.get(worldbookName)!.entries['0']).toMatchObject({ comment: '青.禾-人物设定', content: expect.stringContaining('身份: 游方散修') });
-      if (warning) expect(warning).toHaveBeenCalledWith(expect.stringContaining('saved chat'));
-      f.host.dispose();
-    },
-  );
-  it.each([{ includeChat: false, name: 'shared' }, { includeChat: true, name: 'other' }])(
-    'skips the chat file read for $name when includeChat=$includeChat', async ({ includeChat, name }) => {
-      const f = await hostFixture();
-      const fetch = vi.spyOn(f.adapter.sourceWindow, 'fetch');
-      const scope = createHostOperationScope({ operation: 'unbind opening guide' });
-      await f.adapter.unbindOpeningWorldbook(scope, name, includeChat);
-      expect(fetch).not.toHaveBeenCalledWith('/api/chats/get', expect.anything());
-      expect(f.context.chatMetadata.world_info).toBe('shared');
-      f.host.dispose();
-    },
-  );
   it('preserves user-selected unrelated bindings during completed opening maintenance', async () => {
     const f = await hostFixture(); await f.host.start(f.draft, 4);
     f.adapter.readWorldbook = async () => { throw new Error('Unsupported opening book'); };
