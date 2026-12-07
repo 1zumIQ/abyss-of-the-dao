@@ -99,12 +99,17 @@ function renderSection(
   bridgeState: WorkshopTavernBridgeState = READY,
 ) {
   const terminals = new Set<(terminal: WorkshopTavernMutationTerminal) => void>();
+  const cancellations = new Set<() => void>();
   const fake = {
     getSnapshot: () => bridgeState,
     subscribe: () => () => undefined,
     subscribeMutationTerminals: (listener: (terminal: WorkshopTavernMutationTerminal) => void) => {
       terminals.add(listener);
       return () => terminals.delete(listener);
+    },
+    subscribeCancellations: (listener: () => void) => {
+      cancellations.add(listener);
+      return () => cancellations.delete(listener);
     },
     inspectInstallations: vi.fn(async () => current),
     prepareMaintenance: vi.fn(async (inspectionId: string, repairs: readonly { op: string }[]) => ({
@@ -122,8 +127,13 @@ function renderSection(
   };
   const store = createWorkshopTavernMaintenanceStore(fake as unknown as WorkshopTavernBridgeClient);
   const onNavigateToPreview = vi.fn();
-  render(<TavernMigrationSection onNavigateToPreview={onNavigateToPreview} store={store} />);
-  return { fake, onNavigateToPreview };
+  const { unmount } = render(<TavernMigrationSection onNavigateToPreview={onNavigateToPreview} store={store} />);
+  return {
+    fake, store, unmount, onNavigateToPreview,
+    cancel() {
+      for (const listener of cancellations) listener();
+    },
+  };
 }
 
 // The open view is remembered for the page's life; every test starts on a fresh page.
@@ -245,14 +255,15 @@ describe('Settings › Migration section', () => {
         owner: { relation: 'current', displayName: 'Alice', linkedByCurrentCard: false, linkingCardCount: 0 },
         actions: ['bind', 'detach'],
       });
-      const rendered = renderSection(inspection([linked, unlinked]));
+      const candidates = inspection([linked, unlinked]);
+      const rendered = renderSection(candidates);
       await screen.findByText(worldbook('linked_01234'));
       openView('view.doctor');
-      return rendered;
+      return { ...rendered, candidates };
     }
 
     async function keepUnlinked() {
-      const choices = screen.getByRole('radiogroup', { name: t('doctor.chooseTitle') });
+      const choices = await screen.findByRole('radiogroup', { name: t('doctor.chooseTitle') });
       fireEvent.click(within(choices).getByRole('radio', { name: t('doctor.keepLabel', { name: worldbook('unlinked_012') }) }));
       await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: t('doctor.keep') }));
@@ -270,6 +281,21 @@ describe('Settings › Migration section', () => {
       const { fake } = await renderCandidates();
       await keepUnlinked();
       expect(fake.prepareMaintenance).toHaveBeenCalledWith('inspection_0123456789', [
+        { op: 'detach', handle: 'linked_01234' },
+        { op: 'bind', handle: 'unlinked_012' },
+      ]);
+    });
+
+    it('uses a fresh inspection for repairs after leaving Settings and cancelling Local Preview', async () => {
+      const { fake, store, cancel, unmount, onNavigateToPreview, candidates } = await renderCandidates();
+      unmount();
+      cancel();
+      fake.inspectInstallations.mockResolvedValueOnce({ ...candidates, inspectionId: 'inspection_refreshed' });
+
+      render(<TavernMigrationSection onNavigateToPreview={onNavigateToPreview} store={store} />);
+      await keepUnlinked();
+
+      expect(fake.prepareMaintenance).toHaveBeenCalledExactlyOnceWith('inspection_refreshed', [
         { op: 'detach', handle: 'linked_01234' },
         { op: 'bind', handle: 'unlinked_012' },
       ]);

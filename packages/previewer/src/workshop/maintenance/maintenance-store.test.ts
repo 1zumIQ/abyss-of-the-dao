@@ -35,6 +35,7 @@ function createBridge() {
   };
   const listeners = new Set<() => void>();
   const terminals = new Set<(terminal: WorkshopTavernMutationTerminal) => void>();
+  const cancellations = new Set<() => void>();
   const bridge = {
     getSnapshot: () => state,
     subscribe: (listener: () => void) => {
@@ -44,6 +45,10 @@ function createBridge() {
     subscribeMutationTerminals: (listener: (terminal: WorkshopTavernMutationTerminal) => void) => {
       terminals.add(listener);
       return () => terminals.delete(listener);
+    },
+    subscribeCancellations: (listener: () => void) => {
+      cancellations.add(listener);
+      return () => cancellations.delete(listener);
     },
     inspectInstallations: vi.fn(async () => inspection()),
     prepareMaintenance: vi.fn(async (inspectionId: string) => ({
@@ -62,6 +67,9 @@ function createBridge() {
   return {
     bridge: bridge as unknown as WorkshopTavernBridgeClient,
     fake: bridge,
+    cancel() {
+      for (const listener of cancellations) listener();
+    },
     publish(next: WorkshopTavernBridgeState) {
       state = next;
       for (const listener of listeners) listener();
@@ -114,6 +122,50 @@ describe('Workshop Tavern maintenance store', () => {
       installationMaintenance: true,
     });
     expect(store.getSnapshot().inspection).toBeNull();
+  });
+
+  const repair = { kind: 'repair', keepHandle: 'record_0123456789' } as const;
+  const repairs = [{ op: 'bind', handle: repair.keepHandle }] as const;
+
+  it('drops a prepared repair and its inspection when the host accepts a cancel', async () => {
+    const { bridge, cancel } = createBridge();
+    const store = createWorkshopTavernMaintenanceStore(bridge);
+    store.activate();
+    await store.inspect();
+    await store.prepare(repair, repairs);
+
+    cancel();
+
+    expect(store.getSnapshot()).toMatchObject({ operation: { status: 'idle' }, inspection: null });
+  });
+
+  it.each(['inspect', 'prepare'] as const)('ignores a late %s result after cancellation', async (action) => {
+    const { bridge, cancel } = createBridge();
+    const store = createWorkshopTavernMaintenanceStore(bridge);
+    store.activate();
+    await store.inspect();
+    const pending = action === 'inspect' ? store.inspect() : store.prepare(repair, repairs);
+
+    cancel();
+    expect(store.getSnapshot()).toMatchObject({ operation: { status: 'idle' }, inspection: null });
+    await pending;
+    expect(store.getSnapshot()).toMatchObject({ operation: { status: 'idle' }, inspection: null });
+  });
+
+  it('keeps an applying repair until its verifying inspection arrives despite cancellation', async () => {
+    const { bridge, cancel } = createBridge();
+    const store = createWorkshopTavernMaintenanceStore(bridge);
+    store.activate();
+    await store.inspect();
+    await store.prepare(repair, repairs);
+    const applying = store.apply();
+
+    cancel();
+    expect(store.getSnapshot().operation.status).toBe('applying');
+    await applying;
+    expect(store.getSnapshot()).toMatchObject({
+      completed: repair, inspection: { inspectionId: 'inspection_after_0123456789' },
+    });
   });
 
   it('records a reportable failure with its diagnostic and drops handles after a failed repair', async () => {

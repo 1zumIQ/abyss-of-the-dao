@@ -2,7 +2,7 @@
 
 import { defineMessages } from '@daoyuan/i18n/core';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import {
   hasWorkshopMigrationHandoff,
@@ -65,7 +65,9 @@ export function WorkshopMigrationHandoffConsumer({ preview }: Readonly<{
     hasWorkshopMigrationHandoff,
     () => false,
   );
-  const running = useRef(false);
+  // Claim each run synchronously; settling it wakes the effect to take the next source.
+  const startedRun = useRef(-1);
+  const [completedRuns, setCompletedRuns] = useState(0);
   const { analysis } = preview.state;
   const { bridge, operation } = preview.tavern;
   const sessionReady = bridge.status === 'ready'
@@ -74,10 +76,10 @@ export function WorkshopMigrationHandoffConsumer({ preview }: Readonly<{
     && operation.status !== 'applying';
 
   useEffect(() => {
-    if (!pending || !sessionReady || migration === null || running.current) return;
+    if (!pending || !sessionReady || migration === null || startedRun.current === completedRuns) return;
     const handoff = takeWorkshopMigrationHandoff();
     if (handoff === null) return;
-    running.current = true;
+    startedRun.current = completedRuns;
     const source = handoff.sourceLabel;
     const total = handoff.packages.length;
     showToast({
@@ -125,9 +127,9 @@ export function WorkshopMigrationHandoffConsumer({ preview }: Readonly<{
     void migration.migratePackages(handoff)
       .then(present, () => present({ status: 'blocked', reason: 'read-failed' }))
       .finally(() => {
-        running.current = false;
+        setCompletedRuns((count) => count + 1);
       });
-  }, [migration, pending, sessionReady, showToast, closeToast, t, locale, preview.presentMessage]);
+  }, [completedRuns, migration, pending, sessionReady, showToast, closeToast, t, locale, preview.presentMessage]);
 
   return null;
 }
