@@ -3,7 +3,6 @@ import { readAbortReason, throwMutationConflict, WorkshopTavernHostError } from 
 import { hostCapabilityUnavailable, requireHostFunction } from './host-function';
 import { postTavernJson } from './http';
 import type { HostOperationScope } from './scope';
-import type { HostEventSource } from './events';
 import { isHostRecord } from './values';
 
 export type WorldInfoModuleLoader = (owner: Window, module?: 'world-info' | 'world-info-persistence') => Promise<unknown>;
@@ -28,7 +27,10 @@ const conditionalSettings = Symbol('revision-bearing settings save');
 type SaveTarget = string | typeof allBooks | typeof conditionalSettings | null; // null denotes unversioned settings.
 type NativeSaveObservation = Readonly<{
   assertWorldbookIdle(name: string): void;
-  checkSettingsWrites(): (revisionAware: boolean) => void;
+  /** Stop collecting at confirmation. A promise drains known writes, undefined
+   * means they settled, and null leaves an unobserved submission indeterminate. */
+  beginBindingSave(): () => Promise<void> | null | undefined;
+  checkSettingsWrites(): Promise<(revisionAware: boolean) => void>;
 }>;
 
 function nativeSaveTarget(owner: Window, input: RequestInfo | URL, init?: RequestInit): SaveTarget | undefined {
@@ -58,60 +60,62 @@ function nativeSaveTarget(owner: Window, input: RequestInfo | URL, init?: Reques
   return allBooks;
 }
 
-/** Stock publishes the exact settings payload in script.settings after its POST succeeds. */
-function observeSettingsSnapshots(
-  owner: Window, context: Record<string, unknown>, events: HostEventSource, loadScript?: (owner: Window) => Promise<unknown>,
-): () => void {
-  const json = (owner as Window & typeof globalThis).JSON;
-  const extensions = context.extensionSettings;
-  if (!json || !isHostRecord(extensions) || !loadScript) return () => {};
-  const snapshots = new WeakMap<object, 'pending' | 'saved'>();
-  let outstanding = 0;
-  let script: Record<string, unknown> | undefined;
-  const acknowledge = () => {
-    const saved = script?.settings;
-    if (isHostRecord(saved) && snapshots.get(saved) === 'pending') {
-      snapshots.set(saved, 'saved');
-      outstanding--;
-    }
+/** Stock starts its one-shot gzip worker in the same synchronous call that
+ * captures accountStorage. A JSON serialization alone creates no work here. */
+function observeSettingsCompression(owner: Window, context: Record<string, unknown>) {
+  const page = owner as Window & typeof globalThis;
+  const storage = context.accountStorage;
+  const jobs = new Map<Promise<void>, 'compressing' | 'dispatching'>();
+  if (!isHostRecord(storage) || typeof storage.getState !== 'function' || typeof page.Worker !== 'function') return jobs;
+
+  const getState = storage.getState;
+  let armed = false;
+  storage.getState = function (this: unknown, ...args: unknown[]) {
+    const snapshot: unknown = getState.apply(this, args);
+    if (armed) return snapshot;
+    armed = true;
+    const prototype = page.Worker.prototype;
+    const post = prototype.postMessage;
+    const scoped = function (this: Worker, ...args: Parameters<Worker['postMessage']>) {
+      // fflate posts [inputBytes, options]. Only a real one-shot gzip job
+      // containing the stock settings envelope needs a pre-fetch fence.
+      const bytes: unknown = Array.isArray(args[0]) ? args[0][0] : undefined;
+      const prefix = ArrayBuffer.isView(bytes)
+        ? new TextDecoder().decode(new Uint8Array(bytes.buffer, bytes.byteOffset, Math.min(bytes.byteLength, 36))) : '';
+      if (!/^\{"firstRun":(?:true|false),"accountStorage":/u.test(prefix)) return post.apply(this, args);
+      let done!: () => void;
+      const settled = new Promise<void>(resolve => { done = resolve; });
+      jobs.set(settled, 'compressing');
+      const terminate = this.terminate;
+      const finish = () => {
+        this.terminate = terminate;
+        jobs.set(settled, 'dispatching');
+        // On success, failure or timeout, fflate terminates the worker. The
+        // next task follows compressRequest's continuation into the observed fetch.
+        (owner.document.defaultView ?? owner).setTimeout(() => { jobs.delete(settled); done(); }, 0);
+      };
+      this.terminate = function () { try { terminate.call(this); } finally { finish(); } };
+      try { return post.apply(this, args); } catch (error) { finish(); throw error; }
+    } as Worker['postMessage'];
+    prototype.postMessage = scoped;
+    queueMicrotask(() => {
+      if (prototype.postMessage === scoped) prototype.postMessage = post;
+      armed = false;
+    });
+    return snapshot;
   };
-  void loadScript(owner).then(module => {
-    if (isHostRecord(module) && module.getRequestHeaders === context.getRequestHeaders) {
-      script = module;
-      events('settings_updated', acknowledge);
-      acknowledge();
-    }
-  }).catch(() => { /* An observed payload stays pending without its native acknowledgement. */ });
-  const stringify = json.stringify;
-  json.stringify = function (this: JSON, ...args: Parameters<JSON['stringify']>) {
-    const result = stringify.apply(this, args);
-    const payload: unknown = args[0];
-    // Read own data properties without invoking getters or serializing again.
-    // The live extension settings distinguish a native save from a copy read off disk.
-    try {
-      if (isHostRecord(payload) && Object.getOwnPropertyDescriptor(payload, 'extension_settings')?.value === extensions
-        && Object.hasOwn(payload, 'world_info_settings') && Object.hasOwn(payload, 'accountStorage') && !snapshots.has(payload)) {
-        snapshots.set(payload, 'pending');
-        outstanding++;
-      }
-    } catch { /* An unrelated exotic object keeps its original serialization. */ }
-    return result;
-  } as JSON['stringify'];
-  return () => {
-    acknowledge();
-    if (outstanding) throwMutationConflict('A serialized Tavern settings save is unconfirmed');
-  };
+  return jobs;
 }
 
 /** Observe actual HTTP completion on the Tavern page, across runner/owner recreation. */
 export function observeNativeSaves(
-  owner: Window, context: Record<string, unknown>, events: HostEventSource,
-  loadScript?: (owner: Window) => Promise<unknown>,
+  owner: Window, context: Record<string, unknown>,
 ): NativeSaveObservation {
   const page = owner as Window & { [nativeSaves]?: NativeSaveObservation };
   if (page[nativeSaves]) return page[nativeSaves];
-  const checkSnapshots = observeSettingsSnapshots(owner, context, events, loadScript);
+  const compressions = observeSettingsCompression(owner, context);
   const pending = new Map<object, SaveTarget>();
+  const bindingSaves = new Set<(receipt: Promise<void>) => void>();
   const uncertain = new Set<SaveTarget>();
   let settingsRevision = 0;
   let conditionalRevision = 0;
@@ -124,9 +128,15 @@ export function observeNativeSaves(
     if (target === conditionalSettings) conditionalRevision++;
     const write = {};
     pending.set(write, target);
+    let acknowledge: (() => void) | undefined;
+    if ((target === null || target === conditionalSettings) && bindingSaves.size) {
+      const receipt = new Promise<void>(resolve => { acknowledge = resolve; });
+      for (const track of bindingSaves) track(receipt);
+    }
     const settle = (response?: Response) => {
       // A transport failure or proxy error may precede delivery to the native writer.
       if (!(response?.ok || (response && response.status >= 400 && response.status < 500))) uncertain.add(target);
+      else acknowledge?.();
       if (target === conditionalSettings) conditionalRevision++;
       pending.delete(write);
     };
@@ -147,7 +157,33 @@ export function observeNativeSaves(
   };
   return page[nativeSaves] = {
     assertWorldbookIdle: assertIdle,
-    checkSettingsWrites() {
+    beginBindingSave() {
+      const receipts = new Set<Promise<void>>();
+      let seen = false;
+      const track = (receipt: Promise<void>) => {
+        seen = true;
+        receipts.add(receipt);
+        void receipt.then(() => receipts.delete(receipt));
+      };
+      bindingSaves.add(track);
+      return () => {
+        if (!receipts.size && !compressions.size) {
+          bindingSaves.delete(track);
+          // An unrelated later POST cannot prove settlement of an unseen save.
+          return seen ? undefined : null;
+        }
+        return (async () => {
+          try {
+            // A captured compression may dispatch after the caller's deadline.
+            // Keep tracking arrivals until the last observed request settles.
+            while (receipts.size || compressions.size) await Promise.all([...receipts, ...compressions.keys()]);
+            if (!seen) throw new WorkshopTavernHostError('readback-mismatch', 'The native settings POST was not observed');
+          } finally { bindingSaves.delete(track); }
+        })();
+      };
+    },
+    async checkSettingsWrites() {
+      await Promise.all([...compressions].filter(([, phase]) => phase === 'dispatching').map(([done]) => done));
       assertIdle(null);
       const before = settingsRevision;
       const conditionalBefore = conditionalRevision;
@@ -155,7 +191,7 @@ export function observeNativeSaves(
         assertIdle(null);
         if (!revisionAware) {
           assertIdle(conditionalSettings);
-          checkSnapshots();
+          if (compressions.size) throwMutationConflict('A native Tavern settings request is being compressed');
         }
         if (before !== settingsRevision || (!revisionAware && conditionalBefore !== conditionalRevision)) {
           throwMutationConflict('Tavern settings changed during binding admission');
@@ -365,15 +401,15 @@ export async function loadWorldbookDeletion(
   const active = activeCache(await loadActiveWorldInfoModule(owner, context, load, identity));
   const flush = active.module.flushWorldInfoSaves;
   const check = (checkCached: WorldbookCacheChecker) => assertActiveCacheMatches(active, name, checkCached);
-  if (typeof flush !== 'function') return { stock: true, check, flush: null };
-  // Hosts with external-write refresh use the separate persistence module.
-  // Verify the queue belongs to the active World Info module before trusting native deletion.
-  if (typeof active.module.refreshWorldInfoAfterExternalWrite === 'function') {
-    const queue = await load(owner, 'world-info-persistence');
-    if (isHostRecord(queue) && queue.flushWorldInfoSaves === flush && queue.worldInfoCache === active.cache
-      && typeof queue.deleteWorldInfoDocument === 'function') return { stock: false, check, flush: null };
-  }
-  return { stock: false, check, flush: async () => { await flush.call(active.module, 'workshop', [name]); } };
+  if (typeof flush !== 'function') return { check, flush: null, serialized: false };
+  // The separate module owns serialized deletion on newer Tauri hosts. Probe
+  // that exact queue; v2.3 implements its flush directly inside world-info.js.
+  const queue = await load(owner, 'world-info-persistence').catch(() => undefined);
+  const serialized = isHostRecord(queue) && typeof queue.loadWorldInfo === 'function'
+    && queue.loadWorldInfo === active.module.loadWorldInfo
+    && queue.flushWorldInfoSaves === flush && queue.worldInfoCache === active.cache
+    && typeof queue.deleteWorldInfoDocument === 'function';
+  return { check, serialized, flush: serialized ? null : async () => { await flush.call(active.module, 'workshop', [name]); } };
 }
 
 export async function persistWorldbook(

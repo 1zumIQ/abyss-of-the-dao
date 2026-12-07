@@ -16,6 +16,7 @@ Writer and reader rules, down-level emission and the index of every workspace's 
 
 | Boundary | Writer | Historical/current-only policy and owner |
 | --- | --- | --- |
+| Workshop binding write reservation (origin IndexedDB) | v1 | A generation fences cooperating Workshop writers. An unconfirmed submission retains its reservation across tabs and reloads. |
 | Package Installation Ledger | v4, down-level v2 or v3 when exactly representable | Read v1–v4. V3 adds managed script IDs. V4 records optional Character injection switches. Missing switches default to enabled independently, including for old installations. Reloading reads the original ledger. |
 | CardComponent selection sidecar | independent strict v1 | Same ledger transaction installationId/revision/planHash; missing key bootstraps, empty selection valid. Canonical sort/dedupe after bounds/ID validation. Actual switches and current component identity determine reconciliation |
 | Entry extra identity | extra.daoyuanWorkshopEntry v1 | Full package/version/artifact hash/entry/kind; absent metadata permits shipped five-part name reader, invalid/future/conflicting metadata never falls back |
