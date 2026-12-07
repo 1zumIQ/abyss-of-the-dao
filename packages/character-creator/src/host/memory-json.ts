@@ -2,6 +2,11 @@ import { z } from 'zod';
 
 type JsonValue = z.infer<ReturnType<typeof z.json>>;
 
+// Date#toJSON uses numeric coercion and the instance's toISOString. Native
+// methods from another window have the same source but different identities.
+const dateJsonMethods = (['toJSON', Symbol.toPrimitive, 'valueOf', 'toISOString'] as const)
+  .map((key) => [key, Function.prototype.toString.call(Date.prototype[key])] as const);
+
 /** Match Tavern's JSON persistence for optional fields and native dates. Reject other non-JSON values. */
 export const openingMemoryJsonSchema: z.ZodType<JsonValue> = z.lazy(() => z.union([
   z.string(), z.number().finite(), z.boolean(), z.null(),
@@ -11,8 +16,10 @@ export const openingMemoryJsonSchema: z.ZodType<JsonValue> = z.lazy(() => z.unio
   )),
   z.custom<Date>((value) => {
     if (typeof value !== 'object' || value === null) return false;
-    // Generation timestamps may belong to the outer Tavern window.
-    try { return Number.isFinite(Date.prototype.getTime.call(value)); }
-    catch { return false; }
+    try {
+      return Number.isFinite(Date.prototype.getTime.call(value))
+        && dateJsonMethods.every(([key, source]) => !Object.hasOwn(value, key)
+          && Function.prototype.toString.call(Reflect.get(value, key)) === source);
+    } catch { return false; }
   }).transform((date) => Date.prototype.toISOString.call(date)),
 ]));
