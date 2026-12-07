@@ -465,7 +465,12 @@ const unsavedEditorFieldRules = new Map<string, UnsavedEditorFieldRule>([
       ? typeof cached === 'number' && cached === (persisted ?? 0)
       : cached === null,
   }],
-  ['selective', { tolerates: (cached) => cached === true, originalDataPath: ['selective'] }],
+  ['selective', {
+    tolerates: (cached, persisted, entry) => cached === true && (
+      persisted === true || Boolean(entry.constant) || !Array.isArray(entry.keysecondary) || entry.keysecondary.length === 0
+    ),
+    originalDataPath: ['selective'],
+  }],
   ['addMemo', { tolerates: (cached, persisted) => cached === true || (persisted === undefined && cached === false) }],
   ['useProbability', {
     tolerates: (cached, persisted, entry) => cached === true && (Boolean(persisted) || entry.probability === 100),
@@ -504,9 +509,7 @@ const unsavedEditorFieldRules = new Map<string, UnsavedEditorFieldRule>([
     tolerates: (cached, persisted) => ((cached === false || cached === 0) && isDisabledRecursionDelay(persisted))
       || (isFirstRecursionDelayLevel(cached) && isFirstRecursionDelayLevel(persisted)),
     originalDataPath: ['extensions', 'delay_until_recursion'],
-    mirrors: (cached, persisted) => cached === false
-      || (isFirstRecursionDelayLevel(cached) && isFirstRecursionDelayLevel(persisted))
-      || (sameHostValue(cached, persisted) && typeof cached === 'number' && cached > 0),
+    mirrors: (cached) => typeof cached === 'boolean' || (typeof cached === 'number' && cached > 0),
   }],
 ]);
 
