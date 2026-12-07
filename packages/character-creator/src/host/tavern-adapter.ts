@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { getOpeningCardIdentity } from '@daoyuan/card-data/opening';
 import { OPENING_CORE_VERSIONS, formatCardCoreVersionLabel } from '@daoyuan/content/versioning/cards';
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { connectTavernHost, type HostOperationScope, type TavernHost } from '@daoyuan/tavern-runtime/host-operations';
 import { jsonObjectSchema, openingCompletionCodec, OPENING_OWNERSHIP_KEY, openingMessageSchema, openingTargetSchema, type OpeningTarget } from '../persistence/contracts';
 import type { OpeningMvuCommand } from './mvu-update';
@@ -104,6 +105,29 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
     return { target, message, reply, messageCount: list.length - 1, metadata,
       worldbookName: z.string().min(1).nullable().parse(metadata.world_info ?? null) };
   };
+  // Unbinding saves the entire live chat, including messages written by other extensions.
+  const canUnbindChatWorldbook = async (scope: HostOperationScope, expectedWorldbook: string): Promise<boolean> => {
+    try {
+      const before = currentChat();
+      const { characterName, chatId, avatar } = before.target;
+      const raw = await host.readChatFile(scope, { characterName, chatId, avatar });
+      scope.throwIfEnded();
+      const list = z.array(z.json()).min(2).parse(raw);
+      const header = chatHeaderSchema.parse(list[0]);
+      const persistedMetadata = persistedChatMetadata(header.chat_metadata);
+      const after = currentChat();
+      if (canonicalizeJson(after.target) !== canonicalizeJson(before.target)) return false;
+      const liveMetadata = persistedChatMetadata(after.state.chatMetadata);
+      if (liveMetadata.world_info !== expectedWorldbook) return false;
+      const liveMessages = z.array(openingMemoryJsonSchema).safeParse(after.chat);
+      return liveMessages.success && canonicalizeJson(persistedMetadata) === canonicalizeJson(liveMetadata)
+        && canonicalizeJson(list.slice(1)) === canonicalizeJson(liveMessages.data);
+    } catch {
+      scope.throwIfEnded();
+      console.warn('Could not verify the saved chat before unlinking its opening guide.');
+      return false;
+    }
+  };
   const readWorldbook = async (scope: HostOperationScope, name: string): Promise<OpeningWorldbook | null> => {
     const settings = z.object({ world_names: z.array(z.string()).max(WORKSHOP_TAVERN_READ_LIMITS.worldbookNames) })
       .parse(await host.readSettings(scope));
@@ -129,7 +153,8 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
       return completion.success ? completion.data.data : null;
     },
     unbindOpeningWorldbook: async (scope: HostOperationScope, name: string, includeChat = true): Promise<void> => {
-      if (includeChat && recordSchema.parse(host.readChatState().chatMetadata).world_info === name) {
+      if (includeChat && recordSchema.parse(host.readChatState().chatMetadata).world_info === name
+        && await canUnbindChatWorldbook(scope, name)) {
         await host.setChatWorldbook(scope, null);
         await host.saveChat(scope);
       }
