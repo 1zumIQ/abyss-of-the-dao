@@ -5,6 +5,7 @@ import {
   readHostOperationEnding,
 } from './errors';
 import { subscribeHostEvent, type HostEventListener } from './events';
+import { observeGenerationStream } from './generation-stream';
 import {
   callContextFunction,
   callWindowFunction,
@@ -281,21 +282,31 @@ export function connectTavernHost(frameWindow: Window, options: TavernHostOption
         finishStop(); // Helper already stopped this generation.
         call.end('cancelled');
       }, true));
+      let observation: ReturnType<typeof observeGenerationStream>;
       try {
-        const settings = context().chatCompletionSettings;
+        const { chatCompletionSettings: settings, eventSource } = context();
         const stream = request.should_stream !== undefined
           ? request.should_stream === true
           : (readProperty(settings, 'stream_openai') === true && !usesNonStreamingO1(settings));
-        return await requireHostFunction(originHelper, 'generate').call(ownerWindow, {
+        if (stream) {
+          observation = observeGenerationStream(ownerWindow, eventSource, generationId);
+          if (observation) call.defer(observation.release);
+        }
+        const result = await requireHostFunction(originHelper, 'generate').call(ownerWindow, {
           ...request, should_stream: stream, generation_id: generationId,
         });
+        if (!observation?.failed) return result;
       } catch (error) {
-        // The call records timing on the thrown object. Keep unannotatable rejections as causes.
-        if (isHostRecord(error) && Object.isExtensible(error)) throw error;
-        throw new Error('Tavern Helper generation failed', { cause: error });
+        if (!observation?.failed) {
+          // The call records timing on the thrown object. Keep unannotatable rejections as causes.
+          if (isHostRecord(error) && Object.isExtensible(error)) throw error;
+          throw new Error('Tavern Helper generation failed', { cause: error });
+        }
       } finally {
+        observation?.release();
         finishStop();
       }
+      throw new Error('The generation stream reported an error');
     }),
     validateMvuCommands: async (
       scope: HostOperationScope,
