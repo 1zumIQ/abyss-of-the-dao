@@ -65,6 +65,22 @@ test('mobile installation status sits beside the install button', async ({ page 
   expect(statusBounds.y + statusBounds.height / 2).toBeLessThanOrEqual(buttonBounds.y + buttonBounds.height);
 });
 
+test('a long version stays readable in the release header and history link on a phone', async ({ page }) => {
+  const version = Array(3).fill(Number.MAX_SAFE_INTEGER).join('.');
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto(`${fixture.origin}/?locale=en&version=${version}`);
+  const header = page.getByRole('banner');
+  const history = page.getByRole('region', { name: translate(registryMessages, 'en', 'version_history') });
+  const link = history.getByRole('link').filter({ hasText: version });
+  for (const container of [header, link]) {
+    const value = container.getByText(`v${version}`, { exact: true });
+    await expectContained(value, container);
+    await expectNoOverflow(value);
+  }
+  await expectContained(link, history);
+  await expectNoPageOverflow(page);
+});
+
 // The hero summary breaks inside an unbroken link instead of running past the card, and the install action stays.
 for (const width of [360, 1330]) {
   for (const kind of ['short', 'link'] as const) {

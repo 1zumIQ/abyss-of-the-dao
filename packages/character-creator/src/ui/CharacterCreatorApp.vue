@@ -147,13 +147,14 @@ async function showAccess() {
   accessTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   accessExpanded.value = true;
   await nextTick();
-  if (content.value) content.value.scrollTop = 0;
+  // The full-height verification pane follows any draft or recovery notices.
+  if (content.value) content.value.scrollTop = content.value.scrollHeight;
   accessClose.value?.focus({ preventScroll: true });
 }
 async function closeAccess() {
   accessExpanded.value = false;
   await nextTick();
-  (accessTrigger?.isConnected ? accessTrigger : presetHeading.value)?.focus({ preventScroll: true });
+  (accessTrigger?.isConnected ? accessTrigger : presetHeading.value)?.focus();
 }
 async function goToStep(index: number, problemField?: string) {
   step.value = index; presetPage.value = null; accessExpanded.value = false; overviewOpen.value = false;
@@ -369,7 +370,6 @@ function switchOpening(kind: 'fixed' | 'generated') {
       <div
         ref="content"
         class="cc-content"
-        :class="{ 'cc-content--access': accessVisible }"
         :inert="overviewSheet"
       >
         <div

@@ -114,7 +114,7 @@ interface ConfigurationCommandBarProps {
 }
 
 /**
- * The 56px command bar over the workbench: title, file or Tavern line, the verdict that opens Checks, the
+ * The command bar over the workbench: title, file or Tavern line, the verdict that opens Checks, the
  * adjustment actions and, after a rule, the page task.
  */
 export function ConfigurationCommandBar({ heading, setup, verdict, onOpenChecks, actions, task }: ConfigurationCommandBarProps) {
