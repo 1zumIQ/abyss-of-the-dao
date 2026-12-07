@@ -125,12 +125,30 @@ function withRequiredOwnerCapabilities(source: Window): Window {
   } as unknown as Window;
 }
 
-function setCharacterEditorJsonData(value: string): void {
+function setCharacterEditorJsonData(value: string): HTMLInputElement {
+  const form = document.createElement('form');
   const field = document.createElement('input');
   field.id = 'character_json_data';
+  field.name = 'json_data';
+  field.type = 'hidden';
   field.value = value;
-  document.body.replaceChildren(field);
+  form.append(field);
+  document.body.replaceChildren(form);
+  return field;
 }
+
+const rulesWithoutIds = [
+  { scriptName: 'Third-party without an ID' },
+  { scriptName: 'Third-party with an empty ID', id: '' },
+  { scriptName: 'Third-party with a null ID', id: null },
+];
+
+// Selecting a character opens the native Regex panel, which assigns UUIDs only in memory.
+const renderRegexPanel = (rules: unknown[]) => rules.map((rule) => (
+  typeof rule === 'object' && rule !== null && !('id' in rule && rule.id)
+    ? { ...rule, id: crypto.randomUUID() }
+    : rule
+));
 
 function persistedTavernSettings(
   worldbookNames: readonly string[],
@@ -995,23 +1013,12 @@ describe('Workshop Tavern lifecycle bridge', () => {
   ])(
     'writes partial managed Regex updates using $refreshSource refresh with same-name IDs and json_data=$withJsonData', async ({ refreshSource, withJsonData }) => {
     // Items a write cannot address stay in place, exactly as stored.
-    const unrelated = [
-      { scriptName: 'Third-party without an ID' },
-      { scriptName: 'Third-party with an empty ID', id: '' },
-      { scriptName: 'Third-party with a null ID', id: null },
-      'not a Regex',
-    ];
+    const unrelated = [...rulesWithoutIds, 'not a Regex'];
     const originalRegexes: unknown[] = [{
       id: 'existing',
       scriptName: 'Managed',
       hostOnly: { preserve: true },
     }, ...unrelated];
-    // Selecting a character opens the native Regex panel, which assigns UUIDs only in memory.
-    const renderRegexPanel = (rules: unknown[]) => rules.map((rule) => (
-      typeof rule === 'object' && rule !== null && !('id' in rule && rule.id)
-        ? { ...rule, id: crypto.randomUUID() }
-        : rule
-    ));
     let persistedRegexes: unknown[] = structuredClone(originalRegexes);
     const persistenceEvents: string[] = [];
     let persistencePending = false;
@@ -2141,11 +2148,18 @@ describe('Workshop Tavern lifecycle bridge', () => {
     expect(hostCalls).toEqual([]);
   });
 
-  it.each([true, false])('writes a first Regex when the collection is absent (json_data=%s)', async (withJsonData) => {
+  it.each([
+    { card: 'full', form: 'populated' },
+    { card: 'stripped', form: 'populated' },
+    { card: 'stripped', form: 'empty' },
+  ])('checks the $form editor form after the first managed Regex write on a $card card', async ({ card, form }) => {
+    const withJsonData = card === 'full';
+    const unrelated = withJsonData ? [] : rulesWithoutIds;
+    const initialData = { extensions: withJsonData ? {} : { regex_scripts: renderRegexPanel(unrelated) } };
     // The host steps this write takes: never a legacy writer, one refresh after the merge.
     const hostSteps: string[] = [];
     const writeExtensionField = async () => { hostSteps.push('legacy write'); };
-    let persistedRegexes: unknown[] = [];
+    let persistedRegexes: unknown[] = structuredClone(unrelated);
     const fetch = async (pathname: string, init: RequestInit) => {
       if (pathname === '/api/characters/merge-attributes') {
         const body = JSON.parse(String(init.body)) as Readonly<{
@@ -2178,8 +2192,8 @@ describe('Workshop Tavern lifecycle bridge', () => {
       characters: {
         3: {
           avatar: 'character.png',
-          data: { extensions: {} },
-          ...(withJsonData ? { json_data: JSON.stringify({ data: { extensions: {} } }) } : {}),
+          data: initialData,
+          ...(withJsonData ? { json_data: JSON.stringify({ data: initialData }) } : {}),
         },
       },
       extensionSettings: {
@@ -2189,9 +2203,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       getRequestHeaders: () => ({}),
       writeExtensionField,
     };
-    setCharacterEditorJsonData(JSON.stringify({
-      data: { extensions: {} },
-    }));
+    const editor = setCharacterEditorJsonData('');
     const getOneCharacter = async (avatar: string) => {
       hostSteps.push('refresh');
       expect(avatar).toBe('character.png');
@@ -2211,8 +2223,12 @@ describe('Workshop Tavern lifecycle bridge', () => {
       hostSteps.push('select');
       expect(characterId).toBe(3);
       expect(options).toEqual({ switchMenu: false });
-      const selected = (context.characters as Record<number, { json_data?: string }>)[characterId]!;
-      setCharacterEditorJsonData(selected.json_data ?? '');
+      const selected = (context.characters as Record<number, {
+        json_data?: string;
+        data: { extensions: { regex_scripts: unknown[] } };
+      }>)[characterId]!;
+      editor.value = form === 'empty' ? '' : selected.json_data ?? JSON.stringify({ data: selected.data });
+      selected.data.extensions.regex_scripts = renderRegexPanel(selected.data.extensions.regex_scripts);
     };
     const reloadCurrentChat = async () => { hostSteps.push('reload'); };
     context.getOneCharacter = getOneCharacter;
@@ -2234,8 +2250,8 @@ describe('Workshop Tavern lifecycle bridge', () => {
         rawRegexes: unknown[];
       }>
     )();
-    expect(capture.rawRegexes).toEqual([]);
-    await expect((bridge.mutateWorkshopCharacterRegexes as (
+    expect(capture.rawRegexes).toStrictEqual(unrelated);
+    const write = (bridge.mutateWorkshopCharacterRegexes as (
       input: unknown,
     ) => Promise<void>)({
       target: capture.target,
@@ -2250,18 +2266,52 @@ describe('Workshop Tavern lifecycle bridge', () => {
         fields: { disabled: false },
       }],
       managedOrderIds: ['first-install'],
-    })).resolves.toBeUndefined();
-    expect(persistedRegexes).toEqual([{
-      id: 'first-install',
-      scriptName: 'First install',
-      disabled: false,
-    }]);
+    });
+    if (form === 'empty') await expect(write).rejects.toMatchObject({ reason: 'character-response-invalid' });
+    else await expect(write).resolves.toBeUndefined();
+    const expected = [...unrelated, { id: 'first-install', scriptName: 'First install', disabled: false }];
+    expect(persistedRegexes).toStrictEqual(expected);
     expect(hostSteps).toEqual(['refresh', 'select', 'reload']);
+    // A subsequent native edit submits this form and rebuilds the card from its json_data.
+    const outgoing = new window.FormData(editor.form!);
+    const replacement = JSON.parse(String(outgoing.get('json_data')) || '{}') as {
+      data?: { extensions?: { regex_scripts?: unknown[] } };
+    };
+    expect(replacement.data?.extensions?.regex_scripts).toStrictEqual(form === 'empty' ? undefined : expected);
     await expect((
       bridge.captureWorkshopCharacterRegexes as () => Promise<{
         rawRegexes: unknown[];
       }>
     )()).resolves.toMatchObject({ rawRegexes: persistedRegexes });
+  });
+
+  it.each([
+    { data: { extensions: {} }, accepted: true },
+    { data: { extensions: { regex_scripts: null } }, accepted: false },
+    { data: null, accepted: false },
+  ])('checks the stripped card shape when the last Regex is removed and the form is empty ($data)', async ({ data, accepted }) => {
+    const host = createTavernHelperHostFixture();
+    const last = { id: 'last-managed', scriptName: 'Managed' };
+    await host.window.fetch('/api/characters/merge-attributes', {
+      method: 'POST',
+      body: JSON.stringify({ avatar: host.avatar, data: { extensions: { regex_scripts: [last] } } }),
+    });
+    await host.context.getOneCharacter(host.avatar);
+    host.context.selectCharacterById.mockImplementation(async () => {
+      const card = host.context.characters[0]!;
+      Reflect.deleteProperty(card, 'json_data');
+      Object.assign(card, { data });
+      host.editor.field.value = '';
+    });
+    const bridge = operations(createWorkshopTavernOwnerBridge(host.window));
+    const write = bridge.mutateWorkshopCharacterRegexes!({
+      target: { sessionIndex: 0, avatar: host.avatar },
+      expectedRawRegexes: [last], removals: [{ ...last, expected: last }], updates: [], managedOrderIds: [],
+    });
+
+    if (accepted) await expect(write).resolves.toBeUndefined();
+    else await expect(write).rejects.toMatchObject({ reason: 'character-response-invalid' });
+    expect(host.server.read().data.extensions.regex_scripts).toEqual([]);
   });
 
   it('classifies character record admission failures for support diagnostics', async () => {
