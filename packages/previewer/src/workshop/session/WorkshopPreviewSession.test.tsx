@@ -56,6 +56,7 @@ const tavernBridge = vi.hoisted(() => {
     cancelPrepared: vi.fn<WorkshopTavernBridgeClient['cancelPrepared']>(
       async () => undefined,
     ),
+    subscribeCancellations: vi.fn(() => () => undefined),
     subscribeMutationTerminals: vi.fn<WorkshopTavernBridgeClient['subscribeMutationTerminals']>(
       (listener) => {
         terminalListeners.add(listener);
