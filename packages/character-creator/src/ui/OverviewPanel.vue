@@ -20,6 +20,7 @@ const doneCount = computed(() => props.states.filter((state) => state === 'done'
 const opening = computed(() => props.draft.opening.kind === 'fixed' ? props.draft.opening.text : props.draft.opening.scene);
 const people = computed(() => [props.draft.protagonist.race, props.draft.protagonist.gender].filter((value) => value.trim()).join(' · '));
 function stateLabel(state: StepState) { return state === 'issue' ? ccText('Needs attention') : state === 'done' ? ccText('Ready') : ccText('Not filled in'); }
+function requestStop(event: MouseEvent) { if (event.detail > 1) return; emit('stop'); }
 onMounted(async () => { if (props.sheet) { await nextTick(); close.value?.focus({ preventScroll: true }); } });
 /** The sheet is modal: Escape closes it, and Tab wraps at its edges instead of leaving the frame. */
 function keydown(event: KeyboardEvent) {
@@ -248,20 +249,20 @@ function keydown(event: KeyboardEvent) {
         <CcIcon name="check" />{{ ccText('Setup is complete. You can start the game.') }}
       </p>
       <button
+        v-if="canStop"
+        type="button"
+        class="cc-button cc-button--outline cc-button--block"
+        @click="requestStop"
+      >
+        {{ ccText('Stop') }}
+      </button>
+      <button
         type="button"
         class="cc-button cc-button--primary cc-button--lg cc-button--block"
         :disabled="startDisabled"
         @click="emit('start')"
       >
         {{ starting ? ccText('Starting story…') : ccText('Start game') }}<CcIcon name="forward" />
-      </button>
-      <button
-        v-if="canStop"
-        type="button"
-        class="cc-button cc-button--outline cc-button--block"
-        @click="emit('stop')"
-      >
-        {{ ccText('Stop') }}
       </button>
       <p class="cc-overview__note">
         {{ draft.opening.kind === 'fixed' ? ccText('Starting writes the opening setup and the first turn.') : ccText('Starting writes the opening setup, then generates the first turn.') }}
