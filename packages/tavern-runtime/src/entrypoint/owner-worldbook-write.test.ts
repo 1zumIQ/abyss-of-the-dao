@@ -27,7 +27,7 @@ describe('native managed Worldbook writes', () => {
     expect(materializeManagedWorldbookRaw([target], null)).toMatchObject({
       entries: { '1': {
         uid: 1, displayIndex: 0, comment: 'Persisted entry', content: 'Persisted content', disable: false,
-        constant: false, selective: false, vectorized: true, selectiveLogic: 2,
+        constant: false, selective: true, vectorized: true, selectiveLogic: 2,
         key: ['/elf/i'], keysecondary: ['alone'], scanDepth: 0,
         position: 7, role: 2, depth: 0, order: -5, useProbability: true,
         excludeRecursion: true, preventRecursion: false, delayUntilRecursion: 1,
@@ -36,6 +36,16 @@ describe('native managed Worldbook writes', () => {
         addMemo: true, characterFilter: { isExclude: false, names: [], tags: [] },
       } },
     });
+  });
+
+  it.each([
+    ['constant', false], ['vectorized', true],
+  ])('writes the native selective switch for %s entries with no secondary keywords', (type, selective) => {
+    const target = {
+      ...projectedWorldbookEntry(),
+      strategy: { type, keys: ['red'], keys_secondary: { logic: 'and_any', keys: [] }, scan_depth: 'same_as_global' },
+    };
+    expect(materializeManagedWorldbookRaw([target], null).entries).toMatchObject({ 1: { selective, keysecondary: [] } });
   });
 
   it('replaces the membership and Workshop metadata while retaining stored fields of surviving UIDs', () => {

@@ -411,6 +411,31 @@ describe('Workshop apply Worldbook submissions', () => {
     expect(host.writesOf('editWorldbook')).toEqual([]);
   });
 
+  it('refuses a queued native probability change in preflight and before the TauriTavern flush', async () => {
+    const stored = persistedWorldbookEntry({ useProbability: false, probability: 17 });
+    const before = { entries: { 1: stored } };
+    const host = worldbookHost('Managed', before);
+    const queued = { entries: { 1: { ...stored, useProbability: true } } };
+    host.worldInfoCache.set('Managed', queued);
+    const flushWorldInfoSaves = vi.fn(async () => { host.server.worldbooks.set('Managed', queued); });
+    const bridge = createWorkshopTavernOwnerBridge(host.window, undefined, async () => ({
+      ...await host.loadWorldInfoModule(), flushWorldInfoSaves,
+    }));
+    const writers = operations(bridge.applyWorldbookWrites);
+    const raw = requireCanonicalJson(before);
+    const conflict = {
+      ...MUTATION_CONFLICT, conflict: 'cache-diverged',
+      cacheConflict: { differences: [{ scope: 'entry', uid: 1, field: 'useProbability' }] },
+    };
+
+    await expect(writers.checkWorldbookCache!('Managed', raw)).rejects.toMatchObject(conflict);
+    await expect(writers.createOrReplaceWorldbook!(
+      'Managed', [projectedWorldbookEntry({ probability: 100 })], { render: 'debounced' }, raw,
+    )).rejects.toMatchObject(conflict);
+    expect(flushWorldInfoSaves).not.toHaveBeenCalled();
+    expect(host.requestPaths()).not.toContain('/api/worldinfo/edit');
+  });
+
   function delayNativeRead(host: OwnerHost, name: string) {
     let respond!: () => void;
     host.hooks.respond = (request) => {
@@ -960,14 +985,29 @@ describe('Workshop Tavern lifecycle bridge', () => {
     expect(bridge).not.toHaveProperty('getExtensionStatus');
   });
 
-  it.each(['context', 'native-module'] as const)(
-    'writes partial managed Regex updates using %s refresh with same-name IDs after capturing a different editor chat', async (refreshSource) => {
+  it.each([
+    { refreshSource: 'context', withJsonData: true },
+    { refreshSource: 'native-module', withJsonData: false },
+  ])(
+    'writes partial managed Regex updates using $refreshSource refresh with same-name IDs and json_data=$withJsonData', async ({ refreshSource, withJsonData }) => {
     // Items a write cannot address stay in place, exactly as stored.
+    const unrelated = [
+      { scriptName: 'Third-party without an ID' },
+      { scriptName: 'Third-party with an empty ID', id: '' },
+      { scriptName: 'Third-party with a null ID', id: null },
+      'not a Regex',
+    ];
     const originalRegexes: unknown[] = [{
       id: 'existing',
       scriptName: 'Managed',
       hostOnly: { preserve: true },
-    }, { scriptName: 'Third-party without an ID' }, 'not a Regex'];
+    }, ...unrelated];
+    // Selecting a character opens the native Regex panel, which assigns UUIDs only in memory.
+    const renderRegexPanel = (rules: unknown[]) => rules.map((rule) => (
+      typeof rule === 'object' && rule !== null && !('id' in rule && rule.id)
+        ? { ...rule, id: crypto.randomUUID() }
+        : rule
+    ));
     let persistedRegexes: unknown[] = structuredClone(originalRegexes);
     const persistenceEvents: string[] = [];
     let persistencePending = false;
@@ -982,16 +1022,11 @@ describe('Workshop Tavern lifecycle bridge', () => {
           name: '《道渊》v5.3',
           avatar: '《道渊》v5.31.png',
           chat: 'current-chat',
-          // SillyTavern's Regex panel assigns an ID in memory only; it must never be saved.
-          data: { extensions: { regex_scripts: [
-            originalRegexes[0],
-            { scriptName: 'Third-party without an ID', id: 'assigned-in-memory' },
-            originalRegexes[2],
-          ] } },
-          json_data: JSON.stringify({
+          data: { extensions: { regex_scripts: renderRegexPanel(originalRegexes) } },
+          ...(withJsonData && { json_data: JSON.stringify({
             chat: 'current-chat',
             data: { extensions: { regex_scripts: originalRegexes } },
-          }),
+          }) }),
         },
       },
       extensionSettings: {
@@ -1013,7 +1048,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
         avatar: '《道渊》v5.31.png',
         chat: 'current-chat',
         data,
-        json_data: JSON.stringify({ chat: 'current-chat', data }),
+        ...(withJsonData && { json_data: JSON.stringify({ chat: 'current-chat', data }) }),
       };
     };
     const selectCharacterById = async (
@@ -1025,9 +1060,12 @@ describe('Workshop Tavern lifecycle bridge', () => {
       expect(options).toEqual({ switchMenu: false });
       persistenceEvents.push('select');
       const character = (context.characters as Record<number, {
-        json_data: string;
+        json_data?: string;
+        data: { extensions: { regex_scripts: unknown[] } };
       }>)[characterId]!;
-      setCharacterEditorJsonData(character.json_data);
+      const { extensions } = character.data;
+      extensions.regex_scripts = renderRegexPanel(extensions.regex_scripts);
+      if (character.json_data !== undefined) setCharacterEditorJsonData(character.json_data);
     };
     const reloadCurrentChat = async () => {
       expect(persistenceEvents).toEqual([
@@ -1132,10 +1170,10 @@ describe('Workshop Tavern lifecycle bridge', () => {
         rawRegexes: unknown[];
       }>
     )();
-    expect(afterAddition).toMatchObject({ rawRegexes: [
+    expect(afterAddition.rawRegexes).toStrictEqual([
       ...originalRegexes,
       { id: 'new-managed', scriptName: 'Managed', disabled: false },
-    ] });
+    ]);
     persistenceEvents.length = 0;
 
     await (
@@ -1149,10 +1187,9 @@ describe('Workshop Tavern lifecycle bridge', () => {
       updates: [],
       managedOrderIds: ['new-managed', 'existing'],
     });
-    expect(persistedRegexes).toEqual([
+    expect(persistedRegexes).toStrictEqual([
       { id: 'new-managed', scriptName: 'Managed', disabled: false },
-      originalRegexes[1],
-      originalRegexes[2],
+      ...unrelated,
       originalRegexes[0],
     ]);
     expect(persistenceEvents).toEqual(['merge', 'readback', 'refresh', 'select', 'reload']);
@@ -1257,19 +1294,25 @@ describe('Workshop Tavern lifecycle bridge', () => {
       const characters = context.characters as Record<number, Record<string, unknown>>;
       characters[1]!.avatar = 'replacement.png';
     }],
-    ['raw Regex state', (context: Record<string, unknown>) => {
-      const characters = context.characters as Record<number, {
-        data: { extensions: { regex_scripts: unknown[] } };
-      }>;
-      characters[1]!.data.extensions.regex_scripts.push({
+    ['raw Regex state', (_context: Record<string, unknown>, regexes: Record<string, unknown>[]) => {
+      regexes.push({
         id: 'local-change',
         scriptName: 'Local change',
       });
     }],
+    ['unrelated Regex ID', (_context: Record<string, unknown>, regexes: Record<string, unknown>[]) => {
+      regexes[1]!.id = 'user-entered-id';
+    }],
+    ['unrelated Regex replacement', (_context: Record<string, unknown>, regexes: Record<string, unknown>[]) => {
+      Object.assign(regexes[1]!, { id: crypto.randomUUID(), replaceString: 'edited in Tavern' });
+    }],
   ] as const)(
     'rejects changed captured character %s before persistence',
     async (_caseName, change) => {
-      const originalRegexes = [{ id: 'managed', scriptName: 'Managed' }];
+      const originalRegexes: Record<string, unknown>[] = [
+        { id: 'managed', scriptName: 'Managed' },
+        { id: null, scriptName: 'Unrelated', replaceString: 'stored' },
+      ];
       const context: Record<string, unknown> = {
         characterId: 1,
         characters: {
@@ -1297,7 +1340,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
         target: { sessionIndex: 1, avatar: 'target.png' },
         rawRegexes: structuredClone(originalRegexes),
       };
-      change(context);
+      change(context, originalRegexes);
 
       await expect((bridge.mutateWorkshopCharacterRegexes as (
         input: unknown,
@@ -1337,6 +1380,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
     ['reload rejection', 'reload', null, ['merge', 'refresh', 'select', 'reload']],
     ['current memory desynchronization', 'memory', { reason: 'character-response-invalid' }, ['merge', 'refresh']],
     ['editor JSON desynchronization', 'json-data', { reason: 'character-response-invalid' }, ['merge', 'refresh', 'select', 'reload']],
+    ['host-assigned ID copied into editor JSON', 'json-data-id', { reason: 'character-response-invalid' }, ['merge', 'refresh', 'select', 'reload']],
     ['editor desynchronization', 'editor', { reason: 'character-response-invalid' }, ['merge', 'refresh', 'select', 'reload']],
   ] as const)('fails closed for character persistence %s', async (
     _caseName,
@@ -1346,7 +1390,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
   ) => {
     const hostFailure = new Error('host command failed');
     const hostSteps: string[] = [];
-    const rawRegexes = [{ id: 'managed', scriptName: 'Managed' }];
+    const rawRegexes = [{ id: 'managed', scriptName: 'Managed' }, { id: null, scriptName: 'Third-party' }];
     let persistedRegexes = JSON.parse(JSON.stringify(rawRegexes)) as unknown[];
     let readCount = 0;
     const fetch = async (pathname: string, init: RequestInit) => {
@@ -1428,12 +1472,14 @@ describe('Workshop Tavern lifecycle bridge', () => {
         const nextData = {
           extensions: { regex_scripts: structuredClone(persistedRegexes) },
         };
+        const cardData = failure === 'json-data' ? data : structuredClone(nextData);
+        if (failure === 'json-data-id') {
+          cardData.extensions.regex_scripts[1] = { ...rawRegexes[1], id: crypto.randomUUID() };
+        }
         (context.characters as Record<number, unknown>)[1] = {
           avatar: 'target.png',
           data: nextData,
-          json_data: failure === 'json-data'
-            ? JSON.stringify({ data })
-            : JSON.stringify({ data: nextData }),
+          json_data: JSON.stringify({ data: cardData }),
         };
       }
       if (failure === 'identity') context.characterId = 2;
@@ -2385,9 +2431,12 @@ describe('Workshop Tavern lifecycle bridge', () => {
       type, keys: ['first'], keys_secondary: { logic: 'and_any', keys: ['secondary'] }, scan_depth: 'same_as_global',
     } };
     await ownerBridge(host).createOrReplaceWorldbook!('Primary', [target], { render: 'debounced' }, before);
-    expect(host.server.worldbooks.get('Primary')).toMatchObject({ entries: { 1: { keysecondary: ['secondary'] } } });
+    expect(host.server.worldbooks.get('Primary')).toMatchObject({ entries: { 1: {
+      constant: type === 'constant', vectorized: type === 'vectorized', selective: type !== 'constant',
+      keysecondary: ['secondary'], selectiveLogic: 0,
+    } } });
     await expect(ownerBridge(host).getWorldbook!('Primary')).resolves.toMatchObject([{
-      strategy: { type, keys_secondary: { keys: type === 'selective' ? ['secondary'] : [] } },
+      strategy: { type, keys_secondary: { keys: type === 'constant' ? [] : ['secondary'] } },
     }]);
   });
 

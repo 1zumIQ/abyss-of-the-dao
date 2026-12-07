@@ -29,6 +29,7 @@ import {
   isWorkshopTavernEntryInventoryContainedV1,
   isWorkshopTavernEntryInventoryExactV1,
   isWorkshopTavernPlanReleaseExactV1,
+  observableWorkshopTavernWorldbookSecondaryKeys,
   projectWorkshopTavernRegexObservableV1,
   projectWorkshopTavernRegexObservableV2,
   projectWorkshopTavernObservableV2ToV1,
@@ -1355,6 +1356,14 @@ describe('Workshop Tavern protocol codecs', () => {
       expect(encoded.schemaVersion).toBe(11);
       expect(workshopTavernHostMessageCodec.decode(encoded).data).toMatchObject({ evidence: bounded });
     });
+  });
+
+  it.each([
+    ['selective', ['blue']],
+    ['vectorized', ['blue']],
+    ['constant', []],
+  ] as const)('retains the secondary keywords used by a %s entry', (strategy, expected) => {
+    expect(observableWorkshopTavernWorldbookSecondaryKeys(strategy, ['blue'])).toEqual(expected);
   });
 
   it('defines built-in identity from Tavern-observable behavior only', () => {
