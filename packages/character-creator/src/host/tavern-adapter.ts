@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { getOpeningCardIdentity } from '@daoyuan/card-data/opening';
 import { OPENING_CORE_VERSIONS, formatCardCoreVersionLabel } from '@daoyuan/content/versioning/cards';
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
-import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { connectTavernHost, type HostOperationScope, type TavernHost } from '@daoyuan/tavern-runtime/host-operations';
 import { jsonObjectSchema, openingCompletionCodec, OPENING_OWNERSHIP_KEY, openingMessageSchema, openingTargetSchema, type OpeningTarget } from '../persistence/contracts';
 import type { OpeningMvuCommand } from './mvu-update';
@@ -105,7 +105,6 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
     return { target, message, reply, messageCount: list.length - 1, metadata,
       worldbookName: z.string().min(1).nullable().parse(metadata.world_info ?? null) };
   };
-  // Unbinding saves the entire live chat, including messages written by other extensions.
   const canUnbindChatWorldbook = async (scope: HostOperationScope, expectedWorldbook: string): Promise<boolean> => {
     try {
       const before = currentChat();
@@ -114,14 +113,15 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
       scope.throwIfEnded();
       const list = z.array(z.json()).min(2).parse(raw);
       const header = chatHeaderSchema.parse(list[0]);
-      const persistedMetadata = persistedChatMetadata(header.chat_metadata);
+      const persistedMetadata = header.chat_metadata;
       const after = currentChat();
-      if (canonicalizeJson(after.target) !== canonicalizeJson(before.target)) return false;
-      const liveMetadata = persistedChatMetadata(after.state.chatMetadata);
+      if (!canonicalJsonEquals(after.target, before.target)) return false;
+      const liveMetadata = jsonObjectSchema.parse(openingMemoryJsonSchema.parse(after.state.chatMetadata));
       if (liveMetadata.world_info !== expectedWorldbook) return false;
+      if (!Object.hasOwn(persistedMetadata, 'lastInContextMessageId')) delete liveMetadata.lastInContextMessageId;
       const liveMessages = z.array(openingMemoryJsonSchema).safeParse(after.chat);
-      return liveMessages.success && canonicalizeJson(persistedMetadata) === canonicalizeJson(liveMetadata)
-        && canonicalizeJson(list.slice(1)) === canonicalizeJson(liveMessages.data);
+      return liveMessages.success && canonicalJsonEquals(persistedMetadata, liveMetadata)
+        && canonicalJsonEquals(list.slice(1), liveMessages.data);
     } catch {
       scope.throwIfEnded();
       console.warn('Could not verify the saved chat before unlinking its opening guide.');
@@ -155,8 +155,9 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
     unbindOpeningWorldbook: async (scope: HostOperationScope, name: string, includeChat = true): Promise<void> => {
       if (includeChat && recordSchema.parse(host.readChatState().chatMetadata).world_info === name
         && await canUnbindChatWorldbook(scope, name)) {
+        // Helper's setChatLorebook awaits saveMetadata(), which saves the full chat
+        // in SillyTavern and only its header in TauriTavern.
         await host.setChatWorldbook(scope, null);
-        await host.saveChat(scope);
       }
       // Inspect bindings only, never load the other books' contents.
       const globalBooks = z.array(z.string()).parse(host.readGlobalWorldbookNames());
