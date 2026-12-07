@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { createOpeningDraft } from '@daoyuan/domain/opening/draft';
+import { OPENING_TEXT_MAX_LENGTH } from '@daoyuan/domain/opening/contracts';
 import { OPENING_CORE_VERSIONS, formatCardCoreVersionLabel } from '@daoyuan/content/versioning/cards';
 import { createHostOperationScope } from '@daoyuan/tavern-runtime/host-operations';
 import { createCharacterCreatorSession } from './character-creator-host';
@@ -374,6 +375,57 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     expect(f.state.generated).toBe(2); expect(f.state.appended).toBe(1); expect(f.state.parsed).toBe(1);
     expect(resumed.pending()).toBeNull(); resumed.dispose();
     expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern opening start failed'), expect.anything());
+  });
+  it.each(['blank response', 'unclassified adapter rejection'])('recovers the same saved opening after a %s', async failure => {
+    captureConsoleErrors();
+    const f = await hostFixture();
+    f.draft.opening = { kind: 'generated', scene: '山门' };
+    const generate = vi.spyOn(f.adapter, 'generate');
+    if (failure === 'blank response') generate.mockResolvedValueOnce(' \t\n');
+    else generate.mockRejectedValueOnce(new Error('Provider unavailable'));
+    const error = await f.host.start(f.draft, 4).catch((error: unknown) => error);
+    expect(creatorFailureOf(error, 'The operation did not complete. Retry.', { operation: 'start-opening', outcome: 'opening-pending' }))
+      .toMatchObject({ reason: 'host.generate', outcome: 'opening-awaiting-generation' });
+    const attemptId = f.host.pending()!.attemptId;
+    const receipt = { data: { attemptId } };
+    expect(f.server()).toMatchObject([{}, { extra: { daoyuanOpeningSetup: receipt } }]);
+    expect((f.server()[1] as OpeningMessage).extra).not.toHaveProperty('daoyuanOpening');
+    expect(f.state).toMatchObject({ appended: 0, parsed: 0 });
+    f.host.dispose();
+    const resumed = await createCharacterCreatorSession(f.adapter, window);
+    expect(resumed.pending()).toMatchObject({ attemptId, firstText: null });
+    expect(await resumed.inspectRecoveryAction()).toBe('generate');
+    const text = '  青禾走进山门。\n\n  ';
+    generate.mockResolvedValueOnce(text);
+    await resumed.resume();
+    expect(generate).toHaveBeenCalledTimes(2);
+    expect(f.state).toMatchObject({ appended: 1, parsed: 1 });
+    expect(f.server()).toMatchObject([{}, { extra: { daoyuanOpening: receipt } },
+      { mes: expect.stringContaining(text), extra: { daoyuanOpeningReply: receipt } }]);
+    expect(await createOpeningRecoveryStore(window, openingDraftKey(resumed.target!)).load()).toBeNull();
+    resumed.dispose();
+  });
+
+  it('rejects a blank fixed opening before saving its setup', async () => {
+    const f = await hostFixture();
+    f.draft.opening = { kind: 'fixed', text: ' \n' };
+    await expect(f.host.start(f.draft, 4)).rejects.toMatchObject({ code: 'openingTextEmpty' });
+    expect(f.host.pending()).toBeNull();
+    expect((f.server()[1] as OpeningMessage).extra).not.toHaveProperty('daoyuanOpeningSetup');
+    f.host.dispose();
+  });
+
+  it.each([
+    ['oversized text', '字'.repeat(OPENING_TEXT_MAX_LENGTH + 1), 'openingTextTooLong'],
+    ['creator placeholder', '[重塑仙缘]', 'openingTextCreatorPlaceholder'],
+  ])('keeps generated %s out of the checkpoint and chat', async (_label, text, code) => {
+    const f = await hostFixture();
+    f.draft.opening = { kind: 'generated', scene: '' };
+    vi.spyOn(f.helper, 'generate').mockResolvedValueOnce(text);
+    await expect(f.host.start(f.draft, 4)).rejects.toMatchObject({ code });
+    expect(f.host.pending()).toMatchObject({ firstText: null });
+    expect(f.state.appended).toBe(0);
+    f.host.dispose();
   });
   it('gives each generation its own cancellation ID on retry', async () => {
     const f = await hostFixture();
