@@ -1296,10 +1296,13 @@ function confirmCurrentCharacterRegexState(
   }
 
   const refreshedCard = readCharacterCardView(refreshed.character);
-  const refreshedRegexes = readCharacterCardRegexScripts(refreshed.character);
+  const cardRegexes = readCharacterCardRegexScripts(refreshed.character);
+  // A stripped card exposes the live Regex array that the native panel assigns IDs to.
+  const refreshedRegexes = typeof refreshedCard === 'string'
+    ? cardRegexes
+    : withoutHostAssignedRegexIds(cardRegexes, persistedExpected);
   if (
-    refreshedRegexes === undefined
-    || !Array.isArray(refreshedRegexes)
+    !Array.isArray(refreshedRegexes)
     || !sameHostValue(refreshedRegexes, persistedExpected)
   ) {
     throw new WorkshopTavernHostError(
