@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { compileFixtureStyles, startStaticReactSpa, type StaticReactSpa } from '@daoyuan/config/testing/browser-fixture';
-import { bounds, expectAligned, expectContainedHorizontally } from '@daoyuan/config/testing/browser-geometry';
+import { bounds, expectAligned, expectContainedHorizontally, expectNoOverflow } from '@daoyuan/config/testing/browser-geometry';
 import { translate } from '@daoyuan/i18n/core';
 
 import { registryMessages } from '../src/messages/index';
@@ -18,6 +18,27 @@ test.beforeAll(async () => {
 test.afterAll(async () => { await fixture?.close(); });
 
 const t = (key: keyof typeof registryMessages.en) => translate(registryMessages, 'en', key);
+
+test('a card without a thumbnail shows its version once on the placeholder', async ({ page }) => {
+  await page.goto(fixture.origin);
+  const card = page.getByRole('article').first();
+  await card.hover();
+  const version = card.getByText('v1.0.0', { exact: true });
+  await expect(version).toHaveCount(1);
+  await expect(version).toBeVisible();
+  await expect(version).toHaveAttribute('title', 'v1.0.0');
+});
+
+test('a long search stays readable and removable inside its filter chip', async ({ page }) => {
+  const query = 'ReleaseNote'.repeat(7);
+  await page.goto(`${fixture.origin}/?query=${query}`);
+  const filters = page.getByRole('group', { name: t('active_filters') });
+  const chip = filters.getByRole('button').filter({ hasText: query });
+  await expectNoOverflow(chip);
+  await expectContainedHorizontally(chip, filters);
+  await chip.click();
+  await expect(filters).toBeHidden();
+});
 
 test('the directory title keeps its work count inside a narrow main column', async ({ page }) => {
   await page.goto(fixture.origin);
