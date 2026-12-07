@@ -796,20 +796,66 @@ describe('character creator redesigned workspace', () => {
     await waitFor(() => expect(view.getByRole('button', { name: ccText('Start game') }).hasAttribute('disabled')).toBe(false));
   });
 
-  it('closes the sheet on a Start failure and moves focus to the error', async () => {
+  it.each([
+    ['wide overview', 1], ['narrow dock', 0], ['overview sheet', 1],
+  ] as const)('ignores the second click after a fast refusal in the %s and allows a deliberate retry', async (surface, retryDetail) => {
+    if (surface !== 'wide overview') useNarrowFrame();
+    const values = createOpeningDraft(); values.protagonist.name = 'Lin';
+    const refusal = 'The initial message cannot be replaced safely. The opening was stopped.';
+    const start = vi.fn().mockRejectedValue(new CreatorError(refusal));
+    const view = renderCreator(values, directory, {
+      target: openingTargetSchema.parse(openingFixture.data.pending.target), initialDraft: { values, step: 3, pending: null }, start,
+    });
+    await nextTick();
+    let controls = view;
+    if (surface === 'overview sheet') {
+      await clickAndRender(view.getByRole('button', { name: ccText('Open opening overview') }));
+      controls = within(view.getByRole('dialog'));
+    }
+    const name = ccText('Start game');
+    fireEvent.click(controls.getByRole('button', { name }), { detail: 1 });
+    const error = await view.findByText(ccText(refusal));
+    if (surface === 'overview sheet') {
+      await waitFor(() => expect(error.closest(':focus')).toBeTruthy());
+      expect(view.queryByRole('dialog')).toBeNull();
+    }
+    const retry = view.getByRole('button', { name });
+    expect(retry.hasAttribute('disabled')).toBe(false);
+    fireEvent.click(retry, { detail: 2 });
+    expect(start).toHaveBeenCalledOnce();
+    fireEvent.click(retry, { detail: retryDetail });
+    expect(start).toHaveBeenCalledTimes(2);
+  });
+
+  it('announces Start progress in the open sheet until a failure takes focus', async () => {
     useNarrowFrame();
     const values = createOpeningDraft(); values.protagonist.name = 'Lin';
+    const record = openingPendingSchema.parse({ ...openingFixture.data.pending, layout: 'two-message', values, firstText: null, setupText: 'Lin' });
+    let pending: ReturnType<CharacterCreatorHost['pending']> = null;
+    let notify!: Parameters<CharacterCreatorHost['subscribe']>[0];
     const refusal = 'The initial message cannot be replaced safely. The opening was stopped.';
     let refuse!: (error: unknown) => void;
     const view = renderCreator(values, directory, {
-      target: openingTargetSchema.parse(openingFixture.data.pending.target), initialDraft: { values, step: 3, pending: null },
+      target: record.target, initialDraft: { values, step: 3, pending }, pending: () => pending,
+      subscribe: (listener) => { notify = listener; return () => {}; },
       start: () => new Promise((_, reject) => { refuse = reject; }),
     });
     await nextTick();
     await clickAndRender(view.getByRole('button', { name: ccText('Open opening overview') }));
-    await clickAndRender(within(view.getByRole('dialog')).getByRole('button', { name: ccText('Start game') }));
+    const sheet = within(view.getByRole('dialog'));
+    await clickAndRender(sheet.getByRole('button', { name: ccText('Start game') }));
+    pending = record; notify({ type: 'pending-changed' });
+    notify({ type: 'progress', message: { key: 'Preparing the first story turn.' } });
+    notify({ type: 'operation-state', cancellable: true });
+    await nextTick();
+    expect(sheet.getByRole('status').textContent).toBe(ccText('Preparing the first story turn.'));
+    expect(sheet.queryByText(ccText('Complete the unfinished opening above before editing or starting again.'))).toBeNull();
+    expect(sheet.getByRole('button', { name: ccText('Starting story…') }).hasAttribute('disabled')).toBe(true);
+    expect(sheet.getByRole('button', { name: ccText('Stop') })).toBeTruthy();
     refuse(new CreatorError(refusal));
-    await waitFor(() => expect(document.activeElement?.textContent).toContain(ccText(refusal)));
+    const recovery = within(await view.findByRole('region', { name: ccText('The previous opening is incomplete') }));
+    await waitFor(() => expect(document.activeElement).toBe(recovery.getByRole('status')));
+    expect(recovery.getByRole('status').textContent).toContain(ccText(refusal));
     expect(view.queryByRole('dialog')).toBeNull();
   });
 
