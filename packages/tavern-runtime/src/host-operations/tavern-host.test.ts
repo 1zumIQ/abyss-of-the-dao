@@ -335,6 +335,21 @@ describe('Tavern host connection', () => {
     await missing;
   });
 
+  it('honors a failed target check even on the poll that first finds MVU ready', async () => {
+    vi.useFakeTimers();
+    installTavern();
+    const host = connectTavernHost(window);
+    const lost = new Error('Target changed');
+    let active = true;
+    const ready = expect(host.waitForMvu(createHostOperationScope({ operation: 'opening start' }), {
+      assertTarget: () => { if (!active) throw lost; },
+    })).rejects.toBe(lost);
+    active = false;
+    Object.assign(window, { Mvu: {} });
+    await vi.advanceTimersByTimeAsync(100);
+    await ready;
+  });
+
   it('validates MVU commands through its own frame event', async () => {
     const tavern = installTavern();
     const host = connectTavernHost(window);
