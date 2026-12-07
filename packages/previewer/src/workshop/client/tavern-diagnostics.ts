@@ -2,8 +2,9 @@
 
 import {
   workshopTavernFailureDiagnosticSchemaV6,
-  workshopTavernFailureEvidenceSchemaV2,
-  type WorkshopTavernFailureEvidenceV2,
+  workshopTavernFailureEvidenceSchemaV3,
+  type WorkshopTavernCacheConflictDifferenceV1,
+  type WorkshopTavernFailureEvidenceV3,
 } from '@daoyuan/domain/tavern';
 
 import {
@@ -305,16 +306,31 @@ function omitted(section: Readonly<{ issueCount: number }>): string {
   return `omitted (schema-invalid, ${section.issueCount} issue${section.issueCount === 1 ? '' : 's'})`;
 }
 
+function formatCacheConflictDifference(difference: WorkshopTavernCacheConflictDifferenceV1, baseline: 'persisted' | 'superseded'): string {
+  const change = {
+    'cached-only': 'cached only',
+    'expected-only': `${baseline} only`,
+    'changed': 'changed',
+    'shape-mismatch': 'shape differs',
+    'uncomparable': 'could not be compared',
+  }[difference.change];
+  const subject = difference.scope === 'book' ? 'book level'
+    : difference.uid === null ? 'entry unreadable UID' : `entry UID ${difference.uid}`;
+  if (!('field' in difference)) return difference.scope === 'book' ? `${subject}: document ${change}` : `${subject} (${change})`;
+  const field = difference.field === null ? 'unrepresentable field' : `field ${difference.field}`;
+  return `${subject}${difference.scope === 'book' ? ': ' : ', '}${field} (${change})`;
+}
+
 /**
- * Locale-free lines for the Tavern runtime's v8 failure evidence. Null means
+ * Locale-free lines for the Tavern runtime's failure evidence. Null means
  * the host could not send it; a section the host marked omitted says so.
  */
 function formatWorkshopTavernHostEvidence(input: unknown): string {
   if (input === undefined) return '';
   if (input === null) return 'Tavern evidence: unavailable (sent by an older Tavern runtime, or no result arrived)';
-  const parsed = workshopTavernFailureEvidenceSchemaV2.safeParse(input);
+  const parsed = workshopTavernFailureEvidenceSchemaV3.safeParse(input);
   if (!parsed.success) return 'Tavern evidence: unavailable';
-  const { ledger, persistence, verification, hostRead } = parsed.data;
+  const { ledger, persistence, verification, hostRead, cacheConflict } = parsed.data;
   const lines: string[] = [];
   if (ledger !== undefined) {
     lines.push(`Tavern Ledger: ${ledger.status === 'read'
@@ -356,6 +372,21 @@ function formatWorkshopTavernHostEvidence(input: unknown): string {
       if (hostRead.omittedRequestCount > 0) lines.push(`Tavern host requests omitted: ${hostRead.omittedRequestCount}`);
     }
   }
+  if (cacheConflict?.status === 'omitted') {
+    lines.push(`Tavern Worldbook cache conflict: ${omitted(cacheConflict)}`);
+  } else if (cacheConflict !== undefined) {
+    const baseline = cacheConflict.baseline ?? 'persisted';
+    const counts = cacheConflict.entryCounts;
+    const summary = counts === undefined ? 'recorded'
+      : `cached ${counts.cached} entries, ${baseline === 'superseded' ? 'superseded revision' : 'persisted'} ${counts.expected} entries`;
+    lines.push(`Tavern Worldbook cache conflict: ${summary}${baseline === 'superseded' ? ' (vs superseded revision)' : ''}`);
+    cacheConflict.differences.forEach((difference, index) => {
+      lines.push(`Tavern Worldbook cache difference ${index + 1}: ${formatCacheConflictDifference(difference, baseline)}`);
+    });
+    if (cacheConflict.truncated) {
+      lines.push('Tavern Worldbook cache differences truncated: more differences omitted');
+    }
+  }
   return lines.length === 0 ? 'Tavern evidence: none recorded for this failure' : lines.join('\n');
 }
 
@@ -364,7 +395,7 @@ export type WorkshopLocalPreviewFailureDetails = WorkshopFailureDetailsData & Re
   evidence?: WorkshopTavernApplyPlanFailureEvidenceV1;
   evidenceOmission?: WorkshopTavernApplyEvidenceOmissionV1;
   /** The Tavern runtime's failure evidence; null when the host could not send it. */
-  hostEvidence?: WorkshopTavernFailureEvidenceV2 | null;
+  hostEvidence?: WorkshopTavernFailureEvidenceV3 | null;
   /** The Tavern Scripts release the connected host announced, when it was connected. */
   hostRelease?: string;
 }>;

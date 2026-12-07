@@ -354,7 +354,19 @@ describe('Workshop apply Worldbook submissions', () => {
     {
       outcome: 'refuses', change: 'stages a local edit',
       view: (entry: Record<string, unknown>) => Object.assign(entry, { content: 'edited in Tavern' }),
-      settled: { error: MUTATION_CONFLICT }, persisted: 'old', cached: 'edited in Tavern',
+      settled: {
+        error: {
+          ...MUTATION_CONFLICT,
+          conflict: 'cache-diverged',
+          cacheConflict: {
+            status: 'recorded',
+            entryCounts: { cached: 1, expected: 1 },
+            differences: [{ scope: 'entry', change: 'changed', uid: 1, field: 'content' }],
+            truncated: false,
+          },
+        },
+      },
+      persisted: 'old', cached: 'edited in Tavern',
     },
   ])('$outcome a cold-loaded book after the native editor $change', async ({ view, settled, persisted, cached }) => {
     const before = { entries: { 1: persistedWorldbookEntry({ content: 'old' }) } };
@@ -370,16 +382,36 @@ describe('Workshop apply Worldbook submissions', () => {
     expect(host.worldInfoCache.get('Managed')).toMatchObject({ entries: { 1: { content: cached } } });
   });
 
-  it.each([
-    { outcome: 'admits', change: 'is unchanged', edit: () => {}, settled: { value: false }, persisted: 'C', cached: 'C' },
-    {
-      outcome: 'refuses', change: 'holds a local edit',
-      edit: (entry: Record<string, unknown>) => Object.assign(entry, { content: 'edited in Tavern' }),
-      settled: { error: MUTATION_CONFLICT }, persisted: 'B', cached: 'edited in Tavern',
-    },
-  ])('$outcome the next write over a late native read of the replaced book that $change', async ({ edit, settled, persisted, cached }) => {
-    const before = { entries: { 1: persistedWorldbookEntry({ content: 'A' }) } };
+  it('checks the Worldbook cache read-only in preflight with the same tolerance and conflict evidence', async () => {
+    const before = { entries: { 1: persistedWorldbookEntry({ content: 'old', triggers: ['swipe', 'normal'] }) } };
     const host = worldbookHost('Managed', before);
+    const writers = writersOf(host, 'apply');
+    const fingerprint = requireCanonicalJson(before);
+
+    // Cold cache passes without writing.
+    await expect(writers.checkWorldbookCache!('Managed', fingerprint)).resolves.toBeUndefined();
+    // Editor-normalized working copy passes.
+    const shown = await host.loadWorldInfo('Managed') as { entries: Record<string, Record<string, unknown>> };
+    shown.entries[1]!.triggers = ['normal', 'swipe'];
+    await expect(writers.checkWorldbookCache!('Managed', fingerprint)).resolves.toBeUndefined();
+    // Stale/extra entry in cache refuses with bounded UID/side evidence and zero edits.
+    shown.entries[2] = persistedWorldbookEntry({ uid: 2, content: 'stale extra entry' });
+    await expect(settle(writers.checkWorldbookCache!('Managed', fingerprint))).resolves.toMatchObject({
+      error: {
+        ...MUTATION_CONFLICT,
+        conflict: 'cache-diverged',
+        cacheConflict: {
+          status: 'recorded',
+          entryCounts: { cached: 2, expected: 1 },
+          differences: [{ scope: 'entry', change: 'cached-only', uid: 2 }],
+          truncated: false,
+        },
+      },
+    });
+    expect(host.writesOf('editWorldbook')).toEqual([]);
+  });
+
+  function delayNativeRead(host: OwnerHost, name: string) {
     let respond!: () => void;
     host.hooks.respond = (request) => {
       if (request.pathname !== '/api/worldinfo/get') return undefined;
@@ -387,21 +419,221 @@ describe('Workshop apply Worldbook submissions', () => {
       const response = jsonResponse(host.persisted(request));
       return new Promise((resolve) => { respond = () => resolve(response); });
     };
-    // The native read starts with A on disk and answers after Workshop wrote B.
-    const nativeRead = host.loadWorldInfo('Managed');
-    const writers = writersOf(host, 'apply');
-    await writers.createOrReplaceWorldbook!(
-      'Managed', [projectedWorldbookEntry({ content: 'B' })], {}, requireCanonicalJson(before),
-    );
-    const written = host.server.worldbooks.get('Managed');
-    respond();
-    edit((await nativeRead as { entries: Record<string, Record<string, unknown>> }).entries[1]!);
+    const pending = host.loadWorldInfo(name);
+    return async () => {
+      respond();
+      return await pending as { entries: Record<string, Record<string, unknown>> };
+    };
+  }
 
-    await expect(settle(writers.createOrReplaceWorldbook!(
-      'Managed', [projectedWorldbookEntry({ content: 'C' })], {}, requireCanonicalJson(written),
-    ))).resolves.toMatchObject(settled);
-    expect(host.server.worldbooks.get('Managed')).toMatchObject({ entries: { 1: { content: persisted } } });
-    expect(await host.loadWorldInfo('Managed')).toMatchObject({ entries: { 1: { content: cached } } });
+  it('admits a late native read in primary switch preflight and submission with JSON.stringify fingerprints', async () => {
+    const before = { entries: { 1: { uid: 1, disable: false } } };
+    const host = worldbookHost('Primary', before);
+    const finishRead = delayNativeRead(host, 'Primary');
+    const writers = writersOf(host, 'apply');
+    const toggle = (enabled: boolean, raw: unknown) => writers.setWorkshopWorldbookEntriesEnabled!(
+      'Primary', [{ uid: 1, expectedEnabled: !enabled, enabled }], JSON.stringify(raw),
+    );
+    await toggle(false, before);
+    const written = host.server.worldbooks.get('Primary');
+    await finishRead();
+    expect(host.worldInfoCache.get('Primary')).toEqual(before);
+
+    await writers.checkWorldbookCache!('Primary', JSON.stringify(written));
+    await toggle(true, written);
+    expect(host.writesOf('editWorldbook')).toHaveLength(2);
+    expect(host.server.worldbooks.get('Primary')).toEqual(before);
+  });
+
+  it('does not admit a stale read against a double-encoded precondition', async () => {
+    const before = { entries: {} };
+    const host = worldbookHost('Managed', before);
+    const writers = writersOf(host, 'apply');
+    await writers.createOrReplaceWorldbook!('Managed', [projectedWorldbookEntry()], {}, JSON.stringify(before));
+    host.worldInfoCache.set('Managed', before);
+
+    const fingerprint = requireCanonicalJson(host.server.worldbooks.get('Managed'));
+    expect(await settle(writers.checkWorldbookCache!('Managed', JSON.stringify(fingerprint)))).toMatchObject({
+      error: { conflict: 'cache-diverged', cacheConflict: { differences: [{ scope: 'book', change: 'shape-mismatch' }] } },
+    });
+  });
+
+  it('checks a cold or matching cache without decoding either Worldbook revision', async () => {
+    const before = { entries: { 1: { uid: 1, disable: false } } };
+    const host = worldbookHost('Primary', before);
+    const writers = writersOf(host, 'apply');
+    const replaced = requireCanonicalJson(before);
+    await writers.setWorkshopWorldbookEntriesEnabled!('Primary', [{ uid: 1, expectedEnabled: true, enabled: false }], replaced);
+    const written = host.server.worldbooks.get('Primary') as typeof before;
+    // Canonicalizing a host object with an undefined member would parse its persisted JSON.
+    const baseline = { ...written, optional: undefined };
+    const serialized = JSON.stringify(baseline);
+    const parse = vi.spyOn(JSON, 'parse');
+    try {
+      host.worldInfoCache.delete('Primary');
+      await writers.checkWorldbookCache!('Primary', serialized);
+      await writers.checkWorldbookCache!('Primary', baseline);
+      host.worldInfoCache.set('Primary', written);
+      await writers.checkWorldbookCache!('Primary', baseline);
+      const decoded = parse.mock.calls.map(([raw]) => raw);
+      expect(decoded).not.toContain(serialized);
+      expect(decoded).not.toContain(replaced);
+    } finally {
+      parse.mockRestore();
+    }
+  });
+
+  it('remembers the replaced revision when the save updates the caller\'s raw object in place', async () => {
+    const before = { entries: { 1: persistedWorldbookEntry({ content: 'Before' }) } };
+    const host = worldbookHost('Managed', before);
+    const shown = await host.loadWorldInfo('Managed');
+    const writers = writersOf(host, 'apply');
+    await writers.createOrReplaceWorldbook!('Managed', [projectedWorldbookEntry({ content: 'After' })], {}, shown);
+    expect(shown).toMatchObject({ entries: { 1: { content: 'After' } } });
+    host.worldInfoCache.set('Managed', before);
+    await expect(writers.checkWorldbookCache!('Managed', JSON.stringify(host.server.worldbooks.get('Managed')))).resolves.toBeUndefined();
+  });
+
+  it.each([
+    { label: 'ordinary book', extra: {} },
+    { label: 'book with an unpaired surrogate in metadata', extra: { originalData: { name: '\uD800' } } },
+  ])('refuses a local edit made to a live object precondition while World Info is loading ($label)', async ({ extra }) => {
+    const before = { ...extra, entries: { 1: persistedWorldbookEntry({ content: 'Before' }) } };
+    const host = worldbookHost('Managed', before);
+    const shown = await host.loadWorldInfo('Managed') as { entries: Record<number, Record<string, unknown>> };
+    let releaseModule!: () => void;
+    const waitModule = new Promise<void>((resolve) => { releaseModule = resolve; });
+    const bridge = createWorkshopTavernOwnerBridge(host.window, undefined, async () => {
+      await waitModule;
+      return host.loadWorldInfoModule();
+    });
+    const writes = bridge.applyWorldbookWrites as {
+      createOrReplaceWorldbook: (name: unknown, entries: unknown, options: unknown, expected: unknown) => Promise<boolean>;
+    };
+    const pending = writes.createOrReplaceWorldbook('Managed', [projectedWorldbookEntry({ content: 'After' })], {}, shown);
+    shown.entries[1]!.content = 'Edited while loading';
+    releaseModule();
+    await expect(pending).rejects.toMatchObject({
+      conflict: 'cache-diverged',
+      cacheConflict: { differences: [{ scope: 'entry', change: 'changed', uid: 1, field: 'content' }] },
+    });
+    expect(host.writesOf('editWorldbook')).toHaveLength(0);
+    expect(shown.entries[1]!.content).toBe('Edited while loading');
+  });
+
+  it('snapshots a historical live object precondition before awaiting durable pre-write read', async () => {
+    const before = { entries: { 1: persistedWorldbookEntry({ content: 'Before' }) } };
+    const host = worldbookHost('Managed', before);
+    const shown = await host.loadWorldInfo('Managed') as { entries: Record<number, Record<string, unknown>> };
+    const realFetch = host.window.fetch;
+    let releaseRead!: () => void;
+    const waitRead = new Promise<void>((resolve) => { releaseRead = resolve; });
+    host.window.fetch = async (input, init) => {
+      if (String(input).endsWith('/api/worldinfo/get')) await waitRead;
+      return realFetch(input, init);
+    };
+    const writers = writersOf(host, 'historical');
+    const pending = writers.createOrReplaceWorldbook!('Managed', [projectedWorldbookEntry({ content: 'Workshop' })], {}, shown);
+    // A native save updates both the live object and persisted book during the durable read.
+    shown.entries[1]!.content = 'Native saved';
+    host.server.worldbooks.set('Managed', structuredClone(shown));
+    releaseRead();
+    await expect(pending).rejects.toMatchObject({ conflict: 'target-changed' });
+    expect(host.writesOf('editWorldbook')).toHaveLength(0);
+    expect(host.server.worldbooks.get('Managed')).toMatchObject({ entries: { 1: { content: 'Native saved' } } });
+  });
+
+  it('retains superseded-read history across a primary switch when metadata contains an unpaired surrogate', async () => {
+    const before = { originalData: { name: '\uD800' }, entries: { 1: { uid: 1, disable: false } } };
+    const host = worldbookHost('Primary', before);
+    const finishRead = delayNativeRead(host, 'Primary');
+    const writers = writersOf(host, 'apply');
+    await writers.setWorkshopWorldbookEntriesEnabled!(
+      'Primary', [{ uid: 1, expectedEnabled: true, enabled: false }], JSON.stringify(before),
+    );
+    const written = host.server.worldbooks.get('Primary');
+    await finishRead();
+    expect(host.worldInfoCache.get('Primary')).toEqual(before);
+
+    await expect(writers.checkWorldbookCache!('Primary', JSON.stringify(written))).resolves.toBeUndefined();
+  });
+
+  it('reports a cyclic historical precondition as not-submitted with zero host requests', async () => {
+    const host = worldbookHost('Managed', { entries: {} });
+    const cyclic: Record<string, unknown> = { entries: {} };
+    cyclic.self = cyclic;
+    await expect(writersOf(host, 'historical').createOrReplaceWorldbook!(
+      'Managed', [projectedWorldbookEntry()], {}, cyclic,
+    )).rejects.toMatchObject(NOT_SUBMITTED);
+    expect(host.requestPaths()).toEqual([]);
+  });
+
+  it('reports nine local edits against the superseded revision when persistence also differs by nine switches', async () => {
+    const uids = Array.from({ length: 9 }, (_, uid) => uid);
+    const before = { entries: Object.fromEntries(uids.map((uid) => [uid, { uid, disable: false, content: 'Stored' }])) };
+    const host = worldbookHost('Primary', before);
+    const finishRead = delayNativeRead(host, 'Primary');
+    const writers = writersOf(host, 'apply');
+    await writers.setWorkshopWorldbookEntriesEnabled!(
+      'Primary', uids.map((uid) => ({ uid, expectedEnabled: true, enabled: false })), JSON.stringify(before),
+    );
+    const shown = await finishRead();
+    for (const uid of uids) shown.entries[uid]!.content = 'Local edit';
+
+    await expect(writers.checkWorldbookCache!('Primary', JSON.stringify(host.server.worldbooks.get('Primary')))).rejects.toMatchObject({
+      conflict: 'cache-diverged', cacheConflict: {
+        baseline: 'superseded', entryCounts: { cached: 9, expected: 9 }, truncated: true,
+        differences: uids.slice(0, 8).map((uid) => ({ scope: 'entry', change: 'changed', uid, field: 'content' })),
+      },
+    });
+  });
+
+  it.each([
+    { added: 9, edits: 1, truncated: false },
+    { added: 1, edits: 1, truncated: false },
+    { added: 9, edits: 9, truncated: true },
+  ])('locates edits to a superseded revision when the new book added $added UIDs and the cache has $edits edits', async ({ added, edits, truncated }) => {
+    const before = { entries: { 1: persistedWorldbookEntry() } };
+    const host = worldbookHost('Managed', before);
+    const finishRead = delayNativeRead(host, 'Managed');
+    const writers = writersOf(host, 'apply');
+    await writers.createOrReplaceWorldbook!('Managed',
+      Array.from({ length: added + 1 }, (_, index) => projectedWorldbookEntry({ uid: index + 1 })),
+      {}, requireCanonicalJson(before));
+    const written = host.server.worldbooks.get('Managed');
+    const shown = await finishRead();
+    for (let i = 0; i < edits; i++) shown.entries[1]![`local${i}`] = true;
+
+    const result = await settle(writers.createOrReplaceWorldbook!(
+      'Managed', [projectedWorldbookEntry()], {}, requireCanonicalJson(written),
+    ));
+    expect(result).toMatchObject({ error: {
+      ...MUTATION_CONFLICT,
+      cacheConflict: {
+        baseline: 'superseded', entryCounts: { cached: 1, expected: 1 }, truncated,
+        differences: expect.arrayContaining([{ scope: 'entry', uid: 1, field: 'local0', change: 'cached-only' }]),
+      },
+    } });
+    expect(host.server.worldbooks.get('Managed')).toEqual(written);
+  });
+
+  it('stops a timed-out adapter preflight before reading a cache whose module loaded late', async () => {
+    vi.useFakeTimers();
+    const host = createOwnerHost();
+    const cache = new Map([['Managed', { entries: { 1: persistedWorldbookEntry() } }]]);
+    const read = vi.spyOn(cache, 'get');
+    let release!: () => void;
+    const loading = new Promise<void>((resolve) => { release = resolve; });
+    const adapter = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge(host.window, undefined, async () => {
+      await loading;
+      return { ...await host.loadWorldInfoModule(), worldInfoCache: cache };
+    }));
+    const result = settle(adapter.checkWorldbookCache!('Managed', null));
+    await vi.advanceTimersByTimeAsync(HOST_READ_TIMEOUT_MS);
+    expect(await result).toMatchObject({ error: { diagnostic: { reason: 'host-operation-timeout' } } });
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(read).not.toHaveBeenCalled();
   });
 });
 
