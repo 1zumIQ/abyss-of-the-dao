@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { translate } from '@daoyuan/i18n/core';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -17,7 +18,7 @@ import {
   type WorkshopPreviewMigration,
   type WorkshopPreviewMigrationOutcome,
 } from './WorkshopPreviewContexts';
-import { WorkshopMigrationHandoffConsumer } from './WorkshopMigrationHandoffConsumer';
+import { WorkshopMigrationHandoffConsumer, workshopMigrationHandoffMessages } from './WorkshopMigrationHandoffConsumer';
 import { WORKSHOP_PREVIEW_UI_ERRORS } from './failure-policy';
 
 const READY_BRIDGE = { status: 'ready', releaseId: 'release-1', generation: 1, dismissible: true } as const;
@@ -69,7 +70,6 @@ function startMigration(outcome: WorkshopPreviewMigrationOutcome = completed) {
 
 afterEach(() => { takeWorkshopMigrationHandoff(); });
 
-// The consumer's catalog is private to it, so its toast is read by the copy that interpolates the source and counts.
 describe('Workshop migration handoff consumer', () => {
   const partly = () => vi.fn<WorkshopPreviewMigration['migratePackages']>(async () => ({
     status: 'completed',
@@ -132,12 +132,17 @@ describe('Workshop migration handoff consumer', () => {
     expect(partial).toHaveTextContent('Two');
     const copyError = within(partial).getByRole('button', { name: 'Copy error', hidden: true });
     expect(copyError).toBeVisible();
-    expect(screen.getByRole('dialog')).toHaveAccessibleName(/copying.*Carol/iu);
+    const source = second.sourceLabel;
+    expect(screen.getByRole('dialog')).toHaveAccessibleName(
+      translate(workshopMigrationHandoffMessages, 'en', 'copying', { source }),
+    );
     expect(hasWorkshopMigrationHandoff()).toBe(false);
 
     await act(async () => finishSecond());
 
-    expect(screen.getByRole('dialog')).toHaveAccessibleName(/Carol.*ready/iu);
+    expect(screen.getByRole('dialog')).toHaveAccessibleName(
+      translate(workshopMigrationHandoffMessages, 'en', 'copied', { source }),
+    );
     expect(copyError).toBeVisible();
   });
 
