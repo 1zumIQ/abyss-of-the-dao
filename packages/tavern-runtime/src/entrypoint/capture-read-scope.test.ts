@@ -1,3 +1,4 @@
+import { locks } from 'node:worker_threads';
 import {
   decodeWorkshopTavernSnapshotBytes,
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
@@ -174,6 +175,7 @@ function createTavern(fixtureOptions: Readonly<{
   document.body.replaceChildren(editor);
   const requests: { pathname: string; body: Record<string, unknown>; signal?: AbortSignal }[] = [];
   const source = {
+    navigator: { locks: { request: (_name: string, options: LockOptions, run: LockGrantedCallback<unknown>) => locks.request('capture-read-scope', options, run) } },
     document,
     fetch: async (pathname: string, options: { body: string; signal?: AbortSignal }) => {
       const body = JSON.parse(options.body) as Record<string, unknown>;
