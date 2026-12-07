@@ -121,17 +121,15 @@ watch(overviewSheet, (open, _, onCleanup) => {
   document.addEventListener('keydown', escapeOverview);
   onCleanup(() => document.removeEventListener('keydown', escapeOverview));
 });
-// Start from the sheet closes it first: the status and failures behind it are inert while it is open.
-// A failure then takes focus, unless the player has moved on meanwhile.
+// Keep the sheet's actions in place until Start settles, then reveal its result.
 async function startFromOverview() {
-  if (!overviewSheet.value) { void run('start'); return; }
-  await closeOverview();
-  const origin = document.activeElement;
+  const fromSheet = overviewSheet.value;
   await run('start');
-  await nextTick();
-  if (!isCreatorFailure(status.value) || (document.activeElement !== origin && document.activeElement !== document.body)) return;
-  (pendingStatus.value ?? feedback.value)?.focus();
+  if (!fromSheet || !overviewSheet.value) return;
+  await closeOverview();
+  if (isCreatorFailure(status.value)) (pendingStatus.value ?? feedback.value)?.focus();
 }
+function requestStop(event: MouseEvent) { if (event.detail > 1) return; cancel(); }
 let unmountAccess: (() => void) | undefined;
 let disconnectLocale: (() => void) | undefined;
 onMounted(() => { disconnectLocale = connectCreatorLocale(); });
@@ -479,7 +477,7 @@ function switchOpening(kind: 'fixed' | 'generated') {
               v-if="busy && canCancel"
               type="button"
               class="cc-button cc-button--outline"
-              @click="cancel"
+              @click="requestStop"
             >
               {{ ccText('Stop') }}
             </button>
@@ -695,55 +693,57 @@ function switchOpening(kind: 'fixed' | 'generated') {
       :inert="overviewSheet"
     >
       <button
-        ref="overviewTrigger"
+        v-if="busy && canCancel && !showPendingBanner && !overviewOpen"
         type="button"
-        class="cc-dock__summary"
-        :aria-label="ccText('Open opening overview')"
-        :aria-expanded="overviewOpen"
-        @click="overviewOpen = true"
-      >
-        <span class="cc-dock__name">{{ draft.protagonist.name.trim() || ccText('Name not entered') }}</span>
-        <span
-          class="cc-dock__map"
-          aria-hidden="true"
-        ><span
-          v-for="(state, index) in stepStates"
-          :key="index"
-          class="cc-overview__bar"
-          :class="`cc-overview__bar--${state === 'issue' ? 'issue' : step === index ? 'current' : state}`"
-        /></span>
-        <span
-          class="cc-dock__state"
-          :class="{ 'cc-dock__state--issue': openIssues }"
-        >{{ openIssues ? ccText('{count} items to finish', { count: issues.length }) : ccText('{done} / {total} ready', { done: doneSteps, total: steps.length }) }}</span>
-        <CcIcon name="up" />
-      </button>
-      <button
-        v-if="busy && canCancel && !showPendingBanner"
-        type="button"
-        class="cc-button cc-button--outline"
-        @click="cancel"
+        class="cc-button cc-button--outline cc-button--block"
+        @click="requestStop"
       >
         {{ ccText('Stop') }}
       </button>
-      <button
-        v-else-if="step < LAST_STEP && !starting"
-        type="button"
-        class="cc-button cc-button--primary"
-        :aria-label="`${ccText('Next: ')}${steps[step + 1]!.title}`"
-        @click="goToStep(step + 1)"
-      >
-        {{ ccText('Next') }}<CcIcon name="forward" />
-      </button>
-      <button
-        v-else
-        type="button"
-        class="cc-button cc-button--primary"
-        :disabled="startDisabled"
-        @click="run('start')"
-      >
-        {{ ccText(starting ? 'Starting story…' : 'Start game') }}<CcIcon name="forward" />
-      </button>
+      <div class="cc-dock__row">
+        <button
+          ref="overviewTrigger"
+          type="button"
+          class="cc-dock__summary"
+          :aria-label="ccText('Open opening overview')"
+          :aria-expanded="overviewOpen"
+          @click="overviewOpen = true"
+        >
+          <span class="cc-dock__name">{{ draft.protagonist.name.trim() || ccText('Name not entered') }}</span>
+          <span
+            class="cc-dock__map"
+            aria-hidden="true"
+          ><span
+            v-for="(state, index) in stepStates"
+            :key="index"
+            class="cc-overview__bar"
+            :class="`cc-overview__bar--${state === 'issue' ? 'issue' : step === index ? 'current' : state}`"
+          /></span>
+          <span
+            class="cc-dock__state"
+            :class="{ 'cc-dock__state--issue': openIssues }"
+          >{{ openIssues ? ccText('{count} items to finish', { count: issues.length }) : ccText('{done} / {total} ready', { done: doneSteps, total: steps.length }) }}</span>
+          <CcIcon name="up" />
+        </button>
+        <button
+          v-if="step < LAST_STEP && !starting"
+          type="button"
+          class="cc-button cc-button--primary"
+          :aria-label="`${ccText('Next: ')}${steps[step + 1]!.title}`"
+          @click="goToStep(step + 1)"
+        >
+          {{ ccText('Next') }}<CcIcon name="forward" />
+        </button>
+        <button
+          v-else
+          type="button"
+          class="cc-button cc-button--primary"
+          :disabled="startDisabled"
+          @click="run('start')"
+        >
+          {{ ccText(starting ? 'Starting story…' : 'Start game') }}<CcIcon name="forward" />
+        </button>
+      </div>
     </div>
     <ConflictDialog
       v-if="conflict"
