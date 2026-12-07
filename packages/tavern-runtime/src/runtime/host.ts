@@ -222,7 +222,7 @@ type HostState = {
   contentRuntimeAttempt: ContentRuntimeAttempt;
   entryIndexStateKey: string | null;
   contentRefreshPending: boolean;
-  contentWorldbookNames: readonly string[] | null;
+  contentWorldbookNames: ReadonlySet<string> | null;
   bindingKey: string | null | undefined;
   stopCharacterRefresh: (() => void) | null;
   characterPoolPreparation: CharacterPoolPreparation | null;
@@ -1006,7 +1006,7 @@ function activateBridge(state: HostState, bridge: unknown): void {
     if (lifecycle.onWorldbookChanged) {
       subscriptions.push(lifecycle.onWorldbookChanged((name) => {
         if (typeof name !== 'string') return;
-        if (state.contentWorldbookNames?.includes(name) === false) return;
+        if (state.contentWorldbookNames?.has(name) === false) return;
         requestRefresh('same');
       }));
     }
@@ -1099,7 +1099,9 @@ function publishContentRuntime(
       content.enabledBuiltinEntryUids,
       content.builtinPrimaryKeys,
     );
-    state.contentWorldbookNames = content.worldbookNames;
+    const worldbookNames = new Set(content.worldbookNames);
+    if (content.binding.primary) worldbookNames.add(content.binding.primary);
+    state.contentWorldbookNames = worldbookNames;
     state.bindingKey = bindingKey(content.binding);
     settleContentRuntimeAttempt(
       state,
