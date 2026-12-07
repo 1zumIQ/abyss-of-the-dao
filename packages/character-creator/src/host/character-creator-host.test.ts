@@ -3,6 +3,7 @@ import { createMvuValidator } from './fixtures/mvu-validator';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import { createHash } from 'node:crypto';
+import { runInNewContext } from 'node:vm';
 import { z } from 'zod';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { createOpeningDraft } from '@daoyuan/domain/opening/draft';
@@ -189,6 +190,7 @@ async function hostFixture(version = '5.3.0', swipeId = 0, mvuSchema?: z.ZodType
     injectPrompts: exposed.injectPrompts,
     exportWorldbook: () => clone(editor.data),
     server: () => clone(server),
+    appendSavedMessage: (message: OpeningMessage) => server.push(clone(message)),
     notifyCurrentChat: () => { for (const listener of events.get('chat_id_changed') ?? []) listener(); },
     switchChat: () => { context.characters[0]!.chat = 'chat-two'; for (const listener of events.get('chat_id_changed') ?? []) listener(); } };
 }
@@ -759,7 +761,50 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     expect(f.books.get('shared')).toEqual(f.shared);
     f.host.dispose();
   });
-  it.each(['new third message', 'edited third message', 'changed metadata', 'live edit during read', 'failed chat read'])(
+  it('keeps a message appended after the Helper saves the chat binding', async () => {
+    const f = await hostFixture(); await f.host.start(f.draft, 4);
+    const { worldbookName } = f.adapter.completedOpening()!;
+    Object.assign(f.context.chatMetadata, { world_info: worldbookName, lastInContextMessageId: 2 });
+    await f.context.saveChat();
+    const messages = f.server().slice(1);
+    const appended = { mes: '另一窗口的后续消息', is_user: true };
+    const unbind = f.helper.setChatLorebook;
+    f.helper.setChatLorebook = async () => {
+      await unbind();
+      f.appendSavedMessage(appended);
+    };
+    const save = vi.spyOn(f.context, 'saveChat');
+
+    await f.host.maintainCompletedOpening();
+    expect(f.server()).toEqual([{ chat_metadata: { lastInContextMessageId: 2 } }, ...messages, appended]);
+    expect(save).toHaveBeenCalledTimes(1);
+    f.host.dispose();
+  });
+  const savedFinish = '1970-01-01T00:00:02.000Z';
+  it.each([
+    { timestamp: 'matching Date', saved: savedFinish, live: new Date(2000), unbind: true },
+    { timestamp: 'edited Date', saved: savedFinish, live: new Date(3000), unbind: false },
+    { timestamp: 'invalid Date', saved: null, live: new Date(NaN), unbind: false },
+    { timestamp: 'custom toJSON', saved: savedFinish, live: { toJSON: () => savedFinish }, unbind: false },
+  ])('compares native reply and swipe timestamps before unbinding ($timestamp)', async ({ saved, live, unbind }) => {
+    const f = await hostFixture(); await f.host.start(f.draft, 4);
+    const { worldbookName } = f.adapter.completedOpening()!;
+    const third = clone(f.context.chat[1]!);
+    const dates = { gen_started: runInNewContext('new Date(1000)') as Date, gen_finished: new Date(2000) };
+    Object.assign(third, dates, { swipe_info: [{ ...dates, gen_finished: saved }] });
+    f.context.chat.push(third);
+    f.context.chatMetadata.world_info = worldbookName;
+    await f.context.saveChat();
+    const messages = f.server().slice(1);
+    Object.assign(third.swipe_info[0]!, { gen_finished: live });
+    const save = vi.spyOn(f.context, 'saveChat');
+
+    await f.host.maintainCompletedOpening();
+    expect(f.server()).toEqual([{ chat_metadata: unbind ? {} : { world_info: worldbookName } }, ...messages]);
+    expect(save).toHaveBeenCalledTimes(unbind ? 1 : 0);
+    f.host.dispose();
+  });
+  it.each(['new third message', 'edited third message', 'changed metadata', 'changed saved cursor', 'live edit during read', 'failed chat read'])(
     'preserves the saved chat and maintains its completed guide (%s)', async (change) => {
       const f = await hostFixture(); await f.host.start(f.draft, 4);
       const { attemptId, worldbookName } = f.adapter.completedOpening()!;
@@ -773,6 +818,10 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
       if (change === 'new third message') f.context.chat.push(third);
       if (change === 'edited third message') third.mes = '另一窗口修改了这条消息。';
       if (change === 'changed metadata') Object.assign(f.context.chatMetadata, { note_prompt: '另一窗口的注释' });
+      if (change === 'changed saved cursor') {
+        Object.assign(metadata, { lastInContextMessageId: 1 });
+        Object.assign(f.context.chatMetadata, { lastInContextMessageId: 2 });
+      }
       await f.context.saveChat();
       const persisted = f.server();
       f.context.chat = memory; f.context.chatMetadata = metadata;
