@@ -10,7 +10,7 @@ describe('creator failure diagnostics', () => {
   it.each([[false, 'boolean'], [Infinity, 'Infinity']] as const)('coalesces the union failure for %s in a foreign Zod error with its trace and outcome', (value, received) => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const schema = z.object({ characterId: z.union([z.string(), z.number()]) });
-    const issues = schema.safeParse({ characterId: value }, { reportInput: true }).error!.issues;
+    const issues = schema.safeParse({ characterId: value }).error!.issues;
     const frame = document.createElement('iframe');
     document.body.append(frame);
     const tavern = frame.contentWindow as Window & typeof globalThis;
@@ -39,7 +39,7 @@ describe('creator failure diagnostics', () => {
     const extra = 'secret-model-prompt';
     const schema = z.record(z.string(), z.record(z.string(), z.record(z.string(), z.strictObject({}))));
     const report = describeCreatorError(schema.safeParse({ [prose]: { [longKey]: { '12': { [extra]: true } } } }).error);
-    expect(report).toContain('[<key>][<key>][12]: unrecognized_keys (1)');
+    expect(report).toContain('[<key>][<key>][<key>]: unrecognized_keys (1)');
     for (const secret of [prose, longKey, extra]) expect(report).not.toContain(secret);
   });
 
@@ -53,6 +53,10 @@ describe('creator failure diagnostics', () => {
     [['chat', 1, 'variables', 0, 'SecretHeroBackstory', 'name'], 'chat[1].variables[0][<key>][<key>]'],
     [['chatMetadata', 'private-model-prompt', 12, 'set'], 'chatMetadata[<key>][12][<key>]'],
     [['variables', 0, 'stat_data', 'model', 'name'], 'variables[0].stat_data[<key>][<key>]'],
+    [['chat', 1, 'variables', '12', 'schema'], 'chat[1].variables[12].schema'],
+    [['chat', 1, 'variables', '007', 'name'], 'chat[1].variables[<key>][<key>]'],
+    [['chatMetadata', 'variables', '12'], 'chatMetadata.variables[<key>]'],
+    [['variables', 0, 'stat_data', 'variables', '12', 1], 'variables[0].stat_data[<key>][<key>][1]'],
     [['variables', 0, 'initialized_lorebooks', 'name'], 'variables[0].initialized_lorebooks[<key>]'],
     [['chatMetadata', 'timedWorldInfo', 'sticky', 'data', 0, 'name'], 'chatMetadata.timedWorldInfo.sticky[<key>][0][<key>]'],
     [['chatMetadata', 'timedWorldInfo', 'cooldown', 'model'], 'chatMetadata.timedWorldInfo.cooldown[<key>]'],
@@ -66,6 +70,20 @@ describe('creator failure diagnostics', () => {
     const report = describeCreatorError(schema.safeParse({ kind: 'private-kind-value' }).error);
     expect(report).toContain('kind: Invalid discriminator');
     expect(report).not.toContain('private-kind-value');
+  });
+
+  it('accepts only a complete stock primitive type message when structured evidence is missing', () => {
+    for (const message of [
+      'Private note, received boolean', 'Invalid input: expected number, received boolean',
+      'Invalid input: expected string, received Date', 'Invalid input: expected string, received boolean ',
+      '无效输入：应为字符串，实际为布尔值',
+    ]) {
+      const error = new z.ZodError([{ code: 'invalid_type', expected: 'string', message, path: [] }]);
+      expect(describeCreatorError(error)).toBe('ZodError: 1 issue(s): (root): expected string, received unknown');
+    }
+    const structured = new z.ZodError([{ code: 'invalid_type', expected: 'string', input: null, path: [],
+      message: 'Invalid input: expected string, received boolean' }]);
+    expect(describeCreatorError(structured)).toContain('expected string, received null');
   });
 
   it('bounds the number of distinct fields and the union depth', () => {
@@ -108,16 +126,20 @@ describe('creator failure diagnostics', () => {
     let deep: unknown = null;
     for (let i = 0; i < 65; i += 1) deep = [deep];
     const fail = () => { throw new Error('private-extension-setting'); };
+    class PrivateFixtureType { toJSON() { return fail(); } }
+    class PrivateGetterType { get toJSON() { return fail(); } }
     for (const [value, detail] of [
       [new Date(NaN), 'expected valid Date, received Invalid Date'], [new Map(), 'expected JSON value, received Map'],
       [cycle, 'Cyclic structure is not valid JSON'], [deep, 'Maximum JSON nesting depth exceeded'],
-      [{ toJSON: fail }, 'toJSON() threw on Object'], [{ get name() { return fail(); } }, 'Property getter threw on Object'],
+      [new PrivateFixtureType(), 'toJSON() threw on object'], [{ get name() { return fail(); } }, 'Property getter threw on object'],
+      [new PrivateGetterType(), 'Could not read properties of object'],
     ] as const) {
       const issues = openingMemoryJsonSchema.safeParse(value).error!.issues;
       const error = new z.ZodError(issues.map((issue) => ({ ...issue, path: ['chatMetadata', ...issue.path], message: 'private-extension-setting' })));
       const report = describeCreatorError(error);
       expect(report).toContain(detail);
       expect(report).not.toContain('private-extension-setting');
+      expect(report).not.toContain('PrivateFixtureType');
     }
   });
 

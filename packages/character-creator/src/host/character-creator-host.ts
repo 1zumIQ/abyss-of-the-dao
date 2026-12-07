@@ -41,6 +41,8 @@ const reporter: HostFailureReporter = (report) => {
 };
 const jsonEqual = (a: unknown, b: unknown) => canonicalizeJson(a) === canonicalizeJson(b);
 const OPENING_PLACEHOLDER = '[重塑仙缘]';
+// Allow one second for Tavern's Quick Reply debounce and one for the native save.
+const QUICK_REPLY_SAVE_GRACE_MS = 2_000;
 
 function openingConflicts(
   capture: Pick<OpeningCapture, 'target' | 'message'> & { messageCount?: number; reply?: OpeningMessage | null },
@@ -302,7 +304,15 @@ export async function createCharacterCreatorSession(adapter: TavernOpeningAdapte
   }
 
   /** Stops an ended opening, a changed chat, and a target that no longer matches what this opening prepared. */
-  const assertActive = (scope: HostOperationScope) => { scope.throwIfEnded(); assertCurrent(); };
+  const assertActive = (scope: HostOperationScope) => {
+    scope.throwIfEnded();
+    try { assertCurrent(); }
+    catch (error) {
+      // A restored target can serve Resume. The operation that observed the loss has already failed.
+      scope.fail(error);
+      throw error;
+    }
+  };
   const check = (scope: HostOperationScope) => {
     assertActive(scope);
     if (preparing) {
@@ -327,6 +337,33 @@ export async function createCharacterCreatorSession(adapter: TavernOpeningAdapte
     setCancellable(true);
     try { return await checked(scope, read); }
     finally { setCancellable(false); }
+  };
+  const verifyStartingChat = async (scope: HostOperationScope, baseline: OpeningCapture) => {
+    const readInitialChat = async () => {
+      const server = await cancellableStep(scope, () => adapter.readChat(scope, baseline.target));
+      const fields = openingConflicts(server, baseline.target);
+      if (fields.length) {
+        throw new CreatorError('The initial message cannot be replaced safely. The opening was stopped.', undefined,
+          `The initial message cannot be replaced safely. The opening was stopped. Changed fields: ${fields.join(', ')}. Check the chat and retry.`);
+      }
+      return server;
+    };
+    const selected = baseline.metadata.quickReply;
+    const saved = (await readInitialChat()).metadata.quickReply;
+    if (selected === undefined || saved === undefined || jsonEqual(selected, saved)) return;
+
+    // Let Tavern persist its own selection. An unchanged server value cannot prove which copy is newer.
+    const recheckAt = Date.now() + QUICK_REPLY_SAVE_GRACE_MS;
+    await cancellableStep(scope, () => waitForHostState(scope, { hostOperation: 'waitForQuickReplySave' }, () => {
+      assertActive(scope);
+      return Date.now() >= recheckAt || undefined;
+    }));
+    const confirmed = (await readInitialChat()).metadata.quickReply;
+    const current = adapter.capture().metadata.quickReply;
+    if (confirmed === undefined || current === undefined || !jsonEqual(confirmed, selected) || !jsonEqual(current, selected)) {
+      throw new CreatorError('The Quick Reply selection differs from the saved chat. Check the selection and try again.', undefined,
+        'The Quick Reply selection could not be confirmed. Changed fields: /chatMetadata/quickReply.');
+    }
   };
   const assertDraftCurrent = () => {
     assertCurrent();
@@ -657,7 +694,7 @@ export async function createCharacterCreatorSession(adapter: TavernOpeningAdapte
       const extra = { [OPENING_REPLY_KEY]: openingReplyReceiptCodec.encode({ attemptId: pending.attemptId, worldbookName: pending.worldbookName }) };
       // MVU listens for the reply only once it has initialized, which a page reload restarts.
       emit({ type: 'progress', message: { key: 'Adding the first turn to the chat.' } });
-      try { await cancellableStep(scope, () => adapter.waitForMvu(scope)); }
+      try { await cancellableStep(scope, () => adapter.waitForMvu(scope, () => assertActive(scope))); }
       catch (error) {
         if (readHostFailureReason(error) !== 'host-operation-timeout') throw error;
         throw new CreatorError('MVU variables for this opening are not initialized. Check MVU and the variable script before retrying.', undefined, undefined, { cause: error });
@@ -712,8 +749,15 @@ export async function createCharacterCreatorSession(adapter: TavernOpeningAdapte
     preparing = null;
     emit({ type: 'progress', message: { key: 'Saving the final opening state.' } });
     await saveOpeningMessage(scope, pending, message, metadata, (saved) => {
-      if (!hasOwnCompletion(saved.message, pending) || !saved.reply || !hasParsedReply(saved.reply, pending)) {
-        throw new CreatorError('The saved result still needs confirmation.');
+      const fields: string[] = [];
+      if (!hasOwnSetup(saved.message, pending)) fields.push(`/message/extra/${OPENING_SETUP_KEY}`);
+      if (!hasOwnCompletion(saved.message, pending)) fields.push(`/message/extra/${OPENING_OWNERSHIP_KEY}`);
+      if (saved.messageCount !== 2) fields.push('/messageCount');
+      if (!saved.reply || !hasParsedReply(saved.reply, pending)) fields.push('/reply');
+      if (!fields.length) fields.push(...openingConflicts(saved, pending.target, pending));
+      if (fields.length) {
+        throw new CreatorError('The saved result still needs confirmation.', undefined,
+          `The saved result still needs confirmation. Changed fields: ${fields.join(', ')}.`);
       }
     });
     await maintainBook(scope, pending.worldbookName, actual);
@@ -769,12 +813,7 @@ export async function createCharacterCreatorSession(adapter: TavernOpeningAdapte
         assertDraftCurrent();
         const baseline = adapter.capture();
         preparing = baseline.target;
-        const server = await cancellableStep(scope, () => adapter.readChat(scope, baseline.target));
-        const fields = openingConflicts(server, baseline.target);
-        if (fields.length) {
-          throw new CreatorError('The initial message cannot be replaced safely. The opening was stopped.', undefined,
-            `The initial message cannot be replaced safely. The opening was stopped. Changed fields: ${fields.join(', ')}. Check the chat and retry.`);
-        }
+        await verifyStartingChat(scope, baseline);
         const variables = messageValues(baseline.message);
         if (!Object.hasOwn(variables, 'schema')) {
           throw new CreatorError('MVU variables for this opening are not initialized. Check MVU and the variable script before retrying.');
