@@ -31,6 +31,7 @@ const EXTERNAL_CHANGE: CreatorMessageKey = 'The target chat message was changed 
 const PREPARE_CHANGE: CreatorMessageKey = 'The chat changed while preparing the opening. This opening was stopped.';
 const UNSAFE_REPLACE: CreatorMessageKey = 'The initial message cannot be replaced safely. The opening was stopped.';
 const DRAFT_CONFLICT = creatorFailure('Another window changed the draft. Reload to continue.');
+const TARGET_UNAVAILABLE = creatorFailure('The active character or chat is temporarily unavailable or changed. Wait for the chat to reload or reopen the creator.');
 const serializedMvuSchema = '{"type":"object","properties":{"主角":{"type":"object"}}}';
 // A card schema creates the defaults of a new named technique or fortune record,
 // as in mvu-update.test.ts; the default fixture validator fills none.
@@ -389,12 +390,10 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     if (timing === 'saved') await f.context.saveChat();
     await f.host.start(f.draft, 4);
 
-    const header = f.server()[0] as { chat_metadata: { quickReply: { setList: { set: string; isVisible: boolean }[] } } };
+    const header = f.server()[0] as { chat_metadata: { quickReply: unknown } };
     const saved = header.chat_metadata.quickReply;
     expect(f.context.chatMetadata).toHaveProperty('quickReply', saved);
-    // QuickReplyConfig.from reloads each set by its persisted name.
-    const sets = new Map([[selected.name, selected]]);
-    expect(saved.setList.map((item) => ({ set: sets.get(item.set), visible: item.isVisible }))).toEqual([{ set: selected, visible: false }]);
+    expect(saved).toEqual({ setList: [{ set: selected.name, isVisible: false }] });
     expect(f.state.generated).toBe(0);
     expect(f.host.pending()).toBeNull(); f.host.dispose();
   });
@@ -2078,7 +2077,7 @@ describe('opening operation lifetimes', () => {
   it.each(['characterId', 'characters', 'chatId'] as const)('rechecks the target before writing when a rename clears %s', async (field) => {
     const f = await hostFixture();
     const errors = captureConsoleErrors();
-    const original = { characterId: f.context.characterId, characters: f.context.characters, getCurrentChatId: f.context.getCurrentChatId };
+    const original = { characterId: f.context.characterId, characters: clone(f.context.characters) };
     const write = f.adapter.writeWorldbook;
     let release!: () => void;
     const saved = new Promise<void>((ready) => {
@@ -2095,14 +2094,13 @@ describe('opening operation lifetimes', () => {
     const writes = (['createEmptyWorldbook', 'writeWorldbook', 'setMessage', 'setMetadata', 'saveChat', 'appendReply', 'unbindOpeningWorldbook'] as const)
       .map((name) => vi.spyOn(f.adapter, name));
     const put = vi.spyOn(IDBObjectStore.prototype, 'put');
-    if (field === 'chatId') f.context.getCurrentChatId = () => undefined;
+    if (field === 'chatId') Object.assign(f.context.characters[0]!, { chat: undefined });
     else Object.assign(f.context, { [field]: field === 'characters' ? [] : undefined });
     release();
 
-    const unavailable = creatorFailure('The active character or chat is temporarily unavailable or changed. Wait for the chat to reload or reopen the creator.');
     const failure = creatorFailureOf(await started, 'The operation did not complete. Retry.', { operation: 'start-opening', outcome: 'opening-pending' });
-    expect(failure).toMatchObject({ ...unavailable, reason: 'creator', diagnostic: expect.stringContaining(`/target (chatState.${field} unavailable)`) });
-    await expect(f.host.resume()).rejects.toMatchObject(unavailable);
+    expect(failure).toMatchObject({ ...TARGET_UNAVAILABLE, reason: 'creator', diagnostic: expect.stringContaining(`/target (chatState.${field} unavailable)`) });
+    await expect(f.host.resume()).rejects.toMatchObject(TARGET_UNAVAILABLE);
     Object.assign(f.context, original);
     const character = f.context.characters[0]!;
     const identity = { name: character.name, avatar: character.avatar };
@@ -2126,8 +2124,66 @@ describe('opening operation lifetimes', () => {
   ] as const)('treats a blank or null %s as an unavailable target', async (field, value) => {
     const f = await hostFixture();
     if (field === 'characterId') Object.assign(f.context, { characterId: value });
-    else Object.assign(f.context, { getCurrentChatId: () => value });
+    else Object.assign(f.context.characters[0]!, { chat: value });
     expect(f.adapter.identifyTarget).toThrow(expect.objectContaining({ name: 'CreatorError', message: expect.stringContaining(`chatState.${field} unavailable`) }));
+    f.host.dispose();
+  });
+
+  it('stops native binding writes if the target disappears while unlinking the opening guide', async () => {
+    const f = await hostFixture();
+    const errors = captureConsoleErrors();
+    const warnings = vi.spyOn(console, 'warn');
+    const save = f.adapter.saveChat;
+    f.adapter.saveChat = async (...args) => {
+      await save(...args);
+      if (Object.hasOwn(f.context.chat[0]!.extra, OPENING_OWNERSHIP_KEY)) {
+        const guide = f.host.pending()!.worldbookName;
+        f.context.chatMetadata.world_info = guide;
+        f.bindings.global.push(guide);
+        f.bindings.character.additional.push(guide);
+      }
+    };
+    const saves = vi.spyOn(f.context, 'saveChat');
+    const unlink = f.helper.setChatLorebook;
+    vi.spyOn(f.helper, 'setChatLorebook').mockImplementationOnce(async () => {
+      await unlink();
+      saves.mockClear();
+      Object.assign(f.context.characters[0]!, { chat: undefined });
+    });
+
+    const error = await f.host.start(f.draft, 4).catch((failure: unknown) => failure);
+    const report = creatorFailureOf(error, 'The operation did not complete. Retry.', { operation: 'start-opening', outcome: 'opening-pending' });
+    expect(report).toMatchObject({ ...TARGET_UNAVAILABLE, reason: 'creator' });
+    const pending = f.host.pending()!;
+    expect((await createOpeningRecoveryStore(window, openingDraftKey(pending.target)).load())?.pending).toEqual(pending);
+    expect(saves).not.toHaveBeenCalled();
+    expect(f.bindings.global).toContain(pending.worldbookName);
+    expect(f.bindings.character.additional).toContain(pending.worldbookName);
+    expect(warnings).not.toHaveBeenCalled();
+    expect(errors).not.toHaveBeenCalled();
+    f.host.dispose();
+  });
+
+  it('stops on the first MVU readiness poll that observes an unavailable target', async () => {
+    const f = await hostFixture();
+    f.state.deferMvu = true;
+    useHostTimers();
+    const errors = captureConsoleErrors();
+    const probe = vi.spyOn(f.adapter, 'mvuReplyReady');
+    const started = f.host.start(f.draft, 4).catch((error: unknown) => error);
+    await vi.waitFor(() => expect(probe).toHaveReturnedWith(false));
+    const pending = f.host.pending();
+    Object.assign(f.context, { characterId: undefined });
+    await vi.advanceTimersByTimeAsync(100);
+    f.context.characterId = 0;
+    f.processReply();
+    await vi.advanceTimersByTimeAsync(100);
+
+    const report = creatorFailureOf(await started, 'The operation did not complete. Retry.', { operation: 'start-opening', outcome: 'opening-pending' });
+    expect(report).toMatchObject({ ...TARGET_UNAVAILABLE, reason: 'creator' });
+    expect(f.host.pending()).toEqual(pending);
+    expect(f.server()[1]).not.toHaveProperty(['extra', OPENING_OWNERSHIP_KEY]);
+    expect(errors).not.toHaveBeenCalled();
     f.host.dispose();
   });
 
