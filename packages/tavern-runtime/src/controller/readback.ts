@@ -21,6 +21,7 @@ import type {
 } from '../adapters';
 import { workshopTavernCharacterBindingsSchema } from '../adapters';
 import { admitWorkshopTavernSnapshotSize } from './snapshot-admission';
+import { assertWorldbookSourceCoverage } from './plan-materialization';
 import {
   createWorkshopTavernControlEntry,
   WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY,
@@ -771,6 +772,7 @@ export function preflightMatches(
     if (!canonicalJsonEquals(normalizeApplyState(preflight, prepared.scope), prepared.sourceState)) {
       return false;
     }
+    assertWorldbookSourceCoverage(preflight, prepared.plan.target.packages, prepared.source.worldbookEntries);
     // An unreadable twin still occupies its physical locator. Optional
     // observations outside the write set do not make a plan stale.
     const regexIds = new Set([
