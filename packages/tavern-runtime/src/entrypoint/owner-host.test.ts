@@ -134,6 +134,27 @@ describe('Worldbook working-copy comparison and conflict localization', () => {
   });
 
   it.each([
+    [false, true, false], [undefined, true, false],
+    [false, true, true], [undefined, true, true], [1, true, true],
+    [true, false, true],
+  ])('reports a secondary-key switch edit from %s to %s (vectorized=%s)', (stored, cached, vectorized) => {
+    const entry = { uid: 1, constant: false, vectorized, keysecondary: ['blue'] };
+    const persisted = book({ 1: { ...entry, selective: stored } });
+    const working = book({ 1: { ...entry, selective: cached } });
+    expect(findWorldbookWorkingCopyDifferences(working, persisted)?.differences)
+      .toMatchObject([{ scope: 'entry', uid: 1, field: 'selective' }]);
+  });
+
+  it.each([
+    { selective: false, keysecondary: [] },
+    {},
+    { constant: true, selective: false, keysecondary: ['blue'] },
+  ])('admits selective initialization when no secondary-key filter becomes active for %j', (fields) => {
+    const entry = { uid: 1, ...fields };
+    expect(findWorldbookWorkingCopyDifferences(book({ 1: { ...entry, selective: true } }), book({ 1: entry }))).toBeNull();
+  });
+
+  it.each([
     [0, false], [false, 0], [undefined, 0], [undefined, false], [null, 0], [null, false],
   ])('admits a disabled recursion delay stored as %s and cached as %s', (stored, cached) => {
     const persisted = book({ 1: { uid: 1, delayUntilRecursion: stored } });
@@ -288,6 +309,13 @@ describe('Worldbook working-copy comparison and conflict localization', () => {
       const persisted = book({ 7: { uid: 7, characterFilter: null } }, { originalData: { entries: [{ uid: 7, character_filter: null }] } });
       const working = book({ 7: { uid: 7, delayUntilRecursion: false } }, { originalData: { entries: [{ uid: 7, extensions: { delay_until_recursion: false } }] } });
       expect(findWorldbookWorkingCopyDifferences(working, persisted)).toBeNull();
+    });
+
+    it('admits the selective mirror on an entry already filtering secondary keys', () => {
+      const entries = { 7: { uid: 7, selective: true, vectorized: true, keysecondary: ['blue'] } };
+      const stored = book(entries, { originalData: { entries: [{ uid: 7 }] } });
+      const cached = book(entries, { originalData: { entries: [{ uid: 7, selective: true }] } });
+      expect(findWorldbookWorkingCopyDifferences(cached, stored)).toBeNull();
     });
 
     it.each([

@@ -1252,15 +1252,7 @@ function readCharacterCardView(
     : character.data;
 }
 
-function readCharacterCardRegexScripts(
-  character: Readonly<Record<string, unknown>>,
-): unknown {
-  const raw = character.json_data;
-  if (typeof raw !== 'string') {
-    return isRecord(character.data)
-      ? characterDataRegexScripts(character.data)
-      : undefined;
-  }
+function parseCharacterJsonDataRegexScripts(raw: string): unknown {
   let decoded: unknown;
   try {
     decoded = JSON.parse(raw);
@@ -1272,6 +1264,15 @@ function readCharacterCardRegexScripts(
     );
   }
   return isRecord(decoded) ? characterDataRegexScripts(decoded.data) : undefined;
+}
+
+function readCharacterCardRegexScripts(character: Readonly<Record<string, unknown>>, stored: unknown): unknown {
+  const raw = character.json_data;
+  if (typeof raw === 'string') return parseCharacterJsonDataRegexScripts(raw);
+  // A stripped card exposes the live Regex array that the native panel assigns IDs to.
+  return isRecord(character.data)
+    ? withoutHostAssignedRegexIds(characterDataRegexScripts(character.data), stored)
+    : undefined;
 }
 
 function confirmCurrentCharacterRegexState(
@@ -1296,22 +1297,18 @@ function confirmCurrentCharacterRegexState(
   }
 
   const refreshedCard = readCharacterCardView(refreshed.character);
-  const cardRegexes = readCharacterCardRegexScripts(refreshed.character);
-  // A stripped card exposes the live Regex array that the native panel assigns IDs to.
-  const refreshedRegexes = typeof refreshedCard === 'string'
-    ? cardRegexes
-    : withoutHostAssignedRegexIds(cardRegexes, persistedExpected);
-  if (
-    !Array.isArray(refreshedRegexes)
-    || !sameHostValue(refreshedRegexes, persistedExpected)
-  ) {
+  const matchesPersistedRegexes = (regexes: unknown) => Array.isArray(regexes) && sameHostValue(regexes, persistedExpected);
+  if (!matchesPersistedRegexes(readCharacterCardRegexScripts(refreshed.character, persistedExpected))) {
     throw new WorkshopTavernHostError(
       'character-response-invalid',
       'SillyTavern character editor state was not synchronized',
     );
   }
   const editorJsonData = readCurrentCharacterEditorJsonData(frame.window);
-  if (typeof refreshedCard === 'string' && editorJsonData !== refreshedCard) {
+  const editorMatches = typeof refreshedCard === 'string'
+    ? editorJsonData === refreshedCard
+    : editorJsonData === '' || matchesPersistedRegexes(parseCharacterJsonDataRegexScripts(editorJsonData));
+  if (!editorMatches) {
     throw new WorkshopTavernHostError(
       'character-response-invalid',
       'SillyTavern character editor state was not synchronized',
