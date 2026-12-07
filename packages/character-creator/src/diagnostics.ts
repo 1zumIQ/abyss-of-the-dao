@@ -1,3 +1,4 @@
+import type { $ZodIssue as ZodIssue } from 'zod/v4/core';
 import { OpeningRuleError } from '@daoyuan/domain/opening/issues';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import {
@@ -35,6 +36,8 @@ export const creatorOutcomeMessages: Readonly<Record<CreatorFailureOutcome, Crea
 };
 
 const MAX_LINE = 600;
+const MAX_ZOD_DEPTH = 16;
+const MAX_ZOD_ISSUES = 5;
 
 export function isCreatorFailure(value: CreatorFeedback | null | undefined): value is CreatorFailure {
   return value !== null && value !== undefined && 'diagnostic' in value;
@@ -102,30 +105,94 @@ function bounded(text: string): string {
   return line.length > MAX_LINE ? `${line.slice(0, MAX_LINE)}… (${line.length} characters)` : line;
 }
 
-type ErrorLike = { name: string; message: string; cause?: unknown; issues?: unknown };
+type ErrorLike = { name: string; message?: string; cause?: unknown; issues?: ZodIssue[] };
 /**
  * Errors from the Tavern window (its storage, helpers) belong to another realm
  * and fail this iframe's `instanceof Error`, so inspect their shape instead.
  */
 function isErrorLike(value: unknown): value is ErrorLike {
-  if (value instanceof Error) return true;
   if (typeof value !== 'object' || value === null) return false;
+  const error = value as Partial<ErrorLike> & { stack?: unknown };
+  if (error.name === 'ZodError' && Array.isArray(error.issues)) return true;
+  if (typeof error.name !== 'string' || typeof error.message !== 'string') return false;
   const tag = Object.prototype.toString.call(value);
-  return (tag === '[object Error]' || tag === '[object DOMException]'
-    || (typeof (value as { stack?: unknown }).stack === 'string'))
-    && typeof (value as { name?: unknown }).name === 'string'
-    && typeof (value as { message?: unknown }).message === 'string';
+  return tag === '[object Error]' || tag === '[object DOMException]' || typeof error.stack === 'string';
+}
+
+function formatZodPath(path: PropertyKey[]): string {
+  let result = '';
+  for (const key of path) {
+    if ((typeof key === 'number' && Number.isInteger(key) && key >= 0) || (typeof key === 'string' && /^\d{1,12}$/u.test(key))) {
+      result += `[${key}]`;
+    } else if (typeof key === 'string' && /^[A-Za-z_$][A-Za-z0-9_$-]{0,47}$/u.test(key)) {
+      result += `${result ? '.' : ''}${key}`;
+    } else result += '[<key>]';
+  }
+  return result || '(root)';
+}
+
+function hasDeeperIssue(issue: ZodIssue, depth: number): boolean {
+  return issue.path.length > 0 || (depth < MAX_ZOD_DEPTH && issue.code === 'invalid_union' && Array.isArray(issue.errors)
+    && issue.errors.some((branch) => branch.some((child) => hasDeeperIssue(child, depth + 1))));
+}
+
+function typeName(value: unknown): string {
+  return typeof value === 'string' && /^-?[A-Za-z_$][A-Za-z0-9_$-]{0,63}$/u.test(value) ? value : 'unknown';
+}
+
+function describeZodIssues(issues: ZodIssue[]): string {
+  type UnionTypes = { expected: Set<string>; received: string };
+  const out = new Set<string>();
+  let truncated = false;
+  function add(path: PropertyKey[], summary: string) {
+    const line = `${formatZodPath(path)}: ${summary}`;
+    if (out.size < MAX_ZOD_ISSUES || out.has(line)) out.add(line);
+    else truncated = true;
+  }
+  function visit(issue: ZodIssue, base: PropertyKey[], depth: number, union?: UnionTypes): void {
+    const path = [...base, ...issue.path];
+    if (issue.code === 'invalid_union' && Array.isArray(issue.errors) && issue.errors.some((branch) => branch.length)) {
+      if (depth < MAX_ZOD_DEPTH) {
+        // Branch paths in Zod 4 start at the union. Prefer the alternatives that reached a field.
+        const deeper = issue.errors.filter((branch) => branch.some((child) => hasDeeperIssue(child, depth + 1)));
+        const types = deeper.length ? undefined : union ?? { expected: new Set<string>(), received: 'unknown' };
+        for (const branch of deeper.length ? deeper : issue.errors) {
+          for (const child of branch) {
+            visit(child, path, depth + 1, types);
+            if (truncated && out.size === MAX_ZOD_ISSUES) return;
+          }
+        }
+        if (!union && types?.expected.size) add(path, `expected ${[...types.expected].join(' | ')}, received ${types.received}`);
+        return;
+      }
+      truncated = true;
+    }
+    if (issue.code === 'invalid_type') {
+      const explicit = 'received' in issue ? issue.received : undefined;
+      const received = typeName(explicit ?? /, received ([\w$-]+)$/u.exec(issue.message)?.[1]);
+      const expected = typeName(issue.expected);
+      if (!union) { add(path, `expected ${expected}, received ${received}`); return; }
+      if (union.expected.size < 8) union.expected.add(expected);
+      else if (!union.expected.has(expected)) truncated = true;
+      // A number branch can explicitly identify Infinity where another branch only saw a number.
+      if (explicit !== undefined || union.received === 'unknown') union.received = received;
+    } else if (issue.code === 'unrecognized_keys') {
+      add(path, `unrecognized_keys (${issue.keys.length})`);
+    } else {
+      add(path, issue.message.slice(0, 160));
+    }
+  }
+  for (const issue of issues) {
+    visit(issue, [], 0);
+    if (truncated && out.size === MAX_ZOD_ISSUES) break;
+  }
+  return bounded(`ZodError: ${out.size}${truncated ? '+' : ''} issue(s): ${[...out].join('; ')}${truncated ? '; ...' : ''}`);
 }
 
 export function describeCreatorError(value: unknown): string {
   if (isErrorLike(value)) {
-    const issues = (value as { issues?: unknown }).issues;
-    if (value.name === 'ZodError' && Array.isArray(issues)) {
-      const listed = issues.slice(0, 5).map((issue: { path?: unknown[]; message?: unknown }) =>
-        `${(issue.path ?? []).map(String).join('.') || '(root)'}: ${String(issue.message)}`);
-      return bounded(`ZodError: ${issues.length} issue(s): ${listed.join('; ')}${issues.length > listed.length ? '; …' : ''}`);
-    }
-    return bounded(`${value.name}: ${value.message}`);
+    if (value.name === 'ZodError' && Array.isArray(value.issues)) return describeZodIssues(value.issues);
+    return bounded(`${value.name}: ${value.message ?? ''}`);
   }
   try { return bounded(`${typeof value}: ${JSON.stringify(value) ?? String(value)}`); }
   catch { return `${typeof value}: (unserializable)`; }
