@@ -606,14 +606,6 @@ class DaoModalFrameElement extends HTMLElement {
     this.evidence.loadEventFired = true;
   };
 
-  private handleFallbackCloseClick = (): void => {
-    this.closeModal();
-  };
-
-  private handleIframeCloseSurfaceClick = (): void => {
-    this.closeModal();
-  };
-
   private get src(): string {
     return this.getAttribute('src') ?? '';
   }
@@ -627,13 +619,13 @@ class DaoModalFrameElement extends HTMLElement {
     this.closeModal();
   }
 
-  private closeModal(): void {
+  private closeModal = (): void => {
     if (this.isConnected) {
       this.remove();
     } else {
       this.restoreFocus();
     }
-  }
+  };
 
   private postEmbedMessage(type: 'close-request' | 'focus-request'): void {
     const targetOrigin = originForUrl(trustedEmbedSrc(this.src) ?? '');
@@ -1059,24 +1051,27 @@ class DaoModalFrameElement extends HTMLElement {
           pointer-events: auto;
         }
 
-        .c-dao-modal-frame__loading {
-          align-self: center;
+        .c-dao-modal-frame__loading,
+        .c-dao-modal-frame__fallback {
+          place-self: center;
           background: var(--dao-frame-bg);
           border: 0.0625rem solid var(--dao-frame-border);
-          border-radius: 0.5rem;
           box-shadow: var(--dao-frame-card-shadow);
           box-sizing: border-box;
           display: grid;
-          gap: 0.625rem;
           grid-area: 1 / 1;
           justify-items: center;
-          justify-self: center;
+          text-align: center;
+          z-index: 2;
+        }
+
+        .c-dao-modal-frame__loading {
+          border-radius: 0.5rem;
+          gap: 0.625rem;
           max-inline-size: min(16.5rem, calc(100dvw - 2rem));
           min-inline-size: min(12rem, calc(100dvw - 2rem));
           padding: 1rem 1rem 0.875rem;
           pointer-events: auto;
-          text-align: center;
-          z-index: 2;
         }
 
         .c-dao-modal-frame__loading[hidden],
@@ -1114,22 +1109,13 @@ class DaoModalFrameElement extends HTMLElement {
         }
 
         .c-dao-modal-frame__fallback {
-          align-self: center;
-          background: var(--dao-frame-bg);
-          border: 0.0625rem solid var(--dao-frame-border);
           border-radius: 0.75rem;
-          box-shadow: var(--dao-frame-card-shadow);
-          box-sizing: border-box;
           color: var(--dao-frame-muted);
-          display: grid;
           gap: 0.75rem;
-          grid-area: 1 / 1;
-          justify-items: center;
-          justify-self: center;
           max-inline-size: 28rem;
+          max-block-size: calc(100dvh - 1rem);
+          overflow: auto;
           padding: clamp(1rem, 4vw, 1.5rem);
-          text-align: center;
-          z-index: 2;
         }
 
         .c-dao-modal-frame__fallback-title {
@@ -1288,20 +1274,17 @@ class DaoModalFrameElement extends HTMLElement {
       this.clearFrameLoadTimeout();
     }
 
-    this.shadowRoot.querySelectorAll<HTMLButtonElement>('[data-frame-host-close]').forEach((button) => {
-      button.addEventListener('click', this.handleFallbackCloseClick);
+    this.shadowRoot.querySelectorAll('[data-frame-host-close], [data-frame-close-surface-button]').forEach((button) => {
+      button.addEventListener('click', this.closeModal);
     });
 
     if (frameState.kind === 'fallback') {
       this.shadowRoot.querySelector('[data-frame-retry]')?.addEventListener('click', this.handleRetry);
       this.shadowRoot
         .querySelector<HTMLElement>('[data-frame-dialog]')
-        ?.addEventListener('click', this.handleFallbackCloseClick);
+        ?.addEventListener('click', this.closeModal);
     }
 
-    this.shadowRoot
-      .querySelector<HTMLButtonElement>('[data-frame-close-surface-button]')
-      ?.addEventListener('click', this.handleIframeCloseSurfaceClick);
     this.setIframeCloseSurface(
       frameState.kind !== 'fallback' && this.getAttribute('data-frame-close-surface') === 'true',
     );

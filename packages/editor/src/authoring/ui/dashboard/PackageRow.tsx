@@ -83,7 +83,7 @@ export const PackageRow = memo(function PackageRow({
             </h3>
           </div>
           <p className="c-dashboard-row__id">
-            <Badge className="c-dashboard-row__version" variant="outline">
+            <Badge className="tabular-nums" multiline variant="outline">
               {item.version ? `v${item.version}` : translateCopy("dashboardpackagerow.versionNotSet")}
             </Badge>
             {item.isReadOnly ? (

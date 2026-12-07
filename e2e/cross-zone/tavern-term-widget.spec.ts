@@ -647,16 +647,12 @@ test('Tavern widget highlights safe message text and opens an embed frame', asyn
 
 test('fixture embed scenarios never leave an empty or uncloseable modal', async ({ page }) => {
   await page.goto('/scripts/fixture.html?no-auto=1');
+  const modalFrame = page.locator('dao-modal-frame');
 
   for (const buttonName of ['Open 林雪 embed', 'Open 广寒宫 embed']) {
     await page.getByRole('button', { name: buttonName, exact: true }).click();
-    const modalFrame = page.locator('dao-modal-frame');
-    await expect(modalFrame).toHaveCount(1);
-
-    const closeButton = page.frameLocator('dao-modal-frame iframe')
-      .getByRole('button', { name: modal('closeDetails'), exact: true });
-    await expect(closeButton).toBeVisible();
-    await closeButton.click();
+    await page.frameLocator('dao-modal-frame iframe')
+      .getByRole('button', { name: modal('closeDetails'), exact: true }).click();
     await expect(modalFrame).toHaveCount(0);
   }
 
@@ -666,29 +662,35 @@ test('fixture embed scenarios never leave an empty or uncloseable modal', async 
     'Open version 404 embed',
   ]) {
     await page.getByRole('button', { name: buttonName, exact: true }).click();
-    const modalFrame = page.locator('dao-modal-frame');
     await expect(page.frameLocator('dao-modal-frame iframe').locator('body'))
       .toContainText(/\S/, { useInnerText: true });
     await modalFrame.getByRole('button', { name: frameCopy.closeFrameLabel, exact: true }).click();
     await expect(modalFrame).toHaveCount(0);
   }
 
-  await page.getByRole('button', { name: 'Force iframe error fallback', exact: true }).click();
-  const failedFrame = page.locator('dao-modal-frame');
-  await expect(failedFrame.getByText(frameCopy.fallbackTitle, { exact: true })).toBeVisible();
-  await failedFrame.getByRole('button', { name: frameCopy.closeLabel, exact: true }).click();
-  await expect(failedFrame).toHaveCount(0);
-
   for (const buttonName of [
     'Open 403 hard failure embed',
     'Open 503 hard failure embed',
   ]) {
     await page.getByRole('button', { name: buttonName, exact: true }).click();
-    const hardFailureFrame = page.locator('dao-modal-frame');
-    await expect(hardFailureFrame.getByText(frameCopy.fallbackTitle, { exact: true })).toBeVisible();
-    await hardFailureFrame.getByRole('button', { name: frameCopy.closeLabel, exact: true }).click();
-    await expect(hardFailureFrame).toHaveCount(0);
+    await expect(modalFrame.getByText(frameCopy.fallbackTitle, { exact: true })).toBeVisible();
+    await modalFrame.getByRole('button', { name: frameCopy.closeLabel, exact: true }).click();
+    await expect(modalFrame).toHaveCount(0);
   }
+});
+
+test('a short screen can scroll to and close the iframe error fallback', async ({ page }) => {
+  const viewport = { width: 568, height: 256 };
+  await page.setViewportSize(viewport);
+  await page.goto('/scripts/fixture.html?no-auto=1');
+  await page.getByRole('button', { name: 'Force iframe error fallback', exact: true }).click();
+  const frame = page.locator('dao-modal-frame');
+  const close = frame.getByRole('button', { name: frameCopy.closeLabel, exact: true });
+  await frame.getByText(frameCopy.fallbackTitle, { exact: true }).hover();
+  await page.mouse.wheel(0, viewport.height);
+  await expect(close).toBeInViewport({ ratio: 1 });
+  await close.click();
+  await expect(frame).toHaveCount(0);
 });
 
 test('Tavern widget warms the first embed document and reuses it on the first modal open', async ({ page, request }) => {
