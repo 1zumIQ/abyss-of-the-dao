@@ -50,10 +50,22 @@ afterEach(() => {
   document.querySelectorAll('[role="alert"]').forEach((element) => element.remove());
 });
 
+// Stock Tavern forwards each SSE chunk without a response Content-Type.
+function modelStream(...events: object[]) {
+  return new Response(new ReadableStream<Uint8Array>({
+    start(controller) {
+      const encoder = new TextEncoder();
+      for (const event of events) controller.enqueue(encoder.encode('data: ' + JSON.stringify(event) + '\n\n'));
+      controller.close();
+    },
+  }));
+}
+
 async function hostFixture(version = '5.3.0', swipeId = 0, mvuSchema?: z.ZodType) {
   const editor: { name: string | null; data: OpeningWorldbook | null } = { name: null, data: null };
   const prompts = new Map<string, string>();
   const modelRequests: string[][] = [];
+  const streamReplies: Response[] = [];
   const extra = { unrelated: { note: '保留' } };
   const original = { mes: '[重塑仙缘]', is_user: false, swipe_id: swipeId, swipes: ['[重塑仙缘]', '其它备用开场'],
     variables: [
@@ -75,7 +87,11 @@ async function hostFixture(version = '5.3.0', swipeId = 0, mvuSchema?: z.ZodType
     chat: [clone(original)], chatMetadata: { world_info: 'shared' },
     getCurrentChatId: () => context.characters[0]!.chat,
     getRequestHeaders: () => ({ 'Content-Type': 'application/json', 'X-CSRF-Token': 'test-token' }),
+    chatCompletionSettings: { stream_openai: false },
     eventSource: {
+      async emit(event: string, ...args: unknown[]) {
+        for (const listener of [...(events.get(event) ?? [])]) await listener(...args);
+      },
       on: (event: string, listener: () => void) => { const set = events.get(event) ?? new Set(); set.add(listener); events.set(event, set); },
       removeListener: (event: string, listener: () => void) => { events.get(event)?.delete(listener); },
     },
@@ -100,10 +116,10 @@ async function hostFixture(version = '5.3.0', swipeId = 0, mvuSchema?: z.ZodType
     '9': { uid: 9, comment: '共享设定', content: '保留原书全文', pluginSpecific: { untouched: true }, extra: { thirdParty: 5 } },
   } };
   const books = new Map<string, OpeningWorldbook>([['shared', clone(shared)]]);
-  const events = new Map<string, Set<() => void>>();
+  const events = new Map<string, Set<(...args: unknown[]) => unknown>>();
   const bindings = { global: ['unrelated-global'], character: { primary: 'main-card' as string | null, additional: ['unrelated-character'] } };
   const state = { dropSaves: false, throwAfterSave: false, failWorldWrite: false, failGenerate: false, generated: 0, reloads: 0,
-    appended: 0, parsed: 0, failMvu: false, deferMvu: false, failAppend: false, throwAfterAppend: false, dropReplySave: false };
+    modelPosts: 0, appended: 0, parsed: 0, failMvu: false, deferMvu: false, failAppend: false, throwAfterAppend: false, dropReplySave: false };
   const processReply = () => {
     const reply = context.chat[1]!;
     const baseline = clone(messageValues(context.chat[0]!) as NonNullable<typeof original.variables[0]>);
@@ -125,6 +141,13 @@ async function hostFixture(version = '5.3.0', swipeId = 0, mvuSchema?: z.ZodType
     fetch: async (url: string, init: RequestInit) => {
       const body = JSON.parse(String(init.body));
       expect(init.headers).toHaveProperty('X-CSRF-Token', 'test-token');
+      if (url === '/api/backends/chat-completions/generate') {
+        state.modelPosts += 1;
+        expect(body).toMatchObject({ stream: true });
+        const response = streamReplies.shift();
+        if (!response) throw new Error('Unexpected model POST');
+        return response;
+      }
       if (url === '/api/settings/get') return { ok: true, json: async () => ({ world_names: [...books.keys()] }) };
       if (url === '/api/worldinfo/get') return { ok: true, json: async () => clone(books.get(body.name)) };
       if (url === '/api/worldinfo/edit') {
@@ -151,13 +174,28 @@ async function hostFixture(version = '5.3.0', swipeId = 0, mvuSchema?: z.ZodType
     injectPrompts: (injections: { id: string; content: string }[]) => {
       for (const prompt of injections) prompts.set(prompt.id, prompt.content);
     },
-    generate: async (input: { generation_id: string; preset_name: string; overrides: { chat_history: { prompts: { role: string; content: string }[] } } }) => {
+    generate: async (input: { generation_id: string; should_stream: boolean; preset_name: string; overrides: { chat_history: { prompts: { role: string; content: string }[] } } }) => {
       state.generated += 1;
       expect(input.preset_name).toBe('in_use');
       const setup = input.overrides.chat_history.prompts;
       expect(setup).toHaveLength(1); expect(setup[0]?.role).toBe('system');
       modelRequests.push([...setup.map((prompt) => prompt.content), ...[...prompts.keys()].sort().map((id) => prompts.get(id)!)]);
       if (state.failGenerate) throw modelFailure;
+      if (input.should_stream) {
+        const prepared = { prompt: setup };
+        await context.eventSource.emit('generate_after_data', prepared, false);
+        void context.eventSource.emit('js_generation_started', input.generation_id);
+        const settings = { messages: prepared.prompt.filter(Boolean), stream: true };
+        await context.eventSource.emit('chat_completion_settings_ready', settings);
+        const response = await window.fetch('/api/backends/chat-completions/generate', { method: 'POST',
+          headers: context.getRequestHeaders(), body: JSON.stringify(settings), signal: new AbortController().signal });
+        // The historical Helper returns the accumulated deltas when its reader ends.
+        let text = '';
+        for (const line of (await response.text()).split('\n')) {
+          if (line.startsWith('data: {')) text += JSON.parse(line.slice(6)).choices?.[0]?.delta?.content ?? '';
+        }
+        return text;
+      }
       return '晨光映入山门，你踏上新的旅途。';
     },
     createChatMessages: async (messages: { role: string; message: string; extra: OpeningMessage['extra'] }[], options: unknown) => {
@@ -185,7 +223,7 @@ async function hostFixture(version = '5.3.0', swipeId = 0, mvuSchema?: z.ZodType
   draft.protagonist.name = '青.禾'; draft.protagonist.gender = '女'; draft.protagonist.race = '人族';
   draft.protagonist.appearance = '青衫'; draft.protagonist.identity = '游方散修';
   draft.opening = { kind: 'fixed', text: '晨光映入山门，你踏上新的旅途。' };
-  return { bindings, host, draft, books, shared, state, context, adapter, helper: exposed, modelRequests, processReply, modelFailure,
+  return { bindings, host, draft, books, shared, state, context, adapter, helper: exposed, modelRequests, streamReplies, processReply, modelFailure,
     injectPrompts: exposed.injectPrompts,
     exportWorldbook: () => clone(editor.data),
     server: () => clone(server),
@@ -376,34 +414,51 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     expect(resumed.pending()).toBeNull(); resumed.dispose();
     expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern opening start failed'), expect.anything());
   });
-  it.each(['blank response', 'unclassified adapter rejection'])('recovers the same saved opening after a %s', async failure => {
+  it.each([false, true])('discards a failed native stream and recovers the same opening (prior delta %s)', async partial => {
     captureConsoleErrors();
     const f = await hostFixture();
     f.draft.opening = { kind: 'generated', scene: '山门' };
-    const generate = vi.spyOn(f.adapter, 'generate');
-    if (failure === 'blank response') generate.mockResolvedValueOnce(' \t\n');
-    else generate.mockRejectedValueOnce(new Error('Provider unavailable'));
+    f.context.chatCompletionSettings.stream_openai = true;
+    const secret = 'private-provider-901-sentinel';
+    const fragment = '青禾推开了山门，抬头望去，只见';
+    const delta = (content: string) => ({ choices: [{ delta: { content } }] });
+    f.streamReplies.push(modelStream(...(partial ? [delta(fragment)] : []), { error: { message: secret } }));
     const error = await f.host.start(f.draft, 4).catch((error: unknown) => error);
-    expect(creatorFailureOf(error, 'The operation did not complete. Retry.', { operation: 'start-opening', outcome: 'opening-pending' }))
-      .toMatchObject({ reason: 'host.generate', outcome: 'opening-awaiting-generation' });
+    const failure = creatorFailureOf(error, 'The operation did not complete. Retry.', { operation: 'start-opening', outcome: 'opening-pending' });
+    expect(failure).toMatchObject({ reason: 'host.generate', outcome: 'opening-awaiting-generation',
+      diagnostic: expect.stringContaining('host.phase: settled-with-error') });
+    const recorded = [failure.diagnostic, JSON.stringify(f.server()), f.host.rawDraft()].join('\n');
+    expect(recorded).not.toContain(secret);
+    if (partial) expect(recorded).not.toContain(fragment);
     const attemptId = f.host.pending()!.attemptId;
     const receipt = { data: { attemptId } };
     expect(f.server()).toMatchObject([{}, { extra: { daoyuanOpeningSetup: receipt } }]);
     expect((f.server()[1] as OpeningMessage).extra).not.toHaveProperty('daoyuanOpening');
-    expect(f.state).toMatchObject({ appended: 0, parsed: 0 });
+    expect(f.state).toMatchObject({ modelPosts: 1, appended: 0, parsed: 0 });
     f.host.dispose();
     const resumed = await createCharacterCreatorSession(f.adapter, window);
     expect(resumed.pending()).toMatchObject({ attemptId, firstText: null });
     expect(await resumed.inspectRecoveryAction()).toBe('generate');
+    expect(f.state.modelPosts).toBe(1);
     const text = '  青禾走进山门。\n\n  ';
-    generate.mockResolvedValueOnce(text);
+    f.streamReplies.push(modelStream(delta(text)));
     await resumed.resume();
-    expect(generate).toHaveBeenCalledTimes(2);
-    expect(f.state).toMatchObject({ appended: 1, parsed: 1 });
+    expect(f.state).toMatchObject({ modelPosts: 2, appended: 1, parsed: 1 });
     expect(f.server()).toMatchObject([{}, { extra: { daoyuanOpening: receipt } },
       { mes: expect.stringContaining(text), extra: { daoyuanOpeningReply: receipt } }]);
     expect(await createOpeningRecoveryStore(window, openingDraftKey(resumed.target!)).load()).toBeNull();
     resumed.dispose();
+  });
+
+  it('keeps a blank generated result available for regeneration', async () => {
+    captureConsoleErrors();
+    const f = await hostFixture();
+    f.draft.opening = { kind: 'generated', scene: '' };
+    vi.spyOn(f.helper, 'generate').mockResolvedValueOnce(' \t\n');
+    await expect(f.host.start(f.draft, 4)).rejects.toMatchObject({ hostOperation: 'generate' });
+    expect(f.host.pending()).toMatchObject({ firstText: null });
+    expect(await f.host.inspectRecoveryAction()).toBe('generate');
+    f.host.dispose();
   });
 
   it('rejects a blank fixed opening before saving its setup', async () => {

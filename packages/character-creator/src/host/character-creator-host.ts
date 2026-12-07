@@ -12,7 +12,7 @@ import {
   openingPendingSchema, openingSavedDraftSchema, type OpeningChatDraft, type OpeningPending, type OpeningSinglePending, type OpeningTwoPending, type OpeningTarget,
 } from '../persistence/contracts';
 import {
-  createConsoleHostFailureReporter, createHostOperationScope, readAbortReason, readHostFailureEvidence, readHostFailureReason, readHostOperationEnding,
+  createConsoleHostFailureReporter, createHostOperationScope, readAbortReason, readHostFailureReason, readHostOperationEnding,
   waitForHostState, type HostFailureReporter, type HostOperationScope,
 } from '@daoyuan/tavern-runtime/host-operations';
 import { createOpeningDraftStore, OpeningStorageError, openingDraftKey, type OpeningDraftStore } from '../persistence/chat-draft';
@@ -634,19 +634,8 @@ export async function createCharacterCreatorSession(adapter: TavernOpeningAdapte
     if (pending.firstText === null) {
       preGenerationMetadata = { memory: memory.metadata, server: server.metadata };
       emit({ type: 'progress', message: { key: 'Preparing the first story turn.' } });
-      const firstText = await cancellableStep(scope, async () => {
-        try {
-          return await adapter.generate(scope, uuidv4(),
-            '根据当前预设和世界书规则，结合第零楼的开局资料与情景撰写开局首轮。', pending.setupText);
-        } catch (error) {
-          const reason = readHostFailureReason(error);
-          if (readHostOperationEnding(error) || isCreatorOutcome(error) || readHostFailureEvidence(error).hostOperation
-            || (reason !== 'unexpected-error' && reason !== 'non-error-thrown')) throw error;
-          const failure = error instanceof Error && Object.isExtensible(error)
-            ? error : new Error('Tavern generation failed', { cause: error });
-          throw Object.assign(failure, { hostOperation: 'generate' });
-        }
-      });
+      const firstText = await cancellableStep(scope, () => adapter.generate(scope, uuidv4(),
+        '根据当前预设和世界书规则，结合第零楼的开局资料与情景撰写开局首轮。', pending.setupText));
       const [issue] = validateOpeningFirstText(firstText, pending.values.opening.kind);
       if (issue === 'openingTextEmpty' && pending.values.opening.kind === 'generated') {
         throw Object.assign(new Error('Tavern returned an empty generated opening'), { hostOperation: 'generate' });
