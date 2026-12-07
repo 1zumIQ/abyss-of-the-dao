@@ -186,7 +186,7 @@ export function ReleaseView({
         <div className="c-pub-hero__heading">
           <div className="c-pub-hero__badges">
             <PackageTypeBadge type={release.type} />
-            <Badge variant="outline">v{release.version}</Badge>
+            <Badge multiline variant="outline">v{release.version}</Badge>
             {release.availability === 'yanked' ? (
               <Badge variant="secondary">{t("withdrawn")}</Badge>
             ) : isLatest ? (
