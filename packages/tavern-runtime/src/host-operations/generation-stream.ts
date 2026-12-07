@@ -1,10 +1,8 @@
-import { createRandomHexToken } from './scope';
 import { isHostRecord } from './values';
 
 type Generation = {
-  id: string;
   failed: boolean;
-  unmark?: () => void;
+  signal?: AbortSignal;
 };
 
 const DISPATCHER = Symbol.for('daoyuan.tavern.generationStreams');
@@ -71,23 +69,73 @@ function observeResponse(response: Response, generation: Generation): Response {
   return new Response(body, response);
 }
 
+type MatchRequest = (input: RequestInfo | URL, init?: RequestInit) => Generation | undefined;
+
+// Extensions may keep this function in their own fetch wrapper. Disconnecting
+// drops its only reference to the observer and leaves the original delegate.
+function forwardFetch(owner: Window) {
+  const delegate = owner.fetch;
+  let match: MatchRequest | undefined;
+  const forward: typeof fetch = function (this: Window, ...args) {
+    const generation = match?.(...args);
+    const result = delegate.apply(this, args);
+    return generation ? result.then(response => generation.signal ? observeResponse(response, generation) : response) : result;
+  };
+  owner.fetch = forward;
+  return {
+    observe(lookup: MatchRequest) { match = lookup; },
+    release() {
+      match = undefined;
+      if (owner.fetch === forward) owner.fetch = delegate;
+    },
+  };
+}
+
 function installDispatcher(owner: Owner, emitter: Emitter) {
   const generations = new Map<string, Generation>();
-  const prompts = new WeakMap<object, Generation>();
-  const tokens = new Map<string, Generation>();
-  const delegates = new WeakMap<typeof fetch, typeof fetch>();
-  const prefix = 'dy-generation-' + createRandomHexToken(16) + '-';
-  const envelopePattern = new RegExp('^\\{"' + prefix + '(\\d+)":(?=\\{)', 'u');
-  let sequence = 0;
+  const signals = new Map<AbortSignal, Generation>();
   const prepared = new Set<() => void>();
   const emit = emitter.emit;
   const ownEmit = Object.hasOwn(emitter, 'emit');
-  let starting: Generation | undefined;
-  let front: typeof fetch | undefined;
-  let releaseFetch: (() => void) | undefined;
+  let handoff: Generation | undefined;
+  let restoreSignal: (() => void) | undefined;
+  let transport: ReturnType<typeof forwardFetch> | undefined;
+  let pendingSettings = 0;
+  let streaming = false;
 
-  // Helper reads this exact object's prompt synchronously after emitting
-  // js_generation_started. Other extensions can edit it during generate_after_data.
+  function endHandoff() {
+    handoff = undefined;
+    restoreSignal?.();
+    restoreSignal = undefined;
+  }
+
+  function releaseUnusedPrompts() {
+    // Each invocation has one private signal. Once all have been read, none
+    // of the remaining prepared objects can be needed by an owned reader.
+    if (signals.size === generations.size) for (const restore of prepared) restore();
+  }
+
+  function captureSignal(generation: Generation) {
+    // In Helper's realm the next operand after generateData.prompt is
+    // abortController.signal. Restore its getter before returning that very signal.
+    const prototype = (owner as Window & typeof globalThis).AbortController.prototype;
+    const property = Object.getOwnPropertyDescriptor(prototype, 'signal');
+    const original = property?.get;
+    if (!property?.configurable || !original) return;
+    const get = function (this: AbortController): AbortSignal {
+      endHandoff();
+      const signal = original.call(this) as AbortSignal;
+      generation.signal = signal;
+      signals.set(signal, generation);
+      releaseUnusedPrompts();
+      return signal;
+    };
+    restoreSignal = () => {
+      if (Object.getOwnPropertyDescriptor(prototype, 'signal')?.get === get) Object.defineProperty(prototype, 'signal', property);
+    };
+    Object.defineProperty(prototype, 'signal', { ...property, get });
+  }
+
   function watchPrompt(data: Record<string, unknown>) {
     const property = Object.getOwnPropertyDescriptor(data, 'prompt');
     if (!property?.configurable || !property.writable || !Array.isArray(property.value)) return;
@@ -96,17 +144,12 @@ function installDispatcher(owner: Owner, emitter: Emitter) {
       prepared.delete(restore);
     };
     const get = (): unknown => {
-      const generation = starting;
-      starting = undefined;
-      restore();
-      const messages: unknown = property.value;
-      if (!generation || !Array.isArray(messages)) return messages;
-      // Native filter and DeepSeek flatMap preserve the array species even
-      // when they copy or remove every message. Keep the authored objects intact.
-      const HostArray = messages.constructor as ArrayConstructor;
-      class Prompt extends HostArray<unknown> {}
-      prompts.set(Prompt.prototype, generation);
-      return Prompt.from(messages);
+      // A started listener can inspect this prompt before Helper reads it.
+      if (handoff && !restoreSignal) {
+        restore();
+        captureSignal(handoff);
+      }
+      return property.value;
     };
     Object.defineProperty(data, 'prompt', {
       configurable: true, enumerable: property.enumerable, get, set(value: unknown) { property.value = value; },
@@ -114,119 +157,85 @@ function installDispatcher(owner: Owner, emitter: Emitter) {
     prepared.add(restore);
   }
 
-  function reserve(messages: unknown): Generation | undefined {
-    if (!Array.isArray(messages)) return;
-    const prototype = Reflect.getPrototypeOf(messages);
-    if (!prototype) return;
-    const generation = prompts.get(prototype);
+  const matchRequest: MatchRequest = (input, init) => {
+    const signal = init?.signal ?? (typeof input === 'object' && 'signal' in input ? input.signal : undefined);
+    const generation = signal && signals.get(signal);
     if (!generation) return;
-    prompts.delete(prototype);
-    // Settings listeners see the host's ordinary normalized array. A nested
-    // settings event cannot borrow this invocation, even if it reuses that array.
-    Object.setPrototypeOf(messages, Reflect.getPrototypeOf(prototype));
-    return generation;
-  }
+    const method = init?.method ?? (typeof input === 'object' && 'method' in input ? input.method : undefined);
+    if (method?.toUpperCase() !== 'POST' || typeof init?.body !== 'string') return;
+    const url = new URL(typeof input === 'string' ? input : 'url' in input ? input.url : input.href, owner.location.href);
+    if (url.protocol !== owner.location.protocol || url.host !== owner.location.host || url.pathname !== endpoint) return;
+    // The serialized POST includes the final result of any settings hooks or
+    // custom toJSON. Leave both the object and the bytes supplied to fetch alone.
+    let settings: unknown;
+    try { settings = JSON.parse(init.body); } catch { return; }
+    if (isHostRecord(settings) && settings.stream === true) return generation;
+  };
 
-  function mark(settings: Record<string, unknown>, generation: Generation) {
-    if (!Object.isExtensible(settings) || 'toJSON' in settings) return;
-    interceptFetch();
-    const token = String(++sequence);
-    const unmark = () => {
-      if (Object.getOwnPropertyDescriptor(settings, 'toJSON')?.value === envelope) Reflect.deleteProperty(settings, 'toJSON');
-      tokens.delete(token);
-      delete generation.unmark;
-    };
-    // Only the outer serialization of this settings object gets an envelope.
-    // JSON.stringify serializes the original settings inside it, exactly once.
-    function envelope(key: string): unknown {
-      return key === '' && owner.fetch === front && settings.stream === true ? { [prefix + token]: settings } : settings;
+  async function settingsReady(receiver: Emitter, data: Record<string, unknown>, args: unknown[]) {
+    // Let a forwarding extension capture a plain delegate and install/uninstall
+    // its own binding normally. Only a possible stream enables response matching.
+    pendingSettings++;
+    try {
+      transport ??= forwardFetch(owner);
+      const result = await emit.call(receiver, 'chat_completion_settings_ready', ...args);
+      // Only the native serializer should evaluate a custom field getter or
+      // toJSON. matchRequest reads the actual decision from the emitted bytes.
+      const stream = Object.getOwnPropertyDescriptor(data, 'stream');
+      if (signals.size && ('toJSON' in data || stream?.get || stream?.value === true)) {
+        streaming = true;
+        transport?.observe(matchRequest);
+      }
+      return result;
+    } finally {
+      if (--pendingSettings === 0 && !streaming) {
+        transport?.release();
+        transport = undefined;
+      }
     }
-    Object.defineProperty(settings, 'toJSON', { value: envelope, configurable: true });
-    tokens.set(token, generation);
-    generation.unmark = unmark;
   }
 
   function dispatch(this: Emitter, event: string, ...args: unknown[]): unknown {
+    endHandoff();
     const data = args[0];
-    const generation = event === 'chat_completion_settings_ready' && isHostRecord(data) ? reserve(data.messages) : undefined;
+    if (event === 'chat_completion_settings_ready' && signals.size && isHostRecord(data)) {
+      return settingsReady(this, data, args);
+    }
     const result = emit.call(this, event, ...args);
-    if (event === 'js_generation_started') {
-      // Helper does not await this event. Arm after native dispatch returns so
-      // a suspended listener cannot associate a later, unrelated prompt.
-      starting = typeof data === 'string' ? generations.get(data) : undefined;
-      if (starting) queueMicrotask(() => { starting = undefined; });
+    if (event === 'js_generation_started' && typeof data === 'string') {
+      const generation = generations.get(data);
+      if (generation && !generation.signal) {
+        handoff = generation;
+        // Helper does not await started. Never keep a missed handoff open.
+        queueMicrotask(() => { if (handoff === generation) endHandoff(); });
+      }
     } else if (event === 'generate_after_data' && args[1] !== true && isHostRecord(data)) {
-      return Promise.resolve(result).then(value => { if (generations.size) watchPrompt(data); return value; });
-    } else if (generation && isHostRecord(data)) {
-      // Downstream settings listeners may await, replace messages, or serialize
-      // their own copy. Tag only the final object the requesting reader receives.
-      return Promise.resolve(result).then(value => {
-        if (generations.get(generation.id) === generation) mark(data, generation);
-        return value;
-      });
+      return Promise.resolve(result).then(value => { if (generations.size > signals.size) watchPrompt(data); return value; });
     }
     return result;
   }
 
-  function wrap(delegate: typeof fetch): typeof fetch {
-    const wrapped: typeof fetch = function (this: Window, ...args) {
-      const [input, init] = args;
-      const body = init?.body;
-      const match = typeof body === 'string' && envelopePattern.exec(body);
-      if (!match || typeof body !== 'string') return delegate.apply(this, args);
-      const clean = { ...init, body: body.slice(match[0].length, -1) };
-      const generation = tokens.get(match[1]!);
-      if (!generation || init?.method?.toUpperCase() !== 'POST') return delegate.call(this, input, clean);
-      const url = new URL(typeof input === 'string' ? input : 'url' in input ? input.url : input.href, owner.location.href);
-      if (url.protocol !== owner.location.protocol || url.host !== owner.location.host || url.pathname !== endpoint) {
-        return delegate.call(this, input, clean);
-      }
-      generation.unmark?.();
-      return delegate.call(this, input, clean).then(response => observeResponse(response, generation));
-    };
-    delegates.set(wrapped, delegate);
-    return wrapped;
-  }
-
-  // Use the fetch installed by the final settings listener. If another
-  // extension wraps it before submission, unwrap the body ahead of that layer too.
-  function interceptFetch() {
-    const originalFetch = owner.fetch;
-    if (front === originalFetch) return;
-    const property = Object.getOwnPropertyDescriptor(owner, 'fetch');
-    let delegate = originalFetch;
-    front = wrap(delegate);
-    const getFetch = () => front;
-    Object.defineProperty(owner, 'fetch', {
-      configurable: true, enumerable: property?.enumerable, get: getFetch,
-      set(next: typeof fetch) { delegate = delegates.get(next) ?? next; front = wrap(delegate); },
-    });
-    releaseFetch = () => {
-      if (Object.getOwnPropertyDescriptor(owner, 'fetch')?.get !== getFetch) return;
-      if (property) Object.defineProperty(owner, 'fetch', property);
-      else Reflect.deleteProperty(owner, 'fetch');
-      if (delegate !== originalFetch) owner.fetch = delegate;
-    };
-  }
   emitter.emit = dispatch;
   return {
     acquire(id: string) {
-      const generation: Generation = { id, failed: false };
-      // Helper itself rejects duplicate active IDs. Keep the first call's registration.
+      const generation: Generation = { failed: false };
       if (!generations.has(id)) generations.set(id, generation);
       return {
         get failed() { return generation.failed; },
         release() {
           if (generations.get(id) !== generation) return;
           generations.delete(id);
-          generation.unmark?.();
+          if (handoff === generation) endHandoff();
+          if (generation.signal) signals.delete(generation.signal);
+          delete generation.signal;
+          releaseUnusedPrompts();
           if (generations.size) return;
-          for (const restore of prepared) restore();
           if (emitter.emit === dispatch) {
             if (ownEmit) emitter.emit = emit;
             else Reflect.deleteProperty(emitter, 'emit');
           }
-          releaseFetch?.();
+          transport?.release();
+          transport = undefined;
           delete owner[DISPATCHER];
         },
       };
