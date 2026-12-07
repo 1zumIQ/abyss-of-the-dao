@@ -230,7 +230,10 @@ function createTavern(fixtureOptions: Readonly<{
     },
     SillyTavern: { getContext: () => memory },
   } as unknown as Window;
-  const bridge = createWorkshopTavernOwnerBridge(source, undefined, async () => ({ loadWorldInfo, worldInfoCache: hostCache }));
+  const bridge = createWorkshopTavernOwnerBridge(source, undefined, async () => ({
+    loadWorldInfo, worldInfoCache: hostCache,
+    world_info: { get charLore() { return [{ name: 'character', extraBooks: memory.additional }]; } },
+  }));
   const adapter = createSillyTavernWorkshopAdapter({
     ...bridge,
     applyWorldbookWrites: fixtureOptions.legacyWrites ? undefined : bridge.applyWorldbookWrites,

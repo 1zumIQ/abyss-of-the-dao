@@ -37,7 +37,9 @@ describe('owner save confirmation with earlier asynchronous host listeners', () 
     host.globals.eventMakeFirst = host.events.makeFirst;
     host.hooks.settingsSave = 'deferred';
     const release = holdListener(host, 'settings_updated');
-    const bridge = createWorkshopTavernOwnerBridge(host.window);
+    const bridge = createWorkshopTavernOwnerBridge(host.window, undefined, async () => ({
+      ...await host.loadWorldInfoModule(), world_info: {},
+    }));
     const rebind = bridge.rebindWorkshopCharacterWorldbooks as (...args: unknown[]) => Promise<void>;
     try {
       const finished = vi.fn();

@@ -4,11 +4,13 @@ import {
   WORKSHOP_TAVERN_MAINTENANCE_LIMITS,
   type WorkshopTavernFailureDiagnostic,
 } from '@daoyuan/domain/tavern';
+import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 
-import { readAbortReason } from '../host-operations/errors';
+import { readAbortReason, WorkshopTavernHostError } from '../host-operations/errors';
 import type { TavernFrame } from '../host-operations/tavern-frame';
 import {
-  WORKSHOP_TAVERN_HOST_IDENTITY_LIMITS,
+  workshopTavernCharacterIdSchema,
+  workshopTavernWorldbookNameSchema,
   WORKSHOP_TAVERN_WORLD_BOOK_PREFIX,
   workshopTavernCharacterLinkKey,
 } from '../domain';
@@ -17,7 +19,7 @@ import { diagnoseTavernHostFailure } from '../shared/diagnostics';
 
 // The Tavern host decodes the request again at its own trust boundary.
 const characterLinksRequestSchema = z.object({
-  characterIds: z.array(z.string().min(1).max(WORKSHOP_TAVERN_HOST_IDENTITY_LIMITS.characterId))
+  characterIds: z.array(workshopTavernCharacterIdSchema)
     .max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.linkingCards),
   signal: z.custom<AbortSignal>((value) => (
     isRecord(value) && typeof value.aborted === 'boolean'
@@ -53,7 +55,6 @@ export async function describeWorkshopCharacterLinks(
     diagnostic = describeFailure(error);
   }
   if (signal?.aborted) throw readAbortReason(signal);
-  const { characters } = frame.readCharacters();
   const loaded = new Map<string, Readonly<{ characterId: string; displayName: string | null }>>();
   const linkedNames = new Map<string, string[]>();
   const link = (characterKey: string, worldbookName: string) => {
@@ -63,26 +64,66 @@ export async function describeWorkshopCharacterLinks(
   for (const { characterKey, worldbookNames } of records) {
     for (const name of worldbookNames) link(characterKey, name);
   }
-  for (const character of Array.isArray(characters) ? characters : []) {
-    if (signal?.aborted) throw readAbortReason(signal);
-    if (!isRecord(character) || typeof character.avatar !== 'string' || character.avatar === '') continue;
-    const key = workshopTavernCharacterLinkKey(character.avatar);
-    if (loaded.has(key)) continue;
-    loaded.set(key, {
-      characterId: character.avatar,
-      displayName: typeof character.name === 'string' ? character.name : null,
+  const limit = WORKSHOP_TAVERN_MAINTENANCE_LIMITS.linkingCards;
+  const invalid = () => {
+    diagnostic ??= { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'character-response-invalid' };
+  };
+  const candidates = new Map<string, { displayName: string | null; primary: string | null | undefined }>();
+  function discover(row: unknown, durable: boolean) {
+    const avatar = isRecord(row) ? row.avatar : undefined;
+    if (!isRecord(row) || typeof avatar !== 'string' || !workshopTavernCharacterIdSchema.safeParse(avatar).success) {
+      invalid();
+      return;
+    }
+    if (candidates.has(avatar)) return;
+    if (candidates.size === limit) {
+      diagnostic ??= { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'size-limit-exceeded' };
+      return;
+    }
+    candidates.set(avatar, {
+      displayName: typeof row.name === 'string' && row.name.length <= WORKSHOP_TAVERN_READ_LIMITS.name ? row.name : null,
+      primary: durable ? readCharacterPrimaryWorldbook(row) : undefined,
     });
-    const source = character.shallow === true || !isRecord(character.data)
-      ? await readCharacter(character.avatar, signal).catch((error: unknown) => {
-          diagnostic ??= describeFailure(error);
-          return null;
-        })
-      : character;
+  }
+
+  try {
+    const roster = await frame.fetchCharacters({ signal });
+    if (!Array.isArray(roster)) invalid();
+    else for (const row of roster) discover(row, true);
+  } catch (error) {
+    diagnostic ??= describeFailure(error);
+  }
+  if (signal?.aborted) throw readAbortReason(signal);
+  // Stock filters cards it failed to process out of /all. A known page avatar
+  // missing there still needs an addressed, durable read.
+  const { characters } = frame.readCharacters();
+  if (Array.isArray(characters) || isRecord(characters)) {
+    for (const row of Object.values(characters)) discover(row, false);
+  }
+  const missing = [...candidates].filter(([, card]) => card.primary === undefined);
+  const concurrency = 4;
+  for (let i = 0; i < missing.length; i += concurrency) {
+    await Promise.all(missing.slice(i, i + concurrency).map(async ([avatar, card]) => {
+      if (signal?.aborted) throw readAbortReason(signal);
+      try {
+        const row = await readCharacter(avatar, signal);
+        if (!isRecord(row) || row.shallow === true || (row.avatar !== undefined && row.avatar !== avatar)) {
+          throw new WorkshopTavernHostError('character-response-invalid', 'Unexpected character readback');
+        }
+        card.primary = readCharacterPrimaryWorldbook(row);
+        if (card.primary === undefined) invalid();
+        if (typeof row.name === 'string' && row.name.length <= WORKSHOP_TAVERN_READ_LIMITS.name) card.displayName = row.name;
+      } catch (error) {
+        diagnostic ??= describeFailure(error);
+      }
+    }));
     if (signal?.aborted) throw readAbortReason(signal);
-    const primary = readCharacterPrimaryWorldbook(source);
-    if (primary === undefined) {
-      diagnostic ??= { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'character-response-invalid' };
-    } else if (primary !== null) link(key, primary);
+  }
+  for (const [avatar, { displayName, primary }] of candidates) {
+    const key = workshopTavernCharacterLinkKey(avatar);
+    if (loaded.has(key)) invalid();
+    else loaded.set(key, { characterId: avatar, displayName });
+    if (typeof primary === 'string') link(key, primary);
   }
   const card = (characterKey: string, worldbookNames: readonly string[]) => ({
     characterKey,
@@ -111,11 +152,13 @@ export async function describeWorkshopCharacterLinks(
  * when the card is not fully loaded or its value is malformed.
  */
 function readCharacterPrimaryWorldbook(character: unknown): string | null | undefined {
-  if (!isRecord(character) || character.shallow === true || !isRecord(character.data)) return undefined;
+  if (!isRecord(character) || !isRecord(character.data)) return undefined;
   const extensions = character.data.extensions;
-  if (extensions === undefined) return null;
+  if (extensions === undefined) return character.shallow === true ? undefined : null;
   if (!isRecord(extensions)) return undefined;
   const primary = extensions.world;
+  if (primary === undefined && character.shallow === true) return undefined;
   if (primary === undefined || primary === null || primary === '') return null;
-  return typeof primary === 'string' ? primary : undefined;
+  const parsed = workshopTavernWorldbookNameSchema.safeParse(primary);
+  return parsed.success ? parsed.data : undefined;
 }
