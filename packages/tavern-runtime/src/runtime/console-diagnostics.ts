@@ -1,6 +1,7 @@
 import {
   combineHostFailureReporters,
   createConsoleHostFailureReporter,
+  readHostFailureReason,
   type HostFailureReporter,
 } from '../host-operations/report';
 import { reportWorkshopTavernErrorToSentry } from './sentry-reporter';
@@ -56,6 +57,10 @@ export class WorkshopTavernRuntimeError extends Error {
 export type WorkshopTavernFailurePresentation = Readonly<{
   code: WorkshopTavernRuntimeFailureCode | 'runtime-error';
   operation: WorkshopTavernFailureOperation;
+  /** The trace the Console line printed and the consented event's `daoyuan.failure_id`. */
+  failureId: string;
+  /** The classification the Console report and the event's `daoyuan.reason` carry. */
+  reason: string;
   details: string;
 }>;
 
@@ -144,6 +149,7 @@ function formatFailureDetails(error: unknown): string {
 export function presentWorkshopTavernFailure(
   operation: WorkshopTavernFailureOperation,
   error: unknown,
+  failureId: string,
 ): WorkshopTavernFailurePresentation {
   try {
     return Object.freeze({
@@ -151,14 +157,68 @@ export function presentWorkshopTavernFailure(
         ? error.code
         : 'runtime-error',
       operation,
+      failureId,
+      reason: readHostFailureReason(error),
       details: formatFailureDetails(error),
     });
   } catch {
     return Object.freeze({
       code: 'runtime-error',
       operation,
+      failureId,
+      reason: 'unexpected-error',
       details: 'Unknown error',
     });
+  }
+}
+
+export type WorkshopTavernFailureReportInput = Readonly<{
+  /** The failed surface, such as `connection` or `bootstrap`. */
+  surface: string;
+  failureId: string;
+  stage: string;
+  reason: string;
+  code: string;
+  releaseId: string;
+  /** Further single-line facts in display order. */
+  facts?: Readonly<Record<string, string>>;
+  details: string;
+}>;
+
+/**
+ * The text a user copies from a Tavern failure: the same failure ID, stage
+ * and reason as the Console line and the consented event. Stable English
+ * labels, so a pasted report reads the same in every locale.
+ */
+export function formatWorkshopTavernFailureReport(input: WorkshopTavernFailureReportInput): string {
+  const line = (value: string) => value.replace(/\s+/gu, ' ').trim();
+  return [
+    `DaoYuan Workshop ${input.surface} failure`,
+    `failureId: ${input.failureId}`,
+    `stage: ${line(input.stage)}`,
+    `reason: ${line(input.reason)}`,
+    `code: ${line(input.code)}`,
+    `release: ${line(input.releaseId)}`,
+    `occurredAt: ${new Date().toISOString()}`,
+    ...Object.entries(input.facts ?? {}).map(([key, value]) => `${key}: ${line(value)}`),
+    'details:',
+    input.details,
+  ].join('\n');
+}
+
+/**
+ * Copies a failure report through the Clipboard API of the window that
+ * received the click, which may not be the caller's own frame. Resolves false
+ * when the host denies or lacks the API; callers keep the facts selectable.
+ */
+export async function copyWorkshopTavernFailureReport(ownerWindow: Window, report: string): Promise<boolean> {
+  try {
+    const clipboard = ownerWindow.navigator.clipboard as Clipboard | undefined;
+    if (typeof clipboard?.writeText !== 'function') return false;
+    await clipboard.writeText(report);
+    return true;
+  } catch {
+    return false;
   }
 }
 

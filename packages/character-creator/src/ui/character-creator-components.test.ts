@@ -897,6 +897,19 @@ describe('character creator failure diagnostics', () => {
     expect(writeText).toHaveBeenCalledWith(failure.diagnostic);
     expect(view.getByText('诊断信息已复制。')).toBeTruthy();
   });
+  it('shows a reported defect\'s failure ID without opening the details', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const failure = creatorFailureOf(new Error('Unexpected creator state'), 'The operation did not complete. Retry.',
+      { operation: 'edit-draft', outcome: 'draft-unchanged' });
+    const view = renderCreator(undefined, directory, { initialError: failure });
+    expect(view.getByText(ccText('Failure ID'))).toBeTruthy();
+    expect(view.getByLabelText(ccText('Failure ID')).textContent).toBe(failure.failureId);
+    errors.mockRestore();
+  });
+  it('shows no failure ID for an expected outcome', () => {
+    const view = renderCreator(undefined, directory, { initialError: unreadable() });
+    expect(view.queryByText(ccText('Failure ID'))).toBeNull();
+  });
   it('offers an explicit reload after an unconfirmed draft write', async () => {
     changeCreatorLocale('en');
     const failure = creatorFailureOf(new OpeningStorageError('unconfirmed', 'The browser did not confirm that the draft was saved. Export a backup before retrying.'),
