@@ -1,4 +1,5 @@
 import { translate } from '@daoyuan/i18n/core';
+import { releasePresentationMessages } from '@daoyuan/release-presentation/messages';
 import { registryMessages } from '../src/messages/index';
 import { expect, test, type Page } from '@playwright/test';
 import { compileFixtureStyles, startStaticReactSpa, type StaticReactSpa } from '@daoyuan/config/testing/browser-fixture';
@@ -48,6 +49,16 @@ async function sampleClick(page: Page, name: string): Promise<SampleReport> {
   expect(sample.label).toBe(name);
   return sample;
 }
+
+test('the thumbnail shows the package type before its single visible version', async ({ page }) => {
+  const directory = await openDirectory(page, '/?small');
+  const card = directory.getByRole('article').first();
+  const typeLabel = translate(releasePresentationMessages, 'en', 'official_dlc');
+  const type = card.getByText(typeLabel, { exact: true }).filter({ visible: true });
+  const version = card.getByText('v1.0.0', { exact: true }).filter({ visible: true });
+  await expect(type.or(version)).toHaveText([typeLabel, 'v1.0.0']);
+  await expect(version).toHaveAttribute('title', 'v1.0.0');
+});
 
 function slowestFrameGap(frames: readonly SampleFrame[]): number {
   return frames.reduce((value, frame, index) => (
