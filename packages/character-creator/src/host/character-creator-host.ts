@@ -673,8 +673,11 @@ export async function createCharacterCreatorSession(adapter: TavernOpeningAdapte
       emit({ type: 'progress', message: { key: 'Preparing the first story turn.' } });
       const firstText = await cancellableStep(scope, () => adapter.generate(scope, uuidv4(),
         '根据当前预设和世界书规则，结合第零楼的开局资料与情景撰写开局首轮。', pending.setupText));
-      const textIssues = validateOpeningFirstText(firstText, pending.values.opening.kind);
-      if (textIssues.length) throw new OpeningRuleError(textIssues[0]!);
+      const [issue] = validateOpeningFirstText(firstText, pending.values.opening.kind);
+      if (issue === 'openingTextEmpty' && pending.values.opening.kind === 'generated') {
+        throw Object.assign(new Error('Tavern returned an empty generated opening'), { hostOperation: 'generate' });
+      }
+      if (issue) throw new OpeningRuleError(issue);
       pending = { ...pending, firstText };
       // Keep the returned story in memory if its checkpoint cannot commit.
       const next = { pending, step };
