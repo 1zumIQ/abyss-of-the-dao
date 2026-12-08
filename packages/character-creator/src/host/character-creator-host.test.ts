@@ -232,6 +232,7 @@ async function hostFixture(version = '5.3.0', swipeId = 0, mvuSchema?: z.ZodType
     injectPrompts: exposed.injectPrompts,
     exportWorldbook: () => clone(editor.data),
     server: () => clone(server),
+    replaceSavedChat: (file: unknown[]) => { server = clone(file); },
     setServerMetadata: (metadata: Record<string, unknown>) => { server[0] = { chat_metadata: clone(metadata) }; },
     notifyCurrentChat: () => { for (const listener of events.get('chat_id_changed') ?? []) listener(); },
     switchChat: () => { context.characters[0]!.chat = 'chat-two'; for (const listener of events.get('chat_id_changed') ?? []) listener(); } };
@@ -346,6 +347,40 @@ async function persistAsV1(f: Awaited<ReturnType<typeof hostFixture>>, cardManif
   return raw;
 }
 
+function legacyGuideEntry(f: Awaited<ReturnType<typeof hostFixture>>, attemptId: string,
+  content = `本聊天开局设定（人物事实）：\n${canonicalizeJson({ companions: f.draft.companions, protagonist: f.draft.protagonist })}`) {
+  const { avatar, chatId } = f.adapter.identifyTarget();
+  return { uid: 0, comment: '开局设定', content, extra: { daoyuanOpening: { schemaVersion: 1, data: {
+    attemptId, avatar, chatId,
+    retainedHash: `sha256:${createHash('sha256').update(canonicalizeJson(f.shared)).digest('hex')}`,
+    settingHash: `sha256:${createHash('sha256').update(JSON.stringify(content)).digest('hex')}`,
+  } } } };
+}
+
+async function resumeWithGuideEdit(layout: 'single-message' | 'two-message', edit: (book: OpeningWorldbook) => void) {
+  const f = await hostFixture();
+  f.draft.companions = [{ name: '明月' }];
+  vi.spyOn(f.adapter, 'setMessage').mockRejectedValueOnce(new Error('Interrupted after guide creation'));
+  await expect(f.host.start(f.draft, 4)).rejects.toMatchObject(SAVE_UNCONFIRMED);
+  const { attemptId, worldbookName } = f.host.pending()!;
+  const book = clone(f.shared);
+  book.entries['0'] = legacyGuideEntry(f, attemptId);
+  f.books.set(worldbookName, book);
+  if (layout === 'single-message') await persistAsV1(f, rawPendingV53.data.pending.target.cardManifestHash);
+  f.host.dispose();
+
+  const resumed = await createCharacterCreatorSession(f.adapter, window);
+  const save = f.adapter.saveChat;
+  f.adapter.saveChat = async (...args) => {
+    await save(...args);
+    if (f.adapter.completedOpening()) edit(f.books.get(worldbookName)!);
+  };
+  await resumed.resume();
+  expect(resumed.pending()).toBeNull();
+  resumed.dispose();
+  return f.books.get(worldbookName)!;
+}
+
 async function persistAsV2(f: Awaited<ReturnType<typeof hostFixture>>) {
   const data = await legacyPendingData(f);
   localStorage.setItem(openingDraftKey(data.pending.target), JSON.stringify({ schemaVersion: 2,
@@ -387,6 +422,38 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
 
     expect(capture.message).toEqual(before.message);
     expect(capture.messageCount).toBe(f.context.chat.length);
+  });
+  it('captures native timestamps from both windows as their saved ISO strings', async () => {
+    const f = await hostFixture();
+    const dates = { gen_started: runInNewContext('new Date(1000)') as Date, gen_finished: new Date(2000) };
+    Object.assign(f.context.chat[0]!, dates);
+    Object.assign(f.context.chat[0]!.swipe_info[0]!, dates);
+    expect(f.adapter.capture().message).toEqual(clone(f.context.chat[0]!));
+    f.host.dispose();
+  });
+  it.each([
+    ['an invalid Date', new Date(NaN)],
+    ['a Date that serializes to epoch milliseconds', Object.assign(new Date(2000), { toJSON: Date.prototype.getTime })],
+    ['a Date with an inherited ISO formatter', new (class extends Date {
+      override toISOString() { return 'custom timestamp'; }
+    })(2000)],
+    ['an object with a custom JSON serializer', { toJSON: () => '1970-01-01T00:00:02.000Z' }],
+  ])('rejects %s when capturing opening timestamps', async (_kind, timestamp) => {
+    const f = await hostFixture();
+    Object.assign(f.context.chat[0]!, { gen_finished: timestamp });
+    expect(() => f.adapter.capture()).toThrow(z.ZodError);
+    f.host.dispose();
+  });
+
+  it('rejects an own timestamp serializer without calling its getter', async () => {
+    const f = await hostFixture();
+    const readSerializer = vi.fn(() => Date.prototype.toJSON);
+    const timestamp = Object.defineProperty(new Date(2000), 'toJSON', { get: readSerializer });
+    Object.assign(f.context.chat[0]!, { gen_finished: timestamp });
+
+    expect(() => f.adapter.capture()).toThrow(z.ZodError);
+    expect(readSerializer).not.toHaveBeenCalled();
+    f.host.dispose();
   });
 
   it('verifies native continuation dates and receipts while preserving floor one during final readback', async () => {
@@ -978,26 +1045,51 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     expect(reads).toEqual([]);
     expect(f.context.chatMetadata.world_info).toBe('shared'); f.host.dispose();
   });
-  it.each([false, true])('detaches only the completed opening book even when its read fails=%s', async (readFails) => {
+  it.each([false, true])('detaches the completed guide from global and character bindings even when its read fails=%s', async (readFails) => {
     const f = await hostFixture(); await f.host.start(f.draft, 4);
-    const completed = f.adapter.completedOpening()!;
-    const name = completed.worldbookName;
-    f.context.chatMetadata.world_info = name; await f.context.saveChat();
-    f.bindings.global.push(name); f.bindings.character.additional.push(name);
-    const messages = clone(f.context.chat); const read = f.adapter.readWorldbook;
+    const { worldbookName } = f.adapter.completedOpening()!;
+    f.context.chatMetadata.world_info = worldbookName; await f.context.saveChat();
+    const persisted = f.server();
+    f.bindings.global.push(worldbookName); f.bindings.character.additional.push(worldbookName);
+    const read = f.adapter.readWorldbook;
     const readNames: string[] = [];
     f.adapter.readWorldbook = async (scope, bookName) => {
       readNames.push(bookName);
       if (readFails) throw new Error('Unreadable opening book');
       return read(scope, bookName);
     };
-    await expect(f.host.maintainCompletedOpening()).resolves.toBeUndefined();
-    expect(readNames).toEqual([name]);
-    expect(f.context.chatMetadata).not.toHaveProperty('world_info');
-    expect((f.server()[0] as { chat_metadata: object }).chat_metadata).not.toHaveProperty('world_info');
-    expect(f.bindings.global).toEqual(['unrelated-global']);
-    expect(f.bindings.character).toEqual({ primary: 'main-card', additional: ['unrelated-character'] });
-    expect(f.context.chat).toEqual(messages); expect(f.books.get('shared')).toEqual(f.shared);
+    await f.host.maintainCompletedOpening();
+    expect(readNames).toEqual([worldbookName]);
+    expect(f.context.chatMetadata.world_info).toBe(worldbookName);
+    expect(f.server()).toEqual(persisted);
+    expect(f.bindings).toEqual({ global: ['unrelated-global'], character: { primary: 'main-card', additional: ['unrelated-character'] } });
+    expect(f.books.get('shared')).toEqual(f.shared);
+    f.host.dispose();
+  });
+  it('preserves a concurrent fourth message and author note while maintaining a completed guide', async () => {
+    const f = await hostFixture(); await f.host.start(f.draft, 4);
+    const { attemptId, worldbookName } = f.adapter.completedOpening()!;
+    f.books.get(worldbookName)!.entries['0'] = legacyGuideEntry(f, attemptId);
+    f.context.chat.push({ ...clone(f.context.chat[1]!), mes: '继续前往山门。', is_user: true });
+    Object.assign(f.context.chatMetadata, { world_info: worldbookName, note_prompt: '原注释', lastInContextMessageId: 2 });
+    await f.context.saveChat();
+    const peerFile = [{ chat_metadata: { world_info: worldbookName, note_prompt: '另一窗口的作者注释' } },
+      ...f.server().slice(1), { mes: '山门缓缓开启。', is_user: false }];
+    const read = f.adapter.sourceWindow.fetch;
+    const fetch = vi.spyOn(f.adapter.sourceWindow, 'fetch').mockImplementationOnce(async (...args) => {
+      // The other tab commits after this response is captured, before maintenance can use it.
+      const snapshot = await (await read(...args)).json();
+      f.replaceSavedChat(peerFile);
+      return Response.json(snapshot);
+    });
+    const save = vi.spyOn(f.context, 'saveChat');
+
+    await f.host.maintainCompletedOpening();
+    expect(f.server()).toEqual(peerFile);
+    expect(f.context.chatMetadata.world_info).toBe(worldbookName);
+    expect(save).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalledWith('/api/chats/get', expect.anything());
+    expect(f.books.get(worldbookName)!.entries['0']).toMatchObject({ comment: '青.禾-人物设定', content: expect.stringContaining('身份: 游方散修') });
     f.host.dispose();
   });
   it('preserves user-selected unrelated bindings during completed opening maintenance', async () => {
@@ -1057,12 +1149,7 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     const book = f.books.get(pending.worldbookName);
     if (book) {
       const own = Object.values(book.entries).find((entry) => entry.comment === '青.禾-人物设定')!;
-      own.comment = '开局设定'; own.content = legacyText; delete book.extra;
-      own.extra = { daoyuanOpening: { schemaVersion: 1, data: {
-        attemptId: pending.attemptId, avatar: pending.target.avatar, chatId: pending.target.chatId,
-        retainedHash: `sha256:${createHash('sha256').update(canonicalizeJson(f.shared)).digest('hex')}`,
-        settingHash: `sha256:${createHash('sha256').update(JSON.stringify(legacyText)).digest('hex')}`,
-      } } };
+      Object.assign(own, legacyGuideEntry(f, pending.attemptId, legacyText)); delete book.extra;
     }
     const old = JSON.parse(JSON.stringify({ schemaVersion: 1, data: await legacyPendingData(f) }));
     old.schemaVersion = 1; delete old.data.pending.settingEntries;
@@ -1093,6 +1180,26 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     if (stage === 'before book') {
       expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern opening start failed'), expect.anything());
     } else expect(errors).not.toHaveBeenCalled();
+  });
+  it.each(['single-message', 'two-message'] as const)('keeps concurrent entries when splitting a legacy guide during %s recovery', async (layout) => {
+    const additions = {
+      '1': { uid: 1, content: '占用下一个编号' },
+      '999': { uid: 999, comment: '用户并发条目', content: '保留内容' },
+    };
+    const book = await resumeWithGuideEdit(layout, (guide) => {
+      Object.assign(guide.entries, additions);
+      guide.customRoot = { keep: true, revision: 2 };
+    });
+    expect(book.customRoot).toEqual({ keep: true, revision: 2 });
+    expect(book.entries).toMatchObject({ ...additions, '9': { comment: '共享设定', content: '保留原书全文' },
+      '0': { comment: '青.禾-人物设定', content: expect.stringContaining('身份: 游方散修') } });
+    expect(Object.values(book.entries).map((entry) => entry.comment)).toContain('天命道侣-明月');
+  });
+  it('keeps a user rewrite of the legacy guide saved during recovery', async () => {
+    const book = await resumeWithGuideEdit('single-message', (guide) => {
+      guide.entries['0']!.content = '玩家重新编写的开局设定';
+    });
+    expect(book.entries['0']).toMatchObject({ comment: '开局设定', content: '玩家重新编写的开局设定' });
   });
   it.each([0, 1])('preserves the rendered EJS flag on swipe %s when saving the first turn', async (swipeId) => {
     const f = await hostFixture('5.3.0', swipeId);
@@ -2328,7 +2435,7 @@ describe('opening operation lifetimes', () => {
     f.host.dispose();
   });
 
-  it.each([false, true])('stops native binding writes after target loss during unlinking (restored before catch: %s)', async (restored) => {
+  it.each([false, true])('preserves the character binding after target loss during global unlinking (restored before catch: %s)', async (restored) => {
     const f = await hostFixture();
     const errors = captureConsoleErrors();
     const warnings = vi.spyOn(console, 'warn');
@@ -2337,15 +2444,14 @@ describe('opening operation lifetimes', () => {
       await save(...args);
       if (Object.hasOwn(f.context.chat[0]!.extra, OPENING_OWNERSHIP_KEY)) {
         const guide = f.host.pending()!.worldbookName;
-        f.context.chatMetadata.world_info = guide;
         f.bindings.global.push(guide);
         f.bindings.character.additional.push(guide);
       }
     };
     const saves = vi.spyOn(f.context, 'saveChat');
-    const unlink = f.helper.setChatLorebook;
-    vi.spyOn(f.helper, 'setChatLorebook').mockImplementationOnce(async () => {
-      await unlink();
+    const unlinkGlobal = f.helper.rebindGlobalWorldbooks;
+    vi.spyOn(f.helper, 'rebindGlobalWorldbooks').mockImplementationOnce(async (names) => {
+      await unlinkGlobal(names);
       saves.mockClear();
       if (restored) vi.spyOn(f.context, 'getCurrentChatId').mockReturnValueOnce(undefined);
       else Object.assign(f.context.characters[0]!, { chat: undefined });
@@ -2357,7 +2463,7 @@ describe('opening operation lifetimes', () => {
     const pending = f.host.pending()!;
     expect((await createOpeningRecoveryStore(window, openingDraftKey(pending.target)).load())?.pending).toEqual(pending);
     expect(saves).not.toHaveBeenCalled();
-    expect(f.bindings.global).toContain(pending.worldbookName);
+    expect(f.bindings.global).toEqual(['unrelated-global']);
     expect(f.bindings.character.additional).toContain(pending.worldbookName);
     expect(warnings).not.toHaveBeenCalled();
     expect(errors).not.toHaveBeenCalled();
