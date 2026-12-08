@@ -761,7 +761,14 @@ describe('Workshop Tavern installation maintenance', () => {
     host.page.bindings = { primary: null, additional: [] };
     Object.assign(host.context, { characterId: 0, characters: [character] });
     delete host.context.loadWorldInfo;
-    host.hooks.respond = ({ pathname }) => pathname === '/api/characters/get' ? jsonResponse(character) : undefined;
+    const reload = async () => { host.page.listedWorldbooks = [...host.server.worldbooks.keys()]; };
+    host.hooks.reloadWorldbookList = reload;
+    const load = host.loadWorldInfoModule;
+    host.loadWorldInfoModule = async () => ({ ...await load(), updateWorldInfoList: reload });
+    host.hooks.respond = ({ pathname }) => {
+      if (pathname === '/api/characters/all') return jsonResponse([character]);
+      if (pathname === '/api/characters/get') return jsonResponse(character);
+    };
     host.server.worldbooks.set(names.e, { entries: {} });
     host.page.listedWorldbooks = [names.e];
     host.globals.deleteWorldbook = (name: string) => host.server.worldbooks.delete(name);
@@ -1002,11 +1009,22 @@ describe('Workshop Tavern installation maintenance', () => {
   });
 
   it('blocks deleting a book another card links', async () => {
-    const adapter = new MaintenanceAdapter();
-    adapter.books.set(names.e, [ledger(ids.e)]);
-    adapter.cards.set('bob.png', { name: 'Bob', links: [names.e] });
-    adapter.bindings = { primary: null, additional: [names.e] };
-    const harness = await connect(adapter);
+    const host = createOwnerHost();
+    const alice = { avatar: 'alice.png', name: 'Alice', data: { extensions: {} } };
+    const bob = { avatar: 'bob.png', name: 'Bob', data: { extensions: { world: '' } } };
+    let primary = names.e;
+    Object.assign(host.context, { characterId: 0, characters: [alice, bob] });
+    Object.assign(host.page, { characterId: alice.avatar, characterName: alice.name, bindings: { primary: null, additional: [names.e] } });
+    host.setPersistedAdditional([names.e]);
+    host.hooks.respond = ({ pathname }) => {
+      if (pathname === '/api/characters/all') return jsonResponse([alice, { ...bob, data: { extensions: { world: primary } } }]);
+      if (pathname === '/api/characters/get') return jsonResponse(alice);
+    };
+    const remove = vi.fn((name: string) => host.server.worldbooks.delete(name));
+    host.globals.deleteWorldbook = remove;
+    const owner = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge(host.window, undefined, host.loadWorldInfoModule));
+    await owner.replaceWorldbook(names.e, null, [ledger(ids.e)]);
+    const harness = await connect(owner);
     const inspection = await harness.inspect();
     expect(recordOf(inspection, names.e)).toMatchObject({
       status: 'detached',
@@ -1017,14 +1035,15 @@ describe('Workshop Tavern installation maintenance', () => {
       .toMatchObject({ type: 'failure', code: 'input-invalid', diagnostic: { reason: 'repair-unsupported' } });
 
     // Once only this card links it, deleting also unlinks it here.
-    adapter.cards.set('bob.png', { name: 'Bob', links: [] });
+    primary = '';
     const deletable = await harness.inspect('action_inspect_0002');
     const prepared = await prepareRepairs(harness, deletable, [{ op: 'delete', worldbookName: names.e }]);
 
     // Another card links it after preparation: the fresh preflight refuses.
-    adapter.cards.set('bob.png', { name: 'Bob', links: [names.e] });
+    primary = names.e;
     expect(await harness.apply(prepared, 'action_apply_0001')).toMatchObject({ type: 'failure', code: 'stale' });
-    expect(adapter.calls).toEqual([]);
+    expect(remove).not.toHaveBeenCalled();
+    expect(host.server.worldbooks.has(names.e)).toBe(true);
   });
 
   it('answers maintenance commands as unsupported without the capability', async () => {

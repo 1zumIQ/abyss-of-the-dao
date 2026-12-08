@@ -1,3 +1,4 @@
+import { IDBFactory } from 'fake-indexeddb';
 import {
   decodeWorkshopTavernSnapshotBytes,
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
@@ -174,6 +175,7 @@ function createTavern(fixtureOptions: Readonly<{
   document.body.replaceChildren(editor);
   const requests: { pathname: string; body: Record<string, unknown>; signal?: AbortSignal }[] = [];
   const source = {
+    indexedDB: new IDBFactory(),
     document,
     fetch: async (pathname: string, options: { body: string; signal?: AbortSignal }) => {
       const body = JSON.parse(options.body) as Record<string, unknown>;
@@ -225,12 +227,15 @@ function createTavern(fixtureOptions: Readonly<{
     }),
     setCurrentCharLorebooks: async (bindings: { additional: readonly string[] }) => {
       memory.additional = [...bindings.additional];
-      await source.fetch('/api/settings/save', { body: '{}' });
+      await source.fetch('/api/settings/save', { method: 'POST', body: '{}' });
       await events.emit('settings_updated');
     },
     SillyTavern: { getContext: () => memory },
   } as unknown as Window;
-  const bridge = createWorkshopTavernOwnerBridge(source, undefined, async () => ({ loadWorldInfo, worldInfoCache: hostCache }));
+  const bridge = createWorkshopTavernOwnerBridge(source, undefined, async () => ({
+    loadWorldInfo, worldInfoCache: hostCache,
+    world_info: { get charLore() { return [{ name: 'character', extraBooks: memory.additional }]; } },
+  }));
   const adapter = createSillyTavernWorkshopAdapter({
     ...bridge,
     applyWorldbookWrites: fixtureOptions.legacyWrites ? undefined : bridge.applyWorldbookWrites,

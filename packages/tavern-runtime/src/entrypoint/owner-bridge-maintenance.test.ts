@@ -1,6 +1,8 @@
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it, vi } from 'vitest';
 
+import { createSillyTavernWorkshopAdapter } from '../adapters';
+import { NATIVE_WORLDBOOK_SAVE_DELAY_MS } from '../host-operations/__fixtures__/silly-tavern-world-info';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
 import { createOwnerHost, jsonResponse } from './__fixtures__/owner-host';
 
@@ -10,10 +12,12 @@ const prefix = 'DaoYuan Workshop · ';
 function tavernPage(input: Readonly<{
   charLore?: readonly unknown[];
   characters?: readonly unknown[];
+  roster?: unknown;
   persistedCharacters?: Readonly<Record<string, unknown>>;
   worldbooks?: Record<string, unknown>;
   deleteWorldbook?: (name: string) => unknown;
   loadWorldInfo?: boolean;
+  beforeOwner?: (host: ReturnType<typeof createOwnerHost>) => void;
   /** The Worldbook list this page loaded. SillyTavern deletes only a book it names and reloads it on request. */
   listedNames?: readonly string[];
   /** How many list reloads receive a response that predates the current files, as on TauriTavern. */
@@ -29,6 +33,7 @@ function tavernPage(input: Readonly<{
   host.page.characterId = 'alice.png';
   host.page.listedWorldbooks = [...(input.listedNames ?? worldbooks.keys())];
   host.hooks.respond = ({ pathname, body }) => {
+    if (pathname === '/api/characters/all') return jsonResponse(input.roster ?? input.characters ?? []);
     if (pathname !== '/api/characters/get') return undefined;
     const { avatar_url: avatar } = body as { avatar_url: string };
     const character = input.persistedCharacters?.[avatar];
@@ -50,6 +55,7 @@ function tavernPage(input: Readonly<{
     return result;
   });
   if (input.worldbooks !== undefined || input.deleteWorldbook !== undefined) host.globals.deleteWorldbook = deleteWorldbook;
+  input.beforeOwner?.(host);
   const bridge = createWorkshopTavernOwnerBridge(host.window, undefined, host.loadWorldInfoModule);
   return { bridge, host, deleteWorldbook, updateWorldInfoList, worldbooks };
 }
@@ -127,7 +133,24 @@ describe('Workshop owner bridge installation maintenance', () => {
       pathname === '/api/characters/get'
         ? (body as { avatar_url: string }).avatar_url
         : pathname
-    ))).toEqual(['/api/settings/get', 'alice.png', 'bob.png', 'dave.png']);
+    ))).toEqual(['/api/settings/get', 'alice.png', '/api/characters/all', 'bob.png', 'dave.png']);
+  });
+
+  it('reads an avatar omitted from the durable roster once and rejects a mismatched fallback identity', async () => {
+    const stale = { avatar: 'missed.png', name: 'Old', data: {} };
+    const page = tavernPage({
+      roster: [{ avatar: 'ambiguous.png', name: 'Ambiguous' }],
+      characters: [stale, stale],
+      persistedCharacters: {
+        'missed.png': { avatar: 'missed.png', name: 'Saved', data: { extensions: { world: prefix + 'saved' } } },
+        'ambiguous.png': { avatar: 'different.png', data: {} },
+      },
+    });
+    const links = await createSillyTavernWorkshopAdapter(page.bridge).describeCharacterLinks([]);
+    expect(links).toMatchObject({ complete: false, diagnostic: { reason: 'character-response-invalid' },
+      cards: [{ characterId: 'missed.png', displayName: 'Saved', worldbookNames: [prefix + 'saved'] }] });
+    expect(page.host.requests.filter(r => r.pathname === '/api/characters/get').map(r => r.body))
+      .toEqual([{ avatar_url: 'ambiguous.png' }, { avatar_url: 'missed.png' }]);
   });
 
   it('keeps known links when another incomplete card cannot be read or has malformed data', async () => {
@@ -159,9 +182,10 @@ describe('Workshop owner bridge installation maintenance', () => {
     const page = tavernPage({
       characters: [{ avatar: 'bob.png', name: 'Bob', data: { extensions: { world: `${prefix}b` } } }],
     });
-    page.host.hooks.respond = ({ pathname }) => pathname === '/api/settings/get'
+    const respond = page.host.hooks.respond!;
+    page.host.hooks.respond = request => request.pathname === '/api/settings/get'
       ? { ok: false, status: 503 }
-      : undefined;
+      : respond(request);
     await expect((page.bridge.describeWorkshopCharacterLinks as (input: unknown) => Promise<unknown>)(
       { characterIds: [] },
     )).resolves.toMatchObject({
@@ -172,24 +196,23 @@ describe('Workshop owner bridge installation maintenance', () => {
   });
 
   it('stops reading incomplete cards when the inspection is cancelled', async () => {
-    const page = tavernPage({
-      characters: [
-        { avatar: 'alice.png', name: 'Alice', shallow: true },
-        { avatar: 'bob.png', name: 'Bob', shallow: true },
-      ],
-      persistedCharacters: { 'alice.png': { data: {} }, 'bob.png': { data: {} } },
-    });
+    const characters = Array.from({ length: 9 }, (_, i) => ({ avatar: i + '.png' }));
+    const page = tavernPage({ characters });
     const controller = new AbortController();
     const cancellation = new Error('Inspection cancelled');
-    page.host.hooks.respond = ({ pathname }) => {
-      if (pathname !== '/api/characters/get') return undefined;
-      controller.abort(cancellation);
-      return jsonResponse({ data: {} });
+    let reads = 0;
+    page.host.hooks.respond = async ({ pathname }) => {
+      if (pathname === '/api/characters/all') return jsonResponse(characters);
+      if (pathname === '/api/characters/get') {
+        if (++reads === 4) controller.abort(cancellation);
+        return jsonResponse({ data: {} });
+      }
+      return jsonResponse({ settings: JSON.stringify({ world_info_settings: { world_info: {} } }) });
     };
     await expect((page.bridge.describeWorkshopCharacterLinks as (input: unknown) => Promise<unknown>)(
       { characterIds: [], signal: controller.signal },
     )).rejects.toBe(cancellation);
-    expect(page.host.requestPaths().filter((path) => path === '/api/characters/get')).toHaveLength(1);
+    expect(page.host.requestPaths().filter((path) => path === '/api/characters/get')).toHaveLength(4);
   });
 
   it('includes primary Workshop links and stays incomplete while a card\'s primary link is unknown', async () => {
@@ -216,9 +239,141 @@ describe('Workshop owner bridge installation maintenance', () => {
       { character: { avatar: 'frank.png', name: 'Frank' }, reason: 'host-http-error' },
       { character: { avatar: 'frank.png', name: 'Frank', data: { extensions: { world: 7 } } }, reason: 'character-response-invalid' },
     ]) {
-      await expect(describe(tavernPage({ characters: [...characters, character] })))
+      await expect(describe(tavernPage({
+        characters: [...characters, character],
+        persistedCharacters: reason === 'character-response-invalid' ? { 'frank.png': character } : {},
+      })))
         .resolves.toMatchObject({ complete: false, diagnostic: { reason } });
     }
+  });
+
+  it('finds the requested primary owner after 1,024 unlinked cards with one roster read per scope', async () => {
+    const name = prefix + 'B';
+    const stale = { avatar: 'bob.png', name: 'Bob', data: { extensions: {} } };
+    const roster: unknown[] = [
+      ...Array.from({ length: 1024 }, (_, i) => ({ avatar: i + '.png', shallow: true, data: { extensions: { world: '' } } })),
+      { ...stale, data: { extensions: { world: name } } },
+    ];
+    const page = tavernPage({ characters: [stale], roster });
+    const adapter = createSillyTavernWorkshopAdapter(page.bridge);
+    const scope = adapter.createReadScope();
+    for (const ids of [[], ['bob.png']]) {
+      expect(await scope.describeCharacterLinks(ids)).toMatchObject({
+        complete: true, cards: [{ characterId: 'bob.png', worldbookNames: [name] }],
+      });
+    }
+    expect(page.host.requestPaths().filter(path => path.startsWith('/api/characters/'))).toEqual(['/api/characters/all']);
+    scope.close();
+    roster.pop();
+    roster.push(stale);
+    const fresh = adapter.createReadScope();
+    expect(await fresh.describeCharacterLinks([])).toMatchObject({ complete: true, cards: [] });
+    fresh.close();
+  });
+
+  it('keeps a requested card’s known links when the linked-card list is truncated', async () => {
+    const world = prefix + 'shared';
+    const roster = Array.from({ length: 1025 }, (_, i) => ({ avatar: i + '.png', data: { extensions: { world } } }));
+    const links = await createSillyTavernWorkshopAdapter(tavernPage({ roster }).bridge).describeCharacterLinks(['1024.png']);
+    expect(links.complete).toBe(false);
+    expect(links.cards.find(card => card.characterId === '1024.png')?.worldbookNames).toEqual([world]);
+  });
+
+  it.each([
+    { roster: [{ data: {} }], reason: 'character-response-invalid' },
+    { roster: {}, reason: 'character-response-invalid' },
+  ])('marks invalid roster coverage as $reason', async ({ roster, reason }) => {
+    const page = tavernPage({ roster });
+    const links = await createSillyTavernWorkshopAdapter(page.bridge).describeCharacterLinks([]);
+    expect(links).toMatchObject({ complete: false, diagnostic: { reason } });
+  });
+
+  it.each(['native read', 'settled native save', 'unrelated pending book'])('deletes an unchanged book after %s', async scenario => {
+    vi.useFakeTimers();
+    const name = prefix + 'unchanged';
+    const raw = { entries: {} };
+    const other = { entries: {}, originalData: { retained: true } };
+    const alice = { avatar: 'alice.png', name: 'Alice', data: { extensions: { world: 'Primary' } } };
+    const page = tavernPage({ worldbooks: { [name]: raw }, characters: [alice], persistedCharacters: { 'alice.png': alice } });
+    page.host.page.characterName = 'Alice';
+    try {
+      if (scenario === 'native read') await page.host.loadWorldInfo(name);
+      if (scenario === 'settled native save') await page.host.saveWorldInfo(name, raw, true);
+      if (scenario === 'unrelated pending book') await page.host.saveWorldInfo('Personal notes', other);
+      await (page.bridge.deleteWorldbook as (name: string, raw: string) => Promise<void>)(name, JSON.stringify(raw));
+      await vi.advanceTimersByTimeAsync(NATIVE_WORLDBOOK_SAVE_DELAY_MS);
+    } finally { vi.useRealTimers(); }
+    expect(await (page.bridge.getWorldbookNames as () => Promise<string[]>)()).not.toContain(name);
+    expect((await createSillyTavernWorkshopAdapter(page.bridge).scanInstallations()).books).toEqual([]);
+    if (scenario === 'unrelated pending book') expect(page.worldbooks.get('Personal notes')).toEqual(other);
+  });
+
+  it.each(['absent', 'different cache', 'active'])('checks the Tauri persistence module directly when its queue is %s', async queue => {
+    const name = prefix + 'tauri';
+    const book = { entries: {} };
+    const flush = vi.fn(async () => {});
+    const page = tavernPage({ worldbooks: { [name]: book }, beforeOwner(host) {
+      const load = host.loadWorldInfoModule;
+      host.loadWorldInfoModule = async (_owner?: Window, module?: string) => {
+        const active = { ...await load(), flushWorldInfoSaves: flush };
+        if (module === 'world-info-persistence') {
+          if (queue === 'absent') throw new TypeError('Module unavailable in 2.3');
+          return { ...active, worldInfoCache: queue === 'active' ? active.worldInfoCache : new Map(), deleteWorldInfoDocument() {} };
+        }
+        return active;
+      };
+      host.worldInfoCache.set(name, book);
+    } });
+    await (page.bridge.deleteWorldbook as (name: string, raw: string) => Promise<void>)(name, JSON.stringify(book));
+    if (queue === 'active') expect(flush).not.toHaveBeenCalled();
+    else expect(flush).toHaveBeenCalledWith('workshop', [name]);
+    expect(page.worldbooks.has(name)).toBe(false);
+  });
+
+  it.each(['stock', 'Tauri 2.3'])('refuses an outstanding %s immediate edit and admits a retry after its HTTP receipt', async hostType => {
+    const name = prefix + 'immediate';
+    const book = { entries: {} };
+    const flush = vi.fn(async () => {});
+    const alice = { avatar: 'alice.png', name: 'Alice', data: { extensions: { world: 'Primary' } } };
+    const page = tavernPage({ worldbooks: { [name]: book }, characters: [alice], persistedCharacters: { 'alice.png': alice },
+      beforeOwner(host) {
+        const load = host.loadWorldInfoModule;
+        if (hostType === 'Tauri 2.3') host.loadWorldInfoModule = async () => ({ ...await load(), flushWorldInfoSaves: flush });
+      },
+    });
+    page.host.page.characterName = 'Alice';
+    const respond = page.host.hooks.respond!;
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    page.host.hooks.respond = request => request.pathname === '/api/worldinfo/edit'
+      ? held.then(() => jsonResponse(page.host.persisted(request))) : respond(request);
+    const write = page.host.saveWorldInfo(name, book, true);
+    const remove = () => (page.bridge.deleteWorldbook as (name: string, raw: string) => Promise<void>)(name, JSON.stringify(book));
+    try {
+      await expect(remove()).rejects.toMatchObject({ conflict: 'target-changed' });
+      expect(page.deleteWorldbook).not.toHaveBeenCalled();
+    } finally { release(); await write; }
+    await remove();
+    expect(await (page.bridge.getWorldbookNames as () => Promise<string[]>)()).not.toContain(name);
+    expect((await createSillyTavernWorkshopAdapter(page.bridge).scanInstallations()).books).toEqual([]);
+  });
+
+  it('preserves a replacement committed while the native list reload is in flight', async () => {
+    const name = prefix + 'unlisted';
+    const book = { entries: {} };
+    const page = tavernPage({ worldbooks: { [name]: book }, listedNames: [] });
+    let release!: () => void;
+    page.host.hooks.reloadWorldbookList = () => new Promise(resolve => {
+      release = () => { page.host.page.listedWorldbooks = [name]; resolve(); };
+    });
+    const outcome = (page.bridge.deleteWorldbook as (name: string, raw: string) => Promise<void>)(name, JSON.stringify(book));
+    await vi.waitFor(() => expect(release).toBeDefined());
+    const replacement = { entries: { 3: { uid: 3, content: 'another tab' } } };
+    page.worldbooks.set(name, replacement);
+    release();
+    await expect(outcome).rejects.toMatchObject({ conflict: 'target-changed' });
+    expect(page.deleteWorldbook).not.toHaveBeenCalled();
+    expect(page.worldbooks.get(name)).toEqual(replacement);
   });
 
   it('deletes an unchanged Workshop book and confirms it left the persisted index', async () => {

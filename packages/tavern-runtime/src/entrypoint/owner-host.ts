@@ -1330,7 +1330,7 @@ export async function readPersistedTavernSettings(
   return frame.fetchSettings({ signal, onResponse });
 }
 
-function decodePersistedCharLore(input: unknown): readonly unknown[] {
+export function decodePersistedCharLore(input: unknown): readonly unknown[] {
   if (!isRecord(input) || typeof input.settings !== 'string') {
     throw new WorkshopTavernHostError('settings-response-invalid', 'SillyTavern settings persistence was not confirmed');
   }
@@ -1351,7 +1351,10 @@ export function projectPersistedAdditionalBindings(
   input: unknown,
   characterId: string,
 ): readonly string[] {
-  const charLore = decodePersistedCharLore(input);
+  return additionalBindingsFromRows(decodePersistedCharLore(input), characterId);
+}
+
+export function additionalBindingsFromRows(charLore: readonly unknown[], characterId: string): readonly string[] {
   const characterName = workshopTavernCharacterLinkKey(characterId);
   const matches = charLore.filter((entry) => isRecord(entry) && entry.name === characterName);
   if (matches.length > 1) {

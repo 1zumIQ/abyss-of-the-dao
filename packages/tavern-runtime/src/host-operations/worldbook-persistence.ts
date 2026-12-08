@@ -5,7 +5,7 @@ import { postTavernJson } from './http';
 import type { HostOperationScope } from './scope';
 import { isHostRecord } from './values';
 
-export type WorldInfoModuleLoader = (owner: Window) => Promise<unknown>;
+export type WorldInfoModuleLoader = (owner: Window, module?: 'world-info' | 'world-info-persistence') => Promise<unknown>;
 /** A nullish result admits the working copy. Any other value is the owner's refusal evidence. */
 export type WorldbookCacheChecker = (raw: unknown) => unknown;
 export type WorldbookSaveOptions = Readonly<{
@@ -17,9 +17,189 @@ export type WorldbookSaveOptions = Readonly<{
 }>;
 
 /** The bridge runs in the Tavern page, which already evaluated this module. */
-export const loadWorldInfoModule: WorldInfoModuleLoader = (owner) => (
-  import(/* @vite-ignore */ new URL('scripts/world-info.js', owner.document.baseURI).href)
+export const loadWorldInfoModule: WorldInfoModuleLoader = (owner, module = 'world-info') => (
+  import(/* @vite-ignore */ new URL(`scripts/${module}.js`, owner.document.baseURI).href)
 );
+
+const nativeSaves = Symbol.for('@daoyuan/workshop/tavern/native-saves');
+const allBooks = Symbol('unknown Worldbook');
+const conditionalSettings = Symbol('revision-bearing settings save');
+type SaveTarget = string | typeof allBooks | typeof conditionalSettings | null; // null denotes unversioned settings.
+type NativeSaveObservation = Readonly<{
+  assertWorldbookIdle(name: string): void;
+  /** Stop collecting at confirmation. A promise drains known writes, undefined
+   * means they settled, and null leaves an unobserved submission indeterminate. */
+  beginBindingSave(): () => Promise<void> | null | undefined;
+  checkSettingsWrites(): Promise<(revisionAware: boolean) => void>;
+}>;
+
+function nativeSaveTarget(owner: Window, input: RequestInfo | URL, init?: RequestInit): SaveTarget | undefined {
+  const request = typeof input === 'object' && 'url' in input ? input : undefined;
+  if ((init?.method ?? request?.method)?.toUpperCase() !== 'POST') return;
+  const href = typeof input === 'string' ? input : request?.url ?? (input as URL).href;
+  // The two native writers use root-relative paths. Accept equivalent same-origin URLs.
+  let path = href;
+  if (path !== '/api/settings/save' && path !== '/api/worldinfo/edit') {
+    const base = owner.document?.baseURI;
+    if (!base) return;
+    const url = new URL(href, base);
+    if (url.origin !== new URL(owner.location?.href ?? base).origin) return;
+    path = url.pathname;
+  }
+  if (path === '/api/settings/save') {
+    // The revision-aware route rejects malformed and null revision headers.
+    return new Headers(init?.headers ?? request?.headers).has('X-TauriTavern-Settings-Revision') ? conditionalSettings : null;
+  }
+  if (path !== '/api/worldinfo/edit') return;
+  if (typeof init?.body === 'string') {
+    try {
+      const body: unknown = JSON.parse(init.body);
+      if (isHostRecord(body) && typeof body.name === 'string') return body.name;
+    } catch { /* Do not consume or change the host request. */ }
+  }
+  return allBooks;
+}
+
+/** Stock starts its one-shot gzip worker in the same synchronous call that
+ * captures accountStorage. A JSON serialization alone creates no work here. */
+function observeSettingsCompression(owner: Window, context: Record<string, unknown>) {
+  const page = owner as Window & typeof globalThis;
+  const storage = context.accountStorage;
+  const jobs = new Map<Promise<void>, 'compressing' | 'dispatching'>();
+  if (!isHostRecord(storage) || typeof storage.getState !== 'function' || typeof page.Worker !== 'function') return jobs;
+
+  const getState = storage.getState;
+  let armed = false;
+  storage.getState = function (this: unknown, ...args: unknown[]) {
+    const snapshot: unknown = getState.apply(this, args);
+    if (armed) return snapshot;
+    armed = true;
+    const prototype = page.Worker.prototype;
+    const post = prototype.postMessage;
+    const scoped = function (this: Worker, ...args: Parameters<Worker['postMessage']>) {
+      // fflate posts [inputBytes, options]. Only a real one-shot gzip job
+      // containing the stock settings envelope needs a pre-fetch fence.
+      const bytes: unknown = Array.isArray(args[0]) ? args[0][0] : undefined;
+      const prefix = ArrayBuffer.isView(bytes)
+        ? new TextDecoder().decode(new Uint8Array(bytes.buffer, bytes.byteOffset, Math.min(bytes.byteLength, 36))) : '';
+      if (!/^\{"firstRun":(?:true|false),"accountStorage":/u.test(prefix)) return post.apply(this, args);
+      let done!: () => void;
+      const settled = new Promise<void>(resolve => { done = resolve; });
+      jobs.set(settled, 'compressing');
+      const terminate = this.terminate;
+      const finish = () => {
+        this.terminate = terminate;
+        jobs.set(settled, 'dispatching');
+        // On success, failure or timeout, fflate terminates the worker. The
+        // next task follows compressRequest's continuation into the observed fetch.
+        (owner.document.defaultView ?? owner).setTimeout(() => { jobs.delete(settled); done(); }, 0);
+      };
+      this.terminate = function () { try { terminate.call(this); } finally { finish(); } };
+      try { return post.apply(this, args); } catch (error) { finish(); throw error; }
+    } as Worker['postMessage'];
+    prototype.postMessage = scoped;
+    queueMicrotask(() => {
+      if (prototype.postMessage === scoped) prototype.postMessage = post;
+      armed = false;
+    });
+    return snapshot;
+  };
+  return jobs;
+}
+
+/** Observe actual HTTP completion on the Tavern page, across runner/owner recreation. */
+export function observeNativeSaves(
+  owner: Window, context: Record<string, unknown>,
+): NativeSaveObservation {
+  const page = owner as Window & { [nativeSaves]?: NativeSaveObservation };
+  if (page[nativeSaves]) return page[nativeSaves];
+  const compressions = observeSettingsCompression(owner, context);
+  const pending = new Map<object, SaveTarget>();
+  const bindingSaves = new Set<(receipt: Promise<void>) => void>();
+  const uncertain = new Set<SaveTarget>();
+  let settingsRevision = 0;
+  let conditionalRevision = 0;
+  const original = owner.fetch;
+  owner.fetch = function (this: Window, ...args: Parameters<typeof fetch>) {
+    let target: SaveTarget | undefined;
+    try { target = nativeSaveTarget(owner, ...args); } catch { /* Delegate invalid fetch arguments unchanged. */ }
+    if (target === undefined) return original.apply(this, args);
+    if (target === null) settingsRevision++;
+    if (target === conditionalSettings) conditionalRevision++;
+    const write = {};
+    pending.set(write, target);
+    let acknowledge: (() => void) | undefined;
+    if ((target === null || target === conditionalSettings) && bindingSaves.size) {
+      const receipt = new Promise<void>(resolve => { acknowledge = resolve; });
+      for (const track of bindingSaves) track(receipt);
+    }
+    const settle = (response?: Response) => {
+      // A transport failure or proxy error may precede delivery to the native writer.
+      if (!(response?.ok || (response && response.status >= 400 && response.status < 500))) uncertain.add(target);
+      else acknowledge?.();
+      if (target === conditionalSettings) conditionalRevision++;
+      pending.delete(write);
+    };
+    try {
+      const response = original.apply(this, args);
+      void response.then(settle, () => settle());
+      return response;
+    } catch (error) {
+      settle();
+      throw error;
+    }
+  };
+  const assertIdle = (name: string | null | typeof conditionalSettings) => {
+    const blocks = (target: SaveTarget) => target === name || (typeof name === 'string' && target === allBooks);
+    if ([...uncertain, ...pending.values()].some(blocks)) {
+      throwMutationConflict('An earlier Tavern save is unconfirmed');
+    }
+  };
+  return page[nativeSaves] = {
+    assertWorldbookIdle: assertIdle,
+    beginBindingSave() {
+      const receipts = new Set<Promise<void>>();
+      let seen = false;
+      const track = (receipt: Promise<void>) => {
+        seen = true;
+        receipts.add(receipt);
+        void receipt.then(() => receipts.delete(receipt));
+      };
+      bindingSaves.add(track);
+      return () => {
+        if (!receipts.size && !compressions.size) {
+          bindingSaves.delete(track);
+          // An unrelated later POST cannot prove settlement of an unseen save.
+          return seen ? undefined : null;
+        }
+        return (async () => {
+          try {
+            // A captured compression may dispatch after the caller's deadline.
+            // Keep tracking arrivals until the last observed request settles.
+            while (receipts.size || compressions.size) await Promise.all([...receipts, ...compressions.keys()]);
+            if (!seen) throw new WorkshopTavernHostError('readback-mismatch', 'The native settings POST was not observed');
+          } finally { bindingSaves.delete(track); }
+        })();
+      };
+    },
+    async checkSettingsWrites() {
+      await Promise.all([...compressions].filter(([, phase]) => phase === 'dispatching').map(([done]) => done));
+      assertIdle(null);
+      const before = settingsRevision;
+      const conditionalBefore = conditionalRevision;
+      return (revisionAware) => {
+        assertIdle(null);
+        if (!revisionAware) {
+          assertIdle(conditionalSettings);
+          if (compressions.size) throwMutationConflict('A native Tavern settings request is being compressed');
+        }
+        if (before !== settingsRevision || (!revisionAware && conditionalBefore !== conditionalRevision)) {
+          throwMutationConflict('Tavern settings changed during binding admission');
+        }
+      };
+    },
+  };
+}
 
 const updated = 'worldinfo_updated';
 
@@ -149,16 +329,30 @@ function handOverWorkingCopy(
   };
 }
 
+export async function loadActiveWorldInfoModule(
+  owner: Window,
+  context: Record<string, unknown>,
+  load: WorldInfoModuleLoader,
+  identity: 'loadWorldInfo' | 'updateWorldInfoList' = 'loadWorldInfo',
+) {
+  const read = requireHostFunction(context, identity);
+  const module = await load(owner);
+  if (!isHostRecord(module) || module[identity] !== read) {
+    throw hostCapabilityUnavailable('active World Info module');
+  }
+  return module;
+}
+
 async function loadActiveWorldInfoCache(
   owner: Window,
   context: Record<string, unknown>,
   load: WorldInfoModuleLoader,
 ) {
-  const read = requireHostFunction(context, 'loadWorldInfo');
-  const module = await load(owner);
-  if (!isHostRecord(module) || module.loadWorldInfo !== read) {
-    throw hostCapabilityUnavailable('active World Info module');
-  }
+  const module = await loadActiveWorldInfoModule(owner, context, load);
+  return activeCache(module);
+}
+
+function activeCache(module: Record<string, unknown>) {
   const cache = module.worldInfoCache;
   if (!isHostRecord(cache)) throw hostCapabilityUnavailable('World Info cache');
   const has = requireHostFunction(cache, 'has');
@@ -196,6 +390,26 @@ export async function checkWorldbookCache(
   const active = await loadActiveWorldInfoCache(owner, context, load);
   if (signal?.aborted === true) throw readAbortReason(signal);
   assertActiveCacheMatches(active, name, checkCached);
+}
+
+/** Native deletion uses the same verified module and cache at the Helper boundary. */
+export async function loadWorldbookDeletion(
+  owner: Window, context: Record<string, unknown>, load: WorldInfoModuleLoader, name: string,
+) {
+  const identity = typeof context.loadWorldInfo === 'function' ? 'loadWorldInfo' : 'updateWorldInfoList';
+  if (typeof context[identity] !== 'function') throwMutationConflict('The native Worldbook save state is unavailable');
+  const active = activeCache(await loadActiveWorldInfoModule(owner, context, load, identity));
+  const flush = active.module.flushWorldInfoSaves;
+  const check = (checkCached: WorldbookCacheChecker) => assertActiveCacheMatches(active, name, checkCached);
+  if (typeof flush !== 'function') return { check, flush: null, serialized: false };
+  // The separate module owns serialized deletion on newer Tauri hosts. Probe
+  // that exact queue; v2.3 implements its flush directly inside world-info.js.
+  const queue = await load(owner, 'world-info-persistence').catch(() => undefined);
+  const serialized = isHostRecord(queue) && typeof queue.loadWorldInfo === 'function'
+    && queue.loadWorldInfo === active.module.loadWorldInfo
+    && queue.flushWorldInfoSaves === flush && queue.worldInfoCache === active.cache
+    && typeof queue.deleteWorldInfoDocument === 'function';
+  return { check, serialized, flush: serialized ? null : async () => { await flush.call(active.module, 'workshop', [name]); } };
 }
 
 export async function persistWorldbook(
