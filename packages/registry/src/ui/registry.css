@@ -104,6 +104,7 @@
 .c-pub-card__art-marks {
   display: flex;
   flex-direction: column;
+  align-self: stretch;
   align-items: center;
   gap: 0.3125rem;
   padding-block-start: 0.125rem;
@@ -121,6 +122,7 @@
 }
 
 .c-pub-card__art-version {
+  overflow: hidden;
   color: color-mix(in srgb, var(--package-cover-ink) 78%, transparent);
   font-family: var(--font-serif);
   font-size: 0.6875rem;
@@ -131,10 +133,12 @@
   writing-mode: vertical-rl;
   text-orientation: mixed;
   white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .c-pub-card__seal {
   display: grid;
+  flex: none;
   width: 1.125rem;
   height: 1.125rem;
   place-items: center;
@@ -584,6 +588,7 @@ a.c-pub-byline:hover strong {
   display: grid;
   min-width: 0;
   gap: var(--space-1);
+  overflow-wrap: anywhere;
 }
 
 .c-pub-profile__name {
@@ -962,10 +967,12 @@ a.c-pub-byline:hover strong {
 
 .c-pub-history__version {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
   font-size: var(--text-sm);
+  overflow-wrap: anywhere;
 }
 
 .c-pub-history__item[aria-current="page"] .c-pub-history__version strong {
