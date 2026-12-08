@@ -28,8 +28,11 @@ producer follows the [failure reporting contract](../decisions/2026-12-08-failur
   `daoyuan.work_item_id`, `daoyuan.execution_id`, `daoyuan.operation`,
   `daoyuan.stage`, `daoyuan.reason` and `daoyuan.outcome` when known, beside
   their existing `workshop.*` and `wiki.*` tags. Tavern events set
-  `daoyuan.failure_id` to the host trace its Console line and the Character
-  Creator's copied report print, and `daoyuan.action_id` to the Workshop action.
+  `daoyuan.failure_id` to the host trace that the Console line and the failing
+  surface print (the connection modal, the bootstrap notice, the Character
+  Creator panel and its copied report, the Term Widget's Console line), and
+  `daoyuan.action_id` to the Workshop action. See
+  [Tavern surfaces without an SDK](#tavern-surfaces-without-an-sdk).
 - **The owner names the operation.** Shared transports report under the
   caller's subsystem and fixed operation (`sendWorkshopMutation` requires
   `report`) and record the query-free `endpoint`, status and Ray ID.
@@ -164,6 +167,34 @@ keeps five causes. These are `REPORTED_FAILURE_LIMITS` from
 and every other reporter of a failure chain uses too. The browser
 keeps at most 30 request/navigation breadcrumbs; DOM and console breadcrumb
 collection are disabled. Default automatic PII collection remains disabled.
+
+### Tavern surfaces without an SDK
+
+Only the Workshop controller holds a Tavern Sentry client, and only it receives
+consent, from the authenticated Workshop iframe while a session is connected.
+The bootstrap, Character Creator and Term Widget bundles carry no SDK and no
+consent source. They hand reportable failures to the controller through its
+shipped v1 bridge, `Symbol.for('daoyuan.workshop.tavern.sentry-reporter.v1')`
+on the Tavern page (`@daoyuan/tavern-runtime/host-operations`:
+`createSurfaceFailureReporter`, `forwardToWorkshopFailureReporter`). The call
+shape stays `(operation, error, actionId?, diagnostics?)`; the surface adds the
+host trace it printed as `diagnostics.failureId`, and a controller that reads it
+reports under that trace, so `daoyuan.failure_id` equals the ID the surface
+shows. An older controller ignores the field, reports under its own trace and
+keeps the surface's ID in the `diagnostics` context. Without a controller, or
+without consent, nothing leaves the page; the surface still shows its ID and its
+Console line still prints `[trace=<id>]`.
+
+| Surface | Reported | Shown to the user | Operation tag |
+| --- | --- | --- | --- |
+| Connection-failure modal | The connection scope's failure (Console + event) | Failure ID field and **Copy details**: failure ID, stage, reason, code, release, capabilities, browser, cause chain | `connection` stage names, such as `frame_startup` |
+| Bootstrap notice | The `bootstrap` failure, forwarded from the script frame | The failure ID in the notice; clicking it copies the same facts | `bootstrap` |
+| Character Creator | `isReportableCreatorFailure` failures: host failures and unexpected errors; expected checks, rules and storage outcomes stay local | **Failure ID** beside the outcome; the copied report's `trace` line | `character_creator_<operation>`; `diagnostics.creatorBuildId` names the Creator build |
+| Term Widget | `term widget install` (term index fetch, status, JSON, schema, timeout) and `term widget loader` (runtime load or registration) failures; cancellations are not failures | The Console line's trace | `term_widget_install`, `term_widget_loader` |
+
+The event's `release` is the controller's Scripts release, which can differ from
+the surface's build; the Creator's `creatorBuildId` and copied `build.id` name
+its own.
 
 ### Bounded workload context
 
@@ -1034,6 +1065,7 @@ event back from Sentry. Old events cannot acquire context from a later code chan
 | Tavern timeout | Search `workshop.action_id` for both runtimes; host method, timeout/elapsed time, final stage/field/reason, `partial`, capture coverage and host versions. `tavern_workload` includes all loaded applicable regex/script source counts even if ownership scanning timed out early. |
 | Large input or batch failure | Owner counts, browser client and Tavern version contexts remain visible; oversized input excerpts/collections have explicit truncation totals, with no duplicate full input or automatic attachment. |
 | Consent revoked before delivery | No browser/Tavern event or attachment leaves the transport, including an already queued report. |
+| Tavern surface failure (modal, bootstrap, Creator, Term Widget) | `daoyuan.failure_id` equals the ID the surface shows and its Console `trace`; `daoyuan.operation` names the surface; a malformed forwarded ID is replaced by the controller's own trace. |
 
 For example, filter by `daoyuan.failure_id:<uuid>`,
 `daoyuan.action_id:<action-id>` or `daoyuan.work_item_id:<publication-id>`

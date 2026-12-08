@@ -135,6 +135,18 @@ decoders retain Zod causes without copying rejected messages. Wiki Auth reports
 unexpected terminal transport/decode/5xx failures through the existing consented
 browser reporter, including token-exchange failures projected to a safe response.
 
+### Tavern surfaces
+
+The controller's consented client reports for every Tavern surface; the others
+forward to it (see [Tavern surfaces without an SDK](./observability.md#tavern-surfaces-without-an-sdk)).
+
+| Surface | Entry → owner | Stages | Terminal records | Remaining gaps |
+| --- | --- | --- | --- | --- |
+| Workshop connection | `installWorkshopTavernHost` → `runtime/host.ts` connection scope | `frame loading`, `frame startup`, `session offer delivery` and other connection stages | Console `[trace=<id>]`, consented event with `daoyuan.failure_id` = trace; the modal shows the ID and copies stage, reason and code | A connection failure before consent arrives is never sent (consent travels over that connection) |
+| Workshop bootstrap | `runWorkshopTavernBootstrap` → `entrypoint/bootstrap.ts` | `bootstrap` with its admission or bootstrap reason as `code` | Console line, forwarded event; the notice names the ID and copies the facts | No controller on the page (load failed) leaves the failure local |
+| Character Creator | `createCharacterCreatorHost` scopes and `creatorFailureOf` → `diagnostics.ts` | Creator operation (`opening start`, `load-draft`, …) | Console line, forwarded `character_creator_*` event with `creatorBuildId`; the panel shows the failure ID | Reported only while a Workshop session has granted consent on the same Tavern page |
+| Term Widget | `loadTermWidget` and `install`/`autoInstall` → `terms-widget/src/entrypoint` | `term widget loader`, `term widget install` (index `fetch`, `timeout`, `http-status`, `json`, `schema`) | Console line with trace, forwarded event | Content-frame load failures in the popover stay Console-only; same consent condition as the Creator |
+
 ## Check IP (Worker `daoyuan-check-ip`)
 
 | Workflow | Entry → owner | Stages | Terminal records | Remaining gaps |
