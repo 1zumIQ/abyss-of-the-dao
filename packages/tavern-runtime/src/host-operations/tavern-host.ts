@@ -27,6 +27,7 @@ export type TavernHostOptions = Readonly<{
 
 /** Overrides the host's deadline for one bounded read or write. */
 export type HostCallOptions = Readonly<{ timeoutMs?: number }>;
+type MvuWaitOptions = HostCallOptions & { readonly assertTarget?: () => void };
 
 /** The current chat as SillyTavern holds it in memory; values are live host data. */
 export type TavernChatState = Readonly<{
@@ -88,7 +89,7 @@ export interface TavernHost {
    * receive listener during initialization, so a reply it must process is
    * created only after this; a reload restarts that initialization.
    */
-  waitForMvu(scope: HostOperationScope, options?: HostCallOptions): Promise<void>;
+  waitForMvu(scope: HostOperationScope, options?: MvuWaitOptions): Promise<void>;
 
   /** Creates an empty worldbook; false when the name already exists. */
   createWorldbook(scope: HostOperationScope, name: string, options?: HostCallOptions): Promise<boolean>;
@@ -308,11 +309,14 @@ export function connectTavernHost(frameWindow: Window, options: TavernHostOption
       ));
     },
 
-    waitForMvu: async (scope: HostOperationScope, call?: HostCallOptions) => {
+    waitForMvu: async (scope: HostOperationScope, call?: MvuWaitOptions) => {
       const timeoutMs = call?.timeoutMs ?? options.readTimeoutMs;
       // MVU publishes its API on the Tavern window once initialized.
       await waitForHostState(scope, { hostOperation: 'waitForMvu', ...(timeoutMs === undefined ? {} : { timeoutMs }) },
-        () => (isHostRecord(Reflect.get(ownerWindow, 'Mvu')) ? true : undefined));
+        () => {
+          call?.assertTarget?.();
+          return isHostRecord(Reflect.get(ownerWindow, 'Mvu')) || undefined;
+        });
     },
 
     createWorldbook: async (scope: HostOperationScope, name: string, call?: HostCallOptions) => (
