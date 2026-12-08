@@ -3,6 +3,7 @@ import { createMvuValidator } from './fixtures/mvu-validator';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import { createHash } from 'node:crypto';
+import { runInNewContext } from 'node:vm';
 import { z } from 'zod';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { createOpeningDraft } from '@daoyuan/domain/opening/draft';
@@ -11,7 +12,7 @@ import { createHostOperationScope } from '@daoyuan/tavern-runtime/host-operation
 import { createCharacterCreatorSession } from './character-creator-host';
 import { createTavernOpeningAdapter, messageValues, type OpeningMessage, type OpeningWorldbook } from './tavern-adapter';
 import { createUnstartedStatData } from './initial-state';
-import { OPENING_OWNERSHIP_KEY, OPENING_SETUP_KEY, openingChatDraftCodec, openingRecoveryCodec } from '../persistence/contracts';
+import { OPENING_OWNERSHIP_KEY, OPENING_REPLY_KEY, OPENING_SETUP_KEY, openingChatDraftCodec, openingRecoveryCodec, openingSetupReceiptCodec } from '../persistence/contracts';
 import { openingDraftKey } from '../persistence/chat-draft';
 import { createOpeningRecoveryStore } from '../persistence/opening-recovery';
 import { creatorFailureOf } from '../diagnostics';
@@ -30,6 +31,7 @@ const EXTERNAL_CHANGE: CreatorMessageKey = 'The target chat message was changed 
 const PREPARE_CHANGE: CreatorMessageKey = 'The chat changed while preparing the opening. This opening was stopped.';
 const UNSAFE_REPLACE: CreatorMessageKey = 'The initial message cannot be replaced safely. The opening was stopped.';
 const DRAFT_CONFLICT = creatorFailure('Another window changed the draft. Reload to continue.');
+const TARGET_UNAVAILABLE = creatorFailure('The active character or chat is temporarily unavailable or changed. Wait for the chat to reload or reopen the creator.');
 const serializedMvuSchema = '{"type":"object","properties":{"主角":{"type":"object"}}}';
 // A card schema creates the defaults of a new named technique or fortune record,
 // as in mvu-update.test.ts; the default fixture validator fills none.
@@ -72,7 +74,7 @@ async function hostFixture(version = '5.3.0', swipeId = 0, mvuSchema?: z.ZodType
     characters: [{ name: `《道渊》v${formatCardCoreVersionLabel(version)}`, avatar: 'card.png', chat: 'chat-one',
       data: { name: `《道渊》v${formatCardCoreVersionLabel(version)}`, alternate_greetings: ['[重塑仙缘]'] } }],
     chat: [clone(original)], chatMetadata: { world_info: 'shared' },
-    getCurrentChatId: () => context.characters[0]!.chat,
+    getCurrentChatId: (): string | undefined => context.characters[context.characterId]?.chat,
     getRequestHeaders: () => ({ 'Content-Type': 'application/json', 'X-CSRF-Token': 'test-token' }),
     eventSource: {
       on: (event: string, listener: () => void) => { const set = events.get(event) ?? new Set(); set.add(listener); events.set(event, set); },
@@ -188,12 +190,40 @@ async function hostFixture(version = '5.3.0', swipeId = 0, mvuSchema?: z.ZodType
     injectPrompts: exposed.injectPrompts,
     exportWorldbook: () => clone(editor.data),
     server: () => clone(server),
+    setServerMetadata: (metadata: Record<string, unknown>) => { server[0] = { chat_metadata: clone(metadata) }; },
     notifyCurrentChat: () => { for (const listener of events.get('chat_id_changed') ?? []) listener(); },
     switchChat: () => { context.characters[0]!.chat = 'chat-two'; for (const listener of events.get('chat_id_changed') ?? []) listener(); } };
 }
 
 function captureConsoleErrors() {
   return vi.spyOn(console, 'error').mockImplementation(() => undefined);
+}
+
+type HostFixture = Awaited<ReturnType<typeof hostFixture>>;
+
+/** Hold the final readback until the native change to the parsed reply has finished. */
+function duringReplyReadback(f: HostFixture, change: () => void | Promise<void>) {
+  const readChat = f.adapter.readChat;
+  f.adapter.readChat = async (...args) => {
+    if (f.state.parsed) {
+      f.adapter.readChat = readChat;
+      await change();
+    }
+    return readChat(...args);
+  };
+}
+
+const continuation = 'The gate opened beyond the ridge.';
+function continueReply(f: HostFixture) {
+  const frame = document.createElement('iframe');
+  document.body.append(frame);
+  const tavern = frame.contentWindow as Window & typeof globalThis;
+  const timestamps = { gen_started: new tavern.Date(1000), gen_finished: new tavern.Date(2000) };
+  frame.remove();
+  const reply = f.context.chat[1]!;
+  reply.mes += `\n${continuation}`;
+  reply.swipes[0] = reply.mes;
+  Object.assign(reply, timestamps, { swipe_info: [{ ...timestamps, extra: reply.extra, model: 'native-continuation' }] });
 }
 
 function writeFutureCheckpoint() {
@@ -315,6 +345,146 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
 
     expect(capture.message).toEqual(before.message);
     expect(capture.messageCount).toBe(f.context.chat.length);
+  });
+
+  it('verifies native continuation dates and receipts while preserving floor one during final readback', async () => {
+    const f = await hostFixture();
+    duringReplyReadback(f, async () => { continueReply(f); await f.context.saveChat(); });
+    await f.host.start(f.draft, 4);
+
+    const [, setup, reply] = f.server() as [unknown, OpeningMessage, OpeningMessage];
+    const stage = openingSetupReceiptCodec.decode(setup.extra?.[OPENING_SETUP_KEY]).data;
+    expect(setup.extra).toMatchObject({ [OPENING_OWNERSHIP_KEY]: { data: { ...stage, layout: 'two-message' } } });
+    const dates = { gen_started: '1970-01-01T00:00:01.000Z', gen_finished: '1970-01-01T00:00:02.000Z' };
+    expect(reply).toMatchObject({ ...dates, mes: expect.stringContaining(continuation), swipes: [reply.mes],
+      extra: { [OPENING_REPLY_KEY]: { data: stage } },
+      swipe_info: [{ ...dates, model: 'native-continuation', extra: { [OPENING_REPLY_KEY]: { data: stage } } }] });
+    expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+
+  it('keeps the continued reply recoverable when another message arrives during the same readback', async () => {
+    const f = await hostFixture();
+    duringReplyReadback(f, async () => {
+      continueReply(f);
+      f.context.chat.push({ ...clone(f.context.chat[1]!), is_user: true, mes: 'Another message' });
+      await f.context.saveChat();
+    });
+    await expect(f.host.start(f.draft, 4)).rejects.toMatchObject(changedFields(PREPARE_CHANGE, '/messageCount'));
+    const saved = f.server();
+    expect(saved[1]).not.toHaveProperty(['extra', OPENING_OWNERSHIP_KEY]);
+    expect(saved[2]).toMatchObject({ mes: expect.stringContaining(continuation), extra: { [OPENING_REPLY_KEY]: expect.anything() } });
+    expect(f.host.pending()).not.toBeNull();
+    f.context.chat.pop(); await f.context.saveChat();
+    await f.host.resume();
+    expect(f.server()[2]).toEqual(saved[2]);
+    expect(f.state.appended).toBe(1); f.host.dispose();
+  });
+
+  it.each(['saved', 'unsaved', 'server-only', 'debounced'])('preserves a %s chat-scoped Quick Reply link across a fixed opening and reload', async (timing) => {
+    const f = await hostFixture();
+    useHostTimers();
+    const selected = { name: 'Default' };
+    const link: unknown = runInNewContext(`new class QuickReplySetLink {
+      set = selected; isVisible = false; onUpdate = () => {}; settingsDom = document.createElement('div');
+      toJSON() { return { set: this.set.name, isVisible: this.isVisible }; }
+    }()`, { selected, document });
+    Object.assign(f.context.chatMetadata, { quickReply: { setList: [link] } });
+    if (timing === 'saved' || timing === 'server-only') await f.context.saveChat();
+    if (timing === 'server-only') Reflect.deleteProperty(f.context.chatMetadata, 'quickReply');
+    if (timing === 'debounced') {
+      f.setServerMetadata({ ...f.context.chatMetadata, quickReply: { setList: [] } });
+      setTimeout(() => { void f.context.saveChat(); }, 1_000);
+    }
+    const started = f.host.start(f.draft, 4);
+    await vi.advanceTimersByTimeAsync(timing === 'debounced' ? 3_000 : 100);
+    await started;
+
+    const header = f.server()[0] as { chat_metadata: { quickReply: unknown } };
+    const saved = header.chat_metadata.quickReply;
+    expect(f.context.chatMetadata).toHaveProperty('quickReply', saved);
+    expect(saved).toEqual({ setList: [{ set: selected.name, isVisible: false }] });
+    expect(f.state.generated).toBe(0);
+    expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+
+  it.each(['still different', 'changed on the server', 'cancelled'])('preserves both Quick Reply selections when the wait is %s', async (outcome) => {
+    const f = await hostFixture();
+    useHostTimers();
+    const original = { setList: [] };
+    const selected = { setList: [{ set: 'Default', isVisible: false }] };
+    const competing = { setList: [{ set: 'Default', isVisible: true }] };
+    f.setServerMetadata({ ...f.context.chatMetadata, quickReply: original });
+    Object.assign(f.context.chatMetadata, { quickReply: selected });
+    const saves = vi.spyOn(f.context, 'saveChat');
+    const checkpoint = vi.spyOn(IDBObjectStore.prototype, 'put');
+    const started = f.host.start(f.draft, 4).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(500);
+    if (outcome === 'changed on the server') f.setServerMetadata({ ...f.context.chatMetadata, quickReply: competing });
+    if (outcome === 'cancelled') expect(f.host.cancel()).toBe(true);
+    await vi.advanceTimersByTimeAsync(3_000);
+
+    const error = await started;
+    expect(error).toMatchObject(outcome === 'cancelled' ? { ending: 'cancelled' } :
+      changedFields('The Quick Reply selection differs from the saved chat. Check the selection and try again.', '/chatMetadata/quickReply'));
+    expect(f.context.chatMetadata).toHaveProperty('quickReply', selected);
+    expect(f.server()[0]).toHaveProperty('chat_metadata.quickReply', outcome === 'changed on the server' ? competing : original);
+    expect([...f.books.keys()]).toEqual(['shared']);
+    expect(checkpoint).not.toHaveBeenCalled(); expect(saves).not.toHaveBeenCalled();
+    expect(f.state.generated).toBe(0); f.host.dispose();
+  });
+
+  it('measures the 64 permitted metadata levels from the same root in memory and on disk', async () => {
+    const f = await hostFixture();
+    let nested: unknown = null;
+    for (let i = 0; i < 63; i += 1) nested = [nested];
+    Object.assign(f.context.chatMetadata, { extension: nested });
+    await f.context.saveChat();
+    const live = f.adapter.capture();
+    const saved = await f.adapter.readChat(createHostOperationScope({ operation: 'read chat' }), live.target);
+    expect(live.metadata.extension).toEqual(nested);
+    expect(saved.metadata).toEqual(live.metadata);
+    f.host.dispose();
+  });
+
+  it('applies the live metadata depth limit to a server-only field before checkpointing or writing', async () => {
+    const f = await hostFixture();
+    captureConsoleErrors();
+    let nested: unknown = null;
+    for (let i = 0; i < 69; i += 1) nested = [nested];
+    f.setServerMetadata({ ...f.context.chatMetadata, extension: nested });
+    const checkpoint = vi.spyOn(IDBObjectStore.prototype, 'put');
+    const saves = vi.spyOn(f.context, 'saveChat');
+    const error = await f.host.start(f.draft, 4).catch((failure: unknown) => failure);
+    const { diagnostic } = creatorFailureOf(error, 'The operation did not complete. Retry.', { operation: 'start-opening', outcome: 'chat-unchanged' });
+    expect(diagnostic).toContain('chatFile[0].chat_metadata[<key>]');
+    expect(diagnostic).toContain('Maximum JSON nesting depth exceeded');
+    expect(checkpoint).not.toHaveBeenCalled(); expect(saves).not.toHaveBeenCalled();
+    expect([...f.books.keys()]).toEqual(['shared']);
+    expect(f.server()[1]).not.toHaveProperty(['extra', OPENING_SETUP_KEY]);
+    f.host.dispose();
+  });
+
+  it.each([
+    ['missing setup receipt', `/message/extra/${OPENING_SETUP_KEY}`], ['third message', '/messageCount'],
+  ] as const)('reports a %s from the final native save and preserves the reply for recovery', async (change, path) => {
+    const f = await hostFixture();
+    const save = f.context.saveChat;
+    const furtherSaves = vi.fn(save);
+    f.context.saveChat = async (...args) => {
+      if (!Object.hasOwn(f.context.chat[0]!.extra, OPENING_OWNERSHIP_KEY)) return save(...args);
+      f.context.saveChat = furtherSaves;
+      const live = f.context.chat;
+      f.context.chat = clone(live);
+      if (change === 'missing setup receipt') Reflect.deleteProperty(f.context.chat[0]!.extra, OPENING_SETUP_KEY);
+      else f.context.chat.push({ ...clone(live[1]!), is_user: true, mes: 'Next turn' });
+      try { await save(...args); } finally { f.context.chat = live; }
+    };
+    await expect(f.host.start(f.draft, 4)).rejects.toMatchObject(changedFields('The saved result still needs confirmation.', path));
+    const pending = f.host.pending()!;
+    expect((await createOpeningRecoveryStore(window, openingDraftKey(pending.target)).load())?.pending).toEqual(pending);
+    expect(f.server()[2]).toHaveProperty(['extra', OPENING_REPLY_KEY, 'data', 'attemptId'], pending.attemptId);
+    expect(f.state.appended).toBe(1); expect(f.state.reloads).toBe(0);
+    expect(furtherSaves).not.toHaveBeenCalled(); f.host.dispose();
   });
 
   it('renders authored setup facts literally while preserving their original bytes in the model context', async () => {
@@ -1991,6 +2161,188 @@ describe('opening operation lifetimes', () => {
     expect(failure.diagnostic).toMatch(/\ntrace: [0-9a-f]{32}\n/u);
     expect(errors).not.toHaveBeenCalled();
     expect(f.state.appended).toBe(0); f.host.dispose();
+  });
+
+  it.each(['characterId', 'characters', 'chatId'] as const)('rechecks the target before writing when a rename clears %s', async (field) => {
+    const f = await hostFixture();
+    const errors = captureConsoleErrors();
+    const original = { characterId: f.context.characterId, characters: clone(f.context.characters) };
+    const write = f.adapter.writeWorldbook;
+    let release!: () => void;
+    const saved = new Promise<void>((ready) => {
+      f.adapter.writeWorldbook = async (...args) => {
+        await write(...args);
+        f.adapter.writeWorldbook = write;
+        await new Promise<void>((resolve) => { release = resolve; ready(); });
+      };
+    });
+    const started = f.host.start(f.draft, 4).catch((error: unknown) => error);
+    await saved;
+    const pending = f.host.pending()!;
+    const recovery = createOpeningRecoveryStore(window, openingDraftKey(pending.target));
+    const writes = (['createEmptyWorldbook', 'writeWorldbook', 'setMessage', 'setMetadata', 'saveChat', 'appendReply', 'unbindOpeningWorldbook'] as const)
+      .map((name) => vi.spyOn(f.adapter, name));
+    const put = vi.spyOn(IDBObjectStore.prototype, 'put');
+    if (field === 'chatId') Object.assign(f.context.characters[0]!, { chat: undefined });
+    else Object.assign(f.context, { [field]: field === 'characters' ? [] : undefined });
+    release();
+
+    const failure = creatorFailureOf(await started, 'The operation did not complete. Retry.', { operation: 'start-opening', outcome: 'opening-pending' });
+    expect(failure).toMatchObject({ ...TARGET_UNAVAILABLE, reason: 'creator', diagnostic: expect.stringContaining(`/target (chatState.${field} unavailable)`) });
+    await expect(f.host.resume()).rejects.toMatchObject(TARGET_UNAVAILABLE);
+    Object.assign(f.context, original);
+    const character = f.context.characters[0]!;
+    const identity = { name: character.name, avatar: character.avatar };
+    // A supported alias keeps the card version valid after Tavern renames both name fields.
+    Object.assign(character, { name: '《道渊》v5.31', avatar: 'renamed.png' });
+    character.data.name = character.name;
+    await expect(f.host.resume()).rejects.toMatchObject(changedFields('The current chat changed or was modified. This opening was stopped. Changed fields: /target.', '/target'));
+    expect(await recovery.load()).toEqual({ step: 4, pending });
+    for (const mutation of [...writes, put, errors]) expect(mutation).not.toHaveBeenCalled();
+
+    Object.assign(character, identity);
+    character.data.name = identity.name;
+    await f.host.resume();
+    expect(await recovery.load()).toBeNull();
+    expect(f.server()[1]).toHaveProperty(['extra', OPENING_OWNERSHIP_KEY]);
+    f.host.dispose();
+  });
+
+  it.each([
+    ['characterId', null], ['characterId', '  '], ['chatId', null], ['chatId', ''],
+  ] as const)('treats a blank or null %s as an unavailable target', async (field, value) => {
+    const f = await hostFixture();
+    if (field === 'characterId') Object.assign(f.context, { characterId: value });
+    else Object.assign(f.context.characters[0]!, { chat: value });
+    expect(f.adapter.identifyTarget).toThrow(expect.objectContaining({ name: 'CreatorError', message: expect.stringContaining(`chatState.${field} unavailable`) }));
+    f.host.dispose();
+  });
+
+  it.each([false, true])('stops native binding writes after target loss during unlinking (restored before catch: %s)', async (restored) => {
+    const f = await hostFixture();
+    const errors = captureConsoleErrors();
+    const warnings = vi.spyOn(console, 'warn');
+    const save = f.adapter.saveChat;
+    f.adapter.saveChat = async (...args) => {
+      await save(...args);
+      if (Object.hasOwn(f.context.chat[0]!.extra, OPENING_OWNERSHIP_KEY)) {
+        const guide = f.host.pending()!.worldbookName;
+        f.context.chatMetadata.world_info = guide;
+        f.bindings.global.push(guide);
+        f.bindings.character.additional.push(guide);
+      }
+    };
+    const saves = vi.spyOn(f.context, 'saveChat');
+    const unlink = f.helper.setChatLorebook;
+    vi.spyOn(f.helper, 'setChatLorebook').mockImplementationOnce(async () => {
+      await unlink();
+      saves.mockClear();
+      if (restored) vi.spyOn(f.context, 'getCurrentChatId').mockReturnValueOnce(undefined);
+      else Object.assign(f.context.characters[0]!, { chat: undefined });
+    });
+
+    const error = await f.host.start(f.draft, 4).catch((failure: unknown) => failure);
+    const report = creatorFailureOf(error, 'The operation did not complete. Retry.', { operation: 'start-opening', outcome: 'opening-pending' });
+    expect(report).toMatchObject({ ...TARGET_UNAVAILABLE, reason: 'creator' });
+    const pending = f.host.pending()!;
+    expect((await createOpeningRecoveryStore(window, openingDraftKey(pending.target)).load())?.pending).toEqual(pending);
+    expect(saves).not.toHaveBeenCalled();
+    expect(f.bindings.global).toContain(pending.worldbookName);
+    expect(f.bindings.character.additional).toContain(pending.worldbookName);
+    expect(warnings).not.toHaveBeenCalled();
+    expect(errors).not.toHaveBeenCalled();
+    f.host.dispose();
+  });
+
+  it('stops on the first MVU readiness poll that observes an unavailable target', async () => {
+    const f = await hostFixture();
+    f.state.deferMvu = true;
+    useHostTimers();
+    const errors = captureConsoleErrors();
+    const probe = vi.spyOn(f.adapter, 'mvuReplyReady');
+    const started = f.host.start(f.draft, 4).catch((error: unknown) => error);
+    await vi.waitFor(() => expect(probe).toHaveReturnedWith(false));
+    const pending = f.host.pending();
+    Object.assign(f.context, { characterId: undefined });
+    await vi.advanceTimersByTimeAsync(100);
+    f.context.characterId = 0;
+    f.processReply();
+    await vi.advanceTimersByTimeAsync(100);
+
+    const report = creatorFailureOf(await started, 'The operation did not complete. Retry.', { operation: 'start-opening', outcome: 'opening-pending' });
+    expect(report).toMatchObject({ ...TARGET_UNAVAILABLE, reason: 'creator' });
+    expect(f.host.pending()).toEqual(pending);
+    expect(f.server()[1]).not.toHaveProperty(['extra', OPENING_OWNERSHIP_KEY]);
+    expect(errors).not.toHaveBeenCalled();
+    f.host.dispose();
+  });
+
+  it.each(['characterId', 'quickReply', 'variable', 'reply'] as const)('identifies the corrupt %s field in the copied opening failure', async (field) => {
+    const f = await hostFixture();
+    const errors = captureConsoleErrors();
+    const chatText = 'private-saffron-chat-text';
+    const prompt = 'private-saffron-model-prompt';
+    const variable = 'private-saffron-variable-value';
+    f.draft.protagonist.identity = prompt;
+    f.context.chat[0]!.mes += chatText;
+    Object.assign(f.context.chat[0]!.variables[0]!, { extension: variable });
+    let paths: string[];
+    if (field === 'characterId') {
+      Object.assign(f.context, { characterId: false });
+      paths = ['chatState.characterId: expected string | number, received boolean'];
+    } else if (field === 'quickReply') {
+      class QuickReplySetLink { set = { prompt, variable }; }
+      Object.assign(f.context.chatMetadata, { quickReply: { setList: [new QuickReplySetLink()] } });
+      paths = ['chatMetadata.quickReply.setList[0]: Invalid input: expected JSON value, received QuickReplySetLink'];
+    } else if (field === 'variable') {
+      class PrivateFixtureType { value = variable; }
+      Object.assign(f.context.chat[0]!.variables[0]!.stat_data, { '004291': new PrivateFixtureType() });
+      paths = ['chat[0].variables[0].stat_data[<key>]: Invalid input: expected JSON value, received object'];
+    } else {
+      f.draft.opening = { kind: 'generated', scene: prompt };
+      duringReplyReadback(f, () => {
+        Object.assign(f.context.chat[1]!, { gen_started: new Date(NaN), swipe_info: [{ gen_finished: () => chatText }] });
+      });
+      paths = ['chat[1].gen_started: Invalid input: expected valid Date, received Invalid Date',
+        'chat[1].swipe_info[0].gen_finished: Invalid input: expected JSON value, received function'];
+    }
+    const error = await f.host.start(f.draft, 4).catch((failure: unknown) => failure);
+    expect(error).toBeInstanceOf(z.ZodError);
+    const report = creatorFailureOf(error, 'The operation did not complete. Retry.',
+      { operation: 'start-opening', outcome: f.host.pending() ? 'opening-pending' : 'chat-unchanged' });
+    expect(report.reason).toBe('unexpected');
+    expect(report.diagnostic).toContain(`outcome: ${field === 'reply' ? 'opening-pending' : 'chat-unchanged'}`);
+    const trace = /\ntrace: ([0-9a-f]{32})\n/u.exec(report.diagnostic)?.[1];
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining(`[trace=${trace}]`), error);
+    for (const path of paths) expect(report.diagnostic).toContain(path);
+    for (const secret of [chatText, prompt, variable]) expect(report.diagnostic).not.toContain(secret);
+    if (field === 'variable') {
+      expect(report.diagnostic).not.toContain('004291');
+      expect(report.diagnostic).not.toContain('PrivateFixtureType');
+    }
+    f.host.dispose();
+  });
+
+  it('requires Resume after the target disappears for one MVU initialization poll', async () => {
+    const f = await hostFixture();
+    for (const owner of [window, window.parent]) Reflect.deleteProperty(owner, 'Mvu');
+    useHostTimers();
+    const errors = captureConsoleErrors();
+    const waiting = vi.spyOn(f.adapter, 'waitForMvu');
+    const started = f.host.start(f.draft, 4).catch((error: unknown) => error);
+    await vi.waitFor(() => expect(waiting).toHaveBeenCalledOnce());
+    const pending = f.host.pending();
+    Object.assign(f.context, { characterId: undefined });
+    await vi.advanceTimersByTimeAsync(100);
+    f.context.characterId = 0;
+    for (const owner of [window, window.parent]) Object.assign(owner, { Mvu: {} });
+    await vi.advanceTimersByTimeAsync(300);
+    expect(await started).toMatchObject(TARGET_UNAVAILABLE);
+    expect(f.host.pending()).toEqual(pending);
+    expect(f.state.appended).toBe(0); expect(errors).not.toHaveBeenCalled();
+    vi.useRealTimers();
+    await f.host.resume();
+    expect(f.state.appended).toBe(1); f.host.dispose();
   });
 
   it('creates the opening reply only after MVU has initialized for the reloaded page', async () => {
