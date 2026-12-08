@@ -106,9 +106,9 @@ export async function handleLoreMarkdownRoute(
 /**
  * A Workshop entry's Markdown, direct or negotiated alike: its route has one
  * canonical form, so it never redirects. The entry read is the handler's gate:
- * unusable published bytes fail it, deployment assets and a segment that is
- * no entry UUID answer 404, as does an entry the catalog does not publish as
- * this kind. A route handler's thrown 404 is never stored.
+ * unusable published bytes fail it, a segment that is no entry UUID answers
+ * 404, as does an entry the catalog does not publish as this kind. A route
+ * handler's thrown 404 is never stored.
  */
 export async function handleWorkshopEntryMarkdownRoute(
   paramsPromise: Promise<WorkshopEntryMarkdownParams>,

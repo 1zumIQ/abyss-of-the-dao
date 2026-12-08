@@ -4,8 +4,6 @@ import {
   generatedCatalogSource,
   loadDatasetCharacter,
   loadDatasetIndex,
-  loadCatalogSearchArtifact,
-  loadCatalogSearchManifest,
   loadFortuneIndex,
   loadLoreEntry,
   loadLoreIndex,
@@ -17,6 +15,7 @@ import {
 } from '@daoyuan/content/search';
 import { REGISTERED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import { datasetCharacterCodec, datasetIndexCodec } from '@daoyuan/data/artifacts';
+import { generatedCatalogSearchAssets } from '@daoyuan/data/testing/search-assets';
 
 describe('dataset lookup', () => {
   afterEach(() => {
@@ -126,16 +125,16 @@ describe('dataset lookup', () => {
 
   it('validates generated search manifests and latest scope payload hashes', async () => {
     for (const version of REGISTERED_VERSION_KEYS) {
-      const { manifest, resource } = await loadCatalogSearchManifest(version);
+      const { manifest, resource } = await generatedCatalogSearchAssets.loadManifest(version);
       expect(manifest.data.sourceVersion).toBe(version);
       expect(resource.sha256).toMatch(/^sha256:[a-f0-9]{64}$/u);
     }
 
-    const { manifest } = await loadCatalogSearchManifest('v53');
+    const { manifest } = await generatedCatalogSearchAssets.loadManifest('v53');
     for (const scope of CATALOG_SEARCH_SCOPES) {
       const [orama, legacy] = await Promise.all([
-        loadCatalogSearchArtifact('v53', scope, 'orama'),
-        loadCatalogSearchArtifact('v53', scope, 'legacy'),
+        generatedCatalogSearchAssets.loadArtifact('v53', scope, 'orama', undefined, manifest),
+        generatedCatalogSearchAssets.loadArtifact('v53', scope, 'legacy', undefined, manifest),
       ]);
       const decoded = catalogSearchDocumentsCodec.decode(legacy.value);
       expect(orama.sha256).toBe(manifest.data.scopes[scope].artifacts.orama.sha256);
