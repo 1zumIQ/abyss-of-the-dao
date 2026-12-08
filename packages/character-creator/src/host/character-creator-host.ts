@@ -467,14 +467,14 @@ export async function createCharacterCreatorSession(adapter: TavernOpeningAdapte
   };
   // Best-effort migration is limited to the exact book referenced by this chat.
   // Deleted, unfamiliar or unavailable books must not block opening/recovery.
-  const maintainBook = async (scope: HostOperationScope, name: string, existing?: OpeningWorldbook, includeChat = true) => {
-    try { await checked(scope, () => adapter.unbindOpeningWorldbook(scope, name, includeChat, () => assertActive(scope))); }
+  const maintainBook = async (scope: HostOperationScope, name: string) => {
+    try { await checked(scope, () => adapter.unbindOpeningWorldbook(scope, name, () => assertActive(scope))); }
     catch {
       assertActive(scope);
       console.warn('Opening guide unlinking did not complete. It will retry on recovery.');
     }
     try {
-      const actual = existing ?? await checked(scope, () => adapter.readWorldbook(scope, name));
+      const actual = await checked(scope, () => adapter.readWorldbook(scope, name));
       if (!actual) return;
       const result = convertLegacyOpeningWorldbook(actual);
       if (!result.converted) return;
@@ -521,10 +521,10 @@ export async function createCharacterCreatorSession(adapter: TavernOpeningAdapte
   const acceptsWorldbook = (book: OpeningWorldbook, pending: OpeningPending, server: OpeningCapture, memory?: OpeningCapture) =>
     hasOwnWorldbook(book, pending) || server.worldbookName === pending.worldbookName
       || (memory ?? adapter.capture()).worldbookName === pending.worldbookName;
-  const prepareWorldbook = async (scope: HostOperationScope, pending: OpeningPending, server: OpeningCapture) => {
+  const prepareWorldbook = async (scope: HostOperationScope, pending: OpeningPending, server: OpeningCapture): Promise<void> => {
     let actual = await cancellableStep(scope, () => adapter.readWorldbook(scope, pending.worldbookName));
     // Once saved, floor zero proves the guide was created even if its root was edited.
-    if (actual && pending.layout === 'two-message' && hasOwnSetup(server.message, pending)) return actual;
+    if (actual && pending.layout === 'two-message' && hasOwnSetup(server.message, pending)) return;
     emit({ type: 'progress', message: { key: 'Saving the opening guide worldbook.' } });
     if (!actual) {
       const desired = createOwnedWorldbook(pending);
@@ -537,7 +537,6 @@ export async function createCharacterCreatorSession(adapter: TavernOpeningAdapte
     if (!actual || !acceptsWorldbook(actual, pending, server)) {
       throw new CreatorError('The opening worldbook could not be confirmed.');
     }
-    return actual;
   };
   const mergeMetadata = (memory: OpeningCapture, server: OpeningCapture, pending: OpeningPending) => {
     const metadata = { ...memory.metadata, ...server.metadata };
@@ -590,16 +589,14 @@ export async function createCharacterCreatorSession(adapter: TavernOpeningAdapte
     // Once present in the persisted target, never initialize it again: native
     // MVU may already have added its status bar or changed that message's state.
     if (hasOwnCompletion(server.message, pending)) {
-      // This iframe may be stale. Defer chat-unbinding until a native reload;
-      // book conversion and other bindings do not rewrite the completed chat.
-      await maintainBook(scope, pending.worldbookName, undefined, false);
+      await maintainBook(scope, pending.worldbookName);
       await finish(scope, pending, false); return;
     }
     requireBaseline(pending, server);
     if (pending.mvu === null) requireInitial({ target: pending.target, message: pending.baseline.message }, true);
     const issues = [...validateOpeningStart(pending.values), ...validateOpeningRandomState(pending.target.coreVersion, pending.values), ...validateOpeningFirstText(pending.firstText, pending.values.opening.kind)];
     if (issues.length) throw new CreatorError('The pending opening could not be verified. Preserve its original content and update the creator.');
-    const actual = await prepareWorldbook(scope, pending, server);
+    await prepareWorldbook(scope, pending, server);
     // The book is reference material; never bind or activate it automatically.
     // Recheck the server after book I/O before replacing the initial message.
     server = await cancellableStep(scope, () => adapter.readChat(scope, pending.target));
@@ -616,7 +613,7 @@ export async function createCharacterCreatorSession(adapter: TavernOpeningAdapte
       throw new CreatorError('The saved result still needs confirmation.', undefined,
         `The saved result still needs confirmation. Changed fields: ${fields.join(', ')}. Opening settings are preserved. Continue submitting the same first turn.`);
     });
-    await maintainBook(scope, pending.worldbookName, actual);
+    await maintainBook(scope, pending.worldbookName);
     await finish(scope, pending);
   };
 
@@ -625,7 +622,7 @@ export async function createCharacterCreatorSession(adapter: TavernOpeningAdapte
     preparing = null;
     let server = await cancellableStep(scope, () => adapter.readChat(scope, pending.target));
     if (hasOwnCompletion(server.message, pending)) {
-      await maintainBook(scope, pending.worldbookName, undefined, false);
+      await maintainBook(scope, pending.worldbookName);
       await finish(scope, pending, false); return;
     }
     const issues = [...validateOpeningStart(pending.values), ...validateOpeningRandomState(pending.target.coreVersion, pending.values)];
@@ -642,7 +639,7 @@ export async function createCharacterCreatorSession(adapter: TavernOpeningAdapte
     };
     requireBaseline(pending, server);
     captureBaseline(server);
-    const actual = await prepareWorldbook(scope, pending, server);
+    await prepareWorldbook(scope, pending, server);
     server = await cancellableStep(scope, () => adapter.readChat(scope, pending.target));
     requireBaseline(pending, server);
     let memory = captureBaseline(server);
@@ -763,7 +760,7 @@ export async function createCharacterCreatorSession(adapter: TavernOpeningAdapte
           `The saved result still needs confirmation. Changed fields: ${fields.join(', ')}.`);
       }
     });
-    await maintainBook(scope, pending.worldbookName, actual);
+    await maintainBook(scope, pending.worldbookName);
     await finish(scope, pending);
   };
   const commit = async (scope: HostOperationScope, next: OpeningRecovery) => {

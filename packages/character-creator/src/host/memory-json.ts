@@ -9,10 +9,23 @@ const INVALID = Symbol('invalid');
 const OMITTED = Symbol('omitted');
 type Normalized = JsonValue | typeof INVALID | typeof OMITTED;
 
-function isInvalidDate(value: object): boolean {
+// Date#toJSON uses numeric coercion and the instance's toISOString. Native
+// methods from another window have the same source but different identities.
+const dateJsonMethods = (['toJSON', Symbol.toPrimitive, 'valueOf', 'toISOString'] as const)
+  .map((key) => [key, Function.prototype.toString.call(Date.prototype[key])] as const);
+
+function dateTime(value: object): number | undefined {
   // The intrinsic checks the Date slot across realms. Invalid Date.toJSON() would return null.
-  try { return !Number.isFinite(Date.prototype.getTime.call(value)); }
-  catch { return false; }
+  try { return Date.prototype.getTime.call(value); }
+  catch { return undefined; }
+}
+
+function usesNativeDateSerialization(value: object): boolean {
+  return dateJsonMethods.every(([method, source]) => {
+    if (Object.hasOwn(value, method)) return false;
+    const implementation: unknown = Reflect.get(value, method);
+    return typeof implementation === 'function' && Function.prototype.toString.call(implementation) === source;
+  });
 }
 
 function isPlainObject(value: object): boolean {
@@ -54,8 +67,7 @@ export function readOpeningMemoryJsonDiagnostic(issue: z.core.$ZodIssueCustom): 
   return typeof summary === 'string' ? summary : null;
 }
 
-/** Project live Tavern values as the host saves them, while reporting unsupported data at its field. */
-export const openingMemoryJsonSchema: z.ZodType<JsonValue> = z.unknown().transform((input, ctx): JsonValue => {
+function normalizeMemoryJson(input: unknown, ctx: z.RefinementCtx, serializers: 'host' | 'native-date'): JsonValue {
   const seen = new Set<object>();
   let issueCount = 0;
   function invalid(path: JsonPath, message: string): typeof INVALID {
@@ -73,13 +85,23 @@ export const openingMemoryJsonSchema: z.ZodType<JsonValue> = z.unknown().transfo
     }
     if (typeof value !== 'object') return invalid(path, `Invalid input: expected JSON value, received ${typeof value}`);
     if (seen.has(value)) return invalid(path, 'Cyclic structure is not valid JSON');
-    if (isInvalidDate(value)) return invalid(path, 'Invalid input: expected valid Date, received Invalid Date');
+    const timestamp = dateTime(value);
+    if (timestamp !== undefined && !Number.isFinite(timestamp)) {
+      return invalid(path, 'Invalid input: expected valid Date, received Invalid Date');
+    }
 
     seen.add(value);
     try {
       if (allowToJson) {
+        if (serializers === 'native-date' && timestamp !== undefined) {
+          if (usesNativeDateSerialization(value)) return Date.prototype.toISOString.call(value);
+          return invalid(path, 'Invalid input: expected native Date, received Date with custom serialization');
+        }
         const toJson: unknown = Reflect.get(value, 'toJSON');
         if (typeof toJson === 'function') {
+          if (serializers === 'native-date') {
+            return invalid(path, `Invalid input: expected JSON value, received ${hostValueType(value)} with custom serialization`);
+          }
           let serialized: unknown;
           try { serialized = Reflect.apply(toJson as (key: string) => unknown, value, [key]); }
           catch { return invalid(path, `toJSON() threw on ${hostValueType(value)}`); }
@@ -126,4 +148,10 @@ export const openingMemoryJsonSchema: z.ZodType<JsonValue> = z.unknown().transfo
     return z.NEVER;
   }
   return issueCount > 0 || result === INVALID ? z.NEVER : result;
-});
+}
+
+/** Project chat metadata as the host saves it, including native Quick Reply links. */
+export const openingMemoryJsonSchema = z.unknown().transform((input, ctx) => normalizeMemoryJson(input, ctx, 'host'));
+
+/** Chat messages use native Date timestamps and plain JSON. */
+export const openingMemoryMessageJsonSchema = z.unknown().transform((input, ctx) => normalizeMemoryJson(input, ctx, 'native-date'));
