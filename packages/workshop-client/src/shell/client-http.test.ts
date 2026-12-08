@@ -9,9 +9,14 @@ import {
   sendWorkshopMutation,
   WorkshopMutationError,
   workshopMutationErrorSchema,
+  workshopDataFailureDetails,
   workshopMutationFailureDetails,
 } from './client-http';
+import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { messages } from './messages';
+import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
+import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 
 const t = (key: keyof typeof messages.en, locale: Locale = 'en') => translate(messages, locale, key);
 
@@ -87,7 +92,7 @@ describe('Workshop shell mutation HTTP errors', () => {
 
   it('keeps the correlation, status and known outcome as copyable facts', () => {
     const failureId = '0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10';
-    expect(workshopMutationFailureDetails(new WorkshopMutationError('detail', 409, 'STALE', false, failureId), 'op')).toEqual({
+    expect(workshopMutationFailureDetails(new WorkshopMutationError('detail', 409, 'STALE', false, failureId), 'op')).toMatchObject({
       failureId, code: 'STALE', operation: 'op', stage: 'rejected', httpStatus: 409, outcome: 'rejected',
     });
     expect(workshopMutationFailureDetails(new WorkshopMutationError('detail', 502, null, true, failureId, undefined, 'response'), 'op'))
@@ -175,6 +180,69 @@ describe('Workshop shell mutation HTTP errors', () => {
       responseSchema: z.unknown(),
       report: { subsystem: 'review', operation: 'decide_submission' },
     })).rejects.toMatchObject({ status: 503, failureId, requestId: '8f3a1b2c3d4e5f60-NRT' });
+  });
+
+  describe('per-failure send', () => {
+    const failureId = '0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10';
+
+    async function rejectedMutation(response: Response | Error): Promise<unknown> {
+      vi.stubGlobal('window', {
+        location: { origin: 'https://daoyuan.example', href: 'https://daoyuan.example/workshop/review' },
+      });
+      vi.stubGlobal('fetch', response instanceof Error ? vi.fn().mockRejectedValue(response) : vi.fn().mockResolvedValue(response));
+      return sendWorkshopMutation({
+        pathname: '/workshop/api/review/submissions/example/decisions',
+        body: {},
+        responseSchema: z.unknown(),
+        report: { subsystem: 'review', operation: 'decide_submission' },
+      }).then(() => { throw new Error('expected a rejection'); }, (error: unknown) => error);
+    }
+
+    it('sends a rejection under the server failure ID the copied report shows', async () => {
+      const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
+      setWorkshopClientRemoteReporter(reporter);
+      const error = await rejectedMutation(new Response(JSON.stringify({
+        schemaVersion: 1, data: { code: 'STALE_DECISION', message: 'private server detail' },
+      }), { status: 409, headers: { 'X-DaoYuan-Failure-Id': failureId, 'cf-ray': '8f3a1b2c3d4e5f60-NRT' } }));
+      const details = workshopMutationFailureDetails(error, 'review_decision');
+
+      expect(details).toMatchObject({ failureId, requestId: '8f3a1b2c3d4e5f60-NRT', code: 'STALE_DECISION' });
+      await expect(details?.upload?.()).resolves.toBe('sent');
+      expect(reporter.reports.at(-1)?.failure).toMatchObject({
+        failureId, subsystem: 'review', operation: 'decide_submission', requestId: '8f3a1b2c3d4e5f60-NRT',
+      });
+    });
+
+    it('gives a failure without a server ID one browser reference for the report and the upload', async () => {
+      const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
+      setWorkshopClientRemoteReporter(reporter);
+      const error = await rejectedMutation(new TypeError('private network detail'));
+      const details = workshopMutationFailureDetails(error, 'review_decision');
+
+      expect(details?.failureId).toMatch(/^[0-9a-f-]{36}$/u);
+      expect(workshopMutationFailureDetails(error, 'review_decision')?.upload).toBe(details?.upload);
+      await details?.upload?.();
+      expect(reporter.reports.at(-1)?.failure.failureId).toBe(details?.failureId);
+    });
+
+    it('sends a failed data read as the shared read under its server failure ID', async () => {
+      const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
+      setWorkshopClientRemoteReporter(reporter);
+      const error = new WorkshopDataError('http', 'private detail', 503, 'SERVICE_UNAVAILABLE', null, failureId, {
+        request: { endpoint: '/workshop/api/drafts', requestId: '8f3a1b2c3d4e5f60-NRT' },
+      });
+      const details = workshopDataFailureDetails(error);
+
+      expect(details).toMatchObject({ failureId, operation: 'request_data', httpStatus: 503, requestId: '8f3a1b2c3d4e5f60-NRT' });
+      await expect(details?.upload?.()).resolves.toBe('sent');
+      expect(reporter.reports.at(-1)?.failure).toMatchObject({
+        failureId, subsystem: 'observability', operation: 'request_data', endpoint: '/workshop/api/drafts',
+      });
+    });
+
+    it('offers no send for a mutation error it did not send', () => {
+      expect(workshopMutationFailureDetails(new WorkshopMutationError('detail', 409), 'op')?.upload).toBeUndefined();
+    });
   });
 
   it.each([

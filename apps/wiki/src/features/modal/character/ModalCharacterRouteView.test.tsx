@@ -1,9 +1,13 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
+import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
+import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
+import { setWikiClientRemoteReporter, type WikiClientFailure } from '@daoyuan/wiki-observability/client';
 
 import { ModalCharacterRouteView } from "./ModalCharacterRouteView";
 import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
-import type { WikiCatalogDataError } from '@/shared/catalog/http';
+import { WikiCatalogDataError } from '@/shared/catalog/http';
 
 const useWikiCatalogAssetDataMock = vi.hoisted(() => vi.fn());
 const characterMutate = vi.hoisted(() => vi.fn());
@@ -259,5 +263,97 @@ describe('modal character static asset route view', () => {
 
     expect(screen.getByRole('mark')).toHaveTextContent('林');
     expect(window.location.search).toBe('');
+  });
+
+  describe('copied report and per-failure send', () => {
+    /** Copy owned by @daoyuan/ui's diagnostics disclosure, whose catalog isn't exported. */
+    const diagnosticsCopy = { summary: 'Diagnostics', copy: 'Copy diagnostics' } as const;
+    const serverFailureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
+    const rayId = '8f2a1b3c4d5e6f70-SJC';
+    const reporter = createFakeBrowserFailureReporter<WikiClientFailure>();
+
+    beforeAll(() => { setWikiClientRemoteReporter(reporter); });
+    beforeEach(() => {
+      // Until the user opts in, the installed reporter captures nothing.
+      reporter.settleAs('not-captured');
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    });
+    afterEach(() => {
+      // Unmount first: the switch follows the stored preference.
+      cleanup();
+      writeErrorReportingPreference(false);
+    });
+
+    function failCharacterAsset(error: WikiCatalogDataError) {
+      useWikiCatalogAssetDataMock.mockImplementation((pathname: string) => ({
+        data: undefined,
+        error: pathname === characterAssetPathname ? error : undefined,
+        mutate: pathname === characterAssetPathname ? characterMutate : linksMutate,
+      }));
+    }
+
+    function serverFailure(): WikiCatalogDataError {
+      return Object.assign(new WikiCatalogDataError('http', 'sensitive response detail', 503), {
+        failureId: serverFailureId,
+        requestId: rayId,
+      });
+    }
+
+    async function copyReport(): Promise<string> {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+      fireEvent.click(screen.getByText(diagnosticsCopy.summary, { selector: 'summary' }));
+      fireEvent.click(screen.getByRole('button', { name: diagnosticsCopy.copy }));
+      await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
+      return String(writeText.mock.calls[0]?.[0]);
+    }
+
+    it('copies the canonical report with the response references and no response detail', async () => {
+      failCharacterAsset(serverFailure());
+      render(<ModalCharacterRouteView version="v53" data={foundData} />);
+
+      const report = await copyReport();
+
+      expect(report.split('\n')).toEqual(expect.arrayContaining([
+        expect.stringMatching(/^Diagnostic ID: [0-9a-f-]{36}$/u),
+        'App: wiki',
+        'Operation: catalog_asset_read',
+        'Reason: http',
+        'HTTP status: 503',
+        `Server diagnostic ID: ${serverFailureId}`,
+        `Ray ID: ${rayId}`,
+        'Resource: character',
+        'Version: v53',
+      ]));
+      expect(report).not.toContain('sensitive response detail');
+    });
+
+    it('sends the failure under its copied ID when the user turns diagnostics on', async () => {
+      failCharacterAsset(serverFailure());
+      render(<DiagnosticsUploadAvailability available>
+        <ModalCharacterRouteView version="v53" data={foundData} />
+      </DiagnosticsUploadAvailability>);
+      const reference = /^Diagnostic ID: (\S+)$/mu.exec(await copyReport())?.[1];
+
+      reporter.settleAs('accepted');
+      await act(async () => { fireEvent.click(screen.getByRole('switch', { name: diagnosticsCopy.summary })); });
+
+      await waitFor(() => expect(reporter.reports.at(-1)?.failure).toMatchObject({
+        failureId: reference,
+        operation: 'catalog_asset_read',
+        details: { resource: 'character', status: 503 },
+      }));
+    });
+
+    it('offers no switch when the deployment cannot report', () => {
+      failCharacterAsset(serverFailure());
+      render(<DiagnosticsUploadAvailability available={false}>
+        <ModalCharacterRouteView version="v53" data={foundData} />
+      </DiagnosticsUploadAvailability>);
+      fireEvent.click(screen.getByText(diagnosticsCopy.summary, { selector: 'summary' }));
+
+      expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: diagnosticsCopy.copy })).toBeEnabled();
+    });
   });
 });

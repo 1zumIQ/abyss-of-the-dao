@@ -1,4 +1,5 @@
 import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
+import { rememberSnapshotFailureUpload } from './snapshot-failure-upload';
 
 import {
   consumerDirectoryPageCodec,
@@ -423,11 +424,14 @@ implements WorkshopConsumerRegistrySessionPort {
     if (this.#previewReaders > 0) {
       failure.previewConsumer = { operation: 'local_preview_start', stage: 'registry-load' };
     }
-    const failureId = reportWorkshopClientFailure(failure, {
+    const report = {
       subsystem: 'registry',
       operation: 'load_consumer_snapshot',
       ...(failure.failureId === undefined ? {} : { failureId: failure.failureId }),
-    });
+    } as const;
+    const failureId = reportWorkshopClientFailure(failure, report);
+    // The failure panel offers to send this failure under the same ID.
+    rememberSnapshotFailureUpload(failure, report);
     failure.failureId ??= failureId ?? undefined;
     this.#setSnapshot(Object.freeze({
       status: 'failed',

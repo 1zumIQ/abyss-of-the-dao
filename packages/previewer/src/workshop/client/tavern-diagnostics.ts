@@ -15,7 +15,13 @@ import {
   type WorkshopTavernApplyPlanFailureEvidenceV1,
   type WorkshopTavernApplyRegexObservationV1,
 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
-import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
+import { joinFailureReports } from '@daoyuan/monitoring/failure-report';
+import {
+  reportWorkshopClientFailure,
+  workshopClientFailureHandle,
+  type WorkshopClientFailureContext,
+  type WorkshopClientFailureHandle,
+} from '@daoyuan/workshop-observability/browser-reporter';
 import type { WorkshopFailureOutcome } from '@daoyuan/workshop-observability/failure/contract';
 import {
   formatWorkshopFailureDetails,
@@ -139,7 +145,11 @@ export class WorkshopTavernClientRuntimeError extends Error {
   }
 }
 
-/** One projection feeds both copyable details and the existing remote reporter. */
+/**
+ * One projection feeds both copyable details and the existing remote
+ * reporter. The copied report also lists the error's cause chain by names
+ * and codes.
+ */
 export function describeWorkshopTavernClientFailure(error: unknown): WorkshopFailureDetailsData {
   if (error instanceof WorkshopTavernBridgeActionError) {
     const parsed = workshopTavernFailureDiagnosticSchemaV6.safeParse(error.diagnostic);
@@ -147,28 +157,30 @@ export function describeWorkshopTavernClientFailure(error: unknown): WorkshopFai
       code: error.controllerCode,
       actionId: error.actionId,
       ...(parsed.success ? parsed.data : {}),
+      error,
     };
   }
   if (error instanceof WorkshopTavernBridgeTransportError) {
-    return { code: error.code, reason: error.reason, ...error.diagnostic };
+    return { code: error.code, reason: error.reason, ...error.diagnostic, error };
   }
   if (error instanceof WorkshopTavernSessionTerminatedError) {
     return {
       code: error.code,
       ...(error.interruptedOperation === null ? {} : { stage: `interrupted-${error.interruptedOperation}` }),
+      error,
     };
   }
-  if (error instanceof WorkshopTavernClientRuntimeError) return { code: error.code };
-  return {};
+  if (error instanceof WorkshopTavernClientRuntimeError) return { code: error.code, error };
+  return { error };
 }
 
-export function reportWorkshopTavernClientFailure(
+function workshopTavernClientFailureContext(
   error: unknown,
   operation: WorkshopTavernClientFailureOperation,
-): string | null {
+): WorkshopClientFailureContext {
   const details = describeWorkshopTavernClientFailure(error);
   const outcome = workshopTavernStateOutcome(error);
-  return reportWorkshopClientFailure(error, {
+  return {
     subsystem: 'session',
     operation,
     ...(details.actionId == null ? {} : { actionId: details.actionId }),
@@ -183,7 +195,26 @@ export function reportWorkshopTavernClientFailure(
       ...(details.providerStatus == null ? {} : { providerStatus: details.providerStatus }),
       ...(details.durationMs == null ? {} : { durationMs: details.durationMs }),
     },
-  });
+  };
+}
+
+export function reportWorkshopTavernClientFailure(
+  error: unknown,
+  operation: WorkshopTavernClientFailureOperation,
+): string | null {
+  return reportWorkshopClientFailure(error, workshopTavernClientFailureContext(error, operation));
+}
+
+/**
+ * The diagnostic ID and per-failure send of a Tavern failure a notice shows:
+ * the ID `reportWorkshopTavernClientFailure` gave it, and an upload of the
+ * same record under that ID. One handle per error.
+ */
+export function workshopTavernClientFailureHandle(
+  error: unknown,
+  operation: WorkshopTavernClientFailureOperation,
+): WorkshopClientFailureHandle {
+  return workshopClientFailureHandle(error, workshopTavernClientFailureContext(error, operation));
 }
 
 function value(text: string): string {
@@ -247,7 +278,7 @@ function formatWorkshopTavernApplyEvidence(
   switch (evidence.kind) {
     case 'regex-identity': {
       lines.push(`Check: ${evidence.basis}`, `Scope: ${evidence.scope}`);
-      lines.push(`Release: ${release(evidence.release)}`, `Entry: ${value(evidence.entryId)}`);
+      lines.push(`Package release: ${release(evidence.release)}`, `Entry: ${value(evidence.entryId)}`);
       lines.push(`Ledger record: ${evidence.ledger.status}`
         + (evidence.ledger.version === null ? '' : `, version ${value(evidence.ledger.version)}`)
         + (evidence.ledger.regexId === null ? '' : `, Regex ID ${value(evidence.ledger.regexId)}`));
@@ -283,7 +314,7 @@ function formatWorkshopTavernApplyEvidence(
       break;
     }
     case 'entry-inventory':
-      lines.push(`Check: ${evidence.comparison}`, `Release: ${release(evidence.release)}`);
+      lines.push(`Check: ${evidence.comparison}`, `Package release: ${release(evidence.release)}`);
       lines.push(`Expected entries: ${evidence.expectedCount}`, `Observed entries: ${evidence.observedCount}`);
       lines.push(`Missing: ${ids(evidence.missingEntryIds, evidence.omittedMissingCount)}`);
       lines.push(`Unexpected: ${ids(evidence.unexpectedEntryIds, evidence.omittedUnexpectedCount)}`);
@@ -400,17 +431,17 @@ export type WorkshopLocalPreviewFailureDetails = WorkshopFailureDetailsData & Re
   hostRelease?: string;
 }>;
 
-/** One copied report: audited labels first, then the comparison evidence. */
+/**
+ * One copied report: per failure, the canonical block, then the connected
+ * Tavern Scripts release and the comparison and host evidence.
+ */
 export function formatWorkshopLocalPreviewFailureDetails(
   failures: readonly WorkshopLocalPreviewFailureDetails[],
 ): string {
-  return failures
-    .map(({ evidence, evidenceOmission, hostEvidence, hostRelease, ...details }) => [
-      formatWorkshopFailureDetails(details),
-      hostRelease === undefined ? '' : `Tavern Scripts release: ${value(hostRelease)}`,
-      formatWorkshopTavernApplyEvidence(evidence, evidenceOmission),
-      formatWorkshopTavernHostEvidence(hostEvidence),
-    ].filter(Boolean).join('\n'))
-    .filter(Boolean)
-    .join('\n\n');
+  return joinFailureReports(failures.map(({ evidence, evidenceOmission, hostEvidence, hostRelease, ...details }) => [
+    formatWorkshopFailureDetails(details),
+    hostRelease === undefined ? '' : `Tavern Scripts release: ${value(hostRelease)}`,
+    formatWorkshopTavernApplyEvidence(evidence, evidenceOmission),
+    formatWorkshopTavernHostEvidence(hostEvidence),
+  ].filter(Boolean).join('\n')));
 }

@@ -3,7 +3,8 @@ import {
   LEGACY_WORKSHOP_FAILURE_ID_HEADER,
   readFailureIdHeader,
 } from '@daoyuan/monitoring/failure-reference';
-import { z } from 'zod';
+import type { BrowserFailureUpload } from '@daoyuan/monitoring/browser-failure-channel';
+import { formatFailureReport } from '@daoyuan/monitoring/failure-report';
 
 /**
  * Workshop's original failure ID header. Responses send it beside the shared
@@ -11,16 +12,24 @@ import { z } from 'zod';
  */
 export const WORKSHOP_FAILURE_ID_HEADER = LEGACY_WORKSHOP_FAILURE_ID_HEADER;
 export const workshopFailureIdSchema = failureIdSchema;
-const diagnosticLabelSchema = z.string().min(1).max(128).regex(/^[A-Za-z0-9_.:-]+$/u);
-const diagnosticMillisecondsSchema = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 
 /** The server failure ID of a response, from the shared or the original Workshop header. */
 export function readWorkshopFailureId(headers: Headers): string | null {
   return readFailureIdHeader(headers);
 }
 
+/** Sends one failure a surface shows, under the diagnostic ID its copied report carries. */
+export type WorkshopFailureUpload = () => Promise<BrowserFailureUpload>;
+
 export type WorkshopFailureDetailsData = Readonly<{
+  /** The reference: the ID the browser event, if sent, and this report share. */
   failureId?: string | null;
+  /** The server failure ID of the response, listed when it differs from `failureId`. */
+  serverFailureId?: string | null;
+  /** Cloudflare Ray ID of the response that failed. */
+  requestId?: string | null;
+  /** When the failure was observed, in epoch milliseconds. */
+  occurredAt?: number | null;
   actionId?: string | null;
   code?: string | null;
   operation?: string | null;
@@ -43,42 +52,59 @@ export type WorkshopFailureDetailsData = Readonly<{
     actual: number;
     limit: number;
   }> | null;
+  /** The failed value; the report lists its cause chain by names and codes. */
+  error?: unknown;
+  /** Present when this failure can be sent on request; see `withWorkshopFailureUpload`. */
+  upload?: WorkshopFailureUpload | null;
 }>;
 
-/** Only audited operational labels enter a user-copyable report, never error.message. */
+function isHttpStatus(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 100 && value <= 599;
+}
+
+/** This browser build's identity; Vinext replaces the expression at build time. */
+function workshopBrowserRelease(): string | undefined {
+  try {
+    return process.env.__VINEXT_BUILD_ID;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The canonical copied report of a Workshop browser failure. Only audited
+ * operational labels enter it, never `error.message`.
+ */
 export function formatWorkshopFailureDetails(input: WorkshopFailureDetailsData): string {
-  const lines: string[] = [];
-  const id = workshopFailureIdSchema.safeParse(input.failureId);
-  if (id.success) lines.push(`Diagnostic ID: ${id.data}`);
-  for (const [label, value] of [
-    ['Action ID', input.actionId], ['Error code', input.code], ['Operation', input.operation], ['Stage', input.stage],
-    ['Field', input.field], ['Reason', input.reason], ['Outcome', input.outcome],
-    ['Package', input.packageId], ['Entry', input.entryId],
-  ] as const) {
-    const parsed = diagnosticLabelSchema.safeParse(value);
-    if (parsed.success) lines.push(`${label}：${parsed.data}`);
-  }
-  for (const [label, value] of [
-    ['Duration', input.durationMs], ['Timeout budget', input.budgetMs],
-  ] as const) {
-    const parsed = diagnosticMillisecondsSchema.safeParse(value);
-    if (parsed.success) lines.push(`${label}：${parsed.data} ms`);
-  }
-  const counter = z.number().int().nonnegative().safe();
   const violation = input.profileViolation ?? null;
-  if (violation !== null) {
-    const budget = diagnosticLabelSchema.safeParse(violation.budget);
-    const actual = counter.safeParse(violation.actual);
-    const limit = counter.safeParse(violation.limit);
-    if (budget.success && actual.success && limit.success) {
-      lines.push(`Budget: ${budget.data}`);
-      lines.push(`Limit: ${limit.data}`);
-      lines.push(`Detected: ${actual.data}`);
-    }
-  }
-  const httpStatus = z.number().int().min(100).max(599).safeParse(input.httpStatus);
-  if (httpStatus.success) lines.push(`HTTP status: ${httpStatus.data}`);
-  const status = z.number().int().min(100).max(599).safeParse(input.providerStatus);
-  if (status.success) lines.push(`Host HTTP status: ${status.data}`);
-  return lines.join('\n');
+  return formatFailureReport({
+    reference: input.failureId,
+    app: 'workshop',
+    runtime: 'browser',
+    release: workshopBrowserRelease(),
+    time: input.occurredAt,
+    operation: input.operation,
+    stage: input.stage,
+    reason: input.reason,
+    code: input.code,
+    outcome: input.outcome,
+    httpStatus: input.httpStatus,
+    serverFailureId: input.serverFailureId,
+    rayId: input.requestId,
+    actionId: input.actionId,
+    facts: [
+      ['Field', input.field],
+      ['Package', input.packageId],
+      ['Entry', input.entryId],
+      ['Duration (ms)', input.durationMs],
+      ['Timeout budget (ms)', input.budgetMs],
+      ...(violation === null ? [] : [
+        ['Budget', violation.budget],
+        ['Limit', violation.limit],
+        ['Detected', violation.actual],
+      ] as const),
+      ['Host HTTP status', isHttpStatus(input.providerStatus) ? input.providerStatus : null],
+    ],
+    error: input.error,
+  });
 }

@@ -8,7 +8,7 @@ import {
   writeErrorReportingPreference,
 } from '@daoyuan/monitoring/error-reporting-preference';
 import { Check, CircleAlert, LoaderCircle } from 'lucide-react';
-import { useEffect, useId, useState } from 'react';
+import { createContext, useContext, useEffect, useId, useState, type ReactNode } from 'react';
 
 import { SettingsToggleRow } from '@daoyuan/ui/settings-toggle-row';
 
@@ -19,7 +19,21 @@ import { SettingsToggleRow } from '@daoyuan/ui/settings-toggle-row';
  */
 export type DiagnosticsUploadOutcome = 'sent' | 'recorded' | 'failed' | 'unavailable' | 'unconfirmed';
 
-type DiagnosticsUpload = () => Promise<DiagnosticsUploadOutcome>;
+export type DiagnosticsUpload = () => Promise<DiagnosticsUploadOutcome>;
+
+/** Whether this deployment can send diagnostics; false until an app says so. */
+const DiagnosticsUploadAvailableContext = createContext(false);
+
+/**
+ * Declares, once near an app's root, whether its deployment can send
+ * diagnostics. Failure surfaces below offer the upload switch only when it can.
+ */
+export function DiagnosticsUploadAvailability({ available, children }: Readonly<{
+  available: boolean;
+  children?: ReactNode;
+}>) {
+  return <DiagnosticsUploadAvailableContext.Provider value={available}>{children}</DiagnosticsUploadAvailableContext.Provider>;
+}
 
 const diagnosticsUploadMessages = defineMessages({
   en: {
@@ -115,4 +129,23 @@ export function DiagnosticsUploadSwitch({ upload }: Readonly<{ upload: Diagnosti
       </p>
     </div>
   );
+}
+
+/** Whether the deployment can send diagnostics, as the nearest availability declares. */
+export function useDiagnosticsUploadAvailable(): boolean {
+  return useContext(DiagnosticsUploadAvailableContext);
+}
+
+/**
+ * The upload switch for one failure a surface shows, when the deployment can
+ * send diagnostics and the failure has an upload; otherwise nothing. Keep
+ * `upload`'s identity stable for one failure. Content rendered by a host
+ * outside the app's tree, such as a toast, passes the `available` its caller read.
+ */
+export function FailureUploadSwitch({ upload, available }: Readonly<{
+  upload: DiagnosticsUpload | null | undefined;
+  available?: boolean;
+}>) {
+  const declared = useContext(DiagnosticsUploadAvailableContext);
+  return (available ?? declared) && upload ? <DiagnosticsUploadSwitch upload={upload} /> : null;
 }

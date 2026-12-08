@@ -5,6 +5,7 @@ import {
   type BrowserFailureReporter,
   type BrowserFailureUpload,
 } from '@daoyuan/monitoring/browser-failure-channel';
+import { formatFailureReport, type FailureReportInput } from '@daoyuan/monitoring/failure-report';
 
 export type WikiClientFailure = Readonly<{
   failureId: string | null;
@@ -110,4 +111,50 @@ export async function sendWikiClientFailure(
   });
   // Wiki has no server-recorded browser failures; keep the delivery evidence otherwise.
   return outcome === 'recorded' ? 'failed' : outcome;
+}
+
+/** This browser build's identity; Vinext replaces the expression at build time. */
+function wikiBrowserRelease(): string | undefined {
+  try {
+    return process.env.__VINEXT_BUILD_ID;
+  } catch {
+    return undefined;
+  }
+}
+
+export type WikiFailureReportInput = Omit<FailureReportInput, 'app' | 'runtime' | 'release'>;
+
+/** The canonical copied report of a Wiki browser failure: audited labels, never a message. */
+export function formatWikiFailureReport(input: WikiFailureReportInput): string {
+  return formatFailureReport({ ...input, app: 'wiki', runtime: 'browser', release: wikiBrowserRelease() });
+}
+
+/**
+ * The reference a failure surface shows and the send that uploads it under
+ * that same diagnostic ID, once the user turns diagnostics on.
+ */
+export type WikiClientFailureHandle = Readonly<{
+  failureId: string | null;
+  /** When the surface first described this failure, in epoch milliseconds. */
+  occurredAt: number;
+  upload: () => Promise<Exclude<BrowserFailureUpload, 'recorded'>>;
+}>;
+
+const failureHandles = new WeakMap<object, WikiClientFailureHandle>();
+
+/**
+ * One handle per error, so a surface that re-renders keeps one diagnostic ID,
+ * time and upload identity for the failure. Nothing is sent until `upload`
+ * runs; a failure the surface already reported keeps its details.
+ */
+export function wikiClientFailureHandle(error: object, operation: string): WikiClientFailureHandle {
+  const previous = failureHandles.get(error);
+  if (previous !== undefined) return previous;
+  const handle: WikiClientFailureHandle = {
+    failureId: wikiClientFailureIdFor(error),
+    occurredAt: Date.now(),
+    upload: () => sendWikiClientFailure(error, operation),
+  };
+  failureHandles.set(error, handle);
+  return handle;
 }

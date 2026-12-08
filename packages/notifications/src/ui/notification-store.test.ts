@@ -19,7 +19,7 @@ import {
   notificationPollId as pollId,
 } from '../../testing/fixtures';
 
-import { NotificationRequestError, type NotificationFailureReporting } from './notification-request-error';
+import { NotificationRequestError, type NotificationFailureRecorder } from './notification-request-error';
 import { NotificationStore } from './notification-store';
 
 const CONNECT_DELAY_MS = 3_000;
@@ -30,7 +30,7 @@ const ballot = { pollId, selectedOptionIds: [optionId], contentRevision: 1 };
 let server: FakeNotificationServer;
 const stores: NotificationStore[] = [];
 
-function createStore(scope = 'login-a', reporting?: NotificationFailureReporting) {
+function createStore(scope = 'login-a', reporting?: NotificationFailureRecorder) {
   const store = new NotificationStore(scope, reporting);
   stores.push(store);
   store.start();
@@ -38,14 +38,14 @@ function createStore(scope = 'login-a', reporting?: NotificationFailureReporting
 }
 
 /** A store whose list is open, connected without waiting for the delay. */
-async function openStore(scope = 'login-a', reporting?: NotificationFailureReporting) {
+async function openStore(scope = 'login-a', reporting?: NotificationFailureRecorder) {
   const store = createStore(scope, reporting);
   store.setSurface(null, true);
   await server.flush();
   return store;
 }
 
-async function openDetailStore(reporting?: NotificationFailureReporting) {
+async function openDetailStore(reporting?: NotificationFailureRecorder) {
   const store = createStore('login-a', reporting);
   store.setSurface(id, false);
   await server.flush();

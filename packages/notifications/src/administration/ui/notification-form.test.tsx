@@ -217,9 +217,11 @@ describe('notification authoring', () => {
     expect(alert).toHaveTextContent(/couldn’t confirm publishing/i);
     fireEvent.click(within(alert).getByText('Diagnostics'));
     const report = within(alert).getByText(new RegExp(`Diagnostic ID: ${failureId}`, 'u'));
-    expect(report).toHaveTextContent('Operation：publish_notification');
-    expect(report).toHaveTextContent('Outcome：unconfirmed');
-    expect(report).toHaveTextContent('HTTP status: 503');
+    expect(report.textContent?.split('\n')).toEqual(expect.arrayContaining([
+      'Operation: publish_notification',
+      'Outcome: unconfirmed',
+      'HTTP status: 503',
+    ]));
     expect(screen.getByRole('button', { name: t('retry') })).toBeEnabled();
   });
   it('preserves published IDs, structure and an unchanged past cutoff when correcting wording', async () => {

@@ -21,6 +21,7 @@ import {
 import {
   describeWorkshopTavernClientFailure,
   reportWorkshopTavernClientFailure,
+  workshopTavernClientFailureHandle,
   workshopTavernStateOutcome,
   type WorkshopLocalPreviewFailureDetails,
   type WorkshopTavernClientFailureOperation,
@@ -147,8 +148,10 @@ export function createWorkshopTavernMaintenanceStore(
 
   function fail(action: WorkshopMaintenanceFailure['action'], error: unknown): void {
     const operation = FAILURE_OPERATIONS[action];
-    const failureId = shouldReportWorkshopTavernActionError(error)
-      ? reportWorkshopTavernClientFailure(error, operation)
+    // A reported failure can also be sent on request, under the ID it was reported with.
+    const reported = shouldReportWorkshopTavernActionError(error)
+      && reportWorkshopTavernClientFailure(error, operation) !== null
+      ? workshopTavernClientFailureHandle(error, operation)
       : null;
     const outcome = workshopTavernStateOutcome(error);
     publish({
@@ -158,7 +161,9 @@ export function createWorkshopTavernMaintenanceStore(
         error,
         diagnostic: {
           ...describeWorkshopTavernClientFailure(error),
-          failureId,
+          failureId: reported?.failureId ?? null,
+          occurredAt: reported?.occurredAt ?? Date.now(),
+          upload: reported?.upload ?? null,
           operation,
           ...(outcome === null ? {} : { outcome }),
           ...(error instanceof WorkshopTavernBridgeActionError ? { hostEvidence: error.evidence } : {}),

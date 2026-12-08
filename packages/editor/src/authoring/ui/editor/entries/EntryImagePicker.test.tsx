@@ -12,6 +12,7 @@ import { StrictMode, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { uiMessages } from '@daoyuan/ui/messages';
+import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
 
 import type { WorkshopAuthoringAssetDescriptorV1 } from '@daoyuan/editor/authoring/domain';
 import { WorkshopAuthoringApiError } from '../../failures';
@@ -329,5 +330,29 @@ describe('EntryImagePicker accessibility', () => {
     const alert = await screen.findByRole('alert');
     fireEvent.click(within(alert).getByRole('button', { name: copyError }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining(failureId)));
+  });
+  it('keeps the add tile bubble copy-only where the deployment can send diagnostics', async () => {
+    render(
+      <DiagnosticsUploadAvailability available>
+        <EntryImagePicker
+          ariaLabel="Entity images"
+          assets={assets}
+          disabled={false}
+          id="entity-image"
+          onChange={vi.fn()}
+          onQuickUpload={() => Promise.reject(new WorkshopAuthoringApiError(503, 'SERVICE_UNAVAILABLE', 'down'))}
+          value={null}
+          variant="add-tile"
+        />
+      </DiagnosticsUploadAvailability>,
+    );
+
+    fireEvent.drop(screen.getByRole('button', { name: 'Entity images' }), {
+      dataTransfer: { files: [new File(['portrait'], 'portrait.png', { type: 'image/png' })] },
+    });
+
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByRole('button', { name: copyError })).toBeEnabled();
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
   });
 });

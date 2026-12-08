@@ -304,9 +304,9 @@ describe('Local Preview Worker failures through the real Worker replies and Sent
       ]));
       for (const line of [
         `Diagnostic ID: ${failureId}`,
-        'Reason：preserved-regex-id-mismatch',
-        `Package：${subject.packageId}`,
-        `Entry：${subject.entryId}`,
+        'Reason: preserved-regex-id-mismatch',
+        `Package: ${subject.packageId}`,
+        `Entry: ${subject.entryId}`,
         `Ledger record: recorded, version 1.0.0, Regex ID ${LEDGER_ID}`,
       ]) expect(copied).toContain(line);
     } finally {

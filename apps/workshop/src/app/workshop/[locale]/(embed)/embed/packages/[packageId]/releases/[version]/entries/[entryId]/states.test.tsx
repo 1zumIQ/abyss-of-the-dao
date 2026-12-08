@@ -57,7 +57,7 @@ describe('Workshop modal embed states', () => {
     });
     // The shared diagnostics catalog is private to @daoyuan/ui.
     fireEvent.click(screen.getByText('Diagnostics'));
-    expect(screen.getByText(/Operation：render_embed_entry/u)).toBeInTheDocument();
+    expect(screen.getByText(/Operation: render_embed_entry/u)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: translate(messages, 'en', 'workshopembedaccessgate.tryAgain') }));
     expect(retry).toHaveBeenCalledOnce();

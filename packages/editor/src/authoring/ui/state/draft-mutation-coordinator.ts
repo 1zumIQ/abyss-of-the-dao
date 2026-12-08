@@ -101,6 +101,8 @@ export type DraftSectionSnapshot<Value = unknown> = Readonly<{
   stage?: string | null;
   httpStatus?: number | null;
   outcome?: string | null;
+  /** The failed request these diagnostics describe; a surface can send it on request. */
+  failure?: unknown;
   dirtyOrigin?: DraftDirtyOrigin;
 }>;
 
@@ -155,6 +157,7 @@ type MutableSection = {
   stage?: string | null;
   httpStatus?: number | null;
   outcome?: string | null;
+  failure?: unknown;
   dirtyOrigin?: DraftDirtyOrigin;
 };
 
@@ -169,7 +172,14 @@ function resetDiagnostics(
   section.stage = null;
   section.httpStatus = null;
   section.outcome = null;
+  delete section.failure;
   section.operation = operation;
+}
+
+/** Records the copyable facts of a failure and the failure itself. */
+function recordFailure(section: MutableSection, error: unknown): void {
+  Object.assign(section, getWorkshopAuthoringFailureDetails(error));
+  section.failure = error;
 }
 
 function defaultEqual(left: unknown, right: unknown): boolean {
@@ -461,7 +471,7 @@ export class DraftMutationCoordinator {
         section.acknowledgedValue = sentValue;
         if (section.generation === sentGeneration) delete section.dirtyOrigin;
       } catch (error) {
-        Object.assign(section, getWorkshopAuthoringFailureDetails(error));
+        recordFailure(section, error);
         if (error instanceof DraftRevisionConflictError) {
           return this.#conflict(sectionId, 'presentworkshopauthoringfailure.theDraftWasUpdatedOnAnotherPageReloadThe');
         }
@@ -649,7 +659,7 @@ export class DraftMutationCoordinator {
             ? 'clean'
             : 'dirty';
         } catch (reloadError) {
-          Object.assign(reloadSection, getWorkshopAuthoringFailureDetails(reloadError));
+          recordFailure(reloadSection, reloadError);
           reloadSection.operation = operation;
           // The mutation committed; only its refresh failed.
           reloadSection.outcome = 'committed';
@@ -665,7 +675,7 @@ export class DraftMutationCoordinator {
       this.#publish();
       return { result, reloadFailed: false };
     } catch (error) {
-      Object.assign(section, getWorkshopAuthoringFailureDetails(error));
+      recordFailure(section, error);
       if (error instanceof DraftRevisionConflictError) {
         this.#conflict(sectionId, 'presentworkshopauthoringfailure.theDraftWasUpdatedOnAnotherPageReloadThe');
       }
@@ -746,6 +756,7 @@ export class DraftMutationCoordinator {
             && (previous.stage ?? null) === (section.stage ?? null)
             && (previous.httpStatus ?? null) === (section.httpStatus ?? null)
             && (previous.outcome ?? null) === (section.outcome ?? null)
+            && previous.failure === section.failure
             && previous.dirtyOrigin === section.dirtyOrigin
           ) {
             return [sectionId, previous];
@@ -764,6 +775,7 @@ export class DraftMutationCoordinator {
             ...(section.stage == null ? {} : { stage: section.stage }),
             ...(section.httpStatus == null ? {} : { httpStatus: section.httpStatus }),
             ...(section.outcome == null ? {} : { outcome: section.outcome }),
+            ...(section.failure === undefined ? {} : { failure: section.failure }),
             ...(section.dirtyOrigin === undefined
               ? {}
               : { dirtyOrigin: section.dirtyOrigin }),
