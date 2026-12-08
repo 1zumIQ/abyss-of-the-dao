@@ -2436,6 +2436,65 @@ describe('Workshop Tavern controller', () => {
     expect(reportedOperations()).toContain('apply preparation');
   });
 
+  describe('restoring a missing Worldbook entry after prepare', () => {
+    async function prepareRestore() {
+      const harness = createHarness();
+      const { adapter } = harness;
+      const initial = await capture(harness);
+      await apply(harness, plan(initial.snapshotId), 'action_install_before_restore');
+      adapter.calls.length = 0;
+
+      const managed = adapter.state.worldbooks[0]!;
+      const installed = managed.entries.find((row) => inspectWorkshopTavernEntryIdentity(row).status === 'valid')!;
+      const primaryEntries: WorkshopTavernHostWorldbookEntry[] = [];
+      adapter.state = {
+        ...adapter.state,
+        bindings: { ...adapter.state.bindings, primary: 'User Primary' },
+        worldbooks: [
+          { ...managed, entries: managed.entries.filter((row) => row !== installed) },
+          { name: 'User Primary', entries: primaryEntries },
+        ],
+      };
+      const snapshot = await capture(harness);
+      const { previewId } = await prepare(harness, plan(snapshot.snapshotId));
+      return { harness, installed, managedName: managed.name, primaryEntries, previewId };
+    }
+
+    it.each(['metadata', 'marker'] as const)('refuses a %s copy added to the primary Worldbook', async (kind) => {
+      const { harness, installed, primaryEntries, previewId } = await prepareRestore();
+      primaryEntries.push(kind === 'metadata'
+        ? { ...installed, uid: 900, name: 'My copy' }
+        : { ...entry(), uid: 900 });
+      const before = structuredClone(harness.adapter.state.worldbooks);
+
+      await harness.send(applyPreparedMessage(previewId, 'action_apply_restore'));
+
+      expect(harness.emitted.at(-1)).toMatchObject({
+        type: 'failure',
+        code: 'stale',
+        partial: false,
+        diagnostic: { stage: 'apply-preflight', field: 'snapshot' },
+      });
+      expect(harness.adapter.calls).toEqual([]);
+      expect(harness.adapter.state.worldbooks).toEqual(before);
+    });
+
+    it.each(['an unrelated entry', 'no entry'])('restores with %s added to the primary Worldbook', async (change) => {
+      const { harness, managedName, primaryEntries, previewId } = await prepareRestore();
+      if (change === 'an unrelated entry') primaryEntries.push({ ...entry(), uid: 900, name: 'My notes' });
+      const expectedPrimary = structuredClone(primaryEntries);
+
+      await harness.send(applyPreparedMessage(previewId, 'action_apply_restore'));
+
+      expect(harness.emitted.at(-1)).toMatchObject({ type: 'result' });
+      const { worldbooks } = harness.adapter.state;
+      const managed = worldbooks.find(({ name }) => name === managedName);
+      expect(worldbooks.find(({ name }) => name === 'User Primary')?.entries).toEqual(expectedPrimary);
+      expect(managed?.entries.filter((row) => row.enabled).map(inspectWorkshopTavernEntryIdentity))
+        .toMatchObject([{ status: 'valid', identity: { packageId, entryId } }]);
+    });
+  });
+
   it('names the package entry of an unclaimed marker outside the managed Worldbook', async () => {
     const adapter = new FakeAdapter();
     // A marker the shared reader accepts but no signed release writes (lowercase namespace).

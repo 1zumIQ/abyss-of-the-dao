@@ -345,6 +345,30 @@ export function materializeApplySource(
       'Plan source does not cover every Workshop marker Regex',
     );
   }
+  assertWorldbookSourceCoverage(capture, plan.target.packages, worldbookEntries);
+  if ([...managedEntries.scripts.values()].some((script) => (
+    script !== null && !claimedScriptIds.has(script.id)
+  ))) {
+    targetMaterializationFailure(
+      'character-scripts',
+      'source-script-uncovered',
+      'Plan source does not cover every managed script',
+    );
+  }
+
+  return Object.freeze({
+    packages,
+    worldbookEntries: Object.freeze(worldbookEntries),
+    regexes: Object.freeze(regexes),
+    scripts: Object.freeze(scripts),
+  });
+}
+
+export function assertWorldbookSourceCoverage(
+  capture: CaptureRecord,
+  targetPackages: WorkshopTavernApplyPlanV2['target']['packages'],
+  worldbookEntries: readonly ResolvedWorldbookEntry[],
+): void {
   // Identity metadata proves an installed entry only in the managed Worldbook,
   // the only place a Ledger or marker source can claim one. SillyTavern's
   // entry copy and move keep every field, so a user's copy of an installed
@@ -357,15 +381,16 @@ export function materializeApplySource(
   const sourceWorldbookKeys = new Set(worldbookEntries.map(({ identity }) => (
     entryKey(identity.packageId, identity.entryId)
   )));
-  const createdWorldbookKeys = new Set(plan.target.packages.flatMap((pkg) => pkg.entries
+  const createdWorldbookKeys = new Set(targetPackages.flatMap((pkg) => pkg.entries
     .filter(({ kind }) => isWorkshopEntityEntryKind(kind))
     .map(({ entryId }) => entryKey(pkg.release.packageId, entryId))
     .filter((key) => !sourceWorldbookKeys.has(key))));
   const managedName = capture.managedWorldbook?.name;
+  const claimedUids = new Set(worldbookEntries.map(({ entry }) => entry.uid));
   for (const worldbook of capture.state.worldbooks) {
     const inManagedWorldbook = worldbook.name === managedName;
     for (const entry of worldbook.entries) {
-      if (claimedWorldbookEntries.has(`${worldbook.name}\u0000${entry.uid}`)) continue;
+      if (inManagedWorldbook && claimedUids.has(entry.uid)) continue;
       const metadata = inspectWorkshopTavernEntryIdentity(entry);
       const marker = parseWorkshopManagedEntryMarkerV1(entry.name);
       const createdByTarget = metadata.status === 'valid'
@@ -392,22 +417,6 @@ export function materializeApplySource(
       );
     }
   }
-  if ([...managedEntries.scripts.values()].some((script) => (
-    script !== null && !claimedScriptIds.has(script.id)
-  ))) {
-    targetMaterializationFailure(
-      'character-scripts',
-      'source-script-uncovered',
-      'Plan source does not cover every managed script',
-    );
-  }
-
-  return Object.freeze({
-    packages,
-    worldbookEntries: Object.freeze(worldbookEntries),
-    regexes: Object.freeze(regexes),
-    scripts: Object.freeze(scripts),
-  });
 }
 
 export function materializeApplyTarget(
