@@ -19,7 +19,7 @@ Legend: **span** = application `traceOperation`/`runFailurePhase` name;
 
 | Workflow | Entry → owner | Stages (span / phase) | Terminal records | Remaining gaps |
 | --- | --- | --- | --- | --- |
-| Session, identity | Route Handlers → `modules/identity` | `profile_prepare`, session phases, `database_close` | `subsystem: identity/session`, `X-Workshop-Failure-Id` | — |
+| Session, identity | Route Handlers → `modules/identity` | `profile_prepare`, session phases, `database_close` | `subsystem: identity/session`, `X-DaoYuan-Failure-Id` (read by the shared Auth adapters) | — |
 | Authoring reads/mutations | `api/authoring/_lib` → `@daoyuan/editor/authoring/server/*` | `request_decode`, `draft_read`, `draft_projection`, `draft_persistence`; inside a Draft update: `draft_materialize`, `draft_prepare`, `draft_lock`, `draft_proposal`, `draft_write`, `draft_slice_write`, `draft_identity_write`, `draft_quota_write`, `draft_after_write` | `subsystem: authoring`, HTTP status/code; a rejected Draft comparison adds its fixed `reason` and integer operands as `counters`, with hashes on the exception's `check` | Returned rejections carry a check rather than a phase; package create/delete and next-version paths keep their existing phases |
 | Validation request | `api/validation` → `modules/validation` | `validation_admission`, `validation_snapshot`, `catalog_snapshot`, `workflow_start`, submission phases | `subsystem: validation` | — |
 | Workflow start and settlement | Workshop Workflow start binding and ten-minute maintenance | Business execution ID | A lost start response resolves the same Workflow. Reconciliation reports failed status reads and records a terminal execution that did not produce a business result. | — |
@@ -41,7 +41,7 @@ Legend: **span** = application `traceOperation`/`runFailurePhase` name;
 | Notification administration | `api/admin/notifications` → `@daoyuan/notifications/administration/server` through Workshop's service binding → notification Worker RPC | Native service binding RPC spans | `notifications_<op>`, classification/flags, original RPC exception as `cause`, `X-Workshop-Failure-Id` | — |
 | Readiness | `api/readyz/*` | probe phases | `boundary: readiness` | — |
 | Unhandled render/route errors | vinext `onRequestError` | — | `handle_next_request` + Sentry exception | — |
-| Browser mutation actions (administration, review decision, publication retry, authoring, notification administration) | `sendWorkshopMutation` or the authoring request client → action UI | Failure stage (`not-sent`, `transport`, `response`, `rejected`, `result`) | Localized en/zh copy keeps unknown outcomes unconfirmed; copyable diagnostics carry `X-Workshop-Failure-Id`, code, HTTP status and outcome (`rejected`, `not_sent`, `unconfirmed`); transport/5xx/unknown outcomes reuse the consented browser reporter. Authoring actions (draft saves and structural edits, package create/delete, next version and revision, image upload and attach, Tavern JSON import) derive the same stage and outcome through `WorkshopMutationFailureFacts`, keep their own en/zh sentences for each shared failure class, name the failed upload request (`begin_`, `normalize_` or `attach_image_upload`) and report a committed action whose refresh failed as `committed`. Notification administration errors carry the same failure facts and Workshop presents them through `workshopMutationFailureFactsDetails`: publish, edit and delete name their operation, a write that may have completed is `unconfirmed`; list and read failures carry no outcome | Local Preview actions keep their own presenters, which copy the reason, subject and evidence their notice states (see Browser and Tavern). The Entry image picker's add tile offers only the copy action in its bubble, not the collapsed report |
+| Browser mutation actions (administration, review decision, publication retry, authoring, notification administration) | `sendWorkshopMutation` or the authoring request client → action UI | Failure stage (`not-sent`, `transport`, `response`, `rejected`, `result`) | Localized en/zh copy keeps unknown outcomes unconfirmed; copyable diagnostics carry the server failure ID, code, HTTP status and outcome (`rejected`, `not_sent`, `unconfirmed`); transport/5xx/unknown outcomes reuse the consented browser reporter under the subsystem and operation the caller names (`report`), with the query-free endpoint and the response's Ray ID. Authoring actions (draft saves and structural edits, package create/delete, next version and revision, image upload and attach, Tavern JSON import) derive the same stage and outcome through `WorkshopMutationFailureFacts`, keep their own en/zh sentences for each shared failure class, name the failed upload request (`begin_`, `normalize_` or `attach_image_upload`) and report a committed action whose refresh failed as `committed`. Notification administration errors carry the same failure facts and Workshop presents them through `workshopMutationFailureFactsDetails`: publish, edit and delete name their operation, a write that may have completed is `unconfirmed`; list and read failures carry no outcome | Local Preview actions keep their own presenters, which copy the reason, subject and evidence their notice states (see Browser and Tavern). The Entry image picker's add tile offers only the copy action in its bubble, not the collapsed report |
 
 ## Notifications (Worker `daoyuan-notifications[-preview]`)
 
@@ -102,8 +102,10 @@ Workshop browser and Tavern Sentry clients (consented) report exceptions with
 client context; Local Preview Worker replies carry the Worker's exception chain
 as bounded text that the page rebuilds (see
 [cross-boundary continuity](#cross-boundary-diagnostic-continuity)). Browser
-errors correlate to the server only through a copied
-`X-Workshop-Failure-Id` diagnostic report; no trace propagation is enabled.
+errors correlate to the server through the response's failure ID
+(`X-DaoYuan-Failure-Id`, or the original `X-Workshop-Failure-Id`) and Ray ID,
+which the browser event carries as `daoyuan.failure_id` and
+`daoyuan.request_id`; no trace propagation is enabled.
 Worker runtime failures reject all pending main/detail/Tavern requests with the
 same original error; deliberate session disposal remains a normal termination.
 Tavern read failures before a write remain not-submitted and are reported without
@@ -137,7 +139,7 @@ browser reporter, including token-exchange failures projected to a safe response
 
 | Workflow | Entry → owner | Stages | Terminal records | Remaining gaps |
 | --- | --- | --- | --- | --- |
-| IP badge | vinext route `GET /` → `modules/ip-badge/server` | platform | `check_ip_detection_failure` (`resolve_client_network`) when no valid client address exists, with `provider` and each consulted header's `missing`/`invalid` state, never its value; `check_ip_request_failure` (`render_badge`) with the original exception before the platform 500. Cloudflare requests (`rayId`) are errors; other providers warn | No Sentry client; Workers Logs/Issues are the destination. Unknown and CN countries are normal warning badges and stay silent |
+| IP badge | vinext route `GET /` → `modules/ip-badge/server` | platform | `check_ip_detection_failure` (`resolve_client_network`) when no valid client address exists, with `provider` and each consulted header's `missing`/`invalid` state, never its value; `check_ip_request_failure` (`render_badge`) with the original exception before the platform 500. Every record carries a `failureId`; the failed-detection badge answers with it in `X-DaoYuan-Failure-Id`. Cloudflare requests (`rayId`) are errors; other providers warn | No Sentry client; Workers Logs/Issues are the destination. Unknown and CN countries are normal warning badges and stay silent |
 
 Tavern controller reports, correlated by `workshop.action_id`, state whether the
 Installation Ledger was read, absent or never obtained; each apply write's
@@ -209,9 +211,9 @@ lifecycle in [schema evolution](../architecture/schema-evolution.md).
 | Local Preview main, selected-detail and apply-plan Worker channels | Current-only, one build and session: v4, v3, apply reply v3 | Failure code, stage, reason, subject, bounded evidence or `evidenceOmission`, and the exception as bounded name/message/stack text with up to five causes | An unexpected failure's reply carries the `failureId` of the Worker's Console record, which the page reuses | `worker-failure-report.test.ts` (real Worker responders and codecs, structured clone, session, serialized Sentry envelope, copied report); built-dist Chromium and WebKit test of the emitted Worker | Error own properties are not carried; the selected-detail failure panel shows no copyable ID |
 | Nested resolver Worker | Current-only, same build: v2 | Solver failure stage, exception text, known Worker error source locations and retained omission counts when forwarded to the page | The preview Worker wraps the resolver failure as the cause of its own; the page reports it once | `resolver-channel.test.ts` (both realms, structured clone, browser-shaped `ErrorEvent`) | A solver rejection is recorded only in the Worker Console; the check stays incomplete |
 | Worker `error` events | Browser platform | Message, file, line and column; `error` is null in Chromium and WebKit | — | Chromium and WebKit probe; `worker-exception.test.ts`, `worker-channel.test.ts` | `ErrorEvent` covers parsing, evaluation and runtime errors and is read as `worker-runtime`; a plain Event stays `worker-load` without detailed script error information |
-| Workshop page and Tavern host MessagePort | Independent Scripts release; host messages v1–v9 | v8 failure `evidence`: Ledger, writes, completion, verification, failed host read | `workshop.action_id` in both runtimes' events | Host message codec fixtures and bridge tests | A v7 host or a lost terminal leaves the evidence unavailable |
-| Creator and Workshop opening-directory iframe | Independent bridge v1 | `reason`, `httpStatus`, `failureId`, `retryAfterSeconds` | The forwarded `X-Workshop-Failure-Id` | Bridge and route tests | Older bridges send only the code |
-| Workshop and Wiki HTTP responses | Additive headers; historical responses may omit them | `X-Workshop-Failure-Id` or `X-DaoYuan-Failure-Id`; public bodies keep their code-only envelopes | The browser event reuses the server record's ID | Route and client tests | Applause 503 responses carry no ID |
+| Workshop page and Tavern host MessagePort | Independent Scripts release; host messages v1–v9 | v8 failure `evidence`: Ledger, writes, completion, verification, failed host read | `workshop.action_id` and `daoyuan.action_id` in both runtimes' events | Host message codec fixtures and bridge tests | A v7 host or a lost terminal leaves the evidence unavailable |
+| Creator and Workshop opening-directory iframe | Independent bridge v1 | `reason`, `httpStatus`, `failureId`, `retryAfterSeconds` | The forwarded server failure ID, read from either header | Bridge and route tests | Older bridges send only the code |
+| Workshop, Wiki and Check IP HTTP responses | Additive headers; historical responses may omit them | `X-DaoYuan-Failure-Id` (Workshop also sends the original `X-Workshop-Failure-Id`); public bodies keep their code-only envelopes | The browser event reuses the server record's ID and keeps the response's Ray ID; a response mapped from an error an inner owner already logged carries that record's ID | Route and client tests, `failure-reference.test.ts` | Applause 503 responses carry no ID |
 | Workshop to notification Worker RPC | Service binding | Result codes; an RPC exception as the Workshop record's `cause` | Notification ID (`workItemId`) and time | Handler tests with stubs and a real binding in the workerd suite | The Worker's own record ID does not cross the RPC |
 | Queue deliveries and Workflow steps | Durable messages and payloads | Failed stage, `attempt`, `workItemId`, `executionId`, classified step failure | `workItemId` across deliveries and dispatches, `executionId` across step attempts | Consumer and Workflow tests with Cloudflare stubs | Workflows hands `run()` a serialized copy of a step error |
 | Cron and Durable Object Alarms | Platform | Phase, retry count and outcome | The record's `failureId` | Wiki and Workshop scheduled-handler tests | — |
@@ -226,9 +228,12 @@ described in [diagnostic acceptance](./observability.md#diagnostic-acceptance).
 
 Workers Logs (Query Builder or `wrangler`):
 
-- From a response header: filter `failureId = "<X-Workshop-Failure-Id>"`, then open
+- From a response header: filter `failureId = "<X-DaoYuan-Failure-Id>"`, then open
   the record's `$workers.requestId` invocation and, when sampled, its trace.
-- From a Sentry event: take tag `workshop.failure_id`; `release` is the Worker
+- From a browser event: its `daoyuan.request_id` tag is the Ray ID; filter
+  `$metadata.requestId` (or a record's `requestId`) by it to find the invocation
+  even when the server wrote no failure record.
+- From a Sentry event: take tag `daoyuan.failure_id`; `release` is the Worker
   version (`$workers.scriptVersion.id`); `workshop.execution_id`/`workshop.attempt`
   identify background executions.
 - A publication incident: filter `executionId = "publication-<attemptId>"` to list

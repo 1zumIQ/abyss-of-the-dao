@@ -7,6 +7,12 @@ const operationalLabelSchema = z.string()
   .max(128)
   .regex(/^[A-Za-z0-9_.:-]+$/u);
 
+/** A query-free request path: the endpoint a browser request failed against. */
+const endpointSchema = z.string()
+  .min(1)
+  .max(256)
+  .regex(/^\/[A-Za-z0-9_.:@%~/-]*$/u);
+
 const workshopFailureRuntimeSchema = z.enum([
   'browser',
   'next-node',
@@ -116,6 +122,7 @@ export const sanitizedWorkshopFailureSchema = z.strictObject({
   routeType: z.enum(['render', 'route', 'action', 'proxy']).optional(),
   method: z.enum(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']).optional(),
   requestId: operationalLabelSchema.optional(),
+  endpoint: endpointSchema.optional(),
   executionId: operationalLabelSchema.optional(),
   workItemId: operationalLabelSchema.optional(),
   attempt: z.number().int().positive().max(1_000_000).optional(),
@@ -158,6 +165,8 @@ export type WorkshopFailureContext = Readonly<{
   method?: string;
   /** Provider request identity (Cloudflare Ray ID); never a business ID. */
   requestId?: string;
+  /** Query-free path of the request a browser failure belongs to. */
+  endpoint?: string;
   /** Provider execution identity, such as a Workflow instance ID. */
   executionId?: string;
   /** Durable application work item that a background execution processes. */

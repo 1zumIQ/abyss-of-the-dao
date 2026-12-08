@@ -3,7 +3,7 @@ import type { WorkspaceBoundaries } from '../../tooling/verification/module-boun
 export default {
   packageEntries: {
     runtimeKind: (key) => key === './sentry' || key === './sentry-error-data' || key === './redaction'
-      || key === './browser-failure-channel' || key === './request-lifetime' || key === './failure-limits'
+      || key === './browser-failure-channel' || key === './request-lifetime' || key === './failure-limits' || key === './failure-reference'
       || key === './expected-rejection' || key === './production-readiness-secret'
       ? 'browser-safe'
       : key.startsWith('./browser-sentry') || key === './error-reporting-preference' ? 'client' : 'server',
@@ -24,9 +24,10 @@ export default {
     'monitoring.tracing': ['monitoring.expected-rejection', 'monitoring.redaction'],
     'monitoring.sentry': ['crypto.native', 'monitoring.redaction'],
     'monitoring.sentry-error-data': ['monitoring.failure-limits', 'monitoring.redaction'],
-    'monitoring.cloudflare-sentry': ['monitoring.failure-limits', 'monitoring.sentry-error-data'],
+    'monitoring.cloudflare-sentry': ['monitoring.failure-limits', 'monitoring.failure-reference', 'monitoring.sentry-error-data'],
     'monitoring.browser-sentry': [
       'monitoring.failure-limits',
+      'monitoring.failure-reference',
       'monitoring.sentry-error-data',
       'monitoring.error-reporting-preference',
       'monitoring.sentry',

@@ -7,6 +7,7 @@ import type { Client, Envelope, ErrorEvent, EventHint, Scope, Transport } from '
 import type { BrowserFailureDelivery, BrowserFailureReporter } from '@daoyuan/monitoring/browser-failure-channel';
 import { readErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
+import { isReportingEnvironment } from '@daoyuan/monitoring/failure-reference';
 import { linkedErrorDataIntegration } from '@daoyuan/monitoring/sentry-error-data';
 import { readBrowserDiagnosticContext } from '@daoyuan/monitoring/sentry';
 
@@ -174,7 +175,8 @@ export function createConsentedSentryFailureReporter<Failure>(
 /**
  * Starts the consented browser SDK with the shared error-only configuration:
  * no Logs, transactions, trace propagation, default PII or DOM/console
- * breadcrumbs. Returns false when initialization fails.
+ * breadcrumbs. Returns false when initialization fails or the environment is
+ * local development or a test, which never report.
  */
 export function initializeConsentedBrowserSentry(Sentry: BrowserSentrySdk, options: Readonly<{
   dsn: string;
@@ -182,6 +184,8 @@ export function initializeConsentedBrowserSentry(Sentry: BrowserSentrySdk, optio
   release?: string;
   sanitize: BrowserSentryEventSanitizer;
 }>): boolean {
+  // Local development shares the Preview DSN; its events carry workstation paths.
+  if (!isReportingEnvironment(options.environment)) return false;
   try {
     Sentry.init({
       dsn: options.dsn,

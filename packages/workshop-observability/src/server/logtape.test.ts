@@ -5,6 +5,7 @@ import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/
 import { recordFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import {
   installWorkshopFailureReporter,
+  mapAndReportWorkshopHttpFailure,
   reportWorkshopFailure,
 } from './reporter';
 import {
@@ -114,6 +115,25 @@ describe('Workshop LogTape console sink', () => {
     expect(written(output)[0]).toMatchObject({
       exception: { message: 'Connection terminated unexpectedly', properties: { code: '08006' } },
     });
+  });
+
+  it('answers with the ID of the record an inner owner already logged for the same error', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    configureWorkshopServerObservability();
+    installWorkshopFailureReporter((error, context) => reportWorkshopServerFailure(error, 'cloudflare-worker', context));
+    const error = new Error('Provider read failed');
+    const inner = reportWorkshopServerFailure(error, 'cloudflare-worker', {
+      boundary: 'http', subsystem: 'registry', operation: 'registry_read',
+    });
+
+    const response = mapAndReportWorkshopHttpFailure(
+      error, 'registry', 'read_registry', () => new Response(null, { status: 503 }),
+      new Request('https://workshop.example/workshop/api/registry'),
+    );
+
+    expect(inner).not.toBeNull();
+    expect(response.headers.get('X-DaoYuan-Failure-Id')).toBe(inner?.failureId);
+    expect(response.headers.get('X-Workshop-Failure-Id')).toBe(inner?.failureId);
   });
 
   it('keeps the exception on warning records', () => {

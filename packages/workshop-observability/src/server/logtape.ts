@@ -12,6 +12,7 @@ import { serializeFailure, serializeFailureOrigin } from '@daoyuan/monitoring/fa
 import {
   createSanitizedWorkshopFailure,
   markWorkshopErrorReported,
+  rememberWorkshopFailureId,
 } from '@daoyuan/workshop-observability/failure';
 import {
   sanitizedWorkshopFailureSchema,
@@ -192,6 +193,7 @@ export function reportWorkshopServerFailure(
       return null;
     }
     if (markWorkshopErrorReported(error, failure.level)) return null;
+    rememberWorkshopFailureId(error, failure.failureId);
     const logger = getLogger([...FAILURE_CATEGORY, failure.subsystem]);
     // Sentry captures only error/fatal Error objects; the console keeps every exception.
     const properties = { failure, ...(error === undefined ? {} : { exception: error }) };
