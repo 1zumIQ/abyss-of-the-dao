@@ -149,8 +149,7 @@ export function entityTavernRuntimeKind(): TavernRuntimeEntryKind<WorkshopEntity
       const target = entry.body.mode === 'preserve-current'
         ? {
             ...current!,
-            // The preserved body is written back through the Helper ABI, which
-            // keeps only the secondary keys its strategy can observe.
+            // Preserve the secondary keys the native Worldbook strategy evaluates.
             strategy: {
               ...current!.strategy,
               keysSecondary: {
