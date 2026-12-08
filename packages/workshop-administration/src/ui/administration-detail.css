@@ -120,6 +120,7 @@
 
 .c-admin-entity__by {
   margin: 0;
+  overflow-wrap: anywhere;
   color: var(--text-muted);
   font-size: var(--text-sm);
 }
@@ -559,6 +560,7 @@
 .c-admin-timeline__by {
   grid-column: 2 / -1;
   margin: 0;
+  overflow-wrap: anywhere;
   color: var(--text-faint);
   font-size: var(--text-xs);
 }
@@ -571,6 +573,16 @@
 .c-admin-timeline__by a:hover {
   color: var(--text);
   text-decoration: underline;
+}
+
+@media (max-width: 40rem) {
+  .c-admin-timeline__item {
+    grid-template-columns: 1.75rem minmax(0, 1fr);
+  }
+
+  .c-admin-timeline__item time {
+    grid-column: 2;
+  }
 }
 
 /* The page head's version picker: a label over a select. */
