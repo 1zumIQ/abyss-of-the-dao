@@ -188,15 +188,17 @@ describe('monorepo operational safety', () => {
       task.taskId,
       new Set(Object.keys(task.inputs).map((file) => resolve(root, task.directory, file))),
     ]));
-    // No typecheck, lint or unit test reads a stylesheet's contents, so transit
-    // leaves stylesheets out and only their owner's tasks hash them. Browser
-    // suites whose fixtures load them follow the stylesheets chain.
+    // Typecheck and lint do not bundle stylesheets. The Workshop unit suite
+    // builds the Creator artifact, so its inputs include the builder and CSS.
     expect(hashedFiles(graph.tasks, '@daoyuan/ui#test:unit')).toContain(upstreamStylesheet);
-    for (const task of ['typecheck', 'lint', 'test:unit']) {
+    for (const task of ['typecheck', 'lint']) {
       const files = hashedFiles(graph.tasks, `@daoyuan/workshop#${task}`);
       expect(files, task).toContain(resolve(root, 'packages/ui/package.json'));
       expect(files, task).not.toContain(upstreamStylesheet);
     }
+    const workshopUnit = hashedFiles(graph.tasks, '@daoyuan/workshop#test:unit');
+    expect(workshopUnit).toContain(resolve(root, 'apps/scripts/tooling/build/build-character-creator.ts'));
+    expect(workshopUnit).toContain(upstreamStylesheet);
     for (const task of [
       '@daoyuan/editor#test:e2e',
       '@daoyuan/editor#test:e2e:navigation',

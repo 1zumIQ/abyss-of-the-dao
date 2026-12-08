@@ -29,7 +29,13 @@ const badgeVariants = cva(
         sm: "",
         md: "h-6 px-2.5 py-0 [text-box:trim-both_cap_alphabetic]",
       },
+      multiline: {
+        true: "h-auto max-w-full min-h-5 wrap-anywhere whitespace-normal",
+      },
     },
+    compoundVariants: [
+      { size: "md", multiline: true, className: "min-h-6" },
+    ],
     defaultVariants: {
       variant: "default",
       size: "sm",
@@ -41,6 +47,7 @@ function Badge({
   className,
   variant = "default",
   size,
+  multiline,
   asChild = false,
   ...props
 }: React.ComponentProps<"span"> &
@@ -51,7 +58,7 @@ function Badge({
     <Comp
       data-slot="badge"
       data-variant={variant}
-      className={cn(badgeVariants({ variant, size }), className)}
+      className={cn(badgeVariants({ variant, size, multiline }), className)}
       {...props}
     />
   )
