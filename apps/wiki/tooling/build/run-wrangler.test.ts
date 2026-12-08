@@ -224,22 +224,10 @@ describe('Cloudflare Wrangler command boundary', () => {
     }, TARGET_ORIGINS.production)).toThrow('DAOYUAN_PRODUCTION_READINESS_SECRET');
   });
 
-  it('carries a valid catalog source switch as a Worker var and rejects an unknown one', () => {
-    const preview = materializeWranglerConfig('preview', {
-      name: 'daoyuan-wiki-preview',
-      main: 'index.js',
-      assets: { binding: 'ASSETS', directory: '../client' },
-      routes: [{ pattern: 'preview.daoyuan.mayuworld.com', custom_domain: true }],
-    }, parseDeploymentInput(
-      'preview',
-      { ...deploymentInput('preview'), DAOYUAN_WIKI_DATASET_SOURCE: 'kv' },
-      TARGET_ORIGINS.preview,
-    ), '/tmp/wiki/dist/server');
-
-    expect(preview.vars).toHaveProperty('DAOYUAN_WIKI_DATASET_SOURCE', 'kv');
+  it.each(['kv', 'assets', ''])('rejects the retired catalog source switch set to %j by name', (value) => {
     expect(() => parseDeploymentInput(
       'preview',
-      { ...deploymentInput('preview'), DAOYUAN_WIKI_DATASET_SOURCE: 'r2' },
+      { ...deploymentInput('preview'), DAOYUAN_WIKI_DATASET_SOURCE: value },
       TARGET_ORIGINS.preview,
     )).toThrow('DAOYUAN_WIKI_DATASET_SOURCE');
   });

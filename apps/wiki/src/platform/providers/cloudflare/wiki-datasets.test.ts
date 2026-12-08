@@ -71,6 +71,35 @@ describe('Cloudflare Wiki Dataset store', () => {
     expect(failure).toMatchObject({ retryable: true, key: wikiDatasetKeys.current, cause });
   });
 
+  it('reads the pointer again through a new stub after a retryable failure', async () => {
+    const lost = Object.assign(new Error('Network connection lost.'), { retryable: true });
+    const stubs = [
+      { read: vi.fn(() => Promise.reject(lost)) },
+      { read: vi.fn(async () => 'pointer') },
+    ];
+    runtime.env.WIKI_CATALOG_POINTER = { getByName: vi.fn(() => stubs.shift()!) };
+    const store = createWikiDatasetReadStore({ requestState: outsideRequest });
+
+    await expect(store.getPointer()).resolves.toBe('pointer');
+    expect(stubs).toEqual([]);
+  });
+
+  it.each([
+    ['a second retryable failure', [{ retryable: true }, { retryable: true }], 2],
+    ['an overloaded object', [{ retryable: true, overloaded: true }], 1],
+    ['a failure the runtime does not mark retryable', [{}], 1],
+  ])('answers %s as unavailable published bytes', async (_case, failures, reads) => {
+    const errors = failures.map((marks) => Object.assign(new Error('Durable Object failure'), marks));
+    const read = vi.fn(() => Promise.reject(errors.shift()));
+    runtime.env.WIKI_CATALOG_POINTER = { getByName: () => ({ read }) };
+    const store = createWikiDatasetReadStore({ requestState: outsideRequest });
+
+    const failure = await store.getPointer().catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(WikiDatasetUnavailableError);
+    expect(failure).toMatchObject({ retryable: true, key: wikiDatasetKeys.current });
+    expect(read).toHaveBeenCalledTimes(reads);
+  });
+
   it('caches referenced keys for an hour and URL-named keys briefly', async () => {
     const catalogKey = wikiDatasetKeys.catalog('c'.repeat(64));
     const manifestKey = wikiDatasetKeys.dataset('d'.repeat(64));

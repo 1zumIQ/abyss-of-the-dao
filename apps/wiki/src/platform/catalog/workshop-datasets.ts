@@ -63,8 +63,8 @@ type WorkshopIndex<Kind extends WikiEntryKind> = Readonly<{
 export type WorkshopDatasets = Readonly<{
   /**
    * The entry a detail route names, with its package: a 404 that is never
-   * stored on deployment assets or for a segment that is no entry UUID, a
-   * stored 404 for an entry the catalog does not publish as this kind.
+   * stored for a segment that is no entry UUID, a stored 404 for an entry the
+   * catalog does not publish as this kind.
    */
   requireEntry<Kind extends WikiEntryKind>(rawSegment: string, kind: Kind): Promise<WorkshopEntry<Kind>>;
   /**
@@ -81,10 +81,10 @@ export type WorkshopDatasets = Readonly<{
   findEntry<Kind extends WikiEntryKind>(rawSegment: string, kind: Kind): Promise<WorkshopEntry<Kind> | null>;
   /**
    * The index a list route shows: null when the catalog publishes no entry of
-   * this kind, a 404 that is never stored on deployment assets.
+   * this kind.
    */
   requireIndex<Kind extends WikiEntryKind>(kind: Kind): Promise<WorkshopIndex<Kind> | null>;
-  /** The same read for sitemaps: null as well on deployment assets. */
+  /** The same read for sitemaps. */
   findIndex<Kind extends WikiEntryKind>(kind: Kind): Promise<WorkshopIndex<Kind> | null>;
 }>;
 
@@ -101,7 +101,7 @@ function indexOf<Kind extends WikiEntryKind>(catalog: PinnedWikiCatalog, kind: K
   return (kind === 'character' ? catalog.workshopCharacters() : catalog.workshopLore()) as Promise<WorkshopIndex<Kind> | null>;
 }
 
-/** A route segment outside every domain the deployment publishes, or a read of the catalog. */
+/** A route segment that is no entry UUID, so outside every domain the deployment publishes. */
 const OUTSIDE_DOMAIN = Symbol('outside the route domain');
 type Found<Value> = Value | null | typeof OUTSIDE_DOMAIN;
 
@@ -115,15 +115,15 @@ function optional<Value>(found: Found<Value>): Value | null {
   return found === OUTSIDE_DOMAIN ? null : found;
 }
 
-/** Workshop content over the request's pinned catalog; none on deployment assets. */
-export function createWorkshopDatasets(reader: Pick<WikiDatasetReader, 'catalog'> | null): WorkshopDatasets {
+/** Workshop content over the request's pinned catalog. */
+export function createWorkshopDatasets(reader: Pick<WikiDatasetReader, 'catalog'>): WorkshopDatasets {
   async function readEntry<Kind extends WikiEntryKind>(
     rawSegment: string,
     kind: Kind,
     editionVersion?: string,
   ): Promise<Found<WorkshopEntry<Kind>>> {
     const entryId = parseWorkshopEntrySegment(rawSegment);
-    if (reader === null || entryId === null) return OUTSIDE_DOMAIN;
+    if (entryId === null) return OUTSIDE_DOMAIN;
     const catalog = await reader.catalog();
     const dataset = await catalog.workshopEntryDataset(entryId);
     if (dataset === null) return null;
@@ -150,7 +150,7 @@ export function createWorkshopDatasets(reader: Pick<WikiDatasetReader, 'catalog'
   }
 
   async function readIndex<Kind extends WikiEntryKind>(kind: Kind): Promise<WorkshopIndex<Kind> | null> {
-    return reader === null ? null : indexOf(await reader.catalog(), kind);
+    return indexOf(await reader.catalog(), kind);
   }
 
   return Object.freeze({
@@ -163,10 +163,7 @@ export function createWorkshopDatasets(reader: Pick<WikiDatasetReader, 'catalog'
     findEntry: async <Kind extends WikiEntryKind>(rawSegment: string, kind: Kind) => (
       optional(await readEntry(rawSegment, kind))
     ),
-    async requireIndex<Kind extends WikiEntryKind>(kind: Kind) {
-      if (reader === null) notFoundOutsideRouteDomain();
-      return readIndex(kind);
-    },
+    requireIndex: readIndex,
     findIndex: readIndex,
   });
 }
