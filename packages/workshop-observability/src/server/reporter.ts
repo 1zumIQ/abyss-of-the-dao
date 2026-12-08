@@ -1,6 +1,7 @@
 import 'server-only';
 
 import {
+  recordedWorkshopFailureId,
   reportWorkshopHttpFailure,
   WorkshopHttpRejection,
   type WorkshopHttpFailureOutcome,
@@ -10,7 +11,7 @@ import {
   type WorkshopFailureContext,
   type WorkshopFailureSubsystem,
 } from '@daoyuan/workshop-observability/failure/contract';
-import { WORKSHOP_FAILURE_ID_HEADER } from '@daoyuan/workshop-observability/support';
+import { setFailureIdHeaders } from '@daoyuan/monitoring/failure-reference';
 import type { WorkshopFailureReporter } from '@daoyuan/workshop-observability/failure/contract';
 
 const reporterSymbol = Symbol.for('daoyuan.workshop.failure-reporter');
@@ -46,12 +47,12 @@ export function reportWorkshopFailureId(
   const reported = sanitizedWorkshopFailureSchema.safeParse(
     reportWorkshopFailure(error, context, request),
   );
-  return reported.success ? reported.data.failureId : undefined;
+  return reported.success ? reported.data.failureId : recordedWorkshopFailureId(error) ?? undefined;
 }
 
 /** Correlates a response with a failure reported earlier in the same request. */
 export function withWorkshopFailureId(response: Response, failureId: string | undefined): Response {
-  if (failureId !== undefined) response.headers.set(WORKSHOP_FAILURE_ID_HEADER, failureId);
+  if (failureId !== undefined) setFailureIdHeaders(response.headers, failureId, { legacyWorkshop: true });
   return response;
 }
 

@@ -250,6 +250,7 @@ function usePublisherAdministrationAction({
         status: publisher.status,
       },
       send: (mutationId) => sendWorkshopMutation({
+        report: { subsystem: 'administration', operation: 'change_publisher_security' },
         ...buildPublisherAdministrationMutation({ mutationId, operation, publisher, reason }),
         operationLabel: translateCopy("publishersecurityactionsform.publisherStateOrPermissionChange"),
         responseSchema: workshopPublisherAdminMutationResponseSchemaV1,

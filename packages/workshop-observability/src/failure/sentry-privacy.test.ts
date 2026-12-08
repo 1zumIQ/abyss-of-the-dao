@@ -182,6 +182,11 @@ describe('Workshop Sentry privacy gate', () => {
       'workshop.boundary': 'http', 'workshop.http_status': '503',
       'workshop.http_code': 'SERVICE_UNAVAILABLE',
       'workshop.request_id': failure.requestId, 'workshop.work_item_id': failure.workItemId,
+      // The shared pivots every app sets with the same meaning.
+      'daoyuan.failure_id': failure.failureId, 'daoyuan.request_id': failure.requestId,
+      'daoyuan.work_item_id': failure.workItemId, 'daoyuan.operation': 'get_publication_status',
+      // The owner's specific code wins over the public HTTP code.
+      'daoyuan.reason': 'client-profile-watermark',
     });
     const another = sanitizeWorkshopSentryEvent({ type: undefined, contexts: { workshop: {
       ...failure, workItemId: 'publication_2', requestId: 'fedcba9876543210',

@@ -1,4 +1,5 @@
 'use client';
+import { readFailureIdHeader, readRayIdHeader } from '@daoyuan/monitoring/failure-reference';
 import { reportWikiClientFailure } from '@daoyuan/wiki-observability/client';
 
 import type { VersionKey } from '@daoyuan/content/versioning';
@@ -24,6 +25,10 @@ type WikiCatalogResponseWorkload = {
 
 export class WikiCatalogDataError extends Error {
   workload?: Readonly<WikiCatalogResponseWorkload>;
+  /** The server failure ID of the response, which its Workers Logs record and server event carry. */
+  failureId?: string;
+  /** Cloudflare Ray ID of the response, which locates its Worker invocation. */
+  requestId?: string;
 
   constructor(
     readonly kind: WikiCatalogDataErrorKind,
@@ -163,8 +168,9 @@ export async function requestWikiCatalogData<
   decoder: VersionedEnvelopeDecoder<Data>,
   expectedIdentity: WikiCatalogDataIdentity,
 ): Promise<Data> {
+  let response: Response | undefined;
   try {
-    const response = await fetchWikiCatalogResource(pathname);
+    response = await fetchWikiCatalogResource(pathname);
 
     if (!response.ok) {
       throw new WikiCatalogDataError(
@@ -187,7 +193,18 @@ export async function requestWikiCatalogData<
 
     return await decodeWikiCatalogResponse(response, decoder, expectedIdentity);
   } catch (error) {
-    reportWikiClientFailure(error, 'catalog_data_read', { details: { pathname, ...expectedIdentity }, logToConsole: false });
+    const failureId = response === undefined ? null : readFailureIdHeader(response.headers);
+    const requestId = response === undefined ? null : readRayIdHeader(response.headers);
+    if (error instanceof WikiCatalogDataError) {
+      if (failureId !== null) error.failureId = failureId;
+      if (requestId !== null) error.requestId = requestId;
+    }
+    // A failure the server recorded keeps its ID, so the browser and server events share it.
+    reportWikiClientFailure(error, 'catalog_data_read', {
+      ...(failureId === null ? {} : { failureId }),
+      details: { pathname, ...expectedIdentity, ...(requestId === null ? {} : { requestId }) },
+      logToConsole: false,
+    });
     throw error;
   }
 }

@@ -1,10 +1,12 @@
-import { z } from 'zod';
+import { FAILURE_ID_HEADER, readFailureIdHeader } from '@daoyuan/monitoring/failure-reference';
 
 /** Additive response metadata; older Auth clients and responses may omit it. */
-export const AUTH_FAILURE_ID_HEADER = 'X-DaoYuan-Failure-Id';
-const authFailureIdSchema = z.uuid().refine((value) => value !== '00000000-0000-4000-8000-000000000000');
+export const AUTH_FAILURE_ID_HEADER = FAILURE_ID_HEADER;
 
+/**
+ * The server failure ID of an Auth response. Workshop session responses also
+ * carry it, in the shared header and in Workshop's original one.
+ */
 export function readAuthFailureId(headers: Headers): string | null {
-  const parsed = authFailureIdSchema.safeParse(headers.get(AUTH_FAILURE_ID_HEADER));
-  return parsed.success ? parsed.data : null;
+  return readFailureIdHeader(headers);
 }

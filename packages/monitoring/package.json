@@ -16,6 +16,7 @@
     "./expected-rejection": "./src/expected-rejection.ts",
     "./tracing": "./src/tracing/index.ts",
     "./failure-limits": "./src/failure-limits.ts",
+    "./failure-reference": "./src/failure-reference.ts",
     "./failure-phase": "./src/failure-phase.ts",
     "./response-lifecycle": "./src/response-lifecycle.ts",
     "./redaction": "./src/redaction.ts",

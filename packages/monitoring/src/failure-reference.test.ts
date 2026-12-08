@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  createFailureId,
+  daoyuanFailureTags,
+  failureIdHeaderEntries,
+  isReportingEnvironment,
+  readFailureIdHeader,
+  readRayIdHeader,
+  setFailureIdHeaders,
+} from '@daoyuan/monitoring/failure-reference';
+
+const failureId = '6f1d2c3b-4a59-4e68-8d7c-1b2a3c4d5e6f';
+
+describe('failure reference', () => {
+  it('reads the shared header first and Workshop\'s original header as a fallback', () => {
+    const other = '0a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d';
+    expect(readFailureIdHeader(new Headers({ 'X-DaoYuan-Failure-Id': failureId, 'X-Workshop-Failure-Id': other })))
+      .toBe(failureId);
+    expect(readFailureIdHeader(new Headers({ 'X-Workshop-Failure-Id': other }))).toBe(other);
+  });
+
+  it.each([
+    ['a missing header', {}],
+    ['a value that is not a UUID', { 'X-DaoYuan-Failure-Id': 'not-an-id' }],
+    ['the placeholder of an older generator', { 'X-Workshop-Failure-Id': '00000000-0000-4000-8000-000000000000' }],
+  ])('trusts no ID from %s', (_case, headers) => {
+    expect(readFailureIdHeader(new Headers(headers))).toBeNull();
+  });
+
+  it('sends Workshop\'s original header only when asked', () => {
+    const shared = new Headers();
+    setFailureIdHeaders(shared, failureId);
+    expect([...shared.keys()]).toEqual(['x-daoyuan-failure-id']);
+
+    const both = new Headers();
+    setFailureIdHeaders(both, failureId, { legacyWorkshop: true });
+    expect(both.get('X-Workshop-Failure-Id')).toBe(failureId);
+    expect(readFailureIdHeader(both)).toBe(failureId);
+
+    expect(failureIdHeaderEntries(null)).toEqual({});
+    expect(failureIdHeaderEntries(failureId, { legacyWorkshop: true })).toEqual({
+      'X-DaoYuan-Failure-Id': failureId,
+      'X-Workshop-Failure-Id': failureId,
+    });
+  });
+
+  it('creates IDs that its reader accepts', () => {
+    const created = createFailureId();
+    expect(created).not.toBeNull();
+    expect(readFailureIdHeader(new Headers({ 'X-DaoYuan-Failure-Id': created! }))).toBe(created);
+  });
+
+  it('reads a Cloudflare Ray ID and nothing else from cf-ray', () => {
+    expect(readRayIdHeader(new Headers({ 'cf-ray': '8f3a1b2c3d4e5f60-NRT' }))).toBe('8f3a1b2c3d4e5f60-NRT');
+    expect(readRayIdHeader(new Headers({ 'cf-ray': '8f3a1b2c3d4e5f60' }))).toBe('8f3a1b2c3d4e5f60');
+    expect(readRayIdHeader(new Headers({ 'cf-ray': 'injected value' }))).toBeNull();
+    expect(readRayIdHeader(new Headers())).toBeNull();
+  });
+
+  it('maps the same facts to the same tags in every app and drops free text', () => {
+    expect(daoyuanFailureTags({
+      failureId,
+      actionId: 'action-1',
+      requestId: '8f3a1b2c3d4e5f60-NRT',
+      workItemId: 'publication-1',
+      executionId: undefined,
+      operation: 'decide_submission',
+      stage: 'draft_persistence',
+      reason: 'The draft could not be saved',
+      outcome: 'unknown',
+    })).toEqual({
+      'daoyuan.failure_id': failureId,
+      'daoyuan.action_id': 'action-1',
+      'daoyuan.request_id': '8f3a1b2c3d4e5f60-NRT',
+      'daoyuan.work_item_id': 'publication-1',
+      'daoyuan.operation': 'decide_submission',
+      'daoyuan.stage': 'draft_persistence',
+      'daoyuan.outcome': 'unknown',
+    });
+    expect(daoyuanFailureTags({ operation: 'x'.repeat(201), stage: 7 })).toEqual({ 'daoyuan.stage': '7' });
+  });
+
+  it.each([
+    ['production', true],
+    ['preview', true],
+    [undefined, true],
+    ['development', false],
+    ['test', false],
+  ] as const)('treats %s as a reporting environment: %s', (environment, reports) => {
+    expect(isReportingEnvironment(environment)).toBe(reports);
+  });
+});
