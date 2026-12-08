@@ -146,10 +146,10 @@ describe('Tavern apply-plan rejection through the serialized browser Sentry tran
 
     for (const line of [
       `Diagnostic ID: ${failureId}`,
-      'Error code：WORKSHOP_TAVERN_APPLY_PLAN_PRESERVED_REGEX_ID_MISMATCH',
-      'Reason：preserved-regex-id-mismatch',
-      `Package：${subject.packageId}`,
-      `Entry：${subject.entryId}`,
+      'Code: WORKSHOP_TAVERN_APPLY_PLAN_PRESERVED_REGEX_ID_MISMATCH',
+      'Reason: preserved-regex-id-mismatch',
+      `Package: ${subject.packageId}`,
+      `Entry: ${subject.entryId}`,
       `Ledger record: recorded, version 1.0.0, Regex ID ${LEDGER_ID}`,
       `Signed Regex ID: ${OBSERVED_ID} (Ledger assignment: reassigned-at-installation)`,
       `Observed candidate 1: character #3, Regex ID ${OBSERVED_ID}, claimed by ${subject.packageId}/${subject.entryId}`,
@@ -182,7 +182,7 @@ describe('Tavern apply-plan rejection through the serialized browser Sentry tran
     expect(outgoingEvents()).toHaveLength(0);
     expect(failureId).toEqual(expect.any(String));
     expect(copied).toContain(`Diagnostic ID: ${failureId}`);
-    expect(copied).toContain('Reason：preserved-regex-id-mismatch');
+    expect(copied).toContain('Reason: preserved-regex-id-mismatch');
     expect(copied).toContain(`Ledger record: recorded, version 1.0.0, Regex ID ${LEDGER_ID}`);
   });
 });

@@ -4,11 +4,11 @@ Current ownership of this package; [project structure](../../docs/architecture/p
 
 ## Owned capability
 
-neutral server health/readiness responses and Bearer semantics; browser-safe Sentry destination policy, reported-failure limits (causes, serialization depth, text length), request-lifetime facts and the readiness secret format; shared operation tracing and failure-phase diagnostics, with platform providers inside the package; health/readiness factories receive a required App-owned environment reader
+neutral server health/readiness responses and Bearer semantics; browser-safe Sentry destination policy, reported-failure limits (causes, serialization depth, text length), the canonical copied failure report, request-lifetime facts and the readiness secret format; shared operation tracing and failure-phase diagnostics, with platform providers inside the package; health/readiness factories receive a required App-owned environment reader
 
 ## Explicit entry examples
 
-`/server`, `/production-readiness-secret`, `/sentry`, `/failure-limits`, `/tracing`, `/failure-phase`
+`/server`, `/production-readiness-secret`, `/sentry`, `/failure-limits`, `/failure-report`, `/tracing`, `/failure-phase`
 
 ## Wire lineages
 

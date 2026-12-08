@@ -2,6 +2,8 @@ import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import type { ComponentProps, ReactNode } from 'react';
 import { SWRConfig } from 'swr';
 
+import { formatFailureReport } from '@daoyuan/monitoring/failure-report';
+
 import {
   NotificationAdministrationHostProvider,
   type NotificationAdministrationFailureDetails,
@@ -17,16 +19,18 @@ export const administrationTestSession: { key: string | null } = { key: 'admin-f
 export type ReportedAdministrationFailure = Readonly<{ error: Error; failureId?: string }>;
 export const reportedAdministrationFailures: ReportedAdministrationFailure[] = [];
 
-/** Diagnostics as labeled lines, so tests read the facts each failure carries. */
+/** Diagnostics as the canonical copied report, so tests read the facts each failure carries. */
 function TestFailureDetails(details: NotificationAdministrationFailureDetails) {
-  const lines = [
-    details.failureId ? `Diagnostic ID: ${details.failureId}` : null,
-    details.code ? `Error code：${details.code}` : null,
-    details.operation ? `Operation：${details.operation}` : null,
-    details.httpStatus ? `HTTP status: ${details.httpStatus}` : null,
-    details.outcome ? `Outcome：${details.outcome}` : null,
-  ].filter((line) => line !== null);
-  return <details><summary>Diagnostics</summary><p>{lines.join('\n')}</p></details>;
+  const report = formatFailureReport({
+    reference: details.failureId,
+    operation: details.operation,
+    stage: details.stage,
+    code: details.code,
+    outcome: details.outcome,
+    httpStatus: details.httpStatus,
+    serverFailureId: details.serverFailureId,
+  });
+  return <details><summary>Diagnostics</summary><p>{report}</p></details>;
 }
 
 function TestFrame({ title, lead, actions, children }: Readonly<{ title: string; lead: string; actions?: ReactNode; children: ReactNode }>) {
@@ -59,7 +63,7 @@ function TestDrawer({ open, onOpenChange, eyebrow, title, closeLabel, footer, ch
 /** The delivery's failure state, reduced to the facts it is handed and its actions. */
 function TestDataFailure({ failure, onRetry }: ComponentProps<NotificationAdministrationHost['DataFailure']>) {
   return <section role="alert" aria-label="Data failure">
-    <p>{`Error code：${failure.code ?? 'none'}`}</p>
+    <p>{formatFailureReport({ code: failure.code, stage: failure.stage, httpStatus: failure.status })}</p>
     {failure.code === 'UNAUTHENTICATED' ? <button type="button">Sign in</button> : null}
     <button type="button" onClick={onRetry}>{onRetry ? 'Try again' : 'Reload page'}</button>
   </section>;

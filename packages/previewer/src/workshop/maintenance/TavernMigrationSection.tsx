@@ -25,6 +25,7 @@ import { formatWorkshopLocalPreviewFailureDetails } from '@daoyuan/previewer/wor
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { CopyDiagnosticsButton } from '@daoyuan/ui/diagnostics';
+import { FailureUploadSwitch } from '@daoyuan/ui/diagnostics-upload';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { Notice } from '@daoyuan/ui/notice';
 import { useRememberedState } from '@daoyuan/workshop-client/shell/use-remembered-state';
@@ -718,6 +719,7 @@ export function TavernMigrationSection({
           tone="error"
         >
           {presentWorkshopTavernActionError(failure.action, failure.error, locale)}
+          <FailureUploadSwitch upload={failure.diagnostic.upload} />
         </Notice>
       )}
       {state.completed === null ? null : <Notice role="status" tone="info">{t('completed')}</Notice>}

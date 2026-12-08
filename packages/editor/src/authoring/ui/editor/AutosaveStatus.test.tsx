@@ -1,7 +1,12 @@
 /** @vitest-environment jsdom */
 
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
+import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
+import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
+import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { translate, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
 import { LocaleProvider } from '@daoyuan/i18n/react';
@@ -194,6 +199,43 @@ describe('AutosaveStatus reload-required failures', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.getByRole('button', { name: label() })).toBeEnabled();
+  });
+});
+
+describe('AutosaveStatus failure send', () => {
+  /** Copy owned by @daoyuan/ui's diagnostics disclosure, whose catalog isn't exported. */
+  const diagnostics = 'Diagnostics';
+
+  afterEach(() => {
+    // Unmount first: the switch follows the stored preference.
+    cleanup();
+    writeErrorReportingPreference(false);
+  });
+
+  it('sends a failed save under the diagnostic ID its details show', async () => {
+    const failureId = '01890d57-02d8-7cc1-98a1-1234567890ab';
+    const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
+    setWorkshopClientRemoteReporter(reporter);
+    render(<DiagnosticsUploadAvailability available>
+      <DraftEditorProvider draftId="draft-1" revision={1}>
+        <EditableSections saveBasic={async () => {
+          throw new WorkshopAuthoringApiError(503, 'SERVICE_UNAVAILABLE', 'private detail', failureId);
+        }} saveReadme={async (_value, revision) => ({ revision, changed: false })} />
+        <AutosaveStatus />
+      </DraftEditorProvider>
+    </DiagnosticsUploadAvailability>);
+    fireEvent.click(screen.getByRole('button', { name: 'Modify basic information' }));
+    fireEvent.click(screen.getByRole('button', { name: t('autosavestatus.saveChangesNow') }));
+    fireEvent.click(await screen.findByRole('button', { name: t('autosavestatus.viewSaveFailureDetails') }));
+    const details = await screen.findByRole('dialog', { name: t('autosavestatus.saveDidNotComplete') });
+    fireEvent.click(within(details).getByText(diagnostics, { selector: 'summary' }));
+
+    await act(async () => { fireEvent.click(within(details).getByRole('switch', { name: diagnostics })); });
+
+    expect(details).toHaveTextContent(failureId);
+    await waitFor(() => expect(reporter.reports.at(-1)?.failure).toMatchObject({
+      failureId, subsystem: 'authoring', operation: 'draft_save',
+    }));
   });
 });
 

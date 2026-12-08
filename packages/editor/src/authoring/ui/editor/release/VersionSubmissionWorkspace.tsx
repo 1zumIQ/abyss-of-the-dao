@@ -8,7 +8,8 @@ import { messages } from './messages';
 import { FeedbackStatus } from '@daoyuan/ui/feedback';
 
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
-import { getWorkshopAuthoringFailureDetails, presentAuthoringFailureNotice, type WorkshopAuthoringFailureDetails, type AuthoringFailureNotice } from '../../failures';
+import { getWorkshopAuthoringFailureDetails, presentAuthoringFailureNotice, withAuthoringFailureUpload, workshopAuthoringFailureDetails, type AuthoringFailureNotice } from '../../failures';
+import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 import { Badge } from '@daoyuan/ui/badge';
 import { severityBadgeVariant, workflowStageBadgeVariant } from '@daoyuan/workshop-client/static-ui';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
@@ -45,7 +46,6 @@ import {
   useDraftCoordinatorSelector,
   useDraftEditorLifecycle,
   useDraftSection,
-  type DraftDiagnosticOperation,
   type DraftSectionRead,
   type DraftStructuralMutationResult,
 } from '../../state';
@@ -286,10 +286,11 @@ type ReleaseNotice = Readonly<{
   text: FailureMessage;
 } & (
   | { tone: 'success' }
-  | (Partial<WorkshopAuthoringFailureDetails> & {
+  | {
       tone: 'error';
-      operation: DraftDiagnosticOperation | 'delete_unpublished_package' | 'create_next_version';
-    })
+      /** The copyable report; absent for local checks, which stay plain messages. */
+      details: WorkshopFailureDetailsData | null;
+    }
 )>;
 
 interface ReleaseCardProps {
@@ -335,15 +336,8 @@ function ReleaseCard({
               message={noticeMessage}
               tone={notice?.tone ?? 'error'}
             >
-              {notice?.tone === 'error' ? (
-                <FailureDetails
-                  failureId={notice.failureId}
-                  code={notice.code}
-                  operation={notice.operation}
-                  stage={notice.stage}
-                  httpStatus={notice.httpStatus}
-                  outcome={notice.outcome}
-                />
+              {notice?.tone === 'error' && notice.details !== null ? (
+                <FailureDetails {...notice.details} />
               ) : null}
             </FeedbackStatus>
           </div>
@@ -449,18 +443,18 @@ export function VersionSubmissionWorkspace({
     }
   }
 
-  function releaseFailureDetails(error: unknown, operation: 'validate_draft' | 'submit_draft') {
+  function releaseFailureDetails(error: unknown, operation: 'validate_draft' | 'submit_draft'): WorkshopFailureDetailsData {
     const failure = getWorkshopAuthoringFailureDetails(error);
     const snapshot = releaseController.readSnapshot();
     const matchesFailure = (snapshot.state === 'error' || snapshot.state === 'conflict')
       && failure.failureId === snapshot.failureId;
-    return {
+    return withAuthoringFailureUpload({
       ...failure,
       code: matchesFailure ? snapshot.code ?? failure.code : failure.code,
       operation: matchesFailure
         ? snapshot.operation ?? operation
         : operation,
-    };
+    }, error);
   }
 
   async function validate() {
@@ -475,7 +469,7 @@ export function VersionSubmissionWorkspace({
     } catch (error) {
       setNotice({
         tone: 'error',
-        ...releaseFailureDetails(error, 'validate_draft'),
+        details: releaseFailureDetails(error, 'validate_draft'),
         text: { error, fallbackKey: "versionsubmissionworkspace.fullValidationCouldNotBeStarted" },
       });
     } finally {
@@ -494,7 +488,7 @@ export function VersionSubmissionWorkspace({
           outcome.outcome === 'validation_failed'
           && outcome.validation.status === 'failed'
         ) {
-          setNotice({ tone: 'error', text: { messageKey: "versionsubmissionworkspace.theCheckServiceCouldNotCompleteValidationNoReview" }, code: outcome.validation.failure.code, operation: 'submit_draft' });
+          setNotice({ tone: 'error', text: { messageKey: "versionsubmissionworkspace.theCheckServiceCouldNotCompleteValidationNoReview" }, details: { code: outcome.validation.failure.code, operation: 'submit_draft' } });
         }
         if (outcome.outcome === 'submitted') {
           setNotice({ tone: 'success', text: { messageKey: "versionsubmissionworkspace.submittedForReviewEditingIsDisabledDuringReview" } });
@@ -504,7 +498,7 @@ export function VersionSubmissionWorkspace({
     } catch (error) {
       setNotice({
         tone: 'error',
-        ...releaseFailureDetails(error, 'submit_draft'),
+        details: releaseFailureDetails(error, 'submit_draft'),
         text: { error, fallbackKey: "versionsubmissionworkspace.reviewSubmissionFailed" },
       });
     } finally {
@@ -522,8 +516,7 @@ export function VersionSubmissionWorkspace({
     } catch (error) {
       setNotice({
         tone: 'error',
-        ...getWorkshopAuthoringFailureDetails(error),
-        operation: 'delete_unpublished_package',
+        details: workshopAuthoringFailureDetails(error, 'delete_unpublished_package'),
         text: { error, fallbackKey: "versionsubmissionworkspace.theWorkCouldNotBeDeleted" },
       });
       setPending(null);
@@ -545,8 +538,7 @@ export function VersionSubmissionWorkspace({
     } catch (error) {
       setNotice({
         tone: 'error',
-        ...getWorkshopAuthoringFailureDetails(error),
-        operation: 'create_next_version',
+        details: workshopAuthoringFailureDetails(error, 'create_next_version'),
         text: { error, fallbackKey: "versionsubmissionworkspace.theEditorCouldNotBeOpened" },
       });
     } finally {

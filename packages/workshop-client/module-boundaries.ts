@@ -35,6 +35,7 @@ export default {
       'ui.button',
       'ui.cn',
       'ui.diagnostics',
+      'ui.diagnostics-upload',
       'ui.dialog',
       'ui.drawer',
       'ui.error-reporting-settings',

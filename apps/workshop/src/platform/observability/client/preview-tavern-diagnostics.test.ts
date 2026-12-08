@@ -68,10 +68,19 @@ describe('Tavern failure reporting', () => {
         entryId: 'entry_018f0000-0000-7000-8000-000000000001',
       }, 'action_0123456789'),
     ));
-    expect(details).toContain('Error code：verification-failed');
-    expect(details).toContain('Reason：preserved-regex-unavailable');
-    expect(details).toContain('Package：dlc:publisher.package');
-    expect(details).toContain('Entry：entry_018f0000-0000-7000-8000-000000000001');
+    expect(details).toContain('Code: verification-failed');
+    expect(details).toContain('Reason: preserved-regex-unavailable');
+    expect(details).toContain('Package: dlc:publisher.package');
+    expect(details).toContain('Entry: entry_018f0000-0000-7000-8000-000000000001');
+  });
+
+  it('copies the cause chain by names and codes without its messages', () => {
+    const copied = formatWorkshopLocalPreviewFailureDetails([describeWorkshopTavernClientFailure(
+      new WorkshopTavernBridgeTransportError('prepare', 'timeout', new RangeError('private token')),
+    )]);
+    expect(copied).toContain('Error: WorkshopTavernBridgeTransportError [WORKSHOP_TAVERN_BRIDGE_TRANSPORT_FAILED]');
+    expect(copied).toContain('Cause 1: RangeError');
+    expect(copied).not.toContain('private token');
   });
 
   it('delivers a protocol decode cause to Sentry without uploading the rejected message', async () => {
@@ -169,7 +178,7 @@ describe('Tavern failure reporting', () => {
       outcome: workshopTavernStateOutcome(error),
       hostEvidence: error.evidence,
     }]);
-    expect(copied).toContain('Outcome：partially-written');
+    expect(copied).toContain('Outcome: partially-written');
     expect(copied).toContain('Tavern write completion: partial-confirmed');
   });
 

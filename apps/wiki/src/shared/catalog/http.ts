@@ -161,6 +161,12 @@ async function decodeWikiCatalogResponse<Data extends IdentifiedWikiCatalogData>
   }
 }
 
+/** Keeps the response's server failure ID and Ray ID on its error, so reports can name them. */
+function identifyResponse(error: WikiCatalogDataError, failureId: string | null, requestId: string | null): void {
+  if (failureId !== null) error.failureId = failureId;
+  if (requestId !== null) error.requestId = requestId;
+}
+
 export async function requestWikiCatalogData<
   Data extends IdentifiedWikiCatalogData,
 >(
@@ -195,10 +201,7 @@ export async function requestWikiCatalogData<
   } catch (error) {
     const failureId = response === undefined ? null : readFailureIdHeader(response.headers);
     const requestId = response === undefined ? null : readRayIdHeader(response.headers);
-    if (error instanceof WikiCatalogDataError) {
-      if (failureId !== null) error.failureId = failureId;
-      if (requestId !== null) error.requestId = requestId;
-    }
+    if (error instanceof WikiCatalogDataError) identifyResponse(error, failureId, requestId);
     // A failure the server recorded keeps its ID, so the browser and server events share it.
     reportWikiClientFailure(error, 'catalog_data_read', {
       ...(failureId === null ? {} : { failureId }),
@@ -217,13 +220,21 @@ export async function requestWikiCatalogAssetData<
   expectedIdentity: WikiCatalogDataIdentity,
 ): Promise<Data> {
   const response = await fetchWikiCatalogResource(pathname);
-  if (!response.ok) {
-    throw new WikiCatalogDataError(
-      'http',
-      "Wiki catalog data is temporarily unavailable",
-      response.status,
-    );
-  }
+  try {
+    if (!response.ok) {
+      throw new WikiCatalogDataError(
+        'http',
+        "Wiki catalog data is temporarily unavailable",
+        response.status,
+      );
+    }
 
-  return decodeWikiCatalogResponse(response, decoder, expectedIdentity);
+    return await decodeWikiCatalogResponse(response, decoder, expectedIdentity);
+  } catch (error) {
+    // The surface that shows this failure reports it; its report names the response.
+    if (error instanceof WikiCatalogDataError) {
+      identifyResponse(error, readFailureIdHeader(response.headers), readRayIdHeader(response.headers));
+    }
+    throw error;
+  }
 }

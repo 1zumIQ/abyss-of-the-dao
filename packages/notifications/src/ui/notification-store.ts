@@ -27,7 +27,7 @@ import {
   NotificationRequestError,
   isUnexpectedNotificationFailure,
   notificationWriteOutcome,
-  type NotificationFailureReporting,
+  type NotificationFailureRecorder,
 } from './notification-request-error';
 
 const CONNECT_DELAY_MS = 3_000;
@@ -103,7 +103,7 @@ export class NotificationStore {
 
   constructor(
     private readonly scope: string,
-    private readonly reporting?: NotificationFailureReporting,
+    private readonly reporting?: NotificationFailureRecorder,
   ) {
     this.cachedBadge = this.readCachedBadge();
     const tickets = new NotificationTicketSource();

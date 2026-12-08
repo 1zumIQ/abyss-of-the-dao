@@ -6,6 +6,9 @@ import { translate, type Locale } from '@daoyuan/i18n/core';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { uiMessages } from '@daoyuan/ui/messages';
 import { ToastProvider } from '@daoyuan/ui/toast';
+import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
+import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
+import { cleanup } from '@testing-library/react';
 
 import { presentTestPreviewMessage } from '../../../testing/registry-presentation';
 import type { WorkshopPreviewUiMessage } from './failure-messages';
@@ -71,6 +74,33 @@ describe('Workshop preview failure feedback', () => {
     expect(writeText).toHaveBeenCalledOnce();
     const copied = writeText.mock.calls[0]![0];
     for (const detail of [failureId, 'registry-unavailable', actionFailureId, 'card-invalid']) expect(copied).toContain(detail);
+  });
+
+  describe('per-failure send', () => {
+    afterEach(() => {
+      // Unmount first: the switch follows the stored preference.
+      cleanup();
+      writeErrorReportingPreference(false);
+    });
+
+    it('sends the reported failure from the warning when the deployment can report', async () => {
+      const upload = vi.fn(async () => 'sent' as const);
+      // The toast host sits above the app's tree; the notice reads availability where it is mounted.
+      render(<ToastProvider><DiagnosticsUploadAvailability available>
+        {notices(idle, { ...actionError, failureId: actionFailureId, upload })}
+      </DiagnosticsUploadAvailability></ToastProvider>);
+
+      await act(async () => { fireEvent.click(within(toast()!).getByRole('switch', { name: 'Diagnostics', hidden: true })); });
+      await act(async () => { await Promise.resolve(); });
+
+      expect(upload).toHaveBeenCalledOnce();
+    });
+
+    it('offers no switch when the deployment cannot report', () => {
+      renderWithNotices(notices(idle, { ...actionError, failureId: actionFailureId, upload: async () => 'sent' as const }));
+
+      expect(within(toast()!).queryByRole('switch', { hidden: true })).not.toBeInTheDocument();
+    });
   });
 
   it('clears the warning when both failures recover', () => {

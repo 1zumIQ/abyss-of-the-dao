@@ -12,6 +12,7 @@ import { useToast } from '@daoyuan/ui/toast';
 
 import { useNotifications, type NotificationFailureReporting, type NotificationsClient } from './use-notifications';
 import { notificationMessages } from './messages';
+import { NotificationFailureReportingContext } from './request-failure';
 
 const NotificationSurface = lazy(() => import('./notification-surface'));
 
@@ -137,23 +138,25 @@ function AccountNotifications({ auth, reporting, open, detailId, surface, anchor
 
   // The surface stays mounted after the first open so exit transitions can play out.
   return everOpened && !client.authRejected ? (
-    <Suspense fallback={null}>
-      <NotificationSurface
-        client={client}
-        open={open}
-        surface={surface}
-        anchor={anchor}
-        detailId={detailId}
-        onDetailChange={onDetailChange}
-        onOpenChange={onOpenChange}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          // A list↔detail switch unmounts the dialog without dismissing the center.
-          if (displayedRef.current) return;
-          anchor?.focus();
-        }}
-      />
-    </Suspense>
+    <NotificationFailureReportingContext value={reporting ?? null}>
+      <Suspense fallback={null}>
+        <NotificationSurface
+          client={client}
+          open={open}
+          surface={surface}
+          anchor={anchor}
+          detailId={detailId}
+          onDetailChange={onDetailChange}
+          onOpenChange={onOpenChange}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            // A list↔detail switch unmounts the dialog without dismissing the center.
+            if (displayedRef.current) return;
+            anchor?.focus();
+          }}
+        />
+      </Suspense>
+    </NotificationFailureReportingContext>
   ) : null;
 }
 
@@ -246,7 +249,11 @@ function useNotificationContext(): NotificationContextValue {
   return context;
 }
 
-export type { NotificationFailureReporting } from './use-notifications';
+export type {
+  NotificationFailureHandle,
+  NotificationFailureReportInput,
+  NotificationFailureReporting,
+} from './use-notifications';
 
 /** Unread count for shell chrome such as the mobile collapse-menu badge. */
 export function useNotificationUnreadCount(): number {
