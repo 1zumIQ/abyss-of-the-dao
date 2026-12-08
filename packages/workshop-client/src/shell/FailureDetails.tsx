@@ -26,12 +26,20 @@ const subscribeNothing = () => () => {};
 
 /**
  * When the browser first showed a failure that carries no time of its own,
- * keyed by its report without a time. Server renders and hydration show no
- * time, so the markup matches; the browser then fills it in.
+ * keyed by its report without a time.
  */
 function useFirstShown(identity: string, occurredAt: number | null | undefined): number | null {
   const shown = useSyncExternalStore(subscribeNothing, () => firstShownAt(identity), () => null);
   return occurredAt ?? shown;
+}
+
+/**
+ * False on the server and while hydrating. A report's browser reference and
+ * time come from this browser, so server markup carries no report and
+ * hydration cannot disagree with it; the report appears right after.
+ */
+function useHydrated(): boolean {
+  return useSyncExternalStore(subscribeNothing, () => true, () => false);
 }
 
 /**
@@ -47,8 +55,9 @@ export function FailureDetails({ children, compact = false, line = false, ...fai
   line?: boolean;
 }>) {
   const translateCopy = useTranslations(messages);
+  const hydrated = useHydrated();
   const occurredAt = useFirstShown(formatWorkshopFailureDetails(failure), failure.occurredAt);
-  const report = formatWorkshopFailureDetails({ ...failure, occurredAt });
+  const report = hydrated ? formatWorkshopFailureDetails({ ...failure, occurredAt }) : '';
   if (compact) return <CopyDiagnosticsButton report={report} />;
   const controls = <>
     <FailureUploadSwitch upload={failure.upload} />

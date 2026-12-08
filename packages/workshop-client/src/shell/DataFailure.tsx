@@ -160,6 +160,10 @@ function AuthenticationFailure({
 
   const unauthenticated = snapshot.status === 'unauthenticated'
     || reconciliation === 'unauthenticated';
+  // The out-of-sync and could-not-be-confirmed states below; otherwise the check is still running.
+  const signInConcluded = reconciliation === 'mismatch'
+    || snapshot.status === 'error'
+    || reconciliation === 'session-unavailable';
   let title: string;
   let description: string;
   let action: ReactNode;
@@ -212,8 +216,9 @@ function AuthenticationFailure({
     <WorkshopStateCard
       action={action}
       description={description}
-      // Signing in is the whole answer; a sign-in that could not be confirmed keeps its diagnostics.
-      diagnostics={!unauthenticated && error instanceof WorkshopDataError
+      // Signing in is the whole answer, and a check in progress has nothing to report yet;
+      // a sign-in that could not be confirmed or is out of sync keeps its diagnostics.
+      diagnostics={!unauthenticated && signInConcluded && error instanceof WorkshopDataError
         ? <FailureDetails {...workshopDataFailureDetails(error)} line />
         : null}
       headingLevel={headingLevel}
