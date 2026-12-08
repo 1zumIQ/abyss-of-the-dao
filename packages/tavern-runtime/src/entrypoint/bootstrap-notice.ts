@@ -1,25 +1,86 @@
+import { findAccessibleParentWindow, isTavernChatWindow } from '@daoyuan/embed/host/parent-window';
 import { connectTavernFrame } from '../host-operations/tavern-frame';
 import { tavernText } from '../messages';
 import {
   readWorkshopTavernFailureReason,
   type WorkshopRuntimeAdmissionReason,
 } from '../runtime/contracts';
+import {
+  copyWorkshopTavernFailureReport,
+  formatWorkshopTavernFailureReport,
+  presentWorkshopTavernFailure,
+} from '../runtime/console-diagnostics';
 import type { WorkshopBootstrapFailureReason } from './bootstrap-error';
 
-/** JS-Slash-Runner exposes the host's Toastr in its script iframe; a missing one shows nothing. */
-export function showWorkshopBootstrapFailure(source: Window, failure: unknown): void {
+export type WorkshopBootstrapFailureReference = Readonly<{
+  /** The trace the bootstrap's Console line printed and its consented event carries. */
+  failureId: string;
+  releaseId: string;
+}>;
+
+/**
+ * JS-Slash-Runner exposes the host's Toastr in its script iframe; a missing
+ * one shows nothing. The notice names the failure ID and copies the report
+ * when clicked; the close button dismisses it.
+ */
+export function showWorkshopBootstrapFailure(
+  source: Window,
+  failure: unknown,
+  reference: WorkshopBootstrapFailureReference,
+): void {
   try {
     const { title, message } = describeWorkshopBootstrapFailure(failure);
-    connectTavernFrame(source).toast('error', `${message} ${tavernText("If Workshop still does not open, report this notice and the [DaoYuan Workshop] error details from the console.")}`, title, {
+    const frame = connectTavernFrame(source);
+    const report = bootstrapFailureReport(failure, reference);
+    const copy = (): void => {
+      // The click lands on the Tavern page, which holds the gesture's activation.
+      const page = findAccessibleParentWindow(source, isTavernChatWindow)?.document.defaultView ?? source;
+      void copyWorkshopTavernFailureReport(page, report)
+        .then((copied) => {
+          frame.toast(
+            copied ? 'success' : 'warning',
+            copied
+              ? tavernText("Details copied.")
+              : tavernText("Copying is unavailable. Select the failure ID in the notice to copy it."),
+            title,
+            { escapeHtml: true },
+          );
+        })
+        .catch(() => undefined);
+    };
+    frame.toast('error', `${message} ${tavernText(
+      "If Workshop still does not open, report failure ID {failureId}. Click this notice to copy its details.",
+      { failureId: reference.failureId },
+    )}`, title, {
       timeOut: 0,
       extendedTimeOut: 0,
       closeButton: true,
       escapeHtml: true,
       preventDuplicates: true,
+      tapToDismiss: false,
+      onclick: copy,
     });
   } catch {
     // Host presentation is best effort; the entrypoint reports the original error.
   }
+}
+
+function bootstrapFailureReport(failure: unknown, reference: WorkshopBootstrapFailureReference): string {
+  const presentation = presentWorkshopTavernFailure('bootstrap', failure, reference.failureId);
+  const reason = readWorkshopTavernFailureReason(failure);
+  const capability = typeof failure === 'object' && failure !== null
+    ? (failure as { capability?: unknown }).capability
+    : undefined;
+  return formatWorkshopTavernFailureReport({
+    surface: 'bootstrap',
+    failureId: reference.failureId,
+    stage: presentation.operation,
+    reason: presentation.reason,
+    code: typeof reason === 'string' ? reason : presentation.code,
+    releaseId: reference.releaseId,
+    ...(typeof capability === 'string' && capability !== '' ? { facts: { capability } } : {}),
+    details: presentation.details,
+  });
 }
 
 type FailureNotice = Readonly<{ title: string; message: string }>;

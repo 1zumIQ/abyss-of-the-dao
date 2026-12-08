@@ -1909,6 +1909,38 @@ describe('Workshop Tavern parent host', () => {
     )).toHaveLength(1);
   });
 
+  it('shows the failure ID its Console line printed and copies its stage and reason', async () => {
+    vi.useFakeTimers();
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const writeText = vi.fn(async (_text: string) => undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      openWorkshopHost();
+      const modal = document.getElementById(modalId)!;
+      const iframe = await findWorkshopFrame();
+      stubIframeWindow(iframe);
+      iframe.dispatchEvent(new Event('load'));
+      await vi.advanceTimersByTimeAsync(20_000);
+
+      const logged = consoleError.mock.calls.map(([label]) => String(label)).find((label) => label.includes('frame startup'));
+      const trace = /\[trace=([0-9a-f]{32})\]/u.exec(logged ?? '')?.[1];
+      expect(trace).toBeDefined();
+      expect(within(modal).getByText(tavernText('Failure ID'))).toBeVisible();
+      expect(within(modal).getByText(trace!)).toBeVisible();
+
+      within(modal).getByRole('button', { name: tavernText('Copy details') }).click();
+      await vi.waitFor(() => expect(within(modal).getByText(tavernText('Details copied.'))).toBeVisible());
+      expect(String(writeText.mock.calls[0]?.[0]).split('\n')).toEqual(expect.arrayContaining([
+        `failureId: ${trace}`,
+        'stage: frame startup',
+        'code: connection-timeout',
+        'release: release-1',
+      ]));
+    } finally {
+      Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
   it('reports the original iframe error event before connection recovery', async () => {
     openWorkshopHost();
 

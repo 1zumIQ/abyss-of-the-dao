@@ -174,6 +174,39 @@ describe('creator failure diagnostics', () => {
     errors.mockRestore();
   });
 
+  /** The Workshop controller's reporter on the Tavern page: another bundle, so a boundary to fake. */
+  function installControllerReporter() {
+    const key = Symbol.for('daoyuan.workshop.tavern.sentry-reporter.v1');
+    const reports: { operation: string; error: unknown; actionId?: string; diagnostics?: Record<string, unknown> }[] = [];
+    Reflect.set(globalThis, key, (operation: string, error: unknown, actionId?: string, diagnostics?: Record<string, unknown>) => {
+      reports.push({ operation, error, ...(actionId === undefined ? {} : { actionId }), ...(diagnostics === undefined ? {} : { diagnostics }) });
+    });
+    return { reports, [Symbol.dispose]: () => { Reflect.deleteProperty(globalThis, key); } };
+  }
+
+  it('hands a defect to the Workshop controller under the failure ID its panel shows', () => {
+    using controller = installControllerReporter();
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const error = new Error('Unexpected creator state');
+    const failure = creatorFailureOf(error, 'The operation did not complete. Retry.', { operation: 'edit-draft', outcome: 'draft-unchanged' });
+    expect(failure.failureId).toMatch(/^[0-9a-f]{32}$/u);
+    expect(failure.diagnostic).toContain(`trace: ${failure.failureId}`);
+    expect(controller.reports).toEqual([expect.objectContaining({
+      operation: 'character creator edit-draft',
+      error,
+      diagnostics: expect.objectContaining({ failureId: failure.failureId, creatorBuildId: 'unavailable' }),
+    })]);
+    errors.mockRestore();
+  });
+
+  it('keeps an expected outcome local and without a failure ID', () => {
+    using controller = installControllerReporter();
+    const failure = creatorFailureOf(new OpeningStorageError('conflict', 'Another window changed this draft. Preserve your edits and reload.'),
+      'The operation did not complete. Retry.', { operation: 'save-draft', outcome: 'draft-not-saved' });
+    expect(failure.failureId).toBeUndefined();
+    expect(controller.reports).toEqual([]);
+  });
+
   it('states the build identity, which only a built creator knows', () => {
     const failure = creatorFailureOf(new OpeningStorageError('unavailable', 'The browser did not allow saving this chat draft. Export a backup first.'), 'The operation did not complete. Retry.', { operation: 'save-draft', outcome: 'draft-not-saved' });
     expect(failure.diagnostic).toContain('build.id: unavailable');

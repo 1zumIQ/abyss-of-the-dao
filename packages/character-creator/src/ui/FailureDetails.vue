@@ -5,6 +5,7 @@ import { ref, useId } from 'vue';
 import { creatorOutcomeMessages, type CreatorFailure } from '../diagnostics';
 const props = defineProps<{ failure: CreatorFailure }>();
 const textId = useId();
+const referenceId = useId();
 const copyState = ref<CreatorMessageKey | null>(null);
 const text = ref<HTMLElement>();
 async function copy() {
@@ -23,6 +24,17 @@ async function copy() {
 <template>
   <p class="cc-failure__outcome">
     {{ ccText(creatorOutcomeMessages[failure.outcome]) }}
+  </p>
+  <!-- Shown whether or not a report was sent, so the user can quote it. -->
+  <p
+    v-if="failure.failureId"
+    class="cc-failure__reference"
+  >
+    <span :id="referenceId">{{ ccText('Failure ID') }}</span>
+    <code
+      class="cc-failure__reference-value"
+      :aria-labelledby="referenceId"
+    >{{ failure.failureId }}</code>
   </p>
   <details class="cc-failure__details">
     <summary>{{ ccText('Diagnostic details') }}</summary>

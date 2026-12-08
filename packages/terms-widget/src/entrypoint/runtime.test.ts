@@ -526,6 +526,8 @@ describe('DaoYuanTermWidget browser API', () => {
   });
 
   it('rejects unknown future term index schemas before mutating the host DOM', async () => {
+    // Each failure prints its traced report line.
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
     stubFetch(vi.fn(async () => new Response(JSON.stringify({
       schemaVersion: 4,
       data: termIndex,
@@ -540,6 +542,8 @@ describe('DaoYuanTermWidget browser API', () => {
   });
 
   it('keeps the failed term index step, URL and status distinguishable', async () => {
+    // Each failure prints its traced report line.
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const indexUrl = 'https://daoyuan.mayuworld.com/scripts/terms.json';
     const cases: Array<[() => Promise<Response>, Record<string, unknown>]> = [
       [async () => { throw new TypeError('Failed to fetch'); },
@@ -629,6 +633,8 @@ describe('DaoYuanTermWidget browser API', () => {
   });
 
   it('times out a stalled index request and allows auto-install to retry', async () => {
+    // Each failure prints its traced report line.
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.useFakeTimers();
     // Load failures warn once with their diagnostic facts.
     const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -669,6 +675,8 @@ describe('DaoYuanTermWidget browser API', () => {
   });
 
   it('times out a term index body that stalls after the headers', async () => {
+    // Each failure prints its traced report line.
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.useFakeTimers();
     stubFetch(vi.fn(async () => ({
       ok: true,
@@ -767,6 +775,7 @@ describe('DaoYuanTermWidget browser API', () => {
     `;
     stubFetch(vi.fn(async () => new Response('unavailable', { status: 503 })) as typeof fetch);
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const onInstallFailure = vi.fn();
 
     const instance = await widgetApi().autoInstall({
@@ -778,11 +787,39 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(instance).toBeUndefined();
     expect(onInstallFailure).toHaveBeenCalledTimes(1);
     expect(onInstallFailure).toHaveBeenCalledWith(expect.objectContaining({ stage: 'http-status', httpStatus: 503 }));
-    // Production pages pass no `debug`, yet still keep the evidence.
+    // Production pages pass no `debug`, yet still keep the evidence and its failure ID.
     expect(warn).toHaveBeenCalledWith('DaoYuanTermWidget auto-install failed.', onInstallFailure.mock.calls[0]?.[0]);
+    expect(errors).toHaveBeenCalledWith(expect.stringMatching(/\[trace=[0-9a-f]{32}\]/u), onInstallFailure.mock.calls[0]?.[0]);
+  });
+
+  it('hands an index failure to the Workshop controller under the trace its Console line prints', async () => {
+    const key = Symbol.for('daoyuan.workshop.tavern.sentry-reporter.v1');
+    const reports: { operation: string; error: unknown; diagnostics?: Record<string, unknown> }[] = [];
+    // The controller's consented reporter belongs to another bundle on the Tavern page.
+    Reflect.set(globalThis, key, (operation: string, error: unknown, _actionId?: string, diagnostics?: Record<string, unknown>) => {
+      reports.push({ operation, error, ...(diagnostics === undefined ? {} : { diagnostics }) });
+    });
+    try {
+      stubFetch(vi.fn(async () => new Response('unavailable', { status: 503 })) as typeof fetch);
+      const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      const failure: unknown = await installWidget().catch((error: unknown) => error);
+
+      const printed = /\[trace=([0-9a-f]{32})\]/u.exec(String(errors.mock.calls[0]?.[0]))?.[1];
+      expect(printed).toBeDefined();
+      expect(reports).toEqual([{
+        operation: 'term widget install',
+        error: failure,
+        diagnostics: { failureId: printed },
+      }]);
+    } finally {
+      Reflect.deleteProperty(globalThis, key);
+    }
   });
 
   it('tells every caller sharing a failed autoInstall why it failed', async () => {
+    // Each failure prints its traced report line.
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
     document.body.innerHTML = `
       <main id="chat">
         <div class="mes" mesid="1" is_user="false" is_system="false">
