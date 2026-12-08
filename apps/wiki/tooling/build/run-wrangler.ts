@@ -242,8 +242,8 @@ export function materializeWranglerConfig(
 
 async function readDeploymentInput(target: DeploymentTarget, root: string, config: WranglerConfig): Promise<DeploymentInput> {
   const inputPath = resolve(root, `.env.cloudflare.${target}`);
-  await access(inputPath, constants.R_OK).catch(() => {
-    throw new Error(`Missing untracked deployment input: ${inputPath}`);
+  await access(inputPath, constants.R_OK).catch((error: unknown) => {
+    throw new Error(`Missing untracked deployment input: ${inputPath}`, { cause: error });
   });
   const input = parseDotenv(await readFile(inputPath, 'utf8'));
   return parseDeploymentInput(

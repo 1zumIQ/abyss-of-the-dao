@@ -57,10 +57,11 @@ export function resolveWorkshopNodeDatabaseConnectionConfig(
   let target: WorkshopDatabaseEnvironment;
   try {
     target = resolveWorkshopDeploymentEnvironment(environment);
-  } catch {
+  } catch (error) {
     throw new WorkshopDatabaseConfigurationError(
       'preview',
       'STORAGE_PREVIEW_DATABASE_URL',
+      { cause: error },
     );
   }
   const variableName = target === 'production'

@@ -83,8 +83,8 @@ export function resolveWorkshopR2RuntimeConfig(
   let target: WorkshopR2Environment;
   try {
     target = requireWorkshopDeploymentEnvironment(environment);
-  } catch {
-    throw new WorkshopR2ConfigurationError(WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE);
+  } catch (error) {
+    throw new WorkshopR2ConfigurationError(WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE, { cause: error });
   }
   const prefix = target === 'production'
     ? 'daoyuan-workshop'

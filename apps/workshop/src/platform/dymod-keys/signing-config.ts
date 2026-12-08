@@ -135,8 +135,8 @@ export function readDymodTrustedPublicKeyRegistry(
 
   try {
     return materializeTrustedPublicKeys(registry.data);
-  } catch {
-    throw new WorkshopDymodKeyConfigurationError(trustDomain, variableName);
+  } catch (error) {
+    throw new WorkshopDymodKeyConfigurationError(trustDomain, variableName, { cause: error });
   }
 }
 
@@ -228,6 +228,7 @@ export function readDymodSigningKeyring(
       },
     });
   } catch {
+    // eslint-disable-next-line daoyuan-errors/caught-error-cause -- Node's key-import errors can quote the private signing key they reject.
     throw new WorkshopDymodKeyConfigurationError(trustDomain, variableName);
   }
 }
