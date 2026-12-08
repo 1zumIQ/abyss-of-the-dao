@@ -133,8 +133,8 @@ export async function assertWorkshopDeploymentManifest(
   let decoded: unknown;
   try {
     decoded = JSON.parse(await readFile(path, 'utf8')) as unknown;
-  } catch {
-    throw new Error('Workshop deployment artifact manifest is unavailable');
+  } catch (error) {
+    throw new Error('Workshop deployment artifact manifest is unavailable', { cause: error });
   }
   const manifest = deploymentManifestSchema.safeParse(decoded);
   if (!manifest.success) {

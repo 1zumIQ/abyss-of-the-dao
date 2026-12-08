@@ -238,10 +238,11 @@ function assertResourceClosure(
             version: manifest.payload.package.version,
             sha256: blob.sha256,
           });
-    } catch {
+    } catch (error) {
       throw new DymodArchiveError(
         'RESOURCE_CLOSURE_INVALID',
         'Blob URL does not use a canonical Workshop release asset pathname',
+        { cause: error },
       );
     }
     if (
