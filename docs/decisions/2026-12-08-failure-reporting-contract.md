@@ -119,7 +119,11 @@ These gaps remain and are out of this change's scope:
 - **Consent:** browser and Tavern reporting stays opt-in and off by default, so a
   blocking browser-only failure without consent leaves only the copied report.
   Every blocking surface should offer the per-failure "send this report" switch
-  that route error screens already have.
+  that route error screens already have. *Done for Workshop and Wiki:* their
+  blocking surfaces with copyable diagnostics offer `FailureUploadSwitch`,
+  which sends under the copied report's ID through the consented channel; see
+  [copied report and per-failure send](../operations/observability.md#copied-report-and-per-failure-send).
+  The Tavern runtime, Character Creator and Term Widget follow under the next item.
 - **Surfaces without a remote channel:** Character Creator and the Term Widget
   write only to the Console and copied text; the Tavern connection-failure modal
   shows no ID or copy action.
@@ -130,3 +134,7 @@ These gaps remain and are out of this change's scope:
   promises) carry no application operation or co-resident request.
 - **Copied reports** use about eleven formatters with different labels; they
   should share one canonical block with the reference, release and cause chain.
+  *Done:* `formatFailureReport` (`@daoyuan/monitoring/failure-report`) is that
+  block, and Workshop and Wiki surfaces copy it. It has no dependencies, so the
+  Tavern runtime, Character Creator and Term Widget formatters can adopt it with
+  the item above.
