@@ -8,8 +8,8 @@ import { fieldStep, modeLabels, steps } from './fields';
 import type { StepState } from './step-states';
 
 /** The live overview (命格): beside the form on wide frames, a bottom sheet on narrow ones. */
-/** `disabled` locks the edit links while an opening runs or waits to be finished; `pending` explains why. */
-const props = defineProps<{ draft: OpeningDraft; issues: readonly OpeningIssue[]; states: readonly StepState[]; step: number; sheet: boolean; startDisabled: boolean; starting: boolean; disabled?: boolean; pending?: boolean; canStop?: boolean }>();
+/** Edit links stay locked while the opening runs or awaits recovery. */
+const props = defineProps<{ draft: OpeningDraft; issues: readonly OpeningIssue[]; states: readonly StepState[]; step: number; sheet: boolean; startDisabled: boolean; starting: boolean; disabled?: boolean; pending?: boolean; progress?: string | null; canStop?: boolean }>();
 const emit = defineEmits<{ edit: [step: number, field?: string]; start: []; stop: []; close: [] }>();
 const id = useId();
 const panel = ref<HTMLElement>();
@@ -20,6 +20,8 @@ const doneCount = computed(() => props.states.filter((state) => state === 'done'
 const opening = computed(() => props.draft.opening.kind === 'fixed' ? props.draft.opening.text : props.draft.opening.scene);
 const people = computed(() => [props.draft.protagonist.race, props.draft.protagonist.gender].filter((value) => value.trim()).join(' · '));
 function stateLabel(state: StepState) { return state === 'issue' ? ccText('Needs attention') : state === 'done' ? ccText('Ready') : ccText('Not filled in'); }
+function requestStart(event: MouseEvent) { if (event.detail > 1) return; emit('start'); }
+function requestStop(event: MouseEvent) { if (event.detail > 1) return; emit('stop'); }
 onMounted(async () => { if (props.sheet) { await nextTick(); close.value?.focus({ preventScroll: true }); } });
 /** The sheet is modal: Escape closes it, and Tab wraps at its edges instead of leaving the frame. */
 function keydown(event: KeyboardEvent) {
@@ -247,21 +249,30 @@ function keydown(event: KeyboardEvent) {
       >
         <CcIcon name="check" />{{ ccText('Setup is complete. You can start the game.') }}
       </p>
-      <button
-        type="button"
-        class="cc-button cc-button--primary cc-button--lg cc-button--block"
-        :disabled="startDisabled"
-        @click="emit('start')"
+      <p
+        v-if="progress"
+        class="cc-state"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
       >
-        {{ starting ? ccText('Starting story…') : ccText('Start game') }}<CcIcon name="forward" />
-      </button>
+        {{ progress }}
+      </p>
       <button
         v-if="canStop"
         type="button"
         class="cc-button cc-button--outline cc-button--block"
-        @click="emit('stop')"
+        @click="requestStop"
       >
         {{ ccText('Stop') }}
+      </button>
+      <button
+        type="button"
+        class="cc-button cc-button--primary cc-button--lg cc-button--block"
+        :disabled="startDisabled"
+        @click="requestStart"
+      >
+        {{ starting ? ccText('Starting story…') : ccText('Start game') }}<CcIcon name="forward" />
       </button>
       <p class="cc-overview__note">
         {{ draft.opening.kind === 'fixed' ? ccText('Starting writes the opening setup and the first turn.') : ccText('Starting writes the opening setup, then generates the first turn.') }}

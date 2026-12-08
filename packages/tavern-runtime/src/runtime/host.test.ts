@@ -2226,6 +2226,43 @@ describe('Workshop Tavern parent host', () => {
     expect(reader).toHaveBeenCalledTimes(3);
   });
 
+  it('refreshes the character pool when an initially missing bound primary Worldbook is restored', async () => {
+    const host = createOwnerHost();
+    const card = { avatar: 'character.png', name: 'Card', data: { extensions: { world: 'Primary' } } };
+    host.context.characterId = 0;
+    host.context.characters = [card];
+    host.page.characterName = card.name;
+    host.page.listedWorldbooks = [];
+    const listNames = vi.fn(() => host.page.listedWorldbooks);
+    host.globals.getWorldbookNames = listNames;
+    const worldbookReads = () => host.requests.filter(({ pathname }) => pathname === '/api/worldinfo/get');
+    const bridge = createWorkshopTavernOwnerBridge(host.window, undefined, host.loadWorldInfoModule);
+    Reflect.set(window, WORKSHOP_TAVERN_BRIDGE_KEY, bridge);
+    const runtime = installWorkshopTavernHost(registration('release-1'));
+    const seed = { coreVersion: '5.3.0', chatId: 'restored-primary', turn: 0 };
+
+    await runtime.api.getEntry();
+    await expect(runtime.characters.randLegacy(seed)).resolves.toBeNull();
+    expect(listNames).toHaveBeenCalledOnce();
+    expect(worldbookReads()).toHaveLength(0);
+
+    const uids = [3, 11, 174, 2, 37, 38, 6, 135];
+    host.server.worldbooks.set('Primary', {
+      entries: Object.fromEntries(uids.map((uid) => [uid, persistedWorldbookEntry({ uid })])),
+    });
+    host.page.listedWorldbooks.push('Primary');
+    await host.events.emit('worldinfo_updated', 'Unrelated', { entries: {} });
+    await expect(runtime.characters.randLegacy(seed)).resolves.toBeNull();
+    expect(listNames).toHaveBeenCalledOnce();
+    expect(worldbookReads()).toHaveLength(0);
+
+    await host.events.emit('worldinfo_updated', 'Primary', { entries: {} });
+    const selection = await runtime.characters.randLegacy(seed);
+    expect(new Set(selection)).toEqual(new Set(['宫银叶', '青衣', '上官玥', '林若悠', '幽悦', '凌月', '慕欣心', '玖柒']));
+    expect(listNames).toHaveBeenCalledTimes(2);
+    expect(worldbookReads()).toMatchObject([{ body: { name: 'Primary' } }]);
+  });
+
   it('shares a running read with saves during it and reads afresh after it settles', async () => {
     let finishRunning!: (content: ReturnType<typeof runtimeContent>) => void;
     const running = new Promise<ReturnType<typeof runtimeContent>>((resolve) => { finishRunning = resolve; });
