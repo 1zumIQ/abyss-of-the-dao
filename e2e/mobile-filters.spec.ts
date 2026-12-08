@@ -1,23 +1,34 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { compileFixtureStyles, startStaticReactSpa, type StaticReactSpa } from '@daoyuan/config/testing/browser-fixture';
+import { expectContainedHorizontally, expectNoPageOverflow } from '@daoyuan/config/testing/browser-geometry';
+import { LORE_CATEGORIES } from '@daoyuan/content/lore/domain';
+import { WIKI_ENTRY_TEXT_LIMITS } from '@daoyuan/content/wiki-dataset/entry-content';
+import { uiMessages } from '@daoyuan/ui/messages';
+import { wikiLore } from './fixtures/app-copy';
+import { copy } from './fixtures/copy';
 
 let fixture: StaticReactSpa;
 test.beforeAll(async () => {
-  const directory = new URL('../apps/wiki/tooling/testing/browser-fixtures/mobile-filters/', import.meta.url);
-  fixture = await startStaticReactSpa({ directory, conditions: ['cloudflare', 'style'], compiledStyles: await compileFixtureStyles(new URL('../apps/wiki/tooling/testing/browser-fixtures/mobile-filters/styles.css', import.meta.url)) });
+  fixture = await startStaticReactSpa({
+    directory: new URL('../apps/wiki/tooling/testing/browser-fixtures/mobile-filters/', import.meta.url),
+    conditions: ['cloudflare', 'style'],
+    compiledStyles: await compileFixtureStyles(new URL('../apps/wiki/src/app/globals.css', import.meta.url)),
+  });
 });
 test.afterAll(async () => { await fixture?.close(); });
 
+const ui = copy(uiMessages);
+async function openFilters(page: Page) {
+  const trigger = page.getByRole('button', { name: ui('openSettings'), exact: true });
+  await trigger.tap();
+  await page.getByRole('menuitem', { name: ui('filters'), exact: true }).tap();
+  return trigger;
+}
+
 test('gallery facets retain touch selections across tabs and restore focus on completion', async ({ page }) => {
   await page.goto(fixture.origin);
-  const trigger = page.getByRole('button', { name: 'Open filters and settings', exact: true });
-  await trigger.tap();
-  await page.getByRole('menuitem', { name: 'Filters', exact: true }).tap();
+  const trigger = await openFilters(page);
   const sheet = page.getByRole('dialog', { name: 'Character filters', exact: true });
-  await expect(sheet).toBeVisible();
-  const bounds = await sheet.boundingBox();
-  expect(bounds!.x).toBeCloseTo(0);
-  expect(bounds!.width).toBeCloseTo(390);
   await sheet.getByRole('tab', { name: 'Sect / faction', exact: true }).tap();
   const search = sheet.getByRole('searchbox', { name: 'Find a sect or faction', exact: true });
   await search.fill('广寒宫');
@@ -35,13 +46,13 @@ test('gallery filters span a narrow viewport and keep completion reachable with 
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto(fixture.origin);
   await page.evaluate(() => { document.documentElement.style.fontSize = '20px'; document.documentElement.dataset.theme = 'light'; });
-  await page.getByRole('button', { name: 'Open filters and settings', exact: true }).tap();
-  await page.getByRole('menuitem', { name: 'Filters', exact: true }).tap();
+  await expectNoPageOverflow(page);
+  await openFilters(page);
   const sheet = page.getByRole('dialog', { name: 'Character filters', exact: true });
   await expect(sheet).toBeVisible();
   const bounds = await sheet.boundingBox();
   expect(bounds!.x).toBeCloseTo(0);
-  expect(bounds!.width).toBeCloseTo(320);
+  expect(bounds!.width).toBeCloseTo(page.viewportSize()!.width);
   await sheet.getByRole('tab', { name: 'Sect / faction', exact: true }).tap();
   const done = sheet.getByRole('button', { name: 'Done', exact: true });
   await expect(done).toBeInViewport();
@@ -51,11 +62,9 @@ test('gallery filters span a narrow viewport and keep completion reachable with 
 
 test('lore directory searches many categories and opens an entry from its own pane', async ({ page }) => {
   await page.goto(`${fixture.origin}/?view=lore`);
-  const trigger = page.getByRole('button', { name: 'Open filters and settings', exact: true });
-  await trigger.tap();
-  await page.getByRole('menuitem', { name: 'Filters', exact: true }).tap();
+  await openFilters(page);
   const sheet = page.getByRole('dialog', { name: 'Lore directory', exact: true });
-  await expect(sheet.getByRole('navigation', { name: 'Lore categories' }).getByRole('button')).toHaveCount(16);
+  await expect(sheet.getByRole('navigation', { name: wikiLore('loreCategories') }).getByRole('button')).toHaveCount(LORE_CATEGORIES.length);
   await sheet.getByRole('button', { name: /其它底层机制/ }).tap();
   const search = sheet.getByRole('searchbox', { name: 'Find a category or entry', exact: true });
   await search.fill('Moon');
@@ -65,4 +74,15 @@ test('lore directory searches many categories and opens an entry from its own pa
   await entry.tap();
   await expect(sheet).toHaveCount(0);
   await expect(page).toHaveURL(/\/v53\/lore\//);
+});
+
+test('a long Workshop lore category keeps both directory controls in their panes', async ({ page }) => {
+  const category = 'W'.repeat(WIKI_ENTRY_TEXT_LIMITS.name);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto(`${fixture.origin}/?view=lore&workshopCategory=${category}`);
+  await openFilters(page);
+  const categories = page.getByRole('navigation', { name: wikiLore('loreCategories'), exact: true });
+  const entries = page.getByRole('navigation', { name: category, exact: true });
+  await expectContainedHorizontally(categories.getByRole('button', { name: category, exact: true }), categories);
+  await expectContainedHorizontally(entries.getByRole('link', { name: wikiLore('viewCategory') }), entries);
 });

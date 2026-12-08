@@ -25,7 +25,7 @@ const release: ConsumerExactReleaseV1 = {
   packageId,
   type: 'mod',
   publisher: { publisherId: 'pub_v1_0c5522ff738afa3499f16d8a1daafe79', currentDisplayName: 'Publisher', currentAvatarUrl: null },
-  version: '1.0.1',
+  version: parameters.get('version') ?? '1.0.1',
   displayName: '工坊角色：快速上传测试',
   summary: parameters.has('long')
     ? '测试用小鲸鱼。较长的作品介绍用于检查平板宽度下，文字换行后封面、安装操作和内容导航仍然完整地留在卡片内部。'.repeat(3)

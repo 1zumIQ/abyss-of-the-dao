@@ -239,6 +239,7 @@ function createFixtureStore(scenario: Scenario) {
   const fakeBridge = {
     getSnapshot: () => bridgeState,
     subscribe: () => () => undefined,
+    subscribeCancellations: () => () => undefined,
     subscribeMutationTerminals: (listener: (terminal: WorkshopTavernMutationTerminal) => void) => {
       terminals.add(listener);
       return () => terminals.delete(listener);

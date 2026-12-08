@@ -456,6 +456,7 @@ function previewDiagnosticsCss(): string {
 
 #${PREVIEW_DIAGNOSTICS_PANEL_ID} .dao-term-preview-diagnostics__status {
   display: block !important;
+  overflow-wrap: anywhere !important;
   margin: 0 0 .625rem !important;
   padding: .5rem .625rem !important;
   border: .0625rem solid #46505e !important;
