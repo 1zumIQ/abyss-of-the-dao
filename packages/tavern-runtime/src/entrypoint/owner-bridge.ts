@@ -1246,21 +1246,14 @@ function characterDataRegexScripts(data: unknown): unknown {
 // carry the parsed v2 card in data. Both views answer the same admission proofs.
 function readCharacterCardView(
   character: Readonly<Record<string, unknown>>,
-): unknown {
-  return typeof character.json_data === 'string'
-    ? character.json_data
-    : character.data;
+): string | Record<string, unknown> | undefined {
+  const raw = character.json_data;
+  if (typeof raw === 'string') return raw;
+  const data = character.data;
+  return isRecord(data) ? data : undefined;
 }
 
-function readCharacterCardRegexScripts(
-  character: Readonly<Record<string, unknown>>,
-): unknown {
-  const raw = character.json_data;
-  if (typeof raw !== 'string') {
-    return isRecord(character.data)
-      ? characterDataRegexScripts(character.data)
-      : undefined;
-  }
+function parseCharacterJsonDataRegexScripts(raw: string): unknown {
   let decoded: unknown;
   try {
     decoded = JSON.parse(raw);
@@ -1296,19 +1289,23 @@ function confirmCurrentCharacterRegexState(
   }
 
   const refreshedCard = readCharacterCardView(refreshed.character);
-  const refreshedRegexes = readCharacterCardRegexScripts(refreshed.character);
-  if (
-    refreshedRegexes === undefined
-    || !Array.isArray(refreshedRegexes)
-    || !sameHostValue(refreshedRegexes, persistedExpected)
-  ) {
+  const matchesPersistedRegexes = (regexes: unknown) => Array.isArray(regexes) && sameHostValue(regexes, persistedExpected);
+  // The live reader above treats a malformed collection as empty. Check its raw shape on stripped cards.
+  const cardMatches = typeof refreshedCard === 'string'
+    ? matchesPersistedRegexes(parseCharacterJsonDataRegexScripts(refreshedCard))
+    : refreshedCard !== undefined && Array.isArray(characterDataRegexScripts(refreshedCard));
+  if (!cardMatches) {
     throw new WorkshopTavernHostError(
       'character-response-invalid',
       'SillyTavern character editor state was not synchronized',
     );
   }
   const editorJsonData = readCurrentCharacterEditorJsonData(frame.window);
-  if (typeof refreshedCard === 'string' && editorJsonData !== refreshedCard) {
+  // A native edit rebuilds the card without scoped Regexes when the form has no JSON.
+  const editorMatches = typeof refreshedCard === 'string'
+    ? editorJsonData === refreshedCard
+    : matchesPersistedRegexes(editorJsonData === '' ? [] : parseCharacterJsonDataRegexScripts(editorJsonData));
+  if (!editorMatches) {
     throw new WorkshopTavernHostError(
       'character-response-invalid',
       'SillyTavern character editor state was not synchronized',
