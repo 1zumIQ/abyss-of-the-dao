@@ -868,6 +868,9 @@ test('the single host /dymod survives runner reloads and rebinds after uninstall
 });
 
 test('the connected Workshop page recovers from runner reloads and character changes', async ({ baseURL, page }) => {
+  // The first Workshop page boots cold in the development server (about 25 s in a full run on
+  // a loaded machine) before its Tavern handshake, then the test reloads the runner twice.
+  test.slow();
   const { bootstrapUrl, workshopOrigin } = await loadWorkshopScript(page, baseURL);
   await openWorkshopThroughPublicApi(page);
   const modal = page.locator('#daoyuan-workshop-modal');
@@ -897,7 +900,8 @@ test('the connected Workshop page recovers from runner reloads and character cha
     }),
     exact: true,
   });
-  await expect(pageCloseButton).toBeVisible();
+  // Connected only once the cold page has loaded and finished its Tavern handshake.
+  await expect(pageCloseButton).toBeVisible({ timeout: 30_000 });
   const captureAction = surface.getByRole('button', {
     name: 'Read character',
     exact: true,
