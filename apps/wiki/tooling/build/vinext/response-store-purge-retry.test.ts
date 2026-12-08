@@ -290,10 +290,19 @@ afterEach(async () => {
   await runtime.dispose();
 });
 
+/**
+ * workerd closes a keep-alive connection 5 s after the last request on it arrived, counted on an
+ * event-loop clock that the Durable Object and R2 work of a request does not advance. A request
+ * that runs past 5 s, as the 401-response ones do on a busy CI runner, therefore has its
+ * connection closed as soon as it is answered, and the next probe reused on it fails with
+ * "other side closed". Each probe opens its own connection.
+ */
+const PROBE_HEADERS = { Connection: 'close' };
+
 async function probe(path: string, body?: unknown): Promise<unknown> {
   const response = await runtime.dispatchFetch(
     `http://probe${path}`,
-    body === undefined ? undefined : { method: 'POST', body: JSON.stringify(body) },
+    body === undefined ? { headers: PROBE_HEADERS } : { method: 'POST', headers: PROBE_HEADERS, body: JSON.stringify(body) },
   );
   if (!response.ok) throw new Error(`The probe answered ${response.status} for ${path}: ${await response.text()}`);
   return response.json();
