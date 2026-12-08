@@ -5,10 +5,9 @@ import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits'
 import { connectTavernHost, type HostOperationScope, type TavernHost } from '@daoyuan/tavern-runtime/host-operations';
 import { jsonObjectSchema, openingCompletionCodec, OPENING_OWNERSHIP_KEY, openingMessageSchema, openingTargetSchema, type OpeningTarget } from '../persistence/contracts';
 import type { OpeningMvuCommand } from './mvu-update';
-import { hostValueType, openingMemoryJsonSchema } from './memory-json';
+import { hostValueType, openingMemoryJsonSchema, openingMemoryMessageJsonSchema } from './memory-json';
 import { ccText, CreatorError } from '../i18n';
 
-const recordSchema = z.record(z.string(), z.unknown());
 const hostListSchema = z.custom<unknown[]>(Array.isArray, 'Expected an array');
 const characterIdSchema = z.union([z.string(), z.number()]);
 const characterSchema = z.object({
@@ -63,7 +62,7 @@ function targetUnavailable(field: string): CreatorError {
 
 function liveMessage(chat: unknown[], index: number): OpeningMessage {
   const boundary = ['chat', index];
-  return parseHost(boundary, openingMessageSchema, parseHost(boundary, openingMemoryJsonSchema, chat[index]));
+  return parseHost(boundary, openingMessageSchema, parseHost(boundary, openingMemoryMessageJsonSchema, chat[index]));
 }
 
 export function messageValues(message: OpeningMessage): z.infer<typeof jsonObjectSchema> {
@@ -157,18 +156,14 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
     mvuReplyReady: () => hasMvuReplyData(parseHost(['chatState', 'chat'], hostListSchema, host.readChatState().chat)[1]),
     completedOpening: () => {
       const message = parseHost(['chatState', 'chat'], hostListSchema, host.readChatState().chat)[0];
-      const memory = openingMemoryJsonSchema.safeParse(message);
+      const memory = openingMemoryMessageJsonSchema.safeParse(message);
       const parsed = openingMessageSchema.safeParse(memory.success ? memory.data : undefined);
       const completion = openingCompletionCodec.safeDecode(parsed.success ? parsed.data.extra?.[OPENING_OWNERSHIP_KEY] : undefined);
       return completion.success ? completion.data.data : null;
     },
-    unbindOpeningWorldbook: async (scope: HostOperationScope, name: string, includeChat: boolean, assertTarget: () => void): Promise<void> => {
-      if (includeChat && parseHost(['chatMetadata'], recordSchema, host.readChatState().chatMetadata).world_info === name) {
-        await host.setChatWorldbook(scope, null);
-        assertTarget();
-        await host.saveChat(scope);
-      }
-      // Inspect bindings only, never load the other books' contents.
+    unbindOpeningWorldbook: async (scope: HostOperationScope, name: string, assertTarget: () => void): Promise<void> => {
+      // Clearing a chat binding saves the page's chat metadata without a revision check.
+      // The opening commit clears its own binding when it saves the opening message.
       const globalBooks = parseHost(['globalWorldbooks'], z.array(z.string()), host.readGlobalWorldbookNames());
       if (globalBooks.includes(name)) {
         assertTarget();
