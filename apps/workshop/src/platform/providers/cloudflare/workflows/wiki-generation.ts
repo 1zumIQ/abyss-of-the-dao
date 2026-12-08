@@ -3,6 +3,7 @@ import 'server-only';
 import { NonRetryableError } from 'cloudflare:workflows';
 import { ThinkWorkflow, type ThinkWorkflowStep } from '@cloudflare/think/workflows';
 import type { AgentWorkflowEvent } from 'agents/workflows';
+import { markWorkflowStep, runInvocation } from '@daoyuan/monitoring/invocation';
 
 import { promptWithDeadline, type AgentPromptSubmissions } from '@daoyuan/agent-runtime/prompt-deadline';
 import {
@@ -25,9 +26,14 @@ import type { WorkshopWikiSummaryAgent } from '../wiki-summary-agent';
  * whose methods can only be called, never bound. The Agent's submission is
  * cancelled only once the group's deadline has passed.
  */
-function generationStep(step: ThinkWorkflowStep, agent: AgentPromptSubmissions): WikiGenerationStep {
+function generationStep(
+  step: ThinkWorkflowStep,
+  agent: AgentPromptSubmissions,
+  workflowRunId: string,
+): WikiGenerationStep {
+  // Each step callback is an invocation of its own, whose start record names the step and run.
   const stepDo = (name: string, policy: Parameters<WikiGenerationStep['do']>[1], callback: () => Promise<never>) => (
-    step.do(name, policy, callback)
+    step.do(name, policy, markWorkflowStep({ operation: name, executionId: workflowRunId }, callback))
   );
   return Object.freeze({
     do: stepDo as WikiGenerationStep['do'],
@@ -94,10 +100,19 @@ function logLaneResult(result: WikiGenerationLaneResult, executionId: string): v
 export class WorkshopWikiGenerationWorkflow extends ThinkWorkflow<WorkshopWikiSummaryAgent> {
   override async run(event: AgentWorkflowEvent<unknown>, step: ThinkWorkflowStep) {
     registerWorkshopObservability();
+    // Each replay of the run is an invocation of its own, which a runtime termination may end.
+    return runInvocation(
+      { trigger: 'workflow', operation: 'run_wiki_generation_workflow', executionId: event.instanceId },
+      () => this.runLane(event, step),
+      { announce: true },
+    );
+  }
+
+  private async runLane(event: AgentWorkflowEvent<unknown>, step: ThinkWorkflowStep) {
     try {
       const result = await runWikiGenerationLane(
         event.payload,
-        generationStep(step, this.agent),
+        generationStep(step, this.agent, event.instanceId),
         {
           ...createWorkshopWikiGenerationLaneRuntime(this.env, this.agent, event.instanceId),
           observeInterruption: (interruption) => logWikiGenerationLaneInterruption(interruption, event.instanceId),

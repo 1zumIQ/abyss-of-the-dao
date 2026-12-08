@@ -66,6 +66,7 @@ function memoized<Key, Value>(
 }
 
 async function getModalCatalogSnapshot(): Promise<ModalCatalogIndexes> {
+  // eslint-disable-next-line daoyuan-isolate/settled-isolate-state -- the build's asset generator runs in Node; Worker routes never import it.
   snapshotPromise ??= loadModalCatalogIndexes(generatedCatalogSource, PUBLISHED_VERSION_KEYS).catch((error: unknown) => {
     snapshotPromise = undefined;
     throw error;

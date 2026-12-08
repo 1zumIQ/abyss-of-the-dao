@@ -7,6 +7,7 @@ import {
 } from 'cloudflare:workers';
 import { NonRetryableError } from 'cloudflare:workflows';
 import { instrumentWorkflowWithSentry } from '@sentry/cloudflare';
+import { markWorkflowStep, runInvocation } from '@daoyuan/monitoring/invocation';
 
 import {
   isRetryableWikiPublicationFailure,
@@ -84,34 +85,42 @@ class WikiPublicationWorkflowBase extends WorkflowEntrypoint<CloudflareEnv, unkn
     registerWorkshopObservability();
     const decoded = wikiPublicationWorkflowInputCodec.safeDecode(event.payload);
     const input = decoded.success ? decoded.data.data : undefined;
-    try {
-      if (input === undefined) {
-        throw new NonRetryableError('Wiki publication Workflow input is invalid');
-      }
-      const published = wikiPublishedDatasets(this.env);
-      if (published === null) {
-        throw new NonRetryableError('The Wiki Dataset namespace or the Wiki catalog pointer is not bound');
-      }
-      const run = await step.do(TASKS[input.task].step, { retries: RETRIES }, async () => {
+    // Each replay of the run is an invocation of its own, which a runtime termination may end.
+    return runInvocation(
+      { trigger: 'workflow', operation: 'run_wiki_publication_workflow', executionId: event.instanceId },
+      async () => {
         try {
-          return await runWikiPublicationTask(input, published, publishWorkshopWikiCatalog);
+          if (input === undefined) {
+            throw new NonRetryableError('Wiki publication Workflow input is invalid');
+          }
+          const published = wikiPublishedDatasets(this.env);
+          if (published === null) {
+            throw new NonRetryableError('The Wiki Dataset namespace or the Wiki catalog pointer is not bound');
+          }
+          const name = TASKS[input.task].step;
+          const run = await step.do(name, { retries: RETRIES }, markWorkflowStep({ operation: name, executionId: event.instanceId }, async () => {
+            try {
+              return await runWikiPublicationTask(input, published, publishWorkshopWikiCatalog);
+            } catch (error) {
+              throw isRetryableWikiPublicationFailure(error)
+                ? error
+                : Object.assign(new NonRetryableError((error as Error).message), { cause: error });
+            }
+          }));
+          recordRun(input, run, event);
+          return run;
         } catch (error) {
-          throw isRetryableWikiPublicationFailure(error)
-            ? error
-            : Object.assign(new NonRetryableError((error as Error).message), { cause: error });
+          reportWorkshopFailure(error, {
+            boundary: 'workflow',
+            subsystem: 'publication',
+            operation: input === undefined ? 'run_wiki_publication_workflow' : TASKS[input.task].operation,
+            executionId: event.instanceId,
+          });
+          throw error;
         }
-      });
-      recordRun(input, run, event);
-      return run;
-    } catch (error) {
-      reportWorkshopFailure(error, {
-        boundary: 'workflow',
-        subsystem: 'publication',
-        operation: input === undefined ? 'run_wiki_publication_workflow' : TASKS[input.task].operation,
-        executionId: event.instanceId,
-      });
-      throw error;
-    }
+      },
+      { announce: true },
+    );
   }
 }
 

@@ -195,7 +195,9 @@ describe('Registry current-pointer failure diagnostics', () => {
     });
 
     expect(output).toHaveBeenCalledOnce();
-    const { exception: logged, ...failure } = JSON.parse(String(output.mock.calls[0]?.[0])) as Record<string, unknown>;
+    const { exception: logged, invocation, ...failure } = JSON.parse(
+      String(output.mock.calls[0]?.[0]),
+    ) as Record<string, unknown> & { invocation?: { isolateId?: unknown } };
     expect(failure).toMatchObject({
       event: 'workshop.failure',
       failureId: readWorkshopFailureId(response.headers),
@@ -234,7 +236,10 @@ describe('Registry current-pointer failure diagnostics', () => {
       'workshop.failure_id': failure.failureId,
       'workshop.request_id': rayId,
       'workshop.stage': phase,
+      // The log record and the event name the same isolate.
+      'daoyuan.isolate_id': invocation?.isolateId,
     });
+    expect(invocation?.isolateId).toMatch(/^[0-9a-f]{16}$/u);
     expect(event?.contexts?.workshop).toEqual(failure);
     expect(event?.contexts?.MaterializedRegistryReadError).toMatchObject({
       diagnostics: registryDiagnostics,
