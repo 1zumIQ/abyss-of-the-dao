@@ -141,6 +141,7 @@ export function ReviewDecisionForm({
   function submitDecision(decision: PreparedReviewDecision): void {
     setPreparationFailureCode(null);
     void command.submit(decision.action, () => sendWorkshopMutation({
+      report: { subsystem: 'review', operation: 'decide_submission' },
       pathname: `/workshop/api/review/submissions/${submissionId}/decisions`,
       body: decision.command,
       responseSchema: reviewDecisionTransportCodec.decodedSchema,

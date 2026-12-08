@@ -67,6 +67,7 @@ export function RetryControls({
 
   async function submit(stages: readonly ScriptReviewToolStage[]): Promise<void> {
     const outcome = await command.submit('retry', () => sendWorkshopMutation({
+      report: { subsystem: 'script_review', operation: 'retry_script_review' },
       pathname: scriptReviewRetryApiPath(submissionId),
       body: scriptReviewRetryCommandSchemaV1.parse({
         schemaVersion: 1,

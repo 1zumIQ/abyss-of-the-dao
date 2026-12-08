@@ -49,7 +49,9 @@ describe('wiki Cloudflare Sentry gating', () => {
     [{ DAOYUAN_WIKI_SENTRY_ENABLED: 'false', SENTRY_DSN: DSN }],
     [{ DAOYUAN_WIKI_SENTRY_ENABLED: 'true' }],
     [{ DAOYUAN_WIKI_SENTRY_ENABLED: 'true', SENTRY_DSN: 'https://public@sentry.example/42?x=1' }],
-  ])('stays disabled without the flag and a valid DSN: %j', (environment) => {
+    // Local development shares the Preview DSN but never reports.
+    [{ ...ENABLED, DAOYUAN_ENVIRONMENT: 'development' }],
+  ])('stays disabled without the flag and a valid DSN, or in development: %j', (environment) => {
     expect(wikiCloudflareSentryOptions(environment)).toMatchObject({ enabled: false, defaultIntegrations: false });
     expect(wikiCloudflareSentryOptions(environment)).not.toHaveProperty('dsn');
   });
@@ -140,12 +142,16 @@ describe('wiki Cloudflare Sentry events', () => {
     await vi.waitFor(() => expect(events).toHaveLength(1));
     const [event] = events;
     expect(error).toHaveBeenCalledOnce();
-    expect(event?.tags?.['wiki.failure_id']).toBe(JSON.parse(String(error.mock.calls[0]?.[0])).failureId);
+    const { failureId } = JSON.parse(String(error.mock.calls[0]?.[0])) as { failureId: string };
+    expect(event?.tags?.['wiki.failure_id']).toBe(failureId);
     expect(event?.environment).toBe('preview');
     expect(event?.tags).toMatchObject({
       'daoyuan.app': 'wiki',
       'wiki.event': 'wiki_image_failure',
       'wiki.stage': 'source_response',
+      // The shared pivots carry the same identity as every other app's events.
+      'daoyuan.failure_id': failureId,
+      'daoyuan.stage': 'source_response',
     });
     expect(event?.contexts?.wiki).toMatchObject({
       event: 'wiki_image_failure',

@@ -69,6 +69,7 @@ export default {
     ],
     'editor.authoring.ui': [
       'content.template-markdown',
+      'monitoring.failure-reference',
       'domain.entry-content.resource',
       'publishing.agent-knowledge-client',
       'publishing.agent-knowledge-contracts',

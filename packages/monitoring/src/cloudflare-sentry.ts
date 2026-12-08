@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
+import { isReportingEnvironment } from '@daoyuan/monitoring/failure-reference';
 import type { CloudflareOptions } from '@sentry/cloudflare';
 import { linkedErrorsIntegration } from '@sentry/core';
 import { linkedErrorDataIntegration } from '@daoyuan/monitoring/sentry-error-data';
@@ -8,14 +9,14 @@ import { linkedErrorDataIntegration } from '@daoyuan/monitoring/sentry-error-dat
 /**
  * Error-only Sentry for a Cloudflare Worker: error properties and causes, no
  * transactions, logs, breadcrumbs, trace propagation, default PII or inferred
- * user IP. Without a
- * DSN the SDK stays disabled and installs nothing.
+ * user IP. Without a DSN, or in local development and tests, the SDK stays
+ * disabled and installs nothing.
  */
 export function cloudflareServerSentryOptions(
   dsn: string | null,
   options: Readonly<Pick<CloudflareOptions, 'environment' | 'beforeSend'>>,
 ): CloudflareOptions {
-  return dsn === null
+  return dsn === null || !isReportingEnvironment(options.environment)
     ? {
         enabled: false,
         sendClientReports: false,

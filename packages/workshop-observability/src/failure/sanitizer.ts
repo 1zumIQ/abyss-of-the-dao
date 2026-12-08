@@ -101,7 +101,7 @@ export function createWorkshopFailureId(): string {
   }
 }
 
-function correlationField<Key extends 'executionId' | 'workItemId' | 'attempt'>(
+function correlationField<Key extends 'executionId' | 'workItemId' | 'attempt' | 'endpoint'>(
   key: Key,
   value: unknown,
 ): Partial<Record<Key, SanitizedWorkshopFailure[Key]>> {
@@ -143,6 +143,7 @@ export function createSanitizedWorkshopFailure(
       ...correlationField('executionId', context.executionId),
       ...correlationField('workItemId', context.workItemId),
       ...correlationField('attempt', context.attempt),
+      ...correlationField('endpoint', context.endpoint?.split('?', 1)[0]),
       ...(context.retryable === undefined ? {} : { retryable: context.retryable }),
       ...(context.outcome === undefined ? {} : { outcome: context.outcome }),
       error: context.errorProjection === undefined
@@ -184,6 +185,41 @@ export function markWorkshopErrorReported(
     return false;
   } catch {
     return false;
+  }
+}
+
+const reportedFailureIdsSymbol = Symbol.for('daoyuan.workshop.reported-failure-ids');
+
+type ReportedFailureIdGlobal = typeof globalThis & {
+  [reportedFailureIdsSymbol]?: WeakMap<object, string>;
+};
+
+function reportedFailureIds(): WeakMap<object, string> {
+  const scope = globalThis as ReportedFailureIdGlobal;
+  return scope[reportedFailureIdsSymbol] ??= new WeakMap<object, string>();
+}
+
+/** Remembers the record an error was logged under, for responses mapped from it later. */
+export function rememberWorkshopFailureId(error: unknown, failureId: string): void {
+  if (typeof error !== 'object' || error === null) return;
+  try {
+    reportedFailureIds().set(error, failureId);
+  } catch {
+    // Correlation is best-effort.
+  }
+}
+
+/**
+ * The failure ID an error was already logged under in this isolate. A response
+ * mapped from an error an inner owner reported carries that record's ID instead
+ * of none, so the ID a user sees always resolves to a record.
+ */
+export function recordedWorkshopFailureId(error: unknown): string | null {
+  if (typeof error !== 'object' || error === null) return null;
+  try {
+    return reportedFailureIds().get(error) ?? null;
+  } catch {
+    return null;
   }
 }
 

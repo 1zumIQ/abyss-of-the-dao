@@ -69,6 +69,7 @@ export function PublicationRecovery({
 
   async function recover(): Promise<void> {
     const outcome = await command.submit('recover', () => sendWorkshopMutation({
+      report: { subsystem: 'publication', operation: 'recover_publication' },
       pathname: `/workshop/api/review/publications/${releasePublicationId}/attempts`,
       body: retryWorkshopPublicationCommandSchemaV1.parse({
         schemaVersion: 1,

@@ -1,14 +1,22 @@
+import {
+  failureIdSchema,
+  LEGACY_WORKSHOP_FAILURE_ID_HEADER,
+  readFailureIdHeader,
+} from '@daoyuan/monitoring/failure-reference';
 import { z } from 'zod';
 
-/** Additive HTTP metadata: old clients ignore it; old responses may omit it. */
-export const WORKSHOP_FAILURE_ID_HEADER = 'X-Workshop-Failure-Id';
-export const workshopFailureIdSchema = z.uuid().refine((value) => value !== '00000000-0000-4000-8000-000000000000');
+/**
+ * Workshop's original failure ID header. Responses send it beside the shared
+ * `X-DaoYuan-Failure-Id` for shipped Scripts releases and open pages.
+ */
+export const WORKSHOP_FAILURE_ID_HEADER = LEGACY_WORKSHOP_FAILURE_ID_HEADER;
+export const workshopFailureIdSchema = failureIdSchema;
 const diagnosticLabelSchema = z.string().min(1).max(128).regex(/^[A-Za-z0-9_.:-]+$/u);
 const diagnosticMillisecondsSchema = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 
+/** The server failure ID of a response, from the shared or the original Workshop header. */
 export function readWorkshopFailureId(headers: Headers): string | null {
-  const parsed = workshopFailureIdSchema.safeParse(headers.get(WORKSHOP_FAILURE_ID_HEADER));
-  return parsed.success ? parsed.data : null;
+  return readFailureIdHeader(headers);
 }
 
 export type WorkshopFailureDetailsData = Readonly<{

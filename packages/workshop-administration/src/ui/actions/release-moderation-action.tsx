@@ -104,6 +104,7 @@ export function ReleaseModerationAction({
       },
       send: async (mutationId) => {
         const response = await sendWorkshopMutation({
+          report: { subsystem: 'moderation', operation: 'moderate_release' },
           ...buildPackageReleaseModerationMutation({
             availability,
             availabilityRevision,
