@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
 import { CatalogSearchSessionProvider } from './CatalogSearchSessionProvider';
-import { createRevisionSearchResourceLocator } from './search-http';
+import { createRevisionSearchResourceLocator } from '@/shared/testing/revision-search-locator';
 import type { CatalogSearchSession } from './search-session';
 import { useCatalogSearch } from './use-catalog-search';
 import { generatedCatalogSearchAssets } from '@daoyuan/data/testing/search-assets';
