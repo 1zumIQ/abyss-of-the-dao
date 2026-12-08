@@ -125,12 +125,30 @@ function withRequiredOwnerCapabilities(source: Window): Window {
   } as unknown as Window;
 }
 
-function setCharacterEditorJsonData(value: string): void {
+function setCharacterEditorJsonData(value: string): HTMLInputElement {
+  const form = document.createElement('form');
   const field = document.createElement('input');
   field.id = 'character_json_data';
+  field.name = 'json_data';
+  field.type = 'hidden';
   field.value = value;
-  document.body.replaceChildren(field);
+  form.append(field);
+  document.body.replaceChildren(form);
+  return field;
 }
+
+const rulesWithoutIds = [
+  { scriptName: 'Third-party without an ID' },
+  { scriptName: 'Third-party with an empty ID', id: '' },
+  { scriptName: 'Third-party with a null ID', id: null },
+];
+
+// Selecting a character opens the native Regex panel, which assigns UUIDs only in memory.
+const renderRegexPanel = (rules: unknown[]) => rules.map((rule) => (
+  typeof rule === 'object' && rule !== null && !('id' in rule && rule.id)
+    ? { ...rule, id: crypto.randomUUID() }
+    : rule
+));
 
 function persistedTavernSettings(
   worldbookNames: readonly string[],
@@ -409,6 +427,35 @@ describe('Workshop apply Worldbook submissions', () => {
       },
     });
     expect(host.writesOf('editWorldbook')).toEqual([]);
+  });
+
+  it.each([
+    { field: 'useProbability', fields: { useProbability: false, probability: 17 } },
+    { field: 'selective', fields: { constant: false, vectorized: true, selective: false, key: ['red'], keysecondary: ['blue'] } },
+  ])('refuses a queued native $field change in preflight and before the TauriTavern flush', async ({ field, fields }) => {
+    const stored = persistedWorldbookEntry(fields);
+    const before = { entries: { 1: stored } };
+    const host = worldbookHost('Managed', before);
+    const queued = { entries: { 1: { ...stored, [field]: true } } };
+    const flushWorldInfoSaves = vi.fn(async () => { host.server.worldbooks.set('Managed', queued); });
+    const bridge = createWorkshopTavernOwnerBridge(host.window, undefined, async () => ({
+      ...await host.loadWorldInfoModule(), flushWorldInfoSaves,
+    }));
+    const writers = operations(bridge.applyWorldbookWrites);
+    const raw = requireCanonicalJson(before);
+    const target = await operations(bridge).getWorldbook!('Managed');
+    host.worldInfoCache.set('Managed', queued);
+    const conflict = {
+      ...MUTATION_CONFLICT, conflict: 'cache-diverged',
+      cacheConflict: { differences: [{ scope: 'entry', uid: 1, field }] },
+    };
+
+    await expect(writers.checkWorldbookCache!('Managed', raw)).rejects.toMatchObject(conflict);
+    await expect(writers.createOrReplaceWorldbook!(
+      'Managed', target, { render: 'debounced' }, raw,
+    )).rejects.toMatchObject(conflict);
+    expect(flushWorldInfoSaves).not.toHaveBeenCalled();
+    expect(host.requestPaths()).not.toContain('/api/worldinfo/edit');
   });
 
   function delayNativeRead(host: OwnerHost, name: string) {
@@ -960,14 +1007,18 @@ describe('Workshop Tavern lifecycle bridge', () => {
     expect(bridge).not.toHaveProperty('getExtensionStatus');
   });
 
-  it.each(['context', 'native-module'] as const)(
-    'writes partial managed Regex updates using %s refresh with same-name IDs after capturing a different editor chat', async (refreshSource) => {
+  it.each([
+    { refreshSource: 'context', withJsonData: true },
+    { refreshSource: 'native-module', withJsonData: false },
+  ])(
+    'writes partial managed Regex updates using $refreshSource refresh with same-name IDs and json_data=$withJsonData', async ({ refreshSource, withJsonData }) => {
     // Items a write cannot address stay in place, exactly as stored.
+    const unrelated = [...rulesWithoutIds, 'not a Regex'];
     const originalRegexes: unknown[] = [{
       id: 'existing',
       scriptName: 'Managed',
       hostOnly: { preserve: true },
-    }, { scriptName: 'Third-party without an ID' }, 'not a Regex'];
+    }, ...unrelated];
     let persistedRegexes: unknown[] = structuredClone(originalRegexes);
     const persistenceEvents: string[] = [];
     let persistencePending = false;
@@ -982,16 +1033,11 @@ describe('Workshop Tavern lifecycle bridge', () => {
           name: '《道渊》v5.3',
           avatar: '《道渊》v5.31.png',
           chat: 'current-chat',
-          // SillyTavern's Regex panel assigns an ID in memory only; it must never be saved.
-          data: { extensions: { regex_scripts: [
-            originalRegexes[0],
-            { scriptName: 'Third-party without an ID', id: 'assigned-in-memory' },
-            originalRegexes[2],
-          ] } },
-          json_data: JSON.stringify({
+          data: { extensions: { regex_scripts: renderRegexPanel(originalRegexes) } },
+          ...(withJsonData && { json_data: JSON.stringify({
             chat: 'current-chat',
             data: { extensions: { regex_scripts: originalRegexes } },
-          }),
+          }) }),
         },
       },
       extensionSettings: {
@@ -1013,7 +1059,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
         avatar: '《道渊》v5.31.png',
         chat: 'current-chat',
         data,
-        json_data: JSON.stringify({ chat: 'current-chat', data }),
+        ...(withJsonData && { json_data: JSON.stringify({ chat: 'current-chat', data }) }),
       };
     };
     const selectCharacterById = async (
@@ -1025,9 +1071,12 @@ describe('Workshop Tavern lifecycle bridge', () => {
       expect(options).toEqual({ switchMenu: false });
       persistenceEvents.push('select');
       const character = (context.characters as Record<number, {
-        json_data: string;
+        json_data?: string;
+        data: { extensions: { regex_scripts: unknown[] } };
       }>)[characterId]!;
-      setCharacterEditorJsonData(character.json_data);
+      const { extensions } = character.data;
+      setCharacterEditorJsonData(character.json_data ?? JSON.stringify({ chat: 'current-chat', data: character.data }));
+      extensions.regex_scripts = renderRegexPanel(extensions.regex_scripts);
     };
     const reloadCurrentChat = async () => {
       expect(persistenceEvents).toEqual([
@@ -1132,10 +1181,10 @@ describe('Workshop Tavern lifecycle bridge', () => {
         rawRegexes: unknown[];
       }>
     )();
-    expect(afterAddition).toMatchObject({ rawRegexes: [
+    expect(afterAddition.rawRegexes).toStrictEqual([
       ...originalRegexes,
       { id: 'new-managed', scriptName: 'Managed', disabled: false },
-    ] });
+    ]);
     persistenceEvents.length = 0;
 
     await (
@@ -1149,10 +1198,9 @@ describe('Workshop Tavern lifecycle bridge', () => {
       updates: [],
       managedOrderIds: ['new-managed', 'existing'],
     });
-    expect(persistedRegexes).toEqual([
+    expect(persistedRegexes).toStrictEqual([
       { id: 'new-managed', scriptName: 'Managed', disabled: false },
-      originalRegexes[1],
-      originalRegexes[2],
+      ...unrelated,
       originalRegexes[0],
     ]);
     expect(persistenceEvents).toEqual(['merge', 'readback', 'refresh', 'select', 'reload']);
@@ -1257,19 +1305,25 @@ describe('Workshop Tavern lifecycle bridge', () => {
       const characters = context.characters as Record<number, Record<string, unknown>>;
       characters[1]!.avatar = 'replacement.png';
     }],
-    ['raw Regex state', (context: Record<string, unknown>) => {
-      const characters = context.characters as Record<number, {
-        data: { extensions: { regex_scripts: unknown[] } };
-      }>;
-      characters[1]!.data.extensions.regex_scripts.push({
+    ['raw Regex state', (_context: Record<string, unknown>, regexes: Record<string, unknown>[]) => {
+      regexes.push({
         id: 'local-change',
         scriptName: 'Local change',
       });
     }],
+    ['unrelated Regex ID', (_context: Record<string, unknown>, regexes: Record<string, unknown>[]) => {
+      regexes[1]!.id = 'user-entered-id';
+    }],
+    ['unrelated Regex replacement', (_context: Record<string, unknown>, regexes: Record<string, unknown>[]) => {
+      Object.assign(regexes[1]!, { id: crypto.randomUUID(), replaceString: 'edited in Tavern' });
+    }],
   ] as const)(
     'rejects changed captured character %s before persistence',
     async (_caseName, change) => {
-      const originalRegexes = [{ id: 'managed', scriptName: 'Managed' }];
+      const originalRegexes: Record<string, unknown>[] = [
+        { id: 'managed', scriptName: 'Managed' },
+        { id: null, scriptName: 'Unrelated', replaceString: 'stored' },
+      ];
       const context: Record<string, unknown> = {
         characterId: 1,
         characters: {
@@ -1297,7 +1351,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
         target: { sessionIndex: 1, avatar: 'target.png' },
         rawRegexes: structuredClone(originalRegexes),
       };
-      change(context);
+      change(context, originalRegexes);
 
       await expect((bridge.mutateWorkshopCharacterRegexes as (
         input: unknown,
@@ -1337,16 +1391,26 @@ describe('Workshop Tavern lifecycle bridge', () => {
     ['reload rejection', 'reload', null, ['merge', 'refresh', 'select', 'reload']],
     ['current memory desynchronization', 'memory', { reason: 'character-response-invalid' }, ['merge', 'refresh']],
     ['editor JSON desynchronization', 'json-data', { reason: 'character-response-invalid' }, ['merge', 'refresh', 'select', 'reload']],
+    ['host-assigned ID copied into editor JSON', 'json-data-id', { reason: 'character-response-invalid' }, ['merge', 'refresh', 'select', 'reload']],
     ['editor desynchronization', 'editor', { reason: 'character-response-invalid' }, ['merge', 'refresh', 'select', 'reload']],
+    ['stale stripped-card form', 'editor', { reason: 'character-response-invalid' }, ['merge', 'refresh', 'select', 'reload'], 'stripped'],
+    ['malformed stripped-card form', 'malformed-editor', { reason: 'character-response-invalid' }, ['merge', 'refresh', 'select', 'reload'], 'stripped'],
+    ...[{}, { id: '' }, { id: null }].map((storedId) => [
+      `UUID serialized in a stripped-card form for ${JSON.stringify(storedId)}`,
+      'json-data-id', { reason: 'character-response-invalid' }, ['merge', 'refresh', 'select', 'reload'], 'stripped', storedId,
+    ] as const),
   ] as const)('fails closed for character persistence %s', async (
     _caseName,
     failure,
     expectedError,
     expectedSteps,
+    card?: 'stripped',
+    storedId = { id: null },
   ) => {
+    const withJsonData = card !== 'stripped';
     const hostFailure = new Error('host command failed');
     const hostSteps: string[] = [];
-    const rawRegexes = [{ id: 'managed', scriptName: 'Managed' }];
+    const rawRegexes = [{ id: 'managed', scriptName: 'Managed' }, { ...storedId, scriptName: 'Third-party' }];
     let persistedRegexes = JSON.parse(JSON.stringify(rawRegexes)) as unknown[];
     let readCount = 0;
     const fetch = async (pathname: string, init: RequestInit) => {
@@ -1396,14 +1460,14 @@ describe('Workshop Tavern lifecycle bridge', () => {
     };
     const data = { extensions: { regex_scripts: rawRegexes } };
     const otherData = { extensions: { regex_scripts: [] } };
-    setCharacterEditorJsonData(JSON.stringify({ data }));
+    setCharacterEditorJsonData(JSON.stringify({ data: withJsonData ? data : otherData }));
     const context: Record<string, unknown> = {
       characterId: 1,
       characters: {
         1: {
           avatar: 'target.png',
           data,
-          json_data: JSON.stringify({ data }),
+          ...(withJsonData && { json_data: JSON.stringify({ data }) }),
         },
         2: {
           avatar: 'other.png',
@@ -1428,12 +1492,15 @@ describe('Workshop Tavern lifecycle bridge', () => {
         const nextData = {
           extensions: { regex_scripts: structuredClone(persistedRegexes) },
         };
+        const cardData = failure === 'json-data' ? data : structuredClone(nextData);
+        if (failure === 'json-data-id') {
+          const formSource = withJsonData ? cardData : nextData;
+          formSource.extensions.regex_scripts[1] = { ...rawRegexes[1], id: crypto.randomUUID() };
+        }
         (context.characters as Record<number, unknown>)[1] = {
           avatar: 'target.png',
           data: nextData,
-          json_data: failure === 'json-data'
-            ? JSON.stringify({ data })
-            : JSON.stringify({ data: nextData }),
+          ...(withJsonData && { json_data: JSON.stringify({ data: cardData }) }),
         };
       }
       if (failure === 'identity') context.characterId = 2;
@@ -1451,9 +1518,11 @@ describe('Workshop Tavern lifecycle bridge', () => {
       if (failure === 'identity') context.characterId = characterId;
       if (failure !== 'editor') {
         const selected = (context.characters as Record<number, {
-          json_data: string;
+          json_data?: string;
+          data: unknown;
         }>)[characterId]!;
-        setCharacterEditorJsonData(selected.json_data);
+        const form = selected.json_data ?? JSON.stringify({ data: selected.data });
+        setCharacterEditorJsonData(failure === 'malformed-editor' ? '{' : form);
       }
     };
     context.reloadCurrentChat = async () => {
@@ -2079,11 +2148,18 @@ describe('Workshop Tavern lifecycle bridge', () => {
     expect(hostCalls).toEqual([]);
   });
 
-  it.each([true, false])('writes a first Regex when the collection is absent (json_data=%s)', async (withJsonData) => {
+  it.each([
+    { card: 'full', form: 'populated' },
+    { card: 'stripped', form: 'populated' },
+    { card: 'stripped', form: 'empty' },
+  ])('checks the $form editor form after the first managed Regex write on a $card card', async ({ card, form }) => {
+    const withJsonData = card === 'full';
+    const unrelated = withJsonData ? [] : rulesWithoutIds;
+    const initialData = { extensions: withJsonData ? {} : { regex_scripts: renderRegexPanel(unrelated) } };
     // The host steps this write takes: never a legacy writer, one refresh after the merge.
     const hostSteps: string[] = [];
     const writeExtensionField = async () => { hostSteps.push('legacy write'); };
-    let persistedRegexes: unknown[] = [];
+    let persistedRegexes: unknown[] = structuredClone(unrelated);
     const fetch = async (pathname: string, init: RequestInit) => {
       if (pathname === '/api/characters/merge-attributes') {
         const body = JSON.parse(String(init.body)) as Readonly<{
@@ -2116,8 +2192,8 @@ describe('Workshop Tavern lifecycle bridge', () => {
       characters: {
         3: {
           avatar: 'character.png',
-          data: { extensions: {} },
-          ...(withJsonData ? { json_data: JSON.stringify({ data: { extensions: {} } }) } : {}),
+          data: initialData,
+          ...(withJsonData ? { json_data: JSON.stringify({ data: initialData }) } : {}),
         },
       },
       extensionSettings: {
@@ -2127,9 +2203,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       getRequestHeaders: () => ({}),
       writeExtensionField,
     };
-    setCharacterEditorJsonData(JSON.stringify({
-      data: { extensions: {} },
-    }));
+    const editor = setCharacterEditorJsonData('');
     const getOneCharacter = async (avatar: string) => {
       hostSteps.push('refresh');
       expect(avatar).toBe('character.png');
@@ -2149,10 +2223,12 @@ describe('Workshop Tavern lifecycle bridge', () => {
       hostSteps.push('select');
       expect(characterId).toBe(3);
       expect(options).toEqual({ switchMenu: false });
-      if (withJsonData) {
-        const selected = (context.characters as Record<number, { json_data: string }>)[characterId]!;
-        setCharacterEditorJsonData(selected.json_data);
-      }
+      const selected = (context.characters as Record<number, {
+        json_data?: string;
+        data: { extensions: { regex_scripts: unknown[] } };
+      }>)[characterId]!;
+      editor.value = form === 'empty' ? '' : selected.json_data ?? JSON.stringify({ data: selected.data });
+      selected.data.extensions.regex_scripts = renderRegexPanel(selected.data.extensions.regex_scripts);
     };
     const reloadCurrentChat = async () => { hostSteps.push('reload'); };
     context.getOneCharacter = getOneCharacter;
@@ -2174,8 +2250,8 @@ describe('Workshop Tavern lifecycle bridge', () => {
         rawRegexes: unknown[];
       }>
     )();
-    expect(capture.rawRegexes).toEqual([]);
-    await expect((bridge.mutateWorkshopCharacterRegexes as (
+    expect(capture.rawRegexes).toStrictEqual(unrelated);
+    const write = (bridge.mutateWorkshopCharacterRegexes as (
       input: unknown,
     ) => Promise<void>)({
       target: capture.target,
@@ -2190,18 +2266,52 @@ describe('Workshop Tavern lifecycle bridge', () => {
         fields: { disabled: false },
       }],
       managedOrderIds: ['first-install'],
-    })).resolves.toBeUndefined();
-    expect(persistedRegexes).toEqual([{
-      id: 'first-install',
-      scriptName: 'First install',
-      disabled: false,
-    }]);
+    });
+    if (form === 'empty') await expect(write).rejects.toMatchObject({ reason: 'character-response-invalid' });
+    else await expect(write).resolves.toBeUndefined();
+    const expected = [...unrelated, { id: 'first-install', scriptName: 'First install', disabled: false }];
+    expect(persistedRegexes).toStrictEqual(expected);
     expect(hostSteps).toEqual(['refresh', 'select', 'reload']);
+    // A subsequent native edit submits this form and rebuilds the card from its json_data.
+    const outgoing = new window.FormData(editor.form!);
+    const replacement = JSON.parse(String(outgoing.get('json_data')) || '{}') as {
+      data?: { extensions?: { regex_scripts?: unknown[] } };
+    };
+    expect(replacement.data?.extensions?.regex_scripts).toStrictEqual(form === 'empty' ? undefined : expected);
     await expect((
       bridge.captureWorkshopCharacterRegexes as () => Promise<{
         rawRegexes: unknown[];
       }>
     )()).resolves.toMatchObject({ rawRegexes: persistedRegexes });
+  });
+
+  it.each([
+    { data: { extensions: {} }, accepted: true },
+    { data: { extensions: { regex_scripts: null } }, accepted: false },
+    { data: null, accepted: false },
+  ])('checks the stripped card shape when the last Regex is removed and the form is empty ($data)', async ({ data, accepted }) => {
+    const host = createTavernHelperHostFixture();
+    const last = { id: 'last-managed', scriptName: 'Managed' };
+    await host.window.fetch('/api/characters/merge-attributes', {
+      method: 'POST',
+      body: JSON.stringify({ avatar: host.avatar, data: { extensions: { regex_scripts: [last] } } }),
+    });
+    await host.context.getOneCharacter(host.avatar);
+    host.context.selectCharacterById.mockImplementation(async () => {
+      const card = host.context.characters[0]!;
+      Reflect.deleteProperty(card, 'json_data');
+      Object.assign(card, { data });
+      host.editor.field.value = '';
+    });
+    const bridge = operations(createWorkshopTavernOwnerBridge(host.window));
+    const write = bridge.mutateWorkshopCharacterRegexes!({
+      target: { sessionIndex: 0, avatar: host.avatar },
+      expectedRawRegexes: [last], removals: [{ ...last, expected: last }], updates: [], managedOrderIds: [],
+    });
+
+    if (accepted) await expect(write).resolves.toBeUndefined();
+    else await expect(write).rejects.toMatchObject({ reason: 'character-response-invalid' });
+    expect(host.server.read().data.extensions.regex_scripts).toEqual([]);
   });
 
   it('classifies character record admission failures for support diagnostics', async () => {
@@ -2385,9 +2495,12 @@ describe('Workshop Tavern lifecycle bridge', () => {
       type, keys: ['first'], keys_secondary: { logic: 'and_any', keys: ['secondary'] }, scan_depth: 'same_as_global',
     } };
     await ownerBridge(host).createOrReplaceWorldbook!('Primary', [target], { render: 'debounced' }, before);
-    expect(host.server.worldbooks.get('Primary')).toMatchObject({ entries: { 1: { keysecondary: ['secondary'] } } });
+    expect(host.server.worldbooks.get('Primary')).toMatchObject({ entries: { 1: {
+      constant: type === 'constant', vectorized: type === 'vectorized', selective: type !== 'constant',
+      keysecondary: ['secondary'], selectiveLogic: 0,
+    } } });
     await expect(ownerBridge(host).getWorldbook!('Primary')).resolves.toMatchObject([{
-      strategy: { type, keys_secondary: { keys: type === 'selective' ? ['secondary'] : [] } },
+      strategy: { type, keys_secondary: { keys: type === 'constant' ? [] : ['secondary'] } },
     }]);
   });
 
