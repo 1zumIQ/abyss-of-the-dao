@@ -2,7 +2,7 @@
 
 import { defineMessages } from '@daoyuan/i18n/core';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import {
   hasWorkshopMigrationHandoff,
@@ -19,9 +19,7 @@ import {
 import { LocalPreviewCopyFailureButton } from './WorkshopPreviewFailureNotices';
 import { workshopPreviewUiFailureDetails } from './failure-details';
 
-const MIGRATION_TOAST_ID = 'workshop-migration-handoff';
-
-const workshopMigrationHandoffMessages = defineMessages({
+export const workshopMigrationHandoffMessages = defineMessages({
   en: {
     copying: 'Copying from {source}',
     copyingDescription: 'Reading the character, then adding {count} extensions.',
@@ -65,7 +63,9 @@ export function WorkshopMigrationHandoffConsumer({ preview }: Readonly<{
     hasWorkshopMigrationHandoff,
     () => false,
   );
-  const running = useRef(false);
+  // Claim each run synchronously; settling it wakes the effect to take the next source.
+  const startedRun = useRef(-1);
+  const [completedRuns, setCompletedRuns] = useState(0);
   const { analysis } = preview.state;
   const { bridge, operation } = preview.tavern;
   const sessionReady = bridge.status === 'ready'
@@ -74,14 +74,13 @@ export function WorkshopMigrationHandoffConsumer({ preview }: Readonly<{
     && operation.status !== 'applying';
 
   useEffect(() => {
-    if (!pending || !sessionReady || migration === null || running.current) return;
+    if (!pending || !sessionReady || migration === null || startedRun.current === completedRuns) return;
     const handoff = takeWorkshopMigrationHandoff();
     if (handoff === null) return;
-    running.current = true;
+    startedRun.current = completedRuns;
     const source = handoff.sourceLabel;
     const total = handoff.packages.length;
-    showToast({
-      id: MIGRATION_TOAST_ID,
+    const toastId = showToast({
       message: t('copying', { source }),
       description: t('copyingDescription', { count: total }),
       tone: 'info',
@@ -90,11 +89,11 @@ export function WorkshopMigrationHandoffConsumer({ preview }: Readonly<{
     const present = (outcome: WorkshopPreviewMigrationOutcome) => {
       if (outcome.status === 'blocked') {
         if (outcome.feedbackReported) {
-          closeToast(MIGRATION_TOAST_ID);
+          if (toastId !== undefined) closeToast(toastId);
           return;
         }
         showToast({
-          id: MIGRATION_TOAST_ID,
+          id: toastId,
           message: t('blocked'),
           description: t(`blocked.${outcome.reason}`),
           tone: 'warning',
@@ -110,7 +109,7 @@ export function WorkshopMigrationHandoffConsumer({ preview }: Readonly<{
             failed: outcome.failed.join(', '),
           });
       showToast({
-        id: MIGRATION_TOAST_ID,
+        id: toastId,
         message: outcome.failed.length === 0 ? t('copied', { source }) : t('partlyCopied', { source }),
         description: outcome.failure
           ? <>{description}<p>{preview.presentMessage(outcome.failure.message, locale)}</p></>
@@ -125,9 +124,9 @@ export function WorkshopMigrationHandoffConsumer({ preview }: Readonly<{
     void migration.migratePackages(handoff)
       .then(present, () => present({ status: 'blocked', reason: 'read-failed' }))
       .finally(() => {
-        running.current = false;
+        setCompletedRuns((count) => count + 1);
       });
-  }, [migration, pending, sessionReady, showToast, closeToast, t, locale, preview.presentMessage]);
+  }, [completedRuns, migration, pending, sessionReady, showToast, closeToast, t, locale, preview.presentMessage]);
 
   return null;
 }
