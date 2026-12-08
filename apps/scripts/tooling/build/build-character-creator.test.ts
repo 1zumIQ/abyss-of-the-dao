@@ -32,12 +32,11 @@ describe('self-contained character creator Regex build', () => {
   });
   afterAll(async () => { await fs.rm(outputDirectory, { recursive: true, force: true }); });
 
-  it('writes an independent native Regex with the original entry semantics and no extra Markdown fence', async () => {
+  it('writes an independent native Regex with no extra Markdown fence', async () => {
     const input: unknown = JSON.parse(await fs.readFile(artifact.regexPath, 'utf8'));
     const regex = characterCreatorRegexSchema.parse(input);
     expect(regex.id).toBe(CHARACTER_CREATOR_REGEX_ID);
     expect(regex.id).not.toBe('525b64bd-cb0c-4bc4-886d-fdd8d0a1c428');
-    expect(regex).toMatchObject({ findRegex: '\\[重塑仙缘\\]', placement: [2], markdownOnly: true, promptOnly: false, runOnEdit: true, substituteRegex: 0 });
     expect(regex.replaceString.match(/```/gu)).toHaveLength(2);
     expect(regex.replaceString).not.toMatch(/\{\{|\$(?:\d+|<)/u);
     expect(regex.replaceString).not.toContain('<script src=');
@@ -52,6 +51,10 @@ describe('self-contained character creator Regex build', () => {
     expect(artifact.javascript).toContain(artifact.buildId);
     expect(artifact.javascript).not.toContain('__daoyuan_character_creator_build_identity__');
     expect(await fs.readFile(artifact.guidancePath, 'utf8')).toContain(`Build ID: ${artifact.buildId}`);
+  });
+
+  it('targets the opening marker in AI output and pending floor-zero narrator messages during Markdown formatting', () => {
+    expect(artifact.regex).toMatchObject({ findRegex: '\\[重塑仙缘\\]', placement: [2, 3], markdownOnly: true, promptOnly: false, runOnEdit: true, substituteRegex: 0 });
   });
 
   it('keeps the creator fence on its own line below a display label above the placeholder', () => {
