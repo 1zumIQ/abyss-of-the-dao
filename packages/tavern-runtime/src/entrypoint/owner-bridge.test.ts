@@ -1,3 +1,4 @@
+import { IDBFactory } from 'fake-indexeddb';
 import { runInNewContext } from 'node:vm';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
@@ -26,6 +27,7 @@ function operations(value: unknown): Operations {
 
 /** The owner bridge over `host`, with its operations callable. */
 function ownerBridge(host: OwnerHost): Operations {
+  host.globals.indexedDB ??= new IDBFactory();
   return operations(createWorkshopTavernOwnerBridge(host.window, undefined, host.loadWorldInfoModule));
 }
 
@@ -51,6 +53,11 @@ function bindingsHost(): OwnerHost {
   const host = createOwnerHost();
   host.page.bindings = currentBindings;
   host.setPersistedAdditional(currentBindings.additional);
+  const load = host.loadWorldInfoModule;
+  host.loadWorldInfoModule = async () => ({
+    ...await load(),
+    world_info: { charLore: [{ name: 'character', extraBooks: (host.page.bindings as typeof currentBindings).additional }] },
+  });
   return host;
 }
 
@@ -163,6 +170,326 @@ function persistedTavernSettings(
     world_names: worldbookNames,
   };
 }
+
+type SettingsFile = { world_info_settings: { world_info: { charLore?: { name: string; extraBooks: string[] }[] } } };
+
+function gate() {
+  let open!: () => void;
+  const promise = new Promise<void>((resolve) => { open = resolve; });
+  return { open, promise };
+}
+
+/** Each tab starts with its own settings snapshot. The stock POST replaces the entire file. */
+function settingsTab(file: { json: string; indexedDB: IDBFactory }, name: string) {
+  const host = createOwnerHost();
+  const settings = JSON.parse(file.json) as SettingsFile;
+  const live = settings.world_info_settings.world_info;
+  const load = host.loadWorldInfoModule;
+  host.loadWorldInfoModule = async () => ({ ...await load(), world_info: live });
+  const accountStorage = { getState: () => ({}) };
+  host.context.accountStorage = accountStorage;
+  const extensions = {};
+  host.context.extensionSettings = extensions;
+  class PageTextEncoder extends TextEncoder {}
+  host.globals.TextEncoder = PageTextEncoder;
+  const script = { settings };
+  class CompressionWorker { postMessage(_value: unknown) {} terminate() {} }
+  host.globals.Worker = CompressionWorker;
+  const writers = (path = 'direct') => {
+    host.globals.indexedDB = file.indexedDB;
+    const bridge = operations(createWorkshopTavernOwnerBridge(host.window, undefined, host.loadWorldInfoModule));
+    return path === 'apply' ? operations(bridge.applyWorldbookWrites) : bridge;
+  };
+  const bindings = { primary: null, additional: [] };
+  host.page.characterId = name + '.png';
+  host.page.bindings = bindings;
+  const setRows = vi.fn(({ additional }: { additional: string[] }) => {
+    (live.charLore ??= []).push({ name, extraBooks: additional });
+  });
+  host.globals.setCurrentCharLorebooks = setRows;
+  let beforeDelivery: Promise<void> | undefined;
+  host.hooks.respond = async ({ pathname, body }) => {
+    if (pathname === '/api/settings/save') {
+      const delay = beforeDelivery;
+      beforeDelivery = undefined;
+      await delay;
+      file.json = JSON.stringify(body);
+      return jsonResponse({ ok: true });
+    }
+    return jsonResponse({ settings: file.json, world_names: [] });
+  };
+  const save = async (compression?: Promise<void>, revision?: string) => {
+    const payload = { firstRun: false, accountStorage: accountStorage.getState(),
+      world_info_settings: settings.world_info_settings, extension_settings: extensions };
+    const body = JSON.stringify(payload);
+    if (compression) {
+      const Worker = host.globals.Worker as typeof CompressionWorker;
+      const worker = new Worker();
+      worker.postMessage([new PageTextEncoder().encode(body), {}]);
+      await compression;
+      worker.terminate();
+    }
+    const response = await host.window.fetch('/api/settings/save', { method: 'POST', body,
+      headers: revision ? { 'X-TauriTavern-Settings-Revision': revision } : undefined,
+    });
+    if (!response.ok) throw new Error('Settings save failed: ' + response.status);
+    script.settings = payload;
+    await host.events.emit('settings_updated');
+  };
+  host.context.saveSettingsDebounced = () => { void save(); };
+  const bind = (writers: Operations) => writers.rebindWorkshopCharacterWorldbooks!(
+    host.page.characterId, bindings, { primary: null, additional: ['Book ' + name] },
+  );
+  const saved = async () => {
+    const response = await host.window.fetch('/api/settings/get', { method: 'POST' });
+    return (JSON.parse((await response.json() as { settings: string }).settings) as SettingsFile).world_info_settings.world_info.charLore;
+  };
+  return { host, live, script, extensions, writers, bind, save, saved, setRows, holdDelivery: (wait: Promise<void>) => { beforeDelivery = wait; } };
+}
+
+describe('native whole-file settings saves', () => {
+  const file = () => ({ json: JSON.stringify({ world_info_settings: { world_info: {} } }), indexedDB: new IDBFactory() });
+
+  it.each(['direct', 'apply'])('refuses a stale %s tab before Helper can overwrite another card', async (path) => {
+    const disk = file();
+    const a = settingsTab(disk, 'A');
+    const b = settingsTab(disk, 'B');
+    await b.bind(b.writers());
+
+    await expect(a.bind(a.writers(path))).rejects.toMatchObject(MUTATION_CONFLICT);
+    expect(a.setRows).not.toHaveBeenCalled();
+    expect(a.host.requestPaths()).not.toContain('/api/settings/save');
+    const rows = await a.saved();
+    expect(rows?.find(row => row.name === 'A')).toBeUndefined();
+    expect(rows?.find(row => row.name === 'B')?.extraBooks).toEqual(['Book B']);
+  });
+
+  it('serializes simultaneous direct and apply bindings through persisted confirmation', async () => {
+    const disk = file();
+    const a = settingsTab(disk, 'A');
+    const b = settingsTab(disk, 'B');
+    const captured = gate();
+    const release = gate();
+    const respond = a.host.hooks.respond!;
+    a.host.hooks.respond = async request => {
+      const snapshot = await respond(request);
+      if (request.pathname === '/api/settings/get') { captured.open(); await release.promise; }
+      return snapshot!;
+    };
+    const first = settle(a.bind(a.writers()));
+    await captured.promise;
+    const second = settle(b.bind(b.writers('apply')));
+    release.open();
+    const outcomes = await Promise.all([first, second]);
+    const tabs = [a, b];
+    const winnerIndex = outcomes.findIndex(result => Object.hasOwn(result as object, 'value'));
+    expect(winnerIndex).toBeGreaterThanOrEqual(0);
+    const loserIndex = 1 - winnerIndex;
+    expect(outcomes[loserIndex]).toMatchObject({ error: MUTATION_CONFLICT });
+    const loser = tabs[loserIndex]!;
+    expect(loser.setRows).not.toHaveBeenCalled();
+    expect(loser.host.requestPaths()).not.toContain('/api/settings/save');
+    const name = winnerIndex === 0 ? 'A' : 'B';
+    expect(await loser.saved()).toEqual([{ name, extraBooks: ['Book ' + name] }]);
+    const refreshed = settingsTab(disk, winnerIndex === 0 ? 'B' : 'A');
+    await refreshed.bind(refreshed.writers());
+    expect((await refreshed.saved())?.sort((left, right) => left.name.localeCompare(right.name)))
+      .toEqual([{ name: 'A', extraBooks: ['Book A'] }, { name: 'B', extraBooks: ['Book B'] }]);
+
+  });
+
+  it.each([
+    { revisionAware: true, conditional: true, admitted: true },
+    { revisionAware: true, conditional: false, admitted: false },
+    { revisionAware: false, conditional: true, admitted: false },
+  ])('admits a queued binding with revision-aware host=$revisionAware and conditional predecessor=$conditional',
+    async ({ revisionAware, conditional, admitted }) => {
+      const disk = file();
+      const tab = settingsTab(disk, 'A');
+      const respond = tab.host.hooks.respond!;
+      tab.host.hooks.respond = request => request.pathname === '/api/settings/get' && revisionAware
+        ? jsonResponse({ world_names: [], settings: disk.json, tauritavern_settings_revision: { token: 'base' } })
+        : respond(request);
+      const writers = tab.writers();
+      const hold = gate();
+      tab.holdDelivery(hold.promise);
+      const previous = tab.host.window.fetch('/api/settings/save', {
+        method: 'POST', headers: conditional ? { 'X-TauriTavern-Settings-Revision': '{"token":"base"}' } : {},
+        body: disk.json,
+      });
+      const queued = gate();
+      tab.host.context.saveSettingsDebounced = () => { queued.open(); void previous.then(() => tab.save(undefined, '{"token":"next"}')); };
+      const binding = settle(tab.bind(writers));
+      try {
+        if (admitted) await queued.promise;
+        else {
+          expect(await binding).toMatchObject({ error: MUTATION_CONFLICT });
+          expect(tab.setRows).not.toHaveBeenCalled();
+        }
+      } finally { hold.open(); await previous; }
+      if (admitted) {
+        expect(await binding).toEqual({ value: undefined });
+        expect(await tab.saved()).toEqual([{ name: 'A', extraBooks: ['Book A'] }]);
+      }
+    });
+
+  it('fences a dispatched save across owner recreation and admits a retry after delivery', async () => {
+    const tab = settingsTab(file(), 'A');
+    tab.writers();
+    const delivery = gate();
+    tab.holdDelivery(delivery.promise);
+    const old = tab.save();
+    const writers = tab.writers('apply');
+    await expect(tab.bind(writers)).rejects.toMatchObject(MUTATION_CONFLICT);
+    expect(tab.setRows).not.toHaveBeenCalled();
+
+    delivery.open();
+    await old;
+    await tab.bind(writers);
+    expect(await tab.saved()).toEqual([{ name: 'A', extraBooks: ['Book A'] }]);
+    expect(tab.host.requestPaths().filter(path => path === '/api/settings/save')).toHaveLength(2);
+  });
+
+  it('refuses a settings POST dispatched during the final settings read', async () => {
+    const tab = settingsTab(file(), 'A');
+    const writers = tab.writers();
+    const respond = tab.host.hooks.respond!;
+    const delivery = gate();
+    let old!: Promise<void>;
+    tab.host.hooks.respond = request => {
+      if (request.pathname === '/api/settings/get') {
+        tab.holdDelivery(delivery.promise);
+        old = tab.save();
+      }
+      return respond(request);
+    };
+    await expect(tab.bind(writers)).rejects.toMatchObject(MUTATION_CONFLICT);
+    expect(tab.setRows).not.toHaveBeenCalled();
+    delivery.open();
+    await old;
+  });
+
+  it('keeps a lost settings response indeterminate on a later binding attempt', async () => {
+    const tab = settingsTab(file(), 'A');
+    const writers = tab.writers();
+    const respond = tab.host.hooks.respond!;
+    tab.host.hooks.respond = request => {
+      if (request.pathname === '/api/settings/save') throw new TypeError('Connection lost');
+      return respond(request);
+    };
+    await expect(tab.save()).rejects.toThrow(TypeError);
+    await expect(tab.bind(writers)).rejects.toMatchObject(MUTATION_CONFLICT);
+    expect(tab.setRows).not.toHaveBeenCalled();
+  });
+
+  it('requires the saved settings to preserve the other rows even when the current row matches', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance'] });
+    const disk = { indexedDB: new IDBFactory(), json: JSON.stringify({ world_info_settings: {
+      world_info: { charLore: [{ name: 'B', extraBooks: ['Private notes'] }] },
+    } }) };
+    const tab = settingsTab(disk, 'A');
+    const respond = tab.host.hooks.respond!;
+    tab.host.hooks.respond = request => {
+      if (request.pathname === '/api/settings/save') {
+        const snapshot = request.body as SettingsFile;
+        snapshot.world_info_settings.world_info.charLore = snapshot.world_info_settings.world_info.charLore?.filter(row => row.name === 'A');
+      }
+      return respond(request);
+    };
+    const failure = expect(tab.bind(tab.writers())).rejects.toMatchObject({ reason: 'readback-mismatch' });
+    await vi.waitFor(() => expect(tab.setRows).toHaveBeenCalledOnce());
+    await vi.advanceTimersByTimeAsync(HOST_READ_TIMEOUT_MS);
+    await failure;
+    expect(await tab.saved()).toEqual([{ name: 'A', extraBooks: ['Book A'] }]);
+  });
+
+  it('refuses before Helper while an earlier stock snapshot is compressed and admits a retry after its acknowledgement', async () => {
+    const tab = settingsTab(file(), 'A');
+    const writers = tab.writers();
+    const hold = gate();
+    const old = tab.save(hold.promise);
+    try {
+      await expect(tab.bind(writers)).rejects.toMatchObject(MUTATION_CONFLICT);
+      expect(tab.setRows).not.toHaveBeenCalled();
+      expect(tab.host.requestPaths()).not.toContain('/api/settings/save');
+    } finally { hold.open(); await old; }
+    await tab.bind(writers);
+    expect(await tab.saved()).toEqual([{ name: 'A', extraBooks: ['Book A'] }]);
+  });
+
+  it('does not block a binding when an extension serializes a shallow settings copy without a POST', async () => {
+    const tab = settingsTab(file(), 'A');
+    const writers = tab.writers();
+    await tab.save();
+    const savedRequests = tab.host.requestPaths().filter(path => path === '/api/settings/save').length;
+    JSON.stringify({ ...tab.script.settings });
+    await tab.bind(writers);
+    expect(tab.host.requestPaths().filter(path => path === '/api/settings/save')).toHaveLength(savedRequests + 1);
+    expect(await tab.saved()).toEqual([{ name: 'A', extraBooks: ['Book A'] }]);
+  });
+
+  it.each([403, 413])('retires the actual refused save (%i) and admits a new binding', async status => {
+    const tab = settingsTab(file(), 'A');
+    const writers = tab.writers();
+    const respond = tab.host.hooks.respond!;
+    tab.host.hooks.respond = request => request.pathname === '/api/settings/save' ? { ok: false, status } : respond(request);
+    await expect(tab.save(Promise.resolve())).rejects.toThrow('Settings save failed: ' + status);
+    tab.host.hooks.respond = respond;
+    await tab.bind(writers);
+    expect(await tab.saved()).toEqual([{ name: 'A', extraBooks: ['Book A'] }]);
+  });
+
+  it.each(['refused', 'lost'])('keeps ownership in step with a submitted Workshop save whose response was %s', async outcome => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] });
+    const disk = file();
+    const a = settingsTab(disk, 'A');
+    const respond = a.host.hooks.respond!;
+    a.host.hooks.respond = request => {
+      if (request.pathname !== '/api/settings/save') return respond(request);
+      if (outcome === 'lost') throw new TypeError('Response lost');
+      return { ok: false, status: 403 };
+    };
+    a.host.context.saveSettingsDebounced = () => { void a.save().catch(() => {}); };
+    const first = settle(a.bind(a.writers()));
+    await vi.waitFor(() => expect(a.host.requestPaths()).toContain('/api/settings/save'));
+    await vi.advanceTimersByTimeAsync(HOST_READ_TIMEOUT_MS);
+    expect(await first).toMatchObject({ error: { reason: 'readback-mismatch' } });
+    const fresh = settingsTab(disk, 'B');
+    const attempt = fresh.bind(fresh.writers('apply'));
+    if (outcome === 'lost') {
+      await expect(attempt).rejects.toMatchObject(MUTATION_CONFLICT);
+      expect(fresh.setRows).not.toHaveBeenCalled();
+    } else {
+      await attempt;
+      expect(await fresh.saved()).toEqual([{ name: 'B', extraBooks: ['Book B'] }]);
+    }
+  });
+
+  it('keeps a timed-out Workshop POST fenced on LAN HTTP until delivery, then allows a fresh tab to save', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] });
+    const disk = file();
+    const a = settingsTab(disk, 'A');
+    const b = settingsTab(disk, 'B');
+    const hold = gate();
+    a.holdDelivery(hold.promise);
+    let native!: Promise<void>;
+    a.host.context.saveSettingsDebounced = () => { native = a.save(); };
+    try {
+      const first = settle(a.bind(a.writers()));
+      await vi.waitFor(() => expect(a.host.requestPaths()).toContain('/api/settings/save'));
+      await vi.advanceTimersByTimeAsync(HOST_READ_TIMEOUT_MS);
+      expect(await first).toMatchObject({ error: { reason: 'readback-mismatch' } });
+      await expect(b.bind(b.writers('apply'))).rejects.toMatchObject(MUTATION_CONFLICT);
+      expect(b.setRows).not.toHaveBeenCalled();
+      expect(b.host.requestPaths()).not.toContain('/api/settings/save');
+    } finally { hold.open(); await native; }
+    expect(await a.saved()).toEqual([{ name: 'A', extraBooks: ['Book A'] }]);
+    const refreshed = settingsTab(disk, 'B');
+    await refreshed.bind(refreshed.writers('apply'));
+    expect(await refreshed.saved()).toEqual([{ name: 'A', extraBooks: ['Book A'] }, { name: 'B', extraBooks: ['Book B'] }]);
+  });
+
+});
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -823,7 +1150,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
   });
 
   it('confirms a binding save after Helper removes its runner listeners', async () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance'] });
     const host = bindingsHost();
     host.context.eventSource = host.events;
     host.hooks.settingsSave = 'deferred';
@@ -834,21 +1161,22 @@ describe('Workshop Tavern lifecycle bridge', () => {
     };
     const confirmed = vi.fn();
     const saving = rebind(writersOf(host, 'apply')).then(confirmed);
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.waitFor(() => expect(host.writesOf('saveSettingsDebounced')).toHaveLength(1));
     removeRunnerListeners();
 
     await vi.advanceTimersByTimeAsync(SETTINGS_SAVE_DELAY_MS);
-    expect(confirmed).toHaveBeenCalledOnce();
     await saving;
+    expect(confirmed).toHaveBeenCalledOnce();
     expect(host.persistedAdditional()).toEqual(targetBindings.additional);
   });
 
   it('reports an unsaved rebind at the read deadline as a readback mismatch', async () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance'] });
     const host = bindingsHost();
     host.hooks.settingsSave = 'drop';
 
     const outcome = rebind(ownerBridge(host)).catch((error: unknown) => error);
+    await vi.waitFor(() => expect(host.writesOf('saveSettingsDebounced')).toHaveLength(1));
     await vi.advanceTimersByTimeAsync(HOST_READ_TIMEOUT_MS);
     const unsaved = await outcome;
     expect(unsaved).toMatchObject({ message: 'SillyTavern settings persistence was not confirmed' });
@@ -898,21 +1226,22 @@ describe('Workshop Tavern lifecycle bridge', () => {
 
   it.each(['legacy', 'apply'].flatMap(path => ['deferred', 'stale-save'].map(save => ({ path, save }))))(
     'confirms $path bindings after $save settings saves without releasing early', async ({ path, save }) => {
-      vi.useFakeTimers();
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance'] });
       const host = bindingsHost();
       // The debounced save runs later; so does native saveSettings while settings
       // load or a response-length override is active.
       host.hooks.settingsSave = save === 'stale-save' ? 'stale-then-deferred' : 'deferred';
       let settled = false;
       const outcome = rebind(writersOf(host, path)).finally(() => { settled = true; });
+      await vi.waitFor(() => expect(host.writesOf('saveSettingsDebounced')).toHaveLength(1));
 
       await vi.advanceTimersByTimeAsync(SETTINGS_SAVE_DELAY_MS / 2);
       expect(settled).toBe(false);
       await vi.advanceTimersByTimeAsync(SETTINGS_SAVE_DELAY_MS / 2);
       await expect(outcome).resolves.toBeUndefined();
-      // Legacy writers read once before submitting; each announced save is read back.
+      // Both paths check the full settings snapshot before Helper can schedule its save.
       expect(host.requestPaths()).toEqual(Array.from(
-        { length: (path === 'legacy' ? 1 : 0) + (save === 'stale-save' ? 2 : 1) },
+        { length: save === 'stale-save' ? 3 : 2 },
         () => '/api/settings/get',
       ));
       expect(host.events.count('settings_updated')).toBe(0);
@@ -920,7 +1249,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
   );
 
   it.each(['legacy', 'apply'])('stops confirming %s bindings at the deadline although saves keep arriving', async (path) => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance'] });
     // Saves keep landing without the bindings, as when another writer replaces
     // them, and every settings read outlasts the next save.
     const host = bindingsHost();
@@ -933,6 +1262,9 @@ describe('Workshop Tavern lifecycle bridge', () => {
       let settled = false;
       const outcome = rebind(writersOf(host, path)).catch((error: unknown) => error).finally(() => { settled = true; });
 
+      await vi.waitFor(() => expect(host.requestPaths()).toContain('/api/settings/get'));
+      await vi.advanceTimersByTimeAsync(2_000);
+      await vi.waitFor(() => expect(host.writesOf('saveSettingsDebounced')).toHaveLength(1));
       await vi.advanceTimersByTimeAsync(HOST_READ_TIMEOUT_MS + 10_000);
       expect(settled).toBe(true);
       expect(diagnoseTavernHostFailure(await outcome)).toEqual({ reason: 'readback-mismatch' });

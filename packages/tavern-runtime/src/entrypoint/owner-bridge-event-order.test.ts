@@ -1,3 +1,4 @@
+import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
@@ -32,20 +33,24 @@ describe('owner save confirmation with earlier asynchronous host listeners', () 
   });
 
   it('confirms persisted character bindings while an earlier extension listener is blocked', async () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] });
     const host = createOwnerHost();
+    host.globals.indexedDB = new IDBFactory();
     host.globals.eventMakeFirst = host.events.makeFirst;
     host.hooks.settingsSave = 'deferred';
     const release = holdListener(host, 'settings_updated');
-    const bridge = createWorkshopTavernOwnerBridge(host.window);
+    const bridge = createWorkshopTavernOwnerBridge(host.window, undefined, async () => ({
+      ...await host.loadWorldInfoModule(), world_info: {},
+    }));
     const rebind = bridge.rebindWorkshopCharacterWorldbooks as (...args: unknown[]) => Promise<void>;
     try {
       const finished = vi.fn();
       const saving = rebind('character.png', host.page.bindings, { primary: 'Primary', additional: ['Managed'] }).then(finished);
+      await vi.waitFor(() => expect(host.writesOf('saveSettingsDebounced')).toHaveLength(1));
       // Only advance to the native save, well before the final read at the deadline.
       await vi.advanceTimersByTimeAsync(SETTINGS_SAVE_DELAY_MS);
-      expect(finished).toHaveBeenCalledOnce();
       await saving;
+      expect(finished).toHaveBeenCalledOnce();
       expect(host.persistedAdditional()).toEqual(['Managed']);
       expect(host.events.count('settings_updated')).toBe(1);
     } finally {

@@ -2,6 +2,8 @@ import type { WorkspaceFrozenFixtures } from '../../tooling/verification/frozen-
 
 export default {
   codecs: {
+    'packages/tavern-runtime/src/entrypoint/binding-write-slot.ts':
+      'origin-wide Workshop binding write reservation v1',
     'packages/tavern-runtime/src/domain/durable-state.ts':
       'Tavern ledger v1-v3 and component selection v1',
   },
