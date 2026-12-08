@@ -31,13 +31,78 @@ function installTavern(page: Window = window) {
     saveChat: vi.fn(async (): Promise<void> => undefined),
   };
   const helper = {
-    generate: vi.fn(async (): Promise<unknown> => 'first turn'),
+    generate: vi.fn(async (_request: { generation_id: string; should_stream: boolean }): Promise<unknown> => 'first turn'),
     stopGenerationById: vi.fn(),
   };
   const eventEmit = vi.fn(async () => undefined);
   const fetch = vi.fn((_path: string, _init: RequestInit): Promise<Response> => new Promise(() => undefined));
   Object.assign(page, { SillyTavern: { getContext: () => context }, TavernHelper: helper, eventEmit, fetch });
-  return { context, helper, eventEmit, fetch, events };
+  return { page, context, helper, eventEmit, fetch, events };
+}
+
+const modelEndpoint = '/api/backends/chat-completions/generate';
+const providerSecret = 'private-provider-901-sentinel';
+const delta = (text: string) => 'data: ' + JSON.stringify({ choices: [{ delta: { content: text } }] }) + '\r\n\r\n';
+
+function streamResponse(parts: (Uint8Array | string)[], keepOpen = false, contentType: string | null = 'Text/Event-Stream; charset=utf-8') {
+  const encoder = new TextEncoder();
+  return new Response(new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const part of parts) controller.enqueue(typeof part === 'string' ? encoder.encode(part) : part);
+      if (!keepOpen) controller.close();
+    },
+  }), { headers: contentType === null ? {} : { 'Content-Type': contentType } });
+}
+
+type Block = { type: string; text?: string };
+type Settings = { messages: { role: string; content: string | Block[] }[]; stream: boolean };
+
+async function readHelperText(response: Response): Promise<string> {
+  let text = '';
+  for (const line of (await response.text()).split(/[\r\n]+/u)) {
+    if (line.startsWith('data: {')) text += JSON.parse(line.slice(6)).choices?.[0]?.delta?.content ?? '';
+  }
+  return text;
+}
+
+// Helper 4.12.2 awaits both data events, emits started without awaiting, and
+// posts a fresh settings object and its own signal. No event supplies both IDs.
+function installStreamingHelper(
+  tavern: ReturnType<typeof installTavern>, consume: (response: Response) => Promise<string>,
+  options: { deepSeek?: boolean; beforePost?: (settings: Settings) => Promise<void> } = {},
+) {
+  const signals = new Map<string, AbortSignal>();
+  const headers = tavern.context.getRequestHeaders();
+  tavern.context.chatCompletionSettings.stream_openai = true;
+  tavern.helper.generate.mockImplementation(async request => {
+    const id = request.generation_id;
+    await tavern.events.emit('js_generation_requested', id, 'generate', request);
+    const controller = new (tavern.page as Window & typeof globalThis).AbortController();
+    const data: { prompt: Settings['messages'] } = { prompt: options.deepSeek ? [
+      { role: 'system', content: [{ type: 'image_url' }, { type: 'text', text: 'Same prompt' }] },
+      { role: 'assistant', content: [{ type: 'image_url' }] },
+    ] : [{ role: 'user', content: 'Same prompt' }] };
+    await tavern.events.emit('generate_after_data', data, false);
+    void tavern.events.emit('js_generation_started', id);
+    // Helper passes these adjacent arguments to its reader before any await.
+    const prompt = data.prompt;
+    const signal = controller.signal;
+    signals.set(id, signal);
+    let messages = prompt.filter(Boolean);
+    if (options.deepSeek) {
+      // Native DeepSeek normalization copies the text-bearing message and drops the image-only one.
+      messages = messages.flatMap(message => {
+        if (!Array.isArray(message.content)) return [message];
+        const content = message.content.filter(block => block.type !== 'image_url');
+        return content.length ? [{ ...message, content }] : [];
+      });
+    }
+    const settings = { messages, stream: request.should_stream };
+    await tavern.events.emit('chat_completion_settings_ready', settings);
+    await options.beforePost?.(settings);
+    return consume(await tavern.page.fetch(modelEndpoint, { method: 'POST', headers, body: JSON.stringify(settings), signal }));
+  });
+  return { headers, signals };
 }
 
 describe('Tavern host connection', () => {
@@ -282,6 +347,301 @@ describe('Tavern host connection', () => {
     expect(tavern.helper.generate).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    ['quota error', 'data: {"quota_error":true}\n\n'],
+    ['multiline detail', 'data: {"detail":\r\ndata: "unavailable"}\r\n\r\n'],
+    ['typed error before DONE', 'data: {"type":"error"}\n\ndata: [DONE]\n\n'],
+  ])('rejects a declared %s with generation evidence', async (_label, frame) => {
+    const tavern = installTavern();
+    installStreamingHelper(tavern, response => response.text());
+    const split = Math.ceil(frame.length / 2);
+    tavern.fetch.mockResolvedValue(streamResponse([frame.slice(0, split), frame.slice(split)]));
+    await expect(connectTavernHost(window).generate(createHostOperationScope({ operation: 'opening' }), 'owned', {}))
+      .rejects.toMatchObject({ hostOperation: 'generate', hostPhase: 'settled-with-error' });
+  });
+
+  it('rejects at the bare-CR separator on an open socket and suppresses Helper error details', async () => {
+    const tavern = installTavern();
+    installStreamingHelper(tavern, async response => { await response.text(); throw new Error(providerSecret); });
+    tavern.fetch.mockResolvedValue(streamResponse(['event: error\rdata: ', providerSecret, '\r', '\r'], true));
+    const error = await connectTavernHost(window).generate(createHostOperationScope({ operation: 'opening' }), 'owned', {})
+      .catch((failure: Error) => failure) as Error;
+    expect(error).toMatchObject({ hostOperation: 'generate', hostPhase: 'settled-with-error', elapsedMs: expect.any(Number) });
+    expect(error.cause).toBeUndefined();
+    expect(error.message).not.toContain(providerSecret);
+  });
+
+  it.each([true, false])('returns the complete Helper result with a DONE marker=%s', async done => {
+    const tavern = installTavern();
+    const text = '  晨光映入山门。\n';
+    const content = new TextEncoder().encode(delta(text));
+    const split = content.findIndex(byte => byte > 127) + 1;
+    const frames = ': heartbeat\r\n\r\nevent: message_start\ndata: {"type":"message_start","message":{"content":[]}}\n\n'
+      + 'data: {"choices":[{"delta":{"role":"assistant"}}],"usage":{},"error":null}\n\n';
+    const suffix = done ? 'data: [DONE]\n\ndata: {"error":true}\n\n' : 'event: error\ndata: incomplete';
+    tavern.fetch.mockResolvedValue(streamResponse([frames, content.slice(0, split), content.slice(split, -1), content.slice(-1), suffix], done));
+    installStreamingHelper(tavern, readHelperText);
+    await expect(connectTavernHost(window).generate(createHostOperationScope({ operation: 'opening' }), 'owned', {})).resolves.toBe(text);
+  });
+
+  it.each([
+    [201, 'text/event-stream', 'data: {"error":true}\n\n', true],
+    [200, 'application/json', '{"error":true}', true],
+    [200, 'text/event-stream', null, true],
+    [200, 'text/event-stream', 'data: {"error":true}\n\n', false],
+  ] as const)('delegates an owned %i %s response intact (body %s, final stream %s)', async (status, type, body, stream) => {
+    const tavern = installTavern();
+    const original = new Response(body, { status, headers: { 'Content-Type': type } });
+    tavern.fetch.mockResolvedValue(original);
+    installStreamingHelper(tavern, response => { expect(response).toBe(original); return response.text(); });
+    tavern.events.on('chat_completion_settings_ready', settings => { (settings as Settings).stream = stream; });
+    await expect(connectTavernHost(window).generate(createHostOperationScope({ operation: 'opening' }), 'owned', {})).resolves.toBe(body ?? '');
+  });
+
+  it.each(['left', 'right'])('keeps concurrent DeepSeek responses with their Helper signal when %s fails', async failedId => {
+    const tavern = installTavern();
+    const { signals, headers } = installStreamingHelper(tavern, response => response.text(), { deepSeek: true });
+    const arrived = [deferred(), deferred()];
+    const allow = [deferred(), deferred()];
+    let entries = 0;
+    tavern.events.on('chat_completion_settings_ready', async settings => {
+      const index = entries++;
+      expect((settings as Settings).messages).toEqual([{ role: 'system', content: [{ type: 'text', text: 'Same prompt' }] }]);
+      arrived[index]!.resolve();
+      await allow[index]!.promise;
+      Object.assign(settings as object, { extension: 'final settings', messages: [{ role: 'user', content: 'Final prompt' }] });
+    });
+    const response = (id: string) => streamResponse([id === failedId ? 'data: {"error":true}\n\n' : delta(id)]);
+    const bytes = new Response(Uint8Array.of(0, 255, 10));
+    const pending = new Map([['left', deferred<Response>()], ['right', deferred<Response>()]]);
+    tavern.fetch.mockImplementation(function (this: Window, path, init) {
+      expect(this).toBe(window);
+      if (path !== modelEndpoint || init.method !== 'POST') return Promise.resolve(bytes);
+      const id = [...signals].find(([, signal]) => signal === init.signal)?.[0];
+      expect(init.headers).toBe(headers);
+      expect(init.body).toBe(JSON.stringify({ messages: [{ role: 'user', content: 'Final prompt' }], stream: true, extension: 'final settings' }));
+      return pending.get(id!)!.promise;
+    });
+    const start = (id: string) => connectTavernHost(protectedFrame(window).frame)
+      .generate(createHostOperationScope({ operation: 'opening' }), id, {});
+    const left = start('left');
+    await arrived[0]!.promise;
+    const right = start('right');
+    await arrived[1]!.promise;
+    allow[1]!.resolve();
+    await vi.waitFor(() => expect(tavern.fetch).toHaveBeenCalledTimes(1));
+    // One owned POST is waiting for its response and observation is active.
+    const ownedInit = tavern.fetch.mock.calls[0]![1];
+    for (const [url, method] of [['/unrelated', 'POST'], ['https://elsewhere.invalid' + modelEndpoint, 'POST'], [modelEndpoint, 'PUT']] as const) {
+      expect(await window.fetch(url, { ...ownedInit, method })).toBe(bytes);
+    }
+    expect(await bytes.bytes()).toEqual(Uint8Array.of(0, 255, 10));
+    allow[0]!.resolve();
+    await vi.waitFor(() => expect(tavern.fetch).toHaveBeenCalledTimes(5));
+    const failed = failedId === 'left' ? left : right;
+    const other = failedId === 'left' ? 'right' : 'left';
+    pending.get(failedId)!.resolve(response(failedId));
+    await expect(failed).rejects.toMatchObject({ hostOperation: 'generate' });
+    expect(window.fetch).not.toBe(tavern.fetch);
+    pending.get(other)!.resolve(response(other));
+    await expect(other === 'left' ? left : right).resolves.toBe(delta(other));
+    expect(window.fetch).toBe(tavern.fetch);
+  });
+
+  it.each(['opening', 'other'])('attributes the %s failure by signal when two POSTs serialize the very same settings', async failing => {
+    const tavern = installTavern();
+    const otherSignal = new AbortController().signal;
+    const partial = delta('青禾推开了山门，抬头望去，只见');
+    const error = 'event: error\ndata: ' + providerSecret + '\n\n';
+    const success = delta('Complete story') + 'data: [DONE]\n\n';
+    tavern.fetch.mockImplementation(async (_url, init) => {
+      const caller = init.signal === otherSignal ? 'other' : 'opening';
+      return streamResponse(caller === failing ? [partial, error] : [success]);
+    });
+    let retained: unknown;
+    tavern.events.on('chat_completion_settings_ready', data => { retained = data; });
+    let otherBytes: string | undefined;
+    const { signals } = installStreamingHelper(tavern, readHelperText, { async beforePost() {
+      otherBytes = await (await window.fetch(modelEndpoint, { method: 'POST', body: JSON.stringify(retained), signal: otherSignal })).text();
+    } });
+    const result = connectTavernHost(window).generate(createHostOperationScope({ operation: 'opening' }), 'mine', {});
+    if (failing === 'opening') await expect(result).rejects.toMatchObject({ hostOperation: 'generate', hostPhase: 'settled-with-error' });
+    else await expect(result).resolves.toBe('Complete story');
+    expect(otherBytes).toBe(failing === 'other' ? partial + error : success);
+    expect(tavern.fetch.mock.calls.map(([, init]) => init.signal)).toEqual([otherSignal, signals.get('mine')]);
+    expect(tavern.fetch.mock.calls.map(([, init]) => init.body)).toEqual([JSON.stringify(retained), JSON.stringify(retained)]);
+  });
+
+  it('observes a headerless model response when a Helper hook enables streaming', async () => {
+    const tavern = installTavern();
+    installStreamingHelper(tavern, response => response.text());
+    tavern.context.chatCompletionSettings.stream_openai = false;
+    let initial: unknown;
+    tavern.events.on('js_generation_requested', (_id, _method, input) => {
+      const request = input as { should_stream: boolean };
+      initial = request.should_stream;
+      request.should_stream = true;
+    });
+    tavern.fetch.mockResolvedValue(streamResponse(['data: {"error":true}\n\n'], false, null));
+    await expect(connectTavernHost(window).generate(createHostOperationScope({ operation: 'opening' }), 'owned', {}))
+      .rejects.toMatchObject({ hostOperation: 'generate', hostPhase: 'settled-with-error' });
+    expect(initial).toBe(false);
+    expect(JSON.parse(String(tavern.fetch.mock.calls[0]![1].body))).toMatchObject({ stream: true });
+  });
+
+  it('keeps the Helper handoff across a synchronous started listener inspecting its prompt', async () => {
+    const tavern = installTavern();
+    let prepared!: { prompt: Settings['messages'] };
+    let count: number | undefined;
+    tavern.events.on('generate_after_data', data => { prepared = data as typeof prepared; });
+    tavern.events.on('js_generation_started', () => { count = prepared.prompt.length; });
+    installStreamingHelper(tavern, readHelperText);
+    tavern.fetch.mockResolvedValue(streamResponse([delta('unfinished'), 'data: {"error":true}\n\n']));
+    await expect(connectTavernHost(window).generate(createHostOperationScope({ operation: 'opening' }), 'owned', {}))
+      .rejects.toMatchObject({ hostOperation: 'generate', hostPhase: 'settled-with-error' });
+    expect(count).toBe(1);
+  });
+
+  it.each([
+    ['frozen', true], ['computed stream', true], ['custom serializer', true], ['custom serializer', false],
+  ] as const)('respects %s settings with a final serialized stream of %s', async (kind, stream) => {
+    const tavern = installTavern();
+    const custom = { stream, extension: 'serialized by the host' };
+    const serialize = vi.fn(() => custom);
+    const readStream = vi.fn(() => stream);
+    tavern.events.on('chat_completion_settings_ready', data => {
+      const settings = data as Settings;
+      if (kind !== 'frozen') Object.defineProperty(settings, 'stream', { get: readStream });
+      if (kind === 'custom serializer') Object.assign(settings, { toJSON: serialize });
+      Object.freeze(settings);
+    });
+    installStreamingHelper(tavern, readHelperText);
+    tavern.fetch.mockResolvedValue(streamResponse([delta('unfinished'), 'data: {"error":true}\n\n']));
+    const generation = connectTavernHost(window).generate(createHostOperationScope({ operation: 'opening' }), 'owned', {});
+    if (stream) await expect(generation).rejects.toMatchObject({ hostOperation: 'generate', hostPhase: 'settled-with-error' });
+    else await expect(generation).resolves.toBe('unfinished');
+    const expected = kind === 'custom serializer' ? custom : { messages: [{ role: 'user', content: 'Same prompt' }], stream: true };
+    expect(tavern.fetch.mock.calls[0]![1].body).toBe(JSON.stringify(expected));
+    expect(serialize).toHaveBeenCalledTimes(kind === 'custom serializer' ? 1 : 0);
+    expect(readStream).toHaveBeenCalledTimes(kind === 'computed stream' ? 1 : 0);
+  });
+
+  it('submits a final non-streaming request through a writable, non-configurable fetch', async () => {
+    const element = document.createElement('iframe');
+    document.body.append(element);
+    const page = element.contentWindow!;
+    const tavern = installTavern(page);
+    Object.defineProperty(page, 'fetch', { value: tavern.fetch, writable: true, configurable: false });
+    const initial = Object.getOwnPropertyDescriptor(page, 'fetch');
+    tavern.events.on('chat_completion_settings_ready', data => { (data as Settings).stream = false; });
+    let atSubmission: PropertyDescriptor | undefined;
+    const response = new Response('complete');
+    let delivered: Response | undefined;
+    installStreamingHelper(tavern, result => { delivered = result; return result.text(); }, { async beforePost() {
+      atSubmission = Object.getOwnPropertyDescriptor(page, 'fetch');
+    } });
+    tavern.fetch.mockResolvedValue(response);
+    await expect(connectTavernHost(page).generate(createHostOperationScope({ operation: 'opening' }), 'owned', {})).resolves.toBe('complete');
+    expect(delivered).toBe(response);
+    expect(atSubmission).toEqual(initial);
+    expect(tavern.fetch).toHaveBeenCalledOnce();
+  });
+
+  it.each(['assignment', 'descriptor'])('respects a forwarding extension installed by %s and its guarded uninstall', async kind => {
+    const tavern = installTavern();
+    let captured!: typeof fetch, extension!: typeof fetch;
+    let originalDescriptor!: PropertyDescriptor;
+    const forwarded: { receiver: Window; body: RequestInit['body']; signal: RequestInit['signal'] }[] = [];
+    const install = () => {
+      captured = window.fetch;
+      originalDescriptor = Object.getOwnPropertyDescriptor(window, 'fetch')!;
+      extension = function (this: Window, input, init) {
+        forwarded.push({ receiver: this, body: init?.body, signal: init?.signal });
+        return captured.call(this, input, init);
+      };
+      if (kind === 'assignment') window.fetch = extension;
+      else Object.defineProperty(window, 'fetch', { ...originalDescriptor, value: extension });
+    };
+    const uninstall = () => {
+      if (window.fetch !== extension) return false;
+      if (kind === 'assignment') window.fetch = captured;
+      else Object.defineProperty(window, 'fetch', originalDescriptor);
+      return true;
+    };
+    tavern.events.on('chat_completion_settings_ready', install);
+    let guardedWhileActive: boolean | undefined;
+    const { signals } = installStreamingHelper(tavern, readHelperText, { async beforePost() {
+      guardedWhileActive = window.fetch === extension;
+      if (kind === 'assignment') uninstall();
+    } });
+    tavern.fetch.mockResolvedValue(streamResponse([delta('unfinished'), 'data: {"error":true}\n\n']));
+    await expect(connectTavernHost(window).generate(createHostOperationScope({ operation: 'opening' }), 'owned', {}))
+      .rejects.toMatchObject({ hostOperation: 'generate', hostPhase: 'settled-with-error' });
+    expect(guardedWhileActive).toBe(true);
+    if (kind === 'assignment') {
+      expect(window.fetch).toBe(tavern.fetch);
+    } else {
+      const body = JSON.stringify({ messages: [{ role: 'user', content: 'Same prompt' }], stream: true });
+      expect(forwarded).toEqual([{ receiver: window, body, signal: signals.get('owned') }]);
+      expect(uninstall()).toBe(true);
+      expect(window.fetch).toBe(captured);
+      // The extension restored the exact delegate it captured. It now forwards directly.
+      const untouched = Promise.resolve(streamResponse(['data: {"error":true}\n\n']));
+      tavern.fetch.mockReturnValueOnce(untouched);
+      expect(window.fetch(modelEndpoint, tavern.fetch.mock.calls[0]![1])).toBe(untouched);
+    }
+  });
+
+  it.each(['during settings', 'before serialization', 'after fetch replacement'])('releases a stalled streaming Helper %s', async phase => {
+    const tavern = installTavern();
+    const entered = deferred(), resume = deferred();
+    const body = JSON.stringify({ messages: [{ role: 'user', content: 'Same prompt' }], stream: true });
+    const hold = () => { entered.resolve(); return resume.promise; };
+    if (phase === 'during settings') tavern.events.on('chat_completion_settings_ready', hold);
+    const { signals } = installStreamingHelper(tavern, response => response.text(), { beforePost: phase === 'during settings' ? undefined : hold });
+    const scope = createHostOperationScope({ operation: 'opening' });
+    const generation = connectTavernHost(window).generate(scope, 'stalled', {});
+    await entered.promise;
+    const captured = window.fetch;
+    const replacement: typeof fetch = function (this: Window, ...args) { return captured.apply(this, args); };
+    const replace = phase === 'after fetch replacement';
+    if (replace) Object.assign(window, { fetch: replacement });
+    scope.end('disposed');
+    await expect(generation).rejects.toMatchObject({ ending: 'disposed' });
+    expect(window.fetch).toBe(replace ? replacement : tavern.fetch);
+    if (replace) {
+      const untouched = Promise.resolve(streamResponse(['data: {"error":true}\n\n']));
+      tavern.fetch.mockReturnValueOnce(untouched);
+      expect(window.fetch(modelEndpoint, { body, method: 'POST', signal: signals.get('stalled') })).toBe(untouched);
+    }
+    tavern.fetch.mockResolvedValue(new Response('late'));
+    resume.resolve();
+    await vi.waitFor(() => expect(tavern.fetch).toHaveBeenCalledTimes(replace ? 2 : 1));
+    expect(tavern.fetch).toHaveBeenLastCalledWith(modelEndpoint, expect.objectContaining({ body }));
+  });
+
+  it.each(['yield', 'disposal'])('restores native signal access on an interrupted handoff (%s)', async ending => {
+    const tavern = installTavern();
+    const scope = createHostOperationScope({ operation: 'opening' });
+    const native = Object.getOwnPropertyDescriptor(window.AbortController.prototype, 'signal');
+    let after: PropertyDescriptor | undefined;
+    tavern.helper.generate.mockImplementation(async ({ generation_id }) => {
+      const data = { prompt: [] };
+      await tavern.events.emit('generate_after_data', data, false);
+      void tavern.events.emit('js_generation_started', generation_id);
+      void data.prompt;
+      // Helper never reaches the signal operand in this interrupted handoff.
+      if (ending === 'disposal') scope.end('disposed');
+      else await Promise.resolve();
+      after = Object.getOwnPropertyDescriptor(window.AbortController.prototype, 'signal');
+      return '';
+    });
+    const result = connectTavernHost(window).generate(scope, 'interrupted', {});
+    if (ending === 'disposal') await expect(result).rejects.toMatchObject({ ending: 'disposed' });
+    else await expect(result).resolves.toBe('');
+    expect(after).toEqual(native);
+  });
+
   it('discards a late partial reply after the user stops its generation', async () => {
     const tavern = installTavern();
     const extension = deferred();
@@ -333,6 +693,21 @@ describe('Tavern host connection', () => {
       .rejects.toMatchObject({ reason: 'host-operation-timeout', hostOperation: 'waitForMvu' });
     await vi.advanceTimersByTimeAsync(1_000);
     await missing;
+  });
+
+  it('honors a failed target check even on the poll that first finds MVU ready', async () => {
+    vi.useFakeTimers();
+    installTavern();
+    const host = connectTavernHost(window);
+    const lost = new Error('Target changed');
+    let active = true;
+    const ready = expect(host.waitForMvu(createHostOperationScope({ operation: 'opening start' }), {
+      assertTarget: () => { if (!active) throw lost; },
+    })).rejects.toBe(lost);
+    active = false;
+    Object.assign(window, { Mvu: {} });
+    await vi.advanceTimersByTimeAsync(100);
+    await ready;
   });
 
   it('validates MVU commands through its own frame event', async () => {

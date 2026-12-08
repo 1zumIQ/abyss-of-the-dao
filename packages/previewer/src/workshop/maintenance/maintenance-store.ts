@@ -103,8 +103,7 @@ function sameBridgeSession(left: WorkshopTavernBridgeState, right: WorkshopTaver
 /**
  * Inspection and repair state for the Settings dialog. It outlives the
  * dialog so a repair in flight keeps its terminal, and it drops every handle
- * whenever the bridge session changes or another mutation ends, because the
- * host discards them then.
+ * when the session changes, another mutation ends or the host accepts a cancel.
  */
 export function createWorkshopTavernMaintenanceStore(
   bridge: WorkshopTavernBridgeClient,
@@ -179,13 +178,19 @@ export function createWorkshopTavernMaintenanceStore(
       if (activated) return;
       activated = true;
       options.activateBridge?.();
-      bridge.subscribe(onBridgeState);
-      bridge.subscribeMutationTerminals(() => {
+      const invalidateHandles = () => {
         // Our own apply publishes its verifying inspection when it settles.
         if (state.operation.status === 'applying') return;
         generation += 1;
-        publish({ inspection: null, operation: IDLE });
-      });
+        publish({
+          inspection: null,
+          operation: IDLE,
+          failure: state.failure?.action === 'apply-maintenance' ? state.failure : null,
+        });
+      };
+      bridge.subscribe(onBridgeState);
+      bridge.subscribeMutationTerminals(invalidateHandles);
+      bridge.subscribeCancellations(invalidateHandles);
       onBridgeState();
     },
     async inspect(): Promise<void> {
