@@ -91,7 +91,8 @@ describe('compiled character creator Workshop installation', () => {
     expect(verified.manifest.payload.entries[dymodTestEntryId]).toMatchObject({type: 'regex', defaultEnabled: true});
     const target = projectWorkshopDymodRegexToTavernV2(archived, '[MOD][Compiled Creator][1.0.0][重塑仙缘]', regex.id, true);
     expect(target).toMatchObject({enabled: true, replaceString: regex.replaceString, runOnEdit: true});
-    expect(target.source).toEqual({userInput: false, aiOutput: true, slashCommand: false, worldInfo: false, reasoning: false});
+    // Tavern uses the slash-command placement for pending narrator messages.
+    expect(target.source).toEqual({userInput: false, aiOutput: true, slashCommand: true, worldInfo: false, reasoning: false});
   });
 
   it.each(['5.2.0', '5.3.0'] as const)('uses ordinary component conflict replacement on the real %s catalog', async coreVersion => {
