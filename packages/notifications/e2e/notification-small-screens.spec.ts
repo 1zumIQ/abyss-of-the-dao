@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
   expectContained,
+  expectContainedHorizontally,
   expectNoOverflow,
   expectNoPageOverflow,
   settleAnimations,
@@ -8,6 +9,7 @@ import {
 } from '@daoyuan/config/testing/browser-geometry';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 
+import { notificationRecipientDirectoryCodec } from '../src/contracts';
 import { messages as administrationMessages } from '../src/administration/ui/messages';
 import { notificationMessages } from '../src/ui/messages';
 import { startNotificationFixture } from './fixtures/center/server';
@@ -71,6 +73,24 @@ test.describe('notification drawer on a narrow phone', () => {
 
 test.describe('notification recipient picker on a narrow phone', () => {
   test.use({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true });
+
+  test('keeps a search match with a long name and username inside the form', async ({ page }) => {
+    const person = {
+      discordId: '100000000000000004', publisherId: 'pub_v1_archive',
+      displayName: 'MidnightLanternKeeperOfTheEasternArchive', username: 'eastern_archive_lantern_keeper',
+    };
+    await page.route('**/api/admin/notifications/people?*', (route) => route.fulfill({
+      json: notificationRecipientDirectoryCodec.encode({
+        people: [person], roles: { moderator: 0, admin: 1 },
+        sender: { key: 'administrator:pub_v1_archive', kind: 'administrator', name: person.displayName, username: person.username },
+      }),
+    }));
+    await page.goto(`${fixture.origin}/?mode=recipients`);
+    await page.getByRole('combobox', { name: administration('addRecipient') }).fill('lantern');
+    const match = page.getByRole('option', { name: person.username });
+    await expectContainedHorizontally(match, page.getByRole('main'));
+    await expectNoOverflow(match);
+  });
 
   test('keeps long recipient names and their remove buttons inside the chips', async ({ page }) => {
     await page.goto(`${fixture.origin}/?mode=recipients`);
