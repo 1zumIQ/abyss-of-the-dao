@@ -5,10 +5,15 @@ import type {
   WorkshopTavernInstallationRecordV1,
 } from '@daoyuan/domain/tavern';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
+import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
 import { uiMessages } from '@daoyuan/ui/messages';
+import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { forgetRememberedState } from '@daoyuan/workshop-client/shell/use-remembered-state';
 
 import {
@@ -41,10 +46,6 @@ vi.mock('@daoyuan/workshop-client/shell/NavigationLink', () => ({
       {children}
     </a>
   ),
-}));
-
-vi.mock('@daoyuan/workshop-observability/browser-reporter', () => ({
-  reportWorkshopClientFailure: vi.fn(() => null),
 }));
 
 const t = (key: keyof typeof tavernMigrationMessages.en, parameters?: MessageParameters) => (
@@ -98,6 +99,7 @@ const READY: WorkshopTavernBridgeState = {
 function renderSection(
   current: WorkshopTavernInstallationInspectionV1,
   bridgeState: WorkshopTavernBridgeState = READY,
+  options: Readonly<{ inspectFailure?: Error; reportingAvailable?: boolean }> = {},
 ) {
   const terminals = new Set<(terminal: WorkshopTavernMutationTerminal) => void>();
   const cancellations = new Set<() => void>();
@@ -126,9 +128,14 @@ function renderSection(
     })),
     applyMaintenance: vi.fn(async (previewId: string) => ({ previewId, inspection: current })),
   };
+  if (options.inspectFailure !== undefined) fake.inspectInstallations.mockRejectedValueOnce(options.inspectFailure);
   const store = createWorkshopTavernMaintenanceStore(fake as unknown as WorkshopTavernBridgeClient);
   const onNavigateToPreview = vi.fn();
-  const { unmount } = render(<TavernMigrationSection onNavigateToPreview={onNavigateToPreview} store={store} />);
+  const { unmount } = render(
+    <DiagnosticsUploadAvailability available={options.reportingAvailable ?? false}>
+      <TavernMigrationSection onNavigateToPreview={onNavigateToPreview} store={store} />
+    </DiagnosticsUploadAvailability>,
+  );
   return {
     fake, store, unmount, onNavigateToPreview,
     cancel() {
@@ -371,6 +378,54 @@ describe('Settings › Migration section', () => {
       packages: [{ packageId: 'mod:pub.one', displayName: 'One' }],
       bridgeReleaseId: 'release-1',
       bridgeGeneration: 3,
+    });
+  });
+
+  describe('a failed check', () => {
+    afterEach(() => {
+      // Unmount first: the switch follows the stored preference.
+      cleanup();
+      writeErrorReportingPreference(false);
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    });
+
+    async function renderFailedCheck(reportingAvailable: boolean) {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>('not-captured');
+      setWorkshopClientRemoteReporter(reporter);
+      renderSection(inspection([]), READY, {
+        reportingAvailable,
+        inspectFailure: new WorkshopTavernBridgeActionError('host-incompatible', false, {
+          stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-http-error',
+        }, 'action_0123456789'),
+      });
+      return { reporter, alert: await screen.findByRole('alert') };
+    }
+
+    it('sends the failure under the diagnostic ID its copied report shows', async () => {
+      const clipboard = { text: '' };
+      vi.stubGlobal('navigator', { clipboard: { writeText: async (text: string) => { clipboard.text = text; } } });
+      const { reporter, alert } = await renderFailedCheck(true);
+      // The copy button's name belongs to @daoyuan/ui's diagnostics catalog, which the package keeps private.
+      await act(async () => { fireEvent.click(within(alert).getByRole('button', { name: 'Copy error' })); });
+      const copiedId = /^Diagnostic ID: (\S+)$/mu.exec(clipboard.text)?.[1];
+      reporter.settleAs('accepted');
+      const earlier = reporter.reports.length;
+
+      await act(async () => { fireEvent.click(within(alert).getByRole('switch')); });
+
+      expect(copiedId).toEqual(expect.any(String));
+      expect(reporter.reports.slice(earlier).map(({ failure }) => failure)).toEqual([expect.objectContaining({
+        failureId: copiedId, operation: 'tavern_inspect_installations',
+      })]);
+    });
+
+    it('offers no send when the deployment cannot report', async () => {
+      const { alert } = await renderFailedCheck(false);
+
+      expect(within(alert).queryByRole('switch')).not.toBeInTheDocument();
+      expect(within(alert).getByRole('button', { name: 'Copy error' })).toBeEnabled();
     });
   });
 

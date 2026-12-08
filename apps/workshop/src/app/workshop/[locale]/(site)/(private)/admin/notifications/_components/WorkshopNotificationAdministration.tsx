@@ -17,7 +17,7 @@ import { publisherAdministrationDetailRoute } from '@daoyuan/workshop-administra
 import { ManagementLoading } from '@daoyuan/workshop-administration/ui/management-loading';
 // The notification lists draw the shared administration list classes; the frame brings the tabs'.
 import '@daoyuan/workshop-administration/ui/administration-list.css';
-import { workshopMutationFailureFactsDetails } from '@daoyuan/workshop-client/shell/client-http';
+import { withWorkshopFailureUpload, workshopMutationFailureFactsDetails } from '@daoyuan/workshop-client/shell/client-http';
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
@@ -70,12 +70,25 @@ function NotificationAdministrationPersonLink({ publisherId, className, children
   return <NavigationLink className={className} href={href}>{children}</NavigationLink>;
 }
 
-/** A notification request's facts as the Workshop data error the administration states read. */
+const workshopDataErrors = new WeakMap<NotificationAdministrationFailureFacts, WorkshopDataError>();
+
+/**
+ * A notification request's facts as the Workshop data error the administration states read: one
+ * per failure, so every surface showing it, its report and its per-failure send share one
+ * diagnostic ID across renders.
+ */
 function workshopDataErrorOf(failure: NotificationAdministrationFailureFacts): WorkshopDataError {
+  const known = workshopDataErrors.get(failure);
+  if (known !== undefined) return known;
   const kind = failure.stage === 'response' || failure.stage === 'result' ? 'decode'
     : failure.status === null ? 'network' : 'http';
-  return new WorkshopDataError(kind, failure.code ?? 'Notification request failed', failure.status, failure.code, null, failure.failureId);
+  const error = new WorkshopDataError(kind, failure.code ?? 'Notification request failed', failure.status, failure.code, null, failure.failureId);
+  workshopDataErrors.set(failure, error);
+  return error;
 }
+
+/** How a failed administration request is filed, as the client reports an unavailable one. */
+const NOTIFICATION_REQUEST_REPORT = { subsystem: 'administration', operation: 'notification_request' } as const;
 
 /** The administration pages' own failure, sign-in and not-allowed states, in the frame. */
 function NotificationAdministrationDataFailure({ failure, onRetry }: ComponentProps<NotificationAdministrationHost['DataFailure']>) {
@@ -107,14 +120,19 @@ const workshopNotificationAdministrationHost: NotificationAdministrationHost = O
   StaleData: NotificationAdministrationStaleData,
   FailureDetails,
   useSessionKey: useWorkshopSessionKey,
-  describeFailure: workshopMutationFailureFactsDetails,
+  // Keyed on the failure's data error, so these details, the data failure states and the
+  // report share one reference; the upload sends the request's own error.
+  describeFailure: (failure, operation) => withWorkshopFailureUpload(
+    { ...workshopMutationFailureFactsDetails(failure, operation), error: failure },
+    workshopDataErrorOf(failure),
+    NOTIFICATION_REQUEST_REPORT,
+  ),
   readFailureId: readWorkshopFailureId,
   reportFailure: (error, context) => {
-    reportWorkshopClientFailure(error, {
-      subsystem: 'administration',
-      operation: 'notification_request',
-      ...context,
-    }, { logToConsole: false });
+    reportWorkshopClientFailure(workshopDataErrorOf(error), { ...NOTIFICATION_REQUEST_REPORT, ...context }, {
+      logToConsole: false,
+      capture: error,
+    });
   },
 });
 

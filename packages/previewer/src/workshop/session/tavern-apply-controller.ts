@@ -22,6 +22,7 @@ import {
 import {
   reportWorkshopTavernClientFailure,
   describeWorkshopTavernClientFailure,
+  workshopTavernClientFailureHandle,
   workshopTavernStateOutcome,
   type WorkshopLocalPreviewFailureDetails,
   type WorkshopTavernClientFailureOperation,
@@ -336,9 +337,13 @@ export class WorkshopTavernApplyController<
       failure = { error };
       const outcome = workshopTavernStateOutcome(error);
       const bridgeState = (this.#activeBridge ?? this.#bridgeClient)?.getSnapshot();
+      // A reported failure can also be sent on request, under the ID it was reported with.
+      const handle = failureId === null ? null : workshopTavernClientFailureHandle(error, TAVERN_FAILURE_OPERATIONS[action]);
       diagnostic = {
         ...describeWorkshopTavernClientFailure(error),
-        failureId,
+        failureId: handle?.failureId ?? failureId,
+        occurredAt: handle?.occurredAt ?? Date.now(),
+        upload: handle?.upload ?? null,
         operation: TAVERN_FAILURE_OPERATIONS[action],
         ...(outcome === null ? {} : { outcome }),
         ...(error instanceof WorkshopTavernBridgeActionError ? { hostEvidence: error.evidence } : {}),

@@ -13,6 +13,7 @@ const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, { wra
 const observability = vi.hoisted(() => ({
   reportWorkshopClientFailure: vi.fn(),
   reportWorkshopClientWatermark: vi.fn(),
+  workshopClientFailureHandle: vi.fn(() => ({ failureId: null, occurredAt: 0, upload: async () => 'unavailable' as const })),
 }));
 
 const privateArtifacts = vi.hoisted(() => ({

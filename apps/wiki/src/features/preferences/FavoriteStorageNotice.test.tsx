@@ -60,6 +60,29 @@ describe('FavoriteStorageNotice', () => {
     });
   });
 
+  it('copies the canonical storage report without stored content or a diagnostic ID', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    window.localStorage.setItem(FAVORITES_STORAGE_KEY, 'not json');
+    renderNotice();
+    await screen.findByRole('alert');
+
+    await user.click(within(screen.getByRole('alertdialog', { hidden: true }))
+      .getByRole('button', { name: 'Copy diagnostics', hidden: true }));
+
+    const report = String(writeText.mock.calls[0]?.[0]);
+    // 'not json' is 8 UTF-8 bytes.
+    expect(report.split('\n')).toEqual(expect.arrayContaining([
+      'App: wiki',
+      expect.stringMatching(/^Time \(UTC\): \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/u),
+      'Operation: read_favorites',
+      'Stored bytes: 8',
+      'Saved favorites: kept',
+    ]));
+    expect(report).not.toContain('Diagnostic ID');
+  });
+
   it('offers a reload, not a replacement, for favorites saved by a newer version', async () => {
     window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify({ schemaVersion: 9, data: [] }));
 

@@ -8,7 +8,11 @@ import { useEffect, useState } from 'react';
 
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 import { useToast } from '@daoyuan/ui/toast';
-import { LocalPreviewCopyFailureButton } from '@daoyuan/previewer/workshop/session/WorkshopPreviewFailureNotices';
+import { useDiagnosticsUploadAvailable } from '@daoyuan/ui/diagnostics-upload';
+import {
+  LocalPreviewCopyFailureButton,
+  LocalPreviewFailureUploadSwitch,
+} from '@daoyuan/previewer/workshop/session/WorkshopPreviewFailureNotices';
 
 const TAVERN_APPLY_TOAST_ID = 'workshop-tavern-apply';
 
@@ -19,6 +23,7 @@ export function TavernApplyFeedback({ preview }: Readonly<{
   const t = useTranslations(tavernSnapshotMessages);
   const { locale } = useLocale();
   const { showToast, closeToast } = useToast();
+  const uploadAvailable = useDiagnosticsUploadAvailable();
   const { operation } = preview.tavern;
   const feedbackOperation = operation.status === 'prepared' || operation.status === 'applying'
     ? `${operation.status}:${operation.preview.previewId}`
@@ -56,6 +61,9 @@ export function TavernApplyFeedback({ preview }: Readonly<{
       id: TAVERN_APPLY_TOAST_ID,
       // Marked so the phone page can keep it out of the way while a sheet or the ⋯ menu is open.
       message: <span data-tavern-apply-toast="">{message}</span>,
+      ...(operation.status === 'failed' && operation.diagnostic ? {
+        description: <LocalPreviewFailureUploadSwitch available={uploadAvailable} failure={operation.diagnostic} />,
+      } : {}),
       actions: operation.status === 'failed' && operation.diagnostic
         // The boards word it "Copy failure details", a plain outline button.
         ? <LocalPreviewCopyFailureButton failure={operation.diagnostic} idleIcon={false} label={t('copy_failure_details')} />
@@ -64,7 +72,7 @@ export function TavernApplyFeedback({ preview }: Readonly<{
       persistent: true,
       onDismiss: () => setDismissedOperation(feedbackOperation),
     });
-  }, [active, message, failed, operation, feedbackOperation, showToast, closeToast]);
+  }, [active, message, failed, operation, feedbackOperation, showToast, closeToast, uploadAvailable]);
 
   useEffect(() => () => closeToast(TAVERN_APPLY_TOAST_ID), [closeToast]);
 

@@ -68,7 +68,7 @@ function hasServerDigest(error: Error): boolean {
   }
 }
 
-type WorkshopClientFailureContext = Omit<WorkshopFailureContext, 'boundary' | 'level'>;
+export type WorkshopClientFailureContext = Omit<WorkshopFailureContext, 'boundary' | 'level'>;
 
 function capturedErrorFor(error: unknown): unknown {
   return typeof error === 'object' && error !== null ? capturedErrors.get(error) ?? error : error;
@@ -120,6 +120,41 @@ export function sendWorkshopClientFailure(
   return failureChannel.send(capturedError, () => (
     createBrowserFailure(capturedError, context, reportCaughtWorkshopBrowserFailure(error, context, false))
   ));
+}
+
+/**
+ * The reference a failure surface shows and the send that uploads it: the
+ * upload carries the same diagnostic ID, which is the server failure ID when
+ * the context supplies one.
+ */
+export type WorkshopClientFailureHandle = Readonly<{
+  failureId: string | null;
+  /** When the surface first described this failure, in epoch milliseconds. */
+  occurredAt: number;
+  upload: () => Promise<WorkshopClientFailureUpload>;
+}>;
+
+const failureHandles = new WeakMap<object, WorkshopClientFailureHandle>();
+
+/**
+ * One handle per error, so a surface that re-derives its details on every
+ * render keeps one diagnostic ID, time and upload identity for the failure.
+ * Nothing is sent until `upload` runs under the user's consent.
+ */
+export function workshopClientFailureHandle(
+  error: unknown,
+  context: WorkshopClientFailureContext,
+): WorkshopClientFailureHandle {
+  const key = typeof error === 'object' && error !== null ? error : null;
+  const previous = key === null ? undefined : failureHandles.get(key);
+  if (previous !== undefined) return previous;
+  const handle: WorkshopClientFailureHandle = {
+    failureId: reportCaughtWorkshopBrowserFailure(error, context, false),
+    occurredAt: Date.now(),
+    upload: () => sendWorkshopClientFailure(error, context),
+  };
+  if (key !== null) failureHandles.set(key, handle);
+  return handle;
 }
 
 /**

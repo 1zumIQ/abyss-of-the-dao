@@ -139,10 +139,11 @@ describe('DiffData', () => {
       .toBeInTheDocument();
     expect(alert).toHaveTextContent(t('reviewerrorview.noSubmissionOrPublicationTaskChangedRetryLaterIf'));
     expect(summary()).toBeInTheDocument();
-    // The diagnostic labels are workshop-observability's support report copy, which has no catalog.
+    // The diagnostic labels are the canonical failure report's fixed English labels, which have no catalog.
     fireEvent.click(within(alert).getByText(shell('failuredetails.line')));
-    expect(within(alert).getByText(/Diagnostic ID:/u)).toHaveTextContent(failureId);
-    expect(within(alert).getByText(/Error code/u)).toHaveTextContent('SERVICE_UNAVAILABLE');
+    const report = within(alert).getByText(/Diagnostic ID:/u);
+    expect(report).toHaveTextContent(`Diagnostic ID: ${failureId}`);
+    expect(report).toHaveTextContent('Code: SERVICE_UNAVAILABLE');
   });
 
   it('recovers a failed read on retry', async () => {
