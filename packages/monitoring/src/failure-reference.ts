@@ -118,6 +118,8 @@ export const DAOYUAN_FAILURE_TAGS = {
   reason: 'daoyuan.reason',
   /** The known state effect: nothing sent, committed, partial or unknown. */
   outcome: 'daoyuan.outcome',
+  /** The Worker isolate that ran the invocation; joins the invocations one isolate ran together. */
+  isolateId: 'daoyuan.isolate_id',
 } as const;
 
 export type DaoYuanFailureTagInput = Readonly<Partial<Record<keyof typeof DAOYUAN_FAILURE_TAGS, unknown>>>;

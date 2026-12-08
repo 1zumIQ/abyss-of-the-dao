@@ -1,7 +1,8 @@
 # ADR: One failure reporting contract across DaoYuan runtimes
 
 > Status: Accepted. Rules 1–4 and 6 are implemented; rule 5's checks and the
-> gaps under "Follow-up" are tracked there.
+> gaps under "Follow-up" are tracked there. Platform terminations were
+> addressed on 2026-12-08.
 >
 > Date: 2026-12-08
 >
@@ -127,6 +128,13 @@ These gaps remain and are out of this change's scope:
   server's `handle_next_request` record, because the render digest is not
   recorded on either side.
 - **Platform terminations** (`exceededMemory`, `exceededCpu`, cross-request
-  promises) carry no application operation or co-resident request.
+  promises): addressed. Background entry points and Workflow steps log a
+  `daoyuan.invocation.start` record that stays with an invocation the runtime
+  ends; every failure record and Worker Sentry event carries the isolate ID and
+  the isolate's other in-flight invocations; lint rejects a Promise stored at
+  isolate scope. See [runtime terminations](../operations/observability.md#runtime-terminations).
+  What remains is platform-bound: workerd exposes no heap figure, and fetch
+  invocations, which write no start record, are found as co-resident only
+  through those lists and their shared end time.
 - **Copied reports** use about eleven formatters with different labels; they
   should share one canonical block with the reference, release and cause chain.

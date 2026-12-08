@@ -21,6 +21,7 @@ const projects: Readonly<Record<string, readonly string[]>> = {
     'check-affected',
     'development-launchers',
     'development-ports',
+    'eslint-isolate-state',
     'module-boundaries',
     'playwright-selection',
     'react-compiler-lint',

@@ -595,6 +595,96 @@ measured logging time, not the failed operation. Failure IDs, safe classificatio
 and the deepest failed phase's `error.durationMs` remain in the existing structured
 log. Correlate that log with operation spans using its invocation and trace IDs.
 
+### Runtime terminations
+
+When Cloudflare ends an invocation for its memory, CPU or wall-time limit, no
+application code runs: no `catch`, `finally` or failure record. The record has
+to exist before the termination. Findings from the Production terminations of
+December 2026 and a local workerd check:
+
+**What the platform keeps.**
+
+- The invocation event: `$workers.outcome` (`exceededMemory`, `exceededCpu`,
+  `exceededWallTime`, `canceled`), `$workers.cpuTimeMs`, `$workers.wallTimeMs`,
+  `$workers.entrypoint`, `$workers.eventType`, `$workers.scriptVersion.id`,
+  `$metadata.requestId` and `$metadata.traceId`. Its trigger identity is the
+  request URL, the Workflow `$workers.instanceId`, the Durable Object
+  `$workers.durableObjectId`, or the Queue `$workers.event.queue` and
+  `$workers.event.batchSize`. RPC invocations list only method names
+  (`$workers.event.rpcMethods.*`, such as `run`, `runStep` and `do`), never a
+  step name or argument.
+- A native `Worker exceeded memory limit.` log and a Workers Issue with the same
+  `$metadata.requestId`.
+- **Every log the invocation wrote before it ended.** A Script Review Workflow
+  invocation that ended with `exceededMemory` on December 3 still carries its
+  earlier `script_review.classifier_call` record.
+- **Co-residence only by timing.** No log, Tail Worker event or trace names the
+  isolate. Ending an isolate ends all of its invocations at once: on December 3
+  at 06:53:57.822 UTC a publication Workflow `run` ended with `exceededMemory`
+  and its in-flight `WorkshopPublicationStepEntrypoint.runStep` (12 s CPU) ended
+  `canceled` at the same millisecond. A shared end time is strong evidence but
+  not proof, and work that finished earlier, for example a request that filled
+  an isolate cache, leaves no such trace. `exceededCpu` and `exceededWallTime`
+  end only the one invocation; the rest of the isolate keeps running.
+- **No heap figure.** In workerd `process.memoryUsage()` returns zeros, and
+  `performance.memory` and `measureUserAgentSpecificMemory()` do not exist, so a
+  heap watermark cannot be recorded. Memory per operation is measured offline,
+  as #705 and #707 did.
+- Traces fill the gap only when sampled: Production samples 10%, and the
+  December 3 publication termination has no spans.
+
+**What the Workers now record.** `@daoyuan/monitoring/invocation` gives each
+isolate a random `isolateId` on its first observed invocation and lists the
+invocations it is running:
+
+- Background entry points announce themselves with one
+  `daoyuan.invocation.start` record: Workflow `run` replays (`trigger:
+  workflow`), every Workflow step callback (`workflow_step`, with the step
+  name, Workflow instance, work item and attempt), publication step RPCs
+  (`rpc`), Queue batches (the queue, the message when the batch has one, and
+  the batch size), Cron passes, Agent alarms (the attempt the Agent is
+  addressed by) and the Wiki catalog pointer alarm and page refresh. A step
+  callback reaches the Worker over RPC, outside the async context of the `run`
+  that declared it (checked in workerd), so each step binds its identity with
+  `markWorkflowStep`.
+- Fetch invocations write no start record: Workers Logs already has their URL,
+  and one record per request would add about 2.8 million Workers Logs events a
+  week across the Wiki and Workshop. They are still listed as in flight until
+  their Response is returned. The week to December 8 had about 5,000 background
+  invocations, plus one start record per executed Workflow step.
+- `traceOperation`, and through it `runFailurePhase`, lists the application
+  operation each invocation is running. No log is written for it.
+- Every failure record carries `invocation`: the isolate ID and age, the
+  invocation's trigger, operation, work item and running operations, and up to
+  eight other invocations in flight in the isolate with their path or
+  operation, work item and age. Workshop's `workshop.failure` records add it
+  beside `exception`; records that spread `readRuntimeFailureFacts` (Wiki,
+  notifications, applause, auth, IP badge) include it. A Redis deadline missed
+  because another request held the CPU (#695) now names that request.
+- Worker Sentry events carry the `daoyuan.isolate_id` tag and the same
+  `invocation` context.
+
+An invocation the runtime canceled never runs its cleanup, so the list drops an
+entry after 30 minutes and keeps at most 256.
+
+**Finding the operation of a terminated invocation.**
+
+1. Find the terminations: `$workers.outcome` starts with `exceeded`, with
+   `$metadata.requestId`, `$workers.entrypoint` and the timestamp.
+2. Its operation: events with that `$metadata.requestId` and `event =
+   daoyuan.invocation.start`. `invocation.operation`, `.workItemId`,
+   `.executionId` and `.attempt` name the work; `invocation.coResident` lists
+   what else the isolate was running when it started.
+3. Its isolate: events with the same `invocation.isolateId` in the minutes
+   before the termination, which are the other invocations' start and failure
+   records. Fetch invocations write no record unless they fail; find them as
+   invocation events ending at the termination's timestamp with outcome
+   `canceled`, and in the `invocation.coResident` lists of the records above.
+4. Sentry: `daoyuan.isolate_id:<id>`.
+
+A Workflow invocation that has a start record but none for a step ended in its
+`run` code or in platform bookkeeping between steps (#861).
+
 ### Expected Response Store misses in R2 spans
 
 Wiki and Workshop use Vinext's self-contained Response Store. Each binding read

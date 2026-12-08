@@ -7,6 +7,7 @@ import {
 } from 'cloudflare:workers';
 import { NonRetryableError } from 'cloudflare:workflows';
 import { instrumentWorkflowWithSentry } from '@sentry/cloudflare';
+import { markWorkflowStep, runInvocation } from '@daoyuan/monitoring/invocation';
 
 import { validationExecutionWorkflowInputCodec } from '@daoyuan/validation/domain';
 import {
@@ -62,7 +63,7 @@ async function runStep(
   identity: WorkflowFailureIdentity,
   operation: typeof executeValidationRunOperation,
 ) {
-  return step.do(name, { retries: RETRIES }, async (context) => {
+  return step.do(name, { retries: RETRIES }, markWorkflowStep({ operation: name, ...identity }, async (context) => {
     const finalAttempt = context.attempt > RETRIES.limit;
     try {
       return await operation(validationRunId, identity.executionId, context.attempt, finalAttempt);
@@ -74,7 +75,7 @@ async function runStep(
       }
       throw error;
     }
-  });
+  }));
 }
 
 class WorkshopValidationWorkflowBase extends WorkflowEntrypoint<
@@ -105,22 +106,27 @@ class WorkshopValidationWorkflowBase extends WorkflowEntrypoint<
       reportFailure(error, identity);
       throw error;
     }
-    return runValidationWorkflow({
-      execute: () => runStep(
-        step,
-        'execute validation run',
-        validationRunId,
-        identity,
-        executeValidationRunOperation,
-      ),
-      settle: () => runStep(
-        step,
-        'settle validation run',
-        validationRunId,
-        identity,
-        settleValidationRunOperation,
-      ),
-    });
+    // Each replay of the run is an invocation of its own, which a runtime termination may end.
+    return runInvocation(
+      { trigger: 'workflow', operation: 'run_validation_workflow', ...identity },
+      () => runValidationWorkflow({
+        execute: () => runStep(
+          step,
+          'execute validation run',
+          validationRunId,
+          identity,
+          executeValidationRunOperation,
+        ),
+        settle: () => runStep(
+          step,
+          'settle validation run',
+          validationRunId,
+          identity,
+          settleValidationRunOperation,
+        ),
+      }),
+      { announce: true },
+    );
   }
 }
 
