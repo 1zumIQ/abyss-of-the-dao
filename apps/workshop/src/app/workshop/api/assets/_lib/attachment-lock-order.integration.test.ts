@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { drizzleDraftAdmission } from '@daoyuan/editor/authoring/server/drizzle-draft-admission';
 import { applyDraftUpdate } from '@daoyuan/editor/authoring/server/drizzle-draft-write';
@@ -92,6 +92,10 @@ beforeEach(async () => {
     },
     () => authoringIds.next().value!,
   ));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 function inLoggedTransaction<Result>(
@@ -254,6 +258,9 @@ describe('Editor and Assets private image attachment transactions', () => {
   });
   it('rolls back attachment when the database deadline elapsed after its timestamp was captured',
     async () => {
+      // PGlite reads clock_timestamp() from Date, so one controlled clock
+      // orders the captured timestamp, the seeded upload and the deadline.
+      vi.useFakeTimers({ toFake: ['Date'] });
       const attachedAt = new Date();
       const uploadDeadlineAt = new Date(attachedAt.getTime() + 2_000);
       await seedReadyPrivateImage({
@@ -295,9 +302,7 @@ describe('Editor and Assets private image attachment transactions', () => {
         object_reference_count: 0,
         asset_identity_count: 0,
       }]);
-      await new Promise<void>((resolve) => {
-        setTimeout(resolve, Math.max(0, uploadDeadlineAt.getTime() - Date.now() + 10));
-      });
+      vi.setSystemTime(uploadDeadlineAt);
 
       await expect(inTransaction((transaction) => createImageService(attachedAt).attachImage(
         admin,
