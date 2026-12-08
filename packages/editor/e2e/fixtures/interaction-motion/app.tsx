@@ -40,7 +40,7 @@ const baseDashboard = {
     removedAt: null,
     latestRelease: mixedStatus && index === 1 ? {
       releaseId: '019b1022-8a8e-7a86-96e8-3d458ac39008',
-      version: '2.4.0-rc.1+workshop.preview',
+      version: '20260718.20260719.20260720',
       publishedAt: '2026-07-18T00:00:00.000Z',
     } : null,
     latestRejection: null,

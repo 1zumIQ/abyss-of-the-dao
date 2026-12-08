@@ -199,6 +199,7 @@
   color: var(--text-muted);
   font-size: var(--text-sm);
   line-height: 1.7;
+  overflow-wrap: anywhere;
 }
 
 .c-pub-note a {

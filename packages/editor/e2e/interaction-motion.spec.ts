@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { compileFixtureStyles, startStaticReactSpa, type StaticReactSpa } from '@daoyuan/config/testing/browser-fixture';
+import { expectContainedHorizontally, expectDisjoint } from '@daoyuan/config/testing/browser-geometry';
 import { translate, type Locale, type LocalizedMessages, type MessageParameters } from '@daoyuan/i18n/core';
 import { uiMessages } from '@daoyuan/ui/messages';
 
@@ -222,11 +223,33 @@ test('desktop dashboard aligns mixed publication progress with the current statu
       const progressBounds = await progress.boundingBox();
       expect(Math.abs(progressBounds!.x - headingBounds!.x)).toBeLessThan(2);
     }
-    // The fixture's long pre-release version and its row's update time.
-    const version = await works.getByText('v2.4.0-rc.1+workshop.preview', { exact: true }).boundingBox();
+    // The fixture's long stable version and its row's update time.
+    const version = await works.getByText('v20260718.20260719.20260720', { exact: true }).boundingBox();
     const updated = await works.locator('time[datetime="2026-07-19T01:00:00.000Z"]').boundingBox();
     expect(version!.x + version!.width).toBeLessThan(updated!.x);
   }
+});
+
+test('a long published version keeps the read-only badge visible on narrow work cards', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.goto(`${fixture.origin}/?mobile-shell&mixed-status`);
+  const version = page.getByText('v20260718.20260719.20260720', { exact: true });
+  const readOnly = page.getByText(dashboard('readOnlyVersion'), { exact: true });
+  await expect(version).toBeVisible();
+  await expect(readOnly).toBeVisible();
+  await expectDisjoint(version, readOnly);
+});
+
+test('narrow dashboards show both page buttons in full', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.goto(`${fixture.origin}/?mobile-shell&large-dashboard`);
+  const pages = page.getByRole('navigation', { name: dashboard('authoringdashboard.workPages') });
+  const next = pages.getByRole('button', { name: dashboard('authoringdashboard.nextPage') });
+  await pages.scrollIntoViewIfNeeded();
+  await expectContainedHorizontally(pages.getByRole('button', { name: dashboard('authoringdashboard.previousPage') }), pages);
+  await expectContainedHorizontally(next, pages);
+  await next.click();
+  await expect(pages.getByText(dashboard('authoringdashboard.pageCount', { value1: 2, value2: 3 }))).toBeVisible();
 });
 
 for (const reducedMotion of ['no-preference', 'reduce'] as const) {

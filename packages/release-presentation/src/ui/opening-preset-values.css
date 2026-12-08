@@ -1,4 +1,4 @@
-.c-opening-values { display: grid; gap: var(--space-6); min-width: 0; }
+.c-opening-values { display: grid; gap: var(--space-6); min-width: 0; overflow-wrap: anywhere; }
 .c-opening-values section { display: grid; gap: var(--space-3); min-width: 0; }
 .c-opening-values h2, .c-opening-values h3 { margin: 0; }
 .c-opening-values h2 { font-size: var(--text-lg); }
