@@ -24,12 +24,8 @@ import {
   type WorkshopDatasetFixture,
 } from '@/shared/testing/workshop-datasets';
 
-// This file reads published Datasets: the deployment's source switch selects `kv`
-// before the catalog platform loads, and its store is an in-memory namespace.
-const harness = vi.hoisted(() => {
-  vi.stubEnv('DAOYUAN_WIKI_DATASET_SOURCE', 'kv');
-  return { store: null as MemoryWikiDatasetStore | null };
-});
+// The Wiki reads published Datasets; this file's namespace is in memory.
+const harness = vi.hoisted(() => ({ store: null as MemoryWikiDatasetStore | null }));
 vi.mock('#wiki/provider/wiki-datasets', () => ({
   createWikiDatasetReadStore: () => ({
     getPointer: () => harness.store!.getPointer(),
@@ -95,7 +91,6 @@ function entryParams(index: number) {
 beforeEach(() => {
   cacheLife.mockReset();
   vi.unstubAllEnvs();
-  vi.stubEnv('DAOYUAN_WIKI_DATASET_SOURCE', 'kv');
   vi.stubEnv('NEXT_PUBLIC_SITE_URL', SITE);
   harness.store = createMemoryWikiDatasetStore();
   publishWorkshopDatasets(harness.store, [template]);

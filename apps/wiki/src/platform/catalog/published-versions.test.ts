@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DEFAULT_VERSION_KEY, PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
+import { builtinWikiDatasetId } from '@daoyuan/content/wiki-dataset/identity';
 import {
   WikiDatasetUnavailableError,
   type PinnedWikiCatalog,
@@ -53,18 +54,16 @@ describe('the registered and published version rule', () => {
     ] } as unknown as PinnedWikiCatalog)).toEqual(['v49', 'v55']);
   });
 
-  it('publishes every registered version on deployment assets', async () => {
-    const versions = createPublishedVersions(null);
-    await expect(versions.list()).resolves.toEqual(PUBLISHED_VERSION_KEYS);
+  it('normalizes the route segment of a listed version', async () => {
+    const versions = createPublishedVersions(readerListing(['builtin:v53']).reader);
     await expect(versions.require('V53')).resolves.toBe('v53');
   });
 
   it('answers an unregistered version with a 404 kept out of the response cache', async () => {
-    for (const versions of [createPublishedVersions(null), createPublishedVersions(readerListing(['builtin:v55']).reader)]) {
-      cacheLife.mockReset();
-      await expect(versions.require('v99')).rejects.toThrow('NEXT_NOT_FOUND');
-      expect(cacheLife).toHaveBeenCalledWith({ stale: 0, revalidate: 0, expire: 0 });
-    }
+    const { reader, manifestLoads } = readerListing(['builtin:v55']);
+    await expect(createPublishedVersions(reader).require('v99')).rejects.toThrow('NEXT_NOT_FOUND');
+    expect(cacheLife).toHaveBeenCalledWith({ stale: 0, revalidate: 0, expire: 0 });
+    expect(manifestLoads).toEqual([]);
   });
 
   it('answers a registered version the catalog does not list with a stored 404', async () => {
@@ -80,10 +79,9 @@ describe('the registered and published version rule', () => {
 
   it('leaves a version the route already rejects to that route in a static-route layout', async () => {
     const { reader, manifestLoads } = readerListing(['builtin:v55']);
-    for (const versions of [createPublishedVersions(null), createPublishedVersions(reader)]) {
-      await expect(versions.ofStaticRoute('v99')).resolves.toBeNull();
-      await expect(versions.ofStaticRoute('v55')).resolves.toBe('v55');
-    }
+    const versions = createPublishedVersions(reader);
+    await expect(versions.ofStaticRoute('v99')).resolves.toBeNull();
+    await expect(versions.ofStaticRoute('v55')).resolves.toBe('v55');
     expect(cacheLife).not.toHaveBeenCalled();
     expect(manifestLoads).toEqual(['builtin:v55']);
     // Registered but unlisted is this layout's own stored 404.
@@ -100,7 +98,7 @@ describe('the registered and published version rule', () => {
   });
 
   it('lands on a published preference, else the default, else the newest published version', async () => {
-    const all = createPublishedVersions(null);
+    const all = createPublishedVersions(readerListing(PUBLISHED_VERSION_KEYS.map(builtinWikiDatasetId)).reader);
     await expect(all.landing('v49')).resolves.toBe('v49');
     await expect(all.landing('latest')).resolves.toBe(DEFAULT_VERSION_KEY);
     await expect(all.landing(undefined)).resolves.toBe(DEFAULT_VERSION_KEY);

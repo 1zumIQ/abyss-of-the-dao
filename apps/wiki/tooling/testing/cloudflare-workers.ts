@@ -1,41 +1,49 @@
-import fs from 'node:fs/promises';
+import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
+import {
+  createMemoryWikiDatasetStore,
+  listProducedWikiDatasets,
+  producedWikiDatasetValues,
+  type MemoryWikiDatasetStore,
+} from '@daoyuan/data/testing/wiki-dataset-store';
+import { produceBuiltinWikiDatasets } from '@daoyuan/data/wiki-datasets';
 
-import { catalogDataPath } from '@daoyuan/data/paths';
-import { normalizeRegisteredVersionKey } from '@daoyuan/content/versioning';
+/**
+ * `cloudflare:workers` under Vitest. The Wiki reads its catalog from the
+ * `WIKI_DATASETS` namespace through the `WIKI_CATALOG_POINTER` object; here
+ * both answer from a namespace that holds the builtin Dataset of every
+ * published version and a catalog that lists them, produced from the
+ * generated catalog on the first read. A suite that publishes its own
+ * catalog mocks `#wiki/provider/wiki-datasets` instead.
+ */
 
-const CATALOG_SEARCH_ASSET = /^\/_daoyuan\/catalog-search\/(v[0-9]+)\/(manifest|(?:characters|lore|fortunes)\.(?:orama|legacy))\.json$/u;
+const FIXTURE_SOURCE_REVISION = '0'.repeat(40);
 
-async function fetchCatalogSearchAsset(input: RequestInfo | URL): Promise<Response> {
-  const match = CATALOG_SEARCH_ASSET.exec(new URL(
-    input instanceof Request ? input.url : String(input),
-  ).pathname);
-  const version = normalizeRegisteredVersionKey(match?.[1]);
-  const resource = match?.[2];
-  if (!version || !resource) return new Response(null, { status: 404 });
+let builtinCatalog: Promise<MemoryWikiDatasetStore> | undefined;
 
-  try {
-    const bytes = await fs.readFile(catalogDataPath(
-      'generated',
-      'catalog',
-      version,
-      'search',
-      `${resource}.json`,
-    ));
-    return new Response(Uint8Array.from(bytes), {
-      headers: { 'Content-Type': 'application/json' },
-    });
-  } catch (error) {
-    if (
-      error instanceof Error
-      && 'code' in error
-      && error.code === 'ENOENT'
-    ) {
-      return new Response(null, { status: 404 });
-    }
-    throw error;
-  }
+function namespace(): Promise<MemoryWikiDatasetStore> {
+  builtinCatalog ??= produceBuiltinWikiDatasets({
+    versions: PUBLISHED_VERSION_KEYS,
+    sourceRevision: () => FIXTURE_SOURCE_REVISION,
+  }).then((produced) => {
+    const store = createMemoryWikiDatasetStore(producedWikiDatasetValues(produced));
+    store.publish(listProducedWikiDatasets(produced));
+    return store;
+  });
+  return builtinCatalog;
+}
+
+async function get(key: string): Promise<string | null>;
+async function get(keys: string[]): Promise<Map<string, string | null>>;
+async function get(keys: string | string[]): Promise<string | null | Map<string, string | null>> {
+  const { values } = await namespace();
+  return typeof keys === 'string'
+    ? values.get(keys) ?? null
+    : new Map(keys.map((key) => [key, values.get(key) ?? null]));
 }
 
 export const env = Object.freeze({
-  ASSETS: Object.freeze({ fetch: fetchCatalogSearchAsset }),
+  WIKI_DATASETS: Object.freeze({ get }),
+  WIKI_CATALOG_POINTER: Object.freeze({
+    getByName: () => Object.freeze({ read: async () => (await namespace()).pointer }),
+  }),
 });

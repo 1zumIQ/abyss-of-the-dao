@@ -6,18 +6,23 @@ import type { VersionKey } from '@daoyuan/content/versioning';
 import { createCatalogReader } from '@/shared/catalog/reader';
 import type { CatalogSearchResourceLocator, SearchResourceLocator } from '@/shared/search/search-http';
 import type { CatalogSearchSession } from '@/shared/search/search-session';
-import { parseWikiDatasetSourceConfig, type WikiDatasetSource } from '@/platform/datasets/config';
-import { createWikiDatasetReader, type WikiDatasetReader } from '@daoyuan/data/dataset-reader';
+import {
+  createDatasetCatalogSource,
+  createWikiDatasetReader,
+  type WikiDatasetReader,
+} from '@daoyuan/data/dataset-reader';
 import type { CatalogSearchAssets } from '@daoyuan/data/search';
 import type { CatalogSource } from '@daoyuan/data/server/catalog';
 import { parseWikiProviderAssetOriginConfig } from '#wiki/provider/assets';
 import { createWikiDatasetReadStore } from '#wiki/provider/wiki-datasets';
 
 import {
-  deploymentAssetsCatalogBackend,
-  publishedDatasetsCatalogBackend,
-  type WikiCatalogBackend,
-} from './catalog-backend';
+  createCurrentDatasetSearchAssets,
+  createDatasetSearchResourceLocator,
+  createWorkshopSearchResourceLocator,
+  loadCatalogWorkshopSearchSession,
+  loadDatasetSearchSession,
+} from './dataset-search';
 import { createPublishedVersions, type PublishedVersions } from './published-versions';
 import { catalogRequestLoads, catalogRequestSlot } from './request-scope';
 import { createWorkshopDatasets, type WorkshopDatasets } from './workshop-datasets';
@@ -25,33 +30,19 @@ import { createWorkshopDatasets, type WorkshopDatasets } from './workshop-datase
 export { notFoundOutsideRouteDomain } from './response-cache';
 export type { WorkshopCitedEntry, WorkshopEntry } from './workshop-datasets';
 
-function requireDatasetSource(source: WikiDatasetSource | null): WikiDatasetSource {
-  if (source === null) throw new Error('DAOYUAN_WIKI_DATASET_SOURCE must be unset, "assets" or "kv"');
-  return source;
-}
+/** The published Datasets, read with one pinned catalog per request. */
+const reader: WikiDatasetReader = createWikiDatasetReader({
+  store: createWikiDatasetReadStore({ requestState: catalogRequestSlot }),
+  request: catalogRequestLoads,
+});
 
-/** Where this deployment reads its catalog, chosen once by its source switch. */
-export const wikiDatasetSource: WikiDatasetSource = requireDatasetSource(
-  parseWikiDatasetSourceConfig(process.env).source,
-);
-
-/** The published Datasets, read with one pinned catalog per request, or deployment assets. */
-const backend: WikiCatalogBackend = wikiDatasetSource === 'kv'
-  ? publishedDatasetsCatalogBackend(createWikiDatasetReader({
-    store: createWikiDatasetReadStore({ requestState: catalogRequestSlot }),
-    request: catalogRequestLoads,
-  }))
-  : deploymentAssetsCatalogBackend();
-
-/** The published Dataset reader; only a `kv` deployment has one. */
+/** The published Dataset reader. */
 export function requireWikiDatasetReader(): WikiDatasetReader {
-  const { datasetReader } = backend;
-  if (datasetReader === null) throw new Error('This deployment reads its catalog from deployment assets');
-  return datasetReader;
+  return reader;
 }
 
 /** The "registered and published" version rule over the request's catalog. */
-export const wikiPublishedVersions: PublishedVersions = createPublishedVersions(backend.datasetReader);
+export const wikiPublishedVersions: PublishedVersions = createPublishedVersions(reader);
 
 /** The versions the Wiki lists, oldest first. */
 export const loadPublishedVersionKeys = wikiPublishedVersions.list;
@@ -64,15 +55,11 @@ export const loadPublishedVersionKeys = wikiPublishedVersions.list;
 export const requirePublishedVersion = wikiPublishedVersions.require;
 export const publishedVersionOfStaticRoute = wikiPublishedVersions.ofStaticRoute;
 
-/**
- * Workshop content of the request's catalog. A deployment that reads
- * deployment assets publishes none: its routes answer a 404 that is never
- * stored and sitemaps list nothing for it.
- */
-export const wikiWorkshopDatasets: WorkshopDatasets = createWorkshopDatasets(backend.datasetReader);
+/** Workshop content of the request's catalog. */
+export const wikiWorkshopDatasets: WorkshopDatasets = createWorkshopDatasets(reader);
 
 /** The catalog this deployment renders. */
-export const wikiCatalogSource: CatalogSource = backend.catalogSource;
+export const wikiCatalogSource: CatalogSource = createDatasetCatalogSource(reader);
 
 /** The origin this deployment projects catalog images through. */
 export function wikiCatalogAssetOrigin(): string | null {
@@ -92,29 +79,23 @@ export const wikiCatalog = createCatalogReader({
 });
 
 /** Search resources of the catalog the current request reads. */
-export const wikiCatalogSearchAssets: CatalogSearchAssets = backend.searchAssets;
+export const wikiCatalogSearchAssets: CatalogSearchAssets = createCurrentDatasetSearchAssets(reader);
 
-/**
- * Search resources by URL token: the compiled search revision on deployment
- * assets, the Dataset manifest revision on published Datasets.
- */
-export const wikiCatalogSearchResources: CatalogSearchResourceLocator = backend.searchResources;
+/** Search resources by URL token, the version's Dataset manifest revision. */
+export const wikiCatalogSearchResources: CatalogSearchResourceLocator = createDatasetSearchResourceLocator(reader);
 
 /** The search session a page of this version hands the browser. */
 export async function loadCatalogSearchSession(version: VersionKey): Promise<CatalogSearchSession> {
-  return backend.loadSearchSession(version);
+  return loadDatasetSearchSession(reader, version);
 }
 
-/**
- * Workshop search resources by URL token, the search manifest revision. A
- * deployment that reads deployment assets publishes none.
- */
-export const wikiWorkshopSearchResources: SearchResourceLocator = backend.workshopSearchResources;
+/** Workshop search resources by URL token, the search manifest revision. */
+export const wikiWorkshopSearchResources: SearchResourceLocator = createWorkshopSearchResourceLocator(reader);
 
 /**
  * The search session a Workshop list hands the browser; null when the
- * request's catalog publishes no Workshop search, and on deployment assets.
+ * request's catalog publishes no Workshop search.
  */
 export async function loadWorkshopListSearchSession(scope: WikiEntrySearchScope): Promise<CatalogSearchSession | null> {
-  return backend.loadWorkshopListSearchSession(scope);
+  return loadCatalogWorkshopSearchSession(reader, scope);
 }
