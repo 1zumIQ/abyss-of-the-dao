@@ -76,8 +76,8 @@ export function validateApplauseCanonicalName(name: string): void {
     if (!encoded || decodeURIComponent(encoded) !== name || encoded.includes('/')) {
       throw new Error('unstable path segment');
     }
-  } catch {
-    throw new Error(`Unencodable applause canonical name: ${JSON.stringify(name)}`);
+  } catch (error) {
+    throw new Error(`Unencodable applause canonical name: ${JSON.stringify(name)}`, { cause: error });
   }
 }
 

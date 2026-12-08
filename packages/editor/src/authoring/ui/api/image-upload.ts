@@ -71,8 +71,8 @@ async function validateSourceImageBeforeUpload(file: File): Promise<void> {
   let bitmap: ImageBitmap;
   try {
     bitmap = await createImageBitmap(file);
-  } catch {
-    throw new WorkshopAuthoringValidationError('IMAGE_DIMENSIONS_UNREADABLE');
+  } catch (error) {
+    throw new WorkshopAuthoringValidationError('IMAGE_DIMENSIONS_UNREADABLE', undefined, { cause: error });
   }
   try {
     const metadata = workshopSourceImageMetadataSchema.safeParse({

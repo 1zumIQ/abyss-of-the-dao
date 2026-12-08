@@ -94,8 +94,8 @@ function notificationDeploymentInputPath(target: DeploymentTarget, root = projec
 
 async function readDeploymentInput(target: DeploymentTarget, root: string): Promise<DeploymentInput> {
   const inputPath = notificationDeploymentInputPath(target, root);
-  await access(inputPath, constants.R_OK).catch(() => {
-    throw new Error(`Missing untracked deployment input: ${inputPath}`);
+  await access(inputPath, constants.R_OK).catch((error: unknown) => {
+    throw new Error(`Missing untracked deployment input: ${inputPath}`, { cause: error });
   });
   return parseDeploymentInput(target, parseDotenv(await readFile(inputPath, 'utf8')));
 }

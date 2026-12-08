@@ -337,9 +337,10 @@ function readWorkshopDymodPublicKeyRegistry(
     if (raw !== undefined && raw !== '') {
       try {
         input = JSON.parse(raw) as unknown;
-      } catch {
+      } catch (error) {
         throw new Error(
           'Workshop controller public key registry is invalid',
+          { cause: error },
         );
       }
     }
