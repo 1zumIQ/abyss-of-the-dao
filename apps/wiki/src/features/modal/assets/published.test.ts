@@ -13,12 +13,17 @@ import {
 import { produceBuiltinWikiDatasets, type ProducedBuiltinWikiDataset } from '@daoyuan/data/wiki-datasets';
 
 import {
-  modalAssetsManifestSchema,
+  modalCharacterAssetCodec,
   wikiCatalogAssetReferenceSchema,
 } from '@/features/modal/assets/contracts';
-import { generateModalCatalogAssets, type GeneratedModalCatalogAssets } from '@/features/modal/assets/generate';
-import { resolveModalCharacterAssetData } from '@/features/modal/assets/manifest';
-import { modalAssetsManifest } from '@/features/modal/assets/generated/manifest';
+import {
+  loadModalCatalogIndexes,
+  projectModalCharacterAsset,
+  projectModalLinksAsset,
+  requireModalVersionIndex,
+  type ModalCatalogIndexes,
+} from '@/features/modal/assets/projection';
+import { generatedCatalogSource } from '@daoyuan/data/server';
 
 import {
   getPublishedModalCharacterAssetResponse,
@@ -31,7 +36,7 @@ const gitRevision = '0123456789abcdef0123456789abcdef01234567';
 const assetOrigin = 'https://assets.example';
 
 let produced: readonly ProducedBuiltinWikiDataset[];
-let generated: GeneratedModalCatalogAssets;
+let generatedIndexes: ModalCatalogIndexes;
 let memory: MemoryWikiDatasetStore;
 let catalogRevision: string;
 let context: PublishedModalAssetContext;
@@ -50,7 +55,7 @@ async function serve(pathname: string): Promise<Response> {
 
 beforeAll(async () => {
   produced = await produceBuiltinWikiDatasets({ sourceRevision: () => gitRevision });
-  generated = await generateModalCatalogAssets({ assetOrigin });
+  generatedIndexes = await loadModalCatalogIndexes(generatedCatalogSource, PUBLISHED_VERSION_KEYS);
 }, 120_000);
 
 beforeEach(() => {
@@ -60,63 +65,80 @@ beforeEach(() => {
 });
 
 describe('published Modal assets', () => {
-  it('resolve every route as the generated manifest does, with pinned references to the same bodies', async () => {
-    const generatedBodies = new Map(generated.assets.map(({ pathname, body }) => [pathname, body]));
-    const linksServed = new Map<string, string>();
-    const routeNames = Object.keys(modalAssetsManifest.routes);
-    expect(modalAssetsManifestSchema.safeParse(generated.manifest).success).toBe(true);
-
+  it('serve every character of every version as the generated catalog projects it', async () => {
     for (const version of PUBLISHED_VERSION_KEYS) {
-      const bucket = generated.manifest.versions[version];
-      for (const name of [...routeNames, '不存在的人物', 'toString']) {
-        const published = await resolvePublishedModalCharacterAsset(context, version, name);
-        const deployed = resolveModalCharacterAssetData(version, name);
-        if (deployed === null || deployed.kind === 'missing-in-version') {
-          expect(published).toEqual(deployed);
-          continue;
-        }
-        expect(published).toMatchObject({
-          kind: 'found',
-          version,
-          canonicalName: deployed.canonicalName,
-          matchedBy: deployed.matchedBy,
-        });
+      const links = await projectModalLinksAsset(generatedCatalogSource, version);
+      let linksPathname: string | undefined;
+      for (const entry of requireModalVersionIndex(generatedIndexes, version).characters) {
+        const published = await resolvePublishedModalCharacterAsset(context, version, entry.name);
+        expect(published).toMatchObject({ kind: 'found', version, canonicalName: entry.name, matchedBy: 'name' });
         if (published?.kind !== 'found') throw new Error('Expected a published Modal character');
-        const characterReference = bucket.characters[deployed.canonicalName]!;
-        expect(wikiCatalogAssetReferenceSchema.parse(published.characterAsset)).toEqual(published.characterAsset);
-        expect(published.characterAsset.identity).toEqual(characterReference.identity);
-        expect(published.linksAsset.identity).toEqual(bucket.linksAsset.identity);
-        expect(published.characterAsset.pathname).toMatch(new RegExp(
-          `^/api/v1/catalog/modal/characters/${catalogRevision}/${version}/\\d+\\.[a-f0-9]{64}\\.json$`,
-          'u',
-        ));
-        expect(published.linksAsset.pathname).toBe(
-          `/api/v1/catalog/modal/links/${manifestOf(version)}/${version}.${bucket.linksAsset.identity.revision.slice(7)}.json`,
+        const character = await projectModalCharacterAsset(
+          generatedCatalogSource, generatedIndexes, version, entry.id, entry.name, assetOrigin,
         );
+        expect(wikiCatalogAssetReferenceSchema.parse(published.characterAsset)).toEqual(published.characterAsset);
+        expect(published.characterAsset).toEqual({
+          pathname: `/api/v1/catalog/modal/characters/${catalogRevision}/${version}/${entry.id}.${character.revision.slice(7)}.json`,
+          identity: { sourceVersion: version, revision: character.revision },
+        });
+        expect(published.linksAsset).toEqual({
+          pathname: `/api/v1/catalog/modal/links/${manifestOf(version)}/${version}.${links.revision.slice(7)}.json`,
+          identity: { sourceVersion: version, revision: links.revision },
+        });
+        linksPathname = published.linksAsset.pathname;
 
-        if (published.matchedBy !== 'name') continue;
-        const character = await serve(published.characterAsset.pathname);
-        expect(character.status).toBe(200);
-        expect(await character.text()).toBe(generatedBodies.get(characterReference.pathname));
-        if (!linksServed.has(published.linksAsset.pathname)) {
-          const links = await serve(published.linksAsset.pathname);
-          expect(links.status).toBe(200);
-          linksServed.set(published.linksAsset.pathname, await links.text());
-        }
-        expect(linksServed.get(published.linksAsset.pathname)).toBe(generatedBodies.get(bucket.linksAsset.pathname));
+        const served = await serve(published.characterAsset.pathname);
+        expect(served.status).toBe(200);
+        expect(await served.text()).toBe(character.body);
       }
+      const served = await serve(linksPathname!);
+      expect(served.status).toBe(200);
+      expect(await served.text()).toBe(links.body);
     }
-    expect(linksServed.size).toBe(PUBLISHED_VERSION_KEYS.length);
   }, 300_000);
+
+  it('resolves aliases, missing versions and unknown names as route descriptors', async () => {
+    const found = await resolvePublishedModalCharacterAsset(context, 'v53', '玉灵宫圣女');
+    expect(found).toMatchObject({ kind: 'found', version: 'v53', canonicalName: '林若悠', matchedBy: 'alias' });
+    // A descriptor references the assets; it carries none of their data.
+    expect(found).not.toHaveProperty('character');
+    expect(found).not.toHaveProperty('charactersForNavigation');
+
+    await expect(resolvePublishedModalCharacterAsset(context, 'v52', '玄曦')).resolves.toEqual({
+      kind: 'missing-in-version',
+      version: 'v52',
+      canonicalName: '玄曦',
+      matchedBy: 'name',
+      // Later releases may add versions; the published history stays.
+      versionsWithCharacter: expect.arrayContaining(['v53', 'v54', 'v55']),
+      aliases: expect.any(Array),
+    });
+    for (const name of ['不存在的人物', 'toString', 'constructor', '__proto__']) {
+      await expect(resolvePublishedModalCharacterAsset(context, 'v53', name)).resolves.toBeNull();
+    }
+  });
+
+  it('projects character images through the given asset origin', async () => {
+    const found = await resolvePublishedModalCharacterAsset(context, 'v53', '林若悠');
+    if (found?.kind !== 'found') throw new Error('Expected a published Modal character');
+    const response = await serve(found.characterAsset.pathname);
+    const { character } = modalCharacterAssetCodec.decodeJson(await response.text()).data;
+    const imageUrls = character.images.flatMap((image) => [image.url, image.og.url]);
+
+    expect(imageUrls.length).toBeGreaterThan(0);
+    expect(imageUrls.every((url) => new URL(url).origin === assetOrigin)).toBe(true);
+  });
 
   it('names only the versions the pinned catalog publishes, and serves that projection', async () => {
     const withoutV49 = memory.publish(listProducedWikiDatasets(produced.filter(({ version }) => version !== 'v49')));
     const found = await resolvePublishedModalCharacterAsset(context, 'v53', '林若悠');
     if (found?.kind !== 'found') throw new Error('Expected a published Modal character');
-    const deployed = resolveModalCharacterAssetData('v53', '林若悠');
-    if (deployed?.kind !== 'found') throw new Error('Expected a deployed Modal character');
+    const entry = requireModalVersionIndex(generatedIndexes, 'v53').characters.find(({ name }) => name === '林若悠')!;
+    const everyVersion = await projectModalCharacterAsset(
+      generatedCatalogSource, generatedIndexes, 'v53', entry.id, entry.name, assetOrigin,
+    );
     expect(found.characterAsset.pathname).toContain(`/characters/${withoutV49}/v53/`);
-    expect(found.characterAsset.identity.revision).not.toBe(deployed.characterAsset.identity.revision);
+    expect(found.characterAsset.identity.revision).not.toBe(everyVersion.revision);
 
     const response = await serve(found.characterAsset.pathname);
     expect(response.status).toBe(200);

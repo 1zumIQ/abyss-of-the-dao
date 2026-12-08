@@ -55,21 +55,14 @@ export type CatalogSearchResourceLocator = (
   token: string,
 ) => Promise<CatalogSearchResourceAssets | 404 | 410>;
 
-/** Resources whose token is the search revision they carry, as deployment assets name them. */
-export function createRevisionSearchResourceLocator(assets: CatalogSearchAssets): CatalogSearchResourceLocator {
-  return async (version, token) => (
-    await assets.loadSearchRevision(version) === `sha256:${token}` ? assets : 410
-  );
-}
-
 const IMMUTABLE_CACHE_CONTROL =
   'public, max-age=31536000, immutable, no-transform';
 const NO_STORE_HEADERS = Object.freeze({
   'Cache-Control': 'no-store',
   'CDN-Cache-Control': 'no-store',
 });
-// A token is a search revision, a Dataset manifest revision or a Workshop search
-// manifest revision: each is a resource revision.
+// A token is a Dataset manifest revision or a Workshop search manifest
+// revision: each is a resource revision.
 const MANIFEST_RESOURCE = new RegExp(
   `^manifest\\.(${WIKI_RESOURCE_REVISION_SOURCE})\\.json$`,
   'u',

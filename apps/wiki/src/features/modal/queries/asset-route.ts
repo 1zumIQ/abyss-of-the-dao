@@ -35,5 +35,3 @@ export async function resolveModalCharacterAssetPage(
 
   return { kind: 'render', version, data };
 }
-
-export { getModalCharacterAssetRouteData };
