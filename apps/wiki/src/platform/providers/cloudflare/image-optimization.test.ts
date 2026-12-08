@@ -214,6 +214,7 @@ describe('Cloudflare Wiki image optimization', () => {
           properties: { code: 9412 },
         },
         phase: 'wiki.image.transform', durationMs: expect.any(Number),
+        invocation: expect.objectContaining({ isolateId: expect.any(String) }),
       },
     ]);
     errors.mockRestore();
