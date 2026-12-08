@@ -2,7 +2,7 @@ import 'server-only';
 
 import { captureException, withScope } from '@sentry/core';
 import { readFailurePhase, readRuntimeFailureFacts } from '@daoyuan/monitoring/failure-phase';
-import { createFailureId, FAILURE_ID_HEADER } from '@daoyuan/monitoring/failure-reference';
+import { createFailureId, FAILURE_ID_HEADER, readRenderDigest } from '@daoyuan/monitoring/failure-reference';
 
 import {
   isDownstreamRenderCancellation,
@@ -97,9 +97,11 @@ function requestPathname(path: string): string | undefined {
 
 /**
  * Uncaught render and route-handler errors. `responseStage` says whether the
- * response status had already been sent. The renderer's abort for a downstream
- * cancel of the render stream is recorded as a cancellation instead. Returns
- * the failure ID of the record, or undefined for a cancellation.
+ * response status had already been sent, and `renderDigest` is the digest the
+ * browser's error screen shows for a server-rendered error. The renderer's
+ * abort for a downstream cancel of the render stream is recorded as a
+ * cancellation instead. Returns the failure ID of the record, or undefined for
+ * a cancellation.
  */
 export function reportWikiRequestFailure(
   error: unknown,
@@ -117,6 +119,7 @@ export function reportWikiRequestFailure(
     rsc: context.rsc,
     prefetch: context.prefetch,
     rayId: context.rayId,
+    renderDigest: readRenderDigest(error) ?? undefined,
     ...readResponseLifecycle(),
     ...readRuntimeFailureFacts(error),
     ...readFailurePhase(error),

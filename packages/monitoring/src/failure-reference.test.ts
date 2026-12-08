@@ -7,6 +7,7 @@ import {
   isReportingEnvironment,
   readFailureIdHeader,
   readRayIdHeader,
+  readRenderDigest,
   setFailureIdHeaders,
 } from '@daoyuan/monitoring/failure-reference';
 
@@ -69,6 +70,7 @@ describe('failure reference', () => {
       stage: 'draft_persistence',
       reason: 'The draft could not be saved',
       outcome: 'unknown',
+      renderDigest: '3985550598',
     })).toEqual({
       'daoyuan.failure_id': failureId,
       'daoyuan.action_id': 'action-1',
@@ -77,8 +79,26 @@ describe('failure reference', () => {
       'daoyuan.operation': 'decide_submission',
       'daoyuan.stage': 'draft_persistence',
       'daoyuan.outcome': 'unknown',
+      'daoyuan.render_digest': '3985550598',
     });
     expect(daoyuanFailureTags({ operation: 'x'.repeat(201), stage: 7 })).toEqual({ 'daoyuan.stage': '7' });
+  });
+
+  it('reads the render digest of a server-rendered error', () => {
+    expect(readRenderDigest(Object.assign(new Error('An error occurred in the Server Components render.'), {
+      digest: '3985550598',
+    }))).toBe('3985550598');
+  });
+
+  it.each([
+    ['an error without a digest', new Error('client failure')],
+    ['a redirect signal', Object.assign(new Error('NEXT_REDIRECT'), { digest: 'NEXT_REDIRECT;replace;/login;307;' })],
+    ['a not-found signal', Object.assign(new Error('NEXT_HTTP_ERROR_FALLBACK;404'), { digest: 'NEXT_HTTP_ERROR_FALLBACK;404' })],
+    ['a numeric digest', Object.assign(new Error('failure'), { digest: 3985550598 })],
+    ['a digest getter that throws', Object.defineProperty(new Error('failure'), 'digest', { get() { throw new Error('x'); } })],
+    ['a thrown string', '3985550598'],
+  ])('reads no render digest from %s', (_case, error) => {
+    expect(readRenderDigest(error)).toBeNull();
   });
 
   it.each([
