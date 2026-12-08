@@ -1,5 +1,6 @@
 'use client';
 
+import { readRenderDigest } from '@daoyuan/monitoring/failure-reference';
 import type { RouteFailureReporting } from '@daoyuan/ui/route-error';
 import { useMemo } from 'react';
 
@@ -9,7 +10,9 @@ import { formatWorkshopFailureDetails } from '@daoyuan/workshop-observability/su
 
 /**
  * Reporting for the route error screen of one Workshop boundary. Its
- * diagnostics list the operation, then the diagnostic ID once reported.
+ * diagnostics list the operation, then the diagnostic ID once reported. A
+ * server-rendered failure shows its render digest instead: the server record
+ * holds that digest, while a browser ID would match nothing.
  */
 export function useWorkshopRouteFailureReporting(
   subsystem: WorkshopFailureSubsystem,
@@ -25,7 +28,10 @@ export function useWorkshopRouteFailureReporting(
       report: (error) => loadReporter()
         .then(({ reportWorkshopClientFailure }) => reportWorkshopClientFailure(error, context))
         .catch(() => reportCaughtWorkshopBrowserFailure(error, context))
-        .then((failureId) => formatWorkshopFailureDetails({ failureId, operation })),
+        .then((failureId) => {
+          const renderDigest = readRenderDigest(error);
+          return formatWorkshopFailureDetails(renderDigest === null ? { failureId, operation } : { renderDigest, operation });
+        }),
       ...(reportingAvailable ? {
         upload: (error: Error) => loadReporter()
           .then(({ sendWorkshopClientFailure }) => sendWorkshopClientFailure(error, context)),

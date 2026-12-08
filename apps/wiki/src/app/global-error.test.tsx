@@ -81,3 +81,23 @@ it('sends the root failure from its diagnostics when the user turns on reporting
     await act(() => root.unmount());
   }
 });
+
+it('shows the render digest of a server-rendered root failure instead of a browser ID', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  // A production Flight client gives the boundary a generic message and the digest the server recorded.
+  const renderDigest = '3985550598';
+  const error = Object.assign(new Error('An error occurred in the Server Components render.'), { digest: renderDigest });
+  const root = createRoot(document);
+  try {
+    await act(async () => {
+      root.render(<WikiGlobalError error={error} reset={vi.fn()} />);
+    });
+
+    const page = within(document.body);
+    fireEvent.click(await page.findByText('Diagnostics', { selector: 'summary' }));
+    expect(page.getByText(new RegExp(`Render digest: ${renderDigest}`, 'u'))).toBeVisible();
+    expect(page.queryByText(/Diagnostic ID/u)).not.toBeInTheDocument();
+  } finally {
+    await act(() => root.unmount());
+  }
+});
