@@ -1,7 +1,10 @@
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { expectContained, expectContainedHorizontally, expectDisjoint, expectNoOverflow, expectNoPageOverflow } from '@daoyuan/config/testing/browser-geometry';
+import { DEFAULT_OPENING_CORE_VERSION } from '@daoyuan/content/versioning/cards';
 import { workshopDymodVersionSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
 import { OPENING_LINE_MAX_LENGTH, OPENING_NAME_MAX_LENGTH } from '@daoyuan/domain/opening/contracts';
+import { HostOperationEndedError } from '@daoyuan/tavern-runtime/host-operations';
+import type { mountCharacterCreator } from '../src/main';
 import { ccText, creatorLocale, type CreatorMessageKey } from '../src/i18n';
 
 // The compiled debug document mounts the production Vue SFC with explicit
@@ -455,6 +458,69 @@ test.describe('accepted values at their limits keep the controls inside the fram
     await page.getByRole('navigation', { name: ccText('Opening setup steps') }).getByRole('button', { name: ccText(title) }).click();
     await expect(page.getByRole('heading', { name: ccText(title), level: 1 })).toBeVisible();
   }
+
+  test('double-clicking Start keeps the opening running with Stop above the original click target', async ({ page }, testInfo) => {
+    runAt(testInfo, ['message-280', 'mobile-390', 'desktop-1440']);
+    type DemoWindow = typeof window & { openingCalls: { start: number; cancel: number } };
+    type Creator = { mountCharacterCreator: typeof mountCharacterCreator };
+    await page.addInitScript(({ coreVersion, cancelled }) => {
+      const calls = { start: 0, cancel: 0 };
+      (window as DemoWindow).openingCalls = calls;
+      let creator: Creator;
+      Object.defineProperty(window, 'DaoYuanCharacterCreator', {
+        configurable: true,
+        get: () => creator,
+        set(api: Creator) {
+          const mount = api.mountCharacterCreator;
+          api.mountCharacterCreator = (element, options) => {
+            let notify!: Parameters<typeof options.host.subscribe>[0];
+            let rejectStart!: (reason: unknown) => void;
+            const host: typeof options.host = {
+              ...options.host,
+              target: { avatar: 'demo.png', chatId: 'demo', characterName: 'Lin', coreVersion, messageId: 0, swipeId: 0 },
+              subscribe(listener) { notify = listener; return () => {}; },
+              start() {
+                calls.start++;
+                return new Promise<void>((_, reject) => {
+                  rejectStart = reject;
+                  void Promise.resolve().then(() => notify({ type: 'operation-state', cancellable: true }));
+                });
+              },
+              cancel() { calls.cancel++; rejectStart(cancelled); return true; },
+            };
+            return mount(element, { ...options, host });
+          };
+          creator = api;
+        },
+      });
+    }, { coreVersion: DEFAULT_OPENING_CORE_VERSION, cancelled: { ...new HostOperationEndedError('cancelled') } });
+
+    const calls = () => page.evaluate(() => (window as DemoWindow).openingCalls);
+    const surfaces = testInfo.project.name === 'desktop-1440' ? ['aside'] : ['dock', 'sheet'];
+    for (const surface of surfaces) {
+      await openEditor(page);
+      if (surface !== 'aside') await openStep(page, 'Scene and opening');
+      if (surface === 'sheet') await page.getByRole('button', { name: ccText('Open opening overview') }).click();
+      const controls = surface === 'dock' ? page : page.getByRole(surface === 'sheet' ? 'dialog' : 'complementary');
+      const start = controls.getByRole('button', { name: ccText('Start game') });
+      await start.hover();
+      const startBox = (await start.boundingBox())!;
+      await start.dblclick();
+      const starting = controls.getByRole('button', { name: ccText('Starting story…') });
+      const stop = controls.getByRole('button', { name: ccText('Stop') });
+      await expect(starting).toBeDisabled();
+      await expect(stop).toBeVisible();
+      expect(await calls()).toEqual({ start: 1, cancel: 0 });
+      expect((await starting.boundingBox())!.y).toBe(startBox.y);
+      const stopBox = (await stop.boundingBox())!;
+      expect(stopBox.y + stopBox.height).toBeLessThanOrEqual(startBox.y);
+      await expectNoPageOverflow(page);
+
+      await stop.click();
+      await expect(page.getByRole('button', { name: ccText('Start game') })).toBeEnabled();
+      expect(await calls()).toEqual({ start: 1, cancel: 1 });
+    }
+  });
 
   test('a short overview with unfinished fields keeps its close and completion buttons reachable', async ({ page }, testInfo) => {
     runAt(testInfo, ['message-280']);
