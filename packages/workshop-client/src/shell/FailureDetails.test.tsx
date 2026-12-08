@@ -3,6 +3,7 @@ import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
 import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { FailureDetails } from './FailureDetails';
@@ -82,6 +83,12 @@ describe('Workshop failure details', () => {
   it('does not display unvalidated private strings or a fabricated reference', () => {
     render(<FailureDetails failureId="private-token" code="https://private.example/token" stage="Cookie: private" reason="https://private.example/token" field="private worldbook name" providerStatus={999} durationMs={NaN} budgetMs={-1} />);
     expect(screen.queryByText(diagnosticsCopy.summary)).not.toBeInTheDocument();
+  });
+
+  it('leaves the report out of server markup, so a browser reference cannot break hydration', () => {
+    const markup = renderToString(<FailureDetails failureId={failureId} code="SOURCE_BINDING_INVALID" occurredAt={0} />);
+
+    expect(markup).not.toContain(failureId);
   });
 
   describe('per-failure send', () => {
