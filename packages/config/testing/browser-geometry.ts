@@ -73,6 +73,14 @@ export async function expectContainedHorizontally(inner: Locator | Box, outer: L
   expect(child.x + child.width, 'right edge inside').toBeLessThanOrEqual(container.x + container.width + tolerance);
 }
 
+/** Two elements can sit beside or below one another without overlapping. */
+export async function expectDisjoint(first: Locator | Box, second: Locator | Box): Promise<void> {
+  const [a, b] = await Promise.all([boxOf(first), boxOf(second)]);
+  const overlapX = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+  const overlapY = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+  expect(Math.min(overlapX, overlapY), 'overlap on both axes').toBeLessThanOrEqual(0);
+}
+
 /** Two boxes share an edge or axis within a pixel. */
 export function expectAligned(
   first: Box,

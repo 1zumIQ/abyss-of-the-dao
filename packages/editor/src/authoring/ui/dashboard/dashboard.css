@@ -185,6 +185,7 @@
 
 .c-dashboard-pagination {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: var(--space-3);
@@ -302,10 +303,6 @@
   flex: 0 0 auto;
 }
 
-.c-dashboard-row__version {
-  font-variant-numeric: tabular-nums;
-}
-
 .c-dashboard-row__name {
   min-width: 0;
   margin: 0;
@@ -319,6 +316,7 @@
 
 .c-dashboard-row__id {
   display: flex;
+  flex-wrap: wrap;
   min-width: 0;
   max-width: 100%;
   align-items: center;
@@ -816,9 +814,9 @@
     display: none;
   }
 
-  /* Use cards when space is limited. Title owns the first row; time and version stay at the top right. */
+  /* Versions and identifiers can each fill a row in the card layout. */
   .c-dashboard-row {
-    grid-template-columns: 7rem minmax(0, 1fr);
+    grid-template-columns: min(33%, 7rem) minmax(0, 1fr);
     align-items: center;
     column-gap: var(--space-3);
     row-gap: var(--space-2);
@@ -832,25 +830,20 @@
   .c-dashboard-row__main {
     grid-column: 1 / -1;
     grid-row: 1;
-    padding-inline-end: 6.5rem;
-    justify-self: stretch;
   }
 
   .c-dashboard-row__meta {
-    display: grid;
-    grid-column: 2;
-    grid-row: 1;
-    align-self: start;
-    justify-self: end;
-    justify-items: end;
-    gap: 0.25rem;
+    display: flex;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
   }
 
   .c-dashboard-row__release,
   .c-dashboard-row__updated {
-    grid-column: auto;
-    grid-row: auto;
-    text-align: end;
+    max-width: 100%;
   }
 
   .c-dashboard-row__updated {
@@ -861,23 +854,20 @@
 
   .c-dashboard-row__pipeline {
     grid-column: 2;
-    grid-row: 2;
-    justify-self: stretch;
+    grid-row: 3;
   }
 
   .c-dashboard-row__cover {
-    width: 7rem;
+    width: 100%;
     grid-column: 1;
-    grid-row: 2 / 4;
+    grid-row: 3 / 5;
     align-self: center;
   }
 
   .c-dashboard-row__actions {
     grid-column: 2;
-    grid-row: 3;
-    width: auto;
-    justify-self: end;
-    justify-content: flex-end;
+    grid-row: 4;
+    flex-wrap: wrap;
     gap: var(--space-1);
   }
 
@@ -892,6 +882,13 @@
 
   .c-dashboard-row .c-menu__item {
     min-height: var(--control-block-size-mobile);
+  }
+}
+
+@container dashboard-workspace (max-width: 22rem) {
+  .c-dashboard-pagination > span {
+    order: -1;
+    flex-basis: 100%;
   }
 }
 
@@ -914,6 +911,8 @@
   }
 
   .c-dashboard-overview__stat {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
     min-height: 3rem;
     gap: var(--space-1);
     padding-inline: var(--space-2);
@@ -924,12 +923,16 @@
   }
 
   .c-dashboard-overview__stat-label {
+    grid-column: 1 / -1;
+    grid-row: 2;
     overflow: visible;
     font-size: 0.6875rem;
-    text-overflow: clip;
+    text-align: start;
+    white-space: normal;
   }
 
   .c-dashboard-overview__stat-value {
+    justify-self: end;
     font-size: var(--text-md);
   }
 
