@@ -2666,68 +2666,50 @@ describe('Workshop Tavern controller', () => {
     expect(reportedOperations()).toContain('apply preparation');
   });
 
-  it.each(['constant', 'vectorized'] as const)(
-    'preserves a %s body whose secondary keys the Helper save cannot keep',
-    async (type) => {
+  it.each([
+    { type: 'constant', secondary: [] },
+    { type: 'vectorized', secondary: ['blue'] },
+  ] as const)(
+    'keeps the active keywords of a locally edited $type entry through preserve-current apply',
+    async ({ type, secondary }) => {
       const harness = createHarness();
       const initial = await capture(harness);
       await apply(harness, plan(initial.snapshotId), `action_install_${type}_secondary_01`);
-      const withLocalBody = (keys: readonly string[]) => {
-        harness.adapter.state = {
-          ...harness.adapter.state,
-          worldbooks: harness.adapter.state.worldbooks.map((worldbook) => ({
-            ...worldbook,
-            entries: worldbook.entries.map((candidate) => (
-              candidate.name.startsWith('[MOD]')
-                ? {
-                    ...candidate,
-                    strategy: {
-                      ...candidate.strategy,
-                      type,
-                      keysSecondary: { ...candidate.strategy.keysSecondary, keys: [...keys] },
-                    },
-                  }
-                : candidate
-            )),
-          })),
-        };
+      harness.adapter.state = {
+        ...harness.adapter.state,
+        worldbooks: harness.adapter.state.worldbooks.map((worldbook) => ({
+          ...worldbook,
+          entries: worldbook.entries.map((candidate) => (
+            candidate.name.startsWith('[MOD]')
+              ? {
+                  ...candidate,
+                  strategy: { ...candidate.strategy, type, keys: ['red'], keysSecondary: { logic: 'and_any', keys: ['blue'] } },
+                }
+              : candidate
+          )),
+        })),
       };
-      // A raw entry still marked selective is observed with its secondary keys.
-      withLocalBody(['secondary']);
       const snapshot = await capture(harness);
-      // The Helper writer stores selective=false for this strategy, so the
-      // persisted projection observes no secondary keys after the write.
-      const replaceWorldbook = harness.adapter.replaceWorldbook.bind(harness.adapter);
-      harness.adapter.replaceWorldbook = async (name, expected, entries) => replaceWorldbook(
-        name,
-        expected,
-        entries.map((candidate) => (
-          candidate.strategy.type === 'selective'
-            ? candidate
-            : {
-                ...candidate,
-                strategy: {
-                  ...candidate.strategy,
-                  keysSecondary: { ...candidate.strategy.keysSecondary, keys: [] },
-                },
-              }
-        )),
-      );
+      const replace = vi.spyOn(harness.adapter, 'replaceWorldbook');
 
-      await apply(
+      const result = await apply(
         harness,
-        plan(snapshot.snapshotId, { bodyMode: 'preserve-current' }),
+        plan(snapshot.snapshotId, { bodyMode: 'preserve-current', enabled: false }),
         `action_preserve_${type}_secondary_01`,
         [],
       );
 
-      expect(harness.adapter.state.worldbooks.flatMap((worldbook) => worldbook.entries))
-        .toContainEqual(expect.objectContaining({
-          strategy: expect.objectContaining({
-            type,
-            keysSecondary: expect.objectContaining({ keys: [] }),
-          }),
-        }));
+      const expected = {
+        enabled: false,
+        strategy: { type, keys: ['red'], keysSecondary: { logic: 'and_any', keys: secondary } },
+      };
+      expect(replace).toHaveBeenCalledTimes(1);
+      const submitted = replace.mock.calls[0]![2].find((entry) => entry.name.startsWith('[MOD]'));
+      expect(submitted).toMatchObject(expected);
+      expect(result.partial).toBe(false);
+      const after = decodeWorkshopTavernSnapshotBytes(result.snapshotBytes);
+      const installed = after.worldbookEntries.find(({ managed }) => managed?.kind === 'worldbook');
+      expect(installed?.entry).toMatchObject(expected);
     },
   );
 

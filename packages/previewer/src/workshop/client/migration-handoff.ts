@@ -16,16 +16,21 @@ export type WorkshopMigrationHandoff = Readonly<{
 let pending: WorkshopMigrationHandoff | null = null;
 const listeners = new Set<() => void>();
 
+function notifyListeners(): void {
+  for (const listener of [...listeners]) listener();
+}
+
 /** Replaces any handoff not yet taken. */
 export function publishWorkshopMigrationHandoff(handoff: WorkshopMigrationHandoff): void {
   pending = handoff;
-  for (const listener of [...listeners]) listener();
+  notifyListeners();
 }
 
 /** One-shot: the first consumer owns the handoff and later reads see none. */
 export function takeWorkshopMigrationHandoff(): WorkshopMigrationHandoff | null {
   const taken = pending;
   pending = null;
+  if (taken !== null) notifyListeners();
   return taken;
 }
 

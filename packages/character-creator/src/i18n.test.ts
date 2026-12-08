@@ -12,6 +12,15 @@ function render(error: unknown): string {
 }
 
 describe('character creator failure messages', () => {
+  it.each(['en', 'zh'] as const)('explains how to continue after a target reload in %s', (locale) => {
+    creatorLocale.value = locale;
+    const error = new CreatorError('The active character or chat is temporarily unavailable or changed. Wait for the chat to reload or reopen the creator.',
+      undefined, 'Changed fields: /target (chatState.characterId unavailable).');
+    const message = render(error);
+    expect(message).toContain(locale === 'en' ? 'reload or reopen the creator' : '重新载入或重新打开创建器');
+    expect(message).not.toContain('Changed fields');
+  });
+
   it.each(['en', 'zh'] as const)('shows a localized recovery action without conflict diagnostics in %s', (locale) => {
     creatorLocale.value = locale;
     const error = new CreatorError('The saved result still needs confirmation.', undefined,

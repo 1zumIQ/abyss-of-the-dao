@@ -110,7 +110,7 @@ function createTavern(fixtureOptions: Readonly<{
       findRegex: '/foo/g',
       replaceString: 'bar',
       placement: [1],
-    }],
+    }] as Record<string, unknown>[],
     worldbooks: new Map<string, FixtureWorldbook>(['First', 'Second'].map((name) => [name, {
       entries: { 1: persistedWorldbookEntry({ content: `${name} content` }) },
       hostOnly: { revision: 1 },
@@ -478,21 +478,35 @@ describe('Workshop Tavern capture read scope', () => {
     expect(tavern.writes).toEqual([]);
   });
 
-  it('does not read an ID SillyTavern assigned in memory as unsynchronized Regex', async () => {
+  it.each([{}, { id: '' }, { id: null }])('distinguishes a host-assigned Regex ID from a content edit for %j', async (id) => {
     const tavern = createTavern();
-    const stored = { scriptName: 'No ID', findRegex: '/x/' };
-    type StoredRegexes = typeof tavern.state.regexes;
-    tavern.state.regexes = [stored] as unknown as StoredRegexes;
+    const stored = { ...id, scriptName: 'No ID', findRegex: '/x/', replaceString: 'saved' };
+    tavern.state.regexes = [stored];
     tavern.syncCharacter();
-    tavern.memory.characters[1].data.extensions.regex_scripts = [
-      { ...stored, id: 'assigned-in-memory' },
-    ] as unknown as StoredRegexes;
+    const liveRule = tavern.memory.characters[1].data.extensions.regex_scripts[0]!;
+    liveRule.id = '485fe226-4992-4d30-91dc-4655da21f860';
 
     const capture = await tavern.adapter.createReadScope().captureCharacterRegexes();
 
-    expect(capture.rawRegexes).toEqual([stored]);
+    expect(capture.rawRegexes).toStrictEqual([stored]);
     expect(capture.regexes).toEqual([]);
     expect(capture.unusableItems).toEqual([{ position: 1, id: null, name: 'No ID', enabled: true }]);
+
+    liveRule.replaceString = 'local edit';
+    await expect(tavern.adapter.createReadScope().captureCharacterRegexes()).rejects.toMatchObject({
+      diagnostic: { reason: 'character-regexes-unsynchronized' },
+    });
+  });
+
+  it('rejects a user-entered ID on a Regex whose stored ID is empty', async () => {
+    const tavern = createTavern();
+    tavern.state.regexes = [{ id: '', scriptName: 'Third-party' }];
+    tavern.syncCharacter();
+    tavern.memory.characters[1].data.extensions.regex_scripts[0]!.id = 'local-id';
+
+    await expect(tavern.adapter.createReadScope().captureCharacterRegexes()).rejects.toMatchObject({
+      diagnostic: { reason: 'character-regexes-unsynchronized' },
+    });
   });
 
   it('keeps a control entry without recursion switches usable in the ownership scan', async () => {

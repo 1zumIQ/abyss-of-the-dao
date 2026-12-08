@@ -76,17 +76,14 @@ export type WorkshopTavernWorldbookStrategyType = z.infer<
 >['strategy']['type'];
 
 /**
- * The secondary keys a Worldbook strategy keeps observable through the Tavern
- * Helper ABI. JS-Slash-Runner's writer stores `selective=false` for constant
- * and vectorized entries and the persisted projection reads secondary keys only
- * from a selective raw entry, so only a selective strategy can carry them.
- * Every target compared against a host observation uses this normal form.
+ * Constant entries activate before keyword matching. Both selective and
+ * vectorized entries can use secondary keys during the native keyword scan.
  */
 export function observableWorkshopTavernWorldbookSecondaryKeys<Key>(
   strategyType: WorkshopTavernWorldbookStrategyType,
   keys: readonly Key[],
 ): readonly Key[] {
-  return strategyType === 'selective' ? keys : [];
+  return strategyType === 'constant' ? [] : keys;
 }
 
 /**
