@@ -126,6 +126,17 @@ embedded-Regex prompt opens during the first Regex write and the apply waits
 for the user. Evidence is attached as `native-script-install.json`. Global
 scripts persist in the fixture's settings, so use a fresh Tavern per run.
 
+## Native binding writes
+
+`native-write-order.spec.ts` verifies that an idle stock Tavern tab persists a
+binding with one native settings POST when Web Locks are unavailable. Native
+writes submitted before Workshop attaches or from another native tab can still
+overwrite a confirmed binding or recreate a deleted Worldbook. The affected
+host scenarios remain tracked in
+[#884](https://github.com/1zumIQ/abyss-of-the-dao/issues/884) and
+[#882](https://github.com/1zumIQ/abyss-of-the-dao/issues/882), with the
+[four original fixture reproductions](https://github.com/1zumIQ/abyss-of-the-dao/blob/67dff446fa2c3e477c3500ce922bf575beaa86cf/packages/tavern-runtime/e2e/native-write-order.spec.ts#L140-L221).
+
 ## Background refresh transport regression
 
 ```sh
