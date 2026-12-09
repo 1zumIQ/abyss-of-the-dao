@@ -95,12 +95,13 @@ export function readEmbedCapabilities(targetWindow: Window | undefined): EmbedCa
   const AbortSignalConstructor = surface?.AbortSignal;
   return Object.freeze({
     moduleScript: typeof document?.createElement === 'function'
-      && 'noModule' in document.createElement('script'),
+      && 'noModule' in Object(document.createElement('script')),
     fetch: typeof surface?.fetch === 'function',
     abortController: typeof surface?.AbortController === 'function',
     abortSignalTimeout: typeof AbortSignalConstructor?.timeout === 'function',
     abortSignalAny: typeof AbortSignalConstructor?.any === 'function',
-    abortSignalReason: 'reason' in (AbortSignalConstructor?.prototype ?? {}),
+    // `Object` keeps `in` from throwing on a replaced global's primitive prototype.
+    abortSignalReason: 'reason' in Object(AbortSignalConstructor?.prototype),
     abortSignalThrowIfAborted:
       typeof AbortSignalConstructor?.prototype?.throwIfAborted === 'function',
     customElements: typeof surface?.customElements !== 'undefined',

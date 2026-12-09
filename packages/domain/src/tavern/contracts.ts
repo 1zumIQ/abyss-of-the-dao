@@ -192,15 +192,19 @@ export const workshopTavernReleaseIdentitySchemaV1 = z.strictObject({
   releaseDocumentSha256: lowercaseSha256Schema,
 });
 
+// A `]` ends a marker segment and the first `#` of the artifact segment splits
+// the package ID from its hash, so a value holding either would format into a
+// marker that no longer parses. Parsing never yields such a value.
+const markerSegmentSchema = boundedIdentifierSchema.refine((value) => !value.includes(']'));
 const workshopManagedEntryMarkerSchemaV1 = z.strictObject({
   title: z.string().min(1).max(256).refine(
     (value) => !value.includes('[') && !value.includes(']'),
   ),
   packageType: z.enum(WORKSHOP_PACKAGE_TYPES),
-  packageId: boundedIdentifierSchema,
-  version: boundedIdentifierSchema,
+  packageId: markerSegmentSchema.refine((value) => !value.includes('#')),
+  version: markerSegmentSchema,
   artifactSha256Prefix: z.string().regex(/^[0-9a-f]{16}$/u),
-  entryId: boundedIdentifierSchema,
+  entryId: markerSegmentSchema,
 }).superRefine((marker, context) => {
   if (workshopPackageTypeOf(marker.packageId) !== marker.packageType) {
     context.addIssue({

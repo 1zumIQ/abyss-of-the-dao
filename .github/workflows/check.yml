@@ -1,6 +1,6 @@
 # Runs `pnpm check` (typecheck, lint, module boundaries, unused code and unit
-# suites) on pull requests to dev-cf. Browser, database and build verification
-# stay in the local `pnpm verify:local` pre-push gate.
+# suites) on pull requests to dev-cf and on dev-cf itself. Browser, database
+# and build verification stay in the local `pnpm verify:local` pre-push gate.
 name: Check
 
 on:
@@ -12,6 +12,11 @@ on:
     # condition: that run would still cancel the one in progress, and its
     # skipped `pnpm check` result could replace a failed one.
     types: [opened, synchronize, reopened, edited]
+  # A pull request can restore only its own cache entries and dev-cf's, so
+  # each merge runs the check on dev-cf and leaves the entries the next pull
+  # requests start from.
+  push:
+    branches: [dev-cf]
   workflow_dispatch:
 
 permissions:
@@ -21,31 +26,31 @@ concurrency:
   group: check-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+env:
+  # Stream task output as it arrives; grouped output stays silent for the
+  # whole of a long suite and looks like a hang.
+  TURBO_LOG_ORDER: stream
+  # Outside the workspace, so the cache steps name one fixed path. The setup
+  # actions under .github/actions repeat these three paths.
+  TURBO_CACHE_DIR: /home/runner/turbo-cache
+  pnpm_config_store_dir: /home/runner/pnpm-store
+  # Reuse Cargo compilation even when the solver test misses Turbo's cache.
+  CARGO_TARGET_DIR: /home/runner/cargo-target
+  HUSKY: '0'
+  TURBO_TELEMETRY_DISABLED: '1'
+
 jobs:
-  check:
+  # A hosted runner for a private repository has 2 cores and 8 GB. `check:ci
+  # plan` asks Turbo which tasks miss the restored cache. This job runs them
+  # itself when they fit one runner; otherwise the matrix below does, and
+  # this job only plans.
+  plan:
     name: pnpm check
-    # The repository's self-hosted runner (20 cores, 48 GB) runs one job at a
-    # time; `CI=true` gives each heavy Vitest pool half its cores.
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
-    env:
-      # Stream task output as it arrives; grouped output stays silent for the
-      # whole of a long suite and looks like a hang.
-      TURBO_LOG_ORDER: stream
-      # The runner's disk persists between jobs, but checkout deletes ignored
-      # files in the workspace. Keep the Turbo cache beside it instead of
-      # round-tripping it through actions/cache; turbo.json's cacheMaxAge and
-      # cacheMaxSize evict it.
-      TURBO_CACHE_DIR: ${{ github.workspace }}/../turbo-cache
-      # pnpm/setup clears its destination on installation. Keep package contents
-      # outside it, and reuse matching pnpm/Node installations before calling it.
-      PNPM_HOME: ${{ github.workspace }}/../pnpm
-      pnpm_config_store_dir: ${{ github.workspace }}/../pnpm-store
-      # Reuse Cargo compilation even when the solver test misses Turbo's cache.
-      # Checkout's clean must not delete these native test artifacts.
-      CARGO_TARGET_DIR: ${{ github.workspace }}/../cargo-target
-      HUSKY: '0'
-      TURBO_TELEMETRY_DISABLED: '1'
+    outputs:
+      fanout: ${{ steps.plan.outputs.fanout }}
+      matrix: ${{ steps.plan.outputs.matrix }}
     steps:
       # The Catalog Data build that `check` validates derives generatedAt from
       # each source file's last commit, so it needs full history.
@@ -53,41 +58,9 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Reuse local pnpm and Node
-        id: toolchain
-        shell: bash
-        run: |
-          if [[ -x "$PNPM_HOME/pnpm" && -x "$PNPM_HOME/bin/node" ]] &&
-            "$PNPM_HOME/bin/node" --input-type=module <<'NODE'
-          import { execFileSync } from 'node:child_process';
-          import { readFileSync } from 'node:fs';
-          const { packageManager, devEngines } = JSON.parse(readFileSync('package.json', 'utf8'));
-          const pnpmVersion = execFileSync(`${process.env.PNPM_HOME}/pnpm`, ['--version'], {
-            cwd: process.env.PNPM_HOME,
-            encoding: 'utf8',
-          }).trim();
-          process.exit(pnpmVersion === packageManager.slice(5).split('+')[0] &&
-            process.versions.node === devEngines.runtime.version ? 0 : 1);
-          NODE
-          then
-            echo 'hit=true' >> "$GITHUB_OUTPUT"
-            echo "$PNPM_HOME" >> "$GITHUB_PATH"
-            echo "$PNPM_HOME/bin" >> "$GITHUB_PATH"
-            echo 'Reusing local pnpm and Node matching package.json'
-          fi
-
-      # Only a missing or changed toolchain needs the installer. Versions still
-      # come from packageManager and devEngines.runtime in package.json.
-      - uses: pnpm/setup@fbda4c85fc2e1e08721cd8763afea8f48d60f024 # v3.0.0
-        if: steps.toolchain.outputs.hit != 'true'
+      - uses: ./.github/actions/check-setup
         with:
-          dest: ${{ env.PNPM_HOME }}
-          install: false
-
-      # Checkout still cleans node_modules. Relink from the persistent local
-      # store, downloading only missing content; verify the lockfile every run.
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile --no-runtime --prefer-offline
+          role: plan
 
       # Report-only: the pull request's change surface goes to the job summary.
       # It measures coupling and is not a gate, so its failure never fails the job.
@@ -99,13 +72,72 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: pnpm --silent report:change-surface --base "origin/$BASE_REF" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Install the solver Rust toolchain
-        working-directory: packages/previewer/solver
-        # rustup 1.28 and later install the rust-toolchain.toml toolchain with no
-        # argument; older versions, such as the runner's, install it in `rustup show`.
-        run: rustup toolchain install || rustup show
+      - name: Plan
+        id: plan
+        run: pnpm -s check:ci plan
 
-      # Keep the static and test stages sequential, as in local verification,
-      # so repository-wide graph checks do not compete with both task pools.
+      - uses: ./.github/actions/solver-toolchain
+        if: steps.plan.outputs.solver == 'true'
+
       - name: Run pnpm check
-        run: pnpm check
+        if: steps.plan.outputs.fanout == 'false'
+        env:
+          CHECK_STATIC: ${{ steps.plan.outputs.static }}
+          CHECK_TEST: ${{ steps.plan.outputs.test }}
+        run: pnpm -s check:ci run
+
+      # Passed tasks are worth keeping from a failed run too.
+      - name: Keep this checkout's cache entries
+        id: seal
+        if: ${{ !cancelled() && steps.plan.outcome == 'success' }}
+        run: pnpm -s check:ci seal --keep current
+
+      - name: Save the Turbo cache
+        if: ${{ !cancelled() && steps.seal.outputs.save == 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /home/runner/turbo-cache
+          key: turbo-v1-base-${{ github.run_id }}-${{ github.run_attempt }}
+
+  shard:
+    name: pnpm check (shard ${{ matrix.shard }})
+    needs: plan
+    if: needs.plan.outputs.fanout == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      # Every shard reports; one failure does not cancel the others' results.
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - uses: ./.github/actions/check-setup
+        with:
+          role: shard
+
+      - uses: ./.github/actions/solver-toolchain
+        if: matrix.solver
+
+      - name: Run pnpm check
+        env:
+          CHECK_STATIC: ${{ matrix.static }}
+          CHECK_TEST: ${{ matrix.test }}
+        run: pnpm -s check:ci run
+
+      - name: Keep what this shard added
+        id: seal
+        if: ${{ !cancelled() }}
+        env:
+          CHECK_SHARD: ${{ matrix.shard }}
+        run: pnpm -s check:ci seal --keep added
+
+      # check-setup restores each shard's latest entry in the next run.
+      - name: Save this shard's additions
+        if: ${{ !cancelled() && steps.seal.outputs.save == 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /home/runner/turbo-cache
+          key: turbo-v1-shard-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
