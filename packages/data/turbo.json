@@ -20,6 +20,7 @@
         "!**/README.md",
         "!frozen-fixtures.ts",
         "!knip.workspace.ts",
+        "!lint-baseline.json",
         "!module-boundaries.ts",
         "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/tsconfig.json",

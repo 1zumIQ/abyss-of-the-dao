@@ -63,6 +63,7 @@
     "check:root": "pnpm typecheck:root && pnpm lint:root",
     "typecheck": "turbo run typecheck --output-logs=new-only",
     "lint": "turbo run lint --output-logs=new-only",
+    "lint:baseline": "tsx tooling/verification/lint-baseline/cli.ts",
     "check": "pnpm check:static && pnpm check:test",
     "precheck:static": "pnpm verify:runtime",
     "check:static": "turbo run typecheck lint validate:module-boundaries validate:unused --output-logs=new-only --concurrency=100%",

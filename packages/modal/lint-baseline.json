@@ -1,0 +1,15 @@
+{
+  "daoyuan-effect/no-patched-time": {
+    "src/embed/ui/frame-host/index.test.tsx": 3,
+    "src/entry/index.test.tsx": 6,
+    "src/media/index.test.tsx": 10,
+    "src/media/progressive-image.integration.test.tsx": 6,
+    "src/portrait-controls/index.test.tsx": 3,
+    "src/vertical-cover/index.property.test.tsx": 5,
+    "src/vertical-cover/index.test.tsx": 7
+  },
+  "daoyuan-errors/no-silent-swallow": {
+    "src/lore/index.tsx": 1,
+    "src/vertical-cover/index.ts": 1
+  }
+}

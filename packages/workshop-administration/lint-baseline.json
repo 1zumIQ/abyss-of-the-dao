@@ -1,0 +1,9 @@
+{
+  "daoyuan-effect/no-patched-time": {
+    "src/server/access-policy.test.ts": 3,
+    "src/ui/administration-list.test.tsx": 10
+  },
+  "daoyuan-errors/no-silent-swallow": {
+    "src/ui/wiki/WikiEntryEditorData.tsx": 1
+  }
+}
