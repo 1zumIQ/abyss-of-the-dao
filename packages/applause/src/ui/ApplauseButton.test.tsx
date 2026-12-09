@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { act, fireEvent, render as renderTree, screen, waitFor, type RenderOptions } from '@testing-library/react';
+import * as Clock from 'effect/Clock';
 import * as TestClock from 'effect/testing/TestClock';
 import { EffectRunnerProvider } from '@daoyuan/effect-kit/react';
 import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
@@ -186,12 +187,15 @@ function NoticeBoundApplauseProvider({
 function createTimedWeeklyStore(): {
   store: ApplauseStore;
   fetchMock: Mock;
-  advance: (ms: number) => void;
+  advance: (ms: number) => Promise<void>;
 } {
-  let mono = 0;
+  // The store's own clock; the button's timers stay on the test's clock.
+  const clock = makeTestRunner();
+  frozenClocks.push(clock);
+  const mono = () => Number(clock.runner.runSync(Clock.monotonicTimeNanos)) / 1_000_000;
   const wallStart = Date.parse('2026-07-10T12:00:00.000Z');
   const fetchMock = vi.fn(async () => {
-    const asOf = new Date(wallStart + mono).toISOString();
+    const asOf = new Date(wallStart + mono()).toISOString();
     const weekId = getBeijingPeriods(new Date(asOf)).week;
     return new Response(JSON.stringify({
       schemaVersion: 3,
@@ -211,17 +215,13 @@ function createTimedWeeklyStore(): {
   });
   const env: ApplauseClientEnvironment = {
     fetch: fetchMock as unknown as typeof fetch,
-    // Time moves only through this fixture's `advance`; the store's timers never run.
-    runner: frozenClock(),
-    wallNow: () => wallStart + mono,
-    monoNow: () => mono,
+    runner: clock.runner,
+    wallNow: () => wallStart + mono(),
   };
   return {
     store: authenticatedStore(env),
     fetchMock,
-    advance: (ms: number) => {
-      mono += ms;
-    },
+    advance: (ms: number) => clock.advance(ms),
   };
 }
 
@@ -683,7 +683,7 @@ describe('ApplauseButton', () => {
     expect(screen.getByRole('button', { name: t('applaudCharacter', { p0: character.name }) })).toBeInTheDocument();
     expect(weeklyFetchCount(fetchMock)).toBe(1);
 
-    advance(APPLAUSE_FULL_CHAIN_FRESH_MS + 1);
+    await advance(APPLAUSE_FULL_CHAIN_FRESH_MS + 1);
     await act(async () => {
       view.getByRole('button', { name: 'toggle' }).click();
     });
