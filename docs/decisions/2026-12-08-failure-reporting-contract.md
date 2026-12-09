@@ -124,13 +124,19 @@ These gaps remain and are out of this change's scope:
 - **Surfaces without a remote channel:** Character Creator and the Term Widget
   write only to the Console and copied text; the Tavern connection-failure modal
   shows no ID or copy action.
-- **Server-rendered errors** (resolved): vinext gives a Server Component error a
-  digest it computes itself (a hash of message and stack) and that the app
-  cannot choose; the same error carries it in `onRequestError`. Both apps record
-  it as `renderDigest` (`daoyuan.render_digest`), route error screens show it
-  instead of a browser ID, and a browser error that carries one sends no event.
-  The digest identifies the failure rather than the occurrence; see
+- **Server-rendered errors** (partly resolved): vinext gives a Server Component
+  error a digest it computes itself (a hash of message and stack) and that the
+  app cannot choose; the same error carries it in `onRequestError`. Both apps
+  record it as `renderDigest` (`daoyuan.render_digest`). An error streamed
+  inside a Suspense boundary, or one `global-error` shows, reaches the screen
+  with the digest, which the screen shows instead of a browser ID, and the
+  browser sends no event. The digest identifies the failure rather than the
+  occurrence; see
   [server-rendered errors](../operations/observability.md#server-rendered-errors).
+  **Remaining gap:** when an error stops the HTML shell, vinext passes it to a
+  route `error.tsx` as a plain prop and React's production Flight server drops
+  the digest, so Workshop `admin` and Wiki `share` and `embed` show a browser ID
+  that matches no server record.
 - **Platform terminations** (`exceededMemory`, `exceededCpu`, cross-request
   promises) carry no application operation or co-resident request.
 - **Copied reports** use about eleven formatters with different labels; they
