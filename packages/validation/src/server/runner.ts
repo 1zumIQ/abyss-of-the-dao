@@ -1,10 +1,15 @@
 import 'server-only';
 
-import { performance } from 'node:perf_hooks';
+import * as Clock from 'effect/Clock';
+import * as Data from 'effect/Data';
+import * as Duration from 'effect/Duration';
+import * as Effect from 'effect/Effect';
 
+import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import {
   RuleExecutionError,
   runRuleset,
+  type MaybePromise,
   type Ruleset,
   type RulesetResult,
 } from '@daoyuan/rule-engine/engine';
@@ -72,61 +77,79 @@ type ValidationRunnerOptions = Readonly<{
   aggregateDeadlineAt?: Date;
   /** In-memory diagnostics; never added to the persisted validation report. */
   onFailure?: (error: unknown, projection: ValidationRunnerFailureDiagnostics) => void;
+  /** Runs the rule deadlines and reads the clock; tests pass a virtual clock. */
+  runner?: EffectRunner;
 }>;
 
+/** A rule, or the run's aggregate budget, outlived its deadline. Report classification keys on this class. */
 class ValidationRuleTimeoutError extends Error {
-  constructor(options?: ErrorOptions) {
+  readonly _tag = 'ValidationRuleTimeoutError' as const;
+  /** The rule whose deadline passed; absent when the aggregate deadline passed after the last rule. */
+  readonly ruleId: string | undefined;
+
+  constructor(ruleId?: string, options?: ErrorOptions) {
     super('Validation rule deadline exceeded', options);
     this.name = 'ValidationRuleTimeoutError';
+    this.ruleId = ruleId;
   }
 }
 
 class ValidationReportFindingLimitError extends Error {}
 
-async function withRuleDeadline<Value>(
-  operation: Promise<Value>,
-  timeoutMs: number,
-): Promise<Value> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new ValidationRuleTimeoutError()), timeoutMs);
-  });
-  try {
-    return await Promise.race([operation, timeout]);
-  } finally {
-    if (timer !== undefined) clearTimeout(timer);
-  }
+/** `runRuleset` rejected: a rule threw, outlived its deadline or produced an invalid result. */
+class ValidationRulesetFailed extends Data.TaggedError('ValidationRulesetFailed')<{ readonly cause: unknown }> {}
+
+type RuleDeadline = Readonly<{
+  ruleTimeoutMs: number;
+  aggregateDeadlineAt: Date | undefined;
+}>;
+
+const NANOS_PER_MILLI = 1_000_000;
+
+/** Milliseconds the monotonic clock moved since `startedAt`. */
+function millisSince(startedAt: bigint): Effect.Effect<number> {
+  return Effect.map(Clock.monotonicTimeNanos, (now) => Number(now - startedAt) / NANOS_PER_MILLI);
 }
 
 /**
- * Timers can reject a pending async rule while the event loop remains
- * responsive. JavaScript cannot preempt synchronous CPU work, so synchronous
- * segments are measured with a monotonic clock and their result is rejected
- * after control returns if the same wall-clock budget was exceeded.
+ * Runs one rule under its budget, capped by what remains of the run's
+ * aggregate deadline. A pending async rule is abandoned at the deadline.
+ * JavaScript cannot preempt synchronous CPU work, so a rule's synchronous
+ * segment is measured on the monotonic clock and its result is rejected
+ * after control returns if the same budget was exceeded. A rule that throws
+ * or rejects is a defect of the rule and leaves with its own identity.
  */
-async function evaluateWithRuleDeadline<Value>(
-  operation: () => Value | Promise<Value>,
-  timeoutMs: number,
-): Promise<Value> {
-  const startedAt = performance.now();
-  const result = operation();
-  const operationPromise = Promise.resolve(result);
-  const synchronousElapsedMs = performance.now() - startedAt;
-  if (synchronousElapsedMs >= timeoutMs) {
-    // The rule may still reject even though the timeout owns the result.
-    void operationPromise.catch(() => undefined);
-    throw new ValidationRuleTimeoutError();
-  }
+const evaluateRule = Effect.fn('validation.evaluate-rule')(function* (
+  operation: () => MaybePromise<readonly ValidationRuleFindingV1[]>,
+  ruleId: string,
+  deadline: RuleDeadline,
+) {
+  const timedOut = () => Effect.fail(new ValidationRuleTimeoutError(ruleId));
+  const remainingMs = deadline.aggregateDeadlineAt === undefined
+    ? deadline.ruleTimeoutMs
+    : deadline.aggregateDeadlineAt.getTime() - (yield* Clock.currentTimeMillis);
+  if (remainingMs <= 0) return yield* timedOut();
+  const timeoutMs = Math.min(deadline.ruleTimeoutMs, remainingMs);
 
-  const value = await withRuleDeadline(
-    operationPromise,
-    timeoutMs - synchronousElapsedMs,
-  );
-  if (performance.now() - startedAt >= timeoutMs) {
-    throw new ValidationRuleTimeoutError();
+  const startedAt = yield* Clock.monotonicTimeNanos;
+  const pending = yield* Effect.sync(() => Promise.resolve(operation()));
+  const synchronousMs = yield* millisSince(startedAt);
+  if (synchronousMs >= timeoutMs) {
+    // The deadline owns the result, but the rule may still reject; observing
+    // that rejection keeps it from surfacing as unhandled. It carries nothing
+    // the timeout does not already report.
+    pending.catch(() => undefined);
+    return yield* timedOut();
   }
-  return value;
-}
+  // Interrupting `Effect.promise` does not wait for the Promise, so a rule
+  // that never settles cannot hold the run past its deadline.
+  const findings = yield* Effect.promise(() => pending).pipe(Effect.timeoutOrElse({
+    duration: Duration.millis(timeoutMs - synchronousMs),
+    orElse: timedOut,
+  }));
+  if ((yield* millisSince(startedAt)) >= timeoutMs) return yield* timedOut();
+  return findings;
+});
 
 type RunValidationRulesetInput = Readonly<{
   validationRunId: string;
@@ -195,6 +218,128 @@ function failedReport(
     failure,
   });
 }
+
+type RulesetExecution = Readonly<{
+  deadline: RuleDeadline;
+  onFailure: ValidationRunnerOptions['onFailure'];
+  /** Runs each rule's deadline on the same clock as the run. */
+  runner: EffectRunner;
+}>;
+
+/**
+ * Runs the ordered rules against the frozen snapshot and assembles the
+ * report. A rule that fails, outlives its deadline or returns an invalid
+ * result settles as a failed report, as does a passed aggregate deadline.
+ */
+const executeRuleset = Effect.fn('validation.run-ruleset')(function* (
+  input: RunValidationRulesetInput,
+  snapshot: ValidationSnapshotDataV3,
+  execution: RulesetExecution,
+) {
+  const { deadline, onFailure, runner } = execution;
+  let findingCount = 0;
+  let completedRuleCount = 0;
+  const executionStartedAt = yield* Clock.monotonicTimeNanos;
+  const observeFailure = (error: unknown, code: ValidationRunnerFailureDiagnostics['code']) => Effect.flatMap(
+    millisSince(executionStartedAt),
+    (elapsedMs) => Effect.sync(() => {
+      const draft = snapshot.draft.data;
+      const entries = Object.values(draft.entries);
+      try {
+        onFailure?.(error, {
+          kind: 'ValidationRuleExecutionError',
+          code,
+          ...(error instanceof RuleExecutionError ? { phase: error.phase } : {}),
+          durationMs: Math.max(0, Math.round(elapsedMs)),
+          counters: {
+            ruleCount: input.registry.rules.length,
+            completedRuleCount,
+            findingCount,
+            entryCount: entries.length,
+            // A valid Draft orders every Regex entry exactly once.
+            regexCount: draft.ordering.regexOrder.length,
+            styleCount: Object.keys(draft.styles).length,
+            assetCount: Object.keys(snapshot.assetSources).length,
+            assetBytes: Object.values(snapshot.assetSources).reduce((total, asset) => total + asset.byteLength, 0),
+            openingPresetCount: Object.keys(draft.openingPresets).length,
+            ruleTimeoutMs: deadline.ruleTimeoutMs,
+          },
+        });
+      } catch {
+        // A diagnostic callback cannot change validation or durable retry results.
+      }
+    }),
+  );
+
+  const failed = (error: unknown) => {
+    const cause = error instanceof RuleExecutionError ? error.cause : error;
+    const timedOut = cause instanceof ValidationRuleTimeoutError;
+    return observeFailure(error, timedOut ? 'rule_execution_timed_out' : 'rule_execution_failed').pipe(
+      Effect.map(() => failedReport(input, snapshot, {
+        code: timedOut ? 'rule_execution_timed_out' : 'rule_execution_failed',
+        message: timedOut
+          ? 'A validation rule exceeded its execution deadline'
+          : cause instanceof ValidationReportFindingLimitError
+            ? 'A validation rule produced an invalid result'
+            : 'A validation rule could not complete',
+        retryable: timedOut,
+        ...(error instanceof RuleExecutionError ? { failedRuleId: error.ruleId } : {}),
+      })),
+    );
+  };
+
+  const completed = Effect.fnUntraced(function* (result: RulesetResult<ValidationRuleFindingV1>) {
+    if (
+      deadline.aggregateDeadlineAt !== undefined
+      && (yield* Clock.currentTimeMillis) >= deadline.aggregateDeadlineAt.getTime()
+    ) {
+      yield* observeFailure(new ValidationRuleTimeoutError(), 'rule_execution_timed_out');
+      return failedReport(input, snapshot, {
+        code: 'rule_execution_timed_out',
+        message: 'The validation execution deadline was exceeded',
+        retryable: true,
+      });
+    }
+    const findings = result.results.flatMap((rule): ValidationFindingV1[] => {
+      if (!rule.findings.length) return [];
+      const identity = findingRuleIdentity.parse({ ruleId: rule.ruleId, ruleVersion: rule.ruleVersion, severity: rule.severity });
+      return rule.findings.map(finding => ({
+        source: 'validation', ruleId: identity.ruleId, ruleVersion: identity.ruleVersion,
+        code: finding.code, severity: identity.severity, message: finding.message,
+        locator: finding.locator, relatedLocators: finding.relatedLocators,
+      }));
+    });
+    return completedRunnerReport.parse({
+      ...reportBase(input, snapshot),
+      status: 'completed',
+      findings,
+      summary: result.summary,
+    });
+  });
+
+  return yield* Effect.tryPromise({
+    try: () => runRuleset(input.registry, snapshot, {
+      evaluate: (operation, rule) => runPromise(evaluateRule(operation, rule.ruleId, deadline), { runner }),
+      normalizeFindings(findings) {
+        const normalized = sortRuleFindings(findings.map(finding => validationRuleFindingSchemaV1.parse(finding)));
+        if (findingCount + normalized.length > MAX_VALIDATION_REPORT_FINDINGS) {
+          throw new ValidationReportFindingLimitError();
+        }
+        findingCount += normalized.length;
+        // The persisted report has a stricter message contract than the rules.
+        for (const finding of normalized) validationFindingSchemaV1.shape.message.parse(finding.message);
+        return normalized;
+      },
+      onRuleComplete: () => {
+        completedRuleCount += 1;
+      },
+    }),
+    catch: (cause) => new ValidationRulesetFailed({ cause }),
+  }).pipe(
+    Effect.flatMap(completed),
+    Effect.catchTag('ValidationRulesetFailed', ({ cause }) => failed(cause)),
+  );
+});
 
 /**
  * Runs the ordered code-owned rules against the verified snapshot returned by
@@ -280,103 +425,10 @@ export async function runValidationRuleset(
       retryable: false,
     });
   }
-  let result: RulesetResult<ValidationRuleFindingV1>;
-  let findingCount = 0;
-  let completedRuleCount = 0;
-  const executionStartedAt = performance.now();
-  const observeFailure = (error: unknown, code: ValidationRunnerFailureDiagnostics['code']) => {
-    const draft = snapshot.draft.data;
-    const entries = Object.values(draft.entries);
-    try {
-      options.onFailure?.(error, {
-        kind: 'ValidationRuleExecutionError',
-        code,
-        ...(error instanceof RuleExecutionError ? { phase: error.phase } : {}),
-        durationMs: Math.max(0, Math.round(performance.now() - executionStartedAt)),
-        counters: {
-          ruleCount: input.registry.rules.length,
-          completedRuleCount,
-          findingCount,
-          entryCount: entries.length,
-          // A valid Draft orders every Regex entry exactly once.
-          regexCount: draft.ordering.regexOrder.length,
-          styleCount: Object.keys(draft.styles).length,
-          assetCount: Object.keys(snapshot.assetSources).length,
-          assetBytes: Object.values(snapshot.assetSources).reduce((total, asset) => total + asset.byteLength, 0),
-          openingPresetCount: Object.keys(draft.openingPresets).length,
-          ruleTimeoutMs,
-        },
-      });
-    } catch {
-      // A diagnostic callback cannot change validation or durable retry results.
-    }
-  };
-  try {
-    result = await runRuleset(input.registry, snapshot, {
-      evaluate(operation) {
-        const remainingMs = aggregateDeadlineAt === undefined
-          ? ruleTimeoutMs
-          : aggregateDeadlineAt.getTime() - Date.now();
-        if (remainingMs <= 0) throw new ValidationRuleTimeoutError();
-        return evaluateWithRuleDeadline(
-          operation,
-          Math.min(ruleTimeoutMs, remainingMs),
-        );
-      },
-      normalizeFindings(findings) {
-        const normalized = sortRuleFindings(findings.map(finding => validationRuleFindingSchemaV1.parse(finding)));
-        if (findingCount + normalized.length > MAX_VALIDATION_REPORT_FINDINGS) {
-          throw new ValidationReportFindingLimitError();
-        }
-        findingCount += normalized.length;
-        // The persisted report has a stricter message contract than the rules.
-        for (const finding of normalized) validationFindingSchemaV1.shape.message.parse(finding.message);
-        return normalized;
-      },
-      onRuleComplete: () => {
-        completedRuleCount += 1;
-      },
-    });
-  } catch (error) {
-    const cause = error instanceof RuleExecutionError ? error.cause : error;
-    const timedOut = cause instanceof ValidationRuleTimeoutError;
-    observeFailure(error, timedOut ? 'rule_execution_timed_out' : 'rule_execution_failed');
-    return failedReport(input, snapshot, {
-      code: timedOut ? 'rule_execution_timed_out' : 'rule_execution_failed',
-      message: timedOut
-        ? 'A validation rule exceeded its execution deadline'
-        : cause instanceof ValidationReportFindingLimitError
-          ? 'A validation rule produced an invalid result'
-          : 'A validation rule could not complete',
-      retryable: timedOut,
-      ...(error instanceof RuleExecutionError ? { failedRuleId: error.ruleId } : {}),
-    });
-  }
-
-  if (
-    aggregateDeadlineAt !== undefined
-    && Date.now() >= aggregateDeadlineAt.getTime()
-  ) {
-    observeFailure(new ValidationRuleTimeoutError(), 'rule_execution_timed_out');
-    return failedReport(input, snapshot, {
-      code: 'rule_execution_timed_out',
-      message: 'The validation execution deadline was exceeded',
-      retryable: true,
-    });
-  }
-  const findings = result.results.flatMap((rule): ValidationFindingV1[] => {
-    if (!rule.findings.length) return [];
-    const identity = findingRuleIdentity.parse({ ruleId: rule.ruleId, ruleVersion: rule.ruleVersion, severity: rule.severity });
-    return rule.findings.map(finding => ({
-      source: 'validation', ruleId: identity.ruleId, ruleVersion: identity.ruleVersion,
-      code: finding.code, severity: identity.severity, message: finding.message,
-      locator: finding.locator, relatedLocators: finding.relatedLocators,
-    }));
-  });
-  return completedRunnerReport.parse({
-    ...reportBase(input, snapshot),
-    status: 'completed',
-    findings,
-    summary: result.summary,
-  });
+  const runner = options.runner ?? liveRunner;
+  return runPromise(executeRuleset(input, snapshot, {
+    deadline: { ruleTimeoutMs, aggregateDeadlineAt },
+    onFailure: options.onFailure,
+    runner,
+  }), { runner });
 }
