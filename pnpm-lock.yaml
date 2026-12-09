@@ -2614,6 +2614,9 @@ importers:
 
   packages/embed:
     dependencies:
+      '@daoyuan/effect-kit':
+        specifier: workspace:*
+        version: link:../effect-kit
       '@daoyuan/schema':
         specifier: workspace:*
         version: link:../schema
