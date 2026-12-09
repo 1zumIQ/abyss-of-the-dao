@@ -5,6 +5,9 @@ import { z } from 'zod';
 
 import { catalogDataPackageRoot, catalogDataPath } from '@daoyuan/data/paths';
 import type { ImageAssetManifest } from '@daoyuan/data/image-manifest';
+import { runPromise } from '@daoyuan/effect-kit/run';
+
+import { boundedRequest } from './remote-request';
 
 const execFileAsync = promisify(execFile);
 
@@ -229,6 +232,9 @@ async function decodeCloudflareResponse(
   return value;
 }
 
+/** Bounds each R2 API exchange, the reading of its body included. */
+const R2_REQUEST_TIMEOUT_MS = 30_000;
+
 /** The R2 object client cleanup lists and deletes through, authenticated like Wrangler. */
 export async function createImageCleanupR2Client({
   accountId: explicitAccountId,
@@ -271,13 +277,12 @@ function createR2Client({
         url.searchParams.set('per_page', '1000');
         if (cursor) url.searchParams.set('cursor', cursor);
 
-        const response = await fetch(url, {
-          headers,
-          signal: AbortSignal.timeout(30_000),
-        });
-        const page = r2ObjectListResponseSchema.parse(
-          await decodeCloudflareResponse(response, `Failed to list R2 directory ${directory}`),
-        );
+        const operation = `Failed to list R2 directory ${directory}`;
+        const page = r2ObjectListResponseSchema.parse(await runPromise(boundedRequest(
+          `Listing R2 directory ${directory}`,
+          R2_REQUEST_TIMEOUT_MS,
+          async (signal) => decodeCloudflareResponse(await fetch(url, { headers, signal }), operation),
+        )));
         keys.push(...page.result.map((object) => object.key));
         cursor = page.result_info?.is_truncated ? page.result_info.cursor : undefined;
         if (page.result_info?.is_truncated && !cursor) {
@@ -288,14 +293,14 @@ function createR2Client({
     },
 
     async deleteObject(key: string): Promise<void> {
-      const response = await fetch(`${objectsUrl}/${encodeObjectKey(key)}`, {
-        method: 'DELETE',
-        headers,
-        signal: AbortSignal.timeout(30_000),
-      });
-      r2ObjectDeleteResponseSchema.parse(
-        await decodeCloudflareResponse(response, `Failed to delete R2 object ${key}`),
-      );
+      r2ObjectDeleteResponseSchema.parse(await runPromise(boundedRequest(
+        `Deleting R2 object ${key}`,
+        R2_REQUEST_TIMEOUT_MS,
+        async (signal) => decodeCloudflareResponse(
+          await fetch(`${objectsUrl}/${encodeObjectKey(key)}`, { method: 'DELETE', headers, signal }),
+          `Failed to delete R2 object ${key}`,
+        ),
+      )));
     },
   };
 }
