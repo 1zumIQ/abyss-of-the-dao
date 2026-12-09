@@ -72,6 +72,13 @@ producer follows the [failure reporting contract](../decisions/2026-12-08-failur
   the record's `exception.related` lists. When the owner names no stage, the
   innermost Effect span is the stage (`readFailureStage`), and the outermost the
   operation of a shared server record.
+  Workshop route handlers run their cores through `respondWorkshopRoute` or
+  `runWorkshopRoute` (`src/app/workshop/api/_lib/http-effect.ts`): a failure the
+  area's projection answers with a client status, or an upstream outage or
+  timeout behind its 503, is a declared `WorkshopRouteFailure` reported under
+  its original error with `failureKind: failure`; anything else is a defect.
+  Both keep the area's response and `X-DaoYuan-Failure-Id`, and the core's
+  `<owner>.<operation>` span names the stage when the owner recorded none.
 - **Only deployed environments report.** `cloudflareServerSentryOptions` and
   `initializeConsentedBrowserSentry` stay disabled for `development` and
   `test` (`isReportingEnvironment`), even with a DSN, because local development

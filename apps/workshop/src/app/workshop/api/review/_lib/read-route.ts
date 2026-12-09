@@ -2,7 +2,6 @@ import 'server-only';
 
 import type { WorkshopFailureSubsystem } from '@daoyuan/workshop-observability/failure/contract';
 import { rejectMissingWorkshopActor } from '@daoyuan/workshop-governance/identity/server/request-actor';
-import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import type { z } from 'zod';
 import {
   workshopReadOnlyRequestIdentity,
@@ -14,6 +13,7 @@ import {
   reviewActorDenials,
   workshopReviewHttpError,
 } from './http';
+import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 
 type DynamicParameters = Readonly<Record<string, string | string[]>>;
 
@@ -54,15 +54,10 @@ export async function respond(
   read: () => Promise<Response>,
   subsystem: WorkshopFailureSubsystem = 'review',
 ): Promise<Response> {
-  try {
-    return await read();
-  } catch (error) {
-    return mapAndReportWorkshopHttpFailure(
-      error,
-      subsystem,
-      operation,
-      projectWorkshopReviewHttpError,
-      request,
-    );
-  }
+  return respondWorkshopRoute(subsystem, read, {
+    request,
+    subsystem: subsystem,
+    operation,
+    project: projectWorkshopReviewHttpError,
+  });
 }

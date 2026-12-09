@@ -9,7 +9,6 @@ import type {
 } from '@daoyuan/workshop-governance/identity/server/operator-profile';
 import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
-import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { z } from 'zod';
 
 import type { WorkshopRequestAdmission } from '@daoyuan/workshop-governance/identity/server/read-only-identity';
@@ -17,6 +16,7 @@ import { WORKSHOP_ADMIN_API_NO_STORE_HEADERS } from '@/app/workshop/api/_lib/htt
 import { workshopMaintenanceExecutionEnvironmentSchema } from '@/platform/maintenance';
 
 import { authorizeWorkshopOperatorRequest } from './transport';
+import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 
 /**
  * What a verified operator token may do:
@@ -95,7 +95,7 @@ export function createWorkshopOperatorWhoamiHandler(
         ? errorResponse(401, 'UNAUTHORIZED', 'A valid operator Bearer token is required.')
         : errorResponse(400, 'INVALID_REQUEST', 'The operator request must be a bodyless GET without query parameters.');
     }
-    try {
+    return respondWorkshopRoute('identity', async () => {
       await dependencies.admit(request, { kind: 'operator', subject: authorization.profileId }, dependencies.environment);
       const resolution = await dependencies.profiles.readAdministrator(authorization.profileId);
       if (resolution.kind !== 'administrator') {
@@ -117,14 +117,11 @@ export function createWorkshopOperatorWhoamiHandler(
         },
         { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS },
       );
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error,
-        'identity',
-        'operator_whoami',
-        () => errorResponse(503, 'SERVICE_UNAVAILABLE', 'The operator identity could not be read. Try again later.'),
-        request,
-      );
-    }
+    }, {
+      request,
+      subsystem: 'identity',
+      operation: 'operator_whoami',
+      project: () => errorResponse(503, 'SERVICE_UNAVAILABLE', 'The operator identity could not be read. Try again later.'),
+    });
   };
 }

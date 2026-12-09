@@ -46,7 +46,7 @@ import {
   type WikiQueueQuery,
   type WikiRunView,
 } from '@daoyuan/workshop-administration/domain';
-import { mapAndReportWorkshopHttpFailure, reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import type { WorkshopBrowserMutationGuardResult } from '@/app/workshop/api/_lib/browser-mutation';
 import {
@@ -61,6 +61,7 @@ import {
   workshopPublisherAdminHttpError,
 } from '../../_lib/http';
 import { executeGenerationCommand, wikiGenerationCommandResponse, type GenerationCommands } from './generation-command';
+import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 type Release = Readonly<{ document: ReleaseDocument }>;
@@ -192,14 +193,15 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
     if (request.method !== method || (method === 'GET' && request.body !== null)) {
       return workshopPublisherAdminHttpError('INVALID_REQUEST');
     }
-    try {
+    return respondWorkshopRoute('administration', async () => {
       const actorProfileId = await dependencies.requireAccess(request, environment);
       return await run(actorProfileId);
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error, 'administration', operation, projectWorkshopPublisherAdminHttpError, request,
-      );
-    }
+    }, {
+      request,
+      subsystem: 'administration',
+      operation,
+      project: projectWorkshopPublisherAdminHttpError,
+    });
   }
 
   /** The names of these entries in their works' releases; an unreadable release leaves its names out. */

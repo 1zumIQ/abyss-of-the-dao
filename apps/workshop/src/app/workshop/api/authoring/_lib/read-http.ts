@@ -28,6 +28,7 @@ import {
   hasNoRequestBody,
   workshopApiIdentityErrorCode,
 } from '../../_lib/http';
+import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 
 export type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 export type DynamicParameters = Readonly<Record<string, string | readonly string[]>>;
@@ -81,18 +82,18 @@ function mapAuthoringReadError(error: unknown) {
   return workshopAuthoringHttpFailure('SERVICE_UNAVAILABLE', 503);
 }
 
-export function reportAuthoringReadError(
-  error: unknown,
+/** Runs an authoring read core; its failures are declared by the authoring read projection. */
+export function respondAuthoringRead(
   operation: string,
   request: Request,
-) {
-  return mapAndReportWorkshopHttpFailure(
-    error,
-    'authoring',
-    operation,
-    mapAuthoringReadError,
+  read: () => Promise<Response>,
+): Promise<Response> {
+  return respondWorkshopRoute('authoring', read, {
     request,
-  );
+    subsystem: 'authoring',
+    operation,
+    project: mapAuthoringReadError,
+  });
 }
 
 export type WorkshopDraftViewHandlerDependencies = Readonly<{
@@ -134,7 +135,7 @@ export async function readDraftView<Result>(
   const parsed = workshopDraftLocatorSchema.safeParse(rawParameters);
   if (!parsed.success) return workshopAuthoringHttpError('NOT_FOUND', 404);
 
-  try {
+  return respondWorkshopRoute('authoring', async () => {
     const outcome = await dependencies.requestIdentity.withReadOnlyActor(
       request,
       (actor, transaction) => options.read(transaction, actor, parsed.data.draftId),
@@ -144,13 +145,10 @@ export async function readDraftView<Result>(
     return result === null
       ? workshopAuthoringHttpError('NOT_FOUND', 404)
       : options.respond(result);
-  } catch (error) {
-    return mapAndReportWorkshopHttpFailure(
-      error,
-      'authoring',
-      options.operation,
-      options.mapError,
-      request,
-    );
-  }
+  }, {
+    request,
+    subsystem: 'authoring',
+    operation: options.operation,
+    project: options.mapError,
+  });
 }

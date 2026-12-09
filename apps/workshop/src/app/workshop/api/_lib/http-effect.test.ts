@@ -1,0 +1,99 @@
+import { describe, expect, it } from 'vitest';
+
+import { readFailureKind, readFailureStage } from '@daoyuan/monitoring/failure-phase';
+import { readFailureIdHeader } from '@daoyuan/monitoring/failure-reference';
+import { WorkshopHttpRejection } from '@daoyuan/workshop-observability/failure';
+import { capturedWorkshopFailures } from '@daoyuan/workshop-observability/testing';
+
+import { respondWorkshopRoute, type WorkshopRouteProjection } from './http-effect';
+
+class AreaError extends Error {
+  constructor(readonly code: 'PACKAGE_NOT_FOUND' | 'REVISION_CONFLICT') {
+    super(code);
+    this.name = 'AreaError';
+  }
+}
+
+const statuses = { PACKAGE_NOT_FOUND: 404, REVISION_CONFLICT: 409, SERVICE_UNAVAILABLE: 503 } as const;
+
+/** An area projection in the shape the Workshop areas use: known codes keep their status, the rest are 503. */
+const project: WorkshopRouteProjection = (error) => {
+  const code = error instanceof AreaError ? error.code : 'SERVICE_UNAVAILABLE';
+  const response = Response.json({ schemaVersion: 1, data: { code } }, { status: statuses[code] });
+  return { response, status: response.status, code };
+};
+
+const request = new Request('https://daoyuan.example/workshop/api/example', { method: 'GET' });
+
+function respond(read: () => Promise<Response>): Promise<Response> {
+  return respondWorkshopRoute('example', read, { request, subsystem: 'registry', operation: 'read_example', project });
+}
+
+describe('Workshop route Effect boundary', () => {
+  it('answers with the core response and reports nothing', async () => {
+    const response = await respond(async () => new Response('ok'));
+
+    expect(await response.text()).toBe('ok');
+    expect(capturedWorkshopFailures()).toEqual([]);
+  });
+
+  it.each([
+    ['not found', 'PACKAGE_NOT_FOUND', 404],
+    ['conflict', 'REVISION_CONFLICT', 409],
+  ] as const)('answers a declared %s with its area response as a warning', async (_label, code, status) => {
+    const failure = new AreaError(code);
+
+    const response = await respond(async () => { throw failure; });
+
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual({ schemaVersion: 1, data: { code } });
+    const [reported] = capturedWorkshopFailures();
+    expect(reported).toMatchObject({ error: failure, failure: { level: 'warning', httpStatus: status } });
+    expect(readFailureIdHeader(response.headers)).toBe(reported?.failure?.failureId);
+    expect(readFailureKind(failure)).toBe('failure');
+  });
+
+  it('reports a defect once as an error with the ID its 503 carries', async () => {
+    const defect = new TypeError('unexpected shape');
+
+    const response = await respond(async () => { throw defect; });
+
+    expect(response.status).toBe(503);
+    expect(capturedWorkshopFailures()).toHaveLength(1);
+    const [reported] = capturedWorkshopFailures();
+    expect(reported).toMatchObject({
+      error: defect,
+      context: { boundary: 'http', subsystem: 'registry', operation: 'read_example' },
+      failure: { level: 'error', httpStatus: 503 },
+    });
+    expect(readFailureIdHeader(response.headers)).toBe(reported?.failure?.failureId);
+    expect(readFailureKind(defect)).toBe('defect');
+  });
+
+  it('declares a database outage behind a 503 as an upstream failure', async () => {
+    const outage = Object.assign(new Error('connection terminated'), { code: '08006' });
+
+    const response = await respond(async () => { throw outage; });
+
+    expect(response.status).toBe(503);
+    expect(capturedWorkshopFailures()).toMatchObject([{ error: outage, failure: { level: 'error' } }]);
+    expect(readFailureKind(outage)).toBe('failure');
+  });
+
+  it('names the failed route by its Effect span when the owner records no phase', async () => {
+    const defect = new TypeError('unexpected shape');
+
+    await respond(async () => { throw defect; });
+
+    expect(readFailureStage(defect)).toBe('example.read_example');
+  });
+
+  it('answers a rejection that carries its response without reporting it', async () => {
+    const quota = new Response(null, { status: 429, headers: { 'Retry-After': '7' } });
+
+    const response = await respond(async () => { throw new WorkshopHttpRejection(quota); });
+
+    expect(response).toBe(quota);
+    expect(capturedWorkshopFailures()).toEqual([]);
+  });
+});
