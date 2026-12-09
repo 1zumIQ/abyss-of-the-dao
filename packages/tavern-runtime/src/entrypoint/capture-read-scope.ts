@@ -6,6 +6,7 @@
  * docs/compose/spec/workshop-tavern-capture-read-scope.md.
  */
 import { WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT } from '@daoyuan/domain/tavern';
+import { systemTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
 
 import { WorkshopTavernHostError, readAbortReason } from '../host-operations/errors';
 import type {
@@ -376,7 +377,8 @@ function describePhase(timing: ReadTiming): string {
  * Body framing and timing for one request, as offsets from its start, so a
  * download that stopped (bytes behind `content-length`, the last chunk long
  * ago) differs from a body that never began and from a slow parse. Counts and
- * times only: three framing headers, no content.
+ * times only: three framing headers, no content. Body progress is stamped on
+ * the read scope's clock, which the response observer hands the HTTP reader.
  */
 function describeBody(timing: ReadTiming): Readonly<Record<string, number | string>> {
   const body = timing.body;
@@ -397,12 +399,14 @@ function describeBody(timing: ReadTiming): Readonly<Record<string, number | stri
  * Each capture owns these requests; mutations never receive this store. A
  * failed request stays failed for the scope, while a request abandoned by all
  * of its consumers is restarted for a later consumer. `close` ends the scope
- * and aborts whatever is still pending.
+ * and aborts whatever is still pending. Request timings are read from
+ * `timers`, the owner's clock.
  */
 export function createWorkshopReadScope(
   frame: TavernFrame,
   freshness: ReadFreshness,
   hostLoads: Map<string, Promise<unknown>>,
+  timers: TimerPort = systemTimers,
 ) {
   const reads = new Map<string, SharedRead<unknown>>();
   let closed = false;
@@ -410,16 +414,18 @@ export function createWorkshopReadScope(
   const timings: ReadTiming[] = [];
   let untrackedCount = 0;
   const track = <T>(endpoint: ReadEndpoint, read: (onResponse: TavernResponseObserver) => Promise<T>): Promise<T> => {
-    const timing: ReadTiming = { endpoint, startedAt: performance.now() };
+    const timing: ReadTiming = { endpoint, startedAt: timers.now() };
     if (timings.length < MAX_TRACKED_READS) timings.push(timing);
     else untrackedCount += 1;
-    const response = read((body) => {
-      timing.respondedAt ??= performance.now();
+    // The body's progress is stamped on the same clock as the request's timing.
+    const observe: TavernResponseObserver = Object.assign((body: TavernBodyProgress) => {
+      timing.respondedAt ??= timers.now();
       timing.body = body;
-    });
+    }, { now: timers.now });
+    const response = read(observe);
     response.then(
-      () => { timing.settledAt = performance.now(); },
-      () => { timing.settledAt = performance.now(); timing.failed = true; },
+      () => { timing.settledAt = timers.now(); },
+      () => { timing.settledAt = timers.now(); timing.failed = true; },
     );
     return response;
   };
@@ -519,7 +525,7 @@ export function createWorkshopReadScope(
      * for; as many as failure evidence carries, the rest counted.
      */
     describeWorkshopReads: () => {
-      const now = performance.now();
+      const now = timers.now();
       const ordered = [
         ...timings.filter((timing) => timing.settledAt === undefined),
         ...timings.filter((timing) => timing.settledAt !== undefined),

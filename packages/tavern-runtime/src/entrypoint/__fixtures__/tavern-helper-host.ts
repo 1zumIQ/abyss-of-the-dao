@@ -218,6 +218,7 @@ export function createTavernHelperHostFixture(options: TavernHelperHostFixtureOp
 
   let releaseHeldSaves: (() => void) | null = null;
   let heldSaves: Promise<void> | null = null;
+  const awaitingHeldSave: (() => void)[] = [];
   const server = {
     /** Set to make the next merge respond 500, or answer 200 without storing. */
     nextMerge: 'store' as 'store' | 'http-error' | 'ignore',
@@ -237,7 +238,10 @@ export function createTavernHelperHostFixture(options: TavernHelperHostFixtureOp
       card.json_data = JSON.stringify({ data: card.data });
       editor.field.value = card.json_data;
       // The loaded card already holds the value while the request is in flight.
-      if (heldSaves !== null) await heldSaves;
+      if (heldSaves !== null) {
+        for (const resolve of awaitingHeldSave.splice(0)) resolve();
+        await heldSaves;
+      }
       // `/api/characters/edit` stores the posted extensions of the loaded card.
       const file = keyedByAvatar ? card.avatar : `${card.name}.png`;
       const previous = stored.get(file);
@@ -415,6 +419,11 @@ export function createTavernHelperHostFixture(options: TavernHelperHostFixtureOp
         releaseHeldSaves?.();
       };
     },
+    /**
+     * Resolves once the next save Helper starts has updated the loaded card and
+     * waits on `holdSaves`, so the loaded card leads the stored one.
+     */
+    nextHeldSave: () => new Promise<void>((resolve) => { awaitingHeldSave.push(resolve); }),
     /** Waits for every save Helper scheduled to settle. */
     settle: async () => {
       while (pendingSaves.size > 0) await Promise.all([...pendingSaves]);
