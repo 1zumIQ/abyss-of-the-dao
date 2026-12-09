@@ -1,5 +1,8 @@
 import 'server-only';
+import type { EffectRunner } from '@daoyuan/effect-kit/run';
 import { contentLengthExceedsLimit, readBoundedRequestBody } from '@daoyuan/http/request-body';
+
+import { fetchDiscord } from './discord';
 
 const DISCORD_AVATAR_TIMEOUT_MS = 5_000;
 const DISCORD_AVATAR_MAX_BYTES = 1024 * 1024;
@@ -10,14 +13,18 @@ export type DiscordAvatarIdentity = Readonly<{
 }>;
 
 /** Proxies Discord avatars with the deployment's no-store headers. */
-export function createDiscordAvatarProxy(noStoreHeaders: Readonly<Record<string, string>>) {
+export function createDiscordAvatarProxy(noStoreHeaders: Readonly<Record<string, string>>, runner?: EffectRunner) {
   async function fetchDiscordAvatar(
     identity: DiscordAvatarIdentity,
     fetchImpl: typeof fetch = fetch,
   ): Promise<Response> {
-    const discord = await fetchImpl(
+    const discord = await fetchDiscord(
+      'avatar',
+      fetchImpl,
       `https://cdn.discordapp.com/avatars/${encodeURIComponent(identity.id)}/${encodeURIComponent(identity.avatarHash)}.webp?size=128`,
-      { cache: 'no-store', signal: AbortSignal.timeout(DISCORD_AVATAR_TIMEOUT_MS) },
+      { cache: 'no-store' },
+      DISCORD_AVATAR_TIMEOUT_MS,
+      runner,
     );
     // A missing upstream image is an unavailable avatar, the route's existing
     // 404 answer, rather than a provider failure.

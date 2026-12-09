@@ -1,4 +1,7 @@
 import 'server-only';
+import * as Effect from 'effect/Effect';
+
+import { runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 
 import { z } from 'zod';
 import type { DiscordOAuthRuntimeConfig } from '@daoyuan/auth/wiki/config';
@@ -62,13 +65,16 @@ export function createDiscordAuthorizeUrl(
   return url.toString();
 }
 
-type DiscordProviderRequest = 'code' | 'token' | 'user';
-type DiscordProviderReason = 'invalid_code' | 'status' | 'content_type' | 'schema';
+type DiscordProviderRequest = 'code' | 'token' | 'user' | 'avatar';
+type DiscordProviderReason = 'invalid_code' | 'status' | 'content_type' | 'schema' | 'timeout';
+
+const DISCORD_REQUEST_TIMEOUT_MS = 8_000;
 
 const MAX_PROVIDER_BODY_LENGTH = 4_096;
 
 /** Keeps the shipped message while recording which provider step rejected the login. */
 export class DiscordProviderError extends Error {
+  readonly _tag = 'DiscordProviderError';
   readonly providerStatus?: number;
   /** Body of a rejected response. Accepted responses can carry tokens and are never kept. */
   readonly providerBody?: string;
@@ -83,6 +89,32 @@ export class DiscordProviderError extends Error {
     if (details.providerStatus !== undefined) this.providerStatus = details.providerStatus;
     if (details.providerBody !== undefined) this.providerBody = details.providerBody;
   }
+}
+
+/**
+ * One request to Discord with a deadline. A request that outlasts it is
+ * cancelled and fails as a `timeout` of that request; a network failure is
+ * raised as the platform raised it.
+ */
+export function fetchDiscord(
+  request: DiscordProviderRequest,
+  fetchImpl: typeof fetch,
+  input: string,
+  init: RequestInit,
+  timeoutMs = DISCORD_REQUEST_TIMEOUT_MS,
+  runner?: EffectRunner,
+): Promise<Response> {
+  const call = Effect.tryPromise({
+    try: (signal) => fetchImpl(input, { ...init, signal }),
+    catch: (cause) => cause,
+  }).pipe(
+    Effect.timeoutOrElse({
+      duration: timeoutMs,
+      orElse: () => Effect.fail(new DiscordProviderError(request, 'timeout')),
+    }),
+    Effect.withSpan(`auth.discord-${request}`),
+  );
+  return runPromise(call, runner === undefined ? {} : { runner });
 }
 
 async function rejectedResponse(response: Response, request: DiscordProviderRequest): Promise<DiscordProviderError> {
@@ -116,7 +148,7 @@ export async function exchangeDiscordCode(
     redirect_uri: config.callbackUrl,
     code_verifier: input.verifier,
   });
-  const tokenResponse = await fetchImpl(DISCORD_TOKEN_URL, {
+  const tokenResponse = await fetchDiscord('token', fetchImpl, DISCORD_TOKEN_URL, {
     method: 'POST',
     headers: {
       Accept: 'application/json',
@@ -125,7 +157,6 @@ export async function exchangeDiscordCode(
     },
     body,
     cache: 'no-store',
-    signal: AbortSignal.timeout(8_000),
   });
   if (!tokenResponse.ok) throw await rejectedResponse(tokenResponse, 'token');
   const tokenBody = discordTokenResponseSchema.safeParse(await readJson(tokenResponse, 'token'));
@@ -134,13 +165,12 @@ export async function exchangeDiscordCode(
   }
   const accessToken = tokenBody.data.access_token;
 
-  const userResponse = await fetchImpl(DISCORD_CURRENT_USER_URL, {
+  const userResponse = await fetchDiscord('user', fetchImpl, DISCORD_CURRENT_USER_URL, {
     headers: {
       Accept: 'application/json',
       Authorization: `Bearer ${accessToken}`,
     },
     cache: 'no-store',
-    signal: AbortSignal.timeout(8_000),
   });
   if (!userResponse.ok) throw await rejectedResponse(userResponse, 'user');
   const user = discordCurrentUserResponseSchema.safeParse(await readJson(userResponse, 'user'));

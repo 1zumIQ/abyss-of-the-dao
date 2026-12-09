@@ -16,17 +16,20 @@ import {
   REQUEST_ID,
   createHarness,
   dpopGrant,
-  flushMicrotasks,
-  persistentDpopState,
+    persistentDpopState,
   startFacade,
   stopStartedFacades,
   success,
+  advance,
+  fixtureNow,
+  settle,
+  startAuthTestClock,
+  stopAuthTestClock,
 } from './__fixtures__/browser-auth-fake';
 
 describe('browser Auth facade DPoP consumer authorization', () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-07-23T08:00:00.000Z'));
+  beforeEach(async () => {
+    await startAuthTestClock('2026-07-23T08:00:00.000Z');
   });
 
   const PROOF_FAILURE = {
@@ -36,10 +39,9 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     async () => ({ kind: 'error' as const, status, error })
   );
 
-  afterEach(() => {
+  afterEach(async () => {
     stopStartedFacades();
-    vi.clearAllTimers();
-    vi.useRealTimers();
+    await stopAuthTestClock();
     vi.restoreAllMocks();
   });
 
@@ -57,7 +59,7 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     const { facade, results } = startFacade(harness, surface);
 
     facade.startLogin('settings', { consumerPolicyId, returnTo: '/workshop/configurations' });
-    await flushMicrotasks();
+    await settle();
     if (!external) {
       expect(facade.getSnapshot().flow.continuation).toBe('authorize');
       expect(harness.navigationsOf('auth-attempt')).toEqual([]);
@@ -65,8 +67,8 @@ describe('browser Auth facade DPoP consumer authorization', () => {
       // Native navigation must happen in this click, not after another await.
       expect(harness.navigations).toEqual([{ kind: 'auth-attempt', href: DPOP_START_URL }]);
     }
-    await vi.advanceTimersByTimeAsync(500);
-    await flushMicrotasks();
+    await advance(500);
+    await settle();
 
     expect(harness.requests('dpop-create').map(([attempt]) => attempt)).toEqual([
       encodeBoundDpopAttempt({
@@ -108,12 +110,12 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     harness.blockEmbedCookies();
     const { facade, results } = startFacade(harness, 'wiki-iframe');
     facade.startLogin('settings', { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID });
-    await flushMicrotasks();
+    await settle();
     expect(facade.getSnapshot().flow.continuation).toBe('authorize');
     if (ending === 'cancel') facade.cancelLogin();
-    else await vi.advanceTimersByTimeAsync(AUTH_ATTEMPT_TIMEOUT_MS);
+    else await advance(AUTH_ATTEMPT_TIMEOUT_MS);
     facade.continueLogin();
-    await flushMicrotasks();
+    await settle();
     expect(harness.navigationsOf('auth-attempt')).toEqual([]);
     expect(harness.getDpopState().credential).toBeNull();
     expect(facade.getSnapshot().flow.phase).toBe(ending === 'cancel' ? 'cancelled' : 'failed');
@@ -133,7 +135,7 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     ));
     harness.signOut();
     const { facade } = startFacade(harness, 'wiki-iframe');
-    await flushMicrotasks();
+    await settle();
 
     expect(facade.getSnapshot().consumerAuthorizations).toHaveLength(2);
     expect(harness.requests('token-exchange')).toEqual([]);
@@ -167,7 +169,7 @@ describe('browser Auth facade DPoP consumer authorization', () => {
       [WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID],
     ));
     harness.emitVisible();
-    await flushMicrotasks();
+    await settle();
     expect(facade.getSnapshot().consumerAuthorizations).toEqual([
       expect.objectContaining({
         consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
@@ -184,7 +186,7 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     harness.blockEmbedCookies();
     harness.grantConsumers([WIKI_APPLAUSE_CONSUMER_POLICY_ID, WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID]);
     const { facade, results } = startFacade(harness, 'wiki-iframe');
-    await flushMicrotasks();
+    await settle();
 
     await expect(facade.requireConsumer(
       WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
@@ -196,9 +198,9 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     expect(harness.requests('dpop-create')).toEqual([]);
 
     facade.startLogin('prompt', { consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID });
-    await flushMicrotasks();
-    await vi.advanceTimersByTimeAsync(500);
-    await flushMicrotasks();
+    await settle();
+    await advance(500);
+    await settle();
 
     expect(results).toHaveLength(1);
     expect(results[0]).toMatchObject({
@@ -224,9 +226,9 @@ describe('browser Auth facade DPoP consumer authorization', () => {
 
     first.facade.startLogin('prompt', { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID });
     second.facade.startLogin('prompt', { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID });
-    await flushMicrotasks();
-    await vi.advanceTimersByTimeAsync(500);
-    await flushMicrotasks();
+    await settle();
+    await advance(500);
+    await settle();
 
     const results = [...first.results, ...second.results];
     expect(results).toHaveLength(2);
@@ -254,9 +256,9 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     const { facade, results } = startFacade(harness, 'wiki-iframe');
 
     facade.startLogin('prompt', { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID });
-    await flushMicrotasks();
-    await vi.advanceTimersByTimeAsync(500 + 1_000);
-    await flushMicrotasks();
+    await settle();
+    await advance(500 + 1_000);
+    await settle();
 
     expect(harness.requests('dpop-poll')).toHaveLength(2);
     expect(results).toMatchObject([{ kind: 'authorized', context: { kind: 'dpop-consumer' } }]);
@@ -271,9 +273,9 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     const { facade, results } = startFacade(harness, 'wiki-iframe');
 
     facade.startLogin('prompt', { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID });
-    await flushMicrotasks();
-    await vi.advanceTimersByTimeAsync(500);
-    await flushMicrotasks();
+    await settle();
+    await advance(500);
+    await settle();
     const [attempt] = poll.args!;
 
     await facade.logout();
@@ -282,7 +284,7 @@ describe('browser Auth facade DPoP consumer authorization', () => {
       attempt,
       grant: dpopGrant(attempt.data.jkt),
     }));
-    await flushMicrotasks();
+    await settle();
 
     expect(results).toEqual([]);
     expect(harness.requests('dpop-write')).toEqual([]);
@@ -296,9 +298,9 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     harness.blockEmbedCookies();
     const { facade } = startFacade(harness, 'wiki-iframe');
     facade.startLogin('prompt', { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID });
-    await flushMicrotasks();
-    await vi.advanceTimersByTimeAsync(500);
-    await flushMicrotasks();
+    await settle();
+    await advance(500);
+    await settle();
 
     await facade.fetchConsumer(
       WIKI_APPLAUSE_CONSUMER_POLICY_ID,
@@ -328,7 +330,7 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     const harness = createHarness();
     harness.setDpopState(persistentDpopState());
     const { facade } = startFacade(harness, 'wiki-iframe');
-    await flushMicrotasks();
+    await settle();
 
     await expect(facade.loadSession({ force: true })).resolves
       .toMatchObject({ kind: 'authenticated' });
@@ -354,7 +356,7 @@ describe('browser Auth facade DPoP consumer authorization', () => {
       failure: { kind: 'retryable', stage: 'grant-exchange', reason: 'network', diagnostics: { error } },
     }));
     const { facade, failures } = startFacade(harness, 'wiki-iframe', { reporterThrows });
-    await flushMicrotasks();
+    await settle();
 
     const response = await facade.fetchConsumer(
       WIKI_APPLAUSE_CONSUMER_POLICY_ID,
@@ -377,7 +379,7 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     harness.signOut();
     harness.respond('token-exchange', exchangeError(401, 'reauth-required'));
     const { facade } = startFacade(harness, 'wiki-iframe');
-    await flushMicrotasks();
+    await settle();
 
     const response = await facade.fetchConsumer(
       WIKI_APPLAUSE_CONSUMER_POLICY_ID,
@@ -394,7 +396,7 @@ describe('browser Auth facade DPoP consumer authorization', () => {
 
   it('keeps an expired bundle until exchange decodes reauth-required', async () => {
     const harness = createHarness();
-    const expiredIssuedAt = Math.floor(Date.now() / 1_000)
+    const expiredIssuedAt = Math.floor(fixtureNow() / 1_000)
       - DPOP_GRANT_TTL_SECONDS
       - 60;
     harness.setDpopState(persistentDpopState(
@@ -404,7 +406,7 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     ));
     harness.signOut();
     const { facade } = startFacade(harness, 'wiki-iframe');
-    await flushMicrotasks();
+    await settle();
 
     expect(facade.getSnapshot().consumerAuthorizations).toEqual([]);
     await expect(facade.requireConsumer(
@@ -435,7 +437,7 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     harness.respond('token-exchange', exchangeError(401, 'reauth-required'));
     harness.failStorage('dpop-clear');
     const { facade } = startFacade(harness, 'wiki-iframe');
-    await flushMicrotasks();
+    await settle();
 
     const failedCommit = await facade.fetchConsumer(
       WIKI_APPLAUSE_CONSUMER_POLICY_ID,
@@ -461,9 +463,9 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     loginHarness.failStorage('dpop-write');
     const login = startFacade(loginHarness, 'wiki-iframe');
     login.facade.startLogin('prompt', { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID });
-    await flushMicrotasks();
-    await vi.advanceTimersByTimeAsync(500);
-    await flushMicrotasks();
+    await settle();
+    await advance(500);
+    await settle();
 
     expect(login.results[0]).toMatchObject({
       kind: 'failure',
@@ -482,7 +484,7 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     logoutHarness.signOut();
     logoutHarness.failStorage('dpop-clear');
     const logout = startFacade(logoutHarness, 'wiki-iframe');
-    await flushMicrotasks();
+    await settle();
 
     await expect(logout.facade.logout()).resolves.toMatchObject({
       kind: 'failure',
@@ -502,7 +504,7 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     mismatched.signOut();
     mismatched.respond('token-exchange', exchangeError(403, 'reauth-required'));
     const first = startFacade(mismatched, 'wiki-iframe');
-    await flushMicrotasks();
+    await settle();
 
     const response = await first.facade.fetchConsumer(
       WIKI_APPLAUSE_CONSUMER_POLICY_ID,
@@ -519,7 +521,7 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     signingFailure.signOut();
     signingFailure.respond('dpop-proof', async () => ({ kind: 'failure', failure: PROOF_FAILURE }));
     const second = startFacade(signingFailure, 'wiki-iframe');
-    await flushMicrotasks();
+    await settle();
 
     const unavailable = await second.facade.fetchConsumer(
       WIKI_APPLAUSE_CONSUMER_POLICY_ID,
@@ -538,7 +540,7 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     resourceSigningFailure.respondOnce('dpop-proof', async () => success('exchange-proof'));
     resourceSigningFailure.respondOnce('dpop-proof', async () => ({ kind: 'failure', failure: PROOF_FAILURE }));
     const third = startFacade(resourceSigningFailure, 'wiki-iframe');
-    await flushMicrotasks();
+    await settle();
 
     const resourceUnavailable = await third.facade.fetchConsumer(
       WIKI_APPLAUSE_CONSUMER_POLICY_ID,
@@ -557,7 +559,7 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     harness.signOut();
     harness.respond('token-exchange', exchangeError(400, 'invalid-dpop-proof'));
     const { facade } = startFacade(harness, 'wiki-iframe');
-    await flushMicrotasks();
+    await settle();
 
     const response = await facade.fetchConsumer(
       WIKI_APPLAUSE_CONSUMER_POLICY_ID,
@@ -577,7 +579,7 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     harness.signOut();
     harness.respondOnce('token-exchange', exchangeError(400, 'invalid-dpop-proof'));
     const { facade, failures } = startFacade(harness, 'wiki-iframe');
-    await flushMicrotasks();
+    await settle();
 
     const response = await facade.fetchConsumer(
       WIKI_APPLAUSE_CONSUMER_POLICY_ID,
@@ -597,11 +599,11 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     const { facade } = startFacade(harness, 'wiki-iframe');
     const reading = facade.fetchConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID, '/api/v1/characters/applause/quota');
     const outcome = expect(reading).rejects.toMatchObject({ name: 'AbortError' });
-    await flushMicrotasks();
+    await settle();
     facade.stop();
     expect(pending.signal?.aborted).toBe(true);
     pending.resolve({ kind: 'success', value: { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
-      tokenType: 'DPoP', accessToken: 'late-token', expiresAt: new Date(Date.now() + 60_000).toISOString() } });
+      tokenType: 'DPoP', accessToken: 'late-token', expiresAt: new Date(fixtureNow() + 60_000).toISOString() } });
     await outcome;
     expect(harness.requests('resource')).toEqual([]);
     expect(facade.getSnapshot().consumerAuthorizations).toEqual([]);
@@ -622,7 +624,7 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     harness.respondOnce('resource', async () => new Response(unreadBody, { status: 401 }));
     harness.respondOnce('resource', async () => new Response(retryBody, { status }));
     const { facade } = startFacade(harness, 'wiki-iframe');
-    await flushMicrotasks();
+    await settle();
 
     const response = await facade.fetchConsumer(
       WIKI_APPLAUSE_CONSUMER_POLICY_ID,
@@ -650,13 +652,13 @@ describe('browser Auth facade DPoP consumer authorization', () => {
         jkt: 'x'.repeat(43),
       }),
       pollSecret: 'p'.repeat(43),
-      expiresAt: new Date(Date.now() + 5 * 60 * 1_000).toISOString(),
+      expiresAt: new Date(fixtureNow() + 5 * 60 * 1_000).toISOString(),
       startUrl: `https://wiki.example/api/auth/discord/start?mode=dpop&attemptId=${attempt.data.attemptId}`,
     }));
     const { facade, results } = startFacade(harness, 'wiki-iframe');
 
     facade.startLogin('prompt', { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID });
-    await flushMicrotasks();
+    await settle();
 
     expect(results[0]).toMatchObject({
       kind: 'failure',
@@ -683,9 +685,9 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     }
 
     async function settleLogin() {
-      await flushMicrotasks();
-      await vi.advanceTimersByTimeAsync(500);
-      await flushMicrotasks();
+      await settle();
+      await advance(500);
+      await settle();
     }
 
     it.each([0, 61_000, 5 * 60 * 1_000])('accepts a fresh external attempt on a clock %i ms slow', async (slowMs) => {
@@ -714,7 +716,7 @@ describe('browser Auth facade DPoP consumer authorization', () => {
       facade.startLogin('prompt', { returnTo: '/embed/applause' });
       await settleLogin();
       expect(harness.navigationsOf('external-browser')).toHaveLength(1);
-      await vi.advanceTimersByTimeAsync(6 * 60 * 1_000);
+      await advance(6 * 60 * 1_000);
       expect(results).toMatchObject([{
         kind: 'failure', failure: { stage: 'result-poll', reason: 'deadline-exceeded' },
       }]);
@@ -741,7 +743,7 @@ describe('browser Auth facade DPoP consumer authorization', () => {
       harness.respondOnce('dpop-poll', async (attempt) => success({
         status: 'succeeded',
         attempt,
-        grant: dpopGrant(undefined, undefined, Math.floor(Date.now() / 1_000) + 6 * 60),
+        grant: dpopGrant(undefined, undefined, Math.floor(fixtureNow() / 1_000) + 6 * 60),
       }));
       const { facade, results } = startFacade(harness, 'wiki-iframe');
       facade.startLogin('prompt', { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID });
@@ -759,7 +761,7 @@ describe('browser Auth facade DPoP consumer authorization', () => {
         consumerPolicyId: request.consumerPolicyId,
         tokenType: 'DPoP',
         accessToken: 'access.header.signature',
-        expiresAt: new Date(Date.now() + 11 * 60 * 1_000).toISOString(),
+        expiresAt: new Date(fixtureNow() + 11 * 60 * 1_000).toISOString(),
       }));
       const response = await facade.fetchConsumer(
         WIKI_APPLAUSE_CONSUMER_POLICY_ID,
@@ -776,7 +778,7 @@ describe('browser Auth facade DPoP consumer authorization', () => {
       await facade.fetchConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID, path);
       await facade.fetchConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID, path);
       expect(harness.requests('token-exchange')).toHaveLength(1);
-      vi.setSystemTime(Date.now() + 5 * 60 * 1_000 + 1_000);
+      await advance(5 * 60 * 1_000 + 1_000);
       await facade.fetchConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID, path);
       expect(harness.requests('token-exchange')).toHaveLength(2);
     });
@@ -791,11 +793,11 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     const { facade, results } = startFacade(harness, 'wiki-iframe');
 
     facade.startLogin('prompt', { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID });
-    await flushMicrotasks();
+    await settle();
     expect(old.requested).toBe(true);
 
     facade.startLogin('prompt', { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID });
-    await flushMicrotasks();
+    await settle();
     old.resolve(success({
       attempt: encodeBoundDpopAttempt({
         attemptId: 'o'.repeat(32),
@@ -804,11 +806,11 @@ describe('browser Auth facade DPoP consumer authorization', () => {
         legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       }),
       pollSecret: 'p'.repeat(43),
-      expiresAt: new Date(Date.now() + 5 * 60 * 1_000).toISOString(),
+      expiresAt: new Date(fixtureNow() + 5 * 60 * 1_000).toISOString(),
       startUrl: `https://wiki.example/api/auth/discord/start?mode=dpop&attemptId=${'o'.repeat(32)}`,
     }));
-    await vi.advanceTimersByTimeAsync(500);
-    await flushMicrotasks();
+    await advance(500);
+    await settle();
 
     expect(results).toHaveLength(1);
     expect(results[0]).toMatchObject({ kind: 'authorized' });
@@ -822,9 +824,9 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     harness.blockEmbedCookies();
     const { facade } = startFacade(harness, 'wiki-iframe');
     facade.startLogin('prompt', { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID });
-    await flushMicrotasks();
-    await vi.advanceTimersByTimeAsync(500);
-    await flushMicrotasks();
+    await settle();
+    await advance(500);
+    await settle();
 
     harness.signIn();
     await facade.loadSession({ force: true });

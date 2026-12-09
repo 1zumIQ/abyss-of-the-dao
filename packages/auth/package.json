@@ -28,6 +28,7 @@
   },
   "dependencies": {
     "@daoyuan/crypto": "workspace:*",
+    "@daoyuan/effect-kit": "workspace:*",
     "@daoyuan/embed": "workspace:*",
     "@daoyuan/http": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
@@ -35,6 +36,7 @@
     "@daoyuan/redis": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "cookie": "catalog:",
+    "effect": "catalog:",
     "jose": "catalog:",
     "react": "catalog:",
     "server-only": "catalog:",

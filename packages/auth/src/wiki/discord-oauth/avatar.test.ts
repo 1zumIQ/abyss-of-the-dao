@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
+
+import { makeTestRunner } from '@daoyuan/effect-kit/testing';
+
 import { createDiscordAvatarProxy } from './avatar';
+import { DiscordProviderError } from './discord';
 
 const fetchDiscordAvatar = createDiscordAvatarProxy({
   'Cache-Control': 'private, no-store',
@@ -12,6 +16,28 @@ const IDENTITY = {
 };
 
 describe('Discord avatar proxy', () => {
+  it('cancels a provider request that outlasts its deadline and names the step', async () => {
+    const test = makeTestRunner();
+    const signals: AbortSignal[] = [];
+    // The provider never answers; only the deadline can end the request.
+    const fetchImpl = vi.fn<typeof fetch>((_input, init) => {
+      signals.push(init!.signal!);
+      return new Promise<Response>(() => undefined);
+    });
+    const proxy = createDiscordAvatarProxy({ 'Cache-Control': 'private, no-store' }, test.runner);
+    const pending = proxy(IDENTITY, fetchImpl).catch((error: unknown) => error);
+
+    await test.advance('4999 millis');
+    expect(signals[0]?.aborted).toBe(false);
+    await test.advance('1 millis');
+
+    const error = await pending;
+    expect(error).toBeInstanceOf(DiscordProviderError);
+    expect(error).toMatchObject({ request: 'avatar', reason: 'timeout' });
+    expect(signals[0]?.aborted).toBe(true);
+    await test.dispose();
+  });
+
   it('returns a bounded private image response', async () => {
     const fetchImpl = vi.fn<typeof fetch>(async () => new Response(new Uint8Array([1, 2, 3]), {
       status: 200,
