@@ -67,6 +67,12 @@ That option is the whole test seam for time.
 A migrated module contains no `setTimeout`, `setInterval`, `clearTimeout` or
 `AbortSignal.timeout`.
 
+A request deadline covers the whole exchange, reading the body included: put
+the `fetch` and the `response.json()` or `text()` inside the one timed
+`Effect.tryPromise`, so the timeout interrupts both and its signal aborts the
+body. A deadline that ends when the headers arrive leaves a stalled body
+waiting forever.
+
 ## Lifetimes
 
 Give every owner one `Scope` for its lifetime and acquire everything in it.
@@ -173,6 +179,29 @@ sleeps on the real clock, loops over `await Promise.resolve()`, or reads
 emitted event, a state a person sees), not for time to pass. A test that
 still needs one of these names the third-party timer that forces it, in a
 comment.
+
+## Lint
+
+Lint keeps finished work finished ([native linting](./native-linting.md#effect-migration-ratchets)
+has the details):
+
+- `daoyuan-effect/no-barrel-import`: never `from 'effect'`, in any file.
+- `daoyuan-effect/run-through-kit`: no `Effect.run*` or `ManagedRuntime`
+  outside the kit and tests.
+- `daoyuan-effect/no-patched-time`: no Vitest fake timers or `vi.setSystemTime`.
+- `daoyuan-errors/no-silent-swallow`: no empty or comment-only `catch`, no
+  rejection handler that returns nothing, in production code.
+- `daoyuan-errors/explained-effect-discard`: `Effect.ignore`, or a `catch*`
+  handler that only returns `Effect.void`, needs a comment directly above it
+  saying why losing the failure is correct.
+- `daoyuan-effect/no-raw-timers`: no platform timers in a workspace that has
+  opted in.
+
+The fake-timer and swallow rules accept each workspace's existing violations,
+counted in its `lint-baseline.json`. When you remove violations, run
+`pnpm lint:baseline` to lower the counts; lint fails until you do. When a
+workspace has no raw timers left, add it to the `no-raw-timers` override in
+`.oxlintrc.json`.
 
 ## Checks
 

@@ -1,0 +1,36 @@
+{
+  "daoyuan-effect/no-patched-time": {
+    "src/authoring/ui/api/client.test.ts": 3,
+    "src/authoring/ui/api/entry-content-upload.test.ts": 4,
+    "src/authoring/ui/dashboard/AuthoringDashboard.test.tsx": 4,
+    "src/authoring/ui/editor/AuthoringIssues.test.tsx": 3,
+    "src/authoring/ui/editor/assets/AssetStylesWorkspace.test.tsx": 6,
+    "src/authoring/ui/editor/basic/BasicInformationForm.test.tsx": 5,
+    "src/authoring/ui/editor/data/hooks.test.tsx": 4,
+    "src/authoring/ui/editor/entries/EntryWorkspace.test.tsx": 9,
+    "src/authoring/ui/editor/opening-presets/OpeningPresetsWorkspace.test.tsx": 4,
+    "src/authoring/ui/editor/relations/RelationsEditor.shortcuts.test.tsx": 5,
+    "src/authoring/ui/editor/release/VersionSubmissionWorkspace.controls.test.tsx": 9,
+    "src/authoring/ui/state/draft-editor-provider.test.tsx": 6,
+    "src/authoring/ui/state/draft-editor-refresh.test.tsx": 4,
+    "src/authoring/ui/state/use-autosave.test.tsx": 6
+  },
+  "daoyuan-errors/no-silent-swallow": {
+    "src/authoring/ui/api/entry-content-upload.ts": 2,
+    "src/authoring/ui/api/image-upload.ts": 1,
+    "src/authoring/ui/editor/AutosaveStatus.tsx": 1,
+    "src/authoring/ui/editor/assets/AssetStylesWorkspace.tsx": 1,
+    "src/authoring/ui/editor/entries/CharacterDependencyNotice.tsx": 1,
+    "src/authoring/ui/editor/entries/EntryEditor.tsx": 2,
+    "src/authoring/ui/editor/entries/entry-import.ts": 1,
+    "src/authoring/ui/editor/entries/kinds/character.tsx": 1,
+    "src/authoring/ui/editor/entries/kinds/worldbook.tsx": 1,
+    "src/authoring/ui/editor/relations/CommonRelationShortcuts.tsx": 1,
+    "src/authoring/ui/editor/relations/RelationsEditor.tsx": 1,
+    "src/authoring/ui/editor/relations/RelationsPreview.tsx": 1,
+    "src/authoring/ui/state/draft-editor-provider.tsx": 7,
+    "src/authoring/ui/state/draft-mutation-coordinator.ts": 2,
+    "src/authoring/ui/state/use-autosave.ts": 1,
+    "src/authoring/ui/webmcp/draft-tool-runtime.ts": 1
+  }
+}

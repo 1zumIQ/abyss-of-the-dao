@@ -1,0 +1,18 @@
+{
+  "daoyuan-effect/no-patched-time": {
+    "src/client/client-store.test.ts": 4,
+    "src/embed/ApplauseEmbedClient.test.tsx": 12,
+    "src/ui/ApplauseButton.test.tsx": 23,
+    "src/widget/element/index.test.ts": 24,
+    "src/widget/entrypoint/lifetime.test.ts": 5,
+    "src/widget/entrypoint/parent-installation.test.ts": 9
+  },
+  "daoyuan-errors/no-silent-swallow": {
+    "src/client/client-store.ts": 6,
+    "src/server/ranking-cache.ts": 1,
+    "src/server/ranking-snapshots.ts": 2,
+    "src/ui/useApplauseLongPress.ts": 3,
+    "src/widget/runtime/index.ts": 1,
+    "tooling/generate-redis-scripts.ts": 1
+  }
+}
