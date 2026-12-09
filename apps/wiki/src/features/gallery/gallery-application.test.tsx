@@ -655,7 +655,8 @@ describe('Gallery application integration', () => {
     renderGallery();
 
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
-    expect(getVersionButton()).toHaveTextContent('5.1');
+    // The selector shows the stored version once the preferences provider has hydrated it.
+    await waitFor(() => expect(getVersionButton()).toHaveTextContent('5.1'));
 
     await selectVersion(user, '4.9');
 
@@ -674,7 +675,8 @@ describe('Gallery application integration', () => {
     renderGallery();
 
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
-    expect(getVersionButton()).toHaveTextContent('5.1');
+    // The selector shows the stored version once the preferences provider has hydrated it.
+    await waitFor(() => expect(getVersionButton()).toHaveTextContent('5.1'));
     await waitFor(() => {
       expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(
         encodeFavoriteListPreference([]),
