@@ -12,7 +12,7 @@ import { hasWorkshopSession } from '@daoyuan/workshop-governance/identity/server
 import { workshopAuthoringHttpError } from './http';
 import {
   preflightAuthoringRead,
-  reportAuthoringReadError,
+  respondAuthoringRead,
   workshopAuthoringReadResponse,
 } from './read-http';
 
@@ -28,7 +28,7 @@ export async function getWorkshopAuthoringDashboardPage(request: Request): Promi
   const query = readDashboardQuery(request);
   if (!query) return workshopAuthoringHttpError('INVALID_REQUEST', 400);
 
-  try {
+  return respondAuthoringRead('get_dashboard_page', request, async () => {
     const outcome = await workshopReadOnlyRequestIdentity.withReadOnlyActor(
       request,
       (actor, transaction) => readAuthoringDashboardPage(transaction, actor, query),
@@ -44,7 +44,5 @@ export async function getWorkshopAuthoringDashboardPage(request: Request): Promi
       return workshopAuthoringReadResponse('Dashboard page', createUnprovisionedAuthoringDashboardPage(query));
     }
     return workshopAuthoringReadResponse('Dashboard page', outcome.result);
-  } catch (error) {
-    return reportAuthoringReadError(error, 'get_dashboard_page', request);
-  }
+  });
 }

@@ -28,7 +28,6 @@ import {
   hasNoQueryParameters,
   readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
-import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { createWorkshopBlobReadPlatform } from '#workshop/provider/blob-read';
 
 import {
@@ -36,6 +35,7 @@ import {
   reviewActorDenials,
   workshopReviewHttpError,
 } from './http';
+import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 
 const submissionAssetParametersSchema = getReviewAssetPreviewCommandSchemaV1.shape.data;
 
@@ -65,7 +65,7 @@ export async function workshopReviewAssetPreviewHttpHandler(
     data: parameters,
   });
 
-  try {
+  return respondWorkshopRoute('review', async () => {
     const prepared = await workshopReadOnlyRequestIdentity.withReadOnlyActor(
       request,
       async (actor, transaction) => {
@@ -105,13 +105,10 @@ export async function workshopReviewAssetPreviewHttpHandler(
         'Content-Length': String(preview.metadata.size),
       },
     });
-  } catch (error) {
-    return mapAndReportWorkshopHttpFailure(
-      error,
-      'review',
-      'get_asset_preview',
-      projectWorkshopReviewHttpError,
-      request,
-    );
-  }
+  }, {
+    request,
+    subsystem: 'review',
+    operation: 'get_asset_preview',
+    project: projectWorkshopReviewHttpError,
+  });
 }

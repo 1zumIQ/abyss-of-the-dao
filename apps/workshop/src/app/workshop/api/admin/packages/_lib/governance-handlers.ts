@@ -20,7 +20,7 @@ import { createWorkshopModerationReader } from './reader';
 import {
   openWorkshopModerationRequest,
   readWorkshopModerationQuery,
-  reportWorkshopModerationFailure,
+  respondWorkshopModerationRoute,
   workshopModerationHttpError,
   workshopModerationJsonResponse,
   type WorkshopModerationHandlerDependencies,
@@ -88,7 +88,7 @@ export function createPackageGovernanceHandlers(
       if (closed) return closed;
       const query = parsePackageGovernanceQuery(request);
       if (!query) return workshopModerationHttpError('INVALID_REQUEST');
-      try {
+      return respondWorkshopModerationRoute('list_published_packages', request, async () => {
         return workshopModerationJsonResponse(
           workshopPackageGovernanceResponseCodec,
           await read(
@@ -101,9 +101,7 @@ export function createPackageGovernanceHandlers(
             ),
           ),
         );
-      } catch (error) {
-        return reportWorkshopModerationFailure(error, 'list_published_packages', request);
-      }
+      });
     },
   });
 }

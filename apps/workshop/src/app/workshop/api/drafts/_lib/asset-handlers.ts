@@ -34,7 +34,6 @@ import {
   readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
 import { z } from 'zod';
-import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import {
   createWorkshopRegistryBackedRequestIdentity,
 } from '@/app/workshop/_lib/request-identity-runtime';
@@ -46,6 +45,7 @@ import {
   workshopDraftAssetError,
   workshopRenamedDraftAssetHttpResponseSchemaV1,
 } from './asset-http';
+import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 
 const draftAssetParametersSchema = z.strictObject({
   draftId: workshopDraftIdSchema,
@@ -132,7 +132,7 @@ export function createWorkshopDraftAssetHttpHandlers(
     if (!hasNoQueryParameters(request)) {
       return workshopDraftAssetError('INVALID_REQUEST', 400);
     }
-    try {
+    return respondWorkshopRoute('authoring', async () => {
       const body = await runFailurePhase('request_decode', () => parseWorkshopJson(
         request, spec.bodySchema,
       ));
@@ -149,15 +149,12 @@ export function createWorkshopDraftAssetHttpHandlers(
         dependencies.environment,
       );
       return spec.respond(result);
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error,
-        'authoring',
-        spec.operation,
-        projectWorkshopDraftAssetError,
-        request,
-      );
-    }
+    }, {
+      request,
+      subsystem: 'authoring',
+      operation: spec.operation,
+      project: projectWorkshopDraftAssetError,
+    });
   }
 
   function deleted(mutation: DeletedDraftAssetMutation): Response {

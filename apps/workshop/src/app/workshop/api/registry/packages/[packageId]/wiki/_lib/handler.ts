@@ -2,7 +2,6 @@ import 'server-only';
 
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
-import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   wikiPackagePublicationEnvelopeSchemaV1,
@@ -14,6 +13,7 @@ import {
   workshopRegistryHttpError,
 } from '@/app/workshop/api/registry/_lib/http';
 import { createWorkshopProviderCacheHeaders } from '#workshop/provider/cache-headers';
+import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 
 /**
  * How long a shared copy of this answer may trail a publication. The Wiki
@@ -61,7 +61,7 @@ export function createWikiPackagePublicationHttpHandler(options: Readonly<{
       || url.search !== ''
       || url.hash !== ''
     ) return workshopRegistryHttpError('INVALID_REQUEST');
-    try {
+    return respondWorkshopRoute('registry', async () => {
       const published = await options.readPublished(packageId.data);
       const entries = published?.entries ?? [];
       const contentVersions = await options.readContentVersions(entries);
@@ -90,14 +90,11 @@ export function createWikiPackagePublicationHttpHandler(options: Readonly<{
           },
         },
       );
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error,
-        'registry',
-        'get_wiki_package_publication',
-        projectWorkshopRegistryHttpError,
-        request,
-      );
-    }
+    }, {
+      request,
+      subsystem: 'registry',
+      operation: 'get_wiki_package_publication',
+      project: projectWorkshopRegistryHttpError,
+    });
   };
 }
