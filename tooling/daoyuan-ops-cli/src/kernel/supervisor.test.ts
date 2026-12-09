@@ -1,4 +1,6 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import type { ChildProcess } from 'node:child_process';
+import { watch } from 'node:fs';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -15,17 +17,48 @@ import { importDeclaration } from './declarations';
 import { fixtureEachContract } from './testing/fixture-each';
 import { fixtureContract } from './testing/fixture-operation';
 import { fixtureStreamContract } from './testing/fixture-stream';
+import { makeVirtualClock } from './testing/virtual-clock';
 
 const repositoryRoot = fileURLToPath(new URL('../../../..', import.meta.url)).replace(/\/$/u, '');
 const registry: CommandRegistry = [command(['test', 'fixture'], fixtureContract)];
 
 let runs: string;
+/** Real CLI processes a test started; one a failing test leaves running is killed with its group. */
+const started: Array<Readonly<{ child: ChildProcess; group: boolean }>> = [];
 beforeEach(async () => {
   runs = await mkdtemp(join(tmpdir(), 'daoyuan-runs-'));
 });
 afterEach(async () => {
+  for (const { child, group } of started.splice(0)) {
+    if (child.exitCode !== null || child.signalCode !== null) continue;
+    if (group && child.pid !== undefined) process.kill(-child.pid, 'SIGKILL');
+    else child.kill('SIGKILL');
+  }
   await rm(runs, { recursive: true, force: true });
 });
+
+/**
+ * Resolves once the text `read` returns contains `text`, checked as `stream`
+ * delivers output; rejects if the stream ends first, so a broken child fails
+ * the test instead of waiting for its timeout.
+ */
+function untilOutput(stream: NodeJS.ReadableStream, read: () => string, text: string): Promise<void> {
+  return new Promise((resolvePromise, reject) => {
+    const check = () => {
+      if (!read().includes(text)) return;
+      stream.off('data', check);
+      stream.off('end', ended);
+      resolvePromise();
+    };
+    const ended = () => {
+      stream.off('data', check);
+      reject(new Error(`Output ended without ${JSON.stringify(text)}: ${read()}`));
+    };
+    stream.on('data', check);
+    stream.once('end', ended);
+    check();
+  });
+}
 
 const fixtureModule = fileURLToPath(new URL('./testing/fixture-operation.ts', import.meta.url));
 const moduleOf = () => fixtureModule;
@@ -53,7 +86,7 @@ describe('runCli', () => {
     expect(log).toContain('raw stdout noise');
     expect(log).toContain('inherited child noise');
     expect(log).not.toContain('secret-token-value');
-  }, 30_000);
+  });
 
   it('maps outcome errors to statuses, exit codes and missing prerequisites', async () => {
     const envelope = await cli(['test', 'fixture', '--mode', 'blocked']);
@@ -61,7 +94,7 @@ describe('runCli', () => {
     expect(envelope).toMatchObject({ status: 'blocked', missing: ['CLOUDFLARE_API_TOKEN'] });
     expect(envelope.reason).toContain('Provider login is missing');
     expect(exitCodeFor(envelope.status)).toBe(2);
-  }, 30_000);
+  });
 
   it('fails operations that exit without reporting or leave a failing exit code', async () => {
     expect(await cli(['test', 'fixture', '--mode', 'exit'])).toMatchObject({
@@ -72,7 +105,7 @@ describe('runCli', () => {
       status: 'failed',
       reason: 'Operation set exit code 4',
     });
-  }, 30_000);
+  });
 
   it('stops at the first failed step and renders its debug command', async () => {
     const envelope = await cli(['test', 'fixture', '--mode', 'composite']);
@@ -86,13 +119,24 @@ describe('runCli', () => {
         { name: 'second', status: 'failed', detail: expect.stringContaining('second step broke') },
       ],
     });
-  }, 30_000);
+  });
 
-  it('kills an operation that outlives its deadline', async () => {
-    const envelope = await cli(['test', 'fixture', '--mode', 'hang']);
+  it('kills an operation that outlives its deadline and grace period', async () => {
+    const clock = makeVirtualClock();
+    try {
+      const pending = cli(['test', 'fixture', '--mode', 'hang'], { runner: clock.runner });
+      // The supervisor arms the kill (the 500 ms deadline plus 5 s grace) before it starts the worker.
+      const armed = await clock.nextSleep();
+      await clock.advance(armed);
 
-    expect(envelope).toMatchObject({ status: 'failed', reason: 'Deadline of 500 ms exceeded' });
-  }, 30_000);
+      expect({ armed, envelope: await pending }).toMatchObject({
+        armed: 5_500,
+        envelope: { status: 'failed', reason: 'Deadline of 500 ms exceeded' },
+      });
+    } finally {
+      await clock.dispose();
+    }
+  });
 
   it('answers usage errors, help and schema without running the operation', async () => {
     expect(await cli(['test', 'fixture', '--mode', 'unknown', '--extra'])).toMatchObject({
@@ -121,7 +165,7 @@ describe('runCli', () => {
       status: 'failed',
       reason: expect.stringContaining('test.fixture differs from its registered contract'),
     });
-  }, 30_000);
+  });
 
   it('probes implementations against their registered contract', async () => {
     const probe = (contract: typeof fixtureContract) => probeOperation(contract, { repositoryRoot, environment: process.env, moduleOf });
@@ -132,7 +176,7 @@ describe('runCli', () => {
       status: 'failed',
       reason: expect.stringContaining('does not implement test.other'),
     });
-  }, 30_000);
+  });
 });
 
 describe('runCli for each declared target', () => {
@@ -159,7 +203,7 @@ describe('runCli for each declared target', () => {
       status: 'passed',
       steps: [{ name: 'beta/resolve-target', status: 'skipped' }, { name: 'alpha/touch', status: 'passed' }],
     });
-  }, 30_000);
+  });
 
   it('checks every target read-only, stops a write at the first failure and reruns that target alone', async () => {
     expect(await each(['--target', 'production', '--fail', 'alpha'])).toMatchObject({
@@ -173,7 +217,7 @@ describe('runCli for each declared target', () => {
       status: 'failed',
       steps: [{ name: 'alpha/touch', status: 'failed' }, { name: 'beta/resolve-target', status: 'skipped' }],
     });
-  }, 30_000);
+  });
 
   it('narrows to the named target and refuses one without the environment', async () => {
     expect(await each(['--target', 'production', '--worker', 'beta'])).toMatchObject({
@@ -185,7 +229,7 @@ describe('runCli for each declared target', () => {
       failedStep: 'resolve-targets',
       reason: 'beta has no preview Worker',
     });
-  }, 30_000);
+  });
 });
 
 describe('daoyuan bin', () => {
@@ -201,8 +245,35 @@ describe('daoyuan bin', () => {
     expect(output.code).toBe(1);
     expect(output.stdout.trim().split('\n')).toHaveLength(1);
     expect(JSON.parse(output.stdout)).toMatchObject({ status: 'failed', failedStep: 'start-run' });
-  }, 30_000);
+  });
 });
+
+/**
+ * The run's outcome record once `matches` holds, read each time the run
+ * directory changes; records are replaced atomically, so every read is whole.
+ */
+function outcomeOnceItShows(
+  directory: string,
+  matches: (record: Record<string, unknown>) => boolean,
+): Promise<Record<string, unknown>> {
+  return new Promise((resolvePromise, reject) => {
+    const watcher = watch(directory, () => { void check(); });
+    const check = async () => {
+      try {
+        const record = JSON.parse(await readFile(join(directory, 'outcome.json'), 'utf8')) as Record<string, unknown>;
+        if (!matches(record)) return;
+        watcher.close();
+        resolvePromise(record);
+      } catch (error) {
+        // Not written yet: the next change in the directory reads it again.
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+        watcher.close();
+        reject(error as Error);
+      }
+    };
+    void check();
+  });
+}
 
 describe('persisted run outcomes', () => {
   async function outcome(envelope: Awaited<ReturnType<typeof cli>>) {
@@ -220,7 +291,7 @@ describe('persisted run outcomes', () => {
         envelope: { status: envelope.status, ...(envelope.debugCommand ? { debugCommand: envelope.debugCommand } : {}) },
       });
     }
-  }, 60_000);
+  });
 
   it('streams redacted progress before completion and records an interrupted outcome', async () => {
     const { spawn } = await import('node:child_process');
@@ -232,33 +303,20 @@ describe('persisted run outcomes', () => {
       env: { ...process.env, DAOYUAN_RUNS_DIR: runs },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
+    started.push({ child, group: false });
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString(); });
     child.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString(); });
     const exited = new Promise<number | null>((resolvePromise) => child.once('exit', resolvePromise));
 
-    const { readdir } = await import('node:fs/promises');
-    let progress: Record<string, unknown> | undefined;
-    for (let attempt = 0; attempt < 200 && (progress?.currentStep !== 'waiting' || !stderr.includes('Waiting for the next package')); attempt += 1) {
-      await new Promise((resolvePromise) => setTimeout(resolvePromise, 100));
-      const [id] = await readdir(runs);
-      if (!id) continue;
-      try {
-        progress = JSON.parse(await readFile(join(runs, id, 'outcome.json'), 'utf8')) as Record<string, unknown>;
-      } catch {
-        // Not written yet; a partially written file is never visible.
-      }
-    }
-    try {
-      expect(progress).toMatchObject({ state: 'running', currentStep: 'waiting', steps: [{ name: 'first', status: 'passed' }] });
-      expect(stdout).toBe('');
-      expect(stderr).toContain('Waiting for the next package');
-      expect(stderr).not.toContain('secret-token-value');
-    } catch (error) {
-      child.kill('SIGKILL');
-      throw error;
-    }
+    await untilOutput(child.stderr, () => stderr, 'Waiting for the next package');
+    const [id] = await readdir(runs);
+    const progress = await outcomeOnceItShows(join(runs, id!), (record) => record.currentStep === 'waiting');
+
+    expect(progress).toMatchObject({ state: 'running', currentStep: 'waiting', steps: [{ name: 'first', status: 'passed' }] });
+    expect(stdout).toBe('');
+    expect(stderr).not.toContain('secret-token-value');
 
     child.kill('SIGINT');
     expect(await exited).toBe(1);
@@ -272,7 +330,7 @@ describe('persisted run outcomes', () => {
     const log = await readFile(join(repositoryRoot, envelope.logPath!), 'utf8');
     expect(log).toContain('Waiting for the next package');
     expect(log).not.toContain('secret-token-value');
-  }, 60_000);
+  });
 
   it('reports a running record whose supervisor is gone as interrupted', async () => {
     const { effectiveRunState } = await import('./run-outcome');
@@ -297,6 +355,7 @@ describe('streaming commands', () => {
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: options.detached ?? false,
     });
+    started.push({ child, group: options.detached ?? false });
     const output = { stdout: '', stderr: '' };
     child.stdout.on('data', (chunk: Buffer) => { output.stdout += chunk.toString(); });
     child.stderr.on('data', (chunk: Buffer) => { output.stderr += chunk.toString(); });
@@ -312,86 +371,44 @@ describe('streaming commands', () => {
     expect(await exited).toEqual({ code: 0, signal: null });
     expect(output.stdout).toBe('stream stdout line\n');
     expect(output.stderr).toContain('stream stderr line');
-    const { readdir } = await import('node:fs/promises');
     expect(await readdir(runs)).toEqual([]);
-  }, 30_000);
+  });
 
   it('exits with the failure status code', async () => {
     const { output, exited } = await spawnStream('fail');
 
     expect((await exited).code).toBe(1);
     expect(output.stdout).toBe('');
-  }, 30_000);
+  });
 
   it('stops on SIGINT with that signal and lets the command finish', async () => {
     // Its own process group, so the test can signal the group as a terminal does.
     const { child, output, exited } = await spawnStream('wait', { detached: true });
-    for (let attempt = 0; attempt < 200 && !output.stdout.includes('waiting'); attempt += 1) {
-      await new Promise((resolvePromise) => setTimeout(resolvePromise, 100));
-    }
-    try {
-      expect(output.stdout).toContain('waiting');
-    } catch (error) {
-      process.kill(-child.pid!, 'SIGKILL');
-      throw error;
-    }
+    await untilOutput(child.stdout, () => output.stdout, 'waiting');
 
     process.kill(-child.pid!, 'SIGINT');
     expect((await exited).signal).toBe('SIGINT');
     expect(output.stdout).toContain('stopping');
-  }, 30_000);
-
-  /** The stream's exit, or `undefined` when it has not exited within 15 s. */
-  async function exitWithin15s(exited: Promise<Readonly<{ code: number | null; signal: NodeJS.Signals | null }>>) {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timedOut = new Promise<undefined>((resolvePromise) => {
-      timer = setTimeout(() => resolvePromise(undefined), 15_000);
-    });
-    try {
-      return await Promise.race([exited, timedOut]);
-    } finally {
-      clearTimeout(timer);
-    }
-  }
+  });
 
   it('relays SIGTERM sent to the CLI alone through the command to its child', async () => {
     const { child, output, exited } = await spawnStream('relay');
-    for (let attempt = 0; attempt < 200 && !output.stdout.includes('child waiting'); attempt += 1) {
-      await new Promise((resolvePromise) => setTimeout(resolvePromise, 100));
-    }
-    try {
-      expect(output.stdout).toContain('child waiting');
-    } catch (error) {
-      child.kill('SIGKILL');
-      throw error;
-    }
+    await untilOutput(child.stdout, () => output.stdout, 'child waiting');
 
     // Signals the CLI process only, not its group.
     child.kill('SIGTERM');
-    const stopped = await exitWithin15s(exited);
-    if (stopped === undefined) child.kill('SIGKILL');
-    expect(stopped?.signal).toBe('SIGTERM');
+    expect((await exited).signal).toBe('SIGTERM');
     expect(output.stdout).toContain('child stopping');
-  }, 30_000);
+  });
 
   it('stops a command on a group SIGTERM, as Playwright sends it', async () => {
     const { child, output, exited } = await spawnStream('relay', { detached: true });
-    for (let attempt = 0; attempt < 200 && !output.stdout.includes('child waiting'); attempt += 1) {
-      await new Promise((resolvePromise) => setTimeout(resolvePromise, 100));
-    }
-    try {
-      expect(output.stdout).toContain('child waiting');
-    } catch (error) {
-      process.kill(-child.pid!, 'SIGKILL');
-      throw error;
-    }
+    await untilOutput(child.stdout, () => output.stdout, 'child waiting');
 
     process.kill(-child.pid!, 'SIGTERM');
-    const stopped = await exitWithin15s(exited);
-    if (stopped === undefined) process.kill(-child.pid!, 'SIGKILL');
-    expect(stopped?.signal).toBe('SIGTERM');
+    expect((await exited).signal).toBe('SIGTERM');
     expect(output.stdout).toContain('child stopping');
-  }, 30_000);
+  });
 
   it('answers help and usage errors with an envelope', async () => {
     const options = { registry: [command(['test', 'stream'], fixtureStreamContract)], moduleOf: () => streamModule };

@@ -1,12 +1,15 @@
 import { randomBytes } from 'node:crypto';
 import { mkdir, open, readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
+
+import * as Effect from 'effect/Effect';
+import * as Schedule from 'effect/Schedule';
 
 import { blocked, failed } from '@daoyuan/cli/operation';
 import { z } from 'zod';
 
 import { writeJsonAtomically } from '../../kernel/run-directory';
+import { runWait, WaitTimedOut, type Waiting } from '../../kernel/waiting';
 
 /**
  * An acceptance record, `.daoyuan/acceptance/<id>/record.json`: the explicit
@@ -120,24 +123,52 @@ export async function readAcceptance(repositoryRoot: string, environment: Enviro
 
 const LOCK_STALE_MS = 60_000;
 const LOCK_WAIT_MS = 15_000;
+const LOCK_RETRY_MS = 50;
 
-/** One writer at a time per record, so concurrent commands never lose each other's attempts. */
-async function withLock<T>(directory: string, action: () => Promise<T>): Promise<T> {
+/**
+ * Takes the lock file, or reports that another command holds it. A lock older
+ * than `LOCK_STALE_MS` (by its modification time) is from a command that died
+ * and is removed first.
+ */
+async function tryTakeLock(lock: string): Promise<boolean> {
+  try {
+    const handle = await open(lock, 'wx', 0o600);
+    await handle.writeFile(`${process.pid} ${randomBytes(4).toString('hex')}\n`);
+    await handle.close();
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+  }
+  const held = await stat(lock).catch((error: unknown) => {
+    // Released between the open and the stat: free to take on the next attempt.
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw error;
+  });
+  if (held && Date.now() - held.mtimeMs > LOCK_STALE_MS) {
+    await rm(lock, { force: true });
+    return tryTakeLock(lock);
+  }
+  return false;
+}
+
+/**
+ * One writer at a time per record, so concurrent commands never lose each
+ * other's attempts. Waits up to `LOCK_WAIT_MS` for the lock; the operation's
+ * signal interrupts the wait.
+ */
+async function withLock<T>(directory: string, action: () => Promise<T>, waiting: Waiting): Promise<T> {
   const lock = join(directory, 'record.lock');
-  const deadline = Date.now() + LOCK_WAIT_MS;
-  for (;;) {
-    try {
-      const handle = await open(lock, 'wx', 0o600);
-      await handle.writeFile(`${process.pid} ${randomBytes(4).toString('hex')}\n`);
-      await handle.close();
-      break;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-      const held = await stat(lock).catch(() => null);
-      if (held && Date.now() - held.mtimeMs > LOCK_STALE_MS) await rm(lock, { force: true });
-      else if (Date.now() > deadline) throw failed(`Acceptance record ${directory} is locked by another command`);
-      else await sleep(50);
-    }
+  const taken = await runWait(Effect.tryPromise({ try: () => tryTakeLock(lock), catch: (cause) => cause }).pipe(
+    Effect.repeat(Schedule.spaced(LOCK_RETRY_MS).pipe(
+      Schedule.setInputType<boolean>(),
+      Schedule.while(({ input, elapsed }) => !input && elapsed < LOCK_WAIT_MS),
+      Schedule.passthrough,
+    )),
+    Effect.withSpan('ops-cli.acceptance.take-lock'),
+  ), waiting);
+  if (!taken) {
+    const message = `Acceptance record ${directory} is locked by another command`;
+    throw failed(message, { cause: new WaitTimedOut({ waitedFor: `the lock on ${directory}`, timeoutMs: LOCK_WAIT_MS, message }) });
   }
   try {
     return await action();
@@ -155,8 +186,9 @@ export async function updateAcceptance(
   environment: Environment,
   id: string,
   change: (record: AcceptanceRecord | null) => AcceptanceRecord,
-  now: () => Date = () => new Date(),
+  options: Waiting & Readonly<{ now?: () => Date }> = {},
 ): Promise<AcceptanceRecord> {
+  const now = options.now ?? (() => new Date());
   const directory = acceptanceDirectory(repositoryRoot, environment, id);
   await mkdir(directory, { recursive: true, mode: 0o700 });
   return withLock(directory, async () => {
@@ -169,7 +201,7 @@ export async function updateAcceptance(
     const next = acceptanceRecordSchema.parse({ ...change(current), updatedAt: now().toISOString() });
     await writeJsonAtomically(join(directory, 'record.json'), next);
     return next;
-  });
+  }, options);
 }
 
 /** Adds one attempt to a check, creating the check when it was not planned. */

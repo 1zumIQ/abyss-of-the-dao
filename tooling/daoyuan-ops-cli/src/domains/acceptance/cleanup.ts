@@ -161,7 +161,7 @@ export default defineOperation(acceptanceCleanupContract, async (input, context)
     await updateAcceptance(context.repositoryRoot, context.environment, input.acceptance, (current) => ({
       ...current!,
       resources: current!.resources.map((candidate) => (resourceKey(candidate) === item.resource ? { ...candidate, cleanup } : candidate)),
-    }));
+    }), context);
   }
   const after = await readAcceptance(context.repositoryRoot, context.environment, input.acceptance);
   const remaining = (input.resource ? after.resources.filter((resource) => input.resource!.includes(resourceKey(resource))) : after.resources)
