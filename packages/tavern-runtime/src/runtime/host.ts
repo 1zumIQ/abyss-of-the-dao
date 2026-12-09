@@ -1,3 +1,9 @@
+import * as Data from 'effect/Data';
+import * as Effect from 'effect/Effect';
+
+import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
+import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
+
 import { registerWorkshopSlashCommand, releaseWorkshopSlashCommand } from '../entrypoint/slash-command';
 import { registerHostLifecycle } from './host-lifecycle';
 import { createWorkshopTavernOwnerBridge } from '../entrypoint/owner-bridge';
@@ -96,6 +102,8 @@ import {
   type WorkshopTavernFailureOperation,
 } from './console-diagnostics';
 import { createHostOperationScope, createRandomHexToken, type HostOperationScope } from '../host-operations/scope';
+import { runnerTimers } from './runner-timers';
+import { createLifetime, reportDefect, type Lifetime, type TimerSlot } from './session-lifetime';
 import {
   configureWorkshopTavernSentryReporter,
   removeWorkshopTavernSentryBridge,
@@ -107,6 +115,9 @@ const WORKSHOP_TAVERN_STYLE_ID = 'daoyuan-workshop-host-styles';
 const WORKSHOP_TAVERN_TERMINAL_RETRY_MS = 750;
 const WORKSHOP_TAVERN_LEGACY_OFFER_RETRY_MS = 750;
 
+/** A probe for regional availability that rejected; the probe is meant to settle every outcome itself. */
+class RegionalProbeFailed extends Data.TaggedError('RegionalProbeFailed')<{ readonly cause: unknown }> {}
+
 type ConnectionAttempt = {
   attemptId: string;
   channelId: string;
@@ -115,7 +126,15 @@ type ConnectionAttempt = {
   controller: WorkshopTavernController;
   stopCharacterChange: () => void;
   handshakeReceived: boolean;
+  /** This attempt's port, its listeners, its character-change subscription and its re-offer. */
+  transport: Lifetime;
+  /** Shipped pages cannot request an offer; this attempt offers again until they answer. */
+  reoffer: TimerSlot;
+  /** The controller's lifetime; a terminal replay keeps it with a new transport. */
+  owner: Lifetime;
 };
+
+type SessionDeadline = 'frame loading' | 'frame startup' | 'connection deadline';
 
 type ActiveSession = {
   generation: number;
@@ -137,8 +156,15 @@ type ActiveSession = {
   startupFailure: WorkshopTavernStartupFailureReason | null;
   externalAuthBridge: ExternalAuthHostBridge | undefined;
   recovery: SessionRecovery | null;
-  retryTimer: ReturnType<typeof setTimeout> | null;
-  deadlineTimer: ReturnType<typeof setTimeout> | null;
+  /**
+   * Everything the session holds: the iframe, its listeners, the connection
+   * attempts and every timer. Disposing the session closes it.
+   */
+  lifetime: Lifetime;
+  /** One slot per deadline stage; arming a stage clears the others. */
+  deadlines: Readonly<Record<SessionDeadline, TimerSlot>>;
+  /** Redelivers a mutation terminal until the frame acknowledges it. */
+  terminalReplay: TimerSlot;
   /** Reports the connection's first failure; later failures are its consequences. */
   connection: HostOperationScope;
 };
@@ -207,20 +233,26 @@ type ModalElements = Readonly<{
 }>;
 
 type HostState = {
+  runner: EffectRunner;
+  /** The runner's clock for the Effect-free host operations the controller runs. */
+  timers: TimerPort;
   registration: WorkshopTavernRuntimeRegistration;
   publicKeyRegistry: unknown;
   generation: number;
   active: ActiveSession | null;
   modal: ModalElements | null;
   opener: HTMLElement | null;
-  regionalProbe: AbortController | null;
+  /** The lifetime of a session that still waits for the regional probe. */
+  regionalProbe: Lifetime | null;
   dismissible: boolean;
   mutation: MutationLatch | null;
   bridge: unknown;
   deferredBridge: DeferredBridge | null;
-  lifecycleListener: ((event: MessageEvent<unknown>) => void) | null;
+  /** The runtime's own listeners and observers; uninstall closes it. */
+  listeners: Lifetime;
+  lifecycleListening: boolean;
   theme: EmbedTheme;
-  stopThemeObserver: (() => void) | null;
+  themeObserved: boolean;
   contentRuntime: WorkshopContentRuntime;
   runtime: DaoyuanWorkshopRuntime | null;
   publicApi: DaoyuanWorkshopPublicApi;
@@ -410,6 +442,8 @@ function createModal(document: Document, state: HostState): ModalElements {
   root.setAttribute('data-tt-mobile-surface', 'fullscreen-window');
   root.dataset.theme = state.theme;
   root.hidden = true;
+  // The modal's document and viewport listeners live until it is disposed.
+  const lifetime = createLifetime(state.runner);
 
   const viewport = document.defaultView?.visualViewport;
   const updateVisibleHeight = (): void => {
@@ -425,8 +459,10 @@ function createModal(document: Document, state: HostState): ModalElements {
     );
   };
   updateVisibleHeight();
-  viewport?.addEventListener('resize', updateVisibleHeight);
-  viewport?.addEventListener('scroll', updateVisibleHeight);
+  if (viewport) {
+    lifetime.listen(viewport, 'resize', updateVisibleHeight);
+    lifetime.listen(viewport, 'scroll', updateVisibleHeight);
+  }
 
   const dialog = document.createElement('div');
   dialog.className = 'daoyuan-workshop-host-dialog';
@@ -524,10 +560,9 @@ function createModal(document: Document, state: HostState): ModalElements {
   root.addEventListener('click', (event) => {
     if (event.target === root) closeModal(state);
   });
-  const onKeyDown = (event: KeyboardEvent) => {
+  lifetime.listen<KeyboardEvent>(document, 'keydown', (event) => {
     if (event.key === 'Escape' && !root.hidden) closeModal(state);
-  };
-  document.addEventListener('keydown', onKeyDown);
+  });
   return {
     root,
     dialog,
@@ -549,11 +584,7 @@ function createModal(document: Document, state: HostState): ModalElements {
       copyButton.hidden = report === null;
       copyStatus.textContent = '';
     },
-    dispose: () => {
-      document.removeEventListener('keydown', onKeyDown);
-      viewport?.removeEventListener('resize', updateVisibleHeight);
-      viewport?.removeEventListener('scroll', updateVisibleHeight);
-    },
+    dispose: () => { lifetime.close(); },
   };
 }
 
@@ -656,24 +687,35 @@ function stopAttemptCharacterChange(attempt: ConnectionAttempt | null): void {
   attempt.stopCharacterChange = () => undefined;
 }
 
+/**
+ * Opens an attempt's transport in `owner`: its port closes, its character
+ * subscription stops and its re-offer is interrupted when the transport closes.
+ */
+function openAttemptTransport(
+  session: ActiveSession,
+  port: MessagePort,
+): Readonly<{ transport: Lifetime; reoffer: TimerSlot }> {
+  const transport = session.lifetime.child();
+  transport.defer(() => {
+    try {
+      port.close();
+    } catch {
+      // The transferred peer may already have invalidated this channel.
+    }
+  });
+  return { transport, reoffer: transport.slot() };
+}
+
 function closeAttemptTransport(attempt: ConnectionAttempt | null): void {
   if (!attempt) return;
   stopAttemptCharacterChange(attempt);
-  try {
-    attempt.port.close();
-  } catch {
-    // The transferred peer may already have invalidated this channel.
-  }
+  attempt.transport.close();
 }
 
 function disposeAttempt(attempt: ConnectionAttempt | null): void {
   if (!attempt) return;
   closeAttemptTransport(attempt);
-  try {
-    attempt.controller.invalidate();
-  } catch {
-    // Continue disposing the session even if a host adapter misbehaves.
-  }
+  attempt.owner.close();
 }
 
 function disposeExternalAuthBridge(session: ActiveSession): void {
@@ -681,21 +723,25 @@ function disposeExternalAuthBridge(session: ActiveSession): void {
   session.externalAuthBridge = undefined;
 }
 
+function clearSessionDeadlines(session: ActiveSession): void {
+  for (const deadline of Object.values(session.deadlines)) deadline.clear();
+}
+
+/** Closing the session's lifetime interrupts its timers and releases its frame and transports. */
 function disposeSession(session: ActiveSession): void {
   setWorkshopTavernReportingConsent(false);
   session.connection.end('disposed');
-  if (session.retryTimer !== null) clearTimeout(session.retryTimer);
-  if (session.deadlineTimer !== null) clearTimeout(session.deadlineTimer);
   disposeExternalAuthBridge(session);
   disposeAttempt(session.attempt);
   session.attempt = null;
-  session.iframe.remove();
+  session.lifetime.close();
 }
 
 function terminateSession(state: HostState, reason: 'closed' | 'reloaded'): void {
   if (state.mutation !== null) return;
   if (!state.active && !state.regionalProbe) return;
-  state.regionalProbe?.abort();
+  // Closing a probing session's lifetime aborts its probe.
+  state.regionalProbe?.close();
   state.regionalProbe = null;
   if (state.active) disposeSession(state.active);
   state.active = null;
@@ -890,18 +936,11 @@ function receiveLifecycleMessage(
 }
 
 function ensureLifecycleListener(state: HostState): void {
-  if (state.lifecycleListener) return;
-  const listener = (event: MessageEvent<unknown>) => {
+  if (state.lifecycleListening) return;
+  state.lifecycleListening = true;
+  state.listeners.listen<MessageEvent<unknown>>(window, 'message', (event) => {
     receiveLifecycleMessage(state, event);
-  };
-  state.lifecycleListener = listener;
-  window.addEventListener('message', listener);
-}
-
-function removeLifecycleListener(state: HostState): void {
-  if (!state.lifecycleListener) return;
-  window.removeEventListener('message', state.lifecycleListener);
-  state.lifecycleListener = null;
+  });
 }
 
 type ApplyStateUpdate = 'none' | 'mutation-terminal';
@@ -1405,8 +1444,7 @@ function finishMutationTerminal(
   const acknowledged = Object.freeze({ ...mutation, acknowledged: true });
   state.mutation = acknowledged;
   setDismissible(state, true);
-  if (session.retryTimer !== null) clearTimeout(session.retryTimer);
-  session.retryTimer = null;
+  session.terminalReplay.clear();
   void session.attempt!.controller.whenIdle().then(() => {
     if (state.mutation !== acknowledged) return;
     releaseMutationTerminal(state, session);
@@ -1486,11 +1524,11 @@ function scheduleTerminalReplay(
   ) {
     return;
   }
-  if (session.retryTimer !== null) clearTimeout(session.retryTimer);
-  session.retryTimer = setTimeout(() => {
-    session.retryTimer = null;
+  // A replay supersedes any offer of the current transport.
+  session.attempt?.reoffer.clear();
+  session.terminalReplay.arm(delay, () => {
     startTerminalReplayAttempt(state, session);
-  }, delay);
+  });
 }
 
 function startTerminalReplayAttempt(
@@ -1526,6 +1564,8 @@ function startTerminalReplayAttempt(
     controller: previous.controller,
     stopCharacterChange: () => undefined,
     handshakeReceived: false,
+    ...openAttemptTransport(session, portChannel.port1),
+    owner: previous.owner,
   };
   session.attempt = attempt;
   session.phase = 'offer-sent';
@@ -1576,8 +1616,7 @@ function startTerminalReplayAttempt(
       }
       attempt.handshakeReceived = true;
       session.phase = 'handshake-confirmed';
-      if (session.retryTimer !== null) clearTimeout(session.retryTimer);
-      session.retryTimer = null;
+      session.terminalReplay.clear();
       try {
         attempt.port.postMessage(workshopTavernHostMessageCodec.encode({
           source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
@@ -1607,8 +1646,8 @@ function startTerminalReplayAttempt(
     // reports ready; dropping that request keeps the terminal and its ACK on
     // this port instead of interrupting delivery for another replay round.
   };
-  portChannel.port1.addEventListener('message', onMessage);
-  portChannel.port1.addEventListener('messageerror', () => {
+  attempt.transport.listen<MessageEvent<unknown>>(portChannel.port1, 'message', onMessage);
+  attempt.transport.listen(portChannel.port1, 'messageerror', () => {
     if (session.attempt !== attempt) return;
     failConnection(
       state,
@@ -1654,10 +1693,8 @@ function failConnection(
   }
   if (state.mutation?.session === session) {
     session.phase = 'mutation-settling';
-    if (session.retryTimer !== null) clearTimeout(session.retryTimer);
-    if (session.deadlineTimer !== null) clearTimeout(session.deadlineTimer);
-    session.retryTimer = null;
-    session.deadlineTimer = null;
+    session.terminalReplay.clear();
+    clearSessionDeadlines(session);
     closeAttemptTransport(session.attempt);
     enterSessionRecovery(state, session, {
       message: tavernText("The connection was interrupted. Waiting for the current changes to finish."),
@@ -1695,23 +1732,24 @@ function failFrameStartup(
   );
 }
 
+/** Arms the deadline of the stage the connection entered; an earlier stage's deadline no longer applies. */
 function startSessionDeadline(
   state: HostState,
   session: ActiveSession,
-  operation: 'frame loading' | 'frame startup' | 'connection deadline',
+  operation: SessionDeadline,
 ): void {
-  if (session.deadlineTimer !== null) clearTimeout(session.deadlineTimer);
-  session.deadlineTimer = setTimeout(() => {
-    session.deadlineTimer = null;
-    failConnection(state, session, operation, new WorkshopTavernRuntimeError('connection-timeout'));
-  }, operation === 'connection deadline'
-    ? WORKSHOP_TAVERN_HANDSHAKE_TIMEOUT_MS
-    : WORKSHOP_TAVERN_STARTUP_TIMEOUT_MS);
+  clearSessionDeadlines(session);
+  session.deadlines[operation].arm(
+    operation === 'connection deadline' ? WORKSHOP_TAVERN_HANDSHAKE_TIMEOUT_MS : WORKSHOP_TAVERN_STARTUP_TIMEOUT_MS,
+    () => { failConnection(state, session, operation, new WorkshopTavernRuntimeError('connection-timeout')); },
+  );
 }
 
 function startConnectionAttempt(state: HostState, session: ActiveSession): void {
   if (
-    state.active !== session
+    // An uninstalled runtime keeps a session only while its last write settles; it offers nothing new.
+    state.disposed
+    || state.active !== session
     || session.generation !== state.generation
     || session.phase === 'handshake-confirmed'
     || session.phase === 'mutation-settling'
@@ -1722,10 +1760,7 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
   }
   setWorkshopTavernReportingConsent(false);
 
-  if (session.retryTimer !== null) {
-    clearTimeout(session.retryTimer);
-    session.retryTimer = null;
-  }
+  session.terminalReplay.clear();
   disposeAttempt(session.attempt);
   session.attempt = null;
 
@@ -1736,7 +1771,7 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
   let controller: WorkshopTavernController;
   try {
     controller = new WorkshopTavernController({
-      adapter: createSillyTavernWorkshopAdapter(state.bridge),
+      adapter: createSillyTavernWorkshopAdapter(state.bridge, { timers: state.timers }),
       artifactVerifier: createWorkshopTransportArtifactVerifier(
         state.publicKeyRegistry,
       ),
@@ -1744,6 +1779,7 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       sessionNonce,
       releaseId: state.registration.releaseId,
       generation: state.generation,
+      timers: state.timers,
       onApplyReadbackStarted: () => {
         const mutation = state.mutation;
         if (
@@ -1789,6 +1825,14 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
     return;
   }
 
+  const owner = session.lifetime.child();
+  owner.defer(() => {
+    try {
+      controller.invalidate();
+    } catch {
+      // Continue disposing the session even if a host adapter misbehaves.
+    }
+  });
   const attempt: ConnectionAttempt = {
     attemptId,
     channelId,
@@ -1797,6 +1841,8 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
     controller,
     stopCharacterChange: () => undefined,
     handshakeReceived: false,
+    ...openAttemptTransport(session, portChannel.port1),
+    owner,
   };
   session.attempt = attempt;
   session.phase = 'offer-sent';
@@ -1866,10 +1912,9 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
     }
     if (message.type === 'ready') {
       session.phase = 'handshake-confirmed';
-      if (session.retryTimer !== null) clearTimeout(session.retryTimer);
-      if (session.deadlineTimer !== null) clearTimeout(session.deadlineTimer);
-      session.retryTimer = null;
-      session.deadlineTimer = null;
+      attempt.reoffer.clear();
+      session.terminalReplay.clear();
+      clearSessionDeadlines(session);
       if (state.modal) revealFrame(state.modal, session.iframe);
       session.externalAuthBridge?.announce();
       postModalState(state);
@@ -1938,10 +1983,8 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       }
       attempt.handshakeReceived = true;
       startSessionDeadline(state, session, 'connection deadline');
-      if (session.retryTimer !== null) {
-        clearTimeout(session.retryTimer);
-        session.retryTimer = null;
-      }
+      attempt.reoffer.clear();
+      session.terminalReplay.clear();
       try {
         const subscription = lifecycleBridge(state.bridge).onChatChanged(() => {
           if (
@@ -1985,8 +2028,8 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       },
     );
   };
-  portChannel.port1.addEventListener('message', onMessage);
-  portChannel.port1.addEventListener('messageerror', () => {
+  attempt.transport.listen<MessageEvent<unknown>>(portChannel.port1, 'message', onMessage);
+  attempt.transport.listen(portChannel.port1, 'messageerror', () => {
     if (session.attempt === attempt) {
       failConnection(
         state,
@@ -2030,9 +2073,9 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
     // Shipped clients cannot request an offer; preserve their discovery cadence.
     // A requested offer is the final window message in this ordered stream and
     // remains usable until handshake or the document's bounded startup deadline.
-    session.retryTimer = setTimeout(() => {
+    attempt.reoffer.arm(WORKSHOP_TAVERN_LEGACY_OFFER_RETRY_MS, () => {
       if (session.connectionRequest === null) startConnectionAttempt(state, session);
-    }, WORKSHOP_TAVERN_LEGACY_OFFER_RETRY_MS);
+    });
   }
 }
 
@@ -2054,19 +2097,33 @@ function startSession(state: HostState, reload = false): void {
     return;
   }
   const origin = state.registration.workshopOrigin;
-  const probe = new AbortController();
-  state.regionalProbe = probe;
-  void probeRegionalAvailability(window, origin, { forceRefresh: reload, signal: probe.signal }).then(() => {
-    if (state.regionalProbe !== probe) return;
-    state.regionalProbe = null;
-    // The CDN marker is advisory: only Workshop's own denial ends an open here.
-    if (isRegionalDenialConfirmed(window, origin)) showRegionalRestriction(modal);
-    else loadSessionFrame(state, modal);
-  });
+  // The session's lifetime starts with its probe: closing it aborts the probe.
+  const lifetime = createLifetime(state.runner);
+  state.regionalProbe = lifetime;
+  lifetime.await(
+    Effect.tryPromise({
+      try: (signal) => probeRegionalAvailability(window, origin, { forceRefresh: reload, signal }),
+      catch: (cause) => new RegionalProbeFailed({ cause }),
+    }).pipe(Effect.withSpan('tavern.regional-probe')),
+    (outcome) => {
+      if (state.regionalProbe !== lifetime) return;
+      state.regionalProbe = null;
+      // The probe settles its own outcomes; a rejection is a defect. It cannot
+      // confirm a denial, so the open continues and the defect is reported.
+      if (outcome.kind === 'failed') reportDefect(outcome.error);
+      // The CDN marker is advisory: only Workshop's own denial ends an open here.
+      if (isRegionalDenialConfirmed(window, origin)) {
+        lifetime.close();
+        showRegionalRestriction(modal);
+      } else {
+        loadSessionFrame(state, modal, lifetime);
+      }
+    },
+  );
 }
 
-function loadSessionFrame(state: HostState, modal: ModalElements): void {
-  const iframe = document.createElement('iframe');
+function loadSessionFrame(state: HostState, modal: ModalElements, lifetime: Lifetime): void {
+  const iframe = lifetime.acquire(() => document.createElement('iframe'), (frame) => { frame.remove(); });
   iframe.className = 'daoyuan-workshop-host-frame';
   iframe.title = tavernText("DaoYuan Workshop");
   iframe.referrerPolicy = 'no-referrer';
@@ -2087,17 +2144,24 @@ function loadSessionFrame(state: HostState, modal: ModalElements): void {
     startupFailure: null,
     externalAuthBridge: undefined,
     recovery: null,
-    retryTimer: null,
-    deadlineTimer: null,
+    lifetime,
+    deadlines: {
+      'frame loading': lifetime.slot(),
+      'frame startup': lifetime.slot(),
+      'connection deadline': lifetime.slot(),
+    },
+    terminalReplay: lifetime.slot(),
     connection: createHostOperationScope({
       operation: 'connection',
       reporter: workshopTavernFailureReporter,
     }),
   };
+  lifetime.defer(() => { session.connection.end('disposed'); });
+  lifetime.defer(() => { disposeExternalAuthBridge(session); });
   state.active = session;
   startSessionDeadline(state, session, 'frame loading');
 
-  iframe.addEventListener('load', () => {
+  lifetime.listen(iframe, 'load', () => {
     if (state.active !== session || iframe.contentWindow === null) return;
     const isInitialDocumentLoad = session.phase === 'frame-loading'
       || (session.phase === 'offer-sent'
@@ -2130,7 +2194,7 @@ function loadSessionFrame(state: HostState, modal: ModalElements): void {
     });
     startConnectionAttempt(state, session);
   });
-  iframe.addEventListener('error', (event) => {
+  lifetime.listen(iframe, 'error', (event) => {
     failConnection(state, session, 'frame loading', event);
   }, { once: true });
   iframe.src = withEmbedThemeQuery(
@@ -2143,6 +2207,7 @@ function loadSessionFrame(state: HostState, modal: ModalElements): void {
 function createRuntime(
   initial: WorkshopTavernRuntimeRegistration,
   publicKeyRegistry: unknown,
+  runner: EffectRunner,
 ): DaoyuanWorkshopRuntime {
   const registration = normalizeWorkshopTavernRegistration(initial);
   const themeObserver = getHostThemeObserver(document);
@@ -2197,6 +2262,8 @@ function createRuntime(
     getImages,
   });
   const state: HostState = {
+    runner,
+    timers: runnerTimers(runner),
     registration,
     publicKeyRegistry,
     generation: 0,
@@ -2208,9 +2275,10 @@ function createRuntime(
     mutation: null,
     bridge: undefined,
     deferredBridge: null,
-    lifecycleListener: null,
+    listeners: createLifetime(runner),
+    lifecycleListening: false,
     theme: themeObserver.getTheme(),
-    stopThemeObserver: null,
+    themeObserved: false,
     contentRuntime,
     runtime: null,
     publicApi,
@@ -2228,16 +2296,13 @@ function createRuntime(
   };
 
   const ensureThemeObservation = (): void => {
-    if (state.stopThemeObserver !== null) return;
-    state.stopThemeObserver = themeObserver.subscribe((theme) => {
-      applyHostTheme(state, theme);
-    });
+    if (state.themeObserved) return;
+    state.themeObserved = true;
+    state.listeners.acquire(
+      () => themeObserver.subscribe((theme) => { applyHostTheme(state, theme); }),
+      (stop) => { stop(); },
+    );
     applyHostTheme(state, themeObserver.getTheme());
-  };
-
-  const stopThemeObservation = (): void => {
-    state.stopThemeObserver?.();
-    state.stopThemeObserver = null;
   };
 
   const runtimeValue = {
@@ -2276,11 +2341,10 @@ function createRuntime(
       state.disposed = true;
       removeHostLifecycle();
       releaseWorkshopSlashCommand(window, open);
-      state.regionalProbe?.abort();
+      state.regionalProbe?.close();
       state.regionalProbe = null;
       state.modal?.diagnostics.replaceChildren();
       removeWorkshopTavernSentryBridge();
-      window.removeEventListener('pagehide', revokeOnPageHide);
       stopContentRuntimeRefresh(state);
       const attempt = beginContentRuntimeAttempt(state);
       settleContentRuntimeAttempt(
@@ -2288,8 +2352,8 @@ function createRuntime(
         attempt,
         Object.freeze({ status: 'api-stale' }),
       );
-      removeLifecycleListener(state);
-      stopThemeObservation();
+      // Removes the window message and page-hide listeners and stops theme observation.
+      state.listeners.close();
       document.getElementById(WORKSHOP_TAVERN_STYLE_ID)?.remove();
       state.contentRefreshPending = false;
       state.opener = null;
@@ -2357,16 +2421,22 @@ function createRuntime(
   ensureStyles(document);
   ensureLifecycleListener(state);
   ensureThemeObservation();
-  window.addEventListener('pagehide', revokeOnPageHide);
+  state.listeners.listen(window, 'pagehide', revokeOnPageHide);
 
   return runtime;
 }
+
+export type WorkshopTavernHostOptions = Readonly<{
+  /** Runs the runtime's timers and lifetimes; tests pass a runner with a virtual clock. */
+  runner?: EffectRunner;
+}>;
 
 export function installWorkshopTavernHost(
   registration: WorkshopTavernRuntimeRegistration,
   targetWindow: Window = window,
   publicKeyRegistry: unknown = null,
   sentryDsn: unknown = null,
+  options: WorkshopTavernHostOptions = {},
 ): DaoyuanWorkshopRuntime {
   const target = targetWindow as Window & Record<string, unknown>;
   if (targetWindow !== window) {
@@ -2384,7 +2454,7 @@ export function installWorkshopTavernHost(
     throw new WorkshopRuntimeAdmissionError(inspected.kind);
   }
 
-  const runtime = createRuntime(registration, publicKeyRegistry);
+  const runtime = createRuntime(registration, publicKeyRegistry, options.runner ?? liveRunner);
   configureWorkshopTavernSentryReporter(sentryDsn, runtime.lifecycle.registration);
   target[WORKSHOP_TAVERN_RUNTIME_KEY] = runtime;
   try {

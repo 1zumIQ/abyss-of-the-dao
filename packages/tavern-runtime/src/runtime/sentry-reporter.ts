@@ -8,6 +8,8 @@ import {
 import { readEmbedCapabilities } from '@daoyuan/embed/host/capabilities';
 import type * as SentryBrowser from '@sentry/browser';
 
+import { readFailureSpans } from '@daoyuan/effect-kit/failure';
+
 import { readTavernVersions } from '../host-operations/tavern-frame';
 import { createHostFailureReport, type HostFailureReport } from '../host-operations/report';
 import { createHostTraceId } from '../host-operations/scope';
@@ -296,7 +298,8 @@ export function reportWorkshopTavernErrorToSentry(report: HostFailureReport): vo
         actionId: report.actionId,
         // Tavern operations are spaced phrases; the shared tag uses snake_case like other apps.
         operation: report.operation.trim().replace(/\s+/gu, '_'),
-        stage: diagnostics?.diagnostic?.stage,
+        // A failure that left Effect names its innermost span when no diagnostic names the stage.
+        stage: diagnostics?.diagnostic?.stage ?? readFailureSpans(report.error)[0],
         reason: report.reason,
       }));
       scope.captureException(report.error);

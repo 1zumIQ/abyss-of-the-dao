@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BrowserClient, Scope } from '@sentry/browser';
+import * as Effect from 'effect/Effect';
+
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { createHostFailureReport, type HostFailureDiagnostics } from '../host-operations/report';
 import { WORKSHOP_TAVERN_RUNTIME_KEY } from './contracts';
@@ -187,6 +190,23 @@ describe('Tavern Sentry reporter', () => {
     expect(event.contexts?.cause_2_WorkshopTavernHostError).toMatchObject({
       providerStatus: 503,
       request: { method: 'POST', pathname: '/api/settings/get', elapsedMs: expect.any(Number) },
+    });
+  });
+
+  it('names the failed stage from the Effect span a failure left with when no diagnostic names one', async () => {
+    const probe = Effect.fn('tavern.regional-probe')(function* () {
+      return yield* Effect.fail(new TypeError('probe failed'));
+    });
+    const error: unknown = await runPromise(probe()).catch((caught: unknown) => caught);
+    reporter.configureWorkshopTavernSentryReporter(dsn, registration);
+    reporter.setWorkshopTavernReportingConsent(true);
+
+    send(reporter, 'frame loading', error);
+
+    await vi.waitFor(() => expect(delivery.envelopes).toHaveLength(1));
+    expect(sentSentryEvent(delivery.envelopes[0]!).tags).toMatchObject({
+      'daoyuan.operation': 'frame_loading',
+      'daoyuan.stage': 'tavern.regional-probe',
     });
   });
 
