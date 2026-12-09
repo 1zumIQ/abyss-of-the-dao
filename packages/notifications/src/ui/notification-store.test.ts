@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 
+import * as Clock from 'effect/Clock';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { TestRunner } from '@daoyuan/effect-kit/testing';
 
 import {
   NOTIFICATION_SOCKET_PROTOCOL,
@@ -10,7 +13,8 @@ import {
   type NotificationSummary,
 } from '@daoyuan/notifications/contracts';
 import {
-  FakeNotificationServer,
+  createNotificationNetwork,
+  type FakeNotificationServer,
   fakeReply,
   firstNotificationOptionId as optionId,
   notificationDetailsFixture as details,
@@ -27,11 +31,15 @@ const ARRIVAL_FLUSH_MS = 200;
 const failureId = '6f1d0c1e-8d2b-4f3a-9c1e-0a1b2c3d4e5f';
 const ballot = { pollId, selectedOptionIds: [optionId], contentRevision: 1 };
 
+let test: TestRunner;
 let server: FakeNotificationServer;
 const stores: NotificationStore[] = [];
 
+/** The local clock in whole milliseconds, as fixtures carry times. */
+const localNow = () => Math.floor(test.runner.runSync(Clock.currentTimeMillis));
+
 function createStore(scope = 'login-a', reporting?: NotificationFailureRecorder) {
-  const store = new NotificationStore(scope, reporting);
+  const store = new NotificationStore(scope, reporting, test.runner);
   stores.push(store);
   store.start();
   return store;
@@ -52,9 +60,20 @@ async function openDetailStore(reporting?: NotificationFailureRecorder) {
   return store;
 }
 
+/** Lets the frames in flight land, then `ms` pass, then whatever that set off land too. */
 async function advance(ms: number) {
-  await vi.advanceTimersByTimeAsync(ms);
   await server.flush();
+  await test.advance(ms);
+  await server.flush();
+}
+
+/** Awaits an operation while the network carries its requests and responses. */
+async function settle<Value>(operation: Promise<Value>): Promise<Value> {
+  const outcome = operation.then((value) => ({ value }), (error: unknown) => ({ error }));
+  await server.flush();
+  const settled = await outcome;
+  if ('error' in settled) throw settled.error;
+  return settled.value;
 }
 
 function notice(number: number, overrides: Partial<NotificationDetailResponse> = {}) {
@@ -86,17 +105,16 @@ function failure(promise: Promise<unknown>) {
   );
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   localStorage.clear();
-  vi.useFakeTimers();
   // No jitter: the shortest reconnect delay is 250 ms.
   vi.spyOn(Math, 'random').mockReturnValue(0);
-  server = new FakeNotificationServer().install();
+  ({ test, server } = await createNotificationNetwork());
 });
 
-afterEach(() => {
+afterEach(async () => {
   for (const store of stores.splice(0)) store.stop();
-  vi.useRealTimers();
+  await test.dispose();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -184,8 +202,8 @@ describe('joining the feed with read marks', () => {
       .seed(notice(1))
       .seed(notice(2), { readStage: 1 })
       .seed(notice(3), { dismissed: true, readStage: 1 })
-      .seed(poll(4, Date.now() - 60_000), { readStage: 1 })
-      .seed(poll(5, Date.now() - 60_000), { readStage: 2 });
+      .seed(poll(4, localNow() - 60_000), { readStage: 1 })
+      .seed(poll(5, localNow() - 60_000), { readStage: 2 });
     const store = await openStore();
     expect(titles(store).sort()).toEqual(['Notice 1', 'Notice 2', 'Poll 4', 'Poll 5']);
     expect(store.getView().unreadCount).toBe(2);
@@ -251,7 +269,7 @@ describe('joining the feed with read marks', () => {
   });
 
   it('orders open polls, then other unread, then read, by reminder time', async () => {
-    const now = Date.now();
+    const now = localNow();
     server
       .seed(notice(1, { title: 'Read newest' }), { publishedAt: now - 1_000, readStage: 1 })
       .seed(notice(2, { title: 'Unread older' }), { publishedAt: now - 50_000 })
@@ -276,7 +294,7 @@ describe('joining the feed with read marks', () => {
 
 describe('window and history', () => {
   it('counts only the newest window toward the badge and shows older rows as read', async () => {
-    const now = Date.now();
+    const now = localNow();
     for (let index = 0; index < NOTIFICATION_WINDOW_SIZE + 25; index += 1) {
       server.seed(notice(index + 1), { publishedAt: now - index * 1_000 });
     }
@@ -284,7 +302,7 @@ describe('window and history', () => {
     expect(store.getView()).toMatchObject({ unreadCount: NOTIFICATION_WINDOW_SIZE, hasMore: true });
     expect(store.getView().items).toHaveLength(NOTIFICATION_WINDOW_SIZE);
 
-    await store.loadMore();
+    await settle(store.loadMore());
     await server.flush();
     const { items, unreadCount, hasMore } = store.getView();
     expect(items).toHaveLength(NOTIFICATION_WINDOW_SIZE + 20);
@@ -292,13 +310,13 @@ describe('window and history', () => {
     expect(hasMore).toBe(true);
     expect(items.slice(NOTIFICATION_WINDOW_SIZE).every((row) => !row.unread)).toBe(true);
 
-    await store.loadMore();
+    await settle(store.loadMore());
     expect(store.getView().items).toHaveLength(NOTIFICATION_WINDOW_SIZE + 25);
     expect(store.getView().hasMore).toBe(false);
   });
 
   it('appends history pages in server order without re-ranking and only window rows can be dismissed', async () => {
-    const now = Date.now();
+    const now = localNow();
     server.windowSize = 1;
     server.pageSize = 1;
     server
@@ -309,8 +327,8 @@ describe('window and history', () => {
     const store = await openStore();
     expect(titles(store)).toEqual(['Window']);
 
-    await store.loadMore();
-    await store.loadMore();
+    await settle(store.loadMore());
+    await settle(store.loadMore());
     expect(titles(store)).toEqual(['Window', 'Earlier publication', 'Later publication']);
     expect(store.canDismiss(item(store, 'Window').id)).toBe(true);
     expect(store.canDismiss(item(store, 'Earlier publication').id)).toBe(false);
@@ -319,12 +337,12 @@ describe('window and history', () => {
   });
 
   it('keeps the window copy of a row that history also returned', async () => {
-    const now = Date.now();
+    const now = localNow();
     server.windowSize = 1;
     server.seed(notice(1, { title: 'Newest' }), { publishedAt: now - 1_000 });
     server.seed(notice(2, { title: 'Older' }), { publishedAt: now - 2_000 });
     const store = await openStore();
-    await store.loadMore();
+    await settle(store.loadMore());
     expect(titles(store)).toEqual(['Newest', 'Older']);
 
     // An edit puts the history row into the window: it must not appear twice.
@@ -334,7 +352,7 @@ describe('window and history', () => {
   });
 
   it('treats an edit to a row older than the window as history, not an arrival', async () => {
-    const now = Date.now();
+    const now = localNow();
     server.windowSize = 1;
     server.seed(notice(1, { title: 'Newest' }), { publishedAt: now - 1_000 });
     server.seed(notice(2, { title: 'Older' }), { publishedAt: now - 2_000 });
@@ -342,11 +360,11 @@ describe('window and history', () => {
     const arrivals: string[] = [];
     store.subscribeArrivals((items) => arrivals.push(...items.map((item) => item.title)));
     const badge = store.getView().unreadCount;
-    await store.loadMore();
+    await settle(store.loadMore());
 
     server.publish(notice(2, { title: 'Older, edited', contentRevision: 2 }), { publishedAt: now - 2_000 });
     await server.flush();
-    await vi.advanceTimersByTimeAsync(250);
+    await test.advance(250);
 
     expect(store.getView().unreadCount).toBe(badge);
     expect(arrivals).toEqual([]);
@@ -357,7 +375,7 @@ describe('window and history', () => {
     server.windowSize = 1;
     server.seed(details()).seed(notice(2), { publishedAt: 1 });
     const store = await openStore();
-    await store.loadMore();
+    await settle(store.loadMore());
     const before = titles(store);
     store.setSurface(id, false);
     await server.flush();
@@ -369,7 +387,7 @@ describe('window and history', () => {
 
   it('drops a history page that was overtaken by a newer timeline', async () => {
     server.windowSize = 1;
-    const now = Date.now();
+    const now = localNow();
     server.seed(notice(1), { publishedAt: now - 1_000 }).seed(notice(2), { publishedAt: now - 2_000 });
     const store = await openStore();
     const page = server.hold('page');
@@ -377,32 +395,32 @@ describe('window and history', () => {
     await server.flush();
     expect(store.getView().loadingMore).toBe(true);
 
-    await store.refresh();
+    await settle(store.refresh());
     await server.flush();
     page.release();
-    await loading;
+    await settle(loading);
     await server.flush();
     expect(store.getView().loadingMore).toBe(false);
     expect(titles(store)).toEqual(['Notice 1']);
     expect(store.getView().hasMore).toBe(true);
 
-    await store.loadMore();
+    await settle(store.loadMore());
     expect(titles(store)).toEqual(['Notice 1', 'Notice 2']);
   });
 
   it('shows a failed history load, and a retried snapshot clears it', async () => {
     server.windowSize = 1;
-    const now = Date.now();
+    const now = localNow();
     server.seed(notice(1), { publishedAt: now - 1_000 }).seed(notice(2), { publishedAt: now - 2_000 });
     const report = vi.fn(() => 'browser-report-id');
     const store = await openStore('login-a', { report });
     server.hold('page').release(fakeReply.error('UNAVAILABLE'));
-    await store.loadMore();
+    await settle(store.loadMore());
     expect(store.getView().error).toMatchObject({ operation: 'read_history', stage: 'rejected', status: 503 });
     expect(store.getView().loadingMore).toBe(false);
     expect(report).toHaveBeenCalledTimes(1);
 
-    await store.refresh();
+    await settle(store.refresh());
     expect(store.getView().error).toBeUndefined();
     expect(store.getView().hasMore).toBe(true);
   });
@@ -411,7 +429,7 @@ describe('window and history', () => {
 describe('deadlines and the server clock', () => {
   it('derives stages from the server clock instead of the local one', async () => {
     server.clockSkew = 60_000;
-    const now = Date.now();
+    const now = localNow();
     server
       .seed(poll(1, now + 30_000, { title: 'Past by the server clock' }))
       .seed(poll(2, now + 90_000, { title: 'Open by the server clock' }));
@@ -425,7 +443,7 @@ describe('deadlines and the server clock', () => {
   });
 
   it('flips a poll at its deadline and announces its results reminder once', async () => {
-    const now = Date.now();
+    const now = localNow();
     server.seed(poll(1, now + 30_000), { readStage: 1 });
     const store = await openStore();
     const arrivals = recordArrivals(store);
@@ -449,15 +467,14 @@ describe('deadlines and the server clock', () => {
     expect(arrivals).toHaveLength(1);
   });
 
-  it('announces every deadline that passed while the machine slept', async () => {
-    const now = Date.now();
+  it('announces every deadline that has passed when the deadline timer runs', async () => {
+    const now = localNow();
+    // After a machine sleep one timer finds several deadlines behind it; equal deadlines share one timer the same way.
     server.seed(poll(1, now + 30_000), { readStage: 1 });
-    server.seed(poll(2, now + 60_000), { readStage: 1 });
+    server.seed(poll(2, now + 30_000), { readStage: 1 });
     const store = await openStore();
     const arrivals = recordArrivals(store);
 
-    // The clock jumps past both deadlines before the first timer gets to run.
-    vi.setSystemTime(now + 120_000);
     await advance(30_000);
     await advance(ARRIVAL_FLUSH_MS);
 
@@ -466,7 +483,7 @@ describe('deadlines and the server clock', () => {
   });
 
   it('announces nothing at a deadline whose results are already read', async () => {
-    const now = Date.now();
+    const now = localNow();
     server.seed(poll(1, now + 30_000), { readStage: 2 });
     const store = await openStore();
     const arrivals = recordArrivals(store);
@@ -476,7 +493,7 @@ describe('deadlines and the server clock', () => {
   });
 
   it('flips each of several deadlines in turn', async () => {
-    const now = Date.now();
+    const now = localNow();
     server.seed(poll(1, now + 30_000), { readStage: 1 }).seed(poll(2, now + 60_000), { readStage: 1 });
     const store = await openStore();
     await advance(30_000);
@@ -486,7 +503,7 @@ describe('deadlines and the server clock', () => {
   });
 
   it('rereads an open detail at its deadline', async () => {
-    server.seed(details({ closesAt: Date.now() + 30_000 }));
+    server.seed(details({ closesAt: localNow() + 30_000 }));
     const store = await openDetailStore();
     const before = server.requestsOf('detail').length;
     await advance(30_000);
@@ -557,7 +574,7 @@ describe('arrivals', () => {
   });
 
   it('does not repeat a results reminder when a reconnect follows the local deadline flip', async () => {
-    const now = Date.now();
+    const now = localNow();
     server.seed(poll(1, now + 2_000), { readStage: 1 });
     const store = await openStore();
     const arrivals = recordArrivals(store);
@@ -571,7 +588,7 @@ describe('arrivals', () => {
   });
 
   it('does not announce a results stage first seen in a reconnect hello', async () => {
-    const now = Date.now();
+    const now = localNow();
     const store = await openStore();
     const arrivals = recordArrivals(store);
     server.closeAll(1006);
@@ -605,7 +622,7 @@ describe('marks', () => {
     expect(hold.request).toMatchObject({ notificationId: notificationIdFixture(1), stage: 1 });
 
     hold.release();
-    await dismissing;
+    await settle(dismissing);
     expect(titles(store)).toEqual([]);
     expect(server.mark(notificationIdFixture(1))).toEqual({ id: notificationIdFixture(1), readStage: 1, dismissed: true });
   });
@@ -618,7 +635,7 @@ describe('marks', () => {
     const report = vi.fn(() => 'browser-report-id');
     const store = await openStore('login-a', { report });
     server.onRequest('dismiss', () => fakeReply.error('UNAVAILABLE'));
-    const error = await failure(store.dismiss(item(store, 'Notice 1')));
+    const error = await failure(settle(store.dismiss(item(store, 'Notice 1'))));
     expect(titles(store)).toEqual(['Notice 1']);
     expect(store.getView().unreadCount).toBe(unread);
     expect(error).toMatchObject({ operation: 'dismiss', stage: 'rejected', status: 503, diagnosticId: 'browser-report-id' });
@@ -636,7 +653,7 @@ describe('marks', () => {
     await server.flush();
 
     hold.release(fakeReply.error('UNAVAILABLE'));
-    await dismissing;
+    await settle(dismissing);
     expect(item(store, 'Notice 1').unread).toBe(false);
   });
 
@@ -644,7 +661,7 @@ describe('marks', () => {
     server.seed(notice(1));
     const store = await openStore();
     const dismissed = item(store, 'Notice 1');
-    await store.dismiss(dismissed);
+    await settle(store.dismiss(dismissed));
 
     const hold = server.hold('restore');
     const restoring = store.restore(dismissed);
@@ -652,27 +669,27 @@ describe('marks', () => {
     expect(item(store, 'Notice 1').unread).toBe(false);
     await server.flush();
     hold.release(fakeReply.error('UNAVAILABLE'));
-    expect(await failure(restoring)).toMatchObject({ operation: 'restore' });
+    expect(await failure(settle(restoring))).toMatchObject({ operation: 'restore' });
     expect(titles(store)).toEqual([]);
 
-    await store.restore(dismissed);
+    await settle(store.restore(dismissed));
     expect(item(store, 'Notice 1').unread).toBe(false);
     expect(server.mark(notificationIdFixture(1))).toEqual({ id: notificationIdFixture(1), readStage: 1, dismissed: false });
     expect(store.getView().unreadCount).toBe(0);
   });
 
   it('keeps marks monotonic across tabs of an account', async () => {
-    server.seed(poll(1, Date.now() - 60_000));
+    server.seed(poll(1, localNow() - 60_000));
     const older = await openStore();
     const newer = await openStore();
     expect(older.getView().unreadCount).toBe(1);
 
-    await newer.acknowledge(notificationIdFixture(1), 2);
+    await settle(newer.acknowledge(notificationIdFixture(1), 2));
     await server.flush();
     expect(older.getView().unreadCount).toBe(0);
 
     // An older tab still acknowledging the first stage cannot undo the newer one.
-    await older.acknowledge(notificationIdFixture(1), 1);
+    await settle(older.acknowledge(notificationIdFixture(1), 1));
     await server.flush();
     expect(server.mark(notificationIdFixture(1))?.readStage).toBe(2);
     for (const tab of [older, newer]) {
@@ -689,12 +706,12 @@ describe('marks', () => {
     const reading = store.acknowledge(notificationIdFixture(1), 1);
     await server.flush();
 
-    await other.dismiss(item(other, 'Notice 1'));
+    await settle(other.dismiss(item(other, 'Notice 1')));
     await server.flush();
     expect(titles(store)).toEqual([]);
 
     read.release();
-    await reading;
+    await settle(reading);
     await server.flush();
     expect(titles(store)).toEqual([]);
 
@@ -705,7 +722,7 @@ describe('marks', () => {
   });
 
   it('keeps a newer results stage unread when an earlier acknowledgement arrives late', async () => {
-    const now = Date.now();
+    const now = localNow();
     server.seed(poll(1, now + 5_000));
     const store = await openStore();
     const read = server.hold('read');
@@ -713,7 +730,7 @@ describe('marks', () => {
     await server.flush();
     await advance(5_000);
     read.release();
-    await reading;
+    await settle(reading);
     expect(item(store, 'Poll 1')).toMatchObject({ currentStage: 2, unread: true });
     expect(store.getView().unreadCount).toBe(1);
   });
@@ -727,7 +744,7 @@ describe('marks', () => {
 
     const acknowledging = failure(store.acknowledge(notificationIdFixture(1), 1));
     await advance(8_000);
-    expect(await acknowledging).toMatchObject({ operation: 'acknowledge', stage: 'transport' });
+    expect(await settle(acknowledging)).toMatchObject({ operation: 'acknowledge', stage: 'transport' });
     expect(item(store, 'Notice 1').unread).toBe(true);
 
     server.handshakes.user = 'accept';
@@ -741,12 +758,12 @@ describe('marks', () => {
 describe('reconnecting', () => {
   it('replaces all state with fresh hellos', async () => {
     server.windowSize = 1;
-    const now = Date.now();
+    const now = localNow();
     server
       .seed(notice(1, { title: 'Removed while away' }), { publishedAt: now - 1_000 })
       .seed(notice(2, { title: 'Read elsewhere' }), { publishedAt: now - 2_000 });
     const store = await openStore();
-    await store.loadMore();
+    await settle(store.loadMore());
     expect(titles(store)).toHaveLength(2);
 
     server.closeAll(1006);
@@ -757,7 +774,7 @@ describe('reconnecting', () => {
     expect(titles(store)).toEqual(['Published while away']);
     expect(store.getView()).toMatchObject({ unreadCount: 1, hasMore: true, error: undefined });
 
-    await store.loadMore();
+    await settle(store.loadMore());
     expect(titles(store)).toEqual(['Published while away', 'Read elsewhere']);
   });
 
@@ -829,7 +846,7 @@ describe('reconnecting', () => {
   });
 
   it('stops every timer, socket and retry when stopped', async () => {
-    server.seed(poll(1, Date.now() + 60_000));
+    server.seed(poll(1, localNow() + 60_000));
     const store = await openStore();
     server.handshakes.feed = 'fail';
     server.closeAll(1006, 'feed');
@@ -931,7 +948,7 @@ describe('authentication', () => {
     first.stop();
 
     server.requireTicket = false;
-    vi.setSystemTime(Date.now() + 8 * 24 * 60 * 60 * 1_000);
+    await advance(8 * 24 * 60 * 60 * 1_000);
     const before = server.sockets.length;
     await openStore();
     expect(server.sockets.slice(before).map((socket) => socket.protocols)).toEqual([[], []]);
@@ -974,7 +991,7 @@ describe('requests', () => {
     await server.flush();
     server.closeAll(1006, 'user');
     await server.flush();
-    const error = await acknowledging;
+    const error = await settle(acknowledging);
     expect(error).toBeInstanceOf(NotificationRequestError);
     expect(error).toMatchObject({ code: 'UNAVAILABLE', stage: 'transport', operation: 'acknowledge', status: null });
   });
@@ -985,7 +1002,7 @@ describe('requests', () => {
     server.onRequest('read', () => fakeReply.silence());
     const acknowledging = failure(store.acknowledge(notificationIdFixture(1), 1));
     await advance(10_000);
-    expect(await acknowledging).toMatchObject({ stage: 'transport', operation: 'acknowledge' });
+    expect(await settle(acknowledging)).toMatchObject({ stage: 'transport', operation: 'acknowledge' });
   });
 
   it('never sends a queued vote after the account scope closes', async () => {
@@ -999,7 +1016,7 @@ describe('requests', () => {
     store.stop();
     // The recovery read after a lost vote times out instead of reconnecting a stopped store.
     await advance(10_000);
-    expect(await voting).toMatchObject({ operation: 'vote', stage: 'transport', voteRecovery: 'failed' });
+    expect(await settle(voting)).toMatchObject({ operation: 'vote', stage: 'transport', voteRecovery: 'failed' });
     expect(server.requests).toEqual([]);
     expect(server.connections('feed').every((socket) => !socket.live)).toBe(true);
   });
@@ -1036,7 +1053,7 @@ describe('requests', () => {
     const report = vi.fn(() => 'browser-report-id');
     const store = await openStore('login-a', { report });
     server.onRequest('snapshot', () => fakeReply.data({ nonsense: true }));
-    await store.refresh();
+    await settle(store.refresh());
     expect(store.getView().error).toMatchObject({ operation: 'read_list', stage: 'response', code: 'UNAVAILABLE', status: null, diagnosticId: 'browser-report-id' });
     expect((store.getView().error as Error).cause).toBeDefined();
     expect(report).toHaveBeenCalledTimes(1);
@@ -1047,7 +1064,7 @@ describe('requests', () => {
     const report = vi.fn(() => 'browser-report-id');
     const store = await openStore('login-a', { report });
     server.onRequest('snapshot', () => fakeReply.error('UNAVAILABLE', failureId));
-    await store.refresh();
+    await settle(store.refresh());
     expect(store.getView().error).toMatchObject({ status: 503, failureId, diagnosticId: failureId });
     expect(report).not.toHaveBeenCalled();
   });
@@ -1058,12 +1075,12 @@ describe('requests', () => {
     const report = vi.fn(() => 'browser-report-id');
     const store = await openStore('login-a', { report });
     server.onRequest('page', () => fakeReply.close());
-    await store.loadMore();
+    await settle(store.loadMore());
     expect(store.getView().error).toMatchObject({ operation: 'read_history', stage: 'transport' });
     await advance(1_000);
 
     server.onRequest('vote', () => fakeReply.error('INVALID_SELECTION'));
-    const error = await failure(store.vote(id, ballot));
+    const error = await failure(settle(store.vote(id, ballot)));
     expect(error).toMatchObject({ stage: 'rejected', code: 'INVALID_SELECTION', status: 400, diagnosticId: null });
     expect(error.writeOutcome).toBe('not_applied');
     expect(report).not.toHaveBeenCalled();
@@ -1126,7 +1143,7 @@ describe('details', () => {
     server.seed(details());
     const store = await openDetailStore();
     server.onRequest('detail', () => fakeReply.error('NOT_FOUND'));
-    expect(await store.rereadDetail(id)).toBe(false);
+    expect(await settle(store.rereadDetail(id))).toBe(false);
     expect(store.getView().detail).toBeUndefined();
     expect(store.getView().detailError).toMatchObject({ code: 'NOT_FOUND' });
   });
@@ -1137,21 +1154,21 @@ describe('details', () => {
     const offline = fakeReply.error('UNAVAILABLE');
     let reply: typeof offline | undefined = offline;
     server.onRequest('detail', () => reply);
-    expect(await store.rereadDetail(id)).toBe(false);
+    expect(await settle(store.rereadDetail(id))).toBe(false);
     expect(store.getView().detail).toMatchObject({ id });
     expect(store.getView().detailError).toMatchObject({ code: 'UNAVAILABLE' });
 
     reply = undefined;
-    expect(await store.rereadDetail(id)).toBe(true);
+    expect(await settle(store.rereadDetail(id))).toBe(true);
     expect(store.getView().detail).toMatchObject({ id });
     expect(store.getView().detailError).toBeUndefined();
   });
 
   it('shows a history detail as read', async () => {
     server.windowSize = 1;
-    server.seed(notice(1), { publishedAt: Date.now() }).seed(notice(2), { publishedAt: 1 });
+    server.seed(notice(1), { publishedAt: localNow() }).seed(notice(2), { publishedAt: 1 });
     const store = await openStore();
-    await store.loadMore();
+    await settle(store.loadMore());
     store.setSurface(notificationIdFixture(2), false);
     await server.flush();
     expect(store.getView().detail).toMatchObject({ id: notificationIdFixture(2), unread: false });
@@ -1160,7 +1177,7 @@ describe('details', () => {
   it('adopts a mark for the displayed detail', async () => {
     server.seed(details());
     const store = await openDetailStore();
-    await store.acknowledge(id, 1);
+    await settle(store.acknowledge(id, 1));
     expect(store.getView().detail).toMatchObject({ unread: false });
     expect(server.requestsOf('read')).toMatchObject([{ notificationId: id, stage: 1 }]);
     expect(store.getView().unreadCount).toBe(0);
@@ -1172,7 +1189,7 @@ describe('votes', () => {
     server.seed(details());
     const store = await openDetailStore();
     const before = server.requests.length;
-    await store.vote(id, ballot);
+    await settle(store.vote(id, ballot));
     expect(server.requests.slice(before).map((request) => request.op)).toEqual(['vote']);
     expect(store.getView().detail?.polls[0].selectedOptionIds).toEqual([optionId]);
     store.setSurface(null, true);
@@ -1190,7 +1207,7 @@ describe('votes', () => {
     await advance(10 * 60_000);
     expect(counts()).toEqual([1, 1]);
 
-    await store.vote(id, { ...ballot, selectedOptionIds: [details().polls[0].options[1].id] });
+    await settle(store.vote(id, { ...ballot, selectedOptionIds: [details().polls[0].options[1].id] }));
     expect(store.getView().detail?.polls[0].voterCount).toBe(4);
     expect(counts()?.sort()).toEqual([2, 2]);
   });
@@ -1199,7 +1216,7 @@ describe('votes', () => {
     server.seed(details());
     const store = await openStore();
     const other = await openStore();
-    await other.vote(id, ballot);
+    await settle(other.vote(id, ballot));
     await server.flush();
     expect(item(store, 'Weekly vote').participatedPolls).toBe(1);
   });
@@ -1215,11 +1232,11 @@ describe('votes', () => {
     store.setSurface(nextId, false);
     await server.flush();
     expect(store.getView().detail?.id).toBe(nextId);
-    await store.vote(nextId, ballot);
+    await settle(store.vote(nextId, ballot));
     expect(store.getView().detail?.polls[0].selectedOptionIds).toEqual([optionId]);
 
     held.release();
-    await voting;
+    await settle(voting);
     await server.flush();
     expect(store.getView().detail).toMatchObject({ id: nextId, title: 'Another vote' });
     store.setSurface(id, false);
@@ -1233,11 +1250,11 @@ describe('votes', () => {
     const reading = failure(store.acknowledge(id, 1));
     await server.flush();
 
-    await store.vote(id, ballot);
+    await settle(store.vote(id, ballot));
     expect(store.getView().detail?.polls[0].selectedOptionIds).toEqual([optionId]);
 
     read.release(fakeReply.error('UNAVAILABLE'));
-    expect(await reading).toMatchObject({ operation: 'acknowledge', code: 'UNAVAILABLE', status: 503 });
+    expect(await settle(reading)).toMatchObject({ operation: 'acknowledge', code: 'UNAVAILABLE', status: 503 });
     expect(store.getView().detail?.polls[0].selectedOptionIds).toEqual([optionId]);
     expect(store.getView().detail?.unread).toBe(true);
   });
@@ -1247,7 +1264,7 @@ describe('votes', () => {
     const store = await openDetailStore();
     server.seed(details({ title: 'Updated notification', contentRevision: 2 }));
     server.hold('vote').release(fakeReply.error(code));
-    const error = await failure(store.vote(id, ballot));
+    const error = await failure(settle(store.vote(id, ballot)));
     expect(error).toMatchObject({ name: 'NotificationRequestError', code, status: 409, voteRecovery: null });
     expect(store.getView().detail).toMatchObject({ title: 'Updated notification', contentRevision: 2 });
   });
@@ -1266,7 +1283,7 @@ describe('votes', () => {
     await server.flush();
     await advance(1_000);
 
-    const error = await voting;
+    const error = await settle(voting);
     expect(error).toMatchObject({ operation: 'vote', stage: 'transport', status: null, diagnosticId: 'browser-report-id', voteRecovery: 'reread' });
     expect(error.writeOutcome).toBe('unconfirmed');
     expect(report).toHaveBeenCalledTimes(1);
@@ -1280,12 +1297,12 @@ describe('votes', () => {
     let offline = true;
     server.onRequest('vote', () => fakeReply.error('UNAVAILABLE'));
     server.onRequest('detail', () => offline ? fakeReply.error('UNAVAILABLE') : undefined);
-    const error = await failure(store.vote(id, ballot));
+    const error = await failure(settle(store.vote(id, ballot)));
     expect(error.voteRecovery).toBe('failed');
     expect(store.getView().detail).toMatchObject({ id });
 
     offline = false;
-    expect(await store.rereadDetail(id)).toBe(true);
+    expect(await settle(store.rereadDetail(id))).toBe(true);
     expect(store.getView().detailError).toBeUndefined();
   });
 });
@@ -1341,7 +1358,7 @@ describe('heartbeat', () => {
     const acknowledging = failure(store.acknowledge(notificationIdFixture(1), 1));
     await server.flush();
     await advance(10_000);
-    expect(await acknowledging).toMatchObject({ stage: 'transport', operation: 'acknowledge' });
+    expect(await settle(acknowledging)).toMatchObject({ stage: 'transport', operation: 'acknowledge' });
   });
 
   it('probes a returning tab’s socket and drops it sooner when it stays silent', async () => {

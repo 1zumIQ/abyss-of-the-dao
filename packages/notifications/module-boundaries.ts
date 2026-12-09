@@ -28,6 +28,7 @@ export default {
   allowedEdges: {
     'notifications.administration-server': ['notifications.contracts'],
     'notifications.administration-ui': [
+      'effect-kit.react',
       'i18n.core',
       'i18n.react',
       'notifications.contracts',
@@ -48,6 +49,9 @@ export default {
     ],
     'notifications.contracts': ['schema.text', 'schema.versioned-envelope'],
     'notifications.ui-notification-center': [
+      'effect-kit.dom',
+      'effect-kit.react',
+      'effect-kit.run',
       'monitoring.failure-report',
       'notifications.contracts',
       'i18n.core',

@@ -16,6 +16,7 @@ import {
   administrationTestSession,
   AdministrationTestHost,
 } from '../../../testing/administration-host';
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 import { NotificationAdministrationPage } from './administration-page';
 import { MobileShell } from '@daoyuan/ui/mobile-shell';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
@@ -48,7 +49,7 @@ function isList(path: string): boolean {
 }
 
 function Management({ searchParams }: Readonly<{ searchParams?: string }>) {
-  return <AdministrationTestHost searchParams={searchParams}><NotificationAdministrationPage /></AdministrationTestHost>;
+  return <AdministrationTestHost searchParams={searchParams} runner={test.runner}><NotificationAdministrationPage /></AdministrationTestHost>;
 }
 
 function mount(searchParams?: string) {
@@ -61,6 +62,12 @@ function openRowMenu(title: string) {
 }
 
 beforeEach(() => { administrationTestSession.key = 'admin-first-session'; });
+
+/** The search delays run on this virtual clock. */
+let test: TestRunner;
+beforeEach(() => { test = makeTestRunner(); });
+afterEach(() => test.dispose());
+
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -153,6 +160,8 @@ describe('notification management', () => {
     fireEvent.click(within(screen.getByRole('group', { name: t('pollsFilter') })).getByRole('button', { name: t('pollsOpen') }));
     await waitFor(() => expect(Object.fromEntries(requests.at(-1)!.searchParams)).toEqual({ polls: 'open' }));
     fireEvent.change(screen.getByRole('searchbox', { name: t('searchAnnouncements') }), { target: { value: ' 版本 ' } });
+    // The search commits once typing pauses.
+    await act(() => test.advance('300 millis'));
     await waitFor(() => expect(Object.fromEntries(requests.at(-1)!.searchParams)).toEqual({ polls: 'open', q: '版本' }));
     expect(screen.getByRole('status')).toHaveTextContent(t('shown', { count: '120' }));
   });
