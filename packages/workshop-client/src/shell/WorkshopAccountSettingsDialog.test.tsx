@@ -16,9 +16,11 @@ import {
   getDaoyuanWikiLegalDocument,
   type ConsumerPolicyId,
 } from '@daoyuan/auth/contracts';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 
 import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
@@ -78,6 +80,12 @@ async function openDiagnostics(): Promise<HTMLElement> {
 }
 
 type AuthPorts = NonNullable<BrowserAuthFacadeOptions['ports']>;
+
+/** The longest wait before the facade first polls a sign-in attempt, after jitter. */
+const FIRST_POLL_DELAY_MS = 500;
+
+/** Every fixture's virtual clock; each test disposes the ones it made. */
+const clocks: TestRunner[] = [];
 type StoredState = Extract<
   Awaited<ReturnType<AuthPorts['dpopStorage']['read']>>,
   { kind: 'success' }
@@ -90,6 +98,8 @@ function createSettingsFixture(
   let authenticated = options.authenticated ?? false;
   let clearStorageFails = options.clearStorageFails ?? false;
   let now = Date.now();
+  const clock = makeTestRunner();
+  clocks.push(clock);
   const issuedAt = Math.floor(Date.now() / 1_000)
     - (options.expired ? DPOP_GRANT_TTL_SECONDS + 1 : 0);
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -232,14 +242,9 @@ function createSettingsFixture(
       isVisible: () => true,
       subscribeVisible: subscribe,
     },
-    clock: {
-      now: () => now,
-      setTimeout: (callback, delay) => setTimeout(callback, delay),
-      clearTimeout: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
-      delay: async () => undefined,
-    },
+    clock: { now: () => now },
   };
-  const facade = createBrowserAuthFacade({ surface: 'workshop-top-level', ports });
+  const facade = createBrowserAuthFacade({ surface: 'workshop-top-level', ports, runner: clock.runner });
   const settings = (open: boolean) => (
     <LocaleProvider>
       <WorkshopBrowserAuthProvider createFacade={() => facade}>
@@ -260,6 +265,18 @@ function createSettingsFixture(
     signInElsewhere: () => { authenticated = true; },
     setOpen: (open: boolean) => view.rerender(settings(open)),
     expireAuthorization: () => { now += (DPOP_GRANT_TTL_SECONDS + 1) * 1_000; },
+    /**
+     * Ends the delay before the facade polls the sign-in attempt it started. The attempt's own
+     * deadline sleeps too, a minute away, so this waits for a sleep no longer than a first poll.
+     */
+    endPollDelay: () => act(async () => {
+      const pollDelay = await vi.waitFor(async () => {
+        const wakeUp = await clock.nextWakeUp();
+        if (wakeUp > FIRST_POLL_DELAY_MS) throw new Error('The facade is not waiting to poll yet');
+        return wakeUp;
+      });
+      await clock.advance(pollDelay);
+    }),
   };
 }
 
@@ -269,9 +286,12 @@ describe('Workshop account settings consumer authorization', () => {
     document.cookie = 'daoyuan.locale=; Path=/; Max-Age=0';
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
+    // Unmount first: the facade stops its flows before its clock goes away.
+    cleanup();
+    for (const clock of clocks.splice(0)) await clock.dispose();
   });
 
   describe('Cookie-capable native iframe', () => {
@@ -296,6 +316,8 @@ describe('Workshop account settings consumer authorization', () => {
       await startLogin();
 
       fireEvent.click(await screen.findByRole('button', { name: t('workshopaccountsettingsdialog.continueDiscordSignIn') }));
+      // The facade waits before it polls the attempt it started.
+      await fixture.endPollDelay();
 
       await screen.findByText(PROFILE_NAME);
       expect(fixture.navigatedUrls).toHaveLength(1);
@@ -306,10 +328,12 @@ describe('Workshop account settings consumer authorization', () => {
     });
 
     it('shows the relayed account without a popup confirmation', async () => {
-      cookieRelayFixture();
+      const fixture = cookieRelayFixture();
       await startLogin();
 
       fireEvent.click(await screen.findByRole('button', { name: t('workshopaccountsettingsdialog.continueDiscordSignIn') }));
+      // The facade waits before it polls the attempt it started.
+      await fixture.endPollDelay();
 
       expect(await screen.findByText(PROFILE_NAME)).toBeInTheDocument();
       expect(screen.getByText(settingsCopy.connected)).toBeInTheDocument();
@@ -323,6 +347,8 @@ describe('Workshop account settings consumer authorization', () => {
       await startLogin();
 
       fireEvent.click(await screen.findByRole('button', { name: t('workshopaccountsettingsdialog.continueDiscordSignIn') }));
+      // The facade waits before it polls the attempt it started.
+      await fixture.endPollDelay();
 
       await screen.findByText(PROFILE_NAME);
       expect(fixture.facade.getSnapshot().status).toBe('authenticated');
@@ -383,6 +409,8 @@ describe('Workshop account settings consumer authorization', () => {
       await startLogin();
 
       fireEvent.click(await screen.findByRole('button', { name: t('workshopaccountsettingsdialog.continueDiscordSignIn') }));
+      // The facade waits before it polls the attempt it started.
+      await fixture.endPollDelay();
 
       await waitFor(() => expect(screen.queryByRole('button', { name: settingsCopy.signIn })).not.toBeInTheDocument());
       expect(fixture.navigatedUrls).toHaveLength(1);
@@ -392,10 +420,12 @@ describe('Workshop account settings consumer authorization', () => {
     });
 
     it('shows one connected account in the dialog', async () => {
-      createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { startDisconnected: true });
+      const fixture = createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { startDisconnected: true });
       await startLogin();
 
       fireEvent.click(await screen.findByRole('button', { name: t('workshopaccountsettingsdialog.continueDiscordSignIn') }));
+      // The facade waits before it polls the attempt it started.
+      await fixture.endPollDelay();
 
       expect(await screen.findByText(settingsCopy.connected)).toBeInTheDocument();
       expect(screen.getByRole('dialog')).toBeInTheDocument();
@@ -403,10 +433,12 @@ describe('Workshop account settings consumer authorization', () => {
     });
 
     it('points the inline surface to the browser for a full session', async () => {
-      createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { startDisconnected: true, inline: true });
+      const fixture = createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { startDisconnected: true, inline: true });
       await startLogin();
 
       fireEvent.click(await screen.findByRole('button', { name: t('workshopaccountsettingsdialog.continueDiscordSignIn') }));
+      // The facade waits before it polls the attempt it started.
+      await fixture.endPollDelay();
 
       await waitFor(() => expect(screen.getByRole('status'))
         .toHaveTextContent(t('workshoploginaction.discordIsConnectedContinueAuthenticationInYourBrowserTo')));

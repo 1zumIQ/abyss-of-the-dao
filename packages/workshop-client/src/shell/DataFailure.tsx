@@ -146,9 +146,8 @@ function AuthenticationFailure({
       }
       try {
         await retryRef.current();
-      } catch {
-        // The visible state below owns recovery; response detail stays private.
-      }
+        // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- a failed retry is the out-of-sync state set next; the retried read keeps its own error and response detail stays private
+      } catch {}
       if (active) setReconciliation('mismatch');
     }).catch(() => {
       if (active) setReconciliation('session-unavailable');
