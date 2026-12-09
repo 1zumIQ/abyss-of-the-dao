@@ -193,11 +193,21 @@ export type AuthLifecyclePort = Readonly<{
   subscribeVisible(listener: () => void): () => void;
 }>;
 
+/**
+ * The wall clock Auth compares expiry and deadlines against. Delays and
+ * deadlines themselves run on the facade runner's Effect `Clock`.
+ */
 export type AuthClockPort = Readonly<{
   now(): number;
-  setTimeout(callback: () => void, delayMs: number): unknown;
-  clearTimeout(timer: unknown): void;
-  delay(delayMs: number, signal: AbortSignal): Promise<void>;
+  /** @deprecated Ignored: deadlines run on the facade's `runner`. */
+  setTimeout?(callback: () => void, delayMs: number): unknown;
+  /** @deprecated Ignored: deadlines run on the facade's `runner`. */
+  clearTimeout?(timer: unknown): void;
+  /**
+   * @deprecated Pass a `runner` to the facade instead. Still used for poll
+   * delays when given, so callers that skip waits keep doing so.
+   */
+  delay?(delayMs: number, signal: AbortSignal): Promise<void>;
 }>;
 
 export type BrowserAuthPorts = Readonly<{
