@@ -11,8 +11,18 @@ export default {
     areaRoots: [`${root}/host`, `${root}/protocol`],
   },
   allowedEdges: {
+    'embed.host': ['effect-kit.timer-port'],
     'embed.protocol': ['schema.versioned-envelope'],
   },
+  entryClosures: [
+    // Host code runs in the Term Widget loader, the Applause CDN widget and
+    // every Tavern frame; it loads no Effect. Its deadline takes a TimerPort.
+    {
+      entry: 'embed.host',
+      allowedRoots: ['packages/embed/src/host', 'packages/effect-kit/src/timer-port.ts'],
+      forbiddenPackages: ['effect'],
+    },
+  ],
   srcTopLevelRoots: [root],
   strictSourceRoots: [root],
 } satisfies WorkspaceBoundaries;

@@ -2099,9 +2099,13 @@ function startSession(state: HostState, reload = false): void {
   // The session's lifetime starts with its probe: closing it aborts the probe.
   const lifetime = createLifetime(state.runner);
   state.regionalProbe = lifetime;
+  // The shared probe's deadline stays on the timers of the window that owns
+  // the probe, which outlive this script's frame; a test runner's clock
+  // replaces them.
+  const probeTimers = state.runner === liveRunner ? {} : { timers: state.timers };
   lifetime.await(
     Effect.tryPromise({
-      try: (signal) => probeRegionalAvailability(window, origin, { forceRefresh: reload, signal }),
+      try: (signal) => probeRegionalAvailability(window, origin, { forceRefresh: reload, signal, ...probeTimers }),
       catch: (cause) => new RegionalProbeFailed({ cause }),
     }).pipe(Effect.withSpan('tavern.regional-probe')),
     (outcome) => {
