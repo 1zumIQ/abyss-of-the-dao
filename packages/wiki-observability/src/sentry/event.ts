@@ -28,6 +28,7 @@ export function sanitizeWikiSentryEvent(event: ErrorEvent): ErrorEvent {
         stage: tags['wiki.stage'] ?? contextField(wiki, 'phase'),
         // Server records name the Ray ID `rayId`; browser records keep a response's in their details.
         requestId: contextField(wiki, 'rayId') ?? contextField(contextField(wiki, 'details'), 'requestId'),
+        renderDigest: contextField(wiki, 'renderDigest'),
       }),
       'daoyuan.app': 'wiki',
     },

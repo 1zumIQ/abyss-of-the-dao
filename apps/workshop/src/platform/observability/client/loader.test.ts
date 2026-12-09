@@ -220,17 +220,29 @@ describe('Workshop browser error reporting', () => {
     expect(outgoingEvents()).toHaveLength(2);
   });
 
-  it('keeps server-digest errors owned by the server reporter', async () => {
+  it('keeps errors with a render digest owned by the server reporter', async () => {
     const fixture = await createFixture();
     fixture.writeErrorReportingPreference(true);
     fixture.loadWorkshopBrowserObservability('true', dsn, 'preview');
     await vi.dynamicImportSettled();
     const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const context = { subsystem: 'session', operation: 'preview_start' } as const;
-    fixture.reportWorkshopClientFailure(Object.assign(new Error('server failure'), { digest: 'server-owned' }), context);
+    fixture.reportWorkshopClientFailure(Object.assign(new Error('server failure'), { digest: '2840911327' }), context);
     await getClient()!.flush(1_000);
     expect(output).toHaveBeenCalledTimes(1);
     expect(delivered).toEqual([]);
+  });
+
+  it('reports an error whose digest is not a render digest, which no server record holds', async () => {
+    const fixture = await createFixture();
+    fixture.writeErrorReportingPreference(true);
+    fixture.loadWorkshopBrowserObservability('true', dsn, 'preview');
+    await vi.dynamicImportSettled();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const context = { subsystem: 'session', operation: 'preview_start' } as const;
+    fixture.reportWorkshopClientFailure(Object.assign(new Error('library failure'), { digest: 'library-owned' }), context);
+    await getClient()!.flush(1_000);
+    expect(delivered).toHaveLength(1);
   });
 
   it.each(['CRYPTO_UNAVAILABLE', 'CRYPTO_ALGORITHM_UNSUPPORTED', 'CRYPTO_OPERATION_FAILED'] as const)(
