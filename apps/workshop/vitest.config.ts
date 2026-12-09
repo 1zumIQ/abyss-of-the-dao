@@ -45,6 +45,7 @@ export default defineDaoyuanVitestConfig({
       'tooling/**/*.test.tsx',
     ],
     exclude: ['**/*.workers.test.ts'],
-    setupFiles: ['./tooling/testing/setup/vitest-setup.ts'],
+    // Every Workshop entry installs a reporter, so tests run with the capturing one.
+    setupFiles: ['./tooling/testing/setup/vitest-setup.ts', '@daoyuan/workshop-observability/testing/vitest-setup'],
   },
 }, { heavy: true });

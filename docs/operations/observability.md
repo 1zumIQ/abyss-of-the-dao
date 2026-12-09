@@ -21,7 +21,10 @@ producer follows the [failure reporting contract](../decisions/2026-12-08-failur
   both headers while shipped Scripts releases and open pages read the original.
 - **Every ID resolves.** A failure response carries the ID of the record that
   describes it, also when an inner owner logged the same error first
-  (`recordedWorkshopFailureId`). A browser failure after a response keeps that
+  (`recordedWorkshopFailureId`). When no Workshop reporter is installed in the
+  isolate, `reportWorkshopFailure` still writes the `workshop.failure` record
+  itself, at error level with `reporter: "unregistered"`, and returns its ID;
+  operators find entries that bypassed their wrapper by that field. A browser failure after a response keeps that
   response's failure ID and Ray ID.
 - **Server-rendered errors resolve by render digest.** A Server Component
   error streamed inside a Suspense boundary, or one that `global-error`
@@ -157,7 +160,11 @@ Before merging code that can show a user a failure or fail a background run:
 5. Expected outcomes (cancellation, domain rejections, cache misses, user
    permission) stay out of error-level reports and spans.
 6. A test proves the record, the header and, where the path reports to Sentry,
-   the serialized event's `daoyuan.*` tags.
+   the serialized event's `daoyuan.*` tags. Workshop test configurations run
+   with the capturing reporter of `@daoyuan/workshop-observability/testing`
+   installed, as production installs one on every entry: it writes nothing to
+   the console, returns a real failure ID, and `capturedWorkshopFailures()`
+   gives what was reported, so a test asserts the ID its response carries.
 
 **Effect code** adds:
 

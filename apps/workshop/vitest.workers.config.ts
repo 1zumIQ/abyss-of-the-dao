@@ -105,5 +105,7 @@ export default defineDaoyuanVitestConfig({
     vmMemoryLimit: '256MiB',
     environment: 'node',
     include: ['src/**/*.workers.test.ts'],
+    // Every Workshop entry installs a reporter, so tests run with the capturing one.
+    setupFiles: ['@daoyuan/workshop-observability/testing/vitest-setup'],
   },
 }, { heavy: true });
