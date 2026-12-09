@@ -1,8 +1,7 @@
 /** @vitest-environment jsdom */
 
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import type { PublicPackageListItemV1 } from '@daoyuan/registry/domain/contracts';
 import { VirtualizedPackageMasonry } from './VirtualizedPackageMasonry';
 
@@ -29,7 +28,8 @@ async function scrollTo(y: number) {
 
 async function renderMasonry() {
   const view = render(<VirtualizedPackageMasonry items={items} downloadCounts={new Map()} />);
-  await flushPendingUpdates();
+  // The virtualizer enables itself after mount and then measures; the first card shows once it has.
+  await screen.findByRole('heading', { name: 'Masonry 0' });
   return view;
 }
 
@@ -39,9 +39,9 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(400);
 });
 
-afterEach(async () => {
-  // TanStack's 150ms scroll debounce can outlive jsdom unless it settles here.
-  await flushPendingUpdates(200);
+afterEach(() => {
+  // Unmounting stops the virtualizer, which cancels TanStack's scroll debounce timer.
+  cleanup();
   vi.restoreAllMocks();
   if (originalScrollY) Object.defineProperty(window, 'scrollY', originalScrollY);
 });
