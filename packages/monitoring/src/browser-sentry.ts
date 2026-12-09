@@ -4,6 +4,8 @@ import { makeFetchTransport } from '@sentry/browser';
 import type * as SentryBrowser from '@sentry/browser';
 import type { Client, Envelope, ErrorEvent, EventHint, Scope, Transport } from '@sentry/core';
 
+import { systemTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
+
 import type { BrowserFailureDelivery, BrowserFailureReporter } from '@daoyuan/monitoring/browser-failure-channel';
 import { readErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
@@ -108,6 +110,7 @@ export function captureConsentedBrowserSentryDelivery(
   client: Pick<Client, 'on'> | undefined,
   capture: () => string,
   timeoutMs: number,
+  timers: TimerPort = systemTimers,
 ): Promise<BrowserFailureDelivery> | undefined {
   if (!readErrorReportingPreference().enabled) return undefined;
   if (client === undefined) {
@@ -130,8 +133,8 @@ export function captureConsentedBrowserSentryDelivery(
       settle(response.statusCode !== undefined && response.statusCode >= 200 && response.statusCode < 300
         ? 'accepted' : 'rejected');
     }));
-    const timer = setTimeout(() => settle('unconfirmed'), timeoutMs);
-    cleanups.push(() => clearTimeout(timer));
+    const timer = timers.setTimeout(() => settle('unconfirmed'), timeoutMs);
+    cleanups.push(() => timers.clearTimeout(timer));
     try {
       eventId = capture();
     } catch {

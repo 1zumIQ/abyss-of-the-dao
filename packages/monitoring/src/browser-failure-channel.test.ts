@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+import { createVirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
 
 import { createBrowserFailureChannel } from '@daoyuan/monitoring/browser-failure-channel';
 import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
@@ -6,10 +8,6 @@ import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/br
 type Failure = Readonly<{ failureId: string; operation: string }>;
 
 const failureOf = (failureId: string) => (): Failure => ({ failureId, operation: 'render' });
-
-afterEach(() => {
-  vi.useRealTimers();
-});
 
 describe('browser failure channel', () => {
   it('captures nothing until a reporter is installed', () => {
@@ -70,10 +68,10 @@ describe('browser failure channel', () => {
   });
 
   it('stops waiting when no reporter arrives in time', async () => {
-    vi.useFakeTimers();
-    const channel = createBrowserFailureChannel<Failure>({ reporterTimeoutMs: 1_000 });
+    const timers = createVirtualTimers();
+    const channel = createBrowserFailureChannel<Failure>({ reporterTimeoutMs: 1_000, timers: timers.port });
     const upload = channel.send(new Error('blocked'), failureOf('blocked'));
-    await vi.advanceTimersByTimeAsync(1_000);
+    timers.advance(1_000);
     await expect(upload).resolves.toBe('unavailable');
 
     const reporter = createFakeBrowserFailureReporter<Failure>();
