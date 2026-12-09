@@ -2,6 +2,8 @@ import { defineConfig, devices } from '@playwright/test';
 
 /** Built Scripts bundles and a local Tavern boundary; no zone server or CDN. */
 export default defineConfig({
+  // The pre-push gate retries a failed test once and reports it as flaky.
+  retries: process.env.DAOYUAN_BROWSER_RETRIES === '1' ? 1 : 0,
   testDir: './cross-zone',
   testMatch: [
     'workshop-runtime-upgrade.acceptance.ts',
