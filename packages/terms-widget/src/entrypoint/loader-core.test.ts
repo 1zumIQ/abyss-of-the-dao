@@ -222,6 +222,8 @@ describe('loadTermWidget', () => {
   });
 
   it('propagates installation failures to the loader caller', async () => {
+    // Each failure prints its traced report line.
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const failure = new Error('install failed');
 
     await expect(loadTermWidget({
@@ -260,6 +262,7 @@ describe('loadTermWidget', () => {
     ['never reports evaluation', () => new Promise<void>(() => undefined)],
   ])('fails when the injected runtime %s in time', async (_case, injectRuntime) => {
     vi.useFakeTimers();
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const loading = loadTermWidget({
       sourceWindow: windowTarget(),
       runtimeUrl,
@@ -271,9 +274,13 @@ describe('loadTermWidget', () => {
 
     await rejection;
     expect(vi.getTimerCount()).toBe(0);
+    // Production loaders print the failure ID the controller's report carries.
+    expect(errors).toHaveBeenCalledWith(expect.stringMatching(/term widget loader failed \[trace=[0-9a-f]{32}\]/u), expect.anything());
   });
 
   it('fails at once with the load error when the injected runtime cannot load', async () => {
+    // Each failure prints its traced report line.
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.useFakeTimers();
     const failure = new WindowModuleLoadError(runtimeUrl);
     const events: TermWidgetLoaderEvent[] = [];

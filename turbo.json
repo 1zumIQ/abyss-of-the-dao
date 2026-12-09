@@ -7,6 +7,7 @@
   },
   "globalPassThroughEnv": [
     "ALL_PROXY",
+    "DAOYUAN_BROWSER_RETRIES",
     "HTTP_PROXY",
     "HTTPS_PROXY",
     "NODE_EXTRA_CA_CERTS",
@@ -14,6 +15,7 @@
     "SSL_CERT_DIR",
     "SSL_CERT_FILE",
     "TMPDIR",
+    "VITEST_MAX_WORKERS",
     "all_proxy",
     "http_proxy",
     "https_proxy",

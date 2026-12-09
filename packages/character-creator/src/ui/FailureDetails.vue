@@ -24,6 +24,14 @@ async function copy() {
   <p class="cc-failure__outcome">
     {{ ccText(creatorOutcomeMessages[failure.outcome]) }}
   </p>
+  <!-- Shown whether or not a report was sent, so the user can quote it. -->
+  <p
+    v-if="failure.failureId"
+    class="cc-failure__reference"
+  >
+    <span>{{ ccText('Failure ID') }}</span>
+    <code class="cc-failure__reference-value">{{ failure.failureId }}</code>
+  </p>
   <details class="cc-failure__details">
     <summary>{{ ccText('Diagnostic details') }}</summary>
     <pre

@@ -15,6 +15,7 @@ type PackageJson = Readonly<{
 type TurboConfig = Readonly<{
   globalDependencies?: readonly string[];
   globalEnv?: readonly string[];
+  globalPassThroughEnv?: readonly string[];
   tasks?: Readonly<Record<string, Readonly<{
     cache?: boolean;
     dependsOn?: readonly string[];
@@ -1063,6 +1064,25 @@ describe('monorepo operational safety', () => {
     expect(verify).not.toContain('pnpm build:vercel');
     const prePushHook = readFileSync(resolve(root, '.husky/pre-push'), 'utf8');
     expect(prePushHook).toContain('pnpm verify:local');
+  });
+
+  it('keeps one slow test under load from failing the whole gate', () => {
+    // Eight parallel Vitest runs at their default of one worker per core but
+    // one oversubscribed the machine until 30 s tests timed out.
+    expect(rootPackage.scripts?.['check:test']).toMatch(/^VITEST_MAX_WORKERS=\$\{VITEST_MAX_WORKERS:-\$\(node -p /u);
+    expect(turbo.globalPassThroughEnv).toEqual(expect.arrayContaining(['VITEST_MAX_WORKERS', 'DAOYUAN_BROWSER_RETRIES']));
+
+    // Only the pre-push gate retries a browser test, once, and Playwright reports it as flaky.
+    const prePushHook = readFileSync(resolve(root, '.husky/pre-push'), 'utf8');
+    expect(prePushHook.indexOf('export DAOYUAN_BROWSER_RETRIES=1'))
+      .toBeLessThan(prePushHook.indexOf('pnpm verify:local'));
+    const configs = execFileSync('git', ['ls-files', '*playwright*.config.ts'], { cwd: root, encoding: 'utf8' })
+      .split('\n').filter(Boolean);
+    expect(configs.length).toBeGreaterThan(10);
+    for (const config of configs) {
+      expect(readFileSync(resolve(root, config), 'utf8'), config)
+        .toContain("retries: process.env.DAOYUAN_BROWSER_RETRIES === '1' ? 1 : 0,");
+    }
   });
 
   it('keeps apps sharing cloudflare-runtime.d.ts aligned on compatibility date and flags', () => {
