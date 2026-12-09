@@ -322,7 +322,7 @@ skips generated output, tests and immutable published manifests.
 ### Checks by change
 
 Run the narrowest row that matches, then let the hooks run: pre-commit runs
-`pnpm check:affected` and pre-push runs `pnpm verify:local`. Run repository-wide
+`pnpm check:related` and pre-push runs `pnpm verify:local`. Run repository-wide
 commands through the worktree slot when one is configured (below).
 
 Before a focused package command, run `pnpm verify:runtime` once.
@@ -352,19 +352,36 @@ E2E and database tasks through it:
 `"$(git rev-parse --git-common-dir)/daoyuan-slot" run <name> -- <command>`.
 For `daoyuan verify suite`, set `DAOYUAN_SLOT` to the slot script instead of
 wrapping the suite: it acquires the slot only for its test step.
-Husky pre-commit owns `pnpm check:affected`; pre-push owns `pnpm verify:local`.
+Husky pre-commit owns `pnpm check:related`; pre-push owns `pnpm verify:local`.
 `check:affected` runs both `pnpm check` stages on the workspaces changed since
-the merge base with `dev-cf` (`origin/dev-cf` without a local branch; it fails
-when neither exists), uncommitted changes included, and their dependents. It
+the newest trunk commit the branch contains, uncommitted changes included, and
+their dependents. That commit is the merge base with the local `dev-cf` or with
+`origin/dev-cf`, whichever descends from the other; the gate fails when neither
+exists. It
 always includes Verification, whose module-boundary, unused-code and repository
 tasks read every workspace and replay from cache unless their inputs changed.
-It runs every workspace instead, and prints why, when a changed file lies
-outside all workspaces, such as `.oxlintrc.json`, or is in the cache key of a
-task the filter would skip, such as `tooling/verification/lint.mjs`, which
-every workspace's `lint` hashes. A deleted file counts when a task's declared
+It runs every workspace instead, and prints why, when a changed file is in
+every task's cache key (the root `package.json`, `pnpm-lock.yaml`,
+`pnpm-workspace.yaml`, `turbo.json` or a Turbo global input) or in the cache
+key of a task the filter would skip, such as `.oxlintrc.json` or
+`tooling/verification/lint.mjs`, which every workspace's `lint` hashes. A file
+outside the workspaces that no task hashes, such as documentation, widens
+nothing. A deleted file counts when a task's declared
 inputs outside its workspace match it, such as `apps/wiki/daoyuan.config.ts`
 for the CLI's unit tests. Unaffected tasks still replay from cache.
-GitHub runs `pnpm check` for pull requests to `dev-cf`.
+`check:related` runs the same static stage, then only the test files whose
+imports reach a changed file (`vitest related`), so a commit waits seconds
+rather than for whole suites. It runs a suite whole when the change includes a
+file of that workspace the import graph cannot follow (a fixture, a migration,
+a snapshot, its configuration) and falls back to all of `check:affected` when
+the change widens the gate to every workspace. Verification's repository suites run in the
+hook only when `tooling/verification` changed. Pre-push and GitHub run every
+affected suite whole; run `pnpm check:affected` yourself for that result
+before pushing.
+GitHub runs `pnpm check` for pull requests to `dev-cf` and for `dev-cf` itself
+on hosted runners. `pnpm check:ci plan` splits the tasks that miss the restored
+cache over up to eight jobs, and a run whose tasks are cached is one job; see
+the [decision](./docs/decisions/2026-12-08-hosted-check-and-related-pre-commit.md).
 The default gate runs full checks, database/schema verification, Cloudflare
 builds and artifact constraints, the capability browser suites, the Tavern
 transport regression, and Cloudflare HTTP and production browser

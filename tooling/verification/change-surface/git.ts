@@ -45,6 +45,31 @@ export function mergeBase(repository: GitRepository, left: string, right: string
   return gitText(repository, ['merge-base', left, right]);
 }
 
+function isAncestor(repository: GitRepository, ancestor: string, descendant: string): boolean {
+  try {
+    git(repository, ['merge-base', '--is-ancestor', ancestor, descendant]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The newest trunk commit `head` contains: its merge base with the local
+ * `dev-cf` or with `origin/dev-cf`, whichever descends from the other. A
+ * linked worktree's local `dev-cf` often trails the remote one its branch
+ * was cut from, and a local merge can lead it. The local one decides when
+ * the two have diverged.
+ */
+export function trunkBase(repository: GitRepository, head: string): string {
+  const bases = ['dev-cf', 'origin/dev-cf']
+    .filter((revision) => revisionExists(repository, revision))
+    .map((revision) => mergeBase(repository, revision, head));
+  if (bases.length === 0) return mergeBase(repository, trunk(repository), head);
+  const [local, remote] = bases;
+  return remote !== undefined && isAncestor(repository, local, remote) ? remote : local;
+}
+
 export function shortRevision(repository: GitRepository, revision: string): string {
   return gitText(repository, ['rev-parse', '--short', revision]);
 }
