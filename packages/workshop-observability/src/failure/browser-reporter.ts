@@ -1,3 +1,4 @@
+import { readRenderDigest } from '@daoyuan/monitoring/failure-reference';
 import {
   createBrowserFailureChannel,
   type BrowserFailureReporter,
@@ -27,9 +28,9 @@ type WorkshopClientWatermarkReporter = (watermark: SanitizedWorkshopFailure) => 
 /** `recorded`: a server-rendered failure the server reported instead of the browser. */
 type WorkshopClientFailureUpload = BrowserFailureUpload;
 
-/** Failures with a server digest were already reported by the server. */
+/** A server-rendered failure's record holds its render digest; the browser sends no second event. */
 const failureChannel = createBrowserFailureChannel<SanitizedWorkshopFailure>({
-  isRecordedElsewhere: (error) => error instanceof Error && hasServerDigest(error),
+  isRecordedElsewhere: (error) => readRenderDigest(error) !== null,
 });
 // Explicit capture projections share delivery with their local wrapper, including
 // a later send-now action. Causes alone do not establish this relationship.
@@ -58,15 +59,6 @@ type WorkshopClientWatermarkContext = Readonly<{
   operation: string;
   counters: Readonly<Record<string, number>>;
 }>;
-
-function hasServerDigest(error: Error): boolean {
-  try {
-    const digest: unknown = Reflect.get(error, 'digest');
-    return typeof digest === 'string' && digest.length > 0;
-  } catch {
-    return false;
-  }
-}
 
 type WorkshopClientFailureContext = Omit<WorkshopFailureContext, 'boundary' | 'level'>;
 
