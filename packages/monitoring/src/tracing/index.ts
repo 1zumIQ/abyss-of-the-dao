@@ -1,8 +1,11 @@
 import 'server-only';
 
-import type { OperationAttributes } from '#monitoring/control-flow';
-import { traceOperation as traceProviderOperation } from '#monitoring/tracing-provider';
-import { runInvocationOperation } from '@daoyuan/monitoring/invocation';
+import type { OperationAttributes, OperationSpan } from '#monitoring/control-flow';
+import {
+  startOperationSpan,
+  traceOperation as traceProviderOperation,
+} from '#monitoring/tracing-provider';
+import { enterInvocationOperation, runInvocationOperation } from '@daoyuan/monitoring/invocation';
 
 /**
  * Observe a fixed operation name until its promise settles, preserving its result
@@ -19,4 +22,21 @@ export function traceOperation<Result>(
 ): Promise<Result> {
   return runInvocationOperation(name, () => traceProviderOperation(name, operation, attributes));
 }
-export { isFrameworkControlFlow, type OperationAttributes } from '#monitoring/control-flow';
+/**
+ * The manual form of `traceOperation`, for work that is not one callback, such
+ * as an Effect phase: the span and the invocation's running operation last
+ * until `end`, which records a failure as `traceOperation` does. The span is
+ * not made active, so the work's subrequests are siblings, not children.
+ */
+export function startTracedOperation(name: string, attributes?: OperationAttributes): OperationSpan {
+  const leave = enterInvocationOperation(name);
+  const span = startOperationSpan(name, attributes);
+  return {
+    end(failure) {
+      span.end(failure);
+      leave();
+    },
+  };
+}
+
+export { isFrameworkControlFlow, type OperationAttributes, type OperationSpan } from '#monitoring/control-flow';

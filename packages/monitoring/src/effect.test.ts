@@ -87,6 +87,24 @@ describe('withFailurePhase', () => {
     expect(readFailurePhase(failure)).toEqual({ phase: 'registry_current_read', durationMs: 5_000 });
   }));
 
+  effectIt.effect('releases a timed-out phase\'s resources before the caller goes on', () => Effect.gen(function* () {
+    const events: string[] = [];
+    // The release settles a promise, as cancelling a stream reader does.
+    const held = Effect.acquireRelease(
+      Effect.sync(() => events.push('acquired')),
+      () => Effect.promise(() => Promise.resolve()).pipe(Effect.andThen(Effect.sync(() => events.push('released')))),
+    ).pipe(Effect.andThen(Effect.never), Effect.scoped, withFailurePhase('registry_current_read'));
+    const fiber = yield* Effect.forkChild(held.pipe(
+      Effect.timeoutOrElse({ duration: '1 second', orElse: () => Effect.sync(() => events.push('timed out')) }),
+      Effect.andThen(Effect.sync(() => events.push('caller done'))),
+    ));
+
+    yield* TestClock.adjust('1 second');
+    yield* Fiber.join(fiber);
+
+    expect(events).toEqual(['acquired', 'released', 'timed out', 'caller done']);
+  }));
+
   it('lists the phase as the invocation operation while it runs', async () => {
     const running = await runInvocation({ trigger: 'rpc', operation: 'publication_step' }, () => (
       runServerEffect(Effect.sync(() => readInvocationFacts().activeOperations).pipe(withFailurePhase('publication.build_artifact')))

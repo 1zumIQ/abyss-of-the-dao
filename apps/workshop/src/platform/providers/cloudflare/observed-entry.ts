@@ -1,9 +1,11 @@
 import 'server-only';
 
 import * as Sentry from '@sentry/cloudflare';
+import type { CloudflareOptions } from '@sentry/cloudflare';
 import { DurableObject, WorkerEntrypoint } from 'cloudflare:workers';
 
 import {
+  isReturnedToCaller,
   markObservedEntry,
   observeAgentClass,
   observeObjectClass,
@@ -34,6 +36,7 @@ import {
  */
 
 type EntryBoundary = WorkshopFailureContext['boundary'];
+type SentryOptionsCallback = (environment: unknown) => CloudflareOptions;
 type EntryClass = abstract new (...args: never[]) => object;
 type WorkflowClass = abstract new (...args: never[]) => { run(event: never, step: never): Promise<unknown> };
 
@@ -121,7 +124,31 @@ export function workshopDurableObject<Base extends EntryClass>(ObjectClass: Base
   return markObservedEntry(instrumented, { kind: 'durable_object', name: ObjectClass.name, sentry: true });
 }
 
-/** An RPC entrypoint: each call is an invocation of its own. */
+/**
+ * An entrypoint's Sentry options: a method or fetch failure goes back to the
+ * caller that owns the operation and reports it, so the event the SDK
+ * captures for it (`handled: false`, with no record or failure ID) is dropped.
+ * Reports the entrypoint makes itself are sent as before.
+ */
+function entrypointSentryOptions(options: SentryOptionsCallback): SentryOptionsCallback {
+  return (environment) => {
+    const base = options(environment);
+    return {
+      ...base,
+      beforeSend: (event, hint) => (isReturnedToCaller(hint.originalException)
+        ? null
+        : base.beforeSend?.(event, hint) ?? event),
+    };
+  };
+}
+
+const workshopEntrypointSentryOptions = entrypointSentryOptions(workshopCloudflareSentryOptions);
+
+/**
+ * An RPC entrypoint: each call is an invocation of its own. A method's
+ * failure is reported once, by the caller; reports the entrypoint makes
+ * itself reach Sentry through its own client.
+ */
 export function workshopEntrypoint<Base extends EntryClass>(EntrypointClass: Base, options: ObjectOptions): Base {
   const observed = observeObjectClass(EntrypointClass, {
     kind: 'entrypoint',
@@ -130,7 +157,7 @@ export function workshopEntrypoint<Base extends EntryClass>(EntrypointClass: Bas
     ...options,
   });
   const instrumented = Sentry.withSentry(
-    workshopCloudflareSentryOptions,
+    workshopEntrypointSentryOptions,
     observed as never,
   ) as unknown as Base;
   return markObservedEntry(instrumented, { kind: 'entrypoint', name: EntrypointClass.name, sentry: true });

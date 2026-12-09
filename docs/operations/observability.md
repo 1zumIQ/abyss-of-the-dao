@@ -59,7 +59,11 @@ producer follows the [failure reporting contract](../decisions/2026-12-08-failur
   `@daoyuan/monitoring/entry`). The wrapper installs the app's reporter, runs the
   invocation record and applies the app's Sentry options; a Cron pass, Queue batch
   or alarm that throws is reported once (an error an owner already recorded is not
-  recorded again). Each app's Worker test enumerates `cloudflare-worker.ts` and fails
+  recorded again). An RPC entrypoint's method or fetch failure goes back to its
+  caller, which owns the operation and reports it: the entrypoint marks it
+  (`isReturnedToCaller`) and its Sentry options drop the `handled: false` event the
+  SDK captures for every rejected entrypoint method, which would carry no record or
+  failure ID. Each app's Worker test enumerates `cloudflare-worker.ts` and fails
   on an export that bypassed its wrapper.
 - **Effect failures keep their structure.** Server Effect code leaves Effect through
   `@daoyuan/monitoring/effect` (`runServerEffect`, `runInvocationEffect`), which
@@ -791,7 +795,20 @@ its work item), the alarm operations `script_review_agent_alarm`,
 `wiki_summary_agent_alarm` and `purge_wiki_catalog_pages`, and the run
 operations of each Workflow. Alarms, Cron passes, Queue batches, Workflow runs
 and the announced RPC methods (`runStep`, `refresh`) write a start record; other
-methods and fetches do not.
+methods and fetches do not. A synchronous object method stays synchronous.
+
+What Sentry's Durable Object instrumentation costs on the objects with an
+alarm (`@sentry/cloudflare` 10.76.2; `WikiCatalogPointer` and the two Agents):
+each alarm starts a new trace and initialises a Sentry client
+for that call, as every Worker invocation does, and after the alarm, and after
+every `setAlarm` through the instrumented storage, it writes the alarm span's
+context to the object's synchronous KV storage under `__SENTRY_TRACE_LINK__alarm`,
+so the next alarm's trace links to it. The SDK has no option to turn this off.
+That is one stored row per object, one row write per alarm and per `setAlarm`,
+and a key that `ctx.storage.list()` without a prefix returns; no object here
+lists its storage without one (the Agents SDK lists under its own prefixes).
+RPC methods of Durable Objects are not instrumented
+(`enableRpcTracePropagation` is off).
 
 **Platform deadlines** run on Effect's clock: the R2 operation (30 s) and body
 deadlines, the Script Review job and Agent sandbox command deadlines (each
