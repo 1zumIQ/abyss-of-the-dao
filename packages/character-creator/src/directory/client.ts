@@ -1,4 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
+import { systemTimers, type TimerHandle, type TimerPort } from '@daoyuan/effect-kit/timer-port';
 import { createExternalAuthHostBridge, type ExternalAuthHostBridge } from '@daoyuan/auth/external-auth-host';
 import { isRegionalDenialConfirmed, probeRegionalAvailability, recordRegionalAvailability } from '@daoyuan/embed/host/regional-availability';
 import { decodeEmbedRegionUnavailableMessage } from '@daoyuan/embed/protocol/regional-denial';
@@ -49,14 +50,27 @@ type PendingRequest = {
   promise: Promise<OpeningDirectoryV1>;
   resolve: (directory: OpeningDirectoryV1) => void;
   reject: (error: Error) => void;
-  timeout: ReturnType<typeof setTimeout>;
+  timeout: TimerHandle;
 };
 
 /** One origin-bound read bridge and one directory per creator instance. */
 export function createOpeningDirectoryClient({
   workshopOrigin,
   frameWindow,
-}: Readonly<{ workshopOrigin: string; frameWindow: Window }>): OpeningDirectoryClient {
+  timers: chosenTimers,
+}: Readonly<{
+  workshopOrigin: string;
+  frameWindow: Window;
+  /**
+   * The handshake and directory deadlines' clock; tests pass virtual timers.
+   * Defaults to the system's. Only timers chosen here also time the shared
+   * regional probe, which otherwise keeps the timers of the window that owns
+   * it, so its deadline outlives this frame.
+   */
+  timers?: TimerPort;
+}>): OpeningDirectoryClient {
+  const timers = chosenTimers ?? systemTimers;
+  const probeTimers = chosenTimers === undefined ? {} : { timers: chosenTimers };
   const originUrl = new URL(workshopOrigin);
   if (!['https:', 'http:'].includes(originUrl.protocol)
     || originUrl.origin !== workshopOrigin || originUrl.username || originUrl.password) {
@@ -90,7 +104,7 @@ export function createOpeningDirectoryClient({
     const request = pending;
     pending = null;
     if (request) {
-      clearTimeout(request.timeout);
+      timers.clearTimeout(request.timeout);
       request.probe?.abort();
     }
     return request;
@@ -141,8 +155,8 @@ export function createOpeningDirectoryClient({
     }
     if (!nonce || pending.sentNonce === nonce || !frame.contentWindow) return;
     if (!pending.sentNonce) {
-      clearTimeout(pending.timeout);
-      pending.timeout = setTimeout(() => fail('unavailable', { reason: 'timeout', handshake: 'ready' }), DIRECTORY_TIMEOUT_MS);
+      timers.clearTimeout(pending.timeout);
+      pending.timeout = timers.setTimeout(() => { fail('unavailable', { reason: 'timeout', handshake: 'ready' }); }, DIRECTORY_TIMEOUT_MS);
     }
     pending.sentNonce = nonce;
     frame.contentWindow.postMessage(encodeOpeningDirectoryBridgeMessage({
@@ -163,12 +177,12 @@ export function createOpeningDirectoryClient({
     const probe = mode === 'after-login' ? undefined : new AbortController();
     const request: PendingRequest = {
       requestId: uuidv4(), promise, resolve, reject, probe,
-      timeout: setTimeout(() => fail('unavailable', { reason: 'timeout', handshake: 'not-ready' }), HANDSHAKE_TIMEOUT_MS),
+      timeout: timers.setTimeout(() => { fail('unavailable', { reason: 'timeout', handshake: 'not-ready' }); }, HANDSHAKE_TIMEOUT_MS),
     };
     pending = request;
     publish({ ...state, status: 'loading', error: null });
     if (probe) {
-      void probeRegionalAvailability(frameWindow, workshopOrigin, { signal: probe.signal, forceRefresh: mode === 'refresh' }).then(() => {
+      void probeRegionalAvailability(frameWindow, workshopOrigin, { signal: probe.signal, forceRefresh: mode === 'refresh', ...probeTimers }).then(() => {
         if (pending !== request) return;
         request.probe = undefined;
         // The CDN marker is advisory: only the preset document's own denial, still
@@ -200,8 +214,10 @@ export function createOpeningDirectoryClient({
       // Auth navigation replaces the bridge document; the next request binds it
       // with a new nonce instead of accepting any earlier response.
       nonce = uuidv4();
-      if (state.status === 'access-required') void requestDirectory('after-login').catch(() => undefined);
-      else connect();
+      if (state.status === 'access-required') {
+        // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- fail() publishes every failure of this load to the snapshot the UI shows; no caller awaits it.
+        void requestDirectory('after-login').catch(() => undefined);
+      } else connect();
       return;
     }
     if (!pending || data.type === 'load' || data.nonce !== pending.sentNonce || data.requestId !== pending.requestId) return;
