@@ -36,11 +36,15 @@ function createCatalogSearchProviderLoader(
   return {
     refreshed,
     load() {
-      providerPromise ??= session === null
+      // A failed load is forgotten, so the next preload or search loads again.
+      providerPromise ??= (session === null
         ? Promise.reject(new Error('The page supplied no Catalog search session'))
         : loadCatalogSearchProviderModule().then((providerModule) => (
           providerModule.getWikiCatalogSearchProvider(identity, session, expectedKeys)
-        ));
+        ))).catch((error: unknown) => {
+        providerPromise = undefined;
+        throw error;
+      });
       return providerPromise;
     },
     async reset() {
@@ -185,28 +189,31 @@ export function useCatalogSearch({
         },
       });
     };
+    const showProviderFailed = () => {
+      setResult({
+        loader: providerLoader,
+        query,
+        includeContent,
+        state: {
+          status: 'error',
+          reason: 'provider-failed',
+          recoverable: true,
+        },
+      });
+    };
     return searching.pipe(
       Effect.flatMap((outcome) => Effect.sync(() => show(outcome))),
       // A provider that fails to load or search is shown as a recoverable provider failure.
-      Effect.catch(() => Effect.sync(() => {
-        setResult({
-          loader: providerLoader,
-          query,
-          includeContent,
-          state: {
-            status: 'error',
-            reason: 'provider-failed',
-            recoverable: true,
-          },
-        });
-      })),
+      Effect.catch(() => Effect.sync(showProviderFailed)),
+      // A bug while showing the outcome stays a reported defect, but the search must not stay loading.
+      Effect.tapDefect(() => Effect.sync(showProviderFailed)),
     );
   }, [enabled, includeContent, providerLoader, query]);
 
   const preload = useCallback(() => {
     void providerLoader.load()
       .then((provider) => provider.preload())
-      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A preload only warms the provider; the search that needs it loads it again and shows its failure.
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A preload only warms the provider; a failed load is forgotten, so the search that needs it loads again and shows its failure.
       .catch(() => undefined);
   }, [providerLoader]);
   const retry = useCallback(() => {
