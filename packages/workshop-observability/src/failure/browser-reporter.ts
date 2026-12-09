@@ -1,3 +1,4 @@
+import { readRenderDigest } from '@daoyuan/monitoring/failure-reference';
 import {
   createBrowserFailureChannel,
   type BrowserFailureReporter,
@@ -27,9 +28,9 @@ type WorkshopClientWatermarkReporter = (watermark: SanitizedWorkshopFailure) => 
 /** `recorded`: a server-rendered failure the server reported instead of the browser. */
 type WorkshopClientFailureUpload = BrowserFailureUpload;
 
-/** Failures with a server digest were already reported by the server. */
+/** A server-rendered failure's record holds its render digest; the browser sends no second event. */
 const failureChannel = createBrowserFailureChannel<SanitizedWorkshopFailure>({
-  isRecordedElsewhere: (error) => error instanceof Error && hasServerDigest(error),
+  isRecordedElsewhere: (error) => readRenderDigest(error) !== null,
 });
 // Explicit capture projections share delivery with their local wrapper, including
 // a later send-now action. Causes alone do not establish this relationship.
@@ -62,15 +63,6 @@ type WorkshopClientWatermarkContext = Readonly<{
   operation: string;
   counters: Readonly<Record<string, number>>;
 }>;
-
-function hasServerDigest(error: Error): boolean {
-  try {
-    const digest: unknown = Reflect.get(error, 'digest');
-    return typeof digest === 'string' && digest.length > 0;
-  } catch {
-    return false;
-  }
-}
 
 export type WorkshopClientFailureContext = Omit<WorkshopFailureContext, 'boundary' | 'level'>;
 
@@ -131,7 +123,8 @@ export function sendWorkshopClientFailure(
  * The reference a failure surface shows and the send that uploads it: the
  * upload carries the same diagnostic ID, which is the server failure ID when
  * the context supplies one. `upload` is null until `reportWorkshopClientFailure`
- * has reported the error, so a failure its owner leaves unreported stays copy-only.
+ * has reported the error, so a failure its owner leaves unreported stays
+ * copy-only, and for a server-rendered failure, which the server recorded.
  */
 export type WorkshopClientFailureHandle = Readonly<{
   failureId: string | null;
@@ -171,7 +164,8 @@ export function workshopClientFailureHandle(
     handles = { reported, unreported: { ...reported, upload: null } };
     failureHandles.set(error, handles);
   }
-  return reportedErrors.has(error) ? handles.reported : handles.unreported;
+  // A server-rendered failure is already recorded under its render digest.
+  return reportedErrors.has(error) && readRenderDigest(error) === null ? handles.reported : handles.unreported;
 }
 
 /**

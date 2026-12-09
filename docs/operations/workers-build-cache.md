@@ -124,8 +124,9 @@ passed began to fail:
 - A process may hold 1,024 open files (soft and hard `nofile`). tsx 4.22.4 on
   Node 24 keeps one file of its transform cache open for every module it
   loads, so a script that imports more modules than that fails with `EMFILE`.
-  The Wiki's modal asset generator imports about 2,000 generated JSON modules,
-  so `sync:catalog-public` runs it with `TSX_DISABLE_CACHE=1`. Reproduce with
+  The Wiki's former modal asset generator imported about 2,000 generated JSON
+  modules and ran with `TSX_DISABLE_CACHE=1` for this reason; any script that
+  imports the generated catalog wholesale needs the same. Reproduce with
   `docker run --ulimit nofile=1024:1024` on the `node:24.15.0-bookworm-slim`
   image.
 - No container can start: mounting `/proc` for a build step or `docker run` is

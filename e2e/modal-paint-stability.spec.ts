@@ -792,18 +792,21 @@ test('route modal keeps the Gallery stable through RSC, static assets, and final
     await routeResponseGate;
     await route.continue();
   });
-  await page.route('**/_daoyuan/catalog-modal/v53/**', async (route) => {
+  // Modal assets pin the catalog (characters) or the Dataset manifest (links) they come from.
+  const v53CharacterAsset = /^\/api\/v1\/catalog\/modal\/characters\/[a-f0-9]{64}\/v53\//u;
+  const v53LinksAsset = /^\/api\/v1\/catalog\/modal\/links\/[a-f0-9]{64}\/v53\./u;
+  await page.route('**/api/v1/catalog/modal/**', async (route) => {
     const pathname = new URL(route.request().url()).pathname;
-    if (pathname.includes('/characters/')) {
+    if (v53CharacterAsset.test(pathname)) {
       characterAssetRequestsStarted += 1;
       await characterAssetResponseGate;
-    } else {
+    } else if (v53LinksAsset.test(pathname)) {
       linksAssetRequestsStarted += 1;
     }
     await route.continue();
   });
   const linksAssetResponseFinished = page.waitForResponse((response) => (
-    response.url().includes('/_daoyuan/catalog-modal/v53/links.')
+    v53LinksAsset.test(new URL(response.url()).pathname)
   ));
   await navigateToGallery(page);
   const { link, name } = await openingGalleryCharacterLink(page);

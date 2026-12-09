@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
 
 import { cloudflare } from '@cloudflare/vite-plugin';
@@ -14,16 +13,8 @@ import { wikiResponseStoreAdapter } from './tooling/build/response-store-adapter
 import { workshopDevelopmentProxy } from './tooling/build/platform/workshop-development-proxy';
 import { notificationDevelopmentProxy, notificationDevelopmentSockets } from './tooling/build/platform/notification-development-proxy';
 import { wikiCloudflareBuildBoundaries } from './tooling/build/performance/cloudflare-build-boundaries';
-import { catalogServerChunkName } from './tooling/build/catalog/server-data-chunks';
 
-const serverBuild = {
-  sourcemap: true,
-  rolldownOptions: {
-    output: {
-      codeSplitting: { groups: [{ name: catalogServerChunkName }] },
-    },
-  },
-};
+const serverBuild = { sourcemap: true };
 
 // The browser suite serves catalog images from its own origin; a process value
 // replaces the file's asset origin and nothing else.
@@ -72,12 +63,7 @@ export default defineConfig({
     },
   },
   resolve: {
-    alias: {
-      ...cloudflareProviderAliases,
-      ...(process.env.DAOYUAN_WIKI_FIXTURE_MANIFEST ? {
-        '@/features/modal/assets/generated/manifest': fileURLToPath(new URL(process.env.DAOYUAN_WIKI_FIXTURE_MANIFEST, import.meta.url)),
-      } : {}),
-    },
+    alias: cloudflareProviderAliases,
   },
   plugins: [
     notificationDevelopmentSockets(process.env),

@@ -11,11 +11,13 @@ import {
   workshopMutationErrorSchema,
   workshopDataFailureDetails,
   workshopMutationFailureDetails,
+  withWorkshopFailureUpload,
 } from './client-http';
 import { requestWorkshopData } from '@daoyuan/workshop-client/data';
 import { messages } from './messages';
 import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
-import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
+import { reportWorkshopClientFailure, setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
+import { formatWorkshopFailureDetails } from '@daoyuan/workshop-observability/support';
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 
 const t = (key: keyof typeof messages.en, locale: Locale = 'en') => translate(messages, locale, key);
@@ -268,6 +270,19 @@ describe('Workshop shell mutation HTTP errors', () => {
 
       expect(workshopDataFailureDetails(error)).toMatchObject({ failureId, httpStatus: 404, upload: null });
       expect(reporter.reports).toEqual([]);
+    });
+
+    it('names a server-rendered failure by its render digest and offers no send, as the server recorded it', () => {
+      const error = Object.assign(new Error('An error occurred in the Server Components render.'), { digest: '3985550598' });
+      const context = { subsystem: 'review', operation: 'render_review' } as const;
+      reportWorkshopClientFailure(error, context, { logToConsole: false });
+
+      const details = withWorkshopFailureUpload({ operation: 'render_review' }, error, context);
+
+      expect(details.upload).toBeNull();
+      const report = formatWorkshopFailureDetails(details);
+      expect(report).toContain('Render digest: 3985550598');
+      expect(report).not.toContain('Diagnostic ID');
     });
 
     it('offers no send for a mutation error it did not send', () => {

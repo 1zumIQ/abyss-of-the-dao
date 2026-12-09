@@ -5,6 +5,7 @@ import {
   type BrowserFailureReporter,
   type BrowserFailureUpload,
 } from '@daoyuan/monitoring/browser-failure-channel';
+import { readRenderDigest } from '@daoyuan/monitoring/failure-reference';
 import { formatFailureReport, type FailureReportInput } from '@daoyuan/monitoring/failure-report';
 
 export type WikiClientFailure = Readonly<{
@@ -15,7 +16,10 @@ export type WikiClientFailure = Readonly<{
 
 type ReportedWikiFailure = { failure: WikiClientFailure; logged: boolean };
 
-const failureChannel = createBrowserFailureChannel<WikiClientFailure>();
+/** A server-rendered failure's record holds its render digest; the browser sends no second event. */
+const failureChannel = createBrowserFailureChannel<WikiClientFailure>({
+  isRecordedElsewhere: (error) => readRenderDigest(error) !== null,
+});
 const reportedFailures = new WeakMap<object, ReportedWikiFailure>();
 /** IDs shown before their error is reported; the report reuses them. */
 const assignedFailureIds = new WeakMap<object, string | null>();
@@ -78,8 +82,10 @@ export function reportWikiClientFailure(
   if (previous !== undefined || logToConsole) remember();
   try {
     if (logToConsole) {
+      // A server-rendered failure is found by its render digest, not a browser ID.
+      const renderDigest = readRenderDigest(error);
       console.error(
-        `[DaoYuan Wiki] ${operation} failed (${failure.failureId ?? 'no diagnostic ID'})`,
+        `[DaoYuan Wiki] ${operation} failed (${renderDigest === null ? failure.failureId ?? 'no diagnostic ID' : `render digest ${renderDigest}`})`,
         error,
         ...(options.details === undefined ? [] : [options.details]),
       );
@@ -98,19 +104,18 @@ export function reportWikiClientFailure(
 /**
  * Sends a failure an error screen already shows, under the same diagnostic ID,
  * once user consent has installed the remote reporter. A failure sent earlier
- * is not sent again; its first delivery decides the outcome.
+ * is not sent again; its first delivery decides the outcome. A server-rendered
+ * failure resolves `recorded`: the server's record holds its render digest.
  */
-export async function sendWikiClientFailure(
+export function sendWikiClientFailure(
   error: unknown,
   operation: string,
-): Promise<Exclude<BrowserFailureUpload, 'recorded'>> {
-  const outcome = await failureChannel.send(error, () => {
+): Promise<BrowserFailureUpload> {
+  return failureChannel.send(error, () => {
     const { failure, remember } = prepareWikiClientFailure(error, operation, { logToConsole: false });
     remember();
     return failure;
   });
-  // Wiki has no server-recorded browser failures; keep the delivery evidence otherwise.
-  return outcome === 'recorded' ? 'failed' : outcome;
 }
 
 /** This browser build's identity; Vinext replaces the expression at build time. */
@@ -124,20 +129,31 @@ function wikiBrowserRelease(): string | undefined {
 
 export type WikiFailureReportInput = Omit<FailureReportInput, 'app' | 'runtime' | 'release'>;
 
-/** The canonical copied report of a Wiki browser failure: audited labels, never a message. */
+/**
+ * The canonical copied report of a Wiki browser failure: audited labels, never
+ * a message. A server-rendered failure is listed under its render digest.
+ */
 export function formatWikiFailureReport(input: WikiFailureReportInput): string {
-  return formatFailureReport({ ...input, app: 'wiki', runtime: 'browser', release: wikiBrowserRelease() });
+  return formatFailureReport({
+    ...input,
+    renderDigest: input.renderDigest ?? readRenderDigest(input.error),
+    app: 'wiki',
+    runtime: 'browser',
+    release: wikiBrowserRelease(),
+  });
 }
 
 /**
  * The reference a failure surface shows and the send that uploads it under
- * that same diagnostic ID, once the user turns diagnostics on.
+ * that same diagnostic ID, once the user turns diagnostics on. `upload` is
+ * null for a server-rendered failure: the server already recorded it under its
+ * render digest, which the copied report shows instead.
  */
 export type WikiClientFailureHandle = Readonly<{
   failureId: string | null;
   /** When the surface first described this failure, in epoch milliseconds. */
   occurredAt: number;
-  upload: () => Promise<Exclude<BrowserFailureUpload, 'recorded'>>;
+  upload: (() => Promise<BrowserFailureUpload>) | null;
 }>;
 
 const failureHandles = new WeakMap<object, WikiClientFailureHandle>();
@@ -153,7 +169,7 @@ export function wikiClientFailureHandle(error: object, operation: string): WikiC
   const handle: WikiClientFailureHandle = {
     failureId: wikiClientFailureIdFor(error),
     occurredAt: Date.now(),
-    upload: () => sendWikiClientFailure(error, operation),
+    upload: readRenderDigest(error) === null ? () => sendWikiClientFailure(error, operation) : null,
   };
   failureHandles.set(error, handle);
   return handle;
