@@ -8,6 +8,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { uiMessages } from '@daoyuan/ui/messages';
 import { ToastProvider } from '@daoyuan/ui/toast';
+import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
+
+/** Each test's virtual clock; the preview boundary runs its deadlines on it. */
+const clock = installEffectTestClock();
 const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, { wrapper: ToastProvider });
 
 const observability = vi.hoisted(() => ({
@@ -445,12 +449,14 @@ function boundary(
   artifactAuthorization?: ComponentProps<typeof WorkshopPreviewSessionBoundary>['artifactAuthorization'],
 ) {
   return (
-    <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
-      artifactAuthorization={artifactAuthorization}
-      createSession={createSession}
-    >
-      {children}
-    </WorkshopPreviewSessionBoundary>
+    <clock.Provider>
+      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
+        artifactAuthorization={artifactAuthorization}
+        createSession={createSession}
+      >
+        {children}
+      </WorkshopPreviewSessionBoundary>
+    </clock.Provider>
   );
 }
 
@@ -1760,7 +1766,6 @@ describe('Workshop preview artifact downloads', () => {
   ] as const)(
     'cancels stalled %s and reports its phase when preparation times out',
     async (stage) => {
-      vi.useFakeTimers();
       const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
       let enteredStage = false;
       const stall = () => {
@@ -1792,14 +1797,14 @@ describe('Workshop preview artifact downloads', () => {
           outcome = startApplyFlow();
           await vi.waitFor(() => expect(enteredStage).toBe(true));
         });
-        await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+        await clock.advance(120_000);
         expect(preview().tavern.operation.status).toBe('preparing');
         expect(tavernBridge.client.cancelPrepared).not.toHaveBeenCalled();
         if (stage === 'artifact-download') {
           expect(inFlightSignals.length).toBeGreaterThan(1);
           for (const signal of inFlightSignals) expect(signal?.aborted).toBe(false);
         }
-        await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+        await clock.advance(120_000);
         expect(await settle(outcome)).toBe('prepare-failed');
         expect(preview().tavern.operation.status).toBe('failed');
         expect(tavernBridge.client.applyPrepared).not.toHaveBeenCalled();
@@ -1815,7 +1820,6 @@ describe('Workshop preview artifact downloads', () => {
         }
       } finally {
         consoleError.mockRestore();
-        vi.useRealTimers();
       }
     },
   );
@@ -1986,7 +1990,9 @@ describe('Workshop preview package migration', () => {
     run((actions) => actions.captureTavernSnapshot());
     await waitFor(() => expect(tavernBridge.client.captureSnapshot).toHaveBeenCalledOnce());
     const outcome = startMigration();
-    // Migration reaches its card read while the first read is still pending.
+    // Migration reaches its card read while the first read is still pending. Joining that read
+    // changes nothing a test can observe, so this waits one task for the migration's promise
+    // chain (bridge activation, then the join); it moves no clock.
     await act(() => new Promise((resolve) => { setTimeout(resolve, 0); }));
     await act(async () => capture.resolve({ snapshotId: 'snapshot-test', snapshotBytes: new Uint8Array([1]) }));
 
