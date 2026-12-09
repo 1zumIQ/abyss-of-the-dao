@@ -1,6 +1,0 @@
-{
-  "daoyuan-errors/no-silent-swallow": {
-    "testing/workshop/pglite.ts": 2,
-    "tooling/workshop/safe-migration-runner.ts": 1
-  }
-}

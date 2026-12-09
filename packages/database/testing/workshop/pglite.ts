@@ -33,9 +33,8 @@ async function loadMigratedData(): Promise<Blob> {
       return new Blob([tar]);
     }
     rmSync(cachePath, { force: true });
-  } catch {
-    // A missing or unreadable cache can always be regenerated.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A missing or unreadable cache is regenerated below.
+  } catch {}
 
   const database = await createDatabase();
   let data: Blob;
@@ -54,9 +53,8 @@ async function loadMigratedData(): Promise<Blob> {
     // A parallel writer or unwritable temp directory does not prevent in-memory reuse.
     try {
       rmSync(temporary, { force: true });
-    } catch {
-      // The cache directory itself may be inaccessible.
-    }
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- An inaccessible cache directory leaves nothing to remove; the data is still returned.
+    } catch {}
   }
   return data;
 }
