@@ -131,6 +131,7 @@
         "!**/CLAUDE.md",
         "!**/README.md",
         "!knip.workspace.ts",
+        "!lint-baseline.json",
         "!module-boundaries.ts",
         "!turbo.json",
         "!android/**",

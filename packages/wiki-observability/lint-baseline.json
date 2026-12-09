@@ -1,0 +1,6 @@
+{
+  "daoyuan-errors/no-silent-swallow": {
+    "src/client/failure.ts": 1,
+    "src/server/failure.ts": 3
+  }
+}

@@ -37,6 +37,7 @@
         "!**/README.md",
         "!frozen-fixtures.ts",
         "!knip.workspace.ts",
+        "!lint-baseline.json",
         "!module-boundaries.ts",
         "!e2e/**",
         "!tooling/testing/**",

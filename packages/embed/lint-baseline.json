@@ -1,0 +1,6 @@
+{
+  "daoyuan-effect/no-patched-time": {
+    "src/host/regional-availability.property.test.ts": 4,
+    "src/host/regional-availability.test.ts": 3
+  }
+}

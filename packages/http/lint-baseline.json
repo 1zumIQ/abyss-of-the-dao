@@ -1,0 +1,5 @@
+{
+  "daoyuan-errors/no-silent-swallow": {
+    "src/request-body.ts": 1
+  }
+}

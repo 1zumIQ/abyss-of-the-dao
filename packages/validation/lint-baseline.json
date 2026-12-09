@@ -1,0 +1,8 @@
+{
+  "daoyuan-effect/no-patched-time": {
+    "src/server/runner.test.ts": 3
+  },
+  "daoyuan-errors/no-silent-swallow": {
+    "src/server/runner.ts": 3
+  }
+}
