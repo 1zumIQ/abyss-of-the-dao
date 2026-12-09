@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { readFailureSpans } from '@daoyuan/effect-kit/failure';
+import { readFailureSpans } from '@daoyuan/effect-kit/failure-spans';
 
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { readInvocationFacts, type InvocationFacts } from '@daoyuan/monitoring/invocation';

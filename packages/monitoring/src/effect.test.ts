@@ -6,7 +6,7 @@ import * as Fiber from 'effect/Fiber';
 import * as TestClock from 'effect/testing/TestClock';
 import { describe, expect, it } from 'vitest';
 
-import { readFailureSpans } from '@daoyuan/effect-kit/failure';
+import { readFailureSpans } from '@daoyuan/effect-kit/failure-spans';
 import {
   effectFailureReport,
   runInvocationEffect,

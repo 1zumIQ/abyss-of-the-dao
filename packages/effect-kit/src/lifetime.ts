@@ -1,19 +1,25 @@
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
+import type * as Fiber from 'effect/Fiber';
 import * as FiberHandle from 'effect/FiberHandle';
 import * as Scope from 'effect/Scope';
 
+import { reportDefect } from '@daoyuan/effect-kit/defect';
 import { listen } from '@daoyuan/effect-kit/dom';
 import { causeReport } from '@daoyuan/effect-kit/failure';
 import { fork, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { timerSleep } from '@daoyuan/effect-kit/timers';
 
 /**
  * One delayed action. Arming it again replaces the pending action; clearing it
  * or closing its lifetime interrupts the wait, so an action never runs after
- * its owner moved on. Arming a slot of a closed lifetime does nothing.
+ * its owner moved on. Arming a slot of a closed lifetime does nothing. A zero
+ * delay still waits for a later task; an action never runs inside `arm`.
  */
 export type TimerSlot = Readonly<{
+  /** Whether an action is waiting to run. */
+  readonly armed: boolean;
   arm(delay: Duration.Input, action: () => void): void;
   clear(): void;
 }>;
@@ -24,9 +30,9 @@ type Settled<A> =
   | Readonly<{ kind: 'failed'; error: unknown }>;
 
 /**
- * The lifetime of one imperative owner (a Tavern session, a connection
- * attempt): an Effect `Scope` that releases, in reverse order, everything
- * acquired in it, and interrupts every wait it started. The host's state
+ * The lifetime of one imperative owner (a session, a connection attempt, a
+ * store): an Effect `Scope` that releases, in reverse order, everything
+ * acquired in it, and interrupts every wait it started. The owner's state
  * machine stays synchronous: waits run as fibers, but what follows a wait runs
  * only after its fiber ended, so an action may close the lifetime it belongs to.
  * Once the lifetime (or an ancestor) has closed, nothing new starts in it.
@@ -58,12 +64,6 @@ export type Lifetime = Readonly<{
   close(): void;
 }>;
 
-/** Raises a defect to the page's error handler, as an uncaught error in a timer callback did. */
-export function reportDefect(error: unknown): void {
-  if (typeof globalThis.reportError === 'function') globalThis.reportError(error);
-  else queueMicrotask(() => { throw error; });
-}
-
 function runAction(action: () => void): void {
   try {
     action();
@@ -72,19 +72,7 @@ function runAction(action: () => void): void {
   }
 }
 
-/**
- * Sleeps for `delay`, and for no delay until a later task, as `setTimeout(0)`
- * did. Effect's clocks treat a zero sleep as a yield (a microtask on the live
- * clock, nothing on `TestClock`); one nanosecond is a real timer instead: the
- * live clock schedules it as `setTimeout(callback, 0)`, ordered with the page's
- * other zero-delay timers, and `TestClock` wakes it only when a test advances.
- */
-export function timerSleep(delay: Duration.Input): Effect.Effect<void> {
-  const duration = Duration.fromInputUnsafe(delay);
-  return Effect.sleep(Duration.toMillis(duration) > 0 ? duration : Duration.nanos(1n));
-}
-
-const closedSlot: TimerSlot = { arm: () => undefined, clear: () => undefined };
+const closedSlot: TimerSlot = { armed: false, arm: () => undefined, clear: () => undefined };
 
 function makeLifetime(runner: EffectRunner, scope: Scope.Closeable): Lifetime {
   const isClosed = (): boolean => scope.state._tag === 'Closed';
@@ -117,19 +105,28 @@ function makeLifetime(runner: EffectRunner, scope: Scope.Closeable): Lifetime {
     slot: () => {
       if (isClosed()) return closedSlot;
       const handle = provide(FiberHandle.make<void>());
+      let waiting: Fiber.Fiber<void> | undefined;
       return {
+        get armed() { return waiting !== undefined && !isClosed(); },
         arm: (delay, action) => {
           if (isClosed()) return;
           const fiber = runner.runSync(FiberHandle.run(handle, timerSleep(delay)));
+          waiting = fiber;
           // The handle forgets an ended fiber before this observer runs, so the
-          // action may re-arm, clear or close without waiting on itself.
+          // action may re-arm, clear or close without waiting on itself. A wait
+          // that was replaced, cleared or closed just as it woke runs nothing.
           fiber.addObserver((exit) => {
-            if (Exit.isSuccess(exit)) runAction(action);
+            if (waiting !== fiber) return;
+            waiting = undefined;
+            if (Exit.isSuccess(exit) && !isClosed()) runAction(action);
           });
         },
+        // Interrupting the fiber needs no runtime, so a slot can still be
+        // cleared after a test disposed the runner it was armed on.
         clear: () => {
-          if (isClosed()) return;
-          runner.runSync(FiberHandle.clear(handle));
+          const fiber = waiting;
+          waiting = undefined;
+          fiber?.interruptUnsafe();
         },
       };
     },

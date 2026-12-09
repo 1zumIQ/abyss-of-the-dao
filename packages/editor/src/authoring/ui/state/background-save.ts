@@ -16,6 +16,7 @@ import { saveFailureShown } from './draft-mutation-coordinator';
  */
 export function settleBackgroundSave(save: Promise<void>, runner?: EffectRunner): Fiber.Fiber<void, unknown> {
   return fork(Effect.tryPromise({ try: () => save, catch: (cause) => cause }).pipe(
+    // The coordinator already published this failure to the author.
     Effect.catchIf(saveFailureShown, () => Effect.void),
   ), runner === undefined ? {} : { runner });
 }

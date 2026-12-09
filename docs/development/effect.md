@@ -62,7 +62,8 @@ That option is the whole test seam for time.
 | Hand-computed backoff and jitter | `Schedule.exponential(…)` with `Schedule.jittered` |
 | `setInterval` | `Effect.repeat(work, Schedule.spaced(…))` |
 | `Date.now()` in an Effect | `Clock.currentTimeMillis` |
-| `performance.now()` for elapsed time | `Clock.currentTimeNanos`, or `Effect.timed` |
+| `performance.now()` for elapsed time | `Clock.monotonicTimeNanos`, or `Effect.timed`; `Clock.currentTimeNanos` follows the wall clock |
+| `setTimeout(fn, 0)` to run in a later task | `timerSleep(0)` from `@daoyuan/effect-kit/timers`; `Effect.sleep(0)` only yields |
 
 A migrated module contains no `setTimeout`, `setInterval`, `clearTimeout` or
 `AbortSignal.timeout`.
@@ -89,6 +90,20 @@ Give every owner one `Scope` for its lifetime and acquire everything in it.
 - **Dispose** is `Scope.close(scope, Exit.void)`. It interrupts every fiber
   and runs every finalizer in reverse order; await it where the caller must
   know teardown finished.
+
+An owner whose state machine must stay synchronous (a class with callbacks, a
+store, a host session) takes a `Lifetime` from
+`createLifetime(runner)` in `@daoyuan/effect-kit/lifetime` instead of
+holding the scope itself. It is the same scope behind synchronous methods:
+`slot()` for one delayed action (`arm`, `clear`, `armed`), `listen`,
+`acquire` and `defer` for resources, `await(effect, settle)` for a wait
+whose outcome the owner handles in a callback, `child()` for a nested
+lifetime and `close()`. Nothing starts in a closed lifetime, and an action
+never runs after its lifetime closed or its slot was cleared.
+
+When such an owner drives an Effect-free module that takes a `TimerPort`,
+hand it `runnerTimers(runner)` from `@daoyuan/effect-kit/timers`, so one
+clock moves both.
 
 Cancellation is interruption. Pass the `AbortSignal` that `Effect.tryPromise`
 and `Effect.callback` hand you to platform APIs such as `fetch`; do not
@@ -128,8 +143,10 @@ silently.
 
 At the boundary, `runPromise` rejects with the failure as raised, so existing
 `instanceof` checks, `code` fields and cause chains keep working, and
-`readFailureSpans(error)` from `@daoyuan/effect-kit/failure` returns the span
-names for the report. The [failure reporting contract](../decisions/2026-12-08-failure-reporting-contract.md)
+`readFailureSpans(error)` from `@daoyuan/effect-kit/failure-spans` returns the
+span names for the report. That module and `reportDefect` in
+`@daoyuan/effect-kit/defect` import nothing, so a reporter in an Effect-free
+entry can use them. The [failure reporting contract](../decisions/2026-12-08-failure-reporting-contract.md)
 still decides IDs, tags and what is sent.
 
 ## React
@@ -143,6 +160,11 @@ useScopedEffect(
   [draft, save],
 );
 ```
+
+`make` returns `undefined` when there is nothing to run for the current
+dependencies. One delayed action (a label that resets, a press-and-hold
+delay) is a `useTimerSlot()` from the same entry: arm it in an event handler,
+and unmounting clears it.
 
 A store or controller that outlives one component is an owner as above; it
 takes the runner from `useEffectRunner()` when a component creates it.
@@ -165,13 +187,23 @@ Follow the [test-writing rules](./writing-tests.md). For time:
 - **An owner behind a runner:** `makeTestRunner()` from
   `@daoyuan/effect-kit/testing`. Pass `test.runner` to the owner, `await
   test.advance('5 seconds')`, assert, and `await test.dispose()` at the end.
-  In component tests wrap the tree in `EffectRunnerProvider` and advance
-  inside `act`.
+- **A React tree:** `installEffectTestClock()` from
+  `@daoyuan/effect-kit/testing/react`, once per test file. It gives each test
+  a fresh clock, a `Provider` to wrap the tree in and an `advance` that runs
+  inside `act`, and it unmounts the tree before it disposes the clock.
+- **A sleep that starts after a Promise** (a retry after a failed request):
+  `advance` moves only sleeps that already started, so wait for the sleep
+  first: `await test.advance(await test.nextWakeUp())`.
 - **An Effect-free entry:** `createVirtualTimers()` from
   `@daoyuan/effect-kit/testing/virtual-timers`; `timers.advance(ms)` is
   synchronous.
 
-`packages/effect-kit/src/run.test.ts` and `react.test.tsx` are the models.
+`packages/effect-kit/src/run.test.ts`, `lifetime.test.ts` and `react.test.tsx`
+are the models.
+
+Tests that still patch timers keep passing against migrated code, because
+the live clock runs on the global `setTimeout` they fake. Passing is not the
+migration: move the test to a runner, and lint counts the ones left.
 
 A unit test never installs `vi.useFakeTimers`, calls `vi.setSystemTime`,
 sleeps on the real clock, loops over `await Promise.resolve()`, or reads

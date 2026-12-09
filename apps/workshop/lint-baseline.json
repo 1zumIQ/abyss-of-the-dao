@@ -5,9 +5,7 @@
     "src/app/workshop/api/assets/_lib/attachment-lock-order.integration.test.ts": 3,
     "src/app/workshop/api/registry/_lib/private-artifact-diagnostics.test.ts": 2,
     "src/platform/observability/client/loader.test.ts": 1,
-    "src/platform/providers/cloudflare/database.workers.test.ts": 3,
-    "src/platform/providers/cloudflare/r2-blob-adapter.test.ts": 15,
-    "src/platform/providers/cloudflare/script-review-sandbox.workers.test.ts": 5
+    "src/platform/providers/cloudflare/database.workers.test.ts": 3
   },
   "daoyuan-errors/no-silent-swallow": {
     "src/app/workshop/api/_lib/http.ts": 2,

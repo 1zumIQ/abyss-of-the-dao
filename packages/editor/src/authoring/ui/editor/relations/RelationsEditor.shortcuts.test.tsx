@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { RegistryTargetV1 } from '@daoyuan/registry/domain/contracts';
 
-import { installEffectTestClock } from '../../__fixtures__/effect-test-runner';
+import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import { DraftEditorProvider } from '../../state';
 import { WORKSHOP_AUTOSAVE_DEBOUNCE_MS } from '../../state/use-autosave';
 import { messages } from './messages';

@@ -3,7 +3,9 @@ import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import type * as Fiber from 'effect/Fiber';
 
-import { causeReport, recordFailureSpans, type CauseReport } from '@daoyuan/effect-kit/failure';
+import { reportDefect } from '@daoyuan/effect-kit/defect';
+import { causeReport, type CauseReport } from '@daoyuan/effect-kit/failure';
+import { recordFailureSpans } from '@daoyuan/effect-kit/failure-spans';
 
 /**
  * What runs an Effect for an imperative owner: `Effect.run*` in production and
@@ -61,9 +63,7 @@ export type ForkOptions = Readonly<{
 }>;
 
 function raiseUncaught(report: CauseReport): void {
-  const error = report.primary?.error;
-  if (typeof globalThis.reportError === 'function') globalThis.reportError(error);
-  else queueMicrotask(() => { throw error; });
+  reportDefect(report.primary?.error);
 }
 
 /**

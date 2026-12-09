@@ -12,7 +12,7 @@ import type {
   WorkshopAuthoringEditorReadModelV1,
 } from '@daoyuan/editor/authoring/domain';
 
-import { installEffectTestClock } from '../../__fixtures__/effect-test-runner';
+import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import { DraftEditorProvider, WORKSHOP_AUTOSAVE_DEBOUNCE_MS } from '../../state';
 import { AuthoringIssuesProvider } from '../AuthoringIssues';
 import { BasicInformationForm } from './BasicInformationForm';

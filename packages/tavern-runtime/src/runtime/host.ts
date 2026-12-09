@@ -1,8 +1,11 @@
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 
+import { reportDefect } from '@daoyuan/effect-kit/defect';
+import { createLifetime, type Lifetime, type TimerSlot } from '@daoyuan/effect-kit/lifetime';
 import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
 import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
+import { runnerTimers } from '@daoyuan/effect-kit/timers';
 
 import { registerWorkshopSlashCommand, releaseWorkshopSlashCommand } from '../entrypoint/slash-command';
 import { registerHostLifecycle } from './host-lifecycle';
@@ -102,8 +105,6 @@ import {
   type WorkshopTavernFailureOperation,
 } from './console-diagnostics';
 import { createHostOperationScope, createRandomHexToken, type HostOperationScope } from '../host-operations/scope';
-import { runnerTimers } from './runner-timers';
-import { createLifetime, reportDefect, type Lifetime, type TimerSlot } from './session-lifetime';
 import {
   configureWorkshopTavernSentryReporter,
   removeWorkshopTavernSentryBridge,

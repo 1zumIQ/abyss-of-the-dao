@@ -6,20 +6,16 @@ import * as Layer from 'effect/Layer';
 import * as ManagedRuntime from 'effect/ManagedRuntime';
 
 import type { EffectRunner } from '@daoyuan/effect-kit/run';
-
-/** The injected timers an older caller still passes. */
-export type LegacyTimers = Readonly<{
-  now(): number;
-  setTimeout(callback: () => void, delayMs: number): unknown;
-  clearTimeout(timer: unknown): void;
-}>;
+import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
 
 /**
- * A runner whose Clock is the caller's own timers, so a caller that still
- * passes the deprecated timer options keeps exactly the timing it chose,
- * including timers that never fire. New callers pass a runner instead.
+ * A runner whose Clock is the caller's own timers: the reverse of
+ * `runnerTimers`. An owner that still accepts injected timers as a
+ * deprecated option builds its runner from them, so that caller keeps exactly
+ * the timing it chose, including timers that never fire. New callers pass a
+ * runner instead.
  */
-export function runnerFromLegacyTimers(timers: LegacyTimers): EffectRunner {
+export function runnerOnTimers(timers: TimerPort): EffectRunner {
   const nanos = () => BigInt(Math.round(timers.now() * 1_000_000));
   const clock: Clock.Clock = {
     currentTimeMillisUnsafe: () => timers.now(),

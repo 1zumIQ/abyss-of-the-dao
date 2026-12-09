@@ -1,3 +1,4 @@
+import { readFailureSpans } from '@daoyuan/effect-kit/failure-spans';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { daoyuanFailureTags } from '@daoyuan/monitoring/failure-reference';
 import { parseSentryDsn, readBrowserDiagnosticContext, redactSentryEventUrlQueries } from '@daoyuan/monitoring/sentry';
@@ -296,7 +297,8 @@ export function reportWorkshopTavernErrorToSentry(report: HostFailureReport): vo
         actionId: report.actionId,
         // Tavern operations are spaced phrases; the shared tag uses snake_case like other apps.
         operation: report.operation.trim().replace(/\s+/gu, '_'),
-        stage: diagnostics?.diagnostic?.stage,
+        // A failure without a diagnostic still names the Effect operation it left, innermost first.
+        stage: diagnostics?.diagnostic?.stage ?? readFailureSpans(report.error)[0],
         reason: report.reason,
       }));
       scope.captureException(report.error);

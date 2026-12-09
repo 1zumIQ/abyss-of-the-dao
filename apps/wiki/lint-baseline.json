@@ -11,10 +11,6 @@
     "src/features/modal/navigation/modal-history.test.ts": 1,
     "src/features/modal/navigation/route-history.test.ts": 4,
     "src/features/preferences/DomainMigrationImport.test.tsx": 6,
-    "src/platform/catalog/unavailable.test.ts": 4,
-    "src/platform/providers/cloudflare/catalog-pointer/index.test.ts": 5,
-    "src/platform/providers/cloudflare/image-optimization.test.ts": 6,
-    "src/platform/providers/cloudflare/ranking-cache.test.ts": 5,
     "src/shared/catalog/provider.test.tsx": 3,
     "src/shared/character/InfoGrid.test.tsx": 5,
     "tooling/build/vinext/response-store-transport.test.ts": 1

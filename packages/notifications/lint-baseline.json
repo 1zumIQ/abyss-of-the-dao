@@ -1,11 +1,7 @@
 {
-  "daoyuan-effect/no-patched-time": {
-    "src/ui/notification-center.test.tsx": 4,
-    "src/ui/notification-store.test.ts": 6
-  },
   "daoyuan-errors/no-silent-swallow": {
     "src/ui/notification-channel.ts": 2,
-    "src/ui/notification-store.ts": 5,
+    "src/ui/notification-store.ts": 1,
     "src/ui/notification-views.tsx": 1,
     "src/worker/diagnostics.ts": 1,
     "src/worker/socket-object.ts": 2

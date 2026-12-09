@@ -5,8 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { liveRunner } from '@daoyuan/effect-kit/run';
 import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
-
-import { runnerTimers } from './runner-timers';
+import { runnerTimers } from '@daoyuan/effect-kit/timers';
 
 let test: TestRunner;
 

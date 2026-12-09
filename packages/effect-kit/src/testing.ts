@@ -1,6 +1,8 @@
 import type * as Duration from 'effect/Duration';
+import * as Effect from 'effect/Effect';
 import * as ManagedRuntime from 'effect/ManagedRuntime';
 import * as TestClock from 'effect/testing/TestClock';
+import { vi } from 'vitest';
 
 import type { EffectRunner } from '@daoyuan/effect-kit/run';
 
@@ -12,6 +14,15 @@ export type TestRunner = Readonly<{
    * run as far as it can. Time never advances on its own.
    */
   advance: (duration: Duration.Input) => Promise<void>;
+  /**
+   * Waits until something sleeps on the virtual clock and resolves with the
+   * milliseconds until the earliest sleeper wakes. Work that sleeps after
+   * awaiting a Promise (a retry after a failed request) registers its sleep
+   * only once that Promise settles, and `advance` moves only the sleeps
+   * already registered, so a test waits for the sleep itself before it moves
+   * the clock: `await test.advance(await test.nextWakeUp())`.
+   */
+  nextWakeUp: () => Promise<number>;
   /** Interrupts whatever is still running. Call it when the test ends. */
   dispose: () => Promise<void>;
 }>;
@@ -31,6 +42,12 @@ export function makeTestRunner(): TestRunner {
       runSync: (effect) => runtime.runSync(effect),
     },
     advance: (duration) => runtime.runPromise(TestClock.adjust(duration)),
+    nextWakeUp: () => vi.waitFor(() => {
+      const { timestamp, sleeps } = runtime.runSync(TestClock.testClockWith((clock) => Effect.sync(() => clock.stateUnsafe())));
+      const earliest = sleeps[0];
+      if (earliest === undefined) throw new Error('Nothing sleeps on the virtual clock yet');
+      return earliest[0] - timestamp;
+    }),
     dispose: () => runtime.dispose(),
   };
 }

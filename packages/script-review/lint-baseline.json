@@ -1,9 +1,4 @@
 {
-  "daoyuan-effect/no-patched-time": {
-    "src/agent/agent.test.ts": 4,
-    "src/ui/data/hooks.test.tsx": 16,
-    "src/workflow/classification-stage.test.ts": 4
-  },
   "daoyuan-errors/no-silent-swallow": {
     "src/server/report-storage.ts": 1,
     "src/ui/ScriptCodeReview.tsx": 1,

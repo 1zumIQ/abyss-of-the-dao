@@ -11,7 +11,7 @@ import type { WorkshopAuthoringDashboardPackageV1 } from '@daoyuan/editor/author
 import { createUnprovisionedAuthoringDashboard } from '@daoyuan/editor/authoring/domain';
 import { DEFAULT_AUTHORING_DASHBOARD_QUERY, type WorkshopAuthoringDashboardQueryV1 } from '@daoyuan/editor/authoring/domain/dashboard-page';
 
-import { installEffectTestClock } from '../__fixtures__/effect-test-runner';
+import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import { messages as authoringMessages } from '../messages';
 import { messages } from './messages';
 

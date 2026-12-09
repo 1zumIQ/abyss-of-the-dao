@@ -5,7 +5,7 @@ import { act, renderHook, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { installEffectTestClock } from '../__fixtures__/effect-test-runner';
+import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 
 import { AutosaveStatus } from '../editor/AutosaveStatus';
 import { messages } from '../editor/messages';

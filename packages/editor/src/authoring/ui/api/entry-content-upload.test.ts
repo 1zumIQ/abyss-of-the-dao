@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 
-import { nextWakeUp } from '../__fixtures__/virtual-clock-wake-ups';
 import { prepareEntryContent } from './entry-content-upload';
 
 const uploadIntentId = '019f7920-0000-7000-8000-000000000002';
@@ -76,7 +75,7 @@ afterEach(async () => {
 async function retryDelays(retries: number): Promise<number[]> {
   const delays: number[] = [];
   for (let retry = 0; retry < retries; retry += 1) {
-    const delay = await nextWakeUp(test.runner);
+    const delay = await test.nextWakeUp();
     delays.push(delay);
     await test.advance(delay);
   }
@@ -87,7 +86,7 @@ describe('prepareEntryContent', () => {
   it('repeats an upload under a new intent after the delay the busy answer asks for', async () => {
     const fetchMock = routedFetch([busy, uploaded]);
     const prepared = prepareEntryContent(input, { runner: test.runner });
-    await nextWakeUp(test.runner);
+    await test.nextWakeUp();
 
     await test.advance(2_999);
     const beginsBeforeDue = begins(fetchMock);

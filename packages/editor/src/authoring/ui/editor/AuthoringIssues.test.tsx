@@ -31,7 +31,7 @@ import type {
   WorkshopAuthorValidationRunTransportV1,
 } from '@daoyuan/validation/domain';
 
-import { installEffectTestClock } from '../__fixtures__/effect-test-runner';
+import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import {
   AuthoringIssuesProvider,
   useAuthoringValidation,
