@@ -4085,6 +4085,9 @@ importers:
       '@daoyuan/domain':
         specifier: workspace:*
         version: link:../domain
+      '@daoyuan/effect-kit':
+        specifier: workspace:*
+        version: link:../effect-kit
       '@daoyuan/embed':
         specifier: workspace:*
         version: link:../embed
