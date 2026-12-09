@@ -1,4 +1,8 @@
+import * as Effect from 'effect/Effect';
+
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
+import { fork, liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { timerSleep } from '@daoyuan/effect-kit/timers';
 import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
 
 import {
@@ -76,6 +80,8 @@ export type WorkshopRegistrySnapshotClientOptions = Readonly<{
   fetch?: WorkshopRegistryFetch;
   cacheStorage?: WorkshopRegistryCacheStorage | null;
   now?: () => number;
+  /** Runs the network deadline; tests pass a runner with a virtual clock. */
+  runner?: EffectRunner;
 }>;
 
 export type WorkshopRegistrySnapshotBytesAcceptanceInput = Readonly<{
@@ -393,16 +399,17 @@ async function fetchCurrentSnapshot(
   observedAt: number,
   trustRoot: StableWorkshopRegistryBuildTrustRoot,
   lifetimeSignal: AbortSignal,
+  runner: EffectRunner,
 ): Promise<Readonly<{
   snapshot: VerifiedSnapshotBytes;
   /** The current descriptor is byte-identical to the verified LKG pointer. */
   reusedFromLkg: boolean;
 }>> {
   const abortController = new AbortController();
-  const deadline = setTimeout(
-    () => abortController.abort(),
-    NETWORK_DEADLINE_MS,
-  );
+  // One deadline covers both fetches and both bodies.
+  const deadline = fork(timerSleep(NETWORK_DEADLINE_MS).pipe(
+    Effect.andThen(Effect.sync(() => abortController.abort())),
+  ), { runner });
   const abortForLifetime = () => abortController.abort(lifetimeSignal.reason);
   if (lifetimeSignal.aborted) abortForLifetime();
   else {
@@ -550,7 +557,7 @@ async function fetchCurrentSnapshot(
     };
     throw failure;
   } finally {
-    clearTimeout(deadline);
+    deadline.interruptUnsafe();
     lifetimeSignal.removeEventListener('abort', abortForLifetime);
   }
 }
@@ -581,9 +588,8 @@ async function persistVerifiedSnapshotBestEffort(
         indexBytes: snapshot.indexBytes,
       },
     );
-  } catch {
-    // LKG persistence never changes the already accepted in-memory snapshot.
-  }
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- LKG persistence is a best-effort cache and never changes the already accepted in-memory snapshot
+  } catch {}
 }
 
 function resolveFetch(fetchOption: WorkshopRegistryFetch | undefined): WorkshopRegistryFetch {
@@ -648,6 +654,7 @@ export function createWorkshopRegistrySnapshotClient(
   }
   const fetchRegistry = resolveFetch(options.fetch);
   const now = options.now ?? Date.now;
+  const runner = options.runner ?? liveRunner;
   const storage = options.cacheStorage === undefined
     ? getBrowserWorkshopRegistryCacheStorage()
     : options.cacheStorage;
@@ -674,6 +681,7 @@ export function createWorkshopRegistrySnapshotClient(
         observedAt,
         trustRoot,
         lifetimeSignal,
+        runner,
       );
       if (lifetimeSignal.aborted) {
         throw new WorkshopRegistrySnapshotUnavailableError('SNAPSHOT_ABORTED');
@@ -694,9 +702,8 @@ export function createWorkshopRegistrySnapshotClient(
             handle: cached.snapshot.handle,
             source: 'last-known-good',
           });
-        } catch {
-          // A network check must not extend an LKG beyond its signed expiry.
-        }
+          // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- an expired LKG is not served; the network failure below is thrown instead
+        } catch {}
       }
       throw classifySnapshotFailure(error);
     }

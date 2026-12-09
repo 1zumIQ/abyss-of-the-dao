@@ -8,6 +8,7 @@ import { uiMessages } from '@daoyuan/ui/messages';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import { Activity, StrictMode, useEffect, useState, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 
 import type {
   WorkshopConsumerRegistrySessionPort,
@@ -84,15 +85,19 @@ function sessionFactory(initial: WorkshopConsumerRegistrySessionSnapshot = LOADI
 
 type BoundaryProps = Omit<Parameters<typeof WorkshopConsumerRegistrySessionBoundary>[0], 'children'>;
 
+const clock = installEffectTestClock();
+
 function renderRegistry(props: BoundaryProps, { strict = false } = {}) {
   return renderHook(() => useWorkshopConsumerRegistry(), {
     wrapper: ({ children }: Readonly<{ children: ReactNode }>) => {
       const boundary = (
-        <ToastProvider>
-          <LocaleProvider>
-            <WorkshopConsumerRegistrySessionBoundary {...props}>{children}</WorkshopConsumerRegistrySessionBoundary>
-          </LocaleProvider>
-        </ToastProvider>
+        <clock.Provider>
+          <ToastProvider>
+            <LocaleProvider>
+              <WorkshopConsumerRegistrySessionBoundary {...props}>{children}</WorkshopConsumerRegistrySessionBoundary>
+            </LocaleProvider>
+          </ToastProvider>
+        </clock.Provider>
       );
       return strict ? <StrictMode>{boundary}</StrictMode> : boundary;
     },
@@ -275,11 +280,9 @@ describe('WorkshopConsumerRegistrySessionBoundary under a preserved tree', () =>
 describe('WorkshopConsumerRegistrySessionBoundary retention', () => {
   afterEach(() => {
     cleanup();
-    vi.useRealTimers();
   });
 
   function retainedBoundary() {
-    vi.useFakeTimers();
     const factory = sessionFactory(CURRENT);
     const mount = (scopeKey: string | null) => renderRegistry({
       createSession: factory.createSession,
@@ -292,10 +295,11 @@ describe('WorkshopConsumerRegistrySessionBoundary retention', () => {
   it('keeps the connected session when the same identity returns within the grace period', async () => {
     const { factory, mount } = retainedBoundary();
     mount('account-a').unmount();
-    await act(async () => vi.advanceTimersByTimeAsync(999));
+    await clock.advance(999);
 
     const returned = mount('account-a');
-    await act(async () => vi.advanceTimersByTimeAsync(5_000));
+    await clock.advance(5_000);
+    await settle();
 
     expect(returned.result.current.status).toBe('ready');
     expect(factory.sessions).toHaveLength(1);
@@ -305,7 +309,7 @@ describe('WorkshopConsumerRegistrySessionBoundary retention', () => {
   it('releases the session once the grace period ends, so the next boundary starts another', async () => {
     const { factory, mount } = retainedBoundary();
     mount('account-a').unmount();
-    await act(async () => vi.advanceTimersByTimeAsync(1_000));
+    await clock.advance(1_000);
 
     expect(factory.sessions[0]?.connected).toBe(false);
     mount('account-a');

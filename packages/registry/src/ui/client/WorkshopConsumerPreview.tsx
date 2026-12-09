@@ -4,6 +4,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@daoyuan/registry/messages';
 
 import { useCallback, useEffect, useState } from 'react';
+import { useEffectRunner } from '@daoyuan/effect-kit/react';
 import { WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID } from '@daoyuan/auth/contracts';
 import { workshopModalAssetCodecV4, type WorkshopModalAssetEnvelopeV4 } from '@daoyuan/domain/modal-asset';
 import { EmbedModalBridge } from '@daoyuan/modal/embed/ui/modal-bridge';
@@ -38,6 +39,7 @@ function ConsumerPreview({ entry, request, sessionRevision, publicPreview }: Pre
   request: typeof fetch; sessionRevision: string;
 }>) {
   const t = useTranslations(registryMessages);
+  const runner = useEffectRunner();
   const [retry, setRetry] = useState(0);
   const [state, setState] = useState<PreviewState>({ kind: 'loading', revision: '', retry: -1 });
   const canonicalPath = entry
@@ -66,7 +68,7 @@ function ConsumerPreview({ entry, request, sessionRevision, publicPreview }: Pre
             : 'error' });
           throw error;
         }
-      });
+      }, undefined, { runner });
       return () => { controller.abort(); dispose(); };
     }
     const path = workshopEntryPreviewApiPath(entry);
@@ -82,7 +84,7 @@ function ConsumerPreview({ entry, request, sessionRevision, publicPreview }: Pre
       if (!controller.signal.aborted) setState({ kind: 'entry', asset, revision, retry });
     }).catch(() => commit({ kind: 'error' }));
     return () => controller.abort();
-  }, [request, canonicalPath, entry, revision, retry]);
+  }, [request, canonicalPath, entry, revision, retry, runner]);
 
   const current = state.revision === revision && state.retry === retry ? state : { kind: 'loading' as const };
   if (current.kind === 'entry' && entry) return (

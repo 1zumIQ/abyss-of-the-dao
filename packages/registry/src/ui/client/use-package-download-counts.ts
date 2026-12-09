@@ -1,7 +1,11 @@
 'use client';
 
+import * as Clock from 'effect/Clock';
 import { useMemo, useSyncExternalStore } from 'react';
 import useSWR from 'swr';
+
+import { useEffectRunner } from '@daoyuan/effect-kit/react';
+import type { EffectRunner } from '@daoyuan/effect-kit/run';
 
 import type { WorkshopConsumerRegistryClient } from '@daoyuan/registry/client';
 import {
@@ -10,9 +14,9 @@ import {
   registryPackageDownloadCountsApiUrl,
 } from '@daoyuan/registry/domain';
 import {
+  createWorkshopDataRetryConfiguration,
   isRetryableWorkshopDataError,
   requestWorkshopData,
-  workshopDataRetryConfiguration,
 } from '@daoyuan/workshop-client/data';
 
 import { useWorkshopConsumerRegistry } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
@@ -39,18 +43,19 @@ class DownloadCountCache {
 
   readonly getSnapshot = () => this.#counts;
 
-  async revalidate(packageIds: readonly string[]) {
+  /** `now` is the wall clock a count's freshness is measured on. */
+  async revalidate(packageIds: readonly string[], now: () => number) {
     const pending = new Set<Promise<void>>();
     const missing: string[] = [];
-    const now = Date.now();
+    const checkedAt = now();
     for (const id of packageIds) {
       const flight = this.#flights.get(id);
       if (flight) pending.add(flight);
-      else if ((this.#counts.get(id)?.expiresAt ?? 0) <= now) missing.push(id);
+      else if ((this.#counts.get(id)?.expiresAt ?? 0) <= checkedAt) missing.push(id);
     }
     for (let offset = 0; offset < missing.length; offset += PackageDownloadCountsMaxItems) {
       const batch = missing.slice(offset, offset + PackageDownloadCountsMaxItems);
-      const flight = this.#loadBatch(batch).finally(() => {
+      const flight = this.#loadBatch(batch, now).finally(() => {
         for (const id of batch) this.#flights.delete(id);
       });
       for (const id of batch) this.#flights.set(id, flight);
@@ -65,7 +70,7 @@ class DownloadCountCache {
     return null;
   }
 
-  async #loadBatch(packageIds: readonly string[]) {
+  async #loadBatch(packageIds: readonly string[], now: () => number) {
     try {
       const { data: { items, asOf } } = await requestWorkshopData(
         registryPackageDownloadCountsApiUrl(packageIds),
@@ -73,7 +78,7 @@ class DownloadCountCache {
         { cache: 'default', credentials: 'omit' },
       );
       const values = new Map(items.map(({ packageId, downloadCount }) => [packageId, downloadCount]));
-      const expiresAt = Math.min(Date.parse(asOf), Date.now()) + COUNT_FRESHNESS_MS;
+      const expiresAt = Math.min(Date.parse(asOf), now()) + COUNT_FRESHNESS_MS;
       this.#publish(packageIds, (id) => ({ value: values.get(id) ?? null, expiresAt }));
     } catch (error) {
       this.#publish(packageIds, () => null);
@@ -103,6 +108,18 @@ function getCache(client: WorkshopConsumerRegistryClient) {
   return cache;
 }
 
+const runnerClocks = new WeakMap<EffectRunner, () => number>();
+
+/** The runner's wall clock, one function per runner so SWR's options stay stable. */
+function runnerWallClock(runner: EffectRunner): () => number {
+  let now = runnerClocks.get(runner);
+  if (!now) {
+    now = () => runner.runSync(Clock.currentTimeMillis);
+    runnerClocks.set(runner, now);
+  }
+  return now;
+}
+
 const subscribeEmpty = () => () => undefined;
 const getEmptyCounts = () => emptyCounts;
 
@@ -118,6 +135,9 @@ export function usePackageDownloadCounts(packageIds: readonly string[]): Readonl
   retry: () => void;
 }> {
   const registry = useWorkshopConsumerRegistry();
+  const runner = useEffectRunner();
+  const now = runnerWallClock(runner);
+  const retryConfiguration = useMemo(() => createWorkshopDataRetryConfiguration(runner), [runner]);
   const cache = registry.registrySnapshotSource ? getCache(registry.consumerRegistry) : null;
   const ids = useMemo(() => [...new Set(packageIds)].sort(), [packageIds]);
   const snapshot = useSyncExternalStore(
@@ -130,8 +150,8 @@ export function usePackageDownloadCounts(packageIds: readonly string[]): Readonl
   // live in the generation's per-ID cache, shared across all selections.
   const { mutate } = useSWR(
     cache && ids.length > 0 ? ['workshop-registry-download-counts', cache.id, ids] : null,
-    () => cache?.revalidate(ids),
-    { ...workshopDataRetryConfiguration, dedupingInterval: 0 },
+    () => cache?.revalidate(ids, now),
+    { ...retryConfiguration, dedupingInterval: 0 },
   );
   const { counts, failed, unlisted } = useMemo(() => {
     const known = new Map<string, number>();
@@ -152,6 +172,7 @@ export function usePackageDownloadCounts(packageIds: readonly string[]): Readonl
     counts,
     failed: failed || (cache === null && registry.status === 'failed'),
     unlisted,
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- a failed retry is shown through `failed`: SWR keeps the read's error and the session its failure state
     retry: () => { void (cache ? mutate() : registry.retry()).catch(() => undefined); },
   };
 }

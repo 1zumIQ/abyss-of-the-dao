@@ -51,7 +51,7 @@ type WorkshopDataRetryConfiguration = Pick<
  * whose wait ends while the page is hidden or offline is dropped; focus and
  * reconnect revalidate instead.
  */
-function createWorkshopDataRetryConfiguration(
+export function createWorkshopDataRetryConfiguration(
   runner: EffectRunner = liveRunner,
 ) {
   return {

@@ -1,10 +1,12 @@
 /** @vitest-environment jsdom */
 
 import { act, renderHook, waitFor } from '@testing-library/react';
+import * as Clock from 'effect/Clock';
 import type { ReactNode } from 'react';
 import { SWRConfig } from 'swr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
+import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 
 import {
   packageDownloadCountsCodec,
@@ -35,7 +37,10 @@ function registrySession(): WorkshopConsumerRegistryContextValue {
 }
 
 let registry: WorkshopConsumerRegistryContextValue;
-let now: number;
+const clock = installEffectTestClock();
+
+/** The wall clock the hooks measure freshness on. */
+const now = () => clock.runner().runSync(Clock.currentTimeMillis);
 
 function createWrapper() {
   const cache = new Map();
@@ -45,16 +50,18 @@ function createWrapper() {
   };
   return function Wrapper({ children }: Readonly<{ children: ReactNode }>) {
     return (
-      <WorkshopConsumerRegistryContext.Provider value={registry}>
-        <SWRConfig value={config}>{children}</SWRConfig>
-      </WorkshopConsumerRegistryContext.Provider>
+      <clock.Provider>
+        <WorkshopConsumerRegistryContext.Provider value={registry}>
+          <SWRConfig value={config}>{children}</SWRConfig>
+        </WorkshopConsumerRegistryContext.Provider>
+      </clock.Provider>
     );
   };
 }
 
 function countResponse(ids: readonly string[], count = 4) {
   return Response.json(packageDownloadCountsCodec.encode({
-    asOf: new Date(now).toISOString(),
+    asOf: new Date(now()).toISOString(),
     items: ids.map((packageId) => ({ packageId, downloadCount: count })),
   }));
 }
@@ -97,50 +104,50 @@ const networkFailure: Reply = () => Promise.reject(new TypeError('Network unavai
 describe('package download count hooks', () => {
   beforeEach(() => {
     registry = registrySession();
-    now = Date.parse('2026-08-23T00:00:00.000Z');
-    vi.spyOn(Date, 'now').mockImplementation(() => now);
     endpoint = countEndpoint();
     vi.stubGlobal('fetch', endpoint.fetch);
   });
 
   afterEach(() => {
-    vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
   describe('public endpoint failures', () => {
     it('retries a 503 twice, each after its Retry-After delay, then stops', async () => {
-      vi.useFakeTimers();
       endpoint.always(() => new Response(null, { status: 503, headers: { 'Retry-After': '4' } }));
       const view = renderHook(() => usePackageDownloadCounts([alpha]), { wrapper: createWrapper() });
+      // The failed read schedules its retry once its response has been handled.
+      const nextRetry = () => act(() => clock.nextWakeUp());
 
-      await act(async () => { await vi.advanceTimersByTimeAsync(3_999); });
+      expect(await nextRetry()).toBe(4_000);
+      await clock.advance(3_999);
       expect(view.result.current.failed).toBe(true);
       expect(endpoint.requests).toHaveLength(1);
-      await act(async () => { await vi.advanceTimersByTimeAsync(1); });
-      expect(endpoint.requests).toHaveLength(2);
-      await act(async () => { await vi.advanceTimersByTimeAsync(4_000); });
-      expect(endpoint.requests).toHaveLength(3);
-      await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+      await clock.advance(1);
+      await waitFor(() => expect(endpoint.requests).toHaveLength(2));
+      expect(await nextRetry()).toBe(4_000);
+      await clock.advance(4_000);
+      await waitFor(() => expect(endpoint.requests).toHaveLength(3));
+      await clock.advance(10_000);
+      await flushPendingUpdates();
       expect(endpoint.requests).toHaveLength(3);
     });
 
     it('leaves a 404 for an explicit retry', async () => {
-      vi.useFakeTimers();
       endpoint.reply(() => new Response(null, { status: 404 }));
       const view = renderHook(() => usePackageDownloadCounts([alpha]), { wrapper: createWrapper() });
 
-      await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
-      expect(view.result.current.failed).toBe(true);
+      await waitFor(() => expect(view.result.current.failed).toBe(true));
+      await clock.advance(10_000);
+      await flushPendingUpdates();
       expect(endpoint.requests).toHaveLength(1);
     });
 
     it('loads the counts on an explicit retry after a 404', async () => {
-      vi.useFakeTimers();
       endpoint.reply(() => new Response(null, { status: 404 }));
       const view = renderHook(() => usePackageDownloadCounts([alpha]), { wrapper: createWrapper() });
-      await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+      await waitFor(() => expect(view.result.current.failed).toBe(true));
 
       await act(async () => { view.result.current.retry(); });
 
@@ -252,7 +259,7 @@ describe('package download count hooks', () => {
         wrapper: createWrapper(), initialProps: { ids: [alpha] },
       });
       await waitFor(() => expect(view.result.current.counts?.get(alpha)).toBe(4));
-      now += 10_000;
+      await clock.advance(10_000);
       view.rerender({ ids: [alpha, beta] });
       await waitFor(() => expect(view.result.current.counts?.get(beta)).toBe(4));
       return view;
@@ -269,7 +276,7 @@ describe('package download count hooks', () => {
 
     it('revalidates only the expired counts', async () => {
       await renderStaggeredCounts();
-      now += 6_000;
+      await clock.advance(6_000);
 
       await act(async () => { window.dispatchEvent(new Event(event)); });
       await flushPendingUpdates();
@@ -279,7 +286,7 @@ describe('package download count hooks', () => {
 
     it('withdraws a count whose refresh fails', async () => {
       const view = await renderStaggeredCounts();
-      now += 6_000;
+      await clock.advance(6_000);
       endpoint.reply(networkFailure);
 
       window.dispatchEvent(new Event(event));

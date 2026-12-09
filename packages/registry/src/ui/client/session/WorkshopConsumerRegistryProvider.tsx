@@ -24,6 +24,9 @@ import {
   createBrowserWorkshopConsumerRegistrySession,
 } from '@daoyuan/registry/client/consumer-session';
 import { useToast } from '@daoyuan/ui/toast';
+import { createLifetime, type TimerSlot } from '@daoyuan/effect-kit/lifetime';
+import { useEffectRunner } from '@daoyuan/effect-kit/react';
+import type { EffectRunner } from '@daoyuan/effect-kit/run';
 import {
   useWorkshopBrowserAuth,
 } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
@@ -63,7 +66,8 @@ implements WorkshopConsumerRegistrySessionPort {
   #unsubscribe: (() => void) | null = null;
   #disconnect: (() => void) | null = null;
   readonly #retainMilliseconds: number;
-  #releaseTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The grace period after the last lease; the session outlives every boundary, so its lifetime never closes. */
+  readonly #release: TimerSlot;
   #connectionLeases = 0;
   #connectionGeneration = 0;
   #sessionRevision = 0;
@@ -84,10 +88,12 @@ implements WorkshopConsumerRegistrySessionPort {
 
   constructor(
     createSession: WorkshopConsumerRegistrySessionFactory,
-    retainMilliseconds = 0,
+    retainMilliseconds: number,
+    runner: EffectRunner,
   ) {
     this.#createSession = createSession;
     this.#retainMilliseconds = retainMilliseconds;
+    this.#release = createLifetime(runner).slot();
   }
 
   /** Whether an unleased session is still connected inside its grace period. */
@@ -111,7 +117,7 @@ implements WorkshopConsumerRegistrySessionPort {
   connect(): () => void {
     this.#connectionLeases += 1;
     this.#connectionGeneration += 1;
-    this.#clearReleaseTimer();
+    this.#release.clear();
     if (!this.#disconnect) {
       this.#disconnect = this.#ensureSession().connect();
     }
@@ -130,11 +136,7 @@ implements WorkshopConsumerRegistrySessionPort {
         this.#releaseNow();
       };
       if (this.#retainMilliseconds > 0) {
-        this.#clearReleaseTimer();
-        this.#releaseTimer = globalThis.setTimeout(
-          release,
-          this.#retainMilliseconds,
-        );
+        this.#release.arm(this.#retainMilliseconds, release);
       } else {
         globalThis.queueMicrotask(release);
       }
@@ -147,7 +149,7 @@ implements WorkshopConsumerRegistrySessionPort {
   }
 
   #releaseNow(): void {
-    this.#clearReleaseTimer();
+    this.#release.clear();
     const disconnectedSession = this.#session;
     const disconnect = this.#disconnect;
     const unsubscribe = this.#unsubscribe;
@@ -158,12 +160,6 @@ implements WorkshopConsumerRegistrySessionPort {
     if (this.#session === disconnectedSession) {
       this.#session = null;
     }
-  }
-
-  #clearReleaseTimer(): void {
-    if (this.#releaseTimer === null) return;
-    globalThis.clearTimeout(this.#releaseTimer);
-    this.#releaseTimer = null;
   }
 
   readonly retry = (): Promise<boolean> => this.#ensureSession().retry();
@@ -260,6 +256,7 @@ export function WorkshopConsumerRegistrySessionBoundary({
 }>) {
   const t = useTranslations(registryMessages);
   const { showToast, closeToast } = useToast();
+  const runner = useEffectRunner();
   const [session] = useState(() => {
     const retained = retainMilliseconds > 0
       ? retainedSessions.get(createSession)
@@ -269,6 +266,7 @@ export function WorkshopConsumerRegistrySessionBoundary({
       : new DeferredWorkshopConsumerRegistrySession(
         createSession,
         retainMilliseconds,
+        runner,
       );
   });
   const snapshot = useSyncExternalStore(
