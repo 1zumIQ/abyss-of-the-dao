@@ -126,7 +126,6 @@ describe('Workshop content of the request catalog', () => {
     await expect(datasets().findEntry(workshopEntryUuid(2), 'lore')).resolves.toMatchObject({ document: sect });
     await expect(datasets().findEntry(workshopEntryUuid(2), 'character')).resolves.toBeNull();
     await expect(datasets().findEntry('v55', 'character')).resolves.toBeNull();
-    await expect(createWorkshopDatasets(null).findEntry(workshopEntryUuid(2), 'lore')).resolves.toBeNull();
     expect(cacheLife).not.toHaveBeenCalled();
   });
 
@@ -155,16 +154,6 @@ describe('Workshop content of the request catalog', () => {
     await expect(datasets().requireIndex('character')).resolves.toBeNull();
     await expect(datasets().findIndex('lore')).resolves.toBeNull();
     expect(cacheLife).not.toHaveBeenCalled();
-  });
-
-  it('publishes nothing on deployment assets', async () => {
-    const assets = createWorkshopDatasets(null);
-    await expect(assets.requireIndex('character')).rejects.toThrow('NEXT_NOT_FOUND');
-    expect(cacheLife).toHaveBeenCalledWith(NEVER_STORED);
-    cacheLife.mockReset();
-    await expect(assets.requireEntry(workshopEntryUuid(1), 'character')).rejects.toThrow('NEXT_NOT_FOUND');
-    expect(cacheLife).toHaveBeenCalledWith(NEVER_STORED);
-    await expect(assets.findIndex('lore')).resolves.toBeNull();
   });
 
   it('drops an entry the Dataset no longer lists', async () => {

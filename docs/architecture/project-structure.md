@@ -125,8 +125,8 @@ entity-set integrity checks, provider cache and fallback. Search does not import
 Content, Data or App source. Content/Data integration retains registered-version
 and entity/index membership validation on generation and consumption.
 
-The configured `#wiki/provider/catalog-search` binding selects Node data loading
-or Cloudflare private ASSETS. Wiki binds resource acquisition; the shared Search
+Wiki reads search resources from the published Wiki Datasets through its
+Dataset reader and binds that acquisition; the shared Search
 implementation verifies and executes it. Publishing maps search hits into knowledge
 responses, stable cursors and public links. The
 `/api/v1/catalog/agent/search` route retains V2 pagination and canonical Markdown
