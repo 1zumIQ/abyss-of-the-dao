@@ -4,7 +4,11 @@
  * only; these rules apply the same contract to the repository's own `*Error`
  * classes, to catch clauses that bind nothing, and to promise rejection
  * handlers (`.catch(fn)` and `.then(onFulfilled, fn)`).
+ *
+ * `no-silent-swallow` is a ratchet (see ../lint-baseline/baseline.mjs) against
+ * catch blocks and rejection handlers that discard a failure.
  */
+import { ratchetRule } from '../lint-baseline/baseline.mjs';
 
 const errorClassName = /Error$/u;
 const builtInErrors = new Set([
@@ -301,11 +305,66 @@ const errorOptions = {
   },
 };
 
+/** Whether an expression evaluates to nothing: `undefined`, `null` or `void x`. */
+function isNothing(node) {
+  return (node.type === 'Identifier' && node.name === 'undefined')
+    || (node.type === 'Literal' && node.value === null && node.regex === undefined && node.bigint === undefined)
+    || (node.type === 'UnaryExpression' && node.operator === 'void');
+}
+
+/**
+ * Whether a rejection handler discards the failure: a function whose body is
+ * empty, only returns nothing, or a reference named `noop`. A handler that
+ * returns a fallback value, logs or rethrows decides something and passes.
+ */
+function discardsRejection(handler) {
+  if (handler.type === 'Identifier') return /^noop$/iu.test(handler.name);
+  if (handler.type === 'MemberExpression') return /^noop$/iu.test(handler.property.name ?? '');
+  if (handler.type !== 'ArrowFunctionExpression' && handler.type !== 'FunctionExpression') return false;
+  if (handler.body.type !== 'BlockStatement') return isNothing(handler.body);
+  return handler.body.body.every((statement) => (
+    statement.type === 'EmptyStatement'
+    || (statement.type === 'ReturnStatement' && (statement.argument === null || isNothing(statement.argument)))
+  ));
+}
+
+/**
+ * A ratchet against failures that disappear (failure reporting contract,
+ * rule 5; Effect ADR, decision 3). A comment does not make a swallow visible
+ * to anyone reading telemetry; handle the failure, log it, or keep the site
+ * behind a disable directive whose reason says why losing it is correct.
+ */
+const noSilentSwallow = ratchetRule({
+  meta: {
+    type: 'problem',
+    docs: {
+      description: 'Disallow catch blocks and promise rejection handlers that discard a failure without handling it.',
+    },
+    messages: {
+      emptyCatch: 'This catch block discards the failure. Handle it, log it at the level it deserves, or disable this line with the reason losing it is correct.',
+      emptyHandler: 'This rejection handler discards the failure. Handle it, log it at the level it deserves, or disable this line with the reason losing it is correct.',
+    },
+  },
+  create(_context, report) {
+    return {
+      CatchClause(node) {
+        if (node.body.body.length === 0) report({ node, messageId: 'emptyCatch' });
+      },
+      CallExpression(node) {
+        const method = calledMethod(node);
+        const handler = method === 'catch' ? node.arguments[0] : method === 'then' ? node.arguments[1] : undefined;
+        if (handler !== undefined && discardsRejection(handler)) report({ node: handler, messageId: 'emptyHandler' });
+      },
+    };
+  },
+});
+
 export const errorCausePlugin = {
   meta: { name: 'daoyuan-errors' },
   rules: {
     'caught-error-cause': caughtErrorCause,
     'error-options': errorOptions,
+    'no-silent-swallow': noSilentSwallow,
   },
 };
 

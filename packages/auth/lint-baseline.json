@@ -1,0 +1,17 @@
+{
+  "daoyuan-effect/no-patched-time": {
+    "src/browser/default-adapters.test.ts": 4,
+    "src/browser/facade.dpop.test.ts": 17,
+    "src/browser/facade.login.test.ts": 17,
+    "src/browser/facade.session.test.ts": 21,
+    "src/browser/facade.workshop.test.ts": 11,
+    "src/external-auth-host/index.test.ts": 5,
+    "src/wiki/client/AuthProvider.test.tsx": 14
+  },
+  "daoyuan-errors/no-silent-swallow": {
+    "src/browser/default-adapters.ts": 7,
+    "src/browser/facade.ts": 4,
+    "src/external-auth-host/index.ts": 2,
+    "src/session/server/index.ts": 1
+  }
+}

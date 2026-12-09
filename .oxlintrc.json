@@ -46,7 +46,9 @@
     "typescript/prefer-as-const": "error",
     "typescript/prefer-namespace-keyword": "error",
     "typescript/triple-slash-reference": "error",
-    "daoyuan-boundaries/path-imports": "error"
+    "daoyuan-boundaries/path-imports": "error",
+    "daoyuan-effect/no-barrel-import": "error",
+    "daoyuan-effect/no-patched-time": "error"
   },
   "overrides": [
     {
@@ -261,7 +263,41 @@
       ],
       "rules": {
         "preserve-caught-error": "error",
-        "daoyuan-errors/error-options": "error"
+        "daoyuan-errors/error-options": "error",
+        "daoyuan-errors/no-silent-swallow": "error"
+      }
+    },
+    {
+      "files": [
+        "**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"
+      ],
+      "excludeFiles": [
+        "packages/effect-kit/**",
+        "**/*.test.{js,jsx,mjs,ts,tsx,mts,cts}",
+        "**/*.spec.{js,jsx,mjs,ts,tsx,mts,cts}"
+      ],
+      "rules": {
+        "daoyuan-effect/run-through-kit": "error"
+      }
+    },
+    {
+      "files": [
+        "packages/effect-kit/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"
+      ],
+      "excludeFiles": [
+        "**/*.test.{js,jsx,mjs,ts,tsx,mts,cts}",
+        "**/*.spec.{js,jsx,mjs,ts,tsx,mts,cts}"
+      ],
+      "rules": {
+        "daoyuan-effect/no-raw-timers": "error"
+      }
+    },
+    {
+      "files": [
+        "packages/effect-kit/src/timer-port.ts"
+      ],
+      "rules": {
+        "daoyuan-effect/no-raw-timers": "off"
       }
     }
   ],
@@ -271,6 +307,10 @@
     }
   },
   "jsPlugins": [
+    {
+      "name": "daoyuan-effect",
+      "specifier": "./tooling/verification/effect-rules/oxlint-plugin.mjs"
+    },
     {
       "name": "daoyuan-boundaries",
       "specifier": "./tooling/verification/oxlint-boundaries.mjs"

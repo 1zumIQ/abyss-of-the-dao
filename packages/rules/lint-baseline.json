@@ -1,0 +1,6 @@
+{
+  "daoyuan-errors/no-silent-swallow": {
+    "src/dymod-archive/reader.ts": 1,
+    "src/transport/support.ts": 1
+  }
+}

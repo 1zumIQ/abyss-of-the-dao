@@ -133,6 +133,7 @@ describe('monorepo operational safety', () => {
       expect([...files].filter((file) => file.endsWith('/module-boundaries.ts')), task).toEqual([]);
       expect([...files].filter((file) => file.endsWith('/frozen-fixtures.ts')), task).toEqual([]);
       expect([...files].filter((file) => file.endsWith('/knip.workspace.ts')), task).toEqual([]);
+      expect([...files].filter((file) => file.endsWith('/lint-baseline.json')), task).toEqual([]);
       expect(files.has(resolve(root, 'packages/schema/src/text.test.ts')), task).toBe(false);
       expect(files.has(resolve(root, 'packages/applause/vitest-setup.ts')), task).toBe(false);
       for (const testSupport of [
@@ -732,6 +733,13 @@ describe('monorepo operational safety', () => {
       expect(turbo.tasks?.[task]?.inputs, task).toContain('!knip.workspace.ts');
     }
     expect(turbo.tasks?.lint?.inputs).not.toContain('!knip.workspace.ts');
+    // A workspace's lint ratchet baseline is read only by its lint, so a pruned
+    // entry reruns that lint and nothing else.
+    for (const task of ['build', 'build:data', 'transit', 'typecheck', 'test:unit']) {
+      expect(turbo.tasks?.[task]?.inputs, task).toContain('!lint-baseline.json');
+    }
+    expect(appTurbo.scripts.tasks?.['build:script']?.inputs).toContain('!lint-baseline.json');
+    expect(turbo.tasks?.lint?.inputs).not.toContain('!lint-baseline.json');
     expect(turbo.tasks?.lint).toMatchObject({
       dependsOn: ['transit', '^boundaries'],
       inputs: expect.arrayContaining([
@@ -741,6 +749,8 @@ describe('monorepo operational safety', () => {
         '$TURBO_ROOT$/tooling/verification/oxlint-compat.mjs',
         '$TURBO_ROOT$/tooling/verification/typed-rule-parser.mjs',
         '$TURBO_ROOT$/tooling/verification/isolate-state/eslint-plugin.mjs',
+        '$TURBO_ROOT$/tooling/verification/effect-rules/oxlint-plugin.mjs',
+        '$TURBO_ROOT$/tooling/verification/lint-baseline/baseline.mjs',
         '$TURBO_ROOT$/tooling/verification/module-boundaries/app-entries.ts',
         '$TURBO_ROOT$/tooling/verification/module-boundaries/entry-selection.ts',
         '$TURBO_ROOT$/tooling/verification/module-boundaries/package-entries.ts',
