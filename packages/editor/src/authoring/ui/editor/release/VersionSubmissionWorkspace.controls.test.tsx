@@ -22,6 +22,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain';
 
+import { installEffectTestClock } from '../../__fixtures__/effect-test-runner';
 import { messages as dashboardMessages } from '../../dashboard/messages';
 import { messages as authoringMessages } from '../../messages';
 import { DraftEditorShell } from '../DraftEditorShell';
@@ -386,14 +387,14 @@ function createWorkshopServer(initial: Editor) {
 }
 
 let server: ReturnType<typeof createWorkshopServer>;
+const clock = installEffectTestClock();
 
-/** Lets the reads a render or click started reach the screen. */
+/** Lets the reads a render or click started answer and reach the screen. */
 async function settle() {
   await act(async () => {
-    for (let tick = 0; tick < 5 || server.inFlight > 0; tick += 1) {
-      if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(0);
-      else await new Promise((resolve) => { setTimeout(resolve, 0); });
-    }
+    await vi.waitFor(() => {
+      if (server.inFlight > 0) throw new Error(`${server.inFlight} requests are still in flight`);
+    });
   });
 }
 
@@ -411,11 +412,13 @@ async function renderWorkspace(
   prepare?.(server);
   vi.stubGlobal('fetch', server.fetch);
   render(
-    <WorkshopDataProvider>
-      <DraftEditorShell editor={editor}>
-        <VersionSubmissionWorkspace editor={editor} />
-      </DraftEditorShell>
-    </WorkshopDataProvider>,
+    <clock.Provider>
+      <WorkshopDataProvider>
+        <DraftEditorShell editor={editor}>
+          <VersionSubmissionWorkspace editor={editor} />
+        </DraftEditorShell>
+      </WorkshopDataProvider>
+    </clock.Provider>,
   );
   await settle();
 }
@@ -448,7 +451,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -468,7 +470,6 @@ describe('VersionSubmissionWorkspace publication progress', () => {
   });
 
   it('shows the published stage once the lifecycle poll sees publication succeed', async () => {
-    vi.useFakeTimers();
     const publishing = editorModel({
       stage: 'publishing',
       draft: { ...editorModel().draft, frozen: true },
@@ -494,9 +495,7 @@ describe('VersionSubmissionWorkspace publication progress', () => {
       stage: 'published',
       publication: { ...editor.publication!, status: 'succeeded' },
     }));
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5_000);
-    });
+    await clock.advance('5 seconds');
     await settle();
 
     expect(screen.getByRole('list', progress('dashboardStatItems.published'))).toBeVisible();
@@ -659,15 +658,12 @@ describe('VersionSubmissionWorkspace validation', () => {
   });
 
   it('keeps a completed run when a slower shell read that saw it queued arrives later', async () => {
-    vi.useFakeTimers();
     await renderWorkspace();
     const releaseShellRead = server.hold('editor');
     await click(validateButton());
 
     server.recordValidation(passedValidation);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1_500);
-    });
+    await clock.advance(1_500);
     await releaseShellRead();
     await settle();
 
@@ -708,15 +704,15 @@ describe('VersionSubmissionWorkspace validation', () => {
   });
 
   it('exposes stopped polling diagnostics with the read operation after repeated failures', async () => {
-    vi.useFakeTimers();
     await renderWorkspace(editorModel({ validation: queuedValidation }), (workshop) => {
       workshop.fail('run', { status: 503, code: 'SERVICE_UNAVAILABLE', failureId });
     });
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(30_000);
-    });
-    await settle();
+    // The poll reads after 1.5, 2.25 and 3.375 seconds and stops after the third failure.
+    for (const delay of [1_500, 2_250, 3_375]) {
+      await clock.advance(delay);
+      await settle();
+    }
 
     const pollAlert = screen.getByRole('alert');
     expect(pollAlert).toHaveTextContent(t('versionsubmissionworkspace.validationStatusCouldNotBeRefreshedRepeatedly'));
