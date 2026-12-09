@@ -5,9 +5,6 @@ import { runInvocation } from '@daoyuan/monitoring/invocation';
 import { runObservedRequest } from '@daoyuan/monitoring/response-lifecycle';
 
 import {
-  rejectDirectCatalogSearchAssetRequest,
-} from '@/platform/providers/catalog-search-assets';
-import {
   serveCharacterRegistryAsset,
 } from '#wiki/provider/character-registry-asset';
 import {
@@ -139,8 +136,6 @@ async function serveWikiRequest(
   if (ingressResponse) return ingressResponse;
   const shareIngressResponse = await checkShareIngress(request, environment);
   if (shareIngressResponse) return shareIngressResponse;
-  const privateAssetResponse = rejectDirectCatalogSearchAssetRequest(request);
-  if (privateAssetResponse) return privateAssetResponse;
   const missingStaticAssetResponse = rejectMissingStaticAssetRequest(request);
   if (missingStaticAssetResponse) return missingStaticAssetResponse;
   const modalRouteResponse = rejectDirectModalRouteRequest(request);

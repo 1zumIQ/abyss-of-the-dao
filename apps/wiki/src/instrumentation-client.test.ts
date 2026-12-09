@@ -151,7 +151,7 @@ describe('Wiki browser error reporting', () => {
     const cause = new TypeError('Asset transfer interrupted');
     vi.stubGlobal('fetch', vi.fn(async () => { throw cause; }));
     const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const pathname = '/_daoyuan/catalog-modal/v53/characters/fixture.json';
+    const pathname = `/api/v1/catalog/modal/characters/${'c'.repeat(64)}/v53/2.fixture.json`;
     const error = await requestWikiCatalogAssetData(pathname, modalCharacterAssetCodec, {
       sourceVersion: 'v53', revision: 'fixture',
     }).catch((caught: unknown) => caught);

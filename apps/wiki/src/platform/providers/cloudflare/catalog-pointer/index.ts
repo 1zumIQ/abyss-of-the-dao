@@ -124,8 +124,9 @@ export class WikiCatalogPointer extends DurableObject<CatalogPointerEnvironment>
   /**
    * A pointer from the `wiki:current` copy the publication Workflow writes.
    * On first creation nothing is pending: the object serves a new Worker
-   * version, whose Response Store starts empty. Remove the first-creation path
-   * once Preview's pointer lives here; Production has no namespace to adopt.
+   * version, whose Response Store starts empty. Deployed pointers already live
+   * here; first creation still seeds a local namespace's object, and a
+   * rebuilt one, from the copy.
    */
   async #adopt(pending: WikiPageRefreshTarget | null): Promise<PointerState> {
     const json = await this.env.WIKI_DATASETS?.get(wikiDatasetKeys.current, 'text') ?? null;
