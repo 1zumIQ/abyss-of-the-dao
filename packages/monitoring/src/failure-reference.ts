@@ -98,6 +98,33 @@ export function readRayIdHeader(headers: Headers): string | null {
   }
 }
 
+/**
+ * A React render digest: the value vinext returns from React's render
+ * `onError` for a reportable server error. It hashes the error's message and
+ * stack (djb2, as Next.js does) into an unsigned 32-bit decimal. Navigation
+ * signals use named digests (`NEXT_REDIRECT;…`, `NEXT_HTTP_ERROR_FALLBACK;…`)
+ * and are not render digests.
+ */
+export const renderDigestSchema = z.string().regex(/^[0-9]{1,10}$/u);
+
+/**
+ * The render digest a server-rendered error carries, or null. The RSC payload,
+ * the HTML and the browser error boundary's error carry the same value the
+ * framework's `onRequestError` sees on the error, so both sides read it here:
+ * the server records it, and a browser error that carries one was recorded by
+ * the server and is not reported again. The same failure on another request
+ * has the same digest; it identifies the failure, not the occurrence.
+ */
+export function readRenderDigest(error: unknown): string | null {
+  try {
+    if ((typeof error !== 'object' || error === null) && typeof error !== 'function') return null;
+    const parsed = renderDigestSchema.safeParse(Reflect.get(error, 'digest'));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Sentry tags every producer sets with the same meaning, whatever its app. */
 export const DAOYUAN_FAILURE_TAGS = {
   /** This report's failure ID; also the response header and the Workers Logs record. */
@@ -118,6 +145,8 @@ export const DAOYUAN_FAILURE_TAGS = {
   reason: 'daoyuan.reason',
   /** The known state effect: nothing sent, committed, partial or unknown. */
   outcome: 'daoyuan.outcome',
+  /** Render digest of a server-rendered error: the reference its browser error screen shows. */
+  renderDigest: 'daoyuan.render_digest',
 } as const;
 
 export type DaoYuanFailureTagInput = Readonly<Partial<Record<keyof typeof DAOYUAN_FAILURE_TAGS, unknown>>>;
