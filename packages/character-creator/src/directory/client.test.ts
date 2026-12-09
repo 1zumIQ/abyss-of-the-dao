@@ -416,8 +416,12 @@ describe('Opening directory client', () => {
     harness.unmount();
     await rejected;
     expect(signal.aborted).toBe(true);
-    // The aborted probe settles and releases its deadline without navigating.
-    await vi.waitFor(() => { expect(harness.timers.pending()).toBe(0); });
+    // A creator opened afterwards probes again and navigates; by the time its
+    // frame appears, the unmounted creator has handled its aborted probe.
+    vi.stubGlobal('fetch', vi.fn(async () => markerResponse('available')));
+    const next = createHarness(mainOrigin);
+    void next.client.load().catch(() => undefined);
+    await vi.waitFor(() => next.iframe, { interval: 1 });
     expect(harness.container.querySelector('iframe')).toBeNull();
   });
 

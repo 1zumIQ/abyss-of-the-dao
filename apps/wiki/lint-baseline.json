@@ -1,6 +1,5 @@
 {
   "daoyuan-effect/no-patched-time": {
-    "src/app/[locale]/[version]/characters/[name]/_components/PortraitVariantToggle.test.tsx": 1,
     "src/app/api/v1/characters/applause/route.test.ts": 3,
     "src/app/composition/AuthClientComposition.test.tsx": 27,
     "src/app/composition/WikiScrollbarCompatibility.test.tsx": 9,
