@@ -7,6 +7,7 @@ import { getHostLocale } from '@daoyuan/i18n/browser';
 import { termWidgetText } from '../messages';
 import {
   createHostOperationScope,
+  createSurfaceFailureReporter,
   readHostOperationEnding,
   snapshotTavernHelperGlobals,
   type HostOperationScope,
@@ -1768,8 +1769,18 @@ export function uninstall(instanceId?: string): void {
 }
 
 /** Starts an install operation, which `uninstall()` cancels until the install commits an instance. */
+/**
+ * Install failures, such as an unreachable or invalid term index, leave the
+ * page without highlighting. The Console line prints the trace that the
+ * Workshop controller's consented reporter sends as the failure ID.
+ */
+const installFailureReporter = createSurfaceFailureReporter({
+  label: 'DaoYuan Term Widget',
+  start: () => globalThis.window,
+});
+
 function beginInstall(): HostOperationScope {
-  const operation = createHostOperationScope({ operation: 'term widget install' });
+  const operation = createHostOperationScope({ operation: 'term widget install', reporter: installFailureReporter });
   pendingInstalls.add(operation);
   operation.defer(() => {
     pendingInstalls.delete(operation);

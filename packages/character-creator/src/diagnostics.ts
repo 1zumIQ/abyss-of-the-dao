@@ -2,7 +2,8 @@ import type { $ZodIssue as ZodIssue } from 'zod/v4/core';
 import { OpeningRuleError } from '@daoyuan/domain/opening/issues';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import {
-  createHostTraceId, readHostFailure, readHostFailureEvidence, readHostOperationEnding, type HostFailureEvidence,
+  createHostFailureReport, createHostTraceId, createSurfaceFailureReporter, readHostFailure, readHostFailureEvidence, readHostOperationEnding,
+  type HostFailureEvidence, type HostFailureReporter,
 } from '@daoyuan/tavern-runtime/host-operations';
 import { CreatorError, creatorMessageOf, type CreatorMessage, type CreatorMessageKey } from './i18n';
 import { OpeningStorageError } from './persistence/chat-draft';
@@ -24,6 +25,12 @@ export type CreatorFailure = CreatorMessage & Readonly<{
   reason: string;
   outcome: CreatorFailureOutcome;
   diagnostic: string;
+  /**
+   * The trace a reportable failure was logged and reported under: the Console
+   * line's `trace`, the copied report's `trace` and the Sentry event's
+   * `daoyuan.failure_id`. Expected outcomes have none.
+   */
+  failureId?: string;
 }>;
 export type CreatorFeedback = CreatorMessage | CreatorFailure;
 
@@ -43,6 +50,23 @@ const MAX_ZOD_ISSUES = 5;
 export function isCreatorFailure(value: CreatorFeedback | null | undefined): value is CreatorFailure {
   return value !== null && value !== undefined && 'diagnostic' in value;
 }
+
+/**
+ * Reportable Creator failures: the Console line, then the Workshop controller's
+ * consented reporter on the Tavern page, under the trace the panel shows. The
+ * Creator bundle has no SDK and no consent of its own.
+ */
+const surfaceReporter = createSurfaceFailureReporter({
+  label: 'DaoYuan Character Creator',
+  surface: 'character creator',
+  start: () => globalThis.window,
+  diagnostics: () => ({ creatorBuildId: characterCreatorBuildIdentity().buildId }),
+});
+
+/** Reports a host operation's failure when it is a defect rather than an expected outcome. */
+export const creatorHostFailureReporter: HostFailureReporter = (report) => {
+  if (isReportableCreatorFailure(report.error)) surfaceReporter(report);
+};
 
 /** The trace of the host operation each failure ended, for its copyable evidence. */
 const failureTraces = new WeakMap<object, string>();
@@ -79,7 +103,7 @@ function creatorFailureReason(error: unknown, evidence = readHostFailureEvidence
  * Host failures and unexpected errors are defects worth a console report;
  * expected endings, creator checks, rules and storage outcomes are not.
  */
-export function isReportableCreatorFailure(error: unknown): boolean {
+function isReportableCreatorFailure(error: unknown): boolean {
   return isReportableReason(creatorFailureReason(error));
 }
 
@@ -286,9 +310,8 @@ function hostEvidenceLines(error: unknown, evidence: HostFailureEvidence, traceI
 
 /**
  * Keep the original failure as evidence instead of only its localized text.
- * Host failures and unexpected errors are logged locally once, with the trace
- * this diagnostic shows: by their host operation, or here when none reported
- * them. Nothing here sends a remote report.
+ * Host failures and unexpected errors are reported once, with the trace this
+ * diagnostic shows: by their host operation, or here when none reported them.
  */
 export function creatorFailureOf(
   error: unknown,
@@ -303,10 +326,10 @@ export function creatorFailureOf(
   const build = characterCreatorBuildIdentity();
   let traceId = typeof error === 'object' && error !== null ? failureTraces.get(error) : undefined;
   if (traceId === undefined && isReportableReason(reason)) {
-    // No host operation reported this failure, so it is logged here once.
+    // No host operation reported this failure, so it is reported here once.
     traceId = createHostTraceId();
     recordCreatorFailureTrace(error, traceId);
-    console.error(`[DaoYuan Character Creator] ${context.operation} failed [trace=${traceId}]`, error);
+    surfaceReporter(createHostFailureReport({ operation: context.operation, traceId, error }));
   }
   const lines = [
     'DaoYuan Character Creator failure',
@@ -322,5 +345,6 @@ export function creatorFailureOf(
     ...causeChain(error).map((line, index) => `cause.${index + 1}: ${line}`),
   ];
   return { key: message.key, ...(message.params ? { params: message.params } : {}),
-    operation: context.operation, reason, outcome, diagnostic: lines.join('\n') };
+    operation: context.operation, reason, outcome, diagnostic: lines.join('\n'),
+    ...(traceId !== undefined && isReportableReason(reason) ? { failureId: traceId } : {}) };
 }
