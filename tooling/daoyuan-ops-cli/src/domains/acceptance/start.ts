@@ -36,7 +36,7 @@ export default defineOperation(acceptanceStartContract, async (input, context) =
         : { ...('suite' in planned ? { suite: planned.suite } : {}), ...('command' in planned ? { command: planned.command } : {}), planned: true, attempts: [] };
     }
     return { ...base, suites, checks };
-  }));
+  }, context));
   return {
     status: 'passed',
     data: { acceptance: record.id, reopened, candidate: record.candidate, target: record.target, suites: record.suites, checks: Object.keys(record.checks) },
