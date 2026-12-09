@@ -1,8 +1,9 @@
 import 'server-only';
 
 import * as Data from 'effect/Data';
+import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
-import { runPromise } from '@daoyuan/effect-kit/run';
+import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import type { WorkshopWorkflowExecution } from './workflow-start';
@@ -20,6 +21,50 @@ class ScheduledPassBudgetEnded extends Data.TaggedError('ScheduledPassBudgetEnde
   readonly family: ScheduledPassFamily;
   readonly pendingItems: number;
 }> {}
+
+/**
+ * A scheduled pass's budget ran out: the reason its budget signal aborts with.
+ * Work the pass had not started is left for the next pass; a step already
+ * started finishes.
+ */
+class ScheduledPassBudgetExpired extends Data.TaggedError('ScheduledPassBudgetExpired')<{
+  readonly reason: 'pass_budget_expired';
+  readonly budgetMs: number;
+}> {}
+
+export type ScheduledPassBudgetOptions = Readonly<{
+  budgetMs: number;
+  runner?: EffectRunner;
+}>;
+
+/**
+ * Runs one scheduled pass with its budget signal. The budget is a timer on
+ * the runner's clock: when it passes, the signal aborts with
+ * `ScheduledPassBudgetExpired`, so the pass starts no further step and stops
+ * waiting where it waits through `untilPassBudgetEnds`. The pass is awaited to
+ * its end, and the timer is released when it ends.
+ */
+export function runWithinPassBudget(
+  pass: (budget: AbortSignal) => Promise<void>,
+  { budgetMs, runner = liveRunner }: ScheduledPassBudgetOptions,
+): Promise<void> {
+  const bounded = Effect.gen(function* () {
+    // The signal is for the pass's platform calls and checks; the budget fiber is this scope's.
+    const budget = new AbortController();
+    yield* Effect.forkScoped(Effect.sleep(Duration.millis(budgetMs)).pipe(
+      Effect.andThen(Effect.sync(() => budget.abort(new ScheduledPassBudgetExpired({
+        reason: 'pass_budget_expired',
+        budgetMs,
+      })))),
+    ));
+    yield* Effect.tryPromise({
+      try: () => pass(budget.signal),
+      // The pass's failures keep their identity for the entry's own reporting.
+      catch: (cause) => cause,
+    });
+  }).pipe(Effect.scoped, Effect.withSpan('workshop.scheduled-pass'));
+  return runPromise(bounded, { runner });
+}
 
 /** One warning per family the pass budget cut short, so repeated starvation is visible. */
 export function reportPassBudgetEnded(family: ScheduledPassFamily, pendingItems: number): void {
