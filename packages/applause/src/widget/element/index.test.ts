@@ -1,3 +1,10 @@
+/*
+ * This suite keeps Vitest's fake timers: the widget runs on the page window
+ * itself, and its ready deadline and @daoyuan/embed's regional probe and host
+ * (still on platform timers until the widgets workstream moves them) schedule
+ * on that window's timers, which a test cannot hand a virtual clock without
+ * replacing the window the custom element registers on.
+ */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import {
   createApplauseEmbedReadyMessage,

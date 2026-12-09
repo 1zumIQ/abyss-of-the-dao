@@ -21,6 +21,8 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+  // Fake timers stay: the connected widget and @daoyuan/embed's host run on the
+  // page window's platform timers (see src/widget/element/index.test.ts).
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-07-10T12:00:00Z'));
   Object.defineProperties(HTMLElement.prototype, {

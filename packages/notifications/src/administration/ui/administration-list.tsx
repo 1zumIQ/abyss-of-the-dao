@@ -2,6 +2,8 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Ellipsis, Search } from 'lucide-react';
+import * as Effect from 'effect/Effect';
+import { useScopedEffect } from '@daoyuan/effect-kit/react';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@daoyuan/ui/dropdown-menu';
@@ -65,11 +67,10 @@ export function AdministrationSearch({ label, placeholder, value, onCommit, shor
   const [shown, setShown] = useState(value);
   if (value !== shown) { setShown(value); setDraft(value); }
 
-  useEffect(() => {
+  useScopedEffect(() => {
     const next = draft.trim();
-    if (composing || next === value) return;
-    const timer = window.setTimeout(() => onCommit(next), SEARCH_COMMIT_DELAY_MILLISECONDS);
-    return () => window.clearTimeout(timer);
+    if (composing || next === value) return Effect.void;
+    return Effect.sleep(SEARCH_COMMIT_DELAY_MILLISECONDS).pipe(Effect.andThen(Effect.sync(() => onCommit(next))));
   }, [composing, draft, onCommit, value]);
 
   useEffect(() => {
