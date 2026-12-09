@@ -50,6 +50,17 @@ alike.
 - Don't pin a constant to its own literal. Pin it only when it's a shipped or
   persisted contract, and say which.
 
+## Time
+
+- A unit test's duration never depends on the clock, and it never patches the
+  realm's timers. No `vi.useFakeTimers`, `vi.setSystemTime`, real sleeps,
+  `await Promise.resolve()` loops or `vi.getTimerCount()`.
+- Move time through the seam the code has: `TestClock` in `it.effect` tests,
+  `makeTestRunner()` for an owner that takes a runner, `createVirtualTimers()`
+  for an Effect-free entry. See [writing code with Effect](./effect.md#tests).
+- Wait for what the code does (a resolved call, an emitted event, a state a
+  person sees), not for a duration.
+
 ## Game versions
 
 - For behavior involving the default, latest, or all published series, take the

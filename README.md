@@ -55,6 +55,7 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | `packages/wiki-observability` | Wiki server failure logging and request-error records, consented browser failure channel, route failure reporting and Sentry event sanitizer; Wiki binds the Sentry SDK |
 | `packages/monitoring` | Neutral server health/readiness responses and Bearer semantics, browser-safe Sentry destination policy, the shared failure reference (ID, header, Ray ID and `daoyuan.*` tags) and request-lifetime facts, and shared operation tracing and failure-phase diagnostics; Apps supply the environment reader |
 | `packages/http` | Delivery-neutral request mechanisms: bounded bodies, strict JSON bodies, origin parsing and browser-write attestation over the origins a delivery trusts |
+| `packages/effect-kit` | The boundaries between Effect and other code: Promise and callback runners that keep failure identity, span names and abort semantics, `Cause` flattening for reporters, scoped DOM listeners, the React hook for timed work, the `TimerPort` seam for Effect-free entries and virtual-clock test runners; see [writing code with Effect](./docs/development/effect.md) |
 | `packages/crypto` | Reusable SHA-256, Ed25519 verification and signing, and native P-256 operations with their native or fallback selection; see [compatibility](./docs/architecture/compatibility.md#cryptography-ownership) |
 | `apps/notification-worker` | Notification Worker at `/api/notifications*`: registers the Durable Objects and administration entrypoint; no SSR |
 | `packages/notifications` | Notification contracts, Worker backend, notification center UI and notification management (HTTP adapter, page, form and client); Wiki and Workshop mount the center |
@@ -607,6 +608,7 @@ historical readers.
 - [Production status monitoring](./docs/operations/status-monitoring.md)
 - [Sentry source maps for Workers Builds and Scripts releases](./docs/operations/sentry-source-maps.md)
 - [Application errors and Workers logs, traces and issues](./docs/operations/observability.md)
+- [Effect for time, lifecycle and failure ADR](./docs/decisions/2026-12-09-effect-for-time-lifecycle-and-failure.md) and [writing code with Effect](./docs/development/effect.md)
 - [Response Store retention](./docs/operations/response-store-retention.md)
 - [Wiki Dataset operations](./docs/operations/wiki-datasets.md)
 - [Workshop Regex/script resource backfill](./docs/operations/workshop-entry-content-backfill.md)
