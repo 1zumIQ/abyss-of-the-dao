@@ -42,23 +42,29 @@ function durationMs(duration: AgentDuration): number {
  * that settle it are expected not to persist, because the invocation is
  * shutting down. #861's shut-down Script Review and Wiki Generation waits all
  * completed on their replay.
+ *
+ * `now` is the host's clock in milliseconds, which both the deadline and the
+ * check read.
  */
 export async function promptWithDeadline<Schema extends z.ZodObject>(
   step: ThinkWorkflowStep,
   agent: AgentPromptSubmissions,
   name: string,
   options: Readonly<{ prompt: string; output: Schema; timeout: AgentDuration }>,
+  { now = Date.now }: Readonly<{ now?: () => number }> = {},
 ): Promise<z.infer<Schema>> {
-  const deadline = await step.do(`${name}:deadline`, async () => Date.now() + durationMs(options.timeout));
+  const deadline = await step.do(`${name}:deadline`, async () => now() + durationMs(options.timeout));
   try {
     return await step.prompt(name, { ...options, cancelOnTimeout: false });
   } catch (error) {
-    if (agentPromptTimedOut(error) && Date.now() >= deadline) {
+    if (agentPromptTimedOut(error) && now() >= deadline) {
       const { submissionId } = error as Error & Readonly<{ submissionId: string }>;
       try {
         await agent.cancelSubmission(submissionId, AGENT_PROMPT_DEADLINE_REASON);
       } catch {
-        // As in Think, a cancellation that fails, even before it returns, still leaves the timeout to the caller.
+        // Dropped as Think's own cancel-on-timeout drops it: the caller still
+        // gets Think's timeout, which it settles, and has nothing to do with a
+        // cancellation that failed, even before it returned.
       }
     }
     throw error;
