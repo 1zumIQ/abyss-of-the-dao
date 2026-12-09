@@ -113,14 +113,16 @@ describe('Workshop notification administration', () => {
       writeErrorReportingPreference(false);
     });
 
-    /** Opens the announcement to delete it; the server refuses the read, or it never arrives. */
-    async function failOpening(available: boolean, read: 'refused' | 'unreachable' = 'refused') {
+    /** Opens the announcement to delete it; the server refuses the read, fails it, or it never arrives. */
+    async function failOpening(available: boolean, read: 'refused' | 'failed' | 'unreachable' = 'refused') {
       vi.stubGlobal('fetch', async (path: string) => {
         if (path === '/workshop/api/admin/notifications') {
           return Response.json(adminAnnouncementPageCodec.encode({ items: [announcement], total: 1, next: null, now: 2, tabs: { announcements: 1, personal: 0, senders: 0, pausedSenders: 0 } }));
         }
         if (read === 'unreachable') throw new TypeError('Failed to fetch');
-        return Response.json(notificationErrorCodec.encode({ code: 'NOT_FOUND' }), { status: 404, headers: { 'X-Workshop-Failure-Id': failureId } });
+        return read === 'failed'
+          ? Response.json(notificationErrorCodec.encode({ code: 'UNAVAILABLE' }), { status: 503, headers: { 'X-Workshop-Failure-Id': failureId } })
+          : Response.json(notificationErrorCodec.encode({ code: 'NOT_FOUND' }), { status: 404, headers: { 'X-Workshop-Failure-Id': failureId } });
       });
       render(<DiagnosticsUploadAvailability available={available}>
         <NuqsTestingAdapter hasMemory><WorkshopDataProvider scopeKey="admin-session"><WorkshopNotificationAdministration /></WorkshopDataProvider></NuqsTestingAdapter>
@@ -135,13 +137,24 @@ describe('Workshop notification administration', () => {
     it('sends the failure under the server failure ID its copied report shows once diagnostics are on', async () => {
       const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
       setWorkshopClientRemoteReporter(reporter);
-      const diagnostics = await failOpening(true);
+      const diagnostics = await failOpening(true, 'failed');
       expect(diagnostics).toHaveTextContent(`Diagnostic ID: ${failureId}`);
 
       await act(async () => { fireEvent.click(within(diagnostics).getByRole('switch', { name: diagnosticsCopy.send })); });
 
       await waitFor(() => expect(reporter.reports).toHaveLength(1));
       expect(reporter.reports[0]?.failure).toMatchObject({ failureId, subsystem: 'administration', operation: 'notification_request' });
+    });
+
+    it('keeps a refused request copy-only, even with diagnostics on', async () => {
+      writeErrorReportingPreference(true);
+      const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
+      setWorkshopClientRemoteReporter(reporter);
+      const diagnostics = await failOpening(true);
+
+      expect(diagnostics).toHaveTextContent(`Diagnostic ID: ${failureId}`);
+      expect(within(diagnostics).queryByRole('switch')).not.toBeInTheDocument();
+      expect(reporter.reports).toEqual([]);
     });
 
     it('shows an unreachable request under the browser ID its automatic report carries', async () => {

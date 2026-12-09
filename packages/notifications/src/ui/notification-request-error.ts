@@ -80,8 +80,11 @@ export type NotificationFailureHandle = Readonly<{
   failureId: string | null;
   /** When the failure was first described, in epoch milliseconds. */
   occurredAt: number;
-  /** Sends this failure once the user turns diagnostics on; nothing is sent before. */
-  upload: DiagnosticsUpload;
+  /**
+   * Sends this failure once the user turns diagnostics on; nothing is sent
+   * before. Null when the app cannot send it.
+   */
+  upload: DiagnosticsUpload | null;
 }>;
 
 /** The copied report's facts; the app adds its own identity, runtime and release. */
@@ -99,7 +102,16 @@ export type NotificationFailureReporting = NotificationFailureRecorder & Readonl
   format(input: NotificationFailureReportInput): string;
 }>;
 
-export function isUnexpectedNotificationFailure(error: NotificationRequestError): boolean {
+/**
+ * Whether the browser reports this failure: an unexpected one the notification
+ * server did not already record under its own failure ID. Only these can be
+ * sent on request.
+ */
+export function isBrowserReportedNotificationFailure(error: NotificationRequestError): boolean {
+  return error.failureId === null && isUnexpectedNotificationFailure(error);
+}
+
+function isUnexpectedNotificationFailure(error: NotificationRequestError): boolean {
   if (error.stage === 'response') return true;
   if (error.status !== null && error.status >= 500) return true;
   // A read that cannot reach the server is ordinary offline state; a write is not.

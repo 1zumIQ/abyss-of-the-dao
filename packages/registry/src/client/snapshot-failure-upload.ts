@@ -15,7 +15,7 @@ const RETAINED_UPLOADS = 8;
  */
 export function rememberSnapshotFailureUpload(error: unknown, context: WorkshopClientFailureContext): string | null {
   const handle = workshopClientFailureHandle(error, context);
-  if (handle.failureId === null) return null;
+  if (handle.failureId === null || handle.upload === null) return handle.failureId;
   uploads.delete(handle.failureId);
   uploads.set(handle.failureId, handle.upload);
   if (uploads.size > RETAINED_UPLOADS) uploads.delete(uploads.keys().next().value!);

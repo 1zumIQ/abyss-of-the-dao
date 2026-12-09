@@ -44,8 +44,7 @@ export function LocalPreviewCopyFailureButton({ failure, label, idleIcon }: Read
 const UPLOAD_OUTCOME_ORDER: readonly DiagnosticsUploadOutcome[] = ['failed', 'unavailable', 'unconfirmed', 'recorded', 'sent'];
 
 /** One send for every reported failure a notice shows; null when none can be sent. */
-function combinedUpload(failures: readonly WorkshopLocalPreviewFailureDetails[]): DiagnosticsUpload | null {
-  const uploads = failures.flatMap((failure) => failure.upload ? [failure.upload] : []);
+function combinedUpload(uploads: readonly DiagnosticsUpload[]): DiagnosticsUpload | null {
   if (uploads.length <= 1) return uploads[0] ?? null;
   return async () => {
     const outcomes = await Promise.all(uploads.map((upload) => upload()));
@@ -53,16 +52,35 @@ function combinedUpload(failures: readonly WorkshopLocalPreviewFailureDetails[])
   };
 }
 
+function sameUploads(left: readonly DiagnosticsUpload[], right: readonly DiagnosticsUpload[]): boolean {
+  return left.length === right.length && left.every((upload, index) => upload === right[index]);
+}
+
+/**
+ * The combined send, kept while the notice shows the same failures: the switch
+ * sends again whenever its upload changes, so a re-render must not replace it.
+ */
+function useCombinedUpload(failures: readonly WorkshopLocalPreviewFailureDetails[]): DiagnosticsUpload | null {
+  const uploads = failures.flatMap((failure) => failure.upload ? [failure.upload] : []);
+  const [combined, setCombined] = useState(() => ({ uploads, upload: combinedUpload(uploads) }));
+  if (sameUploads(combined.uploads, uploads)) return combined.upload;
+  const next = { uploads, upload: combinedUpload(uploads) };
+  setCombined(next);
+  return next.upload;
+}
+
 /**
  * The per-failure send of a Local Preview notice. Toasts render in a host
  * outside the app's tree, so the caller reads the deployment's availability.
+ * In a toast it belongs in the actions: an urgent toast's description is also
+ * mounted in a hidden announcement, which would send the failure again.
  */
 export function LocalPreviewFailureUploadSwitch({ failure, available }: Readonly<{
   failure: WorkshopLocalPreviewFailureDetails | readonly WorkshopLocalPreviewFailureDetails[];
   available: boolean;
 }>) {
-  const failures = 'length' in failure ? failure : [failure];
-  return <FailureUploadSwitch available={available} upload={combinedUpload(failures)} />;
+  const upload = useCombinedUpload('length' in failure ? failure : [failure]);
+  return <FailureUploadSwitch available={available} upload={upload} />;
 }
 
 export function WorkshopPreviewFailureNotices({
@@ -100,13 +118,14 @@ export function WorkshopPreviewFailureNotices({
       message: registryActive
         ? t("preview_directory_temporarily_unavailable")
         : t("preview_action_incomplete"),
-      description: <>
-        {errors
-          .map((error) => presentMessage(error.message, locale))
-          .join(locale === 'zh' ? '；' : ' ')}
+      description: errors
+        .map((error) => presentMessage(error.message, locale))
+        .join(locale === 'zh' ? '；' : ' '),
+      // Actions, unlike the description, stay out of the warning's screen-reader announcement.
+      actions: <>
         <LocalPreviewFailureUploadSwitch available={uploadAvailable} failure={failures} />
+        <LocalPreviewCopyFailureButton failure={failures} />
       </>,
-      actions: <LocalPreviewCopyFailureButton failure={failures} />,
       tone: 'warning',
       persistent: true,
       onDismiss: () => setDismissed([registryError, actionError]),
