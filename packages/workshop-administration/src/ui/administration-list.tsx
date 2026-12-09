@@ -10,6 +10,7 @@ import {
   DropdownMenuTrigger,
 } from '@daoyuan/ui/dropdown-menu';
 import type { MobileShellSearchRegistration } from '@daoyuan/ui/mobile-shell';
+import * as Effect from 'effect/Effect';
 import { ChevronRight, Copy, Ellipsis, Search } from 'lucide-react';
 import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
@@ -22,6 +23,7 @@ import {
   type ReactNode,
 } from 'react';
 
+import { useScopedEffect } from '@daoyuan/effect-kit/react';
 import {
   WORKSHOP_ADMIN_SEARCH_MAX_CHARS,
   workshopAdminSearchSchemaV1,
@@ -107,13 +109,12 @@ export function useAdministrationSearch({
   const parsed = workshopAdminSearchSchemaV1.safeParse(draft);
   const next = parsed.success && parsed.data !== value ? parsed.data : null;
   const href = next === null ? null : hrefFor(next);
-  useEffect(() => {
-    if (next === null || href === null) return;
-    const timer = window.setTimeout(() => {
+  useScopedEffect(() => {
+    if (next === null || href === null) return Effect.void;
+    return Effect.sleep(SEARCH_COMMIT_DELAY_MILLISECONDS).pipe(Effect.andThen(Effect.sync(() => {
       setSent(next);
       router.replace(href, { scroll: false });
-    }, SEARCH_COMMIT_DELAY_MILLISECONDS);
-    return () => window.clearTimeout(timer);
+    })));
   }, [href, next, router]);
 
   return useMemo(() => ({

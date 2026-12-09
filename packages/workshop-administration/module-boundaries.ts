@@ -28,6 +28,7 @@ export default {
       'content.wiki-dataset.visibility',
       'content.wiki-dataset',
       'content.workshop-identity',
+      'effect-kit.react',
       'i18n.core',
       'i18n.react',
       'ui.app-entrance',
