@@ -164,7 +164,6 @@ describe('Wiki request error records', () => {
 
     await reader.cancel();
     await pending;
-    await new Promise((resolve) => setTimeout(resolve, 0));
     reportLate();
     await vi.waitFor(() => expect(errors).toHaveBeenCalledOnce());
 

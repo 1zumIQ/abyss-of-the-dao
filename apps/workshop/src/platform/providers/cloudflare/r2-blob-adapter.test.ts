@@ -14,6 +14,7 @@ import {
   WorkshopBlobProtocolError,
 } from '@daoyuan/blob/workshop/server/errors';
 import type { WorkshopR2RuntimeConfig } from '@daoyuan/blob/workshop/server/r2-runtime-config';
+import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 
 const config = Object.freeze({
   environment: 'preview',
@@ -76,31 +77,31 @@ function bucket(
 
 describe('Workshop R2 Blob adapter', () => {
   it('does not release a reusable-pathname deletion while the R2 mutation is in flight', async () => {
-    vi.useFakeTimers();
+    const test = makeTestRunner();
     try {
       let complete!: () => void;
       const mutation = new Promise<void>((resolve) => { complete = resolve; });
       const platform = createWorkshopR2BlobPlatform(config, {
         public: bucket(),
         private: bucket({ delete: () => mutation }),
-      });
+      }, { runner: test.runner });
       const settled = vi.fn();
       const pathname = 'packages/fixture/reusable.json' as ServerOwnedBlobPathname;
       const deleting = platform.privateStore.delete(pathname, { waitForCompletion: true })
         .then(settled, settled);
 
-      await vi.advanceTimersByTimeAsync(45_000);
+      await test.advance('45 seconds');
       expect(settled).not.toHaveBeenCalled();
       complete();
       await deleting;
       expect(settled).toHaveBeenCalledExactlyOnceWith(undefined);
     } finally {
-      vi.useRealTimers();
+      await test.dispose();
     }
   });
 
   it('waits for an issued Publication PUT instead of leaving it active after a local timeout', async () => {
-    vi.useFakeTimers();
+    const test = makeTestRunner();
     try {
       const pathname = 'packages/fixture/artifact.dymod' as ServerOwnedBlobPathname;
       let finish!: (result: R2Object) => void;
@@ -108,7 +109,7 @@ describe('Workshop R2 Blob adapter', () => {
       const platform = createWorkshopR2BlobPlatform(config, {
         public: bucket(),
         private: bucket({ put: () => mutation }),
-      });
+      }, { runner: test.runner });
       const settled = vi.fn();
       const pending = platform.privateStore.put({
         pathname,
@@ -118,13 +119,13 @@ describe('Workshop R2 Blob adapter', () => {
         maximumSizeInBytes: 4,
         waitForCompletion: true,
       }).then(settled, settled);
-      await vi.advanceTimersByTimeAsync(45_000);
+      await test.advance('45 seconds');
       expect(settled).not.toHaveBeenCalled();
       finish(object(pathname));
       await pending;
       expect(settled).toHaveBeenCalledWith(expect.objectContaining({ pathname, etag: 'etag-v1' }));
     } finally {
-      vi.useRealTimers();
+      await test.dispose();
     }
   });
 
@@ -154,7 +155,7 @@ describe('Workshop R2 Blob adapter', () => {
   });
 
   it('reports partial byte progress when an R2 body times out', async () => {
-    vi.useFakeTimers();
+    const test = makeTestRunner();
     try {
       const pathname = 'packages/fixture/object.json' as ServerOwnedBlobPathname;
       const platform = createWorkshopR2BlobPlatform(config, {
@@ -167,7 +168,7 @@ describe('Workshop R2 Blob adapter', () => {
           }),
         }),
         private: bucket(),
-      });
+      }, { runner: test.runner });
       const read = await platform.publicStore.get(pathname, { bodyTimeoutMs: 100 });
       const pending = expect(new Response(read!.stream).arrayBuffer()).rejects.toMatchObject({
         code: 'WORKSHOP_BLOB_BODY_TIMEOUT',
@@ -175,15 +176,15 @@ describe('Workshop R2 Blob adapter', () => {
         declaredSizeInBytes: 4,
         bytesRead: 2,
       });
-      await vi.advanceTimersByTimeAsync(100);
+      await test.advance(100);
       await pending;
     } finally {
-      vi.useRealTimers();
+      await test.dispose();
     }
   });
 
   it('settles consumer cancellation without waiting for a stalled R2 body cancel', async () => {
-    vi.useFakeTimers();
+    const test = makeTestRunner();
     try {
       const pathname = 'packages/fixture/object.json' as ServerOwnedBlobPathname;
       const sourceCancel = vi.fn(() => new Promise<void>(() => undefined));
@@ -195,36 +196,38 @@ describe('Workshop R2 Blob adapter', () => {
           }),
         }),
         private: bucket(),
-      });
+      }, { runner: test.runner });
       const read = await platform.publicStore.get(pathname, { bodyTimeoutMs: 100 });
 
       await read!.stream.cancel('consumer done');
-      expect(sourceCancel).toHaveBeenCalledWith('consumer done');
-      expect(vi.getTimerCount()).toBe(0);
+      // The cancel released the body deadline: passing it cancels nothing more.
+      await test.advance(100);
+      expect(sourceCancel).toHaveBeenCalledExactlyOnceWith('consumer done');
     } finally {
-      vi.useRealTimers();
+      await test.dispose();
     }
   });
 
   it('releases the body deadline and caller signal when an R2 body overflows', async () => {
-    vi.useFakeTimers();
+    const test = makeTestRunner();
     try {
       const pathname = 'packages/fixture/object.json' as ServerOwnedBlobPathname;
       const { signal } = new AbortController();
       const added = vi.spyOn(signal, 'addEventListener');
       const removed = vi.spyOn(signal, 'removeEventListener');
+      const sourceCancel = vi.fn(() => new Promise<void>(() => undefined));
       const platform = createWorkshopR2BlobPlatform(config, {
         public: bucket({
           get: async () => ({
             ...object(pathname),
             body: new ReadableStream<Uint8Array>({
               start(controller) { controller.enqueue(new Uint8Array(5)); },
-              cancel: () => new Promise<void>(() => undefined),
+              cancel: sourceCancel,
             }),
           }),
         }),
         private: bucket(),
-      });
+      }, { runner: test.runner });
       const read = await platform.publicStore.get(pathname, { bodyTimeoutMs: 100, signal });
 
       await expect(new Response(read!.stream).arrayBuffer()).rejects.toMatchObject({
@@ -232,12 +235,14 @@ describe('Workshop R2 Blob adapter', () => {
         declaredSizeInBytes: 4,
         bytesRead: 5,
       });
-      expect(vi.getTimerCount()).toBe(0);
+      // The overflow released the body deadline: passing it cancels nothing more.
+      await test.advance(100);
+      expect(sourceCancel).toHaveBeenCalledOnce();
       expect(added).toHaveBeenCalled();
       expect(removed.mock.calls.map(([, listener]) => listener))
         .toEqual(added.mock.calls.map(([, listener]) => listener));
     } finally {
-      vi.useRealTimers();
+      await test.dispose();
     }
   });
 

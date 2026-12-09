@@ -58,6 +58,7 @@
     "@daoyuan/content": "workspace:*",
     "@daoyuan/crypto": "workspace:*",
     "@daoyuan/data": "workspace:*",
+    "@daoyuan/effect-kit": "workspace:*",
     "@daoyuan/embed": "workspace:*",
     "@daoyuan/http": "workspace:*",
     "@daoyuan/i18n": "workspace:*",

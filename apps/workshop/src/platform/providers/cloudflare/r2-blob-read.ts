@@ -1,5 +1,10 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+import * as Fiber from 'effect/Fiber';
+
+import { fork, liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
+
 import {
   workshopPublicDownloadUrl,
 } from '@daoyuan/domain/assets/object-url';
@@ -27,40 +32,37 @@ export type WorkshopR2Buckets = Readonly<{
   private: R2Bucket;
 }>;
 
-function timeoutHandle(callback: () => void, milliseconds: number) {
-  const handle = setTimeout(callback, milliseconds);
-  if (typeof handle === 'object' && 'unref' in handle) handle.unref();
-  return handle;
-}
-
 function abortError(signal: AbortSignal): Error {
   return signal.reason instanceof Error
     ? signal.reason
     : new DOMException('Operation aborted', 'AbortError');
 }
 
+/**
+ * Runs one R2 call under the operation deadline and the caller's signal. R2
+ * calls take no signal, so a call past either keeps running in the platform;
+ * the caller stops waiting for it.
+ */
 export async function runWorkshopR2Bounded<Result>(
   signal: AbortSignal | undefined,
   operation: () => Promise<Result>,
+  runner: EffectRunner = liveRunner,
 ): Promise<Result> {
   if (signal?.aborted) throw abortError(signal);
-  let timeout: ReturnType<typeof setTimeout> | undefined;
-  let abort: (() => void) | undefined;
-  const boundary = new Promise<never>((_, reject) => {
-    timeout = timeoutHandle(
-      () => reject(new WorkshopBlobOperationTimeoutError()),
-      WORKSHOP_R2_OPERATION_TIMEOUT_MS,
-    );
-    if (signal) {
-      abort = () => reject(abortError(signal));
-      signal.addEventListener('abort', abort, { once: true });
-    }
-  });
+  const bounded = Effect.tryPromise({
+    try: () => operation(),
+    // The provider's rejection stays as raised.
+    catch: (cause) => cause,
+  }).pipe(Effect.timeoutOrElse({
+    duration: WORKSHOP_R2_OPERATION_TIMEOUT_MS,
+    orElse: () => Effect.fail(new WorkshopBlobOperationTimeoutError()),
+  }));
   try {
-    return await Promise.race([operation(), boundary]);
-  } finally {
-    if (timeout !== undefined) clearTimeout(timeout);
-    if (signal && abort) signal.removeEventListener('abort', abort);
+    return await runPromise(bounded, { runner, ...(signal === undefined ? {} : { signal }) });
+  } catch (error) {
+    // An aborted caller sees its own reason, or an AbortError.
+    if (signal?.aborted && error === signal.reason) throw abortError(signal);
+    throw error;
   }
 }
 
@@ -116,6 +118,7 @@ function monitorBody(
   expectedBytes: number,
   signal: AbortSignal | undefined,
   bodyTimeoutMs: number | undefined,
+  runner: EffectRunner,
 ): ReadableStream<Uint8Array> {
   if (
     bodyTimeoutMs !== undefined
@@ -126,12 +129,13 @@ function monitorBody(
   const reader = source.getReader();
   let bytes = 0;
   let settled = false;
-  let timeout: ReturnType<typeof setTimeout> | undefined;
+  let deadline: Fiber.Fiber<void> | undefined;
   let abort: (() => void) | undefined;
   // Every terminal path releases the body deadline and the caller's signal.
   const settle = () => {
     settled = true;
-    if (timeout !== undefined) clearTimeout(timeout);
+    if (deadline !== undefined) runner.runFork(Fiber.interrupt(deadline));
+    deadline = undefined;
     if (signal && abort) signal.removeEventListener('abort', abort);
   };
   // Cancellation is provider cleanup, not part of the caller's body deadline:
@@ -156,13 +160,12 @@ function monitorBody(
         signal.addEventListener('abort', abort, { once: true });
       }
       if (bodyTimeoutMs !== undefined) {
-        timeout = timeoutHandle(
-          () => fail(Object.assign(new WorkshopBlobBodyTimeoutError(bodyTimeoutMs), {
+        deadline = fork(Effect.sleep(bodyTimeoutMs).pipe(Effect.andThen(Effect.sync(() => (
+          fail(Object.assign(new WorkshopBlobBodyTimeoutError(bodyTimeoutMs), {
             declaredSizeInBytes: expectedBytes,
             bytesRead: bytes,
-          })),
-          bodyTimeoutMs,
-        );
+          }))
+        )))), { runner });
       }
     },
     async pull(controller) {
@@ -211,6 +214,7 @@ export function createWorkshopR2ReadStore<Access extends WorkshopBlobAccess>(
   access: Access,
   bucket: R2Bucket,
   config: WorkshopR2RuntimeConfig,
+  runner: EffectRunner = liveRunner,
 ): Pick<WorkshopBlobStorePort<Access>, 'access' | 'head' | 'get'> {
   return Object.freeze({
     access,
@@ -218,6 +222,7 @@ export function createWorkshopR2ReadStore<Access extends WorkshopBlobAccess>(
       const object = await runWorkshopR2Bounded(
         options?.signal,
         () => bucket.head(pathname),
+        runner,
       );
       return object === null
         ? null
@@ -227,6 +232,7 @@ export function createWorkshopR2ReadStore<Access extends WorkshopBlobAccess>(
       const object = await runWorkshopR2Bounded(
         options?.signal,
         () => bucket.get(pathname),
+        runner,
       );
       if (object === null) return null;
       const metadata = mapWorkshopR2Metadata(object, access, config, pathname);
@@ -237,6 +243,7 @@ export function createWorkshopR2ReadStore<Access extends WorkshopBlobAccess>(
           object.size,
           options?.signal,
           options?.bodyTimeoutMs,
+          runner,
         ),
       }) as WorkshopBlobRead<Access>;
     },
