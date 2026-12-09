@@ -44,12 +44,6 @@ describe('Workshop Tavern character script synchronization', () => {
     return { host, capture, loadedCard };
   }
 
-  /** Lets Helper's scheduled save start, so the loaded card leads the stored one. */
-  async function startHelperSave(): Promise<void> {
-    await Promise.resolve();
-    await Promise.resolve();
-  }
-
   it.each([
     ['an undefined value', { tick: 1, pending: undefined }],
     ['a non-finite number', { tick: 1, ratio: Number.NaN }],
@@ -70,8 +64,9 @@ describe('Workshop Tavern character script synchronization', () => {
     const { host, capture } = hostWith([script(id, { content })]);
     const release = host.helper.holdSaves();
     try {
+      const held = host.helper.nextHeldSave();
       host.helper.replaceScriptData(id, { tick: 1 });
-      await startHelperSave();
+      await held;
       await expect(capture()).resolves.toMatchObject({ synchronized: true, unusableItems: [{ position: 1 }] });
     } finally { release(); await host.helper.settle(); }
   });
@@ -80,8 +75,9 @@ describe('Workshop Tavern character script synchronization', () => {
     const { host, capture } = hostWith([script(id), script(otherId)]);
     const release = host.helper.holdSaves();
     try {
+      const held = host.helper.nextHeldSave();
       host.helper.setEnabled(otherId, false);
-      await startHelperSave();
+      await held;
       await expect(capture()).resolves.toMatchObject({
         synchronized: false,
         rawTrees: [script(id), script(otherId)],

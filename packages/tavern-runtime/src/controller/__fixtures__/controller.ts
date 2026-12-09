@@ -205,6 +205,8 @@ export function createHarness(
     now?: () => number;
     createRegexId?: () => string;
     createScriptId?: () => string;
+    /** The clock of the controller's host deadlines; tests that move it pass virtual timers. */
+    timers?: ControllerOptions['timers'];
   }> = {},
 ) {
   let nextId = 0;
@@ -217,6 +219,7 @@ export function createHarness(
   ));
   /** The verified states handed to the runtime refresh, in order. */
   const runtimeRefreshes: AppliedRuntimeState[] = [];
+  const awaitingEmission: ((event: WorkshopTavernHostMessage) => void)[] = [];
   const harness = {
     adapter,
     emitted: [] as WorkshopTavernHostMessage[],
@@ -226,8 +229,16 @@ export function createHarness(
     refreshRuntime: async (_state: AppliedRuntimeState): Promise<void> => undefined,
     controller: null as unknown as WorkshopTavernController,
     send: async (message: WorkshopTavernFrameMessage) => {
-      await harness.controller.handle(message, (event) => harness.emitted.push(event));
+      await harness.controller.handle(message, (event) => {
+        harness.emitted.push(event);
+        for (const resolve of awaitingEmission.splice(0)) resolve(event);
+      });
     },
+    /**
+     * Resolves with the next message the controller emits, for one that an
+     * earlier action emits while it is still running, such as at a deadline.
+     */
+    nextEmitted: () => new Promise<WorkshopTavernHostMessage>((resolve) => { awaitingEmission.push(resolve); }),
   };
   harness.controller = new WorkshopTavernController({
     adapter,
@@ -241,6 +252,7 @@ export function createHarness(
     createRegexId: options.createRegexId,
     createScriptId: options.createScriptId,
     now: options.now,
+    timers: options.timers,
     onApplySucceeded: async (state) => {
       runtimeRefreshes.push(state);
       await harness.refreshRuntime(state);

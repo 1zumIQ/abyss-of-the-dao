@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { createObservedTimers } from './__fixtures__/observed-timers';
 import { createSillyTavernEmitter } from './__fixtures__/silly-tavern-emitter';
 import { waitForHostState } from './deadline';
 import { createHostOperationScope } from './scope';
@@ -8,7 +9,6 @@ import { connectTavernHost } from './tavern-host';
 const installedKeys = ['SillyTavern', 'TavernHelper', 'eventEmit', 'fetch', 'toastr', 'Mvu'] as const;
 
 afterEach(() => {
-  vi.useRealTimers();
   for (const key of installedKeys) { Reflect.deleteProperty(window, key); Reflect.deleteProperty(window.parent, key); }
   document.body.replaceChildren();
 });
@@ -203,13 +203,13 @@ describe('Tavern host connection', () => {
   });
 
   it('names each read in its timeout and cancels the request', async () => {
-    vi.useFakeTimers();
+    const timers = createObservedTimers();
     const tavern = installTavern();
     const host = connectTavernHost(window, { readTimeoutMs: 50 });
-    const scope = createHostOperationScope({ operation: 'opening start' });
+    const scope = createHostOperationScope({ operation: 'opening start', timers: timers.port });
     const read = expect(host.readChatFile(scope, { characterName: 'card', chatId: 'chat-one', avatar: 'card.png' }))
       .rejects.toMatchObject({ reason: 'host-operation-timeout', hostOperation: 'readChatFile', timeoutMs: 50 });
-    await vi.advanceTimersByTimeAsync(50);
+    timers.advance(50);
     await read;
     expect(tavern.fetch.mock.calls[0]?.[1].signal?.aborted).toBe(true);
     expect(scope.ended).toBe(false);
@@ -232,15 +232,15 @@ describe('Tavern host connection', () => {
   });
 
   it('lets a slow generation finish with the active streaming preference', async () => {
-    vi.useFakeTimers();
+    const timers = createObservedTimers();
     const tavern = installTavern();
     tavern.context.chatCompletionSettings.stream_openai = true;
     const reply = deferred<string>();
     tavern.helper.generate.mockReturnValueOnce(reply.promise);
     const generation = connectTavernHost(window, { readTimeoutMs: 50 })
-      .generate(createHostOperationScope({ operation: 'opening start' }), 'slow', {});
+      .generate(createHostOperationScope({ operation: 'opening start', timers: timers.port }), 'slow', {});
 
-    await vi.advanceTimersByTimeAsync(240_000);
+    timers.advance(240_000);
     reply.resolve('complete story');
     await expect(generation).resolves.toBe('complete story');
     expect(tavern.helper.generate).toHaveBeenCalledWith({ generation_id: 'slow', should_stream: true });
@@ -666,47 +666,52 @@ describe('Tavern host connection', () => {
   });
 
   it('stops a generation that outlives its deadline', async () => {
-    vi.useFakeTimers();
+    const timers = createObservedTimers();
     const tavern = installTavern();
     tavern.helper.generate.mockReturnValueOnce(new Promise(() => undefined));
-    const scope = createHostOperationScope({ operation: 'opening start' });
+    const scope = createHostOperationScope({ operation: 'opening start', timers: timers.port });
     const generation = expect(connectTavernHost(window).generate(scope, 'attempt-3', {}, { timeoutMs: 100 }))
       .rejects.toMatchObject({ reason: 'host-operation-timeout', hostOperation: 'generate' });
-    await vi.advanceTimersByTimeAsync(100);
+    timers.advance(100);
     await generation;
     expect(tavern.helper.stopGenerationById).toHaveBeenCalledWith('attempt-3');
     expect(scope.ended).toBe(false);
   });
 
   it('waits for MVU to initialize before a reply it must process, within its deadline', async () => {
-    vi.useFakeTimers();
+    const timers = createObservedTimers();
     installTavern();
     const host = connectTavernHost(window, { readTimeoutMs: 1_000 });
-    const ready = host.waitForMvu(createHostOperationScope({ operation: 'opening start' }));
-    await vi.advanceTimersByTimeAsync(300);
+    const ready = host.waitForMvu(createHostOperationScope({ operation: 'opening start', timers: timers.port }));
+    // The first two polls find no MVU and wait again.
+    for (let poll = 0; poll < 2; poll += 1) {
+      const polled = timers.armed();
+      timers.advance(100);
+      await polled;
+    }
     Object.assign(window, { Mvu: {} });
-    await vi.advanceTimersByTimeAsync(100);
+    timers.advance(100);
     await expect(ready).resolves.toBeUndefined();
 
     Reflect.deleteProperty(window, 'Mvu');
-    const missing = expect(host.waitForMvu(createHostOperationScope({ operation: 'opening start' })))
+    const missing = expect(host.waitForMvu(createHostOperationScope({ operation: 'opening start', timers: timers.port })))
       .rejects.toMatchObject({ reason: 'host-operation-timeout', hostOperation: 'waitForMvu' });
-    await vi.advanceTimersByTimeAsync(1_000);
+    timers.advance(1_000);
     await missing;
   });
 
   it('honors a failed target check even on the poll that first finds MVU ready', async () => {
-    vi.useFakeTimers();
+    const timers = createObservedTimers();
     installTavern();
     const host = connectTavernHost(window);
     const lost = new Error('Target changed');
     let active = true;
-    const ready = expect(host.waitForMvu(createHostOperationScope({ operation: 'opening start' }), {
+    const ready = expect(host.waitForMvu(createHostOperationScope({ operation: 'opening start', timers: timers.port }), {
       assertTarget: () => { if (!active) throw lost; },
     })).rejects.toBe(lost);
     active = false;
     Object.assign(window, { Mvu: {} });
-    await vi.advanceTimersByTimeAsync(100);
+    timers.advance(100);
     await ready;
   });
 
@@ -755,15 +760,17 @@ describe('exclusive Tavern operations', () => {
   });
 
   it('keeps the key across frames until a write whose wait expired settles', async () => {
-    vi.useFakeTimers();
+    const timers = createObservedTimers();
     const tavern = installTavern();
     const save = deferred();
     tavern.context.saveChat.mockReturnValueOnce(save.promise);
     const host = connectTavernHost(window, { writeTimeoutMs: 50 });
-    const scope = createHostOperationScope({ operation: 'opening start' });
+    const scope = createHostOperationScope({ operation: 'opening start', timers: timers.port });
+    const writeArmed = timers.armed();
     const first = host.exclusive(scope, 'chat-one', () => host.saveChat(scope));
     const timedOut = expect(first).rejects.toMatchObject({ reason: 'host-operation-timeout', writeTarget: 'chat-save' });
-    await vi.advanceTimersByTimeAsync(50);
+    await writeArmed;
+    timers.advance(50);
     await timedOut;
 
     // Another script frame of the same Tavern window shares the key, and
@@ -778,7 +785,9 @@ describe('exclusive Tavern operations', () => {
     expect(blocked).not.toHaveBeenCalled();
 
     save.resolve();
-    await vi.advanceTimersByTimeAsync(0);
+    // The key is free within the task in which the write settled: a task
+    // boundary (no time passes) is the whole wait the next caller gets.
+    await new Promise<void>((resolve) => { setTimeout(resolve, 0); });
     const next = vi.fn(async () => undefined);
     await other.exclusive(createHostOperationScope({ operation: 'opening resume' }), 'chat-one', next);
     expect(next).toHaveBeenCalledOnce();
@@ -806,16 +815,19 @@ describe('exclusive Tavern operations', () => {
 
 describe('host state waits', () => {
   it('returns the first observed state and releases its timer when its operation ends', async () => {
-    vi.useFakeTimers();
-    const scope = createHostOperationScope({ operation: 'opening start' });
+    const timers = createObservedTimers();
+    const scope = createHostOperationScope({ operation: 'opening start', timers: timers.port });
     let polls = 0;
     const ready = waitForHostState(scope, { hostOperation: 'waitForMvuReply' }, () => (++polls === 3 ? 'parsed' : undefined));
-    await vi.advanceTimersByTimeAsync(200);
+    const polled = timers.armed();
+    timers.advance(100);
+    await polled;
+    timers.advance(100);
     await expect(ready).resolves.toBe('parsed');
 
     const waiting = waitForHostState(scope, { hostOperation: 'waitForMvuReply' }, () => undefined);
     scope.end('cancelled');
     await expect(waiting).rejects.toMatchObject({ ending: 'cancelled' });
-    expect(vi.getTimerCount()).toBe(0);
+    expect(timers.pending()).toBe(0);
   });
 });
