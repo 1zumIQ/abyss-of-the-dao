@@ -1,9 +1,5 @@
 {
-  "daoyuan-effect/no-patched-time": {
-    "src/host/character-creator-host.test.ts": 22
-  },
   "daoyuan-errors/no-silent-swallow": {
-    "src/host/character-creator-host.ts": 1,
     "src/host/theme.ts": 1,
     "src/startup.ts": 1
   }
