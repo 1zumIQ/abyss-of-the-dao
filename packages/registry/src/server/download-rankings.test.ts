@@ -375,6 +375,22 @@ describe('download ranking service', () => {
     expect(fixture.counts.readSnapshot).toHaveBeenCalledOnce();
   });
 
+  it('lets a failure after the cache read reach its caller instead of reporting it as a cache failure', async () => {
+    const clockFailure = new TypeError('clock unavailable');
+    let reads = 0;
+    const fixture = createFixture({
+      now: () => {
+        reads += 1;
+        // The first read decides the isolate's remembered snapshot; the next follows the cache read.
+        if (reads === 2) throw clockFailure;
+        return authorityNow;
+      },
+    });
+
+    await expect(fixture.service.readPage({ pageNumber: 1, pageSize: 1 })).rejects.toBe(clockFailure);
+    expect(reportWorkshopFailure).not.toHaveBeenCalled();
+  });
+
   it('reports Runtime Cache read and write failures as warnings', async () => {
     const cacheGetError = new Error('cache get unavailable');
     const cacheSetError = new Error('cache set unavailable');
