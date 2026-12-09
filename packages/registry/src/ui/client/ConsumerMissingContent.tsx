@@ -16,6 +16,7 @@ import type {
   WorkshopRegistrySnapshotFailureReason,
 } from '@daoyuan/domain/registry/consumer-failure';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
+import { snapshotFailureUpload } from '@daoyuan/registry/client/snapshot-failure-upload';
 import { RefreshActionButton } from '@daoyuan/ui/refresh-action-button';
 
 import { presentWorkshopRegistryFailure } from './registry-failure-presentation';
@@ -85,10 +86,14 @@ export function ConsumerMissingContent(props: ConsumerMissingContentProps) {
           </>
         )}
         details={props.unavailable ? (
+          // The session reported the snapshot failure under this ID and keeps its send.
+          // The Registry reason is the failure's reason, not a step.
           <FailureDetails
             failureId={props.failureId}
+            upload={snapshotFailureUpload(props.failureId)}
+            operation="load_consumer_snapshot"
             code="WORKSHOP_REGISTRY_SNAPSHOT_UNAVAILABLE"
-            stage={props.failureReason}
+            reason={props.failureReason}
           />
         ) : null}
       />

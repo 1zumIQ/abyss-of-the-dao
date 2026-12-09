@@ -12,7 +12,7 @@ export default {
     'schema-entry-family': ['workshop-observability.failure', 'workshop-observability.server'],
   },
   allowedEdges: {
-    'workshop-observability.failure': ['monitoring.browser-failure-channel', 'monitoring.failure-reference', 'monitoring.sentry'],
+    'workshop-observability.failure': ['monitoring.browser-failure-channel', 'monitoring.failure-reference', 'monitoring.failure-report', 'monitoring.sentry'],
     'workshop-observability.server': [
       'monitoring.failure-phase',
       'monitoring.failure-reference',

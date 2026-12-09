@@ -8,7 +8,12 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DiagnosticsDisclosure } from './diagnostics';
-import { DiagnosticsUploadSwitch, type DiagnosticsUploadOutcome } from './diagnostics-upload';
+import {
+  DiagnosticsUploadAvailability,
+  DiagnosticsUploadSwitch,
+  FailureUploadSwitch,
+  type DiagnosticsUploadOutcome,
+} from './diagnostics-upload';
 
 const report = 'Diagnostic ID: e34c4d4a-44fe-4396-b124-946c000d6f26\nOperation: render_root';
 
@@ -109,5 +114,23 @@ describe('diagnostics upload switch', () => {
     expect(toggle.getAttribute('aria-checked')).toBe('false');
     expect(screen.getByText(/couldn’t save/iu)).toBeTruthy();
     expect(upload).not.toHaveBeenCalled();
+  });
+});
+
+describe('failure upload switch', () => {
+  it.each([
+    ['the deployment cannot send diagnostics', false, async (): Promise<DiagnosticsUploadOutcome> => 'sent'],
+    ['the failure has no upload', true, undefined],
+  ])('offers no switch when %s', (_case, available, upload) => {
+    render(<DiagnosticsUploadAvailability available={available}><FailureUploadSwitch upload={upload} /></DiagnosticsUploadAvailability>);
+    expect(screen.queryByRole('switch')).toBeNull();
+  });
+
+  it('offers the switch and sends the failure in view when the deployment can send', async () => {
+    const upload = vi.fn(async (): Promise<DiagnosticsUploadOutcome> => 'sent');
+    render(<DiagnosticsUploadAvailability available><FailureUploadSwitch upload={upload} /></DiagnosticsUploadAvailability>);
+    await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'Diagnostics' })); });
+    expect(upload).toHaveBeenCalledOnce();
+    expect(readErrorReportingPreference().enabled).toBe(true);
   });
 });

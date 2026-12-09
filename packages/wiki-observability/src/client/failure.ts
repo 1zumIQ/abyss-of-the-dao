@@ -6,6 +6,7 @@ import {
   type BrowserFailureUpload,
 } from '@daoyuan/monitoring/browser-failure-channel';
 import { readRenderDigest } from '@daoyuan/monitoring/failure-reference';
+import { formatFailureReport, type FailureReportInput } from '@daoyuan/monitoring/failure-report';
 
 export type WikiClientFailure = Readonly<{
   failureId: string | null;
@@ -115,4 +116,61 @@ export function sendWikiClientFailure(
     remember();
     return failure;
   });
+}
+
+/** This browser build's identity; Vinext replaces the expression at build time. */
+function wikiBrowserRelease(): string | undefined {
+  try {
+    return process.env.__VINEXT_BUILD_ID;
+  } catch {
+    return undefined;
+  }
+}
+
+export type WikiFailureReportInput = Omit<FailureReportInput, 'app' | 'runtime' | 'release'>;
+
+/**
+ * The canonical copied report of a Wiki browser failure: audited labels, never
+ * a message. A server-rendered failure is listed under its render digest.
+ */
+export function formatWikiFailureReport(input: WikiFailureReportInput): string {
+  return formatFailureReport({
+    ...input,
+    renderDigest: input.renderDigest ?? readRenderDigest(input.error),
+    app: 'wiki',
+    runtime: 'browser',
+    release: wikiBrowserRelease(),
+  });
+}
+
+/**
+ * The reference a failure surface shows and the send that uploads it under
+ * that same diagnostic ID, once the user turns diagnostics on. `upload` is
+ * null for a server-rendered failure: the server already recorded it under its
+ * render digest, which the copied report shows instead.
+ */
+export type WikiClientFailureHandle = Readonly<{
+  failureId: string | null;
+  /** When the surface first described this failure, in epoch milliseconds. */
+  occurredAt: number;
+  upload: (() => Promise<BrowserFailureUpload>) | null;
+}>;
+
+const failureHandles = new WeakMap<object, WikiClientFailureHandle>();
+
+/**
+ * One handle per error, so a surface that re-renders keeps one diagnostic ID,
+ * time and upload identity for the failure. Nothing is sent until `upload`
+ * runs; a failure the surface already reported keeps its details.
+ */
+export function wikiClientFailureHandle(error: object, operation: string): WikiClientFailureHandle {
+  const previous = failureHandles.get(error);
+  if (previous !== undefined) return previous;
+  const handle: WikiClientFailureHandle = {
+    failureId: wikiClientFailureIdFor(error),
+    occurredAt: Date.now(),
+    upload: readRenderDigest(error) === null ? () => sendWikiClientFailure(error, operation) : null,
+  };
+  failureHandles.set(error, handle);
+  return handle;
 }

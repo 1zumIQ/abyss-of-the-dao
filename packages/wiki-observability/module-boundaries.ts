@@ -15,6 +15,7 @@ export default {
     'wiki-observability.client': [
       'monitoring.browser-failure-channel',
       'monitoring.failure-reference',
+      'monitoring.failure-report',
       'ui.route-error',
     ],
     'wiki-observability.sentry': ['monitoring.failure-reference', 'monitoring.sentry'],

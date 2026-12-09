@@ -40,6 +40,8 @@ import {
 import {
   reportWorkshopClientFailure,
   reportWorkshopClientWatermark,
+  workshopClientFailureHandle,
+  type WorkshopClientFailureHandle,
 } from '@daoyuan/workshop-observability/browser-reporter';
 import {
   createWorkshopPreviewPackageSelection,
@@ -705,8 +707,9 @@ class WorkshopPreviewReactStore {
   ): WorkshopPreviewFailureUi | null {
     const disposition = classifyWorkshopPreviewFailure(error);
     let failureId: string | null = null;
+    let handle: WorkshopClientFailureHandle | null = null;
     if (disposition.report !== null) {
-      failureId = reportWorkshopClientFailure(error, {
+      const context = {
         ...(disposition.ui?.error.failureId ? { failureId: disposition.ui.error.failureId } : {}),
         subsystem: disposition.ui?.target === 'registry'
           ? 'registry'
@@ -715,9 +718,12 @@ class WorkshopPreviewReactStore {
         retryable: disposition.ui?.error.retryable,
         errorProjection: disposition.report.projection,
         ...(disposition.report.outcome === undefined ? {} : { outcome: disposition.report.outcome }),
-      }, {
+      } as const;
+      failureId = reportWorkshopClientFailure(error, context, {
         capture: disposition.report.error,
       });
+      // The notice can send this failure on request; it shares the capture above.
+      handle = workshopClientFailureHandle(error, context);
     }
     const failure = disposition.ui === null ? null : {
       ...disposition.ui,
@@ -726,6 +732,7 @@ class WorkshopPreviewReactStore {
         ...(disposition.ui.error.failureId || !failureId
           ? {}
           : { failureId }),
+        ...(handle === null ? {} : { occurredAt: handle.occurredAt, upload: handle.upload }),
       },
     };
     if (failure?.target === 'registry' && this.#mounted && this.#pageActive) {

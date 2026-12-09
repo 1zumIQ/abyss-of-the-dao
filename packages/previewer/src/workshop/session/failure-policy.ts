@@ -1,5 +1,6 @@
 'use client';
 
+import type { WorkshopFailureUpload } from '@daoyuan/workshop-observability/support';
 import {
   localSnapshotDecodeErrorKindByCode,
   workshopPreviewFailureStageCodes,
@@ -106,6 +107,10 @@ export type WorkshopPreviewUiError = Readonly<{
   message: WorkshopPreviewUiMessage;
   retryable: boolean;
   stage: WorkshopPreviewFailureStage | null;
+  /** When the session reported this failure, in epoch milliseconds. */
+  occurredAt?: number;
+  /** Sends the reported failure on request under `failureId`; absent for unreported ones. */
+  upload?: WorkshopFailureUpload | null;
 }>;
 
 type WorkshopPreviewFailureUiTarget = 'registry' | 'action';

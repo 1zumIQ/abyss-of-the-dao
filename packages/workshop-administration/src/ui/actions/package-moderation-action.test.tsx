@@ -291,7 +291,7 @@ describe('PackageModerationAction conflicts', () => {
 
     // The support report's lines are a fixed format support reads.
     expect(screen.getByText(new RegExp(`Diagnostic ID: ${failureId}`, 'u')))
-      .toHaveTextContent('Error code：PACKAGE_STATE_CONFLICT');
+      .toHaveTextContent('Code: PACKAGE_STATE_CONFLICT');
   });
 
   it('closes and announces a mutation-ID conflict for explicit reconfirmation', async () => {
@@ -363,7 +363,7 @@ describe('PackageModerationAction outcomes', () => {
     fireEvent.click(screen.getByText(DIAGNOSTICS));
 
     const report = screen.getByText(new RegExp(`Diagnostic ID: ${failureId}`, 'u'));
-    expect(report).toHaveTextContent('Outcome：rejected');
+    expect(report).toHaveTextContent('Outcome: rejected');
     expect(report).toHaveTextContent('HTTP status: 503');
     expect(screen.getByRole('button', { name: 'Copy diagnostics' })).toBeVisible();
   });

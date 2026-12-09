@@ -1,10 +1,16 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
+import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
+import { reportWorkshopClientFailure, setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
+import { rememberSnapshotFailureUpload } from '@daoyuan/registry/client/snapshot-failure-upload';
 import { translate } from '@daoyuan/i18n/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { AppEntranceBootstrap, AppEntranceOverlay } from '@daoyuan/ui/app-entrance';
+import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { registryMessages } from '@daoyuan/registry/messages';
@@ -94,6 +100,46 @@ describe('ConsumerMissingContent', () => {
       expect(screen.getByRole('heading', { name: t('registryVerificationUnsupportedTitle') })).toBeInTheDocument();
       expect(screen.getByRole('alert')).toHaveTextContent(t('registryVerificationUnsupportedDescription'));
       expect(screen.queryByRole('heading', { name: t('public_directory_temporarily_unavailable') })).not.toBeInTheDocument();
+    });
+
+    it('copies the canonical report, with no send for a failure the session no longer knows', () => {
+      const failureId = '0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10';
+      render(<DiagnosticsUploadAvailability available>
+        <ConsumerMissingContent failureId={failureId} failureReason="INDEX_SOURCE_UNAVAILABLE" unavailable onRetry={vi.fn()} />
+      </DiagnosticsUploadAvailability>);
+
+      // The disclosure's words and the report's labels have no exported catalog; the labels are support's fixed format.
+      fireEvent.click(screen.getByText('Diagnostics', { selector: 'summary' }));
+
+      const report = screen.getByText(/Diagnostic ID:/u);
+      expect(report).toHaveTextContent(`Diagnostic ID: ${failureId}`);
+      expect(report).toHaveTextContent('Reason: INDEX_SOURCE_UNAVAILABLE');
+      expect(report).toHaveTextContent('Code: WORKSHOP_REGISTRY_SNAPSHOT_UNAVAILABLE');
+      expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+    });
+
+    it('sends the failure the session reported under the ID the report shows', async () => {
+      const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
+      setWorkshopClientRemoteReporter(reporter);
+      const serverFailureId = '6f1d2c3b-4a59-4e68-8d7c-1b2a3c4d5e6f';
+      // As the session records a snapshot failure: report it, then keep its send for the panel.
+      const failure = new Error('snapshot unavailable');
+      const context = { subsystem: 'registry', operation: 'load_consumer_snapshot', failureId: serverFailureId } as const;
+      reportWorkshopClientFailure(failure, context, { logToConsole: false });
+      const failureId = rememberSnapshotFailureUpload(failure, context);
+      render(<DiagnosticsUploadAvailability available>
+        <ConsumerMissingContent failureId={failureId} failureReason="INDEX_SOURCE_UNAVAILABLE" unavailable onRetry={vi.fn()} />
+      </DiagnosticsUploadAvailability>);
+      fireEvent.click(screen.getByText('Diagnostics', { selector: 'summary' }));
+
+      await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'Diagnostics' })); });
+      await act(async () => { await Promise.resolve(); });
+
+      expect(failureId).toBe(serverFailureId);
+      expect(reporter.reports).toHaveLength(1);
+      expect(reporter.reports[0]?.failure).toMatchObject({ failureId, operation: 'load_consumer_snapshot' });
+      cleanup();
+      writeErrorReportingPreference(false);
     });
 
     it('explains a trust failure without exposing verification material', () => {

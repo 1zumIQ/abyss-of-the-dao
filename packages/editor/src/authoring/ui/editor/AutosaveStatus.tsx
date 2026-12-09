@@ -25,7 +25,7 @@ import {
 import { Dialog, DialogClose } from '@daoyuan/ui/dialog';
 
 import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
-import { presentDraftSaveMessage } from '../failures';
+import { presentDraftSaveMessage, withAuthoringFailureUpload } from '../failures';
 import {
   useDraftCoordinatorSelector,
   useDraftDiscardAndReload,
@@ -94,6 +94,14 @@ export function AutosaveStatus({ compact = false, mobileShell = false }: Autosav
   const currentState = useDraftCoordinatorSelector(selectSaveState);
   const failure = useDraftCoordinatorSelector(selectSaveFailure);
   const message = presentDraftSaveMessage(failure?.message, locale);
+  const failureDetails = useMemo(() => failure === null ? {} : withAuthoringFailureUpload({
+    failureId: failure.failureId,
+    code: failure.code,
+    operation: failure.operation,
+    stage: failure.stage,
+    httpStatus: failure.httpStatus,
+    outcome: failure.outcome,
+  }, failure.failure), [failure]);
   const quotaExceeded = failure?.code === 'MUTABLE_DRAFT_QUOTA_EXCEEDED';
   const [failureOpen, setFailureOpen] = useState(false);
   const discardAndReload = useDraftDiscardAndReload();
@@ -184,14 +192,7 @@ export function AutosaveStatus({ compact = false, mobileShell = false }: Autosav
             </WorkshopModalDescription>
           </WorkshopOverlayHeader>
           <WorkshopOverlayBody>
-            <FailureDetails
-              failureId={failure?.failureId}
-              code={failure?.code}
-              operation={failure?.operation}
-              stage={failure?.stage}
-              httpStatus={failure?.httpStatus}
-              outcome={failure?.outcome}
-            />
+            <FailureDetails {...failureDetails} />
           </WorkshopOverlayBody>
           <WorkshopOverlayFooter>
             <DialogClose asChild><Button variant="outline">{currentState === 'conflict' ? translateCopy("autosavestatus.returnToDraft") : translateCopy("autosavestatus.continueEditing")}</Button></DialogClose>

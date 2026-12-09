@@ -4,6 +4,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { CopyDiagnosticsButton } from '@daoyuan/ui/diagnostics';
 import { useToast } from '@daoyuan/ui/toast';
+import { formatWikiFailureReport } from '@daoyuan/wiki-observability/client';
 import { useEffect, useState } from 'react';
 
 import { useUserPreferences } from '@/features/preferences/UserPreferencesProvider';
@@ -13,22 +14,30 @@ import { favoriteStorageMessages } from "./messages";
 
 const FAVORITE_STORAGE_TOAST_ID = 'wiki-favorite-storage';
 
-/** Locale-free facts of a favorites storage issue, without stored content. */
-function formatFavoriteStorageDiagnostics(issue: LocalStorageIssue): string {
+/**
+ * The canonical copied report of a favorites storage issue, without stored
+ * content. It names no diagnostic ID: the issue is a browser storage state the
+ * notice explains, not an error any report records.
+ */
+function formatFavoriteStorageDiagnostics(issue: LocalStorageIssue, time: number): string {
   if (issue.kind === 'unavailable') {
-    return [
-      `Operation: ${issue.operation === 'read' ? 'read_favorites' : 'save_favorites'}`,
-      'Reason: storage.unavailable',
-      `Saved favorites: ${issue.operation === 'read' ? 'unknown, kept' : 'not saved'}`,
-    ].join('\n');
+    return formatWikiFailureReport({
+      time,
+      operation: issue.operation === 'read' ? 'read_favorites' : 'save_favorites',
+      reason: 'storage.unavailable',
+      facts: [['Saved favorites', issue.operation === 'read' ? 'unknown_kept' : 'not_saved']],
+    });
   }
-  return [
-    'Operation: read_favorites',
-    `Reason: storage.unreadable.${issue.reason}`,
-    `Stored schema version: ${issue.schemaVersion ?? 'none'}`,
-    `Stored bytes: ${issue.byteLength}`,
-    'Saved favorites: kept',
-  ].join('\n');
+  return formatWikiFailureReport({
+    time,
+    operation: 'read_favorites',
+    reason: `storage.unreadable.${issue.reason}`,
+    facts: [
+      ['Stored schema version', issue.schemaVersion ?? 'none'],
+      ['Stored bytes', issue.byteLength],
+      ['Saved favorites', 'kept'],
+    ],
+  });
 }
 
 /** Tells the user when favorites in memory differ from the ones the browser keeps. */
@@ -71,7 +80,7 @@ export function FavoriteStorageNotice() {
             </Button>
           ) : null}
           <CopyDiagnosticsButton
-            report={formatFavoriteStorageDiagnostics(issue)}
+            report={formatFavoriteStorageDiagnostics(issue, Date.now())}
             label={t('copyDiagnostics')}
           />
         </>
