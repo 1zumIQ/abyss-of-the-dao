@@ -134,9 +134,9 @@ boundaries follow rules 3–5.
 | Workstream | Workspaces |
 | --- | --- |
 | Tavern runtime | `packages/tavern-runtime`, `apps/scripts` |
-| Browser clients | `packages/auth`, `packages/applause`, `packages/redis`, `packages/sharing` |
+| Browser clients | `packages/auth`, `packages/applause`, `packages/notifications`, `apps/notification-worker`, `packages/redis`, `packages/sharing` |
 | Authoring and review | `packages/editor`, `packages/review`, `packages/script-review`, `packages/validation`, `packages/agent-runtime`, `packages/workshop-administration`, `packages/workshop-governance`, `packages/release-presentation` |
-| Reporting core | `packages/monitoring`, `packages/workshop-observability`, `packages/wiki-observability`, `packages/notifications`, `packages/ip-badge`, `apps/notification-worker`, `apps/check-ip`, and the Worker entry and provider code under `apps/workshop/src/platform` and `apps/wiki/src/platform` |
+| Reporting core | `packages/monitoring`, `packages/workshop-observability`, `packages/wiki-observability`, `packages/ip-badge`, `apps/check-ip`, and the Worker entry and platform code of both apps (`src/platform`, `src/app/cloudflare-worker.ts`) |
 | Tooling and lint | `tooling/*`, `packages/config` |
 
 **Wave 2** starts from the merged result of wave 1:
