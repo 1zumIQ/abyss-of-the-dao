@@ -49,6 +49,7 @@ export default {
       'agent-runtime.prompt-deadline',
       'agent-runtime.sandbox',
       'agent-runtime.workspace',
+      'monitoring.invocation',
       'script-review.domain',
       'script-review.server',
       'script-review.workflow',
