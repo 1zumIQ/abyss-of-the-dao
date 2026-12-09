@@ -1,5 +1,0 @@
-{
-  "daoyuan-errors/no-silent-swallow": {
-    "src/agent-knowledge/server/http.ts": 1
-  }
-}
