@@ -29,9 +29,7 @@ import { presentDraftSaveMessage, withAuthoringFailureUpload } from '../failures
 import { useEffectRunner } from '@daoyuan/effect-kit/react';
 
 import {
-  draftShowsSaveFailure,
   settleBackgroundSave,
-  useDraftCoordinator,
   useDraftCoordinatorSelector,
   useDraftDiscardAndReload,
   useDraftSavePendingChanges,
@@ -111,7 +109,6 @@ export function AutosaveStatus({ compact = false, mobileShell = false }: Autosav
   const [failureOpen, setFailureOpen] = useState(false);
   const discardAndReload = useDraftDiscardAndReload();
   const savePendingChanges = useDraftSavePendingChanges();
-  const coordinator = useDraftCoordinator();
   const runner = useEffectRunner();
   const [conflictOpen, setConflictOpen] = useState(false);
   const stateCopy = compact ? COMPACT_STATE_COPY : getStateCopy(locale);
@@ -120,7 +117,7 @@ export function AutosaveStatus({ compact = false, mobileShell = false }: Autosav
     : getStateCopy(locale).conflict;
 
   const requestSave = () => {
-    settleBackgroundSave(savePendingChanges(), () => draftShowsSaveFailure(coordinator.getSnapshot()), runner);
+    settleBackgroundSave(savePendingChanges(), runner);
   };
 
   return (
