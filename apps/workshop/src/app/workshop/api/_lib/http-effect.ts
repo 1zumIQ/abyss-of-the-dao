@@ -17,6 +17,8 @@ import type { WorkshopFailureSubsystem } from '@daoyuan/workshop-observability/f
 import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
+import { WORKSHOP_API_NO_STORE_HEADERS } from './http';
+
 /**
  * The Effect boundary of Workshop route handlers. A handler's core is an
  * Effect whose error channel holds the failures it declares, each a
@@ -106,6 +108,45 @@ function upstreamReason(cause: unknown): WorkshopRouteFailureReason | undefined 
  * status is declared only for an upstream outage or a timeout, read from the
  * cause's allowlisted classification.
  */
+/** What the core already projected for a defect, so the boundary does not project it again. */
+const projectedDefects = new WeakMap<object, WorkshopHttpFailureOutcome>();
+
+function isObject(value: unknown): value is object {
+  return (typeof value === 'object' && value !== null) || typeof value === 'function';
+}
+
+/** The answer when the area's projection itself throws: an empty, uncached 503. */
+function unprojectedOutcome(): WorkshopHttpFailureOutcome {
+  const response = new Response(null, { status: 503, headers: WORKSHOP_API_NO_STORE_HEADERS });
+  return { response, status: 503, code: 'SERVICE_UNAVAILABLE' };
+}
+
+/**
+ * Projects a failure once. A projection that throws must not replace the
+ * failure it was projecting: the original stays the defect the route reports,
+ * with the projection's error attached as related, and the route answers 503.
+ */
+function projectOnce(cause: unknown, project: WorkshopRouteProjection): WorkshopHttpFailureOutcome {
+  const projected = isObject(cause) ? projectedDefects.get(cause) : undefined;
+  if (projected !== undefined) return projected;
+  try {
+    return outcomeOf(project(cause));
+  } catch (projectionError) {
+    recordFailureRun(cause, 'defect', [projectionError]);
+    const fallback = unprojectedOutcome();
+    if (isObject(cause)) projectedDefects.set(cause, fallback);
+    return fallback;
+  }
+}
+
+/**
+ * The declared failure `cause` is for a route answering with `project`, or
+ * `undefined` for a defect. A rejection that already carries its response is
+ * declared as it is; a client status is declared by its status; a server
+ * status is declared only for an upstream outage or a timeout, read from the
+ * cause's allowlisted classification. A defect keeps its projected outcome
+ * for the boundary.
+ */
 function declareWorkshopRouteFailure(
   cause: unknown,
   project: WorkshopRouteProjection,
@@ -119,9 +160,13 @@ function declareWorkshopRouteFailure(
       cause,
     });
   }
-  const outcome = outcomeOf(project(cause));
+  const outcome = projectOnce(cause, project);
+  // A projection that threw leaves the failure a defect.
+  if (isObject(cause) && projectedDefects.has(cause)) return undefined;
   const reason = outcome.status < 500 ? CLIENT_REASONS[outcome.status] ?? 'rejected' : upstreamReason(cause);
-  return reason === undefined ? undefined : new WorkshopRouteFailure({ reason, outcome, cause });
+  if (reason !== undefined) return new WorkshopRouteFailure({ reason, outcome, cause });
+  if (isObject(cause)) projectedDefects.set(cause, outcome);
+  return undefined;
 }
 
 /**
@@ -173,7 +218,7 @@ export async function runWorkshopRoute<Result>(
     return await runServerEffect(core, runner === undefined ? {} : { runner });
   } catch (error) {
     if (!(error instanceof WorkshopRouteFailure)) {
-      return reportWorkshopHttpFailure(reporter, error, subsystem, operation, outcomeOf(project(error)), request);
+      return reportWorkshopHttpFailure(reporter, error, subsystem, operation, projectOnce(error, project), request);
     }
     // The report describes the failure as raised, named by the core's spans.
     recordFailureSpans(error.cause, readFailureSpans(error));
