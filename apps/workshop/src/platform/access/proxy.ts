@@ -15,6 +15,7 @@ import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
 import { readWorkshopRuntimeEnvironment } from '@daoyuan/schema/workshop-runtime-environment';
+import { setFailureIdHeaders } from '@daoyuan/monitoring/failure-reference';
 
 export const WORKSHOP_ACCESS_GATE_PREPARING_PATH =
   '/workshop/access-gate/preparing';
@@ -222,6 +223,17 @@ function rejectedApiResponse(
     ACCESS_GATE_REJECTION_HEADERS,
   );
   if (status === 503) response.headers.set('Retry-After', RETRY_AFTER_SECONDS);
+  return withAccessFailureId(response, result);
+}
+
+/** An unavailable access check carries the ID of the record its policy wrote. */
+function withAccessFailureId(
+  response: NextResponse,
+  result: Exclude<WorkshopAccessResult, { kind: 'allowed' }>,
+): NextResponse {
+  if (result.kind === 'unavailable' && result.failureId !== undefined) {
+    setFailureIdHeaders(response.headers, result.failureId, { legacyWorkshop: true });
+  }
   return response;
 }
 
@@ -267,7 +279,7 @@ function rejectedPageResponse(
     ACCESS_GATE_REJECTION_HEADERS,
   );
   if (status === 503) response.headers.set('Retry-After', RETRY_AFTER_SECONDS);
-  return response;
+  return withAccessFailureId(response, result);
 }
 
 function disabledZoneResponse(): NextResponse {

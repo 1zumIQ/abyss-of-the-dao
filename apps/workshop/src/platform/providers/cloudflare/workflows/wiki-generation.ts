@@ -3,7 +3,8 @@ import 'server-only';
 import { NonRetryableError } from 'cloudflare:workflows';
 import { ThinkWorkflow, type ThinkWorkflowStep } from '@cloudflare/think/workflows';
 import type { AgentWorkflowEvent } from 'agents/workflows';
-import { markWorkflowStep, runInvocation } from '@daoyuan/monitoring/invocation';
+import * as Data from 'effect/Data';
+import { markWorkflowStep } from '@daoyuan/monitoring/invocation';
 
 import { promptWithDeadline, type AgentPromptSubmissions } from '@daoyuan/agent-runtime/prompt-deadline';
 import {
@@ -14,7 +15,7 @@ import {
   type WikiGenerationStep,
 } from '@daoyuan/wiki-authoring/agent/generation';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
-import { registerWorkshopObservability } from '@/platform/providers/cloudflare/observability-server';
+import { workshopWorkflow } from '@/platform/providers/cloudflare/observed-entry';
 
 import { countWikiGenerationEntries, logWikiGenerationLaneInterruption } from '../wiki-generation-lane-record';
 import { createWorkshopWikiGenerationLaneRuntime } from '../wiki-generation-runtime';
@@ -43,6 +44,15 @@ function generationStep(
 }
 
 /**
+ * A lane that ended without running, or left entries unwritten: `reason` is
+ * `entries_unwritten` or the lane's own reason for not running.
+ */
+class WikiGenerationLaneIncomplete extends Data.TaggedError('WikiGenerationLaneIncomplete')<{
+  readonly reason: string;
+  readonly runId: string;
+}> {}
+
+/**
  * What a lane wrote and spent, as one line an operator reads the measurements
  * from. A lane that ended without running, or left entries unwritten, is also
  * a warning: the run did not fail, and a rerun writes what is missing.
@@ -51,7 +61,11 @@ function logLaneResult(result: WikiGenerationLaneResult, executionId: string): v
   const { counts, failedByReason } = countWikiGenerationEntries(result.status === 'completed' ? result.entries : []);
   const unwritten = (counts.failed ?? 0) + (counts.refused ?? 0);
   if (result.status !== 'completed' || unwritten > 0) {
-    reportWorkshopFailure(new Error('A Wiki generation lane left entries unwritten'), {
+    const incomplete = new WikiGenerationLaneIncomplete({
+      reason: result.status === 'completed' ? 'entries_unwritten' : result.reason,
+      runId: result.runId,
+    });
+    reportWorkshopFailure(incomplete, {
       level: 'warning',
       boundary: 'workflow',
       subsystem: 'publication',
@@ -93,19 +107,12 @@ function logLaneResult(result: WikiGenerationLaneResult, executionId: string): v
 /**
  * One lane of a Wiki generation run, started only by the lane's Agent. The
  * Wiki authoring core sequences its groups, gates each answer and selects what
- * passes. The SDK wraps only a `run` this class declares itself, so it is not
- * Sentry-instrumented; failures reach Cloudflare observability through the
- * Workshop reporter.
+ * passes.
  */
-export class WorkshopWikiGenerationWorkflow extends ThinkWorkflow<WorkshopWikiSummaryAgent> {
-  override async run(event: AgentWorkflowEvent<unknown>, step: ThinkWorkflowStep) {
-    registerWorkshopObservability();
-    // Each replay of the run is an invocation of its own, which a runtime termination may end.
-    return runInvocation(
-      { trigger: 'workflow', operation: 'run_wiki_generation_workflow', executionId: event.instanceId },
-      () => this.runLane(event, step),
-      { announce: true },
-    );
+/** The run itself; tests drive it with the step the Agents SDK would extend. */
+export class WorkshopWikiGenerationWorkflowBase extends ThinkWorkflow<WorkshopWikiSummaryAgent> {
+  override run(event: AgentWorkflowEvent<unknown>, step: ThinkWorkflowStep) {
+    return this.runLane(event, step);
   }
 
   private async runLane(event: AgentWorkflowEvent<unknown>, step: ThinkWorkflowStep) {
@@ -136,3 +143,18 @@ export class WorkshopWikiGenerationWorkflow extends ThinkWorkflow<WorkshopWikiSu
     }
   }
 }
+
+/**
+ * Each replay of the run is an announced invocation of its own. The Agents SDK
+ * wraps only a `run` the exported class declares itself, which the observed
+ * class does, so the run is Sentry-instrumented too.
+ */
+export const WorkshopWikiGenerationWorkflow = workshopWorkflow(WorkshopWikiGenerationWorkflowBase, {
+  operation: 'run_wiki_generation_workflow',
+  subsystem: 'publication',
+  identify: (event) => {
+    const input = wikiGenerationWorkflowInputCodec.safeDecode(event.payload);
+    return input.success ? { workItemId: input.data.data.runId } : {};
+  },
+});
+export type WorkshopWikiGenerationWorkflow = WorkshopWikiGenerationWorkflowBase;

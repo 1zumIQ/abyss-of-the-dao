@@ -21,7 +21,10 @@ producer follows the [failure reporting contract](../decisions/2026-12-08-failur
   both headers while shipped Scripts releases and open pages read the original.
 - **Every ID resolves.** A failure response carries the ID of the record that
   describes it, also when an inner owner logged the same error first
-  (`recordedWorkshopFailureId`). A browser failure after a response keeps that
+  (`recordedWorkshopFailureId`). When no Workshop reporter is installed in the
+  isolate, `reportWorkshopFailure` still writes the `workshop.failure` record
+  itself, at error level with `reporter: "unregistered"`, and returns its ID;
+  operators find entries that bypassed their wrapper by that field. A browser failure after a response keeps that
   response's failure ID and Ray ID.
 - **Server-rendered errors resolve by render digest.** A Server Component
   error streamed inside a Suspense boundary, or one that `global-error`
@@ -49,6 +52,26 @@ producer follows the [failure reporting contract](../decisions/2026-12-08-failur
   `report`) and record the query-free `endpoint`, status and Ray ID.
 - **Causes survive boundaries** (see the lint below), and writes state their
   outcome.
+- **Every Worker entry is observed by structure.** Each app exports its
+  default handler, Workflows, Durable Objects, Agents and RPC entrypoints only
+  through one wrapper per entry kind (`platform/providers/cloudflare/observed-entry`
+  in Workshop, `platform/providers/cloudflare/entry` in Wiki, over
+  `@daoyuan/monitoring/entry`). The wrapper installs the app's reporter, runs the
+  invocation record and applies the app's Sentry options; a Cron pass, Queue batch
+  or alarm that throws is reported once (an error an owner already recorded is not
+  recorded again). An RPC entrypoint's method or fetch failure goes back to its
+  caller, which owns the operation and reports it: the entrypoint marks it
+  (`isReturnedToCaller`) and its Sentry options drop the `handled: false` event the
+  SDK captures for every rejected entrypoint method, which would carry no record or
+  failure ID. Each app's Worker test enumerates `cloudflare-worker.ts` and fails
+  on an export that bypassed its wrapper.
+- **Effect failures keep their structure.** Server Effect code leaves Effect through
+  `@daoyuan/monitoring/effect` (`runServerEffect`, `runInvocationEffect`), which
+  keeps the failure as raised, records whether it was declared (`failureKind:
+  failure`) or a defect (`defect`), and attaches the run's other failures, which
+  the record's `exception.related` lists. When the owner names no stage, the
+  innermost Effect span is the stage (`readFailureStage`), and the outermost the
+  operation of a shared server record.
 - **Only deployed environments report.** `cloudflareServerSentryOptions` and
   `initializeConsentedBrowserSentry` stay disabled for `development` and
   `test` (`isReportingEnvironment`), even with a DSN, because local development
@@ -141,7 +164,31 @@ Before merging code that can show a user a failure or fail a background run:
 5. Expected outcomes (cancellation, domain rejections, cache misses, user
    permission) stay out of error-level reports and spans.
 6. A test proves the record, the header and, where the path reports to Sentry,
-   the serialized event's `daoyuan.*` tags.
+   the serialized event's `daoyuan.*` tags. Workshop test configurations run
+   with the capturing reporter of `@daoyuan/workshop-observability/testing`
+   installed, as production installs one on every entry: it writes nothing to
+   the console, returns a real failure ID, and `capturedWorkshopFailures()`
+   gives what was reported, so a test asserts the ID its response carries.
+
+**Effect code** adds:
+
+8. Every failure a caller can act on is a tagged error (`Data.TaggedError`)
+   with a single-token `reason`, the `outcome` when a write is involved, and
+   the original as `cause`. A tagged error the owner does not project is
+   reported under its tag and reason, not `UnknownFailure`.
+9. Operations are `Effect.fn('<owner>.<operation>')`, and a stage that must
+   appear in traces and failure phases is `withFailurePhase('<stage>')`, which
+   records the phase and its duration on the Effect clock.
+10. The code leaves Effect through `runServerEffect` (a caller that awaits) or
+    `runInvocationEffect` (a Worker invocation: background work goes through
+    `WorkerBackground`, which ties it to `ctx.waitUntil` and reports its
+    failures). A declared failure is mapped by `onFailure`, never treated as a
+    defect; interruption is never reported.
+11. A new Worker export goes through its app's entry wrapper; the export test
+    names its kind. After `pnpm build:cloudflare`,
+    `pnpm --filter @daoyuan/workshop test:worker-entries` boots both built
+    Workers in workerd and constructs every Durable Object and Agent, starts
+    every Workflow and calls every entrypoint; add a new entrypoint to its list.
 
 ## Capability and delivery ownership
 
@@ -643,7 +690,9 @@ report projection; those business rules are not part of the shared tracker.
 ### Exceptions in Workers Logs
 
 Every structured failure record carries the `exception` that caused it: `name`,
-`message`, `stack`, own `properties` and the `cause` chain. When an owner mapping
+`message`, `stack`, own `properties` and the `cause` chain, and, for a failure
+that left Effect through the reporting bridge, up to four other failures of the
+same run as `related`; runtime facts then add `failureKind`. When an owner mapping
 replaced the error and transferred its failure phase, `origin` is the original
 failure, so a public-boundary mapping no longer hides the provider error from
 logs. Errors received over Workers RPC keep the remote name, message, own
@@ -740,6 +789,41 @@ December 2026 and a local workerd check:
   as #705 and #707 did.
 - Traces fill the gap only when sampled: Production samples 10%, and the
   December 3 publication termination has no spans.
+
+**Entry wrappers.** Every Worker export runs its invocations through the app's
+entry wrapper (see the [contract](#failure-reporting-contract)), so a Durable
+Object method, an Agent alarm, an RPC entrypoint call and a Workflow run are all
+listed and named: `<label>.<method>` for an object method (the object's name is
+its work item), the alarm operations `script_review_agent_alarm`,
+`wiki_summary_agent_alarm` and `purge_wiki_catalog_pages`, and the run
+operations of each Workflow. Alarms, Cron passes, Queue batches, Workflow runs
+and the announced RPC methods (`runStep`, `refresh`) write a start record; other
+methods and fetches do not. A synchronous object method stays synchronous.
+
+What Sentry's Durable Object instrumentation costs on the objects with an
+alarm (`@sentry/cloudflare` 10.76.2; `WikiCatalogPointer` and the two Agents):
+each alarm starts a new trace and initialises a Sentry client
+for that call, as every Worker invocation does, and after the alarm, and after
+every `setAlarm` through the instrumented storage, it writes the alarm span's
+context to the object's synchronous KV storage under `__SENTRY_TRACE_LINK__alarm`,
+so the next alarm's trace links to it. The SDK has no option to turn this off.
+That is one stored row per object, one row write per alarm and per `setAlarm`,
+and a key that `ctx.storage.list()` without a prefix returns; no object here
+lists its storage without one (the Agents SDK lists under its own prefixes).
+RPC methods of Durable Objects are not instrumented
+(`enableRpcTracePropagation` is off).
+
+**Platform deadlines** run on Effect's clock: the R2 operation (30 s) and body
+deadlines, the Script Review job and Agent sandbox command deadlines (each
+process and its output reader are held in one scope, so a deadline releases
+both and never aborts a process that already exited), the Workflow status read
+under the scheduled pass budget, and the Wiki image source deadline (10 s),
+whose `wiki.image.source_fetch` and `wiki.image.source_body` phase durations are
+measured on the same clock. Sandbox failures are tagged: `SandboxProcessFailed`
+(`reason` `exec_rejected`, `output_missing`, `output_read_failed`,
+`exit_unknown`), `SandboxSetupFailed` (`step`, `reason` `exited` or `timed_out`,
+`exitCode`), `SandboxDocumentOperationFailed` and `SandboxUnavailable`
+(`image_not_configured`, `archive_missing`, `container_stopped`).
 
 **What the Workers now record.** `@daoyuan/monitoring/invocation` gives each
 isolate a random `isolateId` on its first observed invocation and lists the
@@ -1052,7 +1136,11 @@ Workflow recovery records each restart as a `recover_*_restarted` warning.
 
 ### Wiki server failures
 
-The Wiki's unexpected server failures are single JSON console records
+The Wiki's unexpected server failures are single JSON console records in
+the shared server failure record of `@daoyuan/monitoring/failure-record`
+(`app: "wiki"`, `failureId`, `event`, `operation`, `stage`, optional `reason`
+and `outcome`, and, with an error, the runtime facts, `exception` and failure
+phase), for example
 (`wiki_image_failure`, `oauth_callback_failure`, `auth_request_failure`,
 `applause_api_failure`, `applause_cron_failure`, `wiki_readiness_failure`) with stage/operation labels,
 runtime facts including the `exception`, and failure phase. Image records add `assetPath` and
@@ -1066,6 +1154,16 @@ limited to one per 30 seconds; the next record states the skipped count in
 scheduled invocation fails. Expected domain rejections and missing
 images write nothing; client cancellation and recovered work are `console.warn`
 so Workers Issues tracks only `console.error` failures.
+
+Since the reporting-core change of December 2026 every record written with an
+error carries `exception` and `invocation` even when its owner spread no
+runtime facts, a record without an owner stage takes the error's recorded phase
+or innermost Effect span, and the field `app` is new. A Cron pass, alarm or RPC
+call that throws an error no owner recorded writes `wiki_entry_failure` with the
+entry's `operation` and `trigger`. The catalog pointer, its binding and the page
+refresh entrypoint now run under the Wiki Sentry options too; a page refresh
+the framework answers with another status than 204 rejects with
+`WikiPageRefreshRejected` (`reason: unexpected_status`, `status`).
 
 `logWikiServerFailure` writes each `console.error` record. On Cloudflare, with
 the server reporter enabled, it also sends the record's original error to

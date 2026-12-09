@@ -18,6 +18,8 @@ it('records a rendering exception with its Ray ID and keeps the request failed',
   expect(errors).toHaveBeenCalledOnce();
   expect(JSON.parse(String(errors.mock.calls[0]![0]))).toMatchObject({
     event: 'check_ip_request_failure',
+    app: 'check-ip',
+    failureId: expect.stringMatching(/^[0-9a-f-]{36}$/u),
     operation: 'render_badge',
     rayId: '0123456789abcdef-NRT',
     errorType: 'TypeError',

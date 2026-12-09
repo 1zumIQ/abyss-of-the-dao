@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createWorkshopAccessPolicy } from './policy';
 import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
+import { capturedWorkshopFailures } from '@daoyuan/workshop-observability/testing';
 
 const request = new Request('https://workshop.example/workshop', {
   headers: {
@@ -82,11 +83,12 @@ describe('Workshop access policy', () => {
   it('fails closed on an unknown non-empty deployment environment', async () => {
     const dependencies = createDependencies();
 
-    await expect(dependencies.policy(request, {
-      DAOYUAN_ENVIRONMENT: 'staging',
-    })).resolves.toEqual({
+    const result = await dependencies.policy(request, { DAOYUAN_ENVIRONMENT: 'staging' });
+
+    expect(result).toEqual({
       kind: 'unavailable',
       reason: 'deployment-environment',
+      failureId: capturedWorkshopFailures()[0]!.failure!.failureId,
     });
     expect(dependencies.readSession).not.toHaveBeenCalled();
     expect(dependencies.evaluateFlag).not.toHaveBeenCalled();
@@ -134,8 +136,11 @@ describe('Workshop access policy', () => {
     const dependencies = createDependencies();
     dependencies.readSession.mockRejectedValueOnce(new Error('session configuration failed'));
 
-    await expect(dependencies.policy(request, productionEnvironment))
-      .resolves.toEqual({ kind: 'unavailable', reason: 'session' });
+    const result = await dependencies.policy(request, productionEnvironment);
+
+    expect(result).toEqual({
+      kind: 'unavailable', reason: 'session', failureId: capturedWorkshopFailures()[0]!.failure!.failureId,
+    });
     expect(dependencies.evaluateFlag).not.toHaveBeenCalled();
   });
 
@@ -143,8 +148,11 @@ describe('Workshop access policy', () => {
     const dependencies = createDependencies();
     dependencies.evaluateFlag.mockRejectedValueOnce(new Error('provider unavailable'));
 
-    await expect(dependencies.policy(request, productionEnvironment))
-      .resolves.toEqual({ kind: 'unavailable', reason: 'flags' });
+    const result = await dependencies.policy(request, productionEnvironment);
+
+    expect(result).toEqual({
+      kind: 'unavailable', reason: 'flags', failureId: capturedWorkshopFailures()[0]!.failure!.failureId,
+    });
   });
 
   it.each([
