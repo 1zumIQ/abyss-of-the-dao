@@ -34,6 +34,7 @@ import {
   workshopTavernPreservedLedgerRegexVectorsV1,
   workshopTavernUnrecordedLedgerRegexVectorsV1,
 } from '@daoyuan/rules/tavern-apply/vectors';
+import { createVirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   CapturedWorkshopTavernState,
@@ -475,8 +476,11 @@ function withPrimarySwitches(
   });
 }
 
-async function prepareApply(adapter = new FakeAdapter()) {
-  const harness = createHarness(adapter);
+async function prepareApply(
+  adapter = new FakeAdapter(),
+  options: Parameters<typeof createHarness>[1] = {},
+) {
+  const harness = createHarness(adapter, options);
   const snapshot = await capture(harness);
   const prepared = await prepare(harness, plan(snapshot.snapshotId));
   const applyMessage = (actionId: string) => applyPreparedMessage(prepared.previewId, actionId);
@@ -4767,18 +4771,17 @@ describe('Workshop Tavern controller', () => {
 
   describe('stalled apply writes', () => {
     afterEach(() => {
-      vi.useRealTimers();
       vi.restoreAllMocks();
     });
 
     it.each(['deadline', 'session close'] as const)(
       'does not submit a Worldbook edit when its native module loads after %s',
       async (stop) => {
-        const { adapter, harness, applyMessage } = await prepareApply();
+        const timers = createVirtualTimers();
+        const { adapter, harness, applyMessage } = await prepareApply(new FakeAdapter(), { timers: timers.port });
         const host = createOwnerHost({ nativeWorldbooks: true });
-        vi.useFakeTimers();
         const bridge = createWorkshopTavernOwnerBridge(host.window, undefined, async () => {
-          if (stop === 'deadline') await vi.advanceTimersByTimeAsync(60_000);
+          if (stop === 'deadline') timers.advance(60_000);
           else harness.controller.invalidate();
           return host.loadWorldInfoModule();
         });
@@ -4799,7 +4802,8 @@ describe('Workshop Tavern controller', () => {
     it.each(['before persistence', 'during confirmation'] as const)(
       'reports a timeout %s and fences late completion without continuing the plan',
       async (stage) => {
-        const { adapter, harness, applyMessage } = await prepareApply();
+        const timers = createVirtualTimers();
+        const { adapter, harness, applyMessage } = await prepareApply(new FakeAdapter(), { timers: timers.port });
         const write = adapter.replaceWorldbook.bind(adapter);
         const started = deferred();
         const pending = deferred();
@@ -4809,21 +4813,22 @@ describe('Workshop Tavern controller', () => {
           await write(...args);
           if (stage === 'during confirmation') await pending.promise;
         };
-        vi.useFakeTimers();
         const actionId = 'action_apply_stalled_0123456789';
         const applying = harness.send(applyMessage(actionId));
         await started.promise;
         let idleFinished = false;
         const idle = harness.controller.whenIdle().then(() => { idleFinished = true; });
-        await vi.advanceTimersByTimeAsync(59_000);
         expect(harness.emitted.at(-1)).toMatchObject({ type: 'apply-state', state: 'mutating' });
-        await vi.advanceTimersByTimeAsync(1_000);
+        const terminal = harness.nextEmitted();
+        timers.advance(60_000);
 
-        expect(harness.emitted.at(-1)).toMatchObject({
+        const failure = await terminal;
+        expect(failure).toMatchObject({
           type: 'failure', actionId, code: 'partial-apply', partial: true,
           diagnostic: { stage: 'apply-write', field: 'worldbook', reason: 'host-operation-timeout' },
           evidence: {
-            persistence: { completion: 'unknown', writes: [{ target: 'managed-worldbook', outcome: 'unknown' }] },
+            // Virtual timers run each timer at its due time: 60 000 ms shows the deadline did not fire earlier.
+            persistence: { completion: 'unknown', writes: [{ target: 'managed-worldbook', outcome: 'unknown', elapsedMs: 60_000 }] },
             verification: { status: 'not-reached' },
           },
         });
@@ -4837,12 +4842,11 @@ describe('Workshop Tavern controller', () => {
           fingerprint: ['tavern', 'prepared apply', 'host-operation-timeout', 'managed-worldbook'],
           error: expect.objectContaining({ timeoutMs: 60_000, writeTarget: 'managed-worldbook' }),
           evidence: expect.objectContaining({
-            timeoutMs: 60_000, writeTarget: 'managed-worldbook', elapsedMs: expect.any(Number),
+            timeoutMs: 60_000, writeTarget: 'managed-worldbook', elapsedMs: 60_000,
           }),
           diagnostics: expect.objectContaining({ partial: true }),
         }));
-        const failure = harness.emitted.at(-1);
-        if (failure?.type !== 'failure') throw new TypeError('Expected timed-out write');
+        if (failure.type !== 'failure') throw new TypeError('Expected timed-out write');
         expect(failure.evidence?.hostRead).toBeUndefined();
         expect(idleFinished).toBe(false);
         expect(adapter.state.worldbooks.length).toBe(stage === 'before persistence' ? 0 : 1);
@@ -4871,20 +4875,21 @@ describe('Workshop Tavern controller', () => {
     );
 
     it('retains the timeout outcome when the host later rejects after session invalidation', async () => {
-      const { adapter, harness, applyMessage } = await prepareApply();
+      const timers = createVirtualTimers();
+      const { adapter, harness, applyMessage } = await prepareApply(new FakeAdapter(), { timers: timers.port });
       const started = deferred();
       const pending = deferred();
       adapter.replaceWorldbook = () => {
         started.resolve();
         return pending.promise;
       };
-      vi.useFakeTimers();
       const actionId = 'action_apply_late_failure_0123456789';
       const applying = harness.send(applyMessage(actionId));
       await started.promise;
-      await vi.advanceTimersByTimeAsync(60_000);
-      const failure = harness.emitted.at(-1);
-      expect(failure).toMatchObject({ type: 'failure', code: 'partial-apply' });
+      const terminal = harness.nextEmitted();
+      timers.advance(60_000);
+      const failure = await terminal;
+      expect(failure).toMatchObject({ type: 'failure', actionId, code: 'partial-apply' });
       harness.controller.invalidate();
       pending.reject(new Error('Late host failure'));
       await applying;
