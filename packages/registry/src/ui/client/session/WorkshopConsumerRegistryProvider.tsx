@@ -89,7 +89,8 @@ implements WorkshopConsumerRegistrySessionPort {
   constructor(
     createSession: WorkshopConsumerRegistrySessionFactory,
     retainMilliseconds: number,
-    runner: EffectRunner,
+    /** The clock its grace period runs on; only a boundary on the same runner may adopt it. */
+    readonly runner: EffectRunner,
   ) {
     this.#createSession = createSession;
     this.#retainMilliseconds = retainMilliseconds;
@@ -235,7 +236,8 @@ type RetainedWorkshopConsumerRegistrySession = {
 };
 
 // One retained session per factory; only a boundary for the same identity
-// scope may adopt it, and any other acquisition ends its grace period at once.
+// scope and the same runner may adopt it, and any other acquisition ends its
+// grace period at once.
 const retainedSessions = new WeakMap<
   WorkshopConsumerRegistrySessionFactory,
   RetainedWorkshopConsumerRegistrySession
@@ -261,7 +263,7 @@ export function WorkshopConsumerRegistrySessionBoundary({
     const retained = retainMilliseconds > 0
       ? retainedSessions.get(createSession)
       : undefined;
-    return retained?.scopeKey === scopeKey && retained.session.connected
+    return retained?.scopeKey === scopeKey && retained.session.connected && retained.session.runner === runner
       ? retained.session
       : new DeferredWorkshopConsumerRegistrySession(
         createSession,
