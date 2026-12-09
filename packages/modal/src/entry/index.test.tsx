@@ -1,7 +1,9 @@
 /** @vitest-environment jsdom */
 
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 
 import {
   ModalEntryLayout,
@@ -14,6 +16,9 @@ type TestImage = {
   width?: number;
   height?: number;
 };
+
+/** One virtual clock per test; time moves only through `clock.advance`. */
+const clock = installEffectTestClock();
 
 function renderImage({ image, alt, className }: {
   image: TestImage;
@@ -44,6 +49,7 @@ function renderEntry(label: string, overrides: Partial<ModalEntryLayoutProps<Tes
     >
       {overrides.children ?? <p>正文内容</p>}
     </ModalEntryLayout>,
+    { wrapper: clock.Provider },
   );
 }
 
@@ -74,7 +80,6 @@ describe('ModalEntryLayout', () => {
   });
 
   afterEach(() => {
-    vi.useRealTimers();
   });
 
   it('exposes body content without cover controls when media is absent', () => {
@@ -90,8 +95,7 @@ describe('ModalEntryLayout', () => {
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
 
-  it('leaves claimed image swipes to ModalMedia and handles unclaimed vertical intent', () => {
-    vi.useFakeTimers();
+  it('leaves claimed image swipes to ModalMedia and handles unclaimed vertical intent', async () => {
     renderEntry('手势词条', {
       media: mediaProp([
         { url: 'https://assets.example/a.webp', label: '第一张' },
@@ -116,9 +120,7 @@ describe('ModalEntryLayout', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Read content' }));
     expect(screen.queryByRole('button', { name: 'Read content' })).not.toBeInTheDocument();
 
-    act(() => {
-      vi.advanceTimersByTime(1_000);
-    });
+    await clock.advance(1_000);
     fireEvent.touchStart(dialog, {
       touches: [{ clientX: 220, clientY: 220 }],
     });
@@ -138,8 +140,7 @@ describe('ModalEntryLayout', () => {
     expect(screen.getByText('正文内容')).toBeVisible();
   });
 
-  it('reuses the cover lifecycle for desktop top media without changing desktop side media', () => {
-    vi.useFakeTimers();
+  it('reuses the cover lifecycle for desktop top media without changing desktop side media', async () => {
     setViewportPreferences({ mobile: false });
     renderEntry('桌面横图词条', {
       media: {
@@ -162,9 +163,7 @@ describe('ModalEntryLayout', () => {
     fireEvent.click(screen.getByRole('button', { name: '展开词条正文' }));
     expect(screen.getByRole('link', { name: '桌面正文链接' })).toHaveAttribute('href', '/desktop-body');
 
-    act(() => {
-      vi.advanceTimersByTime(1_000);
-    });
+    await clock.advance(1_000);
     expect(screen.getByRole('link', { name: '桌面正文链接' })).toBeInTheDocument();
     fireEvent.wheel(dialog, { deltaY: -20 });
     expect(screen.queryByRole('link', { name: '桌面正文链接' })).not.toBeInTheDocument();
@@ -221,7 +220,6 @@ describe('ModalEntryLayout', () => {
   });
 
   it('releases the transition guard immediately when reduced motion is requested', () => {
-    vi.useFakeTimers();
     setViewportPreferences({ mobile: true, reducedMotion: true });
     renderEntry('减弱动效词条');
 
