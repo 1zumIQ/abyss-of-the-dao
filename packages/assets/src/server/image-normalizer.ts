@@ -1,5 +1,6 @@
 import 'server-only';
 
+import * as Clock from 'effect/Clock';
 import sharp, { type Sharp } from 'sharp';
 import {
   inspectStaticImage,
@@ -26,6 +27,9 @@ import type {
   NormalizeWorkshopImageOptions,
 } from './image-normalizer-contract';
 
+import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
+
+import { runWorkshopAssetCallWithin } from './deadline';
 import {
   requireWorkshopImageComputeTimeout,
   requireWorkshopImageDimensions,
@@ -79,12 +83,12 @@ async function runSharpOperation<Result>(
   pipeline: Sharp,
   operation: () => Promise<Result>,
   signal: AbortSignal,
-  deadlineAt: number,
+  remainingMs: () => number,
 ): Promise<Result> {
   signal.throwIfAborted();
-  const remainingMs = deadlineAt - Date.now();
-  if (remainingMs <= 0) throw normalizationDeadlineError();
-  pipeline.timeout({ seconds: Math.max(1, Math.ceil(remainingMs / 1_000)) });
+  const remaining = remainingMs();
+  if (remaining <= 0) throw normalizationDeadlineError();
+  pipeline.timeout({ seconds: Math.max(1, Math.ceil(remaining / 1_000)) });
 
   return new Promise<Result>((resolve, reject) => {
     const abort = () => {
@@ -141,9 +145,21 @@ function readSourceMediaType(format: string | undefined): WorkshopSourceImageMed
   return mediaType;
 }
 
+export type NormalizeWorkshopImageRunOptions = NormalizeWorkshopImageOptions & Readonly<{
+  /** Runs the compute deadline; tests pass a runner with a virtual clock. */
+  runner?: EffectRunner;
+}>;
+
+/**
+ * Normalizes one source image to static WebP within one total compute
+ * deadline across metadata, main output and LQIP. The deadline runs on the
+ * runner's clock: when it passes, every running libvips pipeline is destroyed
+ * and the call fails with `NORMALIZATION_FAILED` at `compute_deadline`; the
+ * caller's abort fails it with the caller's reason.
+ */
 export async function normalizeWorkshopImage(
   input: NormalizeWorkshopImageInput,
-  options: NormalizeWorkshopImageOptions = {},
+  options: NormalizeWorkshopImageRunOptions = {},
 ): Promise<NormalizedWorkshopImage> {
   const declaredMediaType = requireWorkshopImageInput(input);
   const sourceBytes = Buffer.from(
@@ -152,99 +168,101 @@ export async function normalizeWorkshopImage(
     input.bytes.byteLength,
   );
   const timeoutMs = requireWorkshopImageComputeTimeout(options.timeoutMs);
-  const controller = new AbortController();
-  const forwardAbort = () => controller.abort(options.signal?.reason);
-  options.signal?.addEventListener('abort', forwardAbort, { once: true });
-  if (options.signal?.aborted) forwardAbort();
-  const deadlineAt = Date.now() + timeoutMs;
-  const timer = setTimeout(() => {
-    controller.abort(normalizationDeadlineError());
-  }, timeoutMs);
+  const runner = options.runner ?? liveRunner;
+  const clockMs = () => runner.runSync(Clock.currentTimeMillis);
+  const deadlineAt = clockMs() + timeoutMs;
+  return runWorkshopAssetCallWithin(
+    (signal) => normalizeWithinDeadline(sourceBytes, declaredMediaType, signal, () => deadlineAt - clockMs()),
+    { operation: 'image_normalize_compute', durationMs: timeoutMs, expired: normalizationDeadlineError },
+    { runner, ...(options.signal === undefined ? {} : { signal: options.signal }) },
+  );
+}
 
+async function normalizeWithinDeadline(
+  sourceBytes: Buffer,
+  declaredMediaType: WorkshopSourceImageMediaType,
+  signal: AbortSignal,
+  remainingMs: () => number,
+): Promise<NormalizedWorkshopImage> {
+  let sourceMetadata: Awaited<ReturnType<ReturnType<typeof sharp>['metadata']>>;
   try {
-    let sourceMetadata: Awaited<ReturnType<ReturnType<typeof sharp>['metadata']>>;
-    try {
-      sourceMetadata = await inspectStaticImage(
-        sourceBytes,
-        SOURCE_DECODE_OPTIONS,
-        (pipeline, operation) => runSharpOperation(
-          pipeline,
-          operation,
-          controller.signal,
-          deadlineAt,
-        ),
-      );
-    } catch (error) {
-      if (controller.signal.aborted) throw normalizationAbortReason(controller.signal);
-      throw sourceDecodeError(error);
-    }
-
-    const sourceMediaType = readSourceMediaType(sourceMetadata.format);
-    if (sourceMediaType !== declaredMediaType) {
-      throw new WorkshopImageError(
-        'SOURCE_MEDIA_TYPE_MISMATCH',
-        'Declared source media type does not match the decoded image',
-      );
-    }
-
-    if ((sourceMetadata.pages ?? 1) !== 1) {
-      throw new WorkshopImageError(
-        'SOURCE_ANIMATION_NOT_ALLOWED',
-        'Animated images are not supported',
-      );
-    }
-    requireWorkshopImageDimensions(sourceMetadata.width, sourceMetadata.height);
-
-    let normalized: Awaited<ReturnType<typeof normalizeStaticWebp>>;
-    try {
-      normalized = await normalizeStaticWebp(
-        sourceBytes,
-        {
-          image: WORKSHOP_IMAGE_NORMALIZER_OPTIONS,
-          lqip: WORKSHOP_IMAGE_LQIP_OPTIONS,
-          blurDataURLMaxLength: WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
-        },
-        SOURCE_DECODE_OPTIONS,
-        (pipeline, operation) => runSharpOperation(
-          pipeline,
-          operation,
-          controller.signal,
-          deadlineAt,
-        ),
-      );
-    } catch (error) {
-      if (controller.signal.aborted) throw normalizationAbortReason(controller.signal);
-      throw normalizationError(error, 'main_transform');
-    }
-
-    if (normalized.bytes.byteLength > WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES) {
-      throw new WorkshopImageError(
-        'NORMALIZED_SIZE_EXCEEDED',
-        `Normalized image must not exceed ${WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES} bytes`,
-      );
-    }
-
-    const bytes = normalized.bytes;
-    const sha256 = normalized.metadata.sha256;
-    let metadata: NormalizedWorkshopImage['metadata'];
-    try {
-      metadata = normalizedPrivateImageMetadataSchemaV1.parse({
-        normalizerVersion: WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,
-        blobId: `sha256:${sha256}`,
-        sha256,
-        mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
-        width: normalized.metadata.width,
-        height: normalized.metadata.height,
-        byteLength: bytes.byteLength,
-        blurDataURL: normalized.metadata.blurDataURL,
-      });
-    } catch (error) {
-      throw normalizationError(error, 'normalizer_output_validation');
-    }
-
-    return Object.freeze({ bytes, metadata: Object.freeze(metadata) });
-  } finally {
-    clearTimeout(timer);
-    options.signal?.removeEventListener('abort', forwardAbort);
+    sourceMetadata = await inspectStaticImage(
+      sourceBytes,
+      SOURCE_DECODE_OPTIONS,
+      (pipeline, operation) => runSharpOperation(
+        pipeline,
+        operation,
+        signal,
+        remainingMs,
+      ),
+    );
+  } catch (error) {
+    if (signal.aborted) throw normalizationAbortReason(signal);
+    throw sourceDecodeError(error);
   }
+
+  const sourceMediaType = readSourceMediaType(sourceMetadata.format);
+  if (sourceMediaType !== declaredMediaType) {
+    throw new WorkshopImageError(
+      'SOURCE_MEDIA_TYPE_MISMATCH',
+      'Declared source media type does not match the decoded image',
+    );
+  }
+
+  if ((sourceMetadata.pages ?? 1) !== 1) {
+    throw new WorkshopImageError(
+      'SOURCE_ANIMATION_NOT_ALLOWED',
+      'Animated images are not supported',
+    );
+  }
+  requireWorkshopImageDimensions(sourceMetadata.width, sourceMetadata.height);
+
+  let normalized: Awaited<ReturnType<typeof normalizeStaticWebp>>;
+  try {
+    normalized = await normalizeStaticWebp(
+      sourceBytes,
+      {
+        image: WORKSHOP_IMAGE_NORMALIZER_OPTIONS,
+        lqip: WORKSHOP_IMAGE_LQIP_OPTIONS,
+        blurDataURLMaxLength: WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
+      },
+      SOURCE_DECODE_OPTIONS,
+      (pipeline, operation) => runSharpOperation(
+        pipeline,
+        operation,
+        signal,
+        remainingMs,
+      ),
+    );
+  } catch (error) {
+    if (signal.aborted) throw normalizationAbortReason(signal);
+    throw normalizationError(error, 'main_transform');
+  }
+
+  if (normalized.bytes.byteLength > WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES) {
+    throw new WorkshopImageError(
+      'NORMALIZED_SIZE_EXCEEDED',
+      `Normalized image must not exceed ${WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES} bytes`,
+    );
+  }
+
+  const bytes = normalized.bytes;
+  const sha256 = normalized.metadata.sha256;
+  let metadata: NormalizedWorkshopImage['metadata'];
+  try {
+    metadata = normalizedPrivateImageMetadataSchemaV1.parse({
+      normalizerVersion: WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,
+      blobId: `sha256:${sha256}`,
+      sha256,
+      mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+      width: normalized.metadata.width,
+      height: normalized.metadata.height,
+      byteLength: bytes.byteLength,
+      blurDataURL: normalized.metadata.blurDataURL,
+    });
+  } catch (error) {
+    throw normalizationError(error, 'normalizer_output_validation');
+  }
+
+  return Object.freeze({ bytes, metadata: Object.freeze(metadata) });
 }
