@@ -1928,8 +1928,22 @@ describe('Workshop Tavern parent host', () => {
       expect(within(modal).getByText(tavernText('Failure ID'))).toBeVisible();
       expect(within(modal).getByText(trace!)).toBeVisible();
 
-      within(modal).getByRole('button', { name: tavernText('Copy details') }).click();
-      await vi.waitFor(() => expect(within(modal).getByText(tavernText('Details copied.'))).toBeVisible());
+      // The live region is rendered empty before the first copy, so its first message is announced.
+      const liveRegion = modal.querySelector('.daoyuan-workshop-host-copy-status')!;
+      expect(liveRegion).toHaveAttribute('aria-live', 'polite');
+      expect(liveRegion).not.toHaveAttribute('hidden');
+      expect(liveRegion).toBeEmptyDOMElement();
+      const announced: string[] = [];
+      new MutationObserver(() => announced.push(liveRegion.textContent ?? ''))
+        .observe(liveRegion, { childList: true, characterData: true, subtree: true });
+      const copyButton = within(modal).getByRole('button', { name: tavernText('Copy details') });
+      copyButton.click();
+      await vi.waitFor(() => expect(liveRegion).toHaveTextContent(tavernText('Details copied.')));
+      // A repeat clears the region before writing it again, so the same message is announced again.
+      copyButton.click();
+      await vi.waitFor(() => expect(announced.filter((text) => text !== '')).toHaveLength(2));
+      expect(announced.at(-2)).toBe('');
+      expect(liveRegion).toHaveTextContent(tavernText('Details copied.'));
       expect(String(writeText.mock.calls[0]?.[0]).split('\n')).toEqual(expect.arrayContaining([
         `failureId: ${trace}`,
         'stage: frame startup',
