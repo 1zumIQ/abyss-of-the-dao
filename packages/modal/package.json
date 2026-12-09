@@ -33,6 +33,7 @@
     "test:unit": "vitest run"
   },
   "dependencies": {
+    "@daoyuan/effect-kit": "workspace:*",
     "@daoyuan/embed": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
     "@daoyuan/ui": "workspace:*",

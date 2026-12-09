@@ -1,5 +1,6 @@
 'use client';
 
+import { useTimerSlot } from '@daoyuan/effect-kit/react';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { modalMessages } from '@daoyuan/modal/messages';
 import { getModalImageAspect } from '@daoyuan/modal/layout';
@@ -185,7 +186,10 @@ export function ModalMedia<Image extends ModalMediaImage>({
   const touchStartRef = useRef<TouchStart | null>(null);
   const touchGestureClaimedRef = useRef(false);
   const previewDragRef = useRef<PreviewDrag | null>(null);
-  const previewCloseTimeoutRef = useRef<number | null>(null);
+  const previewClose = useTimerSlot();
+  const warmDelay = useTimerSlot();
+  const presentationDeadline = useTimerSlot();
+  const transitionFallback = useTimerSlot();
   const wasPreviewOpenRef = useRef(false);
 
   const select = useCallback((groupId: string, index: number) => {
@@ -240,11 +244,11 @@ export function ModalMedia<Image extends ModalMediaImage>({
 
     if (warmImages) {
       let release: void | (() => void);
-      const timeout = window.setTimeout(() => {
+      warmDelay.arm(0, () => {
         release = warmImages(candidates);
       });
       return () => {
-        window.clearTimeout(timeout);
+        warmDelay.clear();
         release?.();
       };
     }
@@ -269,14 +273,14 @@ export function ModalMedia<Image extends ModalMediaImage>({
     selectedImage,
     selectedIndex,
     transition.outgoing,
+    warmDelay,
     warmImages,
   ]);
 
   const closePreview = useCallback(() => {
-    if (!previewOpenRef.current || previewCloseTimeoutRef.current !== null) return;
+    if (!previewOpenRef.current || previewClose.armed) return;
     setPreviewClosing(true);
-    previewCloseTimeoutRef.current = window.setTimeout(() => {
-      previewCloseTimeoutRef.current = null;
+    previewClose.arm(PREVIEW_EXIT_MS, () => {
       previewOpenRef.current = false;
       setPreviewOpen(false);
       setPreviewClosing(false);
@@ -284,24 +288,15 @@ export function ModalMedia<Image extends ModalMediaImage>({
       setPreviewPan({ x: 0, y: 0 });
       setPreviewDragging(false);
       previewDragRef.current = null;
-    }, PREVIEW_EXIT_MS);
-  }, []);
+    });
+  }, [previewClose]);
 
   const openPreview = useCallback(() => {
-    if (previewCloseTimeoutRef.current !== null) {
-      window.clearTimeout(previewCloseTimeoutRef.current);
-      previewCloseTimeoutRef.current = null;
-    }
+    previewClose.clear();
     previewOpenRef.current = true;
     setPreviewClosing(false);
     setPreviewOpen(true);
-  }, []);
-
-  useEffect(() => () => {
-    if (previewCloseTimeoutRef.current !== null) {
-      window.clearTimeout(previewCloseTimeoutRef.current);
-    }
-  }, []);
+  }, [previewClose]);
 
   useEffect(() => {
     closePreview();
@@ -373,12 +368,10 @@ export function ModalMedia<Image extends ModalMediaImage>({
       || transition.presentationReady
       || !transition.originalDeferred
     ) return undefined;
-    const timeout = window.setTimeout(
-      releaseOriginal,
-      MEDIA_PRESENTATION_DEADLINE_MS,
-    );
-    return () => window.clearTimeout(timeout);
+    presentationDeadline.arm(MEDIA_PRESENTATION_DEADLINE_MS, releaseOriginal);
+    return () => { presentationDeadline.clear(); };
   }, [
+    presentationDeadline,
     releaseOriginal,
     transition.originalDeferred,
     transition.outgoing,
@@ -387,9 +380,9 @@ export function ModalMedia<Image extends ModalMediaImage>({
 
   useEffect(() => {
     if (!transition.outgoing || !transition.presentationReady) return undefined;
-    const timeout = window.setTimeout(clearOutgoing, MEDIA_TRANSITION_FALLBACK_MS);
-    return () => window.clearTimeout(timeout);
-  }, [clearOutgoing, transition.outgoing, transition.presentationReady]);
+    transitionFallback.arm(MEDIA_TRANSITION_FALLBACK_MS, clearOutgoing);
+    return () => { transitionFallback.clear(); };
+  }, [clearOutgoing, transition.outgoing, transition.presentationReady, transitionFallback]);
 
   const handleNavigationKey = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key === 'ArrowLeft' && canSelectPrevious) {

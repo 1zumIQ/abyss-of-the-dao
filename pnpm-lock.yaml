@@ -2773,6 +2773,9 @@ importers:
 
   packages/modal:
     dependencies:
+      '@daoyuan/effect-kit':
+        specifier: workspace:*
+        version: link:../effect-kit
       '@daoyuan/embed':
         specifier: workspace:*
         version: link:../embed
