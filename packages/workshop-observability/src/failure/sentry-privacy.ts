@@ -47,6 +47,7 @@ export function sanitizeWorkshopSentryEvent(
         stage: projected.phase,
         reason: projected.reason ?? projected.code ?? failure.httpCode,
         outcome: failure.outcome,
+        renderDigest: failure.renderDigest,
       }),
       'workshop.failure_id': failure.failureId,
       'daoyuan.runtime': failure.runtime,

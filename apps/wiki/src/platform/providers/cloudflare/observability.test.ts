@@ -218,4 +218,29 @@ describe('wiki Cloudflare Sentry events', () => {
     });
     expect(JSON.stringify(events[1])).not.toContain('code=secret');
   });
+
+  it('records the render digest the error screen shows on the request record and its Sentry event', async () => {
+    const events = recordSentryEvents();
+    const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    // vinext stamps the render digest on the error before calling onRequestError;
+    // tooling/build/vinext/render-digest.test.ts holds that contract.
+    const renderDigest = '3985550598';
+
+    await invoke(ENABLED, async () => {
+      await onRequestError(
+        Object.assign(new Error('render failed'), { digest: renderDigest }),
+        { path: '/zh/characters', method: 'GET', headers: { rsc: '1' } },
+        { routerKind: 'App Router', routePath: '/[locale]/characters', routeType: 'render', renderSource: 'react-server-components-payload', revalidateReason: undefined },
+      );
+      return new Response(null, { status: 500 });
+    });
+
+    await vi.waitFor(() => expect(events).toHaveLength(1));
+    const record = JSON.parse(String(output.mock.calls[0]?.[0])) as { failureId: string };
+    expect(record).toMatchObject({ event: 'wiki_request_failure', renderDigest });
+    expect(events[0]?.tags).toMatchObject({
+      'daoyuan.render_digest': renderDigest,
+      'daoyuan.failure_id': record.failureId,
+    });
+  });
 });
