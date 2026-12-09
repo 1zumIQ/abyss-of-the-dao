@@ -141,9 +141,13 @@ export type ApplauseClientEnvironment = {
   wallNow?: () => number;
   /** @deprecated Pass a `runner` instead. Still used as the monotonic clock when given. */
   monoNow?: () => number;
-  /** @deprecated Ignored: timers run on the `runner`. */
+  /**
+   * @deprecated Pass a `runner` instead. Given together with `clearTimeout`
+   * and no `runner`, these timers still run the store's timers and request
+   * deadlines, measured on `monoNow`.
+   */
   setTimeout?: (callback: () => void, delayMs: number) => Timer;
-  /** @deprecated Ignored: timers run on the `runner`. */
+  /** @deprecated See `setTimeout`. */
   clearTimeout?: (timer: Timer) => void;
   sessionStorage?: ApplauseSessionStorage;
   createBroadcastChannel?: (name: string) => ApplauseBroadcastChannel;
