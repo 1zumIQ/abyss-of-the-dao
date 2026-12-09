@@ -36,6 +36,9 @@ function endRevealWindow(ms = REVEAL_WINDOW_MS) {
 const exitingSkeleton = (label = t('arranging_directory_content')) => screen.queryByText(label);
 
 describe('directory order reveal', () => {
+  // The reveal window is `useRevealPhase` from @daoyuan/ui/reveal, which
+  // still waits on `window.setTimeout` (another workstream's package), so the
+  // window is ended on Vitest's fake timers until that hook takes a runner.
   beforeEach(() => {
     vi.useFakeTimers();
   });

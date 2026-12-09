@@ -1,8 +1,9 @@
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import type { RuntimeCache } from '@daoyuan/cache/contracts';
 
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import { decodeRegistryIndexWire } from '@daoyuan/domain/registry/snapshot';
 import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
@@ -200,6 +201,11 @@ function createFixture(options: Readonly<{
   };
 }
 
+vi.mock('@daoyuan/workshop-observability/server/reporter', () => ({
+  reportWorkshopFailure: vi.fn(),
+}));
+beforeEach(() => { vi.mocked(reportWorkshopFailure).mockClear(); });
+
 describe('download ranking service', () => {
   it('serves pages and counts from a fresh projection for the authenticated Index', async () => {
     const cacheValue = downloadRankingSnapshotCodec.encode({
@@ -356,10 +362,9 @@ describe('download ranking service', () => {
   });
 
   it('falls through Runtime Cache read/write failures without changing the response', async () => {
-    const fixture = createFixture({
-      cacheGetError: new Error('cache get unavailable'),
-      cacheSetError: new Error('cache set unavailable'),
-    });
+    const cacheGetError = new Error('cache get unavailable');
+    const cacheSetError = new Error('cache set unavailable');
+    const fixture = createFixture({ cacheGetError, cacheSetError });
     const page = await fixture.service.readPage({ pageNumber: 2, pageSize: 1 });
     expect(page.data.items).toEqual([
       { rank: 2, packageId: betaPackageId, downloadCount: 5 },
@@ -368,6 +373,19 @@ describe('download ranking service', () => {
     // The isolate keeps the fresh projection it served.
     await fixture.service.readPackage(betaPackageId);
     expect(fixture.counts.readSnapshot).toHaveBeenCalledOnce();
+  });
+
+  it('reports Runtime Cache read and write failures as warnings', async () => {
+    const cacheGetError = new Error('cache get unavailable');
+    const cacheSetError = new Error('cache set unavailable');
+    const fixture = createFixture({ cacheGetError, cacheSetError });
+    await fixture.service.readPage({ pageNumber: 2, pageSize: 1 });
+    await fixture.backgroundTasks[0]?.();
+
+    expect(vi.mocked(reportWorkshopFailure).mock.calls).toEqual([
+      [cacheGetError, expect.objectContaining({ level: 'warning', subsystem: 'registry', operation: 'read_download_rankings_cache' })],
+      [cacheSetError, expect.objectContaining({ level: 'warning', subsystem: 'registry', operation: 'write_download_rankings_cache' })],
+    ]);
   });
 
   it.each([

@@ -50,6 +50,10 @@ export default {
     ],
     'registry.action-slots': ['registry.domain'],
     'registry.client': [
+      'effect-kit.lifetime',
+      'effect-kit.run',
+      'effect-kit.timer-runner',
+      'effect-kit.timers',
       'schema.deep-freeze',
       'domain.dymod',
       'domain.registry',
@@ -61,6 +65,9 @@ export default {
       'workshop-observability.failure',
     ],
     'registry.ui.client': [
+      'effect-kit.lifetime',
+      'effect-kit.react',
+      'effect-kit.run',
       'content.workshop-identity',
       'monitoring.failure-reference',
       'modal.embed.ui.frame-host',
@@ -143,6 +150,9 @@ export default {
       'ui.stable-random',
     ],
     'registry.ui.client.session': [
+      'effect-kit.lifetime',
+      'effect-kit.react',
+      'effect-kit.run',
       'domain.registry',
       'i18n.react',
       'registry.client',
@@ -160,6 +170,9 @@ export default {
       'ui.intent-prefetch-link',
     ],
     'registry.server': [
+      'effect-kit.run',
+      'effect-kit.timers',
+      'monitoring.effect',
       'schema.deep-freeze',
       'blob.workshop',
       'cache.contracts',
