@@ -87,11 +87,21 @@ async function reportingUncaught<Result>(
 type ScheduledControllerLike = Readonly<{ cron: string }>;
 type QueueBatchLike = Readonly<{ queue: string; messages: readonly Readonly<{ id: string }>[] }>;
 
-/** A Worker's default export: the handlers the runtime calls. */
+/**
+ * A Worker's default export: the handlers the runtime calls, typed by the
+ * app's own Workers types. The wrapper reads only the request URL, the Cron
+ * expression, the queue name and the message IDs.
+ */
 export type WorkerHandlerShape = {
-  fetch?: (request: Request, ...rest: never[]) => Response | Promise<Response>;
-  scheduled?: (controller: ScheduledControllerLike, ...rest: never[]) => void | Promise<void>;
-  queue?: (batch: QueueBatchLike, ...rest: never[]) => void | Promise<void>;
+  fetch?: (request: never, ...rest: never[]) => unknown;
+  scheduled?: (controller: never, ...rest: never[]) => unknown;
+  queue?: (batch: never, ...rest: never[]) => unknown;
+};
+
+type Handlers = {
+  fetch: (request: Request, ...rest: unknown[]) => unknown;
+  scheduled: (controller: ScheduledControllerLike, ...rest: unknown[]) => unknown;
+  queue: (batch: QueueBatchLike, ...rest: unknown[]) => unknown;
 };
 
 export type WorkerHandlerMarkers<Handler extends WorkerHandlerShape> = Readonly<{
@@ -109,8 +119,8 @@ export function observeWorkerHandler<Handler extends WorkerHandlerShape>(
   observation: EntryObservation,
   markers: WorkerHandlerMarkers<Handler> = {},
 ): Handler {
-  const { fetch, scheduled, queue } = handler;
-  const observed: WorkerHandlerShape = { ...handler };
+  const { fetch, scheduled, queue } = handler as Partial<Handlers>;
+  const observed: Partial<Handlers> = { ...handler } as Partial<Handlers>;
   if (fetch !== undefined) {
     observed.fetch = (request, ...rest) => {
       const path = requestPath(request);
@@ -127,7 +137,7 @@ export function observeWorkerHandler<Handler extends WorkerHandlerShape>(
     observed.scheduled = (controller, ...rest) => {
       const marker: InvocationMarker = {
         trigger: 'scheduled',
-        ...(markers.scheduled?.(controller) ?? { operation: 'scheduled' }),
+        ...(markers.scheduled?.(controller as Parameters<NonNullable<Handler['scheduled']>>[0]) ?? { operation: 'scheduled' }),
       };
       return runInvocation(marker, () => {
         observation.install();
@@ -149,7 +159,7 @@ export function observeWorkerHandler<Handler extends WorkerHandlerShape>(
       }, { announce: true });
     };
   }
-  return observed as Handler;
+  return observed as unknown as Handler;
 }
 
 type Constructor<Instance = object> = abstract new (...args: never[]) => Instance;
@@ -245,6 +255,11 @@ export type ObservedObjectOptions = Readonly<{
   platformBase: Constructor;
   observation: EntryObservation;
   operations?: Readonly<Record<string, string>>;
+  /**
+   * Correlation facts a method's arguments carry, such as the step and work
+   * item of a Workflow step call. Only bounded labels, never payload values.
+   */
+  identify?: Readonly<Record<string, (args: readonly unknown[]) => Partial<InvocationMarker>>>;
   /** RPC methods whose invocation writes a start record; an alarm always does. */
   announce?: readonly string[];
 }>;
@@ -260,7 +275,7 @@ export function observeObjectClass<Base extends Constructor>(
   ObjectClass: Base,
   options: ObservedObjectOptions,
 ): Base {
-  const { label, platformBase, observation, operations = {}, announce = [] } = options;
+  const { label, platformBase, observation, operations = {}, identify = {}, announce = [] } = options;
   const Parent = ObjectClass as unknown as Extendable;
   class ObservedObject extends Parent {
     constructor(...args: unknown[]) {
@@ -275,18 +290,25 @@ export function observeObjectClass<Base extends Constructor>(
       if (activeEntry.getStore() === this) return Reflect.apply(original, this, args);
       const path = trigger === 'fetch' && args[0] instanceof Request ? requestPath(args[0]) : undefined;
       const workItemId = options.kind === 'durable_object' ? objectName(this) : undefined;
+      let identity: Partial<InvocationMarker> = {};
+      try {
+        identity = identify[method]?.(args) ?? {};
+      } catch {
+        // Arguments the method rejects are its own failure to report.
+      }
       const marker: InvocationMarker = {
         trigger,
         operation: operations[method] ?? `${label}.${method}`,
         ...(path === undefined ? {} : { path }),
         ...(workItemId === undefined ? {} : { workItemId }),
+        ...identity,
       };
       return activeEntry.run(this, () => runInvocation(marker, () => {
         observation.install();
-        return trigger === 'alarm'
+        return marker.trigger === 'alarm'
           ? reportingUncaught(observation, marker, () => Reflect.apply(original, this, args))
           : Reflect.apply(original, this, args);
-      }, { announce: trigger === 'alarm' || announce.includes(method) }));
+      }, { announce: marker.trigger === 'alarm' || announce.includes(method) }));
     };
     Object.defineProperty(ObservedObject.prototype, method, {
       value: keepName(observed, method),

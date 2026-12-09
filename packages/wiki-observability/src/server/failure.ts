@@ -2,7 +2,13 @@ import 'server-only';
 
 import { captureException, withScope } from '@sentry/core';
 import { readFailurePhase, readRuntimeFailureFacts } from '@daoyuan/monitoring/failure-phase';
-import { createFailureId, FAILURE_ID_HEADER, readRenderDigest } from '@daoyuan/monitoring/failure-reference';
+import { FAILURE_ID_HEADER, readRenderDigest } from '@daoyuan/monitoring/failure-reference';
+import {
+  createServerFailureRecord,
+  rememberServerFailureId,
+  writeServerFailureRecord,
+  type ServerFailureFacts,
+} from '@daoyuan/monitoring/failure-record';
 
 import {
   isDownstreamRenderCancellation,
@@ -15,39 +21,38 @@ import {
  */
 export const WIKI_FAILURE_ID_HEADER = FAILURE_ID_HEADER;
 
-/** A structured failure record; `exception` is the serialized original error. */
-export type WikiServerFailureRecord = Readonly<Record<string, unknown> & {
-  event: string;
-  failureId?: string;
-  stage?: string;
-  operation?: string;
-}>;
+/**
+ * The owner's facts of a Wiki failure record (`event`, `operation`, `stage`,
+ * `reason`, `outcome` and its own facts). The record is the shared server
+ * failure record of `@daoyuan/monitoring/failure-record`.
+ */
+export type WikiServerFailureRecord = ServerFailureFacts;
 
 /**
  * Writes one `console.error` failure record for Workers Logs and Issues and,
  * when it carries an exception, sends that original error to the server Sentry
- * client with the record as context. Without an initialized client (the
- * reporter is disabled, or the Vercel runtime) capture is a no-op.
+ * client with the record as context. The record is the shared server failure
+ * record: with an error it carries the runtime facts, the failure phase and,
+ * when the owner names none, the operation and stage of the error's Effect
+ * spans. Without an initialized client (the reporter is disabled, or the
+ * Vercel runtime) capture is a no-op.
  */
 export function logWikiServerFailure(record: WikiServerFailureRecord, error?: unknown): string {
-  const failure = { ...record, failureId: record.failureId ?? createFailureId() ?? crypto.randomUUID() };
-  try {
-    console.error(JSON.stringify(failure));
-  } catch {
-    // Diagnostics never replace the failing operation's response.
-  }
+  const failure = createServerFailureRecord('wiki', record, error);
+  writeServerFailureRecord(failure);
+  rememberServerFailureId(error, failure.failureId);
   if (error === undefined) return failure.failureId;
   try {
     withScope((scope) => {
-      scope.setTag('wiki.event', record.event);
+      scope.setTag('wiki.event', failure.event);
       scope.setTag('wiki.failure_id', failure.failureId);
-      if (record.stage !== undefined) scope.setTag('wiki.stage', record.stage);
-      if (record.operation !== undefined) scope.setTag('wiki.operation', record.operation);
+      if (failure.stage !== undefined) scope.setTag('wiki.stage', failure.stage);
+      if (failure.operation !== undefined) scope.setTag('wiki.operation', failure.operation);
       // Shared transport messages must not merge render, notification and Auth failures.
       scope.setFingerprint([
-        '{{ default }}', 'wiki', 'cloudflare-worker', record.event,
-        ...(record.operation === undefined ? [] : [record.operation]),
-        ...(record.stage === undefined ? [] : [record.stage]),
+        '{{ default }}', 'wiki', 'cloudflare-worker', failure.event,
+        ...(failure.operation === undefined ? [] : [failure.operation]),
+        ...(failure.stage === undefined ? [] : [failure.stage]),
       ]);
       // The event's exception already holds the serialized `exception`.
       const context: Record<string, unknown> = { ...failure };

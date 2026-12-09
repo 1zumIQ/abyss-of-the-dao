@@ -103,6 +103,7 @@
     "@vinext/cloudflare": "catalog:",
     "agents": "catalog:",
     "drizzle-orm": "catalog:",
+    "effect": "catalog:",
     "image-size": "catalog:",
     "jsonc-parser": "catalog:",
     "lucide-react": "catalog:",

@@ -4,6 +4,7 @@ import {
   isWorkshopHttpRejection,
   recordedWorkshopFailureId,
   reportWorkshopHttpFailure,
+  wasWorkshopErrorReported,
   type WorkshopHttpFailureOutcome,
 } from '@daoyuan/workshop-observability/failure';
 import {
@@ -35,6 +36,27 @@ export function reportWorkshopFailure(
     return (globalThis as ReporterGlobal)[reporterSymbol]?.(error, context, request);
   } catch {
     return undefined;
+  }
+}
+
+/**
+ * Reports a failure an entry point saw no owner report: a Cron pass, a Queue
+ * batch or an alarm that threw. A failure whose cause chain an owner already
+ * reported is not reported again.
+ */
+export function reportWorkshopEntryFailure(
+  error: unknown,
+  context: Omit<WorkshopFailureContext, 'errorProjection'>,
+): void {
+  try {
+    for (let current: unknown = error, depth = 0; depth <= 5; depth += 1) {
+      if (wasWorkshopErrorReported(current)) return;
+      if (typeof current !== 'object' || current === null) break;
+      current = (current as { cause?: unknown }).cause;
+    }
+    reportWorkshopFailure(error, context);
+  } catch {
+    // Reporting never replaces the failure the runtime receives.
   }
 }
 

@@ -28,11 +28,12 @@
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
+    "@daoyuan/effect-kit": "workspace:*",
     "@types/node": "catalog:",
     "eslint": "catalog:",
+    "fast-check": "catalog:",
     "tsrs": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:",
-    "fast-check": "catalog:"
+    "vitest": "catalog:"
   }
 }

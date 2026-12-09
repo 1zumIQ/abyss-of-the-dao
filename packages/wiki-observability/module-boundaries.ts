@@ -19,7 +19,12 @@ export default {
       'ui.route-error',
     ],
     'wiki-observability.sentry': ['monitoring.failure-reference', 'monitoring.sentry'],
-    'wiki-observability.server': ['monitoring.failure-phase', 'monitoring.failure-reference', 'monitoring.response-lifecycle'],
+    'wiki-observability.server': [
+      'monitoring.failure-phase',
+      'monitoring.failure-record',
+      'monitoring.failure-reference',
+      'monitoring.response-lifecycle',
+    ],
   },
   srcTopLevelRoots: ['packages/wiki-observability/src'],
   strictSourceRoots: ['packages/wiki-observability/src'],

@@ -200,15 +200,15 @@ describe('Cloudflare Wiki image optimization', () => {
     };
     expect(records).toEqual([
       {
-        event: 'wiki_image_failure', failureId: expect.any(String), stage: 'source_response', ...image,
+        event: 'wiki_image_failure', app: 'wiki', failureId: expect.any(String), stage: 'source_response', ...image,
         providerStatus: 503, rejection: 'status', contentType: null,
       },
       {
-        event: 'wiki_image_failure', failureId: expect.any(String), stage: 'source_response', ...image,
+        event: 'wiki_image_failure', app: 'wiki', failureId: expect.any(String), stage: 'source_response', ...image,
         providerStatus: 200, rejection: 'content_type', contentType: 'text/html',
       },
       {
-        event: 'wiki_image_failure', failureId: expect.any(String), stage: 'transform', ...image, providerCode: 9412, errorType: 'Error',
+        event: 'wiki_image_failure', app: 'wiki', failureId: expect.any(String), stage: 'transform', ...image, providerCode: 9412, errorType: 'Error',
         exception: {
           name: 'Error', message: 'Image transformation rejected the source', stack: expect.any(String),
           properties: { code: 9412 },
