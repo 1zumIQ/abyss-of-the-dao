@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 
+import { systemTimers } from '@daoyuan/effect-kit/timer-port';
 import { getSavedClientLocale, setClientLocale } from '@daoyuan/i18n/browser';
 import type { Locale } from '@daoyuan/i18n/core';
 import { replaceLocaleAddress } from '@daoyuan/i18n/react';
@@ -53,8 +54,8 @@ function afterDocumentSettles(task: () => void): () => void {
       const handle = window.requestIdleCallback(() => { if (!cancelled) task(); }, { timeout: 2000 });
       cancelIdle = () => window.cancelIdleCallback(handle);
     } else {
-      const handle = window.setTimeout(() => { if (!cancelled) task(); }, 0);
-      cancelIdle = () => window.clearTimeout(handle);
+      const handle = systemTimers.setTimeout(() => { if (!cancelled) task(); }, 0);
+      cancelIdle = () => { systemTimers.clearTimeout(handle); };
     }
   };
   if (document.readyState === 'complete') runWhenIdle();

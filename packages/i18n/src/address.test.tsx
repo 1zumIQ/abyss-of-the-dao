@@ -10,8 +10,14 @@ import { LocaleProvider } from '@daoyuan/i18n/react';
 vi.mock('next/navigation', () => ({ usePathname: () => window.location.pathname }));
 
 const address = () => `${window.location.pathname}${window.location.search}${window.location.hash}`;
-/** The address settles after the document is idle; jsdom has no idle callback, so a macrotask. */
-const settle = () => act(() => new Promise((resolve) => { setTimeout(resolve, 0); }));
+/** Idle callbacks the test runs by hand: jsdom has none, and the browser's idle time is not a clock. */
+let idle: IdleRequestCallback[] = [];
+/** The document becomes idle: the address settles. */
+const settle = () => act(() => {
+  const due = idle;
+  idle = [];
+  for (const callback of due) callback({ didTimeout: false, timeRemaining: () => 50 });
+});
 
 async function renderAt(path: string, initialLocale: 'en' | 'zh', basePath: '' | '/workshop' = '', paused = false) {
   window.history.replaceState(null, '', path);
@@ -25,6 +31,9 @@ async function renderAt(path: string, initialLocale: 'en' | 'zh', basePath: '' |
 }
 
 beforeEach(() => {
+  idle = [];
+  vi.stubGlobal('requestIdleCallback', (callback: IdleRequestCallback) => idle.push(callback));
+  vi.stubGlobal('cancelIdleCallback', (handle: number) => { idle.splice(handle - 1, 1, () => undefined); });
   setClientLocale('en');
   document.cookie = 'daoyuan.locale=; Path=/; Max-Age=0';
 });
@@ -32,6 +41,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   window.history.replaceState(null, '', '/');
   document.cookie = 'daoyuan.locale=; Path=/; Max-Age=0';
 });
