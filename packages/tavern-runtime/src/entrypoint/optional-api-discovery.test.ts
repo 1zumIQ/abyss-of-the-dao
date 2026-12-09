@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
+import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
+import { createVirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const guide = readFileSync('../../docs/guides/daoyuan-workshop-api.md', 'utf8');
@@ -12,7 +14,8 @@ type Listener = () => unknown;
 
 // Helper 4.12.2 (src/function/event.ts and global.ts). Its per-frame map is keyed
 // by the original callback. Native once adds another callback around the wrapper.
-function tavern() {
+// Each floor frame's own timers are `timers`, the clock the example waits on.
+function tavern(timers: TimerPort = createVirtualTimers().port) {
   const events = new Map<string, Listener[]>();
   const emitter = {
     on(event: string, listener: Listener) {
@@ -58,6 +61,8 @@ function tavern() {
       return { stop: () => remove(event, wrapped) };
     };
     Object.assign(frame, {
+      setTimeout: (callback: () => void, delayMs: number) => timers.setTimeout(callback, delayMs),
+      clearTimeout: (handle: unknown) => { timers.clearTimeout(handle); },
       eventOn: register,
       eventOnce: (event: string, listener: Listener) => register(event, listener, true),
       eventRemoveListener: remove,
@@ -89,7 +94,6 @@ function mount(owner: Window) {
 
 beforeEach(() => { document.body.innerHTML = '<main id="chat"></main>'; });
 afterEach(() => {
-  vi.useRealTimers();
   Reflect.deleteProperty(window, 'SillyTavern');
   Reflect.deleteProperty(window, 'DaoyuanWorkshopAPI');
   document.body.replaceChildren();
@@ -97,8 +101,8 @@ afterEach(() => {
 
 describe('optional Workshop discovery example', () => {
   it('releases each absent-provider floor on expiry, chat replacement or frame removal', async () => {
-    vi.useFakeTimers();
-    const host = tavern();
+    const timers = createVirtualTimers();
+    const host = tavern(timers.port);
     const floors = Array.from({ length: 12 }, () => host.floor());
     for (const { frame } of floors) {
       expect(mount(frame).textContent).toBe('Using bundled images');
@@ -108,8 +112,10 @@ describe('optional Workshop discovery example', () => {
     expect(host.count(ready)).toBe(floors.length);
     floors.slice(0, 6).forEach((floor) => floor.leave());
     expect(host.count(ready)).toBe(6);
-    await vi.advanceTimersByTimeAsync(3000);
+    expect(timers.pending()).toBe(6);
+    timers.advance(3000);
     expect(host.count(ready)).toBe(0);
+    expect(timers.pending()).toBe(0);
     expect(host.count(chat)).toBe(0);
     mount(host.floor().frame);
     expect(host.emitter.emit(chat)).toEqual([undefined]);

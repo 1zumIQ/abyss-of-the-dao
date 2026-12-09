@@ -6,7 +6,8 @@ import {
   type WorkshopTavernFrameMessage,
   type WorkshopTavernHostMessage,
 } from '@daoyuan/domain/tavern';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createSillyTavernWorkshopAdapter,
@@ -23,6 +24,8 @@ import {
   workshopTavernWorldbookName,
 } from '../domain/durable-state';
 
+import { HOST_READ_TIMEOUT_MS } from '../host-operations/errors';
+import { createObservedTimers, type ObservedTimers } from '../host-operations/__fixtures__/observed-timers';
 import { createSillyTavernEmitter } from '../host-operations/__fixtures__/silly-tavern-emitter';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
 import { persistedWorldbookEntry } from './__fixtures__/worldbook-entry';
@@ -48,6 +51,10 @@ async function untilSettledOrAborted(
 
 const never = () => new Promise<void>(() => undefined);
 
+/** The page clock of the owner and adapter a test creates; it moves only when the test advances it. */
+let clock: ObservedTimers;
+beforeEach(() => { clock = createObservedTimers(); });
+
 /**
  * A fetch response whose body is delivered by the test, in the byte slices it
  * chooses, the way a download progresses. Aborting the request errors the body.
@@ -56,12 +63,20 @@ function streamedBody(text: string, signal?: AbortSignal) {
   const bytes = new TextEncoder().encode(text);
   let controller!: ReadableStreamDefaultController<Uint8Array>;
   let sent = 0;
+  // With no queue, the stream pulls only when the reader asks for a chunk it
+  // does not have: the reader has taken everything delivered and waits.
+  let readerWaiting = false;
+  const waiters: (() => void)[] = [];
   const body = new ReadableStream<Uint8Array>({
     start: (started) => {
       controller = started;
       signal?.addEventListener('abort', () => started.error(signal.reason), { once: true });
     },
-  });
+    pull: () => {
+      readerWaiting = true;
+      for (const resolve of waiters.splice(0)) resolve();
+    },
+  }, { highWaterMark: 0 });
   return {
     response: {
       ok: true,
@@ -73,11 +88,36 @@ function streamedBody(text: string, signal?: AbortSignal) {
       body,
       json: async (): Promise<unknown> => { throw new Error('a streamed body is read incrementally'); },
     },
+    /** Resolves once the reader has taken every delivered chunk and asks for more. */
+    readerWaiting: () => (readerWaiting ? Promise.resolve() : new Promise<void>((resolve) => { waiters.push(resolve); })),
     /** Delivers the next `count` bytes, or everything left, and ends the body when it is all sent. */
     deliver: (count = bytes.byteLength) => {
+      readerWaiting = false;
       controller.enqueue(bytes.slice(sent, sent + count));
       sent = Math.min(bytes.byteLength, sent + count);
       if (sent === bytes.byteLength) controller.close();
+    },
+  };
+}
+
+type RecordedReadScope = Readonly<{ describeWorkshopReads(): Readonly<{ requests: readonly unknown[] }> }>;
+
+/**
+ * `bridge` with the read scopes it opens recorded, so a test can see which
+ * owned requests each scope has started or joined.
+ */
+function recordReadScopes(bridge: Readonly<Record<string, unknown>>) {
+  const scopes: RecordedReadScope[] = [];
+  const open = bridge.createWorkshopReadScope as (options?: unknown) => RecordedReadScope;
+  return {
+    scopes,
+    bridge: {
+      ...bridge,
+      createWorkshopReadScope: (options?: unknown) => {
+        const scope = open(options);
+        scopes.push(scope);
+        return scope;
+      },
     },
   };
 }
@@ -101,7 +141,10 @@ function createTavern(fixtureOptions: Readonly<{
   preset?: Readonly<Record<string, unknown>>;
   /** Replaces the fetch response for a request, given its JSON text. */
   respond?: (pathname: string, text: string, signal?: AbortSignal) => unknown;
+  /** The clock of the owner's timings and the adapter's deadlines; defaults to the test's clock. */
+  timers?: TimerPort;
 }> = {}) {
+  const timers = fixtureOptions.timers ?? clock.port;
   const state = {
     primary: 'First',
     additional: ['First', 'Second'],
@@ -174,6 +217,8 @@ function createTavern(fixtureOptions: Readonly<{
   editor.value = memory.characters[1].json_data;
   document.body.replaceChildren(editor);
   const requests: { pathname: string; body: Record<string, unknown>; signal?: AbortSignal }[] = [];
+  /** Paths of the requests the host has answered, in order. */
+  const answered: string[] = [];
   const source = {
     indexedDB: new IDBFactory(),
     document,
@@ -210,6 +255,7 @@ function createTavern(fixtureOptions: Readonly<{
       }
       const response = structuredClone(payload);
       await untilSettledOrAborted(fixtureOptions.beforeResponse?.(pathname, body), signal);
+      answered.push(pathname);
       return fixtureOptions.respond?.(pathname, JSON.stringify(response), signal)
         ?? { ok: true, json: async () => response };
     },
@@ -235,13 +281,14 @@ function createTavern(fixtureOptions: Readonly<{
   const bridge = createWorkshopTavernOwnerBridge(source, undefined, async () => ({
     loadWorldInfo, worldInfoCache: hostCache,
     world_info: { get charLore() { return [{ name: 'character', extraBooks: memory.additional }]; } },
-  }));
+  }), { timers });
+  const recorded = recordReadScopes(bridge);
   const adapter = createSillyTavernWorkshopAdapter({
-    ...bridge,
+    ...recorded.bridge,
     applyWorldbookWrites: fixtureOptions.legacyWrites ? undefined : bridge.applyWorldbookWrites,
-  });
+  }, { timers });
   return {
-    adapter, bridge, state, memory, requests, hostCache, source, emit: events.emit,
+    adapter, bridge, readScopes: recorded.scopes, state, memory, requests, hostCache, source, emit: events.emit,
     get writes() { return requests.filter(({ pathname }) => !pathname.endsWith('/get')); },
     syncCharacter: () => {
       const character = memory.characters[1];
@@ -250,6 +297,7 @@ function createTavern(fixtureOptions: Readonly<{
       editor.value = character.json_data;
     },
     editor,
+    answered: (pathname: string) => answered.filter((path) => path === `/api/${pathname}/get`).length,
     count: (pathname: string, name?: string) => requests.filter((request) => (
       request.pathname === `/api/${pathname}/get`
       && (name === undefined || request.body.name === name)
@@ -950,27 +998,24 @@ describe('Workshop Tavern capture read scope', () => {
   );
 
   it('allows a persisted host read to finish after the old 20 second deadline', async () => {
-    vi.useFakeTimers();
-    try {
-      const tavern = createTavern({ beforeResponse: async (pathname) => {
-        if (pathname === '/api/worldinfo/get') {
-          await new Promise((resolve) => setTimeout(resolve, 25_000));
-        }
-      } });
-      tavern.state.worldbooks.set('DaoYuan Workshop · slow', { entries: {}, hostOnly: { revision: 1 } });
-      const result = Promise.allSettled([tavern.adapter.createReadScope().scanOwnership()]);
+    const readMs = 25_000;
+    const tavern = createTavern({ beforeResponse: async (pathname) => {
+      if (pathname === '/api/worldinfo/get') {
+        await new Promise((resolve) => clock.port.setTimeout(() => { resolve(undefined); }, readMs));
+      }
+    } });
+    tavern.state.worldbooks.set('DaoYuan Workshop · slow', { entries: {}, hostOnly: { revision: 1 } });
+    const result = Promise.allSettled([tavern.adapter.createReadScope().scanOwnership()]);
 
-      await vi.advanceTimersByTimeAsync(25_000);
+    await clock.armed(readMs);
+    clock.advance(readMs);
 
-      expect(await result).toEqual([{
-        status: 'fulfilled', value: expect.objectContaining({
-          worldbookNames: ['First', 'Second', 'DaoYuan Workshop · slow'],
-        }),
-      }]);
-      expect(tavern.writes).toEqual([]);
-    } finally {
-      vi.useRealTimers();
-    }
+    expect(await result).toEqual([{
+      status: 'fulfilled', value: expect.objectContaining({
+        worldbookNames: ['First', 'Second', 'DaoYuan Workshop · slow'],
+      }),
+    }]);
+    expect(tavern.writes).toEqual([]);
   });
 
   it('lists worldbooks without decoding unrelated settings JSON', async () => {
@@ -1289,35 +1334,32 @@ describe('Workshop Tavern capture read cancellation', () => {
   );
 
   it('cancels an expired read and lets an explicit retry start one bounded replacement', async () => {
-    vi.useFakeTimers();
-    try {
-      let hold = true;
-      const tavern = createTavern({ beforeResponse: async (pathname) => {
-        if (pathname === '/api/characters/get' && hold) await never();
-      } });
-      const expired = tavern.adapter.createReadScope().scanOwnership();
-      const outcome = expired.catch((error: unknown) => error);
-      await vi.advanceTimersByTimeAsync(30_000);
+    let hold = true;
+    const tavern = createTavern({ beforeResponse: async (pathname) => {
+      if (pathname === '/api/characters/get' && hold) await never();
+    } });
+    const expired = tavern.adapter.createReadScope().scanOwnership();
+    const outcome = expired.catch((error: unknown) => error);
+    // The settings read is answered; the character read never is.
+    await vi.waitFor(() => expect([tavern.answered('settings'), tavern.count('characters')]).toEqual([1, 1]));
+    clock.advance(HOST_READ_TIMEOUT_MS);
 
-      expect(await outcome).toMatchObject({
-        diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-operation-timeout' },
-      });
-      // Only the expired bindings consumer needed the character response.
-      expect(tavern.signals('characters').map((signal) => signal?.aborted)).toEqual([true]);
-      expect(tavern.signals('settings').map((signal) => signal?.aborted)).toEqual([false]);
+    expect(await outcome).toMatchObject({
+      diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-operation-timeout' },
+    });
+    // Only the expired bindings consumer needed the character response.
+    expect(tavern.signals('characters').map((signal) => signal?.aborted)).toEqual([true]);
+    expect(tavern.signals('settings').map((signal) => signal?.aborted)).toEqual([false]);
 
-      hold = false;
-      const retry = tavern.adapter.createReadScope();
-      await expect(retry.scanOwnership()).resolves.toMatchObject({
-        bindings: { primary: 'First', additional: ['First', 'Second'] },
-      });
-      retry.close();
-      expect(tavern.signals('characters').map((signal) => signal?.aborted)).toEqual([true, false]);
-      expect(tavern.count('settings')).toBe(2);
-      expect(tavern.writes).toEqual([]);
-    } finally {
-      vi.useRealTimers();
-    }
+    hold = false;
+    const retry = tavern.adapter.createReadScope();
+    await expect(retry.scanOwnership()).resolves.toMatchObject({
+      bindings: { primary: 'First', additional: ['First', 'Second'] },
+    });
+    retry.close();
+    expect(tavern.signals('characters').map((signal) => signal?.aborted)).toEqual([true, false]);
+    expect(tavern.count('settings')).toBe(2);
+    expect(tavern.writes).toEqual([]);
   });
 
   it('keeps a shared request while another consumer of the same scope still waits', async () => {
@@ -1518,86 +1560,83 @@ describe('Workshop Tavern session reads', () => {
   });
 
   it('names the owned request a timed-out read was still waiting for', async () => {
-    vi.useFakeTimers();
-    try {
-      const tavern = createTavern({ beforeResponse: async (pathname) => {
-        if (pathname === '/api/characters/get') await never();
-      } });
-      const outcome = tavern.adapter.createReadScope().scanOwnership().catch((error: unknown) => error);
-      await vi.advanceTimersByTimeAsync(30_000);
-      const error = await outcome as { cause?: Record<string, unknown> };
-      expect(error.cause).toMatchObject({
-        reason: 'host-operation-timeout',
-        hostOperation: 'getCharWorldbookNames',
-        reads: {
-          requests: [
-            { endpoint: 'character', phase: 'awaiting-response', elapsedMs: 30_000 },
-            { endpoint: 'settings', phase: 'settled', responseMs: expect.any(Number) },
-          ],
-          omittedCount: 0,
-        },
-      });
-      expect(JSON.stringify(error.cause?.reads)).not.toMatch(/First|character\.png|charLore/u);
-    } finally {
-      vi.useRealTimers();
-    }
+    const tavern = createTavern({ beforeResponse: async (pathname) => {
+      if (pathname === '/api/characters/get') await never();
+    } });
+    const outcome = tavern.adapter.createReadScope().scanOwnership().catch((error: unknown) => error);
+    await vi.waitFor(() => expect([tavern.answered('settings'), tavern.count('characters')]).toEqual([1, 1]));
+    clock.advance(HOST_READ_TIMEOUT_MS);
+    const error = await outcome as { cause?: Record<string, unknown> };
+    expect(error.cause).toMatchObject({
+      reason: 'host-operation-timeout',
+      hostOperation: 'getCharWorldbookNames',
+      reads: {
+        requests: [
+          { endpoint: 'character', phase: 'awaiting-response', elapsedMs: 30_000 },
+          { endpoint: 'settings', phase: 'settled', responseMs: 0 },
+        ],
+        omittedCount: 0,
+      },
+    });
+    expect(JSON.stringify(error.cause?.reads)).not.toMatch(/First|character\.png|charLore/u);
   });
 
   it('shows how much of a Worldbook download arrived when it stalls before the end', async () => {
-    vi.useFakeTimers();
-    try {
-      let download: ReturnType<typeof streamedBody> | undefined;
-      const tavern = createTavern({
-        // The headers take a second; the body then stalls after 150 bytes.
-        beforeResponse: async (pathname) => {
-          if (pathname === '/api/worldinfo/get') await new Promise((resolve) => { setTimeout(resolve, 1_000); });
-        },
-        respond: (pathname, text, signal) => {
-          if (pathname !== '/api/worldinfo/get') return undefined;
-          download = streamedBody(text, signal);
-          return download.response;
-        },
-      });
-      const outcome = tavern.adapter.createReadScope().readWorldbook('First').catch((error: unknown) => error);
-      await vi.advanceTimersByTimeAsync(1_000);
-      download!.deliver(100);
-      await vi.advanceTimersByTimeAsync(4_000);
-      download!.deliver(50);
-      await vi.advanceTimersByTimeAsync(25_000);
-      const error = await outcome as { cause?: Record<string, unknown> };
-      expect(error.cause).toMatchObject({
-        reason: 'host-operation-timeout',
-        hostOperation: 'readWorkshopWorldbookSnapshot',
-        elapsedMs: 30_000,
-        timerLagMs: 0,
-        reads: {
-          requests: expect.arrayContaining([{
-            endpoint: 'worldbook',
-            phase: 'downloading-body',
-            elapsedMs: 30_000,
-            responseMs: 1_000,
-            declaredBytes: expect.any(Number),
-            encoding: 'gzip',
-            serverMs: 812,
-            receivedBytes: 150,
-            lastChunkMs: 5_000,
-          }]),
-        },
-      });
-      const [stalled] = (error.cause?.reads as { requests: { declaredBytes: number }[] }).requests;
-      expect(stalled!.declaredBytes).toBeGreaterThan(150);
-      expect(JSON.stringify(error.cause?.reads)).not.toMatch(/First content/u);
-    } finally {
-      vi.useRealTimers();
-    }
+    let download: ReturnType<typeof streamedBody> | undefined;
+    const tavern = createTavern({
+      // The headers take a second; the body then stalls after 150 bytes.
+      beforeResponse: async (pathname) => {
+        if (pathname === '/api/worldinfo/get') {
+          await new Promise((resolve) => clock.port.setTimeout(() => { resolve(undefined); }, 1_000));
+        }
+      },
+      respond: (pathname, text, signal) => {
+        if (pathname !== '/api/worldinfo/get') return undefined;
+        download = streamedBody(text, signal);
+        return download.response;
+      },
+    });
+    const outcome = tavern.adapter.createReadScope().readWorldbook('First').catch((error: unknown) => error);
+    await clock.armed(1_000);
+    clock.advance(1_000);
+    await vi.waitFor(() => { expect(download).toBeDefined(); });
+    await download!.readerWaiting();
+    download!.deliver(100);
+    await download!.readerWaiting();
+    clock.advance(4_000);
+    download!.deliver(50);
+    await download!.readerWaiting();
+    clock.advance(25_000);
+    const error = await outcome as { cause?: Record<string, unknown> };
+    expect(error.cause).toMatchObject({
+      reason: 'host-operation-timeout',
+      hostOperation: 'readWorkshopWorldbookSnapshot',
+      elapsedMs: 30_000,
+      timerLagMs: 0,
+      reads: {
+        requests: expect.arrayContaining([{
+          endpoint: 'worldbook',
+          phase: 'downloading-body',
+          elapsedMs: 30_000,
+          responseMs: 1_000,
+          declaredBytes: expect.any(Number),
+          encoding: 'gzip',
+          serverMs: 812,
+          receivedBytes: 150,
+          lastChunkMs: 5_000,
+        }]),
+      },
+    });
+    const [stalled] = (error.cause?.reads as { requests: { declaredBytes: number }[] }).requests;
+    expect(stalled!.declaredBytes).toBeGreaterThan(150);
+    expect(JSON.stringify(error.cause?.reads)).not.toMatch(/First content/u);
   });
 
   it('shows a complete download with a slow parse apart from a stalled one', async () => {
-    vi.useFakeTimers();
     const parse = JSON.parse.bind(JSON);
     const parseSpy = vi.spyOn(JSON, 'parse').mockImplementation((text, reviver) => {
       // Parsing is synchronous main-thread work: it moves the clock without a timer firing.
-      if (typeof text === 'string' && text.includes('"world_names"')) vi.advanceTimersByTime(9_000);
+      if (typeof text === 'string' && text.includes('"world_names"')) clock.advance(9_000);
       return parse(text, reviver);
     });
     try {
@@ -1613,7 +1652,11 @@ describe('Workshop Tavern session reads', () => {
         },
       });
       const outcome = tavern.adapter.createReadScope().scanOwnership().catch((error: unknown) => error);
-      await vi.advanceTimersByTimeAsync(30_000);
+      await vi.waitFor(() => {
+        expect(tavern.readScopes[0]?.describeWorkshopReads().requests)
+          .toContainEqual(expect.objectContaining({ endpoint: 'settings', phase: 'settled' }));
+      });
+      clock.advance(30_000);
       const error = await outcome as { cause?: Record<string, unknown> };
       expect(error.cause).toMatchObject({
         hostOperation: 'getCharWorldbookNames',
@@ -1632,7 +1675,6 @@ describe('Workshop Tavern session reads', () => {
       });
     } finally {
       parseSpy.mockRestore();
-      vi.useRealTimers();
     }
   });
 
@@ -1841,13 +1883,14 @@ describe('Workshop Tavern ownership discovery from the host cache', () => {
     const first = tavern.adapter.createReadScope({ freshness: 'session' });
     // Two separate Helper windows in the same Tavern page.
     const secondFrame = Object.assign(Object.create(tavern.source) as Window, { parent: tavern.source });
-    const second = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge(secondFrame))
-      .createReadScope({ freshness: 'session' });
+    const secondRunner = recordReadScopes(createWorkshopTavernOwnerBridge(secondFrame));
+    const second = createSillyTavernWorkshopAdapter(secondRunner.bridge).createReadScope({ freshness: 'session' });
     const abandoned = first.scanOwnership().catch((error: unknown) => error);
     await vi.waitFor(() => expect(tavern.count('worldinfo', otherName)).toBe(1));
     first.close();
     const current = second.scanOwnership();
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    // The second scope's candidate read joins the pending load.
+    await vi.waitFor(() => expect(secondRunner.scopes.at(-1)?.describeWorkshopReads().requests).toHaveLength(1));
     finish();
     expect(inspectManagedWorldbook(await current)).toMatchObject({ managed: null, ownershipBlocked: false });
     await abandoned;
@@ -1901,52 +1944,48 @@ describe('Workshop Tavern ownership discovery from the host cache', () => {
   });
 
   it('joins an in-flight host load from an explicit retry instead of starting another', async () => {
-    vi.useFakeTimers();
-    try {
-      let releaseLoad!: () => void;
-      const loadReady = new Promise<void>((resolve) => { releaseLoad = resolve; });
-      const tavern = createTavern({ beforeResponse: async (pathname, body) => {
-        if (pathname === '/api/worldinfo/get' && body.name === otherName) await loadReady;
-      } });
-      addBook(tavern, otherName, installationBook(otherInstallation, 'other.png'), null);
-      const expired = scan(tavern, 'session').catch((error: unknown) => error);
-      await vi.advanceTimersByTimeAsync(30_000);
-      expect(await expired).toMatchObject({
-        diagnostic: { stage: 'ownership-scan', field: 'worldbook-control-entry', reason: 'host-operation-timeout' },
-      });
+    let releaseLoad!: () => void;
+    const loadReady = new Promise<void>((resolve) => { releaseLoad = resolve; });
+    const tavern = createTavern({ beforeResponse: async (pathname, body) => {
+      if (pathname === '/api/worldinfo/get' && body.name === otherName) await loadReady;
+    } });
+    addBook(tavern, otherName, installationBook(otherInstallation, 'other.png'), null);
+    const expired = scan(tavern, 'session').catch((error: unknown) => error);
+    await vi.waitFor(() => expect(tavern.count('worldinfo', otherName)).toBe(1));
+    clock.advance(HOST_READ_TIMEOUT_MS);
+    expect(await expired).toMatchObject({
+      diagnostic: { stage: 'ownership-scan', field: 'worldbook-control-entry', reason: 'host-operation-timeout' },
+    });
 
-      const retry = scan(tavern, 'session');
-      await vi.advanceTimersByTimeAsync(0);
-      releaseLoad();
-      await expect(retry).resolves.toMatchObject({ ownershipWorldbooks: [{ name: otherName }] });
-      expect(tavern.count('worldinfo', otherName)).toBe(1);
-    } finally {
-      vi.useRealTimers();
-    }
+    const retry = scan(tavern, 'session');
+    // The retry's candidate read joins the pending load.
+    await vi.waitFor(() => {
+      expect(tavern.readScopes).toHaveLength(2);
+      expect(tavern.readScopes[1]!.describeWorkshopReads().requests).toHaveLength(1);
+    });
+    releaseLoad();
+    await expect(retry).resolves.toMatchObject({ ownershipWorldbooks: [{ name: otherName }] });
+    expect(tavern.count('worldinfo', otherName)).toBe(1);
   });
 
   it('names a stalled host-cache load in the timeout timing', async () => {
-    vi.useFakeTimers();
-    try {
-      const tavern = createTavern({ beforeResponse: async (pathname, body) => {
-        if (pathname === '/api/worldinfo/get' && body.name === otherName) await never();
-      } });
-      addBook(tavern, otherName, installationBook(otherInstallation, 'other.png'), null);
-      const expired = scan(tavern, 'session').catch((error: unknown) => error);
-      await vi.advanceTimersByTimeAsync(30_000);
-      const error = await expired as { cause?: Record<string, unknown> };
-      expect(error.cause).toMatchObject({
-        reason: 'host-operation-timeout',
-        reads: {
-          requests: expect.arrayContaining([
-            expect.objectContaining({ endpoint: 'worldbook', phase: 'awaiting-response', elapsedMs: 30_000 }),
-          ]),
-        },
-      });
-      expect(JSON.stringify(error.cause?.reads)).not.toContain(otherName);
-    } finally {
-      vi.useRealTimers();
-    }
+    const tavern = createTavern({ beforeResponse: async (pathname, body) => {
+      if (pathname === '/api/worldinfo/get' && body.name === otherName) await never();
+    } });
+    addBook(tavern, otherName, installationBook(otherInstallation, 'other.png'), null);
+    const expired = scan(tavern, 'session').catch((error: unknown) => error);
+    await vi.waitFor(() => expect(tavern.count('worldinfo', otherName)).toBe(1));
+    clock.advance(HOST_READ_TIMEOUT_MS);
+    const error = await expired as { cause?: Record<string, unknown> };
+    expect(error.cause).toMatchObject({
+      reason: 'host-operation-timeout',
+      reads: {
+        requests: expect.arrayContaining([
+          expect.objectContaining({ endpoint: 'worldbook', phase: 'awaiting-response', elapsedMs: 30_000 }),
+        ]),
+      },
+    });
+    expect(JSON.stringify(error.cause?.reads)).not.toContain(otherName);
   });
 
   it('reads candidates from persistence when the host cache API is unavailable', async () => {

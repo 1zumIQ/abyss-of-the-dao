@@ -1,9 +1,10 @@
+import { systemTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 import type { WorkshopTavernRecordedCacheConflictEvidenceV1 } from '@daoyuan/domain/tavern';
 import { collectTavernHelperScriptIdsV1, inspectTavernHelperScriptTreesV1 } from '@daoyuan/domain/tavern/helper-script';
 
-import { withHostReadDeadline } from '../host-operations/deadline';
+import { runScopedHostRead, withHostReadDeadline } from '../host-operations/deadline';
 import {
   HOST_READ_TIMEOUT_MS,
   isMutationConflict,
@@ -77,6 +78,7 @@ import {
 
 const CHARACTER_EDITOR_JSON_SELECTOR = '#character_json_data';
 const CHARACTER_EDITOR_SYNC_BUDGET_MS = 30_000;
+const CHARACTER_EDITOR_SYNC_INTERVAL_MS = 100;
 
 const worldbookWriteOptionsSchema = z.strictObject({
   render: z.enum(['debounced', 'immediate']).optional(),
@@ -498,7 +500,7 @@ async function mutateWorkshopCharacterScripts(
         'Tavern Helper did not load the confirmed character scripts',
       );
     }
-    await synchronizeCharacterScriptEditor(frame, mutation.target, target);
+    await synchronizeCharacterScriptEditor(write, frame, mutation.target, target);
   });
 }
 
@@ -509,14 +511,25 @@ function characterEditorSynchronizationError(hostPhase: string): WorkshopTavernH
   ), { hostOperation: 'refreshCharacterEditor', hostPhase });
 }
 
+/** Waits on the write's clock; the wait and its timer end when the write does. */
+function pauseWrite(write: HostOperationScope, delayMs: number): Promise<void> {
+  return runScopedHostRead(write, { hostOperation: 'refreshCharacterEditor' }, (pause) => new Promise<void>((resolve) => {
+    const timer = write.timers.setTimeout(resolve, delayMs);
+    pause.defer(() => { write.timers.clearTimeout(timer); });
+  }));
+}
+
 /**
  * Binding a Worldbook saves this form, so it must not retain the old scripts.
  * The local budget admits refresh attempts and their results; it does not
  * interrupt a native call. Await that call even after the budget expires.
  * The apply writer owns the separate whole-write deadline and keeps its
- * mutation latch until this owner promise settles.
+ * mutation latch until this owner promise settles. The attempts belong to
+ * `write`: once it ends, no further attempt or wait starts, and a pending
+ * wait rejects with its ending.
  */
 async function synchronizeCharacterScriptEditor(
+  write: HostOperationScope,
   frame: TavernFrame,
   target: CharacterRegexTarget,
   expected: readonly unknown[],
@@ -528,15 +541,18 @@ async function synchronizeCharacterScriptEditor(
     }
     return current.character;
   };
-  const syncStartedAt = performance.now();
+  const { timers } = write;
+  const syncStartedAt = timers.now();
   const syncBudgetEndsAt = syncStartedAt + CHARACTER_EDITOR_SYNC_BUDGET_MS;
   let hostPhase = 'editor-json';
-  while (performance.now() < syncBudgetEndsAt) {
+  while (timers.now() < syncBudgetEndsAt) {
+    write.throwIfEnded();
     // Do not reselect a character the user has left while waiting.
     currentCharacter();
     // Native selection can return without refreshing while a chat save is busy.
     await frame.selectCharacter(target.sessionIndex);
-    if (performance.now() >= syncBudgetEndsAt) {
+    write.throwIfEnded();
+    if (timers.now() >= syncBudgetEndsAt) {
       hostPhase = 'editor-refresh';
       break;
     }
@@ -552,7 +568,7 @@ async function synchronizeCharacterScriptEditor(
     if (typeof character.json_data !== 'string'
       || readCurrentCharacterEditorJsonData(frame.window) === character.json_data) return;
     // Only a stale form is retryable; persistence and Helper activation stay outside this loop.
-    await new Promise<void>(resolve => { setTimeout(resolve, 100); });
+    await pauseWrite(write, CHARACTER_EDITOR_SYNC_INTERVAL_MS);
   }
   // This elapsed-time check has no timeout timer whose lateness we could report.
   throw Object.assign(new WorkshopTavernHostError(
@@ -562,7 +578,7 @@ async function synchronizeCharacterScriptEditor(
     hostOperation: 'refreshCharacterEditor',
     hostPhase,
     deadlineMs: CHARACTER_EDITOR_SYNC_BUDGET_MS,
-    elapsedMs: Math.round(performance.now() - syncStartedAt),
+    elapsedMs: Math.round(timers.now() - syncStartedAt),
   });
 }
 
@@ -625,30 +641,40 @@ function parseWorldbookEnabledChanges(
 
 /** A subscription its consumer owns through the bridge's shipped `{ stop }` shape. */
 function subscribeTavernEvent(
+  timers: TimerPort,
   events: HostEventSource,
   event: string,
   listener: HostEventListener,
 ): TavernEventSubscription {
-  const subscription = createHostOperationScope({ operation: `${event} subscription` });
+  const subscription = createHostOperationScope({ operation: `${event} subscription`, timers });
   subscribeHostEvent(subscription, events, event, listener);
   return Object.freeze({ stop: () => subscription.end() });
 }
+
+export type WorkshopTavernOwnerBridgeOptions = Readonly<{
+  /** The clock of every owner deadline, wait and read timing; tests pass virtual timers. Defaults to the system's. */
+  timers?: TimerPort;
+  /** The bridge's lifetime: when it aborts, every owner write still running ends with its reason. */
+  signal?: AbortSignal;
+}>;
+
+/** Runs one owner write in its own operation scope. */
+type OwnerWriteRunner = <T>(operation: string, write: (scope: HostOperationScope) => Promise<T>) => Promise<T>;
 
 /**
  * Runs a write as one owner operation. Its reads, confirmation subscription
  * and timers end with it, however it ends; the write call itself never
  * receives a signal. Failures reach the caller, which owns reporting.
  */
-async function runOwnerWrite<T>(
-  operation: string,
-  write: (scope: HostOperationScope) => Promise<T>,
-): Promise<T> {
-  const scope = createHostOperationScope({ operation });
-  try {
-    return await write(scope);
-  } finally {
-    scope.end();
-  }
+function ownerWriteRunner(timers: TimerPort, signal: AbortSignal | undefined): OwnerWriteRunner {
+  return async (operation, write) => {
+    const scope = createHostOperationScope({ operation, timers, ...(signal === undefined ? {} : { signal }) });
+    try {
+      return await write(scope);
+    } finally {
+      scope.end();
+    }
+  };
 }
 
 /** Record submission at the host call, after checking that the action is still current. */
@@ -942,6 +968,7 @@ function matchesExpectedWorldbookRaw(
  * admitted the target through its durable preflight.
  */
 function durableWorldbookWriter(
+  runOwnerWrite: OwnerWriteRunner,
   frame: TavernFrame,
   store: PersistedWorldbookStore,
   applyPreflightCaptured = false,
@@ -1043,6 +1070,7 @@ async function reloadUnlistedWorldbookNames(
  * lists the name. SillyTavern itself drops the name from saved card links.
  */
 async function deleteWorkshopWorldbook(
+  runOwnerWrite: OwnerWriteRunner,
   frame: TavernFrame,
   saves: ReturnType<TavernFrame['observeNativeSaves']>,
   store: PersistedWorldbookStore,
@@ -1102,6 +1130,7 @@ async function deleteWorkshopWorldbook(
  * Ledger, user entries and unmodelled fields survive. Maintenance's final inspection compares the resulting persisted book.
  */
 async function detachWorkshopWorldbookBinding(
+  runOwnerWrite: OwnerWriteRunner,
   frame: TavernFrame,
   store: PersistedWorldbookStore,
   worldbookName: unknown,
@@ -1576,6 +1605,7 @@ function worldbookWithEntriesEnabled(
 }
 
 async function setWorkshopWorldbookEntriesEnabled(
+  runOwnerWrite: OwnerWriteRunner,
   frame: TavernFrame,
   store: PersistedWorldbookStore,
   name: unknown,
@@ -1634,6 +1664,7 @@ async function saveAndConfirmAdditionalBindings(
   target: readonly string[],
   otherRows: readonly unknown[],
   onSubmissionStarted: () => void,
+  /** On the write's `timers.now()` clock. */
   deadline: number,
 ): Promise<void> {
   const saves = watchHostEvent(write, frame.ownerFirstEvents, 'settings_updated');
@@ -1644,7 +1675,7 @@ async function saveAndConfirmAdditionalBindings(
     // Saves that arrive together are checked by one read.
     const saved = await saves.next(deadline);
     // Saves that keep arriving past the deadline get one last read, not more.
-    const expired = saved === null || performance.now() >= deadline;
+    const expired = saved === null || write.timers.now() >= deadline;
     const rows = decodePersistedCharLore(await readForWrite(
       write,
       'readPersistedSettings',
@@ -1684,6 +1715,7 @@ function distinctBindings(bindings: unknown): unknown {
  * saveCharacterDebounced or a settings-only charLore setter.
  */
 async function rebindWorkshopCharacterWorldbooks(
+  runOwnerWrite: OwnerWriteRunner,
   frame: TavernFrame,
   expectedCharacterId: unknown,
   expectedBindingsInput: unknown,
@@ -1754,7 +1786,7 @@ async function rebindWorkshopCharacterWorldbooks(
         await slot.claim();
         claimed = true;
       }
-      const deadline = performance.now() + HOST_READ_TIMEOUT_MS;
+      const deadline = write.timers.now() + HOST_READ_TIMEOUT_MS;
       await saveAndConfirmAdditionalBindings(
         write,
         frame,
@@ -1766,7 +1798,7 @@ async function rebindWorkshopCharacterWorldbooks(
       drain = finish?.();
       finish = undefined;
       if (drain) await withHostReadDeadline(write, {
-        hostOperation: 'waitForSettingsReceipt', timeoutMs: Math.max(0, deadline - performance.now()),
+        hostOperation: 'waitForSettingsReceipt', timeoutMs: Math.max(0, deadline - write.timers.now()),
       }, () => drain!);
     }));
     confirmed = true;
@@ -1790,8 +1822,11 @@ export function createWorkshopTavernOwnerBridge(
   sourceWindow: Window,
   characterRefresh?: WorkshopTavernCharacterRefresh,
   loadWorldInfoModule?: (owner: Window) => Promise<unknown>,
+  options: WorkshopTavernOwnerBridgeOptions = {},
 ): Readonly<Record<string, unknown>> {
   const frame = connectTavernFrame(sourceWindow, loadWorldInfoModule);
+  const timers = options.timers ?? systemTimers;
+  const runOwnerWrite = ownerWriteRunner(timers, options.signal);
   const getOneCharacter = requireOwnerRuntimeCapabilities(frame, characterRefresh);
   for (const name of requiredOwnerFunctions) {
     if (!frame.has(name)) {
@@ -1811,10 +1846,10 @@ export function createWorkshopTavernOwnerBridge(
   const owner: WorldbookLoadOwner = frame.ownerWindow;
   const events = frame.ownerEvents;
   const hostWorldbookLoads = owner[pendingWorldbooks] ??= new Map<string, Promise<unknown>>();
-  bridge.createWorkshopReadScope = (options?: unknown) => (
-    createWorkshopReadScope(frame, readScopeFreshness(options), hostWorldbookLoads)
+  bridge.createWorkshopReadScope = (scopeOptions?: unknown) => (
+    createWorkshopReadScope(frame, readScopeFreshness(scopeOptions), hostWorldbookLoads, timers)
   );
-  bridge.createOrReplaceWorldbook = durableWorldbookWriter(frame, persistedWorldbooks);
+  bridge.createOrReplaceWorldbook = durableWorldbookWriter(runOwnerWrite, frame, persistedWorldbooks);
   bridge.captureWorkshopRegexExecution = () => (
     captureWorkshopRegexExecution(frame)
   );
@@ -1845,7 +1880,7 @@ export function createWorkshopTavernOwnerBridge(
     _rawFingerprint?: unknown,
     assertCanSubmit?: () => void,
   ) => setWorkshopWorldbookEntriesEnabled(
-    frame, persistedWorldbooks, name, changes, undefined, assertCanSubmit,
+    runOwnerWrite, frame, persistedWorldbooks, name, changes, undefined, assertCanSubmit,
   );
   const rebind = (
     expectedCharacterId: unknown,
@@ -1853,7 +1888,7 @@ export function createWorkshopTavernOwnerBridge(
     targetBindings: unknown,
     assertCanSubmit?: () => void,
   ) => rebindWorkshopCharacterWorldbooks(
-    frame, expectedCharacterId, expectedBindings, targetBindings, nativeSaves, assertCanSubmit,
+    runOwnerWrite, frame, expectedCharacterId, expectedBindings, targetBindings, nativeSaves, assertCanSubmit,
   );
   bridge.rebindWorkshopCharacterWorldbooks = rebind;
   // Additive live ABI for installation maintenance; older adapters ignore it.
@@ -1864,12 +1899,12 @@ export function createWorkshopTavernOwnerBridge(
   );
   if (frame.has('loadWorldInfo')) {
     bridge.detachWorkshopWorldbookBinding = (name: unknown, expectedRaw: unknown, assertCanSubmit?: () => void) => (
-      detachWorkshopWorldbookBinding(frame, persistedWorldbooks, name, expectedRaw, assertCanSubmit)
+      detachWorkshopWorldbookBinding(runOwnerWrite, frame, persistedWorldbooks, name, expectedRaw, assertCanSubmit)
     );
   }
   if (frame.has('deleteWorldbook')) {
     bridge.deleteWorldbook = (name: unknown, expectedRaw: unknown, assertCanSubmit?: () => void) => (
-      deleteWorkshopWorldbook(frame, nativeSaves, persistedWorldbooks, name, expectedRaw, assertCanSubmit)
+      deleteWorkshopWorldbook(runOwnerWrite, frame, nativeSaves, persistedWorldbooks, name, expectedRaw, assertCanSubmit)
     );
   }
   // The apply ABI uses its final durable capture for comparison. Historical
@@ -1879,9 +1914,9 @@ export function createWorkshopTavernOwnerBridge(
     checkWorldbookCache: (name: unknown, expectedRaw: unknown, options?: unknown) => (
       checkWorkshopWorldbookCache(frame, name, expectedRaw, options)
     ),
-    createOrReplaceWorldbook: durableWorldbookWriter(frame, persistedWorldbooks, true),
+    createOrReplaceWorldbook: durableWorldbookWriter(runOwnerWrite, frame, persistedWorldbooks, true),
     setWorkshopWorldbookEntriesEnabled: (name: unknown, changes: unknown, rawFingerprint: unknown, assertCanSubmit?: () => void) => (
-      setWorkshopWorldbookEntriesEnabled(frame, persistedWorldbooks, name, changes, { rawFingerprint }, assertCanSubmit)
+      setWorkshopWorldbookEntriesEnabled(runOwnerWrite, frame, persistedWorldbooks, name, changes, { rawFingerprint }, assertCanSubmit)
     ),
     rebindWorkshopCharacterWorldbooks: rebind,
   });
@@ -1890,6 +1925,7 @@ export function createWorkshopTavernOwnerBridge(
       throw new TypeError('Workshop chat listener must be a function');
     }
     return subscribeTavernEvent(
+      timers,
       events,
       'chat_id_changed',
       listener as (...args: unknown[]) => void,
@@ -1902,7 +1938,7 @@ export function createWorkshopTavernOwnerBridge(
     return { characterId: character, ...bindings };
   };
   bridge.onBindingCandidatesChanged = (listener: HostEventListener): TavernEventSubscription => {
-    const scope = createHostOperationScope({ operation: 'character binding subscription' });
+    const scope = createHostOperationScope({ operation: 'character binding subscription', timers });
     try {
       subscribeHostEvent(scope, events, 'settings_updated', listener);
       subscribeHostEvent(scope, events, 'character_edited', listener);
@@ -1917,6 +1953,7 @@ export function createWorkshopTavernOwnerBridge(
       throw new TypeError('Workshop Worldbook listener must be a function');
     }
     return subscribeTavernEvent(
+      timers,
       events,
       'worldinfo_updated',
       listener as (...args: unknown[]) => void,
@@ -1933,6 +1970,7 @@ export function createWorkshopTavernOwnerBridge(
     ) => unknown;
     // The host awaits each listener's promise before it scans World Info.
     return subscribeTavernEvent(
+      timers,
       events,
       'GENERATION_AFTER_COMMANDS',
       (type, _options, dryRun) => prepare(
@@ -1949,6 +1987,7 @@ export function createWorkshopTavernOwnerBridge(
     const clear = listener as () => void;
     const subscriptions = ['generation_ended', 'generation_stopped'].map(
       (event) => subscribeTavernEvent(
+        timers,
         events,
         event,
         () => clear(),
@@ -1964,6 +2003,7 @@ export function createWorkshopTavernOwnerBridge(
       throw new TypeError('Workshop World Info listener must be a function');
     }
     return subscribeTavernEvent(
+      timers,
       events,
       'world_info_activated',
       listener as (...args: unknown[]) => void,

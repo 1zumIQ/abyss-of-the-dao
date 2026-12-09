@@ -1,3 +1,4 @@
+import { createVirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -23,7 +24,8 @@ function tavernPage(input: Readonly<{
   /** How many list reloads receive a response that predates the current files, as on TauriTavern. */
   staleListReloads?: number;
 }>) {
-  const host = createOwnerHost();
+  const timers = createVirtualTimers();
+  const host = createOwnerHost({ timers: timers.port });
   if (input.loadWorldInfo === false) delete host.context.loadWorldInfo;
   const worldbooks = host.server.worldbooks;
   for (const [name, book] of Object.entries(input.worldbooks ?? {})) worldbooks.set(name, book);
@@ -56,8 +58,8 @@ function tavernPage(input: Readonly<{
   });
   if (input.worldbooks !== undefined || input.deleteWorldbook !== undefined) host.globals.deleteWorldbook = deleteWorldbook;
   input.beforeOwner?.(host);
-  const bridge = createWorkshopTavernOwnerBridge(host.window, undefined, host.loadWorldInfoModule);
-  return { bridge, host, deleteWorldbook, updateWorldInfoList, worldbooks };
+  const bridge = createWorkshopTavernOwnerBridge(host.window, undefined, host.loadWorldInfoModule, { timers: timers.port });
+  return { bridge, host, timers, deleteWorldbook, updateWorldInfoList, worldbooks };
 }
 
 describe('Workshop owner bridge installation maintenance', () => {
@@ -289,20 +291,18 @@ describe('Workshop owner bridge installation maintenance', () => {
   });
 
   it.each(['native read', 'settled native save', 'unrelated pending book'])('deletes an unchanged book after %s', async scenario => {
-    vi.useFakeTimers();
     const name = prefix + 'unchanged';
     const raw = { entries: {} };
     const other = { entries: {}, originalData: { retained: true } };
     const alice = { avatar: 'alice.png', name: 'Alice', data: { extensions: { world: 'Primary' } } };
     const page = tavernPage({ worldbooks: { [name]: raw }, characters: [alice], persistedCharacters: { 'alice.png': alice } });
     page.host.page.characterName = 'Alice';
-    try {
-      if (scenario === 'native read') await page.host.loadWorldInfo(name);
-      if (scenario === 'settled native save') await page.host.saveWorldInfo(name, raw, true);
-      if (scenario === 'unrelated pending book') await page.host.saveWorldInfo('Personal notes', other);
-      await (page.bridge.deleteWorldbook as (name: string, raw: string) => Promise<void>)(name, JSON.stringify(raw));
-      await vi.advanceTimersByTimeAsync(NATIVE_WORLDBOOK_SAVE_DELAY_MS);
-    } finally { vi.useRealTimers(); }
+    if (scenario === 'native read') await page.host.loadWorldInfo(name);
+    if (scenario === 'settled native save') await page.host.saveWorldInfo(name, raw, true);
+    if (scenario === 'unrelated pending book') await page.host.saveWorldInfo('Personal notes', other);
+    await (page.bridge.deleteWorldbook as (name: string, raw: string) => Promise<void>)(name, JSON.stringify(raw));
+    page.timers.advance(NATIVE_WORLDBOOK_SAVE_DELAY_MS);
+    await page.host.saveWorldInfo.debounced();
     expect(await (page.bridge.getWorldbookNames as () => Promise<string[]>)()).not.toContain(name);
     expect((await createSillyTavernWorkshopAdapter(page.bridge).scanInstallations()).books).toEqual([]);
     if (scenario === 'unrelated pending book') expect(page.worldbooks.get('Personal notes')).toEqual(other);
