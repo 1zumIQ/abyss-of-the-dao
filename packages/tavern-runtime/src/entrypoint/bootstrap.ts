@@ -368,12 +368,26 @@ export function runWorkshopTavernBootstrap(options: BootstrapOptions): void {
     stopButton?.();
   }, { once: true });
   const ready = bootstrapWorkshopTavern(options);
+  // One rejection seen by both paths keeps the trace it was reported under, so
+  // its notice shows the failure ID that resolves to its record.
+  const traces = new WeakMap<object, string>();
   const failed = (error: unknown): void => {
     if (!live) return;
-    // Each attempt to open is its own operation; one rejection seen by both
-    // paths is still reported once.
-    createHostOperationScope({ operation: 'bootstrap', reporter: workshopTavernFailureReporter }).fail(error);
-    showWorkshopBootstrapFailure(options.sourceWindow, error);
+    const known = typeof error === 'object' && error !== null ? traces.get(error) : undefined;
+    // Each attempt to open is its own operation. A rejected `ready` reaches the
+    // slash-command path and every Open click, but the Workshop reporter
+    // delivers each thrown object once, so repeats only show the notice again.
+    const scope = createHostOperationScope({
+      operation: 'bootstrap',
+      reporter: workshopTavernFailureReporter,
+      ...(known === undefined ? {} : { traceId: known }),
+    });
+    if (typeof error === 'object' && error !== null) traces.set(error, scope.traceId);
+    scope.fail(error);
+    showWorkshopBootstrapFailure(options.sourceWindow, error, {
+      failureId: scope.traceId,
+      releaseId: options.registration.releaseId,
+    });
   };
   const open = (): void => {
     void ready.then((runtime) => {

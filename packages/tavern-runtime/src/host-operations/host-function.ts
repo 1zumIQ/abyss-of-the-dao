@@ -36,7 +36,7 @@ export function requestWorldbookEditorReload(sourceWindow: Window, name: string)
 /** Shows a toast through the window's `toastr` at `level`. */
 export function showTavernToast(
   sourceWindow: Window,
-  level: 'error' | 'warning',
+  level: 'error' | 'warning' | 'success',
   message: string,
   title: string,
   options: Readonly<Record<string, unknown>>,

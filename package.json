@@ -67,7 +67,7 @@
     "precheck:static": "pnpm verify:runtime",
     "check:static": "turbo run typecheck lint validate:module-boundaries validate:unused --output-logs=new-only --concurrency=100%",
     "precheck:test": "pnpm verify:runtime",
-    "check:test": "turbo run test:unit test:repo-config test:repo-tasks test:repo-sources test:resolver-wasm test:workflow:cloudflare --output-logs=new-only --concurrency=8",
+    "check:test": "VITEST_MAX_WORKERS=${VITEST_MAX_WORKERS:-$(node -p \"Math.max(2, Math.round(require('node:os').availableParallelism() / 3))\")} turbo run test:unit test:repo-config test:repo-tasks test:repo-sources test:resolver-wasm test:workflow:cloudflare --output-logs=new-only --concurrency=8",
     "precheck:affected": "pnpm verify:runtime",
     "check:affected": "tsx tooling/verification/check-affected.ts",
     "audit:prod": "pnpm audit --prod --audit-level high",

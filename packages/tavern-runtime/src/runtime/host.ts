@@ -87,6 +87,8 @@ import {
   createDaoyuanWorkshopPublicApi,
 } from './public-api';
 import {
+  copyWorkshopTavernFailureReport,
+  formatWorkshopTavernFailureReport,
   presentWorkshopTavernFailure,
   workshopTavernFailureReporter,
   WorkshopTavernRuntimeError,
@@ -190,6 +192,7 @@ type ModalElements = Readonly<{
   closeButton: HTMLButtonElement;
   status: HTMLParagraphElement;
   failureDetails: HTMLDListElement;
+  failureReference: HTMLElement;
   failureCode: HTMLElement;
   failureOperation: HTMLElement;
   failureContent: HTMLElement;
@@ -198,6 +201,8 @@ type ModalElements = Readonly<{
   diagnostics: HTMLDivElement;
   frameSlot: HTMLDivElement;
   reloadButton: HTMLButtonElement;
+  /** Shows the copy action for this report, or hides it when null. */
+  setFailureReport(report: string | null): void;
   dispose(): void;
 }>;
 
@@ -320,6 +325,14 @@ function ensureStyles(document: Document): void {
       margin: 0;
       text-align: center;
       font: 0.9375rem/1.5 system-ui;
+    }
+    /* The empty live region stays in the accessibility tree but out of the grid. */
+    .daoyuan-workshop-host-copy-status:empty {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
     }
     .daoyuan-workshop-host-failure-details {
       display: grid;
@@ -444,6 +457,7 @@ function createModal(document: Document, state: HostState): ModalElements {
     failureDetails.append(field);
     return value;
   };
+  const failureReference = createFailureField(tavernText("Failure ID"));
   const failureCode = createFailureField(tavernText("Error code"));
   const failureOperation = createFailureField(tavernText("Failed stage"));
   const failureContent = createFailureField(tavernText("Error details"));
@@ -456,6 +470,36 @@ function createModal(document: Document, state: HostState): ModalElements {
 
   const actions = document.createElement('div');
   actions.className = 'daoyuan-workshop-host-recovery-actions';
+  let failureReport: string | null = null;
+  // A polite live region beside the one status the recovery view announces.
+  // It is always rendered so screen readers track it before its first message.
+  const copyStatus = document.createElement('p');
+  copyStatus.className = 'daoyuan-workshop-host-status daoyuan-workshop-host-copy-status';
+  copyStatus.setAttribute('aria-live', 'polite');
+  const copyButton = document.createElement('button');
+  copyButton.type = 'button';
+  copyButton.className = 'daoyuan-workshop-host-control';
+  copyButton.textContent = tavernText("Copy details");
+  copyButton.hidden = true;
+  copyButton.addEventListener('click', () => {
+    const report = failureReport;
+    if (report === null) return;
+    const view = document.defaultView ?? window;
+    void copyWorkshopTavernFailureReport(view, report).then((copied) => {
+      if (failureReport !== report) return;
+      // Clearing first and writing on the next frame makes a repeated message
+      // a change the live region announces.
+      copyStatus.textContent = '';
+      view.requestAnimationFrame(() => {
+        if (failureReport !== report) return;
+        copyStatus.textContent = copied
+          ? tavernText("Details copied.")
+          // Tavern pages can deny the clipboard; the shown details stay selectable.
+          : tavernText("Copying is unavailable. Select the text to copy it.");
+      });
+      if (!copied) document.getSelection()?.selectAllChildren(failureDetails);
+    });
+  });
   const reloadButton = document.createElement('button');
   reloadButton.type = 'button';
   reloadButton.className = 'daoyuan-workshop-host-control';
@@ -467,8 +511,8 @@ function createModal(document: Document, state: HostState): ModalElements {
   closeButton.className = 'daoyuan-workshop-host-control';
   closeButton.textContent = tavernText("Close");
   closeButton.addEventListener('click', () => closeModal(state));
-  actions.append(reloadButton, closeButton);
-  recovery.append(status, failureDetails, diagnostics, actions);
+  actions.append(copyButton, reloadButton, closeButton);
+  recovery.append(status, failureDetails, copyStatus, diagnostics, actions);
 
   const frameSlot = document.createElement('div');
   frameSlot.className = 'daoyuan-workshop-host-frame-slot';
@@ -491,6 +535,7 @@ function createModal(document: Document, state: HostState): ModalElements {
     closeButton,
     status,
     failureDetails,
+    failureReference,
     failureCode,
     failureOperation,
     failureContent,
@@ -499,6 +544,11 @@ function createModal(document: Document, state: HostState): ModalElements {
     diagnostics,
     frameSlot,
     reloadButton,
+    setFailureReport: (report) => {
+      failureReport = report;
+      copyButton.hidden = report === null;
+      copyStatus.textContent = '';
+    },
     dispose: () => {
       document.removeEventListener('keydown', onKeyDown);
       viewport?.removeEventListener('resize', updateVisibleHeight);
@@ -521,6 +571,7 @@ function showRecovery(
   modal.status.textContent = message;
   modal.status.hidden = false;
   modal.failureDetails.hidden = true;
+  modal.setFailureReport(null);
   modal.diagnostics.replaceChildren();
   modal.diagnostics.hidden = true;
   modal.recovery.hidden = false;
@@ -544,6 +595,7 @@ function describeWorkshopBrowserCapabilities(capabilities: EmbedCapabilities): s
 function showConnectionFailure(
   modal: ModalElements,
   failure: WorkshopTavernFailurePresentation,
+  releaseId: string,
 ): void {
   showRecovery(
     modal,
@@ -552,14 +604,27 @@ function showConnectionFailure(
       : tavernText("The local controller connection failed. Please reload."),
     tavernText("Reload"),
   );
+  const capabilities = describeWorkshopBrowserCapabilities(
+    readEmbedCapabilities(document.defaultView ?? undefined),
+  );
+  const browser = document.defaultView?.navigator?.userAgent ?? tavernText("Unknown");
+  modal.failureReference.textContent = failure.failureId;
   modal.failureCode.textContent = failure.code;
   modal.failureOperation.textContent = failure.operation;
   modal.failureContent.textContent = failure.details;
-  modal.failureCapabilities.textContent = describeWorkshopBrowserCapabilities(
-    readEmbedCapabilities(document.defaultView ?? undefined),
-  );
-  modal.failureBrowser.textContent = document.defaultView?.navigator?.userAgent ?? tavernText("Unknown");
+  modal.failureCapabilities.textContent = capabilities;
+  modal.failureBrowser.textContent = browser;
   modal.failureDetails.hidden = false;
+  modal.setFailureReport(formatWorkshopTavernFailureReport({
+    surface: 'connection',
+    failureId: failure.failureId,
+    stage: failure.operation,
+    reason: failure.reason,
+    code: failure.code,
+    releaseId,
+    facts: { capabilities, browser },
+    details: failure.details,
+  }));
   modal.diagnostics.append(createEmbedFrameDiagnostics(
     document,
     resolveEmbedFrameCopy(document.documentElement.lang),
@@ -1609,7 +1674,11 @@ function failConnection(
   updateDismissibilityControls(state, true);
   const modal = state.modal;
   if (!modal) return;
-  showConnectionFailure(modal, presentWorkshopTavernFailure(operation, error));
+  showConnectionFailure(
+    modal,
+    presentWorkshopTavernFailure(operation, error, session.connection.traceId),
+    state.registration.releaseId,
+  );
 }
 
 /** The frame reported why its bridge cannot start; waiting longer cannot help. */
