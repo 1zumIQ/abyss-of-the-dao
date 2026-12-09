@@ -1,7 +1,9 @@
 # ADR: One failure reporting contract across DaoYuan runtimes
 
 > Status: Accepted. Rules 1–4 and 6 are implemented; rule 5's checks and the
-> open gaps under "Follow-up" are tracked there.
+> open gaps under "Follow-up" are tracked there. The Tavern surfaces without a
+> remote channel are resolved under "Tavern surfaces reuse the controller's
+> reporter".
 >
 > Date: 2026-12-08
 >
@@ -113,6 +115,43 @@ in the [new failure path checklist](../operations/observability.md#new-failure-p
   produced and read by the same build (Workers Logs and Sentry context), so its
   schema version is unchanged.
 
+## Tavern surfaces reuse the controller's reporter
+
+Character Creator and the Term Widget logged only to the Console and copied
+text; the Tavern connection-failure modal and the bootstrap notice showed no ID
+or copy action. Two channels were possible:
+
+- **Reuse the controller's client** through its global bridge,
+  `Symbol.for('daoyuan.workshop.tavern.sentry-reporter.v1')`, which the
+  controller installs on the Tavern page and the bootstrap already calls.
+- **Load the SDK lazily** from each bundle, as the controller does.
+
+We reuse the controller's client. Consent is the deciding fact: it arrives only
+from the authenticated Workshop iframe, at the controller, while a session is
+connected. A bundle with its own SDK would need its own verifiable consent
+source, and it has none; borrowing the controller's flag would be the same
+bridge with an SDK added. The lazy chunk also costs about 60 KB minified (21 KB
+gzip) per surface to host, release and keep in the Scripts build tests' SDK
+isolation checks, while the bridge client is about 1.4 KB and stays inside the
+Term Widget's zod-free `host-operations` closure. One client also means one
+sanitizer, one consent epoch and one envelope gate.
+
+The bridge's call shape stays v1. A surface adds the host trace it printed as
+`diagnostics.failureId`; a controller that reads it reports under that trace,
+so the event's `daoyuan.failure_id` equals the ID the surface shows. An older
+controller ignores the field, reports under its own trace and keeps the ID in
+the event's `diagnostics` context. The bootstrap now looks the bridge up on its
+Tavern page rather than on its own script frame, so its failures reach the
+controller too. Without a controller or consent, nothing is sent, and every
+surface still shows its ID: the modal's Failure ID field and **Copy details**,
+the bootstrap notice (click to copy), the Creator panel's Failure ID and copied
+`trace`, and the Term Widget's Console `[trace=<id>]`.
+
+The cost is reach: a surface reports only when the Workshop controller is
+installed on the same page and a session has granted consent. The per-failure
+"send this report" switch under Follow-up would widen that for every surface at
+once.
+
 ## Follow-up
 
 These gaps remain and are out of this change's scope:
@@ -121,9 +160,8 @@ These gaps remain and are out of this change's scope:
   blocking browser-only failure without consent leaves only the copied report.
   Every blocking surface should offer the per-failure "send this report" switch
   that route error screens already have.
-- **Surfaces without a remote channel:** Character Creator and the Term Widget
-  write only to the Console and copied text; the Tavern connection-failure modal
-  shows no ID or copy action.
+- ~~**Surfaces without a remote channel:**~~ Done: see
+  [Tavern surfaces reuse the controller's reporter](#tavern-surfaces-reuse-the-controllers-reporter).
 - **Server-rendered errors** (partly resolved): vinext gives a Server Component
   error a digest it computes itself (a hash of message and stack) and that the
   app cannot choose; the same error carries it in `onRequestError`. Both apps
