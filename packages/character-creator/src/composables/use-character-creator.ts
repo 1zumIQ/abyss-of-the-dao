@@ -18,7 +18,7 @@ import {
 import { systemTimers, type TimerHandle, type TimerPort } from '@daoyuan/effect-kit/timer-port';
 import type { CharacterCreatorHost, OpeningRecoveryAction } from '../host/character-creator-host';
 import type { OpeningDirectoryClient } from '../directory/client';
-import { creatorFailureOf, draftSaveOutcome, isCreatorFailure, type CreatorFailure, type CreatorFailureOutcome, type CreatorFeedback, type CreatorOperation } from '../diagnostics';
+import { creatorFailureOf, draftSaveOutcome, isCreatorFailure, readCreatorOperationEnding, type CreatorFailure, type CreatorFailureOutcome, type CreatorFeedback, type CreatorOperation } from '../diagnostics';
 
 export type CharacterCreatorOptions = {
   host: CharacterCreatorHost; directoryClient: OpeningDirectoryClient; workshopOrigin: string;
@@ -67,6 +67,9 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
       const action = await host.inspectRecoveryAction();
       if (current) recoveryAction.value = action;
     } catch (error) {
+      // A check that is no longer current, or a read the session's end cut
+      // short (a chat switch, the page going away), has nothing to report.
+      if (!current || readCreatorOperationEnding(error) !== null) return;
       // Continue stays available and rechecks the chat itself; keep the
       // reason in the local console.
       console.warn('[DaoYuan Character Creator] The recovery action could not be confirmed:', error);

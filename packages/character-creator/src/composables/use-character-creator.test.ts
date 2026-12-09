@@ -10,11 +10,12 @@ import openingFixture from '../persistence/fixtures/chat-draft-v3-pending-5.3.0.
 import { OpeningStorageError } from '../persistence/chat-draft';
 import { CreatorError, type CreatorMessage } from '../i18n';
 import { OpeningRuleError } from '@daoyuan/domain/opening/issues';
+import { HostOperationEndedError } from '@daoyuan/tavern-runtime/host-operations';
 import { useCharacterCreator, type CharacterCreatorOptions } from './use-character-creator';
 
 const mounted: (() => void)[] = [];
 afterEach(() => { mounted.splice(0).forEach((dispose) => dispose()); });
-function setup(initialDraft: OpeningChatDraft | null = null, initialError: CreatorMessage | null = null) {
+function setup(initialDraft: OpeningChatDraft | null = null, initialError: CreatorMessage | null = null, overrides: Partial<CharacterCreatorHost> = {}) {
   let listener: Parameters<CharacterCreatorHost['subscribe']>[0] | undefined;
   const host: CharacterCreatorHost = {
     target: { avatar: 'lin.png', chatId: 'chat-a', characterName: '道渊', coreVersion: '5.3.0', messageId: 0, swipeId: 0 },
@@ -23,6 +24,7 @@ function setup(initialDraft: OpeningChatDraft | null = null, initialError: Creat
     cancel: vi.fn(() => false), pending: () => initialDraft?.pending ?? null, inspectRecoveryAction: async () => 'continue', rawDraft: () => null, rawLegacyPresets: () => null, resetDraft: vi.fn(),
     reloadDraft: vi.fn(async () => initialDraft), maintainCompletedOpening: async () => {}, isCurrent: () => true, legacyPresets: () => ({ presets: [], warning: null }),
     subscribe: (next) => { listener = next; return () => { listener = undefined; }; }, dispose: vi.fn(),
+    ...overrides,
   };
   const directory: OpeningDirectoryV1 = { schemaVersion: 1, data: { sources: [], presets: [], atoms: {} } };
   const timers = createVirtualTimers();
@@ -44,6 +46,32 @@ function preset(values: OpeningPresetData['values'], scope: 'complete' | 'partia
   if (scope === 'complete') return { ...identity, scope, values: { ...values, mode: 'simple', protagonist: { ...values.protagonist, name: '新主角' } } };
   return { ...identity, scope, values };
 }
+
+describe('character creator recovery check', () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+  /** Rejects the background recovery check with `failure` and waits until the creator handled it. */
+  async function failRecoveryCheck(failure: Error) {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    let reject!: (error: Error) => void;
+    const check = new Promise<never>((_, fail) => { reject = fail; });
+    setup(openingChatDraftCodec.decode(openingFixture).data, null, { inspectRecoveryAction: () => check });
+    reject(failure);
+    // The creator awaited the check first, so it has handled the rejection once this settles.
+    await check.catch(() => undefined);
+    return warn;
+  }
+  it('warns once when the recovery check fails', async () => {
+    const failure = new Error('chat read failed');
+    const warn = await failRecoveryCheck(failure);
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledWith(expect.any(String), failure);
+  });
+  it('stays quiet when the session ended during the recovery check', async () => {
+    const ended = new Error('chat read stopped', { cause: new HostOperationEndedError('session-invalid') });
+    const warn = await failRecoveryCheck(ended);
+    expect(warn).not.toHaveBeenCalled();
+  });
+});
 
 describe('character creator draft actions', () => {
   it('keeps the draft saved when navigating an unfinished opening', () => {

@@ -269,6 +269,21 @@ describe('useAppEntranceReadiness', () => {
     expect(document.documentElement.style.length).toBe(0);
   });
 
+  it('clears the entered state after its window even when the layout remounts within it', async () => {
+    runBootstrap();
+    const { unmount } = render(<Page reporters={[{ ready: true }]} />);
+    await flushEvaluation();
+    expect(entranceState()).toBe('entering');
+
+    unmount();
+    render(<Page reporters={[{ ready: true }]} />);
+    await flushEvaluation();
+    await clock.advance(APP_ENTRANCE_WINDOW_MS);
+
+    expect(entranceState()).toBeNull();
+    expect(document.documentElement.style.length).toBe(0);
+  });
+
   it('waits for the web fonts the laid-out text is loading before it enters', async () => {
     let fontsLoaded = () => {};
     const fonts = {
