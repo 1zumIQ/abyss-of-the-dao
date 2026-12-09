@@ -96,6 +96,30 @@ runs:
         path: /home/runner/turbo-cache
         key: turbo-v1-shard-8-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: turbo-v1-shard-8-
+    - name: Restore shard 9's additions
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: /home/runner/turbo-cache
+        key: turbo-v1-shard-9-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: turbo-v1-shard-9-
+    - name: Restore shard 10's additions
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: /home/runner/turbo-cache
+        key: turbo-v1-shard-10-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: turbo-v1-shard-10-
+    - name: Restore shard 11's additions
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: /home/runner/turbo-cache
+        key: turbo-v1-shard-11-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: turbo-v1-shard-11-
+    - name: Restore shard 12's additions
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: /home/runner/turbo-cache
+        key: turbo-v1-shard-12-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: turbo-v1-shard-12-
 
     - name: Record the restored cache
       if: inputs.role == 'shard'
