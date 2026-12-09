@@ -1,4 +1,11 @@
+import * as Clock from 'effect/Clock';
+import * as Duration from 'effect/Duration';
+import * as Effect from 'effect/Effect';
+import * as TestClock from 'effect/testing/TestClock';
 import { vi } from 'vitest';
+
+import { liveRunner } from '@daoyuan/effect-kit/run';
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 
 import {
   NOTIFICATION_PAGE_SIZE,
@@ -32,6 +39,9 @@ export const notificationPollId = '22222222-2222-4222-8222-222222222222';
 export const firstNotificationOptionId = '33333333-3333-4333-8333-333333333333';
 export const secondNotificationOptionId = '44444444-4444-4444-8444-444444444444';
 
+/** Where the virtual clock of a runner-driven test starts; fixture deadlines are relative to it. */
+export const NOTIFICATION_FIXTURE_EPOCH = Date.UTC(2026, 11, 1);
+
 /** A valid notification ID distinct for each number. */
 export function notificationIdFixture(number: number): string {
   return `00000000-0000-4000-8000-${String(number).padStart(12, '0')}`;
@@ -58,7 +68,7 @@ export function notificationDetailsFixture(overrides: Partial<NotificationDetail
   return {
     id: notificationId, title: 'Weekly vote', body: 'Choose the next theme.', audience: 'global',
     contentRevision: 1, participatedPolls: 0,
-    closesAt: Date.now() + 3_600_000,
+    closesAt: NOTIFICATION_FIXTURE_EPOCH + 3_600_000,
     polls: [{
       id: notificationPollId, question: 'Choose a theme', type: 'single',
       selectedOptionIds: [], voterCount: 2,
@@ -158,8 +168,13 @@ function rerankPoll(poll: NotificationPollDetails, selectedOptionIds: readonly s
   };
 }
 
-/** Enough microtask turns for a store to finish reacting to the previous frame. */
-const FRAME_GAP_TURNS = 16;
+/**
+ * How long one network event takes on a runner-driven test's virtual clock:
+ * long enough to give every event its own turn, short enough that no
+ * millisecond boundary a test checks moves.
+ */
+const NETWORK_HOP = Duration.millis(0.001);
+const MAX_FLUSH_HOPS = 10_000;
 
 export class FakeNotificationSocket {
   onopen: ((event: Event) => void) | null = null;
@@ -172,7 +187,6 @@ export class FakeNotificationSocket {
   readonly url: string;
   readonly path: FakeSocketPath;
   readonly protocols: readonly string[];
-  private queue: Promise<void> = Promise.resolve();
 
   constructor(private readonly server: FakeNotificationServer, url: string | URL, protocols: readonly string[] = []) {
     this.url = String(url);
@@ -203,15 +217,7 @@ export class FakeNotificationSocket {
 
   /** Runs one server-side step in order, each in its own turn, like separate network events. */
   enqueue(step: () => void): void {
-    this.server.busy += 1;
-    this.queue = this.queue.then(async () => {
-      for (let turn = 0; turn < FRAME_GAP_TURNS; turn += 1) await Promise.resolve();
-      try {
-        step();
-      } finally {
-        this.server.busy -= 1;
-      }
-    });
+    this.server.schedule(step);
   }
 
   markOpen(): void {
@@ -243,7 +249,25 @@ export class FakeNotificationSocket {
  * that reach every tab before their own response. Every frame it sends is checked
  * against the contract, and every request the browser sends is too.
  */
+export type FakeNetworkDelivery = 'virtual' | 'live';
+
 export class FakeNotificationServer {
+  private readonly network: TestRunner | undefined;
+  private readonly delivery: FakeNetworkDelivery;
+  private idleWaiters: (() => void)[] = [];
+
+  /**
+   * The server's clock is the test runner's virtual clock when one is given,
+   * else the real one. With `virtual` delivery each network event takes one
+   * hop of that virtual time and `flush` drives them; with `live` delivery
+   * (the default without a runner) events run on their own, each on a later
+   * task, which suits component tests that wait with `find*` queries.
+   */
+  constructor(clock?: TestRunner, options: Readonly<{ delivery?: FakeNetworkDelivery }> = {}) {
+    this.network = clock;
+    this.delivery = options.delivery ?? (clock ? 'virtual' : 'live');
+  }
+
   readonly sockets: FakeNotificationSocket[] = [];
   readonly requests: FakeRequest[] = [];
   /** Keepalive pings received, across all sockets. */
@@ -281,11 +305,15 @@ export class FakeNotificationServer {
         throw new Error(`Unexpected notification request ${init?.method ?? 'GET'} ${input}`);
       }
       this.ticketRequests += 1;
-      if (this.ticketReply === 'network-error') throw new TypeError('Failed to fetch');
-      const status = this.ticketReply;
+      const reply = this.ticketReply;
       const body = notificationTicketCodec.encode({ ticket: this.issuedTicket });
-      // Settles in microtasks alone, so `flush` also covers the ticket exchange.
-      return { status, ok: status >= 200 && status < 300, json: async () => body };
+      // The answer travels the same network as socket frames, so `flush` covers it.
+      return new Promise((resolve, reject) => {
+        this.schedule(() => {
+          if (reply === 'network-error') reject(new TypeError('Failed to fetch'));
+          else resolve({ status: reply, ok: reply >= 200 && reply < 300, json: async () => body });
+        });
+      });
     }));
     return this;
   }
@@ -393,13 +421,53 @@ export class FakeNotificationServer {
     return hold;
   }
 
-  /** Waits for every queued socket event, however many follow from the last. */
+  /** Delivers one network event after the others already in flight. */
+  schedule(step: () => void): void {
+    this.busy += 1;
+    const deliver = Effect.sync(() => {
+      try {
+        step();
+      } finally {
+        this.busy -= 1;
+        if (this.busy === 0) for (const waiter of this.idleWaiters.splice(0)) waiter();
+      }
+    });
+    if (this.network && this.delivery === 'virtual') this.network.runner.runFork(Effect.delay(deliver, NETWORK_HOP));
+    else liveRunner.runFork(Effect.andThen(Effect.yieldNow, deliver));
+  }
+
+  /** Resolves once no network event is in flight. */
+  private quiet(): Promise<void> {
+    if (this.busy === 0) return Promise.resolve();
+    return new Promise((resolve) => { this.idleWaiters.push(resolve); });
+  }
+
+  /**
+   * Delivers every event in flight and every event they cause, until the
+   * network is quiet. Each round moves the virtual clock by one network hop;
+   * the clock's own wake-ups let the client react before the next round.
+   */
   async flush(): Promise<void> {
-    let idleTurns = 0;
-    for (let turn = 0; turn < 100_000 && idleTurns < 4 * FRAME_GAP_TURNS; turn += 1) {
-      await Promise.resolve();
-      idleTurns = this.busy === 0 ? idleTurns + 1 : 0;
+    const network = this.network;
+    if (!network || this.delivery === 'live') {
+      // Live events deliver themselves; wait until they stop, across a scheduler turn for the reactions they set off.
+      for (let round = 0; round < MAX_FLUSH_HOPS; round += 1) {
+        await this.quiet();
+        await liveRunner.runPromiseExit(Effect.yieldNow);
+        if (this.busy === 0) return;
+      }
+      throw new Error('The fake notification network never went quiet');
     }
+    for (let hop = 0; hop < MAX_FLUSH_HOPS; hop += 1) {
+      // A reaction that crossed a Promise boundary (a fetch) resumes on a later task.
+      await network.advance(0);
+      if (this.busy === 0) {
+        await network.advance(0);
+        if (this.busy === 0) return;
+      }
+      await network.advance(NETWORK_HOP);
+    }
+    throw new Error('The fake notification network never went quiet');
   }
 
   handshake(socket: FakeNotificationSocket): void {
@@ -457,8 +525,10 @@ export class FakeNotificationServer {
     }
   }
 
-  private now(): number {
-    return Date.now() + this.clockSkew;
+  /** The server's clock: whole milliseconds, as the Worker reports them. */
+  now(): number {
+    const local = this.network ? this.network.runner.runSync(Clock.currentTimeMillis) : Date.now();
+    return Math.floor(local) + this.clockSkew;
   }
 
   private deliverHello(socket: FakeNotificationSocket): void {
@@ -547,4 +617,17 @@ export class FakeNotificationServer {
     this.push('feed', { type: 'voted', id: detail.id, participatedPolls: notice.detail.participatedPolls });
     return fakeReply.data(notice.detail);
   }
+}
+
+/**
+ * A test runner whose virtual clock reads `NOTIFICATION_FIXTURE_EPOCH`, and a
+ * fake server on it. Pass `test.runner` to the store or wrap a tree in
+ * `EffectRunnerProvider`; call `test.dispose()` when the test ends.
+ */
+export async function createNotificationNetwork(
+  delivery: FakeNetworkDelivery = 'virtual',
+): Promise<Readonly<{ test: TestRunner; server: FakeNotificationServer }>> {
+  const test = makeTestRunner();
+  await test.runner.runPromiseExit(TestClock.setTime(NOTIFICATION_FIXTURE_EPOCH));
+  return { test, server: new FakeNotificationServer(test, { delivery }).install() };
 }
