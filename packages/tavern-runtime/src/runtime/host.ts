@@ -1747,9 +1747,7 @@ function startSessionDeadline(
 
 function startConnectionAttempt(state: HostState, session: ActiveSession): void {
   if (
-    // An uninstalled runtime keeps a session only while its last write settles; it offers nothing new.
-    state.disposed
-    || state.active !== session
+    state.active !== session
     || session.generation !== state.generation
     || session.phase === 'handshake-confirmed'
     || session.phase === 'mutation-settling'
