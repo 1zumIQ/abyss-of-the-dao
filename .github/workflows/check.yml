@@ -130,6 +130,8 @@ jobs:
       - name: Keep what this shard added
         id: seal
         if: ${{ !cancelled() }}
+        env:
+          CHECK_SHARD: ${{ matrix.shard }}
         run: pnpm -s check:ci seal --keep added
 
       # check-setup restores each shard's latest entry in the next run.

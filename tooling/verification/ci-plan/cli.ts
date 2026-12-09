@@ -24,12 +24,17 @@ import {
  *   several become the workflow's matrix.
  * - `run` runs one shard, given as `CHECK_STATIC` and `CHECK_TEST`.
  * - `snapshot` and `seal` bracket a job's cache use, so a job saves only
- *   entries worth keeping, and only when it has new ones.
- * - `weights` records how long each task took in this checkout's cache.
+ *   entries worth keeping, and only when it has new ones. `seal` also
+ *   records how long the cached tasks took on the runner, beside the
+ *   entries, and the next plan weighs tasks by that.
+ * - `weights` records how long each task took in this checkout's cache, the
+ *   checked-in weights of tasks no runner has measured yet.
  */
 const stageScripts: Readonly<Record<PlanStage, string>> = { static: 'check:static', test: 'check:test' };
 const weightsFile = fileURLToPath(new URL('./weights.json', import.meta.url));
 const solverTask = '#test:resolver-wasm';
+/** `measured-base.json` from the planning job, `measured-shard-<n>.json` from a matrix job. */
+const measuredFile = /^measured-(?:base|shard-\d+)\.json$/u;
 
 const root = process.cwd();
 const stateDir = process.env.RUNNER_TEMP ?? path.join(tmpdir(), 'daoyuan-check-ci');
@@ -44,17 +49,15 @@ function output(values: Readonly<Record<string, string>>): void {
   else process.stdout.write(lines);
 }
 
-function readWeights(): Record<string, number> {
-  return JSON.parse(readFileSync(weightsFile, 'utf8')) as Record<string, number>;
-}
+type TimedDryRunTask = PlanDryRunTask & { cache: { status: string; timeSaved?: number } };
 
-async function dryRun(stage: PlanStage): Promise<(PlanDryRunTask & { cache: { status: string; timeSaved?: number } })[]> {
+async function dryRun(stage: PlanStage): Promise<TimedDryRunTask[]> {
   const { stdout } = await promisify(execFile)('pnpm', ['-s', stageScripts[stage], '--dry=json'], {
     cwd: root,
     encoding: 'utf8',
     maxBuffer: 256 * 1024 * 1024,
   });
-  return (JSON.parse(stdout) as { tasks: (PlanDryRunTask & { cache: { status: string; timeSaved?: number } })[] }).tasks;
+  return (JSON.parse(stdout) as { tasks: TimedDryRunTask[] }).tasks;
 }
 
 function cacheDir(): string {
@@ -65,6 +68,31 @@ function cacheDir(): string {
 
 function cacheFiles(): string[] {
   return existsSync(cacheDir()) ? readdirSync(cacheDir()).sort() : [];
+}
+
+/** Seconds each cached task took where it ran: Turbo stores that with the entry. */
+function timings(tasks: readonly TimedDryRunTask[]): Record<string, number> {
+  return Object.fromEntries(tasks
+    .filter((task) => task.command !== '<NONEXISTENT>' && task.cache.status === 'HIT' && (task.cache.timeSaved ?? 0) > 0)
+    .map((task) => [task.taskId, Math.max(1, Math.round(task.cache.timeSaved! / 1000))]));
+}
+
+/** The timings jobs recorded beside the cache entries; a later file's task wins. */
+function readMeasured(): Record<string, number> {
+  if (!process.env.TURBO_CACHE_DIR) return {};
+  return cacheFiles()
+    .filter((file) => measuredFile.test(file))
+    .map((file) => JSON.parse(readFileSync(path.join(cacheDir(), file), 'utf8')) as Record<string, number>)
+    .reduce<Record<string, number>>((merged, measured) => ({ ...merged, ...measured }), {});
+}
+
+/**
+ * A task weighs what a runner last measured for it. The checked-in weights
+ * cover tasks no restored cache has timed; they come from a faster machine,
+ * so they only matter until a run on dev-cf has measured the task.
+ */
+function readWeights(): Record<string, number> {
+  return { ...JSON.parse(readFileSync(weightsFile, 'utf8')) as Record<string, number>, ...readMeasured() };
 }
 
 const needsSolver = (shard: Shard | undefined) => shard?.test.some((taskId) => taskId.endsWith(solverTask)) ?? false;
@@ -159,18 +187,26 @@ function snapshot(): number {
   return 0;
 }
 
-function seal(keep: string | undefined): number {
+async function seal(keep: string | undefined): Promise<number> {
   const before = new Set(JSON.parse(readFileSync(snapshotFile, 'utf8')) as string[]);
-  const files = cacheFiles();
   let drop: string[];
+  let measuredName: string;
+  // The planning job folds every job's timings into its own file; a matrix job adds its own.
+  const measured = { ...readMeasured(), ...timings((await Promise.all(planStages.map(dryRun))).flat()) };
   if (keep === 'added') {
-    drop = cacheFilesToDrop(files, { kind: 'added', before });
+    measuredName = `measured-shard-${process.env.CHECK_SHARD ?? '0'}.json`;
+    drop = cacheFilesToDrop(cacheFiles(), { kind: 'added', before });
   } else if (keep === 'current') {
+    measuredName = 'measured-base.json';
     const { hashes } = JSON.parse(readFileSync(planFile, 'utf8')) as StoredPlan;
-    drop = cacheFilesToDrop(files, { kind: 'current', hashes: new Set(hashes) });
+    drop = cacheFilesToDrop(cacheFiles(), { kind: 'current', hashes: new Set(hashes) });
   } else {
     throw new Error('Usage: check:ci seal --keep <current|added>');
   }
+  mkdirSync(cacheDir(), { recursive: true });
+  writeFileSync(path.join(cacheDir(), measuredName), JSON.stringify(measured));
+  drop = drop.filter((file) => file !== measuredName);
+  const files = cacheFiles();
   for (const file of drop) rmSync(path.join(cacheDir(), file), { force: true });
   const dropped = new Set(drop);
   const kept = files.filter((file) => !dropped.has(file));
@@ -180,13 +216,10 @@ function seal(keep: string | undefined): number {
 }
 
 async function weights(): Promise<number> {
-  const measured = readWeights();
-  for (const stage of planStages) {
-    for (const task of await dryRun(stage)) {
-      const seconds = Math.round((task.cache.timeSaved ?? 0) / 1000);
-      if (task.command !== '<NONEXISTENT>' && seconds > 0) measured[task.taskId] = seconds;
-    }
-  }
+  const measured = {
+    ...JSON.parse(readFileSync(weightsFile, 'utf8')) as Record<string, number>,
+    ...timings((await Promise.all(planStages.map(dryRun))).flat()),
+  };
   const sorted = Object.fromEntries(Object.entries(measured).sort(([left], [right]) => (left < right ? -1 : 1)));
   writeFileSync(weightsFile, `${JSON.stringify(sorted, null, 2)}\n`);
   return 0;
