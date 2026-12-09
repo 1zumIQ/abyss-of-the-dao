@@ -53,7 +53,8 @@ function runSandboxJob(
       }),
       catch: (cause) => new SandboxProcessFailed({ reason: 'exec_rejected', cause }),
     });
-    const exited = Effect.promise(() => runner.exitCode.then(() => undefined, () => undefined));
+    // Only that the process ended matters here; reading its output below reports how.
+    const exited = Effect.tryPromise(() => runner.exitCode).pipe(Effect.ignore);
     yield* Effect.forkScoped(Effect.raceFirst(
       exited,
       Effect.sleep(timeoutMs).pipe(Effect.andThen(Effect.sync(() => controller.abort()))),

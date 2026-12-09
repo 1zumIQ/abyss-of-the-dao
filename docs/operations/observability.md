@@ -189,6 +189,7 @@ Before merging code that can show a user a failure or fail a background run:
     `pnpm --filter @daoyuan/workshop test:worker-entries` boots both built
     Workers in workerd and constructs every Durable Object and Agent, starts
     every Workflow and calls every entrypoint; add a new entrypoint to its list.
+    `pnpm verify:local` runs it after the build.
 
 ## Capability and delivery ownership
 

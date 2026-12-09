@@ -2,8 +2,9 @@
 
 import * as Effect from 'effect/Effect';
 import type * as Scope from 'effect/Scope';
-import { createContext, useContext, useEffect, type DependencyList, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type DependencyList, type ReactNode } from 'react';
 
+import { createLifetime, type TimerSlot } from '@daoyuan/effect-kit/lifetime';
 import { fork, liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
 
 const RunnerContext = createContext<EffectRunner>(liveRunner);
@@ -24,13 +25,29 @@ export function useEffectRunner(): EffectRunner {
  * work handles its own failures; one it leaves unhandled is raised as an
  * uncaught error.
  *
- * `make` is read when the work starts, like the callback of `useEffect`.
+ * `make` is read when the work starts, like the callback of `useEffect`. It
+ * returns `undefined` when there is nothing to run for the current `deps`.
  */
-export function useScopedEffect(make: () => Effect.Effect<void, never, Scope.Scope>, deps: DependencyList): void {
+export function useScopedEffect(make: () => Effect.Effect<void, never, Scope.Scope> | undefined, deps: DependencyList): void {
   const runner = useEffectRunner();
   useEffect(() => {
-    const fiber = fork(Effect.scoped(make()), { runner });
+    const work = make();
+    if (work === undefined) return undefined;
+    const fiber = fork(Effect.scoped(work), { runner });
     return () => { fiber.interruptUnsafe(); };
     // The caller's `deps` describe `make`, as with `useEffect`.
   }, [runner, ...deps]);
+}
+
+/**
+ * One delayed action for as long as the component is mounted: a press-and-hold
+ * delay, a "copied" label that resets. Arming it again replaces the pending
+ * action and unmounting clears it. Work with more than one step belongs in
+ * `useScopedEffect`.
+ */
+export function useTimerSlot(): TimerSlot {
+  const runner = useEffectRunner();
+  const [slot] = useState(() => createLifetime(runner).slot());
+  useEffect(() => () => { slot.clear(); }, [slot]);
+  return slot;
 }

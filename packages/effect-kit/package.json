@@ -6,10 +6,16 @@
   "exports": {
     "./run": "./src/run.ts",
     "./failure": "./src/failure.ts",
+    "./failure-spans": "./src/failure-spans.ts",
+    "./defect": "./src/defect.ts",
+    "./lifetime": "./src/lifetime.ts",
+    "./timers": "./src/timers.ts",
+    "./timer-runner": "./src/timer-runner.ts",
     "./dom": "./src/dom.ts",
     "./react": "./src/react.tsx",
     "./timer-port": "./src/timer-port.ts",
     "./testing": "./src/testing.ts",
+    "./testing/react": "./src/testing-react.ts",
     "./testing/virtual-timers": "./src/virtual-timers.ts"
   },
   "scripts": {

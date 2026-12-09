@@ -4,7 +4,7 @@ import { translate } from '@daoyuan/i18n/core';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { installEffectTestClock } from '../__fixtures__/effect-test-runner';
+import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import { messages } from '../messages';
 import { CopyTextButton } from './CopyTextButton';
 

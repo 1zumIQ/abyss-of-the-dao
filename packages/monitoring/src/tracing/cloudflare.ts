@@ -20,9 +20,8 @@ function recordFailure(span: TraceSpan, error: unknown): void {
         ...(error.stack === undefined ? {} : { stack: redactUrlQueries(error.stack) }),
       }
       : { message: redactUrlQueries(String(error)) });
-  } catch {
-    // Tracing never replaces the operation's own error.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Tracing never replaces the operation's own error.
+  } catch {}
 }
 
 export function traceOperation<Result>(
@@ -59,9 +58,8 @@ export function startOperationSpan(name: string, attributes?: OperationAttribute
       if (failure !== undefined) recordFailure(span, failure.error);
       try {
         span.end();
-      } catch {
-        // Tracing never replaces the operation's own result.
-      }
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Tracing never replaces the operation's own result.
+      } catch {}
       span = undefined;
     },
   };

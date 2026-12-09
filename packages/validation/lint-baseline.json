@@ -1,7 +1,5 @@
 {
   "daoyuan-effect/no-patched-time": {
-    "src/server/runner.test.ts": 4,
-    "src/server/service.test.ts": 1,
     "src/server/workflow-start.test.ts": 2
   },
   "daoyuan-errors/no-silent-swallow": {

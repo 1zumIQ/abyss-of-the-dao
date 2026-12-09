@@ -1,10 +1,6 @@
 {
   "daoyuan-effect/no-patched-time": {
-    "src/browser-failure-channel.test.ts": 3,
-    "src/browser-sentry.test.ts": 5,
-    "src/failure-phase.test.ts": 1,
-    "src/invocation.property.test.ts": 4,
-    "src/invocation.test.ts": 7
+    "src/failure-phase.test.ts": 1
   },
   "daoyuan-errors/no-silent-swallow": {
     "src/browser-sentry-loader.ts": 2,
@@ -13,7 +9,6 @@
     "src/failure-report.ts": 1,
     "src/invocation.ts": 1,
     "src/response-lifecycle.ts": 1,
-    "src/server.ts": 1,
-    "src/tracing/cloudflare.ts": 1
+    "src/server.ts": 1
   }
 }

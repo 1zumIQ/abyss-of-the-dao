@@ -3,7 +3,9 @@ import * as Clock from 'effect/Clock';
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 
+import { createLifetime, type TimerSlot } from '@daoyuan/effect-kit/lifetime';
 import { fork, liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { runnerOnTimers } from '@daoyuan/effect-kit/timer-runner';
 
 import { messages } from './messages';
 import { DEFAULT_LOCALE, translate } from '@daoyuan/i18n/core';
@@ -77,8 +79,6 @@ import type {
   ApplauseSessionStorage,
 } from './client-store-contract';
 import { announceApplauseAuthRequired } from './auth-events';
-import { runnerFromLegacyTimers } from './legacy-timers';
-import { TimerSlot } from './timer-slot';
 
 
 // The final propagation headroom is reserved for one foreground request.
@@ -162,7 +162,7 @@ function legacyRunner(env: ApplauseClientEnvironment): EffectRunner | undefined 
   const { setTimeout, clearTimeout } = env;
   if (!setTimeout || !clearTimeout) return undefined;
   const monoNow = env.monoNow ?? platformMonoNow;
-  return runnerFromLegacyTimers({
+  return runnerOnTimers({
     now: monoNow,
     setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
     clearTimeout: (timer) => { clearTimeout(timer as Parameters<typeof clearTimeout>[0]); },
@@ -465,11 +465,12 @@ export class ApplauseStore implements ApplauseStorePort {
     const env = withClocks(environment.runner || !runner ? environment : { ...environment, runner });
     this.env = env;
     // The timers live as long as the store; lifecycle cleanup clears each slot.
-    this.idleTimer = new TimerSlot(env.runner);
-    this.maxTimer = new TimerSlot(env.runner);
-    this.cooldownTimer = new TimerSlot(env.runner);
-    this.weekBoundaryTimer = new TimerSlot(env.runner);
-    this.quotaResetTimer = new TimerSlot(env.runner);
+    const timers = createLifetime(env.runner);
+    this.idleTimer = timers.slot();
+    this.maxTimer = timers.slot();
+    this.cooldownTimer = timers.slot();
+    this.weekBoundaryTimer = timers.slot();
+    this.quotaResetTimer = timers.slot();
     this.quotaStorage = env.sessionStorage;
     this.authorizationFetch = env.fetch;
     this.restoreQuotaSession();

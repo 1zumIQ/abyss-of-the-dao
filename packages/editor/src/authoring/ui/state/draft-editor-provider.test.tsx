@@ -20,7 +20,7 @@ import { ToastProvider } from '@daoyuan/ui/toast';
 import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain';
 import type { WorkshopAuthorSubmitDraftOutcomeTransportV1 } from '@daoyuan/validation/domain';
 
-import { installEffectTestClock } from '../__fixtures__/effect-test-runner';
+import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import { useDraftWebMcpStructuralAnchor } from '../webmcp/DraftWebMcpProvider';
 import {
   DraftEditorProvider,

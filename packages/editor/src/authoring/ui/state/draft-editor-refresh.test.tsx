@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain';
 
-import { installEffectTestClock } from '../__fixtures__/effect-test-runner';
+import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import { DraftEditorProvider, useDraftEditorLifecycle } from './draft-editor-provider';
 
 const initial: WorkshopAuthoringEditorReadModelV1 = {

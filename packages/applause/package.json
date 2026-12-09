@@ -17,7 +17,6 @@
     "./client/quota": "./src/client/quota.ts",
     "./client/store": "./src/client/client-store.ts",
     "./client/store-contract": "./src/client/client-store-contract.ts",
-    "./client/timer-slot": "./src/client/timer-slot.ts",
     "./client/ui-dependencies": "./src/client/ui-dependencies.tsx",
     "./domain": "./src/domain/index.ts",
     "./embed": "./src/embed/index.ts",

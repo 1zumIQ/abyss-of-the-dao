@@ -3,10 +3,9 @@
 import * as Effect from 'effect/Effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { createLifetime } from '@daoyuan/effect-kit/lifetime';
 import { liveRunner } from '@daoyuan/effect-kit/run';
 import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
-
-import { createLifetime } from './session-lifetime';
 
 let test: TestRunner;
 
@@ -16,7 +15,7 @@ beforeEach(() => {
 
 afterEach(() => test.dispose());
 
-describe('session lifetime timer slots', () => {
+describe('lifetime timer slots', () => {
   it('runs an armed action once its delay has passed', async () => {
     const lifetime = createLifetime(test.runner);
     const fired: string[] = [];
@@ -39,6 +38,20 @@ describe('session lifetime timer slots', () => {
     await test.advance('1 minute');
 
     expect(fired).toEqual(['frame startup']);
+  });
+
+  it('says whether an action is waiting: not before arming, after it ran, or once cleared', async () => {
+    const slot = createLifetime(test.runner).slot();
+    const armed: boolean[] = [slot.armed];
+    slot.arm('1 second', () => { armed.push(slot.armed); });
+    armed.push(slot.armed);
+
+    await test.advance('1 second');
+    slot.arm('1 second', () => undefined);
+    slot.clear();
+    armed.push(slot.armed);
+
+    expect(armed).toEqual([false, true, false, false]);
   });
 
   it('keeps two concerns apart: clearing one slot leaves the other armed', async () => {
@@ -98,7 +111,7 @@ describe('session lifetime timer slots', () => {
   });
 });
 
-describe('session lifetime zero delays', () => {
+describe('lifetime zero delays', () => {
   // Pins the live ordering a zero delay had as `setTimeout(callback, 0)`, so
   // this test waits on the real event loop: for the last timer it queued.
   it('runs a zero delay in a later task on the live clock, in order with other zero-delay timers', async () => {
@@ -134,7 +147,7 @@ describe('session lifetime zero delays', () => {
   });
 });
 
-describe('session lifetime after close', () => {
+describe('lifetime after close', () => {
   it('starts nothing in a closed lifetime and releases what it is handed at once', async () => {
     const parent = createLifetime(test.runner);
     const lifetime = parent.child();
@@ -163,7 +176,7 @@ describe('session lifetime after close', () => {
   });
 });
 
-describe('session lifetime resources', () => {
+describe('lifetime resources', () => {
   it('releases resources in reverse order when it closes', () => {
     const lifetime = createLifetime(test.runner);
     const released: string[] = [];
@@ -190,7 +203,7 @@ describe('session lifetime resources', () => {
   });
 });
 
-describe('session lifetime waits', () => {
+describe('lifetime waits', () => {
   it('hands a failed wait to its settle function with the failure as raised', async () => {
     const lifetime = createLifetime(test.runner);
     const failure = new TypeError('probe');
