@@ -1,6 +1,8 @@
 import 'server-only';
 
 import * as Data from 'effect/Data';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import type { WorkshopWorkflowExecution } from './workflow-start';
@@ -40,20 +42,14 @@ export function reportPassBudgetEnded(family: ScheduledPassFamily, pendingItems:
  * call has no client timeout, so once the budget ends the pass stops waiting
  * and the read rejects with the budget's reason; the next pass reads again.
  */
-export async function untilPassBudgetEnds<Result>(
+export function untilPassBudgetEnds<Result>(
   budget: AbortSignal,
   read: () => Promise<Result>,
 ): Promise<Result> {
   budget.throwIfAborted();
-  let stopWaiting = () => {};
-  const ended = new Promise<never>((_resolve, reject) => {
-    // A timeout or abort() without a reason ends the budget with a DOMException.
-    stopWaiting = () => reject(budget.reason as DOMException);
-  });
-  budget.addEventListener('abort', stopWaiting, { once: true });
-  try {
-    return await Promise.race([read(), ended]);
-  } finally {
-    budget.removeEventListener('abort', stopWaiting);
-  }
+  return runPromise(Effect.tryPromise({
+    try: () => read(),
+    // The provider's rejection stays as raised.
+    catch: (cause) => cause,
+  }), { signal: budget });
 }

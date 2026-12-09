@@ -793,6 +793,18 @@ operations of each Workflow. Alarms, Cron passes, Queue batches, Workflow runs
 and the announced RPC methods (`runStep`, `refresh`) write a start record; other
 methods and fetches do not.
 
+**Platform deadlines** run on Effect's clock: the R2 operation (30 s) and body
+deadlines, the Script Review job and Agent sandbox command deadlines (each
+process and its output reader are held in one scope, so a deadline releases
+both and never aborts a process that already exited), the Workflow status read
+under the scheduled pass budget, and the Wiki image source deadline (10 s),
+whose `wiki.image.source_fetch` and `wiki.image.source_body` phase durations are
+measured on the same clock. Sandbox failures are tagged: `SandboxProcessFailed`
+(`reason` `exec_rejected`, `output_missing`, `output_read_failed`,
+`exit_unknown`), `SandboxSetupFailed` (`step`, `reason` `exited` or `timed_out`,
+`exitCode`), `SandboxDocumentOperationFailed` and `SandboxUnavailable`
+(`image_not_configured`, `archive_missing`, `container_stopped`).
+
 **What the Workers now record.** `@daoyuan/monitoring/invocation` gives each
 isolate a random `isolateId` on its first observed invocation and lists the
 invocations it is running:
