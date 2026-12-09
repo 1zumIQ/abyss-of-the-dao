@@ -130,7 +130,7 @@ export function createWorkshopFailureId(): string {
   }
 }
 
-function correlationField<Key extends 'executionId' | 'workItemId' | 'attempt' | 'endpoint' | 'renderDigest'>(
+function correlationField<Key extends 'executionId' | 'workItemId' | 'attempt' | 'endpoint' | 'renderDigest' | 'stage'>(
   key: Key,
   value: unknown,
 ): Partial<Record<Key, SanitizedWorkshopFailure[Key]>> {
@@ -174,6 +174,7 @@ export function createSanitizedWorkshopFailure(
       ...correlationField('attempt', context.attempt),
       ...correlationField('endpoint', context.endpoint?.split('?', 1)[0]),
       ...correlationField('renderDigest', context.renderDigest),
+      ...correlationField('stage', context.stage),
       ...(context.retryable === undefined ? {} : { retryable: context.retryable }),
       ...(context.outcome === undefined ? {} : { outcome: context.outcome }),
       error: context.errorProjection === undefined

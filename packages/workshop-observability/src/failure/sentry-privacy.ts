@@ -44,7 +44,7 @@ export function sanitizeWorkshopSentryEvent(
         workItemId: failure.workItemId,
         executionId: failure.executionId,
         operation: failure.operation,
-        stage: projected.phase,
+        stage: projected.phase ?? failure.stage,
         reason: projected.reason ?? projected.code ?? failure.httpCode,
         outcome: failure.outcome,
         renderDigest: failure.renderDigest,
