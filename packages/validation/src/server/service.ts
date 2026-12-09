@@ -23,7 +23,9 @@ import {
 import {
   type ValidationSnapshotDataV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
+import * as Clock from 'effect/Clock';
 import { v7 as uuidV7 } from 'uuid';
+import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
@@ -181,6 +183,8 @@ type CreateWorkshopValidationServiceOptions<Transaction> =
   registry: Ruleset<ValidationSnapshotDataV3, ValidationRuleFindingV1>;
   /** A resolver over one package's private Regex/script resources, per run. */
   createEntryContentResolver: (packageRecordId: string) => EntryContentResolver;
+  /** The clock for execution deadlines and rule budgets; tests pass a virtual one. */
+  runner?: EffectRunner;
 }>;
 
 function createValidationCurrentIdentity(
@@ -195,6 +199,9 @@ function createValidationCurrentIdentity(
 export function createWorkshopValidationService<Transaction>(
   options: CreateWorkshopValidationServiceOptions<Transaction>,
 ): WorkshopValidationService<Transaction> {
+  const runner = options.runner ?? liveRunner;
+  const currentTimeMillis = () => runner.runSync(Clock.currentTimeMillis);
+
   async function finishAttempt(
     execution: BeginValidationExecutionResult,
     settleOnly: boolean,
@@ -205,7 +212,7 @@ export function createWorkshopValidationService<Transaction>(
     if (execution.kind === 'obsolete') return execution;
     if (execution.kind === 'settled') return settledResult(execution.run);
     const active = execution.value;
-    const deadlineExpired = Date.now() >= active.deadlineAt.getTime();
+    const deadlineExpired = currentTimeMillis() >= active.deadlineAt.getTime();
 
     const failedReport = (
       code: ValidationExecutionFailureCode,
@@ -244,13 +251,14 @@ export function createWorkshopValidationService<Transaction>(
             }, {
               aggregateDeadlineAt: active.deadlineAt,
               onFailure: (error, projection) => { observed.failure = { error, projection }; },
+              runner,
             })
           : failedReport('ruleset_integrity_failed', 'The validation ruleset could not be verified');
 
     const shouldRetry = report.status === 'failed'
       && report.failure.retryable
       && !finalAttempt
-      && Date.now() < active.deadlineAt.getTime();
+      && currentTimeMillis() < active.deadlineAt.getTime();
     if (observed.failure !== undefined) {
       reportWorkshopFailure(observed.failure.error, {
         level: shouldRetry ? 'warning' : 'error',
@@ -266,7 +274,7 @@ export function createWorkshopValidationService<Transaction>(
     }
     if (shouldRetry) return Object.freeze({ kind: 'retry' as const });
 
-    const terminalReport = !deadlineExpired && Date.now() >= active.deadlineAt.getTime()
+    const terminalReport = !deadlineExpired && currentTimeMillis() >= active.deadlineAt.getTime()
       ? timedOut()
       : report.status === 'failed' && report.failure.retryable
         ? { ...report, failure: { ...report.failure, retryable: false } }

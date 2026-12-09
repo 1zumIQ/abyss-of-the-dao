@@ -7,6 +7,8 @@ import type {
 } from '@daoyuan/domain/submission/validation-snapshot';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { makeTestRunner } from '@daoyuan/effect-kit/testing';
+
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import { WorkshopValidationError } from '@daoyuan/validation/domain';
 
@@ -643,13 +645,17 @@ describe('Workshop validation service execution fences', () => {
   it('retains an observed rule timeout and rule identity on the last attempt', async () => {
     const reportFailure = vi.fn();
     installWorkshopFailureReporter(reportFailure);
-    let elapsed = 0;
-    vi.spyOn(performance, 'now').mockImplementation(() => elapsed);
+    const test = makeTestRunner();
+    let ruleStarted!: () => void;
+    const started = new Promise<void>((resolve) => { ruleStarted = resolve; });
     const rule = defineRule<ValidationSnapshotDataV3, ValidationRuleFindingV1>({
       ruleId: 'test.slow-rule',
       ruleVersion: '1',
       target: 'snapshot',
-      evaluate: () => { elapsed = 6_000; return []; },
+      evaluate: () => {
+        ruleStarted();
+        return new Promise(() => {});
+      },
     });
     const registry = defineRuleset({
       rulesetVersion: 'test-v1',
@@ -665,11 +671,16 @@ describe('Workshop validation service execution fences', () => {
       registry,
       runTransaction: (callback) => callback(null),
       generateId: () => generatedId,
+      runner: test.runner,
     });
 
-    await expect(service.executeValidationAttempt(
+    const attempt = service.executeValidationAttempt(
       validationTestIds.validationRunId, executionId, 3, true,
-    )).resolves.toMatchObject({
+    );
+    await started;
+    await test.advance('5 seconds');
+
+    await expect(attempt).resolves.toMatchObject({
       kind: 'settled',
       run: { report: { failure: {
         code: 'rule_execution_timed_out', failedRuleId: 'test.slow-rule', retryable: false,
@@ -689,12 +700,13 @@ describe('Workshop validation service execution fences', () => {
         attempt: 3,
         retryable: false,
         errorProjection: expect.objectContaining({
-          durationMs: 6_000,
+          durationMs: 5_000,
           counters: expect.objectContaining({ ruleCount: 1, completedRuleCount: 0, entryCount: 1 }),
         }),
       }),
       undefined,
     );
+    await test.dispose();
   });
 
   it('settles a committed result without consulting the current catalog', async () => {
