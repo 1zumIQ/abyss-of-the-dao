@@ -1,7 +1,11 @@
 'use client';
 import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';
-import { readWorkshopFailureId, WORKSHOP_FAILURE_ID_HEADER } from '@daoyuan/workshop-observability/support';
+import {
+  FAILURE_ID_HEADER,
+  LEGACY_WORKSHOP_FAILURE_ID_HEADER,
+  readFailureIdHeader,
+} from '@daoyuan/monitoring/failure-reference';
 
 import {
   attachedNormalizedImageSchemaV1,
@@ -139,8 +143,10 @@ function normalizeImageUpload(
       true,
     )));
     request.addEventListener('load', () => {
-      const failureId = readWorkshopFailureId(new Headers({
-        [WORKSHOP_FAILURE_ID_HEADER]: request.getResponseHeader(WORKSHOP_FAILURE_ID_HEADER) ?? '',
+      // Both headers, like every other reader: the shared one wins, Workshop's original is the fallback.
+      const failureId = readFailureIdHeader(new Headers({
+        [FAILURE_ID_HEADER]: request.getResponseHeader(FAILURE_ID_HEADER) ?? '',
+        [LEGACY_WORKSHOP_FAILURE_ID_HEADER]: request.getResponseHeader(LEGACY_WORKSHOP_FAILURE_ID_HEADER) ?? '',
       }));
       if (request.status >= 200 && request.status < 300) {
         const parsed = normalizedImageUploadSchemaV1.safeParse(request.response);

@@ -22,8 +22,6 @@
     "not_found_handling": "none",
     "binding": "ASSETS",
     "run_worker_first": [
-      "/_daoyuan/catalog-search*",
-      "/_daoyuan/modal-descriptor*",
       "/applause-character-registry.json",
       "/sitemap.xml",
       "/sitemap.md"

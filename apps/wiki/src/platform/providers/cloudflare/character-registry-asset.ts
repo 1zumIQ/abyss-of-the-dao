@@ -6,8 +6,8 @@ import { wikiResponseHeaders } from '../response-headers';
  * Serve the public character registry with the CORS contract the asset
  * infrastructure would otherwise drop: Workers Static Assets serve
  * `dist/client` files directly, so `next.config.mjs` headers() never
- * applies to them. This Worker entry point must therefore add the same
- * headers the Vercel provider emits.
+ * applies to them. This Worker entry point therefore adds the headers
+ * `next.config.mjs` declares for the path.
  */
 const CHARACTER_REGISTRY_PATH = '/applause-character-registry.json';
 

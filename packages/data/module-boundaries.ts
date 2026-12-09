@@ -121,11 +121,6 @@ export default {
       'data.server-catalog',
       'generated.catalog',
       'data.artifacts',
-      'data.search-metadata',
-      'content.search',
-      'data.search',
-      'search.resource',
-      'search.contracts',
       'data.term-summaries.contract',
     ],
     'data.server-catalog': [

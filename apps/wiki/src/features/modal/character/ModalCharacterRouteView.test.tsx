@@ -47,8 +47,8 @@ vi.mock("./CharacterModalShell", async () => {
 });
 
 const digest = 'a'.repeat(64);
-const characterAssetPathname = `/_daoyuan/catalog-modal/v53/characters/2.${digest}.json`;
-const linksAssetPathname = `/_daoyuan/catalog-modal/v53/links.${digest}.json`;
+const characterAssetPathname = `/api/v1/catalog/modal/characters/${'c'.repeat(64)}/v53/2.${digest}.json`;
+const linksAssetPathname = `/api/v1/catalog/modal/links/${'d'.repeat(64)}/v53.${digest}.json`;
 const identity = {
   sourceVersion: 'v53' as const,
   revision: `sha256:${digest}` as const,
