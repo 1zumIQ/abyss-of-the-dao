@@ -222,15 +222,19 @@ function forkWorker(target: RunTarget, options: SupervisorOptions) {
 type WorkerChild = ReturnType<typeof forkWorker>;
 type ResultMessage = Extract<WorkerMessage, { type: 'result' }>;
 
-function killProcessGroup(child: WorkerChild): void {
+/** Signals the worker's process group; a group that already exited (ESRCH) is what a stop wants. */
+function signalProcessGroup(child: WorkerChild, signal: NodeJS.Signals): void {
   try {
-    if (child.pid !== undefined) process.kill(-child.pid, 'SIGKILL');
+    if (child.pid !== undefined) process.kill(-child.pid, signal);
   } catch (error) {
-    // ESRCH: the process group already exited, which is what the kill wants.
     if ((error as NodeJS.ErrnoException).code !== 'ESRCH') {
-      process.stderr.write(`[warn] Could not stop operation worker ${child.pid}: ${redactCliText((error as Error).message)}\n`);
+      process.stderr.write(`[warn] Could not send ${signal} to operation worker ${child.pid}: ${redactCliText((error as Error).message)}\n`);
     }
   }
+}
+
+function killProcessGroup(child: WorkerChild): void {
+  signalProcessGroup(child, 'SIGKILL');
 }
 
 function hasExited(child: WorkerChild): boolean {
@@ -251,17 +255,18 @@ const workerExit = (child: WorkerChild) => Effect.callback<void>((resume) => {
 /**
  * A forked worker as a resource of the enclosing scope. Releasing it always
  * kills the worker's process group, so descendants that outlive the worker
- * cannot hold the log pipes open. A worker still running at release (its
- * supervising fiber was interrupted) is asked to stop with SIGTERM first and
- * killed after `KILL_GRACE_MS`; no path leaves a worker or its timer behind.
+ * cannot hold the log pipes open. With `graceMs`, a worker still running at
+ * release (its supervising fiber was interrupted) is asked to stop with
+ * SIGTERM first and killed when it has not exited within that time; without
+ * it, as for probes, the kill is immediate. No path leaves a worker or its
+ * timer behind.
  */
-const scopedWorker = (spawn: () => WorkerChild) => Effect.acquireRelease(
+const scopedWorker = (spawn: () => WorkerChild, options: Readonly<{ graceMs?: number }> = {}) => Effect.acquireRelease(
   Effect.sync(spawn),
-  (child) => (hasExited(child)
+  (child) => (hasExited(child) || options.graceMs === undefined
     ? Effect.void
-    : Effect.sync(() => { if (child.pid !== undefined) process.kill(-child.pid, 'SIGTERM'); }).pipe(
-      Effect.andThen(workerExit(child).pipe(Effect.timeoutOrElse({ duration: KILL_GRACE_MS, orElse: () => Effect.void }))),
-      Effect.catchDefect(() => Effect.void),
+    : Effect.sync(() => { signalProcessGroup(child, 'SIGTERM'); }).pipe(
+      Effect.andThen(workerExit(child).pipe(Effect.timeoutOrElse({ duration: options.graceMs, orElse: () => Effect.void }))),
     )).pipe(Effect.ensuring(Effect.sync(() => { killProcessGroup(child); }))),
 );
 
@@ -399,7 +404,7 @@ const runTarget = Effect.fn('ops-cli.run-target')(function* (
   options: SupervisorOptions & Readonly<{ secretInput?: string; timeoutMs: number }>,
   onProgress: (steps: readonly StepRecord[], currentStep?: string) => void,
 ) {
-  const child = yield* scopedWorker(() => forkWorker(target, options));
+  const child = yield* scopedWorker(() => forkWorker(target, options), { graceMs: KILL_GRACE_MS });
   const label = target.name ? `${target.name}:` : '';
   const outputs = [child.stdout!.pipe(redactingLines(`${label}stdout`)), child.stderr!.pipe(redactingLines(`${label}stderr`))];
   for (const output of outputs) output.pipe(run.log, { end: false });

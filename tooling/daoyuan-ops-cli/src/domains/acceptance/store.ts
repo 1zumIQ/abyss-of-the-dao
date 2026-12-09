@@ -11,6 +11,8 @@ import { z } from 'zod';
 import { writeJsonAtomically } from '../../kernel/run-directory';
 import { runWait, WaitTimedOut, type Waiting } from '../../kernel/waiting';
 
+type EffectRunner = Waiting['runner'];
+
 /**
  * An acceptance record, `.daoyuan/acceptance/<id>/record.json`: the explicit
  * candidate, target and suites of one acceptance run, the attempts of each
@@ -128,65 +130,87 @@ const LOCK_RETRY_MS = 50;
 /**
  * Takes the lock file, or reports that another command holds it. A lock older
  * than `LOCK_STALE_MS` (by its modification time) is from a command that died
- * and is removed first.
+ * and is removed first. A lock whose age cannot be read is treated as held;
+ * `onUnreadable` keeps the reason for the timeout's cause.
  */
-async function tryTakeLock(lock: string): Promise<boolean> {
+async function tryTakeLock(lock: string, onUnreadable: (error: unknown) => void): Promise<boolean> {
+  let handle;
   try {
-    const handle = await open(lock, 'wx', 0o600);
-    await handle.writeFile(`${process.pid} ${randomBytes(4).toString('hex')}\n`);
-    await handle.close();
-    return true;
+    handle = await open(lock, 'wx', 0o600);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
   }
-  const held = await stat(lock).catch((error: unknown) => {
-    // Released between the open and the stat: free to take on the next attempt.
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
-    throw error;
+  if (handle) {
+    try {
+      await handle.writeFile(`${process.pid} ${randomBytes(4).toString('hex')}\n`);
+      await handle.close();
+    } catch (error) {
+      // A lock this command cannot finish writing must not block the next one.
+      await rm(lock, { force: true });
+      throw error;
+    }
+    return true;
+  }
+  const held = await stat(lock).then((stats) => stats, (error: unknown) => {
+    onUnreadable(error);
+    return undefined;
   });
   if (held && Date.now() - held.mtimeMs > LOCK_STALE_MS) {
     await rm(lock, { force: true });
-    return tryTakeLock(lock);
+    return tryTakeLock(lock, onUnreadable);
   }
   return false;
 }
 
 /**
  * One writer at a time per record, so concurrent commands never lose each
- * other's attempts. Waits up to `LOCK_WAIT_MS` for the lock; the operation's
- * signal interrupts the wait.
+ * other's attempts. The lock is a resource: it is taken without interruption
+ * (waiting up to `LOCK_WAIT_MS`) and released whatever ends the action.
  */
-async function withLock<T>(directory: string, action: () => Promise<T>, waiting: Waiting): Promise<T> {
+async function withLock<T>(directory: string, action: () => Promise<T>, runner: EffectRunner): Promise<T> {
   const lock = join(directory, 'record.lock');
-  const taken = await runWait(Effect.tryPromise({ try: () => tryTakeLock(lock), catch: (cause) => cause }).pipe(
+  let unreadable: unknown;
+  const take = Effect.tryPromise({
+    try: () => tryTakeLock(lock, (error) => { unreadable = error; }),
+    catch: (cause) => cause,
+  }).pipe(
     Effect.repeat(Schedule.spaced(LOCK_RETRY_MS).pipe(
       Schedule.setInputType<boolean>(),
       Schedule.while(({ input, elapsed }) => !input && elapsed < LOCK_WAIT_MS),
       Schedule.passthrough,
     )),
-    Effect.withSpan('ops-cli.acceptance.take-lock'),
-  ), waiting);
-  if (!taken) {
-    const message = `Acceptance record ${directory} is locked by another command`;
-    throw failed(message, { cause: new WaitTimedOut({ waitedFor: `the lock on ${directory}`, timeoutMs: LOCK_WAIT_MS, message }) });
-  }
-  try {
-    return await action();
-  } finally {
-    await rm(lock, { force: true });
-  }
+    Effect.flatMap((taken) => {
+      if (taken) return Effect.void;
+      const message = `Acceptance record ${directory} is locked by another command`;
+      return Effect.fail(failed(message, {
+        cause: new WaitTimedOut({
+          waitedFor: `the lock on ${directory}`,
+          timeoutMs: LOCK_WAIT_MS,
+          message,
+          ...(unreadable === undefined ? {} : { cause: unreadable }),
+        }),
+      }));
+    }),
+  );
+  return runWait(Effect.acquireUseRelease(
+    take,
+    () => Effect.tryPromise({ try: action, catch: (cause) => cause }),
+    () => Effect.promise(() => rm(lock, { force: true })),
+  ).pipe(Effect.withSpan('ops-cli.acceptance.with-lock')), { runner });
 }
 
 /**
  * Reads, changes and atomically rewrites a record under its lock. `create`
  * builds the first record when none exists; otherwise a missing one blocks.
+ * The write is not bound to the operation's signal: after a deadline it is how
+ * the outcome still gets recorded during the grace period.
  */
 export async function updateAcceptance(
   repositoryRoot: string,
   environment: Environment,
   id: string,
   change: (record: AcceptanceRecord | null) => AcceptanceRecord,
-  options: Waiting & Readonly<{ now?: () => Date }> = {},
+  options: Readonly<{ now?: () => Date; runner?: EffectRunner }> = {},
 ): Promise<AcceptanceRecord> {
   const now = options.now ?? (() => new Date());
   const directory = acceptanceDirectory(repositoryRoot, environment, id);
@@ -201,7 +225,7 @@ export async function updateAcceptance(
     const next = acceptanceRecordSchema.parse({ ...change(current), updatedAt: now().toISOString() });
     await writeJsonAtomically(join(directory, 'record.json'), next);
     return next;
-  }, options);
+  }, options.runner);
 }
 
 /** Adds one attempt to a check, creating the check when it was not planned. */
