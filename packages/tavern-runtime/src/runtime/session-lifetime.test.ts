@@ -3,6 +3,7 @@
 import * as Effect from 'effect/Effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { liveRunner } from '@daoyuan/effect-kit/run';
 import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 
 import { createLifetime } from './session-lifetime';
@@ -94,6 +95,71 @@ describe('session lifetime timer slots', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe('session lifetime zero delays', () => {
+  // Pins the live ordering a zero delay had as `setTimeout(callback, 0)`, so
+  // this test waits on the real event loop: for the last timer it queued.
+  it('runs a zero delay in a later task on the live clock, in order with other zero-delay timers', async () => {
+    const lifetime = createLifetime(liveRunner);
+    const order: string[] = [];
+    setTimeout(() => { order.push('earlier timer'); }, 0);
+    lifetime.slot().arm(0, () => { order.push('slot'); });
+    queueMicrotask(() => { order.push('microtask'); });
+    const synchronous = [...order];
+    await new Promise<void>((resolve) => {
+      setTimeout(() => {
+        order.push('later timer');
+        resolve();
+      }, 0);
+    });
+    lifetime.close();
+
+    expect({ synchronous, order }).toEqual({
+      synchronous: [],
+      order: ['microtask', 'earlier timer', 'slot', 'later timer'],
+    });
+  });
+
+  it('runs a zero delay on the test clock only when the test advances it', async () => {
+    const slot = createLifetime(test.runner).slot();
+    const fired: string[] = [];
+    slot.arm(0, () => { fired.push('replay'); });
+    const whenArmed = [...fired];
+
+    await test.advance('1 milli');
+
+    expect({ whenArmed, fired }).toEqual({ whenArmed: [], fired: ['replay'] });
+  });
+});
+
+describe('session lifetime after close', () => {
+  it('starts nothing in a closed lifetime and releases what it is handed at once', async () => {
+    const parent = createLifetime(test.runner);
+    const lifetime = parent.child();
+    const armedBeforeClose = lifetime.slot();
+    parent.close();
+    const released: string[] = [];
+    const heard: string[] = [];
+    const fired: string[] = [];
+    const settle = vi.fn();
+    const target = new EventTarget();
+
+    lifetime.defer(() => { released.push('deferred'); });
+    const resource = lifetime.acquire(() => 'port', (port) => { released.push(port); });
+    lifetime.listen(target, 'message', () => { heard.push('message'); });
+    lifetime.slot().arm(0, () => { fired.push('new slot'); });
+    armedBeforeClose.arm(0, () => { fired.push('earlier slot'); });
+    armedBeforeClose.clear();
+    lifetime.await(Effect.succeed('probe'), settle);
+    lifetime.child().defer(() => { released.push('child'); });
+    target.dispatchEvent(new Event('message'));
+    await test.advance('1 minute');
+
+    expect({ closed: lifetime.closed, resource, released, heard, fired, settled: settle.mock.calls.length }).toEqual({
+      closed: true, resource: 'port', released: ['deferred', 'port', 'child'], heard: [], fired: [], settled: 0,
+    });
   });
 });
 
