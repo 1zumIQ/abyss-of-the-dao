@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 
 import {
@@ -8,7 +8,7 @@ import {
 } from '@daoyuan/auth/contracts';
 import { getApplauseCharacterById } from '@daoyuan/content/character/registry';
 import {
-  invalidateRegionalAvailability, readCachedRegionalAvailability, REGIONAL_AVAILABILITY_HEADER,
+  DEFAULT_REGIONAL_PROBE_TIMEOUT_MS, invalidateRegionalAvailability, readCachedRegionalAvailability, REGIONAL_AVAILABILITY_HEADER,
 } from '@daoyuan/embed/host/regional-availability';
 import * as regionalAvailability from '@daoyuan/embed/host/regional-availability';
 import { getHostThemeObserver } from '@daoyuan/embed/protocol/host-theme';
@@ -2050,21 +2050,17 @@ describe('Workshop Tavern parent host', () => {
       return new Promise<Response>(() => undefined);
     }));
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    // Exception: `probeRegionalAvailability` (@daoyuan/embed) bounds the probe
-    // with its own one-second `window.setTimeout`, which takes no clock. Only
-    // that timer is faked; the runtime's own time moves through `clock`.
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    onTestFinished(() => { vi.useRealTimers(); });
     installBridge();
     const runtime = installWorkshopTavernHost({ ...registration('release-1'), workshopOrigin: 'https://daoyuan.mayuworld.com' });
     runtime.open();
     runtime.close();
     expect(signals[0]?.aborted).toBe(true);
-    await vi.advanceTimersByTimeAsync(1_000);
+    await clock.advance(DEFAULT_REGIONAL_PROBE_TIMEOUT_MS);
     expect(document.querySelector('iframe')).toBeNull();
     runtime.open();
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(screen.getByTitle('DaoYuan Workshop')).toBeInTheDocument();
+    expect(document.querySelector('iframe')).toBeNull();
+    await clock.advance(DEFAULT_REGIONAL_PROBE_TIMEOUT_MS);
+    expect(await findWorkshopFrame()).toBeInTheDocument();
     await clock.advance(20_000);
     expect(screen.getByLabelText('Service and network status')).toBeVisible();
     runtime.close();

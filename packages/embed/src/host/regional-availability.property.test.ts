@@ -43,16 +43,13 @@ type Fact = { state: 'available' | 'restricted' | 'unknown'; source: 'target' | 
 describe('confirmed regional denial', () => {
   afterEach(() => {
     invalidateRegionalAvailability(window);
-    vi.useRealTimers();
   });
 
   it('is confirmed exactly while the target\'s own unexpired denial is the latest fact about its origin', async () => {
-    vi.useFakeTimers();
     await fc.assert(
       fc.asyncProperty(fc.array(commandArb, { maxLength: 24 }), async (commands) => {
         invalidateRegionalAvailability(window);
         let clock = 1_000_000;
-        vi.setSystemTime(clock);
         const facts = new Map<Origin, Fact>();
         const live = (origin: Origin) => {
           const fact = facts.get(origin);
@@ -62,7 +59,7 @@ describe('confirmed regional denial', () => {
         for (const command of commands) {
           switch (command.kind) {
             case 'record':
-              recordRegionalAvailability(window, command.origin, command.state);
+              recordRegionalAvailability(window, command.origin, command.state, clock);
               facts.set(command.origin, { state: command.state, source: 'target', until: clock + 60_000 });
               break;
             case 'probe': {
@@ -91,7 +88,6 @@ describe('confirmed regional denial', () => {
               break;
             case 'advance':
               clock += command.milliseconds;
-              vi.setSystemTime(clock);
               break;
           }
           for (const origin of ORIGINS) {
