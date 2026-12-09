@@ -2,6 +2,8 @@ import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import type { ComponentProps, ReactNode } from 'react';
 import { SWRConfig } from 'swr';
 
+import { EffectRunnerProvider } from '@daoyuan/effect-kit/react';
+import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { formatFailureReport } from '@daoyuan/monitoring/failure-report';
 
 import {
@@ -105,12 +107,15 @@ export const administrationTestHost: NotificationAdministrationHost = Object.fre
 });
 
 /** Notification administration under the test host, with one data cache per session. */
-export function AdministrationTestHost({ children, searchParams }: Readonly<{ children: ReactNode; searchParams?: string }>) {
+/** `runner` carries the clock of the search delays; tests that type a search pass a test runner. */
+export function AdministrationTestHost({ children, searchParams, runner = liveRunner }: Readonly<{ children: ReactNode; searchParams?: string; runner?: EffectRunner }>) {
   // Resetting nuqs's queue happens while the adapter renders, and announces aborted keys to the
   // mounted page, so an update still queued from a tab switch would update the page mid-render.
   return <NuqsTestingAdapter hasMemory resetUrlUpdateQueueOnMount={false} searchParams={searchParams}>
     <SWRConfig key={administrationTestSession.key ?? 'anonymous'} value={{ provider: () => new Map() }}>
-      <NotificationAdministrationHostProvider host={administrationTestHost}>{children}</NotificationAdministrationHostProvider>
+      <EffectRunnerProvider runner={runner}>
+        <NotificationAdministrationHostProvider host={administrationTestHost}>{children}</NotificationAdministrationHostProvider>
+      </EffectRunnerProvider>
     </SWRConfig>
   </NuqsTestingAdapter>;
 }

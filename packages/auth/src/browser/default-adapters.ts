@@ -608,6 +608,7 @@ function createNavigationPort(): AuthNavigationPort {
         form.submit();
         // Navigation is queued by the browser; removing the form synchronously
         // can cancel it before the browser has processed the submission.
+        // The platform's own timer task is what orders the removal after the navigation task.
         const submittedForm = form;
         window.setTimeout(() => submittedForm.remove(), 0);
         return true;
@@ -628,6 +629,7 @@ function createNavigationPort(): AuthNavigationPort {
         link.hidden = true;
         document.body.appendChild(link);
         link.click();
+        // As for the form: the platform's own timer task orders the removal after the navigation.
         const submittedLink = link;
         window.setTimeout(() => submittedLink.remove(), 0);
         return true;
@@ -900,37 +902,7 @@ function createLifecyclePort(): AuthLifecyclePort {
 }
 
 function createClockPort(): AuthClockPort {
-  return Object.freeze({
-    now: Date.now,
-    setTimeout(callback, delayMs) {
-      return window.setTimeout(callback, delayMs);
-    },
-    clearTimeout(timer) {
-      window.clearTimeout(timer as number);
-    },
-    delay(delayMs, signal) {
-      const abortReason = (): Error => (
-        signal.reason instanceof Error
-          ? signal.reason
-          : new DOMException('Auth attempt cancelled', 'AbortError')
-      );
-      return new Promise((resolve, reject) => {
-        if (signal.aborted) {
-          reject(abortReason());
-          return;
-        }
-        const onAbort = () => {
-          window.clearTimeout(timer);
-          reject(abortReason());
-        };
-        const timer = window.setTimeout(() => {
-          signal.removeEventListener('abort', onAbort);
-          resolve();
-        }, delayMs);
-        signal.addEventListener('abort', onAbort, { once: true });
-      });
-    },
-  });
+  return Object.freeze({ now: Date.now });
 }
 
 export function createDefaultBrowserAuthPorts(

@@ -1,3 +1,4 @@
+import type { TimerHandle, TimerPort } from '@daoyuan/effect-kit/timer-port';
 import { applauseWidgetText } from '../messages';
 import type {
   ApplauseVersionKey as VersionKey,
@@ -192,14 +193,18 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
   private pending?: PendingApplauseGesture;
   private preparation?: Preparation;
   private passiveRetryAt = 0;
-  private readyTimer?: number;
+  /** The page window's own timers: the runtime lives in that window, and loads no Effect. */
+  private readonly timers: TimerPort;
+  private readyTimer: TimerHandle | undefined;
   private restoreFocusTo?: DaoyuanApplauseElementPort;
   private state: ApplauseRuntimeState = 'idle';
 
   constructor(
     readonly appOrigin: string,
     private readonly surfaceWindow: Window,
+    timers: TimerPort = surfaceWindowTimers(surfaceWindow),
   ) {
+    this.timers = timers;
     this.surfaceDocument = surfaceWindow.document;
   }
 
@@ -327,7 +332,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     const cached = readCachedRegionalAvailability(this.surfaceWindow, this.appOrigin);
     if (mode === 'passive') {
       if (cached && cached.state !== 'available') return;
-      if (now() < this.passiveRetryAt) return;
+      if (this.timers.now() < this.passiveRetryAt) return;
     }
     const inFlight = this.preparation;
     const attempt = inFlight ?? { mode };
@@ -430,7 +435,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
 
   private startReadyDeadline(): void {
     this.clearReadyTimer();
-    this.readyTimer = this.surfaceWindow.setTimeout(() => {
+    this.readyTimer = this.timers.setTimeout(() => {
       // Browsers fire `load` for network, CSP and error pages too, so this is
       // a raw fact, not proof that the applause page arrived.
       this.failRuntime('ready-timeout', 'The applause frame connection timed out.', true, {
@@ -649,7 +654,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     evidence?: ApplauseErrorEvidence,
   ): void {
     const passive = this.preparation?.mode === 'passive';
-    this.passiveRetryAt = now() + PASSIVE_FAILURE_COOLDOWN_MS;
+    this.passiveRetryAt = this.timers.now() + PASSIVE_FAILURE_COOLDOWN_MS;
     this.releaseActive(false);
     this.teardownFrame();
     if (passive) {
@@ -728,7 +733,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
 
   private clearReadyTimer(): void {
     if (this.readyTimer === undefined) return;
-    this.surfaceWindow.clearTimeout(this.readyTimer);
+    this.timers.clearTimeout(this.readyTimer);
     this.readyTimer = undefined;
   }
 
@@ -901,6 +906,11 @@ function describeApplauseMessageEnvelope(value: unknown): {
     : { messageVersion: envelopeLabel(record.version), messageType: envelopeLabel(record.type) };
 }
 
-function now(): number {
-  return typeof performance === 'undefined' ? Date.now() : performance.now();
+/** A TimerPort over a window's own timers and monotonic clock. */
+function surfaceWindowTimers(surfaceWindow: Window): TimerPort {
+  return {
+    now: () => (typeof surfaceWindow.performance === 'undefined' ? Date.now() : surfaceWindow.performance.now()),
+    setTimeout: (callback, delayMs) => surfaceWindow.setTimeout(callback, delayMs),
+    clearTimeout: (handle) => { surfaceWindow.clearTimeout(handle as number); },
+  };
 }

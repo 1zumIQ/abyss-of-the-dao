@@ -31,7 +31,7 @@ export default {
     'shared-auth.contracts': ['monitoring.failure-reference'],
     'shared-auth.consumer-subject-config': ['schema.base64', 'schema.runtime-environment', 'shared-auth.session-config'],
     'shared-auth.external-auth-host': ['shared-auth.contracts', 'embed.host'],
-    'shared-auth.browser': ['crypto.ed25519', 'crypto.ed25519-keys', 'crypto.errors', 'crypto.native', 'crypto.p256', 'crypto.sha256', 'monitoring.request-lifetime', 'shared-auth.contracts'],
+    'shared-auth.browser': ['crypto.ed25519', 'crypto.ed25519-keys', 'crypto.errors', 'crypto.native', 'crypto.p256', 'crypto.sha256', 'effect-kit.run', 'monitoring.request-lifetime', 'shared-auth.contracts'],
     'shared-auth.session-server': ['shared-auth.contracts', 'shared-auth.session-config'],
     'shared-auth.principal-server': ['shared-auth.contracts', 'shared-auth.session-config', 'shared-auth.session-server'],
     'shared-auth.dpop-consumer-server': ['crypto.ed25519-keys', 'redis.server', 'shared-auth.contracts', 'shared-auth.session-config'],
@@ -43,7 +43,7 @@ export default {
       'shared-auth.dpop-consumer-server',
       'shared-auth.session-config',
     ],
-    'shared-auth.wiki-client': ['i18n.react', 'shared-auth.browser', 'shared-auth.contracts'],
+    'shared-auth.wiki-client': ['effect-kit.react', 'i18n.react', 'shared-auth.browser', 'shared-auth.contracts'],
     'shared-auth.wiki-session': [
       'shared-auth.contracts',
       'shared-auth.session-config',
@@ -65,6 +65,7 @@ export default {
     ],
     'shared-auth.wiki-config': ['shared-auth.session-config'],
     'shared-auth.wiki-discord-oauth': [
+      'effect-kit.run',
       'monitoring.failure-phase',
       'shared-auth.wiki-dpop-consumer',
       'shared-auth.wiki-external-embed',

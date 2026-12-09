@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
+import { createVirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
 import { initializeDaoyuanApplauseWidget } from './index';
 import { installApplauseSurfaceRuntime } from '../runtime';
 
@@ -8,19 +9,19 @@ import { installApplauseSurfaceRuntime } from '../runtime';
 afterEach(() => {
   document.body.innerHTML = '';
   vi.restoreAllMocks();
-  vi.useRealTimers();
 });
 
 it.each([false, true])('ends parent installation on disposal, including after restore: %s', async (restored) => {
-  vi.useFakeTimers();
+  const timers = createVirtualTimers();
   document.body.innerHTML = '<script data-daoyuan-applause data-local-mode></script><iframe></iframe>';
   const parent = document.querySelector('iframe')!.contentWindow!;
   parent.document.body.innerHTML = '<main id="chat"></main>';
   vi.spyOn(window, 'parent', 'get').mockReturnValue(parent);
   const initialized = initializeDaoyuanApplauseWidget({
     versionPolicy: { defaultVersion: 'v52', normalizeVersion: (version) => version === 'v52' ? version : undefined },
+    timers: timers.port,
   });
-  await vi.advanceTimersByTimeAsync(20);
+  timers.advance(20);
   if (restored) {
     window.dispatchEvent(new window.PageTransitionEvent('pagehide', { persisted: true }));
     window.dispatchEvent(new window.PageTransitionEvent('pageshow', { persisted: true }));
@@ -28,7 +29,7 @@ it.each([false, true])('ends parent installation on disposal, including after re
   window.dispatchEvent(new window.PageTransitionEvent('pagehide'));
   await expect(initialized).resolves.toBeUndefined();
   installApplauseSurfaceRuntime(parent);
-  await vi.advanceTimersByTimeAsync(4_000);
+  timers.advance(4_000);
   expect(customElements.get('daoyuan-applause')).toBeUndefined();
-  expect(vi.getTimerCount()).toBe(0);
+  expect(timers.pending()).toBe(0);
 });
