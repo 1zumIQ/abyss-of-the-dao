@@ -1488,6 +1488,9 @@ importers:
       '@daoyuan/content':
         specifier: workspace:*
         version: link:../content
+      '@daoyuan/effect-kit':
+        specifier: workspace:*
+        version: link:../effect-kit
       '@daoyuan/embed':
         specifier: workspace:*
         version: link:../embed
@@ -1506,6 +1509,9 @@ importers:
       '@daoyuan/schema':
         specifier: workspace:*
         version: link:../schema
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.1
       lucide-react:
         specifier: 'catalog:'
         version: 0.492.0(react@19.3.1)

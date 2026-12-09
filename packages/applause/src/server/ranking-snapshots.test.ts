@@ -2,7 +2,7 @@
  * @vitest-environment node
  */
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { APPLAUSE_FULL_CHAIN_FRESH_MS } from '@daoyuan/applause/protocol';
 import { createApplauseHandlers } from '@daoyuan/applause/server/http';
 import {
@@ -91,6 +91,9 @@ function controlledBackgroundTasks() {
   };
 }
 
+
+// Each warning test spies on console.warn; restore it so later tests see real output.
+afterEach(() => { vi.restoreAllMocks(); });
 describe('ApplauseRankingSnapshotService', () => {
   it('reads the current week once, then returns the exact cached weekly snapshot', async () => {
     let nowMs = AS_OF_MS;
@@ -183,7 +186,8 @@ describe('ApplauseRankingSnapshotService', () => {
     await expect(read(service)).resolves.toMatchObject({ asOf: AS_OF });
   });
 
-  it('reads Redis when the Runtime Cache fails', async () => {
+  it('reads Redis when the Runtime Cache fails, warning about each cache failure', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const repository = createRepository();
     const failingCache = {
       getWeekly: async () => { throw new Error('cache read failed'); },
@@ -199,9 +203,14 @@ describe('ApplauseRankingSnapshotService', () => {
 
     await expect(service.readWeekly(new Date(AS_OF_MS))).resolves.toMatchObject({ asOf: AS_OF });
     expect(repository.readPeriodRankings).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls.map(([message]) => String(message))).toEqual([
+      expect.stringContaining('read-weekly'),
+      expect.stringContaining('write'),
+    ]);
   });
 
   it('returns before best-effort full-cache writes without writing a weekly projection', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const backgroundTasks = controlledBackgroundTasks();
     const setFull = vi.fn(async () => {
       throw new Error('full cache write failed');
@@ -228,6 +237,7 @@ describe('ApplauseRankingSnapshotService', () => {
     await expect(backgroundTasks.flush()).resolves.toBeUndefined();
     expect(setFull).toHaveBeenCalledTimes(1);
     expect(setWeekly).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('write'), expect.objectContaining({ message: 'full cache write failed' }));
   });
 
   it('returns a successful snapshot when background scheduling is unavailable', async () => {
