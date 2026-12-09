@@ -32,17 +32,20 @@ class RequestTimedOut extends Data.TaggedError('RequestTimedOut')<{
 }
 
 /**
- * Fetches with a deadline: `signal` aborts the request as the platform
- * would, and a request that has not answered after `timeoutMs` is cancelled
+ * Runs a whole request exchange with a deadline: `exchange` sends the request
+ * with the signal it is given and reads the response body before it returns,
+ * because a deadline that ends at the response headers leaves a stalled body
+ * unbounded. `signal` aborts the exchange as the platform would; one still
+ * running after `timeoutMs` is cancelled (its signal aborts the body read too)
  * and fails with `RequestTimedOut` naming `waitedFor`.
  */
-export function fetchWithin(
-  fetchRequest: (signal: AbortSignal) => Promise<Response>,
+export function fetchWithin<A>(
+  exchange: (signal: AbortSignal) => Promise<A>,
   options: Waiting & Readonly<{ signal: AbortSignal; timeoutMs: number; waitedFor: string }>,
-): Promise<Response> {
+): Promise<A> {
   const { signal, timeoutMs, waitedFor } = options;
   return runWait(Effect.tryPromise({
-    try: (cancelled) => fetchRequest(AbortSignal.any([signal, cancelled])),
+    try: (cancelled) => exchange(AbortSignal.any([signal, cancelled])),
     catch: (cause) => cause,
   }).pipe(Effect.timeoutOrElse({
     duration: timeoutMs,

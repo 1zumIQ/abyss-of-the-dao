@@ -67,6 +67,12 @@ That option is the whole test seam for time.
 A migrated module contains no `setTimeout`, `setInterval`, `clearTimeout` or
 `AbortSignal.timeout`.
 
+A request deadline covers the whole exchange, reading the body included: put
+the `fetch` and the `response.json()` or `text()` inside the one timed
+`Effect.tryPromise`, so the timeout interrupts both and its signal aborts the
+body. A deadline that ends when the headers arrive leaves a stalled body
+waiting forever.
+
 ## Lifetimes
 
 Give every owner one `Scope` for its lifetime and acquire everything in it.
