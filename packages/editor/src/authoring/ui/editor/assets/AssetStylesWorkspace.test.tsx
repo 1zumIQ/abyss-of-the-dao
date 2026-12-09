@@ -13,7 +13,7 @@ import type {
   WorkshopAuthoringStyleListV1,
 } from '@daoyuan/editor/authoring/domain';
 
-import { installEffectTestClock } from '../../__fixtures__/effect-test-runner';
+import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import { WorkshopAuthoringApiError } from '../../api/request';
 import { messages as authoringMessages } from '../../messages';
 import { DraftEditorProvider, WORKSHOP_AUTOSAVE_DEBOUNCE_MS } from '../../state';

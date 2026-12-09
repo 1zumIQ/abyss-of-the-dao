@@ -1,5 +1,5 @@
 'use client';
-import { useTimerSlot } from './use-timer-slot';
+import { useTimerSlot } from '@daoyuan/effect-kit/react';
 
 import {
   useCallback,

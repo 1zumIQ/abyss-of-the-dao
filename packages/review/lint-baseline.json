@@ -1,8 +1,5 @@
 {
-  "daoyuan-effect/no-patched-time": {
-    "src/ui/data/review-presence.test.tsx": 5
-  },
   "daoyuan-errors/no-silent-swallow": {
-    "src/ui/data/review-presence.tsx": 2
+    "src/ui/data/review-presence.tsx": 1
   }
 }

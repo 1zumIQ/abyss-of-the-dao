@@ -127,9 +127,8 @@ async function reportingUncaught<Result>(
   } catch (error) {
     try {
       observation.reportUncaught(error, marker);
-    } catch {
-      // Reporting never replaces the failure the runtime receives.
-    }
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Reporting never replaces the failure the runtime receives.
+    } catch {}
     throw error;
   }
 }
@@ -248,9 +247,8 @@ export function observeWorkflowClass<Base extends Constructor<WorkflowInstance>>
       let identity: Omit<Marker, 'operation'> = {};
       try {
         identity = identify?.(workflowEvent) ?? {};
-      } catch {
-        // An unreadable payload is the run's own failure to report.
-      }
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- An unreadable payload is the run's own failure to report.
+      } catch {}
       return runInvocation(
         { trigger: 'workflow', operation, executionId: workflowEvent.instanceId, ...identity },
         () => {
@@ -345,9 +343,8 @@ export function observeObjectClass<Base extends Constructor>(
       let identity: Partial<InvocationMarker> = {};
       try {
         identity = identify[method]?.(args) ?? {};
-      } catch {
-        // Arguments the method rejects are its own failure to report.
-      }
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Arguments the method rejects are its own failure to report.
+      } catch {}
       const marker: InvocationMarker = {
         trigger,
         operation: operations[method] ?? `${label}.${method}`,

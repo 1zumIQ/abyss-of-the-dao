@@ -60,9 +60,8 @@ export function reportWorkshopEntryFailure(
       current = (current as { cause?: unknown }).cause;
     }
     reportWorkshopFailure(error, context);
-  } catch {
-    // Reporting never replaces the failure the runtime receives.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Reporting never replaces the failure the runtime receives.
+  } catch {}
 }
 
 /** Reports a failure whose response is built later and returns its identity, if any. */

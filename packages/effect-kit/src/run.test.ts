@@ -5,7 +5,8 @@ import * as FiberHandle from 'effect/FiberHandle';
 import * as Scope from 'effect/Scope';
 import { describe, expect, it } from 'vitest';
 
-import { readFailureSpans, type CauseReport } from '@daoyuan/effect-kit/failure';
+import type { CauseReport } from '@daoyuan/effect-kit/failure';
+import { readFailureSpans } from '@daoyuan/effect-kit/failure-spans';
 import { fork, liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 

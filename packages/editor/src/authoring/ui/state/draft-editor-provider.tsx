@@ -109,6 +109,7 @@ const waitForCanceledNavigationToSettle: Effect.Effect<void> = Effect.callback<v
  * poll each read again, so the failure needs nothing more here.
  */
 function refreshInBackground(refreshEditor: () => Promise<unknown>): Effect.Effect<void> {
+  // The author keeps the read model on screen, and the next trigger reads again.
   return Effect.tryPromise(() => refreshEditor()).pipe(Effect.catch(() => Effect.void));
 }
 

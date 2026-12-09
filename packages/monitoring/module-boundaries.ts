@@ -22,14 +22,14 @@ export default {
   allowedEdges: {
     'monitoring.failure-report': ['monitoring.failure-limits'],
     'monitoring.failure-phase': [
-      'effect-kit.failure',
+      'effect-kit.failure-spans',
       'monitoring.failure-limits',
       'monitoring.invocation',
       'monitoring.redaction',
       'monitoring.tracing',
     ],
     'monitoring.failure-record': ['monitoring.failure-phase', 'monitoring.failure-reference'],
-    'monitoring.effect': ['effect-kit.failure', 'effect-kit.run', 'monitoring.failure-phase', 'monitoring.tracing'],
+    'monitoring.effect': ['effect-kit.failure', 'effect-kit.failure-spans', 'effect-kit.run', 'monitoring.failure-phase', 'monitoring.tracing'],
     'monitoring.entry': ['monitoring.invocation'],
     'monitoring.response-lifecycle': ['monitoring.failure-phase'],
     'monitoring.tracing': ['monitoring.expected-rejection', 'monitoring.invocation', 'monitoring.redaction'],

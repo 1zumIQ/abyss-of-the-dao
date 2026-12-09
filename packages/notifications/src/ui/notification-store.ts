@@ -183,6 +183,7 @@ export class NotificationStore {
    * shown and reported error, so the read's own rejection carries nothing more.
    */
   private rereadInBackground(id: string): void {
+    // The detail already shows and reports this failure.
     const fiber = fork(this.readDetail(id).pipe(Effect.ignore), { runner: this.runner });
     if (this.run) FiberSet.addUnsafe(this.run.reads, fiber);
   }

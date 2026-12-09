@@ -117,9 +117,8 @@ export function rememberServerFailureId(error: unknown, failureId: string): void
   if (!isObject(error)) return;
   try {
     if (!recordedFailures().has(error)) recordedFailures().set(error, failureId);
-  } catch {
-    // Correlation is best-effort.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Correlation is best-effort.
+  } catch {}
 }
 
 /** Writes the record as one JSON console line. Diagnostics never replace the failing operation's outcome. */
@@ -128,9 +127,8 @@ export function writeServerFailureRecord(record: ServerFailureRecord, level: Ser
     const line = JSON.stringify(record);
     if (level === 'warning') console.warn(line);
     else console.error(line);
-  } catch {
-    // An unserializable fact must not replace the failure being reported.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- An unserializable fact must not replace the failure being reported.
+  } catch {}
 }
 
 /**

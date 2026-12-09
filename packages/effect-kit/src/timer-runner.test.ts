@@ -1,7 +1,7 @@
 import * as Effect from 'effect/Effect';
 import { describe, expect, it } from 'vitest';
 
-import { runnerFromLegacyTimers } from './legacy-timers';
+import { runnerOnTimers } from '@daoyuan/effect-kit/timer-runner';
 
 /** Timers that run only when the test fires them, as an older caller's injected port might. */
 function manualTimers() {
@@ -21,10 +21,10 @@ function manualTimers() {
   };
 }
 
-describe('runnerFromLegacyTimers', () => {
+describe('runnerOnTimers', () => {
   it('sleeps on the caller\'s timers and wakes only when they fire', async () => {
     const timers = manualTimers();
-    const runner = runnerFromLegacyTimers(timers.port);
+    const runner = runnerOnTimers(timers.port);
     let woke = false;
     runner.runFork(Effect.sleep(250).pipe(Effect.andThen(Effect.sync(() => { woke = true; }))));
 
@@ -40,7 +40,7 @@ describe('runnerFromLegacyTimers', () => {
 
   it('clears the caller\'s timer when the sleep is interrupted', async () => {
     const timers = manualTimers();
-    const runner = runnerFromLegacyTimers(timers.port);
+    const runner = runnerOnTimers(timers.port);
     const fiber = runner.runFork(Effect.sleep(250));
     expect(timers.pending.size).toBe(1);
 
@@ -51,7 +51,7 @@ describe('runnerFromLegacyTimers', () => {
   });
 
   it('reads the caller\'s clock', () => {
-    const runner = runnerFromLegacyTimers(manualTimers().port);
+    const runner = runnerOnTimers(manualTimers().port);
     expect(runner.runSync(Effect.clockWith((clock) => Effect.sync(() => clock.currentTimeMillisUnsafe())))).toBe(1_000);
   });
 });

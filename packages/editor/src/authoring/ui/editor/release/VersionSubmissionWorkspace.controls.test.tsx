@@ -22,7 +22,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain';
 
-import { installEffectTestClock } from '../../__fixtures__/effect-test-runner';
+import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import { messages as dashboardMessages } from '../../dashboard/messages';
 import { messages as authoringMessages } from '../../messages';
 import { DraftEditorShell } from '../DraftEditorShell';

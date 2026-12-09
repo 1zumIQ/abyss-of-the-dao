@@ -1,19 +1,6 @@
 {
   "daoyuan-effect/no-patched-time": {
-    "src/adapters/silly-tavern.test.ts": 9,
-    "src/controller/controller.test.ts": 8,
-    "src/entrypoint/bootstrap.test.ts": 12,
-    "src/entrypoint/capture-read-scope.test.ts": 25,
-    "src/entrypoint/character-refresh.test.ts": 3,
-    "src/entrypoint/optional-api-discovery.test.ts": 3,
-    "src/entrypoint/owner-bridge-event-order.test.ts": 3,
-    "src/entrypoint/owner-bridge-maintenance.test.ts": 3,
-    "src/entrypoint/owner-bridge.test.ts": 44,
-    "src/host-operations/deadline.test.ts": 7,
-    "src/host-operations/events.test.ts": 4,
-    "src/host-operations/tavern-host.test.ts": 19,
-    "src/host-operations/worldbook-persistence.test.ts": 24,
-    "src/runtime/host.test.ts": 79
+    "src/runtime/host.test.ts": 4
   },
   "daoyuan-errors/no-silent-swallow": {
     "src/adapters/silly-tavern.ts": 1,

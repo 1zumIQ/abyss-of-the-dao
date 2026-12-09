@@ -4,8 +4,8 @@ import * as FiberHandle from 'effect/FiberHandle';
 import * as Scope from 'effect/Scope';
 
 import { fork, liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { runnerOnTimers } from '@daoyuan/effect-kit/timer-runner';
 
-import { runnerFromLegacyTimers } from './legacy-timers';
 import type { AuthMessageKey } from './messages';
 import {
   AUTH_POPUP_MESSAGE_TYPE,
@@ -529,7 +529,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     const { clock } = this.#ports;
     const { setTimeout, clearTimeout } = clock;
     if (!setTimeout || !clearTimeout) return undefined;
-    return runnerFromLegacyTimers({
+    return runnerOnTimers({
       now: () => clock.now(),
       setTimeout: (callback, delayMs) => setTimeout.call(clock, callback, delayMs),
       clearTimeout: (timer) => { clearTimeout.call(clock, timer); },

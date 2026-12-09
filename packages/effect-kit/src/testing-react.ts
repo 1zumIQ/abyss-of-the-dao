@@ -1,3 +1,5 @@
+'use client';
+
 import { act, cleanup } from '@testing-library/react';
 import type * as Duration from 'effect/Duration';
 import { createElement, type ReactNode } from 'react';
@@ -10,6 +12,8 @@ import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 export type EffectTestClock = Readonly<{
   /** The current test's runner, for an owner that takes one directly. */
   runner: () => EffectRunner;
+  /** Waits for the next sleep on the virtual clock; see `TestRunner.nextWakeUp`. */
+  nextWakeUp: () => Promise<number>;
   /** Wraps a tree so its timed work runs on the virtual clock. */
   Provider: (props: Readonly<{ children?: ReactNode }>) => ReactNode;
   /** Moves the virtual clock inside `act` and lets every woken render settle. */
@@ -17,7 +21,7 @@ export type EffectTestClock = Readonly<{
 }>;
 
 /**
- * Gives each test of the file a fresh virtual clock. Time moves only through
+ * Gives each test of a React test file a fresh virtual clock. Time moves only through
  * `advance`. After each test the tree unmounts first, so work it starts on the
  * way out (a section saving its last change) still has a runtime, and then the
  * clock's runtime is disposed.
@@ -38,6 +42,7 @@ export function installEffectTestClock(): EffectTestClock {
   });
   return {
     runner: () => test().runner,
+    nextWakeUp: () => test().nextWakeUp(),
     Provider: ({ children }) => createElement(EffectRunnerProvider, { runner: test().runner, children }),
     advance: (duration) => act(() => test().advance(duration)),
   };

@@ -3,7 +3,8 @@ import * as Cause from 'effect/Cause';
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 
-import { causeReport, readFailureSpans, recordFailureSpans } from '@daoyuan/effect-kit/failure';
+import { causeReport } from '@daoyuan/effect-kit/failure';
+import { readFailureSpans, recordFailureSpans } from '@daoyuan/effect-kit/failure-spans';
 
 class LeaseExpired extends Data.TaggedError('LeaseExpired')<{ readonly cause?: unknown }> {}
 

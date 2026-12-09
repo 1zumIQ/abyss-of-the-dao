@@ -20,7 +20,7 @@ import type {
 } from '@daoyuan/validation/domain';
 import type { DraftCoordinatorSnapshot } from '../../state';
 
-import { installEffectTestClock } from '../../__fixtures__/effect-test-runner';
+import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import {
   draftProjectionRevision,
   isDraftProjectionSafe,

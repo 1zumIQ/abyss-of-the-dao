@@ -5,7 +5,7 @@ import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/
 import type { WorkshopFailureContext } from '@daoyuan/workshop-observability/failure/contract';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { recordFailurePhase, runFailurePhase, runFailurePhaseSync, transferFailurePhase } from '@daoyuan/monitoring/failure-phase';
-import { recordFailureSpans } from '@daoyuan/effect-kit/failure';
+import { recordFailureSpans } from '@daoyuan/effect-kit/failure-spans';
 import { enrichWorkshopFailureContext, readWorkshopFailurePhase } from './failure-phase';
 
 afterEach(() => vi.restoreAllMocks());

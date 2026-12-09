@@ -7,7 +7,8 @@ import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import { dual } from 'effect/Function';
 
-import { causeReport, recordFailureSpans, type CauseFailure } from '@daoyuan/effect-kit/failure';
+import { causeReport, type CauseFailure } from '@daoyuan/effect-kit/failure';
+import { recordFailureSpans } from '@daoyuan/effect-kit/failure-spans';
 import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { recordFailurePhase, recordFailureRun, type FailureKind } from '@daoyuan/monitoring/failure-phase';
 import { startTracedOperation } from '@daoyuan/monitoring/tracing';
@@ -200,9 +201,8 @@ export async function runInvocationEffect<A, E>(
           const report = Exit.isFailure(exit) ? effectFailureReport(exit.cause) : undefined;
           try {
             if (report !== undefined) options.onBackgroundFailure(report);
-          } catch {
-            // Reporting never fails the invocation it describes.
-          }
+          // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Reporting never fails the invocation it describes.
+          } catch {}
           resolve();
         });
       }));
