@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain';
 
+import { installEffectTestClock } from '../__fixtures__/effect-test-runner';
 import { DraftEditorProvider, useDraftEditorLifecycle } from './draft-editor-provider';
 
 const initial: WorkshopAuthoringEditorReadModelV1 = {
@@ -48,26 +49,31 @@ const initial: WorkshopAuthoringEditorReadModelV1 = {
   },
 };
 
+const clock = installEffectTestClock();
+
 function renderEditor() {
   return renderHook(() => useDraftEditorLifecycle(), {
     wrapper: ({ children }) => (
-      <DraftEditorProvider
-        draftId={initial.draft.draftId}
-        editor={initial}
-        revision={initial.draft.revision}
-      >
-        {children}
-      </DraftEditorProvider>
+      <clock.Provider>
+        <DraftEditorProvider
+          draftId={initial.draft.draftId}
+          editor={initial}
+          revision={initial.draft.revision}
+        >
+          {children}
+        </DraftEditorProvider>
+      </clock.Provider>
     ),
   });
 }
 
 const editorPath = `/workshop/api/drafts/${initial.draft.draftId}/editor`;
 
+/** Moves the clock a poll interval at a time, letting each read answer before the next. */
 async function advance(milliseconds: number) {
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(milliseconds);
-  });
+  for (let elapsed = 0; elapsed < milliseconds; elapsed += 5_000) {
+    await clock.advance(Math.min(5_000, milliseconds - elapsed));
+  }
 }
 
 describe('draft editor automatic HTTP refresh', () => {
@@ -77,7 +83,6 @@ describe('draft editor automatic HTTP refresh', () => {
   let responseEditor: WorkshopAuthoringEditorReadModelV1;
 
   beforeEach(() => {
-    vi.useFakeTimers();
     requests.length = 0;
     visibility = 'visible';
     online = true;
@@ -91,8 +96,6 @@ describe('draft editor automatic HTTP refresh', () => {
   });
 
   afterEach(() => {
-    cleanup();
-    vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
@@ -105,6 +108,18 @@ describe('draft editor automatic HTTP refresh', () => {
 
     expect(requests).toEqual(Array.from({ length: 12 }, () => editorPath));
     expect(result.current.editor.stage).toBe('publishing');
+  });
+
+  it('reads five seconds after the previous read answered', async () => {
+    renderEditor();
+    const counts: number[] = [];
+
+    for (const step of [4_999, 1, 4_999, 1]) {
+      await clock.advance(step);
+      counts.push(requests.length);
+    }
+
+    expect(counts).toEqual([0, 1, 1, 2]);
   });
 
   describe.each(['hidden', 'offline'] as const)('while %s', (paused) => {
@@ -181,8 +196,8 @@ describe('draft editor automatic HTTP refresh', () => {
       document.dispatchEvent(new Event('visibilitychange'));
       window.dispatchEvent(new Event('focus'));
       window.dispatchEvent(new Event('online'));
-      await vi.advanceTimersByTimeAsync(60_000);
     });
+    await advance(60_000);
 
     expect(requests).toHaveLength(0);
   });
