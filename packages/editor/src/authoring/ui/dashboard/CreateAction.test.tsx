@@ -1,10 +1,9 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { translate } from '@daoyuan/i18n/core';
 import { uiMessages } from '@daoyuan/ui/messages';
 
@@ -48,7 +47,7 @@ function renderDock(permissions: Readonly<{ canCreateDlc: boolean; canCreateMod:
 
 async function openMenu() {
   fireEvent.pointerDown(screen.getByRole('button', newWork), { button: 0, ctrlKey: false });
-  await flushPendingUpdates();
+  await screen.findByRole('menu');
 }
 
 beforeEach(() => {
@@ -74,9 +73,8 @@ describe('CreateAction', () => {
     await openMenu();
 
     fireEvent.click(screen.getByRole('menuitem', { name: t(label) }));
-    await flushPendingUpdates();
 
-    expect(mockPush).toHaveBeenCalledWith(href);
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith(href));
   });
 
   it('offers quick character and full MOD creation, but not DLC, with only MOD permission', async () => {
@@ -94,9 +92,8 @@ describe('CreateAction', () => {
     await openMenu();
 
     view.rerender(<CreateAction canCreateDlc canCreateMod disabled />);
-    await flushPendingUpdates();
 
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
     expect(screen.getByRole('button', newWork)).toBeDisabled();
   });
 
@@ -104,12 +101,12 @@ describe('CreateAction', () => {
     const view = render(<CreateAction canCreateDlc canCreateMod />);
     await openMenu();
     view.rerender(<CreateAction canCreateDlc canCreateMod disabled />);
-    await flushPendingUpdates();
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
 
     view.rerender(<CreateAction canCreateDlc canCreateMod />);
-    await flushPendingUpdates();
 
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', newWork)).toBeEnabled();
   });
 
   it('renders nothing without any creation permission', () => {
@@ -128,9 +125,8 @@ describe('CreateDockAction', () => {
       button: 0,
       ctrlKey: false,
     });
-    await flushPendingUpdates();
 
-    expect(screen.getByRole('menuitem', { name: t('createOptions.quickCharacterUpload') })).toBeInTheDocument();
+    expect(await screen.findByRole('menuitem', { name: t('createOptions.quickCharacterUpload') })).toBeInTheDocument();
   });
 
   it('links straight to the single permitted destination from the dock', () => {
