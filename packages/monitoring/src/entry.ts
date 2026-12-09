@@ -2,7 +2,12 @@ import 'server-only';
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 
-import { runInvocation, type InvocationMarker, type InvocationTrigger } from '@daoyuan/monitoring/invocation';
+import {
+  observeInvocation,
+  runInvocation,
+  type InvocationMarker,
+  type InvocationTrigger,
+} from '@daoyuan/monitoring/invocation';
 
 /**
  * Structural observation of a Worker's entry points. Each app wraps every
@@ -44,6 +49,51 @@ export function readObservedEntry(value: unknown): ObservedEntry | undefined {
   return (typeof value === 'object' && value !== null) || typeof value === 'function'
     ? observedEntries().get(value)
     : undefined;
+}
+
+const returnedSymbol = Symbol.for('daoyuan.monitoring.returned-to-caller');
+type ReturnedGlobal = typeof globalThis & { [returnedSymbol]?: WeakSet<object> };
+
+function returnedFailures(): WeakSet<object> {
+  return (globalThis as ReturnedGlobal)[returnedSymbol] ??= new WeakSet();
+}
+
+function markReturnedToCaller(error: unknown): void {
+  if ((typeof error === 'object' && error !== null) || typeof error === 'function') returnedFailures().add(error);
+}
+
+/**
+ * Whether `error` is the failure of an RPC entrypoint method or fetch, which
+ * goes back to the caller that owns the operation and reports it. The app's
+ * Sentry options for its entrypoints drop the event the SDK captures for it,
+ * so the failure is not a second, unrecorded Sentry event; the caller
+ * receives a copy, which no identity check could match.
+ */
+export function isReturnedToCaller(error: unknown): boolean {
+  return ((typeof error === 'object' && error !== null) || typeof error === 'function')
+    && returnedFailures().has(error);
+}
+
+function isThenable(value: unknown): value is PromiseLike<unknown> {
+  return ((typeof value === 'object' && value !== null) || typeof value === 'function')
+    && typeof (value as { then?: unknown }).then === 'function';
+}
+
+/** Marks what `run` throws or rejects with as returned to the caller; a synchronous result stays synchronous. */
+function returningFailures(run: () => unknown): unknown {
+  let result: unknown;
+  try {
+    result = run();
+  } catch (error) {
+    markReturnedToCaller(error);
+    throw error;
+  }
+  return isThenable(result)
+    ? Promise.resolve(result).catch((error: unknown) => {
+      markReturnedToCaller(error);
+      throw error;
+    })
+    : result;
 }
 
 /** What an app supplies to every wrapper. */
@@ -268,8 +318,10 @@ export type ObservedObjectOptions = Readonly<{
  * Observes a Durable Object or RPC entrypoint class. Constructing it installs
  * the reporter; every method its classes declare, and `alarm` and `fetch`,
  * runs as an invocation: an alarm announces itself and reports what it
- * throws, an RPC method's failure goes back to its caller, which reports it.
- * A method the object calls on itself runs inside the current invocation.
+ * throws, an RPC method's failure goes back to its caller, which reports it
+ * (an entrypoint marks it, `isReturnedToCaller`). A method the object calls
+ * on itself runs inside the current invocation, and a synchronous method
+ * stays synchronous.
  */
 export function observeObjectClass<Base extends Constructor>(
   ObjectClass: Base,
@@ -303,12 +355,13 @@ export function observeObjectClass<Base extends Constructor>(
         ...(workItemId === undefined ? {} : { workItemId }),
         ...identity,
       };
-      return activeEntry.run(this, () => runInvocation(marker, () => {
+      const invoke = () => activeEntry.run(this, () => observeInvocation(marker, () => {
         observation.install();
         return marker.trigger === 'alarm'
           ? reportingUncaught(observation, marker, () => Reflect.apply(original, this, args))
           : Reflect.apply(original, this, args);
       }, { announce: marker.trigger === 'alarm' || announce.includes(method) }));
+      return options.kind === 'entrypoint' ? returningFailures(invoke) : invoke();
     };
     Object.defineProperty(ObservedObject.prototype, method, {
       value: keepName(observed, method),

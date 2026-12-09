@@ -259,6 +259,19 @@ export async function runInvocation<Result>(
   run: () => Result | Promise<Result>,
   options: RunInvocationOptions = {},
 ): Promise<Result> {
+  return await observeInvocation(marker, run, options);
+}
+
+/**
+ * `runInvocation` that returns what `run` returns: a synchronous result stays
+ * synchronous, so wrapping a synchronous Durable Object method keeps its
+ * signature, and a promise ends the invocation when it settles.
+ */
+export function observeInvocation<Result>(
+  marker: InvocationMarker,
+  run: () => Result,
+  options: RunInvocationOptions = {},
+): Result {
   let state: IsolateState;
   let invocation: Invocation;
   try {
@@ -273,48 +286,74 @@ export async function runInvocation<Result>(
     // Observation never prevents the invocation.
     return run();
   }
-  try {
-    if (options.announce === true) {
-      try {
-        console.log(JSON.stringify({ event: INVOCATION_START_EVENT, invocation: facts(state, invocation, invocation.startedAt) }));
-      } catch {
-        // The start record is best-effort.
-      }
-    }
-    return await state.current.run(invocation, run);
-  } finally {
+  const end = () => {
     state.active.delete(invocation.sequence);
+  };
+  if (options.announce === true) {
+    try {
+      console.log(JSON.stringify({ event: INVOCATION_START_EVENT, invocation: facts(state, invocation, invocation.startedAt) }));
+    } catch {
+      // The start record is best-effort.
+    }
   }
+  let result: Result;
+  try {
+    result = state.current.run(invocation, run);
+  } catch (error) {
+    end();
+    throw error;
+  }
+  if (!isThenable(result)) {
+    end();
+    return result;
+  }
+  return Promise.resolve(result).finally(end) as Result;
+}
+
+function isThenable(value: unknown): value is PromiseLike<unknown> {
+  return (typeof value === 'object' || typeof value === 'function')
+    && value !== null
+    && typeof (value as { then?: unknown }).then === 'function';
 }
 
 /**
  * Lists an application operation as running in the current invocation until
  * it settles. Outside an observed invocation it only runs the operation.
  */
-export async function runInvocationOperation<Result>(
-  operation: string,
-  run: () => Promise<Result>,
-): Promise<Result> {
+/**
+ * Lists `operation` as running in the current invocation until the returned
+ * function is called: the manual form of `runInvocationOperation`, for work
+ * that is not one callback, such as an Effect phase.
+ */
+export function enterInvocationOperation(operation: string): () => void {
   let operations: string[] | undefined;
   let name: string | undefined;
   try {
     operations = isolateState().current.getStore()?.operations;
     name = label(operation);
-    if (operations !== undefined && name !== undefined && operations.length < MAX_ACTIVE_OPERATIONS) {
-      operations.push(name);
-    } else {
-      operations = undefined;
-    }
+    if (operations === undefined || name === undefined || operations.length >= MAX_ACTIVE_OPERATIONS) return () => undefined;
+    operations.push(name);
   } catch {
-    operations = undefined;
+    return () => undefined;
   }
+  let left = false;
+  return () => {
+    if (left) return;
+    left = true;
+    const index = operations.lastIndexOf(name);
+    if (index >= 0) operations.splice(index, 1);
+  };
+}
+
+export async function runInvocationOperation<Result>(
+  operation: string,
+  run: () => Promise<Result>,
+): Promise<Result> {
+  const leave = enterInvocationOperation(operation);
   try {
     return await run();
   } finally {
-    if (operations !== undefined && name !== undefined) {
-      const index = operations.lastIndexOf(name);
-      if (index >= 0) operations.splice(index, 1);
-    }
+    leave();
   }
 }
 

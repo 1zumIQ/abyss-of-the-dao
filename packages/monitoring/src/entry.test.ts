@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  isReturnedToCaller,
   markObservedEntry,
   observeAgentClass,
   observeObjectClass,
@@ -51,6 +52,12 @@ class Pointer extends PlatformObject {
   }
   async alarm(): Promise<void> {
     throw new RangeError('purge failed');
+  }
+  async advance(): Promise<void> {
+    throw new RangeError('stale pointer');
+  }
+  check(): void {
+    throw new TypeError('invalid key');
   }
 }
 
@@ -112,6 +119,37 @@ describe('observeObjectClass', () => {
       invocation: { trigger: 'alarm', operation: 'wiki_catalog_pointer.alarm', workItemId: 'catalog' },
     }]);
     expect(observed.uncaught).toMatchObject([{ marker: { trigger: 'alarm', workItemId: 'catalog' } }]);
+  });
+
+  it('keeps a synchronous method synchronous for a caller outside an invocation', () => {
+    const { pointer } = observedPointer();
+
+    const sequence = pointer.read();
+
+    expect(typeof sequence).toBe('number');
+    expect(pointer.calls).toBe(1);
+  });
+
+  it('marks an entrypoint method\'s failure as returned to its caller, and a Durable Object\'s not', async () => {
+    const Entrypoint = observeObjectClass(Pointer, {
+      kind: 'entrypoint',
+      label: 'wiki_catalog_pointer_binding',
+      platformBase: PlatformObject,
+      observation: observation().value,
+    });
+    const entrypoint = new Entrypoint({ id: {} });
+    const rejected = await entrypoint.advance().catch((error: unknown) => error);
+    let thrown: unknown;
+    try {
+      entrypoint.check();
+    } catch (error) {
+      thrown = error;
+    }
+    const { pointer } = observedPointer();
+    const objectRejected = await pointer.advance().catch((error: unknown) => error);
+
+    expect([isReturnedToCaller(rejected), isReturnedToCaller(thrown), isReturnedToCaller(objectRejected)])
+      .toEqual([true, true, false]);
   });
 
   it('leaves the platform base\'s own methods alone and keeps the class name', () => {
