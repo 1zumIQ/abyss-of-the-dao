@@ -60,7 +60,7 @@ export type InvocationFacts = Readonly<{
   size?: number;
   /** Application operations running in the current invocation, innermost last. */
   activeOperations?: readonly string[];
-  /** Other invocations in flight in this isolate, oldest first. */
+  /** Other invocations in flight in this isolate, most recently started first. */
   coResident: readonly CoResidentInvocation[];
   /** In-flight invocations beyond the listed ones. */
   coResidentOmitted?: number;
@@ -87,9 +87,22 @@ const MAX_ACTIVE_OPERATIONS = 16;
 const MAX_LISTED_OPERATIONS = 4;
 const MAX_CO_RESIDENT = 8;
 const MAX_TRACKED_INVOCATIONS = 256;
-// A canceled invocation never runs its cleanup. The longest observed
-// invocations, alarms, Queue deliveries and Workflow steps, end within 15 minutes.
-const STALE_INVOCATION_MS = 30 * 60 * 1_000;
+const MINUTE_MS = 60 * 1_000;
+// A canceled invocation never runs its cleanup: a fetch whose client went
+// away, or a Workflow run the runtime abandoned between steps. Its entry is
+// dropped once it has run longer than its trigger's invocations do. A fetch
+// is listed only until its Response is returned; Queue deliveries, Cron
+// passes and alarms end within 15 minutes; Workflow runs and steps get the
+// longest observed step with room to spare.
+const STALE_AFTER_MS: Readonly<Record<InvocationTrigger, number>> = {
+  fetch: 5 * MINUTE_MS,
+  rpc: 15 * MINUTE_MS,
+  queue: 15 * MINUTE_MS,
+  scheduled: 15 * MINUTE_MS,
+  alarm: 15 * MINUTE_MS,
+  workflow: 30 * MINUTE_MS,
+  workflow_step: 30 * MINUTE_MS,
+};
 
 type Invocation = {
   readonly sequence: number;
@@ -161,9 +174,17 @@ function normalizeMarker(marker: InvocationMarker): InvocationMarker {
   };
 }
 
+function isStale(invocation: Invocation, now: number): boolean {
+  return now - invocation.startedAt > STALE_AFTER_MS[invocation.marker.trigger];
+}
+
 function prune(state: IsolateState, now: number): void {
   for (const [sequence, invocation] of state.active) {
-    if (state.active.size < MAX_TRACKED_INVOCATIONS && now - invocation.startedAt < STALE_INVOCATION_MS) break;
+    if (isStale(invocation, now)) state.active.delete(sequence);
+  }
+  // Map order is start order, so the cap drops the longest-running first.
+  for (const sequence of state.active.keys()) {
+    if (state.active.size < MAX_TRACKED_INVOCATIONS) break;
     state.active.delete(sequence);
   }
 }
@@ -171,9 +192,10 @@ function prune(state: IsolateState, now: number): void {
 function coResident(state: IsolateState, current: Invocation | undefined, now: number) {
   const others: CoResidentInvocation[] = [];
   let omitted = 0;
-  // Map order is start order, so the longest-running come first.
-  for (const invocation of state.active.values()) {
-    if (invocation === current) continue;
+  // Most recently started first: an entry a canceled invocation left behind
+  // is the oldest, and must not crowd out the invocations running alongside.
+  for (const invocation of Array.from(state.active.values()).reverse()) {
+    if (invocation === current || isStale(invocation, now)) continue;
     if (others.length >= MAX_CO_RESIDENT) {
       omitted += 1;
       continue;
