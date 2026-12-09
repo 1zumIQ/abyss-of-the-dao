@@ -1,7 +1,7 @@
 # ADR: One failure reporting contract across DaoYuan runtimes
 
 > Status: Accepted. Rules 1–4 and 6 are implemented; rule 5's checks and the
-> gaps under "Follow-up" are tracked there. The Tavern surfaces without a
+> open gaps under "Follow-up" are tracked there. The Tavern surfaces without a
 > remote channel are resolved under "Tavern surfaces reuse the controller's
 > reporter".
 >
@@ -73,7 +73,8 @@ the Notification Worker and Check IP — follows one contract:
 3. **One tag vocabulary.** Every Sentry event sets the shared `daoyuan.*` tags
    with the same meaning in every app: `daoyuan.failure_id`, `.action_id`,
    `.request_id` (Ray ID), `.work_item_id`, `.execution_id`, `.operation`,
-   `.stage`, `.reason` and `.outcome`. Values must be single-token labels; free
+   `.stage`, `.reason`, `.outcome` and `.render_digest` (the React digest of a
+   server-rendered error). Values must be single-token labels; free
    text is dropped rather than truncated. App-specific tags remain for existing
    searches and alerts.
 4. **Reports name the failed action, not the reporter.** A shared transport
@@ -161,9 +162,19 @@ These gaps remain and are out of this change's scope:
   that route error screens already have.
 - ~~**Surfaces without a remote channel:**~~ Done: see
   [Tavern surfaces reuse the controller's reporter](#tavern-surfaces-reuse-the-controllers-reporter).
-- **Server-rendered errors:** the browser route screen's ID does not match the
-  server's `handle_next_request` record, because the render digest is not
-  recorded on either side.
+- **Server-rendered errors** (partly resolved): vinext gives a Server Component
+  error a digest it computes itself (a hash of message and stack) and that the
+  app cannot choose; the same error carries it in `onRequestError`. Both apps
+  record it as `renderDigest` (`daoyuan.render_digest`). An error streamed
+  inside a Suspense boundary, or one `global-error` shows, reaches the screen
+  with the digest, which the screen shows instead of a browser ID, and the
+  browser sends no event. The digest identifies the failure rather than the
+  occurrence; see
+  [server-rendered errors](../operations/observability.md#server-rendered-errors).
+  **Remaining gap:** when an error stops the HTML shell, vinext passes it to a
+  route `error.tsx` as a plain prop and React's production Flight server drops
+  the digest, so Workshop `admin` and Wiki `share` and `embed` show a browser ID
+  that matches no server record.
 - **Platform terminations** (`exceededMemory`, `exceededCpu`, cross-request
   promises) carry no application operation or co-resident request.
 - **Copied reports** use about eleven formatters with different labels; they
