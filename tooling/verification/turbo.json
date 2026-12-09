@@ -94,6 +94,7 @@
         "$TURBO_DEFAULT$",
         "!**/README.md",
         "$TURBO_ROOT$/.gitignore",
+        "$TURBO_ROOT$/.github/**",
         "$TURBO_ROOT$/.husky/*",
         "$TURBO_ROOT$/eslint.config.mjs",
         "$TURBO_ROOT$/.oxlintrc.json",

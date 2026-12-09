@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { skippedInput, type DryRunTask } from '../check-affected.ts';
+import { checkPlanLimits } from '../ci-plan/plan.ts';
 
 type PackageJson = Readonly<{
   devDependencies?: Readonly<Record<string, string>>;
@@ -615,7 +616,7 @@ describe('monorepo operational safety', () => {
         devEngines: { runtime: { name: 'node', version: expectedVersion, onFail: 'download' } },
       }));
 
-      for (const script of ['check', 'check:test', 'check:affected', 'test', 'verify:local', 'build']) {
+      for (const script of ['check', 'check:test', 'check:affected', 'check:related', 'check:ci', 'test', 'verify:local', 'build']) {
         const result = spawnSync('pnpm', ['-s', 'run', script], { cwd: fixture, encoding: 'utf8' });
 
         expect(result.status, script).toBe(1);
@@ -661,7 +662,10 @@ describe('monorepo operational safety', () => {
       'utf8',
     );
 
-    expect(preCommitHook).toContain('pnpm check:affected');
+    // Pre-commit narrows the suites to the tests that import a changed file;
+    // pre-push and CI run them whole through `pnpm check`.
+    expect(preCommitHook).toContain('pnpm check:related');
+    expect(rootPackage.scripts?.['check:related']).toBe('tsx tooling/verification/check-affected.ts --related');
     expect(rootPackage.scripts?.check).toBe('pnpm check:static && pnpm check:test');
     expect(complete.split(/\s+/u)).toEqual(expect.arrayContaining([...staticTasks, ...testTasks]));
     expect(complete).not.toMatch(/--affected|--filter/u);
@@ -881,7 +885,8 @@ describe('monorepo operational safety', () => {
     expect(skippedBy('apps/scripts/wrangler.jsonc', '@daoyuan/scripts'))
       .toBe('apps/scripts/wrangler.jsonc is in the cache key of @daoyuan/ops-cli#test:unit, which the filter skips');
     expect(skippedBy('packages/schema/src/text.ts', '@daoyuan/schema')).toBeNull();
-  });
+  // Three Turbo dry runs of every task; under a fully uncached check they wait for the suites' I/O.
+  }, 120_000);
 
   it('caches the generated preview fixture but always checks external fixtures', () => {
     const fixturePath = 'DAOYUAN_WORKSHOP_CLOUDFLARE_PREVIEW_FIXTURE_PATH';
@@ -1022,7 +1027,7 @@ describe('monorepo operational safety', () => {
       .toBe('turbo run test:smoke:native-lint --filter=@daoyuan/verification --concurrency=1 --output-logs=new-only');
     expect(rootPackage.scripts?.['verify:local']?.split(' && ').at(-1))
       .toBe('pnpm test:smoke:native-lint');
-    for (const command of ['check', 'check:static', 'check:test', 'check:affected', 'test']) {
+    for (const command of ['check', 'check:static', 'check:test', 'check:affected', 'check:related', 'test']) {
       expect(rootPackage.scripts?.[command], command).not.toContain('test:smoke:native-lint');
     }
   });
@@ -1064,6 +1069,18 @@ describe('monorepo operational safety', () => {
     expect(verify).not.toContain('pnpm build:vercel');
     const prePushHook = readFileSync(resolve(root, '.husky/pre-push'), 'utf8');
     expect(prePushHook).toContain('pnpm verify:local');
+  });
+
+  it('restores a cache entry for every shard the Check plan can start', () => {
+    // A matrix job saves what it added under its shard's key, and the setup
+    // action merges the previous run's shards back. A shard without a restore
+    // step would rerun its tasks in every later run.
+    const setup = readFileSync(resolve(root, '.github/actions/check-setup/action.yml'), 'utf8');
+    const workflow = readFileSync(resolve(root, '.github/workflows/check.yml'), 'utf8');
+    const restored = [...setup.matchAll(/^\s*restore-keys: turbo-v1-shard-(\d+)-$/gmu)].map(([, shard]) => Number(shard));
+    expect(restored).toEqual(Array.from({ length: checkPlanLimits.maxShards }, (_, index) => index + 1));
+    expect(workflow).toContain('key: turbo-v1-shard-${{ matrix.shard }}-');
+    expect(rootPackage.scripts?.['check:ci']).toBe('tsx tooling/verification/ci-plan/cli.ts');
   });
 
   it('keeps one slow test under load from failing the whole gate', () => {

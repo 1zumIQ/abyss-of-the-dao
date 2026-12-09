@@ -4,13 +4,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import fc from 'fast-check';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { changedPathsSince } from '../change-surface/git.ts';
 import {
   affectedBase,
   affectedFilters,
-  outsideWorkspaces,
+  everyTaskInput,
+  isRelatableFile,
+  relatedPlan,
   skippedInput,
   type DryRunTask,
 } from '../check-affected.ts';
@@ -70,10 +73,23 @@ afterEach(() => {
 });
 
 describe('affected gate base', () => {
-  it('is the merge base with the local dev-cf when it exists', () => {
-    const { root, localFork } = repository();
+  it('is the newest trunk commit the branch contains when the local dev-cf trails origin/dev-cf', () => {
+    const { root, remoteFork } = repository();
+    expect(affectedBase({ root })).toBe(remoteFork);
+    expect(affectedFilters(remoteFork)).toEqual([`--filter=...[${remoteFork}]`, '--filter=@daoyuan/verification']);
+  });
+
+  it('follows a local dev-cf that leads origin/dev-cf', () => {
+    const { root, git, localFork, remoteFork } = repository();
+    git('branch', '--quiet', '--force', 'dev-cf', remoteFork);
+    git('update-ref', 'refs/remotes/origin/dev-cf', localFork);
+    expect(affectedBase({ root })).toBe(remoteFork);
+  });
+
+  it('uses the local dev-cf alone when origin/dev-cf is missing', () => {
+    const { root, git, localFork } = repository();
+    git('update-ref', '-d', 'refs/remotes/origin/dev-cf');
     expect(affectedBase({ root })).toBe(localFork);
-    expect(affectedFilters(localFork)).toEqual([`--filter=...[${localFork}]`, '--filter=@daoyuan/verification']);
   });
 
   it('falls back to origin/dev-cf without a local dev-cf', () => {
@@ -115,16 +131,24 @@ describe('affected gate base', () => {
 }, 30_000);
 
 describe('affected gate scope', () => {
-  const workspaces = ['apps/wiki', 'packages/schema', 'tooling/verification'];
+  it('runs every workspace when a changed root file is in every task\'s cache key', () => {
+    expect(everyTaskInput(['packages/schema/src/text.ts', 'pnpm-lock.yaml'], []))
+      .toBe('pnpm-lock.yaml is in every task\'s cache key');
+    expect(everyTaskInput(['.gitattributes'], ['.gitattributes'])).toBe('.gitattributes is in every task\'s cache key');
+    // A workspace's own manifest reaches only its tasks and its dependents'.
+    expect(everyTaskInput(['packages/schema/package.json', 'apps/wiki/turbo.json'], [])).toBeNull();
+  });
 
-  it('runs every workspace when a changed file lies outside all of them', () => {
-    expect(outsideWorkspaces(['packages/schema/src/text.ts', '.oxlintrc.json'], workspaces))
-      .toBe('.oxlintrc.json lies outside every workspace');
-    expect(outsideWorkspaces(['docs/architecture/project-structure.md'], workspaces))
-      .toBe('docs/architecture/project-structure.md lies outside every workspace');
-    expect(outsideWorkspaces(['packages/schema/src/text.ts'], workspaces)).toBeNull();
-    // A sibling directory with a shared prefix is not inside the workspace.
-    expect(outsideWorkspaces(['apps/wiki-legacy/page.ts'], workspaces)).not.toBeNull();
+  it('keeps the filter for a file outside the workspaces that no task hashes', () => {
+    const tasks = [
+      task('@daoyuan/wiki#lint', 'apps/wiki', ['src/page.ts', '../../.oxlintrc.json']),
+      task('@daoyuan/verification#lint', 'tooling/verification', ['lint.mjs']),
+    ];
+    const selected = new Set(['@daoyuan/verification#lint']);
+    expect(everyTaskInput(['docs/architecture/project-structure.md'], [])).toBeNull();
+    expect(skippedInput(['docs/architecture/project-structure.md'], tasks, selected)).toBeNull();
+    expect(skippedInput(['.oxlintrc.json'], tasks, selected))
+      .toBe('.oxlintrc.json is in the cache key of @daoyuan/wiki#lint, which the filter skips');
   });
 
   it('runs every workspace when the filter skips a task whose root input changed', () => {
@@ -173,5 +197,131 @@ describe('affected gate scope', () => {
     expect(skippedInput(['packages/schema/src/text.ts'], tasks, new Set(['@daoyuan/schema#test:unit']))).toBeNull();
     // Scriptless tasks never run, so skipping one alone is harmless.
     expect(skippedInput(['packages/schema/src/text.ts'], tasks.slice(1), new Set())).toBeNull();
+  });
+});
+
+describe('affected gate widening', () => {
+  const file = fc.constantFrom(
+    'apps/wiki/daoyuan.config.ts',
+    'apps/wiki/src/page.ts',
+    'packages/schema/src/text.ts',
+    'packages/config/testing/browser-fixture.ts',
+    'tooling/verification/lint.mjs',
+    '.oxlintrc.json',
+  );
+  const files = fc.uniqueArray(file, { maxLength: 6 });
+  const graph = [
+    task('@daoyuan/wiki#lint', 'apps/wiki', ['src/page.ts', '../../tooling/verification/lint.mjs', '../../.oxlintrc.json']),
+    task('@daoyuan/schema#test:unit', 'packages/schema', ['src/text.ts']),
+    task('@daoyuan/ops-cli#test:unit', 'tooling/daoyuan-ops-cli', ['src/main.ts'], [], [
+      '../../apps/*/daoyuan.config.ts',
+      '../../packages/config/testing/**',
+      '!../../packages/config/testing/browser-fixture.ts',
+    ]),
+    task('@daoyuan/verification#lint', 'tooling/verification', ['lint.mjs']),
+  ];
+  const selection = fc.subarray(graph.map(({ taskId }) => taskId)).map((ids) => new Set(ids));
+
+  it('never narrows the gate when more files change or fewer tasks are selected', () => {
+    fc.assert(fc.property(files, files, selection, selection, (changed, more, selected, alsoSelected) => {
+      fc.pre(skippedInput(changed, graph, selected) !== null);
+      expect(skippedInput([...new Set([...changed, ...more])], graph, selected)).not.toBeNull();
+      expect(skippedInput(changed, graph, new Set([...selected].filter((id) => alsoSelected.has(id))))).not.toBeNull();
+    }), { numRuns: 300, seed: 20261208 });
+  });
+
+  it('widens for a deleted file a skipped task\'s outside input names, unless an exclusion names it too', () => {
+    fc.assert(fc.property(fc.stringMatching(/^[a-z]{1,8}$/u), selection, (app, selected) => {
+      fc.pre(!selected.has('@daoyuan/ops-cli#test:unit'));
+      // Turbo hashes neither file: both are deleted.
+      expect(skippedInput([`apps/${app}/daoyuan.config.ts`], graph, selected))
+        .toBe(`apps/${app}/daoyuan.config.ts is in the cache key of @daoyuan/ops-cli#test:unit, which the filter skips`);
+      expect(skippedInput(['packages/config/testing/browser-fixture.ts'], graph, selected)).toBeNull();
+    }), { numRuns: 100, seed: 20261208 });
+  });
+});
+
+describe('related gate plan', () => {
+  const suite = (name: string, directory: string, overrides: Partial<DryRunTask> = {}): DryRunTask => ({
+    ...task(`@daoyuan/${name}#test:unit`, directory, []),
+    package: `@daoyuan/${name}`,
+    command: 'vitest run --config vitest.config.ts',
+    dependents: [],
+    ...overrides,
+  });
+
+  it('narrows a suite to related tests when only modules changed', () => {
+    const plan = relatedPlan(['packages/schema/src/text.ts'], [
+      suite('schema', 'packages/schema'),
+      suite('wiki', 'apps/wiki', { command: 'vitest run --config vitest.config.ts --project unit' }),
+    ]);
+    expect(plan).toEqual({
+      whole: [],
+      related: [
+        { taskId: '@daoyuan/schema#test:unit', directory: 'packages/schema', arguments: ['--config', 'vitest.config.ts'] },
+        { taskId: '@daoyuan/wiki#test:unit', directory: 'apps/wiki', arguments: ['--config', 'vitest.config.ts', '--project', 'unit'] },
+      ],
+      deferred: [],
+    });
+  });
+
+  it.each([
+    ['a fixture no module imports', 'packages/schema/fixtures/sample.sql'],
+    ['its package manifest', 'packages/schema/package.json'],
+    ['its Vitest configuration', 'packages/schema/vitest.config.ts'],
+    ['a snapshot', 'packages/schema/src/__snapshots__/text.test.ts.snap'],
+  ])('runs a suite whole when %s changed', (_, file) => {
+    const plan = relatedPlan([file], [suite('schema', 'packages/schema'), suite('wiki', 'apps/wiki')]);
+    expect(plan.whole).toEqual(['@daoyuan/schema#test:unit']);
+    expect(plan.related.map(({ taskId }) => taskId)).toEqual(['@daoyuan/wiki#test:unit']);
+  });
+
+  it('runs a suite whole when a file its declared inputs name outside its workspace changed', () => {
+    const cli = suite('ops-cli', 'tooling/daoyuan-ops-cli', {
+      resolvedTaskDefinition: { inputs: ['../../apps/*/daoyuan.config.ts'] },
+    });
+    const plan = relatedPlan(['apps/wiki/src/routes.ts', 'apps/scripts/daoyuan.config.ts'], [cli, suite('wiki', 'apps/wiki')]);
+    expect(plan.whole).toEqual(['@daoyuan/ops-cli#test:unit']);
+    expect(plan.related.map(({ taskId }) => taskId)).toEqual(['@daoyuan/wiki#test:unit']);
+  });
+
+  it('lets Turbo run a task that is not a plain Vitest run, and the tasks a related suite depends on', () => {
+    const plan = relatedPlan(['packages/data/src/index.ts'], [
+      suite('data', 'packages/data', { dependencies: ['@daoyuan/data#build', '@daoyuan/data#transit'] }),
+      { ...task('@daoyuan/data#build', 'packages/data', []), dependents: ['@daoyuan/data#test:unit'] },
+      { ...task('@daoyuan/data#transit', 'packages/data', []), command: '<NONEXISTENT>', dependents: ['@daoyuan/data#test:unit'] },
+      suite('previewer', 'packages/previewer', { taskId: '@daoyuan/previewer#test:resolver-wasm', command: 'cargo test' }),
+    ]);
+    expect(plan.whole).toEqual(['@daoyuan/data#build', '@daoyuan/previewer#test:resolver-wasm']);
+    expect(plan.related.map(({ taskId }) => taskId)).toEqual(['@daoyuan/data#test:unit']);
+  });
+
+  it('runs the repository suites only when Verification itself changed', () => {
+    const repository = suite('verification', 'tooling/verification', { taskId: '@daoyuan/verification#test:repo-tasks' });
+    expect(relatedPlan(['packages/schema/src/text.ts'], [repository]))
+      .toEqual({ whole: [], related: [], deferred: ['@daoyuan/verification#test:repo-tasks'] });
+    expect(relatedPlan(['tooling/verification/check-affected.ts'], [repository]).whole)
+      .toEqual(['@daoyuan/verification#test:repo-tasks']);
+  });
+
+  it('gives every runnable task the stage asked for exactly one of the three treatments', () => {
+    const extension = fc.constantFrom('ts', 'tsx', 'json', 'css', 'sql', 'md', 'snap', 'config.ts');
+    const names = ['schema', 'wiki', 'data', 'verification', 'previewer'] as const;
+    const changed = fc.uniqueArray(fc.tuple(fc.constantFrom(...names), fc.stringMatching(/^[a-z]{1,6}$/u), extension)
+      .map(([name, file, kind]) => `packages/${name}/src/${file}.${kind}`), { maxLength: 8 });
+    const selected = fc.uniqueArray(fc.record({
+      name: fc.constantFrom(...names),
+      command: fc.constantFrom('vitest run', 'vitest run --config vitest.config.ts', 'cargo test', '<NONEXISTENT>'),
+    }), { selector: ({ name }) => name });
+    fc.assert(fc.property(changed, selected, (files, suites) => {
+      const tasks = suites.map(({ name, command }) => suite(name, `packages/${name}`, { command }));
+      const plan = relatedPlan(files, tasks);
+      const treated = [...plan.whole, ...plan.related.map(({ taskId }) => taskId), ...plan.deferred].sort();
+      expect(treated).toEqual(tasks.filter(({ command }) => command !== '<NONEXISTENT>').map(({ taskId }) => taskId).sort());
+      // Nothing the import graph cannot follow is ever left to a related run.
+      for (const { directory } of plan.related) {
+        expect(files.filter((file) => file.startsWith(`${directory}/`)).every(isRelatableFile)).toBe(true);
+      }
+    }), { numRuns: 300, seed: 20261208 });
   });
 });
