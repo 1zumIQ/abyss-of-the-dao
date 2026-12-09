@@ -54,6 +54,8 @@ vi.mock('#workshop/provider/production-access', () => vi.importActual<Record<str
 ));
 
 import * as workerModule from '@/app/cloudflare-worker';
+import { createWorkshopScheduledPass } from '@/app/workshop/api/internal/maintenance/_lib/scheduled-pass';
+import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 import { readObservedEntry } from '@daoyuan/monitoring/entry';
 import { readFailureIdHeader } from '@daoyuan/monitoring/failure-reference';
 import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
@@ -353,29 +355,32 @@ it.each([
 ])('starts the scheduled Wiki runs only within the two-hour pass budget (outlasted: $outlasted)', async ({
   outlasted, runs, warnings,
 }) => {
-  if (worker.scheduled === undefined) throw new Error('Worker schedule unavailable');
-  const budget = new AbortController();
-  vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(budget.signal);
-  mocks.scheduledMaintenance.mockImplementationOnce(async () => {
-    if (outlasted) budget.abort();
-    return undefined;
-  });
-  const report = vi.mocked(reportWorkshopFailure);
-  report.mockClear();
-  const create = vi.fn(async () => ({}));
+  const test = makeTestRunner();
+  try {
+    mocks.scheduledMaintenance.mockImplementationOnce(async () => {
+      // The maintenance step outlasts the pass budget on the virtual clock.
+      if (outlasted) await test.advance(await test.nextWakeUp());
+      return undefined;
+    });
+    const report = vi.mocked(reportWorkshopFailure);
+    report.mockClear();
+    const create = vi.fn(async () => ({}));
 
-  await worker.scheduled({
-    cron: '10 */2 * * *',
-    scheduledTime: Date.parse('2026-09-25T04:10:00Z'),
-  } as ScheduledController, {
-    DAOYUAN_ENVIRONMENT: 'preview',
-    WIKI_DATASETS: {},
-    WIKI_CATALOG_POINTER: {},
-    WIKI_PUBLICATION_WORKFLOW: { create },
-  } as unknown as CloudflareEnv, { waitUntil() {} } as unknown as ExecutionContext);
+    await createWorkshopScheduledPass({ runner: test.runner })({
+      cron: '10 */2 * * *',
+      scheduledTime: Date.parse('2026-09-25T04:10:00Z'),
+    } as ScheduledController, {
+      DAOYUAN_ENVIRONMENT: 'preview',
+      WIKI_DATASETS: {},
+      WIKI_CATALOG_POINTER: {},
+      WIKI_PUBLICATION_WORKFLOW: { create },
+    } as unknown as CloudflareEnv);
 
-  expect(create).toHaveBeenCalledTimes(runs);
-  expect(report.mock.calls.map(([, context]) => context.errorProjection?.counters?.pendingItems)).toEqual(warnings);
+    expect(create).toHaveBeenCalledTimes(runs);
+    expect(report.mock.calls.map(([, context]) => context.errorProjection?.counters?.pendingItems)).toEqual(warnings);
+  } finally {
+    await test.dispose();
+  }
 });
 
 it.each([
