@@ -472,6 +472,7 @@ Packages may serve a single app under the capability rule above. Each package's 
 - [character-creator](../../packages/character-creator/README.md)
 - [auth](../../packages/auth/README.md)
 - [monitoring](../../packages/monitoring/README.md)
+- [effect-kit](../../packages/effect-kit/README.md)
 - [notifications](../../packages/notifications/README.md)
 - [crypto](../../packages/crypto/README.md)
 - [http](../../packages/http/README.md)
