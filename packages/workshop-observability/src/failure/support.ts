@@ -2,6 +2,7 @@ import {
   failureIdSchema,
   LEGACY_WORKSHOP_FAILURE_ID_HEADER,
   readFailureIdHeader,
+  renderDigestSchema,
 } from '@daoyuan/monitoring/failure-reference';
 import { z } from 'zod';
 
@@ -21,6 +22,8 @@ export function readWorkshopFailureId(headers: Headers): string | null {
 
 export type WorkshopFailureDetailsData = Readonly<{
   failureId?: string | null;
+  /** Render digest of a server-rendered failure: its server record's reference. */
+  renderDigest?: string | null;
   actionId?: string | null;
   code?: string | null;
   operation?: string | null;
@@ -50,6 +53,8 @@ export function formatWorkshopFailureDetails(input: WorkshopFailureDetailsData):
   const lines: string[] = [];
   const id = workshopFailureIdSchema.safeParse(input.failureId);
   if (id.success) lines.push(`Diagnostic ID: ${id.data}`);
+  const renderDigest = renderDigestSchema.safeParse(input.renderDigest);
+  if (renderDigest.success) lines.push(`Render digest: ${renderDigest.data}`);
   for (const [label, value] of [
     ['Action ID', input.actionId], ['Error code', input.code], ['Operation', input.operation], ['Stage', input.stage],
     ['Field', input.field], ['Reason', input.reason], ['Outcome', input.outcome],
