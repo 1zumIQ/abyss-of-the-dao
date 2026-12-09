@@ -998,17 +998,37 @@ describe('Notification failure diagnostics', () => {
     ]));
   });
 
-  it('sends a failed list read under the diagnostic ID its report shows once diagnostics are on', async () => {
-    failConnections();
-    const { reporting, sent } = createFakeReporting([browserId]);
+  /** Opens the center on a notice whose detail read fails with `code`, under the server's `failureId` if given. */
+  async function failedDetail(code: 'UNAVAILABLE' | 'NOT_FOUND', reporting: NotificationFailureReporting, failureId?: string) {
+    server.seed(plainNotice({ title: 'Maintenance notice' }));
+    server.onRequest('detail', () => fakeReply.error(code, failureId));
     render(<DiagnosticsUploadAvailability available><Center reporting={reporting} /></DiagnosticsUploadAvailability>);
     fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
-    const alert = await screen.findByRole('alert');
+    fireEvent.click(await screen.findByRole('button', { name: /^Maintenance notice/ }));
+    return screen.findByRole('alert');
+  }
+
+  it('sends an unexpected failure under the diagnostic ID its report shows once diagnostics are on', async () => {
+    const { reporting, sent } = createFakeReporting([browserId]);
+    const alert = await failedDetail('UNAVAILABLE', reporting);
 
     fireEvent.click(within(alert).getByRole('switch'));
 
     await waitFor(() => expect(sent).toEqual([browserId]));
     expect(await copyReport(alert)).toContain(`Diagnostic ID: ${browserId}`);
+  });
+
+  it.each([
+    { failure: 'an expected rejection', code: 'NOT_FOUND', status: 404 },
+    { failure: 'a failure the server recorded', code: 'UNAVAILABLE', status: 503 },
+  ] as const)('keeps $failure copy-only, even with diagnostics already on', async ({ code, status }) => {
+    writeErrorReportingPreference(true);
+    const { reporting, sent } = createFakeReporting([browserId]);
+    const alert = await failedDetail(code, reporting, serverId);
+
+    expect(within(alert).queryByRole('switch')).toBeNull();
+    expect(await copyReport(alert)).toContain(`HTTP status: ${status}`);
+    expect(sent).toEqual([]);
   });
 
   it.each([

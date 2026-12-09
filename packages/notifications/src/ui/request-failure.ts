@@ -4,7 +4,11 @@ import { formatFailureReport } from '@daoyuan/monitoring/failure-report';
 import type { DiagnosticsUpload } from '@daoyuan/ui/diagnostics-upload';
 
 import { notificationErrorMessage } from './messages';
-import { NotificationRequestError, type NotificationFailureReporting } from './notification-request-error';
+import {
+  isBrowserReportedNotificationFailure,
+  NotificationRequestError,
+  type NotificationFailureReporting,
+} from './notification-request-error';
 
 /** The app's notification failure reporting, for the views that show failures. */
 export const NotificationFailureReportingContext = createContext<NotificationFailureReporting | null>(null);
@@ -25,7 +29,8 @@ export type NotificationFailureDiagnostics = Readonly<{
  * The canonical copied report of a failed request: the app's diagnostic ID,
  * operation, stage, code, outcome, HTTP status and the server's failure ID when
  * it differs. Never the notification content, URL or response body. With the
- * app's reporting, the reference is the ID its upload carries.
+ * app's reporting, the reference is the ID its upload carries; only a failure
+ * the center reports offers the upload.
  */
 export function notificationFailureDiagnostics(
   error: unknown,
@@ -48,6 +53,8 @@ export function notificationFailureDiagnostics(
   };
   return {
     report: reporting === null ? formatFailureReport(input) : reporting.format(input),
-    upload: handle?.upload ?? null,
+    // Only a failure the center reports can be sent: an expected rejection, or
+    // one the server recorded under its own ID, stays copy-only.
+    upload: isBrowserReportedNotificationFailure(error) ? handle?.upload ?? null : null,
   };
 }

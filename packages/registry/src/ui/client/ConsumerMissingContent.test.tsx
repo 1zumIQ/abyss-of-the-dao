@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
 import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
-import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
+import { reportWorkshopClientFailure, setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { rememberSnapshotFailureUpload } from '@daoyuan/registry/client/snapshot-failure-upload';
 import { translate } from '@daoyuan/i18n/core';
@@ -122,9 +122,11 @@ describe('ConsumerMissingContent', () => {
       const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
       setWorkshopClientRemoteReporter(reporter);
       const serverFailureId = '6f1d2c3b-4a59-4e68-8d7c-1b2a3c4d5e6f';
-      const failureId = rememberSnapshotFailureUpload(new Error('snapshot unavailable'), {
-        subsystem: 'registry', operation: 'load_consumer_snapshot', failureId: serverFailureId,
-      });
+      // As the session records a snapshot failure: report it, then keep its send for the panel.
+      const failure = new Error('snapshot unavailable');
+      const context = { subsystem: 'registry', operation: 'load_consumer_snapshot', failureId: serverFailureId } as const;
+      reportWorkshopClientFailure(failure, context, { logToConsole: false });
+      const failureId = rememberSnapshotFailureUpload(failure, context);
       render(<DiagnosticsUploadAvailability available>
         <ConsumerMissingContent failureId={failureId} failureReason="INDEX_SOURCE_UNAVAILABLE" unavailable onRetry={vi.fn()} />
       </DiagnosticsUploadAvailability>);

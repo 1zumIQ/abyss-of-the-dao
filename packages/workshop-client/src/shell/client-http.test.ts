@@ -12,7 +12,7 @@ import {
   workshopDataFailureDetails,
   workshopMutationFailureDetails,
 } from './client-http';
-import { WorkshopDataError } from '@daoyuan/workshop-client/data';
+import { requestWorkshopData } from '@daoyuan/workshop-client/data';
 import { messages } from './messages';
 import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
 import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
@@ -198,19 +198,32 @@ describe('Workshop shell mutation HTTP errors', () => {
       }).then(() => { throw new Error('expected a rejection'); }, (error: unknown) => error);
     }
 
-    it('sends a rejection under the server failure ID the copied report shows', async () => {
+    it('sends a reported server failure under the server failure ID the copied report shows', async () => {
       const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
       setWorkshopClientRemoteReporter(reporter);
       const error = await rejectedMutation(new Response(JSON.stringify({
-        schemaVersion: 1, data: { code: 'STALE_DECISION', message: 'private server detail' },
-      }), { status: 409, headers: { 'X-DaoYuan-Failure-Id': failureId, 'cf-ray': '8f3a1b2c3d4e5f60-NRT' } }));
+        schemaVersion: 1, data: { code: 'REVIEW_UNAVAILABLE', message: 'private server detail' },
+      }), { status: 503, headers: { 'X-DaoYuan-Failure-Id': failureId, 'cf-ray': '8f3a1b2c3d4e5f60-NRT' } }));
       const details = workshopMutationFailureDetails(error, 'review_decision');
 
-      expect(details).toMatchObject({ failureId, requestId: '8f3a1b2c3d4e5f60-NRT', code: 'STALE_DECISION' });
+      expect(details).toMatchObject({ failureId, requestId: '8f3a1b2c3d4e5f60-NRT', code: 'REVIEW_UNAVAILABLE' });
       await expect(details?.upload?.()).resolves.toBe('sent');
       expect(reporter.reports.at(-1)?.failure).toMatchObject({
         failureId, subsystem: 'review', operation: 'decide_submission', requestId: '8f3a1b2c3d4e5f60-NRT',
       });
+    });
+
+    it('keeps a rejection the transport does not report copy-only', async () => {
+      const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
+      setWorkshopClientRemoteReporter(reporter);
+      const error = await rejectedMutation(new Response(JSON.stringify({
+        schemaVersion: 1, data: { code: 'PACKAGE_SLUG_CONFLICT', message: 'private server detail' },
+      }), { status: 409, headers: { 'X-DaoYuan-Failure-Id': failureId } }));
+
+      expect(workshopMutationFailureDetails(error, 'create_package')).toMatchObject({
+        failureId, code: 'PACKAGE_SLUG_CONFLICT', httpStatus: 409, upload: null,
+      });
+      expect(reporter.reports).toEqual([]);
     });
 
     it('gives a failure without a server ID one browser reference for the report and the upload', async () => {
@@ -225,12 +238,18 @@ describe('Workshop shell mutation HTTP errors', () => {
       expect(reporter.reports.at(-1)?.failure.failureId).toBe(details?.failureId);
     });
 
+    async function failedRead(response: Response): Promise<unknown> {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
+      return requestWorkshopData('/workshop/api/drafts?page=2', z.unknown())
+        .then(() => { throw new Error('expected a rejection'); }, (error: unknown) => error);
+    }
+
     it('sends a failed data read as the shared read under its server failure ID', async () => {
       const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
       setWorkshopClientRemoteReporter(reporter);
-      const error = new WorkshopDataError('http', 'private detail', 503, 'SERVICE_UNAVAILABLE', null, failureId, {
-        request: { endpoint: '/workshop/api/drafts', requestId: '8f3a1b2c3d4e5f60-NRT' },
-      });
+      const error = await failedRead(new Response(JSON.stringify({
+        schemaVersion: 1, data: { code: 'SERVICE_UNAVAILABLE', message: 'private detail' },
+      }), { status: 503, headers: { 'X-DaoYuan-Failure-Id': failureId, 'cf-ray': '8f3a1b2c3d4e5f60-NRT' } }));
       const details = workshopDataFailureDetails(error);
 
       expect(details).toMatchObject({ failureId, operation: 'request_data', httpStatus: 503, requestId: '8f3a1b2c3d4e5f60-NRT' });
@@ -238,6 +257,17 @@ describe('Workshop shell mutation HTTP errors', () => {
       expect(reporter.reports.at(-1)?.failure).toMatchObject({
         failureId, subsystem: 'observability', operation: 'request_data', endpoint: '/workshop/api/drafts',
       });
+    });
+
+    it('keeps a data read the transport does not report copy-only', async () => {
+      const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
+      setWorkshopClientRemoteReporter(reporter);
+      const error = await failedRead(new Response(JSON.stringify({
+        schemaVersion: 1, data: { code: 'NOT_FOUND', message: 'private detail' },
+      }), { status: 404, headers: { 'X-DaoYuan-Failure-Id': failureId } }));
+
+      expect(workshopDataFailureDetails(error)).toMatchObject({ failureId, httpStatus: 404, upload: null });
+      expect(reporter.reports).toEqual([]);
     });
 
     it('offers no send for a mutation error it did not send', () => {

@@ -9,6 +9,7 @@
     "./notification-center.css": "./src/ui/notification-center.css",
     "./administration/server": "./src/administration/server/handlers.ts",
     "./administration/ui": "./src/administration/ui/index.ts",
+    "./testing/fixtures": "./testing/fixtures.ts",
     "./testing/notification-owner": "./testing/notification-owner.tsx",
     "./worker": "./src/worker/index.ts"
   },

@@ -12,8 +12,11 @@ import {
   type WorkshopClientFailureContext,
 } from '@daoyuan/workshop-observability/browser-reporter';
 import { formatWorkshopFailureDetails } from '@daoyuan/workshop-observability/support';
+import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
 
 import { useWorkshopBrowserAuth } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
+
+import { isWorkshopBrowserReportingAvailable } from '@/platform/observability/browser-reporting';
 
 type NotificationRequestFailure = Parameters<NotificationFailureReporting['report']>[0];
 
@@ -52,20 +55,26 @@ const notificationFailureReporting: NotificationFailureReporting = {
   }),
 };
 
-/** Binds the shared notification center to Workshop's browser session. */
+/**
+ * Binds the shared notification center to Workshop's browser session. The
+ * center renders beside the page, outside the Workshop shell, so it declares
+ * the deployment's diagnostics availability itself.
+ */
 export function WorkshopSiteNotifications({ children }: { children: ReactNode }) {
   const { snapshot, openSettings, facade } = useWorkshopBrowserAuth();
   const scope = snapshot.session?.sessionKey ?? null;
   return (
-    <NotificationProvider reporting={notificationFailureReporting} auth={{
-      loading: scope === null && snapshot.status === 'unknown',
-      scope,
-      onRequireLogin: () => {
-        openSettings(normalizeAuthReturnToLocation(window.location) ?? '/workshop');
-      },
-      onSessionExpired: () => facade.expireSession(),
-    }}>
-      {children}
-    </NotificationProvider>
+    <DiagnosticsUploadAvailability available={isWorkshopBrowserReportingAvailable()}>
+      <NotificationProvider reporting={notificationFailureReporting} auth={{
+        loading: scope === null && snapshot.status === 'unknown',
+        scope,
+        onRequireLogin: () => {
+          openSettings(normalizeAuthReturnToLocation(window.location) ?? '/workshop');
+        },
+        onSessionExpired: () => facade.expireSession(),
+      }}>
+        {children}
+      </NotificationProvider>
+    </DiagnosticsUploadAvailability>
   );
 }
