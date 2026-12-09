@@ -1,9 +1,12 @@
-import { setTimeout as sleep } from 'node:timers/promises';
+import * as Clock from 'effect/Clock';
+import * as Effect from 'effect/Effect';
+import * as Schedule from 'effect/Schedule';
 
 import { blocked, failed } from '@daoyuan/cli/operation';
 import { resolveCloudflareBuildsApiToken } from '@daoyuan/cli/target';
 
 import { defineOperation } from '../../kernel/operation';
+import { runWait } from '../../kernel/waiting';
 import { workerAccount } from './account';
 import { matchCandidate, observeDeployment, readRecentBuilds, type CandidateMatch, type DeploymentObservation, type RecentBuilds } from './active-deployment';
 import { deployWaitContract } from './contract';
@@ -70,7 +73,9 @@ export default defineOperation(deployWaitContract, async (input, context) => {
   const buildsApiToken = await context.steps.run('read-builds-token', () => resolveCloudflareBuildsApiToken(context.repositoryRoot, context.environment));
   const request = { credentials, buildsApiToken, signal: context.signal };
   const debug = { operation: 'deploy.status', input: { target, worker: context.subject.name } };
-  const started = Date.now();
+  // Read the operation's clock without its signal, so an interrupted wait still reports its duration.
+  const now = () => runWait(Clock.currentTimeMillis, { runner: context.runner });
+  const started = await now();
   let observations = 0;
   const candidate = commit.toLowerCase();
   // Each served commit is compared once: neither it nor the candidate changes during the wait.
@@ -110,22 +115,34 @@ export default defineOperation(deployWaitContract, async (input, context) => {
   };
 
   let last = await context.steps.run('observe', observe);
-  let outcome: Outcome = 'timeout';
-  for (;;) {
-    const settledOutcome = settled(last, required, Date.now());
-    if (settledOutcome) {
-      outcome = settledOutcome;
-      break;
+  // Observe again every interval until the outcome is settled or the next
+  // observation would start after the timeout; the operation's signal ends the wait.
+  let pendingFirst = true;
+  const nextObservation = Effect.suspend(() => {
+    if (pendingFirst) {
+      pendingFirst = false;
+      return Effect.succeed(last);
     }
-    if (Date.now() - started + intervalMs > timeoutMs) break;
-    try {
-      await sleep(intervalMs, undefined, { signal: context.signal });
-    } catch {
-      outcome = 'interrupted';
-      break;
-    }
-    last = await observe();
+    return Effect.tryPromise({ try: observe, catch: (cause) => cause }).pipe(Effect.tap((observed) => Effect.sync(() => {
+      last = observed;
+    })));
+  });
+  let outcome: Outcome;
+  try {
+    outcome = await runWait(nextObservation.pipe(
+      Effect.repeat(Schedule.spaced(intervalMs).pipe(
+        Schedule.setInputType<Observed>(),
+        Schedule.while(({ input, now }) => settled(input, required, now) === null && now - started + intervalMs <= timeoutMs),
+        Schedule.passthrough,
+      )),
+      Effect.andThen((observed) => Effect.map(Clock.currentTimeMillis, (at) => settled(observed, required, at) ?? 'timeout')),
+      Effect.withSpan('ops-cli.deploy.wait'),
+    ), context);
+  } catch (error) {
+    if (!context.signal.aborted) throw error;
+    outcome = 'interrupted';
   }
+  const finished = await now();
 
   const data = {
     target,
@@ -134,7 +151,7 @@ export default defineOperation(deployWaitContract, async (input, context) => {
     requiredTraffic: required,
     outcome,
     observations,
-    waitedMs: Date.now() - started,
+    waitedMs: finished - started,
     match: last.match,
     sources: last.sources,
     lastObservation: last.observation,

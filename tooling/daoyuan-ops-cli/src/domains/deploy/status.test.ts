@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createTestCapabilityContext } from '../../kernel/testing/capability-context';
 import { gitHistory } from '../../kernel/testing/git-history';
+import { makeVirtualClock, type VirtualClock } from '../../kernel/testing/virtual-clock';
 import status from './status';
 import wait from './wait';
 
@@ -68,12 +69,26 @@ function provider(state: Provider | (() => Provider)) {
   }));
 }
 
-afterEach(() => {
+/** Each context's wait runs on its own virtual clock. */
+const clocks = new Map<object, VirtualClock>();
+
+afterEach(async () => {
   vi.unstubAllGlobals();
+  await Promise.all([...clocks.values()].map((clock) => clock.dispose()));
+  clocks.clear();
 });
 
 async function context(variables: Readonly<Record<string, string | undefined>> = environment) {
-  return createTestCapabilityContext(subject, { environment: variables });
+  const test = await createTestCapabilityContext(subject, { environment: variables });
+  const clock = makeVirtualClock();
+  const run = { ...test.context, runner: clock.runner };
+  clocks.set(run, clock);
+  return { ...test, context: run };
+}
+
+/** Runs deploy.wait, moving its clock past each poll interval as soon as the wait sleeps. */
+function waitUntilDone(input: Parameters<typeof wait.run>[0], run: Parameters<typeof wait.run>[1]) {
+  return clocks.get(run)!.settle(wait.run(input, run));
 }
 
 describe('deploy.status', () => {
@@ -149,7 +164,7 @@ describe('Workers Builds credentials', () => {
     const { context: run } = await context({ ...environment, DAOYUAN_CLOUDFLARE_BUILDS_API_TOKEN: undefined });
     const result = command === 'status'
       ? status.run({ target: 'preview', worker: 'wiki' }, run)
-      : wait.run({ target: 'preview', worker: 'wiki', commit: candidate, traffic: '100', timeout: '0', interval: '1' }, run);
+      : waitUntilDone({ target: 'preview', worker: 'wiki', commit: candidate, traffic: '100', timeout: '0', interval: '1' }, run);
     await expect(result).rejects.toMatchObject({
       status: 'blocked',
       missing: ['DAOYUAN_CLOUDFLARE_BUILDS_API_TOKEN'],
@@ -169,18 +184,18 @@ describe('deploy.wait', () => {
         : { versions: [{ version_id: v2, percentage: 100 }], builds: { [v2]: { commit: candidate } } };
     });
     const { context: run } = await context();
-    expect(await wait.run(input, run)).toMatchObject({
+    expect(await waitUntilDone(input, run)).toMatchObject({
       status: 'passed',
       data: { outcome: 'active', match: { candidatePercentage: 100 }, lastObservation: { deployment: { versions: [{ versionId: v2 }] } } },
     });
-  }, 30_000);
+  });
 
   it('accepts a partial rollout only when the required share says so', async () => {
     provider({ versions: [{ version_id: v1, percentage: 30 }, { version_id: v2, percentage: 70 }], builds: { [v1]: { commit: candidate }, [v2]: { commit: older } } });
     const { context: run } = await context();
-    expect(await wait.run({ ...input, traffic: '30' }, run)).toMatchObject({ status: 'passed' });
+    expect(await waitUntilDone({ ...input, traffic: '30' }, run)).toMatchObject({ status: 'passed' });
     const { context: strict, steps, debug } = await context();
-    expect(await wait.run({ ...input, timeout: '1' }, strict)).toMatchObject({
+    expect(await waitUntilDone({ ...input, timeout: '1' }, strict)).toMatchObject({
       status: 'failed',
       reason: expect.stringContaining('serves 30%'),
       data: { outcome: 'timeout', match: { candidatePercentage: 30, otherCommits: [older] } },
@@ -198,7 +213,7 @@ describe('deploy.wait', () => {
       { id: 'build-ended', commit: candidate, outcome: buildOutcome, createdOn: '2026-11-03T11:00:00Z', stoppedOn: '2026-11-03T11:01:00Z' },
     ] });
     const { context: run } = await context();
-    expect(await wait.run(input, run)).toMatchObject({
+    expect(await waitUntilDone(input, run)).toMatchObject({
       status: 'failed',
       reason: expect.stringContaining('build-ended'),
       data: { outcome, observations: 1, lastObservation: { deployment: { id: 'dep-active' } } },
@@ -210,7 +225,7 @@ describe('deploy.wait', () => {
       { id: 'build-ok', commit: candidate, outcome: 'success', createdOn: '2026-11-03T09:00:00Z', stoppedOn: '2026-11-03T09:05:00Z' },
     ] });
     const { context: run } = await context();
-    expect(await wait.run(input, run)).toMatchObject({
+    expect(await waitUntilDone(input, run)).toMatchObject({
       status: 'failed',
       data: { outcome: 'unattributed', observations: 1, match: { candidatePercentage: 0, unmappedPercentage: 100 } },
     });
@@ -222,7 +237,7 @@ describe('deploy.wait', () => {
       { id: 'build-ok', commit: candidate, outcome: 'success', createdOn: '2026-11-03T09:00:00Z', stoppedOn: '2026-11-03T09:05:00Z' },
     ] });
     const { context: run } = await context();
-    expect(await wait.run(input, run)).toMatchObject({
+    expect(await waitUntilDone(input, run)).toMatchObject({
       status: 'failed',
       data: { outcome: 'replaced', observations: 1, match: { otherCommits: [older] } },
     });
@@ -240,22 +255,22 @@ describe('deploy.wait', () => {
       };
     });
     const { context: run, logs } = await context();
-    expect(await wait.run(input, run)).toMatchObject({ status: 'passed', data: { outcome: 'active', observations: 2 } });
+    expect(await waitUntilDone(input, run)).toMatchObject({ status: 'passed', data: { outcome: 'active', observations: 2 } });
     expect(logs).toHaveLength(2);
-  }, 30_000);
+  });
 
   it('keeps waiting while a candidate build has only uploaded its version', async () => {
     provider({ versions: [{ version_id: v1, percentage: 100 }], builds: { [v1]: { commit: older } }, recent: [
       { id: 'build-ok', commit: candidate, outcome: 'success', createdOn: '2026-11-03T11:00:00Z', stoppedOn: '2026-11-03T11:05:00Z' },
     ] });
     const { context: run } = await context();
-    expect(await wait.run({ ...input, timeout: '1' }, run)).toMatchObject({ status: 'failed', data: { outcome: 'timeout' } });
+    expect(await waitUntilDone({ ...input, timeout: '1' }, run)).toMatchObject({ status: 'failed', data: { outcome: 'timeout' } });
   });
 
   it('blocks when the Builds token is refused instead of waiting', async () => {
     provider({ versions: [{ version_id: v1, percentage: 100 }], builds: 'forbidden' });
     const { context: run } = await context();
-    await expect(wait.run(input, run)).rejects.toMatchObject({
+    await expect(waitUntilDone(input, run)).rejects.toMatchObject({
       status: 'blocked',
       missing: ['DAOYUAN_CLOUDFLARE_BUILDS_API_TOKEN'],
     });
@@ -264,7 +279,7 @@ describe('deploy.wait', () => {
   it('times out on unmapped traffic without inferring the commit', async () => {
     provider({ versions: [{ version_id: v1, percentage: 100 }], builds: {} });
     const { context: run } = await context();
-    expect(await wait.run({ ...input, timeout: '1' }, run)).toMatchObject({
+    expect(await waitUntilDone({ ...input, timeout: '1' }, run)).toMatchObject({
       status: 'failed',
       reason: expect.stringContaining('100% without a source commit'),
       data: { outcome: 'timeout', match: { candidatePercentage: 0, unmappedPercentage: 100 } },
@@ -286,7 +301,7 @@ describe('deploy.wait without a candidate build', () => {
     const { context: run } = await context();
     const { served, candidate: commit } = await history(run.repositoryRoot, { 'docs/notes.md': 'b' });
     provider({ versions: [{ version_id: v1, percentage: 100 }], builds: { [v1]: { commit: served, watch } } });
-    expect(await wait.run({ target: 'preview', worker: 'wiki', commit, traffic: '100', timeout: '30', interval: '1' }, run)).toMatchObject({
+    expect(await waitUntilDone({ target: 'preview', worker: 'wiki', commit, traffic: '100', timeout: '30', interval: '1' }, run)).toMatchObject({
       status: 'passed',
       data: { outcome: 'unchanged', observations: 1, sources: { unchanged: true, served: [served] } },
     });
@@ -300,7 +315,7 @@ describe('deploy.wait without a candidate build', () => {
     const { served, candidate } = await history(run.repositoryRoot, files);
     provider({ versions: [{ version_id: v1, percentage: 100 }], builds: { [v1]: { commit: served, watch } } });
     const commit = missing ? 'c0ffee1234567890c0ffee1234567890c0ffee12' : candidate;
-    expect(await wait.run({ target: 'preview', worker: 'wiki', commit, traffic: '100', timeout: '1', interval: '1' }, run)).toMatchObject({
+    expect(await waitUntilDone({ target: 'preview', worker: 'wiki', commit, traffic: '100', timeout: '1', interval: '1' }, run)).toMatchObject({
       status: 'failed',
       data: { outcome: 'timeout', sources: { unchanged: false } },
     });

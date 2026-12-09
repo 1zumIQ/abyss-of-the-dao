@@ -1,4 +1,7 @@
-import { setTimeout as sleep } from 'node:timers/promises';
+import * as Clock from 'effect/Clock';
+import * as Duration from 'effect/Duration';
+import * as Effect from 'effect/Effect';
+import * as Schedule from 'effect/Schedule';
 
 import { failed, type OperationContext } from '@daoyuan/cli/operation';
 import { createOperatorClient, resolveOperatorCredential, type OperatorClient } from '@daoyuan/cli/operator';
@@ -20,6 +23,7 @@ import {
   type SubmissionDetail,
   type ValidationRun,
 } from './client';
+import { runWait, WaitTimedOut, type Waiting } from '../../kernel/waiting';
 
 /**
  * Workshop operations shared by the granular commands and `creator release`: each reads the current Workshop state first, so a rerun
@@ -41,20 +45,34 @@ export async function operatorClient(target: Target, context: OperationContext):
   return createOperatorClient(target, credential, context.signal);
 }
 
-/** Polls `read` until `done`, at most `timeoutMs`; returns the last value read. */
+export type WaitOptions = Waiting & Readonly<{ timeoutMs: number }>;
+
+/**
+ * Polls `read` every `POLL_INTERVAL_MS` until `done`, at most `timeoutMs`
+ * (the last read falls on the deadline); returns the last value read. The
+ * operation's signal interrupts the wait.
+ */
 export async function poll<Value>(
   read: () => Promise<Value>,
   done: (value: Value) => boolean,
-  options: Readonly<{ timeoutMs: number; signal: AbortSignal }>,
+  options: WaitOptions,
 ): Promise<Readonly<{ value: Value; settled: boolean }>> {
-  const deadline = Date.now() + options.timeoutMs;
-  for (;;) {
-    const value = await read();
-    if (done(value)) return { value, settled: true };
-    const remaining = deadline - Date.now();
-    if (remaining <= 0) return { value, settled: false };
-    await sleep(Math.min(POLL_INTERVAL_MS, remaining), undefined, { signal: options.signal });
-  }
+  return runWait(Effect.gen(function* () {
+    const deadline = (yield* Clock.currentTimeMillis) + options.timeoutMs;
+    const value = yield* Effect.tryPromise({ try: read, catch: (cause) => cause }).pipe(Effect.repeat(
+      Schedule.spaced(POLL_INTERVAL_MS).pipe(
+        Schedule.setInputType<Value>(),
+        Schedule.while(({ input, now }) => !done(input) && now < deadline),
+        Schedule.modifyDelay(({ now, duration }) => Effect.succeed(Math.min(Duration.toMillis(duration), deadline - now))),
+        Schedule.passthrough,
+      ),
+    ));
+    return { value, settled: done(value) };
+  }).pipe(Effect.withSpan('ops-cli.workshop.poll')), options);
+}
+
+function timedOut(waitedFor: string, timeoutMs: number, message: string) {
+  return failed(message, { cause: new WaitTimedOut({ waitedFor, timeoutMs, message }) });
 }
 
 // Draft entry
@@ -132,7 +150,7 @@ export async function validateRevision(
   client: OperatorClient,
   draftId: string,
   revision: number,
-  options: Readonly<{ timeoutMs: number; signal: AbortSignal }>,
+  options: WaitOptions,
 ): Promise<ValidationRun> {
   const started = await startValidationRun(client, draftId, revision);
   const { value: run, settled } = started.status === 'queued' || started.status === 'running'
@@ -140,7 +158,9 @@ export async function validateRevision(
       current.status === 'completed' || current.status === 'failed'
     ), options)
     : { value: started, settled: true };
-  if (!settled) throw failed(`Validation run ${run.validationRunId} is still ${run.status} after ${options.timeoutMs / 1000}s`);
+  if (!settled) {
+    throw timedOut(`validation run ${run.validationRunId}`, options.timeoutMs, `Validation run ${run.validationRunId} is still ${run.status} after ${options.timeoutMs / 1000}s`);
+  }
   if (run.status === 'failed') throw failed(`Validation run ${run.validationRunId} failed: ${run.failure.code}`);
   if (run.status === 'completed' && run.summary.gate !== 'passed') {
     throw failed(`Validation run ${run.validationRunId} blocks submission with ${run.summary.errorCount} errors`);
@@ -227,14 +247,16 @@ export function describePublication(publication: PublicationStatus) {
 export async function waitForPublication(
   client: OperatorClient,
   releasePublicationId: string,
-  options: Readonly<{ timeoutMs: number; signal: AbortSignal }>,
+  options: WaitOptions,
 ): Promise<PublicationStatus> {
   const { value, settled } = await poll(
     () => readPublication(client, releasePublicationId),
     (publication) => publication.status === 'succeeded' || publication.status === 'failed',
     options,
   );
-  if (!settled) throw failed(`Publication ${releasePublicationId} is still ${value.status} after ${options.timeoutMs / 1000}s`);
+  if (!settled) {
+    throw timedOut(`publication ${releasePublicationId}`, options.timeoutMs, `Publication ${releasePublicationId} is still ${value.status} after ${options.timeoutMs / 1000}s`);
+  }
   if (value.status === 'failed') {
     const last = value.attempts.at(-1);
     throw failed(`Publication ${releasePublicationId} failed${last?.failure ? `: ${last.failure.code}` : ''}`);
