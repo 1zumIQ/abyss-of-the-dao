@@ -26,7 +26,11 @@ import { v7 as uuidV7 } from 'uuid';
 
 import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
 
-import { runWorkshopAssetCallWithin } from './deadline';
+import {
+  runWorkshopAssetCallWithin,
+  runWorkshopAssetWorkWithDeadlineSignal,
+  WorkshopAssetDeadlineExceeded,
+} from './deadline';
 import { WORKSHOP_IMAGE_NORMALIZATION_COMPUTE_DEADLINE_MS } from './image-normalization-policy';
 import type {
   NormalizedWorkshopImage,
@@ -454,8 +458,11 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
         const remainingMs = remainingUploadWindowMs(claim.uploadDeadlineAt, now());
         if (remainingMs <= 0) throw uploadIntentExpired('The image upload deadline has expired');
         request.signal.throwIfAborted();
-        // Normalizing and storing finish within the intent's upload deadline.
-        const prepared = await runWorkshopAssetCallWithin(async (operationSignal) => {
+        // Normalizing and storing finish within the intent's upload deadline. The
+        // deadline aborts their signal but the work is awaited: the plan
+        // transaction takes no signal, and the failure settlement below must
+        // run only after the plan and the put have stopped.
+        const prepared = await runWorkshopAssetWorkWithDeadlineSignal(async (operationSignal) => {
           const normalized = await runStage('image_normalize', () => normalizeImage({
             bytes: source.bytes,
             declaredMediaType: claim.declaredMediaType,
@@ -465,7 +472,11 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
           }));
           operationSignal.throwIfAborted();
           return putNormalizedImage(claim, normalized, operationSignal);
-        }, { operation: 'image_upload_deadline', durationMs: remainingMs }, { signal: request.signal, runner });
+        }, {
+          operation: 'image_upload_deadline',
+          durationMs: remainingMs,
+          expired: () => new WorkshopAssetDeadlineExceeded({ operation: 'image_upload_deadline', durationMs: remainingMs }),
+        }, { signal: request.signal, runner });
         request.signal.throwIfAborted();
         const completedAt = now();
         const finalized = await runStage('image_finalize', async () => unwrap(
