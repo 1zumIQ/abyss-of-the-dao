@@ -6,8 +6,7 @@ import {
   type WorkflowStep,
 } from 'cloudflare:workers';
 import { NonRetryableError } from 'cloudflare:workflows';
-import { instrumentWorkflowWithSentry } from '@sentry/cloudflare';
-import { markWorkflowStep, runInvocation } from '@daoyuan/monitoring/invocation';
+import { markWorkflowStep } from '@daoyuan/monitoring/invocation';
 
 import { validationExecutionWorkflowInputCodec } from '@daoyuan/validation/domain';
 import {
@@ -17,10 +16,7 @@ import {
   createValidationWorkflowOperations,
 } from '@daoyuan/validation/workflow/operations';
 import { getWorkshopValidationWorkflowStepService } from '@/platform/validation/workflow-step-service';
-import {
-  registerWorkshopObservability,
-  workshopCloudflareWorkflowSentryOptions,
-} from '@/platform/providers/cloudflare/observability-server';
+import { workshopWorkflow } from '@/platform/providers/cloudflare/observed-entry';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { cloudflareWorkflowInstanceId } from '../workflow-instance-id';
 
@@ -86,7 +82,6 @@ class WorkshopValidationWorkflowBase extends WorkflowEntrypoint<
     event: Readonly<WorkflowEvent<unknown>>,
     step: WorkflowStep,
   ) {
-    registerWorkshopObservability();
     const decodedInput = validationExecutionWorkflowInputCodec.safeDecode(event.payload);
     if (!decodedInput.success) {
       const error = Object.assign(
@@ -106,34 +101,32 @@ class WorkshopValidationWorkflowBase extends WorkflowEntrypoint<
       reportFailure(error, identity);
       throw error;
     }
-    // Each replay of the run is an invocation of its own, which a runtime termination may end.
-    return runInvocation(
-      { trigger: 'workflow', operation: 'run_validation_workflow', ...identity },
-      () => runValidationWorkflow({
-        execute: () => runStep(
-          step,
-          'execute validation run',
-          validationRunId,
-          identity,
-          executeValidationRunOperation,
-        ),
-        settle: () => runStep(
-          step,
-          'settle validation run',
-          validationRunId,
-          identity,
-          settleValidationRunOperation,
-        ),
-      }),
-      { announce: true },
-    );
+    return runValidationWorkflow({
+      execute: () => runStep(
+        step,
+        'execute validation run',
+        validationRunId,
+        identity,
+        executeValidationRunOperation,
+      ),
+      settle: () => runStep(
+        step,
+        'settle validation run',
+        validationRunId,
+        identity,
+        settleValidationRunOperation,
+      ),
+    });
   }
 }
 
-const InstrumentedWorkshopValidationWorkflow = instrumentWorkflowWithSentry(
-  workshopCloudflareWorkflowSentryOptions,
-  WorkshopValidationWorkflowBase,
-);
-
-export class WorkshopValidationWorkflow
-  extends InstrumentedWorkshopValidationWorkflow {}
+/** Each replay of the run is an announced invocation of its own, which a runtime termination may end. */
+export const WorkshopValidationWorkflow = workshopWorkflow(WorkshopValidationWorkflowBase, {
+  operation: 'run_validation_workflow',
+  subsystem: 'validation',
+  identify: (event) => {
+    const decoded = validationExecutionWorkflowInputCodec.safeDecode(event.payload);
+    return decoded.success ? { workItemId: decoded.data.data.validationRunId } : {};
+  },
+});
+export type WorkshopValidationWorkflow = WorkshopValidationWorkflowBase;

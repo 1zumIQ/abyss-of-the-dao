@@ -53,12 +53,11 @@ vi.mock('#workshop/provider/production-access', () => vi.importActual<Record<str
   pathToFileURL(resolve(process.cwd(), 'src/platform/providers/cloudflare/production-access.ts')).href,
 ));
 
-import worker, {
-  WorkshopReleasePublicationWorkflow,
-  WorkshopScriptReviewAgent,
-  WorkshopScriptReviewWorkflow,
-  WorkshopValidationWorkflow,
-} from '@/app/cloudflare-worker';
+import * as workerModule from '@/app/cloudflare-worker';
+import { readObservedEntry } from '@daoyuan/monitoring/entry';
+import { readFailureIdHeader } from '@daoyuan/monitoring/failure-reference';
+import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { registryMetadataQueueMessageCodec } from '@daoyuan/registry/domain/metadata-queue-message';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { revalidateWorkshopConsumerCache } from '@/platform/registry/consumer-cache';
@@ -67,11 +66,9 @@ import { createWorkshopAccessProxy } from '@/platform/access/proxy';
 import { workshopAccessFlagProvider } from '#workshop/provider/production-access';
 import { publicRegistryReadHeaders } from '@/platform/registry/public-cache-policy';
 import { createWorkshopConsumerCacheRefreshHandler } from '@/app/workshop/api/internal/maintenance/consumer-cache/_lib/handler';
-import { WorkshopReleasePublicationWorkflow as PublicationWorkflowClass } from '@/platform/providers/cloudflare/workflows/publication';
-import { WorkshopValidationWorkflow as ValidationWorkflowClass } from '@/platform/providers/cloudflare/workflows/validation';
-import { WorkshopScriptReviewWorkflow as ScriptReviewWorkflowClass } from '@/platform/providers/cloudflare/workflows/script-review';
-import { WorkshopScriptReviewAgent as ScriptReviewAgentClass } from '@/platform/providers/cloudflare/script-review-agent';
 import { installVinextFetchHandlerStub, resetVinextFetchHandlerStub } from '../../tooling/testing/vinext-fetch-handler-stub';
+
+const worker = workerModule.default;
 
 const { config } = await vi.importActual<{ config: { matcher: readonly string[] } }>(
   pathToFileURL(resolve(process.cwd(), 'src/proxy.ts')).href,
@@ -181,14 +178,28 @@ function cacheRefreshFixture() {
   return { cachedResponses, responses, failures, ack, retry, dispatch, deliver };
 }
 
-it('re-exports the Workflow and Agent entrypoint classes and worker handlers', () => {
-  expect(WorkshopReleasePublicationWorkflow).toBe(PublicationWorkflowClass);
-  expect(WorkshopValidationWorkflow).toBe(ValidationWorkflowClass);
-  expect(WorkshopScriptReviewWorkflow).toBe(ScriptReviewWorkflowClass);
-  expect(WorkshopScriptReviewAgent).toBe(ScriptReviewAgentClass);
-  expect(typeof worker.fetch).toBe('function');
-  expect(typeof worker.scheduled).toBe('function');
-  expect(typeof worker.queue).toBe('function');
+it('exports every entry through the wrapper of its kind, which applies Sentry', () => {
+  const entries = Object.fromEntries(Object.entries(workerModule).map(([name, value]) => {
+    const observed = readObservedEntry(value);
+    return [name, observed?.sentry === true ? observed.kind : 'unwrapped'];
+  }));
+
+  // A new export fails here until it goes through `observed-entry.ts`.
+  expect(entries).toEqual({
+    default: 'worker',
+    WorkshopReleasePublicationWorkflow: 'workflow',
+    WorkshopPublicationStepEntrypoint: 'entrypoint',
+    WorkshopValidationWorkflow: 'workflow',
+    WorkshopScriptReviewOutbound: 'entrypoint',
+    WorkshopScriptReviewSandbox: 'durable_object',
+    WorkshopScriptReviewSettings: 'durable_object',
+    WorkshopScriptReviewWorkflow: 'workflow',
+    WikiPublicationWorkflow: 'workflow',
+    WorkshopWikiAgentSettings: 'durable_object',
+    WorkshopWikiGenerationWorkflow: 'workflow',
+    WorkshopScriptReviewAgent: 'agent',
+    WorkshopWikiSummaryAgent: 'agent',
+  });
 });
 
 it('checks the zone and artifact binding before entering the framework', async () => {
@@ -279,7 +290,19 @@ it('uses Cloudflare environment and Flagship admission before database-consuming
     const readiness = '/workshop/api/readyz/authoring';
     expect((await dispatch(artifact)).status).toBe(403);
     getBooleanDetails.mockResolvedValue({ value: false, errorCode: 'FLAG_NOT_FOUND' });
+    const reported: SanitizedWorkshopFailure[] = [];
+    const { installWorkshopFailureReporter } = await vi.importActual<
+      typeof import('@daoyuan/workshop-observability/server/reporter')
+    >('@daoyuan/workshop-observability/server/reporter');
+    installWorkshopFailureReporter((error, context) => {
+      const failure = createSanitizedWorkshopFailure(error, 'cloudflare-worker', context);
+      if (failure !== null) reported.push(failure);
+      return failure;
+    });
     const unavailable = await dispatch(readiness);
+    // The 503 carries the ID of the record the access policy wrote.
+    expect(reported).toMatchObject([{ operation: 'check_workshop_access' }]);
+    expect(readFailureIdHeader(unavailable.headers)).toBe(reported[0]?.failureId);
     expect(unavailable.status).toBe(503);
     expect(unavailable.headers.get('retry-after')).toBe('60');
     expect(handler).not.toHaveBeenCalled();

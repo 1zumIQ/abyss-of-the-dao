@@ -77,12 +77,6 @@ export function workshopCloudflareSentryOptions(
   });
 }
 
-export function workshopCloudflareWorkflowSentryOptions(
-  environment: CloudflareEnv,
-): CloudflareOptions {
-  return workshopCloudflareSentryOptions(environment);
-}
-
 export function registerWorkshopObservability(): void {
   installWorkshopFailureReporter((error, context, request) => (
     reportWorkshopServerFailure(

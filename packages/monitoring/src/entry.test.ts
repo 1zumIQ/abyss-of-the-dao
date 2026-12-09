@@ -80,6 +80,20 @@ describe('observeObjectClass', () => {
     expect(operation).toBe('wiki_catalog_pointer.currentOperation');
   });
 
+  it('names an invocation from the facts its arguments carry', async () => {
+    const Observed = observeObjectClass(Pointer, {
+      kind: 'entrypoint',
+      label: 'publication_step',
+      platformBase: PlatformObject,
+      observation: observation().value,
+      identify: { currentOperation: ([step]) => ({ operation: String(step) }) },
+    });
+
+    const operation = await (new Observed({ id: {} }).currentOperation as (step: string) => unknown)('publication.build_artifact');
+
+    expect(operation).toBe('publication.build_artifact');
+  });
+
   it('keeps a call the object makes on itself inside the current invocation', async () => {
     const { pointer } = observedPointer();
 

@@ -40,9 +40,38 @@ type ReportedErrorGlobal = typeof globalThis & {
   [reportedErrorLevelsSymbol]?: WeakMap<object, number>;
 };
 
+const PROJECTED_LABEL = /^[A-Za-z0-9_.:-]{1,128}$/u;
+
+function ownLabel(error: object, key: string): string | undefined {
+  try {
+    const value: unknown = Object.getOwnPropertyDescriptor(error, key)?.value;
+    return typeof value === 'string' && PROJECTED_LABEL.test(value) ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The projection of a failure its owner did not project. A tagged error (an
+ * Effect `Data.TaggedError` with a `_tag`) is specific by construction, so
+ * its tag, `reason` and `code` are the projection; any other value stays the
+ * generic `UnknownFailure`, whose events group by their exception.
+ */
 export function projectWorkshopError(
-  _error: unknown,
+  error: unknown,
 ): SanitizedWorkshopError {
+  if (typeof error === 'object' && error !== null) {
+    const kind = ownLabel(error, '_tag');
+    if (kind !== undefined) {
+      const reason = ownLabel(error, 'reason');
+      const code = ownLabel(error, 'code');
+      return Object.freeze({
+        kind,
+        ...(reason === undefined ? {} : { reason }),
+        ...(code === undefined ? {} : { code }),
+      });
+    }
+  }
   return Object.freeze({ kind: 'UnknownFailure' });
 }
 

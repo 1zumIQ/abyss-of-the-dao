@@ -1,6 +1,5 @@
 import 'server-only';
 
-import { runInvocation } from '@daoyuan/monitoring/invocation';
 import { ScriptReviewAgent, type ScriptReviewAgentDelivery } from '@daoyuan/script-review/agent';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
@@ -29,20 +28,11 @@ const SCRIPT_REVIEW_AGENT_DELIVERY: ScriptReviewAgentDelivery<CloudflareEnv> = O
   }),
 });
 
-/** Script Review's attempt Agent in this Worker: its bindings, model access and failure reporting. */
+/**
+ * Script Review's attempt Agent in this Worker: its bindings, model access and
+ * failure reporting. The Worker exports it through `workshopAgent`, which
+ * observes its alarm; the Agents SDK routes by this class's name.
+ */
 export class WorkshopScriptReviewAgent extends ScriptReviewAgent<CloudflareEnv> {
   protected override readonly delivery = SCRIPT_REVIEW_AGENT_DELIVERY;
-
-  /**
-   * An alarm runs the Agent's queued jobs, such as a review turn, and is the
-   * invocation the runtime ends at its CPU or wall-time limit; its start record
-   * names the attempt the Agent is addressed by.
-   */
-  override alarm(): Promise<void> {
-    return runInvocation(
-      { trigger: 'alarm', operation: 'script_review_agent_alarm', workItemId: this.ctx.id.name },
-      () => super.alarm(),
-      { announce: true },
-    );
-  }
 }

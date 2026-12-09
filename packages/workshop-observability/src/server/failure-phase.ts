@@ -2,6 +2,7 @@ import 'server-only';
 
 import { ZodError } from 'zod';
 
+import { projectWorkshopError } from '@daoyuan/workshop-observability/failure';
 import type {
   SanitizedWorkshopError,
   WorkshopFailureContext,
@@ -9,6 +10,7 @@ import type {
 import {
   readFailureErrorChain,
   readFailurePhase,
+  readFailureStage,
   readRuntimeFailureFacts,
   type FailurePhase,
 } from '@daoyuan/monitoring/failure-phase';
@@ -142,9 +144,13 @@ function classifyRuntimeFailure(error: unknown): SafeFailureClassification {
 export function readWorkshopFailurePhase(error: unknown): WorkshopFailurePhaseMetadata {
   try {
     const classified = classifyFailure(readFailureErrorChain(error));
+    const phase = readFailurePhase(error);
+    // Migrated code names its stage with Effect spans instead of a recorded phase.
+    const stage = phase === undefined ? readFailureStage(error) : undefined;
     return {
       ...(classified.classification === 'unknown' ? classifyRuntimeFailure(error) : classified),
-      ...readFailurePhase(error),
+      ...phase,
+      ...(stage === undefined ? {} : { phase: stage }),
     };
   } catch {
     return { classification: 'unknown' };
@@ -164,9 +170,7 @@ export function enrichWorkshopFailureContext(
       && metadata.retryable === undefined
     ) return context;
     // The final reporter validates the merged projection before serialization.
-    const projection: SanitizedWorkshopError = context.errorProjection === undefined
-      ? { kind: 'UnknownFailure' }
-      : context.errorProjection;
+    const projection: SanitizedWorkshopError = context.errorProjection ?? projectWorkshopError(error);
     return {
       ...context,
       errorProjection: {

@@ -20,6 +20,7 @@ import type {
   WorkshopPublicationCleanupService,
 } from '@daoyuan/publication/server/cleanup-service';
 import type { ScriptReviewReportCleanupService } from '@daoyuan/script-review/server/report-cleanup';
+import { projectWorkshopError } from '@daoyuan/workshop-observability/failure';
 import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure/contract';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { readFailurePhase } from '@daoyuan/monitoring/failure-phase';
@@ -243,7 +244,8 @@ async function consumeCleanupBatch<Service, Data>(
         ...(workItemId === undefined ? {} : { workItemId }),
         retryable: true,
         errorProjection: {
-          kind: 'UnknownFailure',
+          // A tagged error names itself; any other failure groups by its exception.
+          ...projectWorkshopError(error),
           // A deeper phase recorded by the service names the failed step inside the run.
           phase: stage === 'cleanup_run' ? readFailurePhase(error)?.phase ?? stage : stage,
           counters: { batchMessages: batch.messages.length, concurrency: lane.concurrency },
