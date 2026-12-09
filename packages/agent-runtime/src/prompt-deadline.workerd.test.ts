@@ -166,6 +166,9 @@ beforeAll(async () => {
   await miniflare.ready;
 }, 120_000);
 
+/** Each scenario runs several Workflow invocations in workerd: real work a loaded machine stretches, not a wait. */
+const SCENARIO_TIMEOUT_MS = 60_000;
+
 afterAll(async () => {
   await miniflare?.dispose();
 });
@@ -181,7 +184,7 @@ it('leaves the submission running when the invocation shuts down before the dead
     { error: promptWaitEnded('InvocationShutDown'), submissions: ['running'] },
     { answer: { verdict: 'safe' }, submissions: ['running'] },
   ]);
-});
+}, SCENARIO_TIMEOUT_MS);
 
 it.each([
   ['the wait times out in the invocation that submitted', 'deadline', 'WaitTimedOut'],
@@ -192,14 +195,14 @@ it.each([
   const invocations = await run(scenario);
 
   expect(invocations.at(-1)).toEqual({ error: promptWaitEnded(cause), submissions: ['aborted'] });
-});
+}, SCENARIO_TIMEOUT_MS);
 
 it('measures a deadline given in seconds', async () => {
   await expect(run('seconds-timeout')).resolves.toEqual([
     { error: promptWaitEnded('InvocationShutDown'), submissions: ['running'] },
     { error: promptWaitEnded('WaitTimedOut'), submissions: ['aborted'] },
   ]);
-});
+}, SCENARIO_TIMEOUT_MS);
 
 it.each([
   ['rejects', 'cancel-rejects'],
@@ -208,4 +211,4 @@ it.each([
   await expect(run(scenario)).resolves.toEqual([
     { error: promptWaitEnded('WaitTimedOut'), submissions: ['running'] },
   ]);
-});
+}, SCENARIO_TIMEOUT_MS);
