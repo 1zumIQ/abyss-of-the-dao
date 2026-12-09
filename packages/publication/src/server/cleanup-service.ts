@@ -281,7 +281,7 @@ export function createWorkshopPublicationCleanupService<Transaction>(
       operation,
       durationMs: CLEANUP_ITEM_TIMEOUT_MS,
       expired: () => new PublicationCleanupDeadlineError(),
-    }, runner);
+    }, { runner });
   }
 
   async function settle<Result>(

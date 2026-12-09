@@ -701,6 +701,78 @@ describe('Workshop image normalization admission', () => {
     }
   });
 
+  it('records the failure and its GC handoff only after a plan that outlasts the deadline settles', async () => {
+    const test = makeTestRunner();
+    try {
+      const gcOutboxId = '019b1022-8a8e-7a86-96e8-3d458ac37211';
+      let finishPlan!: () => void;
+      const planSettled = new Promise<void>((resolve) => { finishPlan = resolve; });
+      const harness = normalizationHarness({
+        runner: test.runner,
+        intent: {
+          gcOutboxId,
+          respond: {
+            // The plan transaction takes no signal: it commits after the deadline.
+            planNormalizedImage: async (_transaction, record) => {
+              await planSettled;
+              return { ok: true, value: { ...plannedObject, pathname: record.pathname, metadata: record.metadata } };
+            },
+          },
+        },
+      });
+      const outcome = harness.operations.normalizeUpload(request, normalizeCommand, sourceOf(Uint8Array.of(1))).then(
+        value => ({ status: 'fulfilled' as const, value }),
+        error => ({ status: 'rejected' as const, error: error as unknown }),
+      );
+
+      await test.advance(await test.nextWakeUp());
+      expect(harness.intent.writes()).not.toContain('failNormalization');
+      finishPlan();
+
+      await expect(outcome).resolves.toMatchObject({ status: 'rejected', error: { code: 'NORMALIZATION_FAILED' } });
+      expect(harness.intent.writes().slice(-2)).toEqual(['planNormalizedImage', 'failNormalization']);
+      expect(harness.intent.state()).toBe('failed');
+      expect(harness.intent.record('failNormalization')).toMatchObject({ failureCode: 'NORMALIZATION_FAILED' });
+      expect(harness.deferred).toEqual([gcOutboxId]);
+    } finally {
+      await test.dispose();
+    }
+  });
+
+  it('hands a canonical object that lands after the deadline to GC with the failure', async () => {
+    const test = makeTestRunner();
+    try {
+      const gcOutboxId = '019b1022-8a8e-7a86-96e8-3d458ac37212';
+      let releasePut!: () => void;
+      const putReleased = new Promise<void>((resolve) => { releasePut = resolve; });
+      const harness = normalizationHarness({
+        runner: test.runner,
+        intent: { gcOutboxId },
+        // The provider write ignores the signal and completes late.
+        put: async (_input, write) => {
+          await putReleased;
+          return write();
+        },
+      });
+      const outcome = harness.operations.normalizeUpload(request, normalizeCommand, sourceOf(Uint8Array.of(1))).then(
+        value => ({ status: 'fulfilled' as const, value }),
+        error => ({ status: 'rejected' as const, error: error as unknown }),
+      );
+
+      await test.advance(await test.nextWakeUp());
+      expect(harness.intent.writes()).not.toContain('failNormalization');
+      releasePut();
+
+      await expect(outcome).resolves.toMatchObject({ status: 'rejected', error: { code: 'NORMALIZATION_FAILED' } });
+      expect(harness.blobs.has(canonicalPathname)).toBe(true);
+      expect(harness.intent.writes().slice(-2)).toEqual(['planNormalizedImage', 'failNormalization']);
+      expect(harness.intent.state()).toBe('failed');
+      expect(harness.deferred).toEqual([gcOutboxId]);
+    } finally {
+      await test.dispose();
+    }
+  });
+
   it('durably rejects an unacceptable source and defers only committed GC work', async () => {
     const gcOutboxId = '019b1022-8a8e-7a86-96e8-3d458ac37210';
     const framingFailure = new Error('transport framing rejected');
