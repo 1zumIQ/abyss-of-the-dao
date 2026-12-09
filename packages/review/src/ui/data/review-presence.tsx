@@ -1,8 +1,16 @@
 'use client';
 import { useTranslations } from '@daoyuan/i18n/react';
+import * as Clock from 'effect/Clock';
+import * as Data from 'effect/Data';
+import * as Effect from 'effect/Effect';
+import * as FiberHandle from 'effect/FiberHandle';
+import * as Schedule from 'effect/Schedule';
+import type * as Scope from 'effect/Scope';
 import { Users } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
+import { listen } from '@daoyuan/effect-kit/dom';
+import { useScopedEffect } from '@daoyuan/effect-kit/react';
 import {
   REVIEW_PRESENCE_HEARTBEAT_SECONDS,
   reviewSubmissionPresenceResponseSchemaV1,
@@ -24,11 +32,89 @@ const presenceRequest = Object.freeze({
   referrerPolicy: 'same-origin',
 } satisfies RequestInit);
 
+/** A heartbeat that named no reviewers: the request failed, or its answer was refused or unreadable. */
+class PresenceHeartbeatFailed extends Data.TaggedError('PresenceHeartbeatFailed')<{
+  readonly reason: 'request' | 'status' | 'response';
+  readonly status?: number | undefined;
+  readonly cause?: unknown;
+}> {}
+
+const sendHeartbeat = Effect.fn('review.presence-heartbeat')(function* (pathname: string) {
+  const response = yield* Effect.tryPromise({
+    try: (signal) => fetch(pathname, { ...presenceRequest, method: 'PUT', signal }),
+    catch: (cause) => new PresenceHeartbeatFailed({ reason: 'request', cause }),
+  });
+  if (!response.ok) return yield* new PresenceHeartbeatFailed({ reason: 'status', status: response.status });
+  const body: unknown = yield* Effect.tryPromise({
+    try: () => response.json(),
+    catch: (cause) => new PresenceHeartbeatFailed({ reason: 'response', cause }),
+  });
+  const parsed = reviewSubmissionPresenceResponseSchemaV1.safeParse(body);
+  if (!parsed.success) return yield* new PresenceHeartbeatFailed({ reason: 'response', cause: parsed.error });
+  return parsed.data.data.others;
+});
+
+/** Whether regaining focus at `now` renews presence: no heartbeat went out within the focus gap. */
+function renewsOnFocus(now: number, lastSent: number | undefined): boolean {
+  return lastSent === undefined || now - lastSent >= FOCUS_RENEWAL_GAP_MILLISECONDS;
+}
+
+/**
+ * Keeps the viewer present on a submission until the scope closes: a heartbeat at once, every
+ * REVIEW_PRESENCE_HEARTBEAT_SECONDS and when the page regains focus, and a leave when it closes.
+ */
+function keepPresence(
+  submissionId: string,
+  showOthers: (others: PresentReviewers) => void,
+): Effect.Effect<void, never, Scope.Scope> {
+  return Effect.gen(function* () {
+    const pathname = reviewSubmissionPresenceApiPath(submissionId);
+    let lastSent: number | undefined;
+
+    function leave(): void {
+      // keepalive lets the request outlive a closing page, which has nowhere left to report a
+      // failure. Losing it is safe: the server stops counting a viewer whose heartbeats stop
+      // within REVIEW_PRESENCE_WINDOW_SECONDS.
+      void fetch(pathname, { ...presenceRequest, method: 'DELETE', keepalive: true }).catch(() => undefined);
+    }
+    // The first finalizer runs last: the heartbeat has stopped and the listeners are gone.
+    yield* Effect.addFinalizer(() => Effect.sync(leave));
+
+    // One heartbeat at a time: a tick or a focus while one is in flight sends none.
+    const heartbeat = yield* FiberHandle.make<void, never>();
+    const startHeartbeat = yield* FiberHandle.runtime(heartbeat)<never>();
+    const renew = Effect.gen(function* () {
+      lastSent = yield* Clock.currentTimeMillis;
+      showOthers(yield* sendHeartbeat(pathname));
+    }).pipe(
+      // Presence is advisory: a failed heartbeat keeps the last answer and the next one tries
+      // again. Logged below the default level, so an offline page does not repeat it every tick.
+      Effect.catchTag('PresenceHeartbeatFailed', (failure) => Effect.logDebug('Review presence heartbeat failed', failure)),
+    );
+    const renewOnFocus = Effect.gen(function* () {
+      if (renewsOnFocus(yield* Clock.currentTimeMillis, lastSent)) yield* renew;
+    });
+
+    yield* FiberHandle.run(heartbeat, renew, { onlyIfMissing: true }).pipe(
+      Effect.repeat(Schedule.spaced(`${REVIEW_PRESENCE_HEARTBEAT_SECONDS} seconds`)),
+      Effect.forkScoped({ startImmediately: true }),
+    );
+    const onFocus = (): void => {
+      if (document.visibilityState === 'visible') startHeartbeat(renewOnFocus, { onlyIfMissing: true });
+    };
+    yield* listen(window, 'focus', onFocus);
+    yield* listen(document, 'visibilitychange', onFocus);
+    yield* listen(window, 'pagehide', leave);
+    // A heartbeat that dies (a bug, not a failed request) ends presence and reaches the error reporter.
+    yield* FiberHandle.join(heartbeat);
+  });
+}
+
 /**
  * Keeps the viewer's presence on an open, undecided submission: a heartbeat when the page opens,
  * every 30 seconds and when it regains focus, and a leave when it closes. Returns the other
  * reviewers the last heartbeat named. Presence is advisory, so a failed heartbeat keeps the last
- * answer and reports nothing.
+ * answer and shows nothing.
  */
 export function useReviewSubmissionPresence(
   submissionId: string,
@@ -39,54 +125,9 @@ export function useReviewSubmissionPresence(
     others: [],
   });
 
-  useEffect(() => {
-    if (!active) return undefined;
-    const pathname = reviewSubmissionPresenceApiPath(submissionId);
-    let disposed = false;
-    let inFlight = false;
-    let lastSent = 0;
-
-    async function renew(): Promise<void> {
-      if (inFlight) return;
-      inFlight = true;
-      lastSent = Date.now();
-      try {
-        const response = await fetch(pathname, { ...presenceRequest, method: 'PUT' });
-        if (!response.ok) return;
-        const parsed = reviewSubmissionPresenceResponseSchemaV1.safeParse(await response.json());
-        if (parsed.success && !disposed) setState({ submissionId, others: parsed.data.data.others });
-      } catch {
-        // The next heartbeat tries again.
-      } finally {
-        inFlight = false;
-      }
-    }
-
-    function renewOnFocus(): void {
-      if (document.visibilityState !== 'visible') return;
-      if (Date.now() - lastSent < FOCUS_RENEWAL_GAP_MILLISECONDS) return;
-      void renew();
-    }
-
-    function leave(): void {
-      // keepalive lets the request outlive a closing page.
-      void fetch(pathname, { ...presenceRequest, method: 'DELETE', keepalive: true }).catch(() => undefined);
-    }
-
-    void renew();
-    const timer = window.setInterval(() => { void renew(); }, REVIEW_PRESENCE_HEARTBEAT_SECONDS * 1000);
-    window.addEventListener('focus', renewOnFocus);
-    document.addEventListener('visibilitychange', renewOnFocus);
-    window.addEventListener('pagehide', leave);
-    return () => {
-      disposed = true;
-      window.clearInterval(timer);
-      window.removeEventListener('focus', renewOnFocus);
-      document.removeEventListener('visibilitychange', renewOnFocus);
-      window.removeEventListener('pagehide', leave);
-      leave();
-    };
-  }, [active, submissionId]);
+  useScopedEffect(() => (active
+    ? keepPresence(submissionId, (others) => { setState({ submissionId, others }); })
+    : Effect.void), [active, submissionId]);
 
   return active && state.submissionId === submissionId ? state.others : [];
 }
