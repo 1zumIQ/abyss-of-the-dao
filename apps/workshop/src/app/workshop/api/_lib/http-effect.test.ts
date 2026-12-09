@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { readFailureKind, readFailureStage } from '@daoyuan/monitoring/failure-phase';
+import { readFailureKind, readFailureStage, serializeFailure } from '@daoyuan/monitoring/failure-phase';
 import { readFailureIdHeader } from '@daoyuan/monitoring/failure-reference';
 import { WorkshopHttpRejection } from '@daoyuan/workshop-observability/failure';
 import { capturedWorkshopFailures } from '@daoyuan/workshop-observability/testing';
@@ -86,6 +86,35 @@ describe('Workshop route Effect boundary', () => {
     await respond(async () => { throw defect; });
 
     expect(readFailureStage(defect)).toBe('example.read_example');
+  });
+
+  it('projects a defect once', async () => {
+    let projections = 0;
+    const counting: WorkshopRouteProjection = (error) => { projections += 1; return project(error); };
+
+    const response = await respondWorkshopRoute('example', async () => { throw new TypeError('unexpected shape'); }, {
+      request, subsystem: 'registry', operation: 'read_example', project: counting,
+    });
+
+    expect(response.status).toBe(503);
+    expect(projections).toBe(1);
+  });
+
+  it('reports the original failure when the projection itself throws', async () => {
+    const original = new TypeError('unexpected shape');
+    const projectionError = new RangeError('projection broke');
+
+    const response = await respondWorkshopRoute('example', async () => { throw original; }, {
+      request, subsystem: 'registry', operation: 'read_example', project: () => { throw projectionError; },
+    });
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    const [reported] = capturedWorkshopFailures();
+    expect(reported).toMatchObject({ error: original, failure: { level: 'error', httpStatus: 503 } });
+    expect(readFailureIdHeader(response.headers)).toBe(reported?.failure?.failureId);
+    expect(readFailureKind(original)).toBe('defect');
+    expect(serializeFailure(original)).toMatchObject({ related: [{ name: 'RangeError' }] });
   });
 
   it('answers a rejection that carries its response without reporting it', async () => {
