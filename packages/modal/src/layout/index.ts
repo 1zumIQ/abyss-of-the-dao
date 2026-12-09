@@ -12,9 +12,12 @@ export type ModalMediaStyle = CSSProperties & {
 export function getModalImageAspect(size: ModalImageSize | undefined): number | undefined {
   const width = size?.width;
   const height = size?.height;
-  return typeof width === 'number' && Number.isFinite(width) && width > 0
-    && typeof height === 'number' && Number.isFinite(height) && height > 0
-    ? width / height
+  if (typeof width !== 'number' || typeof height !== 'number') return undefined;
+  const aspect = width / height;
+  // Finite, positive sides can still overflow or underflow their ratio or its inverse.
+  return Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0
+    && Number.isFinite(aspect) && Number.isFinite(1 / aspect)
+    ? aspect
     : undefined;
 }
 

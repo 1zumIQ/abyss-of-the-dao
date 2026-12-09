@@ -1,0 +1,127 @@
+# Installs the toolchain and dependencies and restores the Turbo cache for one
+# job of the Check workflow. Paths repeat the workflow's `env` values.
+name: Check setup
+description: Install pnpm, Node.js and dependencies, then restore the Turbo cache.
+inputs:
+  role:
+    description: >-
+      `plan` for the planning job, whose saved cache is the base entry, or
+      `shard` for a matrix job, which saves only what it adds.
+    required: true
+runs:
+  using: composite
+  steps:
+    # Versions come from packageManager and devEngines.runtime in package.json.
+    - uses: pnpm/setup@fbda4c85fc2e1e08721cd8763afea8f48d60f024 # v3.0.0
+      with:
+        install: false
+
+    # Saved once per lockfile: the key has no run identifier, so an unchanged
+    # lockfile restores the store and uploads nothing.
+    - name: Restore the pnpm store
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: /home/runner/pnpm-store
+        key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: pnpm-store-${{ runner.os }}-
+
+    - name: Install dependencies
+      shell: bash
+      run: pnpm install --frozen-lockfile --no-runtime --prefer-offline
+
+    # The base entry holds the cache of the last planned checkout. A pull
+    # request finds its own latest entry first, then dev-cf's.
+    - name: Restore the Turbo cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: /home/runner/turbo-cache
+        key: turbo-v1-base-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: turbo-v1-base-
+
+    # The planning job saves a new base entry when the restored one lacks
+    # something, including what the shard entries below add to it.
+    - name: Record the base entry
+      if: inputs.role == 'plan'
+      shell: bash
+      run: pnpm -s check:ci snapshot
+
+    # Each matrix job of the previous fanned-out run saved what it added under
+    # its own key. Restoring all of them merges that run's results; the next
+    # base entry then contains them.
+    - name: Restore shard 1's additions
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: /home/runner/turbo-cache
+        key: turbo-v1-shard-1-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: turbo-v1-shard-1-
+    - name: Restore shard 2's additions
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: /home/runner/turbo-cache
+        key: turbo-v1-shard-2-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: turbo-v1-shard-2-
+    - name: Restore shard 3's additions
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: /home/runner/turbo-cache
+        key: turbo-v1-shard-3-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: turbo-v1-shard-3-
+    - name: Restore shard 4's additions
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: /home/runner/turbo-cache
+        key: turbo-v1-shard-4-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: turbo-v1-shard-4-
+    - name: Restore shard 5's additions
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: /home/runner/turbo-cache
+        key: turbo-v1-shard-5-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: turbo-v1-shard-5-
+    - name: Restore shard 6's additions
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: /home/runner/turbo-cache
+        key: turbo-v1-shard-6-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: turbo-v1-shard-6-
+    - name: Restore shard 7's additions
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: /home/runner/turbo-cache
+        key: turbo-v1-shard-7-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: turbo-v1-shard-7-
+    - name: Restore shard 8's additions
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: /home/runner/turbo-cache
+        key: turbo-v1-shard-8-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: turbo-v1-shard-8-
+    - name: Restore shard 9's additions
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: /home/runner/turbo-cache
+        key: turbo-v1-shard-9-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: turbo-v1-shard-9-
+    - name: Restore shard 10's additions
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: /home/runner/turbo-cache
+        key: turbo-v1-shard-10-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: turbo-v1-shard-10-
+    - name: Restore shard 11's additions
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: /home/runner/turbo-cache
+        key: turbo-v1-shard-11-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: turbo-v1-shard-11-
+    - name: Restore shard 12's additions
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: /home/runner/turbo-cache
+        key: turbo-v1-shard-12-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: turbo-v1-shard-12-
+
+    - name: Record the restored cache
+      if: inputs.role == 'shard'
+      shell: bash
+      run: pnpm -s check:ci snapshot
