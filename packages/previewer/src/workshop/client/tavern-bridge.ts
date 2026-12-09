@@ -23,12 +23,14 @@ import {
 } from '@daoyuan/domain/tavern/reporting';
 import type { EmbedTheme } from '@daoyuan/embed/protocol/theme';
 
-import {
-  cancelGlobalTimeout,
-  scheduleGlobalTimeout,
-  type TimeoutCanceller,
-  type TimeoutScheduler,
+import type {
+  TimeoutCanceller,
+  TimeoutScheduler,
 } from '@daoyuan/workshop-client/browser/timers';
+import { reportDefect } from '@daoyuan/effect-kit/defect';
+import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
+import type { TimerHandle, TimerPort } from '@daoyuan/effect-kit/timer-port';
+import { runnerTimers } from '@daoyuan/effect-kit/timers';
 import {
   WorkshopTavernBridgeActionError,
   WorkshopTavernBridgeTransportError,
@@ -178,7 +180,7 @@ type ModalControl = Readonly<{
 }>;
 
 type PendingActionBase = {
-  timer: ReturnType<typeof setTimeout> | null;
+  timer: TimerHandle | null;
   reject(error: Error): void;
 };
 
@@ -281,17 +283,44 @@ function randomDocumentId(): string {
     .join('')}`;
 }
 
+/**
+ * The bridge's deadlines run on the runner's clock, one fiber per deadline,
+ * so a test clock moves them all. A caller that still passes the deprecated
+ * timers keeps them.
+ */
+function bridgeTimers(options: Readonly<{
+  runner?: EffectRunner;
+  setTimer?: TimeoutScheduler;
+  clearTimer?: TimeoutCanceller;
+}>): TimerPort {
+  const { setTimer, clearTimer } = options;
+  if (options.runner === undefined && setTimer && clearTimer) {
+    return {
+      now: () => performance.now(),
+      setTimeout: (callback, delayMs) => setTimer(callback, delayMs),
+      clearTimeout: (handle) => { clearTimer(handle as ReturnType<typeof setTimeout>); },
+    };
+  }
+  return runnerTimers(options.runner ?? liveRunner);
+}
+
 export function createWorkshopTavernBridgeClient(options: Readonly<{
   targetWindow: WorkshopTavernWindowPort;
   reportingAvailable: boolean;
   createActionId?: () => string;
+  /** Runs the bridge's deadlines; tests pass a runner with a virtual clock. */
+  runner?: EffectRunner;
+  /**
+   * @deprecated Pass a `runner` instead. Given together with `clearTimer`,
+   * these timers still run the bridge's deadlines.
+   */
   setTimer?: TimeoutScheduler;
+  /** @deprecated See `setTimer`. */
   clearTimer?: TimeoutCanceller;
 }>): WorkshopTavernBridgeClient {
   const createActionId = options.createActionId ?? randomActionId;
   const documentId = randomDocumentId();
-  const setTimer = options.setTimer ?? scheduleGlobalTimeout;
-  const clearTimer = options.clearTimer ?? cancelGlobalTimeout;
+  const timers = bridgeTimers(options);
   const listeners = new Set<() => void>();
   const terminalListeners = new Set<(terminal: WorkshopTavernMutationTerminal) => void>();
   const cancellationListeners = new Set<() => void>();
@@ -299,7 +328,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   let leases = 0;
   let state = UNAVAILABLE_STATE;
   let connection: Connection | null = null;
-  let connectionTimer: ReturnType<typeof setTimeout> | null = null;
+  let connectionTimer: TimerHandle | null = null;
   let connectionDeadlinePhase: 'initial-offer' | 'terminal-recovery' | null = null;
   let parentOrigin: string | null = null;
   let applyOutcomeUnknown = false;
@@ -317,8 +346,10 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     for (const listener of [...terminalListeners]) {
       try {
         listener(terminal);
-      } catch {
-        // A feature's cleanup must not interrupt the terminal acknowledgement.
+      } catch (error) {
+        // A feature's cleanup must not interrupt the terminal acknowledgement;
+        // its failure is a bug, raised to the page's uncaught-error reporter.
+        reportDefect(error);
       }
     }
   }
@@ -327,8 +358,10 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     for (const listener of [...cancellationListeners]) {
       try {
         listener();
-      } catch {
-        // Other subscribers still need to discard their expired handles.
+      } catch (error) {
+        // Other subscribers still need to discard their expired handles; the
+        // failure is a bug, raised to the page's uncaught-error reporter.
+        reportDefect(error);
       }
     }
   }
@@ -354,9 +387,8 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         parentOrigin === 'null' ? '*' : parentOrigin,
       );
       reportingConsentSent = { attemptId: active.attemptId, enabled };
-    } catch {
-      // Optional reporting must not break the Tavern business connection.
-    }
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- optional reporting consent must not break the Tavern business connection; an unsent consent leaves host reporting off
+    } catch {}
   }
 
   function synchronizeReportingConsent(): void {
@@ -399,7 +431,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
 
   function cancelPendingDeadline(pending: PendingAction): void {
     if (pending.timer === null) return;
-    clearTimer(pending.timer);
+    timers.clearTimeout(pending.timer);
     pending.timer = null;
   }
 
@@ -465,7 +497,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   function cancelConnectionDeadline(): void {
     connectionDeadlinePhase = null;
     if (connectionTimer === null) return;
-    clearTimer(connectionTimer);
+    timers.clearTimeout(connectionTimer);
     connectionTimer = null;
   }
 
@@ -516,7 +548,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         undefined,
         {
           stage: 'bridge-response',
-          durationMs: Math.max(0, Math.round(performance.now() - startedAt)),
+          durationMs: Math.max(0, Math.round(timers.now() - startedAt)),
           budgetMs: WORKSHOP_TAVERN_OPERATION_TIMEOUT_MS,
         },
       ));
@@ -541,7 +573,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       ));
     }
     const actionId = createActionId();
-    const startedAt = performance.now();
+    const startedAt = timers.now();
     return new Promise<TResult>((resolve, reject) => {
       const pending = createPending(resolve, reject);
       if (isMutationPending(pending)) {
@@ -553,7 +585,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       }
       pendingActions.set(actionId, pending);
       try {
-        pending.timer = setTimer(() => {
+        pending.timer = timers.setTimeout(() => {
           onActionDeadline(actionId, pending, startedAt);
         }, WORKSHOP_TAVERN_OPERATION_TIMEOUT_MS);
         const delivery = createDelivery(actionId, active);
@@ -570,7 +602,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
             cause,
             {
               stage: 'bridge-delivery',
-              durationMs: Math.max(0, Math.round(performance.now() - startedAt)),
+              durationMs: Math.max(0, Math.round(timers.now() - startedAt)),
             },
           ));
         });
@@ -702,7 +734,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   ): void {
     cancelConnectionDeadline();
     connectionDeadlinePhase = phase;
-    connectionTimer = setTimer(() => {
+    connectionTimer = timers.setTimeout(() => {
       connectionTimer = null;
       connectionDeadlinePhase = null;
       if (state.status === 'connecting') {
@@ -1256,9 +1288,8 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
               }),
               '*',
             );
-          } catch {
-            // Discovery is optional: historical hosts still offer on load/retry.
-          }
+          // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- discovery is optional: historical hosts still offer on load or retry
+          } catch {}
         }
       }
       let connected = true;

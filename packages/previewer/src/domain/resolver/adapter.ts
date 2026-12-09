@@ -1169,9 +1169,8 @@ export function createLocalPreviewResolverV1(input: Readonly<{
         // The outcome stays incomplete; the solver's reason is not discarded.
         try {
           input.reportSolverRejection?.(new LocalPreviewSolverRejectionError(output.reason));
-        } catch {
-          // A diagnostic record never replaces the resolution result.
-        }
+        // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- a diagnostic record never replaces the resolution result, which stays incomplete either way
+        } catch {}
         return Object.freeze({
           result: incompleteResult('resolution-incomplete', ['RESOLUTION_RESULT_INVALID']),
           reasons: Object.freeze([]),

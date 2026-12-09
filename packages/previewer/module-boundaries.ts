@@ -170,6 +170,12 @@ export default {
       'workshop-client.shell',
     ],
     'previewer.workshop.client': [
+      'effect-kit.defect',
+      'effect-kit.lifetime',
+      'effect-kit.run',
+      'effect-kit.timer-port',
+      'effect-kit.timer-runner',
+      'effect-kit.timers',
       'embed.protocol',
       'crypto.errors',
       'crypto.sha256',
@@ -188,6 +194,9 @@ export default {
       'embed.host',
     ],
     'previewer.workshop.session': [
+      'effect-kit.react',
+      'effect-kit.run',
+      'effect-kit.timers',
       'domain.registry',
       'crypto.errors',
       'domain.tavern',
