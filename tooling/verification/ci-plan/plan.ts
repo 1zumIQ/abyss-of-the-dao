@@ -31,11 +31,13 @@ export type PlanLimits = Readonly<{
 }>;
 
 /**
- * Weights are seconds on the 18-core machine that measured them. A hosted
- * job has two cores, so a shard at the target takes it roughly five minutes.
- * `.github/actions/check-setup` restores one cache entry per possible shard.
+ * Weights are the seconds a task last took on a hosted runner, so a shard at
+ * the target runs about four minutes after a minute and a half of setup.
+ * The first hosted run of every task took about 3,400 s in all: twelve jobs
+ * keep a fully uncached check under eight minutes. `.github/actions/check-setup`
+ * restores one cache entry per possible shard.
  */
-export const checkPlanLimits: PlanLimits = { targetWeight: 90, maxShards: 8 };
+export const checkPlanLimits: PlanLimits = { targetWeight: 240, maxShards: 12 };
 
 const scriptless = '<NONEXISTENT>';
 

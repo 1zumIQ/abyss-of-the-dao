@@ -43,7 +43,16 @@ beforeAll(() => {
     overrideConfigFile: true,
     overrideConfig: [{
       files: ['**/*.ts'],
-      languageOptions: { parser: isolateStateTypedParser, parserOptions: { tsconfigRootDir: directory, project: './tsconfig.json' } },
+      languageOptions: {
+        parser: isolateStateTypedParser,
+        parserOptions: {
+          tsconfigRootDir: directory,
+          project: './tsconfig.json',
+          // Each case rewrites entry.ts. Under CI=true the parser would otherwise infer a
+          // single run and keep the first case's program, whose types match no later text.
+          disallowAutomaticSingleRunInference: true,
+        },
+      },
       plugins: { 'daoyuan-isolate': isolateStatePlugin },
       rules: { [RULE]: 'error' },
     }],

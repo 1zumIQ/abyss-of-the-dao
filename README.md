@@ -380,7 +380,7 @@ affected suite whole; run `pnpm check:affected` yourself for that result
 before pushing.
 GitHub runs `pnpm check` for pull requests to `dev-cf` and for `dev-cf` itself
 on hosted runners. `pnpm check:ci plan` splits the tasks that miss the restored
-cache over up to eight jobs, and a run whose tasks are cached is one job; see
+cache over up to twelve jobs, and a run whose tasks are cached is one job; see
 the [decision](./docs/decisions/2026-12-08-hosted-check-and-related-pre-commit.md).
 The default gate runs full checks, database/schema verification, Cloudflare
 builds and artifact constraints, the capability browser suites, the Tavern
