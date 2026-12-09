@@ -46,6 +46,21 @@ describe('image tool remote requests', () => {
     expect(operation).toHaveBeenCalledTimes(2);
   });
 
+  it('warns once before each of its three retries of a source that always fails', async () => {
+    test = makeTestRunner();
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const operation = vi.fn().mockRejectedValue(new Error('down'));
+    const outcome = withRetry(operation, 'Fetching', { runner: test.runner, random: () => 0 })
+      .catch((error: unknown) => error);
+
+    for (let retry = 0; retry < 3; retry += 1) await test.advance(await test.nextWakeUp());
+
+    expect(await outcome).toBeInstanceOf(Error);
+    expect(operation).toHaveBeenCalledTimes(4);
+    expect(warnings.mock.calls.map(([line]) => String(line).match(/\[Retry (\d+)\/3\]/)?.[1]))
+      .toEqual(['1', '2', '3']);
+  });
+
   it('fails an exchange that outlives its deadline and aborts its request', async () => {
     test = makeTestRunner();
     let signal: AbortSignal | undefined;

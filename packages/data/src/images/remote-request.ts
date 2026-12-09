@@ -59,7 +59,8 @@ export function retrying<A>(
   contextName: string,
   { retries = 3, delayMs = 1_000, random = Math.random }: Omit<RetryPolicy, 'runner'> = {},
 ): Effect.Effect<A, unknown> {
-  const backoff = Schedule.exponential(delayMs).pipe(
+  // The retry bound is part of the schedule, so it warns only before a retry that happens.
+  const backoff = Schedule.max([Schedule.exponential(delayMs), Schedule.recurs(retries)]).pipe(
     Schedule.modifyDelay(({ duration, attempt, input }) => Effect.sync(() => {
       const delay = Duration.toMillis(duration);
       const totalDelay = delay + random() * 0.2 * delay;
@@ -71,7 +72,7 @@ export function retrying<A>(
       return Duration.millis(totalDelay);
     })),
   );
-  return operation.pipe(Effect.retry({ schedule: backoff, times: retries }));
+  return operation.pipe(Effect.retry(backoff));
 }
 
 /** `retrying` for a Promise operation, run to a Promise. */
