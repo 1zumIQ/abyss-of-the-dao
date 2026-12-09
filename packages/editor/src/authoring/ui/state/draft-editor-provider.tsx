@@ -21,7 +21,7 @@ import { useSWRConfig } from 'swr';
 import * as Effect from 'effect/Effect';
 
 import { useEffectRunner, useScopedEffect } from '@daoyuan/effect-kit/react';
-import { fork } from '@daoyuan/effect-kit/run';
+import { fork, runPromise } from '@daoyuan/effect-kit/run';
 
 import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain';
 import { isWorkshopDataPaused } from '@daoyuan/workshop-client/data';
@@ -47,7 +47,7 @@ import {
   type DraftStructuralMutationResult,
   type DraftStructuralOperation,
 } from './draft-mutation-coordinator';
-import { draftShowsSaveFailure, settleBackgroundSave } from './background-save';
+import { settleBackgroundSave } from './background-save';
 import {
   draftNavigationBlockReason,
   draftPendingSaveSectionIds,
@@ -91,17 +91,17 @@ function browserNavigation(browser: Window): BrowserNavigation | null {
 
 const PUBLICATION_POLL_INTERVAL = '5 seconds';
 
-/** Resolves in a later task: a message posted to a channel is queued as one. */
-function waitForCanceledNavigationToSettle(): Promise<void> {
-  return new Promise((resolve) => {
-    const channel = new MessageChannel();
-    channel.port1.onmessage = () => {
-      channel.port1.close();
-      resolve();
-    };
-    channel.port2.postMessage(null);
-  });
-}
+/**
+ * Waits one browser task: a zero-delay timer, so the replay runs after the
+ * cancelled navigate dispatch settles, which Chromium requires before
+ * `traverseTo` accepts the key. This is a task hop, not timed work, and the
+ * editor's one raw timer: a channel message, delivered earlier, is not enough.
+ * Interruption clears the timer.
+ */
+const waitForCanceledNavigationToSettle: Effect.Effect<void> = Effect.callback<void>((resume) => {
+  const handle = globalThis.setTimeout(() => { resume(Effect.void); }, 0);
+  return Effect.sync(() => { globalThis.clearTimeout(handle); });
+});
 
 /**
  * Refreshes the editor in the background. A failed read keeps the read model
@@ -484,7 +484,7 @@ export function DraftEditorProvider({
           // Chromium rejects traverseTo(destination.key) while the canceled
           // navigate dispatch is still settling, even though the key remains
           // in navigation.entries(). Replay from the next task instead.
-          await waitForCanceledNavigationToSettle();
+          await runPromise(waitForCanceledNavigationToSettle);
           if (!active) return;
           const result = navigation.traverseTo(targetKey, { info: bypassToken });
           await result.committed;
@@ -888,7 +888,7 @@ export function useDraftSection<Value>(
         && section
         && section.generation !== section.savedGeneration
       ) {
-        settleBackgroundSave(coordinator.flush(sectionId), () => draftShowsSaveFailure(coordinator.getSnapshot()), runner);
+        settleBackgroundSave(coordinator.flush(sectionId), runner);
       }
       coordinator.unregister(sectionId);
     };

@@ -64,7 +64,6 @@ import {
   reorderByIdentity,
 } from '@daoyuan/editor/ui/components/sortable-list';
 import {
-  draftShowsSaveFailure,
   settleBackgroundSave,
   useAutosave,
   useDraftCoordinator,
@@ -240,7 +239,7 @@ function StyleEditor({ assets, draftId, editable, initial, onClose, onDeleted, t
         destructive
         busy={deleting}
         // A failed deletion stays in the open dialog and the save status shows it with its recovery.
-        onConfirm={() => settleBackgroundSave(removeStyle(), () => draftShowsSaveFailure(coordinator.getSnapshot()), runner)}
+        onConfirm={() => settleBackgroundSave(removeStyle(), runner)}
       />
     </section>
   );
