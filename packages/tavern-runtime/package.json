@@ -31,6 +31,7 @@
     "@daoyuan/schema": "workspace:*",
     "@sentry/browser": "catalog:",
     "@sentry/core": "catalog:",
+    "effect": "catalog:",
     "uuid": "catalog:",
     "zod": "catalog:"
   },

@@ -4109,6 +4109,9 @@ importers:
       '@sentry/core':
         specifier: 'catalog:'
         version: 10.76.2
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.1
       uuid:
         specifier: 'catalog:'
         version: 14.0.1
