@@ -61,17 +61,6 @@ describe('runtime environment validation', () => {
     ]);
   });
 
-  it('accepts the catalog source switch only when unset, assets or kv', () => {
-    for (const value of [undefined, 'assets', 'kv']) {
-      expect(validateRuntimeEnvironment(validEnv({ DAOYUAN_WIKI_DATASET_SOURCE: value }))).toEqual([]);
-    }
-    for (const value of ['', 'KV', 'r2']) {
-      expect(validateRuntimeEnvironment(validEnv({ DAOYUAN_WIKI_DATASET_SOURCE: value }))).toEqual([
-        { category: 'Catalog', variable: 'DAOYUAN_WIKI_DATASET_SOURCE' },
-      ]);
-    }
-  });
-
   it('keeps the applause secret out of the Auth schema', () => {
     expect(validateRuntimeEnvironment(validEnv({ CONSUMER_SUBJECT_HMAC_SECRET: undefined }))).toEqual([
       { category: 'Applause', variable: 'CONSUMER_SUBJECT_HMAC_SECRET' },

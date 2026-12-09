@@ -6,8 +6,8 @@ import { runCommand } from '@daoyuan/cli/command';
 import { defineOperation } from '../../kernel/operation';
 import { versionBuildContract } from './contract';
 
-/** Generated catalog, search, term-index and Modal outputs the builds write. */
-const GENERATED_OUTPUTS = ['packages/data/generated', 'apps/wiki/src/features/modal/assets/generated'] as const;
+/** Generated catalog, search and term-index outputs the build writes. */
+const GENERATED_OUTPUTS = ['packages/data/generated'] as const;
 
 function porcelain(repositoryRoot: string, paths: readonly string[]): string[] {
   return execFileSync('git', ['-C', repositoryRoot, 'status', '--porcelain', '--untracked-files=all', '--', ...paths], {
@@ -19,9 +19,9 @@ function porcelain(repositoryRoot: string, paths: readonly string[]): string[] {
 /**
  * The catalog `generatedAt` is the newest source commit time of its inputs,
  * so uncommitted inputs must be committed first (or the canonical
- * SOURCE_DATE_EPOCH supplied); wall-clock time is never used. The builds are
- * their owners' entries: `build:data` (version-artifact check, catalog,
- * search and term-index data, Wiki public copies) and the Wiki Modal sync.
+ * SOURCE_DATE_EPOCH supplied); wall-clock time is never used. The build is
+ * its owners' entry, `build:data`: the version-artifact check, catalog,
+ * search and term-index data, and the Wiki public copy.
  */
 export default defineOperation(versionBuildContract, async (input, context) => {
   const inputs = context.subject.provision.timestampInputs().map((path) => relative(context.repositoryRoot, path));
@@ -40,14 +40,9 @@ export default defineOperation(versionBuildContract, async (input, context) => {
     context.steps.skip('build-data', 'Plan only: rerun with --apply to build');
     return { status: 'passed', data };
   }
-  // Each build resolves its own workspace's tsconfig paths, not this worker's.
+  // The build resolves its own workspace's tsconfig paths, not this worker's.
   const { TSX_TSCONFIG_PATH: _workerTsconfig, ...environment } = context.environment;
   await context.steps.run('build-data', () => runCommand('pnpm', ['-s', 'build:data'], { cwd: context.repositoryRoot, environment }));
-  // The Modal sync needs an explicit Wiki platform; the repository default build is Cloudflare.
-  await context.steps.run('sync-modal', () => runCommand('pnpm', ['-s', '--filter', '@daoyuan/wiki', 'sync:catalog-public'], {
-    cwd: context.repositoryRoot,
-    environment: { DAOYUAN_WIKI_PLATFORM_PROVIDER: 'cloudflare', ...environment },
-  }));
   const changed = porcelain(context.repositoryRoot, GENERATED_OUTPUTS);
   const artifactPath = await context.artifacts.writeJson('changed-files.json', changed);
   return { status: 'passed', artifactPath, data: { ...data, applied: true, changedFiles: changed.length } };
