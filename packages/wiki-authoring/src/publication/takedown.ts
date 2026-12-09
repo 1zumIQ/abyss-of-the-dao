@@ -108,7 +108,8 @@ export async function takeDownWikiEntry(options: Readonly<{
   const manifests = new Set<string>();
   const resources = new Set<string>();
   const catalogs: string[] = [];
-  for (const { name } of await listStoredKeys(store)) {
+  const storedKeys = await listStoredKeys(store);
+  for (const { name } of storedKeys) {
     if (name === current || parseWikiDatasetKey(name)?.kind !== 'catalog') continue;
     const catalog = await requireStored(store, name, wikiCatalogCodec, 'takedown');
     const manifestKey = manifestKeyOf(catalog);
@@ -126,9 +127,17 @@ export async function takeDownWikiEntry(options: Readonly<{
     for (const resource of workshopResourceKeys(catalog)) resources.add(resource);
   }
 
-  const planned = [...documents, ...manifests, ...resources]
-    .filter((key) => !kept.has(key))
-    .concat(catalogs);
+  // A manifest that outlived its documents still lists them. Keys the listing shows come first,
+  // so a limited run never spends its whole budget on keys an earlier run already deleted. The
+  // rest are most likely gone, but a listing can trail a recent write: they are still deleted,
+  // with whatever the limit leaves.
+  const stored = new Set(storedKeys.map(({ name }) => name));
+  const referenced = [...documents, ...manifests, ...resources].filter((key) => !kept.has(key));
+  const planned = [
+    ...referenced.filter((key) => stored.has(key)),
+    ...catalogs,
+    ...referenced.filter((key) => !stored.has(key)),
+  ];
   const batch = planned.slice(0, options.maxDeletes ?? DEFAULT_MAX_DELETES);
   const catalogKeys = new Set(catalogs);
   // A re-run rediscovers each phase only through the next one's keys: documents through

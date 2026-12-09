@@ -100,8 +100,14 @@ export function parseFlags(tokens: readonly string[], input: z.ZodObject): Parse
       continue;
     }
     if (flag.kind === 'list') {
+      // `--list=,` names no value, like `--list=`.
+      const items = value.split(',').filter(Boolean);
+      if (items.length === 0) {
+        issues.push({ flag: name, message: 'Missing value' });
+        continue;
+      }
       const existing = (raw[flag.key] as string[] | undefined) ?? [];
-      raw[flag.key] = [...existing, ...value.split(',').filter(Boolean)];
+      raw[flag.key] = [...existing, ...items];
     } else if (flag.key in raw) {
       issues.push({ flag: name, message: 'Repeated flag' });
     } else {
@@ -138,9 +144,16 @@ export function renderCommandLine(
   for (const flag of describeFlags(contract.input)) {
     const value = input[flag.key];
     if (value === undefined || value === false) continue;
-    if (value === true) parts.push(flag.flag);
-    else if (Array.isArray(value)) parts.push(flag.flag, quote(value.map(String).join(',')));
-    else parts.push(flag.flag, quote(typeof value === 'string' ? value : JSON.stringify(value)));
+    if (value === true) {
+      parts.push(flag.flag);
+      continue;
+    }
+    const text = Array.isArray(value)
+      ? value.map(String).join(',')
+      : typeof value === 'string' ? value : JSON.stringify(value);
+    // A separate value that starts with `--` would parse as the next flag.
+    if (text.startsWith('--')) parts.push(`${flag.flag}=${quote(text)}`);
+    else parts.push(flag.flag, quote(text));
   }
   return parts.join(' ');
 }

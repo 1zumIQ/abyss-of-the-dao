@@ -1,9 +1,9 @@
 import 'server-only';
 
 import {
+  isWorkshopHttpRejection,
   recordedWorkshopFailureId,
   reportWorkshopHttpFailure,
-  WorkshopHttpRejection,
   type WorkshopHttpFailureOutcome,
 } from '@daoyuan/workshop-observability/failure';
 import {
@@ -63,7 +63,7 @@ export function mapAndReportWorkshopHttpFailure(
   mapError: (error: unknown) => Response | WorkshopHttpFailureOutcome,
   request: Request,
 ): Response {
-  if (error instanceof WorkshopHttpRejection) return error.response;
+  if (isWorkshopHttpRejection(error)) return error.response;
   const mapped = mapError(error);
   const outcome = mapped instanceof Response
     ? { response: mapped, status: mapped.status }

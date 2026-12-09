@@ -18,7 +18,9 @@ export type ServerOwnedBlobPathname = string & {
   readonly [serverOwnedBlobPathnameBrand]: true;
 };
 
-const storageIdentitySchema = z.uuidv7();
+// Lowercase only: a pathname is compared and parsed as written, so one
+// identity must have one spelling.
+const storageIdentitySchema = z.uuidv7().regex(/^[0-9a-f-]+$/u);
 
 const privateImagePathInputSchema = z.strictObject({
   packageRecordId: storageIdentitySchema,
