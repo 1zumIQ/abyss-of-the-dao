@@ -6,7 +6,9 @@ import { Textarea } from '@daoyuan/ui/textarea';
 import { AlertCircle, ArrowRight, ClipboardPaste } from 'lucide-react';
 import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
+import * as Effect from 'effect/Effect';
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { useScopedEffect } from '@daoyuan/effect-kit/react';
 import { MIGRATION_IMPORTED_STORAGE_KEY, decodeMigrationCode, sanitizeReturnToPath } from '@/features/preferences/migration/preference-migration';
 import { encodeMigrationTimestampMarker } from '@/features/preferences/migration/storage-codecs';
 import { Button } from '@daoyuan/ui/button';
@@ -18,8 +20,7 @@ type ImportSuccess = {
   returnTo: string;
 };
 
-const MIGRATION_SUCCESS_AUTO_NAVIGATE_DELAY_MS = 10000;
-const MIGRATION_SUCCESS_AUTO_NAVIGATE_DELAY_SECONDS = Math.ceil(MIGRATION_SUCCESS_AUTO_NAVIGATE_DELAY_MS / 1000);
+const MIGRATION_SUCCESS_AUTO_NAVIGATE_DELAY_SECONDS = 10;
 
 function readHashImportCode(): string | null {
   if (typeof window === 'undefined' || !window.location.hash) return null;
@@ -38,9 +39,8 @@ function writeImportMarker() {
       MIGRATION_IMPORTED_STORAGE_KEY,
       encodeMigrationTimestampMarker(new Date().toISOString()),
     );
-  } catch {
-    // Best effort only. The marker must not fail an otherwise successful import.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Best effort only: the marker must not fail an otherwise successful import.
+  } catch {}
 }
 
 export function DomainMigrationImport() {
@@ -57,26 +57,33 @@ export function DomainMigrationImport() {
   const [success, setSuccess] = useState<ImportSuccess | null>(null);
   const [remainingSeconds, setRemainingSeconds] = useState(MIGRATION_SUCCESS_AUTO_NAVIGATE_DELAY_SECONDS);
   const [isImporting, setIsImporting] = useState(false);
+  // Whether the success countdown still leads to the return path; entering now ends it.
+  const [autoNavigating, setAutoNavigating] = useState(false);
   const processedHashRef = useRef<string | null>(null);
-  const timeoutRef = useRef<number | null>(null);
-  const intervalRef = useRef<number | null>(null);
   const isHydrated = isFavoriteListHydrated && isVersionHydrated;
 
   const navigateToReturnPath = useCallback((returnTo: string) => {
     router.replace(returnTo as Route);
   }, [router]);
 
-  const clearSuccessTimers = useCallback(() => {
-    if (timeoutRef.current !== null) {
-      window.clearTimeout(timeoutRef.current);
-      timeoutRef.current = null;
-    }
+  // The countdown navigates with the router of the moment it ends, and a new router does not restart it.
+  const navigateRef = useRef(navigateToReturnPath);
+  useEffect(() => {
+    navigateRef.current = navigateToReturnPath;
+  }, [navigateToReturnPath]);
 
-    if (intervalRef.current !== null) {
-      window.clearInterval(intervalRef.current);
-      intervalRef.current = null;
-    }
-  }, []);
+  // A second success restarts the countdown; unmounting or entering now interrupts it.
+  useScopedEffect(() => {
+    if (success === null || !autoNavigating) return undefined;
+    return Effect.gen(function* () {
+      for (let elapsed = 1; elapsed <= MIGRATION_SUCCESS_AUTO_NAVIGATE_DELAY_SECONDS; elapsed += 1) {
+        yield* Effect.sleep('1 second');
+        setRemainingSeconds(MIGRATION_SUCCESS_AUTO_NAVIGATE_DELAY_SECONDS - elapsed);
+      }
+      setAutoNavigating(false);
+      navigateRef.current(success.returnTo);
+    });
+  }, [autoNavigating, success]);
 
   const importCode = useCallback((code: string) => {
     const normalizedCode = code.trim();
@@ -124,17 +131,8 @@ export function DomainMigrationImport() {
     setRemainingSeconds(MIGRATION_SUCCESS_AUTO_NAVIGATE_DELAY_SECONDS);
     setManualCode('');
     setIsImporting(false);
-    clearSuccessTimers();
-
-    intervalRef.current = window.setInterval(() => {
-      setRemainingSeconds((currentSeconds) => Math.max(currentSeconds - 1, 0));
-    }, 1000);
-
-    timeoutRef.current = window.setTimeout(() => {
-      clearSuccessTimers();
-      navigateToReturnPath(returnTo);
-    }, MIGRATION_SUCCESS_AUTO_NAVIGATE_DELAY_MS);
-  }, [clearSuccessTimers, mergeImportedPreferences, navigateToReturnPath]);
+    setAutoNavigating(true);
+  }, [mergeImportedPreferences]);
 
   useEffect(() => {
     if (!isHydrated) return;
@@ -146,10 +144,6 @@ export function DomainMigrationImport() {
     importCode(hashCode);
   }, [importCode, isHydrated]);
 
-  useEffect(() => () => {
-    clearSuccessTimers();
-  }, [clearSuccessTimers]);
-
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     importCode(manualCode);
@@ -157,7 +151,7 @@ export function DomainMigrationImport() {
 
   function enterNow() {
     if (!success) return;
-    clearSuccessTimers();
+    setAutoNavigating(false);
     navigateToReturnPath(success.returnTo);
   }
 

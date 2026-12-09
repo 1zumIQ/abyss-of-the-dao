@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { translate } from '@daoyuan/i18n/core';
+import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import { IDBFactory } from 'fake-indexeddb';
 import { StrictMode } from 'react';
 import {
@@ -33,6 +34,7 @@ vi.mock('next/navigation', async () => { const { createNextNavigationMock } = aw
   usePathname: () => '/embed/applause',
 }); });
 
+const clock = installEffectTestClock();
 const CHANNEL_ID = 'fixture-channel-1234';
 const OWNER_ID = 'fixture-owner-1234';
 const owner = (revision: number) => ({ channelId: CHANNEL_ID, ownerId: OWNER_ID, revision });
@@ -90,10 +92,7 @@ type FetchMock = Mock<(input: RequestInfo | URL, init?: RequestInit) => Promise<
  * Mounts the applause embed under a fixture host window, with the store and the
  * page's own requests answered by `fetchMock`, and waits for the ready message.
  */
-async function renderEmbed(
-  fetchMock: FetchMock,
-  { monoNow = () => 0, strict = false }: { monoNow?: () => number; strict?: boolean } = {},
-) {
+async function renderEmbed(fetchMock: FetchMock, { strict = false }: { strict?: boolean } = {}) {
   const postMessage = vi.fn();
   const parent = { postMessage } as unknown as Window;
   Object.defineProperty(window, 'parent', { configurable: true, value: parent });
@@ -101,18 +100,18 @@ async function renderEmbed(
   const store = new ApplauseStore({
     fetch: fetchMock as unknown as typeof fetch,
     wallNow: () => Date.parse('2026-07-10T12:00:00.000Z'),
-    monoNow,
-    setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
-    clearTimeout: (timer) => clearTimeout(timer),
+    runner: clock.runner(),
   });
   const tree = (
-    <ToastProvider>
-      <ApplauseProvider store={store} enableLifecycle={false}>
-        <AuthClientComposition>
-          <ApplauseEmbedClient publishedVersionKeys={PUBLISHED_VERSION_KEYS} />
-        </AuthClientComposition>
-      </ApplauseProvider>
-    </ToastProvider>
+    <clock.Provider>
+      <ToastProvider>
+        <ApplauseProvider store={store} enableLifecycle={false}>
+          <AuthClientComposition>
+            <ApplauseEmbedClient publishedVersionKeys={PUBLISHED_VERSION_KEYS} />
+          </AuthClientComposition>
+        </ApplauseProvider>
+      </ToastProvider>
+    </clock.Provider>
   );
   render(strict ? <StrictMode>{tree}</StrictMode> : tree);
   await waitFor(() => {
@@ -265,9 +264,8 @@ describe('ApplauseEmbedClient', () => {
       postMessage.mockClear();
 
       fireEvent.pointerDown(continuationTrigger, pointer(3));
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 450));
-      });
+      // The hold arms after 400 ms; the first continuous tick follows 40 ms later.
+      await clock.advance(450);
       await waitFor(() => {
         expect(postedOfType(postMessage, 'action').some((message) => message.payload.continuous)).toBe(true);
       });
@@ -298,7 +296,6 @@ describe('ApplauseEmbedClient', () => {
   it('tells the host that applause whose response was lost may already be counted', async () => {
     const { parent, postMessage } = await renderEmbed(
       signedInFetch(() => Promise.reject(new TypeError('Failed to fetch'))),
-      { monoNow: () => performance.now() },
     );
 
     hostPress(parent, 1);
@@ -309,6 +306,8 @@ describe('ApplauseEmbedClient', () => {
     act(() => {
       dispatchHostMessage(createApplauseHostMessage(owner(1), { type: 'release' }), parent);
     });
+    // The store sends buffered applause once it has been idle for a second.
+    await clock.advance(1_000);
 
     await waitFor(() => {
       expect(postedOfType(postMessage, 'error')).toEqual([
@@ -321,7 +320,7 @@ describe('ApplauseEmbedClient', () => {
           },
         }),
       ]);
-    }, { timeout: 4_000 });
+    });
   });
 
   it('sends a lost write\'s error to its own interaction, not a later one for the same character', async () => {
@@ -333,10 +332,15 @@ describe('ApplauseEmbedClient', () => {
       return new Promise<Response>((_resolve, reject) => {
         failFirstPost = () => reject(new TypeError('Failed to fetch'));
       });
-    }), { monoNow: () => performance.now() });
+    }));
 
     hostPress(parent, 1);
-    await waitFor(() => expect(failFirstPost).toBeDefined(), { timeout: 4_000 });
+    await waitFor(() => {
+      expect(postedOfType(postMessage, 'action')).toHaveLength(1);
+    });
+    // The store sends buffered applause once it has been idle for a second.
+    await clock.advance(1_000);
+    await waitFor(() => expect(failFirstPost).toBeDefined());
     // A second interaction applauds the same character while the first write is outstanding.
     hostPress(parent, 2);
     await waitFor(() => {
@@ -391,6 +395,9 @@ describe('ApplauseEmbedClient', () => {
     const login = await screen.findByRole('button', { name: translate(authPromptMessages, 'en', 'loginDiscord') });
     fireEvent.click(screen.getByRole('checkbox', { name: /I have read and agree to/u }));
     fireEvent.click(login);
+    // The embed polls for the session the sign-in left behind, first after 500 ms.
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    await clock.advance(500);
     await waitFor(() => {
       expect(screen.queryByRole('heading', { name: signInToApplaud })).not.toBeInTheDocument();
     });

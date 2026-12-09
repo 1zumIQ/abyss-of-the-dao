@@ -2,35 +2,16 @@
   "daoyuan-effect/no-patched-time": {
     "src/app/[locale]/[version]/characters/[name]/_components/PortraitVariantToggle.test.tsx": 1,
     "src/app/api/v1/characters/applause/route.test.ts": 3,
-    "src/app/composition/AuthClientComposition.test.tsx": 27,
-    "src/app/composition/WikiScrollbarCompatibility.test.tsx": 9,
     "src/app/testing/integration/applause-dpop-consumer.test.ts": 3,
     "src/app/testing/integration/public-json-cache.test.ts": 1,
-    "src/features/gallery/GalleryClient.test.tsx": 3,
-    "src/features/modal/character/CharacterModalShell.test.tsx": 12,
-    "src/features/modal/navigation/modal-history.test.ts": 1,
-    "src/features/modal/navigation/route-history.test.ts": 4,
-    "src/features/preferences/DomainMigrationImport.test.tsx": 6,
-    "src/shared/catalog/provider.test.tsx": 3,
-    "src/shared/character/InfoGrid.test.tsx": 5,
+    "src/features/modal/character/CharacterModalShell.test.tsx": 5,
     "tooling/build/vinext/response-store-transport.test.ts": 1
   },
   "daoyuan-errors/no-silent-swallow": {
-    "src/app/[locale]/layout.tsx": 1,
     "src/app/cloudflare-worker.ts": 1,
-    "src/features/modal/WikiModalImage.tsx": 1,
-    "src/features/modal/navigation/modal-history.ts": 7,
-    "src/features/preferences/DomainMigrationBanner.tsx": 2,
-    "src/features/preferences/DomainMigrationImport.tsx": 1,
-    "src/features/preferences/UserPreferencesProvider.tsx": 1,
-    "src/features/preferences/useLocalStorage.ts": 1,
     "src/platform/applause/cron-revalidate.ts": 1,
     "src/platform/catalog/unavailable.ts": 1,
     "src/platform/providers/cloudflare/image-optimization.ts": 2,
-    "src/shared/catalog/character-reads.ts": 2,
-    "src/shared/catalog/use-wiki-catalog-data.ts": 1,
-    "src/shared/search/use-catalog-search.ts": 1,
-    "src/shared/testing/modal-navigation-storage.ts": 1,
     "tooling/cloudflare/verify-image-cache.ts": 1
   }
 }

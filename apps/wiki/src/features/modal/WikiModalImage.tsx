@@ -135,9 +135,8 @@ export function prefetchWikiModalImageThumbnails<ImageSource extends ManagedImag
         if (typeof image.decode === 'function') {
           try {
             await image.decode();
-          } catch {
-            // A loaded thumbnail remains cacheable when eager decode is unavailable.
-          }
+          // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A loaded thumbnail remains cacheable when eager decode is unavailable.
+          } catch {}
         }
         if (pendingThumbnails.get(resourceUrl) !== image) return;
         recordDecodedImageHandoff(sourceUrl, image.currentSrc || image.src);
