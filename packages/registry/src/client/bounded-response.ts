@@ -1,10 +1,10 @@
 /** Releases a rejected response without making its failure wait for transport cleanup. */
 export function cancelResponseBodyBestEffort(response: Response, reason: unknown): void {
   try {
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- cleanup cannot replace the failure that rejected the response
     void response.body?.cancel(reason).catch(() => undefined);
-  } catch {
-    // Cleanup cannot replace the failure that rejected the response.
-  }
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- cleanup cannot replace the failure that rejected the response
+  } catch {}
 }
 
 /** Reads a browser Response without allocating beyond the protocol hard cap. */
@@ -57,6 +57,7 @@ export async function readRegistryResponseBytesWithinLimit(
       chunks.push(chunk);
     }
   } catch (cause) {
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- the read's own failure is thrown below; a failed cancel adds nothing to it
     void reader.cancel(signal?.aborted ? signal.reason : cause).catch(() => undefined);
     throw Object.assign(new Error('Registry response body could not be read', { cause }), {
       maximumBytes,
@@ -66,9 +67,8 @@ export async function readRegistryResponseBytesWithinLimit(
   } finally {
     try {
       reader.releaseLock();
-    } catch {
-      // An aborted pending read releases its lock after cancellation settles.
-    }
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- an aborted pending read releases its lock after cancellation settles
+    } catch {}
   }
 
   const bytes = new Uint8Array(byteLength);

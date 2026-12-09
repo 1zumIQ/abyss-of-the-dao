@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import {
@@ -125,6 +126,11 @@ const unexpectedFetch: WorkshopMaterializedRegistryFetch = async (url) => {
 function unexpectedCurrentPointerStore(): WorkshopBlobReadStorePort<'private'> {
   throw new Error('unexpected current pointer read');
 }
+
+/** The virtual clock the immutable-object deadlines run on. */
+let clock: TestRunner;
+beforeEach(() => { clock = makeTestRunner(); });
+afterEach(async () => { await clock.dispose(); });
 
 describe('Workshop materialized Registry SSR runtime', () => {
   it('composes a signed current-to-Index read with bounded cache semantics', async () => {
@@ -266,13 +272,16 @@ describe('Workshop materialized Registry SSR runtime', () => {
       configuration: configuration(chain.rawPublicKey),
       currentPointerStore: () => currentPointerStore(chain.descriptorBytes),
       immutableObjectTimeoutMs: 5,
+      runner: clock.runner,
       fetch: async (_url, init) => {
         requestSignal = init.signal;
         return new Promise<Response>(() => undefined);
       },
     });
 
-    const error = await runtime.loadSnapshot().catch((caught: unknown) => caught);
+    const loading = runtime.loadSnapshot().catch((caught: unknown) => caught);
+    await clock.advance(await clock.nextWakeUp());
+    const error = await loading;
     expect(error).toMatchObject({
       code: 'MATERIALIZED_REGISTRY_READ_FAILED',
     });
@@ -295,6 +304,7 @@ describe('Workshop materialized Registry SSR runtime', () => {
       configuration: configuration(chain.rawPublicKey),
       currentPointerStore: () => currentPointerStore(chain.descriptorBytes),
       immutableObjectTimeoutMs: 5,
+      runner: clock.runner,
       fetch: async (_url, init) => {
         requestSignal = init.signal;
         return new Response(stalledBody, {
@@ -303,7 +313,9 @@ describe('Workshop materialized Registry SSR runtime', () => {
       },
     });
 
-    const error = await runtime.loadSnapshot().catch((caught: unknown) => caught);
+    const loading = runtime.loadSnapshot().catch((caught: unknown) => caught);
+    await clock.advance(await clock.nextWakeUp());
+    const error = await loading;
     expect(error).toMatchObject({
       code: 'MATERIALIZED_REGISTRY_READ_FAILED',
     });
@@ -326,14 +338,17 @@ describe('Workshop materialized Registry SSR runtime', () => {
       configuration: configuration(chain.rawPublicKey),
       currentPointerStore: () => currentPointerStore(chain.descriptorBytes),
       immutableObjectTimeoutMs: 5,
+      runner: clock.runner,
       fetch: async () => new Response(stalledBody, {
         headers: { 'content-length': String(chain.indexBytes.byteLength) },
       }),
     });
 
-    await expect(runtime.loadSnapshot()).rejects.toMatchObject({
+    const loading = expect(runtime.loadSnapshot()).rejects.toMatchObject({
       code: 'MATERIALIZED_REGISTRY_READ_FAILED',
     });
+    await clock.advance(await clock.nextWakeUp());
+    await loading;
     expect(cancel).toHaveBeenCalledOnce();
   });
 
@@ -347,6 +362,7 @@ describe('Workshop materialized Registry SSR runtime', () => {
       configuration: configuration(chain.rawPublicKey),
       currentPointerStore: () => currentPointerStore(chain.descriptorBytes),
       immutableObjectTimeoutMs: 5,
+      runner: clock.runner,
       fetch: async () => new Response(stalledBody, { status: 503 }),
     });
 
@@ -370,21 +386,17 @@ describe('Workshop materialized Registry SSR runtime', () => {
       configuration: configuration(chain.rawPublicKey),
       currentPointerStore: () => currentPointerStore(chain.descriptorBytes),
       immutableObjectTimeoutMs: 5,
+      runner: clock.runner,
       fetch: async (_url, init) => {
         requestSignal = init.signal;
         return response(chain.indexBytes);
       },
     });
 
-    vi.useFakeTimers();
-    try {
-      await expect(runtime.loadSnapshot()).resolves.toMatchObject({
-        descriptor: { generation: '1' },
-      });
-      await vi.advanceTimersByTimeAsync(10);
-      expect(requestSignal?.aborted).toBe(false);
-    } finally {
-      vi.useRealTimers();
-    }
+    await expect(runtime.loadSnapshot()).resolves.toMatchObject({
+      descriptor: { generation: '1' },
+    });
+    await clock.advance(10);
+    expect(requestSignal?.aborted).toBe(false);
   });
 });

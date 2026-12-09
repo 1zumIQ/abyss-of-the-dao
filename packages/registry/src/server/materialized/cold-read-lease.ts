@@ -1,5 +1,11 @@
 import 'server-only';
 
+import * as Clock from 'effect/Clock';
+import * as Effect from 'effect/Effect';
+
+import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { runServerEffect } from '@daoyuan/monitoring/effect';
+
 // Longer than a normal cold read (fetch, digest and decode) of the largest
 // shipped Index, so waiting reads rarely fetch a second copy.
 const COLD_READ_LEASE_MILLISECONDS = 3_000;
@@ -27,37 +33,42 @@ type ColdReadLeases = Readonly<{
  * its lease at once; a canceled request whose I/O never settles stops holding
  * the others back when its lease expires, and they then load themselves.
  * `load` must make its value visible to `readSettled` before it resolves.
+ * Leases and polls run on `runner`'s clock.
  */
-export function createColdReadLeases(): ColdReadLeases {
+export function createColdReadLeases(
+  options: Readonly<{ runner?: EffectRunner }> = {},
+): ColdReadLeases {
+  const runner = options.runner ?? liveRunner;
   const leases = new Map<string, ColdReadLease>();
 
   return Object.freeze({
-    async read<Value>(
+    read<Value>(
       key: string,
       readSettled: () => Value | undefined,
       load: () => Promise<Value>,
     ): Promise<Value> {
-      for (;;) {
-        const settled = readSettled();
-        if (settled !== undefined) return settled;
-        const holder = leases.get(key);
-        const now = Date.now();
-        if (holder === undefined || holder.expiresAt <= now) break;
-        await new Promise<void>((resolve) => {
-          setTimeout(resolve, Math.min(COLD_READ_POLL_MILLISECONDS, holder.expiresAt - now));
-        });
-      }
-      const now = Date.now();
-      for (const [heldKey, held] of leases) {
-        if (held.expiresAt <= now) leases.delete(heldKey);
-      }
-      const lease: ColdReadLease = Object.freeze({ expiresAt: now + COLD_READ_LEASE_MILLISECONDS });
-      leases.set(key, lease);
-      try {
-        return await load();
-      } finally {
-        if (leases.get(key) === lease) leases.delete(key);
-      }
+      return runServerEffect(Effect.gen(function* () {
+        for (;;) {
+          const settled = readSettled();
+          if (settled !== undefined) return settled;
+          const holder = leases.get(key);
+          const now = yield* Clock.currentTimeMillis;
+          if (holder === undefined || holder.expiresAt <= now) break;
+          yield* Effect.sleep(Math.min(COLD_READ_POLL_MILLISECONDS, holder.expiresAt - now));
+        }
+        const now = yield* Clock.currentTimeMillis;
+        for (const [heldKey, held] of leases) {
+          if (held.expiresAt <= now) leases.delete(heldKey);
+        }
+        const lease: ColdReadLease = Object.freeze({ expiresAt: now + COLD_READ_LEASE_MILLISECONDS });
+        leases.set(key, lease);
+        // The load's own failure is the read's: it is passed on as raised.
+        return yield* Effect.tryPromise({ try: load, catch: (cause) => cause }).pipe(
+          Effect.ensuring(Effect.sync(() => {
+            if (leases.get(key) === lease) leases.delete(key);
+          })),
+        );
+      }).pipe(Effect.withSpan('registry.cold-read')), { runner });
     },
   });
 }
