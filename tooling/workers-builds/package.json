@@ -27,6 +27,7 @@
     "@types/node": "catalog:",
     "eslint": "catalog:",
     "tsrs": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "fast-check": "catalog:"
   }
 }

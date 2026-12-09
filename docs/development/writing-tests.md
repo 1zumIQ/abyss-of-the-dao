@@ -72,6 +72,31 @@ alike.
   `toMatchObject` rather than a deep equal of the whole object. Byte goldens are
   for shipped artifacts only.
 
+## Property tests
+
+A fixed bug whose failing input stands for a class becomes a property, not one
+more example. Write `<module>.property.test.ts` beside the module with
+`fast-check`; `packages/schema/src/canonical-json.property.test.ts` and
+`tooling/verification/tests/ci-plan.test.ts` are models.
+
+- State a law the code must keep: decoding what was encoded gives it back,
+  applying twice equals applying once, order doesn't change the result, a
+  limit is never exceeded, the result agrees with a simpler model. The oracle
+  is independent of the code under test.
+- The generator produces the class the bug lived in: empty segments, astral
+  code points, duplicate keys, boundary sizes, a trailing slash. Check that
+  the property fails with the fix reverted; a generator too weak to do that
+  needs strengthening, not a lower bar.
+- When the inputs are few enough to list, list them all, and title the test
+  "for every …". That is a proof over those inputs. A random run is evidence;
+  don't call it a proof.
+- Pass a fixed `seed` and at most 300 runs. A property file takes about two
+  seconds or less: it runs in the commit gate.
+- A counterexample you won't fix in the same change stays as `it.fails`, with
+  the smallest input in a comment. The test turns red when the behaviour
+  changes, which is when to decide what it should be. Never narrow a
+  generator to make a property pass.
+
 ## Browser suites
 
 - Every suite runs in a gate: `pnpm check` for unit tests, `verify:local` for
