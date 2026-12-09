@@ -32,11 +32,22 @@ ruleTester.run('caught-error-cause', rules['caught-error-cause']!, {
     'try { read(); } catch (error) { throw new StorageError(error); }',
     // Built-in constructors belong to the core preserve-caught-error rule.
     'try { read(); } catch (error) { throw new TypeError("read failed"); }',
-    'try { read(); } catch { throw new StorageError("read failed"); }',
+    'try { read(); } catch { schedule(() => { throw new StorageError("later"); }); }',
+    'try { read(); } catch { return fallback(); }',
     'try { read(); } catch (error) { schedule(() => { throw new StorageError("later"); }); }',
     'try { read(); } catch (error) { schedule(function () { throw new StorageError(error); }); }',
     'try { read(); } catch (error) { throw error; }',
     'function read() { throw new StorageError("missing"); }',
+    'read().catch((error) => { throw new StorageError("read failed", { cause: error }); });',
+    'read().catch(function (error) { throw new TypeError("read failed", { cause: error }); });',
+    'read()?.catch(async (error) => { throw new StorageError(error); });',
+    'read().then(use, (error) => { throw new Error("read failed", { cause: error }); });',
+    // Returning a value from a handler is not a throw.
+    'read().catch(() => new StorageError("read failed"));',
+    'read().catch((error) => { schedule(() => { throw new StorageError("later"); }); });',
+    // A fulfilment handler has no caught error.
+    'read().then(() => { throw new StorageError("empty"); });',
+    'read().finally(() => { throw new StorageError("closed"); });',
   ],
   invalid: [
     {
@@ -58,6 +69,41 @@ ruleTester.run('caught-error-cause', rules['caught-error-cause']!, {
     {
       code: 'try { read(); } catch (error) { throw new StorageError({ cause: () => error }); }',
       errors: [{ messageId: 'missingCause' }],
+    },
+    {
+      code: 'try { read(); } catch { throw new StorageError("read failed"); }',
+      errors: [{ messageId: 'unboundCause', data: { name: 'StorageError' } }],
+    },
+    // Without a binding the core rule cannot see built-in errors either.
+    {
+      code: 'try { read(); } catch { if (retry) throw new TypeError("read failed"); }',
+      errors: [{ messageId: 'unboundCause', data: { name: 'TypeError' } }],
+    },
+    {
+      code: 'read().catch((error) => { throw new StorageError("read failed"); });',
+      errors: [{ messageId: 'missingCause', data: { caught: 'error', name: 'StorageError' } }],
+    },
+    // No other rule covers built-in errors in a rejection handler.
+    {
+      code: 'read().catch(function (error) { throw new Error("read failed"); });',
+      errors: [{ messageId: 'missingCause', data: { caught: 'error', name: 'Error' } }],
+    },
+    // A built-in error's positional argument is its message.
+    {
+      code: 'read().catch((error) => { throw new Error(error); });',
+      errors: [{ messageId: 'missingCause' }],
+    },
+    {
+      code: 'read().catch(() => { throw new StorageError("read failed"); });',
+      errors: [{ messageId: 'unboundCause', data: { name: 'StorageError' } }],
+    },
+    {
+      code: 'read().then(use, async (reason) => { throw new StorageError("read failed", { code: "READ" }); });',
+      errors: [{ messageId: 'missingCause', data: { caught: 'reason', name: 'StorageError' } }],
+    },
+    {
+      code: 'read().then(use, () => { throw new Error("read failed"); });',
+      errors: [{ messageId: 'unboundCause', data: { name: 'Error' } }],
     },
   ],
 });

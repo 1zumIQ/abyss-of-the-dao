@@ -21,10 +21,11 @@ export function resolveDymodTrustDomain(
   let trustDomain: DymodTrustDomain;
   try {
     trustDomain = resolveWorkshopDeploymentEnvironment(environment);
-  } catch {
+  } catch (error) {
     throw new WorkshopDymodKeyConfigurationError(
       'preview',
       WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE,
+      { cause: error },
     );
   }
   return dymodTrustDomainSchema.parse(trustDomain);

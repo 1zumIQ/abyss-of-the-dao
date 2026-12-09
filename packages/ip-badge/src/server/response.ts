@@ -8,6 +8,8 @@ import {
   formatClientLocation,
   resolveClientNetwork,
 } from './client-network';
+import { failureIdHeaderEntries } from '@daoyuan/monitoring/failure-reference';
+
 import { logCheckIpFailure } from './diagnostics';
 
 const badgeMessages = defineMessages({
@@ -70,9 +72,10 @@ function renderIpBadgeResponse(request: Request): Response {
 
   let color: string;
   let message: string;
+  let failureId: string | null = null;
 
   if (!network) {
-    logCheckIpFailure({
+    failureId = logCheckIpFailure({
       event: 'check_ip_detection_failure',
       operation: 'resolve_client_network',
       ...describeClientNetworkFailure(request),
@@ -100,6 +103,7 @@ function renderIpBadgeResponse(request: Request): Response {
   const svg = badgeSvg.replace(/<image[^>]*\/>/, DAOYUAN_LOGO_VECTOR);
 
   return new Response(svg, {
-    headers: RESPONSE_HEADERS,
+    // A failed detection names its Workers Logs record.
+    headers: { ...RESPONSE_HEADERS, ...failureIdHeaderEntries(failureId) },
   });
 }

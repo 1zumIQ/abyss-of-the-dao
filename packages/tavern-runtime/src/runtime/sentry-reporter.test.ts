@@ -174,7 +174,13 @@ describe('Tavern Sentry reporter', () => {
       'workshop.field': 'worldbook-bindings',
       'workshop.reason': 'host-http-error',
       'workshop.partial': false,
+      // One user action joins the Workshop page's events by the shared tag.
+      'daoyuan.action_id': 'action_capture_1234',
+      'daoyuan.operation': 'snapshot_capture',
+      'daoyuan.stage': 'ownership-scan',
+      'daoyuan.reason': 'host-http-error',
     });
+    expect(event.tags).not.toHaveProperty('daoyuan.failure_id');
     expect(event.fingerprint).toEqual(['tavern', 'snapshot capture', 'host-http-error', '-']);
     expect(event.contexts?.diagnostics).toMatchObject({ diagnostic: error.diagnostic, partial: false });
     expect(event.contexts?.tavern_workload).toEqual({ source: 'unavailable' });
@@ -200,6 +206,8 @@ describe('Tavern Sentry reporter', () => {
       'workshop.reason': 'host-operation-timeout',
       'workshop.trace_id': 'trace_sentry_test',
       'workshop.host_operation': 'worldbook-read',
+      // Without an action, the printed host trace identifies the report.
+      'daoyuan.failure_id': 'trace_sentry_test',
     });
     expect(event.tags).not.toHaveProperty('workshop.action_id');
     expect(event.contexts?.host_evidence).toEqual({

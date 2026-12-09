@@ -1,7 +1,9 @@
 /**
  * Keeps error causes attached across custom error classes. ESLint's core
- * `preserve-caught-error` covers built-in constructors only; these rules apply
- * the same contract to the repository's own `*Error` classes.
+ * `preserve-caught-error` covers built-in constructors in a bound catch clause
+ * only; these rules apply the same contract to the repository's own `*Error`
+ * classes, to catch clauses that bind nothing, and to promise rejection
+ * handlers (`.catch(fn)` and `.then(onFulfilled, fn)`).
  */
 
 const errorClassName = /Error$/u;
@@ -44,14 +46,40 @@ function references(node, names, visitorKeys) {
   });
 }
 
-/** The caught error's name when `node` runs directly in a catch block. */
-function caughtErrorName(node, ancestors) {
+/** The method a call invokes on its receiver, such as `catch` in `promise.catch(...)`. */
+function calledMethod(call) {
+  const callee = call.callee;
+  if (callee?.type !== 'MemberExpression' || callee.computed || callee.property.type !== 'Identifier') return null;
+  return callee.property.name;
+}
+
+/** Whether `fn` is a promise rejection handler: `.catch(fn)` or `.then(onFulfilled, fn)`. */
+function isRejectionHandler(fn, parent) {
+  if (parent?.type !== 'CallExpression') return false;
+  const method = calledMethod(parent);
+  return (method === 'catch' && parent.arguments[0] === fn)
+    || (method === 'then' && parent.arguments[1] === fn);
+}
+
+/**
+ * Where `node` runs directly: a catch block or a promise rejection handler.
+ * `caught` is the bound name, or null when the clause or handler binds nothing.
+ * A nested function is its own scope, so a throw inside one has no catcher.
+ */
+function catcher(node, ancestors) {
   let child = node;
   for (let index = ancestors.length - 1; index >= 0; index--) {
     const parent = ancestors[index];
-    if (functionTypes.has(parent.type)) return null;
+    if (functionTypes.has(parent.type)) {
+      if (!isRejectionHandler(parent, ancestors[index - 1])) return null;
+      const [parameter] = parent.params;
+      if (parameter === undefined) return { caught: null, handler: true };
+      return parameter.type === 'Identifier' ? { caught: parameter.name, handler: true } : null;
+    }
     if (parent.type === 'CatchClause') {
-      return child === parent.body && parent.param?.type === 'Identifier' ? parent.param.name : null;
+      if (child !== parent.body) return null;
+      if (parent.param === null) return { caught: null, handler: false };
+      return parent.param.type === 'Identifier' ? { caught: parent.param.name, handler: false } : null;
     }
     child = parent;
   }
@@ -63,13 +91,20 @@ function caughtErrorCandidate(node, ancestors, visitorKeys) {
   const created = node.argument;
   if (created?.type !== 'NewExpression') return null;
   const name = calleeName(created.callee);
-  if (!name || !errorClassName.test(name) || builtInErrors.has(name)) return null;
-  const caught = caughtErrorName(node, ancestors);
-  if (caught === null) return null;
+  if (!name || !errorClassName.test(name)) return null;
+  const builtIn = builtInErrors.has(name);
+  const context = catcher(node, ancestors);
+  if (context === null) return null;
+  const { caught, handler } = context;
+  // Nothing binds the caught value, so nothing can carry it.
+  if (caught === null) return { created, name, caught, positionalArguments: [] };
+  // The core preserve-caught-error rule owns built-in errors in a bound catch clause.
+  if (builtIn && !handler) return null;
   const names = new Set([caught]);
   const positionalArguments = [];
   for (const [index, argument] of created.arguments.entries()) {
-    if (argument.type === 'Identifier' && argument.name === caught) positionalArguments.push(index);
+    // A built-in error's positional arguments are its message, never its cause.
+    if (!builtIn && argument.type === 'Identifier' && argument.name === caught) positionalArguments.push(index);
     if (argument.type === 'ObjectExpression' && argument.properties.some((property) => (
       propertyName(property) === 'cause' && references(property.value, names, visitorKeys)
     ))) return null;
@@ -107,11 +142,12 @@ const caughtErrorCause = {
   meta: {
     type: 'problem',
     docs: {
-      description: 'Require custom errors thrown from a catch block to carry the caught error as their cause.',
+      description: 'Require errors thrown from a catch block or promise rejection handler to carry the caught error as their cause.',
     },
     schema: [],
     messages: {
       missingCause: 'Pass the caught error `{{caught}}` to {{name}} as its cause, or disable this line with a reason.',
+      unboundCause: 'Bind the caught value and pass it to {{name}} as its cause, or disable this line with a reason.',
     },
   },
   create(context) {
@@ -121,6 +157,10 @@ const caughtErrorCause = {
         const candidate = caughtErrorCandidate(node, context.sourceCode.getAncestors(node), visitorKeys);
         if (!candidate) return;
         const { created, name, caught, positionalArguments } = candidate;
+        if (caught === null) {
+          context.report({ node: created, messageId: 'unboundCause', data: { name } });
+          return;
+        }
         const carriesCause = positionalArguments.some((index) => {
           // A constructor may take the cause positionally; its own forwarding is checked by error-options.
           const parameter = parameterName(context, created, index);

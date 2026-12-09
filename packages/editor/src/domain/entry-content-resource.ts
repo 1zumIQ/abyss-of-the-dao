@@ -36,8 +36,8 @@ export async function prepareWorkshopEntryContentResource(input: Readonly<{
   let text: string;
   try {
     text = utf8Decoder.decode(input.bytes);
-  } catch {
-    throw new WorkshopImageError('ENTRY_CONTENT_INVALID', 'Entry content is not UTF-8 text');
+  } catch (error) {
+    throw new WorkshopImageError('ENTRY_CONTENT_INVALID', 'Entry content is not UTF-8 text', { cause: error });
   }
   const options = { scriptEditingEnabled: input.scriptAuthoringEnabled };
   const imported = parseTavernJsonImportEntry(text, { ...options, type: input.resourceKind });

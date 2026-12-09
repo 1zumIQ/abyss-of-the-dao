@@ -4,7 +4,10 @@ import type {
   WorkshopFailureSubsystem,
 } from './contract';
 import { sanitizedWorkshopFailureSchema } from './contract';
-import { readWorkshopFailureId, WORKSHOP_FAILURE_ID_HEADER } from './support';
+import { setFailureIdHeaders } from '@daoyuan/monitoring/failure-reference';
+
+import { recordedWorkshopFailureId } from './sanitizer';
+import { readWorkshopFailureId } from './support';
 
 /** A completed HTTP rejection crossing a use-case boundary before any work begins. */
 export class WorkshopHttpRejection extends Error {
@@ -64,9 +67,11 @@ export function reportWorkshopHttpFailure(
         : { errorProjection: outcome.errorProjection }),
     }, request);
     const reported = sanitizedWorkshopFailureSchema.safeParse(result);
-    if (reported.success) {
+    // An error an inner owner already logged keeps that record's ID.
+    const failureId = reported.success ? reported.data.failureId : recordedWorkshopFailureId(error);
+    if (failureId !== null) {
       const headers = new Headers(outcome.response.headers);
-      headers.set(WORKSHOP_FAILURE_ID_HEADER, reported.data.failureId);
+      setFailureIdHeaders(headers, failureId, { legacyWorkshop: true });
       if (readWorkshopFailureId(headers) !== null) {
         return new Response(outcome.response.body, {
           status: outcome.response.status,

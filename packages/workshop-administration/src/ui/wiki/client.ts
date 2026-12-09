@@ -114,6 +114,7 @@ export function useWikiRun(runId: string | null) {
 
 export async function sendWikiBulkAction(command: WikiBulkCommand['data']): Promise<WikiBulkResult> {
   return (await sendWorkshopMutation({
+    report: { subsystem: 'administration', operation: 'wiki_queue_bulk' },
     pathname: `${API_ROOT}/queue/bulk`,
     body: { schemaVersion: 1, data: command } satisfies WikiBulkCommand,
     responseSchema: wikiBulkResponseSchema,
@@ -124,6 +125,7 @@ export async function sendWikiBulkAction(command: WikiBulkCommand['data']): Prom
 /** Plans, and with `apply` starts, the generation runs of one work. */
 export async function requestWikiGeneration(command: WikiGenerationCommand['data'], operationId?: string): Promise<WikiGenerationView> {
   return (await sendWorkshopMutation({
+    report: { subsystem: 'administration', operation: 'start_wiki_generation' },
     pathname: `${API_ROOT}/generation`,
     body: { schemaVersion: 1, data: command } satisfies WikiGenerationCommand,
     idempotencyKey: operationId,
@@ -134,6 +136,7 @@ export async function requestWikiGeneration(command: WikiGenerationCommand['data
 
 export async function retryWikiRun(runId: string, operationId: string): Promise<WikiGenerationView> {
   return (await sendWorkshopMutation({
+    report: { subsystem: 'administration', operation: 'retry_wiki_generation' },
     pathname: `${API_ROOT}/runs/${runId}/retry`,
     body: {},
     idempotencyKey: operationId,
@@ -175,6 +178,7 @@ export async function getWikiEntryRevision(
 
 export async function selectWikiEntryRevision(entryId: string, command: WikiEntryRevisionCommand['data']) {
   return (await sendWorkshopMutation({
+    report: { subsystem: 'administration', operation: 'revise_wiki_entry' },
     pathname: `${API_ROOT}/entries/${entryId}/revisions`,
     body: { schemaVersion: 1, data: command } satisfies WikiEntryRevisionCommand,
     responseSchema: wikiEntryRevisionMutationResponseSchema,

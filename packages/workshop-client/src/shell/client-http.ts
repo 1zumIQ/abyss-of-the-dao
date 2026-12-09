@@ -1,6 +1,8 @@
 'use client';
 import { translate, type Locale } from '@daoyuan/i18n/core';
+import { readRayIdHeader } from '@daoyuan/monitoring/failure-reference';
 import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
+import type { WorkshopFailureSubsystem } from '@daoyuan/workshop-observability/failure/contract';
 import { z } from 'zod';
 import { readWorkshopFailureId, type WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 
@@ -27,19 +29,30 @@ const mutationOutcomeUnknownMessage =
 export type WorkshopMutationFailureStage = 'not-sent' | 'transport' | 'response' | 'rejected' | 'result';
 
 export class WorkshopMutationError extends Error {
+  /** Cloudflare Ray ID of the response, which locates its Worker invocation. */
+  readonly requestId?: string;
+
   constructor(
     message: string,
     readonly status: number | null = null,
     readonly code: string | null = null,
     readonly outcomeUnknown = false,
     readonly failureId: string | null = null,
-    options?: ErrorOptions,
+    options?: ErrorOptions & Readonly<{ requestId?: string | null }>,
     readonly stage: WorkshopMutationFailureStage = outcomeUnknown && status === null ? 'transport' : 'rejected',
   ) {
     super(message, options);
     this.name = 'WorkshopMutationError';
+    if (options?.requestId !== undefined && options.requestId !== null) this.requestId = options.requestId;
   }
 }
+
+/** The owner and fixed operation name a mutation's failure is reported under. */
+export type WorkshopMutationReport = Readonly<{
+  subsystem: WorkshopFailureSubsystem;
+  /** A fixed snake_case action name, such as `decide_release`; never an ID. */
+  operation: string;
+}>;
 
 /**
  * The transport facts the shared presenter and details need. Mutation clients
@@ -150,6 +163,8 @@ export async function sendWorkshopMutation<Result>(input: Readonly<{
   idempotencyKey?: string;
   responseSchema: z.ZodType<Result>;
   operationLabel?: string;
+  /** Names the action in its failure report instead of a shared transport label. */
+  report: WorkshopMutationReport;
 }>): Promise<Result> {
   try {
     const label = input.operationLabel ?? "Workshop action";
@@ -199,7 +214,7 @@ export async function sendWorkshopMutation<Result>(input: Readonly<{
         null,
         outcomeUnknown,
         readWorkshopFailureId(response.headers),
-        { cause },
+        { cause, requestId: readRayIdHeader(response.headers) },
         'response',
       );
     }
@@ -219,7 +234,7 @@ export async function sendWorkshopMutation<Result>(input: Readonly<{
         error.success ? error.data.data.code ?? null : null,
         outcomeUnknown,
         readWorkshopFailureId(response.headers),
-        error.success ? undefined : { cause: error.error },
+        { ...(error.success ? {} : { cause: error.error }), requestId: readRayIdHeader(response.headers) },
       );
     }
 
@@ -231,15 +246,20 @@ export async function sendWorkshopMutation<Result>(input: Readonly<{
         null,
         true,
         readWorkshopFailureId(response.headers),
-        { cause: parsed.error },
+        { cause: parsed.error, requestId: readRayIdHeader(response.headers) },
         'result',
       );
     }
     return parsed.data;
   } catch (error) {
     if (error instanceof WorkshopMutationError && (error.status === null || error.status >= 500 || error.outcomeUnknown)) {
-      reportWorkshopClientFailure(error, { subsystem: 'observability', operation: 'send_mutation',
-        ...(error.failureId === null ? {} : { failureId: error.failureId }) }, { logToConsole: false });
+      reportWorkshopClientFailure(error, {
+        subsystem: input.report.subsystem,
+        operation: input.report.operation,
+        endpoint: input.pathname,
+        ...(error.failureId === null ? {} : { failureId: error.failureId }),
+        ...(error.requestId === undefined ? {} : { requestId: error.requestId }),
+      }, { logToConsole: false });
     }
     throw error;
   }

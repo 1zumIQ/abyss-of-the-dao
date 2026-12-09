@@ -1,4 +1,5 @@
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
+import { daoyuanFailureTags } from '@daoyuan/monitoring/failure-reference';
 import { parseSentryDsn, readBrowserDiagnosticContext, redactSentryEventUrlQueries } from '@daoyuan/monitoring/sentry';
 import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
@@ -286,6 +287,17 @@ export function reportWorkshopTavernErrorToSentry(report: HostFailureReport): vo
         if (field !== undefined) scope.setTag('workshop.field', field);
       }
       if (diagnostics?.partial !== undefined) scope.setTag('workshop.partial', diagnostics.partial);
+      // The shared tags: an action's reports join the Workshop page's by action
+      // ID; a report without one is identified by the trace its Console line
+      // and the copied Character Creator report print.
+      scope.setTags(daoyuanFailureTags({
+        failureId: report.actionId === undefined ? report.traceId : undefined,
+        actionId: report.actionId,
+        // Tavern operations are spaced phrases; the shared tag uses snake_case like other apps.
+        operation: report.operation.trim().replace(/\s+/gu, '_'),
+        stage: diagnostics?.diagnostic?.stage,
+        reason: report.reason,
+      }));
       scope.captureException(report.error);
     } catch {
       // Reporting cannot replace the original business result or local Console.
