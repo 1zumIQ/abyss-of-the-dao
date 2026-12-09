@@ -5,8 +5,11 @@ import { translate } from '@daoyuan/i18n/core';
 import { messages } from '../relations/messages';
 
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import useSWR from 'swr';
+import * as Effect from 'effect/Effect';
+
+import { useScopedEffect } from '@daoyuan/effect-kit/react';
 
 import { shouldWithdrawWorkshopData, WorkshopDataError } from '@daoyuan/workshop-client/data';
 
@@ -47,16 +50,17 @@ export function useDraftResolutionPreviewProjection(
   };
 }
 
+const SEARCH_DEBOUNCE = '280 millis';
+
 function useDebouncedSearchQuery(query: string): string {
   const normalized = useMemo(
     () => query.normalize('NFC').trim(),
     [query],
   );
   const [debounced, setDebounced] = useState(normalized);
-  useEffect(() => {
-    if (normalized.length < 2) return undefined;
-    const timeout = window.setTimeout(() => setDebounced(normalized), 280);
-    return () => window.clearTimeout(timeout);
+  useScopedEffect(() => {
+    if (normalized.length < 2) return Effect.void;
+    return Effect.sleep(SEARCH_DEBOUNCE).pipe(Effect.andThen(Effect.sync(() => setDebounced(normalized))));
   }, [normalized]);
   return normalized.length >= 2 && debounced === normalized ? debounced : '';
 }
