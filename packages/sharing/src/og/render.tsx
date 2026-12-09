@@ -194,6 +194,7 @@ function resolveImageUrl(origin: string, imageUrl: string | undefined): string |
   try {
     return new URL(imageUrl, origin).toString();
   } catch {
+    // A value that is no URL relative to the origin is passed through unchanged for the image renderer to judge.
     return imageUrl;
   }
 }
