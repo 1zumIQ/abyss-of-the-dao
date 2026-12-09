@@ -52,6 +52,7 @@
     "test": "pnpm test:unit && pnpm test:workflow:cloudflare",
     "test:unit": "vitest run --config vitest.config.ts",
     "test:workflow:cloudflare": "vitest run --config vitest.workers.config.ts",
+    "test:worker-entries": "tsx tooling/testing/worker-entries/probe-worker-entries.ts",
     "test:e2e:cloudflare-preview": "playwright test --config tooling/testing/browser-fixtures/cloudflare-preview/playwright.config.ts",
     "test:e2e:cloudflare-preview:default": "DAOYUAN_WORKSHOP_CLOUDFLARE_PREVIEW_FIXTURE_PATH= pnpm test:e2e:cloudflare-preview",
     "db:verify:pg17": "pnpm --filter @daoyuan/database db:verify-rebaseline && pnpm --filter @daoyuan/database db:verify-current-lineage:pg17",
