@@ -185,7 +185,10 @@ Before merging code that can show a user a failure or fail a background run:
     failures). A declared failure is mapped by `onFailure`, never treated as a
     defect; interruption is never reported.
 11. A new Worker export goes through its app's entry wrapper; the export test
-    names its kind.
+    names its kind. After `pnpm build:cloudflare`,
+    `pnpm --filter @daoyuan/workshop test:worker-entries` boots both built
+    Workers in workerd and constructs every Durable Object and Agent, starts
+    every Workflow and calls every entrypoint; add a new entrypoint to its list.
 
 ## Capability and delivery ownership
 
