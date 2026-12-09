@@ -264,7 +264,8 @@
       "rules": {
         "preserve-caught-error": "error",
         "daoyuan-errors/error-options": "error",
-        "daoyuan-errors/no-silent-swallow": "error"
+        "daoyuan-errors/no-silent-swallow": "error",
+        "daoyuan-errors/explained-effect-discard": "error"
       }
     },
     {
@@ -282,7 +283,9 @@
     },
     {
       "files": [
-        "packages/effect-kit/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"
+        "packages/effect-kit/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
+        "tooling/daoyuan-ops-cli/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
+        "tooling/dev/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"
       ],
       "excludeFiles": [
         "**/*.test.{js,jsx,mjs,ts,tsx,mts,cts}",
@@ -294,7 +297,9 @@
     },
     {
       "files": [
-        "packages/effect-kit/src/timer-port.ts"
+        "packages/effect-kit/src/timer-port.ts",
+        "tooling/daoyuan-ops-cli/src/kernel/testing/fixture-operation.ts",
+        "tooling/daoyuan-ops-cli/src/kernel/testing/scripted-daoyuan.mjs"
       ],
       "rules": {
         "daoyuan-effect/no-raw-timers": "off"

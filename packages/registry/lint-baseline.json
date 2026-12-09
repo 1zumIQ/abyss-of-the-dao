@@ -9,7 +9,7 @@
     "src/ui/client/directory/DirectoryOrderReveal.test.tsx": 3,
     "src/ui/client/opening-directory-bridge.test.ts": 14,
     "src/ui/client/session/WorkshopConsumerRegistryProvider.test.tsx": 5,
-    "src/ui/client/use-package-download-counts.test.tsx": 10
+    "src/ui/client/use-package-download-counts.test.tsx": 11
   },
   "daoyuan-errors/no-silent-swallow": {
     "src/client/authenticated-resource-reader.ts": 2,

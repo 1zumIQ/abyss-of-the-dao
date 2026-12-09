@@ -1,5 +1,6 @@
 {
   "daoyuan-effect/no-patched-time": {
+    "src/authoring/ui/api/client.test.ts": 3,
     "src/authoring/ui/api/entry-content-upload.test.ts": 4,
     "src/authoring/ui/dashboard/AuthoringDashboard.test.tsx": 4,
     "src/authoring/ui/editor/AuthoringIssues.test.tsx": 3,

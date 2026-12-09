@@ -180,10 +180,14 @@ Lint keeps finished work finished ([native linting](./native-linting.md#effect-m
 has the details):
 
 - `daoyuan-effect/no-barrel-import`: never `from 'effect'`, in any file.
-- `daoyuan-effect/run-through-kit`: no `Effect.run*` outside the kit and tests.
+- `daoyuan-effect/run-through-kit`: no `Effect.run*` or `ManagedRuntime`
+  outside the kit and tests.
 - `daoyuan-effect/no-patched-time`: no Vitest fake timers or `vi.setSystemTime`.
 - `daoyuan-errors/no-silent-swallow`: no empty or comment-only `catch`, no
   rejection handler that returns nothing, in production code.
+- `daoyuan-errors/explained-effect-discard`: `Effect.ignore`, or a `catch*`
+  handler that only returns `Effect.void`, needs a comment directly above it
+  saying why losing the failure is correct.
 - `daoyuan-effect/no-raw-timers`: no platform timers in a workspace that has
   opted in.
 

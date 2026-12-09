@@ -50,11 +50,12 @@ function references(node, names, visitorKeys) {
   });
 }
 
-/** The method a call invokes on its receiver, such as `catch` in `promise.catch(...)`. */
+/** The method a call invokes on its receiver, such as `catch` in `promise.catch(...)` or `promise['catch'](...)`. */
 function calledMethod(call) {
   const callee = call.callee;
-  if (callee?.type !== 'MemberExpression' || callee.computed || callee.property.type !== 'Identifier') return null;
-  return callee.property.name;
+  if (callee?.type !== 'MemberExpression') return null;
+  if (!callee.computed) return callee.property.type === 'Identifier' ? callee.property.name : null;
+  return callee.property.type === 'Literal' && typeof callee.property.value === 'string' ? callee.property.value : null;
 }
 
 /** Whether `fn` is a promise rejection handler: `.catch(fn)` or `.then(onFulfilled, fn)`. */
@@ -305,6 +306,13 @@ const errorOptions = {
   },
 };
 
+/** A statement that does nothing with a failure: `;` or `void error;`. */
+function isInert(statement) {
+  return statement.type === 'EmptyStatement'
+    || (statement.type === 'ExpressionStatement' && statement.expression.type === 'UnaryExpression'
+      && statement.expression.operator === 'void' && statement.expression.argument.type === 'Identifier');
+}
+
 /** Whether an expression evaluates to nothing: `undefined`, `null` or `void x`. */
 function isNothing(node) {
   return (node.type === 'Identifier' && node.name === 'undefined')
@@ -323,7 +331,7 @@ function discardsRejection(handler) {
   if (handler.type !== 'ArrowFunctionExpression' && handler.type !== 'FunctionExpression') return false;
   if (handler.body.type !== 'BlockStatement') return isNothing(handler.body);
   return handler.body.body.every((statement) => (
-    statement.type === 'EmptyStatement'
+    isInert(statement)
     || (statement.type === 'ReturnStatement' && (statement.argument === null || isNothing(statement.argument)))
   ));
 }
@@ -348,7 +356,7 @@ const noSilentSwallow = ratchetRule({
   create(_context, report) {
     return {
       CatchClause(node) {
-        if (node.body.body.length === 0) report({ node, messageId: 'emptyCatch' });
+        if (node.body.body.every(isInert)) report({ node, messageId: 'emptyCatch' });
       },
       CallExpression(node) {
         const method = calledMethod(node);
@@ -359,12 +367,106 @@ const noSilentSwallow = ratchetRule({
   },
 });
 
+const effectCatchers = new Set([
+  'catch', 'catchCause', 'catchCauseFilter', 'catchCauseIf', 'catchDefect', 'catchEager', 'catchFilter', 'catchIf',
+  'catchNoSuchElement', 'catchReason', 'catchReasons', 'catchTag', 'catchTags',
+]);
+const effectIgnores = new Set(['ignore', 'ignoreCause']);
+
+function memberName(member) {
+  if (member.type !== 'MemberExpression') return null;
+  if (!member.computed) return member.property.type === 'Identifier' ? member.property.name : null;
+  return member.property.type === 'Literal' && typeof member.property.value === 'string' ? member.property.value : null;
+}
+
+/**
+ * Flags Effect code that drops a failure without saying why: `Effect.ignore`,
+ * and a `catch*` handler that only returns `Effect.void` or
+ * `Effect.succeed(undefined)`. The guide requires a comment with the reason
+ * losing the failure is correct; a comment on the line directly above the
+ * call (or above its statement) is that reason.
+ */
+const explainedEffectDiscard = {
+  meta: {
+    type: 'problem',
+    docs: { description: 'Require a reason beside every Effect that discards a failure.' },
+    schema: [],
+    messages: {
+      discard: '`{{name}}` discards a failure. Handle or log it, or put a comment directly above that says why losing it is correct (docs/development/effect.md#failures).',
+    },
+  },
+  create(context) {
+    const { sourceCode } = context;
+    // Names bound to the Effect module, and `ignore`-style functions imported by name.
+    const namespaces = new Set();
+    const ignores = new Map();
+    let comments;
+    const explained = (node) => {
+      comments ??= sourceCode.getAllComments();
+      let statement = node;
+      while (statement.parent && !/Statement$|Declaration$/u.test(statement.type)) statement = statement.parent;
+      const lines = new Set([node.loc.start.line - 1, statement.loc.start.line - 1]);
+      return comments.some((comment) => lines.has(comment.loc.end.line) && !/^\s*oxlint-/u.test(comment.value));
+    };
+    const isEffect = (node) => node?.type === 'Identifier' && namespaces.has(node.name);
+    /** `Effect.void`, `Effect.succeed()` or `Effect.succeed(undefined)`. */
+    const isVoidEffect = (node) => {
+      if (node?.type === 'MemberExpression') return isEffect(node.object) && memberName(node) === 'void';
+      if (node?.type !== 'CallExpression' || node.callee.type !== 'MemberExpression') return false;
+      if (!isEffect(node.callee.object) || memberName(node.callee) !== 'succeed') return false;
+      const [value] = node.arguments;
+      return value === undefined || isNothing(value);
+    };
+    const discardsFailure = (handler) => {
+      if (handler?.type !== 'ArrowFunctionExpression' && handler?.type !== 'FunctionExpression') return false;
+      if (handler.body.type !== 'BlockStatement') return isVoidEffect(handler.body);
+      const [only, ...rest] = handler.body.body;
+      return rest.length === 0 && only?.type === 'ReturnStatement' && isVoidEffect(only.argument);
+    };
+    const report = (node, name) => {
+      if (!explained(node)) context.report({ node, messageId: 'discard', data: { name } });
+    };
+    return {
+      ImportDeclaration(node) {
+        const source = node.source.value;
+        if (source !== 'effect/Effect' && source !== 'effect') return;
+        for (const specifier of node.specifiers) {
+          if (source === 'effect/Effect' && specifier.type === 'ImportNamespaceSpecifier') namespaces.add(specifier.local.name);
+          if (specifier.type !== 'ImportSpecifier') continue;
+          const imported = specifier.imported.type === 'Identifier' ? specifier.imported.name : specifier.imported.value;
+          if (source === 'effect' && imported === 'Effect') namespaces.add(specifier.local.name);
+          if (source === 'effect/Effect' && effectIgnores.has(imported)) ignores.set(specifier.local.name, imported);
+        }
+      },
+      MemberExpression(node) {
+        const name = memberName(node);
+        if (isEffect(node.object) && name !== null && effectIgnores.has(name)) report(node, `Effect.${name}`);
+      },
+      Identifier(node) {
+        const imported = ignores.get(node.name);
+        if (imported === undefined || node.parent?.type === 'ImportSpecifier') return;
+        if (node.parent?.type === 'MemberExpression' && node.parent.property === node && !node.parent.computed) return;
+        report(node, `Effect.${imported}`);
+      },
+      CallExpression(node) {
+        const name = node.callee.type === 'MemberExpression' && isEffect(node.callee.object) ? memberName(node.callee) : null;
+        if (name === null || !effectCatchers.has(name)) return;
+        const handlers = node.arguments.flatMap((argument) => (argument.type === 'ObjectExpression'
+          ? argument.properties.map((property) => (property.type === 'Property' ? property.value : null))
+          : [argument]));
+        if (handlers.some(discardsFailure)) report(node, `Effect.${name}`);
+      },
+    };
+  },
+};
+
 export const errorCausePlugin = {
   meta: { name: 'daoyuan-errors' },
   rules: {
     'caught-error-cause': caughtErrorCause,
     'error-options': errorOptions,
     'no-silent-swallow': noSilentSwallow,
+    'explained-effect-discard': explainedEffectDiscard,
   },
 };
 

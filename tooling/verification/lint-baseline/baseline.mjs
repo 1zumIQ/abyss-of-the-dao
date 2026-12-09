@@ -13,6 +13,10 @@
  * by `checkBaselineEntries`, which the lint runner calls, because no rule ever
  * visits them. `pnpm lint:baseline` prunes stale entries; see
  * docs/development/native-linting.md.
+ *
+ * Files outside every workspace (root files such as `playwright.config.ts`,
+ * which E2E's lint reaches) have no baseline: their violations always fail,
+ * and a `lint-baseline.json` at the repository root is rejected.
  */
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -90,6 +94,7 @@ function createBaselineLookup(repoRoot = defaultRepoRoot) {
     if (relative.startsWith('../') || path.isAbsolute(relative)) return { counts: {}, key: relative };
     patterns ??= workspacePatterns(repoRoot);
     const workspace = owningWorkspace(relative, patterns, repoRoot);
+    if (workspace === '.') return { counts: {}, key: relative, workspace };
     if (!baselines.has(workspace)) baselines.set(workspace, readBaseline(path.join(repoRoot, workspace)));
     const key = workspace === '.' ? relative : relative.slice(workspace.length + 1);
     return { counts: baselines.get(workspace), key, workspace };
@@ -226,9 +231,12 @@ function withinTargets(file, targets) {
  * positional arguments, relative to `workspaceDir`). Returns one message per
  * stale entry.
  */
-export function checkBaselineEntries(workspaceDir, targets) {
+export function checkBaselineEntries(workspaceDir, targets, repoRoot = defaultRepoRoot) {
   const baseline = readBaseline(workspaceDir);
   const problems = [];
+  if (existsSync(path.join(repoRoot, baselineFileName))) {
+    problems.push(`${baselineFileName} at the repository root is not allowed: files outside a workspace cannot be baselined. Fix their violations and delete it.`);
+  }
   const relativeTargets = targets.map((target) => path.relative(workspaceDir, path.resolve(workspaceDir, target))
     .split(path.sep).join('/') || '.');
   for (const [rule, files] of Object.entries(baseline)) {

@@ -76,6 +76,17 @@ tester.run('run-through-kit', native(effectRules['run-through-kit']), {
       code: "import { Effect } from 'effect';\nEffect.runSync(program);",
       errors: [{ messageId: 'run', data: { name: 'Effect.runSync' } }],
     },
+    {
+      code: "import * as E from 'effect/Effect';\nconst { runFork, runPromise: run } = E;",
+      errors: [{ messageId: 'run', data: { name: 'Effect.runFork' } }, { messageId: 'run', data: { name: 'Effect.runPromise' } }],
+    },
+    { code: "export { runSync } from 'effect/Effect';", errors: [{ messageId: 'run', data: { name: 'Effect.runSync' } }] },
+    { code: "export * as Eff from 'effect/Effect';", errors: [{ messageId: 'reexport' }] },
+    { code: "export * from 'effect/Effect';", errors: [{ messageId: 'reexport' }] },
+    // A runtime runs Effects too: `ManagedRuntime.make(layer).runPromise(...)`.
+    { code: "import * as ManagedRuntime from 'effect/ManagedRuntime';", errors: [{ messageId: 'runtime' }] },
+    { code: "import { ManagedRuntime } from 'effect';", errors: [{ messageId: 'runtime' }] },
+    { code: "const runtime = await import('effect/ManagedRuntime');", errors: [{ messageId: 'runtime' }] },
   ],
 });
 
@@ -87,6 +98,10 @@ tester.run('no-raw-timers', native(effectRules['no-raw-timers']), {
     'timers.setTimeout(callback, 5);',
     'let handle: ReturnType<typeof setTimeout> | undefined;',
     'requestAnimationFrame(draw);',
+    // A port's members name timers; they start none.
+    'type Port = { setTimeout(callback: () => void, delay: number): number; clearTimeout: (handle: number) => void };',
+    'interface Port { setInterval(callback: () => void): number }',
+    "import { setTimeout } from './timer-port';",
   ],
   invalid: [
     { code: 'setTimeout(callback, 5);', errors: [{ messageId: 'timer', data: { name: 'setTimeout' } }] },
@@ -96,6 +111,10 @@ tester.run('no-raw-timers', native(effectRules['no-raw-timers']), {
     { code: 'window.clearTimeout(handle);', errors: [{ messageId: 'timer' }] },
     { code: 'const later = setTimeout;', errors: [{ messageId: 'timer' }] },
     { code: 'await fetch(url, { signal: AbortSignal.timeout(5_000) });', errors: [{ messageId: 'timer', data: { name: 'AbortSignal.timeout' } }] },
+    { code: "import { setTimeout } from 'node:timers/promises';\nawait setTimeout(5);", errors: [{ messageId: 'timer', data: { name: 'node:timers/promises' } }] },
+    { code: "import { setTimeout as sleep } from 'timers/promises';", errors: [{ messageId: 'timer' }] },
+    { code: "import { setInterval } from 'node:timers';", errors: [{ messageId: 'timer', data: { name: 'node:timers' } }] },
+    { code: 'const { setTimeout: later } = globalThis;', errors: [{ messageId: 'timer', data: { name: 'globalThis.setTimeout' } }] },
   ],
 });
 
@@ -104,6 +123,8 @@ tester.run('no-patched-time', native(effectRules['no-patched-time']), {
     { code: "const test = makeTestRunner();\nawait test.advance('5 seconds');", options: noBaseline },
     { code: 'vi.fn(); vi.mock("./clock");', options: noBaseline },
     { code: 'clock.useFakeTimers();', options: noBaseline },
+    { code: "vi.spyOn(api, 'now');", options: noBaseline },
+    { code: "vi.spyOn(Date, 'parse');", options: noBaseline },
   ],
   invalid: [
     {
@@ -118,6 +139,14 @@ tester.run('no-patched-time', native(effectRules['no-patched-time']), {
     },
     // A workspace's baseline holds no entry for the tester's virtual file.
     { code: 'vi.useFakeTimers({ shouldAdvanceTime: true });', errors: [{ messageId: 'patched' }] },
+    { code: "import { vi as v } from 'vitest';\nv.useFakeTimers();", options: noBaseline, errors: [{ messageId: 'patched' }] },
+    { code: 'vitest.setSystemTime(0);', options: noBaseline, errors: [{ messageId: 'patched', data: { name: 'setSystemTime' } }] },
+    { code: 'const { setSystemTime, fn } = vi;', options: noBaseline, errors: [{ messageId: 'patched', data: { name: 'setSystemTime' } }] },
+    ...['Date', 'performance', 'globalThis.performance'].map((clock) => ({
+      code: `vi.spyOn(${clock}, 'now').mockReturnValue(0);`,
+      options: noBaseline,
+      errors: [{ messageId: 'spied' }],
+    })),
   ],
 });
 
@@ -137,6 +166,8 @@ tester.run('no-silent-swallow', native(errorRules['no-silent-swallow']), {
     { code: 'try { read(); } catch (error) {}', options: noBaseline, errors: [{ messageId: 'emptyCatch' }] },
     // A comment explains a swallow to a reader, never to telemetry.
     { code: 'try { read(); } catch {\n  // Storage may be unavailable.\n}', options: noBaseline, errors: [{ messageId: 'emptyCatch' }] },
+    { code: 'try { read(); } catch (error) { void error; }', options: noBaseline, errors: [{ messageId: 'emptyCatch' }] },
+    { code: 'try { read(); } catch { ; }', options: noBaseline, errors: [{ messageId: 'emptyCatch' }] },
     ...[
       'read().catch(() => undefined);',
       'read().catch(() => null);',
@@ -147,7 +178,39 @@ tester.run('no-silent-swallow', native(errorRules['no-silent-swallow']), {
       'read().catch(noop);',
       'read().catch(utils.noop);',
       'read().then(use, () => undefined);',
+      "read()['catch'](() => {});",
+      'read().catch((error) => { void error; });',
     ].map((code) => ({ code, options: noBaseline, errors: [{ messageId: 'emptyHandler' }] })),
+  ],
+});
+
+tester.run('explained-effect-discard', native(errorRules['explained-effect-discard']), {
+  valid: [
+    "import * as Effect from 'effect/Effect';\nconst saved = save.pipe(Effect.catch((error) => Effect.logWarning('save failed', error)));",
+    "import * as Effect from 'effect/Effect';\nconst saved = save.pipe(Effect.catchTag('Offline', () => Effect.succeed(cached)));",
+    // A reason directly above the call, or above its statement, keeps the discard.
+    "import * as Effect from 'effect/Effect';\nconst closed = close.pipe(\n  // The port is already gone; nobody is left to tell.\n  Effect.ignore,\n);",
+    "import * as Effect from 'effect/Effect';\n// A best-effort flush on unload: the page is closing.\nconst flushed = flush.pipe(Effect.catch(() => Effect.void));",
+    "const ignored = list.ignore;",
+  ],
+  invalid: [
+    { code: "import * as Effect from 'effect/Effect';\nconst closed = close.pipe(Effect.ignore);", errors: [{ messageId: 'discard', data: { name: 'Effect.ignore' } }] },
+    { code: "import { ignoreCause } from 'effect/Effect';\nconst closed = close.pipe(ignoreCause);", errors: [{ messageId: 'discard', data: { name: 'Effect.ignoreCause' } }] },
+    ...[
+      'Effect.catch(() => Effect.void)',
+      'Effect.catchCause(() => Effect.succeed(undefined))',
+      'Effect.catchDefect(() => { return Effect.void; })',
+      "Effect.catchTag('Offline', () => Effect.void)",
+      'Effect.catchTags({ Offline: () => Effect.succeed(), Closed: () => Effect.succeed(1) })',
+    ].map((call) => ({
+      code: `import * as Effect from 'effect/Effect';\nconst saved = save.pipe(${call});`,
+      errors: [{ messageId: 'discard' }],
+    })),
+    // A comment elsewhere is not the reason for this discard.
+    {
+      code: "import * as Effect from 'effect/Effect';\n// Saves the draft.\n\nconst saved = save.pipe(Effect.ignore);",
+      errors: [{ messageId: 'discard' }],
+    },
   ],
 });
 
@@ -235,6 +298,16 @@ describe('baseline entries the rules never visit', () => {
   });
 });
 
+describe('a repository-root baseline', () => {
+  it('is rejected, since files outside a workspace cannot be baselined', () => {
+    const root = fixtureRepo({ 'packages/a/package.json': '{}', 'lint-baseline.json': '{}\n' });
+
+    expect(checkBaselineEntries(path.join(root, 'packages/a'), ['src'], root)).toEqual([
+      expect.stringContaining('at the repository root is not allowed'),
+    ]);
+  });
+});
+
 describe('the baseline owner', () => {
   it('is the listed workspace that contains the file, or the root', () => {
     const root = fixtureRepo({ 'packages/a/package.json': '{}', 'e2e/package.json': '{}' });
@@ -313,6 +386,17 @@ describe('pnpm lint:baseline', () => {
     expect(readFixtureBaseline(root)).toEqual({
       'daoyuan-effect/no-patched-time': { 'src/improved.test.ts': 1, 'src/new.test.ts': 2 },
     });
+  });
+
+  it('refuses to record violations in a file outside every workspace', () => {
+    const root = staleTree();
+    // E2E-style: a workspace's lint reaches a root file.
+    writeFileSync(path.join(root, `${workspace}/package.json`), lintScript('src ../../root.test.ts'));
+    writeFileSync(path.join(root, 'root.test.ts'), fakeTimers(1));
+
+    expect(() => updateBaselines({ repoRoot: root, mode: 'add', sourceConfig: repositoryConfig }))
+      .toThrow(/outside a workspace cannot be baselined.*root\.test\.ts/u);
+    expect(existsSync(path.join(root, 'lint-baseline.json'))).toBe(false);
   });
 
   it('removes a baseline file that has nothing left', () => {
