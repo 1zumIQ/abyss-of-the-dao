@@ -1,3 +1,5 @@
+import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
+
 import { WorkshopBootstrapError } from './bootstrap-error';
 import {
   findAccessibleParentWindow,
@@ -33,6 +35,7 @@ import { resolveWorkshopTavernCharacterRefresh, type WorkshopTavernCharacterRefr
 import { createHostOperationScope } from '../host-operations/scope';
 import { workshopTavernFailureReporter } from '../runtime/console-diagnostics';
 import { showWorkshopBootstrapFailure } from './bootstrap-notice';
+import { pageTimers } from './page-timers';
 
 const CONTROLLER_READY_TIMEOUT_MS = 20_000;
 const CONTROLLER_LOAD_KEY = Symbol.for('@daoyuan/workshop/tavern/controller-load');
@@ -52,6 +55,7 @@ type ControllerLoad = Readonly<{
   owner: 'daoyuan-workshop';
   registration: WorkshopTavernRuntimeRegistration;
   completion: Promise<DaoyuanWorkshopRuntime>;
+  /** On the Tavern page's `performance.now()` clock, which every runner shares. */
   deadline?: number;
   expire?(error: Error): void;
 }>;
@@ -78,6 +82,12 @@ type BootstrapOptions = Readonly<{
   moduleUrl: string;
   registration: WorkshopTavernRuntimeRegistration;
   initializeGlobal: unknown;
+  /**
+   * The clock of the controller-ready deadline; tests pass virtual timers.
+   * Defaults to the Tavern page's own timers, whose clock the shared load
+   * record's deadline is on.
+   */
+  timers?: TimerPort;
 }>;
 
 type InitializeGlobal = (name: string, value: unknown) => void;
@@ -147,6 +157,7 @@ function loadController(
   moduleUrl: string,
   registration: WorkshopTavernRuntimeRegistration,
   runners: Runner[],
+  timers: TimerPort,
 ): ControllerLoad {
   const HostPromise = (page as Window & { Promise: PromiseConstructor }).Promise;
   let resolve!: (runtime: DaoyuanWorkshopRuntime) => void;
@@ -155,7 +166,7 @@ function loadController(
     resolve = onReady;
     reject = onFailure;
   });
-  const deadline = page.performance.now() + CONTROLLER_READY_TIMEOUT_MS;
+  const deadline = timers.now() + CONTROLLER_READY_TIMEOUT_MS;
   let expired = false;
   const expire = (error: unknown = new WorkshopBootstrapError('controller-timeout', 'DaoYuan Workshop controller did not become ready')) => {
     expired = true;
@@ -164,7 +175,7 @@ function loadController(
   const complete = (controller: ControllerModule) => {
     if (expired || readWorkshopTavernGlobal(page, CONTROLLER_LOAD_KEY) !== record) return;
     // A detached runner's timeout may never fire. The parent clock survives it.
-    if (page.performance.now() >= deadline) {
+    if (timers.now() >= deadline) {
       expire();
       return;
     }
@@ -211,8 +222,8 @@ function loadController(
   };
   const record = Object.freeze({ owner: 'daoyuan-workshop' as const, registration, completion, deadline, expire });
   Object.defineProperty(page, CONTROLLER_LOAD_KEY, { value: record, configurable: true });
-  const timeout = page.setTimeout(expire, CONTROLLER_READY_TIMEOUT_MS);
-  void completion.then(() => page.clearTimeout(timeout), () => page.clearTimeout(timeout));
+  const timeout = timers.setTimeout(() => { expire(); }, CONTROLLER_READY_TIMEOUT_MS);
+  void completion.then(() => timers.clearTimeout(timeout), () => timers.clearTimeout(timeout));
   try {
     // The outcome arrives from the parent's own task, so it settles the shared
     // load even after the initiating runner has left. A controller that cannot
@@ -239,9 +250,9 @@ function loadController(
 }
 
 /** Each live runner enforces the shared deadline, or its own wait limit for a historical load. */
-async function joinControllerLoad(page: Window, load: ControllerLoad): Promise<DaoyuanWorkshopRuntime> {
-  const remaining = load.deadline === undefined ? CONTROLLER_READY_TIMEOUT_MS : load.deadline - page.performance.now();
-  let timeout: number | undefined;
+async function joinControllerLoad(load: ControllerLoad, timers: TimerPort): Promise<DaoyuanWorkshopRuntime> {
+  const remaining = load.deadline === undefined ? CONTROLLER_READY_TIMEOUT_MS : load.deadline - timers.now();
+  let timeout: unknown;
   try {
     return await Promise.race([
       load.completion,
@@ -252,11 +263,11 @@ async function joinControllerLoad(page: Window, load: ControllerLoad): Promise<D
           reject(error);
         };
         if (remaining <= 0) expire();
-        else timeout = page.setTimeout(expire, Math.ceil(remaining));
+        else timeout = timers.setTimeout(expire, Math.ceil(remaining));
       }),
     ]);
   } finally {
-    page.clearTimeout(timeout);
+    if (timeout !== undefined) timers.clearTimeout(timeout);
   }
 }
 
@@ -282,6 +293,7 @@ export async function bootstrapWorkshopTavern(
   }
 
   const page: WorkshopPage = targetWindow;
+  const timers = options.timers ?? pageTimers(page);
   const inspectPage = () => {
     const load = pendingLoad(page);
     if (load && !sameWorkshopTavernRegistration(load.registration, registration)) {
@@ -330,13 +342,13 @@ export async function bootstrapWorkshopTavern(
     if (!runners.includes(runner)) throw new WorkshopRuntimeAdmissionError('disposed');
   };
   try {
-    const refresh = await resolveWorkshopTavernCharacterRefresh(options.sourceWindow, page);
+    const refresh = await resolveWorkshopTavernCharacterRefresh(options.sourceWindow, page, timers);
     requireLive();
     let { runtime, load } = inspectPage();
     if (resident && runtime !== resident) throw new WorkshopRuntimeAdmissionError('foreign');
     runner.refresh = refresh;
-    if (!runtime && !load) load = loadController(page, options.moduleUrl, registration, runners);
-    if (load) runtime = await joinControllerLoad(page, load);
+    if (!runtime && !load) load = loadController(page, options.moduleUrl, registration, runners, timers);
+    if (load) runtime = await joinControllerLoad(load, timers);
     requireLive();
     const lifecycle = runtime && installedHost(page, registration);
     if (!lifecycle || lifecycle.runtime !== runtime) throw new WorkshopRuntimeAdmissionError('foreign');

@@ -252,12 +252,22 @@ describe('Tavern frame Worldbook writer', () => {
 
     const throwing = { reloadWorldInfoEditor: () => { throw new Error('editor closed'); } };
     expect(() => connectTavernFrame(tavernFrame(throwing).window).requestWorldbookEditorReload('book')).not.toThrow();
-    const rejecting = { reloadWorldInfoEditor: async () => { throw new Error('editor closed'); } };
+    // The host's rejection is delivered through a thenable, so the test can wait
+    // until it was delivered; left unobserved, it would fail the run.
+    let delivered!: () => void;
+    const rejectionDelivered = new Promise<void>((resolve) => { delivered = resolve; });
+    const rejecting = {
+      reloadWorldInfoEditor: () => ({
+        then: (_onFulfilled: unknown, onRejected: (reason: unknown) => void) => {
+          onRejected(new Error('editor closed'));
+          delivered();
+        },
+      }),
+    };
     expect(() => connectTavernFrame(tavernFrame(rejecting).window).requestWorldbookEditorReload('book')).not.toThrow();
     expect(() => connectTavernFrame(tavernFrame({}).window).requestWorldbookEditorReload('book')).not.toThrow();
     expect(() => connectTavernFrame(tavernFrame(null).window).requestWorldbookEditorReload('book')).not.toThrow();
-    // An unobserved rejection would fail the run here.
-    await new Promise<void>((resolve) => { setTimeout(resolve, 0); });
+    await rejectionDelivered;
   });
 });
 

@@ -389,14 +389,22 @@ describe('Workshop Tavern controller character scripts', () => {
     },
   );
 
+  /**
+   * Makes a change in Helper and waits until its settings watcher has put the
+   * change into the loaded card, whose save request then stays in flight.
+   */
+  async function changeLoadedCard(host: ReturnType<typeof scriptHarness>['host'], change: () => void) {
+    const loaded = host.editor.field.value;
+    change();
+    await vi.waitFor(() => expect(host.editor.field.value).not.toBe(loaded));
+  }
+
   it('refuses to write over an unsaved Helper change and reports it as stale', async () => {
     const { adapter, host, harness } = scriptHarness({ tavernHelper: unrelatedSettings });
     const initial = await capture(harness);
     const prepared = await prepare(harness, scriptPlan(initial.snapshotId, [{ index: 0 }]));
     const release = host.helper.holdSaves();
-    host.helper.replaceScriptData(unrelatedId, { notes: ['unsaved'] });
-    await Promise.resolve();
-    await Promise.resolve();
+    await changeLoadedCard(host, () => host.helper.replaceScriptData(unrelatedId, { notes: ['unsaved'] }));
 
     await harness.send(applyPreparedMessage(prepared.previewId, 'action_scripts_unsaved_01'));
     release();
@@ -413,9 +421,7 @@ describe('Workshop Tavern controller character scripts', () => {
     const initial = await capture(harness);
     const prepared = await prepare(harness, scriptPlan(initial.snapshotId, [{ index: 0 }]));
     const release = host.helper.holdSaves();
-    host.helper.setEnabled(unrelatedId, false);
-    await Promise.resolve();
-    await Promise.resolve();
+    await changeLoadedCard(host, () => host.helper.setEnabled(unrelatedId, false));
 
     await harness.send(applyPreparedMessage(prepared.previewId, 'action_scripts_unsynchronized_01'));
     const terminal = harness.emitted.at(-1);
@@ -486,9 +492,7 @@ describe('Workshop Tavern controller character scripts', () => {
     const initial = await capture(harness);
     const prepared = await prepare(harness, scriptPlan(initial.snapshotId, [{ index: 0 }]));
     const release = host.helper.holdSaves();
-    host.helper.setEnabled(unrelatedId, false);
-    await Promise.resolve();
-    await Promise.resolve();
+    await changeLoadedCard(host, () => host.helper.setEnabled(unrelatedId, false));
 
     const { terminal, reported } = await applyPrepared(harness, prepared.previewId, 'action_scripts_no_evidence_01');
     release();

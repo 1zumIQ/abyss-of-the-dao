@@ -4,6 +4,7 @@ import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 import { ZodError } from 'zod';
 
+import { createVirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
 import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '@daoyuan/domain/tavern';
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 
@@ -387,59 +388,67 @@ describe('SillyTavern Workshop adapter', () => {
     ['getWorldbook', 'worldbook-control-entry'],
     ['getCharWorldbookNames', 'worldbook-bindings'],
   ] as const)('identifies an unsettled %s read at the 30 second host deadline', async (hostOperation, field) => {
-    vi.useFakeTimers();
-    try {
-      const adapter = createSillyTavernWorkshopAdapter({
-        ...createHost({ 'DaoYuan Workshop · unreadable': [] }),
-        [hostOperation]: () => new Promise<never>(() => undefined),
-      });
-      let settled = false;
-      const outcome = Promise.allSettled([adapter.scanOwnership()]).then((result) => {
-        settled = true;
-        return result;
-      });
+    const timers = createVirtualTimers();
+    let stalled!: (signal: AbortSignal) => void;
+    const read = new Promise<AbortSignal>((resolve) => { stalled = resolve; });
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...createHost({ 'DaoYuan Workshop · unreadable': [] }),
+      // Never answers; the options that come last carry the read's signal.
+      [hostOperation]: (...args: unknown[]) => {
+        stalled((args.at(-1) as { signal: AbortSignal }).signal);
+        return new Promise<never>(() => undefined);
+      },
+    }, { timers: timers.port });
+    const outcome = Promise.allSettled([adapter.scanOwnership()]);
+    // The deadline is armed before the host is asked.
+    const signal = await read;
 
-      await vi.advanceTimersByTimeAsync(29_999);
-      expect(settled).toBe(false);
-      await vi.advanceTimersByTimeAsync(1);
+    timers.advance(29_999);
+    expect(signal.aborted).toBe(false);
+    timers.advance(1);
+    expect(signal.aborted).toBe(true);
 
-      expect(await outcome).toEqual([{
-        status: 'rejected', reason: expect.objectContaining({
-          code: 'WORKSHOP_TAVERN_ADAPTER_INCOMPATIBLE',
-          message: expect.stringContaining('operation timed out'),
-          diagnostic: { stage: 'ownership-scan', field, reason: 'host-operation-timeout' },
-          cause: expect.objectContaining({
-            hostOperation, timeoutMs: 30_000, elapsedMs: 30_000,
-            ...(hostOperation === 'getWorldbook' ? { worldbookName: 'DaoYuan Workshop · unreadable' } : {}),
-          }),
+    expect(await outcome).toEqual([{
+      status: 'rejected', reason: expect.objectContaining({
+        code: 'WORKSHOP_TAVERN_ADAPTER_INCOMPATIBLE',
+        message: expect.stringContaining('operation timed out'),
+        diagnostic: { stage: 'ownership-scan', field, reason: 'host-operation-timeout' },
+        cause: expect.objectContaining({
+          hostOperation, timeoutMs: 30_000, elapsedMs: 30_000,
+          ...(hostOperation === 'getWorldbook' ? { worldbookName: 'DaoYuan Workshop · unreadable' } : {}),
         }),
-      }]);
-    } finally {
-      vi.useRealTimers();
-    }
+      }),
+    }]);
   });
 
   it('reports how late the deadline timer fired, to tell a blocked page from a slow host', async () => {
-    vi.useFakeTimers();
-    try {
-      const adapter = createSillyTavernWorkshopAdapter({
-        ...createHost({ 'DaoYuan Workshop · unreadable': [] }),
-        getWorldbook: () => new Promise<never>(() => undefined),
-      });
-      const outcome = adapter.scanOwnership().catch((error: unknown) => error);
-      await vi.advanceTimersByTimeAsync(29_000);
-      // The page was busy: the timer is due at 30 000 ms but runs 250 ms later.
-      const now = performance.now.bind(performance);
-      const clock = vi.spyOn(performance, 'now').mockImplementation(() => now() + 250);
-      await vi.advanceTimersByTimeAsync(1_000);
-      clock.mockRestore();
+    const virtual = createVirtualTimers();
+    // The page was busy: a timer due at 30 000 ms runs when the clock reads 30 250 ms.
+    let blockedMs = 0;
+    const timers: typeof virtual.port = {
+      ...virtual.port,
+      now: () => virtual.port.now() + blockedMs,
+      setTimeout: (callback, delayMs) => virtual.port.setTimeout(() => {
+        blockedMs += 250;
+        callback();
+      }, delayMs),
+    };
+    let asked!: () => void;
+    const read = new Promise<void>((resolve) => { asked = resolve; });
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...createHost({ 'DaoYuan Workshop · unreadable': [] }),
+      getWorldbook: () => {
+        asked();
+        return new Promise<never>(() => undefined);
+      },
+    }, { timers });
+    const outcome = adapter.scanOwnership().catch((error: unknown) => error);
+    await read;
+    virtual.advance(30_000);
 
-      expect(await outcome).toMatchObject({
-        cause: { hostOperation: 'getWorldbook', elapsedMs: 30_250, timerLagMs: 250 },
-      });
-    } finally {
-      vi.useRealTimers();
-    }
+    expect(await outcome).toMatchObject({
+      cause: { hostOperation: 'getWorldbook', elapsedMs: 30_250, timerLagMs: 250 },
+    });
   });
 
   it('names the host operation and timing of a read that fails before its deadline', async () => {
