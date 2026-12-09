@@ -1,6 +1,0 @@
-{
-  "daoyuan-errors/no-silent-swallow": {
-    "src/host/theme.ts": 1,
-    "src/startup.ts": 1
-  }
-}
