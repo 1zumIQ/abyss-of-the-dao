@@ -13,10 +13,8 @@ import {
 } from 'vitest';
 
 import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
-import {
-  createRevisionSearchResourceLocator,
-  getCatalogSearchResourceResponse,
-} from '@/shared/search/search-http';
+import { getCatalogSearchResourceResponse } from '@/shared/search/search-http';
+import { createRevisionSearchResourceLocator } from '@/shared/testing/revision-search-locator';
 import {
   getWikiCatalogSearchProvider,
   resetWikiCatalogSearchProvider,
@@ -24,7 +22,7 @@ import {
 } from './search-provider';
 import { generatedCatalogSearchAssets } from '@daoyuan/data/testing/search-assets';
 
-// Deployment assets name their search resources by the compiled revision.
+// The generated resources, located by the search revision they carry.
 const session = {
   searchRevision: catalogSearchRevisions.v53,
   token: catalogSearchRevisions.v53.slice('sha256:'.length),

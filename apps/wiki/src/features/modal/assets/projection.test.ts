@@ -5,6 +5,7 @@ import type { VersionKey } from '@daoyuan/content/versioning';
 vi.mock('server-only', () => ({}));
 
 import {
+  createVersionAliases,
   resolveModalCharacterAvailability,
   type ModalCatalogIndexes,
   type PublishedDatasetIndex,
@@ -51,5 +52,17 @@ describe('resolveModalCharacterAvailability', () => {
       .toEqual({ canonicalName: '青衣', versions: ['v52'], aliases: [] });
     expect(resolveModalCharacterAvailability(catalog, '甲'))
       .toEqual({ canonicalName: '甲', versions: ['v51', 'v52'], aliases: [] });
+  });
+});
+
+describe('createVersionAliases', () => {
+  it('treats JavaScript prototype names as ordinary aliases', () => {
+    const aliases = createVersionAliases([
+      { name: '林若悠', aliases: ['toString', 'constructor', '__proto__'] },
+    ]);
+
+    expect(Object.keys(aliases)).toEqual(['toString', 'constructor', '__proto__']);
+    expect(Object.hasOwn(aliases, '__proto__')).toBe(true);
+    expect(aliases.__proto__).toBe('林若悠');
   });
 });

@@ -66,7 +66,6 @@ export default {
         'apps/wiki/src/platform/catalog/unavailable.ts',
       ],
     },
-    { id: 'platform.datasets', entryFile: 'apps/wiki/src/platform/datasets/config.ts', runtimeKind: 'browser-safe' },
     { id: 'platform.analytics', entryFile: 'apps/wiki/src/platform/analytics/config.ts', runtimeKind: 'browser-safe' },
     { id: 'platform.assets', entryFile: 'apps/wiki/src/platform/assets/config.ts', runtimeKind: 'browser-safe' },
     { id: 'platform.fonts', entryFile: 'apps/wiki/src/platform/fonts/config.ts', runtimeKind: 'browser-safe' },
