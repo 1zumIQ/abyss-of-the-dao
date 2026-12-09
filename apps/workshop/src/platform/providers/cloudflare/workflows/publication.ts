@@ -7,6 +7,7 @@ import {
 } from 'cloudflare:workers';
 import { NonRetryableError } from 'cloudflare:workflows';
 import { instrumentWorkflowWithSentry } from '@sentry/cloudflare';
+import { markWorkflowStep, runInvocation } from '@daoyuan/monitoring/invocation';
 
 import {
   runReleasePublicationWorkflow,
@@ -42,7 +43,7 @@ function runStep(
   operation: PublicationWorkflowOperationName,
   dispatch: PublicationStepDispatch,
 ) {
-  return step.do(name, { retries: RETRIES }, async (context) => {
+  return step.do(name, { retries: RETRIES }, markWorkflowStep({ operation: name, ...identity }, async (context) => {
     const finalAttempt = context.attempt > RETRIES.limit;
     let result: ReturnType<typeof decodePublicationStepResult>;
     try {
@@ -64,7 +65,7 @@ function runStep(
     // The step attempt reported its own terminal failure.
     if ('error' in result) throw result.error;
     return result.output;
-  });
+  }));
 }
 
 class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
@@ -82,48 +83,55 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
       executionId: event.instanceId,
       ...(workItemId === undefined ? {} : { workItemId }),
     };
-    // Each failure is reported once, where it is observed: steps report their
-    // own, and the run reports the failures it raises itself.
-    const fail = (message: string, cause?: unknown): never => {
-      const error = Object.assign(
-        new NonRetryableError(message),
-        cause === undefined ? {} : { cause },
-      );
-      reportFailure(error, identity);
-      throw error;
-    };
-    if (!decodedInput.success) {
-      return fail('Publication Workflow durable boundary is invalid', decodedInput.error);
-    }
-    if (event.instanceId !== publicationWorkflowRunId(decodedInput.data.data.attemptId)) {
-      return fail('Publication Workflow instance does not match its attempt');
-    }
-    // Each step runs in its own invocation; this one only orchestrates them.
-    const dispatch: PublicationStepDispatch = (request) => (
-      this.ctx.exports.WorkshopPublicationStepEntrypoint.runStep(request)
-    );
+    // Each replay of the run is an invocation of its own, which a runtime termination may end.
+    return runInvocation(
+      { trigger: 'workflow', operation: 'run_publication_workflow', ...identity },
+      async () => {
+        // Each failure is reported once, where it is observed: steps report their
+        // own, and the run reports the failures it raises itself.
+        const fail = (message: string, cause?: unknown): never => {
+          const error = Object.assign(
+            new NonRetryableError(message),
+            cause === undefined ? {} : { cause },
+          );
+          reportFailure(error, identity);
+          throw error;
+        };
+        if (!decodedInput.success) {
+          return fail('Publication Workflow durable boundary is invalid', decodedInput.error);
+        }
+        if (event.instanceId !== publicationWorkflowRunId(decodedInput.data.data.attemptId)) {
+          return fail('Publication Workflow instance does not match its attempt');
+        }
+        // Each step runs in its own invocation; this one only orchestrates them.
+        const dispatch: PublicationStepDispatch = (request) => (
+          this.ctx.exports.WorkshopPublicationStepEntrypoint.runStep(request)
+        );
 
-    try {
-      return await runReleasePublicationWorkflow(decodedInput.data, {
-        fatal: fail,
-        run: (name, operation, input) => runStep(step, name, input, identity, operation, dispatch),
-        handoffToRegistryQueue: async (name, requestId) => {
-          await step.do(name, { retries: RETRIES }, async (context) => {
-            try {
-              await publishWorkshopRegistryMetadataQueueMessage({ kind: 'request_committed', requestId });
-            } catch (error) {
-              if (context.attempt > RETRIES.limit) reportFailure(error, identity, context.attempt);
-              throw error;
-            }
-            return null;
+        try {
+          return await runReleasePublicationWorkflow(decodedInput.data, {
+            fatal: fail,
+            run: (name, operation, input) => runStep(step, name, input, identity, operation, dispatch),
+            handoffToRegistryQueue: async (name, requestId) => {
+              await step.do(name, { retries: RETRIES }, markWorkflowStep({ operation: name, ...identity }, async (context) => {
+                try {
+                  await publishWorkshopRegistryMetadataQueueMessage({ kind: 'request_committed', requestId });
+                } catch (error) {
+                  if (context.attempt > RETRIES.limit) reportFailure(error, identity, context.attempt);
+                  throw error;
+                }
+                return null;
+              }));
+            },
           });
-        },
-      });
-    } catch (error) {
-      // A classified terminal outcome also records the run-level warning.
-      if (error instanceof PublicationWorkflowTerminalError) reportFailure(error, identity);
-      throw error;
-    }
+        } catch (error) {
+          // A classified terminal outcome also records the run-level warning.
+          if (error instanceof PublicationWorkflowTerminalError) reportFailure(error, identity);
+          throw error;
+        }
+      },
+      { announce: true },
+    );
   }
 }
 

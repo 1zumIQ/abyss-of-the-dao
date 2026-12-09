@@ -1,6 +1,7 @@
 import 'server-only';
 
 import type { ThinkWorkflowStep } from '@cloudflare/think/workflows';
+import { markWorkflowStep } from '@daoyuan/monitoring/invocation';
 
 import type { AgentModelEnv } from '@daoyuan/agent-runtime/model-access';
 import { promptWithDeadline, type AgentPromptSubmissions } from '@daoyuan/agent-runtime/prompt-deadline';
@@ -50,9 +51,14 @@ export type ScriptReviewAgentAnalysisRuntime<Transaction> = Readonly<{
  * stub, whose methods can only be called, never bound. The Agent's submission
  * is cancelled only once the review's deadline has passed.
  */
-function analysisStep(step: ThinkWorkflowStep, agent: AgentPromptSubmissions): ScriptReviewWorkflowStep {
+function analysisStep(
+  step: ThinkWorkflowStep,
+  agent: AgentPromptSubmissions,
+  workflowRunId: string,
+): ScriptReviewWorkflowStep {
+  // Each step callback is an invocation of its own, whose start record names the step and run.
   const stepDo = (name: string, policy: Parameters<ScriptReviewWorkflowStep['do']>[1], callback: () => Promise<never>) => (
-    step.do(name, policy, callback)
+    step.do(name, policy, markWorkflowStep({ operation: name, executionId: workflowRunId }, callback))
   );
   return Object.freeze({
     do: stepDo as ScriptReviewWorkflowStep['do'],
@@ -100,5 +106,5 @@ export function createScriptReviewAgentAnalysis<Transaction>(runtime: ScriptRevi
     },
     releaseAgent: () => agent.releaseReview(),
   });
-  return (run, step) => analyse(run, analysisStep(step, agent));
+  return (run, step) => analyse(run, analysisStep(step, agent, run.workflowRunId));
 }

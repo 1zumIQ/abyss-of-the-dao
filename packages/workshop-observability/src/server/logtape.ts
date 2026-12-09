@@ -8,6 +8,7 @@ import {
 } from '@logtape/logtape';
 import { getSentrySink, type SentryNamespace } from '@logtape/sentry';
 import { serializeFailure, serializeFailureOrigin } from '@daoyuan/monitoring/failure-phase';
+import { readInvocationFacts } from '@daoyuan/monitoring/invocation';
 
 import {
   createSanitizedWorkshopFailure,
@@ -52,6 +53,7 @@ function writeInternalFailure(
         boundary: context.boundary, subsystem: context.subsystem, operation: context.operation,
       }),
       ...(exception === undefined ? {} : { exception: serializeFailure(exception) }),
+      invocation: readInvocationFacts(),
     }));
   } catch {
     // Internal failure reporting is deliberately terminal and non-recursive.
@@ -65,9 +67,12 @@ function writeJson(
   exception: unknown,
 ): void {
   try {
-    const serialized = JSON.stringify(exception === undefined
-      ? failure
-      : { ...failure, exception: serializeFailure(exception) });
+    // The invocation joins a record to its isolate's other work, which a termination leaves unnamed.
+    const serialized = JSON.stringify({
+      ...failure,
+      ...(exception === undefined ? {} : { exception: serializeFailure(exception) }),
+      invocation: readInvocationFacts(),
+    });
     if (level === 'warning') output.warn(serialized);
     else output.error(serialized);
   } catch {
@@ -75,7 +80,7 @@ function writeJson(
   }
 }
 
-/** Writes the validated failure with the original exception that produced it. */
+/** Writes the validated failure with the original exception that produced it and its invocation. */
 export function createWorkshopConsoleSink(
   output: FailureConsole = console,
 ): Sink {

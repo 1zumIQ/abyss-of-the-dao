@@ -1,5 +1,6 @@
 import handler from 'vinext/server/fetch-handler';
 import * as Sentry from '@sentry/cloudflare';
+import { runInvocation } from '@daoyuan/monitoring/invocation';
 
 import {
   runWorkshopScheduledMaintenance,
@@ -89,73 +90,100 @@ export {
  */
 const SCHEDULED_PASS_BUDGET_MS = 5 * 60 * 1_000;
 
+async function runScheduledPass(controller: ScheduledController, workerEnv: CloudflareEnv): Promise<void> {
+  registerWorkshopObservability();
+  const budget = AbortSignal.timeout(SCHEDULED_PASS_BUDGET_MS);
+  if (controller.cron === '*/10 * * * *') {
+    await reconcileWorkshopWorkflows(workerEnv, budget);
+    return;
+  }
+  if (controller.cron !== '10 */2 * * *') {
+    throw new Error('Unknown Workshop scheduled trigger');
+  }
+  await runWorkshopScheduledMaintenance(
+    controller.scheduledTime,
+    workerEnv.DAOYUAN_ENVIRONMENT,
+    {
+      sendRegistryReconciliation: () => (
+        publishWorkshopRegistryMetadataQueueMessage({
+          kind: 'scheduled_reconciliation',
+        })
+      ),
+    },
+    budget,
+  );
+  await startScheduledWikiPublication(workerEnv, budget);
+}
+
+type WorkshopQueueHandler = NonNullable<ExportedHandler<CloudflareEnv>['queue']>;
+
+async function consumeQueueBatch(...[batch, workerEnv, context]: Parameters<WorkshopQueueHandler>): Promise<void> {
+  registerWorkshopObservability();
+  const handled = await routeWorkshopRegistryMetadataQueueBatch(
+    batch,
+    workerEnv,
+    {
+      getWriter: () => (
+        getWorkshopPublicationRegistryRuntime().queueWriter
+      ),
+      getMaintenanceService: () => (
+        getWorkshopPublicationRegistryRuntime().maintenanceService
+      ),
+      refreshConsumerPages: (target) => refreshWorkshopConsumerPages(
+        request => context.exports.default.fetch(request),
+        workerEnv,
+        target,
+      ),
+      sendQueueMessage: publishWorkshopRegistryMetadataQueueMessage,
+      startWikiWork: (requestId) => startWikiWorkAfterSourceEvent({ kind: 'availability_changed', requestId }),
+    },
+  );
+  if (handled) return;
+  await routeWorkshopCleanupQueueBatch(batch, workerEnv, {
+    getAssetService: loadWorkshopImageAssetMaintenanceOperations,
+    getPublicationService: getWorkshopPublicationCleanupService,
+    getScriptReviewReportCleanupService: getWorkshopScriptReviewReportCleanup,
+  });
+}
+
 const workshopCloudflareHandler = {
-  async fetch(request, workerEnv, context) {
-    const regionalResponse = checkWorkshopRegionalIngress(request);
-    if (regionalResponse) return regionalResponse;
-    const ingressResponse = await checkArtifactIngress(request, workerEnv);
-    if (ingressResponse) return ingressResponse;
-    registerWorkshopObservability();
-    // Request-error reports state the response progress and downstream cancellation.
-    return runObservedWorkshopRequest(
-      request,
-      async () => handler.fetch(request, workerEnv, context),
-    );
-  },
+  // A request is listed as in flight in its isolate, without a start record:
+  // Workers Logs already records its URL. Background entry points announce theirs.
+  fetch: (request, workerEnv, context) => runInvocation(
+    { trigger: 'fetch', operation: 'handle_request', path: new URL(request.url).pathname },
+    async () => {
+      const regionalResponse = checkWorkshopRegionalIngress(request);
+      if (regionalResponse) return regionalResponse;
+      const ingressResponse = await checkArtifactIngress(request, workerEnv);
+      if (ingressResponse) return ingressResponse;
+      registerWorkshopObservability();
+      // Request-error reports state the response progress and downstream cancellation.
+      return runObservedWorkshopRequest(
+        request,
+        async () => handler.fetch(request, workerEnv, context),
+      );
+    },
+  ),
 
-  async scheduled(controller, workerEnv, _context) {
-    registerWorkshopObservability();
-    const budget = AbortSignal.timeout(SCHEDULED_PASS_BUDGET_MS);
-    if (controller.cron === '*/10 * * * *') {
-      await reconcileWorkshopWorkflows(workerEnv, budget);
-      return;
-    }
-    if (controller.cron !== '10 */2 * * *') {
-      throw new Error('Unknown Workshop scheduled trigger');
-    }
-    await runWorkshopScheduledMaintenance(
-      controller.scheduledTime,
-      workerEnv.DAOYUAN_ENVIRONMENT,
-      {
-        sendRegistryReconciliation: () => (
-          publishWorkshopRegistryMetadataQueueMessage({
-            kind: 'scheduled_reconciliation',
-          })
-        ),
-      },
-      budget,
-    );
-    await startScheduledWikiPublication(workerEnv, budget);
-  },
+  scheduled: (controller, workerEnv, _context) => runInvocation(
+    {
+      trigger: 'scheduled',
+      operation: controller.cron === '*/10 * * * *' ? 'reconcile_workflows' : 'scheduled_maintenance',
+    },
+    () => runScheduledPass(controller, workerEnv),
+    { announce: true },
+  ),
 
-  async queue(batch, workerEnv, context) {
-    registerWorkshopObservability();
-    const handled = await routeWorkshopRegistryMetadataQueueBatch(
-      batch,
-      workerEnv,
-      {
-        getWriter: () => (
-          getWorkshopPublicationRegistryRuntime().queueWriter
-        ),
-        getMaintenanceService: () => (
-          getWorkshopPublicationRegistryRuntime().maintenanceService
-        ),
-        refreshConsumerPages: (target) => refreshWorkshopConsumerPages(
-          request => context.exports.default.fetch(request),
-          workerEnv,
-          target,
-        ),
-        sendQueueMessage: publishWorkshopRegistryMetadataQueueMessage,
-        startWikiWork: (requestId) => startWikiWorkAfterSourceEvent({ kind: 'availability_changed', requestId }),
-      },
-    );
-    if (handled) return;
-    await routeWorkshopCleanupQueueBatch(batch, workerEnv, {
-      getAssetService: loadWorkshopImageAssetMaintenanceOperations,
-      getPublicationService: getWorkshopPublicationCleanupService,
-      getScriptReviewReportCleanupService: getWorkshopScriptReviewReportCleanup,
-    });
-  },
+  queue: (batch, workerEnv, context) => runInvocation(
+    {
+      trigger: 'queue',
+      operation: batch.queue,
+      ...(batch.messages.length === 1 ? { workItemId: batch.messages[0]!.id } : {}),
+      size: batch.messages.length,
+    },
+    () => consumeQueueBatch(batch, workerEnv, context),
+    { announce: true },
+  ),
 } satisfies ExportedHandler<CloudflareEnv>;
 
 export default Sentry.withSentry<CloudflareEnv>(

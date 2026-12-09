@@ -147,6 +147,8 @@ export const DAOYUAN_FAILURE_TAGS = {
   outcome: 'daoyuan.outcome',
   /** Render digest of a server-rendered error: the reference its browser error screen shows. */
   renderDigest: 'daoyuan.render_digest',
+  /** The Worker isolate that ran the invocation; joins the invocations one isolate ran together. */
+  isolateId: 'daoyuan.isolate_id',
 } as const;
 
 export type DaoYuanFailureTagInput = Readonly<Partial<Record<keyof typeof DAOYUAN_FAILURE_TAGS, unknown>>>;

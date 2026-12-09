@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
 import { recordFailurePhase } from '@daoyuan/monitoring/failure-phase';
+import { runInvocation } from '@daoyuan/monitoring/invocation';
 import {
   installWorkshopFailureReporter,
   mapAndReportWorkshopHttpFailure,
@@ -77,8 +78,9 @@ describe('Workshop LogTape console sink', () => {
         name: 'Error', message: 'R2 access key is missing', stack: expect.any(String),
         properties: { variableName: 'DAOYUAN_WORKSHOP_R2_ACCESS_KEY_ID' },
       },
+      invocation: expect.any(Object),
     });
-    // Only the failure and its exception are written, never other record properties.
+    // Only the failure, its exception and invocation are written, never other record properties.
     expect(serialized).not.toMatch(/session cookie|raw template/u);
     expect(output.warn).not.toHaveBeenCalled();
   });
@@ -90,7 +92,9 @@ describe('Workshop LogTape console sink', () => {
     sink(record({ failure: { message: 'invalid' } }));
     sink(record({ failure: { message: 'invalid' }, exception: new Error('Owner failure') }));
 
-    const internal = { schemaVersion: 1, event: 'workshop.observability.internal_failure', level: 'error' };
+    const internal = {
+      schemaVersion: 1, event: 'workshop.observability.internal_failure', level: 'error', invocation: expect.any(Object),
+    };
     expect(written(output.error)).toEqual([
       internal,
       { ...internal, exception: { name: 'Error', message: 'Owner failure', stack: expect.any(String) } },
@@ -229,6 +233,29 @@ describe('Workshop LogTape console sink', () => {
       schemaVersion: 1, event: 'workshop.observability.internal_failure', level: 'error',
       boundary: 'http', subsystem: 'validation', operation: 'validate_draft',
       exception: { name: 'Error', message: 'Validation snapshot read failed', stack: expect.any(String) },
+      invocation: expect.any(Object),
     }]);
+  });
+
+  it('names the invocation and isolate a failure record was written in', async () => {
+    const output = { error: vi.fn(), warn: vi.fn() };
+    const failure = createSanitizedWorkshopFailure(new Error('step failed'), 'cloudflare-worker', {
+      level: 'error', boundary: 'workflow', subsystem: 'publication', operation: 'publish_assets',
+    });
+    const sink = createWorkshopConsoleSink(output);
+
+    await runInvocation(
+      { trigger: 'workflow_step', operation: 'publish assets', executionId: 'publication-1' },
+      async () => sink(record({ failure })),
+    );
+
+    expect(written(output.error)).toEqual([expect.objectContaining({
+      invocation: expect.objectContaining({
+        isolateId: expect.stringMatching(/^[0-9a-f]{16}$/u),
+        trigger: 'workflow_step',
+        operation: 'publish assets',
+        executionId: 'publication-1',
+      }),
+    })]);
   });
 });

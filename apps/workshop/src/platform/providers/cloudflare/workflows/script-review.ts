@@ -2,6 +2,7 @@ import 'server-only';
 
 import { ThinkWorkflow, type ThinkWorkflowStep } from '@cloudflare/think/workflows';
 import type { AgentWorkflowEvent } from 'agents/workflows';
+import { runInvocation } from '@daoyuan/monitoring/invocation';
 
 import { scriptReviewWorkflowInputCodec } from '@daoyuan/script-review/domain/attempt';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
@@ -24,6 +25,15 @@ import { openWorkshopScriptReviewSandbox } from '../script-review-sandbox';
 export class WorkshopScriptReviewWorkflow extends ThinkWorkflow<WorkshopScriptReviewAgent> {
   override async run(event: AgentWorkflowEvent<unknown>, step: ThinkWorkflowStep) {
     registerWorkshopObservability();
+    // Each replay of the run is an invocation of its own, which a runtime termination may end.
+    return runInvocation(
+      { trigger: 'workflow', operation: 'run_script_review_workflow', executionId: event.instanceId },
+      () => this.analyse(event, step),
+      { announce: true },
+    );
+  }
+
+  private async analyse(event: AgentWorkflowEvent<unknown>, step: ThinkWorkflowStep) {
     try {
       return await createWorkshopScriptReviewAnalysis({
         openSandbox: (input, stage) => openWorkshopScriptReviewSandbox(

@@ -47,6 +47,7 @@ export function reportWorkshopTavernBridgeStartupFailure(
  * import, and the Tavern host hears why.
  */
 export function loadWorkshopTavernBridge(): Promise<WorkshopTavernBridgeModule> {
+  // eslint-disable-next-line daoyuan-isolate/settled-isolate-state -- the Tavern bridge loads only in the browser document.
   bridgeModule ??= import('@daoyuan/previewer/workshop/client/tavern-bridge')
     .catch((error: unknown) => {
       reportWorkshopTavernBridgeStartupFailure('bridge-unavailable');
