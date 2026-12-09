@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getDownloadUrl } from '@vercel/blob';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 import { makeTestRunner } from '@daoyuan/effect-kit/testing';
+import { readRuntimeFailureFacts } from '@daoyuan/monitoring/failure-phase';
+import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
 import type { EffectRunner } from '@daoyuan/effect-kit/run';
 
 import { WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE } from '@daoyuan/domain/normalized-image';
@@ -447,7 +449,10 @@ describe('Workshop publication cleanup service', () => {
 
       await test.advance(await test.nextWakeUp());
 
-      await expect(outcome).resolves.toMatchObject({ name: 'PublicationCleanupDeadlineError' });
+      const failure = await outcome;
+      expect(failure).toMatchObject({ name: 'PublicationCleanupDeadlineError' });
+      // As with the platform deadline, the cause is a TimeoutError.
+      expect(readRuntimeFailureFacts((failure as Error).cause).errorType).toBe('TimeoutError');
       expect(port.forgetTerminalWorkflowRuns).not.toHaveBeenCalled();
     } finally {
       await test.dispose();
@@ -464,11 +469,16 @@ describe('Workshop publication cleanup service', () => {
           options?.signal?.addEventListener('abort', () => reject(options.signal?.reason), { once: true });
         })
       ));
+      const reported: unknown[] = [];
+      installWorkshopFailureReporter((error) => { reported.push(error); });
       const outcome = service(port, blobs.platform, undefined, undefined, test.runner).runCleanup();
 
       await test.advance(await test.nextWakeUp());
 
       await expect(outcome).resolves.toEqual({ status: 'retryable', retryAfterMs: undefined });
+      // The record classifies the item deadline as the platform's timeout was.
+      expect(readRuntimeFailureFacts(reported[0]).errorType).toBe('TimeoutError');
+      expect(readWorkshopFailurePhase(reported[0]).classification).toBe('network_timeout');
       expect(port.recordBatchFailure).toHaveBeenCalledWith(transaction, expect.objectContaining({
         cleanupItemId: ids.item,
         failure: expect.objectContaining({ retryable: true }),

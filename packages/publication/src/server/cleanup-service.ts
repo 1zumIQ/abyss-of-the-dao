@@ -165,6 +165,20 @@ class PublicationCleanupDeadlineError extends Error {
   }
 }
 
+/**
+ * One cleanup item or Workflow poll ran past its deadline: the abort reason of
+ * its storage signal. Its `name` is `TimeoutError`, as the platform deadline's
+ * was, so records classify it as a network timeout exactly as before.
+ */
+class PublicationCleanupItemTimedOut extends Error {
+  readonly _tag = 'PublicationCleanupItemTimedOut';
+
+  constructor(readonly operation: string, readonly timeoutMs: number, options?: ErrorOptions) {
+    super(`Publication cleanup ${operation} exceeded ${timeoutMs} ms`, options);
+    this.name = 'TimeoutError';
+  }
+}
+
 class PublicationCleanupSettlementError extends Error {
   constructor(cause: unknown) {
     super('Publication cleanup settlement is uncertain', { cause });
@@ -193,9 +207,7 @@ async function raceWithSignal<Result>(
   signal.throwIfAborted();
   let abort!: () => void;
   const aborted = new Promise<never>((_resolve, reject) => {
-    abort = () => reject(signal.reason instanceof PublicationCleanupDeadlineError
-      ? signal.reason
-      : new PublicationCleanupDeadlineError({ cause: signal.reason }));
+    abort = () => reject(new PublicationCleanupDeadlineError({ cause: signal.reason }));
     signal.addEventListener('abort', abort, { once: true });
   });
   try {
@@ -280,7 +292,7 @@ export function createWorkshopPublicationCleanupService<Transaction>(
     return runWorkshopAssetWorkWithDeadlineSignal(work, {
       operation,
       durationMs: CLEANUP_ITEM_TIMEOUT_MS,
-      expired: () => new PublicationCleanupDeadlineError(),
+      expired: () => new PublicationCleanupItemTimedOut(operation, CLEANUP_ITEM_TIMEOUT_MS),
     }, { runner });
   }
 
