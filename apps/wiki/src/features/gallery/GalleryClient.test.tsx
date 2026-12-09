@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, screen, waitFor, within } from '@testing-library/react';
-import { renderWithNotificationOwner as render } from '@daoyuan/notifications/testing/notification-owner';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { TestNotificationProvider } from '@daoyuan/notifications/testing/notification-owner';
+import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
@@ -14,7 +15,6 @@ import type { CatalogSearchState } from '@/shared/search/use-catalog-search';
 import { ModalInteractionProvider, useModalInteraction } from '@/features/modal/navigation/ModalInteractionProvider';
 import { RouteModalCoordinatorProvider } from '@/features/modal/RouteModalCoordinatorProvider';
 import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
-import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { ApplauseStore } from '@daoyuan/applause/client/store';
 import { ApplauseProvider } from '@daoyuan/applause/client/provider';
 import { getBeijingPeriods } from '@daoyuan/applause/domain';
@@ -34,6 +34,7 @@ const galleryComponents = (key: keyof typeof galleryComponentMessages.en, parame
 const ui = (key: keyof typeof uiMessages.en, parameters?: MessageParameters) =>
   translate(uiMessages, 'en', key, parameters);
 
+const clock = installEffectTestClock();
 const replaceMock = vi.hoisted(() => vi.fn());
 const pushMock = vi.hoisted(() => vi.fn());
 const routerSearchParams = vi.hoisted(() => vi.fn(() => new URLSearchParams(window.location.search)));
@@ -392,15 +393,19 @@ function renderGallery(
     </MobileShell>
   );
   return render(
-    <WikiCatalogDataProvider>
-      <NuqsAdapter>
-        <ToastProvider>
-          {applauseStore ? (
-            <GalleryApplauseProvider store={applauseStore}>{gallery}</GalleryApplauseProvider>
-          ) : gallery}
-        </ToastProvider>
-      </NuqsAdapter>
-    </WikiCatalogDataProvider>,
+    <clock.Provider>
+      <TestNotificationProvider>
+        <WikiCatalogDataProvider>
+          <NuqsAdapter>
+            <ToastProvider>
+              {applauseStore ? (
+                <GalleryApplauseProvider store={applauseStore}>{gallery}</GalleryApplauseProvider>
+              ) : gallery}
+            </ToastProvider>
+          </NuqsAdapter>
+        </WikiCatalogDataProvider>
+      </TestNotificationProvider>
+    </clock.Provider>,
   );
 }
 
@@ -413,9 +418,7 @@ function createTestApplauseStore(
   return new ApplauseStore({
     fetch: activeFetch,
     wallNow: () => now,
-    monoNow: () => 0,
-    setTimeout: (callback, delayMs) => globalThis.setTimeout(callback, delayMs),
-    clearTimeout: (timer) => globalThis.clearTimeout(timer),
+    runner: clock.runner(),
   });
 }
 
@@ -474,12 +477,7 @@ describe('GalleryClient', () => {
     vi.stubGlobal('fetch', vi.fn());
   });
 
-  afterEach(async () => {
-    await flushPendingUpdates();
-    if (vi.isFakeTimers()) {
-      vi.clearAllTimers();
-      vi.useRealTimers();
-    }
+  afterEach(() => {
     vi.unstubAllGlobals();
   });
 
@@ -577,9 +575,6 @@ describe('GalleryClient', () => {
     window.history.replaceState({}, '', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
 
     renderGallery('?q=%E6%9E%97');
-    // The modal route session commits its navigation depth on the next
-    // microtask; let that settle inside act.
-    await flushPendingUpdates();
 
     await waitFor(() => {
       expect(screen.getByRole('searchbox', { name: galleryClient('searchCharacters') })).toHaveValue('林');

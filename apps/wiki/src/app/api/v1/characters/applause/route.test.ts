@@ -74,6 +74,8 @@ describe('applause route integration', () => {
 
   it('serves public rankings and boards from Redis without an identity secret or Lua', async () => {
     const now = new Date('2026-07-10T12:00:00.000Z');
+    // The routes' module-level handlers read the wall clock through @daoyuan/applause's
+    // default `now: () => new Date()`, with no seam a route test reaches; only a fake Date fixes it.
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(now);
     vi.stubEnv('DAOYUAN_ENVIRONMENT', 'development');

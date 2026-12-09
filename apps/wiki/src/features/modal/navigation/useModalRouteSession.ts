@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useEffectRunner } from '@daoyuan/effect-kit/react';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { versionPath } from '@daoyuan/content/versioning';
 import {
@@ -117,6 +118,7 @@ export function useModalRouteSession({
   syncDisplayPath = true,
 }: UseModalRouteSessionInput): UseModalRouteSessionResult {
   const router = useRouter();
+  const runner = useEffectRunner();
   const routerRef = useRef(router);
   const { patchModalInteractionState } = useModalInteractionActions();
   const closeToPath = useModalInteractionSelector(selectCloseToPath);
@@ -203,8 +205,9 @@ export function useModalRouteSession({
         resolveNavigationTarget,
       ),
       modalRouteTarget.href,
+      { runner },
     );
-  }, [canonicalPath, isOpeningCancelled, suppressDisplayPathSync, modalRouteTarget, resolveNavigationTarget, syncDisplayPath]);
+  }, [canonicalPath, isOpeningCancelled, runner, suppressDisplayPathSync, modalRouteTarget, resolveNavigationTarget, syncDisplayPath]);
 
   useEffect(() => {
     if (isOpeningCancelled) return;

@@ -4,6 +4,8 @@ import { IDBFactory } from 'fake-indexeddb';
 import type { ReactNode } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import * as TestClock from 'effect/testing/TestClock';
+import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import {
   ApplauseProvider,
   useApplauseStore,
@@ -65,6 +67,7 @@ const signInWithDiscord = translate(authPromptMessages, 'en', 'loginDiscord');
 const closeLabel = translate(uiMessages, 'en', 'close');
 const termsLabel = getDaoyuanWikiLegalDocument('en').title;
 
+const clock = installEffectTestClock();
 let pathname = '/v52';
 const originalParentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent');
 const originalIndexedDbDescriptor = Object.getOwnPropertyDescriptor(
@@ -164,8 +167,8 @@ function StoreCapture({ onStore }: { onStore: (store: ApplauseStorePort) => void
   return null;
 }
 
-function quotaResponse(remaining: number): Response {
-  const dateMs = Math.floor(Date.now() / 1000) * 1000;
+function quotaResponse(remaining: number, nowMs = Date.now()): Response {
+  const dateMs = Math.floor(nowMs / 1000) * 1000;
   const date = new Date(dateMs);
   const dayId = getBeijingPeriods(date).day;
   const resetAtMs = getApplausePeriodEndMs('day', dayId);
@@ -179,6 +182,9 @@ function quotaResponse(remaining: number): Response {
   });
 }
 
+/** The wall time of the applause stores whose session restores while a press is held. */
+const PRESS_TEST_NOW = Date.parse('2026-07-10T12:00:00.000Z');
+
 function createPendingSessionApplauseStore(): {
   resolveSession: (response: Response) => void;
   store: ApplauseStore;
@@ -191,7 +197,7 @@ function createPendingSessionApplauseStore(): {
       });
     }
     if (String(input) === '/api/v1/characters/applause/quota') {
-      return Promise.resolve(quotaResponse(200));
+      return Promise.resolve(quotaResponse(200, PRESS_TEST_NOW));
     }
     return new Promise<Response>(() => undefined);
   });
@@ -203,10 +209,8 @@ function createPendingSessionApplauseStore(): {
     },
     store: new ApplauseStore({
       fetch: fetchMock as unknown as typeof fetch,
-      wallNow: Date.now,
-      monoNow: Date.now,
-      setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
-      clearTimeout: (timer) => clearTimeout(timer),
+      wallNow: () => PRESS_TEST_NOW,
+      runner: clock.runner(),
     }),
   };
 }
@@ -276,15 +280,44 @@ function stubNotificationSockets() {
   return sockets;
 }
 
+/**
+ * The notification store reads the wall time from the runner's clock, which
+ * starts at the epoch: start it when the fixture notice was published.
+ */
+async function startClockAtNotificationTime(): Promise<void> {
+  await clock.runner().runPromiseExit(TestClock.setTime(NOTIFICATION_ROW.publishedAt));
+}
+
 /** The notification sockets wait this long after mount, unless the center opens first. */
 const NOTIFICATION_CONNECT_DELAY_MS = 3_000;
 
-function enableSteadyFakeTimers() {
-  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+/** The embed sign-in flows first ask whether sign-in finished this long after they start waiting. */
+const AUTH_RESULT_POLL_DELAY_MS = 500;
+
+/** Lets an external or DPoP attempt reach its first result poll once the host was asked to open it. */
+async function pollAfterExternalOpen(parent: Window): Promise<void> {
+  await waitFor(() => expect(externalAuthOpenCalls(parent)).toHaveLength(1));
+  await clock.advance(AUTH_RESULT_POLL_DELAY_MS);
 }
 
+/** Lets a submitted embed login reach its first poll for the session it left behind. */
+async function pollAfterLoginSubmit(): Promise<void> {
+  await waitFor(() => expect(submittedStarts).toHaveLength(1));
+  await clock.advance(AUTH_RESULT_POLL_DELAY_MS);
+}
+
+/**
+ * Moves the clock to a sleep that starts only after a request settles, such as
+ * the next result poll: waits until the earliest sleep is `delayMs` away first.
+ */
+async function advanceToScheduledSleep(delayMs: number): Promise<void> {
+  await waitFor(async () => expect(await clock.nextWakeUp()).toBe(delayMs));
+  await clock.advance(delayMs);
+}
+
+/** Opens the notification sockets once their connect delay has started. */
 async function waitForNotificationSockets() {
-  await act(() => vi.advanceTimersByTimeAsync(NOTIFICATION_CONNECT_DELAY_MS));
+  await advanceToScheduledSleep(NOTIFICATION_CONNECT_DELAY_MS);
 }
 
 function notificationRequests(fetchMock: { mock: { calls: Array<[input: unknown, ...rest: unknown[]]> } }) {
@@ -306,6 +339,7 @@ function renderProvider(
         <AuthClientComposition>{children}</AuthClientComposition>
       </ApplauseProvider>
     </ToastProvider>,
+    { wrapper: clock.Provider },
   );
 }
 
@@ -411,10 +445,6 @@ describe('AuthProvider', () => {
   });
 
   afterEach(() => {
-    if (vi.isFakeTimers()) {
-      vi.clearAllTimers();
-      vi.useRealTimers();
-    }
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     if (originalIndexedDbDescriptor) {
@@ -749,6 +779,7 @@ describe('AuthProvider', () => {
     expect(JSON.stringify(externalAuthOpenCalls(parent)[0]?.[0]))
       .not.toContain(pollSecret);
 
+    await clock.advance(AUTH_RESULT_POLL_DELAY_MS);
     await waitFor(() => expect(resolveResult).toBeDefined());
     authenticated = true;
     await act(async () => {
@@ -797,7 +828,7 @@ describe('AuthProvider', () => {
       let createdAttempt: BoundDpopAttemptEnvelope | undefined;
       let cookieProbeCount = 0;
       const session = { deferred: false, resolve: undefined as ((response: Response) => void) | undefined };
-      const store = new ApplauseStore(undefined);
+      const store = new ApplauseStore(undefined, clock.runner());
       const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
         const url = String(input);
         if (url === '/api/auth/session') {
@@ -850,6 +881,7 @@ describe('AuthProvider', () => {
       advertiseExternalAuthCapability(parent, 'b'.repeat(32), false);
       await userEvent.click(screen.getByRole('button', { name: 'require applause consumer' }));
       await clickDiscordLogin();
+      await pollAfterExternalOpen(parent);
       await waitFor(() => {
         expect(screen.getByTestId('consumer-authorizations')).toHaveTextContent('1');
       });
@@ -861,7 +893,7 @@ describe('AuthProvider', () => {
       pathname = '/v52';
       window.history.replaceState(null, '', pathname);
       if (originalParentDescriptor) Object.defineProperty(window, 'parent', originalParentDescriptor);
-      renderProvider(new ApplauseStore(undefined));
+      renderProvider(new ApplauseStore(undefined, clock.runner()));
       await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
       await screen.findByText('Connected');
     }
@@ -959,9 +991,7 @@ describe('AuthProvider', () => {
       const restoredStore = new ApplauseStore({
         fetch: fetchMock as unknown as typeof fetch,
         wallNow: Date.now,
-        monoNow: Date.now,
-        setTimeout: () => 1 as unknown as ReturnType<typeof setTimeout>,
-        clearTimeout: () => undefined,
+        runner: clock.runner(),
       });
       renderProvider(restoredStore, undefined, (
         <>
@@ -1034,6 +1064,7 @@ describe('AuthProvider', () => {
 
       await userEvent.click(screen.getByRole('button', { name: 'require session' }));
       await clickDiscordLogin();
+      await pollAfterExternalOpen(parent);
       await waitFor(() => expect(resolveResult).toBeDefined());
 
       await act(async () => {
@@ -1113,6 +1144,7 @@ describe('AuthProvider', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'require session' }));
     await clickDiscordLogin();
+    await pollAfterExternalOpen(parent);
     await act(async () => {
       await finalSessionStarted;
     });
@@ -1180,8 +1212,9 @@ describe('AuthProvider', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'require session' }));
     await clickDiscordLogin();
+    await pollAfterExternalOpen(parent);
 
-    expect(await screen.findByRole('alert', {}, { timeout: 3_000 })).not.toBeEmptyDOMElement();
+    expect(await screen.findByRole('alert')).not.toBeEmptyDOMElement();
     expect(screen.getByRole('heading', { name: chrome('signInToViewNotifications') })).toBeInTheDocument();
     expect(screen.getByTestId('auth-status')).toHaveTextContent(expectedStatus);
     expect(screen.queryByText("Discord connected")).not.toBeInTheDocument();
@@ -1267,6 +1300,7 @@ describe('AuthProvider', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'require session' }));
     await clickDiscordLogin();
+    await pollAfterExternalOpen(parent);
 
     expect(await screen.findByText("Discord sign-in cancelled")).toBeInTheDocument();
     expect(requestStorageAccess).not.toHaveBeenCalled();
@@ -1315,8 +1349,6 @@ describe('AuthProvider', () => {
   });
 
   it('aborts a hanging external poll at the server deadline', async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-07-21T08:00:00.000Z'));
     pathname = '/embed/applause';
     window.history.replaceState(null, '', pathname);
     const parent = { postMessage: vi.fn() } as unknown as Window;
@@ -1349,27 +1381,23 @@ describe('AuthProvider', () => {
       throw new Error(`Unexpected request ${url}`);
     });
 
-    try {
-      renderProvider();
-      advertiseExternalAuthCapability(parent, 'b'.repeat(32));
-      await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: 'require session' }));
-        await Promise.resolve();
-      });
-      await clickDiscordLogin();
-      await act(async () => {
-        await Promise.resolve();
-        await vi.advanceTimersByTimeAsync(1_001);
-      });
+    renderProvider();
+    advertiseExternalAuthCapability(parent, 'b'.repeat(32));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'require session' }));
+      await Promise.resolve();
+    });
+    await clickDiscordLogin();
+    // The first poll is still hanging when the attempt expires a second after it was created.
+    await pollAfterExternalOpen(parent);
+    await waitFor(() => expect(resultFetch).toHaveBeenCalledTimes(1));
+    await clock.advance(1_001 - AUTH_RESULT_POLL_DELAY_MS);
 
-      expect(resultFetch).toHaveBeenCalledTimes(1);
-      expect(pollSignal?.aborted).toBe(true);
-      expect(screen.getByText(
-        /Sign-in timed out/u,
-      )).toBeInTheDocument();
-    } finally {
-      vi.useRealTimers();
-    }
+    expect(resultFetch).toHaveBeenCalledTimes(1);
+    expect(pollSignal?.aborted).toBe(true);
+    expect(screen.getByText(
+      /Sign-in timed out/u,
+    )).toBeInTheDocument();
   });
 
   it('settles an embed OAuth cancellation without leaving the result wait notice', async () => {
@@ -1414,7 +1442,6 @@ describe('AuthProvider', () => {
   });
 
   it('keeps the embed attempt retryable without a popup handle when storage access is unavailable', async () => {
-    vi.useFakeTimers();
     pathname = '/embed/v52/characters/example';
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       if (String(input) === '/api/auth/session') return Response.json({ authenticated: false });
@@ -1425,8 +1452,11 @@ describe('AuthProvider', () => {
       fireEvent.click(screen.getByRole('button', { name: 'require session' }));
     });
     await clickDiscordLogin();
+    // Ten seconds of result polls: each poll sleeps again, with backoff, once its session read settles.
+    await pollAfterLoginSubmit();
+    for (const backoffMs of [1_000, 2_000, 2_000, 2_000, 2_000]) await advanceToScheduledSleep(backoffMs);
+    await clock.advance(AUTH_RESULT_POLL_DELAY_MS);
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(10_000);
       fireEvent.click(screen.getByRole('button', { name: chrome('continueAfterAuthorization') }));
     });
     expect(screen.queryByText("Discord sign-in cancelled")).not.toBeInTheDocument();
@@ -1438,7 +1468,6 @@ describe('AuthProvider', () => {
 
   it('keeps session confirmation failures retryable without a popup handle', async () => {
     const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    vi.useFakeTimers();
     pathname = '/embed/v52/characters/example';
     let sessionRequestCount = 0;
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
@@ -1450,30 +1479,23 @@ describe('AuthProvider', () => {
       throw new TypeError('offline');
     });
 
-    try {
-      renderProvider();
-      await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: 'require session' }));
-        await Promise.resolve();
-      });
-      await clickDiscordLogin();
+    renderProvider();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'require session' }));
+      await Promise.resolve();
+    });
+    await clickDiscordLogin();
+    await pollAfterLoginSubmit();
 
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(1_001);
-      });
-
-      expect(screen.getByRole('status', { name: translate(authPromptMessages, 'en', 'login') })).not.toBeEmptyDOMElement();
-      expect(screen.queryByText("Discord sign-in cancelled")).not.toBeInTheDocument();
-      expect(screen.getByTestId('auth-status')).toHaveTextContent('error');
-      expect(sessionRequestCount).toBe(2);
-      expect(output).toHaveBeenCalledExactlyOnceWith(
-        expect.stringContaining('[DaoYuan Wiki] auth failed'), expect.any(TypeError),
-        expect.objectContaining({ stage: 'session-confirmation', reason: 'network' }),
-      );
-      expect(screen.getByRole('button', { name: chrome('continueAfterAuthorization') })).toBeEnabled();
-    } finally {
-      vi.useRealTimers();
-    }
+    await waitFor(() => expect(screen.getByTestId('auth-status')).toHaveTextContent('error'));
+    expect(screen.getByRole('status', { name: translate(authPromptMessages, 'en', 'login') })).not.toBeEmptyDOMElement();
+    expect(screen.queryByText("Discord sign-in cancelled")).not.toBeInTheDocument();
+    expect(sessionRequestCount).toBe(2);
+    expect(output).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('[DaoYuan Wiki] auth failed'), expect.any(TypeError),
+      expect.objectContaining({ stage: 'session-confirmation', reason: 'network' }),
+    );
+    expect(screen.getByRole('button', { name: chrome('continueAfterAuthorization') })).toBeEnabled();
   });
 
   it('does not reopen the embed prompt when it is dismissed during auth completion', async () => {
@@ -1615,6 +1637,7 @@ describe('AuthProvider', () => {
     try {
       await userEvent.click(screen.getByRole('button', { name: 'require session' }));
       await clickDiscordLogin();
+      await pollAfterLoginSubmit();
 
         await waitFor(() => {
         expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/session'))
@@ -1624,9 +1647,10 @@ describe('AuthProvider', () => {
 
       // Session polling remains available when navigation does not return a handle
       // and neither opener nor BroadcastChannel can deliver the callback.
+      await advanceToScheduledSleep(2 * AUTH_RESULT_POLL_DELAY_MS);
       await waitFor(() => {
         expect(screen.queryByRole('heading', { name: chrome('signInToViewNotifications') })).not.toBeInTheDocument();
-      }, { timeout: 4_000 });
+      });
       expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/session')).toHaveLength(4);
       expect(fetchMock.mock.calls.filter(([input, init]) => (
         String(input) === '/api/auth/embed/fallback'
@@ -1693,6 +1717,7 @@ describe('AuthProvider', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'require session' }));
     await clickDiscordLogin();
+    await pollAfterLoginSubmit();
     await waitFor(() => {
       expect(synchronizedAccounts).toEqual(['old']);
     });
@@ -1756,6 +1781,7 @@ describe('AuthProvider', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'require session' }));
     await clickDiscordLogin();
+    await pollAfterLoginSubmit();
 
     expect(await screen.findByText("Discord connected")).toBeInTheDocument();
     expect(synchronizedAccounts).toEqual(['replacement']);
@@ -1793,6 +1819,7 @@ describe('AuthProvider', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'require session' }));
     await clickDiscordLogin();
+    await pollAfterLoginSubmit();
 
     await waitFor(() => {
       expect(screen.queryByRole('heading', { name: chrome('signInToViewNotifications') })).not.toBeInTheDocument();
@@ -1963,7 +1990,7 @@ describe('AuthProvider', () => {
     let resolveSession!: (response: Response) => void;
     const session = new Promise<Response>((resolve) => { resolveSession = resolve; });
     window.localStorage.clear();
-    enableSteadyFakeTimers();
+    await startClockAtNotificationTime();
     stubNotificationSockets();
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
@@ -1986,7 +2013,7 @@ describe('AuthProvider', () => {
   it('keeps Auth on an authenticated embed without starting a notification session', async () => {
     pathname = '/embed/applause';
     window.history.replaceState(null, '', pathname);
-    enableSteadyFakeTimers();
+    await startClockAtNotificationTime();
     const sockets = stubNotificationSockets();
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       if (String(input) === '/api/auth/session') return Response.json(AUTHENTICATED_SESSION);
@@ -2004,7 +2031,7 @@ describe('AuthProvider', () => {
       document.dispatchEvent(new Event('visibilitychange'));
       await Promise.resolve();
     });
-    await waitForNotificationSockets();
+    await clock.advance(NOTIFICATION_CONNECT_DELAY_MS);
 
     expect(notificationRequests(fetchMock)).toEqual([]);
     expect(sockets).toEqual([]);
@@ -2012,7 +2039,7 @@ describe('AuthProvider', () => {
 
   it('starts and stops the notification session across normal and embed routes', async () => {
     window.localStorage.clear();
-    enableSteadyFakeTimers();
+    await startClockAtNotificationTime();
     const sockets = stubNotificationSockets();
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
@@ -2028,7 +2055,7 @@ describe('AuthProvider', () => {
       </ToastProvider>
     );
     const openSockets = () => sockets.filter((socket) => !socket.closed);
-    const view = render(tree());
+    const view = render(tree(), { wrapper: clock.Provider });
 
     await screen.findByRole('button', { name: 'Notifications' });
     await waitForNotificationSockets();
@@ -2077,9 +2104,7 @@ describe('AuthProvider', () => {
     const store = new ApplauseStore({
       fetch: storeFetch as unknown as typeof fetch,
       wallNow: () => Date.parse('2026-07-10T12:00:00.000Z'),
-      monoNow: () => 0,
-      setTimeout: () => 1 as unknown as ReturnType<typeof setTimeout>,
-      clearTimeout: () => undefined,
+      runner: clock.runner(),
     });
     render(
       <ApplauseProvider store={store} enableLifecycle={false}>
@@ -2087,6 +2112,7 @@ describe('AuthProvider', () => {
           <ApplauseButton character={{ id: 2, name: '林若悠' }} />
         </AuthClientComposition>
       </ApplauseProvider>,
+      { wrapper: clock.Provider },
     );
     const button = screen.getByRole('button', { name: "Applaud 林若悠" });
 
@@ -2106,130 +2132,115 @@ describe('AuthProvider', () => {
   });
 
   it('preserves a released touch short press across competing interactions while restoring a session', async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-07-10T12:00:00.000Z'));
     const { resolveSession, store } = createPendingSessionApplauseStore();
 
-    try {
-      render(
-        <ApplauseProvider store={store} enableLifecycle={false}>
-          <AuthClientComposition>
-            <ApplauseButton character={{ id: 2, name: '林若悠' }} />
-          </AuthClientComposition>
-        </ApplauseProvider>,
-      );
-      const button = screen.getByRole('button', { name: "Applaud 林若悠" });
+    render(
+      <ApplauseProvider store={store} enableLifecycle={false}>
+        <AuthClientComposition>
+          <ApplauseButton character={{ id: 2, name: '林若悠' }} />
+        </AuthClientComposition>
+      </ApplauseProvider>,
+      { wrapper: clock.Provider },
+    );
+    const button = screen.getByRole('button', { name: "Applaud 林若悠" });
 
-      fireEvent.pointerDown(button, {
-        button: 0,
-        isPrimary: true,
-        pointerId: 1,
-        pointerType: 'touch',
-      });
-      fireEvent.pointerUp(button, { pointerId: 1, pointerType: 'touch' });
-      // Non-hover pointers must leave their target after pointerup. The
-      // released short press remains committed while session discovery runs.
-      fireEvent.pointerLeave(button, { pointerId: 1, pointerType: 'touch' });
-      fireEvent.click(button);
+    fireEvent.pointerDown(button, {
+      button: 0,
+      isPrimary: true,
+      pointerId: 1,
+      pointerType: 'touch',
+    });
+    fireEvent.pointerUp(button, { pointerId: 1, pointerType: 'touch' });
+    // Non-hover pointers must leave their target after pointerup. The
+    // released short press remains committed while session discovery runs.
+    fireEvent.pointerLeave(button, { pointerId: 1, pointerType: 'touch' });
+    fireEvent.click(button);
 
-      fireEvent.pointerDown(document.body, {
-        button: 0,
-        isPrimary: true,
-        pointerId: 2,
-        pointerType: 'touch',
-      });
-      act(() => claimApplauseLongPress('another-applause-control'));
+    fireEvent.pointerDown(document.body, {
+      button: 0,
+      isPrimary: true,
+      pointerId: 2,
+      pointerType: 'touch',
+    });
+    act(() => claimApplauseLongPress('another-applause-control'));
 
-      expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(0);
+    expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(0);
 
-      await act(async () => {
-        resolveSession(Response.json(AUTHENTICATED_SESSION));
-        await vi.advanceTimersByTimeAsync(0);
-      });
+    await act(async () => {
+      resolveSession(Response.json(AUTHENTICATED_SESSION));
+    });
+    await clock.advance(0);
 
-      expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(1);
-      expect(button).toHaveAttribute('aria-expanded', 'true');
-      expect(document.getElementById(button.getAttribute('aria-controls') ?? ''))
-        .toBeInTheDocument();
-    } finally {
-      vi.useRealTimers();
-    }
+    expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(1);
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    expect(document.getElementById(button.getAttribute('aria-controls') ?? ''))
+      .toBeInTheDocument();
   });
 
   it('still lets a competing control cancel an unreleased press during session restoration', async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-07-10T12:00:00.000Z'));
     const { resolveSession, store } = createPendingSessionApplauseStore();
 
-    try {
-      render(
-        <ApplauseProvider store={store} enableLifecycle={false}>
-          <AuthClientComposition>
-            <ApplauseButton character={{ id: 2, name: '林若悠' }} />
-          </AuthClientComposition>
-        </ApplauseProvider>,
-      );
-      const button = screen.getByRole('button', { name: "Applaud 林若悠" });
+    render(
+      <ApplauseProvider store={store} enableLifecycle={false}>
+        <AuthClientComposition>
+          <ApplauseButton character={{ id: 2, name: '林若悠' }} />
+        </AuthClientComposition>
+      </ApplauseProvider>,
+      { wrapper: clock.Provider },
+    );
+    const button = screen.getByRole('button', { name: "Applaud 林若悠" });
 
-      fireEvent.pointerDown(button, {
-        button: 0,
-        isPrimary: true,
-        pointerId: 3,
-        pointerType: 'touch',
-      });
-      act(() => claimApplauseLongPress('another-applause-control'));
+    fireEvent.pointerDown(button, {
+      button: 0,
+      isPrimary: true,
+      pointerId: 3,
+      pointerType: 'touch',
+    });
+    act(() => claimApplauseLongPress('another-applause-control'));
 
-      await act(async () => {
-        resolveSession(Response.json(AUTHENTICATED_SESSION));
-        await vi.advanceTimersByTimeAsync(0);
-      });
-      expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(0);
-    } finally {
-      vi.useRealTimers();
-    }
+    await act(async () => {
+      resolveSession(Response.json(AUTHENTICATED_SESSION));
+    });
+    await clock.advance(0);
+    expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(0);
   });
 
   it('preserves the first long press while lazily restoring an existing session', async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-07-10T12:00:00.000Z'));
     const { resolveSession, store } = createPendingSessionApplauseStore();
 
-    try {
-      render(
-        <ApplauseProvider store={store} enableLifecycle={false}>
-          <AuthClientComposition>
-            <ApplauseButton character={{ id: 2, name: '林若悠' }} />
-          </AuthClientComposition>
-        </ApplauseProvider>,
-      );
-      const button = screen.getByRole('button', { name: "Applaud 林若悠" });
+    render(
+      <ApplauseProvider store={store} enableLifecycle={false}>
+        <AuthClientComposition>
+          <ApplauseButton character={{ id: 2, name: '林若悠' }} />
+        </AuthClientComposition>
+      </ApplauseProvider>,
+      { wrapper: clock.Provider },
+    );
+    const button = screen.getByRole('button', { name: "Applaud 林若悠" });
 
-      fireEvent.pointerDown(button, {
-        button: 0,
-        isPrimary: true,
-        pointerId: 2,
-        pointerType: 'touch',
-      });
-      act(() => vi.advanceTimersByTime(400));
+    fireEvent.pointerDown(button, {
+      button: 0,
+      isPrimary: true,
+      pointerId: 2,
+      pointerType: 'touch',
+    });
+    await clock.advance(400);
 
-      expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(0);
+    expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(0);
 
-      await act(async () => {
-        resolveSession(Response.json(AUTHENTICATED_SESSION));
-        await vi.advanceTimersByTimeAsync(0);
-      });
+    await act(async () => {
+      resolveSession(Response.json(AUTHENTICATED_SESSION));
+    });
+    await clock.advance(0);
 
-      expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(1);
-      expect(button).toHaveAttribute('aria-expanded', 'true');
-      expect(document.getElementById(button.getAttribute('aria-controls') ?? ''))
-        .toBeInTheDocument();
+    expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(1);
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    expect(document.getElementById(button.getAttribute('aria-controls') ?? ''))
+      .toBeInTheDocument();
 
-      fireEvent.pointerUp(button, { pointerId: 2, pointerType: 'touch' });
-      fireEvent.click(button);
-      expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(1);
-    } finally {
-      vi.useRealTimers();
-    }
+    fireEvent.pointerUp(button, { pointerId: 2, pointerType: 'touch' });
+    fireEvent.click(button);
+    expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(1);
   });
 
   it('passively reuses an authenticated embed session before opening auth UI', async () => {

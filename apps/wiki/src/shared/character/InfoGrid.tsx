@@ -4,7 +4,8 @@ import { useTranslations } from '@daoyuan/i18n/react';
 
 import type { Route } from 'next';
 import Link from 'next/link';
-import { type CSSProperties, memo, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, memo, useState } from 'react';
+import { useTimerSlot } from '@daoyuan/effect-kit/react';
 import { animationsSettled } from '@/shared/layout/animations-settled';
 import { Check, Funnel } from 'lucide-react';
 import { displayRealmLabel } from '@daoyuan/content/character/domain';
@@ -59,8 +60,7 @@ export const InfoGrid = memo(function InfoGrid({
 }) {
   const t = useTranslations(messages);
   const [filtered, setFiltered] = useState<InfoGridFacet | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const confirmation = useTimerSlot();
   const facets: readonly { facet: InfoGridFacet; label: string; value: string }[] = [
     { facet: 'world', label: t('world'), value: character.world },
     { facet: 'affiliation', label: t('affiliation'), value: character.affiliation || t('unknown') },
@@ -68,9 +68,8 @@ export const InfoGrid = memo(function InfoGrid({
   ];
   const filter = (facet: InfoGridFacet, href: string) => {
     if (!filterInPlace?.(href)) return;
-    clearTimeout(timer.current);
     setFiltered(facet);
-    timer.current = setTimeout(() => setFiltered(null), CONFIRM_MS);
+    confirmation.arm(CONFIRM_MS, () => setFiltered(null));
   };
 
   return (
@@ -138,7 +137,7 @@ function AliasTokens({ aliases }: { aliases: readonly string[] }) {
   // Opening reveals the folded aliases once; see animationsSettled.
   const [revealing, setRevealing] = useState(false);
   const [copied, setCopied] = useState<number | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const confirmation = useTimerSlot();
   const { ref, limit } = useRowFold<HTMLUListElement>({
     rowsProperty: '--facts-alias-rows',
     itemSelector: '[data-fact-alias]',
@@ -146,14 +145,12 @@ function AliasTokens({ aliases }: { aliases: readonly string[] }) {
     identity: aliases.join('\u0000'),
     open,
   });
-  useEffect(() => () => clearTimeout(timer.current), []);
 
   const copy = (alias: string, index: number) => {
     void writeClipboardText(alias, { operation: 'copy-character-alias' }).then((result) => {
       if (!result.ok) return;
-      clearTimeout(timer.current);
       setCopied(index);
-      timer.current = setTimeout(() => setCopied(null), CONFIRM_MS);
+      confirmation.arm(CONFIRM_MS, () => setCopied(null));
     });
   };
   const hiddenCount = typeof limit === 'number' ? aliases.length - limit : 0;
