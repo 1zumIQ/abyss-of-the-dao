@@ -16,7 +16,7 @@ import {
   authenticateDpopConsumerRequest,
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY,
 } from '@daoyuan/auth/server/dpop-consumer';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ENVIRONMENT, MemoryReplayPort, NOW, createRequest } from '@daoyuan/auth/testing/dpop-consumer-request';
 
 import { WorkshopIdentityKeyIndependenceError } from './key-invariants';
@@ -61,15 +61,8 @@ const sessionSecret = Buffer.alloc(32, 4);
 const sessionIssuedAt = new Date('2026-07-20T08:00:00.000Z');
 const sessionVerifiedAt = new Date('2026-07-20T08:01:00.000Z');
 const sessionIssuedAtEpochSeconds = Math.floor(sessionIssuedAt.getTime() / 1_000);
-
-beforeEach(() => {
-  vi.useFakeTimers();
-  vi.setSystemTime(sessionVerifiedAt);
-});
-
-afterEach(() => {
-  vi.useRealTimers();
-});
+/** The clock every request's session is verified against, a minute after it was issued. */
+const now = () => sessionVerifiedAt;
 
 function environment(
   lookupSecret = Buffer.alloc(32, 1),
@@ -199,9 +192,9 @@ async function signedInRequest(cookieName: string = PRIMARY_COOKIE) {
   return { env, request: cookieRequest(`${cookieName}=${token}`) };
 }
 
-function composedIdentity() {
+function composedIdentity(clock = now) {
   const fake = createFakeService();
-  return { fake, identity: createWorkshopRequestIdentity(fake.service) };
+  return { fake, identity: createWorkshopRequestIdentity(fake.service, undefined, undefined, clock) };
 }
 
 async function rejectionOf(promise: Promise<unknown>): Promise<unknown> {
@@ -218,10 +211,10 @@ describe('Workshop request identity composition', () => {
     const primaryRequest = cookieRequest(`${PRIMARY_COOKIE}=${token}`);
     const embedRequest = cookieRequest(`${EMBED_COOKIE}=${token}`);
 
-    await expect(hasWorkshopPrimarySession(primaryRequest, env)).resolves.toBe(true);
-    await expect(hasWorkshopPrimarySession(embedRequest, env)).resolves.toBe(false);
-    await expect(hasWorkshopSession(primaryRequest, env)).resolves.toBe(true);
-    await expect(hasWorkshopSession(embedRequest, env)).resolves.toBe(true);
+    await expect(hasWorkshopPrimarySession(primaryRequest, env, now)).resolves.toBe(true);
+    await expect(hasWorkshopPrimarySession(embedRequest, env, now)).resolves.toBe(false);
+    await expect(hasWorkshopSession(primaryRequest, env, now)).resolves.toBe(true);
+    await expect(hasWorkshopSession(embedRequest, env, now)).resolves.toBe(true);
   });
 
   it.each([
@@ -305,12 +298,12 @@ describe('Workshop request identity composition', () => {
       ].join('; '));
       const fake = createFakeService();
       const admit = vi.fn();
-      const identity = createWorkshopRequestIdentity(fake.service, undefined, admit);
+      const identity = createWorkshopRequestIdentity(fake.service, undefined, admit, now);
       vi.mocked(readRequestSession).mockClear();
 
       await expect(Promise.all([
         identity.withReadOnlyActor(request, async () => 'dashboard', env),
-        readWorkshopSessionKey(request, env),
+        readWorkshopSessionKey(request, env, now),
       ])).resolves.toEqual([{ actor, result: 'dashboard' }, expected.session.sessionKey]);
       expect(admit).toHaveBeenCalledExactlyOnceWith(
         request, { kind: 'discord', subject: expected.session.id }, env,
@@ -329,11 +322,11 @@ describe('Workshop request identity composition', () => {
   });
 
   it('accepts a verified embed Cookie for high-risk mutations without accepting DPoP', async () => {
-    vi.setSystemTime(NOW);
     const env = { ...environment(), ...ENVIRONMENT };
     const sessionConfig = readAuthSessionRuntimeConfig(env);
     const { token } = await tokenFor(env);
-    const { fake, identity } = composedIdentity();
+    // The Cookie and the reader credential are both checked at the credential's time.
+    const { fake, identity } = composedIdentity(() => NOW);
     const embedRequest = cookieRequest(`${sessionConfig.embedCookieName}=${token}`);
     const dpopRequest = await createRequest({ path: '/workshop/api/registry/opening-directory' });
     // A real, currently valid reader credential must still never become an actor.
@@ -481,7 +474,7 @@ describe('Workshop operator request identity composition', () => {
   it('resolves every request method through the configured operator Profile', async () => {
     const fake = createFakeService();
     const { operators, profileIds } = fakeOperators();
-    const identity = createWorkshopRequestIdentity(fake.service, operators);
+    const identity = createWorkshopRequestIdentity(fake.service, operators, undefined, now);
     const request = await requestWith(`Bearer ${operatorToken}`);
     const env = operatorEnvironment();
 
@@ -506,7 +499,7 @@ describe('Workshop operator request identity composition', () => {
   it('requires authentication for an unverified Bearer token without reading its session', async () => {
     const fake = createFakeService();
     const { operators, profileIds } = fakeOperators();
-    const identity = createWorkshopRequestIdentity(fake.service, operators);
+    const identity = createWorkshopRequestIdentity(fake.service, operators, undefined, now);
     const request = await requestWith(`Bearer ${'x'.repeat(operatorToken.length)}`);
     const env = operatorEnvironment();
 
@@ -526,7 +519,7 @@ describe('Workshop operator request identity composition', () => {
   it('keeps the session path for requests without a Bearer token', async () => {
     const fake = createFakeService();
     const { operators, profileIds } = fakeOperators();
-    const identity = createWorkshopRequestIdentity(fake.service, operators);
+    const identity = createWorkshopRequestIdentity(fake.service, operators, undefined, now);
 
     await expect(identity.readActor(await requestWith(null), operatorEnvironment()))
       .resolves.toEqual(actor);
@@ -536,7 +529,7 @@ describe('Workshop operator request identity composition', () => {
 
   it('refuses a verified operator token on an identity composed without operator actors', async () => {
     const fake = createFakeService();
-    const identity = createWorkshopRequestIdentity(fake.service);
+    const identity = createWorkshopRequestIdentity(fake.service, undefined, undefined, now);
 
     await expect(identity.readActor(await requestWith(`Bearer ${operatorToken}`), operatorEnvironment()))
       .rejects.toMatchObject({ code: 'AUTHENTICATION_REQUIRED' });

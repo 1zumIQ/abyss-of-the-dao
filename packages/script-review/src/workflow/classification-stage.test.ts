@@ -1,7 +1,9 @@
 import { NonRetryableError } from 'cloudflare:workflows';
+import * as Clock from 'effect/Clock';
 import { describe, expect, it, vi } from 'vitest';
 
 import { WORKSHOP_CONTENT_LIMITS } from '@daoyuan/domain/dymod/content-text';
+import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 import { createScriptReviewGatewayClassifier } from '@daoyuan/script-review/agent/classifier';
 import type { ScriptReviewComment } from '@daoyuan/script-review/domain/report';
 import type { ScriptReviewSubject } from '@daoyuan/script-review/server/persistence';
@@ -88,6 +90,28 @@ function durableSteps() {
     },
   };
   return step;
+}
+
+/** Durable steps that call `onSettled` once step `name` settled, before the stage sees its outcome. */
+function observedSteps(name: string, onSettled: () => void) {
+  const steps = durableSteps();
+  const observed: ReturnType<typeof durableSteps> = {
+    async do(stepName, callback) {
+      try {
+        return await steps.do(stepName, callback);
+      } finally {
+        if (stepName === name) onSettled();
+      }
+    },
+  };
+  return observed;
+}
+
+/** A promise and the function that resolves it. */
+function signal() {
+  let resolve!: () => void;
+  const settled = new Promise<void>((done) => { resolve = done; });
+  return { settled, resolve };
 }
 
 function harness(options: Readonly<{
@@ -286,11 +310,13 @@ describe('Script Review classification stage', () => {
 
   it('reports the first failure in script order, whichever finished first', async () => {
     const [, refusedId, unavailableId] = entryIds;
+    const unavailableSettled = signal();
     const { classify } = harness({
+      steps: observedSteps(String(entryIds.indexOf(unavailableId!)), unavailableSettled.resolve),
       decide: async ({ metadata }) => {
         if (metadata.entryId === unavailableId) return { kind: 'unavailable' };
-        // The earlier script's refusal arrives after its sibling's failure.
-        await new Promise((resolve) => setTimeout(resolve, 1));
+        // The earlier script's refusal arrives after its sibling's failure settled.
+        if (metadata.entryId === refusedId) await unavailableSettled.settled;
         return {
           kind: 'answered',
           body: metadata.entryId === refusedId ? { model: 'gpt-6-luna', answers: [{ name: 'remote_code', type: 'refusal' }] } : modelReply(),
@@ -322,26 +348,31 @@ describe('Script Review classification stage', () => {
   });
 
   it('aborts a request still running at the stage deadline and settles a timeout', async () => {
-    vi.useFakeTimers();
-    try {
-      const run = vi.fn((_model, _request, { signal }: { signal: AbortSignal }) => new Promise((_resolve, reject) => {
-        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
-      }));
-      const { decide } = createScriptReviewGatewayClassifier({ ai: { run } as unknown as Ai, gateway: 'review' });
-      const { classify } = harness({ now: Date.now, decide });
+    const test = makeTestRunner();
+    // The pool's four requests are all running before time moves.
+    const requested = signal();
+    let started = 0;
+    const run = vi.fn((_model, _request, { signal: aborted }: { signal: AbortSignal }) => new Promise((_resolve, reject) => {
+      started += 1;
+      if (started === 4) requested.resolve();
+      aborted.addEventListener('abort', () => reject(aborted.reason), { once: true });
+    }));
+    const { decide } = createScriptReviewGatewayClassifier({ ai: { run } as unknown as Ai, gateway: 'review' }, { runner: test.runner });
+    const { classify } = harness({ now: () => test.runner.runSync(Clock.currentTimeMillis), decide });
 
-      const result = classify(stageInput());
-      // A stage can still use the Gateway after one Agent tool call's budget has elapsed.
-      await vi.advanceTimersByTimeAsync(11 * 60_000);
-      expect(run.mock.calls[0]![2].signal.aborted).toBe(false);
-      await vi.advanceTimersByTimeAsync(60_000);
-      await expect(result).resolves.toMatchObject({
-        outcome: 'failed',
-        failure: { code: 'SCRIPT_REVIEW_CLASSIFICATION_TIMEOUT', retryable: true },
-      });
-    } finally {
-      vi.useRealTimers();
-    }
+    const result = classify(stageInput());
+    await requested.settled;
+    // A stage can still use the Gateway after one Agent tool call's budget has elapsed.
+    await test.advance('11 minutes');
+    expect(run.mock.calls[0]![2].signal.aborted).toBe(false);
+    await test.advance('1 minute');
+
+    await expect(result).resolves.toMatchObject({
+      outcome: 'failed',
+      failure: { code: 'SCRIPT_REVIEW_CLASSIFICATION_TIMEOUT', retryable: true },
+    });
+    expect(run.mock.calls.every(([, , { signal: aborted }]) => aborted.aborted)).toBe(true);
+    await test.dispose();
   });
 
   it('keeps the recorded deadline on replay instead of starting a new budget', async () => {
@@ -368,29 +399,39 @@ describe('Script Review classification stage', () => {
   });
 
   describe('the four-request pool', () => {
-    /** A classifier whose answers take a moment, counting the requests in flight. */
+    /** A classifier whose answers wait until the test releases them, counting the requests in flight. */
     function pool() {
       const flight = { now: 0, peak: 0 };
+      const answers = signal();
       const slow = async (): Promise<ScriptReviewClassifierResult> => {
         flight.now += 1;
         flight.peak = Math.max(flight.peak, flight.now);
-        await new Promise((resolve) => setTimeout(resolve, 1));
+        await answers.settled;
         flight.now -= 1;
         return { kind: 'answered', body: modelReply() };
       };
-      return { flight, slow };
+      return { flight, slow, release: answers.resolve };
     }
 
     it('keeps at most four requests in flight', async () => {
-      const { flight, slow } = pool();
-      const { classify } = harness({ decide: slow });
+      const { flight, slow, release } = pool();
+      const { classify } = harness({
+        decide: () => {
+          const answer = slow();
+          // Four requests are in flight once the fourth starts; a fifth would start without waiting for them.
+          if (flight.now === 4) release();
+          return answer;
+        },
+      });
       await expect(classify(stageInput())).resolves.toMatchObject({ outcome: 'succeeded' });
       expect(flight.peak).toBe(4);
     });
 
     it('starts no request after a failure', async () => {
-      const { slow } = pool();
+      const { slow, release } = pool();
       const { classify, decide } = harness({
+        // The other answers arrive once the first script's failure settled.
+        steps: observedSteps('0', release),
         decide: async ({ metadata }) => metadata.entryId === entryIds[0] ? { kind: 'unavailable' } : slow(),
       });
       await expect(classify(stageInput())).resolves.toMatchObject({
@@ -400,10 +441,11 @@ describe('Script Review classification stage', () => {
     });
 
     it('starts no request after an error and leaves none in flight', async () => {
-      const { flight, slow } = pool();
+      const { flight, slow, release } = pool();
       // The gateway adapter fails what it already retried as final.
       const gatewayError = new NonRetryableError('Gateway unavailable');
       const { classify, decide } = harness({
+        steps: observedSteps('0', release),
         decide: async ({ metadata }) => {
           if (metadata.entryId === entryIds[0]) throw gatewayError;
           return slow();

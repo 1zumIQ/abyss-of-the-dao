@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 
 import { build } from 'esbuild';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 /**
@@ -105,6 +105,8 @@ let miniflare: Miniflare;
 /** Node built-ins some SDK dependencies import without the `node:` prefix, which `nodejs_compat` serves. */
 const UNPREFIXED_BUILTINS = ['async_hooks', 'buffer', 'crypto', 'events', 'path', 'stream', 'util'];
 
+// Bundling the installed Think and AI SDK and booting workerd is real work,
+// which a machine the root check loads can stretch past the default hook timeout.
 beforeAll(async () => {
   const bundled = await build({
     bundle: true, platform: 'browser', format: 'esm', write: false, logLevel: 'silent',
@@ -127,6 +129,7 @@ beforeAll(async () => {
     compatibilityDate: '2026-10-12', compatibilityFlags: ['nodejs_compat'],
     durableObjects: { PROBE: { className: 'Probe', useSQLite: true } },
   }));
+  await miniflare.ready;
 }, 120_000);
 
 afterAll(async () => {
@@ -141,14 +144,23 @@ async function call(agent: string, command: string, submissionId?: string) {
 
 type ProbeState = z.infer<typeof stateSchema>;
 
+/**
+ * How long one step of the probe's real work in workerd (a turn reaching its
+ * model, an alarm ending, a turn completing) may take on a machine the root
+ * check loads; the polling loop this replaced allowed the same.
+ */
+const PROBE_PROGRESS_TIMEOUT_MS = 20_000;
+
+/** A scenario runs several such steps of real workerd work, not a wait. */
+const SCENARIO_TIMEOUT_MS = 60_000;
+
+/** Reads the probe's state until it shows `done`, and returns that state. */
 async function waitFor(agent: string, submissionId: string, done: (state: ProbeState) => boolean) {
-  let state: ProbeState | undefined;
-  for (let polls = 0; polls < 400; polls += 1) {
-    state = stateSchema.parse(await call(agent, 'state', submissionId));
-    if (done(state)) return state;
-    await new Promise((resolve) => { setTimeout(resolve, 50); });
-  }
-  throw new Error(`The probe stayed at ${JSON.stringify(state)}`);
+  return vi.waitFor(async () => {
+    const state = stateSchema.parse(await call(agent, 'state', submissionId));
+    if (!done(state)) throw new Error(`The probe is at ${JSON.stringify(state)}`);
+    return state;
+  }, { timeout: PROBE_PROGRESS_TIMEOUT_MS });
 }
 
 /** Submits one turn and waits until its model call is held. */
@@ -166,7 +178,7 @@ it('ends the alarm that starts a submitted turn while the turn still runs', asyn
   await call('handoff', 'release');
   await expect(waitFor('handoff', submissionId, ({ status }) => status === 'completed'))
     .resolves.toMatchObject({ modelCalls: 1 });
-}, 60_000);
+}, SCENARIO_TIMEOUT_MS);
 
 it('recovers a handed-off turn after its object resets', async () => {
   const submissionId = await heldTurn('reset');
@@ -176,4 +188,4 @@ it('recovers a handed-off turn after its object resets', async () => {
   await call('reset', 'release');
   await expect(waitFor('reset', submissionId, ({ status }) => status !== 'running'))
     .resolves.toMatchObject({ status: 'completed', modelCalls: 2 });
-}, 60_000);
+}, SCENARIO_TIMEOUT_MS);

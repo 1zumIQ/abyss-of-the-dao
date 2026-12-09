@@ -2,6 +2,7 @@ import { NonRetryableError } from 'cloudflare:workflows';
 import { expect, it, vi } from 'vitest';
 
 import { AGENT_MODEL_REQUEST_RETRY } from '@daoyuan/agent-runtime/model-retry';
+import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 import { SCRIPT_REVIEW_RISK_QUESTIONS } from '@daoyuan/script-review/workflow/classifier';
 
 import { createScriptReviewGatewayClassifier } from './classifier';
@@ -72,4 +73,50 @@ it('logs each answered call with its prompt-cache counters and opaque identities
   } finally {
     info.mockRestore();
   }
+});
+
+/** A gateway whose request is still running, and resolves `requested` once it started. */
+function heldGateway(options: Readonly<{ honorsSignal: boolean }>) {
+  let started!: () => void;
+  const requested = new Promise<void>((resolve) => { started = resolve; });
+  const run = vi.fn((_model: string, _request: unknown, { signal }: { signal: AbortSignal }) => {
+    started();
+    return new Promise((_resolve, reject) => {
+      if (options.honorsSignal) signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    });
+  });
+  return { ai: { run } as unknown as Ai, run, requested };
+}
+
+it.each([
+  ['aborts', true],
+  ['abandons', false],
+])('%s a request still running when its budget ends and settles a timeout', async (_label, honorsSignal) => {
+  const test = makeTestRunner();
+  const { ai, run, requested } = heldGateway({ honorsSignal });
+  const classifier = createScriptReviewGatewayClassifier({ ai, gateway: 'review-gateway' }, { runner: test.runner });
+
+  const result = classifier.decide(call);
+  await requested;
+  await test.advance(call.budgetMs - 1);
+  expect(run.mock.calls[0]![2].signal.aborted).toBe(false);
+  await test.advance(1);
+
+  await expect(result).resolves.toEqual({ kind: 'timed_out' });
+  expect(run.mock.calls[0]![2].signal.aborted).toBe(true);
+  await test.dispose();
+});
+
+it('rejects with the caller\'s abort reason while the gateway is still answering', async () => {
+  const test = makeTestRunner();
+  const { ai, requested } = heldGateway({ honorsSignal: true });
+  const classifier = createScriptReviewGatewayClassifier({ ai, gateway: 'review-gateway' }, { runner: test.runner });
+  const turn = new AbortController();
+
+  const result = classifier.decide({ ...call, signal: turn.signal });
+  await requested;
+  turn.abort(new Error('turn ended'));
+
+  await expect(result).rejects.toBe(turn.signal.reason);
+  await test.dispose();
 });
