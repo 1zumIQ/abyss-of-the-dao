@@ -9,6 +9,8 @@ import {
   vi,
 } from 'vitest';
 
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
+
 import { WorkshopDataError } from './http';
 import {
   createWorkshopDataConfiguration,
@@ -18,8 +20,16 @@ import {
 
 type ErrorRetryCallback = NonNullable<SWRConfiguration['onErrorRetry']>;
 
-afterEach(() => {
-  vi.useRealTimers();
+const runners: TestRunner[] = [];
+
+function testRunner(): TestRunner {
+  const test = makeTestRunner();
+  runners.push(test);
+  return test;
+}
+
+afterEach(async () => {
+  for (const test of runners.splice(0)) await test.dispose();
   Object.defineProperty(document, 'visibilityState', {
     configurable: true,
     value: 'visible',
@@ -86,28 +96,40 @@ describe('Workshop SWR provider policy', () => {
     expect(isWorkshopDataPaused()).toBe(true);
   });
 
-  it('performs exactly two automatic retries and preserves SWR retry lineage', () => {
-    vi.useFakeTimers();
-    const configuration = createWorkshopDataConfiguration();
+  it('performs exactly two automatic retries and preserves SWR retry lineage', async () => {
+    const test = testRunner();
+    const configuration = createWorkshopDataConfiguration(test.runner);
     const error = new WorkshopDataError('network', 'offline');
     const revalidate = vi.fn(async () => true);
 
     retry(configuration, error, 1, revalidate);
-    vi.advanceTimersByTime(1_000);
+    await test.advance(1_000);
     expect(revalidate).toHaveBeenLastCalledWith({ retryCount: 1 });
 
     retry(configuration, error, 2, revalidate);
-    vi.advanceTimersByTime(2_000);
+    await test.advance(2_000);
     expect(revalidate).toHaveBeenLastCalledWith({ retryCount: 2 });
 
     retry(configuration, error, 3, revalidate);
-    vi.runAllTimers();
+    await test.advance('1 day');
     expect(revalidate).toHaveBeenCalledTimes(2);
   });
 
-  it('does not retry once the current scope is hidden', () => {
-    vi.useFakeTimers();
-    const configuration = createWorkshopDataConfiguration();
+  it('waits the whole retry delay before revalidating', async () => {
+    const test = testRunner();
+    const configuration = createWorkshopDataConfiguration(test.runner);
+    const revalidate = vi.fn(async () => true);
+
+    retry(configuration, new WorkshopDataError('network', 'offline'), 2, revalidate);
+    await test.advance(1_999);
+    expect(revalidate).not.toHaveBeenCalled();
+    await test.advance(1);
+    expect(revalidate).toHaveBeenCalledOnce();
+  });
+
+  it('does not retry once the current scope is hidden', async () => {
+    const test = testRunner();
+    const configuration = createWorkshopDataConfiguration(test.runner);
     const revalidate = vi.fn(async () => true);
     retry(
       configuration,
@@ -120,7 +142,7 @@ describe('Workshop SWR provider policy', () => {
       configurable: true,
       value: 'hidden',
     });
-    vi.runAllTimers();
+    await test.advance('1 day');
     expect(revalidate).not.toHaveBeenCalled();
   });
 });
