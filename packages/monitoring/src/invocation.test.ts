@@ -110,17 +110,47 @@ describe('invocation identity', () => {
     expect(facts.coResident).toEqual([]);
   });
 
-  it('drops an invocation the runtime ended without its cleanup after 30 minutes', async () => {
+  it('drops an invocation the runtime ended without its cleanup once its trigger has run out', async () => {
     vi.useFakeTimers({ now: Date.parse('2026-12-08T00:00:00Z'), toFake: ['Date'] });
-    // Never settles, like an invocation the runtime canceled.
-    void runInvocation({ trigger: 'fetch', operation: 'canceled' }, () => new Promise(() => undefined));
+    // Never settle, like invocations the runtime canceled.
+    void runInvocation({ trigger: 'fetch', operation: 'canceled request' }, () => new Promise(() => undefined));
+    void runInvocation({ trigger: 'workflow_step', operation: 'abandoned step' }, () => new Promise(() => undefined));
     const listed = await runInvocation({ trigger: 'rpc', operation: 'soon' }, async () => readInvocationFacts());
 
+    vi.setSystemTime(Date.parse('2026-12-08T00:06:00Z'));
+    const afterFetch = await runInvocation({ trigger: 'rpc', operation: 'later' }, async () => readInvocationFacts());
     vi.setSystemTime(Date.parse('2026-12-08T00:31:00Z'));
-    const later = await runInvocation({ trigger: 'rpc', operation: 'later' }, async () => readInvocationFacts());
+    const afterStep = await runInvocation({ trigger: 'rpc', operation: 'latest' }, async () => readInvocationFacts());
 
-    expect(listed.coResident).toMatchObject([{ operation: 'canceled' }]);
-    expect(later.coResident).toEqual([]);
+    expect(listed.coResident).toMatchObject([{ operation: 'abandoned step' }, { operation: 'canceled request' }]);
+    expect(afterFetch.coResident).toMatchObject([{ operation: 'abandoned step' }]);
+    expect(afterStep.coResident).toEqual([]);
+  });
+
+  it('lists the invocations running alongside before entries canceled invocations left', async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-08T01:00:00Z'), toFake: ['Date'] });
+    for (let index = 0; index < 12; index += 1) {
+      // Still within their trigger's limit, so not yet dropped.
+      void runInvocation({ trigger: 'workflow', operation: `abandoned run ${index}` }, () => new Promise(() => undefined));
+    }
+    vi.setSystemTime(Date.parse('2026-12-08T01:10:00Z'));
+    const running = gate();
+    const alongside = runInvocation(
+      { trigger: 'fetch', path: '/workshop/api/registry/targets', operation: 'handle_request' },
+      () => running.opened,
+    );
+
+    const facts = await runInvocation({ trigger: 'queue', operation: 'registry-metadata' }, async () => readInvocationFacts());
+    running.open();
+    await alongside;
+    // Clear the leftovers for the cases after this one.
+    vi.setSystemTime(Date.parse('2026-12-08T02:00:00Z'));
+    await runInvocation({ trigger: 'rpc', operation: 'prune' }, async () => undefined);
+
+    expect(facts.coResident).toHaveLength(8);
+    expect(facts.coResident[0]).toMatchObject({ trigger: 'fetch', path: '/workshop/api/registry/targets', ageMs: 0 });
+    expect(facts.coResident[1]).toMatchObject({ operation: 'abandoned run 11' });
+    expect(facts.coResidentOmitted).toBe(5);
   });
 
   it('keeps record labels on one line', async () => {

@@ -161,7 +161,9 @@ class WorkshopPublicationStepEntrypointBase extends WorkerEntrypoint<CloudflareE
   async runStep(request: PublicationStepRequest): Promise<PublicationStepResult> {
     registerWorkshopObservability();
     // Validated by the step itself; the start record takes only bounded labels.
-    const { operation, identity, attempt } = request as Partial<PublicationStepRequest>;
+    const { operation, identity, attempt } = (
+      typeof request === 'object' && request !== null ? request : {}
+    ) as Partial<PublicationStepRequest>;
     return runInvocation(
       {
         trigger: 'rpc',
