@@ -785,9 +785,11 @@ describe('exclusive Tavern operations', () => {
     expect(blocked).not.toHaveBeenCalled();
 
     save.resolve();
+    // The key is free within the task in which the write settled: a task
+    // boundary (no time passes) is the whole wait the next caller gets.
+    await new Promise<void>((resolve) => { setTimeout(resolve, 0); });
     const next = vi.fn(async () => undefined);
-    // The key is released once the write settles; until then a caller is still turned away.
-    await vi.waitFor(() => other.exclusive(createHostOperationScope({ operation: 'opening resume' }), 'chat-one', next), { interval: 0 });
+    await other.exclusive(createHostOperationScope({ operation: 'opening resume' }), 'chat-one', next);
     expect(next).toHaveBeenCalledOnce();
     expect(tavern.context.saveChat).toHaveBeenCalledOnce();
   });

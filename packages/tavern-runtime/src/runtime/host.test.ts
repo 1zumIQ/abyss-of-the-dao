@@ -1587,6 +1587,9 @@ describe('Workshop Tavern parent host', () => {
       expect(document.getElementById(modalId)).not.toBeNull();
 
       controller.finishMutation();
+      // The settled terminal is replayed in a later task, not inside its delivery.
+      expect(originalFrameWindow.hostMessagesOf('terminal-ready')).toEqual([]);
+      await clock.advance('1 milli');
       const replay = await connectTerminalReplay(originalFrameWindow);
       await waitForMutationTerminal(replay.childPort);
       acknowledgeMutationTerminal(replay.childPort, replay.offer);
@@ -2176,11 +2179,14 @@ describe('Workshop Tavern parent host', () => {
 
     resolveCharacter('character.png');
     await vi.waitFor(() => { expect(iframe.hidden).toBe(false); });
+    // Ready disarms the connection deadline: time past it changes nothing.
+    await clock.advance(WORKSHOP_TAVERN_HANDSHAKE_TIMEOUT_MS);
 
     expect(iframe.hidden).toBe(false);
     expect(iframe.hasAttribute('inert')).toBe(false);
     expect(within(modal).getByRole('status', { hidden: true }).hidden)
       .toBe(true);
+    expect(modal).not.toHaveTextContent('connection-timeout');
   });
 
   it('bounds controller readiness after receiving the handshake', async () => {
@@ -2206,6 +2212,19 @@ describe('Workshop Tavern parent host', () => {
     'close', 'requested navigation', 'handshake navigation',
   ] as const)('keeps the old connection inactive after %s and reopening', async (transition) => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    // Every frame message a controller handles, so the test can wait until the
+    // old controller has finished its handshake instead of guessing a delay.
+    const Controller = workshopController.WorkshopTavernController;
+    const handle = Controller.prototype.handle;
+    const handled: Promise<void>[] = [];
+    vi.spyOn(Controller.prototype, 'handle').mockImplementation(function (
+      this: InstanceType<typeof Controller>,
+      ...args: Parameters<typeof handle>
+    ) {
+      const handling = handle.apply(this, args);
+      handled.push(handling);
+      return handling;
+    });
     let resolveCharacter!: (value: string) => void;
     const character = new Promise<string>((resolve) => { resolveCharacter = resolve; });
     installBridge({ getCurrentCharacterId: () => character });
@@ -2233,7 +2252,7 @@ describe('Workshop Tavern parent host', () => {
     // character read it was waiting for resolves into a disposed controller.
     sendHandshake(stale.childPort, stale.offer);
     resolveCharacter('character.png');
-    await character;
+    await Promise.allSettled(handled);
     expect(screen.getByRole('status')).toHaveTextContent(/Connecting/u);
     await completeHandshake(current.childPort, current.offer);
     expect(current.iframe).toBeVisible();
@@ -3641,7 +3660,9 @@ describe('Workshop Tavern session lifetime', () => {
     expect(reportError.mock.calls).toEqual([[expect.objectContaining({ _tag: 'RegionalProbeFailed', cause: defect })]]);
   });
 
-  it('offers no connection after uninstall while its last write settles', async () => {
+  // Pins existing behavior: a navigation fails the connection and requests
+  // are dropped while a mutation is pending, and the re-offer ended at handshake.
+  it('keeps an uninstalled runtime from offering a connection while its last write settles', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const controller = deferControllerMutation();
     try {
