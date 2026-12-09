@@ -221,6 +221,7 @@ export function createOramaSearchProvider<
 
   return Object.freeze({
     preload(): void {
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A preload only warms the index; the search that needs it loads it again and returns its failure as an outcome.
       void ensureLoaded().catch(() => undefined);
     },
 
