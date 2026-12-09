@@ -2,6 +2,7 @@
 import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 import { observeRequestLifetime, type RequestLifetimeFacts } from '@daoyuan/monitoring/request-lifetime';
 import { z } from 'zod';
+import { readRayIdHeader } from '@daoyuan/monitoring/failure-reference';
 import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
 
 const errorEnvelopeSchema = z.object({
@@ -24,11 +25,18 @@ export type WorkshopDataFailureKind =
   | 'unavailable'
   | 'unexpected';
 
-/** Correlates a rejected fetch with its request path, without the query. */
-type WorkshopDataRequestCorrelation = RequestLifetimeFacts & Readonly<{ endpoint: string }>;
+/**
+ * Correlates a failed read with its request path, without the query. A
+ * rejected fetch adds its lifetime facts; a received response adds the
+ * Cloudflare Ray ID that locates its Worker invocation.
+ */
+type WorkshopDataRequestCorrelation = Partial<RequestLifetimeFacts> & Readonly<{
+  endpoint: string;
+  requestId?: string;
+}>;
 
 export class WorkshopDataError extends Error {
-  /** Present only for a rejected fetch; reported with the error's own properties. */
+  /** The failed request; reported with the error's own properties. */
   readonly request?: WorkshopDataRequestCorrelation;
 
   constructor(
@@ -65,7 +73,17 @@ export function isRetryableWorkshopDataError(error: unknown): boolean {
     && (error.kind === 'network' || error.status === 503);
 }
 
-async function readUnknownJson(response: Response): Promise<unknown> {
+function endpointOf(pathname: string): string {
+  return pathname.split('?', 1)[0]!;
+}
+
+/** The request facts of a received response. */
+function responseCorrelation(pathname: string, response: Response): WorkshopDataRequestCorrelation {
+  const requestId = readRayIdHeader(response.headers);
+  return { endpoint: endpointOf(pathname), ...(requestId === null ? {} : { requestId }) };
+}
+
+async function readUnknownJson(pathname: string, response: Response): Promise<unknown> {
   let source: string;
   try {
     source = await response.text();
@@ -77,7 +95,7 @@ async function readUnknownJson(response: Response): Promise<unknown> {
       null,
       null,
       readWorkshopFailureId(response.headers),
-      { cause },
+      { cause, request: responseCorrelation(pathname, response) },
     );
   }
   try {
@@ -90,7 +108,7 @@ async function readUnknownJson(response: Response): Promise<unknown> {
       null,
       null,
       readWorkshopFailureId(response.headers),
-      { cause },
+      { cause, request: responseCorrelation(pathname, response) },
     );
   }
 }
@@ -107,7 +125,7 @@ export async function requestWorkshopData<Value>(
       headers: { Accept: 'application/json' },
     }));
     if (observed.status === 'rejected') {
-      const request = { endpoint: pathname.split('?', 1)[0]!, ...observed.lifetime };
+      const request = { endpoint: endpointOf(pathname), ...observed.lifetime };
       throw new WorkshopDataError(
         'network',
         "The network connection was interrupted. Try again later.",
@@ -134,11 +152,14 @@ export async function requestWorkshopData<Value>(
         parsed.success ? parsed.data.data.code : null,
         parseRetryAfterMilliseconds(response.headers.get('Retry-After')),
         readWorkshopFailureId(response.headers),
-        parsed.success ? undefined : { cause: parsed.error },
+        {
+          ...(parsed.success ? {} : { cause: parsed.error }),
+          request: responseCorrelation(pathname, response),
+        },
       );
     }
 
-    const raw = await readUnknownJson(response);
+    const raw = await readUnknownJson(pathname, response);
     const parsed = schema.safeParse(raw);
     if (!parsed.success) {
       throw new WorkshopDataError(
@@ -148,14 +169,16 @@ export async function requestWorkshopData<Value>(
         null,
         null,
         readWorkshopFailureId(response.headers),
-        { cause: parsed.error },
+        { cause: parsed.error, request: responseCorrelation(pathname, response) },
       );
     }
     return parsed.data;
   } catch (error) {
     if (error instanceof WorkshopDataError && (error.kind !== 'http' || (error.status ?? 0) >= 500)) {
       reportWorkshopClientFailure(error, { subsystem: 'observability', operation: 'request_data',
-        ...(error.failureId === null ? {} : { failureId: error.failureId }) }, { logToConsole: false });
+        endpoint: endpointOf(pathname),
+        ...(error.failureId === null ? {} : { failureId: error.failureId }),
+        ...(error.request?.requestId === undefined ? {} : { requestId: error.request.requestId }) }, { logToConsole: false });
     }
     throw error;
   }

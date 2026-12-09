@@ -148,11 +148,33 @@ describe('Workshop shell mutation HTTP errors', () => {
       pathname: '/workshop/api/review/publications/example/attempts',
       body: {},
       responseSchema: z.unknown(),
+      report: { subsystem: 'publication', operation: 'retry_publication' },
     })).rejects.toMatchObject({
       status: 503,
       code: 'SERVICE_UNAVAILABLE',
       outcomeUnknown: true,
     });
+  });
+
+  it('keeps the server failure ID and Ray ID of a rejected mutation', async () => {
+    vi.stubGlobal('window', {
+      location: {
+        origin: 'https://daoyuan.example',
+        href: 'https://daoyuan.example/workshop/review',
+      },
+    });
+    const failureId = '0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10';
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('unavailable', {
+      status: 503,
+      headers: { 'X-DaoYuan-Failure-Id': failureId, 'cf-ray': '8f3a1b2c3d4e5f60-NRT' },
+    })));
+
+    await expect(sendWorkshopMutation({
+      pathname: '/workshop/api/review/submissions/example/decisions',
+      body: {},
+      responseSchema: z.unknown(),
+      report: { subsystem: 'review', operation: 'decide_submission' },
+    })).rejects.toMatchObject({ status: 503, failureId, requestId: '8f3a1b2c3d4e5f60-NRT' });
   });
 
   it.each([
@@ -177,6 +199,7 @@ describe('Workshop shell mutation HTTP errors', () => {
       pathname: '/workshop/api/review/publications/example/attempts',
       body: {},
       responseSchema: z.unknown(),
+      report: { subsystem: 'publication', operation: 'retry_publication' },
     })).rejects.toMatchObject({ status: 503, outcomeUnknown });
   });
 });

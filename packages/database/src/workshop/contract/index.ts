@@ -75,7 +75,7 @@ export function resolveWorkshopDatabaseEnvironment(
 ): WorkshopDatabaseEnvironment {
   try {
     return resolveWorkshopDeploymentEnvironment(environment);
-  } catch {
-    throw new WorkshopDatabaseConfigurationError('preview', 'WORKSHOP_DATABASE');
+  } catch (error) {
+    throw new WorkshopDatabaseConfigurationError('preview', 'WORKSHOP_DATABASE', { cause: error });
   }
 }

@@ -77,8 +77,8 @@ function resolveWorkshopRegistryCurrentUrl(publicSiteOrigin: string): string {
   let origin: URL;
   try {
     origin = new URL(publicSiteOrigin);
-  } catch {
-    throw new TypeError('Workshop Registry current URL is invalid');
+  } catch (error) {
+    throw new TypeError('Workshop Registry current URL is invalid', { cause: error });
   }
   if (
     (origin.protocol !== 'https:' && origin.protocol !== 'http:')

@@ -103,8 +103,8 @@ function validateCurrentUrl(value: string): string {
   let url: URL;
   try {
     url = new URL(value);
-  } catch {
-    throw new TypeError('Workshop Registry current URL is invalid');
+  } catch (error) {
+    throw new TypeError('Workshop Registry current URL is invalid', { cause: error });
   }
   if (
     (url.protocol !== 'https:' && url.protocol !== 'http:')
@@ -378,9 +378,9 @@ async function tryReadVerifiedLkg(
       return null;
     }
     return Object.freeze({ snapshot, pointer: stored.pointer });
-  } catch {
+  } catch (error) {
     if (signal.aborted) {
-      throw new WorkshopRegistrySnapshotUnavailableError('SNAPSHOT_ABORTED');
+      throw new WorkshopRegistrySnapshotUnavailableError('SNAPSHOT_ABORTED', { cause: error });
     }
     return null;
   }

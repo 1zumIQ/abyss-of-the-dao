@@ -168,10 +168,11 @@ async function assertCompatibleTarget(
   }
   try {
     assertWorkshopMigrationTargetSafe(identity, expectedDatabaseName);
-  } catch {
+  } catch (error) {
     throw new WorkshopMigrationError(
       'target-incompatible',
       'database identity, PostgreSQL major, schema, or write capability differs',
+      { cause: error },
     );
   }
   if (
@@ -226,10 +227,11 @@ async function readDatabaseState(session: WorkshopMigrationSession) {
       hasBaselineSentinel: state.hasBaselineSentinel,
       hasIntegritySentinel: state.hasIntegritySentinel,
     };
-  } catch {
+  } catch (error) {
     throw new WorkshopMigrationError(
       'unknown-lineage',
       'database migration journal could not be read',
+      { cause: error },
     );
   }
 }

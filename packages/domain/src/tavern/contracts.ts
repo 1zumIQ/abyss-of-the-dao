@@ -1167,6 +1167,7 @@ export function decodeWorkshopTavernSnapshotBytesV1(
     canonical = fatalUtf8Decoder.decode(bytes);
     raw = JSON.parse(canonical) as unknown;
   } catch {
+    // eslint-disable-next-line daoyuan-errors/caught-error-cause -- JSON.parse's SyntaxError quotes the user's Tavern chat content.
     throw new TypeError('Workshop Tavern snapshot bytes are invalid');
   }
   const snapshot = workshopTavernSnapshotSchemaV1.parse(raw);
@@ -1249,6 +1250,7 @@ export function decodeWorkshopTavernSnapshotBytes(
     canonical = fatalUtf8Decoder.decode(bytes);
     raw = JSON.parse(canonical) as unknown;
   } catch {
+    // eslint-disable-next-line daoyuan-errors/caught-error-cause -- JSON.parse's SyntaxError quotes the user's Tavern chat content.
     throw new TypeError('Workshop Tavern snapshot bytes are invalid');
   }
   const persisted = workshopTavernSnapshotPersistedSchema.parse(raw);

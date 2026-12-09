@@ -75,7 +75,7 @@ export async function verifyImageCache(
       ...init,
       redirect: 'manual',
       signal: AbortSignal.timeout(30_000),
-    })).catch(() => { throw new Error(`${name}: network request failed`); });
+    })).catch((error: unknown) => { throw new Error(`${name}: network request failed`, { cause: error }); });
     const observation: Observation = {
       name,
       status: response.status,

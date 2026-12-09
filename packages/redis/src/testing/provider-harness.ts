@@ -39,7 +39,7 @@ export async function assertRedisKeysCleaned(
     await Promise.all(keys.map((key) => redis.del(key)));
     const remaining = await redis.exists(...keys);
     if (remaining !== 0) throw new Error('Provider test keys remain');
-  } catch {
-    throw new Error(`Redis provider cleanup failed for ${label}`);
+  } catch (error) {
+    throw new Error(`Redis provider cleanup failed for ${label}`, { cause: error });
   }
 }

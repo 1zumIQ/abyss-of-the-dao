@@ -57,8 +57,8 @@ function assertPrivateEd25519Key(input: unknown): asserts input is KeyObject {
 function toCanonicalIsoDate(epochMilliseconds: number): string {
   try {
     return new Date(epochMilliseconds).toISOString();
-  } catch {
-    throw new RangeError('RegistrySnapshot descriptor time is outside the ISO date range');
+  } catch (error) {
+    throw new RangeError('RegistrySnapshot descriptor time is outside the ISO date range', { cause: error });
   }
 }
 

@@ -242,6 +242,7 @@ async function searchKnowledgePage(
     try {
       cursor = decodeAgentKnowledgeSearchCursor(input.cursor);
     } catch {
+      // eslint-disable-next-line daoyuan-errors/caught-error-cause -- decode errors can quote the cursor, which carries the reader's search query.
       throw new WikiAgentKnowledgeSearchInvalidCursorError();
     }
     if (!matchesAgentKnowledgeSearchCursor(cursor, input)) {

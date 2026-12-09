@@ -12,8 +12,8 @@ export default {
     'schema-entry-family': ['workshop-observability.failure', 'workshop-observability.server'],
   },
   allowedEdges: {
-    'workshop-observability.failure': ['monitoring.browser-failure-channel', 'monitoring.sentry'],
-    'workshop-observability.server': ['monitoring.failure-phase', 'workshop-observability.failure'],
+    'workshop-observability.failure': ['monitoring.browser-failure-channel', 'monitoring.failure-reference', 'monitoring.sentry'],
+    'workshop-observability.server': ['monitoring.failure-phase', 'monitoring.failure-reference', 'workshop-observability.failure'],
   },
   srcTopLevelRoots: ['packages/workshop-observability/src'],
   strictSourceRoots: ['packages/workshop-observability/src'],

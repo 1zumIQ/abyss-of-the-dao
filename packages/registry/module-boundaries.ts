@@ -62,6 +62,7 @@ export default {
     ],
     'registry.ui.client': [
       'content.workshop-identity',
+      'monitoring.failure-reference',
       'modal.embed.ui.frame-host',
       'modal.embed.ui.modal-bridge',
       'modal.embed.ui.status',

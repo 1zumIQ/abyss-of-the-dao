@@ -78,8 +78,8 @@ export function readWorkshopCommandEnvironment(
   let input: Record<string, string>;
   try {
     input = parse(readFileSync(envPath));
-  } catch {
-    throw new Error('WORKSHOP_DATABASE_ENV_FILE_UNREADABLE');
+  } catch (error) {
+    throw new Error('WORKSHOP_DATABASE_ENV_FILE_UNREADABLE', { cause: error });
   }
   return createWorkshopCommandEnvironment(command, input, source);
 }

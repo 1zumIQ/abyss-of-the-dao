@@ -23,6 +23,20 @@ describe('Workshop client data HTTP policy', () => {
     await expect(requestWorkshopData('/workshop/api/example', z.unknown()))
       .rejects.toMatchObject({ status: 503, code: 'SERVICE_UNAVAILABLE', failureId });
   });
+  it('reads the shared failure header and keeps the response Ray ID with the query-free path', async () => {
+    const failureId = '9a1c2b3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d';
+    vi.stubGlobal('fetch', async () => new Response('upstream unavailable', {
+      status: 502,
+      headers: { 'X-DaoYuan-Failure-Id': failureId, 'cf-ray': '8f3a1b2c3d4e5f60-NRT' },
+    }));
+    await expect(requestWorkshopData('/workshop/api/drafts/example?revision=4', z.unknown()))
+      .rejects.toMatchObject({
+        status: 502,
+        failureId,
+        request: { endpoint: '/workshop/api/drafts/example', requestId: '8f3a1b2c3d4e5f60-NRT' },
+      });
+  });
+
   it('correlates a rejected fetch with its path and page lifecycle', async () => {
     const page = new EventTarget();
     vi.stubGlobal('addEventListener', page.addEventListener.bind(page));

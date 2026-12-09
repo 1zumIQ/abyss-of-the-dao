@@ -291,10 +291,10 @@ implements WorkshopConsumerReleaseContentSessionPort {
           controller.signal.reason
           instanceof WorkshopConsumerReleaseDocumentSnapshotExpiryError
         ) {
-          throw new WorkshopConsumerReleaseContentError('SNAPSHOT_EXPIRED');
+          throw new WorkshopConsumerReleaseContentError('SNAPSHOT_EXPIRED', { cause: error });
         }
         if (!(controller.signal.reason instanceof WorkshopConsumerReleaseDocumentDeadlineError)) {
-          throw new WorkshopConsumerReleaseContentCancelledError();
+          throw new WorkshopConsumerReleaseContentCancelledError({ cause: error });
         }
       }
       if (error instanceof WorkshopConsumerReleaseContentError) throw error;

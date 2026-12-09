@@ -40,6 +40,7 @@ export default {
       'domain.tavern',
       'rules.transport',
       'monitoring.failure-limits',
+      'monitoring.failure-reference',
       'monitoring.sentry',
       'monitoring.sentry-error-data',
       'embed.protocol',

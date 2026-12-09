@@ -105,8 +105,8 @@ function assertString(value: unknown, label: string): string {
 function compilePattern(patternStr: string, label: string): RegExp {
   try {
     return new RegExp(patternStr);
-  } catch {
-    throw new Error(`${label} has invalid regex: ${patternStr}`);
+  } catch (error) {
+    throw new Error(`${label} has invalid regex: ${patternStr}`, { cause: error });
   }
 }
 
