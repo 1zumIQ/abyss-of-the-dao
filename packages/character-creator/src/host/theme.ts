@@ -6,7 +6,8 @@ export function connectCharacterCreatorTheme(doc: Document): () => void {
   if (!view) return () => {};
   let hostDocument = doc;
   try { hostDocument = view.parent.document; }
-  catch { /* A standalone or cross-origin preview follows its own theme. */ }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A cross-origin parent is expected: such a preview follows its own theme.
+  catch {}
 
   if (hostDocument !== doc) {
     const observer = getHostThemeObserver(hostDocument);
