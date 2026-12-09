@@ -1,4 +1,6 @@
 'use client';
+import * as Effect from 'effect/Effect';
+import * as Schedule from 'effect/Schedule';
 import { v7 as uuidV7 } from 'uuid';
 
 import { cancelledImageUploadSchemaV1 } from '@daoyuan/domain/assets';
@@ -14,8 +16,9 @@ import { WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE } from '@daoyuan/domain/entry-content
 import type { TavernJsonImportEntryCandidateV2 } from '@daoyuan/editor/domain/tavern-json-import';
 
 import { encoded, jsonRequest, requestEnvelope, WorkshopAuthoringApiError } from './request';
+import { runRequest, sendWithin, type RequestTiming } from './request-deadline';
 
-const UPLOAD_CANCELLATION_DEADLINE_MS = 1_500;
+const UPLOAD_CANCELLATION_DEADLINE = '1500 millis';
 const BUSY_UPLOAD_ATTEMPTS = 8;
 const BUSY_UPLOAD_RETRY_MS = 1_000;
 const utf8Encoder = new TextEncoder();
@@ -39,16 +42,25 @@ export function entryContentNativeJson(candidate: EntryContentImportCandidate): 
     : { type: 'script', ...candidate.content });
 }
 
-export async function cancelEntryContentUpload(uploadIntentId: string): Promise<void> {
-  await requestEnvelope(
+export async function cancelEntryContentUpload(uploadIntentId: string, timing: RequestTiming = {}): Promise<void> {
+  await sendWithin(UPLOAD_CANCELLATION_DEADLINE, (signal) => requestEnvelope(
     `/workshop/api/assets/upload-intents/${encoded(uploadIntentId)}/cancel`,
     cancelledImageUploadSchemaV1,
     {
       ...jsonRequest('POST', { schemaVersion: 1, data: {} }),
       keepalive: true,
-      signal: AbortSignal.timeout(UPLOAD_CANCELLATION_DEADLINE_MS),
+      signal,
     },
-  );
+  ), timing);
+}
+
+/**
+ * Cancels an intent whose upload or attach failed. The cancellation is a
+ * courtesy that frees the reservation early; one that fails leaves the intent
+ * to expire on the server, and the caller reports the failure that matters.
+ */
+function releaseFailedIntent(uploadIntentId: string, timing: RequestTiming): Promise<void> {
+  return cancelEntryContentUpload(uploadIntentId, timing).catch(() => undefined);
 }
 
 type EntryContentUploadInput = Readonly<{
@@ -63,24 +75,35 @@ type EntryContentUploadInput = Readonly<{
  * import) or deleted (a resource just replaced) settles within seconds, so the
  * upload is repeated under a new intent until it reuses or stores the bytes.
  */
-export async function prepareEntryContent(input: EntryContentUploadInput): Promise<PreparedEntryContent> {
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      return await uploadEntryContent(input);
-    } catch (error) {
-      if (
-        attempt === BUSY_UPLOAD_ATTEMPTS
-        || !(error instanceof WorkshopAuthoringApiError)
-        || error.code !== 'PRIVATE_RESOURCE_BUSY'
-      ) {
-        throw error;
-      }
-      await new Promise((resolve) => setTimeout(resolve, error.retryAfterMilliseconds ?? BUSY_UPLOAD_RETRY_MS));
-    }
-  }
+export function prepareEntryContent(
+  input: EntryContentUploadInput,
+  timing: RequestTiming = {},
+): Promise<PreparedEntryContent> {
+  return runRequest(prepareEntryContentEffect(input, timing), timing);
 }
 
-async function uploadEntryContent(input: EntryContentUploadInput): Promise<PreparedEntryContent> {
+function isResourceBusy(error: unknown): error is WorkshopAuthoringApiError {
+  return error instanceof WorkshopAuthoringApiError && error.code === 'PRIVATE_RESOURCE_BUSY';
+}
+
+/** Up to eight uploads, each after the delay the busy answer asked for. */
+const busyUploadRetry = Schedule.recurs(BUSY_UPLOAD_ATTEMPTS - 1).pipe(
+  Schedule.setInputType<unknown>(),
+  Schedule.modifyDelay(({ input }) => Effect.succeed(
+    isResourceBusy(input) ? input.retryAfterMilliseconds ?? BUSY_UPLOAD_RETRY_MS : BUSY_UPLOAD_RETRY_MS,
+  )),
+);
+
+const prepareEntryContentEffect = Effect.fn('authoring.prepare-entry-content')(function* (
+  input: EntryContentUploadInput,
+  timing: RequestTiming,
+) {
+  return yield* Effect.tryPromise({ try: () => uploadEntryContent(input, timing), catch: (cause) => cause }).pipe(
+    Effect.retry({ schedule: busyUploadRetry, while: isResourceBusy }),
+  );
+});
+
+async function uploadEntryContent(input: EntryContentUploadInput, timing: RequestTiming): Promise<PreparedEntryContent> {
   const body = utf8Encoder.encode(input.nativeJson);
   const begun = await requestEnvelope(
     '/workshop/api/assets/entry-content/upload-intents',
@@ -109,7 +132,7 @@ async function uploadEntryContent(input: EntryContentUploadInput): Promise<Prepa
     );
     return { uploadIntentId, resourceKind: input.resourceKind, uploaded: uploaded.data };
   } catch (error) {
-    await cancelEntryContentUpload(uploadIntentId).catch(() => undefined);
+    await releaseFailedIntent(uploadIntentId, timing);
     throw error;
   }
 }
@@ -122,7 +145,7 @@ export async function attachEntryContent(input: Readonly<{
   operation:
     | Readonly<{ kind: 'create'; name: string; enabled: boolean; localId: string | null }>
     | Readonly<{ kind: 'replace'; entryId: string }>;
-}>): Promise<AttachedEntryContentV1['data']> {
+}>, timing: RequestTiming = {}): Promise<AttachedEntryContentV1['data']> {
   try {
     const attached = await requestEnvelope(
       `/workshop/api/assets/entry-content/upload-intents/${encoded(input.prepared.uploadIntentId)}/attach`,
@@ -138,7 +161,7 @@ export async function attachEntryContent(input: Readonly<{
     );
     return attached.data;
   } catch (error) {
-    await cancelEntryContentUpload(input.prepared.uploadIntentId).catch(() => undefined);
+    await releaseFailedIntent(input.prepared.uploadIntentId, timing);
     throw error;
   }
 }

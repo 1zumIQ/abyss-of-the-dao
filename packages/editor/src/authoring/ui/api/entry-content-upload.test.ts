@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
+
+import { nextWakeUp } from '../__fixtures__/virtual-clock-wake-ups';
 import { prepareEntryContent } from './entry-content-upload';
 
 const uploadIntentId = '019f7920-0000-7000-8000-000000000002';
@@ -57,29 +60,47 @@ function routedFetch(contentResponses: readonly (() => Response)[]) {
 const begins = (fetchMock: ReturnType<typeof routedFetch>) => fetchMock.mock.calls
   .filter(([url]) => url.endsWith('/entry-content/upload-intents')).length;
 
+let test: TestRunner;
+
 beforeEach(() => {
-  vi.useFakeTimers();
+  test = makeTestRunner();
 });
 
-afterEach(() => {
-  vi.useRealTimers();
+afterEach(async () => {
   vi.unstubAllGlobals();
+  await test.dispose();
 });
+
+/** Moves the clock to each retry as it is scheduled and returns the delays the retries waited. */
+async function retryDelays(retries: number): Promise<number[]> {
+  const delays: number[] = [];
+  for (let retry = 0; retry < retries; retry += 1) {
+    const delay = await nextWakeUp(test.runner);
+    delays.push(delay);
+    await test.advance(delay);
+  }
+  return delays;
+}
 
 describe('prepareEntryContent', () => {
-  it('repeats an upload under a new intent while an equal object settles', async () => {
+  it('repeats an upload under a new intent after the delay the busy answer asks for', async () => {
     const fetchMock = routedFetch([busy, busy, uploaded]);
-    const prepared = prepareEntryContent(input);
-    await vi.advanceTimersByTimeAsync(2_000);
+    const prepared = prepareEntryContent(input, { runner: test.runner });
+
+    const delays = await retryDelays(2);
+
     await expect(prepared).resolves.toMatchObject({ uploadIntentId, uploaded: { reused: true } });
-    expect(begins(fetchMock)).toBe(3);
+    // `busy` answers with `Retry-After: 1`.
+    expect({ delays, begins: begins(fetchMock) }).toEqual({ delays: [1_000, 1_000], begins: 3 });
   });
 
   it('reports busy once the object has not settled after its attempts', async () => {
     const fetchMock = routedFetch([busy]);
-    const prepared = prepareEntryContent(input);
+    const prepared = prepareEntryContent(input, { runner: test.runner });
     const outcome = expect(prepared).rejects.toMatchObject({ code: 'PRIVATE_RESOURCE_BUSY' });
-    await vi.advanceTimersByTimeAsync(10_000);
+
+    await retryDelays(7);
+
     await outcome;
     expect(begins(fetchMock)).toBe(8);
   });
@@ -89,7 +110,7 @@ describe('prepareEntryContent', () => {
       schemaVersion: 1,
       data: { code: 'ENTRY_CONTENT_INVALID', message: 'The entry content is invalid' },
     }, { status: 422 })]);
-    await expect(prepareEntryContent(input)).rejects.toMatchObject({ code: 'ENTRY_CONTENT_INVALID' });
+    await expect(prepareEntryContent(input, { runner: test.runner })).rejects.toMatchObject({ code: 'ENTRY_CONTENT_INVALID' });
     expect(begins(fetchMock)).toBe(1);
   });
 });
