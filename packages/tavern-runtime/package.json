@@ -45,6 +45,7 @@
     "typescript": "catalog:",
     "vitest": "catalog:",
     "@playwright/test": "catalog:",
-    "esbuild": "catalog:"
+    "esbuild": "catalog:",
+    "fast-check": "catalog:"
   }
 }

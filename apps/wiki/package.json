@@ -127,6 +127,7 @@
     "vinext": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:",
-    "wrangler": "catalog:"
+    "wrangler": "catalog:",
+    "fast-check": "catalog:"
   }
 }

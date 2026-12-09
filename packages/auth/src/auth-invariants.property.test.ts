@@ -3,8 +3,15 @@ import { describe, expect, it } from 'vitest';
 
 import {
   AUTH_RETURN_TO_MAX_CHARS,
+  DAOYUAN_WIKI_LEGAL_VERSION,
+  decodeDiscordAuthStartRequest,
+  encodeDiscordAuthStartRequest,
+  isExternalAuthEmbedReturnTo,
   normalizeAuthReturnTo,
+  type DiscordAuthStartRequest,
 } from '@daoyuan/auth/contracts';
+import type { AuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
+import { embedProbeCookieName } from '@daoyuan/auth/wiki/session';
 import {
   DPOP_PROOF_CLOCK_SKEW_SECONDS,
   DPOP_PROOF_MAX_AGE_SECONDS,
@@ -117,6 +124,101 @@ describe('Auth returnTo safety & DPoP consumer resource/replay invariants', () =
         },
       ),
       { numRuns: 150, seed: 20261221 },
+    );
+  });
+});
+
+const returnToArb = fc.oneof(
+  fc.string({ maxLength: 64 }),
+  fc
+    .tuple(
+      fc.constantFrom('/embed/', '/workshop', '/workshop/', '/wiki/', '//', '/\\', '/embed/../'),
+      fc.array(safeSegmentArb, { maxLength: 3 }),
+      fc.constantFrom('', '?a=1', '?q=a b', '#top', '?%zz'),
+    )
+    .map(([prefix, segments, suffix]) => `${prefix}${segments.join('/')}${suffix}`),
+);
+
+function cookieConfig(secureCookies: boolean): AuthSessionRuntimeConfig {
+  return {
+    environment: secureCookies ? 'production' : 'development',
+    sessionSecret: new Uint8Array(32).fill(3),
+    primaryCookieName: secureCookies ? '__Host-daoyuan-session' : 'daoyuan-session-development',
+    embedCookieName: secureCookies ? '__Host-daoyuan-embed-session' : 'daoyuan-embed-session-development',
+    oauthCookiePrefix: secureCookies ? '__Host-daoyuan-oauth-' : 'daoyuan-oauth-development-',
+    secureCookies,
+  };
+}
+
+describe('Auth start, external return path and embed probe Cookie contracts', () => {
+  it('round-trips every accepted Discord start request with its return path normalized, and binds embeds to a request-bound popup', () => {
+    fc.assert(
+      fc.property(
+        fc.constantFrom('settings', 'prompt', 'embed'),
+        fc.constantFrom('popup', 'redirect'),
+        fc.option(fc.stringMatching(/^[A-Za-z0-9_-]{16,64}$/u), { nil: undefined }),
+        returnToArb,
+        (surface, mode, requestId, returnTo) => {
+          const request = {
+            surface,
+            mode,
+            returnTo,
+            legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+            ...(requestId === undefined ? {} : { requestId }),
+          } as DiscordAuthStartRequest;
+          const normalized = normalizeAuthReturnTo(returnTo);
+          const embedAllowed = surface !== 'embed' || (mode === 'popup' && requestId !== undefined);
+          let encoded: ReturnType<typeof encodeDiscordAuthStartRequest>;
+          try {
+            encoded = encodeDiscordAuthStartRequest(request);
+          } catch {
+            expect(normalized === null || !embedAllowed).toBe(true);
+            return;
+          }
+          expect(embedAllowed).toBe(true);
+          expect(normalized).not.toBeNull();
+          expect(decodeDiscordAuthStartRequest(JSON.parse(JSON.stringify(encoded)))).toEqual({
+            ...request,
+            returnTo: normalized,
+          });
+        },
+      ),
+      { numRuns: 300, seed: 20261222 },
+    );
+  });
+
+  it('accepts an external-auth return path only as a canonical same-origin Embed or Workshop path', () => {
+    fc.assert(
+      fc.property(returnToArb, (value) => {
+        if (!isExternalAuthEmbedReturnTo(value)) return;
+        expect(value.startsWith('//')).toBe(false);
+        expect(value.includes('\\')).toBe(false);
+        const url = new URL(value, 'https://daoyuan.invalid');
+        expect(url.origin).toBe('https://daoyuan.invalid');
+        expect(`${url.pathname}${url.search}${url.hash}`).toBe(value);
+        expect(
+          url.pathname.startsWith('/embed/') || url.pathname === '/workshop' || url.pathname.startsWith('/workshop/'),
+        ).toBe(true);
+      }),
+      { numRuns: 300, seed: 20261223 },
+    );
+  });
+
+  it('names each embed probe Cookie after its challenge, apart from other probes and the session Cookies', () => {
+    const challengeArb = fc.stringMatching(/^[A-Za-z0-9_-]{43}$/u);
+    fc.assert(
+      fc.property(fc.boolean(), challengeArb, challengeArb, (secureCookies, left, right) => {
+        const config = cookieConfig(secureCookies);
+        const leftName = embedProbeCookieName(config, left);
+        const rightName = embedProbeCookieName(config, right);
+        // RFC 6265 cookie-name is an RFC 7230 token.
+        expect(leftName).toMatch(/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/u);
+        expect(leftName.startsWith('__Host-')).toBe(secureCookies);
+        expect(leftName === rightName).toBe(left.slice(0, 16) === right.slice(0, 16));
+        expect([config.primaryCookieName, config.embedCookieName]).not.toContain(leftName);
+        expect(leftName.startsWith(config.oauthCookiePrefix)).toBe(false);
+      }),
+      { numRuns: 200, seed: 20261224 },
     );
   });
 });
