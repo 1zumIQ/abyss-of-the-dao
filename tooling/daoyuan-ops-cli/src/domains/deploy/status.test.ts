@@ -3,9 +3,11 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
+
 import { createTestCapabilityContext } from '../../kernel/testing/capability-context';
 import { gitHistory } from '../../kernel/testing/git-history';
-import { makeVirtualClock, type VirtualClock } from '../../kernel/testing/virtual-clock';
+import { settleOnTestClock, startAtWallTime } from '../../kernel/testing/test-clock';
 import status from './status';
 import wait from './wait';
 
@@ -69,8 +71,8 @@ function provider(state: Provider | (() => Provider)) {
   }));
 }
 
-/** Each context's wait runs on its own virtual clock. */
-const clocks = new Map<object, VirtualClock>();
+/** Each context's wait runs on its own test clock. */
+const clocks = new Map<object, TestRunner>();
 
 afterEach(async () => {
   vi.unstubAllGlobals();
@@ -80,7 +82,8 @@ afterEach(async () => {
 
 async function context(variables: Readonly<Record<string, string | undefined>> = environment) {
   const test = await createTestCapabilityContext(subject, { environment: variables });
-  const clock = makeVirtualClock();
+  const clock = makeTestRunner();
+  await startAtWallTime(clock);
   const run = { ...test.context, runner: clock.runner };
   clocks.set(run, clock);
   return { ...test, context: run };
@@ -88,7 +91,7 @@ async function context(variables: Readonly<Record<string, string | undefined>> =
 
 /** Runs deploy.wait, moving its clock past each poll interval as soon as the wait sleeps. */
 function waitUntilDone(input: Parameters<typeof wait.run>[0], run: Parameters<typeof wait.run>[1]) {
-  return clocks.get(run)!.settle(wait.run(input, run));
+  return settleOnTestClock(clocks.get(run)!, wait.run(input, run));
 }
 
 describe('deploy.status', () => {
