@@ -35,6 +35,8 @@ export default {
     'applause.build': ['applause.server.redis.scripts'],
     'applause.client': [
       'content.character.registry',
+      'effect-kit.react',
+      'effect-kit.run',
       'i18n.core',
       'i18n.react',
       'applause.domain',
@@ -60,6 +62,7 @@ export default {
     ],
     'applause.ui': [
       'applause.protocol',
+      'effect-kit.react',
       'applause.rank-badge',
       'i18n.core',
       'i18n.react',
@@ -69,6 +72,7 @@ export default {
       'shared-auth.contracts',
     ],
     'applause.widget': [
+      'effect-kit.timer-port',
       'i18n.browser',
       'i18n.core',
       'shared-auth.external-auth-host',

@@ -1,4 +1,8 @@
+import * as Clock from 'effect/Clock';
+import * as Effect from 'effect/Effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 import type { ApplauseClientEnvironment } from './client-store-contract';
 import { ApplauseStore } from './client-store';
 import {
@@ -21,35 +25,59 @@ import {
 import { APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION, APPLAUSE_QUOTA_STORAGE_KEY } from './quota';
 import { APPLAUSE_AUTH_REQUIRED_EVENT } from './auth-events';
 
+const clocks: TestRunner[] = [];
+
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
   window.sessionStorage.clear();
 });
 
-afterEach(() => {
-  vi.clearAllTimers();
-  vi.useRealTimers();
+afterEach(async () => {
+  for (const clock of clocks.splice(0)) await clock.dispose();
 });
 
+/**
+ * A store's world on a virtual clock: the runner's monotonic clock drives
+ * the timers, and the wall clock follows it from a settable start, so a test
+ * can move wall time apart from the timers as a skewed machine would.
+ */
 class FakeClientEnvironment {
-  private readonly startedAt = performance.now();
+  private readonly clock = makeTestRunner();
   private wallStart = Date.parse('2026-07-10T12:00:00.000Z');
   readonly fetchMock = vi.fn<typeof fetch>();
 
-  get mono(): number { return performance.now() - this.startedAt; }
+  constructor() {
+    clocks.push(this.clock);
+  }
+
+  get mono(): number { return Number(this.clock.runner.runSync(Clock.monotonicTimeNanos)) / 1_000_000; }
   get wall(): number { return this.wallStart + this.mono; }
   set wall(value: number) { this.wallStart = value - this.mono; }
 
   readonly value: ApplauseClientEnvironment = {
     fetch: this.fetchMock,
+    runner: this.clock.runner,
     wallNow: () => this.wall,
-    monoNow: () => this.mono,
-    setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
-    clearTimeout: (timer) => clearTimeout(timer),
   };
 
-  async advance(ms: number): Promise<void> { await vi.advanceTimersByTimeAsync(ms); }
+  /**
+   * Moves the clock, then settles what that set off: one turn for the store's
+   * Promise continuations, past what the clock's own wake-ups wait for, and
+   * one microsecond for a timer that work armed for "now", which waits that
+   * long as the platform timer it replaces waits for the next task.
+   */
+  async advance(ms: number): Promise<void> {
+    await this.clock.advance(ms);
+    await this.clock.advance(0);
+    await this.clock.advance('1 micro');
+  }
+
   flush(): Promise<void> { return this.advance(0); }
+
+  /** Runs `task` once `ms` of virtual time has passed, like a slow server; the result cancels it. */
+  later(ms: number, task: () => void): () => void {
+    const fiber = this.clock.runner.runFork(Effect.sleep(ms).pipe(Effect.andThen(Effect.sync(task))));
+    return () => { fiber.interruptUnsafe(); };
+  }
 }
 
 const TEST_AUTH_SESSION_KEY = 'test_auth_session_key_1234';
@@ -849,6 +877,7 @@ describe('ApplauseStore', () => {
     // Concurrent ranking read trips service cooldown and bumps networkGeneration
     // while the POST is still in flight.
     await store.ensureRankings();
+    const cooldownStartedAt = env.mono;
     expect(store.getCharacterSnapshot(character.characterId).writeDisabled).toBe(true);
     expect(store.getCharacterSnapshot(character.characterId).optimisticDelta).toBe(0);
 
@@ -868,7 +897,7 @@ describe('ApplauseStore', () => {
       optimisticDelta: 0,
     });
     // Service cooldown should honor the shorter Retry-After from the 503.
-    expect(store.getGlobalSnapshot().writeDisabledUntilMono).toBe(env.mono + 12_000);
+    expect(store.getGlobalSnapshot().writeDisabledUntilMono).toBe(cooldownStartedAt + 12_000);
   });
 
   it('reports applause a ranking read cooldown discards or stops tracking', async () => {
@@ -1524,11 +1553,11 @@ describe('ApplauseStore', () => {
   it('keeps a first cold full-ranking read alive beyond the four-second delivery headroom', async () => {
     const env = new FakeClientEnvironment();
     env.fetchMock.mockImplementation((_input, init) => new Promise<Response>((resolve, reject) => {
-      const timer = env.value.setTimeout(() => {
+      const cancel = env.later(APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS + 1_000, () => {
         resolve(jsonResponse(rankingBody(10, new Date(env.wall).toISOString())));
-      }, APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS + 1_000);
+      });
       init?.signal?.addEventListener('abort', () => {
-        env.value.clearTimeout(timer);
+        cancel();
         reject(new DOMException('Aborted', 'AbortError'));
       });
     }));
