@@ -8,6 +8,9 @@ import { uiMessages } from '@daoyuan/ui/messages';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import { Activity, StrictMode, useEffect, useState, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { EffectRunnerProvider } from '@daoyuan/effect-kit/react';
+import type { EffectRunner } from '@daoyuan/effect-kit/run';
+import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 
 import type {
@@ -87,14 +90,15 @@ type BoundaryProps = Omit<Parameters<typeof WorkshopConsumerRegistrySessionBound
 
 const clock = installEffectTestClock();
 
-function renderRegistry(props: BoundaryProps, { strict = false } = {}) {
+function renderRegistry(props: BoundaryProps, { strict = false, runner }: { strict?: boolean; runner?: EffectRunner } = {}) {
   return renderHook(() => useWorkshopConsumerRegistry(), {
     wrapper: ({ children }: Readonly<{ children: ReactNode }>) => {
+      const session = <WorkshopConsumerRegistrySessionBoundary {...props}>{children}</WorkshopConsumerRegistrySessionBoundary>;
       const boundary = (
         <clock.Provider>
           <ToastProvider>
             <LocaleProvider>
-              <WorkshopConsumerRegistrySessionBoundary {...props}>{children}</WorkshopConsumerRegistrySessionBoundary>
+              {runner === undefined ? session : <EffectRunnerProvider runner={runner}>{session}</EffectRunnerProvider>}
             </LocaleProvider>
           </ToastProvider>
         </clock.Provider>
@@ -325,5 +329,27 @@ describe('WorkshopConsumerRegistrySessionBoundary retention', () => {
     expect(factory.sessions).toHaveLength(2);
     expect(factory.sessions[0]?.connected).toBe(false);
     expect(factory.sessions[1]?.connected).toBe(true);
+  });
+
+  it('never hands a retained session to a boundary on another runner', async () => {
+    const factory = sessionFactory(CURRENT);
+    const props = { createSession: factory.createSession, retainMilliseconds: 1_000, scopeKey: 'account-a' };
+    const other = makeTestRunner();
+    try {
+      renderRegistry(props).unmount();
+
+      renderRegistry(props, { runner: other.runner });
+      expect(factory.sessions).toHaveLength(2);
+      expect(factory.sessions[0]?.connected).toBe(false);
+      expect(factory.sessions[1]?.connected).toBe(true);
+      cleanup();
+
+      // The second session's grace period runs on its own boundary's runner.
+      await other.advance(1_000);
+      expect(factory.sessions[1]?.connected).toBe(false);
+    } finally {
+      cleanup();
+      await other.dispose();
+    }
   });
 });
