@@ -604,29 +604,43 @@ describe('Workshop consumer ReleaseDocument session', () => {
     expect(fetchDocument).toHaveBeenCalledTimes(2);
   });
 
-  it('still runs its deadline on the deprecated timers a caller passes', async () => {
+  it.each([
+    ['with its canceller', true],
+    ['alone, cancelled by the platform', false],
+  ])('still runs its deadlines on a deprecated scheduler passed %s', async (_label, withCanceller) => {
     const fixture = await registryFixture(1);
     const deadlines: Array<Readonly<{ callback: () => void; delay: number }>> = [];
+    const cancelled: unknown[] = [];
+    const fetchDocument = vi.fn<WorkshopConsumerReleaseDocumentFetch>()
+      .mockImplementationOnce(async (_input, init) => new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true });
+      }))
+      .mockResolvedValueOnce(exactJsonResponse(fixture.releases[0].bytes));
     const session = createWorkshopConsumerReleaseContentSession({
       handle: fixture.handle,
-      fetch: async (_input, init) => new Promise<Response>((_resolve, reject) => {
-        init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true });
-      }),
+      fetch: fetchDocument,
       now: () => createdAt + 1,
       scheduleTimeout: (callback, delay) => {
         deadlines.push({ callback, delay });
         return deadlines.length as unknown as ReturnType<typeof setTimeout>;
       },
-      cancelTimeout: () => undefined,
+      ...(withCanceller ? { cancelTimeout: (handle: unknown) => { cancelled.push(handle); } } : {}),
     });
-    const opening = session.open(fixture.releases[0].packageId, version);
 
+    const stalled = session.open(fixture.releases[0].packageId, version);
     expect(deadlines).toMatchObject([{ delay: RELEASE_DOCUMENT_DEADLINE_MS }]);
     deadlines[0]!.callback();
-    await expect(opening).rejects.toMatchObject({
+    await expect(stalled).rejects.toMatchObject({
       workerCode: 'RELEASE_DOCUMENT_INVALID',
       diagnostic: { deadlineMs: RELEASE_DOCUMENT_DEADLINE_MS },
     });
+
+    // A read that settles first clears its deadline through the canceller it was given.
+    await expect(session.open(fixture.releases[0].packageId, version)).resolves.toMatchObject({
+      packageId: fixture.releases[0].packageId,
+    });
+    expect(deadlines).toHaveLength(2);
+    expect(cancelled).toEqual(withCanceller ? [2] : []);
   });
 
   it('reports one shared failure with the original transport cause and known workload', async () => {

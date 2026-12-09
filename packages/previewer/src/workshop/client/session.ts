@@ -24,6 +24,7 @@ import type {
 } from '@daoyuan/workshop-client/browser/timers';
 import { createLifetime, type Lifetime, type TimerSlot } from '@daoyuan/effect-kit/lifetime';
 import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { systemTimers } from '@daoyuan/effect-kit/timer-port';
 import { runnerOnTimers } from '@daoyuan/effect-kit/timer-runner';
 
 import {
@@ -176,22 +177,29 @@ type WorkshopPreviewSessionOptions = Readonly<{
   /** Runs the session's deadlines; tests pass a runner with a virtual clock. */
   runner?: EffectRunner;
   /**
-   * @deprecated Pass a `runner` instead. Given together with `cancelTimeout`
-   * and no `runner`, these timers still run the session's deadlines.
+   * @deprecated Pass a `runner` instead. Without a `runner` it still
+   * schedules the session's deadlines, cancelled with `cancelTimeout` or the
+   * platform's own.
    */
   scheduleTimeout?: TimeoutScheduler;
-  /** @deprecated See `scheduleTimeout`. */
+  /** @deprecated See `scheduleTimeout`; alone, it cancels platform timers. */
   cancelTimeout?: TimeoutCanceller;
 }>;
 
-/** A caller that still passes the deprecated timers keeps them as the runner's clock. */
+/**
+ * A caller that still passes the deprecated timers keeps them as the runner's
+ * clock; either one alone is paired with the platform's other half, as before.
+ */
 function legacyTimerRunner(options: WorkshopPreviewSessionOptions): EffectRunner | undefined {
   const { scheduleTimeout, cancelTimeout } = options;
-  if (!scheduleTimeout || !cancelTimeout) return undefined;
+  if (!scheduleTimeout && !cancelTimeout) return undefined;
   return runnerOnTimers({
     now: () => performance.now(),
-    setTimeout: (callback, delayMs) => scheduleTimeout(callback, delayMs),
-    clearTimeout: (handle) => { cancelTimeout(handle as ReturnType<typeof setTimeout>); },
+    setTimeout: (callback, delayMs) => (scheduleTimeout ?? systemTimers.setTimeout)(callback, delayMs),
+    clearTimeout: (handle) => {
+      if (cancelTimeout) cancelTimeout(handle as ReturnType<typeof setTimeout>);
+      else systemTimers.clearTimeout(handle);
+    },
   });
 }
 

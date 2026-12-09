@@ -637,6 +637,7 @@ export class WorkshopTavernApplyController<
         if (!artifactClient) {
           artifactClient = createWorkshopPrivateArtifactClient({
             fetchCapability: artifactAuthorization.fetchCapability,
+            runner: this.#runner,
           });
           this.#artifactClient = artifactClient;
         }
