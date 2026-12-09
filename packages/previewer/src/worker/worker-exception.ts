@@ -35,6 +35,13 @@ export const workshopWorkerExceptionSchema = workerErrorTextSchema.extend({
 export type WorkshopWorkerException = z.infer<typeof workshopWorkerExceptionSchema>;
 type WorkerErrorText = z.infer<typeof workerErrorTextSchema>;
 
+/**
+ * The transported text of each rebuilt error. It is already bounded, so
+ * forwarding it across another boundary must not bound it again: that would
+ * replace each stated original length with the bounded one.
+ */
+const transportedText = new WeakMap<object, WorkerErrorText>();
+
 function isObject(value: unknown): value is object {
   return (typeof value === 'object' && value !== null) || typeof value === 'function';
 }
@@ -82,6 +89,8 @@ function errorText(value: unknown): WorkerErrorText {
       message: boundedText(String(value), REPORTED_FAILURE_LIMITS.textLength),
     };
   }
+  const transported = transportedText.get(value);
+  if (transported !== undefined) return transported;
   if (!isError(value)) {
     // Arbitrary objects can hold user content; only their presence is kept.
     return { name: 'Object', message: '' };
@@ -128,6 +137,11 @@ class RestoredWorkerError extends Error {
     // stack stays missing.
     Object.defineProperty(this, 'stack', { value: text.stack, configurable: true, writable: true });
     if (omittedCauseCount > 0) this.omittedCauseCount = omittedCauseCount;
+    transportedText.set(this, {
+      name: text.name,
+      message: text.message,
+      ...(text.stack === undefined ? {} : { stack: text.stack }),
+    });
   }
 }
 

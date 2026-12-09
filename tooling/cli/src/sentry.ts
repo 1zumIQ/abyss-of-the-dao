@@ -171,6 +171,8 @@ export async function recordSentryRelease(
 export function parseCloudflareDeployedVersion(output: string): string {
   const schema = z.object({ type: z.literal('deploy'), version_id: z.uuid() });
   for (const line of output.trim().split('\n').reverse()) {
+    // Joined output files and appended runs can leave blank lines between records.
+    if (line.trim() === '') continue;
     const result = schema.safeParse(JSON.parse(line) as unknown);
     if (result.success) return result.data.version_id;
   }
