@@ -24,8 +24,8 @@ export function generateMetadata({ params }: { params: Promise<WorkshopListRoute
  * As the version Gallery's page does, and for the same reason, the page owns
  * what a layout and a loading file would: the request's catalog and its
  * character index are read before the loading boundary, so unusable bytes
- * fail the response status and deployment assets answer their 404 that is
- * never stored. The gallery reads the same index again from the reader's memo.
+ * fail the response status. The gallery reads the same index again from the
+ * reader's memo.
  */
 export default async function WorkshopCharacterGalleryPage() {
   await wikiWorkshopDatasets.requireIndex('character');

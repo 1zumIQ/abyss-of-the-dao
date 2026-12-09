@@ -71,7 +71,6 @@ const options = convertV4MiniflareOptions({
     modulesRoot,
     modules,
     kvNamespaces: { WIKI_DATASETS: 'wiki-cache-acceptance' },
-    bindings: { DAOYUAN_WIKI_DATASET_SOURCE: 'kv' },
   }, ...externalWorkers],
 });
 Object.assign(options.workers[0]!.config, { cache: config.cache, exports: config.exports });

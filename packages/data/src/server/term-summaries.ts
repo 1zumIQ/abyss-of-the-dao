@@ -7,8 +7,8 @@ import {
 } from '../term-summaries/contracts';
 import { termSummaryLoaders } from '../../generated/catalog/manifest';
 
-// The generated files are compiled into the deployment and never change
-// within it, so their decoded form can live for the process lifetime. Only the
+// The generated files never change while a process reads them, so their
+// decoded form can live for the process lifetime. Only the
 // decoded file is kept: a load in progress belongs to the request that started it.
 const decodedFiles = new Map<ConcreteVersionKey, TermSummaryFile>();
 
