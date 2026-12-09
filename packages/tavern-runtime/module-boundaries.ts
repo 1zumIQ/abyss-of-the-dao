@@ -25,6 +25,10 @@ export default {
   ],
   allowedEdges: {
     'tavern-runtime': [
+      'effect-kit.dom',
+      'effect-kit.failure',
+      'effect-kit.run',
+      'effect-kit.timer-port',
       'tavern-runtime.host-operations.kernel',
       'tavern-runtime.controller.kinds',
       'tavern-runtime.controller.support',
