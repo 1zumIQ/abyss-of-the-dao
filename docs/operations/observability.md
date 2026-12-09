@@ -1207,7 +1207,9 @@ the filters to read them with and what to do, and the
 The `daoyuan-notifications` Worker writes one `notification_failure` JSON console
 record per unexpected failure, with `failureId`, `operation` (`connect`, `ticket`,
 `socket_request` or `admin_<op>`), the opaque `account` key when known, and runtime
-facts. It runs no Sentry SDK, to keep its bundle thin, so these records stay in
+facts. It is the shared server failure record of `@daoyuan/monitoring/failure-record`
+(`app: "notifications"`), the one Wiki and Check IP write, so it carries the same
+`exception`, `invocation` and Effect `stage` fields. It runs no Sentry SDK, to keep its bundle thin, so these records stay in
 Workers Logs and Issues. Expected domain rejections write nothing. A failed upgrade or
 ticket response carries the ID in `X-DaoYuan-Failure-Id`, and a failed socket request
 carries it as `failureId` in its response frame.
