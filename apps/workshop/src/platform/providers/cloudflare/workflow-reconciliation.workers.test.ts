@@ -131,7 +131,7 @@ it('stops waiting for a status read that outlasts the pass budget and starts not
   const create = vi.fn(async () => undefined);
   const get = vi.fn(() => {
     // The status read never answers; the pass budget ends while it waits.
-    setTimeout(() => budget.abort(), 1);
+    budget.abort();
     return new Promise<never>(() => {});
   });
 

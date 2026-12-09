@@ -828,6 +828,9 @@ importers:
       '@daoyuan/data':
         specifier: workspace:*
         version: link:../../packages/data
+      '@daoyuan/effect-kit':
+        specifier: workspace:*
+        version: link:../../packages/effect-kit
       '@daoyuan/embed':
         specifier: workspace:*
         version: link:../../packages/embed
@@ -1084,6 +1087,9 @@ importers:
       '@daoyuan/editor':
         specifier: workspace:*
         version: link:../../packages/editor
+      '@daoyuan/effect-kit':
+        specifier: workspace:*
+        version: link:../../packages/effect-kit
       '@daoyuan/embed':
         specifier: workspace:*
         version: link:../../packages/embed

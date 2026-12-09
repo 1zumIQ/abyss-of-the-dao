@@ -132,6 +132,7 @@ function answerUnavailable(
   request: Request,
   unavailable: CatalogRequestUnavailability,
   startedAt: number,
+  now: () => number,
 ): Response {
   logWikiServerWarning({
     event: 'wiki_dataset_unavailable',
@@ -140,7 +141,7 @@ function answerUnavailable(
     path: new URL(request.url).pathname,
     resource: publishedResourceOf(unavailable.key),
     ...(unavailable.key === undefined ? {} : { key: unavailable.key }),
-    elapsedMs: Date.now() - startedAt,
+    elapsedMs: now() - startedAt,
   });
   return wikiDatasetUnavailableResponse(request, unavailable.failureId);
 }
@@ -155,8 +156,10 @@ function answerUnavailable(
 export function serveCatalogRequest(
   request: Request,
   handle: () => Response | Promise<Response>,
+  /** The wall clock the 503's `elapsedMs` is measured on; tests pass their own. */
+  now: () => number = Date.now,
 ): Promise<Response> {
-  const startedAt = Date.now();
+  const startedAt = now();
   return runWithCatalogRequestScope(async () => {
     let response: Response;
     try {
@@ -175,11 +178,11 @@ export function serveCatalogRequest(
           ...escaped,
         });
       }
-      return answerUnavailable(request, { ...escaped, ...catalogRequestUnavailability() }, startedAt);
+      return answerUnavailable(request, { ...escaped, ...catalogRequestUnavailability() }, startedAt, now);
     }
     const unavailable = catalogRequestUnavailability();
     if (unavailable === null || response.status < 500) return response;
     await response.body?.cancel().catch(() => undefined);
-    return answerUnavailable(request, unavailable, startedAt);
+    return answerUnavailable(request, unavailable, startedAt, now);
   });
 }

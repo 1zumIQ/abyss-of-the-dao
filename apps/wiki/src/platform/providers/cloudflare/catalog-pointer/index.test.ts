@@ -17,6 +17,11 @@ vi.mock('cloudflare:workers', () => ({
 
 import { WikiCatalogPointer } from '.';
 
+/** The object's wall clock, which each test moves by hand. */
+const START = Date.parse('2026-11-12T00:00:00.000Z');
+let current = START;
+const now = () => current;
+
 const revision = (letter: string) => letter.repeat(64);
 
 /** What the fake storage throws for an alarm write it loses. */
@@ -78,6 +83,7 @@ async function createPointer(options: ContextOptions & Readonly<{ copy?: string 
   const pointer = new WikiCatalogPointer(
     context as unknown as DurableObjectState,
     { WIKI_DATASETS: namespace as unknown as KVNamespace },
+    { now },
   );
   await context.ready();
   return { pointer, context };
@@ -129,12 +135,11 @@ function captureWarnings() {
 }
 
 beforeEach(() => {
-  vi.useFakeTimers({ now: new Date('2026-11-12T00:00:00.000Z') });
+  current = START;
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
 
 afterEach(() => {
-  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -173,17 +178,17 @@ describe('WikiCatalogPointer', () => {
   it('refreshes the transition at once, then repeats the purge after renders settle', async () => {
     const { pointer, context } = await createPointer({ copy: revision('a') });
     await advance(pointer, revision('a'), revision('b'));
-    expect(context.alarm).toBe(Date.now());
+    expect(context.alarm).toBe(now());
 
     await fire(pointer, context);
     expect(refreshed(context)).toEqual([transition('a', 'b')]);
     const settleAt = context.alarm!;
-    expect(settleAt).toBeGreaterThan(Date.now());
+    expect(settleAt).toBeGreaterThan(now());
 
     // An alarm before the settle time purges nothing.
     await fire(pointer, context);
     expect(refreshed(context)).toHaveLength(1);
-    vi.setSystemTime(settleAt);
+    current = settleAt;
     await fire(pointer, context);
     expect(refreshed(context)).toEqual([transition('a', 'b'), transition('a', 'b')]);
     expect(context.alarm).toBeNull();
@@ -205,7 +210,7 @@ describe('WikiCatalogPointer', () => {
     });
 
     expect(pointer.read()).toBe(wikiCurrentPointerCodec.encodeJson({ catalog: revision('b') }));
-    expect(context.alarm).toBe(Date.now());
+    expect(context.alarm).toBe(now());
     await fire(pointer, context);
     expect(refreshed(context)).toEqual([{ kind: 'all' }]);
   });
@@ -243,7 +248,7 @@ describe('WikiCatalogPointer', () => {
     });
 
     await fire(pointer, context);
-    expect(context.alarm).toBe(Date.now());
+    expect(context.alarm).toBe(now());
     await fire(pointer, context);
 
     expect(refreshed(context).at(-1)).toEqual({
@@ -263,16 +268,16 @@ describe('WikiCatalogPointer', () => {
       .mockRejectedValueOnce(new Error('The Response Store is unavailable'));
 
     await fire(pointer, context);
-    const firstRetry = context.alarm! - Date.now();
+    const firstRetry = context.alarm! - now();
     await fire(pointer, context);
-    const secondRetry = context.alarm! - Date.now();
+    const secondRetry = context.alarm! - now();
     expect(firstRetry).toBeGreaterThan(0);
     expect(secondRetry).toBeGreaterThan(firstRetry);
     await fire(pointer, context);
 
     // The third attempt purged, so what remains is the settle repeat.
     expect(refreshed(context).at(-1)).toEqual(transition('a', 'b'));
-    expect(context.alarm).toBeGreaterThan(Date.now());
+    expect(context.alarm).toBeGreaterThan(now());
     expect(loggedErrors()).toMatchObject([
       { event: 'wiki_page_refresh_failure', stage: 'refresh', attempt: 1 },
       { event: 'wiki_page_refresh_failure', stage: 'refresh', attempt: 2 },
@@ -291,7 +296,7 @@ describe('WikiCatalogPointer', () => {
 
     await expect(advance(pointer, revision(from), revision(to))).resolves.toEqual({ outcome, catalog: revision('b') });
 
-    expect(context.alarm).toBe(Date.now());
+    expect(context.alarm).toBe(now());
     await fire(pointer, context);
     expect(refreshed(context)).toEqual([transition('a', 'b')]);
     expect(warnings()).toMatchObject([{ event: 'wiki_catalog_pointer_alarm_restored' }]);
@@ -337,7 +342,7 @@ describe('WikiCatalogPointer', () => {
     const { pointer, context } = await createPointer({ copy: revision('a') });
     await advance(pointer, revision('a'), revision('b'));
     await fire(pointer, context);
-    vi.setSystemTime(context.alarm!);
+    current = context.alarm!;
     await fire(pointer, context);
     const warnings = captureWarnings();
 
@@ -364,7 +369,7 @@ describe('WikiCatalogPointer', () => {
     await advance(pointer, revision('a'), revision('b'));
 
     // The restored alarm, once due, runs the stored work.
-    vi.setSystemTime(context.alarm!);
+    current = context.alarm!;
     await fire(pointer, context);
     expect(refreshed(context)).toEqual([transition('a', 'b'), transition('a', 'b')]);
     expect(warnings()).toMatchObject([{ event: 'wiki_catalog_pointer_alarm_restored' }]);
@@ -376,7 +381,7 @@ describe('WikiCatalogPointer', () => {
 
     const { pointer, context } = await createPointer({ stored: await storedState(first.context) });
 
-    expect(context.alarm).toBe(Date.now());
+    expect(context.alarm).toBe(now());
     await fire(pointer, context);
     expect(refreshed(context)).toEqual([transition('a', 'b')]);
   });
@@ -386,7 +391,7 @@ describe('WikiCatalogPointer', () => {
     await advance(first.pointer, revision('a'), revision('b'));
     await fire(first.pointer, first.context);
     const settleAt = first.context.alarm;
-    expect(settleAt).toBeGreaterThan(Date.now());
+    expect(settleAt).toBeGreaterThan(now());
 
     const { context } = await createPointer({ stored: await storedState(first.context) });
 
@@ -408,7 +413,7 @@ describe('WikiCatalogPointer', () => {
     first.context.refresh.mockRejectedValueOnce(new Error('The Response Store is unavailable'));
     await fire(first.pointer, first.context);
     const retryAt = first.context.alarm!;
-    expect(retryAt).toBeGreaterThan(Date.now());
+    expect(retryAt).toBeGreaterThan(now());
 
     const context = await act(first);
 
@@ -428,7 +433,7 @@ describe('WikiCatalogPointer', () => {
     // The advance's immediate alarm, then the handler's settle repeat: the
     // replay during the purge wrote none.
     expect(context.alarmWrites).toHaveLength(2);
-    expect(context.alarm).toBeGreaterThan(Date.now());
+    expect(context.alarm).toBeGreaterThan(now());
     expect(warnings()).toEqual([]);
   });
 
