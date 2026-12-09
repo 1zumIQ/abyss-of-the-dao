@@ -14,6 +14,7 @@ export default {
   allowedEdges: {
     'wiki-observability.client': [
       'monitoring.browser-failure-channel',
+      'monitoring.failure-reference',
       'monitoring.failure-report',
       'ui.route-error',
     ],

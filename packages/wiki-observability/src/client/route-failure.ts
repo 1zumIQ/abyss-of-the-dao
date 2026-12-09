@@ -5,7 +5,9 @@ import { useMemo } from 'react';
 
 /**
  * Reporting for the route error screen of one Wiki boundary. Its canonical
- * report appears once the failure is reported: ID, operation, time and causes.
+ * report appears once the failure is reported: reference, operation, time and
+ * causes. A server-rendered failure's reference is its render digest: the
+ * server record holds that digest, while a browser ID would match nothing.
  */
 export function useWikiRouteFailureReporting(operation: string, reportingAvailable: boolean): RouteFailureReporting {
   return useMemo(() => {

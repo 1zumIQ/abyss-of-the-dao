@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
+import { readRenderDigest } from '@daoyuan/monitoring/failure-reference';
 import { formatFailureReport, joinFailureReports, summarizeFailureCauses } from '@daoyuan/monitoring/failure-report';
 
 const reference = '6f1d2c3b-4a59-4e68-8d7c-1b2a3c4d5e6f';
@@ -73,6 +74,22 @@ describe('canonical failure report', () => {
   ])('leaves out %s instead of truncating it', (_case, input) => {
     expect(formatFailureReport(input)).toBe('');
   });
+
+  it('names a server-rendered failure by its render digest instead of a browser reference', () => {
+    expect(formatFailureReport({ reference, renderDigest: '3985550598', operation: 'render_route' }))
+      .toBe(['Render digest: 3985550598', 'Operation: render_route'].join('\n'));
+  });
+
+  // The server records what readRenderDigest reads; the copied block must name the same values.
+  it.each(['3985550598', '0', 'NEXT_HTTP_ERROR_FALLBACK;404', 'NEXT_REDIRECT;replace;/a;307;', '12345678901', ''])(
+    'takes %j as the reference exactly when the server would record it as a render digest',
+    (digest) => {
+      const report = formatFailureReport({ reference, renderDigest: digest });
+      expect(report).toBe(readRenderDigest({ digest }) === null
+        ? `Diagnostic ID: ${reference}`
+        : `Render digest: ${digest}`);
+    },
+  );
 
   it('is empty when it knows only the producer, not the failure', () => {
     expect(formatFailureReport({ app: 'wiki', runtime: 'browser', release: 'build-42', time: 0 })).toBe('');

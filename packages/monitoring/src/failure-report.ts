@@ -15,6 +15,11 @@ export type FailureReportFact = readonly [label: string, value: string | number 
 export type FailureReportInput = Readonly<{
   /** The failure ID this report, its Sentry event and its Workers Logs record share. */
   reference?: string | null;
+  /**
+   * Render digest of a server-rendered failure. The server's record holds it,
+   * so it replaces `reference`, which would be a browser ID that matches nothing.
+   */
+  renderDigest?: string | null;
   /** The producing app or widget, such as `workshop`, `wiki` or `tavern`. */
   app?: string | null;
   /** Where the failure was observed, such as `browser`, `worker` or `tavern`. */
@@ -50,6 +55,7 @@ export type FailureReportInput = Readonly<{
 /** Every label of the shared fields, in report order. A shipped copy contract: support reads these. */
 export const FAILURE_REPORT_LABELS = Object.freeze({
   reference: 'Diagnostic ID',
+  renderDigest: 'Render digest',
   app: 'App',
   runtime: 'Runtime',
   release: 'Release',
@@ -70,6 +76,8 @@ export const FAILURE_REPORT_LABELS = Object.freeze({
 const FAILURE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 const PLACEHOLDER_FAILURE_ID = '00000000-0000-4000-8000-000000000000';
 const RAY_ID = /^[0-9a-f]{16}(?:-[A-Z]{3})?$/u;
+/** A React render digest: unsigned 32-bit decimal, as `renderDigestSchema` in `/failure-reference` reads it. */
+const RENDER_DIGEST = /^[0-9]{1,10}$/u;
 /** Single-token operational labels: no spaces, so free text never enters a report. */
 const LABEL = /^[A-Za-z0-9_.:-]{1,128}$/u;
 const FACT_LABEL = /^[A-Z][A-Za-z0-9 ()-]{0,47}$/u;
@@ -212,9 +220,13 @@ export function formatFailureReport(input: FailureReportInput): string {
     lines.push(`${FAILURE_REPORT_LABELS[key]}: ${value}`);
     if (key !== 'app' && key !== 'runtime' && key !== 'release' && key !== 'time') describesFailure = true;
   };
-  const reference = failureId(input.reference);
+  const renderDigest = typeof input.renderDigest === 'string' && RENDER_DIGEST.test(input.renderDigest)
+    ? input.renderDigest
+    : null;
+  const reference = renderDigest === null ? failureId(input.reference) : null;
   const serverFailureId = failureId(input.serverFailureId);
   push('reference', reference);
+  push('renderDigest', renderDigest);
   push('app', label(input.app));
   push('runtime', label(input.runtime));
   push('release', label(input.release));

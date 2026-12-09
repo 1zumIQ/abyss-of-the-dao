@@ -4,9 +4,6 @@ import handler from 'vinext/server/fetch-handler';
 import { runObservedRequest } from '@daoyuan/monitoring/response-lifecycle';
 
 import {
-  rejectDirectCatalogSearchAssetRequest,
-} from '@/platform/providers/catalog-search-assets';
-import {
   serveCharacterRegistryAsset,
 } from '#wiki/provider/character-registry-asset';
 import {
@@ -125,8 +122,6 @@ const wikiCloudflareHandler = {
     if (ingressResponse) return ingressResponse;
     const shareIngressResponse = await checkShareIngress(request, environment);
     if (shareIngressResponse) return shareIngressResponse;
-    const privateAssetResponse = rejectDirectCatalogSearchAssetRequest(request);
-    if (privateAssetResponse) return privateAssetResponse;
     const missingStaticAssetResponse = rejectMissingStaticAssetRequest(request);
     if (missingStaticAssetResponse) return missingStaticAssetResponse;
     const modalRouteResponse = rejectDirectModalRouteRequest(request);
