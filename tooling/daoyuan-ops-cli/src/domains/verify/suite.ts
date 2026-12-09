@@ -161,7 +161,7 @@ export default defineOperation(verifySuiteContract, async (input, context) => {
           runId: context.runId,
           pending: true,
           evidence: [],
-        }, { suite: suite.name, command: rendered! }));
+        }, { suite: suite.name, command: rendered! }), context);
         const attemptIndex = record.checks[step.check]!.attempts.length - 1;
         if (command.kind === 'daoyuan') {
           const envelope = await runDaoyuan(context, command.args);
@@ -187,7 +187,7 @@ export default defineOperation(verifySuiteContract, async (input, context) => {
             ...current!,
             ...(identity ? { identities: { ...current!.identities, [identity.key]: identity.value } } : {}),
             ...(drift ? { drift: [...current!.drift, { at: new Date().toISOString(), detail: drift }] } : {}),
-          }));
+          }), context);
         } else {
           const result = await runTest(command, step.check, record.id, context);
           evidence.push(result.log);
@@ -213,7 +213,7 @@ export default defineOperation(verifySuiteContract, async (input, context) => {
               },
             },
           };
-        });
+        }, context);
         if (recorded !== 'passed') throw failed(reason ?? `${step.check} ${recorded}`);
       });
     } catch {

@@ -1,0 +1,28 @@
+{
+  "daoyuan-effect/no-patched-time": {
+    "src/client/consumer-release-content-session.test.ts": 3,
+    "src/client/snapshot-client.test.ts": 7,
+    "src/server/materialized/opening-directory.test.ts": 6,
+    "src/server/materialized/read-runtime.test.ts": 3,
+    "src/server/materialized/registry-reader.test.ts": 7,
+    "src/server/readiness/registry-readiness.test.ts": 4,
+    "src/ui/client/directory/DirectoryOrderReveal.test.tsx": 3,
+    "src/ui/client/opening-directory-bridge.test.ts": 14,
+    "src/ui/client/session/WorkshopConsumerRegistryProvider.test.tsx": 5,
+    "src/ui/client/use-package-download-counts.test.tsx": 11
+  },
+  "daoyuan-errors/no-silent-swallow": {
+    "src/client/authenticated-resource-reader.ts": 2,
+    "src/client/bounded-response.ts": 4,
+    "src/client/consumer-registry-session.ts": 1,
+    "src/client/consumer-release-content-session.ts": 1,
+    "src/client/lkg-cache.ts": 2,
+    "src/client/snapshot-client.ts": 2,
+    "src/server/download-rankings.ts": 3,
+    "src/server/materialized/read-runtime.ts": 2,
+    "src/server/publication/object-publisher.ts": 1,
+    "src/server/readiness/registry-readiness.ts": 2,
+    "src/ui/client/opening-directory-bridge.ts": 3,
+    "src/ui/client/use-package-download-counts.ts": 1
+  }
+}

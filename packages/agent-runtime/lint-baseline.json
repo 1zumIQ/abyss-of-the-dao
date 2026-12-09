@@ -1,0 +1,10 @@
+{
+  "daoyuan-effect/no-patched-time": {
+    "src/attempt-agent.test.ts": 2
+  },
+  "daoyuan-errors/no-silent-swallow": {
+    "src/model-access.ts": 1,
+    "src/prompt-deadline.ts": 1,
+    "src/published-sdk.ts": 1
+  }
+}

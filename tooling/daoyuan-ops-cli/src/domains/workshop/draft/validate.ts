@@ -15,6 +15,7 @@ export default defineOperation(workshopDraftValidateContract, async (input, cont
   const run = await context.steps.run('run-validation', () => validateRevision(client, input.draft, revision, {
     timeoutMs: WORKSHOP_VALIDATION_WAIT_MS,
     signal: context.signal,
+    runner: context.runner,
   }), { debug: { operation: 'workshop.draft.get', input: { target: input.target, draft: input.draft } } });
   return { status: 'passed', data: { ...report, applied: true, validation: describeRun(run) } };
 });

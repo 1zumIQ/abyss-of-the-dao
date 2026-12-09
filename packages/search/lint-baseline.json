@@ -1,0 +1,6 @@
+{
+  "daoyuan-errors/no-silent-swallow": {
+    "src/artifacts-provider.ts": 1,
+    "src/orama.ts": 1
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "daoyuan-effect/no-patched-time": {
+    "src/adapters/silly-tavern.test.ts": 9,
+    "src/controller/controller.test.ts": 8,
+    "src/entrypoint/bootstrap.test.ts": 12,
+    "src/entrypoint/capture-read-scope.test.ts": 25,
+    "src/entrypoint/character-refresh.test.ts": 3,
+    "src/entrypoint/optional-api-discovery.test.ts": 3,
+    "src/entrypoint/owner-bridge-event-order.test.ts": 3,
+    "src/entrypoint/owner-bridge-maintenance.test.ts": 3,
+    "src/entrypoint/owner-bridge.test.ts": 44,
+    "src/host-operations/deadline.test.ts": 7,
+    "src/host-operations/events.test.ts": 4,
+    "src/host-operations/tavern-host.test.ts": 19,
+    "src/host-operations/worldbook-persistence.test.ts": 24,
+    "src/runtime/host.test.ts": 79
+  },
+  "daoyuan-errors/no-silent-swallow": {
+    "src/adapters/silly-tavern.ts": 1,
+    "src/controller/controller.ts": 1,
+    "src/entrypoint/bootstrap-notice.ts": 2,
+    "src/entrypoint/owner-bridge.ts": 1,
+    "src/host-operations/deadline.ts": 3,
+    "src/host-operations/events.ts": 1,
+    "src/host-operations/failure-channel.ts": 2,
+    "src/host-operations/host-function.ts": 2,
+    "src/host-operations/report.ts": 2,
+    "src/host-operations/scope.ts": 3,
+    "src/host-operations/tavern-host.ts": 2,
+    "src/host-operations/worldbook-persistence.ts": 7,
+    "src/runtime/character-pool-preparation.ts": 1,
+    "src/runtime/contracts.ts": 1,
+    "src/runtime/host.ts": 4,
+    "src/runtime/sentry-reporter.ts": 5,
+    "src/shared/diagnostics.ts": 1
+  }
+}

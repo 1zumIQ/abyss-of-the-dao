@@ -28,6 +28,6 @@ export default defineOperation(acceptanceResourceContract, async (input, context
       ...(existing?.cleanup ? { cleanup: existing.cleanup } : {}),
     };
     return { ...current, resources: [...current.resources.filter((resource) => resourceKey(resource) !== key), next] };
-  }));
+  }, context));
   return { status: 'passed', data: { acceptance: record.id, resource: resourceKey({ kind: input.kind, id: input.resourceId }), disposition: input.disposition, resources: record.resources.length } };
 });
