@@ -59,6 +59,7 @@ function createInvocationContext(): ExecutionContext {
   return {
     passThroughOnException() {},
     waitUntil(promise: Promise<unknown>) {
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Test harness: background work outcomes are asserted by the tests, not by waitUntil.
       void promise.catch(() => undefined);
     },
     props: {},
@@ -69,6 +70,7 @@ export function createWorkflowEntrypointTestContext(): ExecutionContext {
   const context: ExecutionContext = {
     passThroughOnException() {},
     waitUntil(promise: Promise<unknown>) {
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Test harness: background work outcomes are asserted by the tests, not by waitUntil.
       void promise.catch(() => undefined);
     },
     exports: {

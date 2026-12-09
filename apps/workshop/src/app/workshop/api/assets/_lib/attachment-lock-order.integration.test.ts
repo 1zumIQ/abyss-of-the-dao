@@ -258,8 +258,9 @@ describe('Editor and Assets private image attachment transactions', () => {
   });
   it('rolls back attachment when the database deadline elapsed after its timestamp was captured',
     async () => {
-      // PGlite reads clock_timestamp() from Date, so one controlled clock
-      // orders the captured timestamp, the seeded upload and the deadline.
+      // PGlite's clock_timestamp() reads the JS Date and takes no clock, and
+      // the seed's admission trigger refuses an expired intent, so one faked
+      // Date orders the captured timestamp, the seeded upload and the deadline.
       vi.useFakeTimers({ toFake: ['Date'] });
       const attachedAt = new Date();
       const uploadDeadlineAt = new Date(attachedAt.getTime() + 2_000);
