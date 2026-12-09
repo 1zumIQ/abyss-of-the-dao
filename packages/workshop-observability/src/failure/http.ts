@@ -17,6 +17,15 @@ export class WorkshopHttpRejection extends Error {
   }
 }
 
+/** Whether a thrown value is a completed rejection; a value whose prototype lookup throws is not. */
+export function isWorkshopHttpRejection(error: unknown): error is WorkshopHttpRejection {
+  try {
+    return error instanceof WorkshopHttpRejection;
+  } catch {
+    return false;
+  }
+}
+
 export type WorkshopHttpFailureOutcome = Readonly<{
   response: Response;
   status: number;
@@ -50,7 +59,7 @@ export function reportWorkshopHttpFailure(
   outcome: WorkshopHttpFailureOutcome,
   request?: Request,
 ): Response {
-  if (error instanceof WorkshopHttpRejection) return error.response;
+  if (isWorkshopHttpRejection(error)) return error.response;
   try {
     const method = sanitizedWorkshopFailureSchema.shape.method.safeParse(request?.method);
     const result = reporter(error, {

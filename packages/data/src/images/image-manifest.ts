@@ -79,9 +79,20 @@ export function usageKey(usage: ImageAssetUsage): string {
   return `${usage.version}\u0000${usage.name}\u0000${usage.index}`;
 }
 
+function compareCodeUnits(left: string, right: string): number {
+  if (left === right) return 0;
+  return left < right ? -1 : 1;
+}
+
+/**
+ * Collation orders usages for people; code units break its ties, because
+ * collation equates distinct names (an ignorable `​`, a decomposed
+ * accent) that remain distinct usages.
+ */
 export function compareUsages(left: ImageAssetUsage, right: ImageAssetUsage): number {
   return left.version.localeCompare(right.version)
     || left.name.localeCompare(right.name)
+    || compareCodeUnits(left.name, right.name)
     || left.index - right.index;
 }
 

@@ -294,7 +294,9 @@ function compareCandidatesForTerm(
     return kindDelta;
   }
 
-  return DEFAULT_COLLATOR.compare(a.id, b.id);
+  // The collator ties ids that differ only by canonical equivalence or an
+  // ignorable code point; code units keep the order total.
+  return DEFAULT_COLLATOR.compare(a.id, b.id) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
 function titleMatchRank(term: string, candidate: TermResolutionCandidate): number {
