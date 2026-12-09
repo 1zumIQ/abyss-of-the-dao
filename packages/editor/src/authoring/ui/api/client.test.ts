@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { makeTestRunner } from '@daoyuan/effect-kit/testing';
+
 import {
   getBasicSection,
   saveBasicSection,
@@ -317,14 +319,8 @@ describe('Workshop package creation and editing transport', () => {
     }));
   });
 
-  it('ends an unresponsive next-version command as an uncertain mutation', async () => {
-    const timeout = new AbortController();
-    const timeoutReason = new DOMException(
-      'The operation timed out.',
-      'TimeoutError',
-    );
-    const timeoutSignal = vi.spyOn(AbortSignal, 'timeout')
-      .mockReturnValue(timeout.signal);
+  it('ends a next-version command still unanswered after 15 seconds as an uncertain mutation', async () => {
+    const test = makeTestRunner();
     const fetchRequest = vi.spyOn(globalThis, 'fetch').mockImplementation((_input, init) => (
       new Promise((_resolve, reject) => {
         init?.signal?.addEventListener('abort', () => {
@@ -336,14 +332,19 @@ describe('Workshop package creation and editing transport', () => {
     const request = createNextVersionDraft(
       '01890d57-02d8-7cc1-98a1-123456789a05',
       '01890d57-02d8-7cc1-98a1-123456789a06',
-    );
-    timeout.abort(timeoutReason);
+      { runner: test.runner },
+    ).catch((caught: unknown) => caught);
+    await test.advance(14_999);
+    const openAt14999 = fetchRequest.mock.calls[0]?.[1]?.signal?.aborted === false;
+    await test.advance(1);
 
-    await expect(request).rejects.toMatchObject({
+    expect(openAt14999).toBe(true);
+    expect(await request).toMatchObject({
       name: 'DraftMutationRequestError',
       uncertain: true,
+      cause: { name: 'TimeoutError' },
     });
-    expect(timeoutSignal).toHaveBeenCalledWith(15_000);
+    await test.dispose();
     expect(fetchRequest).toHaveBeenCalledWith(
       '/workshop/api/authoring/packages/01890d57-02d8-7cc1-98a1-123456789a05/next-version',
       expect.objectContaining({

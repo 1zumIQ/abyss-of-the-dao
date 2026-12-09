@@ -5,7 +5,12 @@ import { messages } from '../messages';
 
 import { Button } from '@daoyuan/ui/button';
 import { writeClipboardText } from '@daoyuan/ui/clipboard';
-import { type ComponentProps, useEffect, useRef, useState } from 'react';
+import * as Effect from 'effect/Effect';
+import { type ComponentProps, useState } from 'react';
+
+import { useScopedEffect } from '@daoyuan/effect-kit/react';
+
+const COPIED_FEEDBACK = '1600 millis';
 
 export interface CopyTextButtonProps
   extends Pick<ComponentProps<typeof Button>, 'className' | 'size' | 'variant'> {
@@ -23,19 +28,19 @@ export function CopyTextButton({
 }: CopyTextButtonProps) {
   const translateCopy = useTranslations(messages);
   const [copied, setCopied] = useState(false);
-  const timer = useRef<number | null>(null);
+  /** Successful copies; each one shows the feedback for its full duration. */
+  const [copies, setCopies] = useState(0);
 
-  useEffect(() => () => {
-    if (timer.current !== null) window.clearTimeout(timer.current);
-  }, []);
+  useScopedEffect(() => copied
+    ? Effect.sleep(COPIED_FEEDBACK).pipe(Effect.andThen(Effect.sync(() => setCopied(false))))
+    : Effect.void, [copied, copies]);
 
   const copy = async () => {
     const result = await writeClipboardText(value, { operation: 'copy-text' });
     // Leave the UI unchanged when every copy method fails; adjacent text can still be selected and copied.
     if (!result.ok) return;
     setCopied(true);
-    if (timer.current !== null) window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setCopied(false), 1_600);
+    setCopies((count) => count + 1);
   };
 
   const accessibleLabel = copied ? translateCopy("copytextbutton.copied") : label;

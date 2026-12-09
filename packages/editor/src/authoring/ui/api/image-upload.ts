@@ -31,8 +31,9 @@ import {
 } from './request';
 import { DraftMutationRequestError } from '../state/draft-mutation-coordinator';
 import { recordImageUploadFailureStep } from './image-upload-step';
+import { sendWithin } from './request-deadline';
 
-const UPLOAD_CANCELLATION_DEADLINE_MS = 1_500;
+const UPLOAD_CANCELLATION_DEADLINE = '1500 millis';
 
 const imageUploadErrorSchema = z.object({
   schemaVersion: z.literal(1),
@@ -43,7 +44,7 @@ const imageUploadErrorSchema = z.object({
 });
 
 async function cancelImageUploadBestEffort(uploadIntentId: string): Promise<void> {
-  await requestEnvelope(
+  await sendWithin(UPLOAD_CANCELLATION_DEADLINE, (signal) => requestEnvelope(
     `/workshop/api/assets/upload-intents/${encoded(uploadIntentId)}/cancel`,
     cancelledImageUploadSchemaV1,
     {
@@ -52,9 +53,9 @@ async function cancelImageUploadBestEffort(uploadIntentId: string): Promise<void
         data: {},
       }),
       keepalive: true,
-      signal: AbortSignal.timeout(UPLOAD_CANCELLATION_DEADLINE_MS),
+      signal,
     },
-  );
+  ));
 }
 
 async function validateSourceImageBeforeUpload(file: File): Promise<void> {
@@ -217,6 +218,8 @@ export async function uploadAndAttachImage(input: Readonly<{
     ));
     return { normalized: normalized.data, attached: attached.data };
   } catch (error) {
+    // Cancelling frees the reservation early; one that fails leaves the
+    // intent to expire on the server, and the caller reports the upload failure.
     await cancelImageUploadBestEffort(begun.data.uploadIntentId).catch(() => undefined);
     throw error;
   }
