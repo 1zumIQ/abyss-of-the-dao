@@ -248,22 +248,22 @@ export function createDownloadRankingService(options: Readonly<{
     if (remembered) return served(remembered, nowMs, true);
 
     const key = runtimeCacheKey(options.environment, registryIdentity);
+    let cachedValue: unknown;
     try {
-      // The versioned key keeps old disposable entries out of the read path.
-      const cached = downloadRankingSnapshotCodec.currentSchema.safeParse(
-        await options.cache.get(key),
-      );
-      nowMs = now();
-      if (cached.success && cacheFresh(cached.data.data, registryIdentity, nowMs)) {
-        const settled = freshLatest(registryIdentity, nowMs);
-        if (settled && !isNewerSnapshot(cached.data.data, settled)) return served(settled, nowMs, true);
-        latest = cached.data.data;
-        return served(cached.data.data, nowMs, true);
-      }
+      cachedValue = await options.cache.get(key);
     } catch (error) {
       // Runtime Cache is a disposable read optimization: the read goes on to
-      // the authority.
+      // the authority. Only the cache read itself is reported as one.
       reportDownloadRankingCacheFailure(error, 'read_download_rankings_cache');
+    }
+    // The versioned key keeps old disposable entries out of the read path.
+    const cached = downloadRankingSnapshotCodec.currentSchema.safeParse(cachedValue);
+    nowMs = now();
+    if (cached.success && cacheFresh(cached.data.data, registryIdentity, nowMs)) {
+      const settled = freshLatest(registryIdentity, nowMs);
+      if (settled && !isNewerSnapshot(cached.data.data, settled)) return served(settled, nowMs, true);
+      latest = cached.data.data;
+      return served(cached.data.data, nowMs, true);
     }
 
     const registry = await runFailurePhase('registry_read', current.loadSnapshot);
