@@ -244,6 +244,8 @@ function createWorkshopServer(initial: Editor) {
   const holds = new Map<RouteName, Promise<void>>();
   const writes: Array<Readonly<{ route: RouteName; data: unknown }>> = [];
   let inFlight = 0;
+  let started = 0;
+  let answered = 0;
 
   function recordValidation(validation: EditorValidation) {
     editor = { ...editor, validation };
@@ -337,6 +339,7 @@ function createWorkshopServer(initial: Editor) {
     const method = init?.method ?? 'GET';
     const match = routes.find(([, routeMethod, pattern]) => routeMethod === method && pattern.test(url.pathname));
     if (!match) throw new Error(`Unhandled Workshop request ${method} ${url.pathname}`);
+    started += 1;
     const [route] = match;
     const data = typeof init?.body === 'string'
       ? (JSON.parse(init.body) as { data: { expectedRevision?: number } }).data
@@ -348,6 +351,7 @@ function createWorkshopServer(initial: Editor) {
     if (hold) {
       holds.delete(route);
       await hold;
+      answered += 1;
       return deliver(response);
     }
     inFlight += 1;
@@ -356,6 +360,7 @@ function createWorkshopServer(initial: Editor) {
       return deliver(response);
     } finally {
       inFlight -= 1;
+      answered += 1;
     }
   });
 
@@ -367,6 +372,8 @@ function createWorkshopServer(initial: Editor) {
   return {
     fetch: fetchStub,
     get inFlight() { return inFlight; },
+    /** Requests received and responses delivered so far, held ones included once released. */
+    get activity() { return { started, answered }; },
     get editor() { return editor; },
     update(change: (current: Editor) => Editor) { editor = change(editor); },
     /** Stores a run state as the Draft's current validation, as the runner or another page would. */
@@ -389,10 +396,21 @@ function createWorkshopServer(initial: Editor) {
 let server: ReturnType<typeof createWorkshopServer>;
 const clock = installEffectTestClock();
 
-/** Lets the reads a render or click started answer and reach the screen. */
-async function settle() {
+type Activity = ReturnType<typeof createWorkshopServer>['activity'];
+
+/**
+ * Lets the requests an action started answer and reach the screen: waits until
+ * a request started or a held response arrived since `before`, the activity
+ * taken before the action, and no response is still on its way. A held request
+ * waits for its release.
+ */
+async function settle(before: Activity) {
   await act(async () => {
     await vi.waitFor(() => {
+      const { started, answered } = server.activity;
+      if (started === before.started && answered === before.answered) {
+        throw new Error('No request has started or answered since the action');
+      }
       if (server.inFlight > 0) throw new Error(`${server.inFlight} requests are still in flight`);
     });
   });
@@ -400,8 +418,14 @@ async function settle() {
 
 /** Clicks like a person and lets the requests it started answer. */
 async function click(element: HTMLElement) {
+  const before = server.activity;
   fireEvent.click(element);
-  await settle();
+  await settle(before);
+}
+
+/** Clicks a control that only changes the page, such as one opening a dialog. */
+async function clickLocal(element: HTMLElement) {
+  await act(async () => { fireEvent.click(element); });
 }
 
 async function renderWorkspace(
@@ -420,7 +444,7 @@ async function renderWorkspace(
       </WorkshopDataProvider>
     </clock.Provider>,
   );
-  await settle();
+  await settle({ started: 0, answered: 0 });
 }
 
 const validateButton = () => screen.getByRole('button', { name: t('versionsubmissionworkspace.startValidation') });
@@ -428,7 +452,7 @@ const retryValidationButton = () => screen.getByRole('button', { name: t('versio
 const submitButton = () => screen.getByRole('button', { name: t('versionsubmissionworkspace.submitForReview') });
 const noticeName = t('releasecard.publicationActions');
 const openNoticeDetails = async () => {
-  await click(await screen.findByRole('button', {
+  await clickLocal(await screen.findByRole('button', {
     name: ui('viewFeedback', { label: noticeName, tone: ui('error') }),
   }));
   return screen.getByRole('dialog', { name: ui('feedbackDetails', { label: noticeName, tone: ui('error') }) });
@@ -436,7 +460,7 @@ const openNoticeDetails = async () => {
 // The phone top bar and the sidebar footer both carry the save status; CSS shows one per breakpoint.
 const openSaveFailureDetails = async () => {
   const [viewDetails] = await screen.findAllByRole('button', { name: t('autosavestatus.viewFailureDetails') });
-  await click(viewDetails!);
+  await clickLocal(viewDetails!);
 };
 /** The diagnostics report inside `container` that names the failure ID. */
 const failureReport = (container: HTMLElement) => within(container).getByText(new RegExp(failureId, 'u'));
@@ -495,8 +519,9 @@ describe('VersionSubmissionWorkspace publication progress', () => {
       stage: 'published',
       publication: { ...editor.publication!, status: 'succeeded' },
     }));
+    const before = server.activity;
     await clock.advance('5 seconds');
-    await settle();
+    await settle(before);
 
     expect(screen.getByRole('list', progress('dashboardStatItems.published'))).toBeVisible();
     expect(screen.queryByRole('list', progress('dashboardStageCopy.publishing'))).not.toBeInTheDocument();
@@ -541,7 +566,7 @@ describe('VersionSubmissionWorkspace package actions', () => {
   });
 
   async function openDeleteDialog() {
-    await click(screen.getByRole('button', { name: t('versionsubmissionworkspace.deleteWork') }));
+    await clickLocal(screen.getByRole('button', { name: t('versionsubmissionworkspace.deleteWork') }));
     return screen.getByRole('dialog', { name: t('versionsubmissionworkspace.deleteWork') });
   }
   const permanentlyDelete = (dialog: HTMLElement) => click(
@@ -663,9 +688,10 @@ describe('VersionSubmissionWorkspace validation', () => {
     await click(validateButton());
 
     server.recordValidation(passedValidation);
+    const before = server.activity;
     await clock.advance(1_500);
     await releaseShellRead();
-    await settle();
+    await settle(before);
 
     expect(screen.getByText(t('validationstatus.validationPassed'))).toBeInTheDocument();
     expect(submitButton()).toBeEnabled();
@@ -675,8 +701,9 @@ describe('VersionSubmissionWorkspace validation', () => {
     await renderWorkspace(passingEditor());
     server.recordValidation({ ...queuedValidation, validationRunId: laterRunId });
 
+    const before = server.activity;
     window.dispatchEvent(new Event('focus'));
-    await settle();
+    await settle(before);
 
     expect(screen.getByText(t('validationstatus.queued'))).toBeInTheDocument();
     expect(submitButton()).toBeDisabled();
@@ -710,8 +737,9 @@ describe('VersionSubmissionWorkspace validation', () => {
 
     // The poll reads after 1.5, 2.25 and 3.375 seconds and stops after the third failure.
     for (const delay of [1_500, 2_250, 3_375]) {
+      const before = server.activity;
       await clock.advance(delay);
-      await settle();
+      await settle(before);
     }
 
     const pollAlert = screen.getByRole('alert');
@@ -853,7 +881,7 @@ describe('VersionSubmissionWorkspace release command failures', () => {
 
   it.each(unconfirmed)('keeps the original 503 diagnostics in the notice details for %s', async (_label, action, { committed }, recovery) => {
     await failUnconfirmed(action, committed, recovery);
-    await click(screen.getByRole('button', { name: t('autosavestatus.returnToDraft') }));
+    await clickLocal(screen.getByRole('button', { name: t('autosavestatus.returnToDraft') }));
 
     const report = failureReport(await openNoticeDetails());
     expect(report).toHaveTextContent(action.operation);
@@ -891,8 +919,9 @@ describe('VersionSubmissionWorkspace release command failures', () => {
         },
       }));
 
+      const before = server.activity;
       await releaseValidationResponse();
-      await settle();
+      await settle(before);
       await openSaveFailureDetails();
 
       expect(screen.getByRole('dialog', { name: t('autosavestatus.reloadTheDraft') })).toBeVisible();
