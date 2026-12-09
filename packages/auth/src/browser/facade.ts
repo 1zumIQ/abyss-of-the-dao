@@ -5,6 +5,7 @@ import * as Scope from 'effect/Scope';
 
 import { fork, liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 
+import { runnerFromLegacyTimers } from './legacy-timers';
 import type { AuthMessageKey } from './messages';
 import {
   AUTH_POPUP_MESSAGE_TYPE,
@@ -367,10 +368,10 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
 
   constructor(options: BrowserAuthFacadeOptions) {
     this.#onFailure = options.onFailure;
-    this.#runner = options.runner ?? liveRunner;
     this.#ports = options.ports ?? createDefaultBrowserAuthPorts({
       sessionFallbackPath: options.sessionFallbackPath,
     });
+    this.#runner = options.runner ?? this.#legacyRunner() ?? liveRunner;
     this.#adoptGrantedStorageAccessOnStart =
       options.adoptGrantedStorageAccessOnStart ?? true;
     this.#surface = options.surface;
@@ -518,6 +519,21 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       })));
       FiberHandle.setUnsafe(restore, fork(resume, { runner: this.#runner }));
     }
+  }
+
+  /**
+   * A caller that still passes the deprecated timer half of the clock port
+   * keeps its timers: they become the runner's Clock.
+   */
+  #legacyRunner(): EffectRunner | undefined {
+    const { clock } = this.#ports;
+    const { setTimeout, clearTimeout } = clock;
+    if (!setTimeout || !clearTimeout) return undefined;
+    return runnerFromLegacyTimers({
+      now: () => clock.now(),
+      setTimeout: (callback, delayMs) => setTimeout.call(clock, callback, delayMs),
+      clearTimeout: (timer) => { clearTimeout.call(clock, timer); },
+    });
   }
 
   /** Waits on the facade's clock; aborting `signal` ends the wait with its reason. */

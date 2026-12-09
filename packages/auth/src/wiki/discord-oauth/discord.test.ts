@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { DiscordOAuthRuntimeConfig } from '@daoyuan/auth/wiki/config';
-import { createDiscordAuthorizeUrl, exchangeDiscordCode } from './discord';
+import { makeTestRunner } from '@daoyuan/effect-kit/testing';
+
+import { createDiscordAuthorizeUrl, DiscordProviderError, exchangeDiscordCode } from './discord';
 
 const config: DiscordOAuthRuntimeConfig = {
   environment: 'development',
@@ -134,5 +136,32 @@ describe('Discord OAuth client', () => {
       code: 'authorization_code',
       verifier: 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_',
     }, fetchMock as typeof fetch)).rejects.toThrow('Discord response failed');
+  });
+
+  it('times out a token response whose body stalls after its headers', async () => {
+    const test = makeTestRunner();
+    let signal: AbortSignal | undefined;
+    const fetchImpl = vi.fn<typeof fetch>((_input, init) => {
+      signal = init!.signal!;
+      const aborted = signal;
+      return Promise.resolve(new Response(new ReadableStream({
+        start(controller) {
+          aborted.addEventListener('abort', () => controller.error(aborted.reason), { once: true });
+        },
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    });
+    const pending = exchangeDiscordCode(config, { code: 'code', verifier: 'verifier' }, fetchImpl, test.runner)
+      .catch((error: unknown) => error);
+
+    await test.advance('7999 millis');
+    expect(signal?.aborted).toBe(false);
+    await test.advance('1 millis');
+
+    const error = await pending;
+    expect(error).toBeInstanceOf(DiscordProviderError);
+    expect(error).toMatchObject({ request: 'token', reason: 'timeout', name: 'TimeoutError' });
+    expect(signal?.aborted).toBe(true);
+    expect(fetchImpl).toHaveBeenCalledOnce();
+    await test.dispose();
   });
 });
