@@ -1,3 +1,5 @@
+import { systemTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
+
 import {
   HostOperationEndedError,
   readAbortReason,
@@ -23,6 +25,8 @@ export interface HostOperationScope {
   readonly traceId: string;
   /** Aborted with the ending or failure when the scope ends. */
   readonly signal: AbortSignal;
+  /** The clock of every deadline and wait in this operation; shared by its children. */
+  readonly timers: TimerPort;
   readonly ended: boolean;
   /** A scope that ends with this one; ending the child leaves this scope running. */
   child(operation: string): HostOperationScope;
@@ -54,10 +58,13 @@ export type HostOperationScopeOptions = Readonly<{
   reporter?: HostFailureReporter;
   /** An external lifetime: when it aborts, this scope ends with its reason. */
   signal?: AbortSignal;
+  /** Deadlines and waits of this operation; tests pass virtual timers. Defaults to the system's. */
+  timers?: TimerPort;
 }>;
 
 type Root = {
   readonly traceId: string;
+  readonly timers: TimerPort;
   readonly actionId?: string;
   readonly reporter?: HostFailureReporter;
   readonly reported: WeakSet<object>;
@@ -118,6 +125,7 @@ function createScope(root: Root, operation: string, parent?: HostOperationScope)
     operation,
     traceId: root.traceId,
     signal: controller.signal,
+    timers: root.timers,
     get ended() { return ended; },
     child: (childOperation: string) => createScope(root, childOperation, scope),
     defer: (release: () => void) => {
@@ -173,6 +181,7 @@ function createScope(root: Root, operation: string, parent?: HostOperationScope)
 export function createHostOperationScope(options: HostOperationScopeOptions): HostOperationScope {
   const root: Root = {
     traceId: options.traceId ?? options.actionId ?? createHostTraceId(),
+    timers: options.timers ?? systemTimers,
     ...(options.actionId === undefined ? {} : { actionId: options.actionId }),
     ...(options.reporter === undefined ? {} : { reporter: options.reporter }),
     reported: new WeakSet(),

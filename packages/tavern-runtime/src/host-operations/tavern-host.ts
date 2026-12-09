@@ -193,6 +193,7 @@ export function connectTavernHost(frameWindow: Window, options: TavernHostOption
     const held = holds.get(scope.traceId);
     return withHostWriteDeadline({
       writeTarget,
+      timers: scope.timers,
       ...(timeoutMs === undefined ? {} : { timeoutMs }),
       // Callers await their writes, so only one whose wait expired is still pending.
       ...(held === undefined ? {} : { onAbandoned: (pending: Promise<unknown>) => { held.add(pending); } }),
