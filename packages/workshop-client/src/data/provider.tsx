@@ -1,4 +1,5 @@
 'use client';
+import * as Effect from 'effect/Effect';
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react';
 import {
   SWRConfig,
@@ -13,6 +14,10 @@ import {
   type SWRConfiguration,
   useSWRConfig,
 } from 'swr';
+
+import { useEffectRunner } from '@daoyuan/effect-kit/react';
+import { fork, liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { timerSleep } from '@daoyuan/effect-kit/timers';
 
 import {
   isRetryableWorkshopDataError,
@@ -36,32 +41,47 @@ export function isWorkshopDataPaused(): boolean {
   return typeof navigator !== 'undefined' && navigator.onLine === false;
 }
 
-export const workshopDataRetryConfiguration = {
-  isPaused: isWorkshopDataPaused,
-  shouldRetryOnError: isRetryableWorkshopDataError,
-  onErrorRetry(error, _key, _configuration: unknown, revalidate, context) {
-    if (
-      !isRetryableWorkshopDataError(error)
-      || context.retryCount > WORKSHOP_DATA_MAX_RETRIES
-    ) {
-      return;
-    }
-    const delay = workshopDataRetryDelay(
-      error,
-      Math.max(0, context.retryCount - 1),
-    );
-    window.setTimeout(() => {
-      if (!isWorkshopDataPaused()) {
-        void revalidate({ retryCount: context.retryCount });
-      }
-    }, delay);
-  },
-} satisfies Pick<
+type WorkshopDataRetryConfiguration = Pick<
   SWRConfiguration<unknown, WorkshopDataError>,
   'isPaused' | 'shouldRetryOnError' | 'onErrorRetry'
 >;
 
-export function createWorkshopDataConfiguration(): SWRConfiguration<
+/**
+ * The Workshop's SWR retry policy, its waits on `runner`'s clock. A retry
+ * whose wait ends while the page is hidden or offline is dropped; focus and
+ * reconnect revalidate instead.
+ */
+function createWorkshopDataRetryConfiguration(
+  runner: EffectRunner = liveRunner,
+) {
+  return {
+    isPaused: isWorkshopDataPaused,
+    shouldRetryOnError: isRetryableWorkshopDataError,
+    onErrorRetry(error, _key, _configuration: unknown, revalidate, context) {
+      if (
+        !isRetryableWorkshopDataError(error)
+        || context.retryCount > WORKSHOP_DATA_MAX_RETRIES
+      ) {
+        return;
+      }
+      const delay = workshopDataRetryDelay(
+        error,
+        Math.max(0, context.retryCount - 1),
+      );
+      fork(timerSleep(delay).pipe(Effect.andThen(Effect.sync(() => {
+        if (!isWorkshopDataPaused()) {
+          void revalidate({ retryCount: context.retryCount });
+        }
+      }))), { runner });
+    },
+  } satisfies WorkshopDataRetryConfiguration;
+}
+
+export const workshopDataRetryConfiguration = createWorkshopDataRetryConfiguration();
+
+export function createWorkshopDataConfiguration(
+  runner: EffectRunner = liveRunner,
+): SWRConfiguration<
   unknown,
   WorkshopDataError
 > {
@@ -72,7 +92,7 @@ export function createWorkshopDataConfiguration(): SWRConfiguration<
     refreshWhenOffline: false,
     revalidateOnFocus: true,
     revalidateOnReconnect: true,
-    ...workshopDataRetryConfiguration,
+    ...createWorkshopDataRetryConfiguration(runner),
   };
 }
 
@@ -230,9 +250,10 @@ export function WorkshopDataProvider({
   children: ReactNode;
   scopeKey?: string;
 }>) {
+  const runner = useEffectRunner();
   const configuration = useMemo(
-    () => createWorkshopDataConfiguration(),
-    [],
+    () => createWorkshopDataConfiguration(runner),
+    [runner],
   );
   return (
     <SWRConfig value={configuration}>
