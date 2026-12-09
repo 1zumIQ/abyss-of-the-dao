@@ -25,10 +25,11 @@ const begun = () => json({
   },
 });
 
+/** The server asks for a retry after 3 seconds, unlike the client's 1-second default. */
 const busy = () => json({
   schemaVersion: 1,
   data: { code: 'PRIVATE_RESOURCE_BUSY', message: 'An equal resource is still being stored or deleted; retry shortly' },
-}, { status: 409, headers: { 'Content-Type': 'application/json', 'Retry-After': '1' } });
+}, { status: 409, headers: { 'Content-Type': 'application/json', 'Retry-After': '3' } });
 
 const uploaded = () => json({
   schemaVersion: 1,
@@ -84,14 +85,26 @@ async function retryDelays(retries: number): Promise<number[]> {
 
 describe('prepareEntryContent', () => {
   it('repeats an upload under a new intent after the delay the busy answer asks for', async () => {
-    const fetchMock = routedFetch([busy, busy, uploaded]);
+    const fetchMock = routedFetch([busy, uploaded]);
+    const prepared = prepareEntryContent(input, { runner: test.runner });
+    await nextWakeUp(test.runner);
+
+    await test.advance(2_999);
+    const beginsBeforeDue = begins(fetchMock);
+    await test.advance(1);
+
+    await expect(prepared).resolves.toMatchObject({ uploadIntentId, uploaded: { reused: true } });
+    expect({ beginsBeforeDue, begins: begins(fetchMock) }).toEqual({ beginsBeforeDue: 1, begins: 2 });
+  });
+
+  it('waits the delay each busy answer asks for', async () => {
+    routedFetch([busy, busy, uploaded]);
     const prepared = prepareEntryContent(input, { runner: test.runner });
 
     const delays = await retryDelays(2);
 
-    await expect(prepared).resolves.toMatchObject({ uploadIntentId, uploaded: { reused: true } });
-    // `busy` answers with `Retry-After: 1`.
-    expect({ delays, begins: begins(fetchMock) }).toEqual({ delays: [1_000, 1_000], begins: 3 });
+    await expect(prepared).resolves.toMatchObject({ uploadIntentId });
+    expect(delays).toEqual([3_000, 3_000]);
   });
 
   it('reports busy once the object has not settled after its attempts', async () => {

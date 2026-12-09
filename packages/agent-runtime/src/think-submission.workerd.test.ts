@@ -147,9 +147,12 @@ type ProbeState = z.infer<typeof stateSchema>;
 /**
  * How long one step of the probe's real work in workerd (a turn reaching its
  * model, an alarm ending, a turn completing) may take on a machine the root
- * check loads. Three of them fit the default test timeout.
+ * check loads; the polling loop this replaced allowed the same.
  */
-const PROBE_PROGRESS_TIMEOUT_MS = 10_000;
+const PROBE_PROGRESS_TIMEOUT_MS = 20_000;
+
+/** A scenario runs several such steps of real workerd work, not a wait. */
+const SCENARIO_TIMEOUT_MS = 60_000;
 
 /** Reads the probe's state until it shows `done`, and returns that state. */
 async function waitFor(agent: string, submissionId: string, done: (state: ProbeState) => boolean) {
@@ -175,7 +178,7 @@ it('ends the alarm that starts a submitted turn while the turn still runs', asyn
   await call('handoff', 'release');
   await expect(waitFor('handoff', submissionId, ({ status }) => status === 'completed'))
     .resolves.toMatchObject({ modelCalls: 1 });
-});
+}, SCENARIO_TIMEOUT_MS);
 
 it('recovers a handed-off turn after its object resets', async () => {
   const submissionId = await heldTurn('reset');
@@ -185,4 +188,4 @@ it('recovers a handed-off turn after its object resets', async () => {
   await call('reset', 'release');
   await expect(waitFor('reset', submissionId, ({ status }) => status !== 'running'))
     .resolves.toMatchObject({ status: 'completed', modelCalls: 2 });
-});
+}, SCENARIO_TIMEOUT_MS);

@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -43,6 +43,15 @@ function renderDock(permissions: Readonly<{ canCreateDlc: boolean; canCreateMod:
       <CreateDockAction {...permissions} />
     </MobileShell>,
   );
+}
+
+/**
+ * Waits for the page's next animation frame, where the menu primitive opens,
+ * closes and restores focus after a render; it is jsdom's frame timer, not a
+ * fixed delay.
+ */
+function nextAnimationFrame() {
+  return act(() => new Promise<void>((resolve) => { requestAnimationFrame(() => { resolve(); }); }));
 }
 
 async function openMenu() {
@@ -104,9 +113,10 @@ describe('CreateAction', () => {
     await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
 
     view.rerender(<CreateAction canCreateDlc canCreateMod />);
+    await waitFor(() => expect(screen.getByRole('button', newWork)).toBeEnabled());
+    await nextAnimationFrame();
 
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', newWork)).toBeEnabled();
   });
 
   it('renders nothing without any creation permission', () => {
