@@ -149,6 +149,7 @@ export function createUpstashSiteRateLimiter(
     if (result.success) return { allowed: true };
     return {
       allowed: false,
+      // @upstash/ratelimit states `reset` on Date.now(), so the delay is measured on that clock too.
       retryAfterSeconds: Math.max(1, Math.ceil((result.reset - Date.now()) / 1_000)),
     };
   };
