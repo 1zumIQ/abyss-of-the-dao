@@ -1,11 +1,10 @@
 /** @vitest-environment jsdom */
 
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 
 import {
   MobileShell,
@@ -89,8 +88,7 @@ const administrator: WorkshopAdministrationNavigationViewV1 = {
 
 async function openMobileMenu() {
   fireEvent.pointerDown(screen.getByRole('button', { name: MENU }), { button: 0, ctrlKey: false });
-  await flushPendingUpdates();
-  return screen.getByRole('menu');
+  return screen.findByRole('menu');
 }
 
 const rail = () => screen.getByRole('navigation', { name: NAVIGATION });
@@ -160,9 +158,8 @@ describe('AdministrationPage', () => {
     mockPush.mockClear();
 
     fireEvent.click(within(menu).getByRole('menuitem', { name: PUBLISHERS }));
-    await flushPendingUpdates();
 
-    expect(mockPush).toHaveBeenCalledWith('/workshop/admin/publishers');
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/workshop/admin/publishers'));
   });
 
   it('carries the list search in the mobile top bar', async () => {
@@ -170,8 +167,7 @@ describe('AdministrationPage', () => {
     renderAdminPage('packages', { label: 'Search works', value: '', onValueChange });
 
     fireEvent.click(screen.getByRole('button', { name: 'Search works' }));
-    await flushPendingUpdates();
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search works' }), { target: { value: '雪' } });
+    fireEvent.change(await screen.findByRole('searchbox', { name: 'Search works' }), { target: { value: '雪' } });
 
     expect(onValueChange).toHaveBeenCalledWith('雪');
   });
@@ -183,14 +179,13 @@ describe('AdministrationPage', () => {
     renderAdminPage('packages');
 
     fireEvent.click(within(await openMobileMenu()).getByRole('menuitem', { name: WORKS }));
-    await flushPendingUpdates();
 
-    expect(mockPush).not.toHaveBeenCalled();
-    expect(openMock).toHaveBeenCalledWith(
+    await waitFor(() => expect(openMock).toHaveBeenCalledWith(
       '/workshop/admin/packages',
       '_blank',
       'noopener,noreferrer',
-    );
+    ));
+    expect(mockPush).not.toHaveBeenCalled();
   });
 
   it('shows a reviewer only the destinations their account opens', () => {
