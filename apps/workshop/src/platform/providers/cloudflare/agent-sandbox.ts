@@ -1,7 +1,11 @@
 import 'server-only';
 
 import { DurableObject, WorkerEntrypoint } from 'cloudflare:workers';
+import * as Data from 'effect/Data';
+import * as Effect from 'effect/Effect';
 import { validate as isUuid } from 'uuid';
+
+import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 
 import {
   AGENT_ANALYSIS_ROOTS,
@@ -16,6 +20,8 @@ import {
 } from '@daoyuan/agent-runtime/sandbox';
 import { SCRIPT_REVIEW_AGENT_MAX_PROMPT_TIMEOUT_MINUTES } from '@daoyuan/script-review/domain/agent-settings';
 import { WIKI_AGENT_MAX_PROMPT_TIMEOUT_MINUTES } from '@daoyuan/wiki-authoring/agent/settings';
+
+import { workshopEntrypoint } from './observed-entry';
 
 // Both identities are deployed: Script Review uses its attempt UUID, Wiki uses <run UUID>-<lane>.
 function checkoutPolicy(attemptId: string) {
@@ -74,84 +80,143 @@ type ProcessOptions = Readonly<{
 
 type ProcessResult = Exclude<AgentSandboxCommandResult, { kind: 'stopped' }>;
 
+/** How long reading continues after the process exited, for a child it left holding the pipe. */
+const EXIT_GRACE_MS = 1_000;
+
+/** The container runtime failed a process before it produced its result. */
+export class SandboxProcessFailed extends Data.TaggedError('SandboxProcessFailed')<{
+  readonly reason: 'exec_rejected' | 'output_missing' | 'output_read_failed' | 'exit_unknown';
+  readonly cause?: unknown;
+}> {}
+
+/** A setup process that must succeed did not: `step` names it. */
+class SandboxSetupFailed extends Data.TaggedError('SandboxSetupFailed')<{
+  readonly reason: 'exited' | 'timed_out';
+  readonly step: string;
+  readonly exitCode?: number;
+  readonly message: string;
+}> {}
+
+/** A fixed document operation ended without a usable answer. */
+class SandboxDocumentOperationFailed extends Data.TaggedError('SandboxDocumentOperationFailed')<{
+  readonly reason: 'exited' | 'timed_out' | 'output_truncated';
+  readonly exitCode?: number;
+}> {}
+
+/** The sandbox cannot run: its image, archive or container is gone. */
+class SandboxUnavailable extends Data.TaggedError('SandboxUnavailable')<{
+  readonly reason: 'image_not_configured' | 'archive_missing' | 'container_stopped';
+  readonly revision?: string;
+}> {}
+
+/** Stops reading; a reader the platform already closed has nothing to cancel. */
+function stopReading(reader: ReadableStreamDefaultReader<Uint8Array>): Effect.Effect<void> {
+  return Effect.promise(() => reader.cancel().catch(() => undefined));
+}
+
 /** Keeps the first bytes of a process's output and drains the rest, so a noisy command cannot exhaust this object. */
-async function collectOutput(
+function collectOutput(
   reader: ReadableStreamDefaultReader<Uint8Array>,
-): Promise<Readonly<{ output: string; truncated: boolean }>> {
-  const decoder = new TextDecoder();
-  let output = '';
-  let remaining = COMMAND_OUTPUT_MAX_BYTES;
-  let truncated = false;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) return { output: output + decoder.decode(), truncated };
-    if (value.length > remaining) truncated = true;
-    if (remaining > 0) {
-      output += decoder.decode(value.subarray(0, remaining), { stream: true });
-      remaining -= Math.min(value.length, remaining);
+): Effect.Effect<Readonly<{ output: string; truncated: boolean }>, SandboxProcessFailed> {
+  return Effect.gen(function* () {
+    const decoder = new TextDecoder();
+    let output = '';
+    let remaining = COMMAND_OUTPUT_MAX_BYTES;
+    let truncated = false;
+    for (;;) {
+      const { done, value } = yield* Effect.tryPromise({
+        try: () => reader.read(),
+        catch: (cause) => new SandboxProcessFailed({ reason: 'output_read_failed', cause }),
+      });
+      if (done) return { output: output + decoder.decode(), truncated };
+      if (value.length > remaining) truncated = true;
+      if (remaining > 0) {
+        output += decoder.decode(value.subarray(0, remaining), { stream: true });
+        remaining -= Math.min(value.length, remaining);
+      }
     }
-  }
+  });
 }
 
 /** Starts the image with internet access disabled; only an outbound intercept can let a request out. */
 export function startWorkshopSandboxContainer(container: Container): void {
   const image = container.images[IMAGE];
-  if (image === undefined) throw new Error('The Workshop sandbox image is not configured');
+  if (image === undefined) throw new SandboxUnavailable({ reason: 'image_not_configured' });
   container.start({ image, instance: 'standard-1', enableInternet: false, entrypoint: ['sleep', 'infinity'] });
 }
 
-/** Runs a process to its exit or deadline, killing it past the deadline. */
-async function runProcess(container: Container, argv: string[], options: ProcessOptions): Promise<ProcessResult> {
-  const controller = new AbortController();
-  let deadline: ReturnType<typeof setTimeout> | undefined;
-  let grace: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const child = await container.exec(argv, {
-      cwd: options.cwd,
-      env: { ...options.env },
-      user: options.user,
-      ...(options.stdin === undefined ? {} : { stdin: options.stdin }),
-      stdout: 'pipe',
-      stderr: 'combined',
-      signal: controller.signal,
-    });
-    if (child.stdout === null) throw new Error('The sandbox process has no output');
-    const reader = child.stdout.getReader() as ReadableStreamDefaultReader<Uint8Array>;
-    const stopReading = () => void reader.cancel().catch(() => undefined);
-    deadline = setTimeout(() => {
-      controller.abort();
-      stopReading();
-    }, options.timeoutMs);
-    // As in `run`, aborting after the exit would raise an uncaught error. A child
-    // left in the background can keep the pipe open, so reading stops shortly after.
-    const exited = () => {
-      clearTimeout(deadline);
-      grace = setTimeout(stopReading, 1000);
-    };
-    void child.exitCode.then(exited, exited);
-    const collected = await collectOutput(reader);
-    if (controller.signal.aborted) return { kind: 'timed_out', ...collected };
-    return { kind: 'exited', exitCode: await child.exitCode, ...collected };
-  } catch (error) {
-    if (controller.signal.aborted) return { kind: 'timed_out', output: '', truncated: false };
-    throw error;
-  } finally {
-    clearTimeout(deadline);
-    clearTimeout(grace);
-  }
-}
-
-/** A setup process that must succeed; anything else throws, so the preparing step retries. */
-async function runSetupProcess(
+/**
+ * Runs a process to its exit or deadline, killing it past the deadline. The
+ * process's reader and its deadline are held in one scope, so neither outlives
+ * the run. The abort that kills the process is sent only before it exited:
+ * aborting after the exit raises an uncaught error in this object.
+ */
+function runProcess(
   container: Container,
-  name: string,
   argv: string[],
   options: ProcessOptions,
-): Promise<void> {
-  const result = await runProcess(container, argv, options);
-  if (result.kind === 'exited' && result.exitCode === 0) return;
-  const outcome = result.kind === 'exited' ? `exited with ${result.exitCode}` : 'timed out';
-  throw new Error(`The sandbox's ${name} ${outcome}: ${result.output.slice(-1000)}`);
+): Effect.Effect<ProcessResult, SandboxProcessFailed> {
+  const controller = new AbortController();
+  const run = Effect.gen(function* () {
+    const child = yield* Effect.tryPromise({
+      try: () => container.exec(argv, {
+        cwd: options.cwd,
+        env: { ...options.env },
+        user: options.user,
+        ...(options.stdin === undefined ? {} : { stdin: options.stdin }),
+        stdout: 'pipe',
+        stderr: 'combined',
+        signal: controller.signal,
+      }),
+      catch: (cause) => new SandboxProcessFailed({ reason: 'exec_rejected', cause }),
+    });
+    const stdout = child.stdout;
+    if (stdout === null) return yield* new SandboxProcessFailed({ reason: 'output_missing' });
+    const reader = yield* Effect.acquireRelease(
+      Effect.sync(() => (stdout as ReadableStream<Uint8Array>).getReader()),
+      stopReading,
+    );
+    // An exit code the runtime cannot report still ends the wait for the exit.
+    const exited = Effect.promise(() => child.exitCode.then(() => 'exited' as const, () => 'exited' as const));
+    yield* Effect.forkScoped(Effect.raceFirst(
+      exited,
+      Effect.sleep(options.timeoutMs).pipe(Effect.as('deadline' as const)),
+    ).pipe(Effect.flatMap((ended) => (ended === 'deadline'
+      ? Effect.sync(() => controller.abort()).pipe(Effect.andThen(stopReading(reader)))
+      : Effect.sleep(EXIT_GRACE_MS).pipe(Effect.andThen(stopReading(reader)))))));
+    const collected = yield* collectOutput(reader);
+    if (controller.signal.aborted) return { kind: 'timed_out', ...collected } as const;
+    const exitCode = yield* Effect.tryPromise({
+      try: () => child.exitCode,
+      catch: (cause) => new SandboxProcessFailed({ reason: 'exit_unknown', cause }),
+    });
+    return { kind: 'exited', exitCode, ...collected } as const;
+  });
+  return Effect.scoped(run).pipe(Effect.catchTag('SandboxProcessFailed', (failure) => (
+    // The killed process's runtime may fail its exec or its output instead of answering.
+    controller.signal.aborted
+      ? Effect.succeed({ kind: 'timed_out', output: '', truncated: false } as const)
+      : Effect.fail(failure)
+  )));
+}
+
+/** A setup process that must succeed; anything else fails, so the preparing step retries. */
+function runSetupProcess(
+  container: Container,
+  step: string,
+  argv: string[],
+  options: ProcessOptions,
+): Effect.Effect<void, SandboxProcessFailed | SandboxSetupFailed> {
+  return runProcess(container, argv, options).pipe(Effect.flatMap((result) => {
+    if (result.kind === 'exited' && result.exitCode === 0) return Effect.void;
+    const outcome = result.kind === 'exited' ? `exited with ${result.exitCode}` : 'timed out';
+    return Effect.fail(new SandboxSetupFailed({
+      reason: result.kind,
+      step,
+      ...(result.kind === 'exited' ? { exitCode: result.exitCode } : {}),
+      message: `The sandbox's ${step} ${outcome}: ${result.output.slice(-1000)}`,
+    }));
+  }));
 }
 
 /**
@@ -159,7 +224,7 @@ async function runSetupProcess(
  * and allowed only by the published SDK's list. Started with its internet access
  * disabled, the container has no other way out.
  */
-export class WorkshopScriptReviewOutbound extends WorkerEntrypoint<
+class WorkshopScriptReviewOutboundBase extends WorkerEntrypoint<
   CloudflareEnv,
   Readonly<{ attemptId: string; allow: readonly string[] }>
 > {
@@ -180,11 +245,26 @@ export class WorkshopScriptReviewOutbound extends WorkerEntrypoint<
   }
 }
 
+/** Each intercepted request is an invocation of its own, listed without a start record. */
+export const WorkshopScriptReviewOutbound = workshopEntrypoint(WorkshopScriptReviewOutboundBase, {
+  label: 'script_review_outbound',
+  subsystem: 'script_review',
+});
+export type WorkshopScriptReviewOutbound = WorkshopScriptReviewOutboundBase;
+
 // The deployed class also serves Script Review's separate, offline tool stages.
 export class WorkshopAgentSandbox extends DurableObject<CloudflareEnv> {
+  /** Runs the sandbox's deadlines; tests construct the object with a virtual clock. */
+  protected readonly runner: EffectRunner;
+
   // Cloudflare clears the idle timeout on an object restart even when its container survives.
-  constructor(ctx: DurableObjectState, env: CloudflareEnv) {
+  constructor(
+    ctx: DurableObjectState,
+    env: CloudflareEnv,
+    { runner = liveRunner }: Readonly<{ runner?: EffectRunner }> = {},
+  ) {
     super(ctx, env);
+    this.runner = runner;
     const container = ctx.container;
     const name = ctx.id.name;
     if (container?.running && name?.endsWith('/agent')) {
@@ -216,41 +296,41 @@ export class WorkshopAgentSandbox extends DurableObject<CloudflareEnv> {
     });
     await container.interceptAllOutboundHttp(outbound);
     await container.interceptOutboundHttps('*', outbound);
-    await runSetupProcess(container, 'preparation', ['sh', '-c', PREPARE_CONTAINER], {
+    await this.runEffect(runSetupProcess(container, 'preparation', ['sh', '-c', PREPARE_CONTAINER], {
       cwd: '/',
       user: ROOT_USER,
       timeoutMs: SETUP_TIMEOUT_MS,
-    });
+    }));
     const archive = await this.env.WORKSHOP_PRIVATE_OBJECTS.get(input.archiveKey);
-    if (archive === null) throw new Error(`The SDK archive of ${input.revision} is missing`);
-    await runSetupProcess(container, 'unpacking', ['tar', '-xzf', '-', '--no-same-owner', '-C', AGENT_SANDBOX_SDK_ROOT], {
+    if (archive === null) throw new SandboxUnavailable({ reason: 'archive_missing', revision: input.revision });
+    await this.runEffect(runSetupProcess(container, 'unpacking', ['tar', '-xzf', '-', '--no-same-owner', '-C', AGENT_SANDBOX_SDK_ROOT], {
       cwd: '/',
       user: SANDBOX_USER,
       stdin: archive.body,
       timeoutMs: SETUP_TIMEOUT_MS,
-    });
+    }));
     return true;
   }
 
   /** Writes one file of the materials' copy. The path was validated by the Agent. */
   async writeMaterial(path: string, content: string): Promise<void> {
     const container = this.runningAgentContainer();
-    await runSetupProcess(container, 'materials', ['sh', '-c', 'mkdir -p "$(dirname "$1")" && cat > "$1"', 'sh', path], {
+    await this.runEffect(runSetupProcess(container, 'materials', ['sh', '-c', 'mkdir -p "$(dirname "$1")" && cat > "$1"', 'sh', path], {
       cwd: '/',
       user: SANDBOX_USER,
       stdin: new Blob([content]).stream(),
       timeoutMs: SETUP_TIMEOUT_MS,
-    });
+    }));
   }
 
   /** Runs the SDK's own setup, which installs its tools. */
   async bootstrapCheckout(): Promise<void> {
-    await runSetupProcess(this.runningAgentContainer(), 'bootstrap', ['bash', 'scripts/bootstrap.sh'], {
+    await this.runEffect(runSetupProcess(this.runningAgentContainer(), 'bootstrap', ['bash', 'scripts/bootstrap.sh'], {
       cwd: AGENT_SANDBOX_SDK_ROOT,
       env: COMMAND_ENV,
       user: SANDBOX_USER,
       timeoutMs: BOOTSTRAP_TIMEOUT_MS,
-    });
+    }));
   }
 
   /** Fixed read-only operations. All caller data is passed as argv, never interpreted as shell code. */
@@ -259,14 +339,14 @@ export class WorkshopAgentSandbox extends DurableObject<CloudflareEnv> {
     if (!allowedRoots.includes(root)) return null;
     const resolve = 'file=$(realpath -e -- "$2") || exit 44\n'
       + 'case "$file" in "$1"|"$1"/*) ;; *) exit 44 ;; esac\n';
-    const result = await runProcess(this.runningAgentContainer(),
+    const result = await this.runEffect(runProcess(this.runningAgentContainer(),
       ['bash', '-c', resolve + script, 'document', root, path, ...args], {
         cwd: '/', env: COMMAND_ENV, user: SANDBOX_USER, timeoutMs: SETUP_TIMEOUT_MS,
-      });
+      }));
     if (result.kind === 'exited' && result.exitCode === 44) return null;
-    if (result.kind !== 'exited' || result.exitCode !== 0 || result.truncated) {
-      throw new Error('Sandbox document operation failed');
-    }
+    if (result.kind !== 'exited') throw new SandboxDocumentOperationFailed({ reason: 'timed_out' });
+    if (result.exitCode !== 0) throw new SandboxDocumentOperationFailed({ reason: 'exited', exitCode: result.exitCode });
+    if (result.truncated) throw new SandboxDocumentOperationFailed({ reason: 'output_truncated' });
     return result.output;
   }
 
@@ -312,12 +392,12 @@ export class WorkshopAgentSandbox extends DurableObject<CloudflareEnv> {
     // `timeout` signals the command's whole process group, where killing bash alone
     // would leave its children running. The abort is only a backstop.
     const argv = ['timeout', '--kill-after=5s', `${timeoutMs / 1000}s`, 'bash', '-c', command.command];
-    const result = await runProcess(container, argv, {
+    const result = await this.runEffect(runProcess(container, argv, {
       cwd,
       env: COMMAND_ENV,
       user: SANDBOX_USER,
       timeoutMs: timeoutMs + COMMAND_KILL_MARGIN_MS,
-    });
+    }));
     return result.kind === 'exited' && result.exitCode === TIMEOUT_EXIT_CODE
       ? { kind: 'timed_out', output: result.output, truncated: result.truncated }
       : result;
@@ -326,7 +406,12 @@ export class WorkshopAgentSandbox extends DurableObject<CloudflareEnv> {
   /** The current checkout; a stopped container has lost its files. */
   private runningAgentContainer(): Container {
     const container = this.ctx.container;
-    if (!container?.running) throw new Error('The Agent sandbox stopped');
+    if (!container?.running) throw new SandboxUnavailable({ reason: 'container_stopped' });
     return container;
+  }
+
+  /** Runs a process Effect on this object's clock; it rejects with the failure as raised. */
+  protected runEffect<A, E>(effect: Effect.Effect<A, E>): Promise<A> {
+    return runPromise(effect, { runner: this.runner });
   }
 }

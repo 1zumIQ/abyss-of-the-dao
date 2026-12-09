@@ -6,17 +6,25 @@ import type { AgentModelAccess } from '@daoyuan/agent-runtime/model-access';
 import { scriptReviewAgentSettingsPolicy, type ScriptReviewAgentSettingsViewV2 } from '@daoyuan/script-review/domain/agent-settings';
 
 import { readAgentSettingsView, WorkshopAgentSettingsObject } from './agent-settings-object';
+import { workshopDurableObject } from './observed-entry';
 
 /**
  * The Script Review Agent's settings object. The shared settings object keeps
  * its tables; Script Review's policy gives their defaults and validates every
  * read.
  */
-export class WorkshopScriptReviewSettings extends WorkshopAgentSettingsObject {
+class WorkshopScriptReviewSettingsBase extends WorkshopAgentSettingsObject {
   constructor(ctx: DurableObjectState, env: CloudflareEnv) {
     super(ctx, env, scriptReviewAgentSettingsPolicy.defaults);
   }
 }
+
+/** Each read is an invocation named `script_review_settings.<method>`. */
+export const WorkshopScriptReviewSettings = workshopDurableObject(WorkshopScriptReviewSettingsBase, {
+  label: 'script_review_settings',
+  subsystem: 'script_review',
+});
+export type WorkshopScriptReviewSettings = WorkshopScriptReviewSettingsBase;
 
 /** How the Script Review Agent reaches its model: its own key secrets and gateways. */
 export const SCRIPT_REVIEW_AGENT_MODEL_ACCESS = Object.freeze({

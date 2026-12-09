@@ -19,6 +19,7 @@
     "src/**/*.test.tsx",
     "src/app/cloudflare-worker.ts",
     "src/platform/providers/cloudflare/catalog-pointer",
+    "src/platform/providers/cloudflare/entry",
     "src/platform/providers/cloudflare/notifications"
   ]
 }

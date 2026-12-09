@@ -30,3 +30,8 @@ export function isFrameworkControlFlow(error: unknown): boolean {
     return false;
   }
 }
+
+/** A span `end` closes; a failure is passed as raised, so an `undefined` error is still a failure. */
+export type OperationSpan = Readonly<{
+  end: (failure?: Readonly<{ error: unknown }>) => void;
+}>;

@@ -4,7 +4,7 @@ import { renderToReadableStream } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { runObservedRequest } from '@daoyuan/monitoring/response-lifecycle';
-import { reportWikiRequestFailure } from './failure';
+import { logWikiServerFailure, reportWikiRequestFailure } from './failure';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -164,7 +164,6 @@ describe('Wiki request error records', () => {
 
     await reader.cancel();
     await pending;
-    await new Promise((resolve) => setTimeout(resolve, 0));
     reportLate();
     await vi.waitFor(() => expect(errors).toHaveBeenCalledOnce());
 
@@ -181,5 +180,27 @@ describe('Wiki request error records', () => {
     const response = await runObservedRequest(async () => original);
 
     expect(response).toBe(original);
+  });
+});
+
+describe('Wiki server failure records', () => {
+  it('writes the shared server record with the runtime facts and the recorded phase as its stage', async () => {
+    const error = new Error('alarm restore failed');
+    await runFailurePhase('restore_alarm', () => Promise.reject(error)).catch(() => undefined);
+    const { errors } = captureOutput();
+
+    const failureId = logWikiServerFailure({
+      event: 'wiki_catalog_pointer_alarm_restore_failure',
+      operation: 'restore_wiki_catalog_pointer_alarm',
+    }, error);
+
+    expect(records(errors)).toEqual([expect.objectContaining({
+      event: 'wiki_catalog_pointer_alarm_restore_failure',
+      app: 'wiki',
+      failureId,
+      operation: 'restore_wiki_catalog_pointer_alarm',
+      stage: 'restore_alarm',
+      exception: expect.objectContaining({ name: 'Error', message: 'alarm restore failed' }),
+    })]);
   });
 });

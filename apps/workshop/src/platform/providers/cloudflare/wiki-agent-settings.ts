@@ -6,6 +6,7 @@ import type { AgentModelAccess } from '@daoyuan/agent-runtime/model-access';
 import { wikiAgentSettingsPolicy, type WikiAgentSettingsView } from '@daoyuan/wiki-authoring/agent/settings';
 
 import { readAgentSettingsView, WorkshopAgentSettingsObject } from './agent-settings-object';
+import { workshopDurableObject } from './observed-entry';
 
 /**
  * The WikiSummaryAgent's settings object: its own class and namespace, so its
@@ -13,11 +14,18 @@ import { readAgentSettingsView, WorkshopAgentSettingsObject } from './agent-sett
  * Review's. The shared settings object keeps the tables; the Wiki policy gives
  * their defaults and validates every read.
  */
-export class WorkshopWikiAgentSettings extends WorkshopAgentSettingsObject {
+class WorkshopWikiAgentSettingsBase extends WorkshopAgentSettingsObject {
   constructor(ctx: DurableObjectState, env: CloudflareEnv) {
     super(ctx, env, wikiAgentSettingsPolicy.defaults);
   }
 }
+
+/** Each read is an invocation named `wiki_agent_settings.<method>`. */
+export const WorkshopWikiAgentSettings = workshopDurableObject(WorkshopWikiAgentSettingsBase, {
+  label: 'wiki_agent_settings',
+  subsystem: 'publication',
+});
+export type WorkshopWikiAgentSettings = WorkshopWikiAgentSettingsBase;
 
 /** How the WikiSummaryAgent reaches its model: its own key secrets and gateways. */
 export const WIKI_AGENT_MODEL_ACCESS = Object.freeze({

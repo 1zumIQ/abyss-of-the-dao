@@ -6,8 +6,7 @@ import {
   type WorkflowStep,
 } from 'cloudflare:workers';
 import { NonRetryableError } from 'cloudflare:workflows';
-import { instrumentWorkflowWithSentry } from '@sentry/cloudflare';
-import { markWorkflowStep, runInvocation } from '@daoyuan/monitoring/invocation';
+import { markWorkflowStep } from '@daoyuan/monitoring/invocation';
 
 import {
   runReleasePublicationWorkflow,
@@ -22,10 +21,7 @@ import {
 } from '@daoyuan/publication/domain';
 import { publicationWorkflowRunId } from '@daoyuan/publication/domain/attempt';
 import { publishWorkshopRegistryMetadataQueueMessage } from '@/platform/registry/metadata-queue-publisher';
-import {
-  registerWorkshopObservability,
-  workshopCloudflareWorkflowSentryOptions,
-} from '@/platform/providers/cloudflare/observability-server';
+import { workshopWorkflow } from '@/platform/providers/cloudflare/observed-entry';
 import {
   decodePublicationStepResult,
   reportPublicationWorkflowFailure as reportFailure,
@@ -76,70 +72,64 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
     event: Readonly<WorkflowEvent<unknown>>,
     step: WorkflowStep,
   ) {
-    registerWorkshopObservability();
     const decodedInput = publicationWorkflowInputCodec.safeDecode(event.payload);
     const workItemId = decodedInput.success ? decodedInput.data.data.releasePublicationId : undefined;
     const identity: WorkflowFailureIdentity = {
       executionId: event.instanceId,
       ...(workItemId === undefined ? {} : { workItemId }),
     };
-    // Each replay of the run is an invocation of its own, which a runtime termination may end.
-    return runInvocation(
-      { trigger: 'workflow', operation: 'run_publication_workflow', ...identity },
-      async () => {
-        // Each failure is reported once, where it is observed: steps report their
-        // own, and the run reports the failures it raises itself.
-        const fail = (message: string, cause?: unknown): never => {
-          const error = Object.assign(
-            new NonRetryableError(message),
-            cause === undefined ? {} : { cause },
-          );
-          reportFailure(error, identity);
-          throw error;
-        };
-        if (!decodedInput.success) {
-          return fail('Publication Workflow durable boundary is invalid', decodedInput.error);
-        }
-        if (event.instanceId !== publicationWorkflowRunId(decodedInput.data.data.attemptId)) {
-          return fail('Publication Workflow instance does not match its attempt');
-        }
-        // Each step runs in its own invocation; this one only orchestrates them.
-        const dispatch: PublicationStepDispatch = (request) => (
-          this.ctx.exports.WorkshopPublicationStepEntrypoint.runStep(request)
-        );
-
-        try {
-          return await runReleasePublicationWorkflow(decodedInput.data, {
-            fatal: fail,
-            run: (name, operation, input) => runStep(step, name, input, identity, operation, dispatch),
-            handoffToRegistryQueue: async (name, requestId) => {
-              await step.do(name, { retries: RETRIES }, markWorkflowStep({ operation: name, ...identity }, async (context) => {
-                try {
-                  await publishWorkshopRegistryMetadataQueueMessage({ kind: 'request_committed', requestId });
-                } catch (error) {
-                  if (context.attempt > RETRIES.limit) reportFailure(error, identity, context.attempt);
-                  throw error;
-                }
-                return null;
-              }));
-            },
-          });
-        } catch (error) {
-          // A classified terminal outcome also records the run-level warning.
-          if (error instanceof PublicationWorkflowTerminalError) reportFailure(error, identity);
-          throw error;
-        }
-      },
-      { announce: true },
+    // Each failure is reported once, where it is observed: steps report their
+    // own, and the run reports the failures it raises itself.
+    const fail = (message: string, cause?: unknown): never => {
+      const error = Object.assign(
+        new NonRetryableError(message),
+        cause === undefined ? {} : { cause },
+      );
+      reportFailure(error, identity);
+      throw error;
+    };
+    if (!decodedInput.success) {
+      return fail('Publication Workflow durable boundary is invalid', decodedInput.error);
+    }
+    if (event.instanceId !== publicationWorkflowRunId(decodedInput.data.data.attemptId)) {
+      return fail('Publication Workflow instance does not match its attempt');
+    }
+    // Each step runs in its own invocation; this one only orchestrates them.
+    const dispatch: PublicationStepDispatch = (request) => (
+      this.ctx.exports.WorkshopPublicationStepEntrypoint.runStep(request)
     );
+
+    try {
+      return await runReleasePublicationWorkflow(decodedInput.data, {
+        fatal: fail,
+        run: (name, operation, input) => runStep(step, name, input, identity, operation, dispatch),
+        handoffToRegistryQueue: async (name, requestId) => {
+          await step.do(name, { retries: RETRIES }, markWorkflowStep({ operation: name, ...identity }, async (context) => {
+            try {
+              await publishWorkshopRegistryMetadataQueueMessage({ kind: 'request_committed', requestId });
+            } catch (error) {
+              if (context.attempt > RETRIES.limit) reportFailure(error, identity, context.attempt);
+              throw error;
+            }
+            return null;
+          }));
+        },
+      });
+    } catch (error) {
+      // A classified terminal outcome also records the run-level warning.
+      if (error instanceof PublicationWorkflowTerminalError) reportFailure(error, identity);
+      throw error;
+    }
   }
 }
 
-const InstrumentedWorkshopReleasePublicationWorkflow =
-  instrumentWorkflowWithSentry(
-    workshopCloudflareWorkflowSentryOptions,
-    WorkshopReleasePublicationWorkflowBase,
-  );
-
-export class WorkshopReleasePublicationWorkflow
-  extends InstrumentedWorkshopReleasePublicationWorkflow {}
+/** Each replay of the run is an announced invocation of its own, which a runtime termination may end. */
+export const WorkshopReleasePublicationWorkflow = workshopWorkflow(WorkshopReleasePublicationWorkflowBase, {
+  operation: 'run_publication_workflow',
+  subsystem: 'publication',
+  identify: (event) => {
+    const decoded = publicationWorkflowInputCodec.safeDecode(event.payload);
+    return decoded.success ? { workItemId: decoded.data.data.releasePublicationId } : {};
+  },
+});
+export type WorkshopReleasePublicationWorkflow = WorkshopReleasePublicationWorkflowBase;

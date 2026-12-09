@@ -109,6 +109,7 @@ describe('IP badge response', () => {
     expect(line).not.toContain('not-an-address');
     expect(JSON.parse(line)).toEqual({
       event: 'check_ip_detection_failure',
+      app: 'check-ip',
       operation: 'resolve_client_network',
       provider: 'cloudflare',
       sources: { 'cf-connecting-ipv6': 'missing', 'cf-connecting-ip': 'invalid', 'x-real-ip': 'missing' },

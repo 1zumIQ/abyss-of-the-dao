@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   INVOCATION_START_EVENT,
@@ -31,10 +31,6 @@ function gate() {
   });
   return { opened, open };
 }
-
-afterEach(() => {
-  vi.useRealTimers();
-});
 
 describe('invocation identity', () => {
   it('announces a background invocation with its operation and work item', async () => {
@@ -111,16 +107,19 @@ describe('invocation identity', () => {
   });
 
   it('drops an invocation the runtime ended without its cleanup once its trigger has run out', async () => {
-    vi.useFakeTimers({ now: Date.parse('2026-12-08T00:00:00Z'), toFake: ['Date'] });
+    const startedAt = Date.parse('2026-12-08T00:00:00Z');
     // Never settle, like invocations the runtime canceled.
-    void runInvocation({ trigger: 'fetch', operation: 'canceled request' }, () => new Promise(() => undefined));
-    void runInvocation({ trigger: 'workflow_step', operation: 'abandoned step' }, () => new Promise(() => undefined));
-    const listed = await runInvocation({ trigger: 'rpc', operation: 'soon' }, async () => readInvocationFacts());
+    void runInvocation({ trigger: 'fetch', operation: 'canceled request' }, () => new Promise(() => undefined), { now: startedAt });
+    void runInvocation({ trigger: 'workflow_step', operation: 'abandoned step' }, () => new Promise(() => undefined), { now: startedAt });
+    const readAt = (at: string) => runInvocation(
+      { trigger: 'rpc', operation: 'reader' },
+      async () => readInvocationFacts(Date.parse(at)),
+      { now: Date.parse(at) },
+    );
 
-    vi.setSystemTime(Date.parse('2026-12-08T00:06:00Z'));
-    const afterFetch = await runInvocation({ trigger: 'rpc', operation: 'later' }, async () => readInvocationFacts());
-    vi.setSystemTime(Date.parse('2026-12-08T00:31:00Z'));
-    const afterStep = await runInvocation({ trigger: 'rpc', operation: 'latest' }, async () => readInvocationFacts());
+    const listed = await readAt('2026-12-08T00:00:00Z');
+    const afterFetch = await readAt('2026-12-08T00:06:00Z');
+    const afterStep = await readAt('2026-12-08T00:31:00Z');
 
     expect(listed.coResident).toMatchObject([{ operation: 'abandoned step' }, { operation: 'canceled request' }]);
     expect(afterFetch.coResident).toMatchObject([{ operation: 'abandoned step' }]);
@@ -128,24 +127,32 @@ describe('invocation identity', () => {
   });
 
   it('lists the invocations running alongside before entries canceled invocations left', async () => {
-    vi.useFakeTimers({ now: Date.parse('2026-12-08T01:00:00Z'), toFake: ['Date'] });
+    const abandonedAt = Date.parse('2026-12-08T01:00:00Z');
     for (let index = 0; index < 12; index += 1) {
       // Still within their trigger's limit, so not yet dropped.
-      void runInvocation({ trigger: 'workflow', operation: `abandoned run ${index}` }, () => new Promise(() => undefined));
+      void runInvocation(
+        { trigger: 'workflow', operation: `abandoned run ${index}` },
+        () => new Promise(() => undefined),
+        { now: abandonedAt },
+      );
     }
-    vi.setSystemTime(Date.parse('2026-12-08T01:10:00Z'));
+    const now = Date.parse('2026-12-08T01:10:00Z');
     const running = gate();
     const alongside = runInvocation(
       { trigger: 'fetch', path: '/workshop/api/registry/targets', operation: 'handle_request' },
       () => running.opened,
+      { now },
     );
 
-    const facts = await runInvocation({ trigger: 'queue', operation: 'registry-metadata' }, async () => readInvocationFacts());
+    const facts = await runInvocation(
+      { trigger: 'queue', operation: 'registry-metadata' },
+      async () => readInvocationFacts(now),
+      { now },
+    );
     running.open();
     await alongside;
     // Clear the leftovers for the cases after this one.
-    vi.setSystemTime(Date.parse('2026-12-08T02:00:00Z'));
-    await runInvocation({ trigger: 'rpc', operation: 'prune' }, async () => undefined);
+    await runInvocation({ trigger: 'rpc', operation: 'prune' }, async () => undefined, { now: Date.parse('2026-12-08T02:00:00Z') });
 
     expect(facts.coResident).toHaveLength(8);
     expect(facts.coResident[0]).toMatchObject({ trigger: 'fetch', path: '/workshop/api/registry/targets', ageMs: 0 });

@@ -6,8 +6,8 @@ import {
   type WorkflowStep,
 } from 'cloudflare:workers';
 import { NonRetryableError } from 'cloudflare:workflows';
-import { instrumentWorkflowWithSentry } from '@sentry/cloudflare';
-import { markWorkflowStep, runInvocation } from '@daoyuan/monitoring/invocation';
+import * as Data from 'effect/Data';
+import { markWorkflowStep } from '@daoyuan/monitoring/invocation';
 
 import {
   isRetryableWikiPublicationFailure,
@@ -20,10 +20,7 @@ import {
 } from '@daoyuan/wiki-authoring/publication';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
-import {
-  registerWorkshopObservability,
-  workshopCloudflareWorkflowSentryOptions,
-} from '@/platform/providers/cloudflare/observability-server';
+import { workshopWorkflow } from '@/platform/providers/cloudflare/observed-entry';
 import { wikiPublishedDatasets } from '@/platform/providers/cloudflare/wiki-publication';
 import { publishWorkshopWikiCatalog } from '@/platform/wiki/publication-source';
 
@@ -42,6 +39,16 @@ const TASKS = Object.freeze({
 } as const satisfies Record<WikiPublicationTask, Readonly<{ step: string; operation: string }>>);
 
 /**
+ * A finished run an operator should look at: `reason` is the observation's
+ * kind, such as a lag past the Wiki's freshness bound.
+ */
+class WikiPublicationRunNeedsAttention extends Data.TaggedError('WikiPublicationRunNeedsAttention')<{
+  readonly reason: string;
+  readonly operation: string;
+  readonly durationMs?: number;
+}> {}
+
+/**
  * The run's one line in Workers Logs, and a warning for a run an operator
  * should look at. See "Wiki publication signals" in
  * docs/operations/wiki-datasets.md.
@@ -57,8 +64,13 @@ function recordRun(
     finishedAt: Date.now(),
   });
   console.info(JSON.stringify(record));
-  for (const { operation, message, kind, durationMs } of warnings) {
-    reportWorkshopFailure(new Error(message), {
+  for (const { operation, kind, durationMs } of warnings) {
+    const attention = new WikiPublicationRunNeedsAttention({
+      reason: kind,
+      operation,
+      ...(durationMs === undefined ? {} : { durationMs }),
+    });
+    reportWorkshopFailure(attention, {
       level: 'warning',
       boundary: 'workflow',
       subsystem: 'publication',
@@ -82,51 +94,49 @@ function recordRun(
  */
 class WikiPublicationWorkflowBase extends WorkflowEntrypoint<CloudflareEnv, unknown> {
   async run(event: Readonly<WorkflowEvent<unknown>>, step: WorkflowStep) {
-    registerWorkshopObservability();
     const decoded = wikiPublicationWorkflowInputCodec.safeDecode(event.payload);
     const input = decoded.success ? decoded.data.data : undefined;
-    // Each replay of the run is an invocation of its own, which a runtime termination may end.
-    return runInvocation(
-      { trigger: 'workflow', operation: 'run_wiki_publication_workflow', executionId: event.instanceId },
-      async () => {
+    try {
+      if (input === undefined) {
+        throw Object.assign(new NonRetryableError('Wiki publication Workflow input is invalid'), {
+          reason: 'input_invalid',
+          ...(decoded.success ? {} : { cause: decoded.error }),
+        });
+      }
+      const published = wikiPublishedDatasets(this.env);
+      if (published === null) {
+        throw Object.assign(
+          new NonRetryableError('The Wiki Dataset namespace or the Wiki catalog pointer is not bound'),
+          { reason: 'binding_missing' },
+        );
+      }
+      const name = TASKS[input.task].step;
+      const run = await step.do(name, { retries: RETRIES }, markWorkflowStep({ operation: name, executionId: event.instanceId }, async () => {
         try {
-          if (input === undefined) {
-            throw new NonRetryableError('Wiki publication Workflow input is invalid');
-          }
-          const published = wikiPublishedDatasets(this.env);
-          if (published === null) {
-            throw new NonRetryableError('The Wiki Dataset namespace or the Wiki catalog pointer is not bound');
-          }
-          const name = TASKS[input.task].step;
-          const run = await step.do(name, { retries: RETRIES }, markWorkflowStep({ operation: name, executionId: event.instanceId }, async () => {
-            try {
-              return await runWikiPublicationTask(input, published, publishWorkshopWikiCatalog);
-            } catch (error) {
-              throw isRetryableWikiPublicationFailure(error)
-                ? error
-                : Object.assign(new NonRetryableError((error as Error).message), { cause: error });
-            }
-          }));
-          recordRun(input, run, event);
-          return run;
+          return await runWikiPublicationTask(input, published, publishWorkshopWikiCatalog);
         } catch (error) {
-          reportWorkshopFailure(error, {
-            boundary: 'workflow',
-            subsystem: 'publication',
-            operation: input === undefined ? 'run_wiki_publication_workflow' : TASKS[input.task].operation,
-            executionId: event.instanceId,
-          });
-          throw error;
+          throw isRetryableWikiPublicationFailure(error)
+            ? error
+            : Object.assign(new NonRetryableError((error as Error).message), { cause: error });
         }
-      },
-      { announce: true },
-    );
+      }));
+      recordRun(input, run, event);
+      return run;
+    } catch (error) {
+      reportWorkshopFailure(error, {
+        boundary: 'workflow',
+        subsystem: 'publication',
+        operation: input === undefined ? 'run_wiki_publication_workflow' : TASKS[input.task].operation,
+        executionId: event.instanceId,
+      });
+      throw error;
+    }
   }
 }
 
-const InstrumentedWikiPublicationWorkflow = instrumentWorkflowWithSentry(
-  workshopCloudflareWorkflowSentryOptions,
-  WikiPublicationWorkflowBase,
-);
-
-export class WikiPublicationWorkflow extends InstrumentedWikiPublicationWorkflow {}
+/** Each replay of the run is an announced invocation of its own, which a runtime termination may end. */
+export const WikiPublicationWorkflow = workshopWorkflow(WikiPublicationWorkflowBase, {
+  operation: 'run_wiki_publication_workflow',
+  subsystem: 'publication',
+});
+export type WikiPublicationWorkflow = WikiPublicationWorkflowBase;
