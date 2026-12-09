@@ -1,4 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
+import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { OpeningRuleError, openingSchemaIssueCode } from '@daoyuan/domain/opening/issues';
 import { openingDraftSchema, type OpeningDraft } from '@daoyuan/domain/opening/draft';
@@ -192,15 +193,26 @@ function createOwnedWorldbook(pending: OpeningPending): OpeningWorldbook {
   });
 }
 
+export type CharacterCreatorSessionOptions = Readonly<{
+  /**
+   * The clock of every host deadline and wait in the session; tests pass
+   * virtual timers. Defaults to the system's.
+   */
+  timers?: TimerPort;
+}>;
+
 /** Real entrypoint; the session also accepts a boundary adapter for contract tests. */
-export function createCharacterCreatorHost(frameWindow: Window) {
-  return createCharacterCreatorSession(createTavernOpeningAdapter(frameWindow), frameWindow);
+export function createCharacterCreatorHost(frameWindow: Window, options: CharacterCreatorSessionOptions = {}) {
+  return createCharacterCreatorSession(createTavernOpeningAdapter(frameWindow), frameWindow, options);
 }
 
-export async function createCharacterCreatorSession(adapter: TavernOpeningAdapter, frameWindow: Window) {
+export async function createCharacterCreatorSession(
+  adapter: TavernOpeningAdapter, frameWindow: Window, { timers }: CharacterCreatorSessionOptions = {},
+) {
   const listeners = new Set<(event: HostEvent) => void>();
+  const clock = timers === undefined ? {} : { timers };
   // A chat change invalidates the session; pagehide and dispose end it.
-  const session = createHostOperationScope({ operation: 'creator session' });
+  const session = createHostOperationScope({ operation: 'creator session', ...clock });
   // Another window's draft write supersedes the operations started from this one.
   let draftEpoch = session.child('draft epoch');
   // Invalidation and conflicts outlast their event, so a later subscriber sees them.
@@ -348,10 +360,10 @@ export async function createCharacterCreatorSession(adapter: TavernOpeningAdapte
     if (selected === undefined || saved === undefined || jsonEqual(selected, saved)) return;
 
     // Let Tavern persist its own selection. An unchanged server value cannot prove which copy is newer.
-    const recheckAt = Date.now() + QUICK_REPLY_SAVE_GRACE_MS;
+    const recheckAt = scope.timers.now() + QUICK_REPLY_SAVE_GRACE_MS;
     await cancellableStep(scope, () => waitForHostState(scope, { hostOperation: 'waitForQuickReplySave' }, () => {
       assertActive(scope);
-      return Date.now() >= recheckAt || undefined;
+      return scope.timers.now() >= recheckAt || undefined;
     }));
     const confirmed = (await readInitialChat()).metadata.quickReply;
     const current = adapter.capture().metadata.quickReply;
@@ -422,7 +434,7 @@ export async function createCharacterCreatorSession(adapter: TavernOpeningAdapte
   const single = (operation: string, work: (scope: HostOperationScope) => Promise<void>): Promise<void> => {
     if (!target || initialError) return Promise.reject(new CreatorError(initialError?.key ?? 'Cannot start without a reliable chat identity.', initialError?.params));
     if (inFlight) return inFlight;
-    const scope = createHostOperationScope({ operation, reporter, signal: draftEpoch.signal });
+    const scope = createHostOperationScope({ operation, reporter, signal: draftEpoch.signal, ...clock });
     let ran = false;
     const result = adapter.exclusive(scope, openingDraftKey(target), () => {
       ran = true;
@@ -784,7 +796,8 @@ export async function createCharacterCreatorSession(adapter: TavernOpeningAdapte
         const completion = adapter.completedOpening();
         if (!completion || completion.worldbookName !== `道渊开局 · ${completion.attemptId}`) return;
         await single('completed opening maintenance', (scope) => maintainBook(scope, completion.worldbookName));
-      } catch { /* Recovery retries maintenance; its failure is already reported. */ }
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The operation's scope already reported a defect; maintenance is best-effort and recovery retries it.
+      } catch {}
     },
     /** Whether this session still serves the frame's current chat. */
     isCurrent,
