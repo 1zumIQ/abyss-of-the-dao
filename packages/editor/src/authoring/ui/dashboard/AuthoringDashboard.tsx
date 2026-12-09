@@ -11,6 +11,10 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from '@daoyuan/ui/input-
 import { MobileShellChrome, MobileShellFilterMenuActions } from '@daoyuan/ui/mobile-shell';
 import { useAppRouterWindowVirtualizer } from '@daoyuan/ui/window-virtualizer';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import * as Clock from 'effect/Clock';
+import * as Effect from 'effect/Effect';
+
+import { useEffectRunner, useScopedEffect } from '@daoyuan/effect-kit/react';
 
 import type {
   WorkshopAuthoringDashboardStageV1,
@@ -47,6 +51,7 @@ const TRANSIENT_STAGES: ReadonlySet<WorkshopAuthoringDashboardStageV1> = new Set
  * cadence would refetch the same page repeatedly without observing much new.
  */
 const TRANSIENT_STAGE_REFRESH_INTERVAL_MILLISECONDS = 30_000;
+const SEARCH_DEBOUNCE = '250 millis';
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 export function hasTransientDashboardStage(
   dashboard: WorkshopAuthoringDashboardV1,
@@ -83,16 +88,18 @@ export function AuthoringDashboard({
 }: AuthoringDashboardProps) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
+  // Each render reads the clock once, so a retained row's relative time stays current.
+  const now = new Date(useEffectRunner().runSync(Clock.currentTimeMillis));
   const [searchInput, setSearchInput] = useState(query.query);
   const updateQuery = useCallback((update: Partial<WorkshopAuthoringDashboardQueryV1>) => {
     const next = { ...query, ...update, offset: 0 };
     onQueryChange(next);
   }, [onQueryChange, query]);
   useEffect(() => setSearchInput(query.query), [query.query]);
-  useEffect(() => {
-    if (searchInput === query.query) return;
-    const timer = window.setTimeout(() => updateQuery({ query: searchInput }), 250);
-    return () => window.clearTimeout(timer);
+  // Typing restarts the wait; the query follows once the text has been quiet.
+  useScopedEffect(() => {
+    if (searchInput === query.query) return Effect.void;
+    return Effect.sleep(SEARCH_DEBOUNCE).pipe(Effect.andThen(Effect.sync(() => updateQuery({ query: searchInput }))));
   }, [query.query, searchInput, updateQuery]);
   const activeStat = query.stat === 'all' ? null : query.stat;
   const search = query.query;
@@ -327,13 +334,13 @@ export function AuthoringDashboard({
                   <PackageRow
                     actionsDisabled={actionsDisabled}
                     item={item}
-                    relativeTime={formatRelativeTime(item.lastChangedAt, undefined, locale)}
+                    relativeTime={formatRelativeTime(item.lastChangedAt, now, locale)}
                     showDeleteAction={query.ownership === 'mine'}
                   />
                 </div>;
               }) : dashboard.packages.map((item) => (
               <PackageRow actionsDisabled={actionsDisabled} item={item} key={item.packageRecordId}
-                relativeTime={formatRelativeTime(item.lastChangedAt, undefined, locale)}
+                relativeTime={formatRelativeTime(item.lastChangedAt, now, locale)}
                 showDeleteAction={query.ownership === 'mine'} />
             ))}
             </div>

@@ -7,12 +7,14 @@ import {
   MobileShellStatus,
   type MobileShellMenuRegistration,
 } from '@daoyuan/ui/mobile-shell';
+import * as Effect from 'effect/Effect';
 import { Copy, ExternalLink, EyeOff, RotateCcw } from 'lucide-react';
 import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { workshopPackagePagePath } from '@daoyuan/content/workshop-identity';
+import { useScopedEffect } from '@daoyuan/effect-kit/react';
 import { availabilityBadgeVariant, packageTypeBadgeVariant } from '@daoyuan/workshop-client/static-ui';
 import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 import type {
@@ -241,11 +243,9 @@ function WorkPhoneChrome({
   useEffect(() => {
     openModeration.current = moderation.open;
   });
-  useEffect(() => {
-    if (copied !== true) return undefined;
-    const timer = setTimeout(() => setCopied(null), COPIED_STATUS_MILLISECONDS);
-    return () => clearTimeout(timer);
-  }, [copied]);
+  useScopedEffect(() => (copied === true
+    ? Effect.sleep(COPIED_STATUS_MILLISECONDS).pipe(Effect.andThen(Effect.sync(() => { setCopied(null); })))
+    : Effect.void), [copied]);
 
   const { packageId, title } = pkg;
   const available = pkg.availability === 'available';

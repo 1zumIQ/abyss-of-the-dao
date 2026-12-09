@@ -69,6 +69,8 @@ export default {
     ],
     'editor.authoring.ui': [
       'content.template-markdown',
+      'effect-kit.react',
+      'effect-kit.run',
       'monitoring.failure-reference',
       'domain.entry-content.resource',
       'publishing.agent-knowledge-client',

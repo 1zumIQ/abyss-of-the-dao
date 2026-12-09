@@ -1,6 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { fakeAgentSandbox, memoryAttemptAgentState, memorySdkBucket } from '@daoyuan/agent-runtime/testing/attempt-agent';
+import type { EffectRunner } from '@daoyuan/effect-kit/run';
+import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 import { scriptReviewAgentSettingsPolicy } from '@daoyuan/script-review/domain/agent-settings';
 import { scriptReviewWorkflowInputCodec } from '@daoyuan/script-review/domain/attempt';
 import { scriptReviewSdk } from '@daoyuan/script-review/domain/references';
@@ -25,6 +27,8 @@ type TestEnv = Readonly<{
   AI?: Ai;
   REVIEW_SDK: ReturnType<typeof memorySdkBucket>;
   SANDBOXES: Readonly<{ getByName: (name: string) => ReturnType<typeof fakeAgentSandbox> }>;
+  /** The classifier's clock, when a test moves it. */
+  CLASSIFIER_RUNNER?: EffectRunner;
 }>;
 
 /** The App's configuration, with this test's bindings and gateway. */
@@ -36,7 +40,10 @@ const delivery: ScriptReviewAgentDelivery<TestEnv> = {
   sdk: { name: 'review SDK', definition: scriptReviewSdk, prefix: (revision) => `review-sdk/${revision}/` },
   sdkBucket: (env) => env.REVIEW_SDK,
   sandboxes: (env) => env.SANDBOXES,
-  classifier: (env) => createScriptReviewGatewayClassifier({ ai: env.AI, gateway: 'review-gateway' }),
+  classifier: (env) => createScriptReviewGatewayClassifier(
+    { ai: env.AI, gateway: 'review-gateway' },
+    env.CLASSIFIER_RUNNER === undefined ? {} : { runner: env.CLASSIFIER_RUNNER },
+  ),
   reportSandboxReleaseFailure: () => undefined,
 };
 
@@ -310,8 +317,8 @@ it('recovers a turn its object lost for as long as a review Workflow may wait fo
   expect(submissionRecoveryStaleMs).toBeGreaterThanOrEqual(scriptReviewAgentSettingsPolicy.maxPromptTimeoutMinutes * 60_000);
 });
 
-async function classifierTool(ai: Ai) {
-  const { agent } = preparedAgent({ AI: ai });
+async function classifierTool(ai: Ai, runner?: EffectRunner) {
+  const { agent } = preparedAgent({ AI: ai, ...(runner === undefined ? {} : { CLASSIFIER_RUNNER: runner }) });
   const prepare = () => agent.prepareReview({
     settings, answerContext, classifies: true,
     files: [
@@ -352,34 +359,36 @@ it('classifies chosen lines through its classifier with the stored input, within
   }));
 });
 
-async function heldClassifierTool() {
+async function heldClassifierTool(runner?: EffectRunner) {
+  let started!: () => void;
+  const requested = new Promise<void>((resolve) => { started = resolve; });
   const run = vi.fn((_model, _request, { signal }: { signal: AbortSignal }) => new Promise((_resolve, reject) => {
+    started();
     signal.addEventListener('abort', () => reject(signal.reason), { once: true });
   }));
-  const { call } = await classifierTool({ run } as unknown as Ai);
-  return { call, run };
+  const { call } = await classifierTool({ run } as unknown as Ai, runner);
+  return { call, run, requested };
 }
 
 it('propagates turn cancellation while the classifier is still answering', async () => {
-  const { call, run } = await heldClassifierTool();
+  const { call, requested } = await heldClassifierTool();
   const turn = new AbortController();
   const result = call(turn.signal);
-  await vi.waitFor(() => expect(run).toHaveBeenCalledOnce());
+  await requested;
   turn.abort();
   await expect(result).rejects.toBe(turn.signal.reason);
 });
 
 it('allows all Gateway attempts and backoffs, then times out the held tool call', async () => {
-  const { call, run } = await heldClassifierTool();
-  vi.useFakeTimers();
-  try {
-    const result = call();
-    await vi.advanceTimersByTimeAsync(3 * 60_000);
-    expect(run.mock.calls[0]![2].signal.aborted).toBe(false);
-    await vi.advanceTimersByTimeAsync(1_000 + 2_000);
-    await expect(result).resolves.toMatchObject({ ok: false, problem: expect.stringMatching(/timed out/u) });
-  } finally {
-    vi.useRealTimers();
-  }
-});
+  const test = makeTestRunner();
+  const { call, run, requested } = await heldClassifierTool(test.runner);
+  const result = call();
+  await requested;
 
+  await test.advance('3 minutes');
+  expect(run.mock.calls[0]![2].signal.aborted).toBe(false);
+  await test.advance('3 seconds');
+
+  await expect(result).resolves.toMatchObject({ ok: false, problem: expect.stringMatching(/timed out/u) });
+  await test.dispose();
+});

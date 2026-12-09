@@ -86,6 +86,8 @@ export default {
     'review.ui.data': [
       'content.workshop-identity',
       'domain.content-diff',
+      'effect-kit.dom',
+      'effect-kit.react',
       'i18n.core',
       'i18n.react',
       'publication.domain',

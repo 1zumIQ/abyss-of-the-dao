@@ -5,7 +5,6 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import type { WorkshopPackageGovernanceReadModelV1 } from '@daoyuan/workshop-governance/moderation/domain';
 
 import { messages } from './work-messages';
@@ -85,8 +84,7 @@ async function openMenu(title: string) {
     button: 0,
     ctrlKey: false,
   });
-  await flushPendingUpdates();
-  return screen.getByRole('menu');
+  return screen.findByRole('menu');
 }
 
 beforeEach(() => {
@@ -211,8 +209,7 @@ describe('PackageGovernance row menu', () => {
     const menu = await openMenu('寒山雪境');
     expect(within(menu).queryByRole('menuitem', { name: t('packagegovernance.openInPublicDirectory') })).toBeNull();
     fireEvent.click(within(menu).getByRole('menuitem', { name: t('packagegovernance.restore') }));
-    await flushPendingUpdates();
-    expect(screen.getByRole('dialog'))
+    expect(await screen.findByRole('dialog'))
       .toHaveAccessibleName(t('packagemoderationaction.restorePackage', { value1: '寒山雪境' }));
   });
 
@@ -220,9 +217,8 @@ describe('PackageGovernance row menu', () => {
     renderWorks();
 
     fireEvent.click(within(await openMenu('青云宗扩展')).getByRole('menuitem', { name: t('packagegovernance.unlist') }));
-    await flushPendingUpdates();
 
-    const dialog = screen.getByRole('dialog');
+    const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveAccessibleName(t('packagemoderationaction.unlistPackage', { value1: '青云宗扩展' }));
     expect(within(dialog).getByText(t('moderationtarget.workContext', {
       owner: t('moderationtarget.byPublisher', { name: '清风' }),
@@ -236,8 +232,7 @@ describe('PackageGovernance row menu', () => {
     renderWorks();
 
     fireEvent.click(within(await openMenu('青云宗扩展')).getByRole('menuitem', { name: t('packagegovernance.unlist') }));
-    await flushPendingUpdates();
-    fireEvent.change(screen.getByRole('textbox', { name: t('packagemoderationaction.unlistingReason') }), {
+    fireEvent.change(await screen.findByRole('textbox', { name: t('packagemoderationaction.unlistingReason') }), {
       target: { value: 'Policy violation' },
     });
     fireEvent.click(screen.getByRole('button', { name: `${t('packagemoderationaction.confirmUnlisting')} 青云宗扩展` }));
