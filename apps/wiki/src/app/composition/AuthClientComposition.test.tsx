@@ -2171,7 +2171,7 @@ describe('AuthProvider', () => {
     });
     await clock.advance(0);
 
-    expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(1);
+    await waitFor(() => expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(1));
     expect(button).toHaveAttribute('aria-expanded', 'true');
     expect(document.getElementById(button.getAttribute('aria-controls') ?? ''))
       .toBeInTheDocument();
@@ -2233,7 +2233,7 @@ describe('AuthProvider', () => {
     });
     await clock.advance(0);
 
-    expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(1);
+    await waitFor(() => expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(1));
     expect(button).toHaveAttribute('aria-expanded', 'true');
     expect(document.getElementById(button.getAttribute('aria-controls') ?? ''))
       .toBeInTheDocument();

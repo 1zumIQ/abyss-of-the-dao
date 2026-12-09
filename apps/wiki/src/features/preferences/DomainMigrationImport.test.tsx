@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { setClientLocale } from '@daoyuan/i18n/browser';
@@ -84,9 +84,12 @@ describe('DomainMigrationImport', () => {
     expect(screen.getByRole('heading', { name: 'Migration complete' })).toBeInTheDocument();
     expect(screen.getByLabelText("Automatic redirect countdown")).toHaveTextContent(/10 seconds/);
     expect(window.location.hash).toBe('');
-    expect(readStoredFavorites()).toEqual(['wiki:139', 'wiki:251']);
-    expect(readStoredVersion()).toBe('v52');
-    expect(document.cookie).toContain('default-version=v52');
+    // The preferences provider persists its own state after the banner renders; wait for what it settles on.
+    await waitFor(() => {
+      expect(readStoredFavorites()).toEqual(['wiki:139', 'wiki:251']);
+      expect(readStoredVersion()).toBe('v52');
+      expect(document.cookie).toContain('default-version=v52');
+    });
     expect(JSON.parse(window.localStorage.getItem(MIGRATION_IMPORTED_STORAGE_KEY) ?? 'null')).toEqual({
       schemaVersion: 1,
       data: expect.any(String),
@@ -121,8 +124,10 @@ describe('DomainMigrationImport', () => {
     renderImporter();
 
     expect(await screen.findByRole('alert')).not.toBeEmptyDOMElement();
-    expect(readStoredFavorites()).toEqual(['wiki:251']);
-    expect(readStoredVersion()).toBe('v49');
+    await waitFor(() => {
+      expect(readStoredFavorites()).toEqual(['wiki:251']);
+      expect(readStoredVersion()).toBe('v49');
+    });
     expect(replaceMock).not.toHaveBeenCalled();
   });
 
@@ -158,7 +163,7 @@ describe('DomainMigrationImport', () => {
 
     const successBanner = await screen.findByLabelText("Migration success notice");
     expect(successBanner).toBeInTheDocument();
-    expect(readStoredFavorites()).toEqual(['wiki:139']);
+    await waitFor(() => expect(readStoredFavorites()).toEqual(['wiki:139']));
   });
 
   it('shows a persistence error and does not navigate when required writes fail', async () => {
@@ -183,8 +188,10 @@ describe('DomainMigrationImport', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Favorites could not be saved');
     expect(screen.queryByLabelText('Migration success notice')).not.toBeInTheDocument();
-    expect(readStoredFavorites()).toEqual(['wiki:251']);
-    expect(readStoredVersion()).toBe('v49');
+    await waitFor(() => {
+      expect(readStoredFavorites()).toEqual(['wiki:251']);
+      expect(readStoredVersion()).toBe('v49');
+    });
     expect(replaceMock).not.toHaveBeenCalled();
   });
 
@@ -206,6 +213,6 @@ describe('DomainMigrationImport', () => {
     renderImporter();
 
     expect(await screen.findByLabelText("Migration success notice")).toBeInTheDocument();
-    expect(readStoredFavorites()).toEqual(['wiki:139']);
+    await waitFor(() => expect(readStoredFavorites()).toEqual(['wiki:139']));
   });
 });
