@@ -128,9 +128,8 @@ async function decodeLoadedImage(image: HTMLImageElement): Promise<void> {
   if (typeof image.decode !== 'function') return;
   try {
     await image.decode();
-  } catch {
-    // Match next/image: decode failure does not suppress a successful load.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Match next/image: the image already loaded, and a failed decode does not suppress that load.
+  } catch {}
 }
 
 function imageStyle(

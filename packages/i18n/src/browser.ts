@@ -40,9 +40,8 @@ export function getClientLocale(initialLocale?: Locale, addressBasePath?: Locale
   try {
     const cookieLocale = readLocaleCookie(document.cookie);
     if (cookieLocale) return cookieLocale;
-  } catch {
-    // Standalone embeds may not have access to cookies.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Standalone embeds may not have access to cookies; the page then falls back to its initial or browser locale.
+  } catch {}
   return initialLocale ?? getBrowserLocale();
 }
 
@@ -55,9 +54,8 @@ export function setClientLocale(locale: Locale): boolean {
     document.cookie = serializeLocaleCookie(locale, window.location.protocol === 'https:');
     persisted = readLocaleCookie(document.cookie) === locale;
     if (persisted) pageLocale = null;
-  } catch {
-    // Standalone embeds can still select a language without cookie access.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Standalone embeds can still select a language without cookie access; the result says it was not persisted.
+  } catch {}
   window.dispatchEvent(new Event(LOCALE_CHANGE_EVENT));
   return persisted;
 }
