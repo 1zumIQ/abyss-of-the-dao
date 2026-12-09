@@ -280,7 +280,8 @@ export class FakeNotificationServer {
   readonly handshakes: Record<FakeSocketPath, FakeHandshake> = { feed: 'accept', user: 'accept' };
   /** Refuse every upgrade that does not present the current ticket. */
   requireTicket = false;
-  ticketReply: number | 'network-error' = 200;
+  /** `stalled body`: a 200 whose body never finishes until the request is aborted. */
+  ticketReply: number | 'network-error' | 'stalled body' = 200;
   issuedTicket = 'test-ticket';
   ticketRequests = 0;
   busy = 0;
@@ -311,7 +312,16 @@ export class FakeNotificationServer {
       return new Promise((resolve, reject) => {
         this.schedule(() => {
           if (reply === 'network-error') reject(new TypeError('Failed to fetch'));
-          else resolve({ status: reply, ok: reply >= 200 && reply < 300, json: async () => body });
+          else if (reply === 'stalled body') {
+            resolve({
+              status: 200,
+              ok: true,
+              json: () => new Promise((_resolve, rejectBody) => {
+                const signal = init.signal;
+                signal?.addEventListener('abort', () => rejectBody(signal.reason instanceof Error ? signal.reason : new DOMException('Aborted', 'AbortError')), { once: true });
+              }),
+            });
+          } else resolve({ status: reply, ok: reply >= 200 && reply < 300, json: async () => body });
         });
       });
     }));

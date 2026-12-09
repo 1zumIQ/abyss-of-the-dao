@@ -50,6 +50,7 @@ export default {
     'notifications.contracts': ['schema.text', 'schema.versioned-envelope'],
     'notifications.ui-notification-center': [
       'effect-kit.dom',
+      'effect-kit.failure',
       'effect-kit.react',
       'effect-kit.run',
       'monitoring.failure-report',

@@ -12,6 +12,7 @@ import * as Scope from 'effect/Scope';
 import type { z } from 'zod';
 
 import { listen } from '@daoyuan/effect-kit/dom';
+import type { CauseReport } from '@daoyuan/effect-kit/failure';
 import { fork, type EffectRunner } from '@daoyuan/effect-kit/run';
 import {
   NOTIFICATION_AUTH_CLOSE_CODE,
@@ -84,27 +85,54 @@ export class NotificationTicketSource {
   readonly read: Effect.Effect<string | null, NotificationTicketUnavailable> = Effect.suspend(() => {
     const cached = this.cached;
     if (cached && cached.at > this.now() - TICKET_REUSE_MS) return Effect.succeed(cached.ticket);
-    this.pending ??= this.runner.runFork(this.fetchTicket.pipe(Effect.ensuring(Effect.sync(() => { this.pending = null; }))));
+    // Readers handle the request's failure; only a defect is left for the kit to report.
+    this.pending ??= fork(this.fetchTicket.pipe(Effect.ensuring(Effect.sync(() => { this.pending = null; }))), {
+      runner: this.runner,
+      onFailure: reportDefectsOnly,
+    });
     return Fiber.join(this.pending);
   });
 
+  /**
+   * The request and the reading of its answer under one deadline: running out
+   * of time interrupts both and aborts the request, so a body that stalls
+   * after its headers ends the attempt too.
+   */
   private readonly fetchTicket = Effect.gen({ self: this }, function* () {
-    const response = yield* Effect.tryPromise({
-      try: (signal) => fetch(NOTIFICATION_PATHS.ticket, { method: 'POST', credentials: 'same-origin', cache: 'no-store', signal }),
-      catch: (cause) => new NotificationTicketUnavailable({ stage: 'network', cause }),
+    const ticket = yield* Effect.tryPromise({
+      try: async (signal) => {
+        let response: Response;
+        try {
+          response = await fetch(NOTIFICATION_PATHS.ticket, { method: 'POST', credentials: 'same-origin', cache: 'no-store', signal });
+        } catch (cause) {
+          throw new NotificationTicketUnavailable({ stage: 'network', cause });
+        }
+        if (response.status === 401) return null;
+        if (!response.ok) throw new NotificationTicketUnavailable({ stage: 'status', status: response.status });
+        try {
+          return notificationTicketCodec.decode(await response.json()).data.ticket;
+        } catch (cause) {
+          throw new NotificationTicketUnavailable({ stage: 'response', status: response.status, cause });
+        }
+      },
+      catch: (cause) => cause instanceof NotificationTicketUnavailable
+        ? cause
+        : new NotificationTicketUnavailable({ stage: 'network', cause }),
     }).pipe(Effect.timeoutOrElse({
       duration: OPEN_TIMEOUT_MS,
       orElse: () => Effect.fail(new NotificationTicketUnavailable({ stage: 'timeout' })),
     }));
-    if (response.status === 401) return null;
-    if (!response.ok) return yield* new NotificationTicketUnavailable({ stage: 'status', status: response.status });
-    const ticket = yield* Effect.tryPromise({
-      try: async () => notificationTicketCodec.decode(await response.json()).data.ticket,
-      catch: (cause) => new NotificationTicketUnavailable({ stage: 'response', status: response.status, cause }),
-    });
-    this.cached = { ticket, at: yield* Clock.currentTimeMillis };
+    if (ticket !== null) this.cached = { ticket, at: yield* Clock.currentTimeMillis };
     return ticket;
   }).pipe(Effect.withSpan('notifications.ticket'));
+}
+
+/** Background work whose expected failures its joiners handle: only a defect is raised. */
+function reportDefectsOnly(report: CauseReport): void {
+  if (report.kind !== 'defect') return;
+  const defect = report.primary?.error;
+  if (typeof globalThis.reportError === 'function') globalThis.reportError(defect);
+  else queueMicrotask(() => { throw defect; });
 }
 
 type ChannelEvents<Frame> = Readonly<{
@@ -143,20 +171,24 @@ class ConnectionLost extends Data.TaggedError('NotificationChannelConnectionLost
 
 type ConnectionFailure = AuthRejected | AttemptFailed | ConnectionLost;
 
+/** How many reconnects back the channel is; the backoff reads and advances it. */
+type BackoffState = { attempts: number };
+
 /**
  * Exponential backoff from 1 s, capped at 30 s, with full jitter above a
  * 250 ms floor so clients dropped by one deployment do not reconnect in
- * lockstep. A connection that stayed up starts the backoff over.
+ * lockstep. A connection that stayed up starts the backoff over. The count
+ * lives on the channel, so connecting at once for a request keeps its place
+ * on the ladder; only a returning page or network starts it over.
  */
-const reconnectBackoff: Schedule.Schedule<number, ConnectionFailure> = Schedule.fromStep(Effect.sync(() => {
-  let attempts = 0;
-  return (_now: number, failure: ConnectionFailure) => {
-    if (failure._tag === 'NotificationChannelConnectionLost' && failure.stable) attempts = 0;
-    const ceiling = Math.min(MAX_BACKOFF_MS, FIRST_BACKOFF_MS * 2 ** attempts);
-    attempts += 1;
-    return Effect.map(Random.next, (random) => [attempts, Duration.millis(MIN_RECONNECT_MS + random * ceiling)] as [number, Duration.Duration]);
-  };
-}));
+function reconnectBackoff(state: BackoffState): Schedule.Schedule<number, ConnectionFailure> {
+  return Schedule.fromStep(Effect.sync(() => (_now: number, failure: ConnectionFailure) => {
+    if (failure._tag === 'NotificationChannelConnectionLost' && failure.stable) state.attempts = 0;
+    const ceiling = Math.min(MAX_BACKOFF_MS, FIRST_BACKOFF_MS * 2 ** state.attempts);
+    state.attempts += 1;
+    return Effect.map(Random.next, (random) => [state.attempts, Duration.millis(MIN_RECONNECT_MS + random * ceiling)] as [number, Duration.Duration]);
+  }));
+}
 
 type SocketEnd = CloseEvent | 'unresponsive';
 
@@ -192,6 +224,7 @@ export class NotificationChannel<Frame extends Readonly<{ type: string }>> {
   /** A connection attempt is reading a ticket or waiting for a handshake. */
   private attempting = false;
   private rejected = false;
+  private readonly backoff: BackoffState = { attempts: 0 };
   private useTicket: boolean;
   private nextRequestId = 1;
   private readonly pending = new Map<number, PendingRequest>();
@@ -244,16 +277,18 @@ export class NotificationChannel<Frame extends Readonly<{ type: string }>> {
       return;
     }
     if (this.live || this.attempting) return;
-    // A fresh loop starts the backoff over.
+    // A returning page or network starts the backoff over.
+    this.backoff.attempts = 0;
     this.supervise(0);
   };
 
   /** Starts the connection loop, replacing any loop that is waiting to retry. */
   private supervise(delayMs: number): void {
     const run = this.run;
-    if (!run) return;
+    // The server refused this browser's session; nothing reconnects until a new channel.
+    if (!run || this.rejected) return;
     const loop = Effect.sleep(delayMs).pipe(
-      Effect.andThen(this.attempt.pipe(Effect.retry({ schedule: reconnectBackoff, while: (failure) => this.canRetry(failure) }))),
+      Effect.andThen(this.attempt.pipe(Effect.retry({ schedule: reconnectBackoff(this.backoff), while: (failure) => this.canRetry(failure) }))),
       Effect.catch((failure) => Effect.sync(() => {
         if (failure._tag === 'NotificationChannelAuthRejected') this.rejectAuthentication();
         // A hidden tab reconnects when it next becomes visible.
@@ -343,7 +378,7 @@ export class NotificationChannel<Frame extends Readonly<{ type: string }>> {
       if (outcome.code === NOTIFICATION_AUTH_CLOSE_CODE) return yield* new AuthRejected();
       return yield* this.failedHandshake;
     }
-    const openedAt = yield* Clock.currentTimeMillis;
+    const openedAt = yield* Clock.monotonicTimeNanos;
     this.attempting = false;
     if (ticket !== null) this.tickets.markRequired();
     yield* Effect.forkScoped(Effect.repeat(
@@ -354,7 +389,7 @@ export class NotificationChannel<Frame extends Readonly<{ type: string }>> {
     const end = yield* Deferred.await(ended);
     if (end !== 'unresponsive' && end.code === NOTIFICATION_AUTH_CLOSE_CODE) return yield* new AuthRejected();
     // Opening proves little: a socket dropped right after must not retry at full speed.
-    const stable = (yield* Clock.currentTimeMillis) - openedAt >= STABLE_CONNECTION_MS;
+    const stable = Number((yield* Clock.monotonicTimeNanos) - openedAt) / 1_000_000 >= STABLE_CONNECTION_MS;
     return yield* new ConnectionLost({ stage: end === 'unresponsive' ? 'unresponsive' : 'closed', stable });
   }).pipe(Effect.withSpan('notifications.connect')));
 
