@@ -4,6 +4,8 @@ import {
   readCachedRegionalAvailability,
 } from '@daoyuan/embed/host/regional-availability';
 import { getHostLocale } from '@daoyuan/i18n/browser';
+import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
+import { windowTimers } from './window-timers';
 import { termWidgetText } from '../messages';
 import {
   createHostOperationScope,
@@ -116,6 +118,14 @@ export type InstallOptions = {
   debug?: boolean;
   tavernBridge?: TavernBridge;
   scanRules: ScanRules;
+  /**
+   * Deadlines of the install, of the instance and of the detail frames its
+   * terms open; tests pass virtual timers. By default each keeps the timers
+   * of the window it already used: the system's for the index read, the
+   * frame document's window for the frame, and the shared regional probe's
+   * owner window.
+   */
+  timers?: TimerPort;
 };
 
 export type { TavernBridge };
@@ -169,6 +179,8 @@ type InternalWidgetInstance = WidgetInstance & {
   root: Document | DocumentFragment | Element;
   disposed: boolean;
   highlightController?: StreamingHighlightController;
+  /** Timers the install's caller chose; absent when it kept the defaults. */
+  timers?: TimerPort;
 };
 
 type RegisteredTermRecord = {
@@ -387,7 +399,9 @@ class DaoModalFrameElement extends HTMLElement {
   private externalAuthBridge?: ExternalAuthHostBridge;
   private warmSource?: Element;
   private regionalProbe?: AbortController;
-  private frameLoadTimeoutId?: number;
+  /** Timers a trusted load's caller chose; absent when the frame keeps its window's. */
+  private timers?: TimerPort;
+  private frameLoadTimeout?: { timers: TimerPort; handle: unknown };
   private frameReadyTimeoutMs = DEFAULT_FRAME_READY_TIMEOUT_MS;
   private failure?: EmbedFrameFailureReason;
   private evidence: EmbedFrameEvidence = { loadEventFired: false };
@@ -450,7 +464,7 @@ class DaoModalFrameElement extends HTMLElement {
    */
   loadTrusted(
     src: string,
-    options?: { returnFocus?: HTMLElement; readyTimeoutMs?: number },
+    options?: { returnFocus?: HTMLElement; readyTimeoutMs?: number; timers?: TimerPort },
   ): boolean {
     const safeSrc = trustedEmbedSrc(src);
     const source = resolveEmbedSource(src, safeSrc);
@@ -464,6 +478,7 @@ class DaoModalFrameElement extends HTMLElement {
     this.frameReadyTimeoutMs = normalizeFrameReadyTimeoutMs(options?.readyTimeoutMs);
     this.iframeReady = false;
     this.clearFrameLoadTimeout();
+    this.timers = options?.timers;
     this.setIframeCloseSurface(false);
     this.isUpdatingSourceAttribute = true;
     try {
@@ -526,7 +541,10 @@ class DaoModalFrameElement extends HTMLElement {
     } else {
       this.render();
     }
-    void probeRegionalAvailability(surface, origin, { signal: probe.signal, forceRefresh }).then((state) => {
+    // Only timers the caller chose reach the probe: by default its deadline
+    // keeps the owner window's timers, so it outlives this frame.
+    const probeOptions = this.timers === undefined ? {} : { timers: this.timers };
+    void probeRegionalAvailability(surface, origin, { signal: probe.signal, forceRefresh, ...probeOptions }).then((state) => {
       if (probe.signal.aborted) return;
       this.regionalProbe = undefined;
       if (this.isWarming() && (this.warmSource?.isConnected === false || state !== 'available')) {
@@ -701,19 +719,23 @@ class DaoModalFrameElement extends HTMLElement {
       return;
     }
 
-    this.frameLoadTimeoutId = view.setTimeout(
-      () => this.showFallback('load-timeout'),
-      this.frameReadyTimeoutMs,
-    );
+    const timers = this.timers ?? windowTimers(view);
+    this.frameLoadTimeout = {
+      timers,
+      handle: timers.setTimeout(
+        () => this.showFallback('load-timeout'),
+        this.frameReadyTimeoutMs,
+      ),
+    };
   }
 
   private clearFrameLoadTimeout(): void {
-    if (this.frameLoadTimeoutId === undefined) {
+    if (this.frameLoadTimeout === undefined) {
       return;
     }
 
-    this.ownerDocument.defaultView?.clearTimeout(this.frameLoadTimeoutId);
-    this.frameLoadTimeoutId = undefined;
+    this.frameLoadTimeout.timers.clearTimeout(this.frameLoadTimeout.handle);
+    this.frameLoadTimeout = undefined;
   }
 
   private restoreFocus(): void {
@@ -798,6 +820,7 @@ class DaoModalFrameElement extends HTMLElement {
     this.frameReadyTimeoutMs = DEFAULT_FRAME_READY_TIMEOUT_MS;
     this.iframeReady = false;
     this.clearFrameLoadTimeout();
+    this.timers = undefined;
     this.setIframeCloseSurface(false);
   }
 
@@ -1330,7 +1353,7 @@ function warmEmbedFrameForRecord(source: Element, target: TrustedEmbedTarget): v
 
   clearWarmedEmbedFrame(doc);
   const frame = createThemedModalFrame(doc);
-  if (!frame.loadTrusted(target.embedHref)) {
+  if (!frame.loadTrusted(target.embedHref, frameTimersOptionFor(source))) {
     return;
   }
   copyOwnershipAttributes(source, frame);
@@ -1441,7 +1464,7 @@ async function installInstance(options: InstallOptions, isDefault: boolean): Pro
   const indexUrl = options.indexUrl ?? defaultTermIndexUrl(version, origin, hasExplicitOrigin);
   const root = normalizeRoot(options.root);
   const scanRules = compileScanRules(options.scanRules);
-  const operation = beginInstall();
+  const operation = beginInstall(options.timers);
   if (isDefault) defaultOwnership.operation = operation;
   let index: TermIndex;
 
@@ -1514,7 +1537,7 @@ async function installInstance(options: InstallOptions, isDefault: boolean): Pro
   };
 
   // Owns this instance's host subscriptions and Workshop entry reads.
-  const scope = createHostOperationScope({ operation: 'term widget instance' });
+  const scope = createHostOperationScope({ operation: 'term widget instance', timers: options.timers });
   const eventBridge = createTavernEventBridge(scope, tavernHelper);
 
   const highlightController = createStreamingHighlightController({
@@ -1553,6 +1576,7 @@ async function installInstance(options: InstallOptions, isDefault: boolean): Pro
     root,
     disposed: false,
     highlightController,
+    ...(options.timers === undefined ? {} : { timers: options.timers }),
     refresh,
     uninstall() {
       uninstall(id);
@@ -1715,8 +1739,9 @@ async function installDefault(
     for (const listener of failureListeners) {
       try {
         listener(error);
-      } catch {
+      } catch (listenerError) {
         // An observer cannot change the install result.
+        console.warn('[daoyuan-term-widget] An install failure listener failed.', listenerError);
       }
     }
     return undefined;
@@ -1779,8 +1804,8 @@ const installFailureReporter = createSurfaceFailureReporter({
   start: () => globalThis.window,
 });
 
-function beginInstall(): HostOperationScope {
-  const operation = createHostOperationScope({ operation: 'term widget install', reporter: installFailureReporter });
+function beginInstall(timers: TimerPort | undefined): HostOperationScope {
+  const operation = createHostOperationScope({ operation: 'term widget install', reporter: installFailureReporter, timers });
   pendingInstalls.add(operation);
   operation.defer(() => {
     pendingInstalls.delete(operation);
@@ -2136,6 +2161,7 @@ function openEmbedFromPopoverRecord(record: TermPopoverRecord, anchor: HTMLEleme
     frame = createThemedModalFrame(doc);
     if (!frame.loadTrusted(trusted.embedHref, {
       returnFocus: anchor,
+      ...frameTimersOptionFor(popover),
     })) {
       removeTermPopoverSurface(popover);
       return;
@@ -2146,6 +2172,14 @@ function openEmbedFromPopoverRecord(record: TermPopoverRecord, anchor: HTMLEleme
 
   // popover.remove skips close event — clear any residual warm ownership explicitly.
   removeTermPopoverSurface(popover);
+}
+
+/** The timers the caller of the install owning `context` chose, as a frame load option. */
+function frameTimersOptionFor(context: Element): { timers?: TimerPort } {
+  const widgetId = context.getAttribute(WIDGET_ID_ATTRIBUTE)
+    ?? context.closest(`[${WIDGET_ID_ATTRIBUTE}]`)?.getAttribute(WIDGET_ID_ATTRIBUTE);
+  const timers = widgetId ? instances.get(widgetId)?.timers : undefined;
+  return timers === undefined ? {} : { timers };
 }
 
 function removeTransientElements(): void {
