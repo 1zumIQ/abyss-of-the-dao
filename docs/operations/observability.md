@@ -665,7 +665,10 @@ invocations it is running:
   `invocation` context.
 
 An invocation the runtime canceled never runs its cleanup, so the list drops an
-entry after 30 minutes and keeps at most 256.
+entry once it has run longer than its trigger allows (5 minutes for a fetch, 15
+for RPC, Queue, Cron and alarms, 30 for Workflow runs and steps) and keeps at
+most 256. Records list the most recently started invocations first, so a
+leftover entry never crowds out the ones running alongside.
 
 **Finding the operation of a terminated invocation.**
 
