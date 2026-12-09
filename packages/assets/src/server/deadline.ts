@@ -6,12 +6,22 @@ import * as Effect from 'effect/Effect';
 
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 
-/** A bounded asset call ran past its deadline. */
+/**
+ * A bounded asset call ran past its deadline. Its `name` is `TimeoutError`, as
+ * the platform's own deadline was, so failure records classify it as a
+ * network timeout exactly as before; the tag and facts name the deadline.
+ */
 export class WorkshopAssetDeadlineExceeded extends Data.TaggedError('WorkshopAssetDeadlineExceeded')<{
   /** The bounded call, a single-token label such as `blob_delete_verify`. */
   readonly operation: string;
   readonly durationMs: number;
-}> {}
+}> {
+  constructor(facts: Readonly<{ operation: string; durationMs: number }>) {
+    super(facts);
+    this.name = 'TimeoutError';
+    this.message = `Workshop asset operation ${facts.operation} exceeded ${facts.durationMs} ms`;
+  }
+}
 
 export type WorkshopAssetDeadline = Readonly<{
   /** Names the bounded call in traces, failure spans and the expiry failure. */

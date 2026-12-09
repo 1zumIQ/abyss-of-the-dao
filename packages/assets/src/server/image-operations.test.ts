@@ -14,6 +14,7 @@ import {
 import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 import type { EffectRunner } from '@daoyuan/effect-kit/run';
 import { isExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
+import { readRuntimeFailureFacts } from '@daoyuan/monitoring/failure-phase';
 
 import { WorkshopAssetDeadlineExceeded } from './deadline';
 import { WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION } from '@daoyuan/domain/dymod/contracts';
@@ -692,8 +693,9 @@ describe('Workshop image normalization admission', () => {
 
       const settled = await outcome;
       expect(settled).toMatchObject({ status: 'rejected', error: { code: 'NORMALIZATION_FAILED' } });
-      expect(settled.status === 'rejected' && (settled.error as Error).cause)
-        .toBeInstanceOf(WorkshopAssetDeadlineExceeded);
+      const cause = settled.status === 'rejected' ? (settled.error as Error).cause : undefined;
+      expect(cause).toBeInstanceOf(WorkshopAssetDeadlineExceeded);
+      expect(readRuntimeFailureFacts(cause).errorType).toBe('TimeoutError');
       expect(putSignal?.aborted).toBe(true);
       expect(harness.intent.state()).toBe('failed');
     } finally {
@@ -1274,13 +1276,16 @@ describe('Workshop image maintenance liveness', () => {
 
       await test.advance(await test.nextWakeUp());
 
-      await expect(outcome).resolves.toEqual({
+      const settled = await outcome;
+      expect(settled).toEqual({
         status: 'retryable',
         failure: {
           cause: expect.any(WorkshopAssetDeadlineExceeded),
           phase: 'blob_delete_verify',
         },
       });
+      expect(settled.status === 'retryable' && readRuntimeFailureFacts(settled.failure.cause).errorType)
+        .toBe('TimeoutError');
       expect(harness.privateObjects.has(claim.privateObjectId)).toBe(true);
     } finally {
       await test.dispose();
