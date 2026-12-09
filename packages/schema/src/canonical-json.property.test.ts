@@ -70,7 +70,75 @@ function permuteKeysDeep(value: unknown, seed: number): unknown {
   return record;
 }
 
+/**
+ * One small structural edit somewhere inside `value`: the kinds of difference
+ * an equality shortcut can miss (a changed leaf, a type swap between values
+ * that look alike, an added or removed member, a longer array).
+ */
+function mutateDeep(value: unknown, seed: number): unknown {
+  const pick = seed % 7;
+  if (Array.isArray(value)) {
+    if (value.length > 0 && pick < 4) {
+      const index = seed % value.length;
+      return value.map((item, i) => (i === index ? mutateDeep(item, Math.floor(seed / 7) + 1) : item));
+    }
+    return pick % 2 === 0 ? [...value, null] : value.slice(0, -1).concat(value.length === 0 ? [0] : []);
+  }
+  if (typeof value === 'object' && value !== null) {
+    const keys = Object.keys(value);
+    const record: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
+    for (const key of keys) record[key] = (value as Record<string, unknown>)[key];
+    if (keys.length > 0 && pick < 4) {
+      const key = keys[seed % keys.length]!;
+      record[key] = mutateDeep(record[key], Math.floor(seed / 7) + 1);
+    } else if (keys.length > 0 && pick === 4) {
+      delete record[keys[seed % keys.length]!];
+    } else {
+      record[`k${seed % 3}`] = seed % 2 === 0 ? null : [];
+    }
+    return record;
+  }
+  const swaps: readonly unknown[] = [null, false, true, 0, '0', '', [], {}, 1, -1, 'null'];
+  const replacement = swaps[seed % swaps.length];
+  return Object.is(replacement, value) || replacement === value ? swaps[(seed + 1) % swaps.length] : replacement;
+}
+
 describe('RFC 8785 canonical JSON & canonical base64', () => {
+  it('reports two strict JSON values equal exactly when their canonical serializations are equal', () => {
+    const pairArb = fc.oneof(
+      fc.tuple(strictJsonValueArb, strictJsonValueArb),
+      fc.tuple(strictJsonValueArb, fc.nat(10_000)).map(([value, seed]) => [value, mutateDeep(value, seed)] as const),
+      fc.tuple(strictJsonValueArb, fc.nat(97)).map(([value, seed]) => [value, permuteKeysDeep(value, seed)] as const),
+    );
+    fc.assert(
+      fc.property(pairArb, ([left, right]) => {
+        const expected = canonicalizeJson(left) === canonicalizeJson(right);
+        expect(canonicalJsonEquals(left, right)).toBe(expected);
+        expect(canonicalJsonEquals(right, left)).toBe(expected);
+        expect(safeCanonicalJsonEquals(left, right)).toBe(expected);
+      }),
+      { numRuns: 300, seed: 20261208 },
+    );
+  });
+
+  it('measures and compares values that share one subtree in several places like their serialized copies', () => {
+    fc.assert(
+      fc.property(strictJsonValueArb, fc.nat(10_000), (shared, seed) => {
+        // The same object reached twice is a DAG, not a cycle: still strict JSON.
+        const dag = [shared, { left: shared, right: [shared] }];
+        const copy = JSON.parse(JSON.stringify(dag)) as unknown;
+        const canonical = canonicalizeJson(dag);
+
+        expect(canonicalizeJson(copy)).toBe(canonical);
+        expect(canonicalJsonByteLength(dag)).toBe(Buffer.byteLength(canonical, 'utf8'));
+        expect(canonicalJsonEquals(dag, copy)).toBe(true);
+        const mutated = [shared, { left: shared, right: [mutateDeep(shared, seed)] }];
+        expect(canonicalJsonEquals(dag, mutated)).toBe(canonicalizeJson(mutated) === canonical);
+      }),
+      { numRuns: 150, seed: 20261209 },
+    );
+  });
+
   it('exhaustively verifies all 65,536 single UTF-16 code units (63,488 valid, 2,048 lone surrogates rejected)', () => {
     for (let unit = 0; unit <= 0xffff; unit += 1) {
       const sample = String.fromCharCode(unit);

@@ -66,6 +66,7 @@
     "vue": "catalog:",
     "@vitejs/plugin-vue": "catalog:",
     "@types/jsdom": "catalog:",
-    "@daoyuan/auth": "workspace:*"
+    "@daoyuan/auth": "workspace:*",
+    "fast-check": "catalog:"
   }
 }

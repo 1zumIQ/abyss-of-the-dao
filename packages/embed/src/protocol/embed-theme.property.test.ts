@@ -39,6 +39,33 @@ describe('Embed theme URL query preservation & allowlist enforcement', () => {
     );
   });
 
+  it('names exactly one theme, the last one applied, whatever the URL already carries', () => {
+    const queryValueArb = fc.string({ unit: fc.constantFrom('a', '=', '&', '+', '%', ' ', '#', '?', '/', '\u{1F600}'), maxLength: 6 });
+    fc.assert(
+      fc.property(
+        fc.array(pathSegmentArb, { maxLength: 3 }),
+        fc.array(fc.tuple(fc.constantFrom(EMBED_THEME_QUERY_KEY, 'foo', 'Theme'), queryValueArb), { maxLength: 4 }),
+        fc.constantFrom('', '#channel=abc', '#theme=light'),
+        fc.constantFrom(...EMBED_THEMES),
+        fc.constantFrom(...EMBED_THEMES),
+        (segments, parameters, hash, first, last) => {
+          const search = new URLSearchParams(parameters).toString();
+          const url = `/${segments.join('/')}${search ? `?${search}` : ''}${hash}`;
+
+          const updated = withEmbedThemeQuery(withEmbedThemeQuery(url, first), last);
+          expect(updated).toBe(withEmbedThemeQuery(url, last));
+          expect(updated.startsWith('/')).toBe(true);
+          const parsed = new URL(updated, 'https://daoyuan.local');
+          expect(parsed.searchParams.getAll(EMBED_THEME_QUERY_KEY)).toEqual([last]);
+          expect(parsed.hash).toBe(hash);
+          const others = (params: URLSearchParams) => [...params].filter(([key]) => key !== EMBED_THEME_QUERY_KEY);
+          expect(others(parsed.searchParams)).toEqual(others(new URLSearchParams(search)));
+        },
+      ),
+      { numRuns: 150, seed: 20261239 },
+    );
+  });
+
   it('rejects any value outside the strict light/dark allowlist in parseEmbedTheme', () => {
     fc.assert(
       fc.property(fc.string({ maxLength: 20 }), (raw) => {
