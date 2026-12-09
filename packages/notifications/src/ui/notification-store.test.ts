@@ -38,8 +38,11 @@ const stores: NotificationStore[] = [];
 /** The local clock in whole milliseconds, as fixtures carry times. */
 const localNow = () => Math.floor(test.runner.runSync(Clock.currentTimeMillis));
 
+/** How far the page's wall clock has run ahead of its timers, as after a machine sleep. */
+let wallClockJump = 0;
+
 function createStore(scope = 'login-a', reporting?: NotificationFailureRecorder) {
-  const store = new NotificationStore(scope, reporting, test.runner);
+  const store = new NotificationStore(scope, reporting, test.runner, () => test.runner.runSync(Clock.currentTimeMillis) + wallClockJump);
   stores.push(store);
   store.start();
   return store;
@@ -107,6 +110,7 @@ function failure(promise: Promise<unknown>) {
 
 beforeEach(async () => {
   localStorage.clear();
+  wallClockJump = 0;
   // No jitter: the shortest reconnect delay is 250 ms.
   vi.spyOn(Math, 'random').mockReturnValue(0);
   ({ test, server } = await createNotificationNetwork());
@@ -467,14 +471,15 @@ describe('deadlines and the server clock', () => {
     expect(arrivals).toHaveLength(1);
   });
 
-  it('announces every deadline that has passed when the deadline timer runs', async () => {
+  it('announces every deadline that passed while the machine slept', async () => {
     const now = localNow();
-    // After a machine sleep one timer finds several deadlines behind it; equal deadlines share one timer the same way.
     server.seed(poll(1, now + 30_000), { readStage: 1 });
-    server.seed(poll(2, now + 30_000), { readStage: 1 });
+    server.seed(poll(2, now + 60_000), { readStage: 1 });
     const store = await openStore();
     const arrivals = recordArrivals(store);
 
+    // The wall clock jumps past both deadlines before the first timer gets to run.
+    wallClockJump = 120_000;
     await advance(30_000);
     await advance(ARRIVAL_FLUSH_MS);
 
@@ -825,6 +830,28 @@ describe('reconnecting', () => {
     expect(attempts()).toBe(settled + 1);
   });
 
+  it('keeps its place in the backoff when a request connects at once during an outage', async () => {
+    vi.mocked(Math.random).mockReturnValue(1);
+    server.handshakes.feed = 'fail';
+    server.handshakes.user = 'never-open';
+    server.ticketReply = 503;
+    const store = await openStore();
+    const attempts = () => server.connections('feed').length;
+    await advance(1_250);
+    await advance(2_250);
+    expect(attempts()).toBe(3);
+
+    // The third failure waits 4.25 s; a request connects now instead.
+    void store.refresh();
+    await server.flush();
+    expect(attempts()).toBe(4);
+    // The fourth failure waits on the next rung, 8.25 s, not the first rung's 1.25 s.
+    await advance(8_249);
+    expect(attempts()).toBe(4);
+    await advance(1);
+    expect(attempts()).toBe(5);
+  });
+
   it('keeps backing off while sockets drop soon after opening, and resets once one stays up', async () => {
     vi.mocked(Math.random).mockReturnValue(1);
     await openStore();
@@ -894,6 +921,19 @@ describe('authentication', () => {
     await advance(10 * 60_000);
     expect(server.connections('feed')).toHaveLength(1);
     expect(server.ticketRequests).toBe(0);
+  });
+
+  it('stays rejected when a rejected store is stopped and started again', async () => {
+    server.handshakes.feed = 'auth-close';
+    server.handshakes.user = 'auth-close';
+    const store = await openStore();
+    expect(store.getView().authRejected).toBe(true);
+
+    store.stop();
+    store.start();
+    await advance(60_000);
+
+    expect(server.sockets).toHaveLength(2);
   });
 
   it('rejects at once when a handshake opens and immediately closes 4401', async () => {
@@ -967,6 +1007,22 @@ describe('authentication', () => {
     expect(server.sockets).toHaveLength(before);
   });
 
+  it('gives up on a ticket whose answer stalls after its headers, and reconnects', async () => {
+    server.handshakes.feed = 'fail';
+    server.handshakes.user = 'fail';
+    server.ticketReply = 'stalled body';
+    const store = await openStore();
+    expect(server.ticketRequests).toBe(1);
+
+    server.handshakes.feed = 'accept';
+    server.handshakes.user = 'accept';
+    // The ticket's deadline ends the stalled read; the retry then connects.
+    await advance(8_000);
+    await advance(2_000);
+
+    expect(store.getView()).toMatchObject({ countLoaded: true, authRejected: false });
+  });
+
   it.each([503, 'network-error'] as const)('keeps retrying when the ticket request answers %s', async (reply) => {
     server.handshakes.feed = 'fail';
     server.handshakes.user = 'fail';
@@ -994,6 +1050,16 @@ describe('requests', () => {
     const error = await settle(acknowledging);
     expect(error).toBeInstanceOf(NotificationRequestError);
     expect(error).toMatchObject({ code: 'UNAVAILABLE', stage: 'transport', operation: 'acknowledge', status: null });
+  });
+
+  it('settles a refresh at the first failed snapshot and shows that failure', async () => {
+    const store = await openStore();
+    server.onRequest('snapshot', (request) => request.path === 'feed' ? fakeReply.error('UNAVAILABLE') : fakeReply.silence());
+
+    // The user snapshot never answers; the refresh still settles once the feed's fails.
+    await settle(store.refresh());
+
+    expect(store.getView().error).toMatchObject({ operation: 'read_list', code: 'UNAVAILABLE', stage: 'rejected' });
   });
 
   it('rejects a request the server never answers as a transport failure', async () => {

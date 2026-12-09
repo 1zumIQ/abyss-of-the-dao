@@ -3,7 +3,6 @@ import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as FiberHandle from 'effect/FiberHandle';
 import * as FiberSet from 'effect/FiberSet';
-import * as Result from 'effect/Result';
 import * as Scope from 'effect/Scope';
 import { z } from 'zod';
 
@@ -123,6 +122,11 @@ export class NotificationStore {
     private readonly scope: string,
     private readonly reporting?: NotificationFailureRecorder,
     private readonly runner: EffectRunner = liveRunner,
+    /**
+     * The page's wall clock, which a sleeping machine moves past its timers;
+     * the runner's Clock unless given.
+     */
+    private readonly wallClock: () => number = () => runner.runSync(Clock.currentTimeMillis),
   ) {
     this.cachedBadge = this.readCachedBadge();
     const tickets = new NotificationTicketSource(runner);
@@ -220,7 +224,7 @@ export class NotificationStore {
   };
 
   private wallNow(): number {
-    return this.runner.runSync(Clock.currentTimeMillis);
+    return this.wallClock();
   }
 
   private now(): number {
@@ -467,32 +471,35 @@ export class NotificationStore {
     return runPromise(operation, { runner: this.runner });
   }
 
-  readonly refresh = (): Promise<void> => this.perform(Effect.gen({ self: this }, function* () {
+  /**
+   * Rereads both snapshots. It settles at the first failure and shows that
+   * one, as each read applies on arrival; the other read keeps going and
+   * still applies when it lands.
+   */
+  readonly refresh = async (): Promise<void> => {
     this.connectNow();
-    // Each applies on arrival, so it cannot overwrite an event that follows it on its socket.
-    const [feed, user] = yield* Effect.all([
-      this.feed.request('read_list', { op: 'snapshot' }, notificationFeedPageSchema).pipe(
-        Effect.tap((page) => Effect.sync(() => {
-          this.applyFeedPage(page);
-          this.publish();
-        })),
-        Effect.asVoid,
-        Effect.result,
-      ),
-      this.user.request('read_list', { op: 'snapshot' }, notificationUserSnapshotSchema).pipe(
-        Effect.tap((snapshot) => Effect.sync(() => {
-          this.applyUserSnapshot(snapshot);
-          this.publish();
-        })),
-        Effect.asVoid,
-        Effect.result,
-      ),
-    ], { concurrency: 'unbounded' });
-    // A failed snapshot becomes the list's shown error; refreshing itself always settles.
-    const failed = [feed, user].find((loaded) => Result.isFailure(loaded));
-    this.listError = failed ? this.reported(failed.failure) : undefined;
+    try {
+      // Each applies on arrival, so it cannot overwrite an event that follows it on its socket.
+      await Promise.all([
+        this.perform(this.feed.request('read_list', { op: 'snapshot' }, notificationFeedPageSchema).pipe(
+          Effect.map((page) => {
+            this.applyFeedPage(page);
+            this.publish();
+          }),
+        )),
+        this.perform(this.user.request('read_list', { op: 'snapshot' }, notificationUserSnapshotSchema).pipe(
+          Effect.map((snapshot) => {
+            this.applyUserSnapshot(snapshot);
+            this.publish();
+          }),
+        )),
+      ]);
+      this.listError = undefined;
+    } catch (error) {
+      this.listError = this.reported(error);
+    }
     this.publish();
-  }).pipe(Effect.withSpan('notifications.refresh')));
+  };
 
   readonly loadMore = (): Promise<void> => this.perform(Effect.suspend(() => {
     const before = this.history.length > 0 ? this.historyNext : this.next;
