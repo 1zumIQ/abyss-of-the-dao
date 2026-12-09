@@ -291,6 +291,7 @@
         "$TURBO_ROOT$/tooling/verification/error-causes/eslint-plugin.mjs",
         "$TURBO_ROOT$/tooling/verification/effect-rules/oxlint-plugin.mjs",
         "$TURBO_ROOT$/tooling/verification/lint-baseline/baseline.mjs",
+        "$TURBO_ROOT$/lint-baseline.json",
         "$TURBO_ROOT$/tooling/verification/isolate-state/eslint-plugin.mjs",
         "$TURBO_ROOT$/tooling/verification/typed-rule-parser.mjs",
         "$TURBO_ROOT$/tooling/verification/host-access/restrictions.mjs",

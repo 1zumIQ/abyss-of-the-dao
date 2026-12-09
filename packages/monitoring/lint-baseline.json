@@ -2,6 +2,7 @@
   "daoyuan-effect/no-patched-time": {
     "src/browser-failure-channel.test.ts": 3,
     "src/browser-sentry.test.ts": 5,
+    "src/failure-phase.test.ts": 1,
     "src/invocation.property.test.ts": 4,
     "src/invocation.test.ts": 7
   },
