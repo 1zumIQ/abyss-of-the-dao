@@ -17,6 +17,7 @@ export default {
     areaRoots: [
       `${root}/action-slots`,
       `${root}/client`,
+      `${root}/client/snapshot-bytes`,
       `${root}/domain`,
       `${root}/messages`,
       `${root}/server`,
@@ -49,7 +50,9 @@ export default {
       'ui.badge',
     ],
     'registry.action-slots': ['registry.domain'],
+    'registry.client.snapshot-bytes': ['registry.client'],
     'registry.client': [
+      'effect-kit.timer-port',
       'effect-kit.lifetime',
       'effect-kit.run',
       'effect-kit.timer-runner',
@@ -220,4 +223,13 @@ export default {
   },
   srcTopLevelRoots: [root],
   strictSourceRoots: [root],
+  entryClosures: [
+    // The preview Worker accepts verified Registry bytes through this entry
+    // and must not load the Effect runtime.
+    {
+      entry: 'registry.client.snapshot-bytes',
+      allowedRoots: ['packages'],
+      forbiddenPackages: ['effect'],
+    },
+  ],
 } satisfies WorkspaceBoundaries;

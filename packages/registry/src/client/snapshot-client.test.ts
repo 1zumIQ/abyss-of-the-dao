@@ -1,8 +1,6 @@
 import { contentBaseUrl, createSignedChain, keyId, sha256 } from '../../testing/signed-snapshot';
-import * as Effect from 'effect/Effect';
-import * as TestClock from 'effect/testing/TestClock';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
+import { describe, expect, it, vi } from 'vitest';
+import { createVirtualTimers, type VirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { encodeBase64Url } from '@daoyuan/schema/base64';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
@@ -215,7 +213,7 @@ function createClient(
     storage?: WorkshopRegistryCacheStorage | null;
     root?: WorkshopRegistryBuildTrustRoot;
     now?: () => number;
-    clock?: TestRunner;
+    clock?: VirtualTimers;
   }> = {},
 ) {
   installBuildTrustRoot(options.root ?? trustRoot(chain));
@@ -224,27 +222,12 @@ function createClient(
     fetch: options.fetch ?? chainFetch(chain),
     cacheStorage: options.storage,
     now: options.now ?? (() => observedAt),
-    ...(options.clock === undefined ? {} : { runner: options.clock.runner }),
+    ...(options.clock === undefined ? {} : { timers: options.clock.port }),
   });
 }
 
-const clocks: TestRunner[] = [];
-
-/** A virtual clock for the network deadline; the test's end disposes it. */
-function virtualClock(): TestRunner {
-  const clock = makeTestRunner();
-  clocks.push(clock);
-  return clock;
-}
-
-afterEach(async () => {
-  for (const clock of clocks.splice(0)) await clock.dispose();
-});
-
-/** Sleeps still waiting on a virtual clock, such as a deadline nobody stopped. */
-function pendingSleeps(clock: TestRunner): number {
-  return clock.runner.runSync(TestClock.testClockWith((testClock) => Effect.sync(() => testClock.stateUnsafe().sleeps.length)));
-}
+/** Virtual timers for the network deadline; time moves only when a test advances it. */
+const virtualClock = (): VirtualTimers => createVirtualTimers();
 
 async function awaitLkgPersisted(storage: MemoryRegistryCacheStorage): Promise<void> {
   await vi.waitFor(() => {
@@ -619,7 +602,7 @@ describe('Workshop browser Registry snapshot acceptance', () => {
     const outcome = createClient(chain, { fetch: fetchRegistry, storage: null, clock }).load()
       .catch((error: unknown) => error);
     await vi.waitFor(() => expect(fetchRegistry).toHaveBeenCalledTimes(readingIndex ? 2 : 1));
-    await clock.advance(NETWORK_DEADLINE_MS);
+    clock.advance(NETWORK_DEADLINE_MS);
     expect(await outcome).toMatchObject({
       diagnostic: {
         phase, deadlineMs: NETWORK_DEADLINE_MS,
@@ -720,9 +703,9 @@ describe('Workshop browser Registry snapshot acceptance', () => {
       await vi.waitFor(() => {
         expect(fetchRegistry, testCase.label).toHaveBeenCalled();
       });
-      await clock.advance(NETWORK_DEADLINE_MS);
+      clock.advance(NETWORK_DEADLINE_MS);
       await acceptanceExpectation;
-      expect(pendingSleeps(clock), testCase.label).toBe(0);
+      expect(clock.pending(), testCase.label).toBe(0);
       const signals = fetchRegistry.mock.calls.map(([, init]) => init?.signal);
       expect(signals.every((signal) => signal === signals[0]), testCase.label)
         .toBe(true);
