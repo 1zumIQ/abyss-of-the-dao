@@ -267,7 +267,8 @@ describe('download count failure tracing', () => {
   function captureFailures() {
     const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     return () => output.mock.calls.map(([serialized]) => {
-      const { exception, ...failure } = JSON.parse(serialized as string) as Record<string, unknown>;
+      // The invocation facts sit beside the failure, outside its schema.
+      const { exception, invocation: _invocation, ...failure } = JSON.parse(serialized as string) as Record<string, unknown>;
       return { ...sanitizedWorkshopFailureSchema.parse(failure), exception };
     });
   }

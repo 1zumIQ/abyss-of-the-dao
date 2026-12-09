@@ -1,6 +1,7 @@
 import * as Sentry from '@sentry/cloudflare';
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import handler from 'vinext/server/fetch-handler';
+import { runInvocation } from '@daoyuan/monitoring/invocation';
 import { runObservedRequest } from '@daoyuan/monitoring/response-lifecycle';
 
 import {
@@ -65,8 +66,11 @@ export const WikiImageBinding = Sentry.withSentry(
   wikiCloudflareSentryOptions,
   class WikiImageBinding extends WorkerEntrypoint<CloudflareEnv> {
     async fetch(request: Request): Promise<Response> {
-      return await handleWikiImageOptimization(request, this.env)
-        ?? new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+      return runInvocation(
+        { trigger: 'rpc', operation: 'optimize_wiki_image', path: new URL(request.url).pathname },
+        async () => await handleWikiImageOptimization(request, this.env)
+          ?? new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } }),
+      );
     }
   },
 );
@@ -94,7 +98,16 @@ export class WikiCatalogPointerBinding extends WorkerEntrypoint<CloudflareEnv> {
  * purge complete.
  */
 export class WikiPageRefresh extends WorkerEntrypoint<CloudflareEnv> {
-  async refresh(target: string): Promise<void> {
+  refresh(target: string): Promise<void> {
+    return runInvocation(
+      { trigger: 'rpc', operation: 'refresh_wiki_pages' },
+      () => this.#purge(target),
+      { announce: true },
+    );
+  }
+
+  /** Not an RPC method: runtime-private names stay off the entrypoint's RPC surface. */
+  async #purge(target: string): Promise<void> {
     const body = JSON.stringify(wikiPageRefreshTargetSchema.parse(JSON.parse(target)));
     const request = new Request(new URL(WIKI_PAGE_REFRESH_ROUTE_PATH, WIKI_INTERNAL_ORIGIN), {
       method: 'POST',
@@ -111,70 +124,87 @@ export class WikiPageRefresh extends WorkerEntrypoint<CloudflareEnv> {
   }
 }
 
-const wikiCloudflareHandler = {
-  async fetch(request, environment, context) {
-    if (namesInternalRoute(request)) {
-      return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
-    }
-    const regionalResponse = checkWikiRegionalIngress(request);
-    if (regionalResponse) return regionalResponse;
-    const ingressResponse = await checkApplauseIngress(request, environment);
-    if (ingressResponse) return ingressResponse;
-    const shareIngressResponse = await checkShareIngress(request, environment);
-    if (shareIngressResponse) return shareIngressResponse;
-    const missingStaticAssetResponse = rejectMissingStaticAssetRequest(request);
-    if (missingStaticAssetResponse) return missingStaticAssetResponse;
-    const modalRouteResponse = rejectDirectModalRouteRequest(request);
-    if (modalRouteResponse) return modalRouteResponse;
-    const characterRegistryResponse = await serveCharacterRegistryAsset(
-      request,
-      environment.ASSETS,
+async function serveWikiRequest(
+  ...[request, environment, context]: Parameters<NonNullable<ExportedHandler<CloudflareEnv>['fetch']>>
+): Promise<Response> {
+  if (namesInternalRoute(request)) {
+    return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+  }
+  const regionalResponse = checkWikiRegionalIngress(request);
+  if (regionalResponse) return regionalResponse;
+  const ingressResponse = await checkApplauseIngress(request, environment);
+  if (ingressResponse) return ingressResponse;
+  const shareIngressResponse = await checkShareIngress(request, environment);
+  if (shareIngressResponse) return shareIngressResponse;
+  const missingStaticAssetResponse = rejectMissingStaticAssetRequest(request);
+  if (missingStaticAssetResponse) return missingStaticAssetResponse;
+  const modalRouteResponse = rejectDirectModalRouteRequest(request);
+  if (modalRouteResponse) return modalRouteResponse;
+  const characterRegistryResponse = await serveCharacterRegistryAsset(
+    request,
+    environment.ASSETS,
+  );
+  if (characterRegistryResponse) return characterRegistryResponse;
+  const imageRequest = resolveWikiImageOptimizationRequest(request);
+  if (imageRequest instanceof Response) return imageRequest;
+  if (imageRequest) {
+    // Images are public and independent of request headers. Validate before
+    // the cache so HEAD and malformed requests retain their existing errors.
+    const imageResponse = await context.exports.WikiImageBinding.fetch(
+      new Request(request.url),
     );
-    if (characterRegistryResponse) return characterRegistryResponse;
-    const imageRequest = resolveWikiImageOptimizationRequest(request);
-    if (imageRequest instanceof Response) return imageRequest;
-    if (imageRequest) {
-      // Images are public and independent of request headers. Validate before
-      // the cache so HEAD and malformed requests retain their existing errors.
-      const imageResponse = await context.exports.WikiImageBinding.fetch(
-        new Request(request.url),
-      );
-      const cacheStatus = imageResponse.headers.get('CF-Cache-Status');
-      if (!cacheStatus) return imageResponse;
-      const response = new Response(imageResponse.body, imageResponse);
-      response.headers.set('X-Wiki-Image-Cache', cacheStatus);
-      return response;
-    }
-    // Request-error reports state the response progress and downstream cancellation.
-    // Each framework request pins one published catalog for its whole render,
-    // and unusable published bytes answer an uncached, retryable 503.
-    return runObservedRequest(() => serveWorkshopWikiBrowsing(request, environment.WIKI_FLAGS, (admitted) =>
-      serveCatalogRequest(admitted, async () => {
-        const dispatch = (routed: Request) => handler.fetch(routed, environment, context);
-        return await serveNegotiatedMarkdown(admitted, dispatch)
-          ?? dispatch(normalizeModalRscRequest(admitted));
-      }),
-    ));
-  },
+    const cacheStatus = imageResponse.headers.get('CF-Cache-Status');
+    if (!cacheStatus) return imageResponse;
+    const response = new Response(imageResponse.body, imageResponse);
+    response.headers.set('X-Wiki-Image-Cache', cacheStatus);
+    return response;
+  }
+  // Request-error reports state the response progress and downstream cancellation.
+  // Each framework request pins one published catalog for its whole render,
+  // and unusable published bytes answer an uncached, retryable 503.
+  return runObservedRequest(() => serveWorkshopWikiBrowsing(request, environment.WIKI_FLAGS, (admitted) =>
+    serveCatalogRequest(admitted, async () => {
+      const dispatch = (routed: Request) => handler.fetch(routed, environment, context);
+      return await serveNegotiatedMarkdown(admitted, dispatch)
+        ?? dispatch(normalizeModalRscRequest(admitted));
+    }),
+  ));
+}
 
-  async scheduled(controller, environment, context) {
-    // Weekly Beijing Monday boundary: regenerate every Gallery version page
-    // (previous-week Top N) and the rankings board subtree. Dispatched
-    // through the real fetch handler so the route runs with a request
-    // context (edge purge included).
-    await dispatchWeeklyCronRevalidation(
-      async (request) => serveCatalogRequest(request, () => handler.fetch(request, environment, context)),
-      {
-        scheduledTime: controller.scheduledTime,
-        log(record) {
-          console.info('[applause-cron]', {
-            scheduledAt: new Date(controller.scheduledTime).toISOString(),
-            ...record,
-          });
-        },
+async function revalidateWeekly(
+  ...[controller, environment, context]: Parameters<NonNullable<ExportedHandler<CloudflareEnv>['scheduled']>>
+): Promise<void> {
+  // Weekly Beijing Monday boundary: regenerate every Gallery version page
+  // (previous-week Top N) and the rankings board subtree. Dispatched
+  // through the real fetch handler so the route runs with a request
+  // context (edge purge included).
+  await dispatchWeeklyCronRevalidation(
+    async (request) => serveCatalogRequest(request, () => handler.fetch(request, environment, context)),
+    {
+      scheduledTime: controller.scheduledTime,
+      log(record) {
+        console.info('[applause-cron]', {
+          scheduledAt: new Date(controller.scheduledTime).toISOString(),
+          ...record,
+        });
       },
-    );
-  },
+    },
+  );
+}
+
+const wikiCloudflareHandler = {
+  // A request is listed as in flight in its isolate, without a start record:
+  // Workers Logs already records its URL. Background entry points announce theirs.
+  fetch: (request, environment, context) => runInvocation(
+    { trigger: 'fetch', operation: 'handle_request', path: new URL(request.url).pathname },
+    () => serveWikiRequest(request, environment, context),
+  ),
+
+  scheduled: (controller, environment, context) => runInvocation(
+    { trigger: 'scheduled', operation: 'weekly_applause_revalidation' },
+    () => revalidateWeekly(controller, environment, context),
+    { announce: true },
+  ),
 } satisfies ExportedHandler<CloudflareEnv>;
 
 export default Sentry.withSentry<CloudflareEnv>(

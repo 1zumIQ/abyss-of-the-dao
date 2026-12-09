@@ -11,6 +11,7 @@ import {
   wikiResourceRevisionSchema,
   type WikiCatalogPointerAdvanceResult,
 } from '@daoyuan/content/wiki-dataset';
+import { runInvocation } from '@daoyuan/monitoring/invocation';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { logWikiServerFailure, logWikiServerWarning } from '@daoyuan/wiki-observability/server';
 
@@ -196,7 +197,12 @@ export class WikiCatalogPointer extends DurableObject<CatalogPointerEnvironment>
   async alarm(): Promise<void> {
     this.#alarmRunning = true;
     try {
-      await this.#runAlarm();
+      // The alarm purges published pages, the pointer's longest-running work.
+      await runInvocation(
+        { trigger: 'alarm', operation: 'purge_wiki_catalog_pages' },
+        () => this.#runAlarm(),
+        { announce: true },
+      );
     } finally {
       this.#alarmRunning = false;
     }

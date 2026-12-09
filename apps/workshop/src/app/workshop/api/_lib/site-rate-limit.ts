@@ -55,6 +55,7 @@ export const admitWorkshopApiIdentity: WorkshopRequestAdmission = async (request
   let admission = admissions.get(request);
   if (!admission) {
     admission = admitVerifiedIdentity(request, credential, environment);
+    // eslint-disable-next-line daoyuan-isolate/settled-isolate-state -- keyed by its own Request: only that request's handlers can reach the admission.
     admissions.set(request, admission);
   }
   await admission;

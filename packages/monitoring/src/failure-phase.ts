@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
+import { readInvocationFacts, type InvocationFacts } from '@daoyuan/monitoring/invocation';
 import { parameterizedQueryMessage, redactUrlQueries } from '@daoyuan/monitoring/redaction';
 import { isFrameworkControlFlow, traceOperation } from '@daoyuan/monitoring/tracing';
 
@@ -114,7 +115,8 @@ export type SerializedFailure = Readonly<{
 
 /**
  * Runtime facts for any log: the original failure's error type, the documented
- * Workers/Durable Object exception flags and the serialized exception.
+ * Workers/Durable Object exception flags, the serialized exception and the
+ * invocation it happened in, with the other work its isolate was running.
  * Classification remains with the owning application.
  */
 export type RuntimeFailureFacts = Readonly<{
@@ -123,6 +125,7 @@ export type RuntimeFailureFacts = Readonly<{
   overloaded?: boolean;
   remote?: boolean;
   exception?: SerializedFailure;
+  invocation?: InvocationFacts;
 }>;
 
 const MAX_COLLECTION_ITEMS = 50;
@@ -277,8 +280,9 @@ export function serializeFailure(error: unknown): SerializedFailure {
 export function readRuntimeFailureFacts(error: unknown): RuntimeFailureFacts {
   try {
     const exception = serializeFailure(error);
+    const invocation = readInvocationFacts();
     const chain = readFailureErrorChain(error);
-    if (chain.length === 0) return { errorType: 'non_error', exception };
+    if (chain.length === 0) return { errorType: 'non_error', exception, invocation };
     let retryable: boolean | undefined;
     let overloaded: boolean | undefined;
     let remote: boolean | undefined;
@@ -293,6 +297,7 @@ export function readRuntimeFailureFacts(error: unknown): RuntimeFailureFacts {
       ...(overloaded === undefined ? {} : { overloaded }),
       ...(remote === undefined ? {} : { remote }),
       exception,
+      invocation,
     };
   } catch {
     return { errorType: 'other' };

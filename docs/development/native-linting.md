@@ -65,7 +65,7 @@ Native exceptions use `oxlint-disable` directives; retained rules use
 `eslint-disable`. Both engines reject unused directives. React/Next and Promise
 exceptions were migrated with their rules, preserving their reasons.
 
-### Custom typed-rule exception
+### Custom typed-rule exceptions
 
 `daoyuan-errors/caught-error-cause` resolves a custom error constructor's
 signature when a caught value is passed positionally. A parameter named
@@ -73,9 +73,19 @@ signature when a caught value is passed positionally. A parameter named
 Its existing integration test preserves both outcomes. Object-shaped causes
 and the existing untyped-file behavior are unchanged.
 
-For disk-file lint commands, `error-causes/parser.mjs` first parses syntax and
-requests the original typed parser only when the rule needs a constructor
-signature. The parser and rule share the same catch/error/cause classification;
+`daoyuan-isolate/settled-isolate-state` is the second residual typed rule. It
+rejects a function that stores a Promise, or an object or collection holding
+one, in a module-scope binding or on `globalThis` in Worker and package
+sources, because workerd ties pending work to the request that created it
+([#692](https://github.com/1zumIQ/abyss-of-the-dao/issues/692)). Whether a value
+is a Promise needs the type checker, and no native rule covers it.
+
+For disk-file lint commands, `typed-rule-parser.mjs` first parses syntax and
+requests the original typed parser only when a rule needs types: a constructor
+signature for a positional caught error, or a function that writes to a
+module-scope binding or `globalThis`. The second test applies only to the
+files the isolate-state rule lints, through its own parser entry in the ESLint
+configuration. Each parser decision shares its rule's syntax classification;
 there is no filename allowlist or text heuristic. Explicit Cloudflare projects
 retain their original parser options. The runner enables this optimization only
 for disk inputs. Editors and ordinary ESLint API calls retain eager
@@ -88,9 +98,9 @@ not just Oxlint JS plugins lacking parser services. In
 adding a semantic rule requires Go source under `internal/rules`, registration
 in the binary and a rebuild. The shipped version has no project-level custom
 rule loader. `OXLINT_TSGOLINT_PATH` can select a rebuilt executable, but adopting
-that path would require maintaining a custom compiler/linter build. Keep this
-single semantic rule on ESLint until an equivalent supported implementation is
-available; do not move generic typed rules back to ESLint for this exception.
+that path would require maintaining a custom compiler/linter build. Keep these
+semantic rules on ESLint until an equivalent supported implementation is
+available; do not move generic typed rules back to ESLint for these exceptions.
 
 ### Compiler and file scopes
 
