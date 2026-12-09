@@ -236,4 +236,13 @@ export default {
   },
   srcTopLevelRoots: ['packages/previewer/generated', 'packages/previewer/src'],
   strictSourceRoots: ['packages/previewer/generated', 'packages/previewer/src'],
+  entryClosures: [
+    // The preview Worker's runtime entry must not load the Effect runtime;
+    // its expiry runs on the kit's Effect-free timer port.
+    {
+      entry: 'previewer.workshop.worker',
+      allowedRoots: ['packages'],
+      forbiddenPackages: ['effect'],
+    },
+  ],
 } satisfies WorkspaceBoundaries;

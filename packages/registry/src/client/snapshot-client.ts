@@ -1,8 +1,5 @@
-import * as Effect from 'effect/Effect';
-
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
-import { fork, liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
-import { timerSleep } from '@daoyuan/effect-kit/timers';
+import { systemTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
 import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
 
 import {
@@ -80,8 +77,11 @@ export type WorkshopRegistrySnapshotClientOptions = Readonly<{
   fetch?: WorkshopRegistryFetch;
   cacheStorage?: WorkshopRegistryCacheStorage | null;
   now?: () => number;
-  /** Runs the network deadline; tests pass a runner with a virtual clock. */
-  runner?: EffectRunner;
+  /**
+   * Runs the network deadline. This client stays Effect-free because the
+   * preview Worker loads its byte acceptor; tests pass virtual timers.
+   */
+  timers?: TimerPort;
 }>;
 
 export type WorkshopRegistrySnapshotBytesAcceptanceInput = Readonly<{
@@ -399,7 +399,7 @@ async function fetchCurrentSnapshot(
   observedAt: number,
   trustRoot: StableWorkshopRegistryBuildTrustRoot,
   lifetimeSignal: AbortSignal,
-  runner: EffectRunner,
+  timers: TimerPort,
 ): Promise<Readonly<{
   snapshot: VerifiedSnapshotBytes;
   /** The current descriptor is byte-identical to the verified LKG pointer. */
@@ -407,9 +407,7 @@ async function fetchCurrentSnapshot(
 }>> {
   const abortController = new AbortController();
   // One deadline covers both fetches and both bodies.
-  const deadline = fork(timerSleep(NETWORK_DEADLINE_MS).pipe(
-    Effect.andThen(Effect.sync(() => abortController.abort())),
-  ), { runner });
+  const deadline = timers.setTimeout(() => abortController.abort(), NETWORK_DEADLINE_MS);
   const abortForLifetime = () => abortController.abort(lifetimeSignal.reason);
   if (lifetimeSignal.aborted) abortForLifetime();
   else {
@@ -557,7 +555,7 @@ async function fetchCurrentSnapshot(
     };
     throw failure;
   } finally {
-    deadline.interruptUnsafe();
+    timers.clearTimeout(deadline);
     lifetimeSignal.removeEventListener('abort', abortForLifetime);
   }
 }
@@ -654,7 +652,7 @@ export function createWorkshopRegistrySnapshotClient(
   }
   const fetchRegistry = resolveFetch(options.fetch);
   const now = options.now ?? Date.now;
-  const runner = options.runner ?? liveRunner;
+  const timers = options.timers ?? systemTimers;
   const storage = options.cacheStorage === undefined
     ? getBrowserWorkshopRegistryCacheStorage()
     : options.cacheStorage;
@@ -681,7 +679,7 @@ export function createWorkshopRegistrySnapshotClient(
         observedAt,
         trustRoot,
         lifetimeSignal,
-        runner,
+        timers,
       );
       if (lifetimeSignal.aborted) {
         throw new WorkshopRegistrySnapshotUnavailableError('SNAPSHOT_ABORTED');
