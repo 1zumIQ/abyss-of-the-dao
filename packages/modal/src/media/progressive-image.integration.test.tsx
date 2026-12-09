@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import { ModalFrame } from '@daoyuan/modal/frame';
 import {
   ModalMedia,
@@ -27,6 +29,9 @@ type TestPortrait = {
   height: number;
   blurDataURL: string;
 };
+
+/** One virtual clock per test; time moves only through `clock.advance`. */
+const clock = installEffectTestClock();
 
 function portrait(name: string): TestPortrait {
   const url = `https://cdn.daoyuan.mayuworld.com/characters/images/v1/${name}.webp`;
@@ -79,12 +84,12 @@ function renderPortraitMedia(
         fallback={<span role="status">立绘不可用</span>}
       />
     </ModalFrame>,
+    { wrapper: clock.Provider },
   );
 }
 
 describe('Modal media with progressive images', () => {
   afterEach(() => {
-    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -123,22 +128,21 @@ describe('Modal media with progressive images', () => {
   });
 
   it('waits for the selected presentation to settle before warming neighbors', async () => {
-    vi.useFakeTimers();
     const warmImages = vi.fn<(images: readonly TestPortrait[]) => void>();
     renderPortraitMedia(warmImages);
-    act(() => vi.runOnlyPendingTimers());
+    await clock.advance(1_000);
     warmImages.mockClear();
 
     fireEvent.click(screen.getByRole('button', { name: "Next image" }));
-    act(() => vi.runOnlyPendingTimers());
+    await clock.advance(1_000);
     expect(warmImages).not.toHaveBeenCalled();
 
     await act(async () => {
       fireEvent.load(screen.getByRole('img', { name: '第二张' }));
       await Promise.resolve();
     });
-    act(() => vi.advanceTimersByTime(1_000));
-    act(() => vi.runOnlyPendingTimers());
+    await clock.advance(1_000);
+    await clock.advance(1_000);
 
     expect(warmImages).toHaveBeenCalled();
   });

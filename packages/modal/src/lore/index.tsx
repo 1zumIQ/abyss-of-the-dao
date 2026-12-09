@@ -12,7 +12,7 @@ import {
 
 import { ModalFrame } from '@daoyuan/modal/frame';
 import { modalMessages } from '@daoyuan/modal/messages';
-import { animateCoverMotion, captureCoverLayout, type CoverLayout } from '../vertical-cover/cover-motion';
+import { animateCoverMotion, captureCoverLayout, ignoreCancelledMotion, type CoverLayout } from '../vertical-cover/cover-motion';
 
 /** A control in the Lore bar (back, source, Wiki link), drawn like its close button. */
 export const MODAL_LORE_CONTROL_CLASS_NAME = 'c-lore__control';
@@ -94,7 +94,7 @@ export function ModalLoreLayout({
     previousCover.current = null;
     if (!before || !dialog) return;
     const motion = animateCoverMotion(dialog, before, READING_MOTION_MS);
-    void motion.finished.catch(() => undefined);
+    void motion.finished.catch(ignoreCancelledMotion);
     return motion.cancel;
   }, [reading, resetKey]);
   const bodyHidden = hasArtwork && !reading;

@@ -1,5 +1,6 @@
 'use client';
 
+import { useTimerSlot } from '@daoyuan/effect-kit/react';
 import { translate, type Locale } from '@daoyuan/i18n/core';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { modalMessages } from '@daoyuan/modal/messages';
@@ -132,7 +133,7 @@ export function ModalPortraitControls<Image extends ModalMediaImage>({
     leaving: PreviewLayer | null;
   }>({ current: null, leaving: null });
   const leavingRef = useRef<HTMLDivElement>(null);
-  const tapPreviewTimerRef = useRef<number | null>(null);
+  const tapPreviewTimer = useTimerSlot();
   const tapPreviewScheduleCleanupRef = useRef<(() => void) | null>(null);
   const activeGroup = controls.groups.find((group) => group.id === controls.activeGroupId)
     ?? controls.groups[0];
@@ -170,11 +171,8 @@ export function ModalPortraitControls<Image extends ModalMediaImage>({
   }, [leaving]);
 
   const clearTapPreviewTimer = useCallback(() => {
-    if (tapPreviewTimerRef.current !== null) {
-      window.clearTimeout(tapPreviewTimerRef.current);
-      tapPreviewTimerRef.current = null;
-    }
-  }, []);
+    tapPreviewTimer.clear();
+  }, [tapPreviewTimer]);
 
   const clearTapPreviewSchedule = useCallback(() => {
     tapPreviewScheduleCleanupRef.current?.();
@@ -207,11 +205,8 @@ export function ModalPortraitControls<Image extends ModalMediaImage>({
 
   const showTapPreview = useCallback((target: PreviewTarget) => {
     showPreview(target);
-    tapPreviewTimerRef.current = window.setTimeout(() => {
-      tapPreviewTimerRef.current = null;
-      exitPreview();
-    }, TAP_PREVIEW_DURATION_MS);
-  }, [exitPreview, showPreview]);
+    tapPreviewTimer.arm(TAP_PREVIEW_DURATION_MS, exitPreview);
+  }, [exitPreview, showPreview, tapPreviewTimer]);
 
   const scheduleTapPreview = useCallback((target: PreviewTarget) => {
     clearTapPreviewSchedule();
