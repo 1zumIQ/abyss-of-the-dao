@@ -2,6 +2,7 @@ import { blocked, failed } from '@daoyuan/cli/operation';
 import type { CloudflareAccountCredentials } from '@daoyuan/cli/target';
 import { z } from 'zod';
 
+import { fetchWithin } from '../../kernel/waiting';
 import type { WatchPaths } from './watch-paths';
 
 /**
@@ -94,11 +95,11 @@ async function get(path: string, request: Request): Promise<unknown> {
   const apiToken = path.startsWith('/builds/') ? request.buildsApiToken : request.credentials.apiToken;
   let response: Response;
   try {
-    response = await (request.fetch ?? fetch)(url, {
+    response = await fetchWithin((signal) => (request.fetch ?? fetch)(url, {
       headers: { Authorization: `Bearer ${apiToken}`, Accept: 'application/json' },
       redirect: 'error',
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
-    });
+      signal,
+    }), { signal: request.signal, timeoutMs: REQUEST_TIMEOUT_MS, waitedFor: `Cloudflare API ${path}` });
   } catch (error) {
     throw failed(`Could not reach the Cloudflare API for ${path}`, { cause: error });
   }

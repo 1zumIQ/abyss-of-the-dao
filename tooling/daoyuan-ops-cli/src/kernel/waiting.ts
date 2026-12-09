@@ -1,5 +1,5 @@
 import * as Data from 'effect/Data';
-import type * as Effect from 'effect/Effect';
+import * as Effect from 'effect/Effect';
 
 import { runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 
@@ -8,6 +8,7 @@ export class WaitTimedOut extends Data.TaggedError('WaitTimedOut')<{
   readonly waitedFor: string;
   readonly timeoutMs: number;
   readonly message: string;
+  readonly cause?: unknown;
 }> {}
 
 /** What an operation's wait runs under: its signal interrupts it, and tests swap the clock through `runner`. */
@@ -16,4 +17,35 @@ export type Waiting = Readonly<{ signal?: AbortSignal | undefined; runner?: Effe
 /** Runs a wait from an operation's Promise code, failing with the error it raised. */
 export function runWait<A, E>(effect: Effect.Effect<A, E>, { signal, runner }: Waiting): Promise<A> {
   return runPromise(effect, { ...(signal === undefined ? {} : { signal }), ...(runner === undefined ? {} : { runner }) });
+}
+
+/**
+ * A request that did not answer in time. Its name stays the platform's
+ * `TimeoutError`, which operator messages print.
+ */
+class RequestTimedOut extends Data.TaggedError('RequestTimedOut')<{
+  readonly waitedFor: string;
+  readonly timeoutMs: number;
+  readonly message: string;
+}> {
+  override readonly name = 'TimeoutError';
+}
+
+/**
+ * Fetches with a deadline: `signal` aborts the request as the platform
+ * would, and a request that has not answered after `timeoutMs` is cancelled
+ * and fails with `RequestTimedOut` naming `waitedFor`.
+ */
+export function fetchWithin(
+  fetchRequest: (signal: AbortSignal) => Promise<Response>,
+  options: Waiting & Readonly<{ signal: AbortSignal; timeoutMs: number; waitedFor: string }>,
+): Promise<Response> {
+  const { signal, timeoutMs, waitedFor } = options;
+  return runWait(Effect.tryPromise({
+    try: (cancelled) => fetchRequest(AbortSignal.any([signal, cancelled])),
+    catch: (cause) => cause,
+  }).pipe(Effect.timeoutOrElse({
+    duration: timeoutMs,
+    orElse: () => Effect.fail(new RequestTimedOut({ waitedFor, timeoutMs, message: `${waitedFor} did not answer within ${timeoutMs} ms` })),
+  })), { runner: options.runner });
 }
