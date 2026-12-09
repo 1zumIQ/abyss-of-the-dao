@@ -4,6 +4,8 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { systemTimers } from '@daoyuan/effect-kit/timer-port';
+
 import { HOST_READ_TIMEOUT_MS, HOST_WRITE_TIMEOUT_MS } from '../host-operations/errors';
 import { NATIVE_WORLDBOOK_SAVE_DELAY_MS } from '../host-operations/__fixtures__/silly-tavern-world-info';
 import { readHostFailureEvidence } from '../host-operations/report';
@@ -536,7 +538,7 @@ describe('Workshop apply Worldbook submissions', () => {
       host.hooks.respond = undefined;
       return new Promise((resolve) => { commit = () => resolve(jsonResponse(host.persisted(request))); });
     };
-    const writer = createApplyWriter(() => true);
+    const writer = createApplyWriter(() => true, systemTimers);
     const terminal = writer.write('managed-worldbook', (guard) => adapter.replaceWorldbook(name, before, [], guard))
       .catch((error: unknown) => error);
 
@@ -608,7 +610,7 @@ describe('Workshop apply Worldbook submissions', () => {
           settle = late === 'succeeds' ? () => resolve(answer) : () => reject(new TypeError('Failed to fetch'));
         });
       };
-      const writer = createApplyWriter(() => true);
+      const writer = createApplyWriter(() => true, systemTimers);
       const terminal = writer.write('managed-worldbook', (guard) => adapter.replaceWorldbook(
         'Managed', captured, [{ ...captured.entries[0]!, content: 'B' }], guard,
       )).catch((error: unknown) => error);
@@ -3150,7 +3152,7 @@ describe('Workshop Tavern owner bridge character scripts', () => {
     const capture = (await adapter.captureCharacterScripts())!;
     let release!: () => void;
     host.context.selectCharacterById.mockImplementation(() => new Promise<void>(resolve => { release = resolve; }));
-    const writer = createApplyWriter(() => true);
+    const writer = createApplyWriter(() => true, systemTimers);
     let ownerWrite!: Promise<void>;
     const failure = writer.write('character-scripts', () => {
       ownerWrite = adapter.mutateCharacterScripts({
