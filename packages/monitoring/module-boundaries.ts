@@ -21,12 +21,17 @@ export default {
   ],
   allowedEdges: {
     'monitoring.failure-report': ['monitoring.failure-limits'],
-    'monitoring.failure-phase': ['monitoring.failure-limits', 'monitoring.redaction', 'monitoring.tracing'],
+    'monitoring.failure-phase': ['monitoring.failure-limits', 'monitoring.invocation', 'monitoring.redaction', 'monitoring.tracing'],
     'monitoring.response-lifecycle': ['monitoring.failure-phase'],
-    'monitoring.tracing': ['monitoring.expected-rejection', 'monitoring.redaction'],
+    'monitoring.tracing': ['monitoring.expected-rejection', 'monitoring.invocation', 'monitoring.redaction'],
     'monitoring.sentry': ['crypto.native', 'monitoring.redaction'],
     'monitoring.sentry-error-data': ['monitoring.failure-limits', 'monitoring.redaction'],
-    'monitoring.cloudflare-sentry': ['monitoring.failure-limits', 'monitoring.failure-reference', 'monitoring.sentry-error-data'],
+    'monitoring.cloudflare-sentry': [
+      'monitoring.failure-limits',
+      'monitoring.failure-reference',
+      'monitoring.invocation',
+      'monitoring.sentry-error-data',
+    ],
     'monitoring.browser-sentry': [
       'monitoring.failure-limits',
       'monitoring.failure-reference',

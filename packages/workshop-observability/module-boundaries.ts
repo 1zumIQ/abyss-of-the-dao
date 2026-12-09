@@ -13,7 +13,12 @@ export default {
   },
   allowedEdges: {
     'workshop-observability.failure': ['monitoring.browser-failure-channel', 'monitoring.failure-reference', 'monitoring.failure-report', 'monitoring.sentry'],
-    'workshop-observability.server': ['monitoring.failure-phase', 'monitoring.failure-reference', 'workshop-observability.failure'],
+    'workshop-observability.server': [
+      'monitoring.failure-phase',
+      'monitoring.failure-reference',
+      'monitoring.invocation',
+      'workshop-observability.failure',
+    ],
   },
   srcTopLevelRoots: ['packages/workshop-observability/src'],
   strictSourceRoots: ['packages/workshop-observability/src'],

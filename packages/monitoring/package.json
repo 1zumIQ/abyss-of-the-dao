@@ -22,6 +22,7 @@
     "./response-lifecycle": "./src/response-lifecycle.ts",
     "./redaction": "./src/redaction.ts",
     "./request-lifetime": "./src/request-lifetime.ts",
+    "./invocation": "./src/invocation.ts",
     "./testing/browser-failure-reporter": "./testing/browser-failure-reporter.ts"
   },
   "scripts": {

@@ -17,6 +17,7 @@ const TOKENIZE_TIME_LIMIT_MS = 100;
 let highlighter: Promise<HighlighterCore> | undefined;
 
 function getHighlighter(): Promise<HighlighterCore> {
+  // eslint-disable-next-line daoyuan-isolate/settled-isolate-state -- loaded only by a browser effect's dynamic import, never during a server render.
   highlighter ??= createHighlighterCore({
     themes: [import('shiki/themes/github-light.mjs'), import('shiki/themes/github-dark.mjs')],
     langs: [import('shiki/langs/javascript.mjs')],

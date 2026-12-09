@@ -9,7 +9,8 @@ import {
 } from '@daoyuan/verification/module-boundaries/eslint-plugin';
 import { createProjectModuleResolver } from '@daoyuan/build-analysis/module-resolver';
 import { loadScopedModuleBoundaryConfig } from '@daoyuan/verification/module-boundaries/workspaces';
-import { errorCauseParser } from './error-causes/parser.mjs';
+import { isolateStatePlugin } from './isolate-state/eslint-plugin.mjs';
+import { caughtErrorTypedParser, isolateStateTypedParser } from './typed-rule-parser.mjs';
 import {
   cryptoSubtleRestriction,
   tavernApiRestriction,
@@ -50,6 +51,15 @@ const tavernScriptFiles = [
   'packages/applause/src/widget/**/*.{ts,tsx,mts,cts}',
   // The Next pages under apps/scripts/src/app run on the Scripts site, not in SillyTavern.
   'apps/scripts/src/entrypoints/**/*.{ts,tsx,mts,cts}',
+];
+const isolateStateFiles = ['apps/*/src/**/*.{ts,tsx,mts,cts}', 'packages/*/src/**/*.{ts,tsx,mts,cts}'];
+const isolateStateExemptions = [
+  '**/*.d.ts',
+  '**/*.{test,spec,bench}.*',
+  '**/__tests__/**',
+  '**/__fixtures__/**',
+  '**/testing/**',
+  ...tavernScriptFiles,
 ];
 const hostAccessExemptions = [
   'packages/crypto/**',
@@ -100,6 +110,14 @@ export default [
     },
   },
   {
+    // Isolate scope holds only settled values: a Promise kept there belongs to
+    // the request that created it (#692, #782). Tavern scripts run in a browser.
+    files: isolateStateFiles,
+    ignores: isolateStateExemptions,
+    plugins: { 'daoyuan-isolate': isolateStatePlugin },
+    rules: { 'daoyuan-isolate/settled-isolate-state': 'error' },
+  },
+  {
     // Editors keep ProjectService so unsaved imports retain their current types.
     files: typeCheckedFiles,
     ignores: [
@@ -137,10 +155,18 @@ export default [
     },
   },
   {
-    // The disk-file runner requests types only for positional caught-error causes.
+    // The disk-file runner requests types only for files a residual typed rule needs them for.
     files: typeCheckedFiles,
     languageOptions: {
-      parser: process.env.DAOYUAN_LINT_DISK_FILES === 'true' ? errorCauseParser : tseslint.parser,
+      parser: process.env.DAOYUAN_LINT_DISK_FILES === 'true' ? caughtErrorTypedParser : tseslint.parser,
+    },
+  },
+  {
+    // Only files the isolate-state rule lints request types for its writes.
+    files: isolateStateFiles,
+    ignores: isolateStateExemptions,
+    languageOptions: {
+      parser: process.env.DAOYUAN_LINT_DISK_FILES === 'true' ? isolateStateTypedParser : tseslint.parser,
     },
   },
   {
