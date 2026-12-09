@@ -1,6 +1,5 @@
 import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
-import * as Schedule from 'effect/Schedule';
 
 import { blocked, failed } from '@daoyuan/cli/operation';
 import { resolveCloudflareBuildsApiToken } from '@daoyuan/cli/target';
@@ -115,33 +114,30 @@ export default defineOperation(deployWaitContract, async (input, context) => {
   };
 
   let last = await context.steps.run('observe', observe);
-  // Observe again every interval until the outcome is settled or the next
-  // observation would start after the timeout; the operation's signal ends the wait.
-  let pendingFirst = true;
-  const nextObservation = Effect.suspend(() => {
-    if (pendingFirst) {
-      pendingFirst = false;
-      return Effect.succeed(last);
+  // The pause between observations ends early on the operation's signal; an
+  // observation the signal aborts fails the operation, as a failed fetch does.
+  const signalled = Effect.callback<void>((resume) => {
+    if (context.signal.aborted) {
+      resume(Effect.void);
+      return;
     }
-    return Effect.tryPromise({ try: observe, catch: (cause) => cause }).pipe(Effect.tap((observed) => Effect.sync(() => {
-      last = observed;
-    })));
+    const onAbort = () => { resume(Effect.void); };
+    context.signal.addEventListener('abort', onAbort, { once: true });
+    return Effect.sync(() => { context.signal.removeEventListener('abort', onAbort); });
   });
-  let outcome: Outcome;
-  try {
-    outcome = await runWait(nextObservation.pipe(
-      Effect.repeat(Schedule.spaced(intervalMs).pipe(
-        Schedule.setInputType<Observed>(),
-        Schedule.while(({ input, now }) => settled(input, required, now) === null && now - started + intervalMs <= timeoutMs),
-        Schedule.passthrough,
-      )),
-      Effect.andThen((observed) => Effect.map(Clock.currentTimeMillis, (at) => settled(observed, required, at) ?? 'timeout')),
-      Effect.withSpan('ops-cli.deploy.wait'),
-    ), context);
-  } catch (error) {
-    if (!context.signal.aborted) throw error;
-    outcome = 'interrupted';
-  }
+  const pause = Effect.raceFirst(Effect.as(Effect.sleep(intervalMs), 'elapsed' as const), Effect.as(signalled, 'signalled' as const));
+  // Observe again every interval until the outcome is settled, the next
+  // observation would start after the timeout, or the signal ends the pause.
+  const outcome = await runWait(Effect.gen(function* () {
+    for (;;) {
+      const at = yield* Clock.currentTimeMillis;
+      const settledOutcome = settled(last, required, at);
+      if (settledOutcome) return settledOutcome;
+      if (at - started + intervalMs > timeoutMs) return 'timeout' as const;
+      if ((yield* pause) === 'signalled') return 'interrupted' as const;
+      last = yield* Effect.tryPromise({ try: observe, catch: (cause) => cause });
+    }
+  }).pipe(Effect.withSpan('ops-cli.deploy.wait')), { runner: context.runner });
   const finished = await now();
 
   const data = {

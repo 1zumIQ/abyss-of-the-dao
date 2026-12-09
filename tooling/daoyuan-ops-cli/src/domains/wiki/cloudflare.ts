@@ -2,6 +2,8 @@ import { failed } from '@daoyuan/cli/operation';
 import type { CloudflareAccountCredentials } from '@daoyuan/cli/target';
 import { z } from 'zod';
 
+import { fetchWithin } from '../../kernel/waiting';
+
 /**
  * The Workers KV and Workflows REST calls the `wiki` commands
  * make: listing, reading and bulk-writing one Dataset namespace, starting one
@@ -71,11 +73,14 @@ export function createWikiCloudflareClient(options: Readonly<{
   const namespace = `${API_BASE_URL}/accounts/${accountId}/storage/kv/namespaces/${encodeURIComponent(options.namespaceId)}`;
 
   async function send(operation: string, url: string, init: RequestInit = {}): Promise<Response> {
-    const signal = AbortSignal.any([options.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
     const headers = new Headers(init.headers);
     headers.set('authorization', `Bearer ${apiToken}`);
     try {
-      return await fetch(url, { ...init, signal, headers });
+      return await fetchWithin((signal) => fetch(url, { ...init, signal, headers }), {
+        signal: options.signal,
+        timeoutMs: REQUEST_TIMEOUT_MS,
+        waitedFor: `Cloudflare ${operation} request`,
+      });
     } catch (error) {
       throw failed(`Cloudflare ${operation} request failed: ${(error as Error).name}`, { cause: error });
     }
