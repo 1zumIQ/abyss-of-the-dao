@@ -1,6 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
+  // The pre-push gate retries a failed test once and reports it as flaky.
+  retries: process.env.DAOYUAN_BROWSER_RETRIES === '1' ? 1 : 0,
   testDir: '.',
   testMatch: '**/*.spec.ts',
   outputDir: '/tmp/daoyuan-workshop-client-playwright-results',
