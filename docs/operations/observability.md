@@ -79,6 +79,9 @@ producer follows the [failure reporting contract](../decisions/2026-12-08-failur
   its original error with `failureKind: failure`; anything else is a defect.
   Both keep the area's response and `X-DaoYuan-Failure-Id`, and the core's
   `<owner>.<operation>` span names the stage when the owner recorded none.
+  A span stage is the Workshop record's `stage` field and `daoyuan.stage`
+  only: an owner-recorded phase alone enters `errorProjection.phase` and the
+  Sentry fingerprint, so migrating code under a span regroups no issue.
 - **Only deployed environments report.** `cloudflareServerSentryOptions` and
   `initializeConsentedBrowserSentry` stay disabled for `development` and
   `test` (`isReportingEnvironment`), even with a DSN, because local development
