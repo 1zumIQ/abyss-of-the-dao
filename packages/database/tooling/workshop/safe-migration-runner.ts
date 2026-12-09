@@ -322,9 +322,8 @@ async function applyMigration(
   } catch (error) {
     try {
       await session.query('ROLLBACK');
-    } catch {
-      // The caller destroys a failed PoolClient; a disconnected backend also releases the lock.
-    }
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The migration failure is thrown below; the caller destroys a failed PoolClient and a disconnected backend releases the lock.
+    } catch {}
     if (error instanceof WorkshopMigrationError) {
       throw error;
     }
