@@ -42,6 +42,31 @@ type CatalogPointerNamespace = Readonly<{
   getByName(name: string): Readonly<{ read(): Promise<string | null> }>;
 }>;
 
+/**
+ * Whether the runtime marks a Durable Object call's error as one a new stub
+ * may not meet again, such as a lost connection. An overloaded object is
+ * never retried: another call only adds to its load.
+ */
+function isRetryableDurableObjectError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const { retryable, overloaded } = error as { retryable?: unknown; overloaded?: unknown };
+  return retryable === true && overloaded !== true;
+}
+
+/**
+ * Reads the pointer, once more through a new stub when the runtime marks the
+ * first failure retryable. A broken stub stays broken, so the retry cannot
+ * reuse it; a second failure is the reader's retryable 503.
+ */
+async function readPointer(pointers: CatalogPointerNamespace): Promise<string | null> {
+  try {
+    return await pointers.getByName(WIKI_CATALOG_POINTER_NAME).read();
+  } catch (error) {
+    if (!isRetryableDurableObjectError(error)) throw error;
+    return pointers.getByName(WIKI_CATALOG_POINTER_NAME).read();
+  }
+}
+
 type WorkersEnvironment = Readonly<{
   WIKI_DATASETS?: WikiDatasetNamespace;
   WIKI_CATALOG_POINTER?: CatalogPointerNamespace;
@@ -144,7 +169,7 @@ export function createWikiDatasetReadStore(
       const key = wikiDatasetKeys.current;
       const pointers = await binding('WIKI_CATALOG_POINTER', key);
       try {
-        return await pointers.getByName(WIKI_CATALOG_POINTER_NAME).read();
+        return await readPointer(pointers);
       } catch (error) {
         throw new WikiDatasetUnavailableError('The catalog pointer cannot be read', { key, cause: error });
       }

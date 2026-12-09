@@ -95,7 +95,6 @@ export default defineConfig({
           command: webServerCommand,
           env: {
             DAOYUAN_ASSET_ORIGIN: catalogAssetOrigin,
-            DAOYUAN_WIKI_FIXTURE_MANIFEST: './.tmp/browser-modal-manifest.ts',
           },
           url: 'http://127.0.0.1:3000/v51',
           reuseExistingServer,
