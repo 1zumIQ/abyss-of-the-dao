@@ -101,6 +101,51 @@ function readPayload(payload: string, capturedDigests: readonly string[]): Brows
   `], { encoding: 'utf8', env: { ...process.env, NODE_ENV: 'production' }, stdio: ['ignore', 'pipe', 'ignore'] })) as BrowserRender;
 }
 
+type RouteBoundaryRender = Readonly<{
+  /** The digest on the error vinext passed to `onRequestError`. */
+  reported: string | null;
+  /** What a route `error.tsx` receives as its `error` prop in the browser. */
+  boundaryError: Readonly<{ message: string; digest: string | null }>;
+}>;
+
+/**
+ * Renders the props vinext gives a route `error.tsx` when it renders the error
+ * page itself, because the error stopped the HTML shell (a page or layout that
+ * throws outside any Suspense boundary): the reported error, sanitized for the
+ * client, passed as a plain `error` prop through Flight.
+ */
+function renderRouteBoundaryProps(message: string): RouteBoundaryRender {
+  const payloadFile = join(workDirectory, 'route-boundary.rsc');
+  const reported = JSON.parse(execFileSync(process.execPath, ['--conditions=react-server', '--input-type=module', '--eval', `
+    import { createRequire } from 'node:module';
+    import { writeFileSync } from 'node:fs';
+    const require = createRequire(${packageJson});
+    const { renderToReadableStream } = require('react-server-dom-webpack/server.edge');
+    const { createAppRscOnErrorHandler } = await import(${vinext('server/app-rsc-error-handler.js')});
+    const { sanitizeErrorForClient } = await import(${vinext('server/app-rsc-errors.js')});
+    let reported = null;
+    const request = new Request('https://wiki.test/zh/share');
+    const onError = createAppRscOnErrorHandler((error) => {
+      reported = typeof error.digest === 'string' ? error.digest : null;
+    }, request, '/zh/share', '/[locale]/share');
+    const error = new Error(${JSON.stringify(message)});
+    onError(error);
+    const props = { error: sanitizeErrorForClient(error, 'production') };
+    writeFileSync(${JSON.stringify(payloadFile)}, await new Response(renderToReadableStream(props)).text());
+    process.stdout.write(JSON.stringify(reported));
+  `], { encoding: 'utf8', env: { ...process.env, NODE_ENV: 'production' }, stdio: ['ignore', 'pipe', 'ignore'] })) as string | null;
+  const boundaryError = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '--eval', `
+    import { createRequire } from 'node:module';
+    import { readFileSync } from 'node:fs';
+    const require = createRequire(${packageJson});
+    const { createFromReadableStream } = require('react-server-dom-webpack/client.edge');
+    const options = { serverConsumerManifest: { moduleMap: {}, serverModuleMap: {}, moduleLoading: null } };
+    const { error } = await createFromReadableStream(new Response(readFileSync(${JSON.stringify(payloadFile)})).body, options);
+    process.stdout.write(JSON.stringify({ message: error.message, digest: error.digest ?? null }));
+  `], { encoding: 'utf8', env: { ...process.env, NODE_ENV: 'production' }, stdio: ['ignore', 'pipe', 'ignore'] })) as RouteBoundaryRender['boundaryError'];
+  return { reported, boundaryError };
+}
+
 describe('vinext render digests of Server Component errors', () => {
   it.each([
     ['the initial HTML request', false],
@@ -129,5 +174,16 @@ describe('vinext render digests of Server Component errors', () => {
 
     expect(second.reported).toEqual(first.reported);
     expect(other.reported).not.toEqual(first.reported);
+  });
+
+  it('drops the digest when vinext renders a route error page for an error that stopped the HTML shell', () => {
+    const render = renderRouteBoundaryProps('Share lookup failed');
+
+    expect(readRenderDigest({ digest: render.reported })).toBe(render.reported);
+    // React's production Flight server sends an Error prop as a bare "$Z", so
+    // the screen has no digest and falls back to a browser diagnostic ID.
+    expect(render.boundaryError.digest).toBeNull();
+    expect(render.boundaryError.message).not.toContain('Share lookup failed');
+    expect(readRenderDigest(render.boundaryError)).toBeNull();
   });
 });

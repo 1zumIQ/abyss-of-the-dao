@@ -24,13 +24,15 @@ producer follows the [failure reporting contract](../decisions/2026-12-08-failur
   (`recordedWorkshopFailureId`). A browser failure after a response keeps that
   response's failure ID and Ray ID.
 - **Server-rendered errors resolve by render digest.** A Server Component
-  error reaches the browser's route error screen with only a `digest`, which
-  the same error carries when vinext calls `onRequestError`. Both apps record
-  it as `renderDigest` (`daoyuan.render_digest`), and `readRenderDigest`
-  decides on both sides: an error that carries one was recorded by the server,
-  so the screen shows the digest instead of a browser ID and the browser sends
-  no event (its upload reports `recorded`). See
-  [server-rendered errors](#server-rendered-errors).
+  error streamed inside a Suspense boundary, or one that `global-error`
+  shows, reaches the browser's error screen with only a `digest`, which the
+  same error carries when vinext calls `onRequestError`. Both apps record it as
+  `renderDigest` (`daoyuan.render_digest`), and `readRenderDigest` decides on
+  both sides: an error that carries one was recorded by the server, so the
+  screen shows the digest instead of a browser ID and the browser sends no
+  event (its upload reports `recorded`). An error that stops the HTML shell and
+  lands on a route `error.tsx` arrives without its digest and still shows a
+  browser ID. See [server-rendered errors](#server-rendered-errors).
 - **One tag vocabulary.** Workshop, Wiki and Tavern events all set
   `daoyuan.failure_id`, `daoyuan.action_id`, `daoyuan.request_id` (Ray ID),
   `daoyuan.work_item_id`, `daoyuan.execution_id`, `daoyuan.operation`,
@@ -1002,12 +1004,25 @@ In production React omits a Server Component error's message from the RSC
 payload and sends only its digest. vinext 1.4.7 computes that digest itself, as
 Next.js does: a djb2 hash of the error's message and stack, written as an
 unsigned decimal (`3985550598`). It stamps the digest on the error before it
-calls `onRequestError`, and the RSC payload of a navigation, the payload inlined
-in the initial HTML (and the HTML's `data-dgst`) and the error the browser's
-route boundary receives all carry the same value. The HTML render rethrows the
-Server Component error under that digest without reporting it again.
+calls `onRequestError`. For an error streamed inside a Suspense boundary, the
+RSC payload of a navigation, the payload inlined in the initial HTML (and the
+HTML's `data-dgst`) and the error the browser's route boundary receives all
+carry the same value. The HTML render rethrows the Server Component error under
+that digest without reporting it again.
 `apps/wiki/tooling/build/vinext/render-digest.test.ts` runs this contract
 against the installed vinext and React production builds.
+
+When the error stops the HTML shell instead (a page or layout that throws
+outside any Suspense boundary), vinext renders the error page itself
+(`renderAppPageErrorBoundary`). `global-error` receives a serialized copy that
+keeps the digest. A route `error.tsx` receives the sanitized error as a plain
+`error` prop, which React's production Flight server sends as a bare `$Z`: the
+browser gets the generic Server Components message with no digest. That screen
+shows a browser diagnostic ID and reports a browser event that matches no server
+record; find the server record by time and route. This applies to route
+boundaries with no `loading.tsx` (or other Suspense boundary) around the failing
+segment, such as Workshop `admin` and Wiki `share` and `embed`. The same test
+file pins this behaviour.
 
 The app cannot choose the digest: vinext ignores what `onRequestError` returns
 or changes on the error, so the digest cannot be the failure ID without a
@@ -1022,8 +1037,9 @@ vinext patch. Each server record therefore stores the digest beside its own
   framework callback then writes one `workshop.render_digest` line to Workers
   Logs with the digest, that record's `failureId` and the Ray ID as
   `requestId`.
-- The route error screen shows `Render digest: <digest>` instead of a browser
-  diagnostic ID, and the browser sends no event for the error.
+- A route error screen whose error carries the digest shows
+  `Render digest: <digest>` instead of a browser diagnostic ID, and the browser
+  sends no event for the error.
 
 A digest identifies the failure, not the occurrence: the same error at the same
 code path has the same digest on every request. Search Sentry for
