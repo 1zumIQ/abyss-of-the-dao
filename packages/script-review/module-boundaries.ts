@@ -45,6 +45,8 @@ export default {
     // attempt persistence and report store.
     'script-review.agent': [
       'agent-runtime.attempt-agent',
+      // The gateway classifier's budget runs on an injected Effect runner's clock.
+      'effect-kit.run',
       'agent-runtime.model-access',
       'agent-runtime.prompt-deadline',
       'agent-runtime.sandbox',
@@ -67,6 +69,8 @@ export default {
       'database.workshop.schema',
       'domain.entry-content.facts',
       'domain.submission',
+      // Report deletes run under an Effect deadline on an injected runner's clock.
+      'effect-kit.run',
       'script-review.domain',
       // Analysis views and retries are gated by the actor's Script Review capability.
       'workshop-governance.identity.domain',
@@ -78,6 +82,8 @@ export default {
     'script-review.ui': [
       // The report names the Agent model by the shared model identity.
       'agent-runtime.settings',
+      // The analysis view polls in a scoped Effect on the injected runner's clock.
+      'effect-kit.react',
       'i18n.core',
       'i18n.react',
       'release-presentation.ui',

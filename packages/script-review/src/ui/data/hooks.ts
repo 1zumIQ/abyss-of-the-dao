@@ -1,8 +1,11 @@
 'use client';
 
+import * as Duration from 'effect/Duration';
+import * as Effect from 'effect/Effect';
 import { useCallback, useState } from 'react';
-import useSWR from 'swr';
+import useSWR, { useSWRConfig } from 'swr';
 
+import { useScopedEffect } from '@daoyuan/effect-kit/react';
 import type { ScriptReviewAnalysisView } from '@daoyuan/script-review/domain/analysis-view';
 import { scriptReviewAttemptSettled } from '@daoyuan/script-review/domain/attempt';
 import { shouldWithdrawWorkshopData, type WorkshopDataError } from '@daoyuan/workshop-client/data';
@@ -48,20 +51,25 @@ export type ScriptReviewAnalysis = Readonly<{
 }>;
 
 export function useScriptReviewAnalysis(submissionId: string): ScriptReviewAnalysis {
-  // SWR schedules polling again only when this option changes, so it follows
-  // the loaded view: a callback would see no view on mount and never poll.
-  const [refreshInterval, setRefreshInterval] = useState(0);
   const [admissionReads, setAdmissionReads] = useState(0);
+  const { isVisible, isOnline } = useSWRConfig();
   const { data, error, mutate } = useSWR<ScriptReviewAnalysisView, WorkshopDataError>(
     scriptReviewDataKeys.analysis(submissionId),
     () => getScriptReviewAnalysis(submissionId),
     {
-      refreshInterval,
       onSuccess: (view) => { setAdmissionReads((reads) => (awaitingAdmission(view) ? reads + 1 : 0)); },
     },
   );
   const interval = scriptReviewAnalysisRefreshInterval(data, admissionReads);
-  if (interval !== refreshInterval) setRefreshInterval(interval);
+  const failed = error !== undefined;
+  // Polls the way SWR's `refreshInterval` does: the next read waits an
+  // interval after the last one settled, and none starts while the page is
+  // hidden or offline or the last read failed.
+  useScopedEffect(() => {
+    if (interval === 0 || failed) return Effect.void;
+    const read = Effect.suspend(() => (isVisible() && isOnline() ? Effect.promise(() => mutate()) : Effect.void));
+    return read.pipe(Effect.delay(Duration.millis(interval)), Effect.forever);
+  }, [interval, failed, mutate, isVisible, isOnline]);
   const reload = useCallback(() => {
     setAdmissionReads(0);
     return mutate();
