@@ -1,7 +1,5 @@
 import 'server-only';
 
-import type { CatalogSearchManifest } from '@daoyuan/search/contracts';
-
 import rawCatalogChangelog from '../../generated/catalog/changelog.json';
 import { datasetIndexLoaders } from '../../generated/catalog/index-manifest';
 import {
@@ -10,11 +8,6 @@ import {
   datasetLoreIndexLoaders,
   datasetLoreLoaders,
 } from '../../generated/catalog/manifest';
-import {
-  catalogSearchArtifactLoaders,
-  catalogSearchManifestLoaders,
-} from '../../generated/catalog/search-manifest.mjs';
-import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
 import {
   catalogChangelogCodec,
   datasetCharacterCodec,
@@ -30,18 +23,6 @@ import {
   type DatasetLoreIndex,
 } from '@daoyuan/data/artifacts';
 import type { ConcreteVersionKey } from '@daoyuan/content/versioning';
-import {
-  decodeCatalogSearchArtifactResource,
-  decodeCatalogSearchManifestResource
-} from '@daoyuan/data/search';
-import {
-  type CatalogSearchArtifactKind,
-  type CatalogSearchArtifactResource,
-} from '@daoyuan/search/resource';
-import {
-  type CatalogSearchScope
-} from '@daoyuan/content/search';
-
 import type { CatalogSource } from '@daoyuan/data/server/catalog';
 import { loadGeneratedTermSummaryFile } from './term-summaries';
 
@@ -169,10 +150,10 @@ function decodedOncePerVersion<Value>(
 }
 
 /**
- * The generated catalog compiled into this deployment, as a catalog source.
- * Its version indexes decode once; callers treat every value as read-only,
- * as they do for the shared values of published Datasets. The loaders above
- * remain for build-time users of the generated files.
+ * The generated catalog, as a catalog source: what the builtin Wiki Datasets
+ * are produced from, read directly. Its version indexes decode once; callers
+ * treat every value as read-only, as they do for the shared values of
+ * published Datasets.
  */
 export const generatedCatalogSource: CatalogSource = Object.freeze({
   loadCatalogChangelog: async () => loadCatalogChangelog(),
@@ -183,33 +164,3 @@ export const generatedCatalogSource: CatalogSource = Object.freeze({
   loadFortuneIndex: decodedOncePerVersion(loadFortuneIndex),
   loadTermSummaryFile: loadGeneratedTermSummaryFile,
 });
-
-export async function loadCatalogSearchManifest(
-  version: ConcreteVersionKey,
-): ReturnType<typeof decodeCatalogSearchManifestResource> {
-  const loaded: unknown = await catalogSearchManifestLoaders[version]();
-  return decodeCatalogSearchManifestResource(
-    version,
-    catalogSearchRevisions[version],
-    loaded,
-  );
-}
-
-export async function loadCatalogSearchArtifact(
-  version: ConcreteVersionKey,
-  scope: CatalogSearchScope,
-  kind: CatalogSearchArtifactKind,
-  manifest?: CatalogSearchManifest,
-): Promise<CatalogSearchArtifactResource> {
-  const [loadedManifest, loaded] = await Promise.all([
-    manifest ?? loadCatalogSearchManifest(version).then((result) => result.manifest),
-    catalogSearchArtifactLoaders[version][scope][kind](),
-  ]);
-  return decodeCatalogSearchArtifactResource(
-    version,
-    scope,
-    kind,
-    loaded,
-    loadedManifest,
-  );
-}

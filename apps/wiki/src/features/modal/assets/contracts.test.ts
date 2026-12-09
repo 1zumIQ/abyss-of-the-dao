@@ -3,15 +3,11 @@ import {
   decodeFrozenBytes,
   safeDecodeFrozenBytes,
 } from '@daoyuan/schema/versioned-envelope-testing';
-import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
 
 import {
   MODAL_CHARACTER_ASSET_SCHEMA_VERSION,
   modalCharacterAssetCodec,
-  modalCharacterAssetPath,
-  modalAssetsManifestSchema,
   modalLinksAssetCodec,
-  modalLinksAssetPath,
   publishedModalCharacterAssetPath,
   publishedModalLinksAssetPath,
   wikiCatalogAssetReferenceSchema,
@@ -92,7 +88,7 @@ describe('Wiki Modal asset contracts', () => {
     })).toThrow();
   });
 
-  it('validates compact modal links and pins both assets to content hashes', () => {
+  it('validates compact modal links', () => {
     const links = modalLinksAssetCodec.encode({
       sourceVersion: 'v52',
       charactersForNavigation: [{ id: 2, name: '林若悠', aliases: [] }],
@@ -109,18 +105,12 @@ describe('Wiki Modal asset contracts', () => {
       schemaVersion: 1,
       data: { ...links.data, generatedAt: GENERATED_AT },
     })).toThrow();
-    expect(modalCharacterAssetPath('v52', 2, REVISION)).toBe(
-      `/_daoyuan/catalog-modal/v52/characters/2.${'a'.repeat(64)}.json`,
-    );
-    expect(modalLinksAssetPath('v52', REVISION)).toBe(
-      `/_daoyuan/catalog-modal/v52/links.${'a'.repeat(64)}.json`,
-    );
-    expect(() => modalLinksAssetPath('v52', 'sha256:short')).toThrow();
+    expect(() => publishedModalLinksAssetPath('c'.repeat(64), 'v52', 'sha256:short')).toThrow();
   });
 
   it('ties modal asset identity to its fingerprinted pathname', () => {
     const reference = {
-      pathname: `/_daoyuan/catalog-modal/v52/links.${'a'.repeat(64)}.json`,
+      pathname: `/api/v1/catalog/modal/links/${'c'.repeat(64)}/v52.${'a'.repeat(64)}.json`,
       identity: {
         sourceVersion: 'v52' as const,
         revision: REVISION,
@@ -129,7 +119,7 @@ describe('Wiki Modal asset contracts', () => {
     expect(wikiCatalogAssetReferenceSchema.parse(reference)).toEqual(reference);
     expect(() => wikiCatalogAssetReferenceSchema.parse({
       ...reference,
-      pathname: `/_daoyuan/catalog-modal/v52/links.${'b'.repeat(64)}.json`,
+      pathname: `/api/v1/catalog/modal/links/${'c'.repeat(64)}/v52.${'b'.repeat(64)}.json`,
     })).toThrow('revision digest');
   });
 
@@ -148,48 +138,11 @@ describe('Wiki Modal asset contracts', () => {
       `/api/v1/catalog/modal/characters/short/v52/2.${'a'.repeat(64)}.json`,
       `/api/v1/catalog/modal/links/${pin}/v52/2.${'a'.repeat(64)}.json`,
       `/api/v1/catalog/v52/search/manifest.${'a'.repeat(64)}.json`,
+      // Deployment Modal assets were retired with the asset catalog.
+      `/_daoyuan/catalog-modal/v52/links.${'a'.repeat(64)}.json`,
     ]) {
       expect(wikiCatalogAssetReferenceSchema.safeParse({ pathname, identity }).success).toBe(false);
     }
     expect(() => publishedModalLinksAssetPath('latest', 'v52', REVISION)).toThrow();
-  });
-
-  it('validates manifest route availability and version asset identities', () => {
-    const versions = Object.fromEntries(
-      PUBLISHED_VERSION_KEYS.map((version) => {
-        const digest = version === 'v53' ? 'b'.repeat(64) : 'a'.repeat(64);
-        const reference = {
-          pathname: `/_daoyuan/catalog-modal/${version}/links.${digest}.json`,
-          identity: {
-            sourceVersion: version,
-            revision: `sha256:${digest}`,
-          },
-        };
-        return [version, {
-          linksAsset: reference,
-          characters: version === 'v53'
-            ? { 林若悠: { ...reference, pathname: `/_daoyuan/catalog-modal/v53/characters/2.${digest}.json` } }
-            : {},
-          aliases: version === 'v53' ? { 玉灵宫圣女: '林若悠' } : {},
-        }];
-      }),
-    );
-    const manifest = {
-      schemaVersion: 2,
-      routes: {
-        林若悠: { canonicalName: '林若悠', versionsWithCharacter: ['v53'] },
-        玉灵宫圣女: { canonicalName: '林若悠', versionsWithCharacter: ['v53'] },
-      },
-      versions,
-    };
-
-    expect(modalAssetsManifestSchema.parse(manifest)).toEqual(manifest);
-    expect(() => modalAssetsManifestSchema.parse({
-      ...manifest,
-      routes: {
-        ...manifest.routes,
-        林若悠: { canonicalName: '林若悠', versionsWithCharacter: ['v52'] },
-      },
-    })).toThrow('version route');
   });
 });

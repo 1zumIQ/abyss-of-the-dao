@@ -4,8 +4,8 @@ import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { generatedCatalogSearchAssets } from '@daoyuan/data/testing/search-assets';
+import { createRevisionSearchResourceLocator } from '@/shared/testing/revision-search-locator';
 import {
-  createRevisionSearchResourceLocator,
   getCatalogSearchResourceResponse as respond,
   getSearchResourceResponse,
   type CatalogSearchAssets,

@@ -4,7 +4,6 @@ import { notFound } from 'next/navigation';
 import {
   DEFAULT_VERSION_KEY,
   normalizeVersionKey,
-  PUBLISHED_VERSION_KEYS,
   type VersionKey,
 } from '@daoyuan/content/versioning';
 import { builtinWikiDatasetId } from '@daoyuan/content/wiki-dataset/identity';
@@ -16,8 +15,7 @@ import { notFoundOutsideRouteDomain } from './response-cache';
 /**
  * The "registered and published" rule for requests: the Wiki lists a builtin
  * version only when this deployment registers it and the request's catalog
- * lists its Dataset (`listedVersionKeys`). On deployment assets every
- * registered version is published.
+ * lists its Dataset (`listedVersionKeys`).
  */
 export type PublishedVersions = Readonly<{
   /** The published versions in registration order (oldest first). */
@@ -27,8 +25,8 @@ export type PublishedVersions = Readonly<{
    * boundary so that unusable published bytes fail the response status: an
    * unregistered version is a 404 that is never stored, an unlisted one a 404
    * with the route's stored lifetime, and an unreadable pointer, catalog
-   * or manifest the reader's retryable error. On `kv` this resolves the
-   * request's catalog and loads the version's Dataset manifest.
+   * or manifest the reader's retryable error. This resolves the request's
+   * catalog and loads the version's Dataset manifest.
    */
   require(rawVersion: unknown): Promise<VersionKey>;
   /**
@@ -43,14 +41,13 @@ export type PublishedVersions = Readonly<{
   landing(preferred: unknown): Promise<VersionKey>;
 }>;
 
-/** The rule over the request's pinned catalog; null on deployment assets. */
-export function createPublishedVersions(reader: Pick<WikiDatasetReader, 'catalog'> | null): PublishedVersions {
+/** The rule over the request's pinned catalog. */
+export function createPublishedVersions(reader: Pick<WikiDatasetReader, 'catalog'>): PublishedVersions {
   async function list(): Promise<readonly VersionKey[]> {
-    return reader === null ? PUBLISHED_VERSION_KEYS : listedVersionKeys(await reader.catalog());
+    return listedVersionKeys(await reader.catalog());
   }
 
   async function requireListed(version: VersionKey): Promise<VersionKey> {
-    if (reader === null) return version;
     const dataset = await (await reader.catalog()).dataset(builtinWikiDatasetId(version));
     if (dataset === null) notFound();
     return version;
