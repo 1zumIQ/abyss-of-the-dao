@@ -1135,6 +1135,40 @@ describe('Workshop Tavern iframe bridge', () => {
     }
   });
 
+  it.each([
+    ['with its clearTimer', true],
+    ['alone, cleared by the platform', false],
+  ])('runs the offer deadline on a deprecated setTimer passed %s', (_label, withClear) => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const harness = createWindowHarness();
+    const timers: Array<Readonly<{ callback: () => void; delay: number }>> = [];
+    const cleared: unknown[] = [];
+    const connectBridge = () => {
+      const bridge = createWorkshopTavernBridgeClient({
+        reportingAvailable: false,
+        targetWindow: harness.target,
+        setTimer: (callback, delay) => {
+          timers.push({ callback, delay });
+          return timers.length as unknown as ReturnType<typeof setTimeout>;
+        },
+        ...(withClear ? { clearTimer: (handle: unknown) => { cleared.push(handle); } } : {}),
+      });
+      return { bridge, disconnect: bridge.connect() };
+    };
+    const offerDeadline = () => timers.map(({ delay }) => delay).lastIndexOf(20_000);
+
+    const expiring = connectBridge();
+    timers[offerDeadline()]!.callback();
+    expect(expiring.bridge.getSnapshot()).toEqual({ status: 'failed', reason: 'controller-incompatible' });
+    expiring.disconnect();
+
+    // A bridge that disconnects first cancels its deadline through the canceller it was given.
+    const leaving = connectBridge();
+    const pending = offerDeadline() + 1;
+    leaving.disconnect();
+    expect(cleared.includes(pending)).toBe(withClear);
+  });
+
   it('lets the host own controller readiness after sending the handshake', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const harness = createWindowHarness();

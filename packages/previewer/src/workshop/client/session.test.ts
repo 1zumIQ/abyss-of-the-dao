@@ -1538,7 +1538,10 @@ describe('Workshop preview client session', () => {
     expect(session.getSnapshot().analysis.reason).toBe('check-incomplete');
   });
 
-  it('runs the batch deadline on deprecated injected timers', async () => {
+  it.each([
+    ['with its canceller', true],
+    ['alone, cancelled by the platform', false],
+  ])('runs the batch deadline on a deprecated scheduler passed %s', async (_label, withCanceller) => {
     const fake = createFakeWorker();
     const fixture = createSessionOptions(fake);
     const deadlines: Array<() => void> = [];
@@ -1555,7 +1558,7 @@ describe('Workshop preview client session', () => {
         deadlines.push(callback);
         return 1 as unknown as ReturnType<typeof setTimeout>;
       },
-      cancelTimeout: vi.fn(),
+      ...(withCanceller ? { cancelTimeout: vi.fn() } : {}),
     });
     const start = session.start();
     await nextMicrotask();

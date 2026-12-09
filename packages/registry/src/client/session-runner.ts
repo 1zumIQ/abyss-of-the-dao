@@ -1,6 +1,7 @@
 import * as Clock from 'effect/Clock';
 
 import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { systemTimers } from '@daoyuan/effect-kit/timer-port';
 import { runnerOnTimers } from '@daoyuan/effect-kit/timer-runner';
 import type {
   TimeoutCanceller,
@@ -11,24 +12,31 @@ import type {
 export type ConsumerSessionTimeOptions = Readonly<{
   /** Runs the session's deadlines and expiry; tests pass a runner with a virtual clock. */
   runner?: EffectRunner;
-  /** @deprecated Pass a `runner`. Given with `cancelTimeout` and no `runner`, it still runs the session's timers. */
+  /**
+   * @deprecated Pass a `runner`. Without a `runner` it still schedules the
+   * session's timers, cancelled with `cancelTimeout` or the platform's own.
+   */
   scheduleTimeout?: TimeoutScheduler;
-  /** @deprecated See `scheduleTimeout`. */
+  /** @deprecated See `scheduleTimeout`; alone, it cancels platform timers. */
   cancelTimeout?: TimeoutCanceller;
 }>;
 
 /**
  * The runner a session's timers run on: the caller's, else one on the
- * deprecated timers a caller still passes, else the live runner.
+ * deprecated timers a caller still passes (either one alone is paired with
+ * the platform's other half, as before), else the live runner.
  */
 export function resolveSessionRunner(options: ConsumerSessionTimeOptions): EffectRunner {
   if (options.runner) return options.runner;
   const { scheduleTimeout, cancelTimeout } = options;
-  if (!scheduleTimeout || !cancelTimeout) return liveRunner;
+  if (!scheduleTimeout && !cancelTimeout) return liveRunner;
   return runnerOnTimers({
     now: () => performance.now(),
-    setTimeout: (callback, delayMs) => scheduleTimeout(callback, delayMs),
-    clearTimeout: (handle) => { cancelTimeout(handle as ReturnType<TimeoutScheduler>); },
+    setTimeout: (callback, delayMs) => (scheduleTimeout ?? systemTimers.setTimeout)(callback, delayMs),
+    clearTimeout: (handle) => {
+      if (cancelTimeout) cancelTimeout(handle as ReturnType<TimeoutScheduler>);
+      else systemTimers.clearTimeout(handle);
+    },
   });
 }
 
