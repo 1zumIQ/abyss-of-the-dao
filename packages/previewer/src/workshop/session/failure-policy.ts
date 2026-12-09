@@ -110,7 +110,7 @@ export type WorkshopPreviewUiError = Readonly<{
   /** When the session reported this failure, in epoch milliseconds. */
   occurredAt?: number;
   /** Sends the reported failure on request under `failureId`; absent for unreported ones. */
-  upload?: WorkshopFailureUpload;
+  upload?: WorkshopFailureUpload | null;
 }>;
 
 type WorkshopPreviewFailureUiTarget = 'registry' | 'action';

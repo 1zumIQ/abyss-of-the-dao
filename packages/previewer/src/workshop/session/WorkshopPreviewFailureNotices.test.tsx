@@ -96,6 +96,30 @@ describe('Workshop preview failure feedback', () => {
       expect(upload).toHaveBeenCalledOnce();
     });
 
+    it('sends both failures of one warning once, however often it re-renders', async () => {
+      writeErrorReportingPreference(true);
+      const registryUpload = vi.fn(async () => 'sent' as const);
+      const actionUpload = vi.fn(async () => 'sent' as const);
+      const registry = { ...unavailable, error: { ...unavailable.error, upload: registryUpload } };
+      const action = { ...actionError, failureId: actionFailureId, upload: actionUpload };
+      const warning = (presentMessage: Props['presentMessage']) => (
+        <ToastProvider><DiagnosticsUploadAvailability available>
+          <WorkshopPreviewFailureNotices actionError={action} presentMessage={presentMessage} registry={registry} />
+        </DiagnosticsUploadAvailability></ToastProvider>
+      );
+      const view = render(warning(presentTestPreviewMessage));
+      await act(async () => { await Promise.resolve(); });
+
+      // A new presenter redraws the warning around the same failures.
+      view.rerender(warning((message, locale) => presentTestPreviewMessage(message, locale)));
+      await act(async () => { await Promise.resolve(); });
+
+      expect(registryUpload).toHaveBeenCalledOnce();
+      expect(actionUpload).toHaveBeenCalledOnce();
+      // The switch's status names the delivery in @daoyuan/ui's private catalog.
+      expect(within(toast()!).getByText(/^Sent\./u)).toBeInTheDocument();
+    });
+
     it('offers no switch when the deployment cannot report', () => {
       renderWithNotices(notices(idle, { ...actionError, failureId: actionFailureId, upload: async () => 'sent' as const }));
 

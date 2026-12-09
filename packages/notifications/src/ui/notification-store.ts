@@ -25,7 +25,7 @@ import {
 import { NotificationChannel, NotificationTicketSource } from './notification-channel';
 import {
   NotificationRequestError,
-  isUnexpectedNotificationFailure,
+  isBrowserReportedNotificationFailure,
   notificationWriteOutcome,
   type NotificationFailureRecorder,
 } from './notification-request-error';
@@ -393,7 +393,7 @@ export class NotificationStore {
 
   /** Adds the diagnostic ID the failure UI shows, reporting anything unexpected once. */
   private reported<Failure>(error: Failure): Failure {
-    if (error instanceof NotificationRequestError && isUnexpectedNotificationFailure(error) && error.diagnosticId === null) {
+    if (error instanceof NotificationRequestError && isBrowserReportedNotificationFailure(error) && error.diagnosticId === null) {
       error.diagnosticId = this.reporting?.report(error) ?? null;
     }
     return error;

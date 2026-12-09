@@ -88,17 +88,16 @@ describe('authoring failure send', () => {
       .then(() => { throw new Error('expected a rejection'); }, (error: unknown) => error);
   }
 
-  it('sends a rejected request under the server failure ID and Ray ID its copied report shows', async () => {
+  it('sends a server failure under the server failure ID and Ray ID its copied report shows', async () => {
     const reporter = installReporter();
     const error = await rejectedRequest(new Response(JSON.stringify({
-      schemaVersion: 1, data: { code: 'ENTRY_CONTENT_INVALID', message: 'private server detail' },
-    }), { status: 422, headers: { 'X-DaoYuan-Failure-Id': failureId, 'cf-ray': rayId } }));
+      schemaVersion: 1, data: { code: 'SERVICE_UNAVAILABLE', message: 'private server detail' },
+    }), { status: 503, headers: { 'X-DaoYuan-Failure-Id': failureId, 'cf-ray': rayId } }));
     const details = workshopAuthoringFailureDetails(error, 'create_draft_entry');
     const report = formatWorkshopFailureDetails(details ?? {});
 
     expect(report).toContain(`Diagnostic ID: ${failureId}`);
     expect(report).toContain(`Ray ID: ${rayId}`);
-    expect(report).toContain('Error: WorkshopAuthoringApiError');
     expect(report).not.toContain('private server detail');
     await expect(details?.upload?.()).resolves.toBe('sent');
     expect(reporter.reports.at(-1)?.failure).toMatchObject({
@@ -107,17 +106,39 @@ describe('authoring failure send', () => {
     });
   });
 
+  it('keeps a rejection the request client does not report copy-only', async () => {
+    const reporter = installReporter();
+    const error = await rejectedRequest(new Response(JSON.stringify({
+      schemaVersion: 1, data: { code: 'ENTRY_CONTENT_INVALID', message: 'private server detail' },
+    }), { status: 422, headers: { 'X-DaoYuan-Failure-Id': failureId, 'cf-ray': rayId } }));
+    const details = workshopAuthoringFailureDetails(error, 'create_draft_entry');
+
+    expect(formatWorkshopFailureDetails(details ?? {})).toContain('Error: WorkshopAuthoringApiError');
+    expect(details).toMatchObject({ failureId, upload: null });
+    expect(reporter.reports).toEqual([]);
+  });
+
   it('keeps one browser reference and send for a failure without a server ID', async () => {
     const reporter = installReporter();
-    const error = new DraftMutationRequestError('interrupted', true);
-    const details = workshopAuthoringFailureDetails(error, 'normalize_image_upload');
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('private network detail')));
+    const error = await requestData('/workshop/api/drafts/draft/entries', z.unknown(), { method: 'POST' })
+      .then(() => { throw new Error('expected a rejection'); }, (rejection: unknown) => rejection);
+    const details = workshopAuthoringFailureDetails(error, 'create_draft_entry');
 
     expect(details?.failureId).toMatch(/^[0-9a-f-]{36}$/u);
-    expect(workshopAuthoringFailureDetails(error, 'normalize_image_upload')?.upload).toBe(details?.upload);
+    expect(workshopAuthoringFailureDetails(error, 'create_draft_entry')?.upload).toBe(details?.upload);
     await details?.upload?.();
     expect(reporter.reports.at(-1)?.failure).toMatchObject({
-      failureId: details?.failureId, subsystem: 'authoring', operation: 'normalize_image_upload',
+      failureId: details?.failureId, subsystem: 'authoring', operation: 'authoring_request',
     });
+  });
+
+  it('keeps a failure outside the request client copy-only', () => {
+    // The image normalize upload, for one, reports nothing of its own.
+    const details = workshopAuthoringFailureDetails(new DraftMutationRequestError('interrupted', true), 'normalize_image_upload');
+
+    expect(details?.failureId).toMatch(/^[0-9a-f-]{36}$/u);
+    expect(details?.upload).toBeNull();
   });
 
   it('offers no send for a committed action whose refresh failed', () => {

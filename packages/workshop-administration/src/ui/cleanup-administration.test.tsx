@@ -180,17 +180,14 @@ describe('ScriptReviewReportCleanupSection', () => {
         writeErrorReportingPreference(false);
       });
 
-      it('sends the failure under the diagnostic ID its report shows when diagnostics are turned on', async () => {
-        const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
-        setWorkshopClientRemoteReporter(reporter);
+      it('keeps a conflict the transport does not report copy-only, even with diagnostics on', async () => {
+        writeErrorReportingPreference(true);
         await conflictedRetry(true);
+
         fireEvent.click(screen.getByText(diagnosticsCopy.summary, { selector: 'summary' }));
-        expect(screen.getByText(new RegExp(`Diagnostic ID: ${failureId}`, 'u'))).toBeInTheDocument();
 
-        fireEvent.click(screen.getByRole('switch', { name: diagnosticsCopy.summary }));
-
-        await waitFor(() => expect(reporter.reports).toHaveLength(1));
-        expect(reporter.reports[0]?.failure).toMatchObject({ failureId, subsystem: 'administration', operation: 'reprocess_cleanup' });
+        expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: diagnosticsCopy.copy.en })).toBeVisible();
       });
 
       it('offers no switch when the deployment cannot send diagnostics', async () => {
@@ -213,6 +210,36 @@ describe('ScriptReviewReportCleanupSection', () => {
       expect(screen.getByRole('button', { name: diagnosticsCopy.copy.zh })).toBeVisible();
       expect(screen.queryByText('Private cleanup diagnostic')).not.toBeInTheDocument();
       expect(fetchMutation).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe('when the retry fails on the server', () => {
+    const failureId = '6f1d2c3b-4a59-4e68-8d7c-1b2a3c4d5e6f';
+
+    afterEach(() => {
+      // Unmount first: the switch follows the stored preference.
+      cleanup();
+      writeErrorReportingPreference(false);
+    });
+
+    it('sends the failure under the diagnostic ID its report shows when diagnostics are turned on', async () => {
+      const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
+      setWorkshopClientRemoteReporter(reporter);
+      fetchMutation.mockResolvedValueOnce(new Response(JSON.stringify({
+        schemaVersion: 1,
+        data: { code: 'SERVICE_UNAVAILABLE', message: 'Private cleanup diagnostic' },
+      }), { status: 503, headers: { 'X-Workshop-Failure-Id': failureId } }));
+      render(<LocaleProvider initialLocale="en"><DiagnosticsUploadAvailability available>
+        <ScriptReviewReportCleanupSection items={[item]} />
+      </DiagnosticsUploadAvailability></LocaleProvider>);
+      await retry();
+      fireEvent.click(await screen.findByText(diagnosticsCopy.summary, { selector: 'summary' }));
+      expect(screen.getByText(new RegExp(`Diagnostic ID: ${failureId}`, 'u'))).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('switch', { name: diagnosticsCopy.summary }));
+
+      await waitFor(() => expect(reporter.reports).toHaveLength(1));
+      expect(reporter.reports[0]?.failure).toMatchObject({ failureId, subsystem: 'administration', operation: 'reprocess_cleanup' });
     });
   });
 

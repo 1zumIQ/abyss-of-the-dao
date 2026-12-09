@@ -83,16 +83,23 @@ build ID Vinext defines. Several failures shown together are joined with
 Browser reporting stays opt-in. A blocking failure surface that shows copyable
 diagnostics also offers the error screen's upload switch
 (`FailureUploadSwitch` in `@daoyuan/ui/diagnostics-upload`), which turns on the
-same origin-wide opt-in and sends the failure in view. The app declares once
-whether its deployment can report (`DiagnosticsUploadAvailability`, provided by
-`WorkshopShell` and Wiki's `CatalogClientComposition`), so embeds and
-deployments without a DSN show no switch. The send reuses the consented
-channel, under the ID the copied report shows: `workshopClientFailureHandle`
-and `withWorkshopFailureUpload` (Workshop) and `wikiClientFailureHandle` (Wiki)
+same origin-wide opt-in and sends the failure in view. Only a failure its
+owner reports can be sent: a 4xx rejection, a revision conflict or a
+notification the server already recorded stays copy-only, because the switch
+sends on arrival while the opt-in is on. The app declares once whether its
+deployment can report (`DiagnosticsUploadAvailability`, provided by
+`WorkshopShell`, `WorkshopSiteNotifications` for the notification center beside
+it, and Wiki's `CatalogClientComposition`), so embeds and deployments without a
+DSN show no switch. The send reuses the consented channel, under the ID the
+copied report shows: `workshopClientFailureHandle` and
+`withWorkshopFailureUpload` (Workshop) and `wikiClientFailureHandle` (Wiki)
 keep one reference, time and upload per error, preferring the response's
-server failure ID. `workshopMutationFailureDetails` and
-`workshopDataFailureDetails` attach the send to every mutation and shared data
-read their transports issued.
+server failure ID. A Workshop handle offers its upload only once
+`reportWorkshopClientFailure` has reported the error, so
+`workshopMutationFailureDetails` and `workshopDataFailureDetails` attach the
+send exactly to the failures their transports report. In a toast the switch
+goes in the actions: an urgent toast's description is also mounted in a hidden
+announcement.
 
 ### New failure path checklist
 

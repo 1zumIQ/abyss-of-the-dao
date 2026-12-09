@@ -1,7 +1,8 @@
 /** @vitest-environment jsdom */
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
 import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
 import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
@@ -19,7 +20,7 @@ import {
 } from '../state';
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { DraftRevisionConflictError } from '../failures';
-import { WorkshopAuthoringApiError } from '../api/request';
+import { requestData, WorkshopAuthoringApiError } from '../api/request';
 import { messages as authoringMessages } from '../messages';
 import { AutosaveStatus } from './AutosaveStatus';
 import { messages } from './messages';
@@ -210,16 +211,22 @@ describe('AutosaveStatus failure send', () => {
     // Unmount first: the switch follows the stored preference.
     cleanup();
     writeErrorReportingPreference(false);
+    vi.unstubAllGlobals();
   });
 
   it('sends a failed save under the diagnostic ID its details show', async () => {
     const failureId = '01890d57-02d8-7cc1-98a1-1234567890ab';
     const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
     setWorkshopClientRemoteReporter(reporter);
+    // The save goes through the authoring request client, which reports a server failure.
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      schemaVersion: 1, data: { code: 'DRAFT_DATA_INVALID', message: 'private detail' },
+    }), { status: 503, headers: { 'X-DaoYuan-Failure-Id': failureId } })));
     render(<DiagnosticsUploadAvailability available>
       <DraftEditorProvider draftId="draft-1" revision={1}>
         <EditableSections saveBasic={async () => {
-          throw new WorkshopAuthoringApiError(503, 'SERVICE_UNAVAILABLE', 'private detail', failureId);
+          await requestData('/workshop/api/drafts/draft-1/basic', z.unknown(), { method: 'PATCH' });
+          throw new Error('expected the save to fail');
         }} saveReadme={async (_value, revision) => ({ revision, changed: false })} />
         <AutosaveStatus />
       </DraftEditorProvider>
@@ -234,7 +241,7 @@ describe('AutosaveStatus failure send', () => {
 
     expect(details).toHaveTextContent(failureId);
     await waitFor(() => expect(reporter.reports.at(-1)?.failure).toMatchObject({
-      failureId, subsystem: 'authoring', operation: 'draft_save',
+      failureId, subsystem: 'authoring', operation: 'authoring_request', endpoint: '/workshop/api/drafts/draft-1/basic',
     }));
   });
 });
