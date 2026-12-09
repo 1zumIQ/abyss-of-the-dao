@@ -3,9 +3,10 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import * as Clock from 'effect/Clock';
 import type { ReactNode } from 'react';
-import { SWRConfig } from 'swr';
+import * as Effect from 'effect/Effect';
+import * as TestClock from 'effect/testing/TestClock';
+import { SWRConfig, type Middleware } from 'swr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 
 import {
@@ -42,11 +43,39 @@ const clock = installEffectTestClock();
 /** The wall clock the hooks measure freshness on. */
 const now = () => clock.runner().runSync(Clock.currentTimeMillis);
 
+/** Sleeps still waiting on the test clock, such as a scheduled retry. */
+function pendingSleeps(): number {
+  return clock.runner().runSync(TestClock.testClockWith((testClock) => Effect.sync(() => testClock.stateUnsafe().sleeps.length)));
+}
+
+/**
+ * Reads SWR has finished, successful or not. SWR starts focus and reconnect
+ * revalidation on its own timer, so a test waits for the read itself to settle.
+ */
+let settledReads = 0;
+const trackReads: Middleware = (useSWRNext) => (key, fetcher, configuration) => {
+  const tracked = fetcher === null ? null : (...args: unknown[]) => {
+    const read = Promise.resolve(fetcher(...args));
+    void read.then(
+      () => { settledReads += 1; },
+      () => { settledReads += 1; },
+    );
+    return read;
+  };
+  return useSWRNext(key, tracked as typeof fetcher, configuration);
+};
+
+/** Waits until SWR has settled `count` more reads than `since`. */
+async function readsSettled(since: number, count = 1) {
+  await waitFor(() => expect(settledReads - since).toBeGreaterThanOrEqual(count));
+}
+
 function createWrapper() {
   const cache = new Map();
   const config = {
     provider: () => cache,
     focusThrottleInterval: 0,
+    use: [trackReads],
   };
   return function Wrapper({ children }: Readonly<{ children: ReactNode }>) {
     return (
@@ -103,6 +132,7 @@ const networkFailure: Reply = () => Promise.reject(new TypeError('Network unavai
 
 describe('package download count hooks', () => {
   beforeEach(() => {
+    settledReads = 0;
     registry = registrySession();
     endpoint = countEndpoint();
     vi.stubGlobal('fetch', endpoint.fetch);
@@ -127,10 +157,12 @@ describe('package download count hooks', () => {
       await clock.advance(1);
       await waitFor(() => expect(endpoint.requests).toHaveLength(2));
       expect(await nextRetry()).toBe(4_000);
+      const before = settledReads;
       await clock.advance(4_000);
       await waitFor(() => expect(endpoint.requests).toHaveLength(3));
+      await readsSettled(before);
+      expect(pendingSleeps()).toBe(0);
       await clock.advance(10_000);
-      await flushPendingUpdates();
       expect(endpoint.requests).toHaveLength(3);
     });
 
@@ -139,8 +171,9 @@ describe('package download count hooks', () => {
       const view = renderHook(() => usePackageDownloadCounts([alpha]), { wrapper: createWrapper() });
 
       await waitFor(() => expect(view.result.current.failed).toBe(true));
+      await readsSettled(0);
+      expect(pendingSleeps()).toBe(0);
       await clock.advance(10_000);
-      await flushPendingUpdates();
       expect(endpoint.requests).toHaveLength(1);
     });
 
@@ -193,8 +226,9 @@ describe('package download count hooks', () => {
       await waitFor(() => expect(publisher.result.current.counts?.get(gamma)).toBe(4));
       await waitFor(() => expect(directory.result.current.counts?.get(alpha)).toBe(4));
 
+      const before = settledReads;
       directory.rerender({ ids: [gamma, alpha] });
-      await flushPendingUpdates();
+      await readsSettled(before);
 
       expect(directory.result.current.counts).toEqual(new Map([[alpha, 4], [gamma, 4]]));
       expect(endpoint.requests).toHaveLength(2);
@@ -267,9 +301,10 @@ describe('package download count hooks', () => {
 
     it('leaves fresh counts alone', async () => {
       await renderStaggeredCounts();
+      const before = settledReads;
 
       await act(async () => { window.dispatchEvent(new Event(event)); });
-      await flushPendingUpdates();
+      await readsSettled(before);
 
       expect(endpoint.requested()).toEqual([[alpha], [beta]]);
     });
@@ -277,9 +312,10 @@ describe('package download count hooks', () => {
     it('revalidates only the expired counts', async () => {
       await renderStaggeredCounts();
       await clock.advance(6_000);
+      const before = settledReads;
 
       await act(async () => { window.dispatchEvent(new Event(event)); });
-      await flushPendingUpdates();
+      await readsSettled(before);
 
       expect(endpoint.requested()).toEqual([[alpha], [beta], [alpha]]);
     });
@@ -301,10 +337,14 @@ describe('package download count hooks', () => {
       registry = { ...registry, status: 'loading', registrySnapshotSource: null };
       const view = renderHook(() => usePackageDownloadCount(alpha), { wrapper: createWrapper() });
 
-      await flushPendingUpdates();
-
+      // Rendering runs SWR's effects; with no session there is no key, so nothing reads.
+      expect(settledReads).toBe(0);
       expect(endpoint.requests).toHaveLength(0);
       expect(view.result.current).toBeNull();
+
+      registry = registrySession();
+      view.rerender();
+      await waitFor(() => expect(view.result.current).toBe(4));
     });
 
     it('ignores a late count from a session that has been replaced', async () => {

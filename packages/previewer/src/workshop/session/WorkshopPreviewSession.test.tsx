@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { uiMessages } from '@daoyuan/ui/messages';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
+import { WorkshopTavernApplyController } from './tavern-apply-controller';
 import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 
 /** Each test's virtual clock; the preview boundary runs its deadlines on it. */
@@ -2032,15 +2033,19 @@ describe('Workshop preview package migration', () => {
 
     run((actions) => actions.captureTavernSnapshot());
     await waitFor(() => expect(tavernBridge.client.captureSnapshot).toHaveBeenCalledOnce());
-    const outcome = startMigration();
-    // Migration reaches its card read while the first read is still pending. Joining that read
-    // changes nothing a test can observe, so this waits one task for the migration's promise
-    // chain (bridge activation, then the join); it moves no clock.
-    await act(() => new Promise((resolve) => { setTimeout(resolve, 0); }));
-    await act(async () => capture.resolve({ snapshotId: 'snapshot-test', snapshotBytes: new Uint8Array([1]) }));
+    const cardReads = vi.spyOn(WorkshopTavernApplyController.prototype, 'captureCurrent');
+    try {
+      const outcome = startMigration();
+      // Migration asks for the current card while the first read is still pending.
+      await waitFor(() => expect(cardReads).toHaveBeenCalledOnce());
+      await act(async () => capture.resolve({ snapshotId: 'snapshot-test', snapshotBytes: new Uint8Array([1]) }));
 
-    expect(await settle(outcome)).toEqual({ status: 'completed', added: ['One', 'Two'], failed: [] });
-    expect(tavernBridge.client.captureSnapshot).toHaveBeenCalledOnce();
+      expect(await settle(outcome)).toEqual({ status: 'completed', added: ['One', 'Two'], failed: [] });
+      // It joined that read: the Tavern was read once for both callers.
+      expect(tavernBridge.client.captureSnapshot).toHaveBeenCalledOnce();
+    } finally {
+      cardReads.mockRestore();
+    }
   });
 
   it('keeps existing pins and requests only missing migration packages', async () => {
