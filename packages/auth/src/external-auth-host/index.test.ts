@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createVirtualTimers, type VirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
 import {
   DAOYUAN_WIKI_LEGAL_VERSION,
   EXTERNAL_AUTH_FRAME_SOURCE,
@@ -24,6 +25,24 @@ const CAPABILITY_REQUEST = {
     type: 'request-external-auth-capability',
   },
 };
+
+
+/**
+ * The page's window with its timers on a virtual clock: the bridge schedules
+ * on the surface window it is given, so the test owns that clock.
+ */
+function surfaceWithVirtualTimers(): Readonly<{ surface: Window; timers: VirtualTimers }> {
+  const timers = createVirtualTimers();
+  const surface = new Proxy(window, {
+    get(target, key) {
+      if (key === 'setTimeout') return timers.port.setTimeout;
+      if (key === 'clearTimeout') return timers.port.clearTimeout;
+      const value: unknown = Reflect.get(target, key, target);
+      return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+    },
+  });
+  return { surface, timers };
+}
 
 function startUrl(overrides?: Record<string, string>): string {
   const url = new URL('/api/auth/discord/start', APP_ORIGIN);
@@ -67,7 +86,6 @@ function dispatchFrameMessage(frameWindow: Window, data: unknown, origin = APP_O
 afterEach(() => {
   Reflect.deleteProperty(window, '__TAURITAVERN__');
   vi.restoreAllMocks();
-  vi.useRealTimers();
 });
 
 describe('external Auth host bridge', () => {
@@ -88,17 +106,17 @@ describe('external Auth host bridge', () => {
   });
 
   it('reannounces its existing capability to a late frame after ready announcements finish', () => {
-    vi.useFakeTimers();
     installTauriHost();
+    const { surface, timers } = surfaceWithVirtualTimers();
     const frameWindow = { postMessage: vi.fn() } as unknown as Window;
     const bridge = createExternalAuthHostBridge({
-      surfaceWindow: window,
+      surfaceWindow: surface,
       frameWindow,
       appOrigin: APP_ORIGIN,
     })!;
     try {
       bridge.announce();
-      vi.runAllTimers();
+      timers.advance(0);
       const postMessage = vi.mocked(frameWindow.postMessage);
       const originalCapability = decodeExternalAuthHostCapability(postMessage.mock.calls[0]?.[0]);
       expect(originalCapability).not.toBeNull();
@@ -115,16 +133,16 @@ describe('external Auth host bridge', () => {
   });
 
   it('ignores capability requests from spoofed frames, origins, and after disposal', () => {
-    vi.useFakeTimers();
     installTauriHost();
+    const { surface, timers } = surfaceWithVirtualTimers();
     const frameWindow = { postMessage: vi.fn() } as unknown as Window;
     const bridge = createExternalAuthHostBridge({
-      surfaceWindow: window,
+      surfaceWindow: surface,
       frameWindow,
       appOrigin: APP_ORIGIN,
     })!;
     bridge.announce();
-    vi.runAllTimers();
+    timers.advance(0);
     vi.mocked(frameWindow.postMessage).mockClear();
 
     dispatchFrameMessage({} as Window, CAPABILITY_REQUEST);

@@ -8,6 +8,8 @@ import {
   encodeAuthResultMessage,
 } from '@daoyuan/auth/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { EffectRunnerProvider } from '@daoyuan/effect-kit/react';
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 import { AuthProvider, useAuth, type AuthDialogsRenderProps } from './AuthProvider';
 
 function SessionControls() {
@@ -61,9 +63,11 @@ function sessionResponse() {
 
 describe('restored Wiki account confirmation', () => {
   let reads: Array<(response: Response) => void>;
+  /** The facade's deadlines run on this virtual clock. */
+  let test: TestRunner;
 
   beforeEach(() => {
-    vi.useFakeTimers();
+    test = makeTestRunner();
     reads = [];
     sessionStorage.setItem(AUTH_SESSION_STORAGE_RESULT_KEY, JSON.stringify(encodeAuthResultMessage({
       type: AUTH_POPUP_MESSAGE_TYPE,
@@ -77,27 +81,29 @@ describe('restored Wiki account confirmation', () => {
     }));
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     cleanup();
+    await test.dispose();
     sessionStorage.clear();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
-    vi.useRealTimers();
   });
 
   function renderAuth() {
     return render(
-      <LocaleProvider initialLocale="en">
-        <AuthProvider Dialogs={Settings}><SessionControls /></AuthProvider>
-      </LocaleProvider>,
+      <EffectRunnerProvider runner={test.runner}>
+        <LocaleProvider initialLocale="en">
+          <AuthProvider Dialogs={Settings}><SessionControls /></AuthProvider>
+        </LocaleProvider>
+      </EffectRunnerProvider>,
     );
   }
 
   it('offers a new login after confirmation times out even while another session read hangs', async () => {
     const submit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {});
     renderAuth();
-    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
-    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    await act(async () => { await test.advance(0); });
+    await act(async () => { await test.advance(10_000); });
 
     expect(screen.getByText(authMessage('sessionTimeout'))).toBeVisible();
     expect(reads).toHaveLength(2);
@@ -110,19 +116,19 @@ describe('restored Wiki account confirmation', () => {
     expect(login).toBeVisible();
     expect(login).toBeDisabled();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
-    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    await act(async () => { await test.advance(0); });
 
     await act(async () => {
       for (const resolve of reads) resolve(sessionResponse());
-      await Promise.resolve();
+      await test.advance(0);
     });
     expect(screen.queryByText('Recovered Account')).not.toBeInTheDocument();
   });
 
   it('keeps timeout recovery visible after settings are closed and reopened', async () => {
     renderAuth();
-    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
-    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    await act(async () => { await test.advance(0); });
+    await act(async () => { await test.advance(10_000); });
     fireEvent.click(screen.getByRole('button', { name: 'Close settings' }));
     fireEvent.click(screen.getByRole('button', { name: 'Open settings' }));
 
@@ -145,8 +151,8 @@ describe('restored Wiki account confirmation', () => {
         }
       });
       renderAuth();
-      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
-      await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+      await act(async () => { await test.advance(0); });
+      await act(async () => { await test.advance(10_000); });
       fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
       expect(requestId).toBeDefined();
       expect(screen.getByRole('button', { name: 'Sign in' })).toBeDisabled();
@@ -162,7 +168,7 @@ describe('restored Wiki account confirmation', () => {
       Object.defineProperty(message, 'source', { value: popup });
       await act(async () => {
         window.dispatchEvent(message);
-        await vi.advanceTimersByTimeAsync(0);
+        await test.advance(0);
       });
 
       expect(screen.getByText(authMessage(messageKey))).toBeVisible();
@@ -178,10 +184,10 @@ describe('restored Wiki account confirmation', () => {
       schemaVersion: 2, data: { authenticated: false, reason: 'cookie-missing' },
     })).mockResolvedValueOnce(new Response(null, { status: 503 }));
     renderAuth();
-    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    await act(async () => { await test.advance(0); });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Open settings' }));
-      await vi.advanceTimersByTimeAsync(0);
+      await test.advance(0);
     });
 
     expect(screen.getByText(authMessage('serviceUnavailable'))).toBeVisible();
@@ -191,8 +197,8 @@ describe('restored Wiki account confirmation', () => {
 
   it('shows an independently recovered session after a confirmation timeout', async () => {
     renderAuth();
-    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
-    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    await act(async () => { await test.advance(0); });
+    await act(async () => { await test.advance(10_000); });
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: 'Close settings' }));
     fireEvent.click(screen.getByRole('button', { name: 'Refresh session' }));
@@ -202,7 +208,7 @@ describe('restored Wiki account confirmation', () => {
 
     await act(async () => {
       reads.at(-1)?.(sessionResponse());
-      await Promise.resolve();
+      await test.advance(0);
     });
     expect(screen.getByText('Recovered Account')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeVisible();
