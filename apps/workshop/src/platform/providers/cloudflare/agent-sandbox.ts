@@ -111,6 +111,7 @@ class SandboxUnavailable extends Data.TaggedError('SandboxUnavailable')<{
 
 /** Stops reading; a reader the platform already closed has nothing to cancel. */
 function stopReading(reader: ReadableStreamDefaultReader<Uint8Array>): Effect.Effect<void> {
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A reader the platform already closed has nothing to cancel; the command's own outcome is reported.
   return Effect.promise(() => reader.cancel().catch(() => undefined));
 }
 

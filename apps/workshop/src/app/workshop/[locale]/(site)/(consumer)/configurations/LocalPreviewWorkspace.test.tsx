@@ -517,8 +517,10 @@ describe('LocalPreviewWorkspace', () => {
     });
     renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
 
-    // This case tests feedback timing only. Finish lazy canvas loading before enabling fake timers
-    // so unrelated dynamic-import updates do not escape act.
+    // This case tests feedback timing only. @daoyuan/previewer's useRepairFeedback clears the
+    // feedback with window.setTimeout and takes no runner, so the timers are faked here.
+    // Finish lazy canvas loading before enabling fake timers so unrelated dynamic-import
+    // updates do not escape act.
     await screen.findByRole(
       'heading',
       { level: 2, name: workbench('map.dependencies') },
