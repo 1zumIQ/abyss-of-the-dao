@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getDownloadUrl } from '@vercel/blob';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
+import { makeTestRunner } from '@daoyuan/effect-kit/testing';
+import type { EffectRunner } from '@daoyuan/effect-kit/run';
 
 import { WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE } from '@daoyuan/domain/normalized-image';
 import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
@@ -226,7 +228,10 @@ function blobPlatform(
     etag: fixture.etag,
     size: payload.byteLength,
   });
-  const head = vi.fn(async () => exists ? fixtureMetadata() : null);
+  const head = vi.fn(async (
+    _pathname?: string,
+    _options?: Readonly<{ signal?: AbortSignal }>,
+  ): Promise<WorkshopBlobMetadata<'public'> | null> => exists ? fixtureMetadata() : null);
   const get = vi.fn(async () => exists ? {
     stream: new ReadableStream<Uint8Array>({
       start(controller) {
@@ -332,6 +337,7 @@ function service(
   blobs: WorkshopBlobPlatformPort,
   readStatus: (runId: string) => Promise<PublicationCleanupWorkflowStatus> = async () => 'running',
   currentTime: () => Date = () => new Date('2026-07-19T01:01:00.000Z'),
+  runner?: EffectRunner,
 ) {
   const cleanupService = createWorkshopPublicationCleanupService({
     persistence: port,
@@ -339,6 +345,7 @@ function service(
     blobPlatform: blobs,
     workflow: { readStatus },
     now: currentTime,
+    ...(runner === undefined ? {} : { runner }),
   });
   return Object.freeze({
     runCleanup(
@@ -423,6 +430,52 @@ describe('Workshop publication cleanup service', () => {
         transaction,
         expect.objectContaining({ workflowRunIds: forgotten }),
       );
+    }
+  });
+
+  it('stops waiting for Workflow statuses at the poll deadline', async () => {
+    const test = makeTestRunner();
+    try {
+      const port = persistence([{ kind: 'waiting', workflowRunIds: ['stalled-run'] }]);
+      const outcome = service(
+        port,
+        blobPlatform(false).platform,
+        () => new Promise<never>(() => undefined),
+        undefined,
+        test.runner,
+      ).runCleanup().catch((error: unknown) => error);
+
+      await test.advance(await test.nextWakeUp());
+
+      await expect(outcome).resolves.toMatchObject({ name: 'PublicationCleanupDeadlineError' });
+      expect(port.forgetTerminalWorkflowRuns).not.toHaveBeenCalled();
+    } finally {
+      await test.dispose();
+    }
+  });
+
+  it('settles an item whose storage outlasts its deadline as a retryable failure', async () => {
+    const test = makeTestRunner();
+    try {
+      const port = persistence([cleanupClaim([pendingItem()])]);
+      const blobs = blobPlatform(true);
+      blobs.head.mockImplementation((_pathname, options) => (
+        new Promise((_resolve, reject) => {
+          options?.signal?.addEventListener('abort', () => reject(options.signal?.reason), { once: true });
+        })
+      ));
+      const outcome = service(port, blobs.platform, undefined, undefined, test.runner).runCleanup();
+
+      await test.advance(await test.nextWakeUp());
+
+      await expect(outcome).resolves.toEqual({ status: 'retryable', retryAfterMs: undefined });
+      expect(port.recordBatchFailure).toHaveBeenCalledWith(transaction, expect.objectContaining({
+        cleanupItemId: ids.item,
+        failure: expect.objectContaining({ retryable: true }),
+      }));
+      expect(port.freezeItemDestination).not.toHaveBeenCalled();
+    } finally {
+      await test.dispose();
     }
   });
 

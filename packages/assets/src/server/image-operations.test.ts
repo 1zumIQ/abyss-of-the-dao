@@ -11,7 +11,11 @@ import {
 import {
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
 } from '@daoyuan/domain/normalized-image';
+import { makeTestRunner } from '@daoyuan/effect-kit/testing';
+import type { EffectRunner } from '@daoyuan/effect-kit/run';
 import { isExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
+
+import { WorkshopAssetDeadlineExceeded } from './deadline';
 import { WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION } from '@daoyuan/domain/dymod/contracts';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type {
@@ -163,6 +167,8 @@ type PutBehaviour = (
 function memoryBlobStore(behaviour: Readonly<{
   put?: PutBehaviour;
   headFailure?: unknown;
+  /** HEAD answers only by failing with its signal's reason. */
+  stallHead?: true;
 }> = {}) {
   const objects = new Map<string, Readonly<{
     bytes: Uint8Array;
@@ -221,6 +227,12 @@ function memoryBlobStore(behaviour: Readonly<{
     async head(pathname, options) {
       requests.push({ method: 'head', pathname, options });
       if (behaviour.headFailure !== undefined) throw behaviour.headFailure;
+      const signal = options?.signal;
+      if (behaviour.stallHead && signal) {
+        return new Promise<never>((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        });
+      }
       return read(pathname)?.metadata ?? null;
     },
     async put(input) {
@@ -360,6 +372,7 @@ function normalizationHarness(options: Readonly<{
   normalizeImage?: WorkshopImageNormalizer;
   now?: () => Date;
   runStage?: NormalizationStageRunner;
+  runner?: EffectRunner;
 }> = {}) {
   const stages: string[] = [];
   const deferred: string[] = [];
@@ -382,6 +395,7 @@ function normalizationHarness(options: Readonly<{
     reportSupersededFailure: (primary, stage, request) => {
       superseded.push({ primary, stage, request });
     },
+    ...(options.runner === undefined ? {} : { runner: options.runner }),
   });
   return { operations, intent, blobs, stages, deferred, superseded };
 }
@@ -623,10 +637,11 @@ describe('Workshop image normalization admission', () => {
       WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS,
     ],
   ])('expires a source read after %s', async (_label, remainingMs, expiresAfterMs) => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const test = makeTestRunner();
     try {
       const harness = normalizationHarness({
         now: () => new Date(admission.uploadDeadlineAt.getTime() - remainingMs),
+        runner: test.runner,
       });
       let readSignal: AbortSignal | undefined;
       const { open } = trackedSource(Uint8Array.of(1), 'image/png', signal => (
@@ -639,20 +654,50 @@ describe('Workshop image normalization admission', () => {
         value => ({ status: 'fulfilled' as const, value }),
         error => ({ status: 'rejected' as const, error }),
       );
-      await vi.advanceTimersByTimeAsync(0);
-      expect(readSignal?.aborted).toBe(false);
 
-      await vi.advanceTimersByTimeAsync(expiresAfterMs - 1);
+      expect(await test.nextWakeUp()).toBe(expiresAfterMs);
+      await test.advance(expiresAfterMs - 1);
       expect(readSignal?.aborted).toBe(false);
-      await vi.advanceTimersByTimeAsync(1);
+      await test.advance(1);
 
       await expect(outcome).resolves.toMatchObject({
         status: 'rejected',
         error: { code: 'UPLOAD_INTENT_EXPIRED' },
       });
+      expect(readSignal?.aborted).toBe(true);
       expect(harness.intent.state()).toBe('rejected');
     } finally {
-      vi.useRealTimers();
+      await test.dispose();
+    }
+  });
+
+  it('fails the claimed normalization when storing outlasts the upload window', async () => {
+    const test = makeTestRunner();
+    try {
+      let putSignal: AbortSignal | undefined;
+      const harness = normalizationHarness({
+        runner: test.runner,
+        put: input => new Promise((_resolve, reject) => {
+          putSignal = input.signal;
+          input.signal?.addEventListener('abort', () => reject(input.signal?.reason), { once: true });
+        }),
+      });
+      const outcome = harness.operations.normalizeUpload(request, normalizeCommand, sourceOf(Uint8Array.of(1))).then(
+        value => ({ status: 'fulfilled' as const, value }),
+        error => ({ status: 'rejected' as const, error: error as unknown }),
+      );
+
+      expect(await test.nextWakeUp()).toBe(WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS);
+      await test.advance(WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS);
+
+      const settled = await outcome;
+      expect(settled).toMatchObject({ status: 'rejected', error: { code: 'NORMALIZATION_FAILED' } });
+      expect(settled.status === 'rejected' && (settled.error as Error).cause)
+        .toBeInstanceOf(WorkshopAssetDeadlineExceeded);
+      expect(putSignal?.aborted).toBe(true);
+      expect(harness.intent.state()).toBe('failed');
+    } finally {
+      await test.dispose();
     }
   });
 
@@ -1055,9 +1100,14 @@ describe('Workshop image preview streaming', () => {
 function maintenanceHarness(options: Readonly<{
   gcOutboxId?: string | null;
   headFailure?: unknown;
+  stallHead?: true;
   runTransaction?: (operation: () => Promise<unknown>) => Promise<unknown>;
+  runner?: EffectRunner;
 }> = {}) {
-  const blobs = memoryBlobStore({ headFailure: options.headFailure });
+  const blobs = memoryBlobStore({
+    headFailure: options.headFailure,
+    ...(options.stallHead ? { stallHead: true as const } : {}),
+  });
   const deferred: string[] = [];
   const expiries: ExpireUploadRecord[] = [];
   const privateObjects = new Map<string, ServerOwnedBlobPathname>();
@@ -1086,6 +1136,7 @@ function maintenanceHarness(options: Readonly<{
     generateId: () => '019b1022-8a8e-7a86-96e8-3d458ac37202',
     now: () => startedAt,
     deferCleanupOutbox: outboxId => deferred.push(outboxId),
+    ...(options.runner === undefined ? {} : { runner: options.runner }),
   });
   return { operations, blobs, deferred, expiries, privateObjects };
 }
@@ -1140,6 +1191,28 @@ describe('Workshop image maintenance liveness', () => {
         options: { signal: expect.any(AbortSignal) },
       },
     ]);
+  });
+
+  it('stops waiting for a deletion check after its deadline and keeps the row', async () => {
+    const test = makeTestRunner();
+    try {
+      const harness = maintenanceHarness({ stallHead: true, runner: test.runner });
+      harness.privateObjects.set(claim.privateObjectId, canonicalPathname);
+      const outcome = harness.operations.runGcCleanup(claim.privateObjectId);
+
+      await test.advance(await test.nextWakeUp());
+
+      await expect(outcome).resolves.toEqual({
+        status: 'retryable',
+        failure: {
+          cause: expect.any(WorkshopAssetDeadlineExceeded),
+          phase: 'blob_delete_verify',
+        },
+      });
+      expect(harness.privateObjects.has(claim.privateObjectId)).toBe(true);
+    } finally {
+      await test.dispose();
+    }
   });
 
   it('returns the provider failure when HEAD cannot confirm deletion', async () => {

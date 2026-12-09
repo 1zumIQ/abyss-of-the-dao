@@ -1,5 +1,0 @@
-{
-  "daoyuan-errors/no-silent-swallow": {
-    "src/server/object-storage.ts": 1
-  }
-}
