@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 export default defineConfig({
+  // The pre-push gate retries a failed test once and reports it as flaky.
+  retries: process.env.DAOYUAN_BROWSER_RETRIES === '1' ? 1 : 0,
   testDir: '.',
   testMatch: 'auth-return.spec.ts',
   fullyParallel: false,
