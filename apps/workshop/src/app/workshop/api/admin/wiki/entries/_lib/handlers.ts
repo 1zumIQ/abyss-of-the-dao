@@ -51,7 +51,7 @@ import {
 import {
   readWorkshopPackageReleaseGovernancePackage,
 } from '@daoyuan/workshop-governance/moderation/server/release-governance';
-import { mapAndReportWorkshopHttpFailure, reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   requireWikiContentAdministrationAccess,
@@ -83,6 +83,7 @@ import {
   projectWorkshopPublisherAdminHttpError,
   workshopPublisherAdminHttpError,
 } from '../../../_lib/http';
+import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 type Release = Readonly<{ contentBaseUrl: string; document: ReleaseDocument }>;
@@ -194,14 +195,15 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
     if (request.method !== 'GET' || request.body !== null || !hasNoQueryParameters(request)) {
       return workshopPublisherAdminHttpError('INVALID_REQUEST');
     }
-    try {
+    return respondWorkshopRoute('administration', async () => {
       await dependencies.requireAccess(request, environment);
       return await run();
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error, 'administration', operation, projectWorkshopPublisherAdminHttpError, request,
-      );
-    }
+    }, {
+      request,
+      subsystem: 'administration',
+      operation,
+      project: projectWorkshopPublisherAdminHttpError,
+    });
   }
 
   /** A release's document, or null when it cannot be read now; reads degrade without it. */
@@ -419,7 +421,7 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
           boundary.reason === 'CONFIGURATION_INVALID' ? 'SERVICE_UNAVAILABLE' : 'NOT_FOUND',
         );
       }
-      try {
+      return respondWorkshopRoute('administration', async () => {
         const actorProfileId = await dependencies.requireAccess(request, environment);
         if (request.method !== 'POST' || !hasNoQueryParameters(request)) {
           return workshopPublisherAdminHttpError('INVALID_REQUEST');
@@ -442,11 +444,12 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
           schemaVersion: WIKI_ENTRY_ADMIN_SCHEMA_VERSION,
           data: { revisionId: outcome.revision.revisionId, publication },
         }, { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS });
-      } catch (error) {
-        return mapAndReportWorkshopHttpFailure(
-          error, 'administration', 'select_wiki_entry_revision', projectWorkshopPublisherAdminHttpError, request,
-        );
-      }
+      }, {
+        request,
+        subsystem: 'administration',
+        operation: 'select_wiki_entry_revision',
+        project: projectWorkshopPublisherAdminHttpError,
+      });
     },
   });
 }

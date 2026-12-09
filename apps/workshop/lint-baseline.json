@@ -9,7 +9,6 @@
   },
   "daoyuan-errors/no-silent-swallow": {
     "src/app/workshop/api/_lib/http.ts": 2,
-    "src/app/workshop/api/assets/_lib/handlers.ts": 2,
     "src/app/workshop/api/assets/_lib/http.ts": 1,
     "src/app/workshop/api/authoring/_lib/error-presentation.ts": 1,
     "src/app/workshop/api/authoring/_lib/http.ts": 1,

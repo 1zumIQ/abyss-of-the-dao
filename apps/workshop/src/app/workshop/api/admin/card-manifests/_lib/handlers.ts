@@ -5,7 +5,6 @@ import {
   type CardManifestAdministrationViewV1,
 } from '@daoyuan/workshop-administration/domain';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
-import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import {
   readCardManifestAdministrationView,
 } from '@daoyuan/workshop-administration/server/card-manifest';
@@ -21,6 +20,7 @@ import {
   projectWorkshopPublisherAdminHttpError,
   workshopPublisherAdminHttpError,
 } from '../../_lib/http';
+import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 
@@ -58,7 +58,7 @@ export function createWorkshopCardManifestAdminHttpHandlers(
       if (coreVersion === null) {
         return workshopPublisherAdminHttpError('INVALID_REQUEST');
       }
-      try {
+      return respondWorkshopRoute('administration', async () => {
         await dependencies.requireAccess(request, dependencies.environment);
         const view = await dependencies.readView(coreVersion);
         if (!view) return workshopPublisherAdminHttpError('NOT_FOUND');
@@ -67,15 +67,12 @@ export function createWorkshopCardManifestAdminHttpHandlers(
           cardManifestAdministrationResponseCodec.encode(view),
           { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS },
         );
-      } catch (error) {
-        return mapAndReportWorkshopHttpFailure(
-          error,
-          'administration',
-          'get_card_manifest',
-          projectWorkshopPublisherAdminHttpError,
-          request,
-        );
-      }
+      }, {
+        request,
+        subsystem: 'administration',
+        operation: 'get_card_manifest',
+        project: projectWorkshopPublisherAdminHttpError,
+      });
     },
   });
 }
