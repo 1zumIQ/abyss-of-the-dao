@@ -2,6 +2,7 @@ import {
   failureIdSchema,
   LEGACY_WORKSHOP_FAILURE_ID_HEADER,
   readFailureIdHeader,
+  readRenderDigest,
 } from '@daoyuan/monitoring/failure-reference';
 import type { BrowserFailureUpload } from '@daoyuan/monitoring/browser-failure-channel';
 import { formatFailureReport } from '@daoyuan/monitoring/failure-report';
@@ -30,6 +31,8 @@ export type WorkshopFailureDetailsData = Readonly<{
   requestId?: string | null;
   /** When the failure was observed, in epoch milliseconds. */
   occurredAt?: number | null;
+  /** Render digest of a server-rendered failure: its server record's reference. */
+  renderDigest?: string | null;
   actionId?: string | null;
   code?: string | null;
   operation?: string | null;
@@ -79,6 +82,7 @@ export function formatWorkshopFailureDetails(input: WorkshopFailureDetailsData):
   const violation = input.profileViolation ?? null;
   return formatFailureReport({
     reference: input.failureId,
+    renderDigest: input.renderDigest ?? readRenderDigest(input.error),
     app: 'workshop',
     runtime: 'browser',
     release: workshopBrowserRelease(),

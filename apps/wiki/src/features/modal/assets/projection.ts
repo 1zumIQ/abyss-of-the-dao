@@ -20,8 +20,8 @@ import {
 
 /**
  * The Modal projections of one catalog: a character asset with the versions
- * that have the character, and a version's links asset. Build-time assets and
- * published Datasets derive the same bodies from their own catalog source.
+ * that have the character, and a version's links asset, derived from the
+ * catalog source of a published catalog or Dataset.
  */
 
 export type PublishedDatasetIndex = DatasetIndex & { sourceVersion: VersionKey };

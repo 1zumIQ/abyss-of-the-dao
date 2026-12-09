@@ -1,3 +1,4 @@
+import { renderDigestSchema } from '@daoyuan/monitoring/failure-reference';
 import { z } from 'zod';
 
 export const WORKSHOP_FAILURE_SCHEMA_VERSION = 1 as const;
@@ -123,6 +124,7 @@ export const sanitizedWorkshopFailureSchema = z.strictObject({
   method: z.enum(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']).optional(),
   requestId: operationalLabelSchema.optional(),
   endpoint: endpointSchema.optional(),
+  renderDigest: renderDigestSchema.optional(),
   executionId: operationalLabelSchema.optional(),
   workItemId: operationalLabelSchema.optional(),
   attempt: z.number().int().positive().max(1_000_000).optional(),
@@ -167,6 +169,8 @@ export type WorkshopFailureContext = Readonly<{
   requestId?: string;
   /** Query-free path of the request a browser failure belongs to. */
   endpoint?: string;
+  /** Render digest the browser received for this server-rendered error. */
+  renderDigest?: string;
   /** Provider execution identity, such as a Workflow instance ID. */
   executionId?: string;
   /** Durable application work item that a background execution processes. */

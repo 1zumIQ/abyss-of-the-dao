@@ -14,9 +14,6 @@ import {
   createWikiProviderCacheHeaders as createCloudflareCacheHeaders,
 } from './cloudflare/cache-headers';
 import {
-  rejectDirectCatalogSearchAssetRequest,
-} from './catalog-search-assets';
-import {
   serveCharacterRegistryAsset,
 } from '#wiki/provider/character-registry-asset';
 import {
@@ -147,17 +144,18 @@ describe('Wiki provider leaf contracts', () => {
     expect(assetFetch).not.toHaveBeenCalled();
   });
 
-  it('keeps Catalog search delivery assets behind the verified API route', () => {
-    const privateAsset = rejectDirectCatalogSearchAssetRequest(new Request(
+  it('answers retired Catalog search asset paths with an uncached 404 and leaves the API route alone', () => {
+    const retiredAsset = rejectMissingStaticAssetRequest(new Request(
       'https://wiki.example/_daoyuan/catalog-search/v53/manifest.json',
     ));
-    const publicRoute = rejectDirectCatalogSearchAssetRequest(new Request(
+    const publicRoute = rejectMissingStaticAssetRequest(new Request(
       'https://wiki.example/api/v1/catalog/v53/search/manifest.revision.json',
     ));
 
-    expect(privateAsset?.status).toBe(404);
-    expect(privateAsset?.headers.get('Cache-Control')).toBe('no-store');
-    expect(privateAsset?.headers.get('X-Daoyuan-Zone')).toBe('wiki');
+    expect(retiredAsset?.status).toBe(404);
+    expect(retiredAsset?.headers.get('Cache-Control')).toBe('no-store');
+    expect(retiredAsset?.headers.get('Cloudflare-CDN-Cache-Control')).toBe('no-store');
+    expect(retiredAsset?.headers.get('X-Daoyuan-Zone')).toBe('wiki');
     expect(publicRoute).toBeNull();
   });
 

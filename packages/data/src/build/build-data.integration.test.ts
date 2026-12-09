@@ -38,14 +38,6 @@ const root = process.cwd();
 const manualOverlayPath = path.join(root, 'data/catalog/character-overrides.json');
 const extractionSettingPath = path.join(root, 'data/catalog/extraction-settings.json');
 
-type GeneratedSearchModule = Readonly<{
-  catalogSearchManifestLoaders: Record<string, () => Promise<Uint8Array>>;
-  catalogSearchArtifactLoaders: Record<
-    string,
-    Record<string, Record<string, () => Promise<Uint8Array>>>
-  >;
-}>;
-
 function readUnknownJson(filePath: string): unknown {
   return JSON.parse(fs.readFileSync(filePath, 'utf8')) as unknown;
 }
@@ -360,13 +352,6 @@ describe('real data build', () => {
       const indexManifest = await import(pathToFileURL(
         path.join(testOutputRoot, 'generated/catalog/index-manifest.ts'),
       ).href) as typeof import('../../generated/catalog/index-manifest');
-      const searchModulePath = path.join(
-        testOutputRoot,
-        'generated/catalog/search-manifest.mjs',
-      );
-      const searchModule = await import(
-        pathToFileURL(searchModulePath).href
-      ) as unknown as GeneratedSearchModule;
 
       expect(fs.existsSync(publicDataPath)).toBe(false);
       const sourceRegistry = applauseCharacterRegistryCodec.decode(readUnknownJson(
@@ -471,16 +456,6 @@ describe('real data build', () => {
       await expect(manifest.datasetLoreIndexLoaders.v52()).resolves.toEqual(loreIndexEnvelope);
       await expect(manifest.datasetLoreLoaders.v52[realmEntry!.id]!())
         .resolves.toEqual(loreFileEnvelope);
-      const [searchManifestBytes, characterSearchBytes] = await Promise.all([
-        searchModule.catalogSearchManifestLoaders.v52!(),
-        searchModule.catalogSearchArtifactLoaders.v52!.characters!.orama!(),
-      ]);
-      expect(Buffer.from(searchManifestBytes)).toEqual(fs.readFileSync(
-        path.join(testOutputRoot, 'generated/catalog/v52/search/manifest.json'),
-      ));
-      expect(Buffer.from(characterSearchBytes)).toEqual(fs.readFileSync(
-        path.join(testOutputRoot, 'generated/catalog/v52/search/characters.orama.json'),
-      ));
 
       const fortuneEnvelope = datasetFortuneIndexCodec.currentSchema.parse(readUnknownJson(
         path.join(testOutputRoot, 'generated/catalog/v52/fortunes/index.json'),

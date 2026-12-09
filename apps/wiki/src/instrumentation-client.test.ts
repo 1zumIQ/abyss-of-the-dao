@@ -151,7 +151,7 @@ describe('Wiki browser error reporting', () => {
     const cause = new TypeError('Asset transfer interrupted');
     vi.stubGlobal('fetch', vi.fn(async () => { throw cause; }));
     const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const pathname = '/_daoyuan/catalog-modal/v53/characters/fixture.json';
+    const pathname = `/api/v1/catalog/modal/characters/${'c'.repeat(64)}/v53/2.fixture.json`;
     const error = await requestWikiCatalogAssetData(pathname, modalCharacterAssetCodec, {
       sourceVersion: 'v53', revision: 'fixture',
     }).catch((caught: unknown) => caught);
@@ -254,5 +254,20 @@ describe('Wiki browser error reporting', () => {
     await expect(wiki.sendWikiClientFailure(error, 'render_share')).resolves.toBe('sent');
     await getClient()!.flush(1_000);
     expect(outgoingEvents()).toHaveLength(1);
+  });
+
+  it('sends no browser event for a server-rendered failure, which the server recorded under its digest', async () => {
+    const wiki = await startWiki('true');
+    const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    wiki.writeErrorReportingPreference(true);
+    await vi.waitFor(() => expect(getClient()).toBeDefined());
+    const error = Object.assign(new Error('An error occurred in the Server Components render.'), { digest: '3985550598' });
+
+    wiki.reportWikiClientFailure(error, 'render_share');
+    await expect(wiki.sendWikiClientFailure(error, 'render_share')).resolves.toBe('recorded');
+    await getClient()!.flush(1_000);
+
+    expect(outgoingEvents()).toEqual([]);
+    expect(output).toHaveBeenCalledWith(expect.stringContaining('render digest 3985550598'), error);
   });
 });

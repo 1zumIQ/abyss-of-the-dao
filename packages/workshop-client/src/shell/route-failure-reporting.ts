@@ -10,7 +10,9 @@ import { formatWorkshopFailureDetails } from '@daoyuan/workshop-observability/su
 /**
  * Reporting for the route error screen of one Workshop boundary. Its
  * diagnostics list the operation, then the canonical report with the
- * diagnostic ID, time and cause chain once reported.
+ * reference, time and cause chain once reported. A server-rendered failure's
+ * reference is its render digest: the server record holds that digest, while
+ * a browser ID would match nothing.
  */
 export function useWorkshopRouteFailureReporting(
   subsystem: WorkshopFailureSubsystem,
