@@ -2804,6 +2804,9 @@ importers:
       '@daoyuan/crypto':
         specifier: workspace:*
         version: link:../crypto
+      '@daoyuan/effect-kit':
+        specifier: workspace:*
+        version: link:../effect-kit
       '@daoyuan/schema':
         specifier: workspace:*
         version: link:../schema
@@ -2816,6 +2819,9 @@ importers:
       '@sentry/core':
         specifier: 'catalog:'
         version: 10.76.2
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.1
       server-only:
         specifier: 'catalog:'
         version: 0.0.1
@@ -2829,6 +2835,9 @@ importers:
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../config
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.2.1(effect@4.2.1)(vitest@5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)))
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.2

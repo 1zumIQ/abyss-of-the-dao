@@ -74,6 +74,8 @@ export type RunInvocationOptions = Readonly<{
    * request would roughly double the Worker's log volume.
    */
   announce?: boolean;
+  /** When the invocation started, in epoch milliseconds; the runtime's clock by default. */
+  now?: number;
 }>;
 
 /**
@@ -216,8 +218,7 @@ function coResident(state: IsolateState, current: Invocation | undefined, now: n
   return { others, omitted };
 }
 
-function facts(state: IsolateState, current: Invocation | undefined): InvocationFacts {
-  const now = Date.now();
+function facts(state: IsolateState, current: Invocation | undefined, now: number): InvocationFacts {
   const id = isolateId(state);
   state.firstSeenAt ??= now;
   const { others, omitted } = coResident(state, current, now);
@@ -237,10 +238,10 @@ function facts(state: IsolateState, current: Invocation | undefined): Invocation
  * isolate is running. Failure records carry it, so a deadline missed while
  * another request held the CPU names that request.
  */
-export function readInvocationFacts(): InvocationFacts {
+export function readInvocationFacts(now: number = Date.now()): InvocationFacts {
   try {
     const state = isolateState();
-    return facts(state, state.current.getStore());
+    return facts(state, state.current.getStore(), now);
   } catch {
     return { isolateAgeMs: 0, coResident: [] };
   }
@@ -262,7 +263,7 @@ export async function runInvocation<Result>(
   let invocation: Invocation;
   try {
     state = isolateState();
-    const startedAt = Date.now();
+    const startedAt = options.now ?? Date.now();
     state.firstSeenAt ??= startedAt;
     prune(state, startedAt);
     state.sequence += 1;
@@ -275,7 +276,7 @@ export async function runInvocation<Result>(
   try {
     if (options.announce === true) {
       try {
-        console.log(JSON.stringify({ event: INVOCATION_START_EVENT, invocation: facts(state, invocation) }));
+        console.log(JSON.stringify({ event: INVOCATION_START_EVENT, invocation: facts(state, invocation, invocation.startedAt) }));
       } catch {
         // The start record is best-effort.
       }
