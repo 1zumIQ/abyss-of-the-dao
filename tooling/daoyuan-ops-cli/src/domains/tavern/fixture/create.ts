@@ -29,7 +29,7 @@ export default defineOperation(tavernFixtureCreateContract, async (input, contex
           locator: { fixture: status.manifestPath, port: String(status.port) }, recordedAt: new Date().toISOString(),
         }],
       };
-    }));
+    }, context));
   }
   return { status: 'passed', artifactPath: status.manifestPath, data: { created: true, fixture: status } };
 });

@@ -1,0 +1,5 @@
+{
+  "daoyuan-errors/no-silent-swallow": {
+    "src/cloudflare.ts": 1
+  }
+}

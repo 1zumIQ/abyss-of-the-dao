@@ -1,0 +1,8 @@
+{
+  "daoyuan-effect/no-patched-time": {
+    "src/workshop/server/r2-presigner.test.ts": 3
+  },
+  "daoyuan-errors/no-silent-swallow": {
+    "src/workshop/bounded-read.ts": 4
+  }
+}
