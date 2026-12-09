@@ -35,6 +35,7 @@ workspace default.
 | Standard type-aware lint, including Promise and unsafe rules | tsgolint through Oxlint's `typeAware: true` |
 | Custom constructor-signature cause check | Residual ESLint, with the limitation below |
 | Character Creator Vue scripts and templates | Existing ESLint policy; Vue types still use vue-tsc |
+| Effect migration rules and their baselines | Oxlint JS plugins; see [Effect migration ratchets](#effect-migration-ratchets) |
 
 All 25 previously enabled standard type-aware rules run through tsgolint.
 These include `await-thenable`, `no-floating-promises`, `no-misused-promises`,
@@ -135,6 +136,79 @@ navigation compatibility rule, can therefore distinguish global
   tests and unused analysis include the root native configuration as an input.
   E2E lint and typechecking include Wiki/Workshop source transit hashes and the
   root Playwright configuration, so app changes invalidate fixture checks.
+
+## Effect migration ratchets
+
+The [Effect decision](../decisions/2026-12-09-effect-for-time-lifecycle-and-failure.md)
+is enforced by five syntactic rules. All run in Oxlint as JS plugin rules, so
+none adds an ESLint type project; ESLint does not run them on the Character
+Creator Vue files, which do not use Effect.
+
+| Rule | Scope | Baseline |
+| --- | --- | --- |
+| `daoyuan-effect/no-barrel-import`: `from 'effect'`, including `import type`, re-exports and `import('effect')` | Every linted file | None |
+| `daoyuan-effect/run-through-kit`: `Effect.run*` and its `*With` forms | Everything except `packages/effect-kit` and `*.test.*`/`*.spec.*` files | None |
+| `daoyuan-effect/no-patched-time`: Vitest's fake-timer API (`vi.useFakeTimers`, `vi.setSystemTime`, `vi.advanceTimersByTime*`, `vi.runAllTimers*`, `vi.getTimerCount`, …) | Every linted file | Per workspace |
+| `daoyuan-errors/no-silent-swallow`: an empty or comment-only `catch`, and a rejection handler that returns nothing (`() => undefined`, `() => null`, `() => {}`, `noop`) | Production code, the scope of the other cause rules | Per workspace |
+| `daoyuan-effect/no-raw-timers`: `setTimeout`, `setInterval`, `clearTimeout`, `clearInterval`, `AbortSignal.timeout` | Non-test files of opted-in workspaces | None |
+
+The rules live in `tooling/verification/effect-rules/oxlint-plugin.mjs` and,
+for the swallow rule, beside the other cause rules in
+`tooling/verification/error-causes/eslint-plugin.mjs`. Their tests are
+`tooling/verification/tests/lint-ratchets.test.ts`.
+
+A comment does not exempt a swallowed failure. A deliberate one keeps an
+`oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- <why losing it is
+correct>` directive; a site behind a directive never counts against a baseline.
+
+### Baselines
+
+The two baselined rules accept the violations that existed when they were
+introduced, and the count can only go down. Each workspace keeps its own
+`lint-baseline.json` at its root, mapping each rule to files (relative to that
+root) and their counts, so workstreams that fix different workspaces never edit
+the same file. A file belongs to the workspace whose directory contains it;
+root files such as `playwright.config.ts` belong to a root baseline.
+
+Lint fails when a baselined file has more violations than its entry (every
+site is reported, since the rule cannot tell which is new), fewer, or none,
+and when an entry names a file that no longer exists or that the workspace's
+lint command does not reach (`lint.mjs` checks these before running the
+engines). The two fewer cases report `Stale baseline: run pnpm lint:baseline`.
+
+```sh
+pnpm lint:baseline                  # prune every baseline: lowers or removes entries, never adds or raises
+pnpm lint:baseline packages/auth    # prune only the named workspaces
+pnpm lint:baseline --add            # record the current counts exactly, adding and raising entries
+```
+
+Pruning is always safe to run, including on a merged tree whose baselined
+files were fixed or deleted on other branches; a workspace left with nothing
+loses its file. `--add` is the deliberate exception: use it to adopt a new
+ratchet rule, and say why in the commit. Both run Oxlint once over every
+workspace's lint targets with only the ratchet rules enabled, in about two
+seconds.
+
+A workspace's baseline is an input of its Turbo `lint` task only: every other
+task excludes `lint-baseline.json`, and Knip lists it with the other
+registration files.
+
+### Opting into no-raw-timers
+
+A workspace whose non-test code has no raw timers adds itself to the
+`daoyuan-effect/no-raw-timers` override in `.oxlintrc.json`, keeping the list
+sorted:
+
+```json
+"files": [
+  "packages/auth/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
+  "packages/effect-kit/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"
+]
+```
+
+The only allowance is `packages/effect-kit/src/timer-port.ts`, the `TimerPort`
+seam itself, turned off by its own override; add another only for a file whose
+job is to wrap the platform timers. Then run `pnpm --filter <workspace> lint`.
 
 ## Diagnostic compatibility
 

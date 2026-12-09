@@ -174,6 +174,25 @@ emitted event, a state a person sees), not for time to pass. A test that
 still needs one of these names the third-party timer that forces it, in a
 comment.
 
+## Lint
+
+Lint keeps finished work finished ([native linting](./native-linting.md#effect-migration-ratchets)
+has the details):
+
+- `daoyuan-effect/no-barrel-import`: never `from 'effect'`, in any file.
+- `daoyuan-effect/run-through-kit`: no `Effect.run*` outside the kit and tests.
+- `daoyuan-effect/no-patched-time`: no Vitest fake timers or `vi.setSystemTime`.
+- `daoyuan-errors/no-silent-swallow`: no empty or comment-only `catch`, no
+  rejection handler that returns nothing, in production code.
+- `daoyuan-effect/no-raw-timers`: no platform timers in a workspace that has
+  opted in.
+
+The fake-timer and swallow rules accept each workspace's existing violations,
+counted in its `lint-baseline.json`. When you remove violations, run
+`pnpm lint:baseline` to lower the counts; lint fails until you do. When a
+workspace has no raw timers left, add it to the `no-raw-timers` override in
+`.oxlintrc.json`.
+
 ## Checks
 
 A workspace that adds Effect declares `effect: catalog:` in its own
