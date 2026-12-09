@@ -1,4 +1,6 @@
 import { spawnSync } from 'node:child_process';
+import { existsSync, realpathSync, watch } from 'node:fs';
+import { dirname } from 'node:path';
 
 import { blocked } from '@daoyuan/cli/operation';
 import { z } from 'zod';
@@ -10,7 +12,7 @@ export const fixtureContract = defineOperationContract({
   id: 'test.fixture',
   summary: 'Supervisor fixture',
   input: z.strictObject({
-    mode: z.enum(['noisy', 'blocked', 'exit', 'hang', 'exit-code', 'composite', 'step-hang']),
+    mode: z.enum(['noisy', 'blocked', 'exit', 'hang', 'exit-code', 'composite', 'step-hang', 'step-release']),
     secretValue: z.string().optional(),
   }),
   mutating: false,
@@ -47,6 +49,18 @@ export default defineOperation(fixtureContract, async (input, context) => {
         context.log.info('Waiting for the next package Bearer secret-token-value');
         return new Promise(() => setInterval(() => undefined, 1_000));
       });
+      return { status: 'passed' };
+    case 'step-release':
+      // Waits until the test creates the file DAOYUAN_FIXTURE_RELEASE names, then passes.
+      await context.steps.run('waiting', () => new Promise<void>((resolvePromise) => {
+        const release = context.environment.DAOYUAN_FIXTURE_RELEASE!;
+        // macOS reports no changes under a symlinked path such as /var, so watch the real one.
+        const watcher = watch(realpathSync(dirname(release)), () => {
+          if (!existsSync(release)) return;
+          watcher.close();
+          resolvePromise();
+        });
+      }));
       return { status: 'passed' };
   }
 });

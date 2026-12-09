@@ -48,6 +48,7 @@ export default {
       'cli.operation',
       'cli.operation-testing',
       'effect-kit.run',
+      'effect-kit.testing',
     ],
     'ops-cli.main': ['ops-cli.domains', 'ops-cli.kernel', 'cli.failure'],
   },

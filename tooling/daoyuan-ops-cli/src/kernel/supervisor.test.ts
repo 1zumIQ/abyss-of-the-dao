@@ -1,12 +1,14 @@
 import type { ChildProcess } from 'node:child_process';
 import { watch } from 'node:fs';
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 
 import type { Envelope } from './envelope';
 import { exitCodeFor } from './envelope';
@@ -17,7 +19,7 @@ import { importDeclaration } from './declarations';
 import { fixtureEachContract } from './testing/fixture-each';
 import { fixtureContract } from './testing/fixture-operation';
 import { fixtureStreamContract } from './testing/fixture-stream';
-import { makeVirtualClock } from './testing/virtual-clock';
+import { startAtWallTime } from './testing/test-clock';
 
 const repositoryRoot = fileURLToPath(new URL('../../../..', import.meta.url)).replace(/\/$/u, '');
 const registry: CommandRegistry = [command(['test', 'fixture'], fixtureContract)];
@@ -121,21 +123,53 @@ describe('runCli', () => {
     });
   });
 
-  it('kills an operation that outlives its deadline and grace period', async () => {
-    const clock = makeVirtualClock();
-    try {
-      const pending = cli(['test', 'fixture', '--mode', 'hang'], { runner: clock.runner });
-      // The supervisor arms the kill (the 500 ms deadline plus 5 s grace) before it starts the worker.
-      const armed = await clock.nextSleep();
-      await clock.advance(armed);
-
-      expect({ armed, envelope: await pending }).toMatchObject({
-        armed: 5_500,
-        envelope: { status: 'failed', reason: 'Deadline of 500 ms exceeded' },
-      });
-    } finally {
+  describe('on its deadline', () => {
+    let clock: TestRunner;
+    let gate: string;
+    beforeEach(async () => {
+      clock = makeTestRunner();
+      // The worker receives its deadline as wall-clock time.
+      await startAtWallTime(clock);
+      gate = await mkdtemp(join(tmpdir(), 'daoyuan-gate-'));
+    });
+    afterEach(async () => {
       await clock.dispose();
+      await rm(gate, { recursive: true, force: true });
+    });
+
+    /**
+     * Starts the fixture on the test clock and resolves once its worker runs
+     * the step `waiting`, with the run's pending envelope.
+     */
+    async function startWaitingStep(mode: 'step-hang' | 'step-release'): Promise<Readonly<{ envelope: Promise<Envelope> }>> {
+      const envelope = cli(['test', 'fixture', '--mode', mode], {
+        runner: clock.runner,
+        environment: { ...process.env, DAOYUAN_RUNS_DIR: runs, DAOYUAN_FIXTURE_RELEASE: join(gate, 'release') },
+      });
+      await runOutcomeOnceItShows(runs, (record) => record.currentStep === 'waiting');
+      return { envelope };
     }
+
+    it('kills a worker still running when the 500 ms deadline and 5 s grace have passed', async () => {
+      const { envelope } = await startWaitingStep('step-hang');
+
+      await clock.advance(5_500);
+
+      expect(await envelope).toMatchObject({
+        status: 'failed',
+        reason: 'Deadline of 500 ms exceeded',
+        steps: [{ name: 'first', status: 'passed' }, { name: 'waiting', status: 'failed', detail: 'Step did not finish' }],
+      });
+    });
+
+    it('spares a worker that finishes before the grace period ends', async () => {
+      const { envelope } = await startWaitingStep('step-release');
+
+      await clock.advance(5_499);
+      await writeFile(join(gate, 'release'), '');
+
+      expect(await envelope).toMatchObject({ status: 'passed', steps: [{ name: 'waiting', status: 'passed' }] });
+    });
   });
 
   it('answers usage errors, help and schema without running the operation', async () => {
@@ -147,7 +181,7 @@ describe('runCli', () => {
     });
     expect(await cli(['test', 'fixture', '--help'])).toMatchObject({
       status: 'passed',
-      data: { usage: 'daoyuan test fixture --mode <noisy|blocked|exit|hang|exit-code|composite|step-hang> [--secret-value <value>]' },
+      data: { usage: 'daoyuan test fixture --mode <noisy|blocked|exit|hang|exit-code|composite|step-hang|step-release> [--secret-value <value>]' },
     });
     expect(await cli(['schema', 'test', 'fixture'])).toMatchObject({
       status: 'passed',
@@ -249,18 +283,22 @@ describe('daoyuan bin', () => {
 });
 
 /**
- * The run's outcome record once `matches` holds, read each time the run
- * directory changes; records are replaced atomically, so every read is whole.
+ * The outcome record of the one run under `runsDirectory` once `matches`
+ * holds, read each time something under it changes; records are replaced
+ * atomically, so every read is whole.
  */
-function outcomeOnceItShows(
-  directory: string,
+function runOutcomeOnceItShows(
+  runsDirectory: string,
   matches: (record: Record<string, unknown>) => boolean,
 ): Promise<Record<string, unknown>> {
-  return new Promise((resolvePromise, reject) => {
-    const watcher = watch(directory, () => { void check(); });
+  return realpath(runsDirectory).then((directory) => new Promise((resolvePromise, reject) => {
+    // macOS reports no changes under a symlinked path such as /var, so watch the real one.
+    const watcher = watch(directory, { recursive: true }, () => { void check(); });
     const check = async () => {
       try {
-        const record = JSON.parse(await readFile(join(directory, 'outcome.json'), 'utf8')) as Record<string, unknown>;
+        const [id] = await readdir(runsDirectory);
+        if (id === undefined) return;
+        const record = JSON.parse(await readFile(join(runsDirectory, id, 'outcome.json'), 'utf8')) as Record<string, unknown>;
         if (!matches(record)) return;
         watcher.close();
         resolvePromise(record);
@@ -272,7 +310,7 @@ function outcomeOnceItShows(
       }
     };
     void check();
-  });
+  }));
 }
 
 describe('persisted run outcomes', () => {
@@ -311,8 +349,7 @@ describe('persisted run outcomes', () => {
     const exited = new Promise<number | null>((resolvePromise) => child.once('exit', resolvePromise));
 
     await untilOutput(child.stderr, () => stderr, 'Waiting for the next package');
-    const [id] = await readdir(runs);
-    const progress = await outcomeOnceItShows(join(runs, id!), (record) => record.currentStep === 'waiting');
+    const progress = await runOutcomeOnceItShows(runs, (record) => record.currentStep === 'waiting');
 
     expect(progress).toMatchObject({ state: 'running', currentStep: 'waiting', steps: [{ name: 'first', status: 'passed' }] });
     expect(stdout).toBe('');
