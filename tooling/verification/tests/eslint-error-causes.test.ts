@@ -8,7 +8,7 @@ import { RuleTester as NativeRuleTester } from 'oxlint/plugins-dev';
 import { describe, expect, it } from 'vitest';
 
 import { errorCausePlugin } from '../error-causes/eslint-plugin.mjs';
-import { errorCauseParser } from '../error-causes/parser.mjs';
+import { caughtErrorTypedParser } from '../typed-rule-parser.mjs';
 
 RuleTester.describe = describe;
 RuleTester.it = it;
@@ -18,7 +18,7 @@ NativeRuleTester.it = it;
 NativeRuleTester.itOnly = it.only;
 
 const ruleTester = new RuleTester({
-  languageOptions: { parser: errorCauseParser },
+  languageOptions: { parser: caughtErrorTypedParser },
 });
 const rules = errorCausePlugin.rules ?? {};
 
@@ -265,7 +265,7 @@ describe('repository lint configuration', () => {
         overrideConfig: [{
           files: ['**/*.ts'],
           languageOptions: {
-            parser: errorCauseParser,
+            parser: caughtErrorTypedParser,
             parserOptions: {
               tsconfigRootDir: directory,
               projectService: !explicitProject,

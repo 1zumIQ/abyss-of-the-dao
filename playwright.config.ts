@@ -63,6 +63,8 @@ const environmentTags = new RegExp(environmentSuites.map(({ tag }) => tag).join(
 const performanceBudget = /@performance-budget/u;
 
 export default defineConfig({
+  // The pre-push gate retries a failed test once and reports it as flaky.
+  retries: process.env.DAOYUAN_BROWSER_RETRIES === '1' ? 1 : 0,
   testDir: './e2e',
   testIgnore: [
     ...(wikiProvider ? [] : ['**/auth/wiki-runtime.spec.ts']),

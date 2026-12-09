@@ -13,6 +13,7 @@ import {
   serializeFailure,
   transferFailurePhase,
 } from '@daoyuan/monitoring/failure-phase';
+import { runInvocation } from '@daoyuan/monitoring/invocation';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
 
 afterEach(() => vi.restoreAllMocks());
@@ -109,6 +110,7 @@ describe('shared failure-phase diagnostics', () => {
           },
         },
       },
+      invocation: expect.any(Object),
     });
     expect(readRuntimeFailureFacts(new DOMException('aborted', 'AbortError'))).toMatchObject({
       errorType: 'AbortError', exception: { name: 'AbortError', message: 'aborted' },
@@ -116,7 +118,20 @@ describe('shared failure-phase diagnostics', () => {
     expect(readRuntimeFailureFacts(Object.assign(new Error('x'), { name: 'ProviderError' })).errorType)
       .toBe('ProviderError');
     expect(readRuntimeFailureFacts('timeout')).toEqual({
-      errorType: 'non_error', exception: { name: 'string', message: 'timeout' },
+      errorType: 'non_error', exception: { name: 'string', message: 'timeout' }, invocation: expect.any(Object),
+    });
+  });
+
+  it('names the invocation and the isolate a failure happened in', async () => {
+    const facts = await runInvocation(
+      { trigger: 'queue', operation: 'registry_metadata_delivery', workItemId: 'message-1' },
+      async () => readRuntimeFailureFacts(new Error('failed')),
+    );
+    expect(facts.invocation).toMatchObject({
+      isolateId: expect.stringMatching(/^[0-9a-f]{16}$/u),
+      trigger: 'queue',
+      operation: 'registry_metadata_delivery',
+      workItemId: 'message-1',
     });
   });
 

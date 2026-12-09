@@ -24,6 +24,7 @@ export function loadConsentedBrowserSentry(
     const loadIfConsented = () => {
       if (!preference.readErrorReportingPreference().enabled || initialized || loading !== null) return;
       let skippedForNoConsent = false;
+      // eslint-disable-next-line daoyuan-isolate/settled-isolate-state -- runs only in a browser document, which has no request lifetime.
       loading = loadInitializer()
         .then((initialize) => {
           if (!preference.readErrorReportingPreference().enabled) {

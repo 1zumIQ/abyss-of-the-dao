@@ -11,7 +11,13 @@ import type * as SentryBrowser from '@sentry/browser';
 import { readTavernVersions } from '../host-operations/tavern-frame';
 import { createHostFailureReport, type HostFailureReport } from '../host-operations/report';
 import { createHostTraceId } from '../host-operations/scope';
-import { WORKSHOP_TAVERN_RUNTIME_KEY, type WorkshopTavernRuntimeRegistration } from './contracts';
+import {
+  WORKSHOP_FAILURE_REPORTER_KEY,
+  forwardToWorkshopFailureReporter,
+  readForwardedFailureId,
+  type WorkshopFailureReporterBridge,
+} from '../host-operations/failure-channel';
+import type { WorkshopTavernRuntimeRegistration } from './contracts';
 import { z } from 'zod';
 
 import { readTavernWorkload, type TavernWorkloadFocus } from './host-workload';
@@ -32,7 +38,7 @@ let loading: Promise<void> | null = null;
 const sanitizedEvents = new WeakMap<object, number>();
 
 const consentEpochTag = 'daoyuan.internal_consent_epoch';
-const bridgeKey = Symbol.for('daoyuan.workshop.tavern.sentry-reporter.v1');
+const bridgeKey = WORKSHOP_FAILURE_REPORTER_KEY;
 export type WorkshopTavernFailureDiagnostics = Readonly<Record<string, unknown>> & Readonly<{
   diagnostic?: WorkshopTavernFailureDiagnostic;
   partial?: boolean;
@@ -59,8 +65,7 @@ function workloadFocus(diagnostics: unknown): TavernWorkloadFocus | undefined {
   const entry = packageId !== undefined && entryId !== undefined ? { packageId, entryId } : null;
   return regexIds.length === 0 && entry === null ? undefined : { regexIds, entry };
 }
-type ReporterBridge = (operation: string, error: unknown, actionId?: string, diagnostics?: WorkshopTavernFailureDiagnostics) => void;
-let ownedBridge: ReporterBridge | null = null;
+let ownedBridge: WorkshopFailureReporterBridge | null = null;
 
 function removeOwnedBridge(): void {
   if (ownedBridge === null) return;
@@ -95,11 +100,13 @@ export function configureWorkshopTavernSentryReporter(
   configuredEnvironment = environment;
   configuredRelease = registration.releaseId;
   if (nextDsn !== null) {
-    const bridge: ReporterBridge = (operation, error, actionId, diagnostics) => {
+    const bridge: WorkshopFailureReporterBridge = (operation, error, actionId, diagnostics) => {
       if (!consentEnabled) return;
       reportWorkshopTavernErrorToSentry(createHostFailureReport({
         operation,
-        traceId: actionId ?? createHostTraceId(),
+        // A surface without an action forwards the ID it printed, so its copied
+        // report and this event share `daoyuan.failure_id`.
+        traceId: actionId ?? readForwardedFailureId(diagnostics) ?? createHostTraceId(),
         ...(actionId === undefined ? {} : { actionId }),
         error,
         ...(diagnostics === undefined ? {} : { diagnostics }),
@@ -227,25 +234,19 @@ async function loadSentry(dsn: string): Promise<void> {
 }
 
 /**
- * The bootstrap bundle has no SDK. It forwards to the installed controller
- * through this shipped v1 call shape, which an older or newer controller reads.
+ * The bootstrap bundle has no SDK. It runs in a script frame and forwards to
+ * the controller installed on its Tavern page through the shipped v1 bridge,
+ * with the trace its Console line and notice print.
  */
 function forwardToControllerBridge(report: HostFailureReport): void {
   if (!mayUseControllerBridge) return;
-  try {
-    if (Reflect.get(globalThis, WORKSHOP_TAVERN_RUNTIME_KEY) === undefined) return;
-    const bridge: unknown = Reflect.get(globalThis, bridgeKey);
-    if (typeof bridge === 'function') {
-      (bridge as ReporterBridge)(
-        report.operation,
-        report.error,
-        report.actionId,
-        report.diagnostics as WorkshopTavernFailureDiagnostics | undefined,
-      );
-    }
-  } catch {
-    // An old controller or malformed bridge leaves diagnostics local.
-  }
+  forwardToWorkshopFailureReporter(window, {
+    operation: report.operation,
+    error: report.error,
+    failureId: report.traceId,
+    ...(report.actionId === undefined ? {} : { actionId: report.actionId }),
+    ...(report.diagnostics === undefined ? {} : { diagnostics: report.diagnostics }),
+  });
 }
 
 /**

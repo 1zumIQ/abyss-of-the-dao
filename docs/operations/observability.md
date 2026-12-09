@@ -39,8 +39,11 @@ producer follows the [failure reporting contract](../decisions/2026-12-08-failur
   `daoyuan.stage`, `daoyuan.reason`, `daoyuan.outcome` and
   `daoyuan.render_digest` when known, beside
   their existing `workshop.*` and `wiki.*` tags. Tavern events set
-  `daoyuan.failure_id` to the host trace its Console line and the Character
-  Creator's copied report print, and `daoyuan.action_id` to the Workshop action.
+  `daoyuan.failure_id` to the host trace that the Console line and the failing
+  surface print (the connection modal, the bootstrap notice, the Character
+  Creator panel and its copied report, the Term Widget's Console line), and
+  `daoyuan.action_id` to the Workshop action. See
+  [Tavern surfaces without an SDK](#tavern-surfaces-without-an-sdk).
 - **The owner names the operation.** Shared transports report under the
   caller's subsystem and fixed operation (`sendWorkshopMutation` requires
   `report`) and record the query-free `endpoint`, status and Ray ID.
@@ -241,6 +244,34 @@ keeps five causes. These are `REPORTED_FAILURE_LIMITS` from
 and every other reporter of a failure chain uses too. The browser
 keeps at most 30 request/navigation breadcrumbs; DOM and console breadcrumb
 collection are disabled. Default automatic PII collection remains disabled.
+
+### Tavern surfaces without an SDK
+
+Only the Workshop controller holds a Tavern Sentry client, and only it receives
+consent, from the authenticated Workshop iframe while a session is connected.
+The bootstrap, Character Creator and Term Widget bundles carry no SDK and no
+consent source. They hand reportable failures to the controller through its
+shipped v1 bridge, `Symbol.for('daoyuan.workshop.tavern.sentry-reporter.v1')`
+on the Tavern page (`@daoyuan/tavern-runtime/host-operations`:
+`createSurfaceFailureReporter`, `forwardToWorkshopFailureReporter`). The call
+shape stays `(operation, error, actionId?, diagnostics?)`; the surface adds the
+host trace it printed as `diagnostics.failureId`, and a controller that reads it
+reports under that trace, so `daoyuan.failure_id` equals the ID the surface
+shows. An older controller ignores the field, reports under its own trace and
+keeps the surface's ID in the `diagnostics` context. Without a controller, or
+without consent, nothing leaves the page; the surface still shows its ID and its
+Console line still prints `[trace=<id>]`.
+
+| Surface | Reported | Shown to the user | Operation tag |
+| --- | --- | --- | --- |
+| Connection-failure modal | The connection scope's failure (Console + event) | Failure ID field and **Copy details**: failure ID, stage, reason, code, release, capabilities, browser, cause chain | `connection` stage names, such as `frame_startup` |
+| Bootstrap notice | The `bootstrap` failure, forwarded from the script frame | The failure ID in the notice; clicking it copies the same facts and closes it, and a denied clipboard leaves a persistent warning that repeats the ID | `bootstrap` |
+| Character Creator | `isReportableCreatorFailure` failures: host failures and unexpected errors; expected checks, rules and storage outcomes stay local | **Failure ID** beside the outcome; the copied report's `trace` line | `character_creator_<operation>`; `diagnostics.creatorBuildId` names the Creator build |
+| Term Widget | `term widget install` (term index fetch, status, JSON, schema, timeout) and `term widget loader` (runtime load or registration) failures; cancellations are not failures | The Console line's trace | `term_widget_install`, `term_widget_loader` |
+
+The event's `release` is the controller's Scripts release, which can differ from
+the surface's build; the Creator's `creatorBuildId` and copied `build.id` name
+its own.
 
 ### Bounded workload context
 
@@ -671,6 +702,99 @@ There is no separate `workshop.failure` span around console writes. Such a span
 measured logging time, not the failed operation. Failure IDs, safe classifications
 and the deepest failed phase's `error.durationMs` remain in the existing structured
 log. Correlate that log with operation spans using its invocation and trace IDs.
+
+### Runtime terminations
+
+When Cloudflare ends an invocation for its memory, CPU or wall-time limit, no
+application code runs: no `catch`, `finally` or failure record. The record has
+to exist before the termination. Findings from the Production terminations of
+December 2026 and a local workerd check:
+
+**What the platform keeps.**
+
+- The invocation event: `$workers.outcome` (`exceededMemory`, `exceededCpu`,
+  `exceededWallTime`, `canceled`), `$workers.cpuTimeMs`, `$workers.wallTimeMs`,
+  `$workers.entrypoint`, `$workers.eventType`, `$workers.scriptVersion.id`,
+  `$metadata.requestId` and `$metadata.traceId`. Its trigger identity is the
+  request URL, the Workflow `$workers.instanceId`, the Durable Object
+  `$workers.durableObjectId`, or the Queue `$workers.event.queue` and
+  `$workers.event.batchSize`. RPC invocations list only method names
+  (`$workers.event.rpcMethods.*`, such as `run`, `runStep` and `do`), never a
+  step name or argument.
+- A native `Worker exceeded memory limit.` log and a Workers Issue with the same
+  `$metadata.requestId`.
+- **Every log the invocation wrote before it ended.** A Script Review Workflow
+  invocation that ended with `exceededMemory` on December 3 still carries its
+  earlier `script_review.classifier_call` record.
+- **Co-residence only by timing.** No log, Tail Worker event or trace names the
+  isolate. Ending an isolate ends all of its invocations at once: on December 3
+  at 06:53:57.822 UTC a publication Workflow `run` ended with `exceededMemory`
+  and its in-flight `WorkshopPublicationStepEntrypoint.runStep` (12 s CPU) ended
+  `canceled` at the same millisecond. A shared end time is strong evidence but
+  not proof, and work that finished earlier, for example a request that filled
+  an isolate cache, leaves no such trace. `exceededCpu` and `exceededWallTime`
+  end only the one invocation; the rest of the isolate keeps running.
+- **No heap figure.** In workerd `process.memoryUsage()` returns zeros, and
+  `performance.memory` and `measureUserAgentSpecificMemory()` do not exist, so a
+  heap watermark cannot be recorded. Memory per operation is measured offline,
+  as #705 and #707 did.
+- Traces fill the gap only when sampled: Production samples 10%, and the
+  December 3 publication termination has no spans.
+
+**What the Workers now record.** `@daoyuan/monitoring/invocation` gives each
+isolate a random `isolateId` on its first observed invocation and lists the
+invocations it is running:
+
+- Background entry points announce themselves with one
+  `daoyuan.invocation.start` record: Workflow `run` replays (`trigger:
+  workflow`), every Workflow step callback (`workflow_step`, with the step
+  name, Workflow instance, work item and attempt), publication step RPCs
+  (`rpc`), Queue batches (the queue, the message when the batch has one, and
+  the batch size), Cron passes, Agent alarms (the attempt the Agent is
+  addressed by) and the Wiki catalog pointer alarm and page refresh. A step
+  callback reaches the Worker over RPC, outside the async context of the `run`
+  that declared it (checked in workerd), so each step binds its identity with
+  `markWorkflowStep`.
+- Fetch invocations write no start record: Workers Logs already has their URL,
+  and one record per request would add about 2.8 million Workers Logs events a
+  week across the Wiki and Workshop. They are still listed as in flight until
+  their Response is returned. The week to December 8 had about 5,000 background
+  invocations, plus one start record per executed Workflow step.
+- `traceOperation`, and through it `runFailurePhase`, lists the application
+  operation each invocation is running. No log is written for it.
+- Every failure record carries `invocation`: the isolate ID and age, the
+  invocation's trigger, operation, work item and running operations, and up to
+  eight other invocations in flight in the isolate with their path or
+  operation, work item and age. Workshop's `workshop.failure` records add it
+  beside `exception`; records that spread `readRuntimeFailureFacts` (Wiki,
+  notifications, applause, auth, IP badge) include it. A Redis deadline missed
+  because another request held the CPU (#695) now names that request.
+- Worker Sentry events carry the `daoyuan.isolate_id` tag and the same
+  `invocation` context.
+
+An invocation the runtime canceled never runs its cleanup, so the list drops an
+entry once it has run longer than its trigger allows (5 minutes for a fetch, 15
+for RPC, Queue, Cron and alarms, 30 for Workflow runs and steps) and keeps at
+most 256. Records list the most recently started invocations first, so a
+leftover entry never crowds out the ones running alongside.
+
+**Finding the operation of a terminated invocation.**
+
+1. Find the terminations: `$workers.outcome` starts with `exceeded`, with
+   `$metadata.requestId`, `$workers.entrypoint` and the timestamp.
+2. Its operation: events with that `$metadata.requestId` and `event =
+   daoyuan.invocation.start`. `invocation.operation`, `.workItemId`,
+   `.executionId` and `.attempt` name the work; `invocation.coResident` lists
+   what else the isolate was running when it started.
+3. Its isolate: events with the same `invocation.isolateId` in the minutes
+   before the termination, which are the other invocations' start and failure
+   records. Fetch invocations write no record unless they fail; find them as
+   invocation events ending at the termination's timestamp with outcome
+   `canceled`, and in the `invocation.coResident` lists of the records above.
+4. Sentry: `daoyuan.isolate_id:<id>`.
+
+A Workflow invocation that has a start record but none for a step ended in its
+`run` code or in platform bookkeeping between steps (#861).
 
 ### Expected Response Store misses in R2 spans
 
@@ -1168,6 +1292,7 @@ event back from Sentry. Old events cannot acquire context from a later code chan
 | Tavern timeout | Search `workshop.action_id` for both runtimes; host method, timeout/elapsed time, final stage/field/reason, `partial`, capture coverage and host versions. `tavern_workload` includes all loaded applicable regex/script source counts even if ownership scanning timed out early. |
 | Large input or batch failure | Owner counts, browser client and Tavern version contexts remain visible; oversized input excerpts/collections have explicit truncation totals, with no duplicate full input or automatic attachment. |
 | Consent revoked before delivery | No browser/Tavern event or attachment leaves the transport, including an already queued report. |
+| Tavern surface failure (modal, bootstrap, Creator, Term Widget) | `daoyuan.failure_id` equals the ID the surface shows and its Console `trace`; `daoyuan.operation` names the surface; a malformed forwarded ID is replaced by the controller's own trace. |
 
 For example, filter by `daoyuan.failure_id:<uuid>`,
 `daoyuan.action_id:<action-id>` or `daoyuan.work_item_id:<publication-id>`

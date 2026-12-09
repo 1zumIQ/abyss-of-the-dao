@@ -4,6 +4,7 @@ import { WorkerEntrypoint } from 'cloudflare:workers';
 import { NonRetryableError } from 'cloudflare:workflows';
 import * as Sentry from '@sentry/cloudflare';
 import { z } from 'zod';
+import { runInvocation } from '@daoyuan/monitoring/invocation';
 
 import {
   projectPublicationWorkflowError,
@@ -159,7 +160,21 @@ class WorkshopPublicationStepEntrypointBase extends WorkerEntrypoint<CloudflareE
    */
   async runStep(request: PublicationStepRequest): Promise<PublicationStepResult> {
     registerWorkshopObservability();
-    return executePublicationStep(request);
+    // Validated by the step itself; the start record takes only bounded labels.
+    const { operation, identity, attempt } = (
+      typeof request === 'object' && request !== null ? request : {}
+    ) as Partial<PublicationStepRequest>;
+    return runInvocation(
+      {
+        trigger: 'rpc',
+        operation: typeof operation === 'string' ? operation : 'publication_step',
+        executionId: identity?.executionId,
+        workItemId: identity?.workItemId,
+        attempt,
+      },
+      () => executePublicationStep(request),
+      { announce: true },
+    );
   }
 }
 

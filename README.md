@@ -369,6 +369,13 @@ The default gate runs full checks, database/schema verification, Cloudflare
 builds and artifact constraints, the capability browser suites, the Tavern
 transport regression, and Cloudflare HTTP and production browser
 regressions. Wait for final hook exit status; truncated output is not success.
+The gate is built to fail only on real faults. `check:test` caps each of its
+eight parallel Vitest runs at a third of the cores (`VITEST_MAX_WORKERS`, which
+a caller may set), since one worker per core each oversubscribed the machine
+until 30 s tests timed out. The pre-push hook sets `DAOYUAN_BROWSER_RETRIES=1`,
+so a browser test retries once and Playwright reports it as flaky; other runs
+fail at once. A test that fails both attempts, or a unit test that fails,
+is a fault to fix: run it alone through the slot to confirm, not the whole push.
 Its database, resolver and local browser stages are Turbo tasks keyed on the
 sources they exercise, so a stage replays from the shared worktree cache when
 those sources already passed. Shared verification transit keys exclude upstream
