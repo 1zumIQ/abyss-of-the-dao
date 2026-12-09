@@ -16,13 +16,22 @@ const IDENTITY = {
 };
 
 describe('Discord avatar proxy', () => {
-  it('cancels a provider request that outlasts its deadline and names the step', async () => {
+  it.each([
+    ['sends no headers', false],
+    ['sends headers and then stalls its body', true],
+  ])('times out a provider that %s and cancels its request', async (_case, headers) => {
     const test = makeTestRunner();
     const signals: AbortSignal[] = [];
-    // The provider never answers; only the deadline can end the request.
     const fetchImpl = vi.fn<typeof fetch>((_input, init) => {
-      signals.push(init!.signal!);
-      return new Promise<Response>(() => undefined);
+      const signal = init!.signal!;
+      signals.push(signal);
+      if (!headers) return new Promise<Response>(() => undefined);
+      // The body ends only when the request is aborted.
+      return Promise.resolve(new Response(new ReadableStream({
+        start(controller) {
+          signal.addEventListener('abort', () => controller.error(signal.reason), { once: true });
+        },
+      }), { status: 200, headers: { 'Content-Type': 'image/webp' } }));
     });
     const proxy = createDiscordAvatarProxy({ 'Cache-Control': 'private, no-store' }, test.runner);
     const pending = proxy(IDENTITY, fetchImpl).catch((error: unknown) => error);
@@ -33,7 +42,8 @@ describe('Discord avatar proxy', () => {
 
     const error = await pending;
     expect(error).toBeInstanceOf(DiscordProviderError);
-    expect(error).toMatchObject({ request: 'avatar', reason: 'timeout' });
+    // Failure reports record the error type; a timeout keeps the platform's name.
+    expect(error).toMatchObject({ request: 'avatar', reason: 'timeout', name: 'TimeoutError' });
     expect(signals[0]?.aborted).toBe(true);
     await test.dispose();
   });
