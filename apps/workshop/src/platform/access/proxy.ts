@@ -86,7 +86,8 @@ const REGISTRY_ARTIFACT_READ_PATH = /^\/workshop\/api\/registry\/packages\/[^/]+
 
 // These documents contain no projection. Only Production's published APIs are public.
 const CONSUMER_ENTRY_PREVIEW_SHELL_PATH = /^\/workshop\/embed\/packages\/[^/]+\/releases\/[^/]+\/entries\/[^/]+\/?$/u;
-const CONSUMER_PREVIEW_READ_PATH = /^\/workshop\/api\/registry\/(?:opening-directory|packages\/[^/]+\/releases\/[^/]+\/entries\/[^/]+\/preview)$/u;
+// The trailing slash matches the Proxy matcher, which skips both spellings.
+const CONSUMER_PREVIEW_READ_PATH = /^\/workshop\/api\/registry\/(?:opening-directory|packages\/[^/]+\/releases\/[^/]+\/entries\/[^/]+\/preview)\/?$/u;
 
 function isPathOrDescendant(pathname: string, root: string): boolean {
   return pathname === root || pathname.startsWith(`${root}/`);

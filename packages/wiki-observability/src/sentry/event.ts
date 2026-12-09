@@ -13,10 +13,12 @@ function contextField(context: unknown, key: string): unknown {
  */
 export function sanitizeWikiSentryEvent(event: ErrorEvent): ErrorEvent {
   const runtimeFailure = sentryRuntimeFailureKind(event);
-  const tags = event.tags ?? {};
-  const wiki = event.contexts?.wiki;
-  return redactSentryEventUrlQueries({
-    ...event,
+  const redacted = redactSentryEventUrlQueries(event);
+  const tags = redacted.tags ?? {};
+  // Tags are not redacted: read the correlation values from the redacted context.
+  const wiki = redacted.contexts?.wiki;
+  return {
+    ...redacted,
     ...(runtimeFailure === undefined || event.fingerprint === undefined ? {} : {
       fingerprint: [...event.fingerprint, runtimeFailure],
     }),
@@ -32,5 +34,5 @@ export function sanitizeWikiSentryEvent(event: ErrorEvent): ErrorEvent {
       }),
       'daoyuan.app': 'wiki',
     },
-  });
+  };
 }

@@ -90,6 +90,7 @@
     "tsrs": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
-    "webcrack": "catalog:"
+    "webcrack": "catalog:",
+    "fast-check": "catalog:"
   }
 }

@@ -66,6 +66,15 @@ type WorkshopClientWatermarkContext = Readonly<{
 
 export type WorkshopClientFailureContext = Omit<WorkshopFailureContext, 'boundary' | 'level'>;
 
+/** A value whose prototype lookup throws (a hostile Proxy) is not an Error. */
+function isError(value: unknown): value is Error {
+  try {
+    return value instanceof Error;
+  } catch {
+    return false;
+  }
+}
+
 function capturedErrorFor(error: unknown): unknown {
   return typeof error === 'object' && error !== null ? capturedErrors.get(error) ?? error : error;
 }
@@ -81,7 +90,7 @@ export function reportWorkshopClientFailure(
   const localFailureId = reportCaughtWorkshopBrowserFailure(error, context, options.logToConsole !== false);
   if (typeof error === 'object' && error !== null) reportedErrors.add(error);
   const capturedError = capturedErrorFor(options.capture ?? error);
-  if (typeof error === 'object' && error !== null && capturedError instanceof Error && capturedError !== error) {
+  if (typeof error === 'object' && error !== null && capturedError !== error && isError(capturedError)) {
     capturedErrors.set(error, capturedError);
   }
   void failureChannel.capture(

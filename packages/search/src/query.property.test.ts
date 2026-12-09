@@ -6,6 +6,7 @@ import {
   normalizeSearchQuery,
   searchHighlightTerms,
 } from '@daoyuan/search/query';
+import { derivePinyinQuery } from '@daoyuan/search/query/pinyin';
 import {
   createCatalogSearchRanker,
   type SearchHit,
@@ -122,6 +123,55 @@ describe('search query and ranking invariants', () => {
         },
       ),
       { numRuns: 200, seed: 20261245 },
+    );
+  });
+});
+
+const TONE_MARKS: Readonly<Record<string, string>> = {
+  a: 'āáǎà', e: 'ēéěè', i: 'īíǐì', o: 'ōóǒò', u: 'ūúǔù', ü: 'ǖǘǚǜ',
+};
+const syllableArb = fc.record({
+  syllable: fc.constantFrom('xi', 'an', 'lin', 'ruo', 'you', 'lü', 'nü', 'zhong', 'e'),
+  tone: fc.integer({ min: 0, max: 4 }),
+  upper: fc.boolean(),
+});
+const separatorArb = fc.constantFrom('', ' ', "'", '’');
+
+/** A syllable with its first vowel marked for `tone` (0 for none). */
+function marked(syllable: string, tone: number): string {
+  if (tone === 0) return syllable;
+  const index = Array.from(syllable).findIndex((letter) => letter in TONE_MARKS);
+  return index === -1 ? syllable : `${syllable.slice(0, index)}${TONE_MARKS[syllable[index]!]![tone - 1]}${syllable.slice(index + 1)}`;
+}
+
+describe('pinyin query derivation', () => {
+  it('derives the toneless syllables whatever tone marks, case and separators the query uses', () => {
+    fc.assert(
+      fc.property(fc.array(fc.tuple(syllableArb, separatorArb), { minLength: 1, maxLength: 4 }), (parts) => {
+        const query = parts.map(([{ syllable, tone, upper }, separator], index) => {
+          const written = marked(syllable, tone);
+          return `${index === 0 ? '' : separator}${upper ? written.toUpperCase() : written}`;
+        }).join('');
+        const compact = parts.map(([{ syllable }]) => syllable.replaceAll('ü', 'v')).join('');
+        expect(derivePinyinQuery(query)).toEqual({ compact, useInitials: compact.length >= 2 });
+      }),
+      { numRuns: 200, seed: 20261225 },
+    );
+  });
+
+  // Open counterexample: a tone number before a separator rejects the query.
+  // Minimal: 'xi1 xi' derives null, while 'xi1xi', 'xi xi' and 'xī xi' derive
+  // 'xixi'. Separators must sit between letters, and a digit is not one.
+  it.fails('derives the toneless syllables when each syllable carries a tone number', () => {
+    fc.assert(
+      fc.property(fc.array(fc.tuple(syllableArb, separatorArb), { minLength: 1, maxLength: 4 }), (parts) => {
+        const query = parts.map(([{ syllable, tone }, separator], index) => (
+          `${index === 0 ? '' : separator}${syllable}${tone === 0 ? '' : tone}`
+        )).join('');
+        const compact = parts.map(([{ syllable }]) => syllable.replaceAll('ü', 'v')).join('');
+        expect(derivePinyinQuery(query)).toEqual({ compact, useInitials: compact.length >= 2 });
+      }),
+      { numRuns: 200, seed: 20261226 },
     );
   });
 });
