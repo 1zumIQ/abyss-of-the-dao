@@ -1,7 +1,13 @@
 /** @vitest-environment jsdom */
 
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
+import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
+import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
+import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
+import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { translate, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
 import { LocaleProvider } from '@daoyuan/i18n/react';
@@ -14,7 +20,7 @@ import {
 } from '../state';
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { DraftRevisionConflictError } from '../failures';
-import { WorkshopAuthoringApiError } from '../api/request';
+import { requestData, WorkshopAuthoringApiError } from '../api/request';
 import { messages as authoringMessages } from '../messages';
 import { AutosaveStatus } from './AutosaveStatus';
 import { messages } from './messages';
@@ -194,6 +200,49 @@ describe('AutosaveStatus reload-required failures', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.getByRole('button', { name: label() })).toBeEnabled();
+  });
+});
+
+describe('AutosaveStatus failure send', () => {
+  /** Copy owned by @daoyuan/ui's diagnostics disclosure, whose catalog isn't exported. */
+  const diagnostics = 'Diagnostics';
+
+  afterEach(() => {
+    // Unmount first: the switch follows the stored preference.
+    cleanup();
+    writeErrorReportingPreference(false);
+    vi.unstubAllGlobals();
+  });
+
+  it('sends a failed save under the diagnostic ID its details show', async () => {
+    const failureId = '01890d57-02d8-7cc1-98a1-1234567890ab';
+    const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
+    setWorkshopClientRemoteReporter(reporter);
+    // The save goes through the authoring request client, which reports a server failure.
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      schemaVersion: 1, data: { code: 'DRAFT_DATA_INVALID', message: 'private detail' },
+    }), { status: 503, headers: { 'X-DaoYuan-Failure-Id': failureId } })));
+    render(<DiagnosticsUploadAvailability available>
+      <DraftEditorProvider draftId="draft-1" revision={1}>
+        <EditableSections saveBasic={async () => {
+          await requestData('/workshop/api/drafts/draft-1/basic', z.unknown(), { method: 'PATCH' });
+          throw new Error('expected the save to fail');
+        }} saveReadme={async (_value, revision) => ({ revision, changed: false })} />
+        <AutosaveStatus />
+      </DraftEditorProvider>
+    </DiagnosticsUploadAvailability>);
+    fireEvent.click(screen.getByRole('button', { name: 'Modify basic information' }));
+    fireEvent.click(screen.getByRole('button', { name: t('autosavestatus.saveChangesNow') }));
+    fireEvent.click(await screen.findByRole('button', { name: t('autosavestatus.viewSaveFailureDetails') }));
+    const details = await screen.findByRole('dialog', { name: t('autosavestatus.saveDidNotComplete') });
+    fireEvent.click(within(details).getByText(diagnostics, { selector: 'summary' }));
+
+    await act(async () => { fireEvent.click(within(details).getByRole('switch', { name: diagnostics })); });
+
+    expect(details).toHaveTextContent(failureId);
+    await waitFor(() => expect(reporter.reports.at(-1)?.failure).toMatchObject({
+      failureId, subsystem: 'authoring', operation: 'authoring_request', endpoint: '/workshop/api/drafts/draft-1/basic',
+    }));
   });
 });
 

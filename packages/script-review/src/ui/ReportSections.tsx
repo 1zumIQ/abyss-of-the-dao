@@ -10,6 +10,7 @@ import type { ScriptReviewAgentRouting } from '@daoyuan/script-review/domain/rep
 import type { ScriptReviewReportBody } from '@daoyuan/script-review/domain/report-view';
 import { Badge } from '@daoyuan/ui/badge';
 import { CopyDiagnosticsButton } from '@daoyuan/ui/diagnostics';
+import { formatWorkshopFailureDetails } from '@daoyuan/workshop-observability/support';
 
 import { scriptReviewMessages } from './messages';
 import { NO_IMAGES, RISK_BADGES, Section, useScoreFormat } from './ReportParts';
@@ -17,6 +18,23 @@ import { ScriptCodeReview } from './ScriptCodeReview';
 import { presentScriptReviewFailure } from './failure-presentation';
 
 type BodyProps = Readonly<{ body: ScriptReviewReportBody }>;
+
+/**
+ * The canonical report of a recorded analysis failure, then the stage's own
+ * English diagnostic, which the record keeps safe to share. A server record
+ * carries no browser error, so it is copied but never sent.
+ */
+function failureReport(failure: ScriptReviewFailureDataV1): string {
+  return [
+    formatWorkshopFailureDetails({
+      operation: 'run_script_review_analysis',
+      stage: failure.stage,
+      reason: failure.retryable ? 'retryable' : 'not_retryable',
+      code: failure.code,
+    }),
+    `Diagnostic: ${failure.safeMessage}`,
+  ].join('\n');
+}
 
 export function FailureNotice({ failure }: Readonly<{ failure: ScriptReviewFailureDataV1 }>) {
   const t = useTranslations(scriptReviewMessages);
@@ -30,13 +48,7 @@ export function FailureNotice({ failure }: Readonly<{ failure: ScriptReviewFailu
         {' · '}
         {failure.retryable ? t('failure.retryable') : t('failure.notRetryable')}
       </p>
-      <CopyDiagnosticsButton label={t('details.copyDiagnostics')} report={[
-        'DaoYuan script analysis failure',
-        `code: ${failure.code}`,
-        `stage: ${failure.stage}`,
-        `retryable: ${failure.retryable}`,
-        `diagnostic: ${failure.safeMessage}`,
-      ].join('\n')} />
+      <CopyDiagnosticsButton label={t('details.copyDiagnostics')} report={failureReport(failure)} />
     </div>
   );
 }

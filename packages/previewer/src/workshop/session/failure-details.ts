@@ -23,6 +23,8 @@ export function workshopPreviewUiFailureDetails(
       ? {}
       : { packageId: error.packageId, entryId: error.entryId ?? null }),
     profileViolation: error.profileViolation ?? null,
+    ...(error.occurredAt === undefined ? {} : { occurredAt: error.occurredAt }),
+    ...(error.upload === undefined ? {} : { upload: error.upload }),
     ...(error.evidence === undefined ? {} : { evidence: error.evidence }),
     ...(error.evidenceOmission === undefined ? {} : { evidenceOmission: error.evidenceOmission }),
   };

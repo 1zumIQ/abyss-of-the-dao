@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
+import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { FailureDetails } from './FailureDetails';
@@ -80,6 +83,46 @@ describe('Workshop failure details', () => {
   it('does not display unvalidated private strings or a fabricated reference', () => {
     render(<FailureDetails failureId="private-token" code="https://private.example/token" stage="Cookie: private" reason="https://private.example/token" field="private worldbook name" providerStatus={999} durationMs={NaN} budgetMs={-1} />);
     expect(screen.queryByText(diagnosticsCopy.summary)).not.toBeInTheDocument();
+  });
+
+  it('leaves the report out of server markup, so a browser reference cannot break hydration', () => {
+    const markup = renderToString(<FailureDetails failureId={failureId} code="SOURCE_BINDING_INVALID" occurredAt={0} />);
+
+    expect(markup).not.toContain(failureId);
+  });
+
+  describe('per-failure send', () => {
+    afterEach(() => {
+      // Unmount first: the switch follows the stored preference.
+      cleanup();
+      writeErrorReportingPreference(false);
+    });
+
+    it('sends the failure in view when the user turns diagnostics on', async () => {
+      const upload = vi.fn(async () => 'sent' as const);
+      render(<DiagnosticsUploadAvailability available>
+        <FailureDetails failureId={failureId} code="STALE_DECISION" upload={upload} />
+      </DiagnosticsUploadAvailability>);
+      fireEvent.click(screen.getByText(diagnosticsCopy.summary, { selector: 'summary' }));
+
+      await act(async () => { fireEvent.click(screen.getByRole('switch', { name: diagnosticsCopy.summary })); });
+      await act(async () => { await Promise.resolve(); });
+
+      expect(upload).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+      ['the deployment cannot report', false, async () => 'sent' as const],
+      ['the failure cannot be sent', true, undefined],
+    ])('offers no switch when %s', (_case, available, upload) => {
+      render(<DiagnosticsUploadAvailability available={available}>
+        <FailureDetails failureId={failureId} code="STALE_DECISION" upload={upload} />
+      </DiagnosticsUploadAvailability>);
+      fireEvent.click(screen.getByText(diagnosticsCopy.summary, { selector: 'summary' }));
+
+      expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: diagnosticsCopy.copy })).toBeEnabled();
+    });
   });
 
   describe('stale data', () => {

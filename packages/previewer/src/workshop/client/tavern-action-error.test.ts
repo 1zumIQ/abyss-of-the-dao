@@ -282,7 +282,7 @@ describe('Tavern action failure presentation', () => {
     expect(workshopTavernStateOutcome(error)).toBe(outcome);
     expect(presentWorkshopTavernActionError(action, error)).toMatch(guidance);
     expect(formatWorkshopLocalPreviewFailureDetails([{ code: 'fixture', outcome }]))
-      .toContain(`Outcome：${outcome}`);
+      .toContain(`Outcome: ${outcome}`);
   });
 });
 
@@ -384,7 +384,7 @@ describe('Tavern write completion from host v8 evidence', () => {
     const report = formatWorkshopLocalPreviewFailureDetails([{
       code: 'partial-apply', outcome: workshopTavernStateOutcome(error), hostEvidence: error.evidence,
     }]);
-    expect(report).toContain(`Outcome：${outcome}`);
+    expect(report).toContain(`Outcome: ${outcome}`);
     expect(report).toContain(`Tavern write completion: ${completion}`);
     expect(report).toContain('Tavern final verification: mismatch, slot managed-worldbook');
   });
@@ -438,7 +438,7 @@ describe('Tavern write completion from host v8 evidence', () => {
       outcome: workshopTavernStateOutcome(partialConfirmed),
       hostEvidence: partialConfirmed.evidence,
     }]);
-    expect(report).toContain('Outcome：partially-written');
+    expect(report).toContain('Outcome: partially-written');
     expect(report).toContain('Tavern write completion: partial-confirmed');
     expect(report).toContain('Tavern write 2: managed-worldbook conflict-not-applied (3 ms)');
     expect(formatWorkshopLocalPreviewFailureDetails([{ code: 'partial-apply', hostEvidence: null }]))
@@ -681,7 +681,7 @@ describe('Worldbook cache conflict presentation and diagnostics', () => {
       outcome: workshopTavernStateOutcome(preflightConflict),
       hostEvidence: preflightConflict.evidence,
     }]);
-    expect(report).toContain('Outcome：not-modified');
+    expect(report).toContain('Outcome: not-modified');
     expect(report).toContain('Tavern write completion: not-submitted (0 of 0 writes confirmed)');
     expect(report).toContain('Tavern Worldbook cache conflict: cached 101 entries, persisted 102 entries');
     expect(report).toContain('Tavern Worldbook cache difference 1: book level: field extensions (changed)');

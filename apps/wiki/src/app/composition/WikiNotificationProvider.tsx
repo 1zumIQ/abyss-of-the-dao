@@ -7,14 +7,24 @@ import {
 } from '@daoyuan/notifications/ui/notification-center';
 
 import { useAuth } from '@daoyuan/auth/wiki/client';
-import { reportWikiClientFailure } from '@daoyuan/wiki-observability/client';
+import {
+  formatWikiFailureReport,
+  reportWikiClientFailure,
+  wikiClientFailureHandle,
+} from '@daoyuan/wiki-observability/client';
 
-/** Unexpected notification request failures, under the server record's ID when it sent one. */
+/**
+ * Unexpected notification request failures, under the server record's ID when
+ * it sent one. A failure the center shows keeps that ID for its copied report
+ * and its per-failure send.
+ */
 const notificationFailureReporting: NotificationFailureReporting = {
   report: (error) => reportWikiClientFailure(error, `notifications_${error.operation}`, {
     ...(error.failureId === null ? {} : { failureId: error.failureId }),
     details: { stage: error.stage, code: error.code, httpStatus: error.status },
   }).failureId,
+  handle: (error) => wikiClientFailureHandle(error, `notifications_${error.operation}`),
+  format: formatWikiFailureReport,
 };
 
 export function WikiNotificationProvider({

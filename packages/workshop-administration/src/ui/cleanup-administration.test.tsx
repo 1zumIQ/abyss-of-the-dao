@@ -1,10 +1,15 @@
 /** @vitest-environment jsdom */
 
 import { translate, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';
+import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
+import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
+import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
+import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 
 import {
   workshopPrivateObjectCleanupReprocessResponseCodec,
@@ -136,14 +141,15 @@ describe('ScriptReviewReportCleanupSection', () => {
     const failureId = '0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10';
     const onReadModelChanged = vi.fn(async () => undefined);
 
-    async function conflictedRetry() {
+    /** `canReport`: whether the deployment can send diagnostics, as the Workshop shell declares it. */
+    async function conflictedRetry(canReport = false) {
       fetchMutation.mockResolvedValueOnce(new Response(JSON.stringify({
         schemaVersion: 1,
         data: { code: 'CLEANUP_STATE_CONFLICT', message: 'Private cleanup diagnostic' },
       }), { status: 409, headers: { 'X-Workshop-Failure-Id': failureId } }));
-      render(<LocaleProvider initialLocale="en"><ScriptReviewReportCleanupSection
-        items={[item]} onReadModelChanged={onReadModelChanged}
-      /></LocaleProvider>);
+      render(<LocaleProvider initialLocale="en"><DiagnosticsUploadAvailability available={canReport}>
+        <ScriptReviewReportCleanupSection items={[item]} onReadModelChanged={onReadModelChanged} />
+      </DiagnosticsUploadAvailability></LocaleProvider>);
       await retry();
       await screen.findByText(translate(sharedMessages, 'en', 'conflictmessages.cleanupStateChangedRefreshAndRetry'));
     }
@@ -167,6 +173,33 @@ describe('ScriptReviewReportCleanupSection', () => {
       expect(screen.queryByText('Private cleanup diagnostic')).not.toBeInTheDocument();
     });
 
+    describe('diagnostics sending', () => {
+      afterEach(() => {
+        // Unmount first: the switch follows the stored preference.
+        cleanup();
+        writeErrorReportingPreference(false);
+      });
+
+      it('keeps a conflict the transport does not report copy-only, even with diagnostics on', async () => {
+        writeErrorReportingPreference(true);
+        await conflictedRetry(true);
+
+        fireEvent.click(screen.getByText(diagnosticsCopy.summary, { selector: 'summary' }));
+
+        expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: diagnosticsCopy.copy.en })).toBeVisible();
+      });
+
+      it('offers no switch when the deployment cannot send diagnostics', async () => {
+        await conflictedRetry(false);
+
+        fireEvent.click(screen.getByText(diagnosticsCopy.summary, { selector: 'summary' }));
+
+        expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: diagnosticsCopy.copy.en })).toBeVisible();
+      });
+    });
+
     it('rewords the notice when the active locale changes', async () => {
       await conflictedRetry();
       fireEvent.click(screen.getByText(diagnosticsCopy.summary));
@@ -177,6 +210,36 @@ describe('ScriptReviewReportCleanupSection', () => {
       expect(screen.getByRole('button', { name: diagnosticsCopy.copy.zh })).toBeVisible();
       expect(screen.queryByText('Private cleanup diagnostic')).not.toBeInTheDocument();
       expect(fetchMutation).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe('when the retry fails on the server', () => {
+    const failureId = '6f1d2c3b-4a59-4e68-8d7c-1b2a3c4d5e6f';
+
+    afterEach(() => {
+      // Unmount first: the switch follows the stored preference.
+      cleanup();
+      writeErrorReportingPreference(false);
+    });
+
+    it('sends the failure under the diagnostic ID its report shows when diagnostics are turned on', async () => {
+      const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
+      setWorkshopClientRemoteReporter(reporter);
+      fetchMutation.mockResolvedValueOnce(new Response(JSON.stringify({
+        schemaVersion: 1,
+        data: { code: 'SERVICE_UNAVAILABLE', message: 'Private cleanup diagnostic' },
+      }), { status: 503, headers: { 'X-Workshop-Failure-Id': failureId } }));
+      render(<LocaleProvider initialLocale="en"><DiagnosticsUploadAvailability available>
+        <ScriptReviewReportCleanupSection items={[item]} />
+      </DiagnosticsUploadAvailability></LocaleProvider>);
+      await retry();
+      fireEvent.click(await screen.findByText(diagnosticsCopy.summary, { selector: 'summary' }));
+      expect(screen.getByText(new RegExp(`Diagnostic ID: ${failureId}`, 'u'))).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('switch', { name: diagnosticsCopy.summary }));
+
+      await waitFor(() => expect(reporter.reports).toHaveLength(1));
+      expect(reporter.reports[0]?.failure).toMatchObject({ failureId, subsystem: 'administration', operation: 'reprocess_cleanup' });
     });
   });
 

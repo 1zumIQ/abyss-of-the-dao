@@ -4,6 +4,7 @@ export default {
   packageEntries: {
     runtimeKind: (key) => key === './sentry' || key === './sentry-error-data' || key === './redaction'
       || key === './browser-failure-channel' || key === './request-lifetime' || key === './failure-limits' || key === './failure-reference'
+      || key === './failure-report'
       || key === './expected-rejection' || key === './production-readiness-secret'
       ? 'browser-safe'
       : key.startsWith('./browser-sentry') || key === './error-reporting-preference' ? 'client' : 'server',
@@ -19,6 +20,7 @@ export default {
     },
   ],
   allowedEdges: {
+    'monitoring.failure-report': ['monitoring.failure-limits'],
     'monitoring.failure-phase': ['monitoring.failure-limits', 'monitoring.invocation', 'monitoring.redaction', 'monitoring.tracing'],
     'monitoring.response-lifecycle': ['monitoring.failure-phase'],
     'monitoring.tracing': ['monitoring.expected-rejection', 'monitoring.invocation', 'monitoring.redaction'],

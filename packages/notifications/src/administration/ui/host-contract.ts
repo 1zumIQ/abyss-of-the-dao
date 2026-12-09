@@ -1,5 +1,7 @@
 import type { ComponentType, ReactNode } from 'react';
 
+import type { DiagnosticsUpload } from '@daoyuan/ui/diagnostics-upload';
+
 /** Where a request stopped: in transport, while reading the response, on a rejection or an unusable result. */
 export type NotificationAdministrationFailureStage = 'not-sent' | 'transport' | 'response' | 'rejected' | 'result';
 
@@ -14,12 +16,21 @@ export type NotificationAdministrationFailureFacts = Readonly<{
 
 /** Copyable facts of a failed request, as the delivery presents them. */
 export type NotificationAdministrationFailureDetails = Readonly<{
+  /** The reference: the diagnostic ID the copied report and any uploaded event share. */
   failureId?: string | null;
+  /** The response's server failure ID, when it differs from the reference. */
+  serverFailureId?: string | null;
   code?: string | null;
   operation?: string | null;
   stage?: string | null;
   httpStatus?: number | null;
   outcome?: string | null;
+  /** When the failure was first described, in epoch milliseconds. */
+  occurredAt?: number | null;
+  /** The failed request's error, whose cause chain the report lists by names and codes. */
+  error?: unknown;
+  /** Sends this failure under the reference once the user turns diagnostics on. */
+  upload?: DiagnosticsUpload | null;
 }>;
 
 /**
@@ -82,10 +93,17 @@ export type NotificationAdministrationHost = Readonly<{
   FailureDetails: ComponentType<NotificationAdministrationFailureDetails>;
   /** Identity of the signed-in session; management state resets when it changes. */
   useSessionKey(): string | null;
-  /** Request failure facts as copyable details, per the delivery's shared presenter. */
-  describeFailure(facts: NotificationAdministrationFailureFacts, operation: string): NotificationAdministrationFailureDetails;
+  /**
+   * A failed request as copyable details, per the delivery's shared presenter. `failure` is the
+   * request's error itself, so the delivery can attach the per-failure send that uploads it under
+   * the details' reference; it is the same object for every render of one failure.
+   */
+  describeFailure(failure: NotificationAdministrationFailureFacts & Error, operation: string): NotificationAdministrationFailureDetails;
   /** The delivery's failure ID on a response, for correlation. */
   readFailureId(headers: Headers): string | null;
-  /** Records an unavailable request; the page already shows the failure. */
-  reportFailure(error: Error, context: Readonly<{ failureId?: string }>): void;
+  /**
+   * Records an unavailable request; the page already shows the failure. `error` is the object later
+   * handed to `describeFailure` and the data failure states.
+   */
+  reportFailure(error: NotificationAdministrationFailureFacts & Error, context: Readonly<{ failureId?: string }>): void;
 }>;

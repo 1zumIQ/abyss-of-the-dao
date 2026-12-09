@@ -151,7 +151,7 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
 
     expect(packageId).toHaveLength(128);
     expect(formatWorkshopLocalPreviewFailureDetails([workshopPreviewUiFailureDetails(result.ui!.error)]))
-      .toContain(`Package：${packageId}`);
+      .toContain(`Package: ${packageId}`);
   });
 
   it('reports a distinct code for each concrete package plan rejection', () => {
@@ -457,7 +457,7 @@ describe('unsupported browser presentation', () => {
     const result = classifyWorkshopPreviewFailure(error);
 
     expect(formatWorkshopLocalPreviewFailureDetails([workshopPreviewUiFailureDetails(result.ui!.error)]))
-      .toContain('Reason：Worker:WebAssembly');
+      .toContain('Reason: Worker:WebAssembly');
     expect(result.report?.error).toBe(error);
     expect(result.report?.projection).toMatchObject({
       code: 'BROWSER_CAPABILITIES_MISSING',
