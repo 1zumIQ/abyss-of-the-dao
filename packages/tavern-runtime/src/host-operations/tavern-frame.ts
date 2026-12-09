@@ -147,7 +147,7 @@ export interface TavernFrame {
 
   // SillyTavern globals.
   registerSlashCommand(command: TavernSlashCommand): SlashCommandRegistration;
-  toast(level: 'error' | 'warning', message: string, title: string, options: Readonly<Record<string, unknown>>): void;
+  toast(level: 'error' | 'warning' | 'success', message: string, title: string, options: Readonly<Record<string, unknown>>): void;
 
   // SillyTavern HTTP API through the Tavern page's fetch; see findTavernHttpWindow.
   fetchCharacters(options?: TavernRequestOptions): Promise<unknown>;
@@ -360,7 +360,7 @@ export function connectTavernFrame(
         ? 'registered'
         : 'not-registered';
     },
-    toast: (level: 'error' | 'warning', message: string, title: string, options: Readonly<Record<string, unknown>>) => {
+    toast: (level: 'error' | 'warning' | 'success', message: string, title: string, options: Readonly<Record<string, unknown>>) => {
       showTavernToast(frameWindow, level, message, title, options);
     },
 

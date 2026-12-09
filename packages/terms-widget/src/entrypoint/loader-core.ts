@@ -1,5 +1,6 @@
 import {
   createHostOperationScope,
+  createSurfaceFailureReporter,
   readHostFailure,
   snapshotTavernHelperGlobals,
   waitForHostState,
@@ -19,6 +20,11 @@ import type {
 } from './runtime';
 
 const DEFAULT_RUNTIME_READY_TIMEOUT_MS = 20_000;
+/** Loader failures, such as a runtime that never registers, print and report one trace. */
+const loaderFailureReporter = createSurfaceFailureReporter({
+  label: 'DaoYuan Term Widget',
+  start: () => globalThis.window,
+});
 const RUNTIME_READY_POLL_INTERVAL_MS = 50;
 
 export type TermWidgetLoaderTarget = 'current-window' | 'parent-tavern';
@@ -131,7 +137,7 @@ export async function loadTermWidget({
     ...defaultDependencies,
     ...dependencyOverrides,
   };
-  const lifetime = createHostOperationScope({ operation: 'term widget loader' });
+  const lifetime = createHostOperationScope({ operation: 'term widget loader', reporter: loaderFailureReporter });
   const endWithFrame = (event: PageTransitionEvent): void => {
     lifetime.end('disposed');
     if (!event.persisted) return;

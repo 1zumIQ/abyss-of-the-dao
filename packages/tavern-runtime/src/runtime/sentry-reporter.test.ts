@@ -394,6 +394,76 @@ describe('Tavern Sentry reporter', () => {
     }
   });
 
+  /** A surface frame below the Tavern page that holds the controller, such as the Creator's message iframe. */
+  function childFrameOfPage(): Window {
+    return { parent: globalThis } as unknown as Window;
+  }
+
+  it('reports a surface failure under the trace its Console line and panel print', async () => {
+    const { createSurfaceFailureReporter } = await import('../host-operations/failure-channel');
+    const { createHostOperationScope } = await import('../host-operations/scope');
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    reporter.configureWorkshopTavernSentryReporter(dsn, registration);
+    reporter.setWorkshopTavernReportingConsent(true);
+    const surface = createSurfaceFailureReporter({
+      label: 'DaoYuan Character Creator',
+      surface: 'character creator',
+      start: childFrameOfPage,
+      diagnostics: () => ({ creatorBuildId: '0123456789abcdef' }),
+    });
+    createHostOperationScope({ operation: 'opening start', reporter: surface }).fail(new Error('Tavern rejected the write'));
+
+    await waitForMessages(['Tavern rejected the write']);
+    const printed = /\[trace=([0-9a-f]{32})\]/u.exec(String(errors.mock.calls[0]?.[0]))?.[1];
+    expect(printed).toBeDefined();
+    const event = sentSentryEvent(delivery.envelopes[0]!);
+    expect(event.tags).toMatchObject({
+      'daoyuan.failure_id': printed,
+      'daoyuan.operation': 'character_creator_opening_start',
+      'workshop.trace_id': printed,
+      'daoyuan.app': 'scripts',
+      'daoyuan.runtime': 'tavern',
+    });
+    expect(event.contexts?.diagnostics).toMatchObject({ creatorBuildId: '0123456789abcdef' });
+  });
+
+  it('reports a bootstrap failure from its script frame under the trace its notice shows', async () => {
+    const bootstrap = reporter;
+    vi.resetModules();
+    const controller = await import('./sentry-reporter');
+    try {
+      controller.configureWorkshopTavernSentryReporter(dsn, registration);
+      controller.setWorkshopTavernReportingConsent(true);
+      bootstrap.reportWorkshopTavernErrorToSentry(createHostFailureReport({
+        operation: 'bootstrap',
+        traceId: '0123456789abcdef0123456789abcdef',
+        error: new Error('controller did not load'),
+      }));
+      await waitForMessages(['controller did not load']);
+      expect(sentSentryEvent(delivery.envelopes[0]!).tags).toMatchObject({
+        'daoyuan.failure_id': '0123456789abcdef0123456789abcdef',
+        'daoyuan.operation': 'bootstrap',
+      });
+    } finally {
+      controller.configureWorkshopTavernSentryReporter(null, registration);
+    }
+  });
+
+  it('keeps its own trace when a forwarded failure ID is not a host trace', async () => {
+    const { forwardToWorkshopFailureReporter } = await import('../host-operations/failure-channel');
+    reporter.configureWorkshopTavernSentryReporter(dsn, registration);
+    reporter.setWorkshopTavernReportingConsent(true);
+    forwardToWorkshopFailureReporter(childFrameOfPage(), {
+      operation: 'term widget install',
+      error: new Error('index unavailable'),
+      failureId: 'trace with spaces',
+    });
+    await waitForMessages(['index unavailable']);
+    const tags = sentSentryEvent(delivery.envelopes[0]!).tags;
+    expect(tags?.['daoyuan.failure_id']).toMatch(/^[0-9a-f]{32}$/u);
+    expect(tags?.['workshop.trace_id']).toBe(tags?.['daoyuan.failure_id']);
+  });
+
   it('blocks SDK internal bypass events and replayed envelopes', async () => {
     reporter.configureWorkshopTavernSentryReporter(dsn, registration);
     reporter.setWorkshopTavernReportingConsent(true);

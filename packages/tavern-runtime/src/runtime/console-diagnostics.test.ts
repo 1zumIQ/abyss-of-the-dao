@@ -2,12 +2,16 @@
 
 import { describe, expect, it, vi } from 'vitest';
 
+import { WorkshopTavernHostError } from '../host-operations/errors';
 import { createHostFailureReport } from '../host-operations/report';
 import {
+  formatWorkshopTavernFailureReport,
   presentWorkshopTavernFailure,
   workshopTavernFailureReporter,
   WorkshopTavernRuntimeError,
 } from './console-diagnostics';
+
+const trace = '0123456789abcdef0123456789abcdef';
 
 describe('Workshop Tavern failure presentation', () => {
   it('keeps the structured code and complete readable cause chain without a stack', () => {
@@ -18,9 +22,10 @@ describe('Workshop Tavern failure presentation', () => {
     const presentation = presentWorkshopTavernFailure(
       'connection deadline',
       error,
+      trace,
     );
 
-    expect(presentation).toEqual({
+    expect(presentation).toMatchObject({
       code: 'connection-timeout',
       operation: 'connection deadline',
       details: [
@@ -35,17 +40,51 @@ describe('Workshop Tavern failure presentation', () => {
     const error = new Error('circular failure');
     Object.defineProperty(error, 'cause', { value: error });
 
-    expect(presentWorkshopTavernFailure('frame loading', error)).toEqual({
+    expect(presentWorkshopTavernFailure('frame loading', error, trace)).toMatchObject({
       code: 'runtime-error',
       operation: 'frame loading',
       details: 'Error: circular failure\nCaused by: [circular cause]',
     });
   });
 
+  it('carries the failure ID and the reason its Console report classifies', () => {
+    const error = new WorkshopTavernRuntimeError('connection-timeout', {
+      cause: new WorkshopTavernHostError('host-operation-timeout', 'Tavern host read timed out'),
+    });
+
+    expect(presentWorkshopTavernFailure('frame startup', error, trace)).toMatchObject({
+      failureId: trace,
+      reason: 'host-operation-timeout',
+    });
+  });
+
+  it('copies the failure ID, stage and reason as stable single-line facts', () => {
+    const report = formatWorkshopTavernFailureReport({
+      surface: 'connection',
+      failureId: trace,
+      stage: 'frame startup',
+      reason: 'host-operation-timeout',
+      code: 'connection-timeout',
+      releaseId: '20261019000000-a1b2c3d',
+      facts: { browser: 'Agent\nwith a line break' },
+      details: 'Error: first\nCaused by: second',
+    });
+
+    expect(report.split('\n')).toEqual(expect.arrayContaining([
+      `failureId: ${trace}`,
+      'stage: frame startup',
+      'reason: host-operation-timeout',
+      'code: connection-timeout',
+      'release: 20261019000000-a1b2c3d',
+      'browser: Agent with a line break',
+      'Caused by: second',
+    ]));
+  });
+
   it('preserves an explicitly undefined Error cause', () => {
     const error = new Error('outer failure', { cause: undefined });
 
-    expect(presentWorkshopTavernFailure('frame loading', error)).toEqual({
+    expect(presentWorkshopTavernFailure('frame loading', error, trace)).toMatchObject({
       code: 'runtime-error',
       operation: 'frame loading',
       details: 'Error: outer failure\nCaused by: undefined',

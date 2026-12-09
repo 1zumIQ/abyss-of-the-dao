@@ -9,10 +9,28 @@ import {
 import { WorkshopBootstrapError } from './bootstrap-error';
 import { showWorkshopBootstrapFailure } from './bootstrap-notice';
 
+const reference = { failureId: '0123456789abcdef0123456789abcdef', releaseId: '20261019000000-a1b2c3d' };
+
 function notice(failure: unknown) {
   const error = vi.fn();
-  showWorkshopBootstrapFailure({ toastr: { error } } as unknown as Window, failure);
+  showWorkshopBootstrapFailure({ toastr: { error } } as unknown as Window, failure, reference);
   return error.mock.calls[0]!;
+}
+
+/**
+ * A script frame whose host Toastr renders on the Tavern page: clicks land
+ * there, so the page's clipboard receives the copy.
+ */
+function frameOnTavernPage(writeText: (text: string) => Promise<void>) {
+  const toasts = { error: vi.fn(), success: vi.fn(), warning: vi.fn() };
+  const page = {
+    document: { querySelector: () => ({}) },
+    navigator: { clipboard: { writeText } },
+  } as unknown as Window;
+  Object.assign(page, { parent: page });
+  Reflect.set(page.document, 'defaultView', page);
+  const frame = { toastr: toasts, parent: page } as unknown as Window;
+  return { frame, toasts };
 }
 
 describe('Workshop bootstrap failure notice', () => {
@@ -20,7 +38,7 @@ describe('Workshop bootstrap failure notice', () => {
     const [message, title, options] = notice(new TypeError('<private error payload>'));
     expect(title).toContain('startup error');
     expect(message).toContain('still fails');
-    expect(message).toContain('[DaoYuan Workshop]');
+    expect(message).toContain(reference.failureId);
     expect(message).not.toContain('private error payload');
     expect(options).toMatchObject({ timeOut: 0, closeButton: true, escapeHtml: true });
   });
@@ -53,7 +71,7 @@ describe('Workshop bootstrap failure notice', () => {
     expect(title).toContain('Tavern features unavailable');
     expect(message).toContain('getCurrentCharacterId');
     expect(message).toContain('Tavern Helper');
-    expect(message).toContain('[DaoYuan Workshop]');
+    expect(message).toContain(reference.failureId);
   });
 
   it('names the missing browser features and points to a browser update', () => {
@@ -79,7 +97,7 @@ describe('Workshop bootstrap failure notice', () => {
       { value: 'disposed' },
     )`);
     expect(foreignRealmError).not.toBeInstanceOf(Error);
-    expect(notice(foreignRealmError)).toEqual(notice(new WorkshopRuntimeAdmissionError('disposed')));
+    expect(notice(foreignRealmError).slice(0, 2)).toEqual(notice(new WorkshopRuntimeAdmissionError('disposed')).slice(0, 2));
   });
 
   it('escalates a reason this release does not recognize instead of guessing', () => {
@@ -91,8 +109,44 @@ describe('Workshop bootstrap failure notice', () => {
   });
 
   it('does not replace the original failure when host presentation is unavailable', () => {
-    expect(() => showWorkshopBootstrapFailure({} as Window, new Error('original'))).not.toThrow();
+    expect(() => showWorkshopBootstrapFailure({} as Window, new Error('original'), reference)).not.toThrow();
     expect(() => showWorkshopBootstrapFailure({ toastr: { error() { throw new Error('host'); } } } as unknown as Window,
-      new Error('original'))).not.toThrow();
+      new Error('original'), reference)).not.toThrow();
+  });
+
+  it('copies the failure ID, stage and reason on the Tavern page when the notice is clicked', async () => {
+    const writeText = vi.fn(async (_text: string) => undefined);
+    const { frame, toasts } = frameOnTavernPage(writeText);
+    showWorkshopBootstrapFailure(frame, new WorkshopBootstrapError('controller-timeout', 'Controller did not register'), reference);
+    const [, , options] = toasts.error.mock.calls[0]! as [string, string, { onclick: () => void }];
+
+    options.onclick();
+
+    await vi.waitFor(() => expect(toasts.success).toHaveBeenCalledOnce());
+    const copied = String(writeText.mock.calls[0]?.[0]).split('\n');
+    expect(copied).toEqual(expect.arrayContaining([
+      `failureId: ${reference.failureId}`,
+      'stage: bootstrap',
+      'code: controller-timeout',
+      `release: ${reference.releaseId}`,
+    ]));
+    expect(copied.some((line) => line.startsWith('reason: '))).toBe(true);
+  });
+
+  it('leaves a persistent warning with the ID when the page denies the clipboard', async () => {
+    const denied = Object.assign(new Error('denied'), { name: 'NotAllowedError' });
+    const { frame, toasts } = frameOnTavernPage(async () => { throw denied; });
+    showWorkshopBootstrapFailure(frame, new Error('unexpected'), reference);
+    const [, , options] = toasts.error.mock.calls[0]! as [string, string, { onclick: () => void }];
+
+    // Toastr hides the clicked notice, so the warning must hold the ID itself.
+    options.onclick();
+
+    await vi.waitFor(() => expect(toasts.warning).toHaveBeenCalledOnce());
+    const [message, , warningOptions] = toasts.warning.mock.calls[0]! as [string, string, Record<string, unknown>];
+    expect(message).toContain(reference.failureId);
+    expect(warningOptions).toMatchObject({ timeOut: 0, extendedTimeOut: 0, closeButton: true, tapToDismiss: false });
+    expect(warningOptions).not.toHaveProperty('onclick');
+    expect(toasts.success).not.toHaveBeenCalled();
   });
 });
