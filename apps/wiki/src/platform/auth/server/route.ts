@@ -1,5 +1,10 @@
 import 'server-only';
 
+import * as Data from 'effect/Data';
+import * as Effect from 'effect/Effect';
+
+import { runServerEffect } from '@daoyuan/monitoring/effect';
+
 import { evaluateBrowserWriteAttestation } from '@/platform/http/server';
 
 import {
@@ -28,6 +33,9 @@ type AuthRouteDefinition<RouteRequest extends Request> = Readonly<{
   handler: (request: RouteRequest, context: AuthRouteContext) => Response | Promise<Response>;
 }>;
 
+/** A browser write from another origin: answered before any work, and not a failure to report. */
+class AuthWriteNotAttested extends Data.TaggedError('AuthWriteNotAttested') {}
+
 /** Auth responses are private and uncached unless a route sets its own Cache-Control. */
 function withNoStore(response: Response): Response {
   if (!response.headers.has('Cache-Control')) {
@@ -38,29 +46,42 @@ function withNoStore(response: Response): Response {
 
 /**
  * An Auth route handler with one failure boundary. It checks browser-write
- * attestation, tracks the step each request reaches, logs an unexpected
- * failure with that step and answers it with a correlated 503. Routes keep
- * only their own flow.
+ * attestation, tracks the step each request reaches, and answers a service
+ * failure with a correlated 503. Its core is an Effect named
+ * `wiki.auth.<operation>`: an unattested write is its one declared failure,
+ * answered without a report; a service failure the route names through `fail`
+ * is reported at its step; anything else the route throws is a defect,
+ * reported once at the step it reached. Routes keep only their own flow.
  */
 export function defineAuthRoute<RouteRequest extends Request = Request>(
   definition: AuthRouteDefinition<RouteRequest>,
 ): (request: RouteRequest) => Promise<Response> {
-  return async (request) => {
+  const respond = Effect.fn(`wiki.auth.${definition.operation}`)(function* (
+    request: RouteRequest,
+    context: AuthRouteContext,
+  ) {
     if (definition.attestation === 'browser-write' && !evaluateBrowserWriteAttestation(request).ok) {
-      return withNoStore(definition.forbidden?.(request) ?? authError('FORBIDDEN', 403));
+      return yield* new AuthWriteNotAttested();
     }
+    // The route's flow is Promise code: a rejection it did not answer is a defect.
+    return yield* Effect.promise(async () => definition.handler(request, context));
+  });
+
+  return async (request) => {
     let stage = 'config';
     const fail = (error: unknown): Response => {
       const failureId = logAuthRequestFailure(definition.operation, stage, error);
       return definition.unavailable?.(failureId, request) ?? authServiceUnavailable(failureId);
     };
+    const core = respond(request, { stage: (name) => { stage = name; }, fail }).pipe(
+      Effect.catchTag('AuthWriteNotAttested', () => Effect.sync(() => (
+        definition.forbidden?.(request) ?? authError('FORBIDDEN', 403)
+      ))),
+    );
     try {
-      return withNoStore(await definition.handler(request, {
-        stage: (name) => { stage = name; },
-        fail,
-      }));
-    } catch (error) {
-      return withNoStore(fail(error));
+      return withNoStore(await runServerEffect(core));
+    } catch (defect) {
+      return withNoStore(fail(defect));
     }
   };
 }
