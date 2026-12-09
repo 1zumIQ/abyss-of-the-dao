@@ -10,7 +10,7 @@ import { dual } from 'effect/Function';
 import { causeReport, recordFailureSpans, type CauseFailure } from '@daoyuan/effect-kit/failure';
 import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { recordFailurePhase, recordFailureRun, type FailureKind } from '@daoyuan/monitoring/failure-phase';
-import { traceOperation } from '@daoyuan/monitoring/tracing';
+import { startTracedOperation } from '@daoyuan/monitoring/tracing';
 
 /**
  * The bridge between server Effect code and the failure reporters. A failed
@@ -110,13 +110,15 @@ function recordPhase(cause: Cause.Cause<unknown>, phase: string, durationMs: num
 }
 
 /**
- * The Effect form of `runFailurePhase`: runs `self` as a named phase. A
- * failure records the phase and its elapsed time on the `Clock` (the first,
- * deepest phase wins, as `readFailurePhase` reads it); the phase is an Effect
- * span, so `readFailureSpans` names it; and it runs inside `traceOperation`,
- * so it is a Cloudflare trace span and is listed as the invocation's running
- * operation. Expected rejections and framework control flow leave the span
- * status unset, as with `traceOperation`.
+ * The Effect form of `runFailurePhase`: runs `self` as a named phase, in the
+ * caller's fiber, so interrupting the caller runs the phase's finalizers before
+ * the caller goes on. A failure records the phase and its elapsed monotonic
+ * time on the `Clock` (the first, deepest phase wins, as `readFailurePhase`
+ * reads it); the phase is an Effect span, so `readFailureSpans` names it; and
+ * it is a Cloudflare trace span and the invocation's running operation from
+ * its start until its exit (`startTracedOperation`). Expected rejections and
+ * framework control flow leave the span status unset, as with
+ * `traceOperation`; an interruption is not a failure.
  *
  * ```ts
  * const read = readCurrent(id).pipe(withFailurePhase('registry_current_read'));
@@ -125,29 +127,20 @@ function recordPhase(cause: Cause.Cause<unknown>, phase: string, durationMs: num
 export const withFailurePhase: {
   (phase: string): <A, E, R>(self: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
   <A, E, R>(self: Effect.Effect<A, E, R>, phase: string): Effect.Effect<A, E, R>;
-} = dual(2, <A, E, R>(self: Effect.Effect<A, E, R>, phase: string): Effect.Effect<A, E, R> => {
-  const timed = Effect.flatMap(Clock.currentTimeMillis, (startedAt) => self.pipe(
+} = dual(2, <A, E, R>(self: Effect.Effect<A, E, R>, phase: string): Effect.Effect<A, E, R> => Effect.acquireUseRelease(
+  Effect.map(Clock.monotonicTimeNanos, (startedAt) => ({ startedAt, operation: startTracedOperation(phase) })),
+  ({ startedAt }) => self.pipe(
     Effect.onError((cause) => Effect.flatMap(
-      Clock.currentTimeMillis,
-      (endedAt) => Effect.sync(() => recordPhase(cause, phase, endedAt - startedAt)),
+      Clock.monotonicTimeNanos,
+      (endedAt) => Effect.sync(() => recordPhase(cause, phase, Number(endedAt - startedAt) / 1_000_000)),
     )),
-  )).pipe(Effect.withSpan(phase));
-  return Effect.flatMap(Effect.context<R>(), (services) => Effect.flatten(Effect.promise((signal) => {
-    let exit: Exit.Exit<A, E> | undefined;
-    // `traceOperation` is a callback around a Promise: the phase runs as a
-    // nested fiber with this fiber's services, so its clock and services stay
-    // the caller's, and interrupting the caller interrupts it.
-    return traceOperation(phase, async () => {
-      exit = await Effect.runPromiseExitWith(services)(timed, { signal });
-      const failure = Exit.isFailure(exit) ? causeReport(exit.cause).primary : undefined;
-      // The span records the failure as raised.
-      if (failure !== undefined) throw failure.error;
-    }).then(
-      () => exit!,
-      (error: unknown) => exit ?? Exit.die(error),
-    );
-  })));
-});
+    Effect.withSpan(phase),
+  ),
+  ({ operation }, exit) => Effect.sync(() => {
+    const failure = Exit.isFailure(exit) ? causeReport(exit.cause).primary : undefined;
+    operation.end(failure === undefined ? undefined : { error: failure.error });
+  }),
+));
 
 /**
  * Work an invocation starts and does not wait for, such as a cache write after

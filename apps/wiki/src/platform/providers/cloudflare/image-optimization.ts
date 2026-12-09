@@ -161,8 +161,9 @@ function upstreamImageRequest(assetOrigin: string, assetPath: string, signal: Ab
   });
 }
 
-function elapsedDuration(clock: Clock.Clock, startedAt: number): number {
-  return Math.max(0, Math.round(clock.currentTimeMillisUnsafe() - startedAt));
+/** Elapsed milliseconds on the clock's monotonic time, as `runFailurePhase` measures them. */
+function elapsedDuration(clock: Clock.Clock, startedAt: bigint): number {
+  return Math.max(0, Math.round(Number(clock.monotonicTimeNanosUnsafe() - startedAt) / 1_000_000));
 }
 
 function boundedHeaderValue(value: string | null, maxLength: number): string | null {
@@ -206,7 +207,7 @@ async function readImageSource(
     await body.cancel();
     throw new Error(`Image source exceeds ${MAX_SOURCE_BYTES} bytes`);
   }
-  const bodyStartedAt = clock.currentTimeMillisUnsafe();
+  const bodyStartedAt = clock.monotonicTimeNanosUnsafe();
   telemetry.sourceBodyBytes = 0;
   const observedBody = body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
     transform(chunk, controller) {
@@ -306,7 +307,7 @@ function readSource(
       sourceDeadline.abort(new DOMException(`Image source exceeded ${SOURCE_DEADLINE_MS} ms`, 'TimeoutError'));
     }))));
     // The platform traces the source subrequest; its rejection is the source stage.
-    const sourceFetchStartedAt = clock.currentTimeMillisUnsafe();
+    const sourceFetchStartedAt = clock.monotonicTimeNanosUnsafe();
     const source = yield* Effect.tryPromise({
       try: () => fetch(upstreamImageRequest(assetOrigin, imageRequest.assetPath, sourceDeadline.signal)),
       // The platform's rejection stays as raised.
