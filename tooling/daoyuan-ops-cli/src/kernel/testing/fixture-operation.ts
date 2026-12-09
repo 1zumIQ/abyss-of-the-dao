@@ -54,12 +54,15 @@ export default defineOperation(fixtureContract, async (input, context) => {
       // Waits until the test creates the file DAOYUAN_FIXTURE_RELEASE names, then passes.
       await context.steps.run('waiting', () => new Promise<void>((resolvePromise) => {
         const release = context.environment.DAOYUAN_FIXTURE_RELEASE!;
-        // macOS reports no changes under a symlinked path such as /var, so watch the real one.
-        const watcher = watch(realpathSync(dirname(release)), () => {
+        const released = () => {
           if (!existsSync(release)) return;
           watcher.close();
           resolvePromise();
-        });
+        };
+        // macOS reports no changes under a symlinked path such as /var, so watch the real one.
+        const watcher = watch(realpathSync(dirname(release)), released);
+        // The supervisor records the step as started before this runs, so the file may already exist.
+        released();
       }));
       return { status: 'passed' };
   }

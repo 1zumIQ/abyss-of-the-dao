@@ -2,7 +2,7 @@ import { failed } from '@daoyuan/cli/operation';
 import type { CloudflareAccountCredentials } from '@daoyuan/cli/target';
 import { z } from 'zod';
 
-import { fetchWithin } from '../../kernel/waiting';
+import { fetchWithin, type Waiting } from '../../kernel/waiting';
 
 /**
  * The Workers KV and Workflows REST calls the `wiki` commands
@@ -68,32 +68,51 @@ export function createWikiCloudflareClient(options: Readonly<{
   credentials: CloudflareAccountCredentials;
   namespaceId: string;
   signal: AbortSignal;
+  /** Runs the request deadlines; tests pass a test clock. */
+  runner?: Waiting['runner'];
 }>): WikiCloudflareClient {
   const { accountId, apiToken } = options.credentials;
   const namespace = `${API_BASE_URL}/accounts/${accountId}/storage/kv/namespaces/${encodeURIComponent(options.namespaceId)}`;
 
-  async function send(operation: string, url: string, init: RequestInit = {}): Promise<Response> {
+  /**
+   * Sends a request and reads its response with `read`, both within the
+   * request deadline, so a body that stalls is cut off with the request.
+   */
+  async function exchange<A>(
+    operation: string,
+    url: string,
+    init: RequestInit,
+    read: (response: Response) => Promise<A>,
+  ): Promise<A> {
     const headers = new Headers(init.headers);
     headers.set('authorization', `Bearer ${apiToken}`);
+    const requestFailed = (error: unknown) => failed(`Cloudflare ${operation} request failed: ${(error as Error).name}`, { cause: error });
     try {
-      return await fetchWithin((signal) => fetch(url, { ...init, signal, headers }), {
-        signal: options.signal,
-        timeoutMs: REQUEST_TIMEOUT_MS,
-        waitedFor: `Cloudflare ${operation} request`,
-      });
+      return await fetchWithin(async (signal) => {
+        let response: Response;
+        try {
+          response = await fetch(url, { ...init, signal, headers });
+        } catch (error) {
+          throw requestFailed(error);
+        }
+        return read(response);
+      }, { signal: options.signal, timeoutMs: REQUEST_TIMEOUT_MS, waitedFor: `Cloudflare ${operation} request`, runner: options.runner });
     } catch (error) {
-      throw failed(`Cloudflare ${operation} request failed: ${(error as Error).name}`, { cause: error });
+      // The deadline's own failure carries the platform's TimeoutError name.
+      throw (error as Error).name === 'TimeoutError' ? requestFailed(error) : error;
     }
   }
 
-  async function json(operation: string, url: string, init?: RequestInit) {
-    const response = await send(operation, url, init);
-    let body: unknown;
-    try {
-      body = await response.json();
-    } catch {
-      body = undefined;
-    }
+  async function json(operation: string, url: string, init: RequestInit = {}) {
+    const { response, body } = await exchange(operation, url, init, async (response) => {
+      let read: unknown;
+      try {
+        read = await response.json();
+      } catch {
+        read = undefined;
+      }
+      return { response, body: read };
+    });
     const envelope = envelopeSchema.safeParse(body);
     if (!response.ok || !envelope.success || !envelope.data.success) {
       const messages = envelope.success
@@ -119,10 +138,11 @@ export function createWikiCloudflareClient(options: Readonly<{
       return keys;
     },
     async getValue(key) {
-      const response = await send('KV read', `${namespace}/values/${encodeURIComponent(key)}`);
-      if (response.status === 404) return null;
-      if (!response.ok) throw failed(`Cloudflare KV read of ${key} failed (HTTP ${response.status})`);
-      return response.text();
+      return exchange('KV read', `${namespace}/values/${encodeURIComponent(key)}`, {}, async (response) => {
+        if (response.status === 404) return null;
+        if (!response.ok) throw failed(`Cloudflare KV read of ${key} failed (HTTP ${response.status})`);
+        return response.text();
+      });
     },
     async putBulk(pairs, metadata) {
       const batches = bulkBatches(pairs.map(({ key, value }) => ({ key, value, metadata })));
