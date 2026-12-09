@@ -293,6 +293,18 @@ function settle(state: 'entering' | 'dismissed'): void {
   const root = document.documentElement;
   root.setAttribute(APP_ENTRANCE_ATTRIBUTE, state);
   // Evaluation runs only while the overlay is mounted, so its slot is set here.
+  armSettledClear();
+}
+
+/**
+ * Clears a settled entrance's document state once its window has passed. An
+ * overlay that unmounts within the window clears its slot, so the next overlay
+ * to mount re-arms the clear for a state it finds still settled.
+ */
+function armSettledClear(): void {
+  const root = document.documentElement;
+  const state = root.getAttribute(APP_ENTRANCE_ATTRIBUTE);
+  if (state !== 'entering' && state !== 'dismissed') return;
   clearAfterSettle?.arm(APP_ENTRANCE_WINDOW_MS, () => {
     if (root.getAttribute(APP_ENTRANCE_ATTRIBUTE) !== state) return;
     for (const name of APP_ENTRANCE_CLEARED_ATTRIBUTES) root.removeAttribute(name);
@@ -590,6 +602,7 @@ export function AppEntranceOverlay({
   useEffect(() => {
     hydrated = true;
     clearAfterSettle = settleWindow;
+    armSettledClear();
     queueEvaluation();
     return () => {
       hydrated = false;
