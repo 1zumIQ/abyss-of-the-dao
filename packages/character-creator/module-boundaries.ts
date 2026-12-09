@@ -24,6 +24,17 @@ export default {
       'tavern-runtime.host-operations',
       'schema.canonical-json',
       'schema.versioned-envelope',
+      'effect-kit.timer-port',
     ],
   },
+  entryClosures: [
+    // The creator ships as one IIFE inlined into every installed card, so it
+    // loads no Effect: its timers are TimerPorts. Its source graph is already
+    // held by allowedEdges; this closure keeps the effect package out by check.
+    {
+      entry: 'character-creator',
+      allowedRoots: ['packages'],
+      forbiddenPackages: ['effect'],
+    },
+  ],
 } satisfies WorkspaceBoundaries;

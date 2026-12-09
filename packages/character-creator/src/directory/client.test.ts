@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { encodeOpeningDirectoryBridgeMessage, type OpeningDirectoryBridgeMessageV1 } from '@daoyuan/domain/opening/bridge';
 import { decodeExternalAuthHostCapability, encodeExternalAuthOpenRequest, EXTERNAL_AUTH_FRAME_SOURCE } from '@daoyuan/auth/contracts';
-import { invalidateRegionalAvailability, readCachedRegionalAvailability, REGIONAL_AVAILABILITY_HEADER } from '@daoyuan/embed/host/regional-availability';
+import {
+  DEFAULT_REGIONAL_PROBE_TIMEOUT_MS, invalidateRegionalAvailability, readCachedRegionalAvailability, REGIONAL_AVAILABILITY_HEADER,
+} from '@daoyuan/embed/host/regional-availability';
 import type { OpeningDirectoryV1 } from '@daoyuan/domain/opening/directory';
+import { createVirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
 
 import { ccText, type CreatorMessageKey } from '../i18n';
 import { createOpeningDirectoryClient, type OpeningDirectoryClient } from './client';
@@ -34,7 +37,8 @@ function directory(displayName = '青丘来客'): OpeningDirectoryV1 {
 function createHarness(appOrigin = workshopOrigin) {
   const container = document.createElement('section');
   document.body.append(container);
-  const client = createOpeningDirectoryClient({ workshopOrigin: appOrigin, frameWindow: window });
+  const timers = createVirtualTimers();
+  const client = createOpeningDirectoryClient({ workshopOrigin: appOrigin, frameWindow: window, timers: timers.port });
   clients.push(client);
   const unmount = client.mountAccess(container);
   function currentFrame() {
@@ -60,8 +64,16 @@ function createHarness(appOrigin = workshopOrigin) {
   function message(data: OpeningDirectoryBridgeMessageV1['data'], origin?: string, source?: MessageEventSource | null) {
     post(encodeOpeningDirectoryBridgeMessage(data), origin, source);
   }
+  /** Resolves once the regional probe has settled and the client has created its document. */
+  async function frameReady() {
+    await vi.waitFor(() => { currentFrame(); }, { interval: 1 });
+  }
+  /** Resolves once the client has sent its `count`th load request. */
+  async function loadSent(count: number) {
+    await vi.waitFor(() => { expect(sent.filter(({ message }) => message.data?.type === 'load')).toHaveLength(count); }, { interval: 1 });
+  }
   async function ready() {
-    await vi.advanceTimersByTimeAsync(0);
+    await frameReady();
     observe();
     message({ type: 'ready' });
   }
@@ -74,11 +86,10 @@ function createHarness(appOrigin = workshopOrigin) {
     message({ type: 'result', nonce: correlation.nonce, requestId: correlation.requestId, directoryBytes: JSON.stringify(value) });
   }
 
-  return { client, get iframe() { return currentFrame(); }, container, unmount, sent, post, message, ready, latestLoad, result };
+  return { client, timers, get iframe() { return currentFrame(); }, container, unmount, sent, post, message, frameReady, loadSent, ready, latestLoad, result };
 }
 
 beforeEach(() => {
-  vi.useFakeTimers();
   vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
 });
 afterEach(() => {
@@ -88,7 +99,6 @@ afterEach(() => {
   Reflect.deleteProperty(window, '__TAURITAVERN__');
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-  vi.useRealTimers();
 });
 
 describe('Opening directory client', () => {
@@ -99,7 +109,7 @@ describe('Opening directory client', () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
     const harness = createHarness();
     const load = harness.client.load();
-    await vi.advanceTimersByTimeAsync(0);
+    await harness.frameReady();
     const post = vi.spyOn(harness.iframe.contentWindow!, 'postMessage');
     harness.message({ type: 'ready' }, 'https://untrusted.example');
     harness.message({ type: 'ready' }, workshopOrigin, window);
@@ -134,7 +144,7 @@ describe('Opening directory client', () => {
       data: { ...data, data: { ...data.data, bridgeId: replacement.bridgeId } },
     }));
     expect(open).toHaveBeenCalledTimes(1);
-    expect(vi.getTimerCount()).toBe(0);
+    expect(harness.timers.pending()).toBe(0);
   });
 
   it('keeps one mounted bridge, merges concurrent loads and reuses an already loaded directory', async () => {
@@ -143,7 +153,7 @@ describe('Opening directory client', () => {
     const second = harness.client.load();
     const refreshWhileLoading = harness.client.refresh();
     expect(harness.sent).toHaveLength(0);
-    await vi.advanceTimersByTimeAsync(0);
+    await harness.frameReady();
     expect(harness.iframe.title).toBe(ccText('Workshop preset access'));
     expect(harness.iframe.hidden).toBe(true);
     await harness.ready();
@@ -184,7 +194,7 @@ describe('Opening directory client', () => {
     const initial = harness.client.load();
     await harness.ready(); harness.result(directory()); await initial;
     const refresh = harness.client.refresh();
-    await vi.advanceTimersByTimeAsync(0);
+    await harness.loadSent(2);
     const rejection = expect(refresh).rejects.toMatchObject(directoryFailure('Preset directory validation failed. Current content is unchanged.'));
     const request = harness.latestLoad();
     const invalid = directory('损坏目录');
@@ -201,12 +211,12 @@ describe('Opening directory client', () => {
     const initial = harness.client.load();
     await harness.ready(); harness.result(directory()); await initial;
     const refreshed = harness.client.refresh();
-    await vi.advanceTimersByTimeAsync(0);
+    await harness.loadSent(2);
     expect(harness.sent).toHaveLength(2);
     harness.result(directory('更新后的开局'));
     await expect(refreshed).resolves.toEqual(directory('更新后的开局'));
     const failed = harness.client.refresh();
-    await vi.advanceTimersByTimeAsync(0);
+    await harness.loadSent(3);
     const rejection = expect(failed).rejects.toMatchObject(directoryFailure(UNAVAILABLE));
     harness.message({ ...harness.latestLoad(), type: 'error', code: 'unavailable' });
     await rejection;
@@ -233,7 +243,6 @@ describe('Opening directory client', () => {
     harness.result(directory('旧响应'), beforeLogin);
     expect(harness.client.getSnapshot().status).toBe('loading');
     harness.result(directory());
-    await Promise.resolve();
     expect(harness.client.getSnapshot()).toMatchObject({ status: 'ready', directory: directory() });
     expect(harness.iframe.hidden).toBe(true);
   });
@@ -273,7 +282,7 @@ describe('Opening directory client', () => {
     const denied = expect(harness.client.load()).rejects.toMatchObject({
       message: expect.stringContaining('regional denial from iframe'),
     });
-    await vi.advanceTimersByTimeAsync(0);
+    await harness.frameReady();
     const denial = openingDenial;
     harness.post(denial, 'https://elsewhere.example');
     harness.post(denial, origin, window);
@@ -307,7 +316,7 @@ describe('Opening directory client', () => {
     vi.stubGlobal('fetch', check);
     const harness = createHarness(mainOrigin);
     const denied = harness.client.load().catch(() => undefined);
-    await vi.advanceTimersByTimeAsync(0);
+    await harness.frameReady();
     harness.post(openingDenial);
     await denied;
     await expect(harness.client.load()).rejects.toMatchObject({ message: expect.stringContaining('regional denial from earlier iframe') });
@@ -322,7 +331,7 @@ describe('Opening directory client', () => {
   it('discards a document that reports a load error before readiness', async () => {
     const harness = createHarness();
     const rejected = expect(harness.client.load()).rejects.toMatchObject(directoryFailure(UNAVAILABLE, 'bridge reason transport'));
-    await vi.advanceTimersByTimeAsync(0);
+    await harness.frameReady();
     harness.iframe.dispatchEvent(new Event('error'));
     await rejected;
     expect(harness.container.querySelector('iframe')).toBeNull();
@@ -358,7 +367,7 @@ describe('Opening directory client', () => {
     const initial = harness.client.load();
     await harness.ready(); harness.result(directory()); await initial;
     const refresh = harness.client.refresh();
-    await vi.advanceTimersByTimeAsync(0);
+    await harness.loadSent(2);
     const rejected = expect(refresh).rejects.toMatchObject(directoryFailure(UNAVAILABLE, 'HTTP 403'));
     harness.message({ ...harness.latestLoad(), type: 'error', code: 'unavailable', reason: 'http-status', httpStatus: 403 });
     await rejected;
@@ -371,12 +380,31 @@ describe('Opening directory client', () => {
     const request = harness.client.load();
     const rejected = expect(request).rejects.toMatchObject(directoryFailure(UNAVAILABLE, 'handshake ready'));
     await harness.ready();
-    await vi.advanceTimersByTimeAsync(12_000);
+    harness.timers.advance(12_000);
     expect(harness.client.getSnapshot().status).toBe('loading');
-    await vi.advanceTimersByTimeAsync(33_000);
+    harness.timers.advance(32_999);
+    expect(harness.client.getSnapshot().status).toBe('loading');
+    harness.timers.advance(1);
     await rejected;
     expect(harness.client.getSnapshot()).toMatchObject({ status: 'error', error: { code: 'unavailable' } });
-    expect(vi.getTimerCount()).toBe(0);
+    expect(harness.timers.pending()).toBe(0);
+  });
+
+  it('opens the preset document once an unanswered marker request reaches its deadline on the chosen timers', async () => {
+    const marker = vi.fn<typeof fetch>(() => new Promise(() => {}));
+    vi.stubGlobal('fetch', marker);
+    const harness = createHarness(mainOrigin);
+    const loading = harness.client.load();
+    await vi.waitFor(() => expect(marker).toHaveBeenCalledOnce(), { interval: 1 });
+    harness.timers.advance(DEFAULT_REGIONAL_PROBE_TIMEOUT_MS - 1);
+    expect(harness.container.querySelector('iframe')).toBeNull();
+    harness.timers.advance(1);
+    // Well before the real-time deadline the probe would otherwise keep.
+    await vi.waitFor(() => harness.iframe, { interval: 1, timeout: DEFAULT_REGIONAL_PROBE_TIMEOUT_MS / 4 });
+    expect(marker.mock.calls[0]![1]!.signal!.aborted).toBe(true);
+    await harness.ready();
+    harness.result(directory());
+    await expect(loading).resolves.toEqual(directory());
   });
 
   it('aborts the last marker request on unmount before it can navigate', async () => {
@@ -388,9 +416,9 @@ describe('Opening directory client', () => {
     harness.unmount();
     await rejected;
     expect(signal.aborted).toBe(true);
-    await vi.advanceTimersByTimeAsync(0);
+    // The aborted probe settles and releases its deadline without navigating.
+    await vi.waitFor(() => { expect(harness.timers.pending()).toBe(0); });
     expect(harness.container.querySelector('iframe')).toBeNull();
-    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('unmounts and disposes without accepting later messages or leaving pending work', async () => {
@@ -411,7 +439,7 @@ describe('Opening directory client', () => {
     harness.message({ ...correlation, type: 'result', directoryBytes: JSON.stringify(directory()) }, workshopOrigin, source);
     expect(updates.mock.calls).toHaveLength(count);
     expect(harness.client.getSnapshot().directory).toBeNull();
-    expect(vi.getTimerCount()).toBe(0);
+    expect(harness.timers.pending()).toBe(0);
     await expect(harness.client.load()).rejects.toMatchObject(CLOSED);
   });
 });
