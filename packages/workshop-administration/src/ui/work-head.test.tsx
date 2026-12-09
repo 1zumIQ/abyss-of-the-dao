@@ -1,11 +1,12 @@
 /** @vitest-environment jsdom */
 
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
+import { EffectRunnerProvider } from '@daoyuan/effect-kit/react';
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 
 import { AdministrationPage } from './admin-page';
@@ -54,13 +55,17 @@ function TestLink(props: MobileShellLinkComponentProps) {
   return <a {...props} />;
 }
 
+let test: TestRunner;
+
 function renderWork(pkg: WorkHeadPackage = work) {
   return render(
-    <MobileShell linkComponent={TestLink} menuFooterItems={[]} tabs={[]} title="Workshop">
-      <AdministrationPage entityHead lead="" section="packages" title={pkg.title}>
-        <WorkFrame actionsDisabled={false} current="versions" pkg={pkg} />
-      </AdministrationPage>
-    </MobileShell>,
+    <EffectRunnerProvider runner={test.runner}>
+      <MobileShell linkComponent={TestLink} menuFooterItems={[]} tabs={[]} title="Workshop">
+        <AdministrationPage entityHead lead="" section="packages" title={pkg.title}>
+          <WorkFrame actionsDisabled={false} current="versions" pkg={pkg} />
+        </AdministrationPage>
+      </MobileShell>
+    </EffectRunnerProvider>,
   );
 }
 
@@ -69,17 +74,18 @@ async function openPhoneMenu() {
     within(screen.getByRole('banner')).getByRole('button', { name: t('packagegovernance.moreFor', { title: '青云宗扩展' }) }),
     { button: 0, ctrlKey: false },
   );
-  await flushPendingUpdates();
-  return screen.getByRole('menu');
+  return screen.findByRole('menu');
 }
 
 const writeText = vi.fn(async (_text: string) => undefined);
 
 beforeEach(() => {
+  test = makeTestRunner();
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await test.dispose();
   vi.clearAllMocks();
 });
 
@@ -106,9 +112,8 @@ describe('A work on a phone', () => {
 
     // The item names its target: "Unlist… 青云宗扩展".
     fireEvent.click(within(menu).getByRole('menuitem', { name: `${t('packagegovernance.unlist')} 青云宗扩展` }));
-    await flushPendingUpdates();
 
-    expect(screen.getByRole('textbox', { name: t('packagemoderationaction.unlistingReason') })).toBeInTheDocument();
+    expect(await screen.findByRole('textbox', { name: t('packagemoderationaction.unlistingReason') })).toBeInTheDocument();
   });
 
   it('opens the public page from the menu', async () => {
@@ -126,6 +131,18 @@ describe('A work on a phone', () => {
 
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(packageId));
     expect(await within(screen.getByRole('banner')).findByText(tShared('administrationlist.copied'))).toBeInTheDocument();
+  });
+
+  it('clears the copy confirmation after 1.6 seconds', async () => {
+    renderWork();
+    fireEvent.click(within(await openPhoneMenu()).getByRole('menuitem', { name: COPY_ID }));
+    const banner = within(screen.getByRole('banner'));
+    await banner.findByText(tShared('administrationlist.copied'));
+
+    await act(() => test.advance('1599 millis'));
+    expect(banner.getByText(tShared('administrationlist.copied'))).toBeInTheDocument();
+    await act(() => test.advance('1 millis'));
+    expect(banner.queryByText(tShared('administrationlist.copied'))).not.toBeInTheDocument();
   });
 
   it('offers restoring an unlisted work, which has no public page', async () => {
