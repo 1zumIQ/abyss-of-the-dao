@@ -7,6 +7,10 @@ import type {
 } from '@daoyuan/blob/workshop';
 import { v7 as uuidV7 } from 'uuid';
 
+import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
+
+import { runWorkshopAssetCallWithin } from './deadline';
+
 import {
   deferCommittedCleanupOutbox,
   type WorkshopCleanupOutboxDeferrer,
@@ -36,6 +40,8 @@ type CreateWorkshopImageAssetMaintenanceOptions<Transaction> = Readonly<{
   deferCleanupOutbox?: WorkshopCleanupOutboxDeferrer;
   generateId?: WorkshopImageIdGenerator;
   now?: WorkshopImageClock;
+  /** Runs the deletion check's deadline; tests pass a runner with a virtual clock. */
+  runner?: EffectRunner;
 }>;
 
 export function createWorkshopImageAssetMaintenanceOperations<Transaction>(
@@ -49,6 +55,7 @@ export function createWorkshopImageAssetMaintenanceOperations<Transaction>(
     deferCleanupOutbox,
     generateId = uuidV7,
     now = () => new Date(),
+    runner = liveRunner,
   } = options;
 
   async function deleteBlobAndConfirm(pathname: ServerOwnedBlobPathname) {
@@ -60,9 +67,12 @@ export function createWorkshopImageAssetMaintenanceOperations<Transaction>(
       return { cause, phase: 'blob_delete' as const };
     }
     try {
-      if (await privateStore.head(pathname, {
-        signal: AbortSignal.timeout(DELETE_CONFIRMATION_TIMEOUT_MS),
-      })) {
+      const remaining = await runWorkshopAssetCallWithin(
+        (signal) => privateStore.head(pathname, { signal }),
+        { operation: 'blob_delete_verify', durationMs: DELETE_CONFIRMATION_TIMEOUT_MS },
+        { runner },
+      );
+      if (remaining) {
         throw new WorkshopImageError(
           'PRIVATE_IMAGE_NOT_AVAILABLE',
           'Workshop Blob deletion could not be verified',
