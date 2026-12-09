@@ -12,6 +12,7 @@ import {
   type ConcreteVersionKey,
 } from '@daoyuan/content/versioning';
 import cliProgress from 'cli-progress';
+import * as Effect from 'effect/Effect';
 import pc from 'picocolors';
 import sharp, { type ResizeOptions, type SharpOptions } from 'sharp';
 
@@ -27,6 +28,7 @@ import {
   type VersionedCharacterOverlayMap,
 } from '../build/data-cleaner';
 import { loadExtractionConfig } from '@daoyuan/data/extraction-config';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   inspectStaticImage,
   normalizeStaticWebp,
@@ -62,6 +64,7 @@ import {
   resolveSourceImageLoreTitles,
   type SourceImageEntry,
 } from './portrait-sources';
+import { boundedRequest, retrying, RemoteRequestTimedOut, withRetry } from './remote-request';
 export type { SourceImageEntry } from './portrait-sources';
 import {
   catalogDataPackageRoot,
@@ -285,136 +288,101 @@ function hasReusableManifestEntry(
   );
 }
 
-async function withRetry<T>(
-  operation: () => Promise<T>,
-  contextName: string,
-  retries = 3,
-  delayMs = 1_000,
-): Promise<T> {
-  let attempt = 0;
-  while (true) {
-    try {
-      return await operation();
-    } catch (error) {
-      attempt += 1;
-      if (attempt > retries) throw error;
-      const delay = delayMs * (2 ** (attempt - 1));
-      const totalDelay = delay + Math.random() * 0.2 * delay;
-      console.warn(pc.yellow(
-        `\n⚠ [Retry ${attempt}/${retries}] ${contextName}; retrying in ${
-          Math.round(totalDelay)
-        }ms: ${error instanceof Error ? error.message : String(error)}`,
-      ));
-      await new Promise((resolve) => setTimeout(resolve, totalDelay));
-    }
-  }
-}
-
-async function defaultFetchImage(sourceUrl: string): Promise<Buffer> {
-  return withRetry(async () => {
-    const controller = new AbortController();
-    let idleTimer: ReturnType<typeof setTimeout> | undefined;
-    const resetIdleTimer = () => {
-      clearTimeout(idleTimer);
-      idleTimer = setTimeout(() => {
-        controller.abort(new Error(
-          `Source image response was idle for ${SOURCE_FETCH_IDLE_TIMEOUT_MS}ms`,
-        ));
-      }, SOURCE_FETCH_IDLE_TIMEOUT_MS);
-    };
-    resetIdleTimer();
-    const fetchWithTimeout = (
-      url: URL | string,
-      init: Omit<RequestInit, 'signal'> = {},
-    ) => fetch(url, {
-      ...init,
-      signal: controller.signal,
-    });
-    try {
-      const resolvedSource = await resolveImageProviderSource(sourceUrl, {
-        readText: async (url) => {
-          const response = await fetchWithTimeout(url);
-          if (!response.ok) {
-            throw new Error(
-              `Failed to resolve ${sourceUrl} through ${url.href}: ${
-                response.status
-              } ${response.statusText}`,
-            );
-          }
-          const html = await response.text();
-          resetIdleTimer();
-          return html;
-        },
-      });
-      const response = await fetchWithTimeout(resolvedSource.url, {
-        redirect: resolvedSource.sourceKind === 'managed' ? 'error' : 'follow',
-      });
+/** Downloads a source image; the response may stay idle for at most SOURCE_FETCH_IDLE_TIMEOUT_MS between steps. */
+const fetchSourceImage = Effect.fn('data.image-sync.fetch-source')(function* (sourceUrl: string) {
+  // One signal for every request of the download: an idle step aborts them all.
+  const controller = new AbortController();
+  const idleBounded = <A>(step: () => Promise<A>) => Effect.tryPromise({ try: step, catch: (cause) => cause }).pipe(
+    Effect.timeoutOrElse({
+      duration: SOURCE_FETCH_IDLE_TIMEOUT_MS,
+      orElse: () => {
+        const idle = new RemoteRequestTimedOut({
+          request: 'Source image response', timeoutMs: SOURCE_FETCH_IDLE_TIMEOUT_MS, idle: true,
+        });
+        controller.abort(idle);
+        return Effect.fail(idle);
+      },
+    }),
+  );
+  const fetchWithSignal = (url: URL | string, init: Omit<RequestInit, 'signal'> = {}) => fetch(url, {
+    ...init,
+    signal: controller.signal,
+  });
+  const resolvedSource = yield* idleBounded(() => resolveImageProviderSource(sourceUrl, {
+    readText: async (url) => {
+      const response = await fetchWithSignal(url);
       if (!response.ok) {
         throw new Error(
-          `Failed to download ${sourceUrl} from ${resolvedSource.url.href}: ${
+          `Failed to resolve ${sourceUrl} through ${url.href}: ${
             response.status
           } ${response.statusText}`,
         );
       }
-      if (!response.body) {
-        throw new Error(
-          `Failed to download ${sourceUrl} from ${
-            resolvedSource.url.href
-          }: empty response body`,
-        );
-      }
+      return response.text();
+    },
+  }));
+  const response = yield* idleBounded(() => fetchWithSignal(resolvedSource.url, {
+    redirect: resolvedSource.sourceKind === 'managed' ? 'error' : 'follow',
+  }));
+  if (!response.ok) {
+    return yield* Effect.fail(new Error(
+      `Failed to download ${sourceUrl} from ${resolvedSource.url.href}: ${
+        response.status
+      } ${response.statusText}`,
+    ));
+  }
+  if (!response.body) {
+    return yield* Effect.fail(new Error(
+      `Failed to download ${sourceUrl} from ${
+        resolvedSource.url.href
+      }: empty response body`,
+    ));
+  }
 
-      const reader = response.body.getReader();
-      const chunks: Uint8Array[] = [];
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        chunks.push(value);
-        resetIdleTimer();
-      }
-      return Buffer.concat(chunks);
-    } finally {
-      clearTimeout(idleTimer);
-    }
-  }, `Failed to fetch ${sourceUrl}`);
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  while (true) {
+    const { done, value } = yield* idleBounded(() => reader.read());
+    if (done) break;
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks);
+});
+
+function defaultFetchImage(sourceUrl: string): Promise<Buffer> {
+  return runPromise(retrying(fetchSourceImage(sourceUrl), `Failed to fetch ${sourceUrl}`));
 }
 
-async function defaultCheckExistingObject(url: string): Promise<boolean> {
-  return withRetry(async () => {
-    const response = await fetch(url, {
-      method: 'HEAD',
-      redirect: 'error',
-      signal: AbortSignal.timeout(30_000),
-    });
+function defaultCheckExistingObject(url: string): Promise<boolean> {
+  const inspect = boundedRequest(`Inspecting ${url}`, 30_000, async (signal) => {
+    const response = await fetch(url, { method: 'HEAD', redirect: 'error', signal });
     if (response.status === 404) return false;
     if (!response.ok) {
       throw new Error(`Failed to inspect ${url}: ${response.status} ${response.statusText}`);
     }
     return true;
-  }, `Failed to inspect existing R2 object ${url}`);
+  });
+  return runPromise(retrying(inspect, `Failed to inspect existing R2 object ${url}`));
 }
 
-async function defaultFetchExistingObject(url: string): Promise<Buffer | undefined> {
-  return withRetry(async () => {
-    const head = await fetch(url, {
-      method: 'HEAD',
-      redirect: 'error',
-      signal: AbortSignal.timeout(30_000),
-    });
+function defaultFetchExistingObject(url: string): Promise<Buffer | undefined> {
+  const read = Effect.gen(function* () {
+    const head = yield* boundedRequest(`Inspecting ${url}`, 30_000, (signal) => fetch(url, {
+      method: 'HEAD', redirect: 'error', signal,
+    }));
     if (head.status === 404) return undefined;
     if (!head.ok) {
-      throw new Error(`Failed to inspect ${url}: ${head.status} ${head.statusText}`);
+      return yield* Effect.fail(new Error(`Failed to inspect ${url}: ${head.status} ${head.statusText}`));
     }
-
-    const response = await fetch(url, {
-      redirect: 'error',
-      signal: AbortSignal.timeout(120_000),
+    return yield* boundedRequest(`Verifying ${url}`, 120_000, async (signal) => {
+      const response = await fetch(url, { redirect: 'error', signal });
+      if (!response.ok) {
+        throw new Error(`Failed to verify ${url}: ${response.status} ${response.statusText}`);
+      }
+      return Buffer.from(await response.arrayBuffer());
     });
-    if (!response.ok) {
-      throw new Error(`Failed to verify ${url}: ${response.status} ${response.statusText}`);
-    }
-    return Buffer.from(await response.arrayBuffer());
-  }, `Failed to inspect existing R2 object ${url}`);
+  });
+  return runPromise(retrying(read, `Failed to inspect existing R2 object ${url}`));
 }
 
 async function defaultUploadObject(

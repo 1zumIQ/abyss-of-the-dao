@@ -1,0 +1,62 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
+
+import { boundedRequest, RemoteRequestTimedOut, withRetry } from './remote-request';
+
+let test: TestRunner | undefined;
+
+afterEach(async () => {
+  await test?.dispose();
+  test = undefined;
+  vi.restoreAllMocks();
+});
+
+describe('image tool remote requests', () => {
+  it('retries a failure after one, then two seconds, and resolves with the attempt that succeeds', async () => {
+    test = makeTestRunner();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const operation = vi.fn()
+      .mockRejectedValueOnce(new Error('first'))
+      .mockRejectedValueOnce(new Error('second'))
+      .mockResolvedValueOnce('bytes');
+    const outcome = withRetry(operation, 'Fetching', { runner: test.runner, random: () => 0 });
+
+    expect(await test.nextWakeUp()).toBe(1_000);
+    await test.advance(1_000);
+    expect(await test.nextWakeUp()).toBe(2_000);
+    await test.advance(2_000);
+
+    await expect(outcome).resolves.toBe('bytes');
+    expect(operation).toHaveBeenCalledTimes(3);
+  });
+
+  it('raises the last failure once the retries run out', async () => {
+    test = makeTestRunner();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const last = new Error('still down');
+    const operation = vi.fn().mockRejectedValue(last);
+    const outcome = withRetry(operation, 'Fetching', { runner: test.runner, retries: 1, random: () => 0 })
+      .catch((error: unknown) => error);
+
+    await test.advance(await test.nextWakeUp());
+
+    expect(await outcome).toBe(last);
+    expect(operation).toHaveBeenCalledTimes(2);
+  });
+
+  it('fails an exchange that outlives its deadline and aborts its request', async () => {
+    test = makeTestRunner();
+    let signal: AbortSignal | undefined;
+    const outcome = runPromise(boundedRequest('Listing', 30_000, (handed) => {
+      signal = handed;
+      return new Promise<never>(() => {});
+    }), { runner: test.runner }).catch((error: unknown) => error);
+
+    await test.advance(30_000);
+
+    expect(await outcome).toBeInstanceOf(RemoteRequestTimedOut);
+    expect(signal?.aborted).toBe(true);
+  });
+});
