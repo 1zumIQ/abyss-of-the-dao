@@ -16,6 +16,13 @@ function serverRenderedError(): Error {
   return Object.assign(new Error('An error occurred in the Server Components render.'), { digest: renderDigest });
 }
 
+// The error a route boundary receives when vinext renders the error page
+// itself for an error that stopped the HTML shell: React's production Flight
+// server sends an Error prop without its digest.
+function digestlessServerError(): Error {
+  return new Error('An error occurred in the Server Components render.');
+}
+
 function renderRouteError(error: Error) {
   return render(
     <RouteError
@@ -75,5 +82,17 @@ describe('Workshop route error reporting', () => {
 
     expect(await screen.findByText(/already recorded/iu)).toBeTruthy();
     expect(reporter).not.toHaveBeenCalled();
+  });
+
+  it('reports a server failure that arrives without its digest under a browser ID', async () => {
+    const reporter = vi.fn(async () => true as const);
+    setWorkshopClientRemoteReporter(reporter);
+    renderRouteError(digestlessServerError());
+
+    await openDiagnostics();
+    expect(await screen.findByText(/Diagnostic ID: [0-9a-f-]{36}/u)).toBeTruthy();
+    fireEvent.click(screen.getByRole('switch', { name: 'Diagnostics' }));
+
+    await vi.waitFor(() => expect(reporter).toHaveBeenCalledTimes(1));
   });
 });
