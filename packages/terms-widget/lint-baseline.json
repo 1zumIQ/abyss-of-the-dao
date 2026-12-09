@@ -1,8 +1,0 @@
-{
-  "daoyuan-errors/no-silent-swallow": {
-    "src/entrypoint/embed-frame-evidence.ts": 1,
-    "src/entrypoint/embed-origin-policy.ts": 1,
-    "src/highlighting/dom-applier.ts": 3,
-    "src/highlighting/streaming-controller.ts": 2
-  }
-}

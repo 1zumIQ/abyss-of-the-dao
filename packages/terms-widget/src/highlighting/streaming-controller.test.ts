@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyCommittedSpans } from './dom-applier';
 import {
   createStreamingHighlightController,
+  type StreamingHighlightController,
   type StreamingHighlightControllerOptions,
 } from './streaming-controller';
 import {
@@ -44,12 +45,6 @@ const scanRules = compileScanRules({
   }],
   skip: DEFAULT_AUTO_INSTALL_SCAN_RULES.skip,
 });
-
-async function flush(): Promise<void> {
-  await Promise.resolve();
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  await Promise.resolve();
-}
 
 const tavernEvents = {
   STREAM_TOKEN_RECEIVED: 'stream_token_received',
@@ -156,6 +151,23 @@ function mutation(target: Node, type: 'childList' | 'characterData' = 'childList
   } as MutationRecord;
 }
 
+/**
+ * Waits until the controller has run the snapshot work queued so far. Its
+ * scheduler drains pending message work, then root work, in one pass, so a
+ * mutation on an anonymous probe root queued now is reconciled no earlier than
+ * that work; the probe's highlight proves the earlier work has run. The probe
+ * sits before the chat, so it never becomes the latest eligible root.
+ */
+async function drainScheduledWork(controller: StreamingHighlightController): Promise<void> {
+  const probe = document.createElement('div');
+  probe.className = 'mes_text';
+  probe.textContent = '境界';
+  document.body.prepend(probe);
+  controller.handleMutations([mutation(probe)]);
+  await vi.waitFor(() => expect(probe.querySelector('dao-term')).not.toBeNull());
+  probe.remove();
+}
+
 describe('streaming highlight controller + tavern adapter', () => {
   beforeEach(() => {
     vi.stubGlobal('SillyTavern', undefined);
@@ -177,25 +189,27 @@ describe('streaming highlight controller + tavern adapter', () => {
     const { bridge, listeners } = createBridgeWithListeners();
     streamingMessage(1);
 
+    // Every committed snapshot pass offers its root for enrichment.
+    const committedPass = vi.fn();
     const controller = createController(bridge, {
       widgetId: 'w-stream',
+      stampTerms: committedPass,
     });
 
     // Tokens arrive before the host DOM commit. No highlighting happens during that gap.
     listeners.get('stream_token_received')?.();
-    await flush();
     expect(document.querySelector('dao-term')).toBeNull();
 
     document.querySelector('#message-1 .mes_text')!.textContent = '林雪出现';
     // Simulate host DOM commit after the token event.
     controller.handleMutations([mutation(document.querySelector('#message-1 .mes_text')!)]);
-    await flush();
+    await vi.waitFor(() => expect(committedPass).toHaveBeenCalledOnce());
 
     // Final flush commits remaining unstable matches.
     listeners.get('generation_ended')?.(1);
-    await flush();
-
-    expect(document.querySelector('#message-1 dao-term')?.textContent).toBe('林雪');
+    await vi.waitFor(() => {
+      expect(document.querySelector('#message-1 dao-term')?.textContent).toBe('林雪');
+    });
 
     controller.dispose();
   });
@@ -226,9 +240,9 @@ describe('streaming highlight controller + tavern adapter', () => {
     listeners.get('stream_token_received')?.('林雪说了很久');
     root.textContent = '林雪说了很久';
     controller.handleMutations([mutation(root)]);
-    await flush();
-
-    expect(paint).toHaveBeenCalledWith(1, expect.anything(), [expect.objectContaining({ text: '林雪' })]);
+    await vi.waitFor(() => {
+      expect(paint).toHaveBeenCalledWith(1, expect.anything(), [expect.objectContaining({ text: '林雪' })]);
+    });
     expect(root.querySelector('dao-term')).toBeNull();
 
     // A token arrives before SillyTavern mutates the message DOM. The current
@@ -243,16 +257,14 @@ describe('streaming highlight controller + tavern adapter', () => {
 
     root.textContent = '林雪说了很久以后';
     controller.handleMutations([mutation(root)]);
-    await flush();
-
-    expect(paint).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(paint).toHaveBeenCalledTimes(1));
     expect(clear).not.toHaveBeenCalled();
 
     listeners.get('generation_ended')?.(1);
-    await flush();
-
-    expect(clear).toHaveBeenCalledWith(1);
-    expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
+    await vi.waitFor(() => {
+      expect(clear).toHaveBeenCalledWith(1);
+      expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
+    });
     controller.dispose();
   });
 
@@ -286,11 +298,11 @@ describe('streaming highlight controller + tavern adapter', () => {
     // term is now stable even though the overall message is still streaming.
     root.innerHTML = '<p>旁白林雪</p><p>后续内容</p>';
     controller.handleMutations([mutation(root)]);
-    await flush();
-
-    expect(paint.mock.calls.at(-1)?.[2]).toEqual([
-      expect.objectContaining({ text: '林雪' }),
-    ]);
+    await vi.waitFor(() => {
+      expect(paint.mock.calls.at(-1)?.[2]).toEqual([
+        expect.objectContaining({ text: '林雪' }),
+      ]);
+    });
     controller.dispose();
   });
 
@@ -298,16 +310,19 @@ describe('streaming highlight controller + tavern adapter', () => {
     const { bridge, listeners } = createBridgeWithListeners();
     streamingMessage(1);
     const clear = vi.fn();
+    const paint = vi.fn((
+      _messageId: number,
+      _snapshot: unknown,
+      spans: readonly unknown[],
+    ) => ({
+      status: 'painted' as const,
+      paintedSpanCount: spans.length,
+    }));
     const controller = createController(bridge, {
       widgetId: 'w-mvu-boundary',
       streamPainter: {
         supported: true,
-        paint(_messageId, _snapshot, spans) {
-          return {
-            status: 'painted',
-            paintedSpanCount: spans.length,
-          };
-        },
+        paint,
         clear,
         dispose: vi.fn(),
       },
@@ -317,7 +332,7 @@ describe('streaming highlight controller + tavern adapter', () => {
     listeners.get('stream_token_received')?.('林雪说了很久');
     root.textContent = '林雪说了很久';
     controller.handleMutations([mutation(root)]);
-    await flush();
+    await vi.waitFor(() => expect(paint).toHaveBeenCalledOnce());
 
     expect(root.querySelector('dao-term')).toBeNull();
 
@@ -326,10 +341,10 @@ describe('streaming highlight controller + tavern adapter', () => {
     // the subsequent awaited MESSAGE_RECEIVED listener, so hydration must
     // already happen at this boundary without waiting for MVU's rerender.
     listeners.get('generation_ended')?.(2);
-    await flush();
-
-    expect(clear).toHaveBeenCalledWith(1);
-    expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
+    await vi.waitFor(() => {
+      expect(clear).toHaveBeenCalledWith(1);
+      expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
+    });
 
     controller.dispose();
   });
@@ -351,7 +366,7 @@ describe('streaming highlight controller + tavern adapter', () => {
     document.querySelector('#message-1')!.remove();
 
     listeners.get('generation_ended')?.(1);
-    await flush();
+    await drainScheduledWork(controller);
 
     expect(document.querySelector('#message-2 dao-term')).toBeNull();
 
@@ -373,36 +388,39 @@ describe('streaming highlight controller + tavern adapter', () => {
 
     document.querySelector('#message-2 .mes_text')!.textContent = '林雪来了';
     listeners.get('message_updated')?.(2);
-    await flush();
-
+    await vi.waitFor(() => {
+      expect(document.querySelector('#message-2 dao-term')?.textContent).toBe('林雪');
+    });
     expect(document.querySelector('#message-1 dao-term')).toBeNull();
-    expect(document.querySelector('#message-2 dao-term')?.textContent).toBe('林雪');
 
     document.querySelector('#message-2 .mes_text')!.textContent = '境界体系';
     listeners.get('message_swiped')?.(2);
-    await flush();
-
-    expect(document.querySelector('#message-2 dao-term')?.textContent).toBe('境界体系');
+    await vi.waitFor(() => {
+      expect(document.querySelector('#message-2 dao-term')?.textContent).toBe('境界体系');
+    });
     controller.dispose();
   });
 
   it('treats GENERATION_STOPPED as best-effort reconcile, not canonical final flush', async () => {
     const { bridge, listeners } = createBridgeWithListeners();
     streamingMessage(1);
+    // Every committed snapshot pass offers its root for enrichment.
+    const committedPass = vi.fn();
     const controller = createController(bridge, {
       widgetId: 'w-stream',
+      stampTerms: committedPass,
     });
 
     listeners.get('stream_token_received')?.();
     document.querySelector('#message-1 .mes_text')!.textContent = '林雪';
     controller.handleMutations([mutation(document.querySelector('#message-1 .mes_text')!.firstChild!, 'characterData')]);
-    await flush();
+    await vi.waitFor(() => expect(committedPass).toHaveBeenCalledOnce());
 
     listeners.get('generation_stopped')?.();
-    await flush();
-
     // Best-effort reconcile should still surface committed matches.
-    expect(document.querySelector('#message-1 dao-term')?.textContent).toBe('林雪');
+    await vi.waitFor(() => {
+      expect(document.querySelector('#message-1 dao-term')?.textContent).toBe('林雪');
+    });
     controller.dispose();
   });
 
@@ -455,6 +473,8 @@ describe('streaming highlight controller + tavern adapter', () => {
   it('preserves host text after a failed apply and continues the streaming tail when apply recovers', async () => {
     const { bridge, listeners } = createBridgeWithListeners();
     let blocked = true;
+    // Every committed snapshot pass offers its root for enrichment.
+    const committedPass = vi.fn();
     const controller = createController(bridge, {
       widgetId: 'w-fail',
       applySpans(options) {
@@ -462,6 +482,7 @@ describe('streaming highlight controller + tavern adapter', () => {
           ? { status: 'fallback-needed', reason: 'host-rewrite', termsCleaned: false }
           : applyCommittedSpans(options);
       },
+      stampTerms: committedPass,
     });
     const root = document.querySelector('#message-1 .mes_text')!;
     root.textContent = '林雪出现很久';
@@ -472,39 +493,42 @@ describe('streaming highlight controller + tavern adapter', () => {
     blocked = false;
     root.textContent = '林雪';
     controller.handleMutations([mutation(root)]);
-    await flush();
+    await vi.waitFor(() => expect(committedPass).toHaveBeenCalledOnce());
     expect(root.querySelector('dao-term')).toBeNull();
 
     listeners.get('generation_ended')?.(1);
-    await flush();
-    expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
+    await vi.waitFor(() => expect(root.querySelector('dao-term')?.textContent).toBe('林雪'));
     controller.dispose();
   });
 
   it.each(['generation_ended', 'generation_stopped'])('reconciles later host edits after failed %s hydration', async (event) => {
     const { bridge, listeners } = createBridgeWithListeners();
     let blocked = true;
+    const applySpans = vi.fn((options: Parameters<typeof applyCommittedSpans>[0]) => (
+      blocked
+        ? { status: 'fallback-needed' as const, reason: 'host-rewrite', termsCleaned: false }
+        : applyCommittedSpans(options)
+    ));
     const controller = createController(bridge, {
       widgetId: 'w-final-fail',
-      applySpans(options) {
-        return blocked
-          ? { status: 'fallback-needed', reason: 'host-rewrite', termsCleaned: false }
-          : applyCommittedSpans(options);
-      },
+      applySpans,
     });
     const root = document.querySelector('#message-1 .mes_text')!;
     root.textContent = '林雪';
     controller.processRoots([root], 'streaming');
+    const appliesBeforeHydration = applySpans.mock.calls.length;
     listeners.get(event)?.(1);
-    await flush();
+    // The hydration pass ends synchronously after its last apply attempt.
+    await vi.waitFor(() => {
+      expect(applySpans.mock.calls.length).toBeGreaterThan(appliesBeforeHydration);
+    });
     expect(root.querySelector('dao-term')).toBeNull();
     expect(root.textContent).toBe('林雪');
 
     blocked = false;
     root.textContent = '境界';
     controller.handleMutations([mutation(root)]);
-    await flush();
-    expect(root.querySelector('dao-term')?.textContent).toBe('境界');
+    await vi.waitFor(() => expect(root.querySelector('dao-term')?.textContent).toBe('境界'));
     controller.dispose();
   });
 
@@ -597,11 +621,12 @@ describe('streaming highlight controller + tavern adapter', () => {
     const root = document.querySelector('#message-1 .mes_text')!;
     root.textContent = '林雪说了很久';
     controller.processRoots([root], 'streaming');
-    await flush();
 
-    expect(hostWrites).toBeGreaterThanOrEqual(1);
-    expect(applies).toBeGreaterThanOrEqual(2);
-    expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
+    await vi.waitFor(() => {
+      expect(hostWrites).toBeGreaterThanOrEqual(1);
+      expect(applies).toBeGreaterThanOrEqual(2);
+      expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
+    });
 
     controller.dispose();
   });
@@ -640,14 +665,15 @@ describe('streaming highlight controller + tavern adapter', () => {
     // Enough trailing text so streaming mode commits 林雪 (not only pendingTail).
     root.textContent = '林雪说了很久';
     controller.processRoots([root], 'streaming');
-    await flush();
 
     // Recovery must drive at least one more apply for the rewritten stream text.
-    expect(hostWrites).toBeGreaterThanOrEqual(1);
-    expect(applies).toBeGreaterThanOrEqual(2);
-    expect(root.textContent).toContain('境界');
-    const terms = Array.from(root.querySelectorAll('dao-term')).map((el) => el.textContent);
-    expect(terms).toEqual(expect.arrayContaining(['林雪', '境界']));
+    await vi.waitFor(() => {
+      expect(hostWrites).toBeGreaterThanOrEqual(1);
+      expect(applies).toBeGreaterThanOrEqual(2);
+      expect(root.textContent).toContain('境界');
+      const terms = Array.from(root.querySelectorAll('dao-term')).map((el) => el.textContent);
+      expect(terms).toEqual(expect.arrayContaining(['林雪', '境界']));
+    });
 
     controller.dispose();
   });
@@ -667,7 +693,8 @@ describe('streaming highlight controller + tavern adapter', () => {
       widgetId: 'w-idle-no-recover',
       matcher: shortMatcher,
       applySpans: (opts) => {
-        applies += 1;
+        // Count applies to the message only, not to the scheduler probe.
+        if (opts.root.closest('#message-1')) applies += 1;
         return applyCommittedSpans(opts);
       },
       withDomWrite: (write) => {
@@ -683,7 +710,7 @@ describe('streaming highlight controller + tavern adapter', () => {
     const root = document.querySelector('#message-1 .mes_text')!;
     root.textContent = '林雪说了很久';
     controller.processRoots([root], 'reconcile');
-    await flush();
+    await drainScheduledWork(controller);
 
     // Without an active stream, text divergence must not schedule recovery applies.
     expect(applies).toBe(1);
@@ -736,18 +763,14 @@ describe('streaming highlight controller + tavern adapter', () => {
     const root = document.querySelector('#message-1 .mes_text')!;
     root.textContent = '林雪说';
     controller.handleMutations([mutation(root)]);
-    await flush();
-
-    expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
+    await vi.waitFor(() => expect(root.querySelector('dao-term')?.textContent).toBe('林雪'));
     const previousTerm = root.querySelector('dao-term');
 
     // Host pure-append rewrite destroys dao-term nodes (Tavern innerHTML model).
     root.innerHTML = '林雪说话了很久';
     listeners.get('stream_token_received')?.();
     controller.handleMutations([mutation(root)]);
-    await flush();
-
-    expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
+    await vi.waitFor(() => expect(root.querySelector('dao-term')?.textContent).toBe('林雪'));
     expect(root.textContent).toBe('林雪说话了很久');
     expect(previousTerm?.isConnected).toBe(false);
 
@@ -764,16 +787,19 @@ describe('streaming highlight controller + tavern adapter', () => {
         terms: ['林雪', '广寒宫圣女'],
       }],
     });
+    // Every committed snapshot pass offers its root for enrichment.
+    const committedPass = vi.fn();
     const controller = createController(bridge, {
       widgetId: 'w-fade',
       matcher: shortMatcher,
+      stampTerms: committedPass,
     });
 
     const root = document.querySelector('#message-1 .mes_text')!;
     listeners.get('stream_token_received')?.();
     root.innerHTML = '<span class="text_segment">广</span><span class="text_segment">寒</span>';
     controller.handleMutations([mutation(root)]);
-    await flush();
+    await vi.waitFor(() => expect(committedPass).toHaveBeenCalledOnce());
     expect(root.querySelector('dao-term')).toBeNull();
 
     const filler = '。'.repeat(5);
@@ -787,9 +813,7 @@ describe('streaming highlight controller + tavern adapter', () => {
     ].join('');
     listeners.get('stream_token_received')?.();
     controller.handleMutations([mutation(root)]);
-    await flush();
-
-    expect(root.querySelector('dao-term')?.textContent).toBe('广寒宫圣女');
+    await vi.waitFor(() => expect(root.querySelector('dao-term')?.textContent).toBe('广寒宫圣女'));
     controller.dispose();
   });
 
@@ -827,9 +851,8 @@ describe('streaming highlight controller + tavern adapter', () => {
     root.textContent = '林雪出现很久';
     controller.processRoots([root], 'streaming');
     listeners.get('generation_ended')?.(1);
-    await flush();
+    await vi.waitFor(() => expect(root.querySelector('dao-term')?.textContent).toBe('林雪'));
     const term = root.querySelector('dao-term');
-    expect(term?.textContent).toBe('林雪');
 
     if (scenario === 'dry-run generation') {
       listeners.get('generation_started')?.('regenerate', {}, true);
@@ -837,11 +860,12 @@ describe('streaming highlight controller + tavern adapter', () => {
     listeners.get('stream_token_received')?.();
     root.append('境界');
     controller.handleMutations([mutation(root)]);
-    await flush();
 
     // An accidentally reopened stream would delay this complete trailing term.
+    await vi.waitFor(() => {
+      expect(Array.from(root.querySelectorAll('dao-term'), (node) => node.textContent)).toEqual(['林雪', '境界']);
+    });
     expect(root.querySelector('dao-term')).toBe(term);
-    expect(Array.from(root.querySelectorAll('dao-term'), (node) => node.textContent)).toEqual(['林雪', '境界']);
     expect(root.textContent).toBe('林雪出现很久境界');
     controller.dispose();
   });
@@ -852,14 +876,15 @@ describe('streaming highlight controller + tavern adapter', () => {
     vi.stubGlobal('SillyTavern', {
       getContext: () => ({ streamingProcessor: { messageId: processorMessageId } }),
     });
-    const controller = createController(bridge, { widgetId: 'w-regenerate' });
+    // Every committed snapshot pass offers its root for enrichment.
+    const committedPass = vi.fn();
+    const controller = createController(bridge, { widgetId: 'w-regenerate', stampTerms: committedPass });
     const root = document.querySelector('#message-1 .mes_text')!;
     root.textContent = '林雪出现很久';
     controller.processRoots([root], 'streaming');
     if (signal === 'processor restarted') processorMessageId = undefined;
     listeners.get('generation_ended')?.(1);
-    await flush();
-    expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
+    await vi.waitFor(() => expect(root.querySelector('dao-term')?.textContent).toBe('林雪'));
 
     root.textContent = '林雪';
     if (signal === 'explicit streaming') {
@@ -868,15 +893,15 @@ describe('streaming highlight controller + tavern adapter', () => {
       if (signal === 'generation started') listeners.get('generation_started')?.('regenerate', {}, false);
       processorMessageId = 1;
       listeners.get('stream_token_received')?.();
+      committedPass.mockClear();
       controller.handleMutations([mutation(root)]);
-      await flush();
+      await vi.waitFor(() => expect(committedPass).toHaveBeenCalledOnce());
     }
     expect(root.querySelector('dao-term')).toBeNull();
     expect(root.textContent).toBe('林雪');
 
     listeners.get('generation_ended')?.(1);
-    await flush();
-    expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
+    await vi.waitFor(() => expect(root.querySelector('dao-term')?.textContent).toBe('林雪'));
     controller.dispose();
   });
 
@@ -898,20 +923,18 @@ describe('streaming highlight controller + tavern adapter', () => {
     controller.processRoots([root1], 'streaming');
     processorMessageId = undefined;
     listeners.get('generation_ended')?.(1);
-    await flush();
+    await vi.waitFor(() => expect(root1.querySelector('dao-term')?.textContent).toBe('林雪'));
     const term1 = root1.querySelector('dao-term');
-    expect(term1?.textContent).toBe('林雪');
 
     processorMessageId = 2;
     controller.processRoots([root2], 'streaming');
     listeners.get('generation_ended')?.(2);
-    await flush();
+    await vi.waitFor(() => expect(root2.querySelector('dao-term')?.textContent).toBe('林雪'));
     listeners.get('stream_token_received')?.();
     root2.textContent = '境界';
     controller.handleMutations([mutation(root2)]);
-    await flush();
 
-    expect(root2.querySelector('dao-term')?.textContent).toBe('境界');
+    await vi.waitFor(() => expect(root2.querySelector('dao-term')?.textContent).toBe('境界'));
     expect(root1.querySelector('dao-term')).toBe(term1);
     controller.dispose();
   });
@@ -942,6 +965,8 @@ describe('streaming highlight controller + tavern adapter', () => {
   it('continues streaming after a successful reconcile retry', async () => {
     const { bridge, listeners } = createBridgeWithListeners();
     let firstApply = true;
+    // Every committed snapshot pass offers its root for enrichment.
+    const committedPass = vi.fn();
     const controller = createController(bridge, {
       widgetId: 'w-retry-ok',
       applySpans(options) {
@@ -951,6 +976,7 @@ describe('streaming highlight controller + tavern adapter', () => {
         }
         return applyCommittedSpans(options);
       },
+      stampTerms: committedPass,
     });
     const root = document.querySelector('#message-1 .mes_text')!;
     root.textContent = '林雪说了很久';
@@ -958,13 +984,13 @@ describe('streaming highlight controller + tavern adapter', () => {
     expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
 
     root.textContent = '境界';
+    committedPass.mockClear();
     controller.handleMutations([mutation(root)]);
-    await flush();
+    await vi.waitFor(() => expect(committedPass).toHaveBeenCalledOnce());
     expect(root.querySelector('dao-term')).toBeNull();
 
     listeners.get('generation_ended')?.(1);
-    await flush();
-    expect(root.querySelector('dao-term')?.textContent).toBe('境界');
+    await vi.waitFor(() => expect(root.querySelector('dao-term')?.textContent).toBe('境界'));
     controller.dispose();
   });
 
@@ -1016,9 +1042,8 @@ describe('streaming highlight controller + tavern adapter', () => {
     replacement.querySelector('.mes_text')!.textContent = '境界';
     document.querySelector('#chat')!.append(replacement);
     listeners.get('message_updated')?.(1);
-    await flush();
 
-    expect(replacement.querySelector('dao-term')?.textContent).toBe('境界');
+    await vi.waitFor(() => expect(replacement.querySelector('dao-term')?.textContent).toBe('境界'));
     expect(root.querySelector('dao-term')).toBe(detachedTerm);
     controller.dispose();
   });
@@ -1115,9 +1140,8 @@ describe('streaming highlight controller + tavern adapter', () => {
     const oldRoot = document.querySelector('#message-2 .mes_text')!;
     oldRoot.textContent = '林雪再次出现';
     controller.handleMutations([mutation(oldRoot)]);
-    await flush();
 
-    expect(oldRoot.querySelector('dao-term')?.textContent).toBe('林雪');
+    await vi.waitFor(() => expect(oldRoot.querySelector('dao-term')?.textContent).toBe('林雪'));
     controller.dispose();
   });
 
@@ -1178,8 +1202,9 @@ describe('streaming highlight controller + tavern adapter', () => {
     document.querySelector('#message-1')!.setAttribute('hidden', '');
     // Host appends text AFTER the live term (term element survives the write).
     root.lastChild!.textContent = `${root.lastChild!.textContent}很久`;
+    // An ineligible root is filtered out while the mutation is handled, so no
+    // snapshot work is queued for it.
     controller.handleMutations([mutation(root.lastChild as Node, 'characterData')]);
-    await flush();
     // Stale term from the pre-hide snapshot stays; no corruption.
     expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
     expect(root.textContent).toBe('林雪出现很久很久');
@@ -1189,9 +1214,8 @@ describe('streaming highlight controller + tavern adapter', () => {
     document.querySelector('#message-1')!.removeAttribute('hidden');
     root.textContent = '林雪说话很久很久';
     controller.handleMutations([mutation(root)]);
-    await flush();
 
-    expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
+    await vi.waitFor(() => expect(root.querySelector('dao-term')?.textContent).toBe('林雪'));
     expect(root.textContent).toBe('林雪说话很久很久');
     controller.dispose();
   });
