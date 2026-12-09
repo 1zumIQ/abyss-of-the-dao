@@ -199,9 +199,13 @@ export type AuthLifecyclePort = Readonly<{
  */
 export type AuthClockPort = Readonly<{
   now(): number;
-  /** @deprecated Ignored: deadlines run on the facade's `runner`. */
+  /**
+   * @deprecated Pass a `runner` to the facade instead. Given together with
+   * `clearTimeout` and no `runner`, these timers still run the facade's
+   * deadlines and delays.
+   */
   setTimeout?(callback: () => void, delayMs: number): unknown;
-  /** @deprecated Ignored: deadlines run on the facade's `runner`. */
+  /** @deprecated See `setTimeout`. */
   clearTimeout?(timer: unknown): void;
   /**
    * @deprecated Pass a `runner` to the facade instead. Still used for poll

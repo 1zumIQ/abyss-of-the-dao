@@ -92,29 +92,43 @@ export class DiscordProviderError extends Error {
 }
 
 /**
- * One request to Discord with a deadline. A request that outlasts it is
- * cancelled and fails as a `timeout` of that request; a network failure is
- * raised as the platform raised it.
+ * A Discord request that outlasted its deadline. It stays a provider error of
+ * that request, and carries the platform's `TimeoutError` name, which failure
+ * reports record as the error type, as they did for `AbortSignal.timeout`.
  */
-export function fetchDiscord(
+class DiscordRequestTimedOut extends DiscordProviderError {
+  constructor(request: DiscordProviderRequest, options: ErrorOptions = {}) {
+    super(request, 'timeout', options.cause === undefined ? {} : { cause: options.cause });
+    this.name = 'TimeoutError';
+  }
+}
+
+/**
+ * One exchange with Discord under one deadline: the request and the reading
+ * of its response together. Running out of time interrupts the exchange,
+ * which aborts the request's signal, so a body that stalls after its headers
+ * is cancelled too; it fails as DiscordRequestTimedOut. Any other failure is
+ * raised as the request or `read` raised it.
+ */
+export function exchangeWithDiscord<Result>(
   request: DiscordProviderRequest,
   fetchImpl: typeof fetch,
   input: string,
   init: RequestInit,
-  timeoutMs = DISCORD_REQUEST_TIMEOUT_MS,
-  runner?: EffectRunner,
-): Promise<Response> {
-  const call = Effect.tryPromise({
-    try: (signal) => fetchImpl(input, { ...init, signal }),
+  read: (response: Response) => Promise<Result>,
+  { timeoutMs = DISCORD_REQUEST_TIMEOUT_MS, runner }: Readonly<{ timeoutMs?: number; runner?: EffectRunner }> = {},
+): Promise<Result> {
+  const exchange = Effect.tryPromise({
+    try: async (signal) => read(await fetchImpl(input, { ...init, signal })),
     catch: (cause) => cause,
   }).pipe(
     Effect.timeoutOrElse({
       duration: timeoutMs,
-      orElse: () => Effect.fail(new DiscordProviderError(request, 'timeout')),
+      orElse: () => Effect.fail(new DiscordRequestTimedOut(request)),
     }),
     Effect.withSpan(`auth.discord-${request}`),
   );
-  return runPromise(call, runner === undefined ? {} : { runner });
+  return runPromise(exchange, runner === undefined ? {} : { runner });
 }
 
 async function rejectedResponse(response: Response, request: DiscordProviderRequest): Promise<DiscordProviderError> {
@@ -140,6 +154,7 @@ export async function exchangeDiscordCode(
   config: DiscordOAuthRuntimeConfig,
   input: { code: string; verifier: string },
   fetchImpl: typeof fetch = fetch,
+  runner?: EffectRunner,
 ): Promise<DiscordIdentity> {
   if (!/^[A-Za-z0-9_-]{1,256}$/u.test(input.code)) throw new DiscordProviderError('code', 'invalid_code');
   const body = new URLSearchParams({
@@ -148,7 +163,7 @@ export async function exchangeDiscordCode(
     redirect_uri: config.callbackUrl,
     code_verifier: input.verifier,
   });
-  const tokenResponse = await fetchDiscord('token', fetchImpl, DISCORD_TOKEN_URL, {
+  const accessToken = await exchangeWithDiscord('token', fetchImpl, DISCORD_TOKEN_URL, {
     method: 'POST',
     headers: {
       Accept: 'application/json',
@@ -157,31 +172,34 @@ export async function exchangeDiscordCode(
     },
     body,
     cache: 'no-store',
-  });
-  if (!tokenResponse.ok) throw await rejectedResponse(tokenResponse, 'token');
-  const tokenBody = discordTokenResponseSchema.safeParse(await readJson(tokenResponse, 'token'));
-  if (!tokenBody.success) {
-    throw new DiscordProviderError('token', 'schema', { providerStatus: tokenResponse.status, cause: tokenBody.error });
-  }
-  const accessToken = tokenBody.data.access_token;
+  }, async (tokenResponse) => {
+    if (!tokenResponse.ok) throw await rejectedResponse(tokenResponse, 'token');
+    const tokenBody = discordTokenResponseSchema.safeParse(await readJson(tokenResponse, 'token'));
+    if (!tokenBody.success) {
+      throw new DiscordProviderError('token', 'schema', { providerStatus: tokenResponse.status, cause: tokenBody.error });
+    }
+    return tokenBody.data.access_token;
+  }, { runner });
 
-  const userResponse = await fetchDiscord('user', fetchImpl, DISCORD_CURRENT_USER_URL, {
+  const user = await exchangeWithDiscord('user', fetchImpl, DISCORD_CURRENT_USER_URL, {
     headers: {
       Accept: 'application/json',
       Authorization: `Bearer ${accessToken}`,
     },
     cache: 'no-store',
-  });
-  if (!userResponse.ok) throw await rejectedResponse(userResponse, 'user');
-  const user = discordCurrentUserResponseSchema.safeParse(await readJson(userResponse, 'user'));
-  if (!user.success) {
-    throw new DiscordProviderError('user', 'schema', { providerStatus: userResponse.status, cause: user.error });
-  }
-  const displayName = user.data.global_name || user.data.username;
+  }, async (userResponse) => {
+    if (!userResponse.ok) throw await rejectedResponse(userResponse, 'user');
+    const parsed = discordCurrentUserResponseSchema.safeParse(await readJson(userResponse, 'user'));
+    if (!parsed.success) {
+      throw new DiscordProviderError('user', 'schema', { providerStatus: userResponse.status, cause: parsed.error });
+    }
+    return parsed.data;
+  }, { runner });
+  const displayName = user.global_name || user.username;
   return {
-    id: user.data.id,
-    username: user.data.username,
+    id: user.id,
+    username: user.username,
     displayName,
-    avatarHash: user.data.avatar,
+    avatarHash: user.avatar,
   };
 }
