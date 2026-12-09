@@ -77,6 +77,7 @@ import type {
   ApplauseSessionStorage,
 } from './client-store-contract';
 import { announceApplauseAuthRequired } from './auth-events';
+import { runnerFromLegacyTimers } from './legacy-timers';
 import { TimerSlot } from './timer-slot';
 
 
@@ -152,21 +153,36 @@ type ClockedEnvironment = ApplauseClientEnvironment & Readonly<{
   monoNow: () => number;
 }>;
 
+/**
+ * A caller that still passes the deprecated timers keeps them: given together
+ * and with no runner, they become the runner's Clock, with its `monoNow` as the
+ * time they are measured on.
+ */
+function legacyRunner(env: ApplauseClientEnvironment): EffectRunner | undefined {
+  const { setTimeout, clearTimeout } = env;
+  if (!setTimeout || !clearTimeout) return undefined;
+  const monoNow = env.monoNow ?? platformMonoNow;
+  return runnerFromLegacyTimers({
+    now: monoNow,
+    setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
+    clearTimeout: (timer) => { clearTimeout(timer as Parameters<typeof clearTimeout>[0]); },
+  });
+}
+
 function platformMonoNow(): number {
   return typeof performance === 'undefined' ? Date.now() : performance.now();
 }
 
 function withClocks(env: ApplauseClientEnvironment): ClockedEnvironment {
-  const runner = env.runner ?? liveRunner;
-  // The live runner's clocks are the platform's; reading the platform directly
-  // keeps the page clock the store has always used (Effect's live monotonic
-  // clock reads process.hrtime under Node).
-  const live = runner === liveRunner;
+  // A runner other than the live one brings its own clocks. Otherwise the
+  // store reads the platform clocks it has always used (Effect's live
+  // monotonic clock reads process.hrtime under Node).
+  const injected = env.runner === liveRunner ? undefined : env.runner;
   return {
     ...env,
-    runner,
-    wallNow: env.wallNow ?? (live ? Date.now : () => runner.runSync(Clock.currentTimeMillis)),
-    monoNow: env.monoNow ?? (live ? platformMonoNow : () => Number(runner.runSync(Clock.monotonicTimeNanos)) / 1_000_000),
+    runner: env.runner ?? legacyRunner(env) ?? liveRunner,
+    wallNow: env.wallNow ?? (injected ? () => injected.runSync(Clock.currentTimeMillis) : Date.now),
+    monoNow: env.monoNow ?? (injected ? () => Number(injected.runSync(Clock.monotonicTimeNanos)) / 1_000_000 : platformMonoNow),
   };
 }
 

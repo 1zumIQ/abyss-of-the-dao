@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { ApplauseStore } from '@daoyuan/applause/client/store';
 import type { ApplauseClientEnvironment } from '@daoyuan/applause/client/store-contract';
@@ -57,14 +58,25 @@ function createWeeklyStore(rankedCharacterId?: number): ApplauseStore {
         headers: { 'Content-Type': 'application/json' },
       });
     }) as unknown as typeof fetch,
+    // This clock never moves, so the store's timers never run.
+    runner: frozenClock(),
     wallNow: () => wallNow,
-    monoNow: () => 0,
-    setTimeout: () => 1 as unknown as ReturnType<typeof setTimeout>,
-    clearTimeout: () => undefined,
   };
   return new ApplauseStore(env);
 }
 
+
+const frozenClocks: TestRunner[] = [];
+
+afterEach(async () => {
+  for (const clock of frozenClocks.splice(0)) await clock.dispose();
+});
+
+function frozenClock() {
+  const clock = makeTestRunner();
+  frozenClocks.push(clock);
+  return clock.runner;
+}
 describe('CharacterCardApplausePill', () => {
   it('combines a resolved rank and applause action into one compact pill', async () => {
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];

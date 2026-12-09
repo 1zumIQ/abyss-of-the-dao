@@ -1,4 +1,6 @@
-import { describe, expect, it, vi, type Mock } from 'vitest';
+import * as Clock from 'effect/Clock';
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState, type ReactNode } from 'react';
 import { ApplauseStore } from '@daoyuan/applause/client/store';
@@ -99,8 +101,26 @@ function rankingResponses() {
   } as const;
 }
 
+/** Store clocks for the test; one that is never advanced runs no timers at all. */
+const clocks: TestRunner[] = [];
+
+afterEach(async () => {
+  for (const clock of clocks.splice(0)) await clock.dispose();
+});
+
+function testClock(): TestRunner {
+  const clock = makeTestRunner();
+  clocks.push(clock);
+  return clock;
+}
+
+function monotonicMs(clock: TestRunner): number {
+  return Number(clock.runner.runSync(Clock.monotonicTimeNanos)) / 1_000_000;
+}
+
 function createEnvironment(
   fetchImplementation?: ApplauseClientEnvironment['fetch'],
+  clock: TestRunner = testClock(),
 ): ApplauseClientEnvironment {
   const responses = rankingResponses();
   return {
@@ -112,10 +132,9 @@ function createEnvironment(
         headers: { 'Content-Type': 'application/json' },
       });
     }) as unknown as typeof fetch,
+    // Unless a test moves this clock, the store's timers never run.
+    runner: clock.runner,
     wallNow: () => Date.parse(TIMESTAMP),
-    monoNow: () => 0,
-    setTimeout: () => 1 as unknown as ReturnType<typeof setTimeout>,
-    clearTimeout: () => undefined,
   };
 }
 
@@ -128,7 +147,7 @@ function authenticatedStore(env: ApplauseClientEnvironment): ApplauseStore {
 describe('ApplauseStatsPopover', () => {
   it('does not own weekly ranking reads on mount or remount after full-chain freshness expires', async () => {
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
-    let mono = 0;
+    const clock = testClock();
     const wallStart = Date.parse(TIMESTAMP);
     const responses = rankingResponses();
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
@@ -138,8 +157,8 @@ describe('ApplauseStatsPopover', () => {
             ...responses.weekly,
             data: {
               ...responses.weekly.data,
-              asOf: new Date(wallStart + mono).toISOString(),
-              periods: { week: getBeijingPeriods(new Date(wallStart + mono)).week },
+              asOf: new Date(wallStart + monotonicMs(clock)).toISOString(),
+              periods: { week: getBeijingPeriods(new Date(wallStart + monotonicMs(clock))).week },
             },
           }
         : responses.full;
@@ -150,10 +169,8 @@ describe('ApplauseStatsPopover', () => {
     });
     const env: ApplauseClientEnvironment = {
       fetch: fetchMock as unknown as typeof fetch,
-      wallNow: () => wallStart + mono,
-      monoNow: () => mono,
-      setTimeout: () => 1 as unknown as ReturnType<typeof setTimeout>,
-      clearTimeout: () => undefined,
+      runner: clock.runner,
+      wallNow: () => wallStart + monotonicMs(clock),
     };
     const store = authenticatedStore(env);
     await act(async () => {
@@ -172,7 +189,7 @@ describe('ApplauseStatsPopover', () => {
     // Passive leaf alone: no CharacterFetchOwner — must not issue ranking reads.
     expect(weeklyFetchCount(fetchMock)).toBe(1);
 
-    mono += APPLAUSE_FULL_CHAIN_FRESH_MS + 1;
+    await clock.advance(APPLAUSE_FULL_CHAIN_FRESH_MS + 1);
     await act(async () => {
       view.getByRole('button', { name: 'toggle' }).click();
     });
@@ -447,9 +464,8 @@ describe('ApplauseStatsPopover', () => {
 
   it('invalidates an expired period badge together with its count while preserving total rank', async () => {
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
-    let monoNow = 0;
-    const env = createEnvironment();
-    env.monoNow = () => monoNow;
+    const clock = testClock();
+    const env = createEnvironment(undefined, clock);
     const store = authenticatedStore(env);
     const renderUi = () => (
       <ApplauseProvider store={store} enableLifecycle={false}>
@@ -468,7 +484,7 @@ describe('ApplauseStatsPopover', () => {
     const dayBoundary = store.getRankingSnapshot().periodBoundaryDeadlinesMono?.day;
     if (dayBoundary === undefined) throw new Error('Expected a day boundary');
 
-    monoNow = dayBoundary;
+    await act(() => clock.advance(dayBoundary - monotonicMs(clock)));
     view.rerender(renderUi());
 
     await waitFor(() => {
