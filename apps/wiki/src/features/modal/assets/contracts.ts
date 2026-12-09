@@ -4,10 +4,7 @@ import {
   type WikiModalAssetDataV4,
 } from '@daoyuan/content/modal/asset';
 import { LORE_CATEGORIES } from '@daoyuan/content/lore/domain';
-import {
-  PUBLISHED_VERSION_KEYS,
-  type VersionKey,
-} from '@daoyuan/content/versioning';
+import type { VersionKey } from '@daoyuan/content/versioning';
 import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 import {
@@ -21,7 +18,6 @@ import {
 
 export const MODAL_CHARACTER_ASSET_SCHEMA_VERSION = MODAL_ASSET_SCHEMA_VERSION;
 const MODAL_LINKS_ASSET_SCHEMA_VERSION = 2 as const;
-export const MODAL_ASSETS_MANIFEST_SCHEMA_VERSION = 2 as const;
 
 export const modalCharacterAssetCodec = wikiModalAssetCodecV4;
 
@@ -61,13 +57,11 @@ export type ModalCharacterAssetData = WikiModalAssetDataV4;
 export type ModalLinksAssetData = z.infer<typeof modalLinksAssetDataSchema>;
 
 /**
- * A Modal asset is either a deployment asset or, on published Datasets, a
- * route whose URL pins the catalog (character) or the Dataset manifest
- * (links) it was projected from.
+ * A Modal asset is a route whose URL pins the catalog (character) or the
+ * Dataset manifest (links) it was projected from.
  */
 const MODAL_ASSET_PATHNAME = new RegExp([
-  String.raw`^(?:\/_daoyuan\/catalog-modal\/v\d+\/(?:characters\/\d+|links)`,
-  String.raw`|\/api\/v1\/catalog\/modal\/(?:characters\/[a-f0-9]{64}\/v\d+\/\d+|links\/[a-f0-9]{64}\/v\d+))`,
+  String.raw`^\/api\/v1\/catalog\/modal\/(?:characters\/[a-f0-9]{64}\/v\d+\/\d+|links\/[a-f0-9]{64}\/v\d+)`,
   String.raw`\.[a-f0-9]{64}\.json$`,
 ].join(''), 'u');
 
@@ -111,142 +105,10 @@ export type ModalCharacterAssetRouteResolution =
     aliases?: readonly string[];
   }>;
 
-const modalManifestRouteSchema = z.strictObject({
-  canonicalName: z.string().min(1).max(CATALOG_PROJECTION_MAX_TEXT_LENGTH),
-  versionsWithCharacter: z.array(publishedVersionSchema)
-    .min(1)
-    .max(PUBLISHED_VERSION_KEYS.length),
-});
-const modalManifestVersionSchema = z.strictObject({
-  linksAsset: wikiCatalogAssetReferenceSchema,
-  characters: z.record(
-    z.string().min(1).max(CATALOG_PROJECTION_MAX_TEXT_LENGTH),
-    wikiCatalogAssetReferenceSchema,
-  ),
-  aliases: z.record(
-    z.string().min(1).max(CATALOG_PROJECTION_MAX_TEXT_LENGTH),
-    z.string().min(1).max(CATALOG_PROJECTION_MAX_TEXT_LENGTH),
-  ),
-});
-
-export const modalAssetsManifestSchema = z.strictObject({
-  schemaVersion: z.literal(MODAL_ASSETS_MANIFEST_SCHEMA_VERSION),
-  routes: z.record(
-    z.string().min(1).max(CATALOG_PROJECTION_MAX_TEXT_LENGTH),
-    modalManifestRouteSchema,
-  ),
-  versions: z.record(publishedVersionSchema, modalManifestVersionSchema),
-}).superRefine((manifest, context) => {
-  for (const version of PUBLISHED_VERSION_KEYS) {
-    const bucket = manifest.versions[version];
-    if (!bucket) {
-      context.addIssue({
-        code: 'custom',
-        path: ['versions', version],
-        message: 'Modal manifest must include every published version',
-      });
-      continue;
-    }
-    if (bucket.linksAsset.identity.sourceVersion !== version) {
-      context.addIssue({
-        code: 'custom',
-        path: ['versions', version, 'linksAsset'],
-        message: 'Modal links asset must match its version bucket',
-      });
-    }
-    for (const [canonicalName, reference] of Object.entries(bucket.characters)) {
-      if (!Object.hasOwn(manifest.routes, canonicalName)) {
-        context.addIssue({
-          code: 'custom',
-          path: ['versions', version, 'characters', canonicalName],
-          message: 'Modal character asset must reference a canonical character',
-        });
-      }
-      if (reference.identity.sourceVersion !== version) {
-        context.addIssue({
-          code: 'custom',
-          path: ['versions', version, 'characters', canonicalName],
-          message: 'Modal character asset must match its version bucket',
-        });
-      }
-    }
-    for (const [alias, canonicalName] of Object.entries(bucket.aliases)) {
-      if (
-        Object.hasOwn(bucket.characters, alias)
-        || !Object.hasOwn(bucket.characters, canonicalName)
-      ) {
-        context.addIssue({
-          code: 'custom',
-          path: ['versions', version, 'aliases', alias],
-          message: 'Modal version alias must resolve to a distinct present character',
-        });
-      }
-      const route = Object.hasOwn(manifest.routes, alias)
-        ? manifest.routes[alias]
-        : undefined;
-      if (!route || !route.versionsWithCharacter.includes(version)) {
-        context.addIssue({
-          code: 'custom',
-          path: ['versions', version, 'aliases', alias],
-          message: 'Modal version alias must have matching route availability',
-        });
-      }
-    }
-  }
-  for (const [routeName, route] of Object.entries(manifest.routes)) {
-    if (new Set(route.versionsWithCharacter).size !== route.versionsWithCharacter.length) {
-      context.addIssue({
-        code: 'custom',
-        path: ['routes', routeName, 'versionsWithCharacter'],
-        message: 'Modal character versions must be unique',
-      });
-    }
-    for (const version of route.versionsWithCharacter) {
-      const bucket = manifest.versions[version];
-      const versionCanonicalName = bucket && Object.hasOwn(bucket.characters, routeName)
-        ? routeName
-        : bucket && Object.hasOwn(bucket.aliases, routeName)
-          ? bucket.aliases[routeName]
-          : undefined;
-      if (
-        !versionCanonicalName
-        || !bucket
-        || !Object.hasOwn(bucket.characters, versionCanonicalName)
-      ) {
-        context.addIssue({
-          code: 'custom',
-          path: ['routes', routeName, 'versionsWithCharacter'],
-          message: 'Modal route availability must have a version route',
-        });
-      }
-    }
-  }
-});
-
-export type ModalAssetsManifest = z.infer<typeof modalAssetsManifestSchema>;
-
 function revisionDigest(revision: `sha256:${string}`): string {
   const match = /^sha256:([a-f0-9]{64})$/u.exec(revision);
   if (!match) throw new Error('Invalid Wiki catalog asset revision');
   return match[1];
-}
-
-export function modalCharacterAssetPath(
-  version: VersionKey,
-  characterId: number,
-  revision: `sha256:${string}`,
-): string {
-  if (!Number.isSafeInteger(characterId) || characterId < 0) {
-    throw new Error('Invalid modal character asset id');
-  }
-  return `/_daoyuan/catalog-modal/${version}/characters/${characterId}.${revisionDigest(revision)}.json`;
-}
-
-export function modalLinksAssetPath(
-  version: VersionKey,
-  revision: `sha256:${string}`,
-): string {
-  return `/_daoyuan/catalog-modal/${version}/links.${revisionDigest(revision)}.json`;
 }
 
 const PUBLISHED_MODAL_ASSET_PREFIX = '/api/v1/catalog/modal';

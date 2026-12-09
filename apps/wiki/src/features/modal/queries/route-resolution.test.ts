@@ -20,7 +20,7 @@ describe('modal route descriptor resolution', () => {
       canonicalName: '林若悠',
       matchedBy: 'name' as const,
       characterAsset: {
-        pathname: `/_daoyuan/catalog-modal/v53/characters/2.${'a'.repeat(64)}.json`,
+        pathname: `/api/v1/catalog/modal/characters/${'c'.repeat(64)}/v53/2.${'a'.repeat(64)}.json`,
         identity: {
           sourceVersion: 'v53' as const,
           generatedAt: '2026-08-07T15:34:40.000Z',
@@ -28,7 +28,7 @@ describe('modal route descriptor resolution', () => {
         },
       },
       linksAsset: {
-        pathname: `/_daoyuan/catalog-modal/v53/links.${'b'.repeat(64)}.json`,
+        pathname: `/api/v1/catalog/modal/links/${'d'.repeat(64)}/v53.${'b'.repeat(64)}.json`,
         identity: {
           sourceVersion: 'v53' as const,
           generatedAt: '2026-08-07T15:34:40.000Z',

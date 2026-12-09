@@ -35,11 +35,11 @@ const identity = {
   revision: `sha256:${digest}` as const,
 };
 const characterAsset = {
-  pathname: `/_daoyuan/catalog-modal/${DEFAULT_VERSION_KEY}/characters/2.${digest}.json`,
+  pathname: `/api/v1/catalog/modal/characters/${'c'.repeat(64)}/${DEFAULT_VERSION_KEY}/2.${digest}.json`,
   identity,
 };
 const linksAsset = {
-  pathname: `/_daoyuan/catalog-modal/${DEFAULT_VERSION_KEY}/links.${digest}.json`,
+  pathname: `/api/v1/catalog/modal/links/${'d'.repeat(64)}/${DEFAULT_VERSION_KEY}.${digest}.json`,
   identity,
 };
 const modalAssetFailure = new WikiCatalogDataError('http', 'Preview asset unavailable', 503);

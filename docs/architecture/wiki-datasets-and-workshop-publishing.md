@@ -1,25 +1,17 @@
 # Unified Wiki Datasets and Workshop Publishing
 
-> Status: Accepted target design. The publication Workflow, its contracts and
-> its tables, builtin Dataset production and the builtin CLI are implemented
-> and unreleased. Preview KV holds the seven builtin Datasets and Production
-> has no namespace. The Wiki reads Datasets through its reader where a source
-> switch selects `kv`: Preview does, Production and local development read
-> deployment assets. In `kv` mode catalog reads, search and Modal use the
-> reader, unusable published bytes answer an uncached, retryable 503, new
-> detail routes render on demand and the "registered and published" version
-> rule applies on the server.
-> Date: 2026-11-10.
-> Agent/SDK clarification: 2026-11-11. `WikiSummaryAgent` and the builtin
-> reference files in the independently published Wiki SDK are implemented on
-> Script Review's Agent runtime and SDK delivery mechanisms, and not deployed.
-> Operations: 2026-11-12. Publication run records and warnings, the Wiki's 503
-> record and the takedown task are implemented and not deployed; the
-> [runbook](../operations/wiki-datasets.md) covers their use.
-> Page refresh: 2026-11-12. The catalog pointer lives in a Wiki Durable Object
-> that Workshop advances over a service binding; catalog routes are stored for a
-> year and each advance purges the pages it changes. Implemented and not
-> deployed.
+> Status: Implemented and released. Preview and Production publish the builtin
+> and Workshop Datasets to their own KV namespaces, and both Wiki Workers read
+> them only through the Dataset reader; the catalog compiled into the
+> deployment and its source switch are gone. The catalog pointer lives in a
+> Wiki Durable Object that Workshop advances over a service binding, and each
+> advance purges the pages it changes. `WikiSummaryAgent` and the
+> independently published Wiki SDK run on Script Review's Agent runtime,
+> admitted per package by the `workshop-wiki-generation` flag. The
+> [runbook](../operations/wiki-datasets.md) covers publication, signals,
+> rebuild, retention and takedown; [acceptance evidence](#acceptance-evidence)
+> records what Preview and Production showed.
+> Date: 2026-12-08.
 > Scope: Dataset delivery, shared images, content identity, parallel summarization,
 > automatic publication and human revisions. This document authorizes no deployment
 > or data migration. [Project structure](./project-structure.md) and
@@ -60,11 +52,9 @@ Publication adds no queue, lease or SQL job lifecycle.
 
 ## Current evidence
 
-- Wiki's [catalog source](../../apps/wiki/src/platform/catalog/index.ts) is the
-  [generated catalog](../../packages/data/src/server/index.ts) compiled into the
-  deployment unless `DAOYUAN_WIKI_DATASET_SOURCE=kv` selects the
-  [Dataset reader](../../packages/data/src/dataset-reader/reader.ts), which
-  then also serves [search resources](../../apps/wiki/src/platform/catalog/dataset-search.ts)
+- Wiki's [catalog source](../../apps/wiki/src/platform/catalog/index.ts) is
+  the [Dataset reader](../../packages/data/src/dataset-reader/reader.ts),
+  which also serves [search resources](../../apps/wiki/src/platform/catalog/dataset-search.ts)
   and [Modal assets](../../apps/wiki/src/features/modal/assets/published.ts)
   by URL-pinned revisions. Browser resources use
   [immutable acquisition](../../apps/wiki/src/shared/catalog/use-wiki-catalog-data.ts).
@@ -80,7 +70,7 @@ Publication adds no queue, lease or SQL job lifecycle.
 - [Version definitions](../../packages/content/src/versioning/definitions.ts) are
   compiled, and applause membership statically imports the checked-in
   [character registry](../../packages/content/src/character/registry/registry.ts).
-- Wiki binds the Dataset namespace in Preview only and has no database. It hosts
+- Wiki binds each environment's Dataset namespace and has no database. It hosts
   the catalog pointer, which Workshop's publication Workflow advances over a
   service binding, and refreshes the pages each advance changes; the other
   on-demand invalidation is the
@@ -696,18 +686,14 @@ each page, as Workshop's [scoped refresh](./workshop-cache-invalidation.md) does
 A stored 404 of an unknown entry lasts as long: a newly published entry is part
 of its transition, so its 404 is purged. A Response Store namespace belongs to
 one Worker version, so a deployment starts empty and a refresh purges the version
-that serves it. Production reads deployment assets: its pages change only with a
-deployment, and its pointer object stays empty.
+that serves it.
 
 Keep vinext's existing Response Store, locale-aware cache identity and public
 response admission. Remove version-only process memoization of published
 datasets. New detail routes generate on demand. The Wiki catalog
 reader shares each source read within the request's catalog scope, so a
 render's metadata, layouts, page and static params read a value once; nothing
-is shared between requests. Only the generated catalog compiled into a
-deployment keeps each decoded version index for the isolate, since its bytes
-cannot change under that deployment; a decode in progress belongs to the request
-that started it.
+is shared between requests.
 
 Editors read revisions and history from PostgreSQL, where a save is visible at
 once. The public catalog shows which revision is live: the editor compares the
@@ -866,6 +852,16 @@ accepted answers. PostgreSQL stores the final editorial document. Think holds
 the temporary conversation and workspace state, which can contain source
 excerpts, and it is released through Script Review's settlement-then-release
 lifecycle.
+
+Runs start only for a package the `workshop-wiki-generation` flag admits,
+evaluated with its `packageId` in the environment's Workshop Flagship app and
+off when the binding or the evaluation fails. The flag began as the rollout
+control and stays as the permanent per-package admission: model spend and
+writing quality are per package, a provider or SDK regression must be
+stoppable for one package or all of them without a deployment, and
+publication, editing and the routes do not depend on it. Runs already started
+finish. It sits beside `workshop-script-review` and `workshop-wiki-browsing`,
+which control their own capabilities the same way.
 
 ### Allocation
 
@@ -1375,7 +1371,7 @@ Source bodies stay in the existing snapshots rather than another content store.
   the KV key layout, codecs and OG profile.
 - `@daoyuan/data`: builtin extraction, deterministic Dataset production and the
   Dataset reader, beside today's catalog read entry.
-- Planned `@daoyuan/wiki-authoring`: Wiki Agent behavior, source tool executors,
+- `@daoyuan/wiki-authoring`: Wiki Agent behavior, source tool executors,
   SDK reference/citation resolution, output gate, generation, revision operations,
   projection and their focused tests. It consumes the shared Agent/SDK mechanisms with Script Review;
   it does not own another provider, conversation runner or SDK publisher.
@@ -1389,22 +1385,22 @@ Source bodies stay in the existing snapshots rather than another content store.
   refresh. Workshop's one runtime call to Wiki is the pointer binding; there are
   no cross-App source imports and no new standalone deployment units.
 
-These are target responsibilities, not claims that the new package/bindings exist.
 Builtin CLI publishing uses the same publication Workflow. Builds/deployments do
 not publish datasets, migrate databases or release Scripts implicitly.
 
-Implement in three stages: (1) versioned KV Dataset production/reading with
-the catalog pointer and page refresh, (2) shared complete images and identity/browser migration,
-(3) parallel generation, automatic selection and editor/history integration.
-Stage 1 includes the publication Workflow, the KV namespaces and
-`workshop_wiki_builtin_datasets` in Workshop, because the projector is the sole pointer
-writer from the start. First publish existing builtin content in the new
-contract, then switch readers. Move search, Modal and other migrated resource
-discovery together; remove replaced production loaders rather than keeping
-indefinite dual-source fallback. Cloudflare is the only deployment target: the
+The work was delivered in three stages: (1) versioned KV Dataset
+production/reading with the catalog pointer and page refresh, (2) shared
+complete images and identity/browser migration, (3) parallel generation,
+automatic selection and editor/history integration. Stage 1 included the
+publication Workflow, the KV namespaces and `workshop_wiki_builtin_datasets`
+in Workshop, because the projector is the sole pointer writer from the start.
+Existing builtin content was published in the new contract before readers
+switched; search, Modal and other resource discovery moved together, and the
+Wiki's compiled catalog loaders, their generated inputs and the temporary
+source switch were removed once Production had served from KV, with no
+dual-source fallback. Cloudflare is the only deployment target: the
 KV reader gets no Vercel counterpart and Wiki's Vercel provider is not
-preserved. The [delivery roadmap](../todos/wiki-datasets-delivery-roadmap.md)
-orders the work into milestones and releases.
+preserved.
 
 Revision documents in PostgreSQL are historical bytes with their own lifetime.
 Apply [schema evolution](./schema-evolution.md): new lineages start at v1, readers
@@ -1469,5 +1465,35 @@ schema, image, search and operations specifications during implementation.
    retained catalog readable.
 
 Use focused behavioral tests for these boundaries and a small real-content
-evaluation for writing quality. No implementation or verification is claimed by
-this design-only change.
+evaluation for writing quality.
+
+## Acceptance evidence
+
+Focused tests hold each criterion's boundaries. This section records what only
+a deployed environment shows. Times are UTC, and every Preview observation is
+from one client location, so none of them states a KV propagation time.
+Production was read back on 2026-12-08 without writing anything: Workflow
+versions and instance counts from the Workflows API, seven days of Workers Logs
+records, and public requests from one location. The detailed Preview logs of
+2026-11-10 and 2026-11-11 are in the removed delivery roadmap:
+`git show 2b34778f2:docs/todos/wiki-datasets-delivery-roadmap.md`.
+
+| AC | Preview | Production |
+| --- | --- | --- |
+| 1 | Before the switch to `kv`, 7,686 recorded responses of every route and resource for v49-v55 equalled their `kv` answers (byte for byte for Markdown, sitemaps, APIs, Modal and search; Flight rows and tags for pages). A builtin correction appeared about 30 seconds after its 3-second run without a deployment; a hand-written Workshop correction in 241 to 275 seconds, inside the 360-second bound. Sitemaps follow within their one-hour CDN cache | Builtin version pages, Lore, Markdown and both Workshop lists answer 200 from KV. 130 publish runs in seven days: 120 found the catalog current, 10 published, among them a Registry source event with `lagMs` 110,757 |
+| 2 | `concurrency.limit: 1` read back after each of two deployments. Six saves in three seconds plus a restore started seven runs; two projected, five stopped at the fingerprint check, and no two steps overlapped | All 11 versions of `daoyuan-workshop-wiki-publication` deployed from 2026-11-17 to 2026-12-05 report `concurrency.limit: 1`; 231 instances complete, none errored. R2/R3 order and bursts not observed here; tests hold them |
+| 3 | A deleted, never-read entry document answered an uncached 503 with `Retry-After: 60` until `wiki publish --apply` restored the one key; a pointer change converged within the 60-second pointer cache plus 300 seconds (since replaced by the pointer object and page refresh) | No `wiki_dataset_unavailable` record in the seven days to 2026-12-08. On 2026-11-18 two landing requests answered 503 after 15.2 and 23.2 seconds when the pointer object's RPC failed with `Network connection lost`; catalog bytes were intact ([#551](https://github.com/1zumIQ/abyss-of-the-dao/issues/551)). The pointer read now retries a runtime-retryable failure once, and the record carries `elapsedMs`. `HIT -> MISS -> HIT` after an advance not observed here |
+| 4 | `wiki images` derived OG images for the two October releases that predated the OG profile (512 px wide, uncropped, immutable caching); reruns derived none | Not observed |
+| 5 | Lore 241 answers under `v51` only and character 241 (魏喑) under `v52` only; v1 favorites migrate to `["wiki:241","wiki:2"]`; the legacy registry and rankings answer their shipped Envelopes. Workshop list and detail routes answer without colliding with versions; unknown entries and packages answer 404 | `/v52/characters/魏喑` 200 and the same path under `v51` 404; `/characters/workshop`, `/lore/workshop` and `/applause-character-registry.json` 200; an unknown package 404 |
+| 6 | Hide, republish and restore kept human authorship and lineage; a withdrawal, a yank and their restorations removed and returned every route within the bound plus one replacing request, with history kept | 29 generation Workflow instances complete, none errored; 20 lanes completed in seven days. Writing quality, yank fallback and takedown not observed here |
+| 7 | Saves with the same operation ID answered the same revision; a stale base answered 409 and kept history; the editor kept typed text and offered the latest revision. No model call exists in the path | Not observed |
+| 8 | An emptied namespace was rebuilt twice from `wiki publish --apply` and one run, to the same catalog revision and manifests | 120 `retain` runs in seven days; two deleted unreachable keys on real KV (435 on 2026-12-02, 45 on 2026-12-04), none left remaining. Rebuild and takedown not exercised |
+
+Still to observe on Production, each a write that needs its own
+authorization: a page refresh after an advance, a builtin correction without a
+deployment, a burst of editor saves, a hand-written save and visibility change
+while the provider is unavailable, a yank fallback, a takedown and its run
+record, and an emptied-namespace rebuild. Costs measured on Preview: first
+renders on `kv` used CPU p50 3.5 ms and p99 226 ms (assets: 2.2 ms and
+142 ms); background regeneration p50 7.6 ms and p99 322 ms; the largest search
+resource (4.0 MB) took 3.1 seconds on a first read.
