@@ -14,6 +14,8 @@
     "tsrs": "catalog:",
     "typescript": "catalog:",
     "react": "catalog:",
-    "@types/react": "catalog:"
+    "@types/react": "catalog:",
+    "effect": "catalog:",
+    "@daoyuan/effect-kit": "workspace:*"
   }
 }

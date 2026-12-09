@@ -5078,6 +5078,9 @@ importers:
       '@daoyuan/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@daoyuan/effect-kit':
+        specifier: workspace:*
+        version: link:../../packages/effect-kit
       '@daoyuan/response-store-tooling':
         specifier: workspace:*
         version: link:../response-store
@@ -5090,6 +5093,9 @@ importers:
       '@daoyuan/workers-builds':
         specifier: workspace:*
         version: link:../workers-builds
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.1
       tsx:
         specifier: 'catalog:'
         version: 4.22.4
@@ -5103,6 +5109,9 @@ importers:
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.2.1(effect@4.2.1)(vitest@5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)))
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.2
@@ -5173,12 +5182,18 @@ importers:
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@daoyuan/effect-kit':
+        specifier: workspace:*
+        version: link:../../packages/effect-kit
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.2
       '@types/react':
         specifier: 'catalog:'
         version: 19.2.17
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.1
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
