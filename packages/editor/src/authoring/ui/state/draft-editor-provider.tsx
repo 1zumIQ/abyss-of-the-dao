@@ -18,6 +18,10 @@ import {
   type PropsWithChildren,
 } from 'react';
 import { useSWRConfig } from 'swr';
+import * as Effect from 'effect/Effect';
+
+import { useEffectRunner, useScopedEffect } from '@daoyuan/effect-kit/react';
+import { fork } from '@daoyuan/effect-kit/run';
 
 import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain';
 import { isWorkshopDataPaused } from '@daoyuan/workshop-client/data';
@@ -43,6 +47,7 @@ import {
   type DraftStructuralMutationResult,
   type DraftStructuralOperation,
 } from './draft-mutation-coordinator';
+import { draftShowsSaveFailure, settleBackgroundSave } from './background-save';
 import {
   draftNavigationBlockReason,
   draftPendingSaveSectionIds,
@@ -84,8 +89,27 @@ function browserNavigation(browser: Window): BrowserNavigation | null {
   return candidate as BrowserNavigation;
 }
 
-function waitForCanceledNavigationToSettle(browser: Window): Promise<void> {
-  return new Promise((resolve) => browser.setTimeout(resolve, 0));
+const PUBLICATION_POLL_INTERVAL = '5 seconds';
+
+/** Resolves in a later task: a message posted to a channel is queued as one. */
+function waitForCanceledNavigationToSettle(): Promise<void> {
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      channel.port1.close();
+      resolve();
+    };
+    channel.port2.postMessage(null);
+  });
+}
+
+/**
+ * Refreshes the editor in the background. A failed read keeps the read model
+ * the author already sees, and focus, reconnecting and the next publication
+ * poll each read again, so the failure needs nothing more here.
+ */
+function refreshInBackground(refreshEditor: () => Promise<unknown>): Effect.Effect<void> {
+  return Effect.tryPromise(() => refreshEditor()).pipe(Effect.catch(() => Effect.void));
 }
 
 type DraftEditorContextValue = Readonly<{
@@ -206,6 +230,7 @@ export function DraftEditorProvider({
 }: DraftEditorProviderProps) {
   const translateCopy = useTranslations(messages);
   const { showToast, closeToast } = useToast();
+  const runner = useEffectRunner();
   const [coordinator] = useState(() => new DraftMutationCoordinator({ draftId, revision }));
   const [editorLifecycle] = useState(() => new DraftEditorLifecycleStore(
     draftId,
@@ -264,8 +289,8 @@ export function DraftEditorProvider({
         canSubmit: false,
       },
     }));
-    void refreshEditor().catch(() => undefined);
-  }, [editorLifecycle, mutate, refreshEditor]);
+    fork(refreshInBackground(refreshEditor), { runner });
+  }, [editorLifecycle, mutate, refreshEditor, runner]);
   const shouldDiscardOnUnmount = useCallback(() => discardOnUnmount.current, []);
   const discardAndReload = useCallback(() => {
     // The author confirmed discarding local input; reload without the native
@@ -379,7 +404,7 @@ export function DraftEditorProvider({
     if (!editorEnabled) return undefined;
     const refresh = () => {
       if (isWorkshopDataPaused()) return;
-      void refreshEditor().catch(() => undefined);
+      fork(refreshInBackground(refreshEditor), { runner });
     };
     document.addEventListener('visibilitychange', refresh);
     window.addEventListener('focus', refresh);
@@ -389,28 +414,18 @@ export function DraftEditorProvider({
       window.removeEventListener('focus', refresh);
       window.removeEventListener('online', refresh);
     };
-  }, [editorEnabled, refreshEditor]);
+  }, [editorEnabled, refreshEditor, runner]);
 
-  useEffect(() => {
-    if (currentEditor?.stage !== 'approved' && currentEditor?.stage !== 'publishing') {
-      return undefined;
-    }
-    let active = true;
-    let timeout = window.setTimeout(() => void poll(), 5_000);
-    async function poll() {
-      try {
-        if (!isWorkshopDataPaused()) await refreshEditor();
-      } catch {
-        // Focus/online and the next bounded poll remain the recovery paths.
-      } finally {
-        if (active) timeout = window.setTimeout(() => void poll(), 5_000);
-      }
-    }
-    return () => {
-      active = false;
-      window.clearTimeout(timeout);
-    };
-  }, [currentEditor?.stage, refreshEditor]);
+  // Publication runs on the server; poll until its stage settles, one read at
+  // a time, five seconds after the previous read finished.
+  const publicationPending = currentEditor?.stage === 'approved' || currentEditor?.stage === 'publishing';
+  useScopedEffect(() => {
+    if (!publicationPending) return Effect.void;
+    return Effect.sleep(PUBLICATION_POLL_INTERVAL).pipe(
+      Effect.andThen(Effect.suspend(() => isWorkshopDataPaused() ? Effect.void : refreshInBackground(refreshEditor))),
+      Effect.forever,
+    );
+  }, [publicationPending, refreshEditor]);
 
   useEffect(() => {
     const beforeUnload = (event: BeforeUnloadEvent) => {
@@ -469,11 +484,15 @@ export function DraftEditorProvider({
           // Chromium rejects traverseTo(destination.key) while the canceled
           // navigate dispatch is still settling, even though the key remains
           // in navigation.entries(). Replay from the next task instead.
-          await waitForCanceledNavigationToSettle(window);
+          await waitForCanceledNavigationToSettle();
           if (!active) return;
           const result = navigation.traverseTo(targetKey, { info: bypassToken });
           await result.committed;
+          // A later navigation or a stopped load may abort the replay after it
+          // committed; the browser then shows wherever that one led.
           void result.finished.catch(() => undefined);
+          // A replay the browser refuses leaves the author on this page with
+          // their changes saved, which is the outcome of declining to leave.
         })().catch(() => undefined).finally(() => {
           navigationPending.current = false;
           setFlushPendingNavigation(false);
@@ -612,6 +631,8 @@ export function DraftEditorProvider({
         });
         history.go(delta);
         await replayed;
+        // Restoring or replaying rejects only when the provider unmounts, and
+        // then nobody is left to navigate.
       })().catch(() => undefined).finally(() => {
         navigationPending.current = false;
         setFlushPendingNavigation(false);
@@ -853,6 +874,7 @@ export function useDraftSection<Value>(
     throw new Error('useDraftSection must be used within DraftEditorProvider');
   }
   const { coordinator, shouldDiscardOnUnmount } = context;
+  const runner = useEffectRunner();
   const [firstRead] = useState(initial);
   const [stableAdapter] = useState(adapter);
   useEffect(() => {
@@ -866,11 +888,11 @@ export function useDraftSection<Value>(
         && section
         && section.generation !== section.savedGeneration
       ) {
-        void coordinator.flush(sectionId).catch(() => undefined);
+        settleBackgroundSave(coordinator.flush(sectionId), () => draftShowsSaveFailure(coordinator.getSnapshot()), runner);
       }
       coordinator.unregister(sectionId);
     };
-  }, [coordinator, firstRead, sectionId, shouldDiscardOnUnmount, stableAdapter]);
+  }, [coordinator, firstRead, runner, sectionId, shouldDiscardOnUnmount, stableAdapter]);
 
   const subscribe = useCallback(
     (listener: () => void) => coordinator.subscribeSection(sectionId, listener),
