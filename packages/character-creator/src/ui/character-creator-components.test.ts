@@ -3,6 +3,7 @@ import { ccText, changeCreatorLocale, CreatorError } from '../i18n';
 import { HostOperationEndedError } from '@daoyuan/tavern-runtime/host-operations';
 import { createApp, nextTick, type Component } from 'vue';
 import { fireEvent, waitFor, within } from '@testing-library/react';
+import { createVirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
 import type { OpeningDirectoryV1 } from '@daoyuan/domain/opening/directory';
 import PresetGallery from './PresetGallery.vue';
 import AtomicPicker from './AtomicPicker.vue';
@@ -108,7 +109,7 @@ describe('character creator accessible controls', () => {
 });
 
 function renderCreator(draft?: OpeningDraft, presets = directory, hostOverrides: Partial<CharacterCreatorHost> = {},
-  connection?: Pick<CharacterCreatorOptions, 'workshopOrigin' | 'directoryClient'>) {
+  connection?: Pick<CharacterCreatorOptions, 'workshopOrigin' | 'directoryClient' | 'timers'>) {
   const scrollIntoView = Element.prototype.scrollIntoView;
   const scrollTo = window.scrollTo;
   Element.prototype.scrollIntoView = () => undefined;
@@ -119,6 +120,7 @@ function renderCreator(draft?: OpeningDraft, presets = directory, hostOverrides:
     host: {
       target: null, initialDraft: draft ? { values: draft, step: 0, pending: null } : null, initialError: null, initialSaveError: null,
       cancel: vi.fn(() => false), saveDraft: vi.fn(), pending: () => null, subscribe: () => () => undefined, maintainCompletedOpening: async () => {}, legacyPresets: () => ({ presets: [], warning: null }),
+      inspectRecoveryAction: async () => 'continue',
       ...hostOverrides,
     },
     directoryClient: {
@@ -138,15 +140,16 @@ async function clickAndRender(element: HTMLElement) {
 
 describe('character creator preset connection', () => {
   const workshopOrigin = 'https://daoyuan.mayuworld.com';
+  /** One virtual clock times the creator's autosave and its directory client. */
   function renderConnected(host: Partial<CharacterCreatorHost> = {}) {
-    const directoryClient = createOpeningDirectoryClient({ workshopOrigin, frameWindow: window });
+    const timers = createVirtualTimers();
+    const directoryClient = createOpeningDirectoryClient({ workshopOrigin, frameWindow: window, timers: timers.port });
     cleanup.push(() => directoryClient.dispose());
-    return renderCreator(undefined, directory, host, { workshopOrigin, directoryClient });
+    return { ...renderCreator(undefined, directory, host, { workshopOrigin, directoryClient, timers: timers.port }), timers };
   }
   afterEach(() => {
     invalidateRegionalAvailability(window, workshopOrigin);
     vi.unstubAllGlobals();
-    vi.useRealTimers();
   });
 
   it('lets restored creators edit and save locally before either picker is opened', async () => {
@@ -159,9 +162,12 @@ describe('character creator preset connection', () => {
     const name = first.getByRole('textbox', { name: ccText('Name') });
     renderConnected();
     fireEvent.input(name, { target: { value: '青禾' } });
-    await waitFor(() => expect(saveDraft).toHaveBeenCalledWith(expect.objectContaining({
+    first.timers.advance(399);
+    expect(saveDraft).not.toHaveBeenCalled();
+    first.timers.advance(1);
+    expect(saveDraft).toHaveBeenCalledWith(expect.objectContaining({
       protagonist: expect.objectContaining({ name: '青禾' }),
-    }), 0));
+    }), 0);
     expect(document.querySelector('iframe[src$="/workshop/embed/opening-presets"]')).toBeNull();
     expect(marker).not.toHaveBeenCalled();
   });
@@ -185,7 +191,6 @@ describe('character creator preset connection', () => {
   });
 
   it('reopens a fresh document after an unanswered handshake and displays the recovered presets', async () => {
-    vi.useFakeTimers();
     vi.stubGlobal('fetch', async () => new Response(null, { status: 503 }));
     const view = renderConnected();
     const name = view.getByRole('textbox', { name: ccText('Name') });
@@ -194,20 +199,22 @@ describe('character creator preset connection', () => {
     const closePicker = () => clickAndRender(view.getByRole('button', { name: ccText('Return to editor') }));
     const accessFrame = () => view.getByTitle<HTMLIFrameElement>(ccText('Workshop preset access'));
     await openPicker();
-    await vi.advanceTimersByTimeAsync(0);
-    const dead = accessFrame();
+    const dead = await view.findByTitle<HTMLIFrameElement>(ccText('Workshop preset access'));
     await closePicker();
     await openPicker();
     expect(accessFrame()).toBe(dead);
-    await vi.advanceTimersByTimeAsync(12_000);
+    view.timers.advance(11_999);
+    await nextTick();
+    expect(view.queryByText(ccText('The preset directory is temporarily unavailable. Try again later.'))).toBeNull();
+    view.timers.advance(1);
+    await nextTick();
     expect(view.getByText(ccText('The preset directory is temporarily unavailable. Try again later.'))).toBeTruthy();
     expect(dead.isConnected).toBe(false);
     await closePicker();
     expect(name).toHaveProperty('value', '青禾');
 
     await openPicker();
-    await vi.advanceTimersByTimeAsync(0);
-    const source = accessFrame().contentWindow!;
+    const source = (await view.findByTitle<HTMLIFrameElement>(ccText('Workshop preset access'))).contentWindow!;
     const send = (data: unknown) => window.dispatchEvent(new MessageEvent('message', { data, source, origin: workshopOrigin }));
     const reply = vi.spyOn(source, 'postMessage').mockImplementation((message) => {
       const { data } = openingDirectoryBridgeMessageSchemaV1.parse(message);
