@@ -19,7 +19,7 @@ projection of it that the Wiki reads; nothing in it is an original.
 | Generation Workflow | Workshop Worker, `daoyuan-workshop[-preview]-wiki-generation` | One instance per lane of a run; selects documents and requests publication |
 | Scheduled runs | Workshop cron `10 */2 * * *` | One `publish` run as reconciliation, one `retain` run |
 | Catalog pointer | Wiki Worker, `WikiCatalogPointer` Durable Object | The catalog the Wiki serves. Workshop reads and advances it over the `WIKI_CATALOG_POINTER` service binding; each advance refreshes the pages it changes. `wiki:current` in the namespace is a copy for this runbook's commands |
-| Reader | Wiki Worker | Reads the pointer and the namespace where `DAOYUAN_WIKI_DATASET_SOURCE=kv`; see [source switch](#source-switch) |
+| Reader | Wiki Worker | Reads the pointer and the namespace; it has no other catalog |
 
 Commands (`pnpm -s daoyuan schema wiki <command>` lists flags). Each plans
 without `--apply`. `publish`, `status` and `takedown` need the target's
@@ -121,17 +121,24 @@ records, Sentry for error-level failures. Warnings stay in Workers Logs.
 | | Wiki `wiki_catalog_pointer_alarm_restore_failure` (error) | The pointer object started with a stored refresh and no alarm and could not set one. It keeps serving the pointer; the next publish run's advance tries again, and until then the changed pages keep their old copies |
 | | Wiki `wiki_catalog_pointer_state_unreadable` (error) | The pointer object could not decode its stored state, took the pointer from the `wiki:current` copy and refreshed every page. A publication since the copy's last write is repaired by the next run |
 | | Wiki `wiki_page_refresh_fallback` (warning) | A refresh could not read one of its catalogs and purged every stored page instead. Harmless; repeated ones after a namespace was emptied are expected |
-| 503 rate | Wiki `wiki_dataset_unavailable` (warning), one per 503 answered: `path`, `resource`, `key`, `failureId` | Count them against the Worker's requests. `resource = "pointer"`: the pointer names no catalog yet, cannot be read, or its binding or the namespace is not bound. `catalog`, `dataset`, `entry`, `resource`, `search`: one referenced value is missing or unreadable. The failure itself is the `wiki_request_failure` record and Sentry event with the same `failureId` |
+| 503 rate | Wiki `wiki_dataset_unavailable` (warning), one per 503 answered: `path`, `resource`, `key`, `failureId`, `elapsedMs` | Count them against the Worker's requests. `resource = "pointer"`: the pointer names no catalog yet, cannot be read, or its binding or the namespace is not bound. `catalog`, `dataset`, `entry`, `resource`, `search`: one referenced value is missing or unreadable. `elapsedMs` is how long the visitor waited for the 503. The failure itself is the `wiki_request_failure` record and Sentry event with the same `failureId` |
 
 Useful Workers Logs filters:
 
 - Runs of one day by origin: `event = "wiki.publication_run"`, grouped by
   `origin` and `status`; chart `lagMs`.
 - Everything about one run: `executionId = "<instance ID>"`.
-- 503s by cause: `event = "wiki_dataset_unavailable"`, grouped by `resource`.
+- 503s by cause: `event = "wiki_dataset_unavailable"`, grouped by `resource`;
+  chart `elapsedMs` for the time to the retryable answer.
 - Datasets projected per run:
   `event = "wiki.publication_run" AND status = "published"`; chart
   `projectedDatasets`.
+
+A pointer read that fails with an error the runtime marks retryable, such as
+`Network connection lost`, is read once more through a new stub before the
+Wiki answers 503. Isolated pointer 503s with a high `elapsedMs` and normal
+answers around them are such failures outlasting that retry: the object did
+not answer in time, while the published bytes were intact.
 
 503s after an emptied namespace last until the next run has published again.
 A steady rate with `resource = "pointer"` means nothing was ever published to
@@ -252,20 +259,11 @@ run's result revision unavailable while preserving the original outcome.
 The command deletes PostgreSQL history and leaves published KV data under
 its usual publication and retention workflow.
 
-## Source switch
+## A new environment
 
-`DAOYUAN_WIKI_DATASET_SOURCE` on the Wiki Worker selects `kv` or `assets`
-(the default: the catalog compiled into the deployment). Preview and
-Production read `kv`. Local development defaults to `assets`. Retire the
-switch and the asset loaders after the first Production release using KV.
-
-Set or remove the variable on the Worker (dashboard: Settings, Variables and
-Secrets), not in `wrangler.jsonc`, which local development also runs. Through
-the API, a settings update of the Worker must repeat the `exports` block of
-`apps/wiki/wrangler.jsonc` and inherit every existing binding. Removing the
-variable returns that Wiki to its compiled catalog.
-
-First release to an environment, each step with its own authorization:
+A Wiki reads only its namespace, so it answers 503 on every catalog route
+until that namespace is bound and a catalog is published. Each step needs its
+own authorization:
 
 1. Create the namespace and bind its ID as `WIKI_DATASETS` in the environment
    of both `apps/workshop/wrangler.jsonc` and `apps/wiki/wrangler.jsonc`.
@@ -274,8 +272,13 @@ First release to an environment, each step with its own authorization:
 3. `daoyuan wiki publish --target <t> --apply`, then `wiki status` until
    `inSync`.
 4. Read back `concurrency.limit: 1` on the deployed publication Workflow.
-5. Set `DAOYUAN_WIKI_DATASET_SOURCE=kv` on the Wiki Worker. To roll back,
-   remove it.
+
+The Wiki Workers of Preview and Production may still carry a
+`DAOYUAN_WIKI_DATASET_SOURCE` variable from the switch that selected KV
+before the compiled catalog was removed. `keep_vars` preserves it and nothing
+reads it; delete it under Settings, Variables and Secrets. Remove it from any
+local `apps/wiki/.env.cloudflare.<target>` too, which deployment input
+validation now rejects.
 
 ## Workshop content
 

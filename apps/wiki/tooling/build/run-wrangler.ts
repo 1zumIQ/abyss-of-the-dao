@@ -59,8 +59,6 @@ const deploymentInputSchema = z.strictObject({
   DAOYUAN_ASSET_ORIGIN: bareHttpsOriginSchema,
   DAOYUAN_FONT_ORIGIN: bareHttpsOriginSchema,
   DAOYUAN_ENABLE_AGENT_FRIENDLY: z.literal('true'),
-  // Temporary catalog source switch; validateRuntimeEnvironment checks its value.
-  DAOYUAN_WIKI_DATASET_SOURCE: z.string().optional(),
   CLOUDFLARE_WEB_ANALYTICS_TOKEN: nonEmptyStringSchema,
   DAOYUAN_WIKI_SENTRY_ENABLED: z.enum(['true', 'false']).optional(),
   SENTRY_DSN: z.string().optional(),
@@ -109,11 +107,28 @@ export function deploymentOriginFromWranglerConfig(
   return customDomainOrigin(targetConfig);
 }
 
+/**
+ * Variables the Wiki no longer reads, with what replaced them. An input that
+ * still sets one is rejected by name, so a stale untracked input file fails
+ * with the fix instead of a bare unrecognized key.
+ */
+const RETIRED_VARIABLES: Readonly<Record<string, string>> = Object.freeze({
+  DAOYUAN_WIKI_DATASET_SOURCE: 'the Wiki reads only the published Wiki Datasets',
+});
+
 export function parseDeploymentInput(
   target: DeploymentTarget,
   value: unknown,
   expectedOrigin: string,
 ): DeploymentInput {
+  const retired = typeof value === 'object' && value !== null
+    ? Object.keys(RETIRED_VARIABLES).filter((variable) => Object.hasOwn(value, variable))
+    : [];
+  if (retired.length > 0) {
+    throw new Error(`Retired Cloudflare deployment input; remove it:\n${
+      retired.map((variable) => `- ${variable}: ${RETIRED_VARIABLES[variable]}`).join('\n')
+    }`);
+  }
   const parsed = deploymentInputSchema.safeParse(value);
   if (!parsed.success) {
     throw new Error(formatInvalidVariables([...new Set(parsed.error.issues.flatMap((issue) => (
