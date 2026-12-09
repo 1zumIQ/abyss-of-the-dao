@@ -6,7 +6,10 @@ import { localPreviewExplorerMessages } from '@daoyuan/previewer/ui/explorer-mes
 
 import { Button } from '@daoyuan/ui/button';
 import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import * as Effect from 'effect/Effect';
+import { useId, useState, type ReactNode } from 'react';
+
+import { useScopedEffect } from '@daoyuan/effect-kit/react';
 
 import {
   localPreviewInteractionNodeSchemaV1,
@@ -147,21 +150,18 @@ export function ConfigurationItemDetail({
       : { requestKey, status: 'loading' };
   const refreshing = visible.status === 'ready' && visible.requestKey !== requestKey;
 
-  useEffect(() => {
-    if (checking) return;
-    const controller = new AbortController();
-    void loadNodeDetail({ nodeKind: graphNode.kind, ownerId: graphNode.ownerId }, { signal: controller.signal }).then(
-      (loaded) => {
-        if (controller.signal.aborted) return;
-        const parsed = localPreviewInteractionNodeSchemaV1.safeParse(loaded);
-        setState(parsed.success ? { requestKey, status: 'ready', node: parsed.data } : { requestKey, status: 'failed' });
-      },
-      () => {
-        if (!controller.signal.aborted) setState({ requestKey, status: 'failed' });
-      },
-    );
-    return () => controller.abort();
-  }, [checking, graphNode.kind, graphNode.ownerId, loadNodeDetail, requestKey]);
+  // A new item, revision or check interrupts the load and aborts its request.
+  useScopedEffect(() => (checking ? undefined : Effect.tryPromise({
+    try: (signal) => loadNodeDetail({ nodeKind: graphNode.kind, ownerId: graphNode.ownerId }, { signal }),
+    catch: (cause) => cause,
+  }).pipe(Effect.match({
+    onSuccess: (loaded) => {
+      const parsed = localPreviewInteractionNodeSchemaV1.safeParse(loaded);
+      setState(parsed.success ? { requestKey, status: 'ready', node: parsed.data } : { requestKey, status: 'failed' });
+    },
+    // The item shows its unavailable state, as before.
+    onFailure: () => { setState({ requestKey, status: 'failed' }); },
+  }))), [checking, graphNode.kind, graphNode.ownerId, loadNodeDetail, requestKey]);
 
   if (visible.status !== 'ready') {
     return (

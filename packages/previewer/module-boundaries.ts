@@ -88,6 +88,7 @@ export default {
     'previewer.ui': ['i18n.core'],
     'previewer.ui.components': [
       'content.workshop-identity',
+      'effect-kit.react',
       'i18n.core',
       'i18n.react',
       'ui.badge',
@@ -108,6 +109,7 @@ export default {
       'domain.registry',
       'domain.registry-limits',
       'domain.tavern',
+      'effect-kit.timer-port',
       'monitoring.failure-limits',
       'previewer.domain',
       'previewer.domain.kinds',
@@ -147,6 +149,7 @@ export default {
     ],
     'previewer.workshop.panel': [
       'domain.tavern',
+      'effect-kit.react',
       'i18n.core',
       'i18n.react',
       'i18n.routing',
