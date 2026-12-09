@@ -11,6 +11,7 @@ import type { ScriptReviewToolStage } from '@daoyuan/script-review/domain/attemp
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import { SANDBOX_USER, startWorkshopSandboxContainer, WorkshopAgentSandbox } from './agent-sandbox';
+import { workshopDurableObject } from './observed-entry';
 
 /** The runner that image installs. */
 const RUNNER = ['node', '--max-old-space-size=3072', '/opt/script-review/runner.ts'];
@@ -22,7 +23,7 @@ const INACTIVITY_TIMEOUT_MS = 5 * 60_000;
  * that receives each job on stdin and holds no state between jobs. It starts
  * on the first job, and the stage destroys it once its results are captured.
  */
-export class WorkshopScriptReviewSandbox extends WorkshopAgentSandbox {
+class WorkshopScriptReviewSandboxBase extends WorkshopAgentSandbox {
   async run(job: ScriptReviewRunnerJob, timeoutMs: number): Promise<ScriptReviewSandboxResult> {
     const container = this.ctx.container;
     // Local development runs without Docker unless it opts into containers.
@@ -57,6 +58,16 @@ export class WorkshopScriptReviewSandbox extends WorkshopAgentSandbox {
     }
   }
 }
+
+/**
+ * Each call is an invocation named `script_review_sandbox.<method>`, with the
+ * object's name (`<attempt>/<stage>`) as its work item.
+ */
+export const WorkshopScriptReviewSandbox = workshopDurableObject(WorkshopScriptReviewSandboxBase, {
+  label: 'script_review_sandbox',
+  subsystem: 'script_review',
+});
+export type WorkshopScriptReviewSandbox = WorkshopScriptReviewSandboxBase;
 
 /**
  * The Sandbox of one stage run. A retried step reuses the run's instance; a

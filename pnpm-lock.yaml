@@ -888,6 +888,9 @@ importers:
       '@vinext/cloudflare':
         specifier: 'catalog:'
         version: 1.5.0(patch_hash=53fc8e069e7f4951be604eb9eb4eebf738bac14deb637eeea464adf2a44c602f)(b2ecc4a2a0cc61b80abda1dd319e50d7)
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.1
       jose:
         specifier: 'catalog:'
         version: 6.2.3
@@ -1171,6 +1174,9 @@ importers:
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.2(@cloudflare/workers-types@5.20261019.1)(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.21.0)(@upstash/redis@1.38.2)(pg@8.22.0)
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.1
       image-size:
         specifier: 'catalog:'
         version: 2.0.4
@@ -4952,6 +4958,9 @@ importers:
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../config
+      '@daoyuan/effect-kit':
+        specifier: workspace:*
+        version: link:../effect-kit
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.2

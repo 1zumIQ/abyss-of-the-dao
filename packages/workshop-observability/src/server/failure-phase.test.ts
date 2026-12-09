@@ -5,6 +5,7 @@ import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/
 import type { WorkshopFailureContext } from '@daoyuan/workshop-observability/failure/contract';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { recordFailurePhase, runFailurePhase, runFailurePhaseSync, transferFailurePhase } from '@daoyuan/monitoring/failure-phase';
+import { recordFailureSpans } from '@daoyuan/effect-kit/failure';
 import { enrichWorkshopFailureContext, readWorkshopFailurePhase } from './failure-phase';
 
 afterEach(() => vi.restoreAllMocks());
@@ -18,6 +19,13 @@ const context: WorkshopFailureContext = {
 };
 
 describe('Workshop failure phase diagnostics', () => {
+  it('names the stage from the Effect spans an error left Effect with', () => {
+    const error = new Error('lease expired');
+    recordFailureSpans(error, ['registry.read-lease', 'registry.publish']);
+
+    expect(enrichWorkshopFailureContext(error, context).errorProjection).toMatchObject({ phase: 'registry.read-lease' });
+  });
+
   it('preserves the thrown object and deepest phase with its elapsed time', async () => {
     const error = Object.freeze(Object.assign(new Error('private SQL and credentials'), {
       code: '23505',

@@ -112,6 +112,16 @@ export function recordedServerFailureId(error: unknown): string | undefined {
   }
 }
 
+/** Remembers the record an error was written under; the first record wins. */
+export function rememberServerFailureId(error: unknown, failureId: string): void {
+  if (!isObject(error)) return;
+  try {
+    if (!recordedFailures().has(error)) recordedFailures().set(error, failureId);
+  } catch {
+    // Correlation is best-effort.
+  }
+}
+
 /** Writes the record as one JSON console line. Diagnostics never replace the failing operation's outcome. */
 export function writeServerFailureRecord(record: ServerFailureRecord, level: ServerFailureLevel = 'error'): void {
   try {
@@ -140,12 +150,6 @@ export function logServerFailure(
     record = { event: facts.event, failureId: facts.failureId ?? newFailureId(), app };
   }
   writeServerFailureRecord(record, level);
-  if (isObject(error)) {
-    try {
-      if (!recordedFailures().has(error)) recordedFailures().set(error, record.failureId);
-    } catch {
-      // Correlation is best-effort.
-    }
-  }
+  rememberServerFailureId(error, record.failureId);
   return record.failureId;
 }

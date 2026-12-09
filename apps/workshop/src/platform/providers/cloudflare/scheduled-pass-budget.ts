@@ -1,5 +1,6 @@
 import 'server-only';
 
+import * as Data from 'effect/Data';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import type { WorkshopWorkflowExecution } from './workflow-start';
@@ -11,9 +12,16 @@ export function scheduledWorkflowSubsystem(family: ScheduledPassFamily) {
   return family === 'wiki_generation' || family === 'wiki_publication' ? 'publication' : family;
 }
 
+/** A scheduled pass reached its budget with work of one family left for the next pass. */
+class ScheduledPassBudgetEnded extends Data.TaggedError('ScheduledPassBudgetEnded')<{
+  readonly reason: 'pass_budget_ended';
+  readonly family: ScheduledPassFamily;
+  readonly pendingItems: number;
+}> {}
+
 /** One warning per family the pass budget cut short, so repeated starvation is visible. */
 export function reportPassBudgetEnded(family: ScheduledPassFamily, pendingItems: number): void {
-  reportWorkshopFailure(new Error('Workshop Workflow reconciliation pass budget ended'), {
+  reportWorkshopFailure(new ScheduledPassBudgetEnded({ reason: 'pass_budget_ended', family, pendingItems }), {
     level: 'warning',
     boundary: 'scheduled',
     subsystem: scheduledWorkflowSubsystem(family),

@@ -8,7 +8,8 @@ import { WorkshopScriptReviewOutbound } from './agent-sandbox';
 
 const mocks = vi.hoisted(() => ({ report: vi.fn() }));
 
-vi.mock('@daoyuan/workshop-observability/server/reporter', () => ({
+vi.mock('@daoyuan/workshop-observability/server/reporter', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/workshop-observability/server/reporter')>(),
   reportWorkshopFailure: mocks.report,
 }));
 
@@ -291,7 +292,7 @@ it('says when the container is gone rather than starting an empty one', async ()
 describe('the Agent sandbox outbound policy', () => {
   function outbound(id = attemptId) {
     return new WorkshopScriptReviewOutbound(
-      { props: { attemptId: id, allow: ['registry.npmjs.org'] } } as never,
+      { props: { attemptId: id, allow: ['registry.npmjs.org'] }, waitUntil: () => undefined } as never,
       {} as never,
     );
   }

@@ -17,6 +17,8 @@ import {
 import { SCRIPT_REVIEW_AGENT_MAX_PROMPT_TIMEOUT_MINUTES } from '@daoyuan/script-review/domain/agent-settings';
 import { WIKI_AGENT_MAX_PROMPT_TIMEOUT_MINUTES } from '@daoyuan/wiki-authoring/agent/settings';
 
+import { workshopEntrypoint } from './observed-entry';
+
 // Both identities are deployed: Script Review uses its attempt UUID, Wiki uses <run UUID>-<lane>.
 function checkoutPolicy(attemptId: string) {
   return isUuid(attemptId)
@@ -159,7 +161,7 @@ async function runSetupProcess(
  * and allowed only by the published SDK's list. Started with its internet access
  * disabled, the container has no other way out.
  */
-export class WorkshopScriptReviewOutbound extends WorkerEntrypoint<
+class WorkshopScriptReviewOutboundBase extends WorkerEntrypoint<
   CloudflareEnv,
   Readonly<{ attemptId: string; allow: readonly string[] }>
 > {
@@ -179,6 +181,13 @@ export class WorkshopScriptReviewOutbound extends WorkerEntrypoint<
     return fetch(request, { redirect: 'manual' });
   }
 }
+
+/** Each intercepted request is an invocation of its own, listed without a start record. */
+export const WorkshopScriptReviewOutbound = workshopEntrypoint(WorkshopScriptReviewOutboundBase, {
+  label: 'script_review_outbound',
+  subsystem: 'script_review',
+});
+export type WorkshopScriptReviewOutbound = WorkshopScriptReviewOutboundBase;
 
 // The deployed class also serves Script Review's separate, offline tool stages.
 export class WorkshopAgentSandbox extends DurableObject<CloudflareEnv> {
