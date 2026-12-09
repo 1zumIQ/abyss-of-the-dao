@@ -23,10 +23,21 @@ producer follows the [failure reporting contract](../decisions/2026-12-08-failur
   describes it, also when an inner owner logged the same error first
   (`recordedWorkshopFailureId`). A browser failure after a response keeps that
   response's failure ID and Ray ID.
+- **Server-rendered errors resolve by render digest.** A Server Component
+  error streamed inside a Suspense boundary, or one that `global-error`
+  shows, reaches the browser's error screen with only a `digest`, which the
+  same error carries when vinext calls `onRequestError`. Both apps record it as
+  `renderDigest` (`daoyuan.render_digest`), and `readRenderDigest` decides on
+  both sides: an error that carries one was recorded by the server, so the
+  screen shows the digest instead of a browser ID and the browser sends no
+  event (its upload reports `recorded`). An error that stops the HTML shell and
+  lands on a route `error.tsx` arrives without its digest and still shows a
+  browser ID. See [server-rendered errors](#server-rendered-errors).
 - **One tag vocabulary.** Workshop, Wiki and Tavern events all set
   `daoyuan.failure_id`, `daoyuan.action_id`, `daoyuan.request_id` (Ray ID),
   `daoyuan.work_item_id`, `daoyuan.execution_id`, `daoyuan.operation`,
-  `daoyuan.stage`, `daoyuan.reason` and `daoyuan.outcome` when known, beside
+  `daoyuan.stage`, `daoyuan.reason`, `daoyuan.outcome` and
+  `daoyuan.render_digest` when known, beside
   their existing `workshop.*` and `wiki.*` tags. Tavern events set
   `daoyuan.failure_id` to the host trace its Console line and the Character
   Creator's copied report print, and `daoyuan.action_id` to the Workshop action.
@@ -99,7 +110,7 @@ failure meaning and diagnostic projections; App bindings supply deployment ident
 console/sink configuration and route correlation. Current Wiki/Workshop records,
 diagnostic IDs and scope tags remain compatible as their implementations move.
 Workshop capacity checks belong to their capability owners, and failures with a
-server digest remain reported by the server.
+render digest remain reported by the server in both apps.
 The route error screen in `@daoyuan/ui/route-error` reports through a
 `RouteFailureReporting` interface, which each app implements once: Workshop in
 Workshop Client (`shell/route-failure-reporting.ts`, over Workshop
@@ -803,6 +814,7 @@ The `workshop.failure` identity fields are not interchangeable:
 | `failureId` | Application report identity; also `X-DaoYuan-Failure-Id` (and the original `X-Workshop-Failure-Id`) and the Sentry `daoyuan.failure_id` and `workshop.failure_id` tags |
 | `requestId` | Cloudflare Ray ID of the HTTP request only; a browser record takes it from the response's `cf-ray` |
 | `endpoint` | Query-free path of the request a browser failure belongs to; context only, never a tag or fingerprint component |
+| `renderDigest` | React render digest of a server-rendered error, which its route error screen shows; also the Sentry `daoyuan.render_digest` tag. The same failure has the same digest on every request |
 | `executionId` | Provider execution: the Workflow instance ID |
 | `workItemId` | Durable application work item: publication/registry request, validation run, administered notification or the submission a Script Review attempt analyses |
 | `attempt` | 1-based Workflow step attempt or Queue delivery attempt |
@@ -875,8 +887,9 @@ Logs only. The Worker's `fetch` and `scheduled` handlers and the `WikiImageBindi
 entrypoint run under `withSentry`, so uncaught exceptions are captured. The
 `onRequestError` hook in `src/instrumentation.ts` captures render and route-handler
 errors that the framework turns into 500 responses, with the method and route
-pattern (never the concrete path, whose query can carry OAuth codes) as context.
-On Vercel no server Sentry client is initialized, so capture is a no-op there.
+pattern (never the concrete path, whose query can carry OAuth codes) as context
+and, for a Server Component error, the render digest its route error screen
+shows (see [server-rendered errors](#server-rendered-errors)). On Vercel no server Sentry client is initialized, so capture is a no-op there.
 
 `logWikiServerWarning` writes each `console.warn` record. One of them is a
 count rather than a failure: every 503 the Wiki answers for unusable published
@@ -985,13 +998,68 @@ cached page or Scripts runtime keeps its old release identity. If automatic rele
 binding is unavailable, record the operator's explicit disposition and evidence.
 Closing the index-maintenance task does not resolve any linked functional incident.
 
+### Server-rendered errors
+
+In production React omits a Server Component error's message from the RSC
+payload and sends only its digest. vinext 1.4.7 computes that digest itself, as
+Next.js does: a djb2 hash of the error's message and stack, written as an
+unsigned decimal (`3985550598`). It stamps the digest on the error before it
+calls `onRequestError`. For an error streamed inside a Suspense boundary, the
+RSC payload of a navigation, the payload inlined in the initial HTML (and the
+HTML's `data-dgst`) and the error the browser's route boundary receives all
+carry the same value. The HTML render rethrows the Server Component error under
+that digest without reporting it again.
+`apps/wiki/tooling/build/vinext/render-digest.test.ts` runs this contract
+against the installed vinext and React production builds.
+
+When the error stops the HTML shell instead (a page or layout that throws
+outside any Suspense boundary), vinext renders the error page itself
+(`renderAppPageErrorBoundary`). `global-error` receives a serialized copy that
+keeps the digest. A route `error.tsx` receives the sanitized error as a plain
+`error` prop, which React's production Flight server sends as a bare `$Z`: the
+browser gets the generic Server Components message with no digest. That screen
+shows a browser diagnostic ID and reports a browser event that matches no server
+record; find the server record by time and route. This applies to route
+boundaries with no `loading.tsx` (or other Suspense boundary) around the failing
+segment, such as Workshop `admin` and Wiki `share` and `embed`. The same test
+file pins this behaviour.
+
+The app cannot choose the digest: vinext ignores what `onRequestError` returns
+or changes on the error, so the digest cannot be the failure ID without a
+vinext patch. Each server record therefore stores the digest beside its own
+`failureId`:
+
+- Workshop `handle_next_request` records and Wiki `wiki_request_failure`
+  records carry `renderDigest`, and their Sentry events the
+  `daoyuan.render_digest` tag.
+- When an inner Workshop owner reported the error before it reached the
+  renderer, that owner's record is the only one and has no digest. The
+  framework callback then writes one `workshop.render_digest` line to Workers
+  Logs with the digest, that record's `failureId` and the Ray ID as
+  `requestId`.
+- A route error screen whose error carries the digest shows
+  `Render digest: <digest>` instead of a browser diagnostic ID, and the browser
+  sends no event for the error.
+
+A digest identifies the failure, not the occurrence: the same error at the same
+code path has the same digest on every request. Search Sentry for
+`daoyuan.render_digest:<digest>` and pick the event at the time the user saw the
+screen; if no event matches, search Workers Logs for the digest to find the
+`workshop.render_digest` line and follow its `failureId`. Errors a client
+component throws only while the server renders HTML get a digest that
+`onRequestError` does not see; React then renders that part again in the
+browser, and an error there reaches the route screen without a digest, as a
+browser failure with its own ID.
+
 ### Investigation sequence
 
 1. Start with a Sentry application error or the ID the user reported. Search
    Sentry for `daoyuan.failure_id:<id>` (or `daoyuan.action_id:<id>` for a
    Tavern action), which matches every app and runtime, and Workers Logs for the
    same `failureId`. A browser event's `daoyuan.request_id` is the Ray ID of its
-   Worker invocation.
+   Worker invocation. A route error screen's render digest is searched as
+   `daoyuan.render_digest:<digest>`; see
+   [server-rendered errors](#server-rendered-errors).
 2. Open its invocation and trace. Compare the safe operation/phase with native
    fetch, binding and RPC spans, CPU time, wall time and invocation outcome.
    A handled HTTP failure can belong to an invocation whose outcome is `ok`.
