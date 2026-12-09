@@ -78,17 +78,10 @@ export function formatEmbedFrameEvidence(
   evidence: EmbedFrameEvidence,
   context: { src: string; readyTimeoutMs: number },
 ): Record<string, string | number | boolean> {
-  let target = 'unavailable';
-  try {
-    const url = new URL(context.src);
-    target = `${url.origin}${url.pathname}`;
-  } catch {
-    // An untrusted or missing source has no URL to report.
-  }
   return {
     reason: embedFrameFallbackReason(failure, evidence),
     failure,
-    target,
+    target: describeFrameTarget(context.src),
     loadEventFired: evidence.loadEventFired,
     readyTimeoutMs: context.readyTimeoutMs,
     ...(evidence.reported ? {
@@ -101,4 +94,14 @@ export function formatEmbedFrameEvidence(
       incompatibleType: evidence.incompatible.type,
     } : {}),
   };
+}
+
+/** The source's origin and path, without its query; an untrusted or missing source has none. */
+function describeFrameTarget(src: string): string {
+  try {
+    const url = new URL(src);
+    return `${url.origin}${url.pathname}`;
+  } catch {
+    return 'unavailable';
+  }
 }
