@@ -2,6 +2,8 @@
 
 import { useEffect, useState, type CSSProperties } from 'react';
 
+import { useTimerSlot } from '@daoyuan/effect-kit/react';
+
 /** Single source of reveal timing for the Workshop catalog; the Wiki gallery keeps its own card timing (gallery-reveal.ts) and passes its window to useRevealPhase. reveal.css consumes injected custom properties instead of millisecond literals. The reveal window uses the same constants, so animation changes do not leave duplicate values to synchronize. */
 const REVEAL_STAGGER_STEP_MS = 30;
 const REVEAL_STAGGER_CAP_MS = 240;
@@ -47,6 +49,7 @@ export const REVEAL_STATE_CLASS = 'c-reveal-completing';
 export function useRevealPhase(pending: boolean, windowMs: number = REVEAL_WINDOW_MS): RevealPhase {
   const [phase, setPhase] = useState<RevealPhase>(() => (pending ? 'pending' : 'settled'));
   const [previousPending, setPreviousPending] = useState(pending);
+  const settle = useTimerSlot();
   if (previousPending !== pending) {
     setPreviousPending(pending);
     setPhase((current) => (
@@ -56,9 +59,9 @@ export function useRevealPhase(pending: boolean, windowMs: number = REVEAL_WINDO
 
   useEffect(() => {
     if (phase !== 'revealing') return undefined;
-    const timer = window.setTimeout(() => setPhase('settled'), windowMs);
-    return () => window.clearTimeout(timer);
-  }, [phase, windowMs]);
+    settle.arm(windowMs, () => setPhase('settled'));
+    return () => settle.clear();
+  }, [phase, settle, windowMs]);
 
   return phase;
 }
