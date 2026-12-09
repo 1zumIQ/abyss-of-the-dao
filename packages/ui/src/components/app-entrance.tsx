@@ -3,6 +3,9 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import Script from 'next/script';
 
+import { useTimerSlot } from '@daoyuan/effect-kit/react';
+import type { TimerSlot } from '@daoyuan/effect-kit/lifetime';
+
 /**
  * Full-site preloader shared by the Wiki and Workshop: every top-level document load of either app stays behind
  * one branded overlay until the site is complete, then the finished layout cuts in. Loading skeletons are never
@@ -289,11 +292,12 @@ function settle(state: 'entering' | 'dismissed'): void {
   stopObservingHolds();
   const root = document.documentElement;
   root.setAttribute(APP_ENTRANCE_ATTRIBUTE, state);
-  window.setTimeout(() => {
+  // Evaluation runs only while the overlay is mounted, so its slot is set here.
+  clearAfterSettle?.arm(APP_ENTRANCE_WINDOW_MS, () => {
     if (root.getAttribute(APP_ENTRANCE_ATTRIBUTE) !== state) return;
     for (const name of APP_ENTRANCE_CLEARED_ATTRIBUTES) root.removeAttribute(name);
     for (const property of APP_ENTRANCE_CLEARED_PROPERTIES) root.style.removeProperty(property);
-  }, APP_ENTRANCE_WINDOW_MS);
+  });
 }
 
 /** Mirrors the bootstrap's writer: progress never moves backwards while new tasks are discovered. */
@@ -316,6 +320,8 @@ const participants = new Map<object, Participant>();
 let evaluationQueued = false;
 /** The overlay is part of each root layout, so its first effect marks the app as hydrated. */
 let hydrated = false;
+/** The mounted overlay's timer for clearing the entrance state once its window has passed. */
+let clearAfterSettle: TimerSlot | null = null;
 /** Streaming swaps fallbacks for content without any reporter changing, so hold removals re-evaluate too. */
 let holdObserver: MutationObserver | null = null;
 /** Every hold seen while pending; one that left the document is a completed loading task. */
@@ -580,16 +586,19 @@ export function AppEntranceOverlay({
   /** Localized hint for each loading stage, shown beneath the bar. */
   stages: Readonly<Record<AppEntranceStage, string>>;
 }>) {
+  const settleWindow = useTimerSlot();
   useEffect(() => {
     hydrated = true;
+    clearAfterSettle = settleWindow;
     queueEvaluation();
     return () => {
       hydrated = false;
+      if (clearAfterSettle === settleWindow) clearAfterSettle = null;
       seenHolds = new WeakSet();
       seenHoldCount = 0;
       stopObservingHolds();
     };
-  }, []);
+  }, [settleWindow]);
 
   return (
     <div className="c-app-preloader">
