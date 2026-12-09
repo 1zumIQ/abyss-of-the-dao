@@ -230,7 +230,7 @@ describe('voting', () => {
     const closesAt = Date.now() + 300;
     const { id, revision } = await publish(votingContent('Closing', closesAt));
     const { socket } = await connectFeed(ALICE);
-    // The worker runs on its own real clock, so wait until the deadline has passed.
+    // The Worker runs in workerd, whose clock Miniflare cannot move: wait for it to pass this short deadline.
     await vi.waitFor(() => expect(Date.now()).toBeGreaterThan(closesAt), { interval: 20 });
     await expect(socket.request('vote', {
       notificationId: id, vote: { pollId: FIRST_POLL, selectedOptionIds: [OPTION_A], contentRevision: revision },
@@ -311,7 +311,7 @@ describe('protocol failures', () => {
     const response = await harness.upgrade(NOTIFICATION_PATHS.user, { Cookie: await harness.sessionCookie(BOB, 2) });
     const socket = new TestSocket(response.webSocket!);
     await socket.next();
-    // The worker checks the session on its own real clock: keep messaging until it expires.
+    // The Worker checks the session on workerd's clock, which Miniflare cannot move: keep messaging until it expires.
     let requestId = 0;
     await vi.waitFor(() => {
       if (socket.closeCode === null) socket.socket.send(JSON.stringify({ id: requestId += 1, op: 'snapshot' }));

@@ -1,4 +1,14 @@
+import * as Clock from 'effect/Clock';
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as FiberHandle from 'effect/FiberHandle';
+import * as FiberSet from 'effect/FiberSet';
+import * as Result from 'effect/Result';
+import * as Scope from 'effect/Scope';
 import { z } from 'zod';
+
+import { listen } from '@daoyuan/effect-kit/dom';
+import { fork, liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import {
   NOTIFICATION_PATHS,
   compareNotificationReminderFacts,
@@ -32,6 +42,7 @@ import {
 
 const CONNECT_DELAY_MS = 3_000;
 const ARRIVAL_FLUSH_MS = 200;
+/** Platform timers overflow past this; a later deadline is re-armed when the timer fires. */
 const MAX_TIMER_MS = 2 ** 31 - 1;
 const BADGE_KEY = 'daoyuan:notification-badge';
 const cachedBadgeSchema = z.object({ scope: z.string(), count: z.number().int().nonnegative() });
@@ -39,6 +50,14 @@ const cachedBadgeSchema = z.object({ scope: z.string(), count: z.number().int().
 type FeedRow = NotificationFeedPage['rows'][number];
 type Cursor = NotificationFeedPage['next'];
 type ArrivalListener = (arrivals: readonly NotificationSummary[]) => void;
+
+/** What one `start` holds until `stop`: page listeners, both timers and background reads. */
+type Run = Readonly<{
+  scope: Scope.Closeable;
+  deadline: FiberHandle.FiberHandle;
+  arrivals: FiberHandle.FiberHandle;
+  reads: FiberSet.FiberSet;
+}>;
 
 /** A rejection says the notice is gone; any other failed reread leaves the last good copy readable. */
 function isDetailGone(error: unknown): boolean {
@@ -94,19 +113,19 @@ export class NotificationStore {
   private detailError: unknown;
   private detailGeneration = 0;
 
-  private running = false;
-  private deadlineTimer: ReturnType<typeof setTimeout> | undefined;
+  private run: Run | null = null;
   private pendingArrivals: NotificationSummary[] = [];
-  private arrivalTimer: ReturnType<typeof setTimeout> | undefined;
+  private arrivalsArmed = false;
   private readonly announced = new Set<string>();
   private view: NotificationStoreView;
 
   constructor(
     private readonly scope: string,
     private readonly reporting?: NotificationFailureRecorder,
+    private readonly runner: EffectRunner = liveRunner,
   ) {
     this.cachedBadge = this.readCachedBadge();
-    const tickets = new NotificationTicketSource();
+    const tickets = new NotificationTicketSource(runner);
     const common = {
       onAuthRejected: () => {
         this.authRejected = true;
@@ -122,33 +141,46 @@ export class NotificationStore {
       ...common,
       frameSchema: notificationFeedFrameSchema,
       onFrame: (frame) => this.receiveFeed(frame),
-    });
+    }, runner);
     this.user = new NotificationChannel(NOTIFICATION_PATHS.user, tickets, {
       ...common,
       frameSchema: notificationUserFrameSchema,
       onFrame: (frame) => this.receiveUser(frame),
-    });
+    }, runner);
     this.view = this.buildView();
   }
 
   start(): void {
-    this.running = true;
+    if (this.run) return;
+    const scope = this.runner.runSync(Scope.make());
+    this.run = this.runner.runSync(Scope.provide(Effect.gen(function* () {
+      return { scope, deadline: yield* FiberHandle.make(), arrivals: yield* FiberHandle.make(), reads: yield* FiberSet.make() };
+    }), scope));
+    this.runner.runSync(Scope.provide(listen(document, 'visibilitychange', this.onVisibility), scope));
     this.scheduleDeadline();
     this.feed.start(CONNECT_DELAY_MS);
     this.user.start(CONNECT_DELAY_MS);
-    document.addEventListener('visibilitychange', this.onVisibility);
     if (this.listVisible || this.detailId) this.connectNow();
   }
 
   stop(): void {
-    this.running = false;
+    const run = this.run;
+    if (!run) return;
+    this.run = null;
     this.feed.stop();
     this.user.stop();
-    document.removeEventListener('visibilitychange', this.onVisibility);
-    clearTimeout(this.deadlineTimer);
-    clearTimeout(this.arrivalTimer);
-    this.arrivalTimer = undefined;
+    this.arrivalsArmed = false;
     this.pendingArrivals = [];
+    fork(Scope.close(run.scope, Exit.void), { runner: this.runner });
+  }
+
+  /**
+   * Rereads a detail in the background. Its failure is already the detail's
+   * shown and reported error, so the read's own rejection carries nothing more.
+   */
+  private rereadInBackground(id: string): void {
+    const fiber = fork(this.readDetail(id).pipe(Effect.ignore), { runner: this.runner });
+    if (this.run) FiberSet.addUnsafe(this.run.reads, fiber);
   }
 
   readonly subscribe = (listener: () => void) => {
@@ -172,7 +204,7 @@ export class NotificationStore {
     if (detailId || listVisible) this.connectNow();
     if (detailChanged) {
       this.detailError = undefined;
-      if (detailId) void this.readDetail(detailId).catch(() => undefined);
+      if (detailId) this.rereadInBackground(detailId);
       else this.detailLoading = false;
     }
     this.publish();
@@ -187,8 +219,12 @@ export class NotificationStore {
     if (document.visibilityState !== 'hidden') this.publish();
   };
 
+  private wallNow(): number {
+    return this.runner.runSync(Clock.currentTimeMillis);
+  }
+
   private now(): number {
-    return Date.now() + this.clockOffset;
+    return this.wallNow() + this.clockOffset;
   }
 
   private receiveFeed(frame: Exclude<NotificationFeedFrame, Readonly<{ type: 'res' }>>): void {
@@ -217,7 +253,7 @@ export class NotificationStore {
   }
 
   private applyFeedPage(page: NotificationFeedPage): void {
-    this.clockOffset = page.now - Date.now();
+    this.clockOffset = page.now - this.wallNow();
     this.rows = new Map(page.rows.map((row) => [row.id, row]));
     this.next = page.next;
     // History rows were read from an older timeline; the next Load more starts over.
@@ -228,13 +264,13 @@ export class NotificationStore {
     this.feedReady = true;
     if (this.userReady) this.listError = undefined;
     this.baselineAnnouncements();
-    if (this.detailId) void this.readDetail(this.detailId).catch(() => undefined);
+    if (this.detailId) this.rereadInBackground(this.detailId);
   }
 
   private applyUpsert(row: NotificationRow): void {
     const existing = this.rows.get(row.id);
     if (row.id === this.detailId && this.details.get(row.id)?.contentRevision !== row.revision) {
-      void this.readDetail(row.id).catch(() => undefined);
+      this.rereadInBackground(row.id);
     }
     // An edit to a row older than the window stays history: it is no arrival and no badge.
     if (!existing && this.next !== null && (row.closesAt ?? row.publishedAt) < this.next.sortAt) {
@@ -252,7 +288,7 @@ export class NotificationStore {
   }
 
   private applyUserSnapshot(snapshot: NotificationUserSnapshot): void {
-    this.clockOffset = snapshot.now - Date.now();
+    this.clockOffset = snapshot.now - this.wallNow();
     this.marks = new Map(snapshot.marks.map((mark) => [mark.id, mark]));
     this.userReady = true;
     if (this.feedReady) this.listError = undefined;
@@ -277,12 +313,16 @@ export class NotificationStore {
     if (!summary.unread || this.announced.has(key)) return;
     this.announced.add(key);
     this.pendingArrivals.push(summary);
-    this.arrivalTimer ??= setTimeout(() => {
-      this.arrivalTimer = undefined;
+    const run = this.run;
+    if (!run || this.arrivalsArmed) return;
+    this.arrivalsArmed = true;
+    const flush = Effect.sync(() => {
+      this.arrivalsArmed = false;
       const arrivals = this.pendingArrivals;
       this.pendingArrivals = [];
       for (const listener of this.arrivalListeners) listener(arrivals);
-    }, ARRIVAL_FLUSH_MS);
+    });
+    FiberHandle.setUnsafe(run.arrivals, fork(Effect.delay(flush, ARRIVAL_FLUSH_MS), { runner: this.runner }));
   }
 
   /** History rows sit outside the read-state window, so they always show as read. */
@@ -350,26 +390,27 @@ export class NotificationStore {
 
   /** One timer for the nearest deadline: it re-derives stages and announces the results reminder. */
   private scheduleDeadline(): void {
-    clearTimeout(this.deadlineTimer);
-    if (!this.running) return;
+    const run = this.run;
+    if (!run) return;
     const now = this.now();
     let nearest: number | null = null;
     for (const row of this.rows.values()) {
       if (row.closesAt !== null && row.closesAt > now && (nearest === null || row.closesAt < nearest)) nearest = row.closesAt;
     }
-    if (nearest === null) return;
-    const closing = nearest;
-    this.deadlineTimer = setTimeout(() => {
+    if (nearest === null) {
+      fork(FiberHandle.clear(run.deadline), { runner: this.runner });
+      return;
+    }
+    const reached = Effect.sync(() => {
       // After a sleep several deadlines can pass at once; announcing is deduplicated by stage.
       const passed = (row: FeedRow | undefined) => row?.closesAt != null && row.closesAt <= this.now();
       for (const row of this.rows.values()) {
         if (passed(row)) this.announceIfUnread(row.id);
       }
-      if (this.detailId && passed(this.rows.get(this.detailId))) {
-        void this.readDetail(this.detailId).catch(() => undefined);
-      }
+      if (this.detailId && passed(this.rows.get(this.detailId))) this.rereadInBackground(this.detailId);
       this.publish();
-    }, Math.min(closing - now, MAX_TIMER_MS));
+    });
+    FiberHandle.setUnsafe(run.deadline, fork(Effect.delay(reached, Math.min(nearest - now, MAX_TIMER_MS)), { runner: this.runner }));
   }
 
   private readCachedBadge(): number | null {
@@ -399,149 +440,169 @@ export class NotificationStore {
     return error;
   }
 
-  private async readDetail(id: string): Promise<void> {
-    const generation = ++this.detailGeneration;
-    this.detailLoading = !this.details.has(id);
-    this.publish();
-    try {
-      const response = await this.feed.request('read_detail', { op: 'detail', notificationId: id }, notificationDetailResponseSchema);
+  private readDetail(id: string): Effect.Effect<void, NotificationRequestError> {
+    return Effect.gen({ self: this }, function* () {
+      const generation = ++this.detailGeneration;
+      this.detailLoading = !this.details.has(id);
+      this.publish();
+      const response = yield* this.feed.request('read_detail', { op: 'detail', notificationId: id }, notificationDetailResponseSchema).pipe(
+        Effect.tapError((error) => Effect.sync(() => {
+          if (generation !== this.detailGeneration) return;
+          this.detailError = this.reported(error);
+          this.detailLoading = false;
+          this.publish();
+        })),
+      );
       this.details.set(id, response);
       if (generation === this.detailGeneration) {
         this.detailError = undefined;
         this.detailLoading = false;
       }
-    } catch (error) {
-      if (generation === this.detailGeneration) {
-        this.detailError = this.reported(error);
-        this.detailLoading = false;
-        this.publish();
-      }
-      throw error;
-    }
-    this.publish();
+      this.publish();
+    });
   }
 
-  readonly refresh = async (): Promise<void> => {
+  /** Runs one operation for a caller that awaits it, on this store's clock. */
+  private perform<A>(operation: Effect.Effect<A, NotificationRequestError>): Promise<A> {
+    return runPromise(operation, { runner: this.runner });
+  }
+
+  readonly refresh = (): Promise<void> => this.perform(Effect.gen({ self: this }, function* () {
     this.connectNow();
-    try {
-      // Each applies on arrival, so it cannot overwrite an event that follows it on its socket.
-      await Promise.all([
-        this.feed.request('read_list', { op: 'snapshot' }, notificationFeedPageSchema).then((page) => {
+    // Each applies on arrival, so it cannot overwrite an event that follows it on its socket.
+    const [feed, user] = yield* Effect.all([
+      this.feed.request('read_list', { op: 'snapshot' }, notificationFeedPageSchema).pipe(
+        Effect.tap((page) => Effect.sync(() => {
           this.applyFeedPage(page);
           this.publish();
-        }),
-        this.user.request('read_list', { op: 'snapshot' }, notificationUserSnapshotSchema).then((snapshot) => {
+        })),
+        Effect.asVoid,
+        Effect.result,
+      ),
+      this.user.request('read_list', { op: 'snapshot' }, notificationUserSnapshotSchema).pipe(
+        Effect.tap((snapshot) => Effect.sync(() => {
           this.applyUserSnapshot(snapshot);
           this.publish();
-        }),
-      ]);
-      this.listError = undefined;
-    } catch (error) {
-      this.listError = this.reported(error);
-    }
+        })),
+        Effect.asVoid,
+        Effect.result,
+      ),
+    ], { concurrency: 'unbounded' });
+    // A failed snapshot becomes the list's shown error; refreshing itself always settles.
+    const failed = [feed, user].find((loaded) => Result.isFailure(loaded));
+    this.listError = failed ? this.reported(failed.failure) : undefined;
     this.publish();
-  };
+  }).pipe(Effect.withSpan('notifications.refresh')));
 
-  readonly loadMore = async (): Promise<void> => {
+  readonly loadMore = (): Promise<void> => this.perform(Effect.suspend(() => {
     const before = this.history.length > 0 ? this.historyNext : this.next;
-    if (this.loadingMore || before === null) return;
+    if (this.loadingMore || before === null) return Effect.void;
     const generation = this.historyGeneration;
     this.loadingMore = true;
     this.historyError = undefined;
     this.publish();
-    try {
-      const page = await this.feed.request('read_history', { op: 'page', before }, notificationFeedPageSchema);
-      // A snapshot that landed meanwhile moved the cursor; this page could leave a gap.
-      if (generation === this.historyGeneration) {
-        const seen = new Set(this.history.map((row) => row.id));
-        this.history = [...this.history, ...page.rows.filter((row) => !seen.has(row.id))];
-        this.historyNext = page.next;
-      }
-    } catch (error) {
-      const failure = this.reported(error);
-      if (generation === this.historyGeneration) this.historyError = failure;
-    } finally {
-      this.loadingMore = false;
-      this.publish();
-    }
-  };
+    return this.feed.request('read_history', { op: 'page', before }, notificationFeedPageSchema).pipe(
+      Effect.match({
+        onSuccess: (page) => {
+          // A snapshot that landed meanwhile moved the cursor; this page could leave a gap.
+          if (generation !== this.historyGeneration) return;
+          const seen = new Set(this.history.map((row) => row.id));
+          this.history = [...this.history, ...page.rows.filter((row) => !seen.has(row.id))];
+          this.historyNext = page.next;
+        },
+        // The failure becomes the list's shown error under Load more.
+        onFailure: (error) => {
+          const failure = this.reported(error);
+          if (generation === this.historyGeneration) this.historyError = failure;
+        },
+      }),
+      Effect.ensuring(Effect.sync(() => {
+        this.loadingMore = false;
+        this.publish();
+      })),
+    );
+  }).pipe(Effect.withSpan('notifications.load-more')));
 
-  readonly vote = async (id: string, command: VoteNotificationCommand): Promise<void> => {
-    try {
-      const response = await this.feed.request('vote', { op: 'vote', notificationId: id, vote: command }, notificationDetailResponseSchema);
-      this.details.set(id, response);
-      const row = this.rows.get(id);
-      if (row) this.rows.set(id, { ...row, participatedPolls: response.participatedPolls });
-      this.publish();
-    } catch (error) {
-      const failure = this.reported(error);
-      if (failure instanceof NotificationRequestError) {
+  readonly vote = (id: string, command: VoteNotificationCommand): Promise<void> => this.perform(
+    this.feed.request('vote', { op: 'vote', notificationId: id, vote: command }, notificationDetailResponseSchema).pipe(
+      Effect.map((response) => {
+        this.details.set(id, response);
+        const row = this.rows.get(id);
+        if (row) this.rows.set(id, { ...row, participatedPolls: response.participatedPolls });
+        this.publish();
+      }),
+      Effect.catch((error) => Effect.gen({ self: this }, function* () {
+        const failure = this.reported(error);
         if (notificationWriteOutcome(failure) === 'unconfirmed') {
-          failure.voteRecovery = await this.rereadDetail(id) ? 'reread' : 'failed';
+          failure.voteRecovery = (yield* this.reread(id)) ? 'reread' : 'failed';
         } else if (failure.code === 'CONTENT_REVISION_CONFLICT' || failure.code === 'POLL_CLOSED') {
-          await this.rereadDetail(id);
+          yield* this.reread(id);
         }
-      }
-      throw failure;
-    }
-  };
+        return yield* Effect.fail(failure);
+      })),
+      Effect.withSpan('notifications.vote'),
+    ),
+  );
 
-  readonly rereadDetail = async (id: string): Promise<boolean> => {
-    try {
-      await this.readDetail(id);
-      return true;
-    } catch {
-      return false;
-    }
-  };
+  /** Whether the detail could be read again; its failure is already the detail's shown error. */
+  private reread(id: string): Effect.Effect<boolean> {
+    return this.readDetail(id).pipe(Effect.match({ onSuccess: () => true, onFailure: () => false }));
+  }
 
-  readonly acknowledge = async (id: string, stage: NotificationReadStage): Promise<void> => {
-    try {
-      const mark = await this.user.request('acknowledge', { op: 'read', notificationId: id, stage }, notificationMarkSchema);
-      this.marks.set(mark.id, mark);
-      this.publish();
-    } catch (error) {
-      throw this.reported(error);
-    }
-  };
+  readonly rereadDetail = (id: string): Promise<boolean> => this.perform(this.reread(id));
+
+  readonly acknowledge = (id: string, stage: NotificationReadStage): Promise<void> => this.perform(
+    this.user.request('acknowledge', { op: 'read', notificationId: id, stage }, notificationMarkSchema).pipe(
+      Effect.map((mark) => {
+        this.marks.set(mark.id, mark);
+        this.publish();
+      }),
+      Effect.mapError((error) => this.reported(error)),
+      Effect.withSpan('notifications.acknowledge'),
+    ),
+  );
 
   /** A history row has no read state to keep, and an open poll stays on the list. */
   readonly canDismiss = (id: string): boolean => this.rows.has(id);
 
-  readonly dismiss = async (item: NotificationSummary): Promise<void> => {
+  readonly dismiss = (item: NotificationSummary): Promise<void> => this.perform(Effect.suspend(() => {
     const stage = item.currentStage;
     const previous = this.marks.get(item.id);
     const optimistic: NotificationMark = { id: item.id, readStage: Math.max(previous?.readStage ?? 0, stage) as NotificationMark['readStage'], dismissed: true };
     this.marks.set(item.id, optimistic);
     this.publish();
-    try {
-      const mark = await this.user.request('dismiss', { op: 'dismiss', notificationId: item.id, stage }, notificationMarkSchema);
-      this.marks.set(mark.id, mark);
-    } catch (error) {
-      // A mark that landed meanwhile, such as another tab's read, is newer than either.
-      if (this.marks.get(item.id) === optimistic) {
-        if (previous) this.marks.set(item.id, previous);
-        else this.marks.delete(item.id);
-      }
-      this.publish();
-      throw this.reported(error);
-    }
-    this.publish();
-  };
+    return this.user.request('dismiss', { op: 'dismiss', notificationId: item.id, stage }, notificationMarkSchema).pipe(
+      Effect.map((mark) => {
+        this.marks.set(mark.id, mark);
+        this.publish();
+      }),
+      Effect.mapError((error) => {
+        // A mark that landed meanwhile, such as another tab's read, is newer than either.
+        if (this.marks.get(item.id) === optimistic) {
+          if (previous) this.marks.set(item.id, previous);
+          else this.marks.delete(item.id);
+        }
+        this.publish();
+        return this.reported(error);
+      }),
+    );
+  }).pipe(Effect.withSpan('notifications.dismiss')));
 
-  readonly restore = async (item: NotificationSummary): Promise<void> => {
+  readonly restore = (item: NotificationSummary): Promise<void> => this.perform(Effect.suspend(() => {
     const previous = this.marks.get(item.id);
     const optimistic = previous && { ...previous, dismissed: false };
     if (optimistic) this.marks.set(item.id, optimistic);
     this.publish();
-    try {
-      const mark = await this.user.request('restore', { op: 'restore', notificationId: item.id }, notificationMarkSchema);
-      this.marks.set(mark.id, mark);
-    } catch (error) {
-      if (previous && this.marks.get(item.id) === optimistic) this.marks.set(item.id, previous);
-      this.publish();
-      throw this.reported(error);
-    }
-    this.publish();
-  };
+    return this.user.request('restore', { op: 'restore', notificationId: item.id }, notificationMarkSchema).pipe(
+      Effect.map((mark) => {
+        this.marks.set(mark.id, mark);
+        this.publish();
+      }),
+      Effect.mapError((error) => {
+        if (previous && this.marks.get(item.id) === optimistic) this.marks.set(item.id, previous);
+        this.publish();
+        return this.reported(error);
+      }),
+    );
+  }).pipe(Effect.withSpan('notifications.restore')));
 }
