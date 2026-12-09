@@ -2388,6 +2388,57 @@ describe('Workshop Tavern installation maintenance client', () => {
     connection.close();
   });
 
+  it('raises a throwing cancellation listener once and still notifies the others', async () => {
+    const connection = await connectMaintenanceHost(true, (message, reply) => {
+      if (message.type === 'cancel') {
+        reply({ type: 'failure', actionId: message.actionId, code: 'cancelled', partial: false, evidence: null });
+      }
+    });
+    const defect = new Error('listener cleanup failed');
+    const raised = vi.fn();
+    vi.stubGlobal('reportError', raised);
+    try {
+      const before = vi.fn();
+      const after = vi.fn();
+      connection.bridge.subscribeCancellations(before);
+      connection.bridge.subscribeCancellations(() => { throw defect; });
+      connection.bridge.subscribeCancellations(after);
+
+      await connection.bridge.cancelPrepared();
+
+      expect(raised).toHaveBeenCalledExactlyOnceWith(defect);
+      expect(before).toHaveBeenCalledOnce();
+      expect(after).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+      connection.close();
+    }
+  });
+
+  it('raises a throwing terminal listener once and still notifies and acknowledges the rest', async () => {
+    const connection = await connectMaintenanceHost(true, (message, reply) => {
+      if (message.type !== 'apply-maintenance') return;
+      reply({ type: 'failure', actionId: message.actionId, code: 'stale', partial: false, evidence: null });
+    });
+    const defect = new Error('terminal cleanup failed');
+    const raised = vi.fn();
+    vi.stubGlobal('reportError', raised);
+    try {
+      const terminals: unknown[] = [];
+      connection.bridge.subscribeMutationTerminals(() => { throw defect; });
+      connection.bridge.subscribeMutationTerminals((terminal) => terminals.push(terminal));
+
+      await connection.bridge.applyMaintenance('preview_0123456789', 'c'.repeat(64)).catch(() => undefined);
+
+      expect(raised).toHaveBeenCalledExactlyOnceWith(defect);
+      expect(terminals).toEqual([{ kind: 'maintenance', outcome: 'failure' }]);
+      await vi.waitFor(() => expect(connection.received.at(-1)).toBe('terminal-ack'));
+    } finally {
+      vi.unstubAllGlobals();
+      connection.close();
+    }
+  });
+
   it.each([
     ['cancel', 'busy'],
     ['cancel', 'session-invalid'],
