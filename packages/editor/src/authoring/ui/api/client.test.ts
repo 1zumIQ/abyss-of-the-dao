@@ -8,6 +8,7 @@ import { createWorkshopPackage } from './create-package';
 import { uploadAndAttachImage } from './image-upload';
 import { createNextVersionDraft } from './packages';
 import { saveReadmeSection } from './readme';
+import { FAILURE_ID_HEADER } from '@daoyuan/monitoring/failure-reference';
 import { WORKSHOP_FAILURE_ID_HEADER } from '@daoyuan/workshop-observability/support';
 import { submitDraft } from './release';
 import {
@@ -577,11 +578,12 @@ describe('Workshop authoring image upload preflight', () => {
       .toBe(false);
   });
 
-  it('cancels a deterministic normalization failure without rewriting it', async () => {
+  // The shared header, then Workshop's original one that older Workers still send.
+  it.each([FAILURE_ID_HEADER, WORKSHOP_FAILURE_ID_HEADER])('cancels a deterministic normalization failure without rewriting it (%s)', async (failureIdHeader) => {
     vi.spyOn(Date, 'now').mockReturnValue(uploadStartedAt);
     installXhr((request) => {
       request.status = 422;
-      request.responseHeaders.set(WORKSHOP_FAILURE_ID_HEADER, failureId);
+      request.responseHeaders.set(failureIdHeader, failureId);
       request.response = {
         schemaVersion: 1,
         data: {
