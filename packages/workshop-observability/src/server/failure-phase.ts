@@ -145,24 +145,34 @@ export function readWorkshopFailurePhase(error: unknown): WorkshopFailurePhaseMe
   try {
     const classified = classifyFailure(readFailureErrorChain(error));
     const phase = readFailurePhase(error);
-    // Migrated code names its stage with Effect spans instead of a recorded phase.
-    const stage = phase === undefined ? readFailureStage(error) : undefined;
     return {
       ...(classified.classification === 'unknown' ? classifyRuntimeFailure(error) : classified),
       ...phase,
-      ...(stage === undefined ? {} : { phase: stage }),
     };
   } catch {
     return { classification: 'unknown' };
   }
 }
 
+/**
+ * The stage migrated code names with its Effect spans when the owner recorded
+ * no phase. It is the record's `stage` (`daoyuan.stage`) only: an owner's
+ * recorded phase alone enters the error projection and the Sentry fingerprint,
+ * so a span never regroups an existing issue.
+ */
+function withSpanStage(error: unknown, context: WorkshopFailureContext): WorkshopFailureContext {
+  if (context.stage !== undefined || readFailurePhase(error) !== undefined) return context;
+  const stage = readFailureStage(error);
+  return stage === undefined ? context : { ...context, stage };
+}
+
 /** Owner projections retain their domain identity and more specific diagnostics. */
 export function enrichWorkshopFailureContext(
   error: unknown,
-  context: WorkshopFailureContext,
+  original: WorkshopFailureContext,
 ): WorkshopFailureContext {
   try {
+    const context = withSpanStage(error, original);
     const metadata = readWorkshopFailurePhase(error);
     if (
       metadata.phase === undefined
@@ -188,6 +198,6 @@ export function enrichWorkshopFailureContext(
       },
     };
   } catch {
-    return context;
+    return original;
   }
 }
