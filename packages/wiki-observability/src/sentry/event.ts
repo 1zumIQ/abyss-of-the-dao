@@ -28,6 +28,8 @@ export function sanitizeWikiSentryEvent(event: ErrorEvent): ErrorEvent {
         failureId: tags['wiki.failure_id'] ?? contextField(wiki, 'failureId'),
         operation: tags['wiki.operation'] ?? contextField(wiki, 'operation'),
         stage: tags['wiki.stage'] ?? contextField(wiki, 'phase'),
+        reason: contextField(wiki, 'reason'),
+        outcome: contextField(wiki, 'outcome'),
         // Server records name the Ray ID `rayId`; browser records keep a response's in their details.
         requestId: contextField(wiki, 'rayId') ?? contextField(contextField(wiki, 'details'), 'requestId'),
         renderDigest: contextField(wiki, 'renderDigest'),

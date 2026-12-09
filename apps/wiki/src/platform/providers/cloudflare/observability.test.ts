@@ -3,6 +3,7 @@ import { parseEnvelope, type ErrorEvent } from '@sentry/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
+import { dispatchWeeklyCronRevalidation } from '@/platform/applause/cron-revalidate';
 import { onRequestError } from '@/instrumentation';
 
 import { wikiCloudflareSentryOptions } from './observability';
@@ -11,6 +12,8 @@ const DSN = 'https://public@sentry.example/42';
 const ENABLED = { DAOYUAN_ENVIRONMENT: 'preview', DAOYUAN_WIKI_SENTRY_ENABLED: 'true', SENTRY_DSN: DSN };
 const signature = 'X-Amz-Signature=0123456789abcdef';
 const signedUrl = `https://assets.example/images/a.png?${signature}`;
+
+vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -242,5 +245,32 @@ describe('wiki Cloudflare Sentry events', () => {
       'daoyuan.render_digest': renderDigest,
       'daoyuan.failure_id': record.failureId,
     });
+  });
+});
+
+describe('wiki Cron failures in Sentry', () => {
+  it('sends a failed weekly pass once though the pass rethrows the error it recorded', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const events = recordSentryEvents();
+    // The Worker's own Sentry options: no default integrations, so no dedupe integration.
+    const worker = Sentry.withSentry(wikiCloudflareSentryOptions, {
+      scheduled: async () => {
+        await dispatchWeeklyCronRevalidation(async () => { throw new TypeError('dispatch failed'); }, {
+          env: { APPLAUSE_CRON_TOKEN: 'cron-token' },
+          scheduledTime: Date.UTC(2026, 11, 6, 16),
+        });
+      },
+    }) as unknown as Readonly<{ scheduled(controller: unknown, environment: unknown, context: unknown): Promise<void> }>;
+    const waits: Promise<unknown>[] = [];
+
+    await expect(worker.scheduled(
+      { cron: '0 16 * * 0', scheduledTime: Date.UTC(2026, 11, 6, 16) },
+      ENABLED,
+      { waitUntil: (promise: Promise<unknown>) => waits.push(promise), passThroughOnException() {}, props: {} },
+    )).rejects.toBeInstanceOf(TypeError);
+    await Promise.all(waits);
+
+    expect(events).toHaveLength(1);
+    expect(events[0]?.tags).toMatchObject({ 'wiki.event': 'applause_cron_failure' });
   });
 });

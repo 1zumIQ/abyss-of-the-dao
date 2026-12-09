@@ -21,7 +21,16 @@ export default {
   ],
   allowedEdges: {
     'monitoring.failure-report': ['monitoring.failure-limits'],
-    'monitoring.failure-phase': ['monitoring.failure-limits', 'monitoring.invocation', 'monitoring.redaction', 'monitoring.tracing'],
+    'monitoring.failure-phase': [
+      'effect-kit.failure',
+      'monitoring.failure-limits',
+      'monitoring.invocation',
+      'monitoring.redaction',
+      'monitoring.tracing',
+    ],
+    'monitoring.failure-record': ['monitoring.failure-phase', 'monitoring.failure-reference'],
+    'monitoring.effect': ['effect-kit.failure', 'effect-kit.run', 'monitoring.failure-phase', 'monitoring.tracing'],
+    'monitoring.entry': ['monitoring.invocation'],
     'monitoring.response-lifecycle': ['monitoring.failure-phase'],
     'monitoring.tracing': ['monitoring.expected-rejection', 'monitoring.invocation', 'monitoring.redaction'],
     'monitoring.sentry': ['crypto.native', 'monitoring.redaction'],
@@ -32,7 +41,9 @@ export default {
       'monitoring.invocation',
       'monitoring.sentry-error-data',
     ],
+    'monitoring.browser-failure-channel': ['effect-kit.timer-port'],
     'monitoring.browser-sentry': [
+      'effect-kit.timer-port',
       'monitoring.failure-limits',
       'monitoring.failure-reference',
       'monitoring.sentry-error-data',

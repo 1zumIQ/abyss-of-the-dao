@@ -3,6 +3,11 @@ import 'server-only';
 import { workshopDymodReleaseAssetPathnameSchema } from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { buildCloudflareImageUrl } from '@daoyuan/ui/image/cloudflare';
 
+import * as Clock from 'effect/Clock';
+import * as Effect from 'effect/Effect';
+
+import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { withFailurePhase } from '@daoyuan/monitoring/effect';
 import {
   readFailurePhase,
   readRuntimeFailureFacts,
@@ -156,8 +161,9 @@ function upstreamImageRequest(assetOrigin: string, assetPath: string, signal: Ab
   });
 }
 
-function elapsedDuration(startedAt: number): number {
-  return Math.max(0, Math.round(performance.now() - startedAt));
+/** Elapsed milliseconds on the clock's monotonic time, as `runFailurePhase` measures them. */
+function elapsedDuration(clock: Clock.Clock, startedAt: bigint): number {
+  return Math.max(0, Math.round(Number(clock.monotonicTimeNanosUnsafe() - startedAt) / 1_000_000));
 }
 
 function boundedHeaderValue(value: string | null, maxLength: number): string | null {
@@ -195,16 +201,17 @@ async function readImageSource(
   source: Response,
   body: ReadableStream<Uint8Array>,
   telemetry: SourceFailureTelemetry,
+  clock: Clock.Clock,
 ): Promise<Uint8Array<ArrayBuffer>> {
   if (contentLengthExceedsLimit(source.headers.get('Content-Length'), MAX_SOURCE_BYTES)) {
     await body.cancel();
     throw new Error(`Image source exceeds ${MAX_SOURCE_BYTES} bytes`);
   }
-  const bodyStartedAt = performance.now();
+  const bodyStartedAt = clock.monotonicTimeNanosUnsafe();
   telemetry.sourceBodyBytes = 0;
   const observedBody = body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
     transform(chunk, controller) {
-      telemetry.sourceFirstByteDurationMs ??= elapsedDuration(bodyStartedAt);
+      telemetry.sourceFirstByteDurationMs ??= elapsedDuration(clock, bodyStartedAt);
       telemetry.sourceBodyBytes = (telemetry.sourceBodyBytes ?? 0) + chunk.byteLength;
       controller.enqueue(chunk);
     },
@@ -280,9 +287,59 @@ function responseRejection(response: Response, status: number): ImageResponseRej
   return response.body ? 'content_type' : 'missing_body';
 }
 
+type ImageRequest = Readonly<{ assetPath: string; width: number }>;
+
+/**
+ * Fetches and buffers the source under one deadline: a stalled header or body
+ * aborts the source request with a `TimeoutError`. The deadline and the phase
+ * durations run on the Effect clock, so a test moves them. Answers the bytes,
+ * or the response for a source the pipeline rejects.
+ */
+function readSource(
+  assetOrigin: string,
+  imageRequest: ImageRequest,
+  telemetry: SourceFailureTelemetry,
+): Effect.Effect<Uint8Array<ArrayBuffer> | Response, unknown> {
+  return Effect.scoped(Effect.gen(function* () {
+    const clock = yield* Clock.Clock;
+    const sourceDeadline = new AbortController();
+    yield* Effect.forkScoped(Effect.sleep(SOURCE_DEADLINE_MS).pipe(Effect.andThen(Effect.sync(() => {
+      sourceDeadline.abort(new DOMException(`Image source exceeded ${SOURCE_DEADLINE_MS} ms`, 'TimeoutError'));
+    }))));
+    // The platform traces the source subrequest; its rejection is the source stage.
+    const sourceFetchStartedAt = clock.monotonicTimeNanosUnsafe();
+    const source = yield* Effect.tryPromise({
+      try: () => fetch(upstreamImageRequest(assetOrigin, imageRequest.assetPath, sourceDeadline.signal)),
+      // The platform's rejection stays as raised.
+      catch: (cause) => cause,
+    }).pipe(withFailurePhase('wiki.image.source_fetch'));
+    const sourceFetchDurationMs = elapsedDuration(clock, sourceFetchStartedAt);
+    const sourceType = source.headers.get('Content-Type')?.split(';', 1)[0]?.trim();
+    const sourceBody = source.body;
+    if (source.status !== 200 || !sourceBody || !sourceType?.startsWith('image/')) {
+      // Discarding the rejected body cannot replace the rejection itself.
+      yield* Effect.promise(() => sourceBody?.cancel().catch(() => undefined) ?? Promise.resolve());
+      // A missing source is an expected 404, not an image pipeline failure.
+      if (source.status === 404) return errorResponse(404, 'Image source unavailable');
+      const failureId = logImageFailure('source_response', imageRequest, {
+        providerStatus: source.status,
+        rejection: responseRejection(source, 200),
+        contentType: sourceType ?? null,
+      });
+      return errorResponse(502, 'Image source unavailable', undefined, failureId);
+    }
+    Object.assign(telemetry, sourceResponseTelemetry(source, sourceType), { sourceFetchDurationMs });
+    return yield* Effect.tryPromise({
+      try: () => readImageSource(source, sourceBody, telemetry, clock),
+      catch: (cause) => cause,
+    }).pipe(withFailurePhase('wiki.image.source_body'));
+  }));
+}
+
 export async function handleWikiImageOptimization(
   request: Request,
   environment: WikiImageOptimizationEnvironment,
+  { runner = liveRunner }: Readonly<{ runner?: EffectRunner }> = {},
 ): Promise<Response | undefined> {
   const imageRequest = resolveWikiImageOptimizationRequest(request);
   if (!imageRequest || imageRequest instanceof Response) return imageRequest;
@@ -300,42 +357,12 @@ export async function handleWikiImageOptimization(
 
   let stage: ImageFailureStage = 'source';
   const sourceTelemetry: SourceFailureTelemetry = {};
-  const sourceDeadline = new AbortController();
-  const sourceTimer = setTimeout(() => {
-    sourceDeadline.abort(new DOMException(`Image source exceeded ${SOURCE_DEADLINE_MS} ms`, 'TimeoutError'));
-  }, SOURCE_DEADLINE_MS);
   try {
-    // The platform traces the source subrequest; its rejection is the source stage.
-    const sourceFetchStartedAt = performance.now();
-    const source = await runFailurePhase('wiki.image.source_fetch', () => (
-      fetch(upstreamImageRequest(assetOrigin, imageRequest.assetPath, sourceDeadline.signal))
-    ));
-    const sourceFetchDurationMs = elapsedDuration(sourceFetchStartedAt);
-    const sourceType = source.headers.get('Content-Type')?.split(';', 1)[0]?.trim();
-    const sourceBody = source.body;
-    if (source.status !== 200 || !sourceBody || !sourceType?.startsWith('image/')) {
-      // Discarding the rejected body cannot replace the rejection itself.
-      await sourceBody?.cancel().catch(() => undefined);
-      // A missing source is an expected 404, not an image pipeline failure.
-      if (source.status === 404) return errorResponse(404, 'Image source unavailable');
-      const failureId = logImageFailure('source_response', imageRequest, {
-        providerStatus: source.status,
-        rejection: responseRejection(source, 200),
-        contentType: sourceType ?? null,
-      });
-      return errorResponse(502, 'Image source unavailable', undefined, failureId);
-    }
-
-    Object.assign(sourceTelemetry, sourceResponseTelemetry(source, sourceType), {
-      sourceFetchDurationMs,
-    });
-    const sourceBytes = await runFailurePhase('wiki.image.source_body', () => (
-      readImageSource(source, sourceBody, sourceTelemetry)
-    ));
-    clearTimeout(sourceTimer);
+    const sourced = await runPromise(readSource(assetOrigin, imageRequest, sourceTelemetry), { runner });
+    if (sourced instanceof Response) return sourced;
     stage = 'transform';
     const transformed = await runFailurePhase('wiki.image.transform', () => environment.IMAGES
-      .input(new Blob([sourceBytes]).stream())
+      .input(new Blob([sourced]).stream())
       .transform({
         width: imageRequest.width,
         fit: 'scale-down',
@@ -366,7 +393,5 @@ export async function handleWikiImageOptimization(
       undefined,
       failureId,
     );
-  } finally {
-    clearTimeout(sourceTimer);
   }
 }

@@ -68,6 +68,16 @@ describe('Workshop failure sanitizer', () => {
     expect(projectWorkshopError(forged)).toEqual({ kind: 'UnknownFailure' });
   });
 
+  it('projects a tagged error by its tag, reason and code', () => {
+    const error = Object.assign(new Error('private detail'), {
+      _tag: 'ScheduledTriggerUnknown',
+      reason: 'cron-not-configured',
+      cron: '0 0 * * *',
+    });
+
+    expect(projectWorkshopError(error)).toEqual({ kind: 'ScheduledTriggerUnknown', reason: 'cron-not-configured' });
+  });
+
   it('writes only an explicitly sanitized owner projection', () => {
     const failure = createSanitizedWorkshopFailure(
       new Error('private'),

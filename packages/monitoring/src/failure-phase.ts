@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { readFailureSpans } from '@daoyuan/effect-kit/failure';
+
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { readInvocationFacts, type InvocationFacts } from '@daoyuan/monitoring/invocation';
 import { parameterizedQueryMessage, redactUrlQueries } from '@daoyuan/monitoring/redaction';
@@ -46,6 +48,64 @@ function recordedPhase(error: unknown): RecordedPhase | undefined {
 /** The caller-owned phase and elapsed time of the first/deepest failed operation. */
 export function readFailurePhase(error: unknown): FailurePhase | undefined {
   return recordedPhase(error)?.diagnostic;
+}
+
+/**
+ * The deepest known stage of a failure: the phase its owner recorded with
+ * `runFailurePhase`, or else the innermost Effect span it left Effect with
+ * (`Effect.fn('<owner>.<operation>')`). Undefined when neither is known.
+ */
+export function readFailureStage(error: unknown): string | undefined {
+  const phase = readFailurePhase(error)?.phase;
+  if (phase !== undefined) return phase;
+  for (const cause of errorChain(error)) {
+    const spans = readFailureSpans(cause);
+    if (spans.length > 0) return spans[0];
+  }
+  return undefined;
+}
+
+/**
+ * The operation an Effect failure ran under: the outermost span it left
+ * Effect with. An owner that names its operation passes that instead.
+ */
+export function readFailureOperation(error: unknown): string | undefined {
+  for (const cause of errorChain(error)) {
+    const spans = readFailureSpans(cause);
+    if (spans.length > 0) return spans.at(-1);
+  }
+  return undefined;
+}
+
+/**
+ * Whether a failure was declared in an Effect's error channel (`failure`) or
+ * was not (`defect`: a thrown exception, an unmapped rejection, `Effect.die`).
+ * Only failures that left Effect through the reporting bridge carry it.
+ */
+export type FailureKind = 'failure' | 'defect';
+
+type RecordedRun = Readonly<{ kind: FailureKind; related: readonly unknown[] }>;
+const runSymbol = Symbol.for('daoyuan.monitoring.failure-run');
+type RunGlobal = typeof globalThis & { [runSymbol]?: WeakMap<object, RecordedRun> };
+
+function runs(): WeakMap<object, RecordedRun> {
+  return (globalThis as RunGlobal)[runSymbol] ??= new WeakMap();
+}
+
+/**
+ * Keeps what an Effect run knew about the failure it raised: whether it was
+ * declared, and the run's other failures (a finalizer that failed too, a
+ * parallel branch), which the failure's record then carries as `related`
+ * instead of losing them. The first record for an error wins.
+ */
+export function recordFailureRun(error: unknown, kind: FailureKind, related: readonly unknown[] = []): void {
+  if (!isObject(error) || runs().has(error)) return;
+  runs().set(error, Object.freeze({ kind, related: Object.freeze([...related]) }));
+}
+
+/** Declared failure or defect, for an error that left Effect through the reporting bridge. */
+export function readFailureKind(error: unknown): FailureKind | undefined {
+  return isObject(error) ? runs().get(error)?.kind : undefined;
 }
 
 /** Let application classifiers inspect the original failure after an error mapping. */
@@ -111,6 +171,8 @@ export type SerializedFailure = Readonly<{
   properties?: Readonly<Record<string, unknown>>;
   cause?: SerializedFailure;
   origin?: SerializedFailure;
+  /** Other failures of the same Effect run, at most four. */
+  related?: readonly SerializedFailure[];
 }>;
 
 /**
@@ -124,11 +186,14 @@ export type RuntimeFailureFacts = Readonly<{
   retryable?: boolean;
   overloaded?: boolean;
   remote?: boolean;
+  /** Declared Effect failure or defect, when the failure left Effect through the reporting bridge. */
+  failureKind?: FailureKind;
   exception?: SerializedFailure;
   invocation?: InvocationFacts;
 }>;
 
 const MAX_COLLECTION_ITEMS = 50;
+const MAX_RELATED_FAILURES = 4;
 const ERROR_FIELDS: ReadonlySet<string> = new Set(['name', 'message', 'stack', 'cause']);
 const QUERY_ERROR_FIELDS: ReadonlySet<string> = new Set([...ERROR_FIELDS, 'params']);
 // Credentials stay out of telemetry; error details do not.
@@ -265,12 +330,26 @@ export function serializeFailureOrigin(error: unknown): SerializedFailure | unde
   }
 }
 
-/** Serializes the thrown failure and, after an owner mapping, its original failure. */
+function serializeRelated(error: unknown): readonly SerializedFailure[] | undefined {
+  const related = isObject(error) ? runs().get(error)?.related : undefined;
+  if (related === undefined || related.length === 0) return undefined;
+  return related.slice(0, MAX_RELATED_FAILURES).map((failure) => serializeValue(failure, []));
+}
+
+/**
+ * Serializes the thrown failure and, after an owner mapping, its original
+ * failure, and the other failures of the Effect run that raised it.
+ */
 export function serializeFailure(error: unknown): SerializedFailure {
   try {
     const serialized = serializeValue(error, []);
     const origin = serializeOrigin(error);
-    return origin === undefined ? serialized : { ...serialized, origin };
+    const related = serializeRelated(error);
+    return {
+      ...serialized,
+      ...(origin === undefined ? {} : { origin }),
+      ...(related === undefined ? {} : { related }),
+    };
   } catch {
     return { name: 'Unserializable', message: '' };
   }
@@ -281,8 +360,10 @@ export function readRuntimeFailureFacts(error: unknown): RuntimeFailureFacts {
   try {
     const exception = serializeFailure(error);
     const invocation = readInvocationFacts();
+    const failureKind = readFailureKind(error);
+    const kind = failureKind === undefined ? {} : { failureKind };
     const chain = readFailureErrorChain(error);
-    if (chain.length === 0) return { errorType: 'non_error', exception, invocation };
+    if (chain.length === 0) return { errorType: 'non_error', ...kind, exception, invocation };
     let retryable: boolean | undefined;
     let overloaded: boolean | undefined;
     let remote: boolean | undefined;
@@ -296,6 +377,7 @@ export function readRuntimeFailureFacts(error: unknown): RuntimeFailureFacts {
       ...(retryable === undefined ? {} : { retryable }),
       ...(overloaded === undefined ? {} : { overloaded }),
       ...(remote === undefined ? {} : { remote }),
+      ...kind,
       exception,
       invocation,
     };

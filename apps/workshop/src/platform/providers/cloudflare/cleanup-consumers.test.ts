@@ -113,6 +113,22 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
     }]);
   });
 
+  it('reports a tagged failure by its own kind and reason instead of a generic one', async () => {
+    const contexts: WorkshopFailureContext[] = [];
+    installWorkshopFailureReporter((_error, context) => { contexts.push(context); });
+    const redelivered = queueMessage(assetGcMessageCodec.encode({
+      outboxId: ids.outbox,
+      privateObjectId: ids.privateObject,
+    }), 1);
+    const failure = Object.assign(new Error('lease lost'), { _tag: 'CleanupLeaseLost', reason: 'lease_expired' });
+
+    await handleAssetGcBatch(queueBatch('gc', [redelivered.message]), () => assetService({
+      runGcCleanup: async () => { throw failure; },
+    }));
+
+    expect(contexts[0]?.errorProjection).toMatchObject({ kind: 'CleanupLeaseLost', reason: 'lease_expired', phase: 'cleanup_run' });
+  });
+
   it('reports the provider failure behind a retryable private image GC', async () => {
     const reports: Array<Readonly<{ error: unknown; context: WorkshopFailureContext }>> = [];
     installWorkshopFailureReporter((error, context) => { reports.push({ error, context }); });
