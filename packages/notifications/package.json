@@ -22,10 +22,12 @@
   "dependencies": {
     "@base-ui/react": "catalog:",
     "@daoyuan/auth": "workspace:*",
+    "@daoyuan/effect-kit": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
     "@daoyuan/monitoring": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@daoyuan/ui": "workspace:*",
+    "effect": "catalog:",
     "jose": "catalog:",
     "lucide-react": "catalog:",
     "next": "catalog:",

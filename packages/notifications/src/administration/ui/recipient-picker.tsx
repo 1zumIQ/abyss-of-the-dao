@@ -1,8 +1,10 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import useSWR from 'swr';
 import { X } from 'lucide-react';
+import * as Effect from 'effect/Effect';
+import { useScopedEffect } from '@daoyuan/effect-kit/react';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { NOTIFICATION_ADMIN_SEARCH_MAX_CHARS, NOTIFICATION_SEND_RECIPIENT_LIMIT } from '@daoyuan/notifications/contracts';
 
@@ -35,10 +37,10 @@ export function RecipientPicker({ value, disabled, onChange }: Readonly<{
   const [active, setActive] = useState(0);
   // The highlight follows the arrow keys; a pointer has its own hover.
   const [navigated, setNavigated] = useState(false);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setSearch(text.trim()), SEARCH_DELAY_MILLISECONDS);
-    return () => window.clearTimeout(timer);
-  }, [text]);
+  useScopedEffect(
+    () => Effect.sleep(SEARCH_DELAY_MILLISECONDS).pipe(Effect.andThen(Effect.sync(() => setSearch(text.trim())))),
+    [text],
+  );
   const directory = useSWR(
     search === '' || DISCORD_ID_LIST.test(search) ? null : ['notification-administration', 'recipients', search],
     () => client.loadRecipients(search),

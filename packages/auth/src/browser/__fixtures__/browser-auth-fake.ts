@@ -8,6 +8,12 @@
  * dispatched and the requests the server received. Tests change that state
  * and assert what the facade reports, stores, sends or navigates to.
  */
+import * as Clock from 'effect/Clock';
+import type * as Duration from 'effect/Duration';
+import * as TestClock from 'effect/testing/TestClock';
+
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
+
 import {
   AUTH_POPUP_MESSAGE_TYPE,
   DAOYUAN_WIKI_LEGAL_VERSION,
@@ -93,7 +99,7 @@ function encodedJson(value: unknown): string {
 export function dpopGrant(
   jkt = 'j'.repeat(43),
   consumerPolicyIds: readonly ConsumerPolicyId[] = [WIKI_APPLAUSE_CONSUMER_POLICY_ID],
-  issuedAt = Math.floor(Date.now() / 1_000),
+  issuedAt = Math.floor(fixtureNow() / 1_000),
 ): string {
   return [
     encodedJson({ alg: 'HS256', typ: DPOP_GRANT_TYPE }),
@@ -115,7 +121,7 @@ export function dpopGrant(
 export function persistentDpopState(
   generation = '00000000-0000-4000-8000-000000000002',
   consumerPolicyIds: readonly ConsumerPolicyId[] = [WIKI_APPLAUSE_CONSUMER_POLICY_ID],
-  issuedAt = Math.floor(Date.now() / 1_000),
+  issuedAt = Math.floor(fixtureNow() / 1_000),
 ): AuthDpopPersistentState {
   return {
     schemaVersion: 2,
@@ -147,10 +153,41 @@ function deferred<Value>() {
   return { promise, resolve, reject };
 }
 
-export async function flushMicrotasks(): Promise<void> {
-  for (let index = 0; index < 50; index += 1) {
-    await Promise.resolve();
-  }
+let testClock: TestRunner | undefined;
+
+function currentTestClock(): TestRunner {
+  if (!testClock) throw new Error('Call startAuthTestClock() in beforeEach before using the Auth fake');
+  return testClock;
+}
+
+/** Starts the virtual clock every harness and facade of the test runs on, at `at`. */
+export async function startAuthTestClock(at: string): Promise<void> {
+  testClock = makeTestRunner();
+  await testClock.runner.runPromiseExit(TestClock.setTime(Date.parse(at)));
+}
+
+export async function stopAuthTestClock(): Promise<void> {
+  await testClock?.dispose();
+  testClock = undefined;
+}
+
+/** The test's local time in milliseconds. */
+export function fixtureNow(): number {
+  return currentTestClock().runner.runSync(Clock.currentTimeMillis);
+}
+
+/**
+ * Lets the work the last step started run as far as it can without time
+ * passing: every promise chain the fake ports settle, and every task the
+ * facade scheduled.
+ */
+export function settle(): Promise<void> {
+  return currentTestClock().advance(0);
+}
+
+/** Moves the virtual clock, running every delay and deadline that falls due on the way. */
+export function advance(duration: Duration.Input): Promise<void> {
+  return currentTestClock().advance(duration);
 }
 
 /** Every request or platform call the fake answers, named by what it reaches. */
@@ -355,14 +392,14 @@ export function createHarness(options: { sharing?: FakeBrowserAuth } = {}) {
       createExternalAttempt: operation('external-create', async () => success({
         attemptId: 'a'.repeat(32),
         pollSecret: 's'.repeat(43),
-        expiresAt: new Date(Date.now() + AUTH_ATTEMPT_TIMEOUT_MS).toISOString(),
+        expiresAt: new Date(fixtureNow() + AUTH_ATTEMPT_TIMEOUT_MS).toISOString(),
         startUrl: externalStartUrl,
       })),
       pollExternalAttempt: operation('external-poll', async () => success({ status: 'succeeded' as const })),
       createDpopAttempt: operation('dpop-create', async (attempt) => success({
         attempt,
         pollSecret: 'p'.repeat(43),
-        expiresAt: new Date(Date.now() + AUTH_ATTEMPT_TIMEOUT_MS).toISOString(),
+        expiresAt: new Date(fixtureNow() + AUTH_ATTEMPT_TIMEOUT_MS).toISOString(),
         startUrl: `https://wiki.example/api/auth/discord/start?mode=dpop&attemptId=${attempt.data.attemptId}`,
       })),
       pollDpopAttempt: operation('dpop-poll', async (attempt) => success({
@@ -374,7 +411,7 @@ export function createHarness(options: { sharing?: FakeBrowserAuth } = {}) {
         consumerPolicyId: request.consumerPolicyId,
         tokenType: 'DPoP' as const,
         accessToken: 'access.header.signature',
-        expiresAt: new Date(Date.now() + 5 * 60 * 1_000).toISOString(),
+        expiresAt: new Date(fixtureNow() + 5 * 60 * 1_000).toISOString(),
       })),
     },
     navigation: {
@@ -448,28 +485,8 @@ export function createHarness(options: { sharing?: FakeBrowserAuth } = {}) {
         return () => visibleListeners.delete(listener);
       },
     },
-    clock: {
-      now: () => Date.now() + clockOffsetMs,
-      setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
-      clearTimeout: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
-      delay(delayMs, signal) {
-        return new Promise((resolve, reject) => {
-          if (signal.aborted) {
-            reject(signal.reason as Error);
-            return;
-          }
-          const onAbort = () => {
-            clearTimeout(timer);
-            reject(signal.reason as Error);
-          };
-          const timer = setTimeout(() => {
-            signal.removeEventListener('abort', onAbort);
-            resolve();
-          }, delayMs);
-          signal.addEventListener('abort', onAbort, { once: true });
-        });
-      },
-    },
+    // The wall clock can run ahead of or behind the timers, as on a skewed or sleeping machine.
+    clock: { now: () => fixtureNow() + clockOffsetMs },
   };
   const requestStorageAccess = operation('storage-access', async () => {
     if (storageAccess.granted && firstPartyCookies === 'needs-storage-access') firstPartyCookies = 'granted';
@@ -688,6 +705,7 @@ export function startFacade(
   const facade = createBrowserAuthFacade({
     surface,
     ports: harness.ports,
+    runner: currentTestClock().runner,
     adoptGrantedStorageAccessOnStart: options.adoptGrantedStorageAccessOnStart ?? true,
     onFailure(failure) {
       failures.push(failure);

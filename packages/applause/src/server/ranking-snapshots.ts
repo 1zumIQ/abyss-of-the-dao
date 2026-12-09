@@ -21,6 +21,17 @@ const ACTIVE_CHARACTER_IDS = Object.freeze(
 
 type RankingRepository = Pick<ApplauseRepository, 'readPeriodRankings' | 'readRankings'>;
 
+type RuntimeCacheStage = 'read-weekly' | 'read-full' | 'write';
+
+/**
+ * The Runtime Cache only accelerates Redis reads, so its failures never fail
+ * a response: a read falls back to Redis and a write is skipped. Each is
+ * logged as a warning so an outage of the cache stays visible.
+ */
+function warnRuntimeCacheFailure(stage: RuntimeCacheStage, error: unknown): void {
+  console.warn(`[applause] Runtime Cache ${stage} failed; continuing without the cache.`, error);
+}
+
 export interface ApplauseRankingSnapshots {
   readWeekly(asOf: Date, closedWeekId?: string): Promise<ApplauseWeeklySnapshot>;
   readFull(asOf: Date): Promise<ApplauseRankingResponse>;
@@ -59,7 +70,8 @@ export class ApplauseRankingSnapshotService implements ApplauseRankingSnapshots 
   private async getWeeklyCache(weekId: string, closed: boolean): Promise<ApplauseWeeklySnapshot | undefined> {
     try {
       return await this.cache.getWeekly(weekId, closed);
-    } catch {
+    } catch (error) {
+      warnRuntimeCacheFailure('read-weekly', error);
       return undefined;
     }
   }
@@ -67,7 +79,8 @@ export class ApplauseRankingSnapshotService implements ApplauseRankingSnapshots 
   private async getFullCache(periods: ApplausePeriods): Promise<ApplauseRankingResponse | undefined> {
     try {
       return await this.cache.getFull(periods);
-    } catch {
+    } catch (error) {
+      warnRuntimeCacheFailure('read-full', error);
       return undefined;
     }
   }
@@ -77,12 +90,15 @@ export class ApplauseRankingSnapshotService implements ApplauseRankingSnapshots 
       this.backgroundTasks.schedule(async () => {
         try {
           await write();
-        } catch {
-          // Runtime Cache is a best-effort acceleration layer.
+        } catch (error) {
+          warnRuntimeCacheFailure('write', error);
         }
       });
     } catch {
-      // Scheduling cache work must not change a successful Redis read into a failed response.
+      // Scheduling cache work must not change a successful Redis read into a
+      // failed response. Scheduling fails only where no request can carry
+      // background work (prerendering, tests), so skipping the write there is
+      // the intended outcome, not a cache failure to report.
     }
   }
 

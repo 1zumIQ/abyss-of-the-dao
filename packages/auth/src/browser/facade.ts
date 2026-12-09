@@ -1,3 +1,11 @@
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as FiberHandle from 'effect/FiberHandle';
+import * as Scope from 'effect/Scope';
+
+import { fork, liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
+
+import { runnerFromLegacyTimers } from './legacy-timers';
 import type { AuthMessageKey } from './messages';
 import {
   AUTH_POPUP_MESSAGE_TYPE,
@@ -149,6 +157,8 @@ export type BrowserAuthFacadeOptions = Readonly<{
   /** Optional same-origin fallback used only when the default session endpoint is absent. */
   sessionFallbackPath?: string;
   ports?: BrowserAuthPorts;
+  /** Runs the facade's delays and deadlines; tests pass a runner with a virtual clock. */
+  runner?: EffectRunner;
   /** Receives unexpected failures at their final browser owner, before safe response projection. */
   onFailure?(failure: AuthAdapterFailure): void;
 }>;
@@ -349,8 +359,10 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
   #consumerRequirementGeneration = 0;
   #consumerRequirement: ConsumerRequirement | undefined;
   #attempt: BrowserAttempt | undefined;
+  readonly #runner: EffectRunner;
+  /** What one `start` holds until `stop`: the deferred restore of a redirect result. */
+  #run: Readonly<{ scope: Scope.Closeable; restore: FiberHandle.FiberHandle }> | undefined;
   #started = false;
-  #restoreTimer: unknown;
   #stopSubscriptions: Array<() => void> = [];
   #logoutController: AbortController | undefined;
 
@@ -359,11 +371,13 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     this.#ports = options.ports ?? createDefaultBrowserAuthPorts({
       sessionFallbackPath: options.sessionFallbackPath,
     });
+    this.#runner = options.runner ?? this.#legacyRunner() ?? liveRunner;
     this.#adoptGrantedStorageAccessOnStart =
       options.adoptGrantedStorageAccessOnStart ?? true;
     this.#surface = options.surface;
     this.#coordinator = new AuthFlowCoordinator({
       clock: this.#ports.clock,
+      runner: this.#runner,
       onState: (generation, phase) => {
         this.#setFlow({ generation, phase });
       },
@@ -495,22 +509,47 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     }
 
     const restored = this.#ports.navigation.readStoredRedirectResult();
+    const scope = this.#runner.runSync(Scope.make());
+    const restore = this.#runner.runSync(Scope.provide(FiberHandle.make(), scope));
+    this.#run = { scope, restore };
     if (restored) {
-      this.#restoreTimer = this.#ports.clock.setTimeout(() => {
-        this.#restoreTimer = undefined;
-        if (!this.#started) return;
-        this.#startRestoredResult(restored);
-      }, 0);
+      // Runs after `start` returns, so subscribers see the restored flow begin.
+      const resume = Effect.yieldNow.pipe(Effect.andThen(Effect.sync(() => {
+        if (this.#started) this.#startRestoredResult(restored);
+      })));
+      FiberHandle.setUnsafe(restore, fork(resume, { runner: this.#runner }));
     }
+  }
+
+  /**
+   * A caller that still passes the deprecated timer half of the clock port
+   * keeps its timers: they become the runner's Clock.
+   */
+  #legacyRunner(): EffectRunner | undefined {
+    const { clock } = this.#ports;
+    const { setTimeout, clearTimeout } = clock;
+    if (!setTimeout || !clearTimeout) return undefined;
+    return runnerFromLegacyTimers({
+      now: () => clock.now(),
+      setTimeout: (callback, delayMs) => setTimeout.call(clock, callback, delayMs),
+      clearTimeout: (timer) => { clearTimeout.call(clock, timer); },
+    });
+  }
+
+  /** Waits on the facade's clock; aborting `signal` ends the wait with its reason. */
+  #delay(delayMs: number, signal: AbortSignal): Promise<void> {
+    if (this.#ports.clock.delay) return this.#ports.clock.delay(delayMs, signal);
+    return runPromise(Effect.sleep(delayMs), { runner: this.#runner, signal }).catch(() => {
+      throw signal.reason instanceof Error ? signal.reason : new DOMException('Auth attempt cancelled', 'AbortError');
+    });
   }
 
   stop(): void {
     if (!this.#started) return;
     this.#started = false;
-    if (this.#restoreTimer !== undefined) {
-      this.#ports.clock.clearTimeout(this.#restoreTimer);
-      this.#restoreTimer = undefined;
-    }
+    const run = this.#run;
+    this.#run = undefined;
+    if (run) fork(Scope.close(run.scope, Exit.void), { runner: this.#runner });
     for (const unsubscribe of this.#stopSubscriptions.splice(0)) unsubscribe();
     this.#sessionLifetime.abort(new DOMException('Auth facade disposed', 'AbortError'));
     this.#invalidateSessionRequest();
@@ -1005,7 +1044,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     requirement: ConsumerRequirement,
   ): Promise<Extract<BrowserAuthConsumerResult, { kind: 'failure' | 'superseded' }>> {
     try {
-      await this.#ports.clock.delay(
+      await this.#delay(
         AUTH_PREFLIGHT_TIMEOUT_MS,
         requirement.controller.signal,
       );
@@ -1228,7 +1267,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
 
       let delayMs = EMBED_AUTH_RESULT_POLL_INITIAL_DELAY_MS;
       while (flow.isActive()) {
-        await this.#ports.clock.delay(jitteredPollDelay(delayMs), flow.signal);
+        await this.#delay(jitteredPollDelay(delayMs), flow.signal);
         if (!flow.isActive()) return;
         const polled = await this.#ports.http.pollDpopAttempt(
           boundAttempt,
@@ -1664,7 +1703,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
 
         let delayMs = EMBED_AUTH_RESULT_POLL_INITIAL_DELAY_MS;
         while (flow.isActive()) {
-          await this.#ports.clock.delay(jitteredPollDelay(delayMs), flow.signal);
+          await this.#delay(jitteredPollDelay(delayMs), flow.signal);
           if (!flow.isActive()) return;
           const polled = await this.#ports.http.pollExternalAttempt(
             created.attemptId,
@@ -1855,7 +1894,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     let delayMs = EMBED_AUTH_RESULT_POLL_INITIAL_DELAY_MS;
     try {
       while (attempt.flow.isActive() && !attempt.resultAccepted) {
-        await this.#ports.clock.delay(delayMs, attempt.flow.signal);
+        await this.#delay(delayMs, attempt.flow.signal);
         if (!attempt.flow.isActive() || attempt.resultAccepted) return;
         const popupClosed = attempt.popup !== null
           && this.#ports.navigation.isPopupClosed(attempt.popup);

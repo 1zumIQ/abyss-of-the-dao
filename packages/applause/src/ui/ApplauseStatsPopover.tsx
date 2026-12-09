@@ -1,4 +1,6 @@
 'use client';
+import * as Effect from 'effect/Effect';
+import { useScopedEffect } from '@daoyuan/effect-kit/react';
 import { messages } from './messages';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 
@@ -198,18 +200,16 @@ export function ApplauseStatsPopover({
     };
   }, [changeOpen, character.id, open, store]);
 
-  useEffect(() => {
-    if (!open) return undefined;
+  useScopedEffect(() => {
+    if (!open) return Effect.void;
     const now = store.getMonoNow();
     const deadlines = APPLAUSE_PERIOD_KEYS
       .map((period) => snapshot.periods[period]?.boundaryDeadlineMono)
       .filter((deadline): deadline is number => typeof deadline === 'number' && deadline > now);
-    if (deadlines.length === 0) return undefined;
-    const timeout = window.setTimeout(
-      () => setBoundaryRevision((revision) => revision + 1),
-      Math.max(0, Math.min(...deadlines) - now),
+    if (deadlines.length === 0) return Effect.void;
+    return Effect.sleep(Math.max(0, Math.min(...deadlines) - now)).pipe(
+      Effect.andThen(Effect.sync(() => setBoundaryRevision((revision) => revision + 1))),
     );
-    return () => window.clearTimeout(timeout);
   }, [boundaryRevision, open, snapshot.periods, store]);
 
   const nowMono = store.getMonoNow();
