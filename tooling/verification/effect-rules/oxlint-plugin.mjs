@@ -55,6 +55,18 @@ const noBarrelImport = {
   },
 };
 
+/** The name a property of an object pattern reads, such as `runFork` in `{ runFork: fork }`. */
+function patternKey(property) {
+  if (property.type !== 'Property') return null;
+  if (!property.computed && property.key.type === 'Identifier') return property.key.name;
+  return property.key.type === 'Literal' && typeof property.key.value === 'string' ? property.key.value : null;
+}
+
+/** An imported or exported name: an identifier or a string literal (`export { "a b" }`). */
+function moduleExportName(node) {
+  return node.type === 'Identifier' ? node.name : String(node.value);
+}
+
 const runThroughKit = {
   meta: {
     type: 'problem',
@@ -62,33 +74,60 @@ const runThroughKit = {
     schema: [],
     messages: {
       run: '`{{name}}` runs an Effect outside the kit. Use `runPromise` (a caller awaits) or `fork` (background work) from `@daoyuan/effect-kit/run`, which keep the failure, its spans and abort semantics.',
+      reexport: 'This re-exports `effect/Effect`, including its `run*` functions, around the kit. Import `effect/Effect` where it is used, and run Effects with `@daoyuan/effect-kit/run`.',
+      runtime: 'A `ManagedRuntime` runs Effects outside the kit. Run Effects with `@daoyuan/effect-kit/run`; tests take a runner from `@daoyuan/effect-kit/testing`.',
     },
   },
   create(context) {
     // Local names bound to the Effect module: `import * as Effect from 'effect/Effect'`,
     // or `import { Effect } from 'effect'` (which no-barrel-import also reports).
     const namespaces = new Set();
+    const reportRun = (node, name) => {
+      context.report({ node, messageId: 'run', data: { name: `Effect.${name}` } });
+    };
     return {
       ImportDeclaration(node) {
         const source = moduleSource(node);
+        if (source === 'effect/ManagedRuntime') {
+          context.report({ node: node.source, messageId: 'runtime' });
+          return;
+        }
         if (source !== effectModule && source !== 'effect') return;
         for (const specifier of node.specifiers) {
           if (source === effectModule && specifier.type === 'ImportNamespaceSpecifier') {
             namespaces.add(specifier.local.name);
           } else if (specifier.type === 'ImportSpecifier') {
-            const imported = specifier.imported.type === 'Identifier' ? specifier.imported.name : specifier.imported.value;
+            const imported = moduleExportName(specifier.imported);
             if (source === 'effect' && imported === 'Effect') namespaces.add(specifier.local.name);
-            if (source === effectModule && runMethod.test(imported)) {
-              context.report({ node: specifier, messageId: 'run', data: { name: `Effect.${imported}` } });
-            }
+            if (source === 'effect' && imported === 'ManagedRuntime') context.report({ node: specifier, messageId: 'runtime' });
+            if (source === effectModule && runMethod.test(imported)) reportRun(specifier, imported);
           }
         }
+      },
+      ExportNamedDeclaration(node) {
+        if (moduleSource(node) !== effectModule) return;
+        for (const specifier of node.specifiers) {
+          const local = moduleExportName(specifier.local);
+          if (runMethod.test(local)) reportRun(specifier, local);
+        }
+      },
+      ExportAllDeclaration(node) {
+        if (moduleSource(node) === effectModule) context.report({ node, messageId: 'reexport' });
+      },
+      ImportExpression(node) {
+        if (moduleSource(node) === 'effect/ManagedRuntime') context.report({ node, messageId: 'runtime' });
       },
       MemberExpression(node) {
         if (node.object.type !== 'Identifier' || !namespaces.has(node.object.name)) return;
         const name = propertyName(node);
-        if (name !== null && runMethod.test(name)) {
-          context.report({ node, messageId: 'run', data: { name: `Effect.${name}` } });
+        if (name !== null && runMethod.test(name)) reportRun(node, name);
+      },
+      // `const { runFork } = Effect`
+      VariableDeclarator(node) {
+        if (node.id.type !== 'ObjectPattern' || node.init?.type !== 'Identifier' || !namespaces.has(node.init.name)) return;
+        for (const property of node.id.properties) {
+          const name = patternKey(property);
+          if (name !== null && runMethod.test(name)) reportRun(property, name);
         }
       },
     };
@@ -118,6 +157,18 @@ const patchedTimeMethods = new Set([
   'clearAllTimers',
   'getTimerCount',
 ]);
+/** Clocks a spy can replace: `vi.spyOn(Date, 'now')`, `vi.spyOn(performance, 'now')`. */
+const clockObjects = new Set(['Date', 'performance']);
+
+/** `Date` or `globalThis.performance`: the clock object an argument names, if any. */
+function clockObject(node) {
+  if (node?.type === 'Identifier') return clockObjects.has(node.name) ? node.name : null;
+  if (node?.type === 'MemberExpression' && node.object.type === 'Identifier' && globalObjects.has(node.object.name)) {
+    const name = propertyName(node);
+    return name !== null && clockObjects.has(name) ? name : null;
+  }
+  return null;
+}
 
 const noPatchedTime = ratchetRule({
   meta: {
@@ -125,14 +176,43 @@ const noPatchedTime = ratchetRule({
     docs: { description: "Do not patch the realm's clock in tests; move time with Effect's TestClock." },
     messages: {
       patched: '`vi.{{name}}` patches the global clock. Run the code under test on an injected runner and move time with `makeTestRunner().advance` or `TestClock.adjust` (docs/development/effect.md#tests).',
+      spied: 'Spying on `{{name}}` patches the global clock. Pass the time in (`now` as an argument, or `Clock` in Effect code) and move it with `makeTestRunner().advance` or `TestClock.adjust` (docs/development/effect.md#tests).',
     },
   },
   create(_context, report) {
+    // `vi` and `vitest` are Vitest's globals; an import may rename either.
+    const vitestNames = new Set(['vi', 'vitest']);
+    const isVitest = (node) => node?.type === 'Identifier' && vitestNames.has(node.name);
     return {
+      ImportDeclaration(node) {
+        if (moduleSource(node) !== 'vitest') return;
+        for (const specifier of node.specifiers) {
+          if (specifier.type === 'ImportSpecifier' && ['vi', 'vitest'].includes(moduleExportName(specifier.imported))) {
+            vitestNames.add(specifier.local.name);
+          }
+        }
+      },
       MemberExpression(node) {
-        if (node.object.type !== 'Identifier' || node.object.name !== 'vi') return;
+        if (!isVitest(node.object)) return;
         const name = propertyName(node);
         if (name !== null && patchedTimeMethods.has(name)) report({ node, messageId: 'patched', data: { name } });
+      },
+      // `const { setSystemTime } = vi`
+      VariableDeclarator(node) {
+        if (node.id.type !== 'ObjectPattern' || !isVitest(node.init)) return;
+        for (const property of node.id.properties) {
+          const name = patternKey(property);
+          if (name !== null && patchedTimeMethods.has(name)) report({ node: property, messageId: 'patched', data: { name } });
+        }
+      },
+      CallExpression(node) {
+        const callee = node.callee;
+        if (callee.type !== 'MemberExpression' || !isVitest(callee.object) || propertyName(callee) !== 'spyOn') return;
+        const [target, method] = node.arguments;
+        const object = clockObject(target);
+        if (object !== null && method?.type === 'Literal' && method.value === 'now') {
+          report({ node, messageId: 'spied', data: { name: `${object}.now` } });
+        }
       },
     };
   },
@@ -140,6 +220,7 @@ const noPatchedTime = ratchetRule({
 
 const timerGlobals = new Set(['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval']);
 const globalObjects = new Set(['globalThis', 'window', 'self', 'global']);
+const timerModules = new Set(['timers', 'node:timers', 'timers/promises', 'node:timers/promises']);
 
 /**
  * Whether no enclosing scope declares `node`'s name. Oxlint's
@@ -153,6 +234,16 @@ function isUndeclared(sourceCode, node) {
   return true;
 }
 
+/** Whether `node` is the name of a member, not a reference: `o.setTimeout`, `{ setTimeout: 1 }`, `{ setTimeout(): void }`. */
+function isMemberName(node) {
+  const parent = node.parent;
+  if (parent?.type === 'MemberExpression') return parent.property === node && !parent.computed;
+  if (['Property', 'MethodDefinition', 'PropertyDefinition', 'TSPropertySignature', 'TSMethodSignature', 'TSAbstractMethodDefinition', 'TSAbstractPropertyDefinition'].includes(parent?.type)) {
+    return parent.key === node && !parent.computed;
+  }
+  return false;
+}
+
 const noRawTimers = {
   meta: {
     type: 'problem',
@@ -164,27 +255,47 @@ const noRawTimers = {
   },
   create(context) {
     const { sourceCode } = context;
+    const report = (node, name) => {
+      context.report({ node, messageId: 'timer', data: { name } });
+    };
     return {
       Identifier(node) {
-        if (!timerGlobals.has(node.name)) return;
+        if (!timerGlobals.has(node.name) || isMemberName(node)) return;
         const parent = node.parent;
-        // Property keys, member properties and declarations are not references to the global.
-        if (parent?.type === 'MemberExpression' && parent.property === node && !parent.computed) return;
-        if ((parent?.type === 'Property' || parent?.type === 'MethodDefinition' || parent?.type === 'PropertyDefinition')
-          && parent.key === node && !parent.computed) return;
-        // `ReturnType<typeof setTimeout>` names a type; it starts no timer.
+        // Destructured names are reported with their pattern; `typeof setTimeout` names a type.
+        if (parent?.type === 'Property' && parent.parent?.type === 'ObjectPattern') return;
         if (parent?.type === 'TSTypeQuery') return;
+        // An imported or exported name is reported with its declaration, if at all.
+        if (parent?.type === 'ImportSpecifier' || parent?.type === 'ExportSpecifier') return;
         if (!isUndeclared(sourceCode, node)) return;
-        context.report({ node, messageId: 'timer', data: { name: node.name } });
+        report(node, node.name);
       },
       MemberExpression(node) {
         if (node.object.type !== 'Identifier') return;
         const name = propertyName(node);
         if (name === null) return;
         if (globalObjects.has(node.object.name) && timerGlobals.has(name) && isUndeclared(sourceCode, node.object)) {
-          context.report({ node, messageId: 'timer', data: { name: `${node.object.name}.${name}` } });
+          report(node, `${node.object.name}.${name}`);
         } else if (node.object.name === 'AbortSignal' && name === 'timeout' && isUndeclared(sourceCode, node.object)) {
-          context.report({ node, messageId: 'timer', data: { name: 'AbortSignal.timeout' } });
+          report(node, 'AbortSignal.timeout');
+        }
+      },
+      // `import { setTimeout as sleep } from 'node:timers/promises'`: every export of the timers modules is a timer.
+      ImportDeclaration(node) {
+        const source = moduleSource(node);
+        if (source !== null && timerModules.has(source)) report(node.source, source);
+      },
+      ImportExpression(node) {
+        const source = moduleSource(node);
+        if (source !== null && timerModules.has(source)) report(node, source);
+      },
+      // `const { setTimeout: later } = globalThis`
+      VariableDeclarator(node) {
+        if (node.id.type !== 'ObjectPattern' || node.init?.type !== 'Identifier') return;
+        if (!globalObjects.has(node.init.name) || !isUndeclared(sourceCode, node.init)) return;
+        for (const property of node.id.properties) {
+          const name = patternKey(property);
+          if (name !== null && timerGlobals.has(name)) report(property, `${node.init.name}.${name}`);
         }
       },
     };

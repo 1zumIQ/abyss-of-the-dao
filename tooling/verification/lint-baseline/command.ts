@@ -231,8 +231,15 @@ export function updateBaselines(options: Readonly<{
   const unknown = (options.workspaces ?? []).filter((dir) => !all.some((workspace) => workspace.dir === dir));
   if (unknown.length > 0) throw new Error(`No workspace with a lint command: ${unknown.join(', ')}.`);
   const current = collectViolations(repoRoot, selected, options.sourceConfig);
-  // A workspace's lint may reach a file another workspace owns (E2E lints the root
-  // Playwright configuration); that owner's baseline is updated with it.
+  // Root files that a workspace's lint reaches (E2E lints playwright.config.ts) belong to no
+  // workspace and have no baseline: recording one would hide them from every lint's checks.
+  const root = current.get('.');
+  if (mode === 'add' && root !== undefined) {
+    const files = [...new Set(Object.values(root).flatMap((counts) => Object.keys(counts)))].sort();
+    throw new Error(`Files outside a workspace cannot be baselined; fix their violations first: ${files.join(', ')}.`);
+  }
+  current.delete('.');
+  // A workspace's lint may reach a file another workspace owns; that owner's baseline is updated with it.
   const owners = new Set([...selected.map(({ dir }) => dir), ...current.keys()]);
   const results: BaselineResult[] = [];
   for (const workspace of [...owners].sort()) {

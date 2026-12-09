@@ -1,8 +1,8 @@
 {
   "daoyuan-effect/no-patched-time": {
-    "src/adapters/silly-tavern.test.ts": 8,
+    "src/adapters/silly-tavern.test.ts": 9,
     "src/controller/controller.test.ts": 8,
-    "src/entrypoint/bootstrap.test.ts": 11,
+    "src/entrypoint/bootstrap.test.ts": 12,
     "src/entrypoint/capture-read-scope.test.ts": 25,
     "src/entrypoint/character-refresh.test.ts": 3,
     "src/entrypoint/optional-api-discovery.test.ts": 3,

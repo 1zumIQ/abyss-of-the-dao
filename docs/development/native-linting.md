@@ -140,17 +140,18 @@ navigation compatibility rule, can therefore distinguish global
 ## Effect migration ratchets
 
 The [Effect decision](../decisions/2026-12-09-effect-for-time-lifecycle-and-failure.md)
-is enforced by five syntactic rules. All run in Oxlint as JS plugin rules, so
+is enforced by six syntactic rules. All run in Oxlint as JS plugin rules, so
 none adds an ESLint type project; ESLint does not run them on the Character
 Creator Vue files, which do not use Effect.
 
 | Rule | Scope | Baseline |
 | --- | --- | --- |
 | `daoyuan-effect/no-barrel-import`: `from 'effect'`, including `import type`, re-exports and `import('effect')` | Every linted file | None |
-| `daoyuan-effect/run-through-kit`: `Effect.run*` and its `*With` forms | Everything except `packages/effect-kit` and `*.test.*`/`*.spec.*` files | None |
-| `daoyuan-effect/no-patched-time`: Vitest's fake-timer API (`vi.useFakeTimers`, `vi.setSystemTime`, `vi.advanceTimersByTime*`, `vi.runAllTimers*`, `vi.getTimerCount`, …) | Every linted file | Per workspace |
-| `daoyuan-errors/no-silent-swallow`: an empty or comment-only `catch`, and a rejection handler that returns nothing (`() => undefined`, `() => null`, `() => {}`, `noop`) | Production code, the scope of the other cause rules | Per workspace |
-| `daoyuan-effect/no-raw-timers`: `setTimeout`, `setInterval`, `clearTimeout`, `clearInterval`, `AbortSignal.timeout` | Non-test files of opted-in workspaces | None |
+| `daoyuan-effect/run-through-kit`: `Effect.run*` and its `*With` forms, by member, named import, destructuring or re-export (`export { runSync } from`, `export * from 'effect/Effect'`), and any import of `effect/ManagedRuntime` | Everything except `packages/effect-kit` and `*.test.*`/`*.spec.*` files | None |
+| `daoyuan-effect/no-patched-time`: Vitest's fake-timer API (`vi.useFakeTimers`, `vi.setSystemTime`, `vi.advanceTimersByTime*`, `vi.runAllTimers*`, `vi.getTimerCount`, …) through `vi`, `vitest` or a renamed import, destructured or called, and clock spies (`vi.spyOn(Date, 'now')`, `vi.spyOn(performance, 'now')`) | Every linted file | Per workspace |
+| `daoyuan-errors/no-silent-swallow`: a `catch` whose body is empty, a comment, `;` or `void error;`, and a rejection handler (`.catch`, `['catch']`, `.then(_, handler)`) that returns nothing (`() => undefined`, `() => null`, `() => {}`, `noop`) | Production code, the scope of the other cause rules | Per workspace |
+| `daoyuan-errors/explained-effect-discard`: `Effect.ignore`/`ignoreCause`, and an `Effect.catch*` handler that only returns `Effect.void` or `Effect.succeed(undefined)`, without a comment on the line directly above the call or its statement | Production code | None |
+| `daoyuan-effect/no-raw-timers`: `setTimeout`, `setInterval`, `clearTimeout`, `clearInterval` (bare, on `globalThis`/`window`/`self`/`global`, or destructured from them), `AbortSignal.timeout`, and any import of `timers` or `timers/promises` | Non-test files of opted-in workspaces | None |
 
 The rules live in `tooling/verification/effect-rules/oxlint-plugin.mjs` and,
 for the swallow rule, beside the other cause rules in
@@ -160,6 +161,9 @@ for the swallow rule, beside the other cause rules in
 A comment does not exempt a swallowed failure. A deliberate one keeps an
 `oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- <why losing it is
 correct>` directive; a site behind a directive never counts against a baseline.
+In Effect code the [guide](./effect.md#failures) asks for the reason as a
+comment, so `explained-effect-discard` accepts a comment directly above the
+discarding call.
 
 ### Baselines
 
@@ -185,7 +189,17 @@ pnpm lint:baseline --add            # record the current counts exactly, adding 
 Pruning is always safe to run, including on a merged tree whose baselined
 files were fixed or deleted on other branches; a workspace left with nothing
 loses its file. `--add` is the deliberate exception: use it to adopt a new
-ratchet rule, and say why in the commit. Both run Oxlint once over every
+ratchet rule or a widened detection, and say why in the commit.
+
+Two limits are accepted. A baseline counts violations per file, so removing
+one violation and adding another in the same file keeps the count and passes.
+And `--add` can raise a count, so review treats any increase in a
+`lint-baseline.json` as a change that needs its own justification.
+
+Files outside every workspace (root files such as `playwright.config.ts`,
+which E2E's lint reaches) have no baseline: their violations always fail,
+`--add` refuses to record them, and lint rejects a `lint-baseline.json` at the
+repository root. Both run Oxlint once over every
 workspace's lint targets with only the ratchet rules enabled, in about two
 seconds.
 
@@ -197,18 +211,22 @@ registration files.
 
 A workspace whose non-test code has no raw timers adds itself to the
 `daoyuan-effect/no-raw-timers` override in `.oxlintrc.json`, keeping the list
-sorted:
+sorted. Today the list holds `packages/effect-kit`, `tooling/daoyuan-ops-cli`
+and `tooling/dev`:
 
 ```json
 "files": [
   "packages/auth/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
-  "packages/effect-kit/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"
+  "packages/effect-kit/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
+  …
 ]
 ```
 
-The only allowance is `packages/effect-kit/src/timer-port.ts`, the `TimerPort`
-seam itself, turned off by its own override; add another only for a file whose
-job is to wrap the platform timers. Then run `pnpm --filter <workspace> lint`.
+The next override turns the rule off file by file, for code whose job is a
+platform timer: `packages/effect-kit/src/timer-port.ts`, the `TimerPort` seam
+itself, and the ops CLI fixtures that hang on purpose
+(`src/kernel/testing/fixture-operation.ts`, `scripted-daoyuan.mjs`). Add a
+file there only for that reason. Then run `pnpm --filter <workspace> lint`.
 
 ## Diagnostic compatibility
 
