@@ -78,6 +78,7 @@ export function PublicationRetry({
 
   async function retry(): Promise<void> {
     const outcome = await command.submit('retry', () => sendWorkshopMutation({
+      report: { subsystem: 'publication', operation: 'retry_publication' },
       pathname: `/workshop/api/review/publications/${releasePublicationId}/attempts`,
       body: retryWorkshopPublicationCommandSchemaV1.parse({
         schemaVersion: 1,

@@ -7,7 +7,7 @@ import {
   type OpeningDirectoryErrorEvidence,
 } from '@daoyuan/domain/opening/bridge';
 import { OPENING_DIRECTORY_MAX_BYTES } from '@daoyuan/domain/opening/directory';
-import { z } from 'zod';
+import { readFailureIdHeader } from '@daoyuan/monitoring/failure-reference';
 
 export class OpeningDirectoryBridgeError extends Error {
   constructor(
@@ -21,8 +21,7 @@ export class OpeningDirectoryBridgeError extends Error {
 
 // The server's correlation header; only a valid UUID crosses to the parent.
 function failureIdOf(headers: Headers): string | undefined {
-  const parsed = z.uuid().safeParse(headers.get('X-Workshop-Failure-Id'));
-  return parsed.success ? parsed.data : undefined;
+  return readFailureIdHeader(headers) ?? undefined;
 }
 
 function retryAfterSeconds(headers: Headers): number | undefined {
@@ -48,7 +47,7 @@ async function readUtf8Response(response: Response, maximumBytes: number): Promi
   const decoder = new TextDecoder('utf-8', { fatal: true });
   const decode = (bytes?: Uint8Array, stream = false) => {
     try { return decoder.decode(bytes, { stream }); }
-    catch { throw new OpeningDirectoryBridgeError('invalid-directory'); }
+    catch (cause) { throw new OpeningDirectoryBridgeError('invalid-directory', undefined, { cause }); }
   };
   const text: string[] = [];
   let byteLength = 0;

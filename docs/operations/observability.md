@@ -7,6 +7,62 @@ clients disable Sentry Logs, transactions and trace propagation. Browser and Tav
 reporting keeps its existing user opt-in. Do not add a second tracing SDK or export Workers logs
 and traces to Sentry.
 
+## Failure reporting contract
+
+A user's blocking failure must be pinpointable from its report alone: the Sentry
+event, the Workers Logs record or the diagnostics the user copies. Every
+producer follows the [failure reporting contract](../decisions/2026-12-08-failure-reporting-contract.md):
+
+- **One reference.** `@daoyuan/monitoring/failure-reference` owns the failure ID
+  (`createFailureId`, `parseFailureId`), the `X-DaoYuan-Failure-Id` response
+  header and its reader (`readFailureIdHeader`, which also accepts Workshop's
+  original `X-Workshop-Failure-Id`), the Ray ID reader (`readRayIdHeader`) and
+  the shared Sentry tags (`daoyuanFailureTags`). Workshop failure responses send
+  both headers while shipped Scripts releases and open pages read the original.
+- **Every ID resolves.** A failure response carries the ID of the record that
+  describes it, also when an inner owner logged the same error first
+  (`recordedWorkshopFailureId`). A browser failure after a response keeps that
+  response's failure ID and Ray ID.
+- **One tag vocabulary.** Workshop, Wiki and Tavern events all set
+  `daoyuan.failure_id`, `daoyuan.action_id`, `daoyuan.request_id` (Ray ID),
+  `daoyuan.work_item_id`, `daoyuan.execution_id`, `daoyuan.operation`,
+  `daoyuan.stage`, `daoyuan.reason` and `daoyuan.outcome` when known, beside
+  their existing `workshop.*` and `wiki.*` tags. Tavern events set
+  `daoyuan.failure_id` to the host trace its Console line and the Character
+  Creator's copied report print, and `daoyuan.action_id` to the Workshop action.
+- **The owner names the operation.** Shared transports report under the
+  caller's subsystem and fixed operation (`sendWorkshopMutation` requires
+  `report`) and record the query-free `endpoint`, status and Ray ID.
+- **Causes survive boundaries** (see the lint below), and writes state their
+  outcome.
+- **Only deployed environments report.** `cloudflareServerSentryOptions` and
+  `initializeConsentedBrowserSentry` stay disabled for `development` and
+  `test` (`isReportingEnvironment`), even with a DSN, because local development
+  shares the Preview DSN and its events carry workstation paths.
+
+### New failure path checklist
+
+Before merging code that can show a user a failure or fail a background run:
+
+1. The failure is reported once, by the owner that knows what failed, with a
+   fixed operation name and the deepest known stage (`runFailurePhase`). A
+   wrapper's phase, such as a transaction callback, is not the stage.
+2. The original error is the `cause` of every mapped error. A composite check or
+   a fallback code names the specific check, field or reason that failed and the
+   differing facts (IDs, counts, sizes, expected and observed values), never
+   only a generic code such as `unexpected-error` or `(root): Invalid input`.
+3. A write states its outcome: `not_submitted`, `committed`, `partial` or
+   `unknown`. A lost acknowledgement is `unknown`.
+4. A failure response carries `X-DaoYuan-Failure-Id` (through
+   `mapAndReportWorkshopHttpFailure`, `setFailureIdHeaders` or the app's
+   failure logger), and its client keeps the ID and the Ray ID
+   (`readFailureIdHeader`, `readRayIdHeader`) and shows the ID in the copied
+   diagnostics.
+5. Expected outcomes (cancellation, domain rejections, cache misses, user
+   permission) stay out of error-level reports and spans.
+6. A test proves the record, the header and, where the path reports to Sentry,
+   the serialized event's `daoyuan.*` tags.
+
 ## Capability and delivery ownership
 
 `@daoyuan/monitoring` owns telemetry mechanisms and shared consent/reporting
@@ -65,7 +121,8 @@ from `@daoyuan/monitoring/cloudflare-sentry`: errors only, with LinkedErrors and
 ExtraErrorData, no default integrations (so no request headers or cookies) and
 default PII off. Each app gates it on its own Worker variable plus `SENTRY_DSN`:
 `DAOYUAN_WORKSHOP_SENTRY_ENABLED` or `DAOYUAN_WIKI_SENTRY_ENABLED`, which must be
-exactly `true` with a valid DSN. See [Wiki server failures](#wiki-server-failures).
+exactly `true` with a valid DSN, in an environment other than `development` or
+`test`. See [Wiki server failures](#wiki-server-failures).
 
 Browser and Tavern events share client context: user agent, reported engine
 version, viewport, secure/embedded state and relevant runtime capabilities.
@@ -90,7 +147,10 @@ through the same final credential redaction.
 Lint keeps those causes attached in production code. ESLint's
 `preserve-caught-error` covers built-in errors thrown from a `catch` block, and
 the `daoyuan-errors` plugin (`tooling/verification/error-causes`) applies the
-same rule to custom `*Error` classes (`caught-error-cause`) and requires their
+same rule to custom `*Error` classes (`caught-error-cause`). That rule also
+covers promise rejection handlers (`.catch(fn)` and `.then(onFulfilled, fn)`),
+and reports a catch clause or handler that throws a new error without binding
+the caught value. The plugin also requires custom error
 constructors to accept `ErrorOptions` or a cause and pass it to `super()`
 (`error-options`). An intentional exception, such as a cause that could carry
 secrets, uses an inline disable with its reason; Sentry redaction still applies
@@ -286,9 +346,14 @@ reject it after a cross-origin redirect; the Wiki browser event reuses it as
 `wiki.failure_id`. Old responses without the header still get a local ID. Navigation
 and popup responses do not gain a synthetic cross-window correlation channel.
 
-Workshop HTTP failures can produce both server and browser events. The browser
-reuses the response's `X-Workshop-Failure-Id` as `workshop.failure_id`; the
-`daoyuan.runtime` tag distinguishes the two contexts. Notification requests use
+Workshop HTTP failures can produce both server and browser events. Failure
+responses carry the record's ID in `X-DaoYuan-Failure-Id` and the original
+`X-Workshop-Failure-Id`. The browser reuses it as `workshop.failure_id` and
+`daoyuan.failure_id`, and records the response's Ray ID as `requestId`
+(`daoyuan.request_id`) and the query-free `endpoint` in its context; the
+`daoyuan.runtime` tag distinguishes the two contexts. Mutations report under the
+subsystem and operation their caller names; shared data reads report as
+`request_data` with their endpoint. Notification requests use
 the same correlation path. Generic `UnknownFailure` projections and the fallback
 `PUBLICATION_WORKFLOW_RUNTIME_FAILED` code retain Sentry's default exception
 grouping through `{{ default }}` in every runtime. App, runtime, subsystem,
@@ -735,8 +800,9 @@ The `workshop.failure` identity fields are not interchangeable:
 
 | Field | Meaning |
 | --- | --- |
-| `failureId` | Application report identity; also `X-Workshop-Failure-Id` and the Sentry `workshop.failure_id` tag |
-| `requestId` | Cloudflare Ray ID of the HTTP request only |
+| `failureId` | Application report identity; also `X-DaoYuan-Failure-Id` (and the original `X-Workshop-Failure-Id`) and the Sentry `daoyuan.failure_id` and `workshop.failure_id` tags |
+| `requestId` | Cloudflare Ray ID of the HTTP request only; a browser record takes it from the response's `cf-ray` |
+| `endpoint` | Query-free path of the request a browser failure belongs to; context only, never a tag or fingerprint component |
 | `executionId` | Provider execution: the Workflow instance ID |
 | `workItemId` | Durable application work item: publication/registry request, validation run, administered notification or the submission a Script Review attempt analyses |
 | `attempt` | 1-based Workflow step attempt or Queue delivery attempt |
@@ -921,8 +987,11 @@ Closing the index-maintenance task does not resolve any linked functional incide
 
 ### Investigation sequence
 
-1. Start with a Sentry application error or the reported
-   `X-Workshop-Failure-Id`. Find the matching `failureId` in Workers Logs.
+1. Start with a Sentry application error or the ID the user reported. Search
+   Sentry for `daoyuan.failure_id:<id>` (or `daoyuan.action_id:<id>` for a
+   Tavern action), which matches every app and runtime, and Workers Logs for the
+   same `failureId`. A browser event's `daoyuan.request_id` is the Ray ID of its
+   Worker invocation.
 2. Open its invocation and trace. Compare the safe operation/phase with native
    fetch, binding and RPC spans, CPU time, wall time and invocation outcome.
    A handled HTTP failure can belong to an invocation whose outcome is `ok`.
@@ -966,8 +1035,9 @@ event back from Sentry. Old events cannot acquire context from a later code chan
 | Large input or batch failure | Owner counts, browser client and Tavern version contexts remain visible; oversized input excerpts/collections have explicit truncation totals, with no duplicate full input or automatic attachment. |
 | Consent revoked before delivery | No browser/Tavern event or attachment leaves the transport, including an already queued report. |
 
-For example, filter by `workshop.failure_id:<uuid>`,
-`workshop.action_id:<action-id>` or `workshop.work_item_id:<publication-id>`;
+For example, filter by `daoyuan.failure_id:<uuid>`,
+`daoyuan.action_id:<action-id>` or `daoyuan.work_item_id:<publication-id>`
+(the older `workshop.*` and `wiki.*` tags remain for existing searches);
 then compare `release`, `environment`, `daoyuan.runtime` and occurrence times.
 Contexts retain richer diagnostic facts; searchable tags provide the pivots.
 Sentry's received/dropped-event statistics help detect ingestion rejection, but

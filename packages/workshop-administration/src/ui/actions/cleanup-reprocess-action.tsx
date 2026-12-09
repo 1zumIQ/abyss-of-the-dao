@@ -91,6 +91,7 @@ export function CleanupReprocessAction({
     setMessage(null);
     try {
       const response = await sendWorkshopMutation({
+        report: { subsystem: 'administration', operation: 'reprocess_cleanup' },
         pathname,
         body: cleanupReprocessCommandCodec.encode({
           clientRequestId: attempt.id,

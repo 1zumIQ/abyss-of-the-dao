@@ -2,6 +2,7 @@ import 'server-only';
 
 import { captureException, withScope } from '@sentry/core';
 import { readFailurePhase, readRuntimeFailureFacts } from '@daoyuan/monitoring/failure-phase';
+import { createFailureId, FAILURE_ID_HEADER } from '@daoyuan/monitoring/failure-reference';
 
 import {
   isDownstreamRenderCancellation,
@@ -9,11 +10,10 @@ import {
 } from '@daoyuan/monitoring/response-lifecycle';
 
 /**
- * Response header carrying `failureId` on a Wiki 5xx. It is the header Auth
- * responses already use (`AUTH_FAILURE_ID_HEADER`), so one ID scheme serves
- * every Wiki owner.
+ * Response header carrying `failureId` on a Wiki 5xx: the shared DaoYuan
+ * failure header that Auth, Workshop and the Notification Worker also send.
  */
-export const WIKI_FAILURE_ID_HEADER = 'X-DaoYuan-Failure-Id';
+export const WIKI_FAILURE_ID_HEADER = FAILURE_ID_HEADER;
 
 /** A structured failure record; `exception` is the serialized original error. */
 export type WikiServerFailureRecord = Readonly<Record<string, unknown> & {
@@ -30,7 +30,7 @@ export type WikiServerFailureRecord = Readonly<Record<string, unknown> & {
  * reporter is disabled, or the Vercel runtime) capture is a no-op.
  */
 export function logWikiServerFailure(record: WikiServerFailureRecord, error?: unknown): string {
-  const failure = { ...record, failureId: record.failureId ?? crypto.randomUUID() };
+  const failure = { ...record, failureId: record.failureId ?? createFailureId() ?? crypto.randomUUID() };
   try {
     console.error(JSON.stringify(failure));
   } catch {

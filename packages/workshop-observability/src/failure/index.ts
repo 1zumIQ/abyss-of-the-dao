@@ -9,6 +9,8 @@ export {
   markWorkshopErrorReported,
   normalizeSanitizedWorkshopError,
   projectWorkshopError,
+  recordedWorkshopFailureId,
+  rememberWorkshopFailureId,
   wasWorkshopErrorReported,
   workshopFailureFingerprint,
 } from './sanitizer';
