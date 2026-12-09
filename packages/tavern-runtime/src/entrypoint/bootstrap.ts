@@ -374,8 +374,9 @@ export function runWorkshopTavernBootstrap(options: BootstrapOptions): void {
   const failed = (error: unknown): void => {
     if (!live) return;
     const known = typeof error === 'object' && error !== null ? traces.get(error) : undefined;
-    // Each attempt to open is its own operation; one rejection seen by both
-    // paths is still reported once.
+    // Each attempt to open is its own operation. A rejected `ready` reaches the
+    // slash-command path and every Open click, but the Workshop reporter
+    // delivers each thrown object once, so repeats only show the notice again.
     const scope = createHostOperationScope({
       operation: 'bootstrap',
       reporter: workshopTavernFailureReporter,

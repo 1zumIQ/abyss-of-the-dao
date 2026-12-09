@@ -21,7 +21,8 @@ export type WorkshopBootstrapFailureReference = Readonly<{
 /**
  * JS-Slash-Runner exposes the host's Toastr in its script iframe; a missing
  * one shows nothing. The notice names the failure ID and copies the report
- * when clicked; the close button dismisses it.
+ * when clicked. Toastr hides it after that click, so a denied clipboard
+ * leaves a persistent warning that repeats the ID.
  */
 export function showWorkshopBootstrapFailure(
   source: Window,
@@ -37,14 +38,22 @@ export function showWorkshopBootstrapFailure(
       const page = findAccessibleParentWindow(source, isTavernChatWindow)?.document.defaultView ?? source;
       void copyWorkshopTavernFailureReport(page, report)
         .then((copied) => {
-          frame.toast(
-            copied ? 'success' : 'warning',
-            copied
-              ? tavernText("Details copied.")
-              : tavernText("Copying is unavailable. Select the failure ID in the notice to copy it."),
-            title,
-            { escapeHtml: true },
-          );
+          if (copied) {
+            frame.toast('success', tavernText("Details copied."), title, { escapeHtml: true });
+            return;
+          }
+          // Toastr hides a notice after its click handler runs, so the warning
+          // carries the ID and stays until closed; clicks only select its text.
+          frame.toast('warning', tavernText(
+            "Copying is unavailable. Select failure ID {failureId} in this notice to copy it.",
+            { failureId: reference.failureId },
+          ), title, {
+            timeOut: 0,
+            extendedTimeOut: 0,
+            closeButton: true,
+            escapeHtml: true,
+            tapToDismiss: false,
+          });
         })
         .catch(() => undefined);
     };
@@ -57,7 +66,6 @@ export function showWorkshopBootstrapFailure(
       closeButton: true,
       escapeHtml: true,
       preventDuplicates: true,
-      tapToDismiss: false,
       onclick: copy,
     });
   } catch {

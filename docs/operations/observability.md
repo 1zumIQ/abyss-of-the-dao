@@ -188,7 +188,7 @@ Console line still prints `[trace=<id>]`.
 | Surface | Reported | Shown to the user | Operation tag |
 | --- | --- | --- | --- |
 | Connection-failure modal | The connection scope's failure (Console + event) | Failure ID field and **Copy details**: failure ID, stage, reason, code, release, capabilities, browser, cause chain | `connection` stage names, such as `frame_startup` |
-| Bootstrap notice | The `bootstrap` failure, forwarded from the script frame | The failure ID in the notice; clicking it copies the same facts | `bootstrap` |
+| Bootstrap notice | The `bootstrap` failure, forwarded from the script frame | The failure ID in the notice; clicking it copies the same facts and closes it, and a denied clipboard leaves a persistent warning that repeats the ID | `bootstrap` |
 | Character Creator | `isReportableCreatorFailure` failures: host failures and unexpected errors; expected checks, rules and storage outcomes stay local | **Failure ID** beside the outcome; the copied report's `trace` line | `character_creator_<operation>`; `diagnostics.creatorBuildId` names the Creator build |
 | Term Widget | `term widget install` (term index fetch, status, JSON, schema, timeout) and `term widget loader` (runtime load or registration) failures; cancellations are not failures | The Console line's trace | `term_widget_install`, `term_widget_loader` |
 

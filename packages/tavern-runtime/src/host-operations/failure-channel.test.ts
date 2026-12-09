@@ -2,7 +2,12 @@
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { forwardToWorkshopFailureReporter, WORKSHOP_FAILURE_REPORTER_KEY } from './failure-channel';
+import {
+  createSurfaceFailureReporter,
+  forwardToWorkshopFailureReporter,
+  WORKSHOP_FAILURE_REPORTER_KEY,
+} from './failure-channel';
+import { createHostFailureReport } from './report';
 
 const failure = {
   operation: 'term widget install',
@@ -50,5 +55,26 @@ describe('Workshop failure reporter bridge', () => {
     const start = frames({ [WORKSHOP_FAILURE_REPORTER_KEY]: () => { throw new Error('controller defect'); } });
 
     expect(() => forwardToWorkshopFailureReporter(start, failure)).not.toThrow();
+  });
+
+  it.each([
+    ['opening start', 'character creator opening start'],
+    ['creator session', 'creator session'],
+  ])('names the surface in %s only when the operation does not already', (operation, reported) => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const bridge = vi.fn();
+    try {
+      const reporter = createSurfaceFailureReporter({
+        label: 'DaoYuan Character Creator',
+        surface: 'character creator',
+        start: () => frames({ [WORKSHOP_FAILURE_REPORTER_KEY]: bridge }),
+      });
+      reporter(createHostFailureReport({ operation, traceId: failure.failureId, error: failure.error }));
+
+      expect(bridge).toHaveBeenCalledWith(reported, failure.error, undefined, { failureId: failure.failureId });
+      expect(consoleError).toHaveBeenCalledOnce();
+    } finally {
+      consoleError.mockRestore();
+    }
   });
 });

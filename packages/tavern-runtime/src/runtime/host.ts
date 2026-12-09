@@ -326,6 +326,14 @@ function ensureStyles(document: Document): void {
       text-align: center;
       font: 0.9375rem/1.5 system-ui;
     }
+    /* The empty live region stays in the accessibility tree but out of the grid. */
+    .daoyuan-workshop-host-copy-status:empty {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
     .daoyuan-workshop-host-failure-details {
       display: grid;
       gap: 0.75rem;
@@ -464,10 +472,10 @@ function createModal(document: Document, state: HostState): ModalElements {
   actions.className = 'daoyuan-workshop-host-recovery-actions';
   let failureReport: string | null = null;
   // A polite live region beside the one status the recovery view announces.
+  // It is always rendered so screen readers track it before its first message.
   const copyStatus = document.createElement('p');
-  copyStatus.className = 'daoyuan-workshop-host-status';
+  copyStatus.className = 'daoyuan-workshop-host-status daoyuan-workshop-host-copy-status';
   copyStatus.setAttribute('aria-live', 'polite');
-  copyStatus.hidden = true;
   const copyButton = document.createElement('button');
   copyButton.type = 'button';
   copyButton.className = 'daoyuan-workshop-host-control';
@@ -476,16 +484,20 @@ function createModal(document: Document, state: HostState): ModalElements {
   copyButton.addEventListener('click', () => {
     const report = failureReport;
     if (report === null) return;
-    void copyWorkshopTavernFailureReport(document.defaultView ?? window, report).then((copied) => {
+    const view = document.defaultView ?? window;
+    void copyWorkshopTavernFailureReport(view, report).then((copied) => {
       if (failureReport !== report) return;
-      copyStatus.hidden = false;
-      if (copied) {
-        copyStatus.textContent = tavernText("Details copied.");
-        return;
-      }
-      // Tavern pages can deny the clipboard; the shown details stay selectable.
-      copyStatus.textContent = tavernText("Copying is unavailable. Select the text to copy it.");
-      document.getSelection()?.selectAllChildren(failureDetails);
+      // Clearing first and writing on the next frame makes a repeated message
+      // a change the live region announces.
+      copyStatus.textContent = '';
+      view.requestAnimationFrame(() => {
+        if (failureReport !== report) return;
+        copyStatus.textContent = copied
+          ? tavernText("Details copied.")
+          // Tavern pages can deny the clipboard; the shown details stay selectable.
+          : tavernText("Copying is unavailable. Select the text to copy it.");
+      });
+      if (!copied) document.getSelection()?.selectAllChildren(failureDetails);
     });
   });
   const reloadButton = document.createElement('button');
@@ -535,7 +547,6 @@ function createModal(document: Document, state: HostState): ModalElements {
     setFailureReport: (report) => {
       failureReport = report;
       copyButton.hidden = report === null;
-      copyStatus.hidden = true;
       copyStatus.textContent = '';
     },
     dispose: () => {

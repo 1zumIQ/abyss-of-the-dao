@@ -118,8 +118,7 @@ describe('Workshop bootstrap failure notice', () => {
     const writeText = vi.fn(async (_text: string) => undefined);
     const { frame, toasts } = frameOnTavernPage(writeText);
     showWorkshopBootstrapFailure(frame, new WorkshopBootstrapError('controller-timeout', 'Controller did not register'), reference);
-    const [, , options] = toasts.error.mock.calls[0]! as [string, string, { onclick: () => void; tapToDismiss: boolean }];
-    expect(options.tapToDismiss).toBe(false);
+    const [, , options] = toasts.error.mock.calls[0]! as [string, string, { onclick: () => void }];
 
     options.onclick();
 
@@ -134,15 +133,20 @@ describe('Workshop bootstrap failure notice', () => {
     expect(copied.some((line) => line.startsWith('reason: '))).toBe(true);
   });
 
-  it('keeps the notice and says to select the ID when the page denies the clipboard', async () => {
+  it('leaves a persistent warning with the ID when the page denies the clipboard', async () => {
     const denied = Object.assign(new Error('denied'), { name: 'NotAllowedError' });
     const { frame, toasts } = frameOnTavernPage(async () => { throw denied; });
     showWorkshopBootstrapFailure(frame, new Error('unexpected'), reference);
     const [, , options] = toasts.error.mock.calls[0]! as [string, string, { onclick: () => void }];
 
+    // Toastr hides the clicked notice, so the warning must hold the ID itself.
     options.onclick();
 
     await vi.waitFor(() => expect(toasts.warning).toHaveBeenCalledOnce());
+    const [message, , warningOptions] = toasts.warning.mock.calls[0]! as [string, string, Record<string, unknown>];
+    expect(message).toContain(reference.failureId);
+    expect(warningOptions).toMatchObject({ timeOut: 0, extendedTimeOut: 0, closeButton: true, tapToDismiss: false });
+    expect(warningOptions).not.toHaveProperty('onclick');
     expect(toasts.success).not.toHaveBeenCalled();
   });
 });
