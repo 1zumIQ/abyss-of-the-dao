@@ -54,7 +54,7 @@ import {
   WorkshopTavernHostError,
   type MutationConflict,
 } from '../host-operations/errors';
-import { createHostOperationScope } from '../host-operations/scope';
+import { createHostOperationScope, type HostOperationScope } from '../host-operations/scope';
 import { isHostRecord as isRecord } from '../host-operations/values';
 import {
   diagnoseTavernHostFailure,
@@ -1058,9 +1058,11 @@ function normalizeCharacterRegexCapture(
 
 async function captureRawCharacterRegexes(
   host: SillyTavernHost,
+  timers: HostTimers,
 ): Promise<WorkshopTavernCharacterRegexCapture> {
   return normalizeCharacterRegexCapture(
     await withDeadline(
+      timers,
       'captureWorkshopCharacterRegexes',
       (signal) => host.captureWorkshopCharacterRegexes({ signal }),
       undefined,
@@ -1091,6 +1093,7 @@ function normalizeCharacterScriptCapture(
 }
 
 async function readRegexCollection(
+  timers: HostTimers,
   hostOperation: 'getWorkshopGlobalRegexes' | 'getWorkshopPresetRegexes',
   operation: () => unknown,
 ): Promise<WorkshopTavernRegexCollection> {
@@ -1098,7 +1101,7 @@ async function readRegexCollection(
     { stage: 'content-projection', field: 'regexes' },
     async () => {
       const rawRegexes = boundedRawEntriesSchema
-        .parse(await withDeadline(hostOperation, operation));
+        .parse(await withDeadline(timers, hostOperation, operation));
       const regexes: WorkshopTavernObservedRegexV1[] = [];
       const unusableItems: WorkshopTavernUnusableRegexV1[] = [];
       projectHostItems(rawRegexes, {
@@ -1120,10 +1123,11 @@ async function readRegexCollection(
 
 async function readRegexExecution(
   host: SillyTavernHost,
+  timers: HostTimers,
 ): Promise<WorkshopTavernEnvironmentV2['regexExecution']> {
   try {
     return workshopTavernEnvironmentSchemaV2.shape.regexExecution.unwrap()
-      .parse(await withDeadline('captureWorkshopRegexExecution', () => host.captureWorkshopRegexExecution()));
+      .parse(await withDeadline(timers, 'captureWorkshopRegexExecution', () => host.captureWorkshopRegexExecution()));
   } catch {
     return null;
   }
@@ -1132,12 +1136,13 @@ async function readRegexExecution(
 /** Unknown, never off, when the bridge or Helper cannot state the switch. */
 async function readScriptExecution(
   host: SillyTavernHost,
+  timers: HostTimers,
 ): Promise<WorkshopTavernEnvironmentV2['scriptExecution']> {
   const capture = host.captureWorkshopScriptExecution;
   if (capture === undefined) return null;
   try {
     return workshopTavernEnvironmentSchemaV2.shape.scriptExecution.unwrap()
-      .parse(await withDeadline('captureWorkshopScriptExecution', () => capture()));
+      .parse(await withDeadline(timers, 'captureWorkshopScriptExecution', () => capture()));
   } catch {
     return null;
   }
@@ -1228,11 +1233,18 @@ function toRawCharacterRegex(
 }
 
 /**
- * Bounds the caller's wait. A read operation may forward the signal so the
- * owner can release this caller's interest when the deadline expires; mutation
- * wrappers ignore it, so an expired wait never cancels a write.
+ * Effect Kit's `TimerPort`, named through the host-operations kernel that this
+ * area depends on. `undefined` keeps the kernel's default, the system clock.
+ */
+type HostTimers = HostOperationScope['timers'] | undefined;
+
+/**
+ * Bounds the caller's wait on `timers`. A read operation may forward the
+ * signal so the owner can release this caller's interest when the deadline
+ * expires; mutation wrappers ignore it, so an expired wait never cancels a write.
  */
 async function withDeadline<Value>(
+  timers: HostTimers,
   hostOperation: keyof SillyTavernHost | keyof ApplyWorldbookWrites,
   operation: (signal: AbortSignal) => PromiseLike<Value> | Value,
   worldbookName?: string,
@@ -1241,6 +1253,7 @@ async function withDeadline<Value>(
 ): Promise<Value> {
   const wait = createHostOperationScope({
     operation: hostOperation,
+    ...(timers === undefined ? {} : { timers }),
     ...(externalSignal === undefined ? {} : { signal: externalSignal }),
   });
   try {
@@ -1342,6 +1355,7 @@ function mayClaimCharacter(controls: readonly ControlEntryScan[], characterId: s
  */
 async function readOwnershipControls(
   host: SillyTavernHost,
+  timers: HostTimers,
   name: string,
   hostCache: boolean,
 ): Promise<Readonly<{ rawControls: unknown[]; controls: ControlEntryScan[] }>> {
@@ -1349,6 +1363,7 @@ async function readOwnershipControls(
     { stage: 'ownership-scan', field: 'worldbook-control-entry' },
     async () => unknownArraySchema.parse(
       await withDeadline(
+        timers,
         'getWorldbook',
         (signal) => host.getWorldbook(name, {
           scope: 'ownership',
@@ -1368,6 +1383,7 @@ async function readOwnershipControls(
 /** The current card, its bindings and every Worldbook name, read together. */
 async function readCharacterWorldbooks(
   host: SillyTavernHost,
+  timers: HostTimers,
   getCurrentCharacterId: () => Promise<string>,
 ): Promise<Readonly<{
   characterId: string;
@@ -1385,13 +1401,14 @@ async function readCharacterWorldbooks(
     withDiagnostic(
       { stage: 'character-session', field: 'card-name' },
       async () => characterNameSchema.parse(
-        await withDeadline('getCurrentCharacterName', () => host.getCurrentCharacterName()),
+        await withDeadline(timers, 'getCurrentCharacterName', () => host.getCurrentCharacterName()),
       ),
     ),
     withDiagnostic(
       { stage: 'ownership-scan', field: 'worldbook-bindings' },
       async () => workshopTavernCharacterBindingsSchema.parse(
         withDistinctAdditionalBindings(await withDeadline(
+          timers,
           'getCharWorldbookNames',
           (signal) => host.getCharWorldbookNames('current', { signal }),
           undefined,
@@ -1403,6 +1420,7 @@ async function readCharacterWorldbooks(
       { stage: 'ownership-scan', field: 'worldbook-names' },
       async () => worldbookNamesSchema
         .parse(await withDeadline(
+          timers,
           'getWorldbookNames',
           (signal) => host.getWorldbookNames({ signal }),
           undefined,
@@ -1415,6 +1433,7 @@ async function readCharacterWorldbooks(
 
 function createReadAdapter(
   host: SillyTavernHost,
+  timers: HostTimers,
   close: () => void = () => undefined,
   freshness: WorkshopTavernReadFreshness = 'durable',
 ): ReadAdapter {
@@ -1425,7 +1444,7 @@ function createReadAdapter(
       return withDiagnostic(
         { stage: 'character-session', field: 'character-id' },
         async () => workshopTavernCharacterIdSchema.parse(
-          await withDeadline('getCurrentCharacterId', () => host.getCurrentCharacterId()),
+          await withDeadline(timers, 'getCurrentCharacterId', () => host.getCurrentCharacterId()),
         ),
       );
     },
@@ -1436,7 +1455,7 @@ function createReadAdapter(
         cardName,
         bindings,
         names,
-      } = await readCharacterWorldbooks(host, () => this.getCurrentCharacterId());
+      } = await readCharacterWorldbooks(host, timers, () => this.getCurrentCharacterId());
       const uniqueNames = [...new Set(names)];
       if (bindings.additional.some((name) => (
         name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)
@@ -1475,7 +1494,7 @@ function createReadAdapter(
         const batch = await Promise.allSettled(candidateNames
           .slice(offset, offset + OWNERSHIP_READ_CONCURRENCY)
           .map(async (name) => {
-            const readControls = (hostCache: boolean) => readOwnershipControls(host, name, hostCache);
+            const readControls = (hostCache: boolean) => readOwnershipControls(host, timers, name, hostCache);
             // A session preview may take an unbound book from the host cache.
             // Bound books are content targets, and any possible claim on this
             // character is read from persistence before it can count.
@@ -1532,6 +1551,7 @@ function createReadAdapter(
     async scanInstallations(): Promise<WorkshopTavernInstallationScan> {
       const { characterId, cardName, bindings, names } = await readCharacterWorldbooks(
         host,
+        timers,
         () => this.getCurrentCharacterId(),
       );
       const linked = new Set([bindings.primary, ...bindings.additional]);
@@ -1555,7 +1575,7 @@ function createReadAdapter(
         offset += batchNames.length;
         // Every book in a batch settles; one failure is that book's row.
         const batch = await Promise.allSettled(
-          batchNames.map((name) => readOwnershipControls(host, name, false)),
+          batchNames.map((name) => readOwnershipControls(host, timers, name, false)),
         );
         batch.forEach((result, index) => {
           const name = batchNames[index]!;
@@ -1612,6 +1632,7 @@ function createReadAdapter(
           const requested = linkingCharacterIdsSchema
             .parse([...new Set(characterIds)]);
           return characterLinksSchema.parse(await withDeadline(
+            timers,
             'describeWorkshopCharacterLinks',
             (signal) => describe({ characterIds: requested, signal }),
           ));
@@ -1630,6 +1651,7 @@ function createReadAdapter(
           const snapshot = normalizeWorldbookSnapshot(
             parsedName,
             await withDeadline(
+              timers,
               'readWorkshopWorldbookSnapshot',
               (signal) => host.readWorkshopWorldbookSnapshot(parsedName as never, { signal }),
               parsedName,
@@ -1649,7 +1671,7 @@ function createReadAdapter(
     async captureCharacterRegexes(): Promise<WorkshopTavernCharacterRegexCapture> {
       return withDiagnostic(
         { stage: 'content-projection', field: 'character-regex' },
-        async () => captureRawCharacterRegexes(host),
+        async () => captureRawCharacterRegexes(host, timers),
       );
     },
 
@@ -1663,6 +1685,7 @@ function createReadAdapter(
       return withDiagnostic(
         { stage: 'content-projection', field: 'character-scripts' },
         async () => normalizeCharacterScriptCapture(await withDeadline(
+          timers,
           'captureWorkshopCharacterScripts',
           (signal) => capture({ signal }),
           undefined,
@@ -1673,6 +1696,7 @@ function createReadAdapter(
 
     async readGlobalRegexes(): Promise<WorkshopTavernRegexCollection> {
       return readRegexCollection(
+        timers,
         'getWorkshopGlobalRegexes',
         () => host.getWorkshopGlobalRegexes(),
       );
@@ -1680,6 +1704,7 @@ function createReadAdapter(
 
     async readPresetRegexes(): Promise<WorkshopTavernRegexCollection> {
       return readRegexCollection(
+        timers,
         'getWorkshopPresetRegexes',
         () => host.getWorkshopPresetRegexes(),
       );
@@ -1687,8 +1712,8 @@ function createReadAdapter(
 
     async readEnvironment(): Promise<EnvironmentCapture> {
       const [regexExecution, scriptExecution] = await Promise.all([
-        readRegexExecution(host),
-        readScriptExecution(host),
+        readRegexExecution(host, timers),
+        readScriptExecution(host, timers),
       ]);
       return Object.freeze({
         environment: workshopTavernEnvironmentSchemaV2.parse({
@@ -1710,9 +1735,13 @@ function createReadAdapter(
 
 export function createSillyTavernWorkshopAdapter(
   source: unknown,
+  { timers }: Readonly<{
+    /** The clock of every host read deadline; tests pass virtual timers. Defaults to the system's. */
+    timers?: HostOperationScope['timers'];
+  }> = {},
 ): WorkshopTavernAdapter {
   const host = requireHost(source);
-  const reader = createReadAdapter(host);
+  const reader = createReadAdapter(host, timers);
 
   // Both maintenance operations use the same captured file identity. Their
   // owners reread that file before applying the detach or deletion.
@@ -1787,7 +1816,7 @@ export function createSillyTavernWorkshopAdapter(
           && typeof scope.describeWorkshopCharacterLinks === 'function'
           ? { describeWorkshopCharacterLinks: scope.describeWorkshopCharacterLinks as HostFunction }
           : {}),
-      }, () => {
+      }, timers, () => {
         try {
           close?.call(scope);
         } catch {
@@ -1934,7 +1963,7 @@ export function createSillyTavernWorkshopAdapter(
       }
       await withDiagnostic(
         { stage: 'apply-preflight', field: 'worldbook' },
-        () => withDeadline('checkWorldbookCache', (signal) => check(parsedName, expected?.rawFingerprint ?? null, {
+        () => withDeadline(timers, 'checkWorldbookCache', (signal) => check(parsedName, expected?.rawFingerprint ?? null, {
           signal, ...(options?.ifAvailable ? { ifAvailable: true } : {}),
         }), parsedName, undefined, options?.signal),
       );

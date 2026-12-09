@@ -210,6 +210,8 @@ describe('buildScriptAssets', () => {
     // Absolute paths of each output's source inputs, and the imports of each source.
     const outputSources = new Map<string, string[]>();
     const sourceImports = new Map<string, string[]>();
+    // Every module each bundle's build read, including those tree shaking dropped.
+    const buildInputs = new Map<string, string[]>();
     const paths = getScriptOutputPaths(outputRoot, channel);
     const sentryDsn = 'https://browser@example.ingest.sentry.io/2';
     try {
@@ -231,6 +233,7 @@ describe('buildScriptAssets', () => {
           for (const [file, input] of Object.entries(result.metafile.inputs)) {
             sourceImports.set(resolve(file), input.imports.map(({ path: imported }) => imported));
           }
+          buildInputs.set(options.outfile, Object.keys(result.metafile.inputs).map(resolve));
           if (options.outfile === paths.workshopControllerBundle) {
             const controller = await build({
               ...options, format: 'cjs', write: false,
@@ -275,6 +278,17 @@ describe('buildScriptAssets', () => {
           expect(sourceImports.get(source)?.filter((imported) => imported.includes('/zod/')), source).toEqual([]);
         }
       }
+
+      // The bootstrap and the Term Widget loader do not even read an Effect
+      // module, so no import can bring Effect into them by escaping tree
+      // shaking. The controller, which owns Tavern sessions with Effect, does.
+      const readsEffect = (file: string) => (buildInputs.get(file) ?? [])
+        .some((input) => input.includes('/node_modules/effect/'));
+      for (const file of [paths.workshopBundle, paths.workshopMinBundle, paths.loaderBundle, paths.loaderMinBundle]) {
+        expect(buildInputs.has(file), file).toBe(true);
+        expect(readsEffect(file), file).toBe(false);
+      }
+      expect(readsEffect(paths.workshopControllerMinBundle)).toBe(true);
 
       const sdk = outputs.get(paths.workshopSentryBundle);
       expect(sdk).toBeDefined();

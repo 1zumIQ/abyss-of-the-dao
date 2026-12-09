@@ -1,14 +1,24 @@
+import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
+
 import { connectTavernFrame } from '../host-operations/tavern-frame';
 import { WorkshopBootstrapError } from './bootstrap-error';
+import { pageTimers } from './page-timers';
 import { injectWindowModule } from '@daoyuan/embed/host/window-module';
 import { v4 as uuidv4 } from 'uuid';
 
+const CHARACTER_REFRESH_READY_TIMEOUT_MS = 20_000;
+
 export type WorkshopTavernCharacterRefresh = (avatar: string) => unknown;
 
-/** Resolve the native function in the host realm, never in a runner iframe. */
+/**
+ * Resolve the native function in the host realm, never in a runner iframe.
+ * The wait for the host's module runs on `timers`, the host page's own unless
+ * a test passes virtual ones.
+ */
 export async function resolveWorkshopTavernCharacterRefresh(
   source: Window,
   target: Window,
+  timers: TimerPort = pageTimers(target),
 ): Promise<WorkshopTavernCharacterRefresh> {
   const nativeRefresh = connectTavernFrame(source).readCharacterRefresh();
   if (nativeRefresh.status === 'no-context') {
@@ -26,7 +36,7 @@ export async function resolveWorkshopTavernCharacterRefresh(
   if (!scriptUrl) throw new WorkshopBootstrapError('character-refresh-unavailable', 'SillyTavern native script module is unavailable');
 
   const key = `__daoyuanCharacterRefresh_${uuidv4()}`;
-  let timeout: number | undefined;
+  let timeout: unknown;
   try {
     return await new Promise<WorkshopTavernCharacterRefresh>((resolve, reject) => {
       Object.defineProperty(target, key, {
@@ -39,9 +49,9 @@ export async function resolveWorkshopTavernCharacterRefresh(
           }
         },
       });
-      timeout = target.setTimeout(() => {
+      timeout = timers.setTimeout(() => {
         reject(new WorkshopBootstrapError('character-refresh-timeout', 'SillyTavern character refresh did not become ready'));
-      }, 20_000);
+      }, CHARACTER_REFRESH_READY_TIMEOUT_MS);
       // Insertion is not evaluation in WebViews. The module's own import
       // reports both its result and its failure through the temporary callback,
       // which is removed on all exits; a refused insertion throws here.
@@ -50,7 +60,7 @@ export async function resolveWorkshopTavernCharacterRefresh(
       );
     });
   } finally {
-    target.clearTimeout(timeout);
+    if (timeout !== undefined) timers.clearTimeout(timeout);
     Reflect.deleteProperty(target, key);
   }
 }

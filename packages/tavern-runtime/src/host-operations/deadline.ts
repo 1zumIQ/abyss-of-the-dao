@@ -1,3 +1,5 @@
+import { systemTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
+
 import {
   HOST_READ_TIMEOUT_MS,
   HOST_WRITE_TIMEOUT_MS,
@@ -15,8 +17,8 @@ export type HostDeadline = Readonly<{
   describeRequests?: () => unknown;
 }>;
 
-function elapsedSince(startedAt: number): number {
-  return Math.round(performance.now() - startedAt);
+function elapsedSince(timers: TimerPort, startedAt: number): number {
+  return Math.round(timers.now() - startedAt);
 }
 
 function describeRequests(deadline: HostDeadline): Readonly<{ reads?: unknown }> {
@@ -39,12 +41,13 @@ function readFacts(deadline: HostDeadline): Readonly<Record<string, unknown>> {
 
 /** A `host-operation-timeout` that names its timing, including how late the timer fired. */
 function createHostTimeoutError(
+  timers: TimerPort,
   message: string,
   timeoutMs: number,
   startedAt: number,
   facts: Readonly<Record<string, unknown>> = {},
 ): WorkshopTavernHostError {
-  const elapsedMs = elapsedSince(startedAt);
+  const elapsedMs = elapsedSince(timers, startedAt);
   return Object.assign(new WorkshopTavernHostError('host-operation-timeout', message), {
     ...facts,
     timeoutMs,
@@ -63,6 +66,7 @@ function createHostTimeoutError(
 function annotateSettledRead(
   error: unknown,
   deadline: HostDeadline,
+  timers: TimerPort,
   startedAt: number,
 ): void {
   try {
@@ -76,7 +80,7 @@ function annotateSettledRead(
       ...readFacts(deadline),
       hostPhase: 'settled-with-error',
       ...(deadline.timeoutMs === undefined ? {} : { deadlineMs: deadline.timeoutMs }),
-      elapsedMs: elapsedSince(startedAt),
+      elapsedMs: elapsedSince(timers, startedAt),
       ...describeRequests(deadline),
     })) {
       Object.defineProperty(error, key, { value, enumerable: true, configurable: true });
@@ -108,21 +112,23 @@ export async function runScopedHostRead<T>(
   read: (call: HostOperationScope) => PromiseLike<T> | T,
 ): Promise<T> {
   const { timeoutMs } = deadline;
-  const startedAt = performance.now();
+  const { timers } = scope;
+  const startedAt = timers.now();
   const call = scope.child(deadline.hostOperation);
   let stop: (() => void) | undefined;
   try {
     call.throwIfEnded();
     if (timeoutMs !== undefined) {
-      const timer = setTimeout(() => {
+      const timer = timers.setTimeout(() => {
         call.end(createHostTimeoutError(
+          timers,
           `SillyTavern ${deadline.hostOperation} timed out after ${timeoutMs} ms`,
           timeoutMs,
           startedAt,
           { ...readFacts(deadline), ...describeRequests(deadline) },
         ));
       }, timeoutMs);
-      call.defer(() => clearTimeout(timer));
+      call.defer(() => { timers.clearTimeout(timer); });
     }
     const stopped = new Promise<never>((_resolve, reject) => {
       stop = () => reject(readAbortReason(call.signal));
@@ -131,7 +137,7 @@ export async function runScopedHostRead<T>(
     return await Promise.race([stopped, Promise.resolve(read(call))]);
   } catch (error) {
     // An ended call's reason is its timeout or its owner's ending.
-    if (!call.ended) annotateSettledRead(error, deadline, startedAt);
+    if (!call.ended) annotateSettledRead(error, deadline, timers, startedAt);
     throw error;
   } finally {
     if (stop !== undefined) call.signal.removeEventListener('abort', stop);
@@ -150,6 +156,7 @@ export function waitForHostState<T>(
   probe: () => T | undefined,
 ): Promise<T> {
   const intervalMs = deadline.intervalMs ?? 100;
+  const { timers } = scope;
   return withHostReadDeadline(scope, deadline, async (signal) => {
     for (;;) {
       if (signal.aborted) throw readAbortReason(signal);
@@ -157,10 +164,10 @@ export function waitForHostState<T>(
       if (value !== undefined) return value;
       await new Promise<void>((resolve, reject) => {
         const stop = () => {
-          clearTimeout(timer);
+          timers.clearTimeout(timer);
           reject(readAbortReason(signal));
         };
-        const timer = setTimeout(() => {
+        const timer = timers.setTimeout(() => {
           signal.removeEventListener('abort', stop);
           resolve();
         }, intervalMs);
@@ -176,6 +183,8 @@ export type HostWriteDeadline = Readonly<{
   timeoutMs?: number;
   /** Receives a write still pending at the deadline, so its caller can keep fencing it. */
   onAbandoned?: (pending: Promise<unknown>) => void;
+  /** The deadline's clock; tests pass virtual timers. Defaults to the system's. */
+  timers?: TimerPort;
 }>;
 
 /**
@@ -189,15 +198,17 @@ export async function withHostWriteDeadline<T>(
   write: () => PromiseLike<T> | T,
 ): Promise<T> {
   const timeoutMs = deadline.timeoutMs ?? HOST_WRITE_TIMEOUT_MS;
-  const startedAt = performance.now();
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timers = deadline.timers ?? systemTimers;
+  const startedAt = timers.now();
+  let timer: unknown;
   const pending = Promise.resolve().then(() => write());
   try {
     return await Promise.race([
       pending,
       new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(() => {
+        timer = timers.setTimeout(() => {
           reject(createHostTimeoutError(
+            timers,
             `SillyTavern ${deadline.writeTarget} write was not confirmed after ${timeoutMs} ms`,
             timeoutMs,
             startedAt,
@@ -213,6 +224,6 @@ export async function withHostWriteDeadline<T>(
       }),
     ]);
   } finally {
-    clearTimeout(timer);
+    if (timer !== undefined) timers.clearTimeout(timer);
   }
 }
