@@ -238,6 +238,79 @@ describe('Cloudflare framework request diagnostics', () => {
     },
   );
 
+  describe('server-rendered errors', () => {
+    // vinext stamps the render digest on the error before calling onRequestError;
+    // apps/wiki/tooling/build/vinext/render-digest.test.ts holds that contract.
+    const renderDigest = '3985550598';
+    const request = { path: '/workshop/drafts/example', method: 'GET', headers: { 'cf-ray': 'abcdef0123456789-LAX' } };
+    const context = {
+      routerKind: 'App Router', routePath: '/workshop/drafts/[draftId]', routeType: 'render',
+      renderSource: 'react-server-components', revalidateReason: undefined,
+    } as const;
+
+    it('records the render digest the error screen shows on the server record and its Sentry event', async () => {
+      const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const { events } = recordWorkflowSentryEvents();
+
+      await invoke(async () => {
+        await onWorkshopRequestError(Object.assign(new Error('Draft render failed'), { digest: renderDigest }), request, context);
+        return new Response(null, { status: 500 });
+      });
+
+      await vi.waitFor(() => expect(events).toHaveLength(1));
+      const [record] = output.mock.calls.map(([line]) => JSON.parse(String(line)) as { failureId?: string });
+      expect(record).toMatchObject({ event: 'workshop.failure', operation: 'handle_next_request', renderDigest });
+      expect(events[0]?.contexts?.workshop).toMatchObject({ failureId: record?.failureId, renderDigest });
+      expect(events[0]?.tags).toMatchObject({
+        'daoyuan.render_digest': renderDigest,
+        'daoyuan.failure_id': record?.failureId,
+      });
+    });
+
+    it('links the digest to the record of an owner that reported the error first', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const link = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      const { events } = recordWorkflowSentryEvents();
+      const error = new Error('Draft storage unavailable');
+
+      await invoke(async () => {
+        const owner = reportWorkshopServerFailure(error, 'cloudflare-worker', {
+          boundary: 'http', subsystem: 'authoring', operation: 'get_draft',
+        });
+        // The renderer gives the error its digest only after the owner reported it.
+        Object.assign(error, { digest: renderDigest });
+        await onWorkshopRequestError(error, request, context);
+        expect(link.mock.calls.map(([line]) => JSON.parse(String(line)) as unknown)).toEqual([{
+          schemaVersion: 1,
+          event: 'workshop.render_digest',
+          operation: 'handle_next_request',
+          failureId: owner?.failureId,
+          renderDigest,
+          requestId: 'abcdef0123456789-LAX',
+        }]);
+        return new Response(null, { status: 503 });
+      });
+
+      await vi.waitFor(() => expect(events).toHaveLength(1));
+      expect(events[0]?.contexts?.workshop).toMatchObject({ operation: 'get_draft' });
+    });
+
+    it('writes no link when the framework reports its own record again', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const link = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      recordWorkflowSentryEvents();
+      const error = Object.assign(new Error('Draft render failed'), { digest: renderDigest });
+
+      await invoke(async () => {
+        await onWorkshopRequestError(error, request, context);
+        await onWorkshopRequestError(error, request, context);
+        return new Response(null, { status: 500 });
+      });
+
+      expect(link.mock.calls.filter(([line]) => String(line).includes('workshop.render_digest'))).toEqual([]);
+    });
+  });
+
   it('keeps the original business owner when the framework reports the same error', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { events } = recordWorkflowSentryEvents();

@@ -1,3 +1,5 @@
+import { readRenderDigest } from '@daoyuan/monitoring/failure-reference';
+
 import { createWorkshopFailureId } from './sanitizer';
 import { workshopFailureIdSchema } from './support';
 
@@ -26,8 +28,10 @@ export function reportCaughtWorkshopBrowserFailure(
     const supplied = workshopFailureIdSchema.safeParse(context.failureId);
     const failureId = previous?.failureId ?? (supplied.success ? supplied.data : createWorkshopFailureId());
     if (logToConsole) {
+      // A server-rendered failure is found by its render digest, not a browser ID.
+      const renderDigest = readRenderDigest(error);
       console.error(
-        `[DaoYuan Workshop] ${context.subsystem}.${context.operation} failed (${failureId})`,
+        `[DaoYuan Workshop] ${context.subsystem}.${context.operation} failed (${renderDigest === null ? failureId : `render digest ${renderDigest}`})`,
         error,
       );
     }
