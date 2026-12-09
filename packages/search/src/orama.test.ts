@@ -64,6 +64,27 @@ function searchProvider(input: readonly OramaSearchDocument<string>[] = document
 }
 
 describe('Orama search adapter', () => {
+  it('loads the index again for the next search after a load failed', async () => {
+    let loads = 0;
+    const provider = createOramaSearchProvider({
+      provider: 'orama',
+      documentCount: documents.length,
+      loadIndex: () => {
+        loads += 1;
+        return loads === 1 ? Promise.reject(new TypeError('Failed to fetch')) : restored();
+      },
+      tiers: { titleExact: 0, important: 1, pinyin: 2, content: 3, pinyinInitials: 4 },
+    });
+    const signal = new AbortController().signal;
+
+    expect(await provider.search('林若悠', signal)).toMatchObject({ status: 'unavailable' });
+    expect(await provider.search('林若悠', signal)).toMatchObject({
+      status: 'success',
+      hits: expect.arrayContaining([expect.objectContaining({ key: 'character:1' })]),
+    });
+    expect(loads).toBe(2);
+  });
+
   it('omits unused property sorting indexes from persisted snapshots', async () => {
     const snapshot: unknown = JSON.parse(await buildOramaSnapshot(documents));
     expect(snapshot).toHaveProperty('sorting', { enabled: false });
