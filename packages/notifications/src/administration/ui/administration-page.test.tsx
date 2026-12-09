@@ -73,7 +73,7 @@ describe('notification management', () => {
     expect(screen.getByRole('status', { name: t('title') })).toHaveTextContent(t('loading'));
     expect(screen.getAllByRole('heading')).toHaveLength(1);
     await act(async () => resolve(Response.json(notificationErrorCodec.encode({ code: 'FORBIDDEN' }), { status: 403 })));
-    expect(await screen.findByRole('alert', { name: 'Data failure' })).toHaveTextContent('Error code：FORBIDDEN');
+    expect(await screen.findByRole('alert', { name: 'Data failure' })).toHaveTextContent('Code: FORBIDDEN');
     expect(screen.queryByRole('button', { name: t('newAnnouncement') })).not.toBeInTheDocument();
     // The refusal stays inside the frame, under the page head.
     expect(screen.getByRole('navigation', { name: 'Administration navigation' })).toBeInTheDocument();
@@ -91,7 +91,7 @@ describe('notification management', () => {
     expect(screen.getByRole('navigation', { name: 'Administration navigation' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: t('title') })).toBeVisible();
     const state = screen.getByRole('alert', { name: 'Data failure' });
-    expect(state).toHaveTextContent(`Error code：${code}`);
+    expect(state).toHaveTextContent(`Code: ${code}`);
     // No request of its own to retry: the delivery reloads the page.
     expect(within(state).getByRole('button', { name: 'Reload page' })).toBeVisible();
     expect(screen.queryByRole('button', { name: t('newAnnouncement') })).not.toBeInTheDocument();
@@ -104,7 +104,7 @@ describe('notification management', () => {
     mount();
 
     const state = await screen.findByRole('alert', { name: 'Data failure' });
-    expect(state).toHaveTextContent('Error code：UNAVAILABLE');
+    expect(state).toHaveTextContent('Code: UNAVAILABLE');
     fireEvent.click(within(state).getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText(notification.title)).toBeVisible();
     expect(requests).toBe(2);
@@ -251,7 +251,8 @@ describe('notification management', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: /^Delete$/ }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(/Couldn’t confirm deletion.*Retry/u);
     fireEvent.click(within(dialog).getByText('Diagnostics'));
-    expect(within(dialog).getByText(/Operation：delete_notification/u)).toHaveTextContent('Outcome：unconfirmed');
+    const report = within(dialog).getByText(/Operation: delete_notification/u);
+    expect(report.textContent?.split('\n')).toEqual(expect.arrayContaining(['Code: UNAVAILABLE', 'Outcome: unconfirmed']));
     fireEvent.click(within(dialog).getByRole('button', { name: /^Delete$/ }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.getAllByRole('status')[0]).toHaveTextContent(t('deleted'));
@@ -268,7 +269,7 @@ describe('notification management', () => {
     fireEvent.click(await screen.findByRole('button', { name: t('newAnnouncement') }));
     fireEvent.change(await screen.findByLabelText(t('notificationTitle')), { target: { value: 'My update' } });
     fireEvent.click(screen.getByRole('button', { name: t('publishAnnouncement') }));
-    expect(await screen.findByRole('alert', { name: 'Data failure' })).toHaveTextContent('Error code：UNAUTHENTICATED');
+    expect(await screen.findByRole('alert', { name: 'Data failure' })).toHaveTextContent('Code: UNAUTHENTICATED');
     expect(screen.queryByRole('button', { name: t('publishAnnouncement') })).not.toBeInTheDocument();
 
     administrationTestSession.key = 'admin-second-session';

@@ -54,6 +54,69 @@ producer follows the [failure reporting contract](../decisions/2026-12-08-failur
   `test` (`isReportingEnvironment`), even with a DSN, because local development
   shares the Preview DSN and its events carry workstation paths.
 
+### Copied report and per-failure send
+
+Every report a user copies from a Workshop or Wiki failure is one canonical
+block from `formatFailureReport` (`@daoyuan/monitoring/failure-report`). It is
+browser-safe, dependency-free and small, so the Tavern runtime, Character
+Creator and Term Widget bundles can use it too. Its fixed English labels are a
+copy contract; support reads them in this order, and a field that is unknown or
+fails its format check is left out, never truncated:
+
+```text
+Diagnostic ID: <failure ID: the browser event, if sent, carries the same one>
+Render digest: <render digest, in place of Diagnostic ID for a server-rendered failure>
+App: workshop | wiki
+Runtime: browser
+Release: <build ID>
+Time (UTC): 2026-12-08T09:30:15Z
+Operation: <owner's fixed operation>
+Stage: <deepest known stage>
+Reason: <owner's specific reason>
+Code: <stable error code>
+Outcome: not_sent | rejected | committed | partial | unconfirmed
+HTTP status: <status of the failed response>
+Server diagnostic ID: <server failure ID, only when it differs from the reference>
+Ray ID: <cf-ray of the failed response>
+Action ID: <one user action across runtimes>
+<surface facts, such as Package, Entry, Field, Duration (ms)>
+Error: <name [code] (Zod issue paths and codes)>
+Cause 1: <the same for each cause, at most five>
+```
+
+Values are single-token labels, IDs and non-negative integers. The cause chain
+names each error, its `code` property and the first three Zod issue paths and
+codes; record keys that are not identifiers show as `[<key>]`. Error messages,
+response bodies and user content never enter the block. A surface whose report
+already carried a reviewed free-text line keeps it after the block: Local
+Preview's comparison and host evidence and Script Review's safe failure
+message. Workshop surfaces format through `formatWorkshopFailureDetails`, Wiki
+surfaces through `formatWikiFailureReport`; both fill the app, runtime and the
+build ID Vinext defines. Several failures shown together are joined with
+`joinFailureReports`.
+
+Browser reporting stays opt-in. A blocking failure surface that shows copyable
+diagnostics also offers the error screen's upload switch
+(`FailureUploadSwitch` in `@daoyuan/ui/diagnostics-upload`), which turns on the
+same origin-wide opt-in and sends the failure in view. Only a failure its
+owner reports can be sent: a 4xx rejection, a revision conflict or a
+notification the server already recorded stays copy-only, because the switch
+sends on arrival while the opt-in is on. The app declares once whether its
+deployment can report (`DiagnosticsUploadAvailability`, provided by
+`WorkshopShell`, `WorkshopSiteNotifications` for the notification center beside
+it, and Wiki's `CatalogClientComposition`), so embeds and deployments without a
+DSN show no switch. The send reuses the consented channel, under the ID the
+copied report shows: `workshopClientFailureHandle` and
+`withWorkshopFailureUpload` (Workshop) and `wikiClientFailureHandle` (Wiki)
+keep one reference, time and upload per error, preferring the response's
+server failure ID. A Workshop handle offers its upload only once
+`reportWorkshopClientFailure` has reported the error, so
+`workshopMutationFailureDetails` and `workshopDataFailureDetails` attach the
+send exactly to the failures their transports report. A server-rendered failure, which the server
+recorded under its render digest, is never offered. In a toast the switch
+goes in the actions: an urgent toast's description is also mounted in a hidden
+announcement.
+
 ### New failure path checklist
 
 Before merging code that can show a user a failure or fail a background run:
@@ -72,6 +135,9 @@ Before merging code that can show a user a failure or fail a background run:
    failure logger), and its client keeps the ID and the Ray ID
    (`readFailureIdHeader`, `readRayIdHeader`) and shows the ID in the copied
    diagnostics.
+7. A surface that shows the failure copies the
+   [canonical report](#copied-report-and-per-failure-send) and, when it blocks
+   the user, offers the per-failure send under the same ID.
 5. Expected outcomes (cancellation, domain rejections, cache misses, user
    permission) stay out of error-level reports and spans.
 6. A test proves the record, the header and, where the path reports to Sentry,

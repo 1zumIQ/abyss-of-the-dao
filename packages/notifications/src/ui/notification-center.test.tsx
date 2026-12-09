@@ -8,6 +8,9 @@ import { Bell } from 'lucide-react';
 import { installSynchronousAnimationFrame } from '@daoyuan/config/testing/install-synchronous-animation-frame';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';
+import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
+import { formatFailureReport } from '@daoyuan/monitoring/failure-report';
+import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 import { ToastProvider } from '@daoyuan/ui/toast';
 
@@ -24,7 +27,7 @@ import {
   themeVoteNotificationFixture as themeVote,
 } from '../../testing/fixtures';
 
-import { NotificationBell, NotificationProvider, useNotificationMenuItem } from './index';
+import { NotificationBell, NotificationProvider, useNotificationMenuItem, type NotificationFailureReporting } from './index';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { notificationMessages } from './messages';
 import { uiMessages } from '@daoyuan/ui/messages';
@@ -48,10 +51,14 @@ function plainNotice(overrides: Partial<NotificationDetailResponse> = {}) {
   return details({ polls: [], closesAt: null, ...overrides });
 }
 
-function Center({ identity = auth, double = false }: { identity?: NotificationAuth; double?: boolean }) {
+function Center({ identity = auth, double = false, reporting }: {
+  identity?: NotificationAuth;
+  double?: boolean;
+  reporting?: NotificationFailureReporting;
+}) {
   return (
     <ToastProvider>
-      <NotificationProvider auth={identity}>
+      <NotificationProvider auth={identity} reporting={reporting}>
         <NotificationBell />
         {double ? <NotificationBell /> : null}
       </NotificationProvider>
@@ -146,6 +153,48 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
+
+/**
+ * An app's browser reporting in memory: each shown failure gets one browser
+ * diagnostic ID, and a send records the ID it carried.
+ */
+function createFakeReporting(browserIds: readonly string[]) {
+  const sent: string[] = [];
+  const handles = new Map<object, ReturnType<NotificationFailureReporting['handle']>>();
+  const reporting: NotificationFailureReporting = {
+    report: () => null,
+    handle: (error) => {
+      const known = handles.get(error);
+      if (known) return known;
+      const failureId = browserIds[handles.size] ?? null;
+      const handle = {
+        failureId,
+        occurredAt: Date.UTC(2026, 11, 8, 9, 30),
+        upload: async () => { if (failureId !== null) sent.push(failureId); return 'sent' as const; },
+      };
+      handles.set(error, handle);
+      return handle;
+    },
+    format: (input) => formatFailureReport({ ...input, app: 'test-app', runtime: 'browser' }),
+  };
+  return { reporting, sent };
+}
+
+/** The lines of the report a copy button put on the clipboard. */
+async function copyReport(region: HTMLElement): Promise<string[]> {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  fireEvent.click(within(region).getByRole('button', { name: t('copyDiagnostics') }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
+  return String(writeText.mock.calls[0]?.[0]).split('\n');
+}
+
+/** Lets every sign-in path to the sockets fail, so the list cannot load. */
+function failConnections() {
+  server.handshakes.feed = 'fail';
+  server.handshakes.user = 'fail';
+  server.ticketReply = 'network-error';
+}
 
 describe('Notification center', () => {
   it('dismisses an unread row immediately, moves focus to its neighbor and restores it as read with Undo', async () => {
@@ -918,5 +967,102 @@ describe('Notification center', () => {
     fireEvent.click(retry);
     await screen.findByRole('button', { name: /^Weekly vote/ });
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('Notification failure diagnostics', () => {
+  const browserId = '6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b';
+  const serverId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
+
+  afterEach(() => {
+    // Unmount first: the switch follows the stored preference.
+    cleanup();
+    writeErrorReportingPreference(false);
+  });
+
+  it('copies a failed list read under the app’s diagnostic ID', async () => {
+    failConnections();
+    const { reporting } = createFakeReporting([browserId]);
+    render(<Center reporting={reporting} />);
+    fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
+
+    const lines = await copyReport(await screen.findByRole('alert'));
+
+    expect(lines).toEqual(expect.arrayContaining([
+      `Diagnostic ID: ${browserId}`,
+      'App: test-app',
+      'Time (UTC): 2026-12-08T09:30:00Z',
+      'Operation: notifications.read_list',
+      'Stage: transport',
+      'Code: UNAVAILABLE',
+    ]));
+  });
+
+  /** Opens the center on a notice whose detail read fails with `code`, under the server's `failureId` if given. */
+  async function failedDetail(code: 'UNAVAILABLE' | 'NOT_FOUND', reporting: NotificationFailureReporting, failureId?: string) {
+    server.seed(plainNotice({ title: 'Maintenance notice' }));
+    server.onRequest('detail', () => fakeReply.error(code, failureId));
+    render(<DiagnosticsUploadAvailability available><Center reporting={reporting} /></DiagnosticsUploadAvailability>);
+    fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Maintenance notice/ }));
+    return screen.findByRole('alert');
+  }
+
+  it('sends an unexpected failure under the diagnostic ID its report shows once diagnostics are on', async () => {
+    const { reporting, sent } = createFakeReporting([browserId]);
+    const alert = await failedDetail('UNAVAILABLE', reporting);
+
+    fireEvent.click(within(alert).getByRole('switch'));
+
+    await waitFor(() => expect(sent).toEqual([browserId]));
+    expect(await copyReport(alert)).toContain(`Diagnostic ID: ${browserId}`);
+  });
+
+  it.each([
+    { failure: 'an expected rejection', code: 'NOT_FOUND', status: 404 },
+    { failure: 'a failure the server recorded', code: 'UNAVAILABLE', status: 503 },
+  ] as const)('keeps $failure copy-only, even with diagnostics already on', async ({ code, status }) => {
+    writeErrorReportingPreference(true);
+    const { reporting, sent } = createFakeReporting([browserId]);
+    const alert = await failedDetail(code, reporting, serverId);
+
+    expect(within(alert).queryByRole('switch')).toBeNull();
+    expect(await copyReport(alert)).toContain(`HTTP status: ${status}`);
+    expect(sent).toEqual([]);
+  });
+
+  it.each([
+    { reason: 'the deployment cannot send diagnostics', available: false, withReporting: true },
+    { reason: 'the app passes no reporting', available: true, withReporting: false },
+  ])('offers only the copy when $reason', async ({ available, withReporting }) => {
+    failConnections();
+    const { reporting } = createFakeReporting([browserId]);
+    render(<DiagnosticsUploadAvailability available={available}>
+      <Center reporting={withReporting ? reporting : undefined} />
+    </DiagnosticsUploadAvailability>);
+    fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
+    const alert = await screen.findByRole('alert');
+
+    expect(within(alert).queryByRole('switch')).toBeNull();
+    expect(within(alert).getByRole('button', { name: t('copyDiagnostics') })).toBeTruthy();
+  });
+
+  it('lists the notification server’s failure ID beside a different browser reference', async () => {
+    server.seed(plainNotice({ title: 'Maintenance notice' }));
+    server.onRequest('detail', () => fakeReply.error('NOT_FOUND', serverId));
+    const { reporting } = createFakeReporting([browserId]);
+    render(<Center reporting={reporting} />);
+    fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Maintenance notice/ }));
+
+    const lines = await copyReport(await screen.findByRole('alert'));
+
+    expect(lines).toEqual(expect.arrayContaining([
+      `Diagnostic ID: ${browserId}`,
+      `Server diagnostic ID: ${serverId}`,
+      'Operation: notifications.read_detail',
+      'Stage: rejected',
+      'HTTP status: 404',
+    ]));
   });
 });

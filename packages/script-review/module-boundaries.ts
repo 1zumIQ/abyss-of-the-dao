@@ -94,6 +94,8 @@ export default {
       'ui.tooltip',
       'workshop-client.data',
       'workshop-client.shell',
+      // A recorded analysis failure copies the canonical Workshop failure report.
+      'workshop-observability.failure',
     ],
     'script-review.workflow': [
       // The Agent stage holds its gated conversation through the shared runner and retry schedule,

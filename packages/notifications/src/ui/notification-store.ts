@@ -25,9 +25,9 @@ import {
 import { NotificationChannel, NotificationTicketSource } from './notification-channel';
 import {
   NotificationRequestError,
-  isUnexpectedNotificationFailure,
+  isBrowserReportedNotificationFailure,
   notificationWriteOutcome,
-  type NotificationFailureReporting,
+  type NotificationFailureRecorder,
 } from './notification-request-error';
 
 const CONNECT_DELAY_MS = 3_000;
@@ -103,7 +103,7 @@ export class NotificationStore {
 
   constructor(
     private readonly scope: string,
-    private readonly reporting?: NotificationFailureReporting,
+    private readonly reporting?: NotificationFailureRecorder,
   ) {
     this.cachedBadge = this.readCachedBadge();
     const tickets = new NotificationTicketSource();
@@ -393,7 +393,7 @@ export class NotificationStore {
 
   /** Adds the diagnostic ID the failure UI shows, reporting anything unexpected once. */
   private reported<Failure>(error: Failure): Failure {
-    if (error instanceof NotificationRequestError && isUnexpectedNotificationFailure(error) && error.diagnosticId === null) {
+    if (error instanceof NotificationRequestError && isBrowserReportedNotificationFailure(error) && error.diagnosticId === null) {
       error.diagnosticId = this.reporting?.report(error) ?? null;
     }
     return error;

@@ -8,6 +8,7 @@
     "./client": "./src/client/index.ts",
     "./client/authenticated-resource-reader": "./src/client/authenticated-resource-reader.ts",
     "./client/consumer-session": "./src/client/consumer-session.ts",
+    "./client/snapshot-failure-upload": "./src/client/snapshot-failure-upload.ts",
     "./domain": "./src/domain/index.ts",
     "./domain/contracts": "./src/domain/contracts.ts",
     "./domain/consumer-cache-invalidation": "./src/domain/consumer-cache-invalidation.ts",

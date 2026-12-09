@@ -451,7 +451,6 @@ describe('SubmissionData frame', () => {
     expect(screen.queryByRole('region', { name: td('reviewdecision.reviewDecision') })).not.toBeInTheDocument();
     fireEvent.click(within(alert).getByText(shell('failuredetails.line')));
     expect(within(alert).getByText(/REVIEW_DATA_INTEGRITY_FAILED/u)).toBeVisible();
-    expect(within(alert).queryByText(/Diagnostic ID:/u)).not.toBeInTheDocument();
 
     const before = api.requests.length;
     fireEvent.click(within(alert).getByRole('button', { name: shell('failurestate.tryAgain') }));

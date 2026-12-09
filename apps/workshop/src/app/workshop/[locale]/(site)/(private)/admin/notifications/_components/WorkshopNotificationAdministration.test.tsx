@@ -1,11 +1,16 @@
 /** @vitest-environment jsdom */
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { WorkshopDataProvider } from '@daoyuan/workshop-client/data';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { adminAnnouncementPageCodec, adminMessageListCodec, notificationErrorCodec } from '@daoyuan/notifications/contracts';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
+import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
+import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
+import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
+import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 
 import { WorkshopNotificationAdministration } from './WorkshopNotificationAdministration';
 
@@ -13,6 +18,9 @@ import { WorkshopNotificationAdministration } from './WorkshopNotificationAdmini
 const shell = (key: keyof typeof workshopShellMessages.en, parameters?: MessageParameters) => (
   translate(workshopShellMessages, 'en', key, parameters)
 );
+
+/** Copy owned by @daoyuan/ui's diagnostics disclosure and switch, whose catalogs aren't exported. */
+const diagnosticsCopy = { summary: 'Diagnostics', copy: 'Copy diagnostics', send: 'Diagnostics' } as const;
 
 const auth = vi.hoisted(() => ({ snapshot: { status: 'authenticated', session: { sessionKey: 'admin-session' } as { sessionKey: string } | null } }));
 vi.mock('@daoyuan/workshop-client/shell/useWorkshopBrowserAuth', () => ({ useWorkshopBrowserAuth: () => auth }));
@@ -93,5 +101,89 @@ describe('Workshop notification administration', () => {
     const drawer = await screen.findByRole('dialog', { name: message.title });
     expect(drawer).toHaveTextContent('Personal notification');
     expect(screen.getByRole('button', { name: 'Close' })).toBeVisible();
+  });
+
+  describe('a failed request’s diagnostics', () => {
+    const failureId = '0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10';
+    const announcement = { id: '8ca6f7fc-fae0-4469-baf8-59b8fe076d60', title: 'Community update', sender: null, pollCount: 0, closesAt: null, publishedAt: 1, edited: false };
+
+    afterEach(() => {
+      // Unmount first: the switch follows the stored preference.
+      cleanup();
+      writeErrorReportingPreference(false);
+    });
+
+    /** Opens the announcement to delete it; the server refuses the read, fails it, or it never arrives. */
+    async function failOpening(available: boolean, read: 'refused' | 'failed' | 'unreachable' = 'refused') {
+      vi.stubGlobal('fetch', async (path: string) => {
+        if (path === '/workshop/api/admin/notifications') {
+          return Response.json(adminAnnouncementPageCodec.encode({ items: [announcement], total: 1, next: null, now: 2, tabs: { announcements: 1, personal: 0, senders: 0, pausedSenders: 0 } }));
+        }
+        if (read === 'unreachable') throw new TypeError('Failed to fetch');
+        return read === 'failed'
+          ? Response.json(notificationErrorCodec.encode({ code: 'UNAVAILABLE' }), { status: 503, headers: { 'X-Workshop-Failure-Id': failureId } })
+          : Response.json(notificationErrorCodec.encode({ code: 'NOT_FOUND' }), { status: 404, headers: { 'X-Workshop-Failure-Id': failureId } });
+      });
+      render(<DiagnosticsUploadAvailability available={available}>
+        <NuqsTestingAdapter hasMemory><WorkshopDataProvider scopeKey="admin-session"><WorkshopNotificationAdministration /></WorkshopDataProvider></NuqsTestingAdapter>
+      </DiagnosticsUploadAvailability>);
+      fireEvent.pointerDown(await screen.findByRole('button', { name: `More for ${announcement.title}` }), { button: 0, ctrlKey: false });
+      fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Delete' }));
+      const summary = await screen.findByText(diagnosticsCopy.summary, { selector: 'summary' });
+      fireEvent.click(summary);
+      return summary.closest('details')!;
+    }
+
+    it('sends the failure under the server failure ID its copied report shows once diagnostics are on', async () => {
+      const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
+      setWorkshopClientRemoteReporter(reporter);
+      const diagnostics = await failOpening(true, 'failed');
+      expect(diagnostics).toHaveTextContent(`Diagnostic ID: ${failureId}`);
+
+      await act(async () => { fireEvent.click(within(diagnostics).getByRole('switch', { name: diagnosticsCopy.send })); });
+
+      await waitFor(() => expect(reporter.reports).toHaveLength(1));
+      expect(reporter.reports[0]?.failure).toMatchObject({ failureId, subsystem: 'administration', operation: 'notification_request' });
+    });
+
+    it('keeps a refused request copy-only, even with diagnostics on', async () => {
+      writeErrorReportingPreference(true);
+      const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
+      setWorkshopClientRemoteReporter(reporter);
+      const diagnostics = await failOpening(true);
+
+      expect(diagnostics).toHaveTextContent(`Diagnostic ID: ${failureId}`);
+      expect(within(diagnostics).queryByRole('switch')).not.toBeInTheDocument();
+      expect(reporter.reports).toEqual([]);
+    });
+
+    it('shows an unreachable request under the browser ID its automatic report carries', async () => {
+      const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
+      setWorkshopClientRemoteReporter(reporter);
+      const diagnostics = await failOpening(true, 'unreachable');
+
+      await waitFor(() => expect(reporter.reports).toHaveLength(1));
+      const reported = reporter.reports[0]!.failure;
+      expect(reported).toMatchObject({ subsystem: 'administration', operation: 'notification_request' });
+      expect(diagnostics).toHaveTextContent(`Diagnostic ID: ${reported.failureId}`);
+    });
+
+    it('shows an unreachable list under the browser ID its automatic report carries', async () => {
+      const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
+      setWorkshopClientRemoteReporter(reporter);
+      vi.stubGlobal('fetch', async () => { throw new TypeError('Failed to fetch'); });
+      render(<NuqsTestingAdapter hasMemory><WorkshopDataProvider scopeKey="admin-session"><WorkshopNotificationAdministration /></WorkshopDataProvider></NuqsTestingAdapter>);
+
+      const state = await screen.findByRole('alert');
+      await waitFor(() => expect(reporter.reports).toHaveLength(1));
+      expect(state).toHaveTextContent(`Diagnostic ID: ${reporter.reports[0]!.failure.failureId}`);
+    });
+
+    it('offers only the copy when the deployment cannot send diagnostics', async () => {
+      const diagnostics = await failOpening(false);
+
+      expect(within(diagnostics).queryByRole('switch')).not.toBeInTheDocument();
+      expect(within(diagnostics).getByRole('button', { name: diagnosticsCopy.copy })).toBeEnabled();
+    });
   });
 });

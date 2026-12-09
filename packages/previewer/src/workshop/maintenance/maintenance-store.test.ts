@@ -1,5 +1,8 @@
 import type { WorkshopTavernInstallationInspectionV1 } from '@daoyuan/domain/tavern';
-import { describe, expect, it, vi } from 'vitest';
+import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
+import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WorkshopTavernBridgeActionError } from '@daoyuan/previewer/workshop/client/errors';
 import { formatWorkshopLocalPreviewFailureDetails } from '@daoyuan/previewer/workshop/client/tavern-diagnostics';
@@ -11,9 +14,18 @@ import type {
 
 import { createWorkshopTavernMaintenanceStore } from './maintenance-store';
 
-vi.mock('@daoyuan/workshop-observability/browser-reporter', () => ({
-  reportWorkshopClientFailure: vi.fn(() => 'failure_0123456789'),
-}));
+/** The consented remote destination; it captures nothing until a test says so. */
+let reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>('not-captured');
+
+beforeEach(() => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>('not-captured');
+  setWorkshopClientRemoteReporter(reporter);
+});
+
+afterEach(() => vi.restoreAllMocks());
+
+const FAILURE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 
 function inspection(inspectionId = 'inspection_0123456789'): WorkshopTavernInstallationInspectionV1 {
   return {
@@ -209,7 +221,7 @@ describe('Workshop Tavern maintenance store', () => {
       action: 'apply-maintenance',
       diagnostic: {
         code: 'partial-apply',
-        failureId: 'failure_0123456789',
+        failureId: expect.stringMatching(FAILURE_ID),
         operation: 'tavern_apply_maintenance',
         outcome: 'possibly-partial',
       },
@@ -241,10 +253,42 @@ describe('Workshop Tavern maintenance store', () => {
     await store.apply();
 
     const report = formatWorkshopLocalPreviewFailureDetails([store.getSnapshot().failure!.diagnostic]);
-    expect(report).toContain('Error code：stale');
-    expect(report).toContain('Reason：conflict-target-changed');
+    expect(report).toContain('Code: stale');
+    expect(report).toContain('Reason: conflict-target-changed');
     expect(report).toContain('Tavern write 1: worldbook-deletion conflict-not-applied (2 ms)');
     expect(report).toContain('Tavern Scripts release: release-1');
+  });
+
+  async function failedRepair(error: Error) {
+    const { bridge, fake } = createBridge();
+    fake.applyMaintenance.mockRejectedValueOnce(error);
+    const store = createWorkshopTavernMaintenanceStore(bridge);
+    store.activate();
+    await store.inspect();
+    await store.prepare(repair, repairs);
+    await store.apply();
+    return store.getSnapshot().failure!.diagnostic;
+  }
+
+  it('sends a reported failure on request under the diagnostic ID its copied report shows', async () => {
+    const diagnostic = await failedRepair(new WorkshopTavernBridgeActionError('write-failed', false, {
+      stage: 'apply-write', field: 'worldbook',
+    }, 'action_0123456789'));
+    reporter.settleAs('accepted');
+
+    await expect(diagnostic.upload?.()).resolves.toBe('sent');
+
+    expect(formatWorkshopLocalPreviewFailureDetails([diagnostic])).toContain(`Diagnostic ID: ${diagnostic.failureId}`);
+    expect(reporter.reports.at(-1)?.failure).toMatchObject({
+      failureId: diagnostic.failureId, subsystem: 'session', operation: 'tavern_apply_maintenance',
+    });
+  });
+
+  it('offers no send for a failure it does not report', async () => {
+    const diagnostic = await failedRepair(new WorkshopTavernBridgeActionError('stale', false));
+
+    expect(diagnostic).toMatchObject({ failureId: null, upload: null });
+    expect(reporter.reports).toHaveLength(0);
   });
 
   it('forgets a prepared repair locally without contacting the host', async () => {
