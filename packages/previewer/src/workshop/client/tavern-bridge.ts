@@ -29,7 +29,7 @@ import type {
 } from '@daoyuan/workshop-client/browser/timers';
 import { reportDefect } from '@daoyuan/effect-kit/defect';
 import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
-import type { TimerHandle, TimerPort } from '@daoyuan/effect-kit/timer-port';
+import { systemTimers, type TimerHandle, type TimerPort } from '@daoyuan/effect-kit/timer-port';
 import { runnerTimers } from '@daoyuan/effect-kit/timers';
 import {
   WorkshopTavernBridgeActionError,
@@ -294,11 +294,15 @@ function bridgeTimers(options: Readonly<{
   clearTimer?: TimeoutCanceller;
 }>): TimerPort {
   const { setTimer, clearTimer } = options;
-  if (options.runner === undefined && setTimer && clearTimer) {
+  // Either deprecated half alone is paired with the platform's other half, as before.
+  if (options.runner === undefined && (setTimer || clearTimer)) {
     return {
       now: () => performance.now(),
-      setTimeout: (callback, delayMs) => setTimer(callback, delayMs),
-      clearTimeout: (handle) => { clearTimer(handle as ReturnType<typeof setTimeout>); },
+      setTimeout: (callback, delayMs) => (setTimer ?? systemTimers.setTimeout)(callback, delayMs),
+      clearTimeout: (handle) => {
+        if (clearTimer) clearTimer(handle as ReturnType<typeof setTimeout>);
+        else systemTimers.clearTimeout(handle);
+      },
     };
   }
   return runnerTimers(options.runner ?? liveRunner);
@@ -311,11 +315,12 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   /** Runs the bridge's deadlines; tests pass a runner with a virtual clock. */
   runner?: EffectRunner;
   /**
-   * @deprecated Pass a `runner` instead. Given together with `clearTimer`,
-   * these timers still run the bridge's deadlines.
+   * @deprecated Pass a `runner` instead. Without a `runner` it still
+   * schedules the bridge's deadlines, cancelled with `clearTimer` or the
+   * platform's own.
    */
   setTimer?: TimeoutScheduler;
-  /** @deprecated See `setTimer`. */
+  /** @deprecated See `setTimer`; alone, it cancels platform timers. */
   clearTimer?: TimeoutCanceller;
 }>): WorkshopTavernBridgeClient {
   const createActionId = options.createActionId ?? randomActionId;
