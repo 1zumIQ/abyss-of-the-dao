@@ -54,9 +54,28 @@ beforeEach(() => {
   clock = createVirtualTimers();
 });
 
-/** Waits until the load holds its registration deadline and a runtime poll. */
-async function waitForRuntimePoll(): Promise<void> {
-  await vi.waitFor(() => expect(clock.pending()).toBe(2));
+/**
+ * A Tavern parent that counts the loader's looks for the runtime API. Each look
+ * is a poll the loader made; it arms the next poll in the same step.
+ */
+function runtimeTarget() {
+  let api: Window['DaoYuanTermWidget'];
+  let looks = 0;
+  let seen = 0;
+  const window = windowTarget();
+  Object.defineProperty(window, 'DaoYuanTermWidget', {
+    configurable: true,
+    get: () => { looks += 1; return api; },
+    set: (value: Window['DaoYuanTermWidget']) => { api = value; },
+  });
+  return {
+    window,
+    /** Waits until the loader looks for the runtime again. */
+    async nextLook(): Promise<void> {
+      await vi.waitFor(() => expect(looks).toBeGreaterThan(seen));
+      seen = looks;
+    },
+  };
 }
 
 /** Overrides that inject into a Tavern parent and keep the real runtime wait. */
@@ -249,15 +268,16 @@ describe('loadTermWidget', () => {
 
   it('stops waiting for the injected runtime when the source window ends', async () => {
     const sourceWindow = windowTarget();
+    const parent = runtimeTarget();
     const loading = loadTermWidget({
       sourceWindow,
       runtimeUrl,
-      dependencies: parentInjection(windowTarget()),
+      dependencies: parentInjection(parent.window),
       timers: clock.port,
     });
     const rejection = expect(loading).rejects.toMatchObject({ ending: 'disposed' });
 
-    await waitForRuntimePoll();
+    await parent.nextLook();
     clock.advance(1_000);
     sourceWindow.dispatchEvent(new Event('pagehide'));
 
@@ -270,17 +290,19 @@ describe('loadTermWidget', () => {
     ['never reports evaluation', () => new Promise<void>(() => undefined)],
   ])('fails when the injected runtime %s in time', async (_case, injectRuntime) => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const parent = runtimeTarget();
     const loading = loadTermWidget({
       sourceWindow: windowTarget(),
       runtimeUrl,
-      dependencies: { ...parentInjection(windowTarget()), injectRuntime },
+      dependencies: { ...parentInjection(parent.window), injectRuntime },
       timers: clock.port,
     });
     const rejection = expect(loading).rejects.toMatchObject({ cause: expect.objectContaining({ reason: 'host-operation-timeout' }) });
 
-    await waitForRuntimePoll();
+    await parent.nextLook();
     clock.advance(19_999);
-    await vi.waitFor(() => expect(clock.pending()).toBe(2));
+    // The poll that fell due just before the deadline looks again first.
+    await parent.nextLook();
     clock.advance(1);
 
     await rejection;
@@ -309,23 +331,23 @@ describe('loadTermWidget', () => {
 
   it('reports the runtime ready only once its API registers after evaluation', async () => {
     const instance = widgetInstance('late-registration');
-    const parentWindow = windowTarget();
+    const parent = runtimeTarget();
     const events: TermWidgetLoaderEvent[] = [];
     const loading = loadTermWidget({
       sourceWindow: windowTarget(),
       runtimeUrl,
       observer: (event) => events.push(event),
-      dependencies: parentInjection(parentWindow),
+      dependencies: parentInjection(parent.window),
       timers: clock.port,
     });
 
     for (let poll = 0; poll < 4; poll += 1) {
-      await waitForRuntimePoll();
+      await parent.nextLook();
       clock.advance(50);
     }
-    await waitForRuntimePoll();
+    await parent.nextLook();
     expect(events.map((event) => event.type)).not.toContain('runtime-ready');
-    parentWindow.DaoYuanTermWidget = widgetApi(instance);
+    parent.window.DaoYuanTermWidget = widgetApi(instance);
     clock.advance(50);
 
     await expect(loading).resolves.toMatchObject({ runtimeMode: 'parent-injection', instance });
