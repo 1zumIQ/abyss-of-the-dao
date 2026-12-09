@@ -157,9 +157,8 @@ export function useLocalStorageState<T>(
       try {
         window.localStorage.setItem(key, codec.encodeJson(value));
         saved = true;
-      } catch {
-        // The value stays in memory; the issue tells the owner it was not saved.
-      }
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The value stays in memory; the issue tells the owner it was not saved.
+      } catch {}
     }
     // Publish the outcome like hydration does, outside the effect's own render pass.
     let cancelled = false;

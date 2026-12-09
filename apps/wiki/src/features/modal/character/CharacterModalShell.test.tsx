@@ -9,6 +9,7 @@ import { FAVORITES_STORAGE_KEY, PORTRAIT_STORAGE_KEY, VERSION_STORAGE_KEY } from
 import { encodeFavoriteListPreference, encodeVersionPreference } from '@/features/preferences/preference-storage-codecs';
 import type { ShareLandingPayload } from '@daoyuan/sharing/domain';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
+import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import { CharacterModalShell, MissingCharacterModalShell } from "./CharacterModalShell";
 import { cleanModalRoutePath } from '@/features/modal/navigation/route-path';
 import { ModalInteractionProvider, useModalInteraction } from '@/features/modal/navigation/ModalInteractionProvider';
@@ -48,6 +49,7 @@ const prefs = (key: keyof typeof preferenceMessages.en, parameters?: MessagePara
 const wikiModal = (key: keyof typeof wikiModalMessages.en, parameters?: MessageParameters) =>
   translate(wikiModalMessages, 'en', key, parameters);
 
+const clock = installEffectTestClock();
 const backMock = vi.hoisted(() => vi.fn());
 const replaceMock = vi.hoisted(() => vi.fn());
 const pushMock = vi.hoisted(() => vi.fn());
@@ -276,6 +278,7 @@ function renderShellElement({
   );
 
   return (
+    <clock.Provider>
     <TestImageAdapterProvider>
       <NuqsAdapter>
         <UserPreferencesProvider initialVersion={initialVersion}>
@@ -305,6 +308,7 @@ function renderShellElement({
         </UserPreferencesProvider>
       </NuqsAdapter>
     </TestImageAdapterProvider>
+    </clock.Provider>
   );
 }
 
@@ -324,13 +328,9 @@ async function renderMobileDetails(options: Parameters<typeof renderShellElement
   return { dialog, content };
 }
 
-/** Expands the details sheet on fake timers and lets its transition finish. */
+/** Expands the details sheet; jsdom runs no cover animation, so the sheet settles at once. */
 function expandDetailsAfterTransition(): void {
-  vi.useFakeTimers();
   fireEvent.click(screen.getByRole('button', { name: wikiModal('expandDetails') }));
-  act(() => {
-    vi.advanceTimersByTime(840);
-  });
 }
 
 /** Picks an older catalog version from the modal's detail-version menu. */
@@ -652,6 +652,8 @@ describe('CharacterModalShell', () => {
         expect(prefetchedImages).toHaveLength(3);
       });
       expect(prefetchedImages[2]?.src).toContain('handoff-prefetch-special.image.23456789ab.webp');
+      // @daoyuan/modal's media frame releases the deferred original on its own raw
+      // window timer (MEDIA_PRESENTATION_DEADLINE_MS), which only fake timers move.
       vi.useFakeTimers();
       fireEvent.click(screen.getByRole('switch', { name: characterPage('useFemalePortrait') }));
 
@@ -1512,10 +1514,9 @@ describe('CharacterModalShell', () => {
     fireEvent.touchStart(dialog, { touches: [{ clientX: 320, clientY: 260 }] });
     fireEvent.touchMove(dialog, { touches: [{ clientX: 140, clientY: 266 }] });
     fireEvent.touchEnd(dialog);
+    await clock.advance(240);
 
-    await waitFor(() => {
-      expect(replaceMock).toHaveBeenCalledWith(`/modal${qiaoPath()}`, MODAL_NAVIGATION_OPTIONS);
-    });
+    expect(replaceMock).toHaveBeenCalledWith(`/modal${qiaoPath()}`, MODAL_NAVIGATION_OPTIONS);
     expect(pushMock).not.toHaveBeenCalled();
     expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
   });
@@ -1551,7 +1552,6 @@ describe('CharacterModalShell', () => {
     renderShell({ character: lin, navigationCharacters: [lin, qiao] });
     await waitForPreferenceHydration();
 
-    vi.useFakeTimers();
     try {
       const dialog = screen.getByRole('dialog', { name: '林若悠' });
       fireEvent.touchStart(dialog, { touches: [{ clientX: 320, clientY: 260 }] });
@@ -1563,13 +1563,10 @@ describe('CharacterModalShell', () => {
       expect(backMock).toHaveBeenCalledTimes(1);
       expect(replaceMock).not.toHaveBeenCalledWith(`/modal${qiaoPath()}`, MODAL_NAVIGATION_OPTIONS);
 
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(240);
-      });
+      await clock.advance(240);
 
       expect(replaceMock).not.toHaveBeenCalledWith(`/modal${qiaoPath()}`, MODAL_NAVIGATION_OPTIONS);
     } finally {
-      vi.useRealTimers();
       restoreHistoryLength();
     }
   });
@@ -1580,15 +1577,14 @@ describe('CharacterModalShell', () => {
     const view = renderShell({ character: lin, navigationCharacters: [lin, qiao] });
     await waitForPreferenceHydration();
 
-    vi.useFakeTimers();
     const dialog = screen.getByRole('dialog', { name: '林若悠' });
     fireEvent.touchStart(dialog, { touches: [{ clientX: 320, clientY: 260 }] });
     fireEvent.touchMove(dialog, { touches: [{ clientX: 140, clientY: 266 }] });
     fireEvent.touchEnd(dialog);
 
-    act(() => {
-      vi.advanceTimersByTime(240);
-    });
+    await clock.advance(239);
+    expect(replaceMock).not.toHaveBeenCalledWith(`/modal${qiaoPath()}`, MODAL_NAVIGATION_OPTIONS);
+    await clock.advance(1);
 
     expect(replaceMock).toHaveBeenCalledWith(`/modal${qiaoPath()}`, MODAL_NAVIGATION_OPTIONS);
 

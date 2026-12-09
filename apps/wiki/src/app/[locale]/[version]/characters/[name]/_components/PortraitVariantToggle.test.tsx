@@ -151,6 +151,7 @@ describe('PortraitVariantToggle', () => {
       now = 0;
       // jsdom reports zero layout; give the two-segment pill an 88px track (44px pitch).
       vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 88 } as DOMRect);
+      // @daoyuan/modal's usePortraitSwitchDrag times the flick with performance.now(); this spy is its only clock seam.
       vi.spyOn(performance, 'now').mockImplementation(() => now);
     });
 

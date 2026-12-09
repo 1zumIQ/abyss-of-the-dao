@@ -157,7 +157,10 @@ export function createCharacterReads(
     const indexesLoading = loadPublishedIndexes();
     const navigationLoading = getCharacterNavigationEntries(versionValue);
     // A missing name settles before them; their outcome is then irrelevant.
+    // A resolved name awaits both below, where a failure surfaces to the caller.
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Only marks the early rejection handled; the read awaits this Promise below when it needs it.
     indexesLoading.catch(() => undefined);
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Only marks the early rejection handled; the read awaits this Promise below when it needs it.
     navigationLoading.catch(() => undefined);
 
     const resolution = await resolving;
