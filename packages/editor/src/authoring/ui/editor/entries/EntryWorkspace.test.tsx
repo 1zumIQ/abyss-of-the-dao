@@ -25,6 +25,7 @@ import {
   type WorkshopAuthoringEditorReadModelV1,
 } from '@daoyuan/editor/authoring/domain';
 
+import { installEffectTestClock } from '../../__fixtures__/effect-test-runner';
 import { messages as authoringMessages } from '../../messages';
 import {
   DraftEditorProvider,
@@ -119,9 +120,10 @@ function deferred<Value>() {
   return { promise, reject, resolve };
 }
 
-async function waitForWithFakeTimers(assertion: () => void): Promise<void> {
-  // vi.waitFor advances fake timers while polling. Keep that clock movement
-  // inside React's transaction so every resulting UI update is observable.
+const clock = installEffectTestClock();
+
+/** Waits inside React's transaction so every update the awaited work causes is observable. */
+async function waitForInAct(assertion: () => void): Promise<void> {
   await act(() => vi.waitFor(assertion));
 }
 
@@ -279,28 +281,30 @@ function renderWorkspace(options: Readonly<{
 }> = {}) {
   const initialList = options.initialList ?? entryList();
   return render(
-    <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false }}>
-      <DraftEditorProvider
-        draftId={draftId}
-        revision={initialList.revision}
-        editor={options.editor}
-        scriptEditingEnabled={options.scriptEditingEnabled}
-      >
-        <AuthoringIssuesProvider editor={options.editor ?? editorReadModel(options.feedback)}>
-          <EntryWorkspace
-            assets={{ draftId, revision: initialList.revision, assets: [] }}
-            editable={options.editable ?? true}
-            initialEntry={options.initialEntry ?? null}
-            initialList={initialList}
-          />
-          <AutosaveStatus compact />
-          {options.onNavigate ? (
-            <a href={`/workshop/drafts/${draftId}/basic`} onClick={options.onNavigate}>
-              {"Basic info"}</a>
-          ) : null}
-        </AuthoringIssuesProvider>
-      </DraftEditorProvider>
-    </SWRConfig>,
+    <clock.Provider>
+      <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false }}>
+        <DraftEditorProvider
+          draftId={draftId}
+          revision={initialList.revision}
+          editor={options.editor}
+          scriptEditingEnabled={options.scriptEditingEnabled}
+        >
+          <AuthoringIssuesProvider editor={options.editor ?? editorReadModel(options.feedback)}>
+            <EntryWorkspace
+              assets={{ draftId, revision: initialList.revision, assets: [] }}
+              editable={options.editable ?? true}
+              initialEntry={options.initialEntry ?? null}
+              initialList={initialList}
+            />
+            <AutosaveStatus compact />
+            {options.onNavigate ? (
+              <a href={`/workshop/drafts/${draftId}/basic`} onClick={options.onNavigate}>
+                {"Basic info"}</a>
+            ) : null}
+          </AuthoringIssuesProvider>
+        </DraftEditorProvider>
+      </SWRConfig>
+    </clock.Provider>,
   );
 }
 
@@ -400,7 +404,6 @@ beforeEach(() => {
 
 afterEach(() => {
   forgetRememberedState();
-  vi.useRealTimers();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(document, 'modelContext');
 });
@@ -716,7 +719,6 @@ describe('EntryWorkspace entry fields', () => {
     ['worldbook', 'entryeditor.worldbookName', () => worldbookA()],
     ['character', 'entryeditor.characterName', () => characterB()],
   ] as const)('leaves an unchanged %s name saved after blur', async (_kind, label, fixture) => {
-    vi.useFakeTimers();
     renderWorkspace({ initialEntry: fixture() });
 
     const name = screen.getByRole('textbox', { name: t(label) });
@@ -724,7 +726,7 @@ describe('EntryWorkspace entry fields', () => {
     fireEvent.blur(name);
 
     expect(screen.queryByRole('button', { name: t('autosavestatus.saveChangesNow') })).not.toBeInTheDocument();
-    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    await clock.advance(10_000);
     expect(api.updateEntry).not.toHaveBeenCalled();
   });
 
@@ -1227,7 +1229,6 @@ describe('EntryWorkspace ordering coordination', () => {
   });
 
   it('coalesces consecutive worldbook and Regex moves into one latest-value save', async () => {
-    vi.useFakeTimers();
     renderWorkspace();
 
     fireEvent.click(moveDown('A'));
@@ -1235,9 +1236,7 @@ describe('EntryWorkspace ordering coordination', () => {
     fireEvent.click(moveDown('Regex A'));
 
     expect(api.reorderEntries).not.toHaveBeenCalled();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(10_000);
-    });
+    await clock.advance(10_000);
 
     expect(api.reorderEntries).toHaveBeenCalledExactlyOnceWith({
       draftId,
@@ -1412,7 +1411,6 @@ describe('EntryWorkspace ordering coordination', () => {
   });
 
   it('freezes click ordering while create reloads the structurally changed collection', async () => {
-    vi.useFakeTimers();
     const createResult = deferred<{
       revision: number;
       changed: boolean;
@@ -1429,20 +1427,15 @@ describe('EntryWorkspace ordering coordination', () => {
 
     fireEvent.change(newEntryName(), { target: { value: 'New' } });
     fireEvent.click(screen.getByRole('button', { name: t('entryworkspace.create') }));
-    await act(async () => {
-      await Promise.resolve();
-    });
+    await waitForInAct(() => expect(moveDown('A')).toBeDisabled());
 
     const moveButton = moveDown('A');
-    expect(moveButton).toBeDisabled();
     fireEvent.click(moveButton);
     expect(displayedEntryLabels().slice(0, 3)).toEqual(['A', 'B', 'C']);
 
     await act(async () => {
       createResult.resolve({ revision: 2, changed: true, entryId: newEntryId });
       await createResult.promise;
-      await Promise.resolve();
-      await Promise.resolve();
     });
     await vi.waitFor(() => expect(displayedEntryLabels().slice(0, 4)).toEqual([
       'A',
@@ -1450,9 +1443,7 @@ describe('EntryWorkspace ordering coordination', () => {
       'C',
       'New',
     ]));
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(10_000);
-    });
+    await clock.advance(10_000);
     expect(api.reorderEntries).not.toHaveBeenCalled();
   });
 
@@ -1507,14 +1498,13 @@ describe('EntryWorkspace ordering coordination', () => {
   });
 
   it('freezes drag ordering while delete reloads the structurally changed collection', async () => {
-    vi.useFakeTimers();
     const deleteResult = deferred<{ revision: number; changed: boolean }>();
     api.deleteEntry.mockReturnValue(deleteResult.promise);
     api.getEntryList.mockResolvedValue(entryList(2, entriesWithout(entryA)));
     renderWorkspace({ initialEntry: worldbookA() });
 
     confirmEntryDeletion();
-    await waitForWithFakeTimers(() => expect(api.deleteEntry).toHaveBeenCalledTimes(1));
+    await waitForInAct(() => expect(api.deleteEntry).toHaveBeenCalledTimes(1));
 
     const dragHandle = screen.getByRole('button', {
       name: t('assetstylesworkspace.dragToReorder', { value1: 'A' }),
@@ -1532,15 +1522,11 @@ describe('EntryWorkspace ordering coordination', () => {
     await act(async () => {
       deleteResult.resolve({ revision: 2, changed: true });
       await deleteResult.promise;
-      await Promise.resolve();
-      await Promise.resolve();
     });
-    await waitForWithFakeTimers(() => {
+    await waitForInAct(() => {
       expect(displayedEntryLabels().slice(0, 2)).toEqual(['B', 'C']);
     });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(10_000);
-    });
+    await clock.advance(10_000);
     expect(api.reorderEntries).not.toHaveBeenCalled();
   });
 });
@@ -1553,22 +1539,24 @@ function SaveEntryButton() {
 function renderSingleCharacter(editable = true) {
   const initial = characterB('小雪');
   return render(
-    <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false }}>
-      <DraftEditorProvider draftId={draftId} revision={initial.revision}>
-        <AuthoringIssuesProvider editor={editorReadModel()}>
-          <EntryEditor
-            assets={[]}
-            editable={editable}
-            focusPointer={null}
-            initial={initial}
-            onUploadImage={async () => portraitAssetId}
-            textPosition={null}
-            variant="single_character"
-          />
-          <SaveEntryButton />
-        </AuthoringIssuesProvider>
-      </DraftEditorProvider>
-    </SWRConfig>,
+    <clock.Provider>
+      <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false }}>
+        <DraftEditorProvider draftId={draftId} revision={initial.revision}>
+          <AuthoringIssuesProvider editor={editorReadModel()}>
+            <EntryEditor
+              assets={[]}
+              editable={editable}
+              focusPointer={null}
+              initial={initial}
+              onUploadImage={async () => portraitAssetId}
+              textPosition={null}
+              variant="single_character"
+            />
+            <SaveEntryButton />
+          </AuthoringIssuesProvider>
+        </DraftEditorProvider>
+      </SWRConfig>
+    </clock.Provider>,
   );
 }
 

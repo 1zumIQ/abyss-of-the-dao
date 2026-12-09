@@ -20,6 +20,7 @@ import { ToastProvider } from '@daoyuan/ui/toast';
 import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain';
 import type { WorkshopAuthorSubmitDraftOutcomeTransportV1 } from '@daoyuan/validation/domain';
 
+import { installEffectTestClock } from '../__fixtures__/effect-test-runner';
 import { useDraftWebMcpStructuralAnchor } from '../webmcp/DraftWebMcpProvider';
 import {
   DraftEditorProvider,
@@ -139,12 +140,15 @@ function createEditorServer(initial: Editor) {
 }
 
 let server: ReturnType<typeof createEditorServer>;
+const clock = installEffectTestClock();
 
 function lifecycleWrapper(initial: Editor) {
   return ({ children }: Readonly<{ children: ReactNode }>) => (
-    <DraftEditorProvider draftId={initial.draft.draftId} editor={initial} revision={initial.draft.revision}>
-      {children}
-    </DraftEditorProvider>
+    <clock.Provider>
+      <DraftEditorProvider draftId={initial.draft.draftId} editor={initial} revision={initial.draft.revision}>
+        {children}
+      </DraftEditorProvider>
+    </clock.Provider>
   );
 }
 
@@ -182,7 +186,6 @@ const sectionAdapter = (text: string): DraftSectionAdapter<Value> => ({
 });
 
 afterEach(() => {
-  vi.useRealTimers();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(document, 'modelContext');
 });
@@ -300,30 +303,22 @@ describe('DraftEditorProvider editor lifecycle', () => {
 
   describe('approved-stage polling', () => {
     it('does not start another poll while a slow one is still pending', async () => {
-      vi.useFakeTimers();
       renderLifecycle(editor({ stage: 'approved' }));
       server.hold();
 
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(20_000);
-      });
+      await clock.advance('20 seconds');
 
       expect(server.reads).toHaveLength(1);
     });
 
     it('shows the published stage and stops polling once the stage is stable', async () => {
-      vi.useFakeTimers();
       const { result } = renderLifecycle(editor({ stage: 'approved' }));
       const releaseFirstPoll = server.hold();
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(5_000);
-      });
+      await clock.advance('5 seconds');
       server.serve(editor({ stage: 'published' }));
       await releaseFirstPoll();
 
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(15_000);
-      });
+      await clock.advance('15 seconds');
 
       expect(result.current.editor.stage).toBe('published');
       expect(server.reads).toHaveLength(2);

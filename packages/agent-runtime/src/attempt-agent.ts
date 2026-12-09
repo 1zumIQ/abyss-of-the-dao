@@ -175,6 +175,11 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
   /** The running turn's step budget and when it must answer, fixed by `beforeTurn`. */
   private turnBudget: Readonly<{ maxSteps: number; answerDueAt: number }> | undefined;
 
+  /** The host's clock in milliseconds, against which a turn's answer falls due; a test's Agent fixes it. */
+  protected now(): number {
+    return Date.now();
+  }
+
   /** Whether a turn offers and may run a tool. */
   protected abstract toolOffered(name: string): boolean;
 
@@ -354,7 +359,7 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
         : Math.max(1, Math.min(settings.maxSteps, conversation.modelSteps - conversation.spentSteps));
     this.turnBudget = {
       maxSteps,
-      answerDueAt: (submission?.createdAt ?? Date.now()) + waitMs * (1 - ANSWER_RESERVE),
+      answerDueAt: (submission?.createdAt ?? this.now()) + waitMs * (1 - ANSWER_RESERVE),
     };
     return {
       model,
@@ -398,7 +403,7 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
     }) !== null;
     const budget = this.turnBudget;
     if (!lastRequest && (budget === undefined
-      || (step.stepNumber < budget.maxSteps - 1 && Date.now() < budget.answerDueAt))) return undefined;
+      || (step.stepNumber < budget.maxSteps - 1 && this.now() < budget.answerDueAt))) return undefined;
     return {
       activeTools: [FINAL_ANSWER_TOOL],
       toolChoice: 'required',

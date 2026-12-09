@@ -3,10 +3,10 @@
 import {
   act,
   renderHook,
+  waitFor,
 } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import {
-  afterEach,
   beforeEach,
   describe,
   expect,
@@ -20,6 +20,7 @@ import type {
 } from '@daoyuan/validation/domain';
 import type { DraftCoordinatorSnapshot } from '../../state';
 
+import { installEffectTestClock } from '../../__fixtures__/effect-test-runner';
 import {
   draftProjectionRevision,
   isDraftProjectionSafe,
@@ -76,19 +77,20 @@ function completedRun(): WorkshopAuthorValidationRunTransportV1 {
   };
 }
 
+const clock = installEffectTestClock();
+
 function renderPoll() {
   const wrapper = ({ children }: Readonly<{ children: ReactNode }>) => (
-    <WorkshopDataProvider>{children}</WorkshopDataProvider>
+    <clock.Provider>
+      <WorkshopDataProvider>{children}</WorkshopDataProvider>
+    </clock.Provider>
   );
   return renderHook(() => useValidationRunPolling('draft-1', validationRunId), { wrapper });
 }
 
-async function advance(milliseconds: number) {
-  await act(async () => { await vi.advanceTimersByTimeAsync(milliseconds); });
-}
+const { advance } = clock;
 
 beforeEach(() => {
-  vi.useFakeTimers();
   api.getValidationRun.mockReset();
   Object.defineProperty(document, 'visibilityState', {
     configurable: true,
@@ -100,9 +102,7 @@ beforeEach(() => {
   });
 });
 
-afterEach(() => {
-  vi.useRealTimers();
-});
+
 
 describe('validation run SWR polling', () => {
   it('waits 1.5 seconds before the first poll', async () => {
@@ -157,13 +157,24 @@ describe('validation run SWR polling', () => {
     for (const delay of [1_500, 2_250, 3_375]) await advance(delay);
 
     api.getValidationRun.mockResolvedValueOnce(completedRun());
-    await act(async () => {
-      result.current.retry();
-      await Promise.resolve();
-    });
+    act(() => result.current.retry());
 
-    expect(result.current.data?.status).toBe('completed');
+    await waitFor(() => expect(result.current.data?.status).toBe('completed'));
     expect(result.current.stopped).toBe(false);
+  });
+
+  it('retries in a hidden tab once it is visible again', async () => {
+    api.getValidationRun.mockRejectedValue(new WorkshopDataError('network', 'offline'));
+    renderPoll();
+    await advance(1_500);
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    await advance(2_250);
+    const whileHidden = api.getValidationRun.mock.calls.length;
+
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    await advance(2_250);
+
+    expect({ whileHidden, visible: api.getValidationRun.mock.calls.length }).toEqual({ whileHidden: 1, visible: 2 });
   });
 
   it('cancels hidden-tab retries when the polling owner unmounts', async () => {
@@ -175,11 +186,10 @@ describe('validation run SWR polling', () => {
     await advance(2_250);
 
     view.unmount();
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
     await advance(30_000);
 
     expect(api.getValidationRun).toHaveBeenCalledOnce();
-    // After SWR's bounded cleanup timers settle, no recurring retry remains.
-    expect(vi.getTimerCount()).toBe(0);
   });
 });
 

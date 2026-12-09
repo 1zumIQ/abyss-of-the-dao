@@ -3,7 +3,9 @@
 import { translate } from '@daoyuan/i18n/core';
 import { act, renderHook, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { installEffectTestClock } from '../__fixtures__/effect-test-runner';
 
 import { AutosaveStatus } from '../editor/AutosaveStatus';
 import { messages } from '../editor/messages';
@@ -17,24 +19,23 @@ import { useAutosave, WORKSHOP_AUTOSAVE_DEBOUNCE_MS } from './use-autosave';
 const t = (key: keyof typeof messages.en) => translate(messages, 'en', key);
 
 describe('useAutosave', () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-  });
+  const { advance, Provider } = installEffectTestClock();
 
   afterEach(() => {
-    vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
 
   describe('for a section edited by a person', () => {
     /** The section's persisted values, in save order. */
     let persisted: string[];
 
-    async function renderAutosavedSection() {
+    async function renderAutosavedSection(failure?: Error) {
       persisted = [];
       const view = renderHook(() => {
         const controller = useDraftSection('readme', { revision: 1, value: 'initial' }, {
           load: async () => ({ revision: 1, value: 'initial' }),
           save: async (value: string, revision: number) => {
+            if (failure) throw failure;
             persisted.push(value);
             return { revision: revision + 1, changed: true };
           },
@@ -43,17 +44,17 @@ describe('useAutosave', () => {
         return controller;
       }, {
         wrapper: ({ children }: Readonly<{ children: ReactNode }>) => (
-          <DraftEditorProvider draftId="draft-1" revision={1}>
-            {children}
-            <AutosaveStatus compact />
-          </DraftEditorProvider>
+          <Provider>
+            <DraftEditorProvider draftId="draft-1" revision={1}>
+              {children}
+              <AutosaveStatus compact />
+            </DraftEditorProvider>
+          </Provider>
         ),
       });
       await act(async () => undefined);
       act(() => view.result.current.update('first'));
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(5_000);
-      });
+      await advance(5_000);
       act(() => view.result.current.update('latest'));
       return view;
     }
@@ -61,9 +62,7 @@ describe('useAutosave', () => {
     it('waits ten seconds after the final change and offers Save now meanwhile', async () => {
       await renderAutosavedSection();
 
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(WORKSHOP_AUTOSAVE_DEBOUNCE_MS - 1);
-      });
+      await advance(WORKSHOP_AUTOSAVE_DEBOUNCE_MS - 1);
 
       expect(persisted).toEqual([]);
       expect(screen.getByRole('button', { name: t('autosavestatus.saveChangesNow') })).toBeVisible();
@@ -72,13 +71,51 @@ describe('useAutosave', () => {
     it('saves only the latest value once ten seconds pass', async () => {
       await renderAutosavedSection();
 
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(WORKSHOP_AUTOSAVE_DEBOUNCE_MS);
-      });
+      await advance(WORKSHOP_AUTOSAVE_DEBOUNCE_MS);
 
       expect(persisted).toEqual(['latest']);
       expect(screen.getByRole('status')).toHaveTextContent(t('compactStateCopy.saved'));
     });
+
+    it('shows a failed autosave with its retry instead of dropping it', async () => {
+      // The page's failure reporter; jsdom has none.
+      const reported = vi.fn();
+      vi.stubGlobal('reportError', reported);
+      await renderAutosavedSection(new TypeError('Failed to fetch'));
+
+      await advance(WORKSHOP_AUTOSAVE_DEBOUNCE_MS);
+
+      expect(await screen.findByRole('button', { name: t('stateCopy.saveFailedClickToRetry') })).toBeVisible();
+      expect(reported).not.toHaveBeenCalled();
+    });
+  });
+
+  it('raises a failed autosave the save status does not show', async () => {
+    // The page's failure reporter; jsdom has none.
+    const reported = vi.fn();
+    vi.stubGlobal('reportError', reported);
+    const failure = new Error('Draft section is not registered: readme');
+    const snapshot = {
+      value: 'changed',
+      generation: 1,
+      savedGeneration: 0,
+      state: 'dirty' as const,
+      message: null,
+      dirtyOrigin: 'human' as const,
+    };
+    renderHook(() => useAutosave<string>({
+      snapshot,
+      readSnapshot: () => snapshot,
+      update: () => undefined,
+      flush: () => Promise.reject(failure),
+      structural: async () => undefined,
+    }), {
+      wrapper: Provider,
+    });
+
+    await advance(WORKSHOP_AUTOSAVE_DEBOUNCE_MS);
+
+    await vi.waitFor(() => expect(reported).toHaveBeenCalledWith(failure));
   });
 
   it.each([
@@ -101,11 +138,11 @@ describe('useAutosave', () => {
       flush,
       structural: async () => undefined,
     };
-    renderHook(() => useAutosave(controller));
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(WORKSHOP_AUTOSAVE_DEBOUNCE_MS);
+    renderHook(() => useAutosave(controller), {
+      wrapper: Provider,
     });
+
+    await advance(WORKSHOP_AUTOSAVE_DEBOUNCE_MS);
 
     expect(flush).toHaveBeenCalledTimes(flushes);
   });
