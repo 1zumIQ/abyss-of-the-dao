@@ -7,7 +7,21 @@ export default {
     runtimeKind: (key) => key === './server' || key.startsWith('./server/') ? 'server' : 'browser-safe',
     toId: 'capability-directory',
     grouping: 'directory',
+    // The capturing reporter is a test-support entry, which only tests and their setup may import.
+    skip: (key) => key.startsWith('./testing'),
   },
+  testSupportEntries: [
+    {
+      id: 'workshop-observability.test.reporter',
+      entryFile: 'packages/workshop-observability/testing/reporter.ts',
+      importPath: '@daoyuan/workshop-observability/testing',
+    },
+    {
+      id: 'workshop-observability.test.vitest-setup',
+      entryFile: 'packages/workshop-observability/testing/vitest-setup.ts',
+      importPath: '@daoyuan/workshop-observability/testing/vitest-setup',
+    },
+  ],
   entryFamilies: {
     'schema-entry-family': ['workshop-observability.failure', 'workshop-observability.server'],
   },

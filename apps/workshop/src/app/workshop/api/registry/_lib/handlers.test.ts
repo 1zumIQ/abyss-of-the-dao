@@ -1,4 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import { FAILURE_ID_HEADER } from '@daoyuan/monitoring/failure-reference';
+import { WORKSHOP_FAILURE_ID_HEADER } from '@daoyuan/workshop-observability/support';
+import { capturedWorkshopFailures } from '@daoyuan/workshop-observability/testing';
 import { encodeCloudflareCacheTag } from '@vinext/cloudflare/cache/cdn-adapter.runtime';
 import { workshopRegistryPublicCacheTag, type RegistryPublicCacheScope } from '@daoyuan/registry/domain/public-cache-policy';
 
@@ -25,6 +28,17 @@ import { inexactZoneFlagEnvironment } from '@/app/workshop/api/_lib/__tests__/ha
 import {
   environment, publisherId, packageId, version, exactRelease, listData, latestPackage, releaseHistory, releaseReadme, releaseEntries, releaseAssets, releaseRelations, publisherDetail, publisherPackages, serviceWith, request, packageParams, releaseParams, publisherParams
 } from './__tests__/registry-fixture';
+
+const FAILURE_ID_HEADERS = [FAILURE_ID_HEADER, WORKSHOP_FAILURE_ID_HEADER].map((name) => name.toLowerCase());
+
+/** A response's headers apart from its failure IDs, which name each request's own record. */
+function headersWithoutFailureIds(response: Response): Record<string, string> {
+  return Object.fromEntries([...response.headers].filter(([name]) => !FAILURE_ID_HEADERS.includes(name)));
+}
+
+function failureIds(response: Response): readonly (string | null)[] {
+  return [response.headers.get(FAILURE_ID_HEADER), response.headers.get(WORKSHOP_FAILURE_ID_HEADER)];
+}
 
 type RegistryHandlers = ReturnType<typeof createWorkshopRegistryHttpHandlers>;
 const packagePath = `/workshop/api/registry/packages/${encodeURIComponent(packageId)}`;
@@ -423,9 +437,16 @@ describe('Workshop Registry HTTP handlers', () => {
 
       expect(headResponse.status).toBe(expectedStatus);
       expect(headResponse.status).toBe(getResponse.status);
-      expect(Object.fromEntries(headResponse.headers)).toEqual(
-        Object.fromEntries(getResponse.headers),
-      );
+      // Each failed request is its own record, so only the failure IDs differ.
+      expect(headersWithoutFailureIds(headResponse)).toEqual(headersWithoutFailureIds(getResponse));
+      const recordedIds = capturedWorkshopFailures().map(({ failure }) => failure?.failureId);
+      if (expectedStatus === 404) {
+        expect([failureIds(getResponse), failureIds(headResponse)])
+          .toEqual(recordedIds.map((failureId) => [failureId, failureId]));
+        expect(new Set(recordedIds).size).toBe(2);
+      } else {
+        expect([failureIds(getResponse), failureIds(headResponse)]).toEqual([[null, null], [null, null]]);
+      }
       await expect(headResponse.text()).resolves.toBe('');
       expect(getLatestPackage).toHaveBeenCalledTimes(2);
       expect(getLatestPackage.mock.calls).toEqual([[{ packageId }], [{ packageId }]]);

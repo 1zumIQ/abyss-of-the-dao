@@ -10,11 +10,13 @@
     "./server": "./src/server/index.ts",
     "./server/failure-phase": "./src/server/failure-phase.ts",
     "./server/reporter": "./src/server/reporter.ts",
-    "./support": "./src/failure/support.ts"
+    "./support": "./src/failure/support.ts",
+    "./testing": "./testing/reporter.ts",
+    "./testing/vitest-setup": "./testing/vitest-setup.ts"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
-    "lint": "node ../../tooling/verification/lint.mjs src vitest.config.ts --max-warnings=0",
+    "lint": "node ../../tooling/verification/lint.mjs src testing vitest.config.ts --max-warnings=0",
     "test:unit": "vitest run"
   },
   "dependencies": {

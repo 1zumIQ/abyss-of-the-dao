@@ -15,25 +15,30 @@ import {
 import { setFailureIdHeaders } from '@daoyuan/monitoring/failure-reference';
 import type { WorkshopFailureReporter } from '@daoyuan/workshop-observability/failure/contract';
 
-const reporterSymbol = Symbol.for('daoyuan.workshop.failure-reporter');
-
-type ReporterGlobal = typeof globalThis & {
-  [reporterSymbol]?: WorkshopFailureReporter;
-};
+import { reportUnregisteredWorkshopFailure } from './logtape';
+import { readWorkshopReporterSlot, writeWorkshopReporterSlot } from './reporter-slot';
 
 export function installWorkshopFailureReporter(
   reporter: WorkshopFailureReporter,
 ): void {
-  (globalThis as ReporterGlobal)[reporterSymbol] = reporter;
+  writeWorkshopReporterSlot(reporter);
 }
 
+/**
+ * Reports a failure through the installed Workshop reporter. Without one, the
+ * failure is written as a structured console record with its own ID instead
+ * of vanishing, so a response mapped from it still carries an ID that
+ * resolves to a record.
+ */
 export function reportWorkshopFailure(
   error: unknown,
   context: WorkshopFailureContext,
   request?: Request,
 ): unknown {
+  const reporter = readWorkshopReporterSlot();
+  if (reporter === undefined) return reportUnregisteredWorkshopFailure(error, context);
   try {
-    return (globalThis as ReporterGlobal)[reporterSymbol]?.(error, context, request);
+    return reporter(error, context, request);
   } catch {
     return undefined;
   }
