@@ -12,13 +12,13 @@ import {
   openingPendingSchema, openingSavedDraftSchema, type OpeningChatDraft, type OpeningPending, type OpeningSinglePending, type OpeningTwoPending, type OpeningTarget,
 } from '../persistence/contracts';
 import {
-  createConsoleHostFailureReporter, createHostOperationScope, readAbortReason, readHostFailureReason, readHostOperationEnding,
-  waitForHostState, type HostFailureReporter, type HostOperationScope,
+  createHostOperationScope, readAbortReason, readHostFailureReason, readHostOperationEnding,
+  waitForHostState, type HostOperationScope,
 } from '@daoyuan/tavern-runtime/host-operations';
 import { createOpeningDraftStore, OpeningStorageError, openingDraftKey, type OpeningDraftStore } from '../persistence/chat-draft';
 import { createOpeningRecoveryStore } from '../persistence/opening-recovery';
 import { CreatorError, type CreatorMessage } from '../i18n';
-import { creatorFailureOf, describeCreatorError, isCreatorOutcome, isReportableCreatorFailure, recordCreatorFailureTrace, type CreatorFeedback } from '../diagnostics';
+import { creatorFailureOf, creatorHostFailureReporter as reporter, describeCreatorError, isCreatorOutcome, recordCreatorFailureTrace, type CreatorFeedback } from '../diagnostics';
 import { readLegacyOpeningPresets } from '../persistence/legacy-presets';
 import { prepareOpeningMvu } from './mvu-update';
 import { createOpeningStatData, isUnstartedMvu } from './initial-state';
@@ -34,11 +34,6 @@ type HostEvent = StickyHostEvent | { type: 'progress'; message: CreatorMessage }
   | { type: 'pending-changed' } | { type: 'operation-state'; cancellable: boolean };
 type OpeningRecovery = { pending: OpeningPending; step: number };
 export type OpeningRecoveryAction = 'continue' | 'generate' | 'replace-worldbook';
-const consoleReporter = createConsoleHostFailureReporter('DaoYuan Character Creator');
-/** Host failures and defects reach the console; expected checks and outcomes reach the UI only. */
-const reporter: HostFailureReporter = (report) => {
-  if (isReportableCreatorFailure(report.error)) consoleReporter(report);
-};
 const jsonEqual = (a: unknown, b: unknown) => canonicalizeJson(a) === canonicalizeJson(b);
 const OPENING_PLACEHOLDER = '[重塑仙缘]';
 // Allow one second for Tavern's Quick Reply debounce and one for the native save.
