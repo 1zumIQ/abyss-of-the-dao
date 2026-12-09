@@ -1,5 +1,6 @@
 import type { InstallOptions } from './runtime';
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
+import { createVirtualTimers, type VirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
 import { within } from '@testing-library/react';
 import type {} from '@daoyuan/config/testing/vitest-setup';
 import {
@@ -164,10 +165,56 @@ function rootScanRules(selector: string): ScanRules {
   };
 }
 
-async function flushObserverMicrotasks(): Promise<void> {
-  await Promise.resolve();
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  await Promise.resolve();
+/**
+ * Resolves on the next MutationObserver delivery. Observers are called in
+ * creation order within one delivery, so this probe, created after the
+ * widget's observer, is called after the widget handled every mutation made so
+ * far; the highlight pass the widget queued in that call runs before the
+ * probe's continuation.
+ */
+function nextObserverDelivery(): Promise<void> {
+  const target = document.createElement('div');
+  return new Promise((resolve) => {
+    const probe = new MutationObserver(() => {
+      probe.disconnect();
+      resolve();
+    });
+    probe.observe(target, { attributes: true });
+    target.setAttribute('data-observer-probe', '');
+  });
+}
+
+/**
+ * Waits until the widget handled the mutations made so far and the passes
+ * they caused, including one more delivery for mutations those passes made.
+ * For assertions that nothing changed; outcomes that change the page are
+ * awaited with `vi.waitFor`.
+ */
+async function widgetPassesSettled(): Promise<void> {
+  await nextObserverDelivery();
+  await nextObserverDelivery();
+}
+
+/**
+ * A Workshop snapshot that records whether the widget has read it. The widget
+ * decodes a snapshot and applies the result in the same step, so once it was
+ * read, its outcome is on the page.
+ */
+function observedSnapshot<T extends object>(snapshot: T): { value: T; read(): boolean } {
+  let read = false;
+  const value = new Proxy(snapshot, {
+    get(target, key, receiver) {
+      // Promise resolution probes `then`; only the widget's decoding reads the rest.
+      if (key !== 'then') read = true;
+      return Reflect.get(target, key, receiver) as unknown;
+    },
+  });
+  return { value, read: () => read };
+}
+
+/** Waits until the first highlighted term resolves to a Workshop record. */
+async function workshopTermApplied(): Promise<void> {
+  await vi.waitFor(() => expect(document.querySelector('dao-term')?.getAttribute('data-term-id')).toMatch(/^workshop:/u));
 }
 
 function stubFetch(fetchMock: typeof fetch): void {
@@ -288,6 +335,18 @@ function installWidget(overrides: Partial<InstallOptions> = {}) {
   });
 }
 
+type TrustedModalFrame = HTMLElement & {
+  loadTrusted(src: string, options?: { readyTimeoutMs?: number; timers?: VirtualTimers['port'] }): boolean;
+  warm(): void;
+};
+
+/** A detached modal frame that loads `src` on the given clock once appended. */
+function trustedModalFrame(src: string, clock: VirtualTimers, options: { readyTimeoutMs?: number } = {}): TrustedModalFrame {
+  const frame = document.createElement('dao-modal-frame') as TrustedModalFrame;
+  expect(frame.loadTrusted(src, { ...options, timers: clock.port })).toBe(true);
+  return frame;
+}
+
 function findDetailIframe(frame = document.querySelector<HTMLElement>('dao-modal-frame')!) {
   return vi.waitFor(() => shadowView(frame).getByTitle<HTMLIFrameElement>(resolveEmbedFrameCopy(frame.lang).frameLabel));
 }
@@ -324,7 +383,6 @@ describe('DaoYuanTermWidget browser API', () => {
     document.body.replaceChildren();
     Reflect.deleteProperty(window, '__TAURITAVERN__');
     Reflect.deleteProperty(window, 'DaoyuanWorkshopAPI');
-    vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
@@ -363,9 +421,8 @@ describe('DaoYuanTermWidget browser API', () => {
 
     reads.mockClear();
     for (const root of document.querySelectorAll('.mes_text:has(dao-term)')) root.innerHTML = '<span>林雪</span>';
-    await flushObserverMicrotasks();
+    await vi.waitFor(() => expect(document.querySelectorAll('span > dao-term')).toHaveLength(50));
     expect(reads.mock.calls.flat()).toEqual(assistantIds);
-    expect(document.querySelectorAll('span > dao-term')).toHaveLength(50);
   });
 
   it('reuses Helper eligibility for a nonempty overlay and revalidates reused floors on host changes', async () => {
@@ -386,8 +443,7 @@ describe('DaoYuanTermWidget browser API', () => {
 
     assistant.delete(0);
     listeners.get('swiped')!(0);
-    await flushObserverMicrotasks();
-    expect(document.querySelector('[mesid="0"] dao-term')).toBeNull();
+    await vi.waitFor(() => expect(document.querySelector('[mesid="0"] dao-term')).toBeNull());
     expect(getChatMessages.mock.calls.map(([id]) => id)).toEqual([0]);
 
     assistant.clear();
@@ -409,10 +465,9 @@ describe('DaoYuanTermWidget browser API', () => {
       .toEqual(['林雪']);
 
     resolveWorkshop(workshopEntrySnapshot(1, '雪女'));
-    await flushObserverMicrotasks();
 
-    expect(Array.from(document.querySelectorAll('dao-term')).map((term) => term.textContent))
-      .toEqual(['林雪', '雪女']);
+    await vi.waitFor(() => expect(Array.from(document.querySelectorAll('dao-term')).map((term) => term.textContent))
+      .toEqual(['林雪', '雪女']));
   });
 
   it('accepts an empty Workshop snapshot without rebuilding the active Wiki presentation', async () => {
@@ -427,8 +482,9 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(document.querySelector<HTMLElement>('dao-term-popover')?.shadowRoot
       ?.querySelector('[role="dialog"]')?.textContent).toContain('广寒宫圣女');
 
-    resolveWorkshop(emptyWorkshopEntrySnapshot(1));
-    await flushObserverMicrotasks();
+    const empty = observedSnapshot(emptyWorkshopEntrySnapshot(1));
+    resolveWorkshop(empty.value);
+    await vi.waitFor(() => expect(empty.read()).toBe(true));
 
     const popover = document.querySelector<HTMLElement>('dao-term-popover')!;
     expect(shadowView(popover).getByRole('dialog')).toHaveTextContent('广寒宫圣女');
@@ -447,7 +503,7 @@ describe('DaoYuanTermWidget browser API', () => {
     publishWorkshopApi(vi.fn(async () => workshopEntrySnapshot(1, '林雪')));
 
     await installWidget();
-    await flushObserverMicrotasks();
+    await workshopTermApplied();
 
     const term = document.querySelector<HTMLElement>('dao-term')!;
     term.click();
@@ -470,9 +526,10 @@ describe('DaoYuanTermWidget browser API', () => {
   });
 
   it('keeps the current surfaces for the same revision and closes mutable surfaces before replacement', async () => {
+    const sameRevision = observedSnapshot(workshopEntrySnapshot(1, '林雪'));
     const getEntry = vi.fn()
       .mockResolvedValueOnce(workshopEntrySnapshot(1, '林雪'))
-      .mockResolvedValueOnce(workshopEntrySnapshot(1, '林雪'))
+      .mockResolvedValueOnce(sameRevision.value)
       .mockResolvedValueOnce(workshopEntrySnapshot(
         2,
         '林雪',
@@ -481,21 +538,20 @@ describe('DaoYuanTermWidget browser API', () => {
     publishWorkshopApi(getEntry);
 
     await installWidget();
-    await flushObserverMicrotasks();
+    await workshopTermApplied();
 
     document.querySelector<HTMLElement>('dao-term')!.click();
     const popover = document.querySelector<HTMLElement>('dao-term-popover')!;
     expect(shadowView(popover).getByRole('dialog', { name: '林雪' })).toBeInTheDocument();
 
     window.dispatchEvent(new Event(WORKSHOP_ENTRY_INDEX_STATE_EVENT));
-    await flushObserverMicrotasks();
+    await vi.waitFor(() => expect(sameRevision.read()).toBe(true));
 
     expect(document.querySelector('dao-term-popover')).toBe(popover);
 
     window.dispatchEvent(new Event(WORKSHOP_ENTRY_INDEX_STATE_EVENT));
-    await flushObserverMicrotasks();
 
-    expect(document.querySelector('dao-term-popover')).toBeNull();
+    await vi.waitFor(() => expect(document.querySelector('dao-term-popover')).toBeNull());
     document.querySelector<HTMLElement>('dao-term')!.click();
     document.querySelector<HTMLElement>('dao-term-popover')!.shadowRoot!
       .querySelector<HTMLButtonElement>('button[aria-label="Explore lore"]')!
@@ -514,15 +570,13 @@ describe('DaoYuanTermWidget browser API', () => {
     publishWorkshopApi(getEntry);
 
     await installWidget();
-    await flushObserverMicrotasks();
-    expect(Array.from(document.querySelectorAll('dao-term')).map((term) => term.textContent))
-      .toEqual(['林雪', '雪女']);
+    await vi.waitFor(() => expect(Array.from(document.querySelectorAll('dao-term')).map((term) => term.textContent))
+      .toEqual(['林雪', '雪女']));
 
     window.dispatchEvent(new Event(WORKSHOP_ENTRY_INDEX_STATE_EVENT));
-    await flushObserverMicrotasks();
 
-    expect(Array.from(document.querySelectorAll('dao-term')).map((term) => term.textContent))
-      .toEqual(['林雪']);
+    await vi.waitFor(() => expect(Array.from(document.querySelectorAll('dao-term')).map((term) => term.textContent))
+      .toEqual(['林雪']));
   });
 
   it('rejects unknown future term index schemas before mutating the host DOM', async () => {
@@ -635,7 +689,7 @@ describe('DaoYuanTermWidget browser API', () => {
   it('times out a stalled index request and allows auto-install to retry', async () => {
     // Each failure prints its traced report line.
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    vi.useFakeTimers();
+    const clock = createVirtualTimers();
     // Load failures warn once with their diagnostic facts.
     const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     document.body.innerHTML = `
@@ -652,15 +706,18 @@ describe('DaoYuanTermWidget browser API', () => {
       root: document.body,
       origin: 'http://127.0.0.1:3000',
       onInstallFailure,
+      timers: clock.port,
     });
 
-    await vi.advanceTimersByTimeAsync(19_999);
-    expect(onInstallFailure).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
+    await vi.waitFor(() => expect(requests).toHaveLength(1));
+    // The read's deadline is the only timer.
+    expect(clock.pending()).toBe(1);
+    clock.advance(19_999);
+    expect(requests[0]?.signal.aborted).toBe(false);
+    clock.advance(1);
     await expect(stalledInstall).resolves.toBeUndefined();
     expect(requests[0]?.signal.aborted).toBe(true);
     expect(onInstallFailure).toHaveBeenCalledWith(expect.objectContaining({ stage: 'timeout' }));
-    vi.useRealTimers();
 
     serveTermIndex(termIndex);
 
@@ -677,17 +734,21 @@ describe('DaoYuanTermWidget browser API', () => {
   it('times out a term index body that stalls after the headers', async () => {
     // Each failure prints its traced report line.
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    vi.useFakeTimers();
+    const clock = createVirtualTimers();
+    const json = vi.fn(() => new Promise(() => undefined));
     stubFetch(vi.fn(async () => ({
       ok: true,
       status: 200,
-      json: () => new Promise(() => undefined),
+      json,
     }) as unknown as Response) as typeof fetch);
 
-    const install = installWidget();
+    const install = installWidget({ timers: clock.port });
     const rejection = expect(install).rejects.toMatchObject({ stage: 'timeout', httpStatus: 200 });
-    await vi.advanceTimersByTimeAsync(20_000);
+    await vi.waitFor(() => expect(json).toHaveBeenCalledOnce());
+    expect(clock.pending()).toBe(1);
+    clock.advance(20_000);
     await rejection;
+    expect(clock.pending()).toBe(0);
   });
 
   it('cancels an auto-install pending on the term index when uninstalled', async () => {
@@ -718,7 +779,7 @@ describe('DaoYuanTermWidget browser API', () => {
       'beforeend',
       '<div class="mes" mesid="3" is_user="false" is_system="false"><div class="mes_text">林雪再现</div></div>',
     );
-    await flushObserverMicrotasks();
+    await widgetPassesSettled();
     expect(document.querySelector('dao-term')).toBeNull();
 
     serveTermIndex(termIndex);
@@ -884,12 +945,11 @@ describe('DaoYuanTermWidget browser API', () => {
     `);
 
     const reused = await widgetApi().autoInstall(options);
-    await flushObserverMicrotasks();
+    await vi.waitFor(() => expect(document.querySelector('#chat dao-term')?.textContent).toBe('林雪'));
 
     expect(reused?.id).toBe(first?.id);
     expect(subscriptions).toHaveLength(initialSubscriptions.length);
     expect(initialSubscriptions.every(({ stop }) => stop.mock.calls.length === 0)).toBe(true);
-    expect(document.querySelector('#chat dao-term')?.textContent).toBe('林雪');
 
     first?.uninstall();
 
@@ -931,9 +991,8 @@ describe('DaoYuanTermWidget browser API', () => {
     assistant.setAttribute('is_system', 'false');
     assistant.innerHTML = '<div class="mes_text">林雪出现</div>';
     chat.append(assistant);
-    await flushObserverMicrotasks();
 
-    expect(document.querySelector('#chat dao-term')?.textContent).toBe('林雪');
+    await vi.waitFor(() => expect(document.querySelector('#chat dao-term')?.textContent).toBe('林雪'));
   });
 
   it('auto-installs when a bridge returns empty arrays and keeps observers live for later eligibility', async () => {
@@ -964,9 +1023,8 @@ describe('DaoYuanTermWidget browser API', () => {
       throw new Error('bridge unavailable');
     });
     instance?.refresh();
-    await flushObserverMicrotasks();
 
-    expect(document.querySelector('#assistant dao-term')?.textContent).toBe('林雪');
+    await vi.waitFor(() => expect(document.querySelector('#assistant dao-term')?.textContent).toBe('林雪'));
   });
 
   it('skips default auto-install when the Tavern chat surface is absent', async () => {
@@ -1031,9 +1089,8 @@ describe('DaoYuanTermWidget browser API', () => {
       listeners.get('stream_token_received')?.();
       document.querySelector('#message-1 .mes_text')!.textContent = '提到林雪说了很久';
       listeners.get('message_updated')?.(1);
-      await flushObserverMicrotasks();
 
-      expect(document.querySelector('#message-1 dao-term')?.textContent).toBe('林雪');
+      await vi.waitFor(() => expect(document.querySelector('#message-1 dao-term')?.textContent).toBe('林雪'));
       // Warm/open path still uses sealed allowlist iframe attrs.
       document.querySelector<HTMLElement>('dao-term')!.click();
       const warm = warmedEmbedFrame();
@@ -1080,7 +1137,7 @@ describe('DaoYuanTermWidget browser API', () => {
         },
       },
     });
-    await flushObserverMicrotasks();
+    await widgetPassesSettled();
 
     // Schedule the event refresh first, then mutate DOM in the same host turn.
     // Its widget write must preserve the native observer's pending new-message record.
@@ -1091,10 +1148,11 @@ describe('DaoYuanTermWidget browser API', () => {
         <div class="mes_text">又见林雪</div>
       </div>
     `);
-    await flushObserverMicrotasks();
 
-    expect(document.querySelector('#message-1 dao-term')?.textContent).toBe('林雪');
-    expect(document.querySelector('#message-2 dao-term')?.textContent).toBe('林雪');
+    await vi.waitFor(() => {
+      expect(document.querySelector('#message-1 dao-term')?.textContent).toBe('林雪');
+      expect(document.querySelector('#message-2 dao-term')?.textContent).toBe('林雪');
+    });
   });
 
   it.each([false, true])('removes the prior hidden frame when selecting a non-embeddable term (host removal=%s)', async (hostRemovedPopover) => {
@@ -1159,7 +1217,7 @@ describe('DaoYuanTermWidget browser API', () => {
     const frame = document.createElement('dao-modal-frame') as HTMLElement;
     document.body.append(frame);
     frame.setAttribute('src', 'https://evil.example/pwn');
-    await flushObserverMicrotasks();
+    await vi.waitFor(() => expect(shadowView(frame).getByRole('status')).toHaveTextContent(enFrame.fallbackTitle));
     expect(frame.shadowRoot?.querySelector('iframe')).toBeNull();
     frame.remove();
   }
@@ -1261,19 +1319,18 @@ describe('DaoYuanTermWidget browser API', () => {
     document.querySelector('#message-1 .mes_text')!.append(document.createTextNode('，林雪'));
     document.querySelector('#message-2 .mes_text')!.append(document.createTextNode('，林雪'));
     listeners.get('character_message_rendered')?.(2);
-    await flushObserverMicrotasks();
 
+    await vi.waitFor(() => expect(document.querySelector('#message-2 dao-term')?.textContent).toBe('林雪'));
+    await widgetPassesSettled();
     expect(document.querySelector('#message-1 dao-term')).toBeNull();
-    expect(document.querySelector('#message-2 dao-term')?.textContent).toBe('林雪');
   });
 
   it('highlights matching text appended inside an already processed message root', async () => {
     await installWidget();
 
     document.querySelector('.mes_text')!.append(document.createTextNode('，林雪回头'));
-    await flushObserverMicrotasks();
 
-    expect(document.querySelectorAll('dao-term')).toHaveLength(2);
+    await vi.waitFor(() => expect(document.querySelectorAll('dao-term')).toHaveLength(2));
   });
 
   it('does not let self-generated highlight mutations defeat maxMatchesPerRoot', async () => {
@@ -1282,12 +1339,12 @@ describe('DaoYuanTermWidget browser API', () => {
     await installWidget({
       maxMatchesPerRoot: 1,
     });
-    await flushObserverMicrotasks();
+    await widgetPassesSettled();
 
     expect(document.querySelectorAll('dao-term')).toHaveLength(1);
 
     document.querySelector('.mes_text')!.append(document.createTextNode('，林雪回头'));
-    await flushObserverMicrotasks();
+    await widgetPassesSettled();
 
     // Message-level match budget is a hard cap across reconciles, not a per-pass allowance.
     expect(document.querySelectorAll('dao-term')).toHaveLength(1);
@@ -1300,13 +1357,13 @@ describe('DaoYuanTermWidget browser API', () => {
       scanRules: rootScanRules('body'),
       maxMatchesPerRoot: 1,
     });
-    await flushObserverMicrotasks();
+    await widgetPassesSettled();
 
     expect(document.querySelectorAll('dao-term')).toHaveLength(1);
 
     document.querySelector<HTMLElement>('dao-term')!.click();
     expect(document.querySelector('dao-term-popover')).not.toBeNull();
-    await flushObserverMicrotasks();
+    await widgetPassesSettled();
 
     expect(document.querySelectorAll('dao-term')).toHaveLength(1);
   });
@@ -1322,9 +1379,8 @@ describe('DaoYuanTermWidget browser API', () => {
     await installWidget();
 
     document.querySelector('#changed')!.append(document.createTextNode('，林雪出现'));
-    await flushObserverMicrotasks();
 
-    expect(document.querySelector('#changed dao-term')?.textContent).toBe('林雪');
+    await vi.waitFor(() => expect(document.querySelector('#changed dao-term')?.textContent).toBe('林雪'));
     expect(document.querySelector('#unchanged dao-term')).toBeNull();
   });
 
@@ -1337,9 +1393,8 @@ describe('DaoYuanTermWidget browser API', () => {
     wrapper.className = 'mes';
     wrapper.innerHTML = '<div class="mes_text">林雪出现</div>';
     document.querySelector('#messages')!.append(wrapper);
-    await flushObserverMicrotasks();
 
-    expect(wrapper.querySelector('dao-term')?.textContent).toBe('林雪');
+    await vi.waitFor(() => expect(wrapper.querySelector('dao-term')?.textContent).toBe('林雪'));
   });
 
   it('uninstall unwraps highlights, makes stale refresh inert, and allows reinstall', async () => {
@@ -1750,11 +1805,10 @@ describe('DaoYuanTermWidget browser API', () => {
   it('explains a timeout by undecodable frame messages, not by the iframe load event', async () => {
     await installWidget();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    vi.useFakeTimers();
+    const clock = createVirtualTimers();
     try {
       const open = async () => {
-        const frame = document.createElement('dao-modal-frame') as HTMLElement;
-        frame.setAttribute('src', 'https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA');
+        const frame = trustedModalFrame('https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA', clock);
         document.body.append(frame);
         const iframe = await findDetailIframe(frame);
         return { frame, iframe, iframeWindow: stubIframeWindow(iframe) };
@@ -1764,7 +1818,9 @@ describe('DaoYuanTermWidget browser API', () => {
       for (const fireLoad of [false, true]) {
         const pending = await open();
         if (fireLoad) pending.iframe.dispatchEvent(new Event('load'));
-        vi.advanceTimersByTime(12_000);
+        clock.advance(11_999);
+        expect(shadowView(pending.frame).getByRole('status')).toHaveTextContent(enFrame.loadingLabel);
+        clock.advance(1);
         expect(shadowView(pending.frame).getByRole('status'))
           .toHaveTextContent(enFrame.fallbackReasons['load-timeout']);
         expect(warn).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({
@@ -1783,7 +1839,7 @@ describe('DaoYuanTermWidget browser API', () => {
       }));
       // An unreadable message alone does not fail a frame that may still become ready.
       expect(shadowView(newer.frame).getByRole('status')).toHaveTextContent(enFrame.loadingLabel);
-      vi.advanceTimersByTime(12_000);
+      clock.advance(12_000);
       expect(shadowView(newer.frame).getByRole('status'))
         .toHaveTextContent(enFrame.fallbackReasons['incompatible-messages']);
       expect(warn).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({
@@ -1797,7 +1853,6 @@ describe('DaoYuanTermWidget browser API', () => {
       }));
       newer.frame.remove();
     } finally {
-      vi.useRealTimers();
       warn.mockRestore();
     }
   });
@@ -1854,27 +1909,23 @@ describe('DaoYuanTermWidget browser API', () => {
     const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     await installWidget();
 
-    vi.useFakeTimers();
-    try {
-      const frame = document.createElement('dao-modal-frame') as HTMLElement;
-      frame.setAttribute(
-        'src',
-        'https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA?theme=dark',
-      );
-      document.body.append(frame);
-      await findDetailIframe(frame);
+    const clock = createVirtualTimers();
+    const frame = trustedModalFrame(
+      'https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA?theme=dark',
+      clock,
+    );
+    document.body.append(frame);
+    await findDetailIframe(frame);
 
-      vi.advanceTimersByTime(12_000);
+    clock.advance(12_000);
 
-      const view = shadowView(frame);
-      expect(view.getByRole('status')).toHaveTextContent(enFrame.fallbackTitle);
-      expect(view.queryByTitle(enFrame.frameLabel)).toBeNull();
-      expect(view.getByAltText('ip-check')).toBeVisible();
-      view.getByRole('button', { name: enFrame.closeLabel }).click();
-      expect(document.querySelector('dao-modal-frame')).toBeNull();
-    } finally {
-      vi.useRealTimers();
-    }
+    const view = shadowView(frame);
+    expect(view.getByRole('status')).toHaveTextContent(enFrame.fallbackTitle);
+    expect(view.queryByTitle(enFrame.frameLabel)).toBeNull();
+    expect(view.getByAltText('ip-check')).toBeVisible();
+    view.getByRole('button', { name: enFrame.closeLabel }).click();
+    expect(document.querySelector('dao-modal-frame')).toBeNull();
+    expect(clock.pending()).toBe(0);
     expect(warnings).toHaveBeenCalledWith('[daoyuan-term-widget] The DaoYuan content frame could not load.', expect.anything());
   });
 
@@ -1907,8 +1958,8 @@ describe('DaoYuanTermWidget browser API', () => {
   // The Wiki detail route has no denial document; the main site's regional
   // redirect leaves the frame silent until its ready deadline.
   it('explains the region with Retry when a detail opened after a restricted marker never becomes ready', async () => {
-    await installWidget();
-    vi.useFakeTimers();
+    const clock = createVirtualTimers();
+    await installWidget({ timers: clock.port });
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     invalidateRegionalAvailability(window);
     stubFetch(vi.fn(async () => new Response(null, { headers: { [REGIONAL_AVAILABILITY_HEADER]: 'restricted' } })));
@@ -1916,7 +1967,7 @@ describe('DaoYuanTermWidget browser API', () => {
     popoverView().getByRole('button', { name: exploreLore }).click();
     const frame = document.querySelector<HTMLElement>('dao-modal-frame')!;
     await findDetailIframe(frame);
-    await vi.runAllTimersAsync();
+    clock.advance(12_000);
     expect(shadowView(frame).getByRole('status')).toHaveTextContent(enFrame.fallbackReasons['region-unavailable']);
     expect(shadowView(frame).getByRole('button', { name: enFrame.retryLabel })).toBeVisible();
     expect(frame.shadowRoot!.querySelector('iframe, img')).toBeNull();
@@ -1926,8 +1977,8 @@ describe('DaoYuanTermWidget browser API', () => {
     { marker: 'available', headers: { [REGIONAL_AVAILABILITY_HEADER]: 'available' } },
     { marker: 'unknown', headers: {} },
   ])('keeps the generic failure when a detail opened after an $marker marker never becomes ready', async ({ headers }) => {
-    await installWidget();
-    vi.useFakeTimers();
+    const clock = createVirtualTimers();
+    await installWidget({ timers: clock.port });
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     invalidateRegionalAvailability(window);
     stubFetch(vi.fn(async () => new Response(null, { headers })));
@@ -1935,7 +1986,7 @@ describe('DaoYuanTermWidget browser API', () => {
     popoverView().getByRole('button', { name: exploreLore }).click();
     const frame = document.querySelector<HTMLElement>('dao-modal-frame')!;
     await findDetailIframe(frame);
-    await vi.runAllTimersAsync();
+    clock.advance(12_000);
     expect(shadowView(frame).getByRole('status')).toHaveTextContent(enFrame.fallbackReasons['load-timeout']);
     expect(shadowView(frame).getByTitle(enFrame.statusFrameTitle)).toBeInTheDocument();
   });
@@ -1966,35 +2017,37 @@ describe('DaoYuanTermWidget browser API', () => {
 
   it('keeps a zero-argument warm() passive when the region is unknown', async () => {
     await installWidget();
-    vi.useFakeTimers();
+    const clock = createVirtualTimers();
     invalidateRegionalAvailability(window);
-    stubPendingFetch();
-    const frame = document.createElement('dao-modal-frame') as HTMLElement & { warm(): void };
-    frame.setAttribute('src', termIndex.records[0].embedHref!);
+    const pending = stubPendingFetch();
+    const frame = trustedModalFrame(termIndex.records[0].embedHref!, clock);
     frame.warm();
     document.body.append(frame);
-    await vi.advanceTimersByTimeAsync(DEFAULT_REGIONAL_PROBE_TIMEOUT_MS);
-    expect(frame.isConnected).toBe(false);
+    await vi.waitFor(() => expect(pending).toHaveLength(1));
+    clock.advance(DEFAULT_REGIONAL_PROBE_TIMEOUT_MS);
+    expect(pending[0].signal.aborted).toBe(true);
+    await vi.waitFor(() => expect(frame.isConnected).toBe(false));
     expect(frame.shadowRoot!.querySelector('iframe')).toBeNull();
   });
 
   it('skips passive navigation after a blackholed marker but allows a bounded explicit detail attempt', async () => {
-    await installWidget();
-    vi.useFakeTimers();
+    const clock = createVirtualTimers();
+    await installWidget({ timers: clock.port });
     invalidateRegionalAvailability(window);
     const pending = stubPendingFetch();
     document.querySelector<HTMLElement>('dao-term')!.click();
     const warm = warmedEmbedFrame()!;
     expect(warm.shadowRoot!.querySelector('iframe')).toBeNull();
-    await vi.advanceTimersByTimeAsync(DEFAULT_REGIONAL_PROBE_TIMEOUT_MS);
+    await vi.waitFor(() => expect(pending).toHaveLength(1));
+    clock.advance(DEFAULT_REGIONAL_PROBE_TIMEOUT_MS);
     expect(pending[0].signal.aborted).toBe(true);
-    expect(warm.isConnected).toBe(false);
+    await vi.waitFor(() => expect(warm.isConnected).toBe(false));
 
     popoverView().getByRole('button', { name: exploreLore }).click();
     const frame = document.querySelector<HTMLElement>('dao-modal-frame')!;
     expect((await findDetailIframe(frame)).src).toContain('/embed/v52/');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    await vi.runAllTimersAsync();
+    clock.advance(12_000);
     expect(shadowView(frame).getByRole('status')).toHaveTextContent(enFrame.fallbackReasons['load-timeout']);
     expect(warn).toHaveBeenCalled();
     shadowView(frame).getByRole('button', { name: enFrame.closeLabel }).click();
@@ -2071,26 +2124,20 @@ describe('DaoYuanTermWidget browser API', () => {
   it('supports a bounded per-load ready timeout for diagnostic consumers', async () => {
     // Load failures warn once with their diagnostic facts.
     const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    vi.useFakeTimers();
-    try {
-      const frame = document.createElement('dao-modal-frame') as HTMLElement & {
-        loadTrusted(src: string, options?: { readyTimeoutMs?: number }): boolean;
-      };
-      expect(frame.loadTrusted(
-        'https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA?theme=dark',
-        { readyTimeoutMs: 1_500 },
-      )).toBe(true);
-      document.body.append(frame);
-      await vi.advanceTimersByTimeAsync(0);
+    const clock = createVirtualTimers();
+    const frame = trustedModalFrame(
+      'https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA?theme=dark',
+      clock,
+      { readyTimeoutMs: 1_500 },
+    );
+    document.body.append(frame);
+    await findDetailIframe(frame);
 
-      vi.advanceTimersByTime(1_499);
-      expect(shadowView(frame).getByRole('status')).toHaveTextContent(enFrame.loadingLabel);
+    clock.advance(1_499);
+    expect(shadowView(frame).getByRole('status')).toHaveTextContent(enFrame.loadingLabel);
 
-      vi.advanceTimersByTime(1);
-      expect(shadowView(frame).getByRole('status')).toHaveTextContent(enFrame.fallbackTitle);
-    } finally {
-      vi.useRealTimers();
-    }
+    clock.advance(1);
+    expect(shadowView(frame).getByRole('status')).toHaveTextContent(enFrame.fallbackTitle);
     expect(warnings).toHaveBeenCalledWith('[daoyuan-term-widget] The DaoYuan content frame could not load.', expect.anything());
   });
 
@@ -2325,7 +2372,6 @@ describe('DaoYuanTermWidget unsupported browser handling', () => {
   afterEach(() => {
     window.DaoYuanTermWidget?.uninstall();
     document.body.replaceChildren();
-    vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
