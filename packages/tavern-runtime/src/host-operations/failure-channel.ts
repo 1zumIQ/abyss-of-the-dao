@@ -100,7 +100,10 @@ export function forwardToWorkshopFailureReporter(start: Window | undefined, fail
 export type SurfaceFailureReporterOptions = Readonly<{
   /** The Console prefix, such as `DaoYuan Character Creator`. */
   label: string;
-  /** Prefixes the reported operation when its name does not already say the surface. */
+  /**
+   * Prefixes the reported operation unless the operation already names the
+   * surface by its last word, as `creator session` does for `character creator`.
+   */
   surface?: string;
   /** The surface's window, resolved per report; its Tavern page holds the controller. */
   start: () => Window | undefined;
@@ -128,11 +131,19 @@ export function createSurfaceFailureReporter(options: SurfaceFailureReporterOpti
       ? undefined
       : { ...surfaceDiagnostics, ...report.diagnostics };
     forwardToWorkshopFailureReporter(start, {
-      operation: options.surface === undefined ? report.operation : `${options.surface} ${report.operation}`,
+      operation: surfaceOperation(options.surface, report.operation),
       error: report.error,
       failureId: report.traceId,
       ...(report.actionId === undefined ? {} : { actionId: report.actionId }),
       ...(diagnostics === undefined ? {} : { diagnostics }),
     });
   };
+}
+
+function surfaceOperation(surface: string | undefined, operation: string): string {
+  if (surface === undefined) return operation;
+  const name = surface.trim().split(/\s+/u).at(-1)?.toLowerCase();
+  const named = name !== undefined && name !== ''
+    && operation.toLowerCase().split(/[\s_-]+/u).includes(name);
+  return named ? operation : `${surface} ${operation}`;
 }

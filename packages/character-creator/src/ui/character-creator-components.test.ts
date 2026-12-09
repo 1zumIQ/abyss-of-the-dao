@@ -902,8 +902,9 @@ describe('character creator failure diagnostics', () => {
     const failure = creatorFailureOf(new Error('Unexpected creator state'), 'The operation did not complete. Retry.',
       { operation: 'edit-draft', outcome: 'draft-unchanged' });
     const view = renderCreator(undefined, directory, { initialError: failure });
-    expect(view.getByText(ccText('Failure ID'))).toBeTruthy();
-    expect(view.getByLabelText(ccText('Failure ID')).textContent).toBe(failure.failureId);
+    const label = view.getByText(ccText('Failure ID'));
+    expect(label.nextElementSibling?.textContent).toBe(failure.failureId);
+    expect(view.getByText(failure.failureId!)).toBeTruthy();
     errors.mockRestore();
   });
   it('shows no failure ID for an expected outcome', () => {

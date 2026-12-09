@@ -14,6 +14,7 @@ import {
 } from '@daoyuan/embed/host/window-module';
 import { registerHostLifecycle } from '../runtime/host-lifecycle';
 import { resolveWorkshopTavernCharacterRefresh } from './character-refresh';
+import { registerWorkshopOpenButtonEvent } from './open-button-event';
 
 import {
   bootstrapWorkshopTavern,
@@ -143,6 +144,39 @@ describe('Workshop Tavern bootstrap URL', () => {
         );
       });
     } finally {
+      consoleError.mockRestore();
+    }
+  });
+
+  it('reports one rejection once and shows its ID on every path that meets it', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    let open!: () => void;
+    vi.mocked(registerWorkshopOpenButtonEvent).mockImplementationOnce((_source, listener) => {
+      open = listener;
+      return () => undefined;
+    });
+    const toastError = vi.fn();
+    Reflect.set(window, 'toastr', { error: toastError });
+
+    try {
+      runWorkshopTavernBootstrap({
+        sourceWindow: window,
+        moduleUrl: 'https://cdn.example.com/daoyuan-workshop-controller.js',
+        registration: registration(),
+        initializeGlobal: undefined,
+      });
+      await vi.waitFor(() => expect(toastError).toHaveBeenCalledOnce());
+      open();
+      open();
+      await vi.waitFor(() => expect(toastError).toHaveBeenCalledTimes(3));
+
+      const bootstrapLines = consoleError.mock.calls.filter(([line]) => String(line).includes('bootstrap'));
+      expect(bootstrapLines).toHaveLength(1);
+      const failureId = /[0-9a-f]{32}/.exec(String(bootstrapLines[0]![0]))?.[0];
+      expect(failureId).toBeDefined();
+      for (const [message] of toastError.mock.calls) expect(String(message)).toContain(failureId);
+    } finally {
+      Reflect.deleteProperty(window, 'toastr');
       consoleError.mockRestore();
     }
   });
