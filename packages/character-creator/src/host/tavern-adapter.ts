@@ -42,6 +42,8 @@ export type OpeningCapture = {
 const HOST_TIMEOUT_MS = 20_000;
 /** Stop waiting for reply confirmation while native message and MVU processing continue. */
 export const REPLY_CONFIRMATION_TIMEOUT_MS = 180_000;
+/** No chat file holds this slug, so a native save under it is refused until a read replaces it. */
+const OPENING_RELOAD_INTEGRITY = 'daoyuan-opening-reload-pending';
 
 function parseHost<T>(boundary: readonly (string | number)[], schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value, {
@@ -143,24 +145,31 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
     if (!settings.world_names.includes(name)) return null;
     return parseHost(['worldbook'], worldbookSchema, await host.readWorldbook(scope, name));
   };
-  const setMetadata = (metadata: OpeningCapture['metadata']) => {
+  const setMetadata = (metadata: OpeningCapture['metadata'], removed: readonly string[] = []) => {
     // Keep later native saves from restoring stale metadata. Preserve live
-    // display-only fields; the opening writer may remove its own binding.
+    // display-only fields; the opening writer may remove its own binding and
+    // the fields whose deletion it saves.
     host.updateChatMetadata((live) => {
       if (!Object.hasOwn(metadata, 'world_info')) delete live.world_info;
+      for (const key of removed) if (!Object.hasOwn(metadata, key)) delete live[key];
       Object.defineProperties(live, Object.getOwnPropertyDescriptors(metadata));
     });
+  };
+  const completedOpening = () => {
+    const message = parseHost(['chatState', 'chat'], hostListSchema, host.readChatState().chat)[0];
+    const memory = openingMemoryMessageJsonSchema.safeParse(message);
+    const parsed = openingMessageSchema.safeParse(memory.success ? memory.data : undefined);
+    const completion = openingCompletionCodec.safeDecode(parsed.success ? parsed.data.extra?.[OPENING_OWNERSHIP_KEY] : undefined);
+    return completion.success ? completion.data.data : null;
+  };
+  const finishedOnPage = () => {
+    try { return completedOpening() !== null; }
+    catch { return false; }
   };
   return {
     sourceWindow: host.window, setMetadata, identifyTarget: () => currentChat().target, capture, readChat, readWorldbook,
     mvuReplyReady: () => hasMvuReplyData(parseHost(['chatState', 'chat'], hostListSchema, host.readChatState().chat)[1]),
-    completedOpening: () => {
-      const message = parseHost(['chatState', 'chat'], hostListSchema, host.readChatState().chat)[0];
-      const memory = openingMemoryMessageJsonSchema.safeParse(message);
-      const parsed = openingMessageSchema.safeParse(memory.success ? memory.data : undefined);
-      const completion = openingCompletionCodec.safeDecode(parsed.success ? parsed.data.extra?.[OPENING_OWNERSHIP_KEY] : undefined);
-      return completion.success ? completion.data.data : null;
-    },
+    completedOpening,
     unbindOpeningWorldbook: async (scope: HostOperationScope, name: string, assertTarget: () => void): Promise<void> => {
       // Clearing a chat binding saves the page's chat metadata without a revision check.
       // The opening commit clears its own binding when it saves the opening message.
@@ -223,12 +232,31 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
     appendReply: async (scope: HostOperationScope, text: string, extra: z.infer<typeof jsonObjectSchema>): Promise<void> => {
       await host.createAssistantMessage(scope, text, extra, { timeoutMs: REPLY_CONFIRMATION_TIMEOUT_MS });
     },
-    saveChat: async (scope: HostOperationScope, metadata?: OpeningCapture['metadata']): Promise<void> => {
-      if (metadata) setMetadata(metadata);
+    saveChat: async (scope: HostOperationScope, metadata?: OpeningCapture['metadata'], removed?: readonly string[]): Promise<void> => {
+      if (metadata) setMetadata(metadata, removed);
       await host.saveChat(scope);
     },
     chatChanged: (scope: HostOperationScope, listener: () => void): void => { host.onChatChanged(scope, listener); },
-    reload: (scope: HostOperationScope): Promise<void> => host.reloadChat(scope),
+    reload: async (scope: HostOperationScope): Promise<void> => {
+      // A native reload whose read fails leaves the page empty, then saves the
+      // card greeting under the page's integrity slug, which the server accepts.
+      // Only a successful read replaces the page's header and its slug, so
+      // until then the server refuses any save from this page.
+      let original: unknown;
+      host.updateChatMetadata((live) => {
+        original = live.integrity;
+        live.integrity = OPENING_RELOAD_INTEGRITY;
+      });
+      try { await host.reloadChat(scope); }
+      finally {
+        // A reload that never cleared the page still holds the verified chat.
+        host.updateChatMetadata((live) => {
+          if (live.integrity !== OPENING_RELOAD_INTEGRITY || !finishedOnPage()) return;
+          if (original === undefined) delete live.integrity;
+          else live.integrity = original;
+        });
+      }
+    },
     exclusive: (scope: HostOperationScope, key: string, work: () => Promise<void>): Promise<void> => host.exclusive(scope, key, work),
   };
 }
