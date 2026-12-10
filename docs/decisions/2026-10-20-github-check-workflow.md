@@ -4,7 +4,7 @@
 >
 > Runner amendment (2026-12-08): [Run Check on GitHub-hosted runners and narrow the pre-commit suites](./2026-12-08-hosted-check-and-related-pre-commit.md) replaces the self-hosted runner, its caches and the single job (items 2–4), and pre-commit now runs `check:related`.
 >
-> Amends [Retire automatic GitHub Quality in favor of a local push gate](./2026-07-27-secretless-ci-quality-gate.md). Current owner: [project structure](../architecture/project-structure.md#12-verification-and-invariants).
+> Amends the 2026-07-27 decision to retire automatic GitHub Quality in favor of a local push gate. Current owner: [project structure](../architecture/project-structure.md#12-verification-and-invariants).
 
 ## Context
 

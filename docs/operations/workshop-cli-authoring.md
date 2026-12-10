@@ -57,10 +57,6 @@ pnpm -s daoyuan workshop package next-version --target production \
 Registry reads enumerate available published packages. Dashboard reads include
 unpublished work and expose the record identities used by next-version creation.
 Read both ownership scopes when maintaining all packages as an administrator.
-The paged dashboard route and administrator editing of other authors' MODs
-require their corresponding Workshop server release. A target still running the
-older dashboard route cannot serve `package list --authoring`; deploy the current
-server through the normal authorized release flow before using that command.
 
 `package get` pins each partition to one exact version. Inspect
 `relationsComplete` and the artifact's `relations.truncated` before treating the
@@ -149,17 +145,6 @@ the reset. It never chooses a newer release or rebases lineage. After failure or
 interruption, read the draft and diff before retrying; do not adopt a new
 revision just to repeat the reset. A normal version/dependency update and
 publication can subsequently complete the same work item.
-
-The CLI plan retains the complete bounded pre-reset diff and its truncation
-metadata. Apply sends `POST /workshop/api/drafts/{draftId}/reset` using the new
-current-only v1 command `{ schemaVersion: 1, data: { packageRecordId,
-expectedReleaseId, expectedRevision } }`; the route supplies `draftId`.
-This request is not persisted or queued and has no historical writer or reader.
-The response's v1 data contains `draftId`, `packageRecordId`, `releaseId`,
-`revision`, `changed` and `payloadBytes`. Apply saves `reset.json` with before,
-saved result and after evidence, and requires complete zero-diff readback against
-the reviewed baseline. The target must have this server operation deployed
-through the normal authorized release flow before reset can apply.
 
 ## Review and publication
 

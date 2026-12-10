@@ -168,12 +168,12 @@ Before merging code that can show a user a failure or fail a background run:
    failure logger), and its client keeps the ID and the Ray ID
    (`readFailureIdHeader`, `readRayIdHeader`) and shows the ID in the copied
    diagnostics.
-7. A surface that shows the failure copies the
+5. A surface that shows the failure copies the
    [canonical report](#copied-report-and-per-failure-send) and, when it blocks
    the user, offers the per-failure send under the same ID.
-5. Expected outcomes (cancellation, domain rejections, cache misses, user
+6. Expected outcomes (cancellation, domain rejections, cache misses, user
    permission) stay out of error-level reports and spans.
-6. A test proves the record, the header and, where the path reports to Sentry,
+7. A test proves the record, the header and, where the path reports to Sentry,
    the serialized event's `daoyuan.*` tags. Workshop test configurations run
    with the capturing reporter of `@daoyuan/workshop-observability/testing`
    installed, as production installs one on every entry: it writes nothing to
@@ -490,9 +490,7 @@ no SDK and can be used by browser-safe Registry code. Workshop's
 `platform/observability/client` loader still owns lazy SDK initialization. HTTP adapters forward diagnostics without adding console
 output. A rejected Workshop data fetch keeps its original error and records the
 path without its query, milliseconds until rejection and whether `pagehide`
-fired while it was pending. Production download-count rejections matched
-client-canceled invocations: reloads during a pending read, and reads still
-pending on the server after about 15 s. A later UI report reuses the same diagnostic ID and logs once; remote
+fired while it was pending. A later UI report reuses the same diagnostic ID and logs once; remote
 capture and local logging are deduplicated separately. Wiki modal asset failures
 belong to the existing UI diagnostic hook, which includes the resource identity;
 the HTTP reader preserves the cause without reporting ahead of that owner.
@@ -501,9 +499,7 @@ the facade delivers them to Wiki's existing consented reporter at the final fail
 boundary. A rejected fetch also records its endpoint (the fixed path without its
 `/api/auth` segment, which Sentry scrubs), milliseconds until rejection and whether
 `pagehide` fired while it was pending; it never records queries, bodies or cookies.
-Production rejections reached the Worker and got 200 while the embedding host was
-replacing the iframe, so these facts separate teardown from transport loss. Both
-adapters take the timing and `pagehide` facts from `@daoyuan/monitoring/request-lifetime`
+Both adapters take the timing and `pagehide` facts from `@daoyuan/monitoring/request-lifetime`
 and keep their own endpoint form, cancellation and failure classification. A diagnostic callback cannot alter authentication state or its response.
 Cancellation, permission rejection and successful cookie/DPoP fallback stay silent.
 Wiki Auth 503 responses carry the server's diagnostic UUID in
@@ -554,86 +550,33 @@ These details never enter the
 public HTTP failure envelope.
 
 Tavern host timeouts retain the host method, configured timeout and measured elapsed
-time. A host read or write that fails before its deadline keeps its original error
-and gains the same host method, `hostPhase: settled-with-error`, deadline and
-elapsed time, plus the owned bridge requests (`reads`: endpoint and phase
-`awaiting-response`, `downloading-body`, `reading-body`, `settled` or `failed`) that a
-timeout already records. A streamed body also reports its declared size,
-encoding, SillyTavern's `X-Response-Time` (`serverMs`), the bytes received and the times its last chunk arrived, its download
-finished and its parse finished; a timeout adds `timerLagMs`, how late its timer
-fired, which separates a blocked page from a stalled host. The Workshop page's
-host-read rows keep their earlier shape and report a streamed body as `reading-body`;
-the full rows reach the Scripts-side report. Controller reports name the Installation Ledger as `read` (with
-installation ID, revision and counts), `no-installation` or `not-read`, so a
-Ledger that was never obtained is not reported as an empty installation. Apply
-reports list each write with `confirmed`, `not-submitted`,
-`conflict-not-applied` or `unknown`, plus a completion of `not-submitted`,
-`confirmed`, `partial-confirmed`, `partial-unknown` or `unknown`; a timeout or
-lost response after submission is `unknown`, never "not written". `confirmed`
-needs every planned write submitted; confirmed writes followed by a stop before
-the rest (for example a session close) are `partial-confirmed`. Final
-verification is `not-reached`, `unreadable`, `mismatch`, `uncomparable` or
-`session-invalidated`, with the readback slot when one was compared. Readback
-differences of two strings also give the first differing UTF-16 index, so equal
-lengths are not read as equal content. Target-materialization Regex identity
-rejections carry Console/Sentry-only evidence: the check, the Ledger's recorded
-ID, the compared ID and every captured character Regex with those IDs, and the
-field names that differ for a local collision. Those IDs and the failed entry's
-marker are listed in `tavern_workload` under `focused` for each Regex scope,
-whatever their size: up to 16 per scope, ID matches ahead of marker-only
-matches, with an omitted count. `focus.regexIdsNotFound` names IDs absent from
-every readable scope, counted before that cap. The same Ledger, write, completion,
-verification and failed-host-read facts reach the Workshop page in host message
-v8, as the failure's `evidence` (writes and owned requests
-capped at 16 with omitted counts; a section that fails its schema is sent as
-`omitted` with its issue count). The page's notice, copied report (`Tavern …`
-lines) and Sentry error context use them: a `partial-confirmed` completion is the
-`partially-written` outcome and the `partial` `workshop.outcome` tag, while
-`partial-unknown` and `unknown` stay `unknown`. A v7 host or a lost terminal
-leaves the evidence unavailable, never empty. Host HTTP failures retain the method, pathname, elapsed time and response
-status when available. Controller reports use the same final stage/field/reason
-as the iframe failure, and include `partial` and capture coverage. Coverage explains
-which environment values were not read; an empty list or `null` must not be treated
-as proof that the host has no extensions or runtime. Both events keep the same
-`workshop.action_id` and their own exception stacks.
+time; a timeout adds `timerLagMs`, how late its timer fired, which separates a
+blocked page from a stalled host. Controller reports name the Installation Ledger
+as `read`, `no-installation` or `not-read`, so a Ledger that was never obtained is
+not reported as an empty installation. Apply reports list each write and a
+completion; a timeout or lost response after submission is `unknown`, never "not
+written". `confirmed` needs every planned write submitted; confirmed writes
+followed by a stop before the rest (for example a session close) are
+`partial-confirmed`. Readback differences of two strings also give the first
+differing UTF-16 index, so equal lengths are not read as equal content. The same
+facts reach the Workshop page as the failure's `evidence`: a `partial-confirmed`
+completion is the `partially-written` outcome and the `partial`
+`workshop.outcome` tag, while `partial-unknown` and `unknown` stay `unknown`. A v7
+host or a lost terminal leaves the evidence unavailable, never empty. Coverage
+explains which environment values were not read; an empty list or `null` must not
+be treated as proof that the host has no extensions or runtime. Both events keep
+the same `workshop.action_id` and their own exception stacks.
 
 Selected-detail and Tavern apply-planning Worker replies carry the originating
-exception as that bounded text, within the same build/session; it stays in the
-private Worker reply and is never sent in a Tavern apply plan. The browser maps
-it to the displayed failure through `cause`. An unexpected failure is recorded
-once in the Worker's Console (`local-preview.worker detail projection` or
-`tavern.worker apply planning`), and its reply carries that record's
-`failureId`. The page reuses it for its own Console record and the Sentry
-`workshop.failure_id` tag, and an apply action's copied report states it, so the
-two runtimes' records share one ID. The selected-detail failure panel offers no
-copied report. An expected plan rejection is recorded only by the page. Structured
-clone keeps none of an Error's own fields, so a plan-invalid
-reply also carries the rejected package/entry `subject` and bounded `evidence` as
-explicit fields. `WorkshopTavernApplyPlanError` holds them as its own properties,
-so the event's error context, the action notice and the copied report show the
-same reason, subject and evidence. The notice renders the reason and subject with
-the preflight overlay's own messages, states that SillyTavern was not modified,
-and is retryable only when the rejection reflects release evidence or body state
-that a new check can load; other rejections direct the user to read the
-character again. Copied Tavern action reports add an `Outcome` line that
-follows the same facts as the displayed guidance; a plan rejection is recorded
-with `outcome: not_submitted`. Regex identity evidence names the check, the
-Installation Ledger's recorded ID, the signed release's preferred ID, every
-captured candidate with its position and Workshop claims, and where else the
-recorded ID appears by scope, with omitted counts. It compares a single
-candidate's body with the signed body field by field and never by length.
-Inventory evidence lists missing, unexpected and duplicated entry IDs, and the
-entries whose kind differs, so an inventory with equal IDs and counts is still
-explained entry by entry; inputs that were never obtained are named as
-unavailable, not empty. Evidence stays within 8 observations and 16 entry IDs
-per list, and IDs are cut at 128 characters. Evidence that fails its schema is
-never sent partially: the rejection still arrives with `evidenceOmission` (the
-evidence kind, issue count and failing schema paths, never values), which the
-error context and the copied report (`Evidence: … omitted`) state. The preflight
-overlay shows the same comparison beside the reason in en and zh: Ledger,
-signed and observed Regex IDs, expected and found entry counts, missing,
-unexpected, duplicated and kind-differing entries (four IDs per fact, the rest
-counted), order differences and inputs not yet loaded. Wiki framework
+exception as bounded text; it stays in the private Worker reply and is never sent
+in a Tavern apply plan. An unexpected failure is recorded once in the Worker's
+Console, and its reply carries that record's `failureId`, which the page reuses
+for its own Console record and the Sentry `workshop.failure_id` tag, so the two
+runtimes' records share one ID. An expected plan rejection is recorded only by
+the page, with `outcome: not_submitted`. Inputs that were never obtained are named
+as unavailable, not empty. Evidence that fails its schema is never sent
+partially: the rejection still arrives with `evidenceOmission`, which the error
+context and the copied report state. Wiki framework
 request errors produce the same original exception in Workers Logs and Sentry,
 with the route pattern and method as context. Every Wiki server failure also
 carries one `failureId` in its log and the matching `wiki.failure_id` Sentry tag,
@@ -660,7 +603,7 @@ Workshop use the same `@daoyuan/monitoring/tracing` entry for application operat
 `traceOperation(name, operation)` accepts a fixed business name, waits until the
 promise settles and preserves its result or original rejection. Package-internal
 conditional imports select Cloudflare's native `tracing.enterSpan()` under the
-`workerd` condition. Vercel and Node tooling use the default implementation;
+`workerd` condition. Node tooling uses the default implementation;
 selecting Cloudflare app adapters alone does not load Worker-only APIs into Node.
 Business modules do not import providers or native Span types.
 Unexpected Cloudflare operation failures set span status to `error` and record the
@@ -783,23 +726,17 @@ December 2026 and a local workerd check:
   step name or argument.
 - A native `Worker exceeded memory limit.` log and a Workers Issue with the same
   `$metadata.requestId`.
-- **Every log the invocation wrote before it ended.** A Script Review Workflow
-  invocation that ended with `exceededMemory` on December 3 still carries its
-  earlier `script_review.classifier_call` record.
+- **Every log the invocation wrote before it ended.**
 - **Co-residence only by timing.** No log, Tail Worker event or trace names the
-  isolate. Ending an isolate ends all of its invocations at once: on December 3
-  at 06:53:57.822 UTC a publication Workflow `run` ended with `exceededMemory`
-  and its in-flight `WorkshopPublicationStepEntrypoint.runStep` (12 s CPU) ended
-  `canceled` at the same millisecond. A shared end time is strong evidence but
-  not proof, and work that finished earlier, for example a request that filled
+  isolate. Ending an isolate ends all of its invocations at once. A shared end
+  time is strong evidence but not proof, and work that finished earlier, for example a request that filled
   an isolate cache, leaves no such trace. `exceededCpu` and `exceededWallTime`
   end only the one invocation; the rest of the isolate keeps running.
 - **No heap figure.** In workerd `process.memoryUsage()` returns zeros, and
   `performance.memory` and `measureUserAgentSpecificMemory()` do not exist, so a
   heap watermark cannot be recorded. Memory per operation is measured offline,
   as #705 and #707 did.
-- Traces fill the gap only when sampled: Production samples 10%, and the
-  December 3 publication termination has no spans.
+- Traces fill the gap only when sampled: Production samples 10%.
 
 **Entry wrappers.** Every Worker export runs its invocations through the app's
 entry wrapper (see the [contract](#failure-reporting-contract)), so a Durable
@@ -850,11 +787,8 @@ invocations it is running:
   callback reaches the Worker over RPC, outside the async context of the `run`
   that declared it (checked in workerd), so each step binds its identity with
   `markWorkflowStep`.
-- Fetch invocations write no start record: Workers Logs already has their URL,
-  and one record per request would add about 2.8 million Workers Logs events a
-  week across the Wiki and Workshop. They are still listed as in flight until
-  their Response is returned. The week to December 8 had about 5,000 background
-  invocations, plus one start record per executed Workflow step.
+- Fetch invocations write no start record: Workers Logs already has their URL.
+  They are still listed as in flight until their Response is returned.
 - `traceOperation`, and through it `runFailurePhase`, lists the application
   operation each invocation is running. No log is written for it.
 - Every failure record carries `invocation`: the isolate ID and age, the
@@ -1108,7 +1042,6 @@ The `workshop.failure` identity fields are not interchangeable:
 Workers Logs adds the invocation (`$workers.requestId`), script version
 (`$workers.scriptVersion.id`) and, for sampled invocations, trace and span IDs.
 The Sentry `release` is the same Worker version ID (`CF_VERSION_METADATA.id`).
-Background records written before this format used `requestId` for business IDs.
 Filter by its structured subsystem, operation, phase and failure ID. Warning-level
 records remain warnings; error/fatal records use `console.error`. Sentry still
 receives only the existing filtered application-error events, with the same
@@ -1166,13 +1099,12 @@ scheduled invocation fails. Expected domain rejections and missing
 images write nothing; client cancellation and recovered work are `console.warn`
 so Workers Issues tracks only `console.error` failures.
 
-Since the reporting-core change of December 2026 every record written with an
-error carries `exception` and `invocation` even when its owner spread no
-runtime facts, a record without an owner stage takes the error's recorded phase
-or innermost Effect span, and the field `app` is new. A Cron pass, alarm or RPC
-call that throws an error no owner recorded writes `wiki_entry_failure` with the
-entry's `operation` and `trigger`. The catalog pointer, its binding and the page
-refresh entrypoint now run under the Wiki Sentry options too; a page refresh
+Every record written with an error carries `exception` and `invocation` even
+when its owner spread no runtime facts, and a record without an owner stage
+takes the error's recorded phase or innermost Effect span. A Cron pass, alarm or
+RPC call that throws an error no owner recorded writes `wiki_entry_failure` with
+the entry's `operation` and `trigger`. The catalog pointer, its binding and the
+page refresh entrypoint run under the Wiki Sentry options too; a page refresh
 the framework answers with another status than 204 rejects with
 `WikiPageRefreshRejected` (`reason: unexpected_status`, `status`).
 
@@ -1188,7 +1120,7 @@ entrypoint run under `withSentry`, so uncaught exceptions are captured. The
 errors that the framework turns into 500 responses, with the method and route
 pattern (never the concrete path, whose query can carry OAuth codes) as context
 and, for a Server Component error, the render digest its route error screen
-shows (see [server-rendered errors](#server-rendered-errors)). On Vercel no server Sentry client is initialized, so capture is a no-op there.
+shows (see [server-rendered errors](#server-rendered-errors)).
 
 `logWikiServerWarning` writes each `console.warn` record. One of them is a
 count rather than a failure: every 503 the Wiki answers for unusable published
@@ -1198,19 +1130,8 @@ record with the same `failureId`.
 
 ### Wiki Dataset publication signals
 
-Publication lag, Workflow failure and the Wiki's 503 rate use the records
-above and no further destination. The Workshop publication Workflow writes one
-`wiki.publication_run` info record per finished run, with the time from the
-run's request to its end as `lagMs`, and `workshop.failure` warnings for a run
-an operator should look at: `observe_wiki_publication_lag` when the scheduled
-reconciliation had to publish or a requested run took longer than the Wiki's
-360-second freshness bound, and `observe_wiki_publication_without_search`. A
-failed run is a `workshop.failure` error named after its task; a run that
-could not be created is `start_wiki_publication`. The Wiki counts its 503s
-with `wiki_dataset_unavailable`. The
-[Wiki Dataset runbook](./wiki-datasets.md#signals) lists each record's fields,
-the filters to read them with and what to do, and the
-[coverage inventory](./observability-coverage.md) their owners.
+The [Wiki Dataset runbook](./wiki-datasets.md#signals) owns the publication lag,
+Workflow failure and 503 records, their fields and filters.
 
 ### Notification Worker failures
 
@@ -1226,13 +1147,9 @@ carries it as `failureId` in its response frame.
 
 Wiki owner reports preserve default exception grouping and add app/runtime,
 event, operation and stage. Identical transport messages from rendering,
-notification sockets and Auth therefore retain their separate owners. The
-October 25 dashboard fingerprint rule for the exact `Network connection lost.`
-message predates this code-owned policy. When deploying it, read back and remove
-that redundant rule if it overrides the SDK fingerprint, preserving unrelated
-rules; this is a separate authorized settings change. Historical mixed groups
-remain historical evidence, and a group created by the new fingerprint is not
-by itself a new regression. Attribute each retained event by its owner and
+notification sockets and Auth therefore retain their separate owners. Historical
+mixed groups remain historical evidence, and a group created by the new
+fingerprint is not by itself a new regression. Attribute each retained event by its owner and
 producer release before resolving it.
 
 See the [workflow coverage matrix](./observability-coverage.md) for per-workflow
@@ -1268,26 +1185,9 @@ or business outcome separately: a rendered fallback, HTTP 503 or successful
 retry does not identify the original cause. Exception/log duplicates and retained
 group totals are not independent incidents or user counts.
 
-This maintained index carries the references from
-[#309](https://github.com/1zumIQ/abyss-of-the-dao/issues/309). The linked issues
-retain dated event IDs, native groups, hypotheses and acceptance evidence; their
-historical provider observations are not assertions about the current deployment.
-
-| Failure boundary | Owning records and interpretation |
-| --- | --- |
-| Notification Actor overload, SQLite memory, storage and instance failures | [#266](https://github.com/1zumIQ/abyss-of-the-dao/issues/266). Historical Wiki Actor failures remain distinct from the current dedicated Notification Worker and its socket path. Match Actor and public-request evidence before attributing recovery. |
-| Notification RPC compatibility | [#310](https://github.com/1zumIQ/abyss-of-the-dao/issues/310) owns historical `SharedFeedActor.unreadTargets`; that RPC is retired. Its disposition does not resolve Actor storage or overload. |
-| Wiki browser/catalog, Auth and RSC transport | [#264](https://github.com/1zumIQ/abyss-of-the-dao/issues/264), [#121](https://github.com/1zumIQ/abyss-of-the-dao/issues/121), [#122](https://github.com/1zumIQ/abyss-of-the-dao/issues/122), [#87](https://github.com/1zumIQ/abyss-of-the-dao/issues/87) and [#119](https://github.com/1zumIQ/abyss-of-the-dao/issues/119). Preserve teardown/cancellation separately from a server or upstream failure. |
-| Wiki Redis and image sources/transformations | [#118](https://github.com/1zumIQ/abyss-of-the-dao/issues/118), [#321](https://github.com/1zumIQ/abyss-of-the-dao/issues/321) and [#322](https://github.com/1zumIQ/abyss-of-the-dao/issues/322). Rankings/readiness, source headers/body and image transformations have separate failure phases. |
-| Response Store regeneration, lookup and storage | [#123](https://github.com/1zumIQ/abyss-of-the-dao/issues/123) owns historical Workshop failures; [#325](https://github.com/1zumIQ/abyss-of-the-dao/issues/325) owns Wiki Preview R2 publication. Neither implies the same root cause. [#81](https://github.com/1zumIQ/abyss-of-the-dao/issues/81) covers expected cold misses and [#80](https://github.com/1zumIQ/abyss-of-the-dao/issues/80) retention; neither suppresses genuine store failures. |
-| Registry artifact/current-snapshot storage | [#311](https://github.com/1zumIQ/abyss-of-the-dao/issues/311), with historical user report [#31](https://github.com/1zumIQ/abyss-of-the-dao/issues/31). Preserve upstream unavailable/500 and deadline as distinct mechanisms. Browser descriptor transport belongs to [#265](https://github.com/1zumIQ/abyss-of-the-dao/issues/265); batched ReleaseDocument capture belongs to [#324](https://github.com/1zumIQ/abyss-of-the-dao/issues/324). |
-| Registry metadata maintenance and publication recovery | [#326](https://github.com/1zumIQ/abyss-of-the-dao/issues/326) owns the historical maintenance blockage. Publication fixes and scoped Preview recovery evidence are [#407](https://github.com/1zumIQ/abyss-of-the-dao/issues/407), [#408](https://github.com/1zumIQ/abyss-of-the-dao/issues/408) and [#410](https://github.com/1zumIQ/abyss-of-the-dao/issues/410). A blocked wrapper is not its provider/publication cause. Inspect Queue depth through metrics; never use Queue preview, peek or pull for diagnosis. |
-| Tavern host reads, persistence and apply outcomes | [#35](https://github.com/1zumIQ/abyss-of-the-dao/issues/35), [#318](https://github.com/1zumIQ/abyss-of-the-dao/issues/318), [#319](https://github.com/1zumIQ/abyss-of-the-dao/issues/319), [#306](https://github.com/1zumIQ/abyss-of-the-dao/issues/306), [#26](https://github.com/1zumIQ/abyss-of-the-dao/issues/26), [#30](https://github.com/1zumIQ/abyss-of-the-dao/issues/30) and [#320](https://github.com/1zumIQ/abyss-of-the-dao/issues/320). Host body stalls, JSON/marker compatibility and recovery after a confirmed write remain separate. Scripts controller/materialization rejection is not a Worker storage failure. |
-| Wiki browser compatibility and rendering | [#314](https://github.com/1zumIQ/abyss-of-the-dao/issues/314) and [#316](https://github.com/1zumIQ/abyss-of-the-dao/issues/316). Recursion and DOM insertion failures have no established common cause; a normal Chromium run does not prove the historical incident fixed. |
-| Preview database constraints | [#312](https://github.com/1zumIQ/abyss-of-the-dao/issues/312) records a completed Preview migration. Keep schema drift separate from Response Store R2 failures. |
-| Managed Data Studio SQL | [#88](https://github.com/1zumIQ/abyss-of-the-dao/issues/88) records the `_cf_METADATA.key` / `SQLITE_AUTH` provider limitation, not notification workload failure. |
-| Expected authoring, policy, routing and scan outcomes | Stale revisions, package-work/upload conflicts, managed identity rejection and handled security probes keep their specific response contracts. A high-risk scan classification is not evidence of a vulnerability; change the classification only when its actual contract is wrong. |
-| Diagnostic completeness and producer releases | [#162](https://github.com/1zumIQ/abyss-of-the-dao/issues/162) owns cross-boundary diagnostic outcomes; [#270](https://github.com/1zumIQ/abyss-of-the-dao/issues/270) owns event release/commit/deploy attribution and resolution. [#268](https://github.com/1zumIQ/abyss-of-the-dao/issues/268) and [#269](https://github.com/1zumIQ/abyss-of-the-dao/issues/269) retain cause grouping and duplicate-report ownership. |
+[#309](https://github.com/1zumIQ/abyss-of-the-dao/issues/309) indexes the issues
+that own each failure boundary. Inspect Queue depth through metrics; never use
+Queue preview, peek or pull for diagnosis.
 
 Route new telemetry to the existing functional issue when producer, mechanism and
 call path match. Group duplicate native records by those facts rather than wrapper

@@ -1,14 +1,6 @@
 # @daoyuan/auth
 
-Current ownership of this package; [project structure](../../docs/architecture/project-structure.md#6-shared-packages) holds the repository rules and indexes every package README.
-
-## Owned capability
-
-browser-safe contracts/coordinator, the external-auth host bridge, the shared pseudonymous consumer-subject key, and server session/principal/DPoP verifier primitives; the Wiki issuer and consumer: runtime config schemas, session Cookies and tokens, Discord OAuth and callback pages, DPoP consumer attempts, grants and tokens, embed session grants, external embed attempts, their Redis repositories over a supplied store opener, and the Auth client provider. The provider hands its settings and sign-in prompt state to a `Dialogs` component the delivery supplies; the Wiki App owns the dialogs it renders there (`apps/wiki/src/app/composition`), so this package has no UI dependency.
-
-## Explicit entry examples
-
-`/contracts`, `/browser`, `/external-auth-host`, `/consumer-subject/config`, `/session/config`, `/session/server`, `/server/principal`, `/server/dpop-consumer`, `/wiki/client`, `/wiki/config`, `/wiki/session`, `/wiki/discord-oauth`, `/wiki/dpop-consumer`, `/wiki/embed-session`, `/wiki/external-embed`
+Current ownership of this package; [project structure](../../docs/architecture/project-structure.md#6-shared-packages) holds the repository rules.
 
 ## Wire lineages
 

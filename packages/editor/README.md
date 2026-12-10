@@ -1,14 +1,6 @@
 # @daoyuan/editor
 
-Current ownership of this package; [project structure](../../docs/architecture/project-structure.md#6-shared-packages) holds the repository rules and indexes every package README.
-
-## Owned capability
-
-content editor draft change model: entry, section and asset changes, section size limits, Tavern JSON import, blank and quick-character drafts, basic package metadata and the shared authoring command and error contracts; localized local entry checks and reusable editor components (the accessible sortable list and keyword chips) with their messages; authoring read models and contracts, server authoring queries, commands and repositories, the Draft storage and slice repositories, and the dashboard, create and editor workbench views
-
-## Explicit entry examples
-
-`/domain/*`, `/ui/local-validation`, `/ui/messages`, `/ui/components/*`, `/authoring/domain`, `/authoring/domain/*`, `/authoring/server/*`, `/authoring/ui/*`, `/drafts`, `/drafts/*`
+Current ownership of this package; [project structure](../../docs/architecture/project-structure.md#6-shared-packages) holds the repository rules.
 
 ## Wire lineages
 

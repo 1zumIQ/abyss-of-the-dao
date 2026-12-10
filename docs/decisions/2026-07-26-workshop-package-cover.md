@@ -1,6 +1,6 @@
 # ADR: Add public PackageRelease cover images
 
-> Status: Accepted. D-001 through D-031 are confirmed. D-022 supersedes D-012/D-013; D-030 supersedes D-003 encoding differences and D-010's lossy profile; D-031 supersedes D-009/D-017 directory geometry.
+> Status: Accepted.
 >
 > Date: 2026-07-26
 >
@@ -28,10 +28,6 @@ The optional image resource is exactly `assets/cover.webp`.
 
 Do not select/copy/derive from existing draft assets. Authors separately upload the same original for portrait/cover if desired; small duplicate cost avoids derivation relationships.
 
-### D-003: Historical cover-only lossy encoding, superseded by D-030
-
-Originally ordinary images used `lossless: true, effort: 6` and covers `quality: 90, effort: 6`, sharing orientation correction, longest edge 4096, no upscaling, metadata stripping, and caps. D-030 removed the distinct cover profile/normalizer.
-
 ### D-004: Use stable fallback
 
 Without explicit cover, select the first image by binary `assetId` ascending. Without any image, generate a UI-only title placeholder. Authors do not edit ordering.
@@ -52,10 +48,6 @@ Directory and publisher lists share one projection/fallback. Package/exact-relea
 
 Stable packageId chooses colors and title-derived inline SVG. No Blob/draft/submission/manifest/ReleaseDocument/Index/resource-count changes. The visible title remains identity/search/accessibility authority; SVG is decorative.
 
-### D-009: Historical top 16:9 card geometry, superseded by D-031
-
-The original full-width top slot used centered cover fit and no crop/focus data. Current cards are horizontal/compact; the lasting principle is presentation-only cropping without asset-identity changes.
-
 ### D-010: Keep covers ordinary reusable assets
 
 Except reserved-path mutation/thumbnail priority, a cover uses ordinary lossless preview/count/publication/reference cleanup. Character/README/CSS may reference it. Separate upload limits creation, not later reuse. No cover-only resource type/visibility/permission field.
@@ -63,18 +55,6 @@ Except reserved-path mutation/thumbnail priority, a cover uses ordinary lossless
 ### D-011: Use a compact horizontal editor row
 
 Show small 16:9 final-WebP preview, path/dimensions/bytes, upload/replace, and remove actions. Reuse popup/drag-drop upload without permanent large dropzones or library selection. Confirm removal and explain reference cleanup; narrow screens reflow the same controls.
-
-### D-012: Historical release reprojection, superseded by D-022
-
-The initial plan retained history and generated new Registry projections. The pre-launch data-reset premise removed that migration requirement.
-
-### D-013: Historical absence of the cover path, superseded by D-022
-
-The initial premise only excluded existing cover paths; D-022 required all draft images and historical releases to be cleared before launch.
-
-### D-014: Historical upload-intent purpose, superseded by D-030
-
-The original profile distinction required persisted upload `purpose: "asset" | "cover"` before final attach paths were known. Normalize used this server fact; attach checked path/purpose; legacy missing values migrated to asset. Purpose never entered assets/manifest. D-030 removed this field and profile distinction.
 
 ### D-015: Project only the chosen thumbnail into Registry
 
@@ -106,10 +86,6 @@ Use `placeholder="blur"` with trusted explicit blurDataURL, rather than blank/sh
 
 Generate an orientation-correct full-frame longest-edge roughly 10px preview from the actual image in the same normalization operation. Cloudflare Images binding and local Sharp provide/validate equivalent outputs. Freeze bounded metadata with private normalized/release assets; no separate object/path/reference/cleanup. Index copies only selected thumbnail LQIP, without downloading images again at publication/request time.
 
-### D-022: Historical pre-launch image and release cleanup
-
-Before enabling this feature, maintainers were required to clear all existing draft images and historical releases. Therefore no scanning/backfill/historical LQIP/bootstrap was implemented. This was an explicit operations prerequisite, never automatic application behavior or continuing authority to erase data. It superseded D-012/D-013.
-
 ### D-023: Encode all LQIP as WebP
 
 Longest edge at most 10px, quality 70, `data:image/webp;base64,...`; Sharp effort 6, Cloudflare equivalent contract. WebP preserves transparency without a separate branch.
@@ -130,10 +106,6 @@ Null is legal only when there are no images. Selected assets with missing/invali
 
 Private same-origin preview relies on browser Auth Cookies, so bypass the server optimizer there. This local exception never applies to public cards, which retain quality 75 and the Workshop optimizer.
 
-### D-028: Historical unchanged ordinary normalizer version, superseded by D-030
-
-The original premise reused `sharp-static-webp-v1` for ordinary images while new metadata guaranteed LQIP and the cleared dataset excluded older missing-LQIP objects. Covers originally had a distinct token. D-030 replaced this split.
-
 ### D-029: Display explicit-cover state only in the editor
 
 Show whether the reserved cover exists, with localized empty-state/fallback explanation. Do not present an automatically chosen ordinary image as an explicitly configured cover.
@@ -149,10 +121,6 @@ Reserved-path mutations, submission closure, and thumbnail selection own cover s
 Orientation correction and no-upscale full-frame resizing precede lossless encoding. Sharp uses inside, Cloudflare scale-down; main/LQIP dimensions must match full-frame projection or fail normalization. No crop rectangles/focus/aspect/portrait-landscape derivatives in upload/draft/submission/release/Registry.
 
 Each surface owns its existing centered cover-fit container: editor 16:9, author list 4:3, public/publisher compact-card responsive left media. Geometry changes cannot change bytes or other surfaces. This decision preserves current UI structure/CSS/copy/responsiveness/appearance.
-
-### Historical note: Compact monograms replaced two-line title placeholders
-
-An earlier top-slot SVG displayed two decorative title lines and mistakenly reused D-030's number. Current compact cards use a decorative first-character monogram; body title owns full text/accessibility/search. Historical layout has no current decision ID or UI contract.
 
 ## Considered options
 

@@ -1,14 +1,6 @@
 # @daoyuan/i18n
 
-Current ownership of this package; [project structure](../../docs/architecture/project-structure.md#6-shared-packages) holds the repository rules and indexes every package README.
-
-## Owned capability
-
-supported `en`/`zh` locales, request negotiation, internal locale paths, translation/interpolation, durable browser preference and React context
-
-## Explicit entry examples
-
-`/core`, `/middleware`, `/routing`, `/browser`, `/react`
+Current ownership of this package; [project structure](../../docs/architecture/project-structure.md#6-shared-packages) holds the repository rules.
 
 ## Wire lineages
 

@@ -4,7 +4,7 @@
 >
 > Date: 2026-07-19
 >
-> Amendment: [Secretless CI quality gate](./2026-07-27-secretless-ci-quality-gate.md) supersedes the original restriction on GitHub Actions/remote blocking gates. Vitest, test layering and provider-test boundaries remain valid; the later 2026-10-20 amendment below retires Workflow Local World.
+> Amendment: [Hosted Check](./2026-12-08-hosted-check-and-related-pre-commit.md) supersedes the original restriction on GitHub Actions/remote blocking gates. Vitest, test layering and provider-test boundaries remain valid; the later 2026-10-20 amendment below retires Workflow Local World.
 >
 > Amendment (2026-10-20): [Retiring the Workshop Vercel target](./2026-10-20-retire-workshop-vercel-target.md) removes the WDK Local World suite of sections 3–5 together with `test:workflow`. Workshop runs three suites: Resolver, unit (including direct orchestration and operation tests), and Cloudflare Workers.
 >

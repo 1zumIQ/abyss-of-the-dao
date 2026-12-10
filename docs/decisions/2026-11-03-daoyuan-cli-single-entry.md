@@ -9,8 +9,8 @@
 > Specification: [Unified DaoYuan CLI](../compose/spec/workshop-cli-operator-authority.md).
 >
 > Amends: [Unify deployment, acceptance and release in one CLI](./2026-11-02-workshop-cli-operator-authority.md),
-> decision 1 (scope), decision 2 (where operations live) and the rejected
-> "All-in-one general CLI" alternative.
+> its scope and where operations live (now in [the specification](../compose/spec/workshop-cli-operator-authority.md) §2)
+> and its rejected "All-in-one general CLI" alternative.
 >
 > Amended by: [Every `daoyuan` command is one capability](./2026-11-03-daoyuan-cli-capabilities.md),
 > which replaces decisions 2–4: owner adapters, `owners.ts` and the
