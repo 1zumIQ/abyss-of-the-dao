@@ -108,6 +108,7 @@ function requireSynchronous<Value>(value: MaybePromise<Value>): Value {
   if (isPromiseLike(value)) {
     // The asynchronous operation has already started. Observe a rejection even
     // though this caller cannot await its result.
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- the TypeError below reports this misuse; the rule's own rejection has no caller to receive it
     void Promise.resolve(value).catch(() => undefined);
     throw new TypeError('Synchronous rule execution cannot accept a Promise');
   }
