@@ -111,6 +111,7 @@ function report(root: Root, operation: string, error: unknown, diagnostics?: Hos
   }
   try {
     reporter(failure);
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A reporter that throws cannot report itself; the failure still reaches the caller that handles it.
   } catch {
     // Reporting never replaces the failure the caller is handling.
   }
@@ -130,6 +131,7 @@ function createScope(root: Root, operation: string, parent?: HostOperationScope)
     child: (childOperation: string) => createScope(root, childOperation, scope),
     defer: (release: () => void) => {
       if (ended) {
+        // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The operation already ended and its outcome is decided; a late release only clears a timer or listener it no longer needs.
         try { release(); } catch { /* A release cannot fail the ended operation. */ }
         return () => undefined;
       }
@@ -145,6 +147,7 @@ function createScope(root: Root, operation: string, parent?: HostOperationScope)
       for (const release of [...releases].reverse()) {
         try {
           release();
+          // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Releases clear timers and remove listeners, including host emitters' unsubscriptions; one that throws must not keep the remaining resources alive or change how the scope ended.
         } catch {
           // Every owned resource is still released.
         }
