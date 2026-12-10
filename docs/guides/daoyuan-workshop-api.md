@@ -208,12 +208,12 @@ interface WorkshopEntryIndexEnvelopeV1 {
 - `workshopOrigin` is the snapshot's canonical HTTP(S) origin.
 - `packageDisplayName` is the signed mod/DLC title, distinct from entry display name.
 - `primaryKeys` are the physical managed Worldbook entry's literal primary keys:
-  at most 256 strings, each at most 4096 UTF-16 code units. Values are returned
+  at most 1024 strings, each at most 16384 UTF-16 code units. Values are returned
   unchanged; callers trim/remove empty/deduplicate only according to their needs.
 - `revision` is an opaque positive integer scoped to the same API identity for
   metadata equality. It is not a timestamp, persistent cross-page/reinstallation
   key or ordering signal.
-- At most 4096 entries appear in stable identity order, without duplicate
+- At most 10240 entries appear in stable identity order, without duplicate
   `packageId + version + entryId`. Envelope, entries and nested arrays are frozen.
 
 A valid character with no publishable entries resolves `entries: []`; there is

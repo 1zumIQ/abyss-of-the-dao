@@ -172,14 +172,13 @@ takes the runner from `useEffectRunner()` when a component creates it.
 ## Entries that stay Effect-free
 
 Loaders and bridge clients whose bundle is a few kilobytes do not import
-Effect. Today: the Term Widget loader and the Tavern host-operations kernel it
-loads, and the Sentry bridge client. They take a `TimerPort` from
+Effect. They take a `TimerPort` from
 `@daoyuan/effect-kit/timer-port`, defaulting to `systemTimers`, and their
 `module-boundaries.ts` entry closure lists `effect` under `forbiddenPackages`.
 Code that arms a timer in another realm (a host page, a display window)
 defaults to `windowTimers(thatWindow)` from the same entry, so the timer lives
 and dies with the window it belongs to.
-Add an entry to this list only with a measured bundle size.
+Add `effect` to an entry's `forbiddenPackages` only with a measured bundle size.
 
 ## Tests
 
@@ -219,25 +218,8 @@ comment.
 
 ## Lint
 
-Lint keeps finished work finished ([native linting](./native-linting.md#effect-migration-ratchets)
-has the details):
-
-- `daoyuan-effect/no-barrel-import`: never `from 'effect'`, in any file.
-- `daoyuan-effect/run-through-kit`: no `Effect.run*` or `ManagedRuntime`
-  outside the kit and tests.
-- `daoyuan-effect/no-patched-time`: no Vitest fake timers or `vi.setSystemTime`.
-- `daoyuan-errors/no-silent-swallow`: no empty or comment-only `catch`, no
-  rejection handler that returns nothing, in production code.
-- `daoyuan-errors/explained-effect-discard`: `Effect.ignore`, or a `catch*`
-  handler that only returns `Effect.void`, needs a comment directly above it
-  saying why losing the failure is correct.
-- `daoyuan-effect/no-raw-timers`: no platform timers in workspace source. The
-  few files that keep one are listed by name
-  ([where it applies](./native-linting.md#where-no-raw-timers-applies)).
-
-The fake-timer and swallow rules accept each workspace's existing violations,
-counted in its `lint-baseline.json`. When you remove violations, run
-`pnpm lint:baseline` to lower the counts; lint fails until you do.
+Lint keeps finished work finished; [native linting](./native-linting.md#effect-migration-ratchets)
+lists the rules and their baselines.
 
 ## Checks
 
