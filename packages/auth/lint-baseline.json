@@ -1,8 +1,0 @@
-{
-  "daoyuan-errors/no-silent-swallow": {
-    "src/browser/default-adapters.ts": 7,
-    "src/browser/facade.ts": 4,
-    "src/external-auth-host/index.ts": 2,
-    "src/session/server/index.ts": 1
-  }
-}
