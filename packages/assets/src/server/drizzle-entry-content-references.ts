@@ -5,15 +5,26 @@ import { scheduleAssetGcCleanup } from '@daoyuan/database/workshop/cleanup-outbo
 import {
   workshopDraftEntryContentReferences,
   workshopPrivateImageObjects,
+  workshopProfileUsage,
   workshopReleaseEntryContentReferences,
   workshopSubmissionEntryContentReferences,
   workshopValidationSnapshotEntryContentReferences,
 } from '@daoyuan/database/workshop/schema';
 import type { EntryContentSourceV1, WorkshopEntryResourceKind } from '@daoyuan/domain/entry-content/resource';
-import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  exists,
+  inArray,
+  isNotNull,
+  isNull,
+  sql,
+} from 'drizzle-orm';
 import { v7 as uuidV7 } from 'uuid';
 
 import { ENTRY_RESOURCE_KIND, entryContentObjectHeldByReadyUpload, entryUuid } from './drizzle-entry-content-primitives';
+import { lockMaintenanceLedgers } from './drizzle-persistence-primitives';
 import { transitionDisposablePrivateImageToPendingDelete } from './private-image-gc-transition';
 
 /** One entry's resource binding, as an owner's references record it. */
@@ -141,5 +152,67 @@ export async function insertFrozenEntryContentReferences(
     case 'release':
       await transaction.insert(workshopReleaseEntryContentReferences)
         .values(rows.map((row) => ({ ...row, releaseId: owner.releaseId })));
+  }
+}
+
+/**
+ * A formal release takes over the Regex/script objects of its package that
+ * releases reference: each object leaves its owner's private quota once, the
+ * first time, and the platform retains it from then on. A Draft that reuses
+ * it later is charged nothing. The caller holds the package lock and has
+ * recorded the release's references in this transaction.
+ */
+export async function retainReleasedEntryContentObjects(
+  transaction: WorkshopDatabaseTransaction,
+  input: Readonly<{ packageRecordId: string; retainedAt: Date }>,
+): Promise<void> {
+  const releasedByThePackage = exists(transaction.select({ value: sql`1` }).from(
+    workshopReleaseEntryContentReferences,
+  ).where(and(
+    eq(
+      workshopReleaseEntryContentReferences.privateObjectId,
+      workshopPrivateImageObjects.privateObjectId,
+    ),
+    eq(workshopReleaseEntryContentReferences.packageRecordId, input.packageRecordId),
+  )));
+  const unretained = and(
+    eq(workshopPrivateImageObjects.packageRecordId, input.packageRecordId),
+    eq(workshopPrivateImageObjects.state, 'active'),
+    isNull(workshopPrivateImageObjects.quotaReleasedAt),
+    isNull(workshopPrivateImageObjects.releaseRetainedAt),
+    releasedByThePackage,
+  );
+  const owners = await transaction.selectDistinct({
+    ownerProfileId: workshopPrivateImageObjects.ownerProfileId,
+  }).from(workshopPrivateImageObjects).where(unretained);
+  if (owners.length === 0) return;
+
+  // Shared maintenance order: the package, then its owners' usage rows.
+  const ledgers = await lockMaintenanceLedgers(
+    transaction,
+    [input.packageRecordId],
+    owners.map(({ ownerProfileId }) => ownerProfileId),
+  );
+  const retained = await transaction.update(workshopPrivateImageObjects).set({
+    releaseRetainedAt: sql`greatest(${workshopPrivateImageObjects.createdAt}, ${input.retainedAt})`,
+    updatedAt: sql`greatest(${workshopPrivateImageObjects.updatedAt}, ${input.retainedAt})`,
+  }).where(unretained).returning({
+    ownerProfileId: workshopPrivateImageObjects.ownerProfileId,
+    byteLength: workshopPrivateImageObjects.byteLength,
+  });
+
+  const creditedBytes = new Map<string, number>();
+  for (const { ownerProfileId, byteLength } of retained) {
+    creditedBytes.set(ownerProfileId, (creditedBytes.get(ownerProfileId) ?? 0) + byteLength);
+  }
+  for (const [ownerProfileId, bytes] of creditedBytes) {
+    const usage = ledgers.get(ownerProfileId);
+    if (!usage || usage.unpublishedPrivateBlobBytes < bytes) {
+      throw new Error('Workshop released entry content could not leave its owner quota');
+    }
+    await transaction.update(workshopProfileUsage).set({
+      unpublishedPrivateBlobBytes: usage.unpublishedPrivateBlobBytes - bytes,
+      updatedAt: sql`greatest(${workshopProfileUsage.updatedAt}, ${input.retainedAt})`,
+    }).where(eq(workshopProfileUsage.profileId, ownerProfileId));
   }
 }
