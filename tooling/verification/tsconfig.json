@@ -9,6 +9,8 @@
     "change-surface",
     "ci-plan",
     "code-health",
+    "commit-message",
+    "docs",
     "effect-rules",
     "error-causes",
     "frozen-fixtures",

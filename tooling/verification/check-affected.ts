@@ -107,6 +107,8 @@ export function skippedInput(
 
 const scriptless = '<NONEXISTENT>';
 const verification = '@daoyuan/verification';
+/** The documentation suite takes about two seconds, so a commit that edits Markdown runs it. */
+const documentationTask = `${verification}#test:repo-docs`;
 /** Files Vitest relates to tests through the import graph. */
 const moduleFile = /\.(?:[cm]?[jt]sx?|vue|css|json)$/u;
 /** Files that change how a workspace's suites run, whatever imports them. */
@@ -136,7 +138,8 @@ export function isRelatableFile(file: string): boolean {
  * run still needs what its task depends on, such as built data, so Turbo
  * runs those dependencies first. Verification's suites read the whole
  * repository rather than import it; they run whole when Verification itself
- * changed and are otherwise left to the pre-push gate.
+ * changed and are otherwise left to the pre-push gate, except the
+ * documentation suite, which also runs when a Markdown file changed.
  */
 export function relatedPlan(changedFiles: readonly string[], selected: readonly DryRunTask[]): RelatedPlan {
   const byId = new Map(selected.map((task) => [task.taskId, task]));
@@ -147,7 +150,8 @@ export function relatedPlan(changedFiles: readonly string[], selected: readonly 
     if (task.command === scriptless || (task.dependents ?? []).length > 0) continue;
     const own = changedFiles.filter((file) => file.startsWith(`${task.directory}/`));
     if (task.package === verification) {
-      if (own.length > 0) whole.add(task.taskId);
+      const documents = task.taskId === documentationTask && changedFiles.some((file) => file.endsWith('.md'));
+      if (own.length > 0 || documents) whole.add(task.taskId);
       else deferred.push(task.taskId);
       continue;
     }
