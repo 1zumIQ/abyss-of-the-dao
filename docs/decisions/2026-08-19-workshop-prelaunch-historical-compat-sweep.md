@@ -4,7 +4,7 @@
 >
 > Workshop launched on 2026-08-30. [Post-launch compatibility](./2026-08-30-workshop-post-launch-compatibility.md) supersedes this policy. This historical cleanup does not authorize deletion of shipped readers, reuse of schema versions, or Production rebaseline.
 >
-> Sources: [schema evolution](../architecture/schema-evolution.md), [database canonicalization](./2026-08-13-workshop-database-consolidation-rebaseline.md), [Local Preview retirement](./2026-08-18-rebaseline-local-preview-worker-protocol.md), and [orphan integrity functions](./2026-08-19-workshop-integrity-orphan-functions.md).
+> Sources: [schema evolution](../architecture/schema-evolution.md), and [database canonicalization](./2026-08-13-workshop-database-consolidation-rebaseline.md).
 >
 > The final database identity is owned by [single baseline](../compose/spec/workshop-database-single-baseline.md). D6's maintenance HTTP control plane was later removed completely by the [Registry metadata queue](./2026-08-27-workshop-registry-metadata-queue.md).
 
