@@ -1,3 +1,4 @@
+import { rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 import { runCommand } from '@daoyuan/cli/command';
@@ -5,9 +6,10 @@ import { developmentPort } from '@daoyuan/config/development-ports';
 
 import {
   assertCloudflareDevelopmentArtifact,
+  relocateCloudflareArtifactConfig,
 } from '../deployment/providers/cloudflare';
 import { cloudflareDevelopmentEnvironment } from '../environment/cloudflare-environment';
-import { withCloudflareDevelopmentVariablesFile } from '../environment/cloudflare-development-runtime';
+import { withCloudflareDevelopmentVariables } from '../environment/cloudflare-development-runtime';
 
 const projectRoot = resolve(import.meta.dirname, '../..');
 const monorepoRoot = resolve(projectRoot, '../..');
@@ -23,31 +25,36 @@ async function main(): Promise<void> {
     [resolve(projectRoot, 'tooling/build/prepare-cloudflare-source.ts')],
     { cwd: projectRoot, environment },
   );
-  await runCommand(
-    resolve(projectRoot, 'node_modules/.bin/vinext'),
-    ['build'],
-    { cwd: projectRoot, environment },
-  );
-  await assertCloudflareDevelopmentArtifact(projectRoot);
-  await withCloudflareDevelopmentVariablesFile(
-    resolve(projectRoot, 'dist/server/.dev.vars'),
-    environment,
-    async () => {
-      await runCommand(
-        resolve(projectRoot, 'node_modules/.bin/wrangler'),
-        [
-          'dev',
-          '--config',
-          'dist/server/wrangler.json',
-          '--host',
-          '127.0.0.1',
-          '--port',
-          port,
-        ],
-        { cwd: projectRoot, environment },
-      );
-    },
-  );
+  try {
+    await runCommand(
+      resolve(projectRoot, 'node_modules/.bin/vinext'),
+      ['build'],
+      { cwd: projectRoot, environment },
+    );
+  } finally {
+    // The Vite plugin can copy a source .dev.vars into its build output.
+    await rm(resolve(projectRoot, 'dist/server/.dev.vars'), { force: true });
+  }
+  const generatedConfig = await assertCloudflareDevelopmentArtifact(projectRoot);
+  const config = relocateCloudflareArtifactConfig(projectRoot, generatedConfig);
+  await withCloudflareDevelopmentVariables(environment, async (configPath) => {
+    await writeFile(configPath, JSON.stringify(config), { encoding: 'utf8', mode: 0o600 });
+    await runCommand(
+      resolve(projectRoot, 'node_modules/.bin/wrangler'),
+      [
+        'dev',
+        '--config',
+        configPath,
+        '--persist-to',
+        'dist/server/.wrangler/state',
+        '--host',
+        '127.0.0.1',
+        '--port',
+        port,
+      ],
+      { cwd: projectRoot, environment },
+    );
+  });
 }
 
 void main().catch((error: unknown) => {
