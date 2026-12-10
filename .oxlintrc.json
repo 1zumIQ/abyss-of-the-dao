@@ -283,13 +283,18 @@
     },
     {
       "files": [
+        "apps/*/src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
+        "packages/*/src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
         "packages/effect-kit/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
+        "tooling/*/src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
         "tooling/daoyuan-ops-cli/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
         "tooling/dev/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"
       ],
       "excludeFiles": [
         "**/*.test.{js,jsx,mjs,ts,tsx,mts,cts}",
-        "**/*.spec.{js,jsx,mjs,ts,tsx,mts,cts}"
+        "**/*.spec.{js,jsx,mjs,ts,tsx,mts,cts}",
+        "apps/*/src/**/testing/**",
+        "packages/*/src/**/testing/**"
       ],
       "rules": {
         "daoyuan-effect/no-raw-timers": "error"
@@ -297,9 +302,15 @@
     },
     {
       "files": [
+        "apps/wiki/src/platform/providers/cloudflare/wiki-datasets.ts",
+        "apps/workshop/src/platform/cloudflare-queue-api.ts",
+        "packages/applause/src/client/client-store-contract.ts",
+        "packages/auth/src/browser/default-adapters.ts",
+        "packages/editor/src/authoring/ui/state/draft-editor-provider.tsx",
         "packages/effect-kit/src/timer-port.ts",
         "tooling/daoyuan-ops-cli/src/kernel/testing/fixture-operation.ts",
-        "tooling/daoyuan-ops-cli/src/kernel/testing/scripted-daoyuan.mjs"
+        "tooling/daoyuan-ops-cli/src/kernel/testing/scripted-daoyuan.mjs",
+        "tooling/response-store/src/cloudflare.ts"
       ],
       "rules": {
         "daoyuan-effect/no-raw-timers": "off"

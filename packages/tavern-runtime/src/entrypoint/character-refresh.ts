@@ -1,8 +1,7 @@
-import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
+import { windowTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
 
 import { connectTavernFrame } from '../host-operations/tavern-frame';
 import { WorkshopBootstrapError } from './bootstrap-error';
-import { pageTimers } from './page-timers';
 import { injectWindowModule } from '@daoyuan/embed/host/window-module';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -18,7 +17,7 @@ export type WorkshopTavernCharacterRefresh = (avatar: string) => unknown;
 export async function resolveWorkshopTavernCharacterRefresh(
   source: Window,
   target: Window,
-  timers: TimerPort = pageTimers(target),
+  timers: TimerPort = windowTimers(target),
 ): Promise<WorkshopTavernCharacterRefresh> {
   const nativeRefresh = connectTavernFrame(source).readCharacterRefresh();
   if (nativeRefresh.status === 'no-context') {

@@ -1,7 +1,5 @@
 /** @vitest-environment jsdom */
 
-import * as Effect from 'effect/Effect';
-import * as TestClock from 'effect/testing/TestClock';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 import { encodeDpopTokenExchangeError } from '@daoyuan/auth/contracts';
@@ -61,11 +59,6 @@ function createHarness(load?: (signal: AbortSignal) => Promise<string>, accessEr
 /** The virtual clock the bridge's read deadline runs on. */
 let clock: TestRunner;
 
-/** Sleeps still waiting on the virtual clock, such as a deadline nobody stopped. */
-function pendingSleeps(): number {
-  return clock.runner.runSync(TestClock.testClockWith((testClock) => Effect.sync(() => testClock.stateUnsafe().sleeps.length)));
-}
-
 beforeEach(() => { clock = makeTestRunner(); });
 afterEach(async () => {
   for (const dispose of disposals.splice(0)) dispose();
@@ -89,7 +82,7 @@ describe('Opening directory iframe bridge', () => {
     harness.send(request); await settle();
     expect(load).toHaveBeenCalledTimes(1);
     expect(harness.messages).toHaveLength(2);
-    expect(pendingSleeps()).toBe(0);
+    expect(clock.pendingSleeps()).toBe(0);
   });
 
   it('binds the parent source and first accepted origin while preserving correlation in responses', async () => {
@@ -122,7 +115,7 @@ describe('Opening directory iframe bridge', () => {
     expect(harness.messages).toHaveLength(1);
     second.resolve(directoryBytes); await settle();
     expect(harness.messages.at(-1)?.data).toEqual({ ...newRequest, type: 'result', directoryBytes });
-    expect(pendingSleeps()).toBe(0);
+    expect(clock.pendingSleeps()).toBe(0);
   });
 
   it('uses an existing gate to report access failure without fetching or repeatedly navigating', async () => {
@@ -136,7 +129,7 @@ describe('Opening directory iframe bridge', () => {
       { data: { type: 'ready' }, origin: '*' },
       { data: { ...request, type: 'error', code: 'unauthenticated', reason: 'access-gate' }, origin: parentOrigin },
     ]);
-    expect(pendingSleeps()).toBe(0);
+    expect(clock.pendingSleeps()).toBe(0);
   });
 
   it('keeps the current login shell after access is lost and does not retry the same request', async () => {
@@ -169,7 +162,7 @@ describe('Opening directory iframe bridge', () => {
     expect(harness.messages.at(-1)?.data).toEqual({ ...request, type: 'error', code: 'unavailable', reason: 'timeout' });
     pending.resolve(directoryBytes); await settle();
     expect(harness.messages).toHaveLength(2);
-    expect(pendingSleeps()).toBe(0);
+    expect(clock.pendingSleeps()).toBe(0);
   });
 
   it('aborts and removes the bridge listener on unmount without posting a stale result', async () => {
@@ -182,7 +175,7 @@ describe('Opening directory iframe bridge', () => {
     harness.send(loadMessage());
     await clock.advance(35_000);
     expect(harness.messages).toHaveLength(1);
-    expect(pendingSleeps()).toBe(0);
+    expect(clock.pendingSleeps()).toBe(0);
   });
 });
 

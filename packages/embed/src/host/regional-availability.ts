@@ -1,4 +1,4 @@
-import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
+import { windowTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
 
 import { findAccessibleParentWindow, isTavernChatWindow } from './parent-window';
 
@@ -26,14 +26,6 @@ type ProbeOptions = {
    */
   timers?: TimerPort;
 };
-
-function windowTimers(owner: Window): TimerPort {
-  return {
-    now: () => owner.performance.now(),
-    setTimeout: (callback, delayMs) => owner.setTimeout(callback, delayMs),
-    clearTimeout: (handle) => { owner.clearTimeout(handle as number); },
-  };
-}
 
 function httpUrl(value: string): URL | null {
   try {

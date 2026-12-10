@@ -1,4 +1,4 @@
-import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
+import { windowTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
 
 import { WorkshopBootstrapError } from './bootstrap-error';
 import {
@@ -35,7 +35,6 @@ import { resolveWorkshopTavernCharacterRefresh, type WorkshopTavernCharacterRefr
 import { createHostOperationScope } from '../host-operations/scope';
 import { workshopTavernFailureReporter } from '../runtime/console-diagnostics';
 import { showWorkshopBootstrapFailure } from './bootstrap-notice';
-import { pageTimers } from './page-timers';
 
 const CONTROLLER_READY_TIMEOUT_MS = 20_000;
 const CONTROLLER_LOAD_KEY = Symbol.for('@daoyuan/workshop/tavern/controller-load');
@@ -293,7 +292,7 @@ export async function bootstrapWorkshopTavern(
   }
 
   const page: WorkshopPage = targetWindow;
-  const timers = options.timers ?? pageTimers(page);
+  const timers = options.timers ?? windowTimers(page);
   const inspectPage = () => {
     const load = pendingLoad(page);
     if (load && !sameWorkshopTavernRegistration(load.registration, registration)) {

@@ -1,8 +1,7 @@
 import { classifyClipboardFailure, recordClipboardFailure, type ClipboardFailureReason } from '@daoyuan/ui/clipboard';
 import { termWidgetText } from '../../messages';
 import { z } from 'zod';
-import { systemTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
-import { windowTimers } from '../window-timers';
+import { systemTimers, windowTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
 import {
   concludePreviewDiagnostics,
   formatPreviewDiagnosticsReport,
