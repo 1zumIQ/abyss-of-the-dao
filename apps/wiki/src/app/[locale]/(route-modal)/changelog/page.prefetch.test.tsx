@@ -4,7 +4,6 @@ import { fireEvent, screen } from '@testing-library/react';
 import { renderWithNotificationOwner as render } from '@daoyuan/notifications/testing/notification-owner';
 import type { ReactNode } from 'react';
 import ChangelogPage from './page';
-import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { messages } from './_components/messages';
 
 vi.mock('./_components/ChangelogTimeline', () => ({ ChangelogTimeline: () => null }));
@@ -69,9 +68,7 @@ describe('Changelog route chrome', () => {
       'href',
       '/workshop',
     );
-    await flushPendingUpdates();
     fireEvent.click(screen.getByRole('button', { name: "Switch section: Changelog" }));
-    await flushPendingUpdates();
   });
 
   it('renders the page-owned header, directory and reader shell', async () => {

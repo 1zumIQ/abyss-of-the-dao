@@ -56,6 +56,7 @@ function useWikiCatalogResourceData<Data extends IdentifiedWikiCatalogData>(
     ) return;
     preloadedPathnameRef.current = pathname;
 
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A preload only warms the cache; the read that needs the resource fetches it again and shows its failure.
     void preload(pathname, fetcher).catch(() => undefined);
   }, [data, fetcher, pathname]);
 

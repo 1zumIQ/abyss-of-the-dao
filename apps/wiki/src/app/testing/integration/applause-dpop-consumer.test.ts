@@ -220,6 +220,8 @@ describe('DPoP protected applause resource verifier', () => {
 
 describe('Applause authentication diagnostics through runtime composition', () => {
   beforeEach(() => {
+    // The runtime-composed Applause handlers read the wall clock through @daoyuan/applause's
+    // default `now: () => new Date()`, which the DPoP proof's age is checked against; only a fake Date fixes it.
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW);
     vi.stubEnv('VERCEL_ENV', 'development');

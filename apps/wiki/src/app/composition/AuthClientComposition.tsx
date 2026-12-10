@@ -5,6 +5,7 @@ import { publicPathname } from '@daoyuan/i18n/routing';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { chromeMessages } from './chrome-messages';
 
+import * as Effect from 'effect/Effect';
 import dynamic from 'next/dynamic';
 import {
   useCallback,
@@ -32,6 +33,8 @@ import { useApplauseStore } from '@daoyuan/applause/client/provider';
 import { ApplauseAuthorizationProvider } from '@daoyuan/applause/client/ui-dependencies';
 import type { ApplauseAuthorizationBinding } from '@daoyuan/applause/client/store-contract';
 import { useToast } from '@daoyuan/ui/toast';
+import { useScopedEffect } from '@daoyuan/effect-kit/react';
+import { timerSleep } from '@daoyuan/effect-kit/timers';
 import { reportWikiAuthFailure } from './auth-failure-reporting';
 import { AuthPromptDialog } from './AuthPromptDialog';
 import { WikiNotificationProvider } from './WikiNotificationProvider';
@@ -117,10 +120,10 @@ function CatalogAuthDialogs({ isEmbed, settings, prompt }: AuthDialogsRenderProp
   const t = useTranslations(chromeMessages);
   const [settingsActivated, setSettingsActivated] = useState(false);
 
-  useEffect(() => {
+  // The dialog stays mounted once opened; it mounts in the task after the first open, off the click's frame.
+  useScopedEffect(() => {
     if (!settings?.open) return undefined;
-    const timer = window.setTimeout(() => setSettingsActivated(true), 0);
-    return () => window.clearTimeout(timer);
+    return timerSleep(0).pipe(Effect.andThen(Effect.sync(() => setSettingsActivated(true))));
   }, [settings?.open]);
 
   return (
