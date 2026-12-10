@@ -170,8 +170,10 @@ describe('DataFailure', () => {
       async function checkWithHeldSession() {
         const sessions = serveSessions(signedIn('session_a_0123456789'));
         const retry = stillUnauthorized();
+        const facade = createBrowserAuthFacade({ surface: 'workshop-top-level' });
+        const loads = vi.spyOn(facade, 'loadSession');
         const page = (failed: boolean) => (
-          <WorkshopBrowserAuthProvider createFacade={() => createBrowserAuthFacade({ surface: 'workshop-top-level' })}>
+          <WorkshopBrowserAuthProvider createFacade={() => facade}>
             {failed ? <DataFailure
               error={new WorkshopDataError('http', 'unauthorized', 401)}
               forbiddenDescription="This account cannot review content."
@@ -184,7 +186,13 @@ describe('DataFailure', () => {
         );
         const view = render(page(true));
         await waitFor(() => expect(sessions.reads()).toBe(2));
-        return { retry, sessions, closeFailure: () => view.rerender(page(false)) };
+        return {
+          retry,
+          sessions,
+          closeFailure: () => view.rerender(page(false)),
+          /** Settles once the facade has answered the forced read and the failure state has seen it. */
+          forcedLoadSettled: () => act(async () => { await loads.mock.results.at(-1)?.value; }),
+        };
       }
 
       it('retries the private read once after the session check reports loading', async () => {
@@ -198,13 +206,12 @@ describe('DataFailure', () => {
       });
 
       it('drops a held check once the failure state closes', async () => {
-        const { retry, sessions, closeFailure } = await checkWithHeldSession();
+        const { retry, sessions, closeFailure, forcedLoadSettled } = await checkWithHeldSession();
 
         closeFailure();
         sessions.answer(signedIn('session_a_0123456789'));
 
-        // The facade settles its read on a later task; the failure state is gone by then.
-        await act(() => new Promise((resolve) => { setTimeout(resolve, 0); }));
+        await forcedLoadSettled();
         expect(retry).not.toHaveBeenCalled();
       });
 

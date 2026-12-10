@@ -36,9 +36,8 @@ export function reportWorkshopTavernBridgeStartupFailure(
       type: 'startup-failed',
       reason,
     }), '*');
-  } catch {
-    // The host still bounds startup with its own deadline.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- this report only shortens the host's wait; the host still bounds startup with its own deadline
+  } catch {}
 }
 
 /**
@@ -72,7 +71,7 @@ export function startWorkshopTavernBridgeForDocument(
         reportWorkshopTavernBridgeStartupFailure('bridge-activation-failed');
       }
     },
-    // Loading already reported its failure.
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- loading already told the host why the bridge is unavailable
     () => undefined,
   );
 }

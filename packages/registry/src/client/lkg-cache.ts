@@ -162,6 +162,7 @@ export async function readWorkshopRegistryLkgBytes(
     const pointerResponse = await cache.match(cacheKey(trustDomain, 'pointer'));
     if (!pointerResponse) {
       // Recover objects left by a first-write crash before the pointer switch.
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- recovery is best effort: without a pointer the cache reads as empty either way
       await clearDedicatedCache(cache).catch(() => undefined);
       return null;
     }
@@ -198,6 +199,7 @@ export async function readWorkshopRegistryLkgBytes(
       await keepOnlyCurrentObjects(cache, trustDomain, pointer);
       return Object.freeze({ pointer, descriptorBytes, indexBytes });
     } catch {
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- an unreadable cache is not served whether or not clearing it succeeds; every LKG is verified again before use
       await clearDedicatedCache(cache).catch(() => undefined);
       return null;
     }

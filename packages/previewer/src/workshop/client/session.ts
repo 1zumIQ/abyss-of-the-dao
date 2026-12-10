@@ -18,12 +18,14 @@ import {
   WorkshopRegistrySnapshotUnavailableError,
   type WorkshopRegistrySnapshotFailureReason,
 } from '@daoyuan/domain/registry/consumer-failure';
-import {
-  cancelGlobalTimeout,
-  scheduleGlobalTimeout,
-  type TimeoutCanceller,
-  type TimeoutScheduler,
+import type {
+  TimeoutCanceller,
+  TimeoutScheduler,
 } from '@daoyuan/workshop-client/browser/timers';
+import { createLifetime, type Lifetime, type TimerSlot } from '@daoyuan/effect-kit/lifetime';
+import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { systemTimers } from '@daoyuan/effect-kit/timer-port';
+import { runnerOnTimers } from '@daoyuan/effect-kit/timer-runner';
 
 import {
   createEmptyWorkshopPreviewWorkerProjection,
@@ -172,9 +174,34 @@ type WorkshopPreviewSessionOptions = Readonly<{
   registryResources: WorkshopPreviewRegistryResourceBytesPort;
   lifecycleTarget?: WorkshopPreviewLifecycleTarget | null;
   createActionId?: () => string;
+  /** Runs the session's deadlines; tests pass a runner with a virtual clock. */
+  runner?: EffectRunner;
+  /**
+   * @deprecated Pass a `runner` instead. Without a `runner` it still
+   * schedules the session's deadlines, cancelled with `cancelTimeout` or the
+   * platform's own.
+   */
   scheduleTimeout?: TimeoutScheduler;
+  /** @deprecated See `scheduleTimeout`; alone, it cancels platform timers. */
   cancelTimeout?: TimeoutCanceller;
 }>;
+
+/**
+ * A caller that still passes the deprecated timers keeps them as the runner's
+ * clock; either one alone is paired with the platform's other half, as before.
+ */
+function legacyTimerRunner(options: WorkshopPreviewSessionOptions): EffectRunner | undefined {
+  const { scheduleTimeout, cancelTimeout } = options;
+  if (!scheduleTimeout && !cancelTimeout) return undefined;
+  return runnerOnTimers({
+    now: () => performance.now(),
+    setTimeout: (callback, delayMs) => (scheduleTimeout ?? systemTimers.setTimeout)(callback, delayMs),
+    clearTimeout: (handle) => {
+      if (cancelTimeout) cancelTimeout(handle as ReturnType<typeof setTimeout>);
+      else systemTimers.clearTimeout(handle);
+    },
+  });
+}
 
 const RELEASE_DOCUMENT_BATCH_DEADLINE_MS = 90_000;
 
@@ -463,8 +490,11 @@ export class WorkshopPreviewSession {
   readonly #registryResources: WorkshopPreviewRegistryResourceBytesPort;
   readonly #lifecycleTarget: WorkshopPreviewLifecycleTarget | null;
   readonly #createActionId: () => string;
-  readonly #scheduleTimeout: TimeoutScheduler;
-  readonly #cancelTimeout: TimeoutCanceller;
+  /** Closed by `dispose`, which interrupts every wait the session started. */
+  readonly #lifetime: Lifetime;
+  /** The deadline of the current ReleaseDocument batch, armed for its owner below. */
+  readonly #resourceDeadline: TimerSlot;
+  #resourceDeadlineOwner: AbortController | null = null;
   readonly #listeners = new Set<() => void>();
   readonly #pendingLocalPreviewDetails = new Map<
     string,
@@ -523,8 +553,8 @@ export class WorkshopPreviewSession {
       ? defaultLifecycleTarget()
       : options.lifecycleTarget;
     this.#createActionId = options.createActionId ?? uuidV4;
-    this.#scheduleTimeout = options.scheduleTimeout ?? scheduleGlobalTimeout;
-    this.#cancelTimeout = options.cancelTimeout ?? cancelGlobalTimeout;
+    this.#lifetime = createLifetime(options.runner ?? legacyTimerRunner(options) ?? liveRunner);
+    this.#resourceDeadline = this.#lifetime.slot();
   }
 
   getSnapshot = (): WorkshopPreviewWorkerViewState => this.#state;
@@ -871,12 +901,11 @@ export class WorkshopPreviewSession {
     const controller = new AbortController();
     this.#resourceAbortController?.abort();
     this.#resourceAbortController = controller;
-    const deadline = this.#scheduleTimeout(
-      () => controller.abort(
-        new WorkshopPreviewReleaseDocumentDeadlineError(),
-      ),
-      RELEASE_DOCUMENT_BATCH_DEADLINE_MS,
-    );
+    // Arming replaces the deadline of a batch this one superseded.
+    this.#resourceDeadlineOwner = controller;
+    this.#resourceDeadline.arm(RELEASE_DOCUMENT_BATCH_DEADLINE_MS, () => {
+      controller.abort(new WorkshopPreviewReleaseDocumentDeadlineError());
+    });
     let fetched: readonly Uint8Array[];
     try {
       try {
@@ -922,7 +951,10 @@ export class WorkshopPreviewSession {
         );
       }
     } finally {
-      this.#cancelTimeout(deadline);
+      if (this.#resourceDeadlineOwner === controller) {
+        this.#resourceDeadline.clear();
+        this.#resourceDeadlineOwner = null;
+      }
     }
     if (
       controller.signal.reason
@@ -1041,6 +1073,7 @@ export class WorkshopPreviewSession {
     this.#removeLifecycleRegistration();
     this.#resourceAbortController?.abort();
     this.#resourceAbortController = null;
+    this.#lifetime.close();
     this.#pending?.reject(new WorkshopPreviewSessionTerminatedError());
     this.#pending = null;
     this.#rejectAllLocalPreviewDetails(

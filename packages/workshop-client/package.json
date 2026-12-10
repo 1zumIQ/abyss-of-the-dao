@@ -58,11 +58,13 @@
   },
   "dependencies": {
     "@daoyuan/auth": "workspace:*",
+    "@daoyuan/effect-kit": "workspace:*",
     "@daoyuan/embed": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
     "@daoyuan/monitoring": "workspace:*",
     "@daoyuan/ui": "workspace:*",
     "@daoyuan/workshop-observability": "workspace:*",
+    "effect": "catalog:",
     "lucide-react": "catalog:",
     "next": "catalog:",
     "react": "catalog:",

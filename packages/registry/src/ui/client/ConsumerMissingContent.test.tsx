@@ -8,7 +8,6 @@ import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/f
 import { rememberSnapshotFailureUpload } from '@daoyuan/registry/client/snapshot-failure-upload';
 import { translate } from '@daoyuan/i18n/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { AppEntranceBootstrap, AppEntranceOverlay } from '@daoyuan/ui/app-entrance';
 import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -28,6 +27,9 @@ function startDocumentEntrance() {
   render(<AppEntranceOverlay brand="Daoyuan" label="Loading Daoyuan Workshop" stages={STAGES} />);
 }
 
+/** Lets the entrance judge the committed readiness reports, which it does on a microtask after the effects. */
+const settleEntrance = () => act(async () => {});
+
 /** App stylesheets select on this <html> attribute, so its values are a cross-package contract. */
 const appEntrance = () => document.documentElement.getAttribute('data-app-entrance');
 
@@ -42,7 +44,7 @@ describe('ConsumerMissingContent', () => {
     it('keeps the site preloader up', async () => {
       startDocumentEntrance();
       render(<ConsumerMissingContent checking />);
-      await flushPendingUpdates();
+      await settleEntrance();
 
       expect(appEntrance()).toBe('pending');
     });
@@ -60,10 +62,10 @@ describe('ConsumerMissingContent', () => {
     it('dismisses the site preloader and offers its retry', async () => {
       startDocumentEntrance();
       const view = render(<ConsumerMissingContent checking />);
-      await flushPendingUpdates();
+      await settleEntrance();
 
       view.rerender(<ConsumerMissingContent unavailable onRetry={vi.fn()} />);
-      await flushPendingUpdates();
+      await settleEntrance();
 
       expect(appEntrance()).toBe('dismissed');
       expect(screen.getByRole('button', { name: t('reload_public_directory') })).toBeInTheDocument();

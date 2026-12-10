@@ -5,7 +5,10 @@ import 'server-only';
 
 import { createHash } from 'node:crypto';
 
+import * as Effect from 'effect/Effect';
 import semver from 'semver';
+
+import { runServerEffect } from '@daoyuan/monitoring/effect';
 
 import {
   OPENING_DIRECTORY_MAX_CANONICAL_BYTES,
@@ -34,11 +37,22 @@ const plannedReleaseId = '018f0000-0000-7000-8000-000000000011';
 
 type Sample = Readonly<{ wallMs: number; cpuMs: number }>;
 
-async function fetchBytesWithinLimit(url: string, maxBytes: number): Promise<Uint8Array> {
+/** One read, its body included, within `READ_TIMEOUT_MS`. */
+function fetchBytesWithinLimit(url: string, maxBytes: number): Promise<Uint8Array> {
+  return runServerEffect(Effect.tryPromise({
+    try: (signal) => readBytesWithinLimit(url, maxBytes, signal),
+    catch: (cause) => cause,
+  }).pipe(Effect.timeoutOrElse({
+    duration: READ_TIMEOUT_MS,
+    orElse: () => Effect.fail(new Error(`Registry profile read timed out: ${url}`)),
+  })));
+}
+
+async function readBytesWithinLimit(url: string, maxBytes: number, signal: AbortSignal): Promise<Uint8Array> {
   const response = await fetch(url, {
     method: 'GET',
     redirect: 'error',
-    signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+    signal,
     headers: { Accept: 'application/json' },
   });
   if (!response.ok || !response.headers.get('content-type')?.startsWith('application/json')) {
