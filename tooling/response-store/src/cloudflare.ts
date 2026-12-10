@@ -1,8 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
+import * as Effect from 'effect/Effect';
 import { parse as parseJsonc } from 'jsonc-parser';
 import { z } from 'zod';
+
+import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 
 import type { CacheBucket, DeploymentSource } from '@daoyuan/response-store-tooling/retention';
 
@@ -93,24 +96,53 @@ async function readJsonBody(response: Response): Promise<unknown> {
   }
 }
 
+/** What a request rejects with when its deadline passes: the platform's own timeout failure. */
+function requestTimedOut(): DOMException {
+  return new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+}
+
 export function createCloudflareClient({
   accountId,
   token,
   fetch: fetchImplementation = fetch,
-}: Readonly<{ accountId: string; token: string; fetch?: typeof fetch }>): CloudflareClient {
+  runner = liveRunner,
+}: Readonly<{
+  accountId: string;
+  token: string;
+  fetch?: typeof fetch;
+  /** Runs each request's deadline; tests pass a runner with a virtual clock. */
+  runner?: EffectRunner;
+}>): CloudflareClient {
   const accountUrl = `${API_BASE_URL}/accounts/${encodeURIComponent(accountId)}`;
 
-  async function request(path: string, init: RequestInit = {}) {
+  /**
+   * One exchange under a deadline on the runner's clock, from sending the
+   * request to reading its body: when the deadline passes, the request's
+   * signal aborts the fetch or the stalled body, and the request rejects with
+   * a `TimeoutError`, as a platform timeout did.
+   */
+  function exchange(path: string, init: RequestInit): Promise<Readonly<{ response: Response; body: unknown }>> {
     const headers = new Headers(init.headers);
     headers.set('Authorization', `Bearer ${token}`);
-    const response = await fetchImplementation(`${accountUrl}${path}`, {
-      ...init,
-      headers,
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-    const body = await readJsonBody(response).catch((error: unknown) => {
-      throw new Error(`Cloudflare API ${init.method ?? 'GET'} ${path.split('?')[0]} failed: the response could not be read`, { cause: error });
-    });
+    const sent = Effect.tryPromise({
+      try: async (signal) => {
+        const response = await fetchImplementation(`${accountUrl}${path}`, { ...init, headers, signal });
+        const body = await readJsonBody(response).catch((error: unknown) => {
+          throw new Error(`Cloudflare API ${init.method ?? 'GET'} ${path.split('?')[0]} failed: the response could not be read`, { cause: error });
+        });
+        return { response, body };
+      },
+      // The request's failures stay as raised: the CLI prints their message and cause.
+      catch: (error) => error,
+    }).pipe(Effect.timeoutOrElse({
+      duration: REQUEST_TIMEOUT_MS,
+      orElse: () => Effect.fail(requestTimedOut()),
+    }));
+    return runPromise(sent, { runner });
+  }
+
+  async function request(path: string, init: RequestInit = {}) {
+    const { response, body } = await exchange(path, init);
     const parsed = envelopeSchema.safeParse(body);
     if (!response.ok || !parsed.success || !parsed.data.success) {
       const details = parsed.success && parsed.data.errors?.length

@@ -287,6 +287,16 @@ describe('daoyuan bin', () => {
  * holds, read each time something under it changes; records are replaced
  * atomically, so every read is whole.
  */
+/** Written into the watched directory to learn that the watch delivers changes. */
+const WATCH_ARMED = '.watch-armed';
+
+/**
+ * Resolves with the run's outcome once `matches` accepts it. The state is read
+ * only after the watch has delivered a change: macOS starts a watch's event
+ * stream after `watch` returns, so a write between an earlier read and that
+ * start would never be reported. The marker this writes after arming makes
+ * that first change; from then on every write is reported and read again.
+ */
 function runOutcomeOnceItShows(
   runsDirectory: string,
   matches: (record: Record<string, unknown>) => boolean,
@@ -294,9 +304,14 @@ function runOutcomeOnceItShows(
   return realpath(runsDirectory).then((directory) => new Promise((resolvePromise, reject) => {
     // macOS reports no changes under a symlinked path such as /var, so watch the real one.
     const watcher = watch(directory, { recursive: true }, () => { void check(); });
+    const fail = (error: unknown) => {
+      watcher.close();
+      reject(error as Error);
+    };
+    watcher.on('error', fail);
     const check = async () => {
       try {
-        const [id] = await readdir(runsDirectory);
+        const [id] = (await readdir(runsDirectory)).filter((name) => name !== WATCH_ARMED);
         if (id === undefined) return;
         const record = JSON.parse(await readFile(join(runsDirectory, id, 'outcome.json'), 'utf8')) as Record<string, unknown>;
         if (!matches(record)) return;
@@ -305,11 +320,10 @@ function runOutcomeOnceItShows(
       } catch (error) {
         // Not written yet: the next change in the directory reads it again.
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
-        watcher.close();
-        reject(error as Error);
+        fail(error);
       }
     };
-    void check();
+    writeFile(join(directory, WATCH_ARMED), '').catch(fail);
   }));
 }
 
