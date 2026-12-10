@@ -24,12 +24,9 @@ DAOYUAN_DISCORD_CLIENT_SECRET=<Discord application secret>
 APPLAUSE_CRON_TOKEN=<random internal revalidation credential>
 ```
 
-Historical Vercel uses `VERCEL_ENV`. Wiki and Workshop must use the same Redis
-authority and consumer subject secret for a given environment. For this release,
-stage the existing `APPLAUSE_IP_HMAC_SECRET` bytes under the new name; do not
-rotate the value or rederive account identities. Isolate namespaces and secrets
-across Production, Preview and Development. Production uses its
-own Discord Application; Preview/Development share a nonproduction Application.
+Wiki and Workshop must use the same Redis authority and consumer subject secret
+for a given environment. Isolate namespaces and secrets across Production,
+Preview and Development. Production uses its own Discord Application; Preview/Development share a nonproduction Application.
 Callbacks derive only from `DAOYUAN_AUTH_ORIGIN`, without query parameters.
 Register the exact scheme/host/port/path, with no wildcard. Request only `identify`,
 never guild-list permissions. Store credentials only in owning provider settings
@@ -41,14 +38,11 @@ describes repository configuration, not a readback of deployed Cron triggers.
 `scheduled()` sends `x-applause-cron-token` to
 `POST /api/cron/applause-revalidate`; only after validation does the route invalidate
 all Gallery version pages and ranking layouts. Missing token fails closed
-(skip/log and `403`) without affecting public pages. Historical Vercel has no Cron
-and relies on page revalidation, which is now one year for Gallery and rankings.
+(skip/log and `403`) without affecting public pages.
 
-Use `preview.daoyuan.mayuworld.com` for Preview OAuth. Cloudflare has no Vercel
-Deployment Protection; never put automation bypass tokens in OAuth URLs. Remove
-the unused historical `VERCEL_AUTOMATION_BYPASS_SECRET` from Vercel Preview.
-The auth origin must match callback and public DPoP origin; never derive it from
-Host, forwarded headers or rewritten internal URLs. Keep `.env*.local` untracked.
+Use `preview.daoyuan.mayuworld.com` for Preview OAuth. The auth origin must match
+callback and public DPoP origin; never derive it from Host, forwarded headers or
+rewritten internal URLs. Keep `.env*.local` untracked.
 Do not expose secrets, tokens, cookies, OAuth code/state or Discord IDs in commands,
 logs, screenshots, artifacts or documents. Missing auth/account secrets fail
 closed for login/quota/POST while public reads remain available; missing Redis
@@ -89,45 +83,9 @@ do not fabricate/print real cookies in a shell.
 
 ## Authenticated contracts
 
-Session reads return `authenticated:true`, profile, random `sessionKey` and fixed
-expiry without extending the cookie. Discord IDs, guilds and OAuth tokens must
-not appear in body, headers, URLs or BroadcastChannel. Logout clears primary and
-current top-level-partition embed sessions; it does not revoke Discord authorization.
-
-Quota GET/HEAD returns empty `204`, no Content-Type and:
-
-```text
-Date: <valid HTTP date>
-Cache-Control: private, no-store
-RateLimit: "applause-day";r=<0..200>;t=<1..86400>
-```
-
-Scoped `?characterId=<active id>` adds:
-
-```text
-RateLimit: "applause-day";r=<0..200>;t=<1..86400>, "applause-character-day";id=<characterId>;r=<0..80>;t=<1..86400>
-```
-
-The provider strips its CDN cache-control header before browser delivery. Quota
-never hits CDN/Runtime Cache, creates/renews/migrates no account-day key, and
-`Date + t` is within `1s` of the next Asia/Shanghai midnight. The remaining values
-are successful increments before soft admission thresholds (account 200,
-character 80), not request counts or hard caps; successful overshoot leaves `r=0`.
-Scoped requests require exactly one valid character ID; duplicates, empty/unknown
-IDs and other queries are `400`. Do not emit a misleading hard `RateLimit-Policy`
-or account identifier.
-
-Successful POST returns `200` with account and all requested character policies.
-Account/character `429` includes `Retry-After` and distinguishing policies with
-one reset time. Source `429`, `401/403/503` and WAF responses need not include them.
-POST uses a v2 `{ "schemaVersion": 2, "data": ... }` envelope with hard total
-request increment limit 100 and the existing five aggregate count fields.
-Readers retain legacy flat v1 during migration; new requests, responses and
-Runtime Cache values emit only v2. Ordinary short presses batch across characters
-at `1s` idle / `3s` maximum. Continuous presses and quota fallback stay single-
-character and flush on minimum remaining quota, release/cancel/stop or page
-lifecycle. Scoped-quota failure admits at most one batch of 80. Expired sessions
-produce `401`: roll back unconfirmed state, show expiry feedback and never retry.
+Session, quota and POST contracts belong to the
+[applause specification](../architecture/applause-counter-spec.md) and the
+[Discord authentication specification](../architecture/discord-auth-spec.md).
 
 ## Browser acceptance
 
@@ -243,15 +201,7 @@ curl --silent --show-error --fail-with-body --request POST \
 ```
 
 Decode `success = true`, then read back weekly/full. See the
-[Wiki runtime](../architecture/wiki-cloudflare-runtime.md). Historical Vercel
-normal invalidation and emergency deletion use, respectively:
-
-```bash
-vercel cache invalidate --tag applause-rankings:v2:preview
-vercel cache invalidate --tag applause-rankings:v2:production
-vercel cache dangerously-delete --tag applause-rankings:v2:preview --yes
-vercel cache dangerously-delete --tag applause-rankings:v2:production --yes
-```
+[Wiki runtime](../architecture/wiki-cloudflare-runtime.md).
 
 Run one target command only. Purges can stampede and are reserved for manual
 migration/emergency correction. Local Development waits 15s or restarts
@@ -277,7 +227,7 @@ The first command is a read-only plan that fails on drift; the second is the
 remote write. Both also accept `--zone-id <id>`. Cloudflare owns rules by stable
 ref and reads back after apply.
 
-The CLI covers Cloudflare only; the Vercel firewall synchronization was retired.
+The CLI covers Cloudflare only.
 
 An applause emergency stop command is Planned (`daoyuan waf emergency` accepts only
 `--ruleset artifact`). There is no documented fallback: agents stop and ask the
@@ -286,12 +236,8 @@ stage; verify identities/state/paths and unrelated config, then require a zero-d
 
 Before release, complete local docs/code/behavior/type/lint, the Cloudflare build
 and browser matrix; opt-in temporary Redis provider checks; verify rollback
-compatibility; read active WAF and separately authorize apply if needed. Append
-Vercel build/artifact verification only when `DAOYUAN_VERIFY_VERCEL=true` or the
-task explicitly targets Vercel. Explicit Vercel commands always run. Historical
-Vercel Wiki builds require nonempty `NEXT_PUBLIC_ASSET_CDN_BASE_URL`, without fallback from
-Cloudflare `DAOYUAN_ASSET_ORIGIN`. Release only to the selected environment,
-following its checked-in branch topology (`dev-cf` for Preview, `main-cf` for
+compatibility; read active WAF and separately authorize apply if needed. Release
+only to the selected environment, following its checked-in branch topology (`dev-cf` for Preview, `main-cf` for
 Production). Verify callback/cookies/namespaces/real embed/v1 lazy migration/WAF
 for the relevant target. Do not expose new endpoints before WAF or treat
 local/Preview results as Production acceptance.

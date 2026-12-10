@@ -305,6 +305,16 @@ describe('related gate plan', () => {
       .toEqual(['@daoyuan/verification#test:repo-tasks']);
   });
 
+  it('runs the documentation suite when a commit edits Markdown', () => {
+    const documentation = suite('verification', 'tooling/verification', { taskId: '@daoyuan/verification#test:repo-docs' });
+    const tasks = suite('verification', 'tooling/verification', { taskId: '@daoyuan/verification#test:repo-tasks' });
+
+    const plan = relatedPlan(['docs/operations/maintenance.md'], [documentation, tasks]);
+
+    expect(plan.whole).toEqual(['@daoyuan/verification#test:repo-docs']);
+    expect(plan.deferred).toEqual(['@daoyuan/verification#test:repo-tasks']);
+  });
+
   it('gives every runnable task the stage asked for exactly one of the three treatments', () => {
     const extension = fc.constantFrom('ts', 'tsx', 'json', 'css', 'sql', 'md', 'snap', 'config.ts');
     const names = ['schema', 'wiki', 'data', 'verification', 'previewer'] as const;

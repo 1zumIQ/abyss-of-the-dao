@@ -2,7 +2,7 @@
 
 > Status: Implemented. Date: 2026-08-13. The remote cutover was completed before Workshop launched on 2026-08-30.
 >
-> Amendment (2026-11-03): the `db:rebaseline:*` operators, their `env:run:*` wrapper and the PostgreSQL 17 operator verifier were deleted after use; the commands below are historical. `db:verify-rebaseline` still checks the baseline lineage.
+> Amendment (2026-11-03): the `db:rebaseline:*` operators, their `env:run:*` wrapper and the PostgreSQL 17 operator verifier were deleted after use. `db:verify-rebaseline` still checks the baseline lineage.
 >
 > Workshop is released. Rebaseline in this record is a completed pre-launch operation, not the current migration policy. Shipped SQL, journal, and snapshot lineage are immutable; append forward migrations under [post-launch compatibility](./2026-08-30-workshop-post-launch-compatibility.md).
 >
@@ -159,54 +159,6 @@ Verification has four layers: immutable source provenance; a reviewed per-object
 
 Relevant commands are `db:check`, `db:verify-rebaseline`, `db:verify-current-lineage`, `db:verify:pg17`, Workshop tests, root `pnpm check`, and both platform builds. Security verification covers enabled triggers, validated constraints, valid/ready indexes, invoker functions with fixed `search_path`, object owner/ACL/default privileges, and no accidental expansion of EXECUTE grants.
 
-## External cutover
-
-### 1. Fresh preflight and go/no-go
-
-Immediately before each environment operation, independently prove exact Neon database/role/session/journal identity, deployment and Workflow freeze, zero active writers/transactions/non-terminal work, full object inventories, and exact old/new artifact identities. Reauthenticate public Registry pointer/descriptor/Index/object ETag/hash/length and establish an actual reconstruction path. Preserve cleanup ledgers until external object disposal is complete. Verify author Validation and reviewer Publication retry entry points, permissions, and fences in the target environment, and have exact rollback commands and their operator ready before go/no-go.
-
-Empty-history adoption is not a backup for a business Registry: it cannot reconstruct publisher ownership, authoring snapshots, artifact ledger, and later generation facts. A nonempty Registry is no-go unless a separate canonical export/transform/import is designed and verified, or its exact destructive reset is separately authorized. Preview's 2026-08-14 preflight proved an empty package Index and environment-dedicated buckets; its exact R2 reset was separately authorized.
-
-Any uncertain writer freeze, identity/journal/catalog/role mismatch, unverified Registry reconstruction, or orphan-producing object disposal blocks reset.
-
-### 2. Fixed environment operator contract
-
-```sh
-# Read-only evidence and go/no-go for the explicit historical reset operation.
-pnpm workshop:db:rebaseline:preview --destructive-reset
-pnpm workshop:db:rebaseline:production --destructive-reset
-
-# Requires separate authorization for the exact environment.
-pnpm workshop:db:rebaseline:preview --destructive-reset --apply
-pnpm workshop:db:rebaseline:production --destructive-reset --apply
-```
-
-The thin entries fix their own Neon, Worker, Hyperdrive, Workflow, and R2 identities. Shared internal code is environment-neutral; there is no arbitrary destructive target CLI. Missing operation, old `--asset-in-place`, `--force`, dynamic resource names, glob buckets, or cross-environment overrides fail closed. Dry-run writes nothing and emits no credentials or full object-path inventory.
-
-Each run freshly checks the complete current journal/hash/waterline, catalog, target commit/tree/journal/manifest, live bindings/deployment/Workflow activity, connection/transaction activity, all table and external ledger counts/fingerprints, and complete cursor-paginated dedicated public/private bucket inventories. `quarantine/` is a logical private-bucket namespace. Exact current targets receive idempotent verification; other provisioned lineages require the full reset gates, without a guessed historical source matrix.
-
-Apply uses a versioned persisted control record, environment-unique session advisory lock, default read-only fence, and fresh-connection readback. Reject role-level read-only overrides. Its order is fixed:
-
-1. Rerun preflight immediately before action; acquire lock/control and persistent fence.
-2. Read `workshop_image_upload_intents.upload_deadline_at` from the actual provisioned schema; require an ordinary non-null `timestamptz` and wait through its maximum plus five seconds. Ten minutes is an abnormal-deadline rejection bound, not a fixed delay.
-3. Recheck zero active Workflows, non-idle connections, open transactions, and non-terminal work; fully inventory both fixed buckets and retain database ledger evidence.
-4. Delete exact external objects and read back both buckets empty. Only then reset database catalog/journal.
-5. Apply the complete target journal; verify security, target catalog, PostgreSQL 17 parity, and second apply zero.
-6. Require 100% live Worker traffic on the matching raw-catalog compatibility tag. If absent, retain the fence at the database-baselined checkpoint, explicitly deploy the same artifact, and resume the same `--apply` without repeated purge/reset.
-7. Open only a restricted Registry write window, guarding other Workshop tables against DML/TRUNCATE. Reuse the single publisher to build authenticated empty Registry; restore read-only immediately.
-8. Verify database, Registry pointer/descriptor/Index/object ledger, R2, health, environment-specific readiness, and public Registry API.
-9. Remove temporary controls/guards and restore default writes only after all gates pass. Run separate normal acceptance/log observation before restoring entry points.
-
-The completed pre-launch rebuild used Preview evidence before a separately authorized Production rebuild. That operation-specific sequence is historical, not a prerequisite for current Production migrations or releases. Authentication-dependent business smoke tests were separate acceptance work, not an implicit fence-release gate.
-
-### 3. Rollback and irreversible boundaries
-
-Before the first R2 delete, an identity-checked operator can safely remove the fence without lost data. After that delete, retain the environment stopped and the database ledger; complete the operation or restore verified same-environment object backups. Never start database reset after a failed purge.
-
-After reset, continue the fixed target or restore an explicitly verified same-environment database/object backup. Never borrow another environment or Production data. After writers resume, new data prevents lossless automatic rollback; prefer a forward fix. Another destructive rebuild needs separate authorization and accepts subsequent data loss. Database rollback never rolls back R2/Redis. Without verified backups, purge/reset are irreversible.
-
-Failures retain stable redacted `code; stage=...; causes=...`, preserve provider causes at their stage, and aggregate operation/rollback/unlock/release/cleanup failures with `AggregateError`. Never swallow failures or emit provider responses and secrets.
-
 ## Completion evidence
 
 The identities below are historical evidence, not permission to repeat an operation or claims about current remote state.
@@ -233,20 +185,6 @@ Before launch, event-driven Asset and successful-publication private-owner migra
 Compatibility tag: `workshop-db-c29dd88b59c5bcbe0a367bc1aac5d719`. Final catalog: 43 tables, 539 columns, 465 constraints, 196 indexes, 81 invoker functions with fixed search paths, and 99 enabled triggers; constraints/indexes were valid. The fixed 15-entry source provenance did not change. PGlite fresh apply two/second apply zero, catalog/reference/current-lineage parity, PostgreSQL 17.10, root check, and Cloudflare build passed. Two entries were this delivery's result, not a permanent migration count contract. The complete journal remains authoritative.
 
 That amendment itself performed no remote rebuild. Previously provisioned databases could not reach its target via ordinary migrate, journal adoption, or replaying the last migration; the fixed-environment full reset procedure was required. The later pre-launch cutover completed before 2026-08-30.
-
-### Cloudflare Preview completion evidence
-
-The separately authorized 2026-08-14 Preview operation resolved project `polished-frog-76125629`, endpoint `ep-long-resonance-azzgl69w`, database `neondb`, role `neondb_owner`, PostgreSQL `17.10`, Worker `daoyuan-workshop-preview`, dedicated public/private buckets, Hyperdrive, and Workflows. They did not collide with Production. Active Workflows, non-idle connections, open transactions, and non-terminal work were zero.
-
-Initial source was 15 entries, 46 tables, 419 normalized objects. Public inventory was one object/641890 bytes with fingerprint `7922ab3e3481a236916d76ea0e56870163489bb18025081543c0c9d2e5eff9d2`; private was five objects/1093507 bytes with `22a78459d83c4fdbfd681bca1353286504e274ec301fc60fb1a545e647b3916d`.
-
-Operation `938019e5-bcd4-4eb3-894e-f58f7d77671c` purged exact objects, reset the database, applied the pair, and proved second apply zero. Raw catalog was `01da66d04d6e157207cb21e39d67ba2ad36707b80881b603f395a1b83c49194c`; runtime normalization was `59a25f7edaf1f327cec158d52892db583a92d70c69c16673a26dc45bbc6273af`. Provider owner/ACL were separately checked and not hidden by normalization.
-
-The first run stopped at the compatibility checkpoint. Deployment `e8b20381-5598-457c-8f65-a7125da1077f`, version `d48f354c-e6d1-4abf-8b6a-aa59470e48aa`, carried 100% traffic and tag `workshop-db-01da66d04d6e157207cb21e39d67ba2a`. Resume did not repeat purge/reset/migrations.
-
-The sole Registry publisher produced an authenticated empty Registry: one head/snapshot/descriptor/index object/request, succeeded request, verified object, and published snapshot. Public R2 contained only the 641890-byte Index; private R2 only the 593-byte `workshop-static/registry/v1/current.json`; there were no missing-ledger or unledgered objects.
-
-Health returned `204`, Preview readiness its expected `404`, pointer `200`, and packages API `200`. Live tail on that version showed `ok`, no exceptions, and no logs. Final dry-run reported `state=complete`, `disposition=idempotent-verify-only`, and no blockers; controls/guards were removed and default read-only was off. No authenticated create/upload/publish smoke was included. Production was not modified by this Preview operation.
 
 ## Consequences
 

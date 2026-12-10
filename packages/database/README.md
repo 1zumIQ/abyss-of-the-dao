@@ -1,6 +1,6 @@
 # @daoyuan/database
 
-[Project structure](../../docs/architecture/project-structure.md#42-workshop) records this package's ownership within the Workshop composition.
+The root README's [repository structure](../../README.md#repository-structure) records this package's ownership.
 
 ## Wire lineages
 

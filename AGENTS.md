@@ -1,15 +1,25 @@
 # Agent instructions
 
-Read and follow the [contribution guide](./CONTRIBUTING.md) for repository
-guardrails, issue-linked commits and pull requests.
+Hooks and tests enforce the mechanical rules: pnpm only, the commit subject format, import boundaries, catalog dependency versions, merged migration bytes and documentation links. Fix what they report; never bypass them.
 
-Use the [README](./README.md) for project structure, local development, required
-verification and releases. Follow the [game version maintenance guide](./docs/operations/maintenance.md)
-when adding or updating game versions.
+## Always
 
-The README's [checks by change](./README.md#checks-by-change) table says which checks a change needs.
+- For a question, review, diagnosis or plan, inspect and report without editing. For a change, edit locally and run the checks without asking; ask before a push, release, deploy, `--apply`, remote write, destructive or paid operation.
+- Run the narrowest matching row of the README's [checks by change](./README.md#checks-by-change) before committing.
+- Write comments, logs, errors and documentation in English. Interface copy goes through the typed `en`/`zh` message catalogs.
+- A commit driven by an issue carries `Fixes #N` or `Refs #N` in its body. Pull requests target `dev-cf`.
 
-Write and change tests by the [test-writing rules](./docs/development/writing-tests.md).
+## Read first, only when the change touches it
+
+| Change | Read |
+| --- | --- |
+| Anything stored, or sent between separately deployed parts: database rows, Redis and R2 values, browser or Tavern storage, `.dymod` and other artifacts, HTTP and message contracts | [Data and production compatibility](./CONTRIBUTING.md#data-and-production-compatibility), then [schema evolution](./docs/architecture/schema-evolution.md). Shipped bytes keep arriving: a changed shape gets a new version, the old reader stays until its bytes can no longer arrive, a shipped version or migration is never edited, and the lineage row in the owning workspace's README records the change |
+| Workspace, package, route or deployment boundaries | [Architecture](./CONTRIBUTING.md#architecture) and [project structure](./docs/architecture/project-structure.md) |
+| Tests | [Writing tests](./docs/development/writing-tests.md) |
+| Time, retries, cancellation or failure handling | [Writing code with Effect](./docs/development/effect.md) |
+| Game versions | [Maintenance guide](./docs/operations/maintenance.md) |
+| Operator commands (`pnpm -s daoyuan …`) | The [`daoyuan-cli` skill](./.agents/skills/daoyuan-cli/SKILL.md) |
+| Releases and deploys | [Contributions and releases](./README.md#contributions-and-releases) |
 
 ## Start and synchronize the environment
 

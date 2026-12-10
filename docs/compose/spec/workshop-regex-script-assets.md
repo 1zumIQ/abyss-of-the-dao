@@ -305,9 +305,7 @@ duplicate inline-body store for rollback.
 - [x] Keep Drafts, snapshots and submission candidates reference-based throughout
   inheritance, validation, review and publication; materialize only at consumers
   that need native content.
-- [x] Add forward migrations and the maintenance-window data-backfill operation
-  (`daoyuan db entry-content-backfill|entry-content-verify`, see the
-  [runbook](../../operations/workshop-entry-content-backfill.md)), with
+- [x] Add forward migrations and the maintenance-window data-backfill operation, with
   historical canonical reconstruction. Target conversion evidence is recorded
   with acceptance.
 - [ ] Update the affected owning documentation and mark delivery only after the
@@ -322,22 +320,3 @@ compiled native content. Exercise cleanup through the existing GC. UI coverage
 verifies replacement/metadata actions and readonly content instead of the removed
 field editors. Keep validation and lifecycle coverage with distinct failure
 meaning; do not build a separate test framework for this feature.
-
-## Implementation evidence and reuse points
-
-The inspected checkout is `167e90864`; this is source evidence, not a deployment
-claim. The main implementation starting points are:
-
-- [Asset upload operations](../../../packages/assets/src/server/upload-operations.ts),
-  [normalization operations](../../../packages/assets/src/server/normalization-operations.ts),
-  [attachment operations](../../../packages/assets/src/server/attachment-operations.ts)
-  and [maintenance operations](../../../packages/assets/src/server/maintenance-operations.ts).
-- [Object/reference schema](../../../packages/database/src/workshop/schema/blobs.ts)
-  and [cleanup outbox](../../../packages/database/src/workshop/cleanup-outbox/outbox.ts);
-  the [cleanup decision](../../decisions/2026-08-16-workshop-cleanup-queues.md)
-  retains the scheduling, compensation and recovery rules.
-- [Native JSON import](../../../packages/editor/src/domain/tavern-json-import.ts),
-  [Draft save](../../../packages/editor/src/authoring/server/drizzle-draft-write.ts)
-  and [released-source inheritance](../../../packages/editor/src/authoring/server/release-draft.ts).
-- [Entry-content ownership](./workshop-entry-content-contract.md) and
-  [operator CLI contract](./workshop-cli-operator-authority.md).

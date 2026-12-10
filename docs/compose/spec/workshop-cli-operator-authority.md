@@ -75,7 +75,7 @@ primary domains:
 | `build`, `check`, `test` | Builds, static checks and test suites over Turbo, reported as one envelope (Planned). |
 | `version` | Game version maintenance: card inspection/extraction, source diffs, compatibility, registration, image snapshots, summaries, generation, builds, validation and the composite `version bump`. |
 | `data` | Repository-wide catalog data builds outside version maintenance (Planned). |
-| `wiki` | Builtin Wiki Dataset publication to Workers KV and its status. |
+| `wiki` | Builtin Wiki Dataset publication to Workers KV and its status, takedowns, OG image derivatives, generation runs and the Wiki SDK reference export. |
 | `validate`, `audit` | Module boundaries, unused code, duplicates, change surface and dependency audits (Planned). |
 
 ### 2.1 Agent-friendly automation contract
@@ -214,27 +214,10 @@ depend on packages. Nothing imports the kernel.
     provides.
 
   The legacy package script, its root alias and its entrypoint are then removed.
-- **Transition.** The operator entrypoints for
-  `db preflight|migrate|verify-remote|bootstrap-admin|grant-role`,
-  `waf plan|apply|emergency` (Workshop artifact, Wiki site; Cloudflare applause),
-  `storage cors sync|lifecycle sync|response-store`, `deploy check` (all Apps) and
-  `deploy rollback`, `sentry reconcile`, `verify image-cache|smoke-revalidation`,
-  `assets images sync|clean` and `scripts sync-rules|release` are removed: their
-  package scripts (`db:preflight|migrate|verify-remote:*`, `db:bootstrap-admin`,
-  `db:grant-*`, `sync:artifact:waf`, `set:artifact:waf-emergency`, `sync:site:waf`,
-  `sync:*-cors:*`, `sync:script-review-lifecycle:*`, `retention`, `deploy:check:cloudflare:*`, `cf:check:*`, Check IP `cf:check` and root `deploy:check-ip:check`, `cf:rollback:*`, `sentry:release:reconcile`,
-  `smoke:revalidation:*`, `sync:images:r2`, `sync:image:clean`, `sync:script:cdn-cache`,
-  `release:script:*`) and their root aliases no longer exist.
-  An operation may still call owner functions that log through an injected sink; the
-  worker keeps that output in the run log. What remains as package scripts has no CLI
-  command yet: builds and Worker deploy writes (`cf:build|upload|deploy:*`,
-  `deploy:*cloudflare:*`, Workers Builds entrypoints) and `build:character-creator`
-  for e2e fixtures that need an arbitrary loopback Workshop origin (`creator build`
-  binds a deployment target). `publish:script`, `sync:script-review-sdk:*` and
-  `validate:agent-friendly` became `scripts publish`, `storage review-sdk publish`
-  and part of `verify env`. The one-off rebaseline, Registry adoption and
-  applause limiter migrations and the Vercel-only applause firewall and font upload
-  scripts are deleted.
+- **Transition.** Operator package scripts and root aliases that a command replaced
+  are removed; the retired list in
+  [`package-scripts.test.ts`](../../../tooling/verification/tests/package-scripts.test.ts)
+  keeps them from returning.
 - **Shared helpers.** Zone, target environment file and Cloudflare account resolution
   belong to `@daoyuan/cli/target`; drift outcomes and artifact writing to
   `@daoyuan/cli/operation`; sanitized failure codes to `@daoyuan/cli/failure`. Owners
@@ -435,10 +418,6 @@ Used by CD and agents to coordinate, verify, and recover Cloudflare Workers Buil
 
 ### 4.2 Database domain (`db`) — Implemented
 
-Replaces the removed `db:preflight|migrate|verify-remote:*` and role-grant scripts.
-The one-off `db:rebaseline:*` and `registry:adopt-current:*` operators and their
-`env:run:*` wrapper are deleted.
-
 ```sh
 # Check database connectivity, connection role, and unapplied migrations before deployment
 daoyuan db preflight --target preview|production
@@ -455,11 +434,8 @@ daoyuan db bootstrap-admin --target preview|production --publisher-id PUBLISHER_
 # Grant a role to an existing publisher (dry run without --apply)
 daoyuan db grant-role --target preview|production --publisher-id PUBLISHER_ID --role admin|moderator [--apply]
 
-# Maintenance window: plan moving inline Regex/script bodies to resources; with --apply, convert packages (rerun to continue)
-daoyuan db entry-content-backfill --target preview|production [--max-packages N] [--apply]
-
-# Verify that no inline body remains and every resource reference agrees (read-only)
-daoyuan db entry-content-verify --target preview|production
+# Plan removal of named Workshop Wiki runs and revisions; with --apply, remove them
+daoyuan db wiki-history prune --target preview|production [--run <uuid>]... [--revision <uuid>]... [--apply]
 ```
 
 Publishers are addressed by publisher ID; Workshop stores Discord subjects only as keyed
@@ -487,7 +463,7 @@ daoyuan gate evaluate --target preview|production --key workshop-production-acce
 Until `gate` lands there is no CLI. The user changes Flagship flag state and targeting
 in the provider Dashboard, as the
 [access gate decision](../../decisions/2026-07-25-workshop-production-access-gate.md)
-records (D-019); agents ask the user and never handle raw Discord IDs. A Preview
+records; agents ask the user and never handle raw Discord IDs. A Preview
 flag switch under the explicitly invoked
 [`daoyuan-preview-acceptance` skill](../../../.agents/skills/daoyuan-preview-acceptance/SKILL.md)
 follows that skill. Cron, Queue and Workflow draining and database writer fencing
@@ -543,6 +519,9 @@ daoyuan storage lifecycle sync --target preview|production [--apply]
 
 # Plan or upload one Script Review SDK commit to the private bucket
 daoyuan storage review-sdk publish --target preview|production --commit <sha> [--apply]
+
+# Plan or upload one Wiki SDK commit to the private bucket
+daoyuan storage wiki-sdk publish --target preview|production --commit <sha> [--apply]
 
 # Preview or apply Response Store retention (prefix cleanup of retired versions)
 daoyuan storage response-store preview --worker wiki|workshop --target preview|production [--plan <file>] [--retain <version-id,...>] [--max-pages <n>]
@@ -960,85 +939,13 @@ daoyuan version bump --from <x.y.z> --to <x.y.z> --card <file> [--series <vNN>] 
   repeats the cheap read steps and finds completed work reused. It stops with
   `manual_required` and `data.next` for review, an input commit or reviewed
   summaries. A failed step's `debugCommand` is that step's command.
-- **Migration.** `version generate` replaces `generate:versions` (root and Card
-  Data); `version validate` replaces `validate:versions`, `validate:catalog-versions`
-  and Data `validate:versions`; `version summaries update` replaces
-  `generate:term-summaries` (root and Data) and its argv entry. The non-mutating
-  `validate:version-artifacts` freshness gate and `build:data` remain package
-  scripts because Turbo builds, the Scripts release and `version build` call them.
 
 ### 4.17 Workshop domain (`workshop`) — Implemented
 
 The operator uses the existing Registry, authoring, resource-upload, validation,
 review and publication HTTP routes with normal Profile authority. See the
 [authoring and review runbook](../../operations/workshop-cli-authoring.md) for
-bounded projections, deployment prerequisites, native import and recovery.
-
-```sh
-daoyuan workshop target search --target <env> --query <text> [--all]
-daoyuan workshop package list --target <env> [--type all|mod|dlc] [--query <text>] [--all] [--authoring] [--ownership mine|others]
-daoyuan workshop package get --target <env> --package <id> [--version <v>] [--content] [--readme] [--entry-id <id>]
-daoyuan workshop package next-version --target <env> --package-record-id <id> --client-request-id <uuidv7> [--apply]
-daoyuan workshop package create --target preview|production --type mod|dlc \
-  --slug <slug> --display-name <name> --client-request-id <uuidv7> [--apply]
-daoyuan workshop draft get --target preview|production --draft <uuidv7> \
-  [--section basic|relations] [--entry-id <entry_…>] [--script-review] [--diff] [--validation-findings]
-daoyuan workshop draft update --target preview|production --draft <uuidv7> \
-  --expected-revision <revision> --section basic|relations --file <json> [--apply]
-daoyuan workshop draft reset --target <env> --draft <id> --package-record-id <id> \
-  --expected-revision <revision> --expected-release-id <id> [--apply]
-daoyuan workshop draft entry import --target preview|production --draft <uuidv7> \
-  --expected-revision <revision> --file <native-json> [--apply]
-daoyuan workshop draft entry convert --target <env> --draft <id> --entry-id <entry_…> \
-  --expected-revision <revision> --target-type worldbook|character [--apply]
-daoyuan workshop draft validate --target preview|production --draft <uuidv7> [--apply]
-daoyuan workshop draft submit --target preview|production --draft <uuidv7> \
-  --expected-revision <revision> [--apply]
-daoyuan workshop submission list --target <env> [--package-type all|mod|dlc] [--limit <n>] [--cursor <cursor>] [--all]
-daoyuan workshop submission status --target <env> --submission-id <id> [--diff] [--script-review]
-daoyuan workshop submission approve --target <env> --submission-id <id> --mutation-token <token> [--note <text>] [--apply]
-daoyuan workshop submission reject --target <env> --submission-id <id> --mutation-token <token> --reason <text> [--apply]
-daoyuan workshop publication status --target <env> --publication-id <id>
-daoyuan workshop publication wait --target <env> --publication-id <id> [--timeout-seconds <n>]
-daoyuan workshop publication retry --target <env> --publication-id <id> --client-request-id <uuidv7> [--apply]
-```
-
-`draft get --diff` saves the bounded diff with authoritative counts and truncation.
-`--validation-findings` reads every findings page for one checked validation run;
-a changed draft/run or incomplete pagination fails rather than mixing reports.
-`draft reset` requires the matching Workshop server release. Its plan uses existing
-read routes; apply restores the exact current published baseline at the expected
-revision, retains identities and immutable releases, and verifies a zero diff.
-`publication retry` uses the existing attempt route and a replayable request ID;
-it preserves the approved source/version and verifies registration by readback.
-`draft entry convert` previews through Editor's existing derived-field behavior,
-including Character name-keyword defaults, and verifies that exact result after
-the revision-checked write.
-
-Creation's caller-supplied request ID is replayable. Import uses Editor's parser
-for Worldbook, Regex and single native Character Script files; Regex/script
-resources upload before one atomic append. Plans expose conversion warnings
-and never upload or mutate. Import, section updates and submission use the
-specified revision; a stale revision fails before mutation and at the server's
-commit boundary. `get --entry-id` writes the exact materialized source as a
-local artifact and reports its digest; `get --script-review` reads the frozen
-submission's latest advisory analysis without retrying or bypassing it. Submission
-returns its retained review URL. Existing `creator` command paths are preserved
-and share their HTTP client and validation/submission operations with this domain.
-
-Review decisions require the token from the reviewed detail, plan without
-`--apply`, and read the decision back after a write. Applied replays use the same
-server operation to compare the complete review content: identical requests
-return `changed: false`, while different notes, reasons or feedback conflict.
-Approval starts the normal publication flow; status and wait are read-only.
-Target search reports live component/package versions and the known dependency
-path to core, including
-version-projection truncation. Package reads report relation/README truncation;
-an incomplete projection is insufficient evidence for a dependency replacement.
-`package get --content` includes the complete ReleaseDocument after verifying
-its membership and bytes against the target's signed Registry, reusing the
-Creator verifier's Registry reader. It records generation and document hash;
-it does not execute source or install/download the archive.
+its commands, bounded projections, deployment prerequisites, native import and recovery.
 
 ### 4.18 Wiki Dataset domain (`wiki`) — Implemented
 
@@ -1059,45 +966,9 @@ daoyuan wiki status --target preview|production
 daoyuan wiki takedown --target preview|production --package <packageId> --entry <entryId> [--apply]
 ```
 
-- **Plan.** Without `--apply`, `publish` produces the Datasets, reads
-  `workshop_wiki_builtin_datasets` and reports each Dataset as `unchanged`,
-  `new` or `changed` with its entry, resource and byte counts. It writes nothing
-  and needs no Cloudflare credentials.
-- **Apply order.** Upload the immutable resources the namespace lacks through
-  the KV bulk API (at most 1,000 pairs and 16 MiB per request, each key with
-  `writtenAt` metadata); then select each new or changed Dataset in its own
-  conditional transaction; then start one `publish` instance of the Workflow.
-  A key already in the namespace is reused when retention cannot delete it
-  before the publication references it: it belongs to a Dataset the public
-  catalog already references, or its write time is more than a day inside the
-  retention window.
-- **Outcomes.** A changed expected reference is a conflict: the run fails and
-  starts no publication. The Workflow is started unless the public catalog
-  carries the fingerprint of the selections the database holds after this run's
-  own, Workshop entries included: an identical run uploads, selects and starts
-  nothing, and a run with nothing to upload or select still publishes a pending
-  Workshop selection or a new projection format. A failed Workflow
-  start fails the run and reports the selections as saved but unpublished;
-  rerun it or let the two-hour reconciliation publish them. An emptied namespace
-  is re-uploaded and republished without changing selections: the key listing,
-  not a read that may still return deleted values, decides whether a catalog is
-  published.
-- **Status.** Read-only: per builtin Dataset the produced, selected and
-  published manifest (`in-sync`, `unselected`, `unpublished` or
-  `not-produced`), the public catalog revision and fingerprint, `inSync`, and
-  `publication`: the fingerprint of all current selections, the catalog's, and
-  `pending` while they differ. The fingerprint covers the checkout's projection
-  formats, so a checkout that differs from the deployed Workshop reads as
-  pending.
-- **Takedown.** The plan reads the public catalog's Workshop entry index and
-  reports whether it lists the entry (`listed`); it starts nothing. `--apply`
-  starts one `takedown` instance of the Workflow and returns its ID. The
-  instance, not the command, projects current selections, refuses an entry they
-  still publish and deletes the entry's retained keys; its output and its
-  `wiki.publication_run` record carry the counts. IDs that are not a Workshop
-  package ID and an entry UUID fail input validation.
-- **Targets.** A target whose Wrangler environment binds no namespace ID blocks
-  all three commands; Production does until its namespace exists.
+The [runbook](../../operations/wiki-datasets.md) owns the plan, apply, outcome,
+status, takedown and target rules of these commands, and documents the other
+`wiki` commands (`images`, `generate` and `export-references`).
 
 ## 5. Agent failure recovery pattern
 
@@ -1127,72 +998,34 @@ specification owns command behavior and the documented fallbacks for planned com
 
 ## 7. Implementation phases
 
-1. **Layering and CLI foundation (Implemented):** L2/L3 contracts in `@daoyuan/cli`,
-   the `@daoyuan/ops-cli` executable (registry, parsing, `--help`, `schema`, envelope,
-   run directory, worker supervision), and `auth login/logout/whoami/check`.
-2. **Existing capabilities as operations (Implemented):** Move the existing scripts for
-   `db`, `waf`, `storage`, `assets images`, `scripts build/release/sync-rules`,
-   `creator build`, `deploy check/rollback`, `sentry reconcile` and
-   `verify local/env/image-cache/smoke-revalidation` into owner operations.
-3. **Operator route (Implemented):** Workshop `/workshop/api/operator/**` (section 3) and
-   the server-backed `auth whoami`, and explicit cross-publisher MOD authoring
-   capabilities with actual-Profile attribution. The CLI provenance audit envelope remains Planned.
-4. **Deploy and gate primitives:** `deploy status/wait` (Implemented), rollback for
-   every Worker (Implemented), `deploy trigger`, and `gate status/get/set/evaluate`.
-5. **Verify, cache and notification primitives:** `verify suite` with the
-   `acceptance` records and `tavern fixture` lifecycle (Implemented), then
-   `verify endpoints/cache-hit/cache-probe`,
-   `cache purge`, and `notification *`.
-6. **Creator and release orchestration:** Granular Creator commands and `creator release`
-   (Implemented, section 4.8); `scripts verify`, `sentry check`, `release pr check/merge`, the composite `release`
-   pipeline, and `verify preview`.
-7. **Skill and CD integration:** Create `.agents/skills/daoyuan-cli/SKILL.md`
-   (Implemented, with the runbooks and `daoyuan-preview-acceptance` pointing at the
-   CLI) and wire GitHub Actions release workflows to invoke `daoyuan release`
-   non-interactively using secret injection (Planned).
-8. **Legacy script retirement (Implemented):** The operator package scripts, root
-   aliases and entrypoints covered by registered commands are deleted (section 2.2,
-   Transition).
-9. **Single-package command surface (Implemented):** Kernel and domains layout;
-   contracts move from owners into `src/domains/<domain>/contract.ts`; adapters sit at
-   their command path under each owner's ops root; owners drop their `./ops/*` exports
-   and the CLI drops its dependencies on owners; `deploy check` covers Check IP (now `--worker check-ip`, section 7.2).
-10. **Development domains:** the streaming execution mode, then `dev`, `build`,
-    `check`, `test`, `data`, `validate` and `audit`, each retiring the root and package
-    scripts it replaces. Root `dev`, `build`, `test` and `check` stay for CI and hooks.
-    Game version maintenance (`version`, section 4.16) is implemented and retired
-    `generate:versions`, `validate:versions`, `validate:catalog-versions` and
-    `generate:term-summaries`. Section 7.3 records the design; the streaming mode and `dev start` are Implemented.
-11. **Remaining operational scripts:** `scripts publish` (with `--promote`) and an
-    in-process `scripts release` build, `creator build` with a loopback origin,
-    `db rebaseline`, `registry adopt`, the Script Review SDK upload, Worker deploy
-    writes, and retirement of one-off migrations and historical Vercel scripts.
-12. **One implementation per concern:** env file, credential and argv handling
-    collapse into the SDK; legacy `main()` entrypoints are removed; `@daoyuan/cli`
-    folds into the CLI package once no owner library imports it.
-13. **Documentation sweep:** runbooks, READMEs and skills name `daoyuan` commands only;
-    superseded decisions are marked.
+The CLI foundation, the existing capabilities as operations, the operator route,
+legacy script retirement and the single-package command surface are implemented.
+Remaining planned work:
+
+- **Operator route:** the CLI provenance audit envelope.
+- **Deploy and gate primitives:** `deploy trigger` and `gate status/get/set/evaluate`.
+- **Verify, cache and notification primitives:** `verify endpoints/cache-hit/cache-probe`,
+  `cache purge` and `notification *`.
+- **Release orchestration:** `scripts verify`, `sentry check`, `release pr check/merge`,
+  the composite `release` pipeline and `verify preview`.
+- **CD integration:** GitHub Actions release workflows invoke `daoyuan release`
+  non-interactively using secret injection.
+- **Development domains:** the remaining phases of section 7.3.
+- **Remaining operational scripts:** Worker deploy writes, `creator build` with a
+  loopback origin, and retirement of the historical Vercel scripts.
+- **One implementation per concern:** env file, credential and argv handling
+  collapse into the SDK (section 7.1 records why `@daoyuan/cli` stays its own package).
+- **Documentation sweep:** runbooks, READMEs and skills name `daoyuan` commands only;
+  superseded decisions are marked.
 
 ### 7.1 Tooling layout cleanup (Implemented)
-
-The kernel, domains and adapters (L1–L2) are in place, but `apps/*/tooling` still
-mixes operation libraries, build hooks, test fixtures, one-off scripts and a few
-runtime modules, with no rule for what goes where. Deploy and WAF helpers are
-duplicated across Apps, and the import checks do not cover `tooling/**`. This
-cleanup gives each App's tooling a fixed layout and one implementation per concern.
-It runs alongside phases 11 and 12.
-
-Flags in this section are as they were when it shipped. Section 7.2 replaced every
-`--app` and `--scope` selector with `--worker`, `--ruleset` or `--bucket`, or no flag;
-the current form is given in parentheses.
 
 **Target layout.** Every `apps/<app>/tooling/` has only these top-level kinds:
 
 | Directory | Holds | Must never |
 | --- | --- | --- |
-| `ops/` | Operation adapters at their command path | Contain logic beyond wiring the owner's libraries |
-| `<domain>/` | Libraries `ops/` calls (`database`, `firewall`, `storage`, …) | Have a `main()`, read argv or run as a package script |
-| `build/` | Vite plugins, code generation, Workers Builds and wrangler hooks | Be imported by `ops/` other than deploy hooks |
+| `<domain>/` | Libraries the App's declaration provides (`database`, `firewall`, `storage`, …) | Have a `main()`, read argv or run as a package script |
+| `build/` | Vite plugins, code generation, Workers Builds and wrangler hooks | — |
 | `testing/` | Vitest setup, browser fixtures and specs, e2e entries | Be imported by non-test code |
 
 A file that fits none of these becomes a CLI command, moves to a package, or is
@@ -1200,249 +1033,28 @@ deleted. Runtime code with a persisted or cross-process contract belongs to a
 package. `database/node-database.ts` stays, as recorded in
 [Capability ownership](../../architecture/capability-package-boundaries.md).
 
-**Steps.** All eight steps ship with the single-entry branch, in one commit each for
-steps 1–4, 5–6 and 7–8.
-
-1. **Naming and dead code (Implemented).**
-   - The `cdn` → `scripts` rename is complete: operation ids, contract exports and
-     test names.
-   - An operation id is its owner followed by its command path, for example
-     `workshop.storage.cors.sync` for `storage cors sync`. The registry test enforces
-     this. User-facing selector values such as `notifications` are unchanged (now `--worker notifications`).
-   - The Turborepo remote cache overrides moved from the CLI library to
-     `tooling/turbo-cache/wrangler.jsonc`.
-   - [Project structure](../../architecture/project-structure.md) lists
-     `daoyuan-ops-cli`.
-
-   No change was needed for the rest:
-   - The kernel already redacts every envelope string.
-   - The `tooling/{e2e,…}/**` Turbo exclusions are package-relative and still match
-     App tooling.
-   - `http/registry-query-cost.bench.ts` is a maintained manual benchmark.
-2. **Retire the remaining duplicate scripts (Implemented).** `validate:runtime-env`
-   duplicated `verify env --app wiki` (now `verify env`), so it is gone:
-   - its Wiki script, root alias, Turbo task and `main()` are removed;
-   - it is on the retired list in `tooling/verification/tests/package-scripts.test.ts`.
-
-   `build:script` stays. It is a Turbo task, a step `scripts release` runs, and a
-   command preserved by the
-   [multi-zone decision](../../decisions/2026-07-16-monorepo-turborepo-multi-zone.md).
-3. **One implementation per deploy concern.** Its "not pursued" and "Not shared"
-   decisions are superseded by section 7.2.
-   - **WAF (not pursued).** The shared part of the two `waf/sync.ts` adapters is
-     about a dozen lines, and it returns operation results. Moving it into
-     `@daoyuan/cloudflare-waf` would make an L4 provider depend on the SDK, so each
-     App keeps its own adapter.
-   - **Workers Builds (Implemented).** `@daoyuan/workers-builds` (`tooling/workers-builds`)
-     is the one implementation of:
-     - the generated `dist/server/wrangler.json` read;
-     - artifact path containment and the built-artifact assertion;
-     - the deploy and upload arguments;
-     - the application-variable scrub;
-     - the isolated Wrangler build and publish environments.
-
-     Wiki and Check IP Workers Builds and the Notification Worker check environment
-     use it. `deploy check --app check-ip` (now `--worker check-ip`) asserts the built artifact before its
-     dry run. This resolves PROGRESS D3.
-   - **Not shared.** The two `run-wrangler.ts` copies, the Workshop Cloudflare provider
-     and the four `deploy check` adapters stay separate. Their build inputs, target
-     selection and verification differ. Workshop's artifact containment has its own
-     semantics: it rejects an empty path and any `..`-prefixed name.
-4. **Apply the target layout (Implemented).** Each move also updated every
-   reference to the old path:
-   - verification tests and `knip.config.ts`;
-   - Vitest includes, Turbo inputs and Playwright configs;
-   - e2e specs and docs.
-
-   The import policy's separate browser-fixture rule is gone, because
-   `tooling/testing/` covers it.
-   - **Scripts (Implemented):** the flat files are split into:
-     - `build/`: asset, zone and Creator builds, the loader variant and the zod shim;
-     - `release/`: release, publish, outcome, manifest codec and release UI;
-     - `cdn/`: cache rules, delivery and Cloudflare auth;
-     - `env/`: tooling and release environment loading.
-   - **Wiki (Implemented):**
-     - `platform`, `performance`, `vinext`, `catalog` and the Workers Builds hook
-       moved to `build/`;
-     - `browser-fixtures` moved to `testing/`.
-   - **Workshop (Implemented):**
-     - the build boundaries plugin and the Workers Builds hook moved to `build/`;
-     - `browser-fixtures`, `browser-tests`, `e2e` and `http` moved to `testing/`.
-
-     `environment/` stays whole: its development runtime shares the environment
-     reader that operations and deployment use. The `performance/` profiling
-     scripts wait for step 6.
-5. **Runtime code out of tooling (not pursued).** `script-release-manifest.ts` is not
-   runtime code. Only the Scripts build, publish and CDN tooling and the Scripts
-   streaming e2e harness read it, so it stays a `release/` library. The frozen-schema
-   test pins its versions where it is.
-6. **Remaining scripts become commands (Implemented).**
-   - `publish:script` became `scripts publish` (with `--promote`). `scripts release`
-     now runs the same publish in process rather than through a child `pnpm`.
-   - `sync:script-review-sdk:*` became `storage review-sdk publish`.
-   - `validate:agent-friendly` is now a `verify env --app wiki` (now `verify env`) issue.
-   - These were deleted after use or with their Vercel target:
-     - the rebaseline operators, their PostgreSQL 17 verifier
-       (`verify-rebaseline-postgres17.ts`) and the `env:run:*` wrapper. The local
-       catalog checks in `@daoyuan/database` stay: `db:check`, `db:verify-rebaseline`
-       (`verify-rebaseline-catalog.ts`) and `db:verify-current-lineage[:pg17]`, which
-       `verify:local` runs;
-     - Registry history adoption and the Registry modules only it used;
-     - the applause global-limiter migration;
-     - the Vercel applause firewall sync;
-     - the Vercel Blob font upload.
-
-     The applause fence check in `@daoyuan/applause` stays.
-   - The remaining entry files moved:
-     - Workers Builds, `run-wrangler`, deployment, Cloudflare source and development
-       launchers to `build/`;
-     - the Workshop profilers and the Redis provider test runner to `testing/`.
-
-   No `<domain>/` library keeps a `main()`.
-7. **Enforce the layout (Implemented).**
-   - `tooling/verification/tests/tooling-layout.test.ts` pins each App's top-level
-     tooling directories to `ops`, `build`, `testing` and its registered domain
-     libraries, and rejects a `main()` or `process.argv` in a domain library. It also
-     checks imports across `apps/*` and `tooling/**`:
-     - Only an App's own operations and tests import its `tooling/ops/**`.
-     - App operations import only their App's tooling, `@daoyuan/cli` and their
-       contract. Of the operations, only deploy operations and the commands that
-       build reach `build/`.
-     - Only tests import `tooling/testing/**`. The error-page dev preview is the one
-       exception, because it serves those fixtures for manual review.
-     - `src/domains` imports only the CLI package, `@daoyuan/cli` and Zod.
-   - Workshop and Wiki WAF sync and the migration plan moved behind their App
-     libraries, so no operation imports a provider package directly.
-   - `daoyuan-ops-cli` and `response-store` gain `module-boundaries.ts` and join the
-     boundary graph. The CLI exports one entry per contract that owners import,
-     instead of a `./contracts/*` wildcard. Its domains import those contracts by
-     their package names.
-   - `tooling/{cli,daoyuan-ops-cli,response-store,workers-builds}` join type-aware
-     lint.
-   - Every run now compares the implementation with the registered contract (input
-     schema and `mutating`) and refuses to start on a mismatch. Before, only the
-     probe made that comparison.
-8. **SDK consolidation (phase 12, partly implemented).**
-   - The `cac` parser and `@daoyuan/cli/parse` are removed. The two remaining
-     build-time generators use `node:util` `parseArgs`.
-   - `manual_required` stays a reserved status with exit code 3 for the Planned
-     `gate` and `release` approval steps. The unused `manualRequired()` helper is
-     removed until a command needs it.
-   - **Fold not pursued.** Phase 12 folds `@daoyuan/cli` into the CLI package only
-     once no owner library imports it. Workers Builds hooks, Vite configs, the
-     Workshop deploy provider and the Scripts release import
-     `@daoyuan/cli/command|failure|sentry`. Folding would make build tooling depend
-     on the operator executable, so the SDK stays its own package.
+**Fold not pursued.** `@daoyuan/cli` was to fold into the CLI package once no
+owner library imports it. Workers Builds hooks, Vite configs, the Workshop deploy
+provider and the Scripts release import `@daoyuan/cli/command|failure|sentry`.
+Folding would make build tooling depend on the operator executable, so the SDK
+stays its own package.
 
 ### 7.2 One capability per command (Implemented)
 
-Section 7.1 left one CLI whose commands each App still implemented in its own slice.
-Where several Apps do the same job, each wrote an adapter, and `--app` or `--scope`
-picked one, so the duplication showed up in the interface. The owner model
-(`owners.ts`, `implementedBy`, `ops/` in every owner) also gave App folders the shape
-of the command tree. This revision applies section 2.2 to every command. It
-supersedes:
+The [CLI capabilities decision](../../decisions/2026-11-03-daoyuan-cli-capabilities.md)
+records this change; section 2.2 states its rules.
 
-- section 7.1's `ops/` layout row;
-- section 7.1 step 3's "WAF (not pursued)" and "Not shared" decisions;
-- the `<owner>.<command path>` id rule in step 1.
+**Why a TypeScript file at the App root.** Each App's declaration,
+`apps/<app>/daoyuan.config.ts`, sits beside `package.json`, `wrangler.jsonc` and
+`vite.config.ts`, so the workspace is its directory and needs
+no path field. The App's own typecheck checks each `load` against the App
+manifest's provision interfaces (`DeployProvision`, `WafRuleset` and the
+others). Each `load` is a lazy import, so loading a declaration runs no App code.
 
-It ships as one change: one branch and one PR containing this revision, the
-implementation and the docs.
-
-**The App declaration.** Each App has exactly one, `apps/<app>/daoyuan.config.ts`:
-
-```ts
-import { defineApp } from '@daoyuan/app-manifest/declaration';
-
-export default defineApp({
-  worker: {
-    name: 'wiki', // the --worker value
-    workers: { preview: 'daoyuan-wiki-preview', production: 'daoyuan-wiki' },
-    deploymentInput: 'cloudflare', // .env.cloudflare.<target> is required
-    artifact: 'dist/server', // shared built-artifact check; omit to skip the step
-    deploy: { load: () => import('./tooling/build/run-wrangler').then((m) => m.wikiDeploy) },
-    runtimeEnvironment: { load: () => import('./tooling/runtime/validate-runtime-env').then((m) => m.wikiRuntimeEnvironment) },
-    responseStore: true,
-  },
-  waf: {
-    packageFilter: '@daoyuan/wiki',
-    rulesets: {
-      site: { load: () => import('./tooling/firewall/sync-site-firewall').then((m) => m.siteRuleset) },
-      applause: { load: () => import('./tooling/applause/cloudflare-waf-rules').then((m) => m.applauseRuleset) },
-    },
-  },
-  provides: {
-    imageCache: { load: () => import('./tooling/cloudflare/verify-image-cache').then((m) => m.wikiImageCache) },
-  },
-});
-```
-
-- **Why a TypeScript file at the App root.** It sits beside `package.json`,
-  `wrangler.jsonc` and `vite.config.ts`, so the workspace is its directory and needs
-  no path field. The App's own typecheck checks each `load` against the App
-  manifest's provision interfaces (`DeployProvision`, `WafRuleset` and the
-  others). Each `load` is a lazy import, so loading a declaration runs no App code.
-
-  The alternatives each lose something:
-  - A `package.json` field cannot type-check its references.
-  - A registry inside the CLI would make the CLI know every App, and would bring
-    back the owner list.
-- **Validation.** `defineApp` parses the declaration with the exported zod schema. The
-  kernel validates every declaration again when it loads it, and a test parses each
-  one.
-- **Import rules.** A declaration imports only `@daoyuan/app-manifest/declaration`,
-  `@daoyuan/workers-builds/wrangler-source` for its Worker names, and its own App's
-  tooling libraries. Nothing but the kernel's loader and tests imports a
-  declaration. Each declaring workspace has `@daoyuan/app-manifest` as a
-  devDependency and none on `@daoyuan/ops-cli`.
-- **Libraries.** Provision objects are exported by the App library that already holds
-  the logic, typed `satisfies <Provision>`. Their functions take plain inputs (target,
-  workspace root, environment, log and abort signal) and return plain values. Step
-  names, outcomes and envelope data belong to the capability.
-
-**Execution.** As in section 2.2, the kernel loads the declarations, resolves the
-targets and forks the CLI's own module in each target's workspace with that
-provision's conditions. Today's per-operation conditions become per-provision
-conditions:
-- Workshop `identity`: `react-server` and `workshop-node`.
-- Workshop `scriptReview`: `react-server`.
-
-`@daoyuan/response-store-tooling` needs no workspace of its own: the CLI depends on
-it and calls it directly. `@daoyuan/data` declares an `images` provision instead (open
-question 2).
-
-**All 32 commands.** Classes:
-- **(a)** several Apps today, merged into one implementation;
-- **(b)** one implementation that calls an App library through a provision;
-- **(c)** CLI-owned and repository-wide.
-
-| Command (final flags) | Class | Runs in | What moves |
-| --- | --- | --- | --- |
-| `auth login\|logout\|whoami\|check` (unchanged) | c | `cli` | Nothing; ids drop `cli.`. |
-| `deploy check --target <env> [--worker wiki\|workshop\|notifications\|check-ip]` | a | `each(worker)` | Four adapters become one pipeline: `read-deployment-input`, optional `build`, optional `verify-artifact`, `dry-run`. Each App's `deploy` provision supplies `readInput`, `build?` and `dryRun` from its existing library: Wiki `build/run-wrangler`, Workshop `build/run-deployment` and its provider, Notifications `build/run-wrangler`, Check IP `build/workers-builds`. |
-| `deploy rollback --target <env> --worker <name> --version <uuid> [--apply]` | a | `each(worker)`, flag required | One CLI implementation for every declared Worker: `wrangler rollback <uuid> --name <declared Worker> --yes`, run in the Worker's workspace with its account. The Wiki adapter and its built-bundle requirement go. |
-| `db preflight\|migrate\|verify-remote --target <env> [--apply]` | b | `provision(database)` (Workshop) | Connection resolution (env file, blocked mapping) moves into the capability. The Workshop `database` library supplies the Postgres configuration, preflight, migration plan and runner, and verifier. |
-| `db bootstrap-admin\|grant-role …` (unchanged flags) | b | `provision(identity)` (Workshop) | Calls the Workshop `identity` library. |
-| `waf plan [--ruleset site\|applause\|artifact] [--zone-id <id>] [--check]` | a | `each(ruleset)` | One sync over every declared ruleset (`syncCloudflareWafPhases` with the declared ruleset and package filter). Both App `sync` adapters and their wrappers go. |
-| `waf apply [--ruleset …] [--zone-id <id>] [--apply]` | a | `each(ruleset)` | Same capability with writes. |
-| `waf emergency --target <env> --ruleset artifact --state on\|off [--zone-id <id>] [--apply]` | a | `each(ruleset)`, flag required | Works on any ruleset that declares an `emergency` provision. Today only Workshop `artifact` does; the applause stop rules become a later declaration. `--ruleset` is required, because an emergency stop is a targeted incident write and never a fan-out. |
-| `storage cors sync --target <env> --bucket private\|public [--apply]` | b | `provision(bucketCors)` (Workshop) | `--scope` becomes `--bucket`, since it names what the command acts on. Credentials resolution moves into the capability. |
-| `storage lifecycle sync --target <env> [--apply]` | b | `provision(scriptReview)` | Calls the Workshop `script-review`/`storage` library. |
-| `storage review-sdk publish --target <env> --commit <sha> [--apply]` | b | `provision(scriptReview)` | Calls `publishReviewSdkWithWrangler`. |
-| `storage response-store preview --worker wiki\|workshop --target <env> …` | b | `cli` | `--app` becomes `--worker`, which is required and limited to Workers that declare `responseStore: true`. The implementation calls `@daoyuan/response-store-tooling`, which now exports it as a library. `src/ops` goes. |
-| `storage response-store apply --plan <file> [--receipt <file>] [--apply]` | b | `cli` | Same. |
-| `assets images verify\|sync\|clean` (unchanged flags) | b | `provision(images)` (`@daoyuan/data`) | The data package's `images` provision wraps the sync engine, manifest and cleanup; step orchestration and reporting move into the CLI, and `src/ops` goes. |
-| `creator build --target <env> [--out-dir] [--skip-debug]` | b | `provision(creator)` (Scripts) | Calls `build/build-character-creator`. |
-| `scripts build\|publish\|release\|sync-rules` (unchanged flags) | b | `provision(scripts)` (Scripts) | Calls the Scripts `build`, `release`, `cdn` and `env` libraries. Release orchestration stays a Scripts library. |
-| `sentry reconcile …` (unchanged flags) | c | `cli` | It only calls `@daoyuan/cli/sentry`, so it moves out of Wiki. |
-| `verify local` | c | `cli` | Unchanged. |
-| `verify env [--worker wiki]` | a | `each(worker)` | Acts on every Worker that declares `runtimeEnvironment`, which today is only the Wiki. The name stays `verify env`; `--worker` narrows it like any `each` command. |
-| `verify image-cache --origin <origin> --image-url <url>` | b | `provision(imageCache)` (Wiki) | The name stays: the probe is a Wiki capability with a URL operand. |
-| `verify smoke-revalidation --target <env> […]` | b | `provision(revalidationSmoke)` (Workshop) | Calls the Workshop `maintenance` library. |
-
-Planned commands follow the same rules: `deploy status|trigger` take `--worker`,
-`cache purge --scope` becomes `--cache`, and `verify cache-hit --scope` becomes `--routes`.
+The alternatives each lose something:
+- A `package.json` field cannot type-check its references.
+- A registry inside the CLI would make the CLI know every App, and would bring
+  back the owner list.
 
 **Differences between the merged implementations.** Each is decided explicitly, and
 nothing else in provider behavior changes.
@@ -1457,94 +1069,6 @@ nothing else in provider behavior changes.
 | Target selection. Check IP takes no `--target` and has only Production. | `deploy check` always takes `--target`. Check IP declares only `production`: it is skipped under `--target preview`, and `--worker check-ip --target preview` fails in `resolve-targets`. |
 | Rollback. Only Wiki has it, through a built bundle's materialized config. | One `wrangler rollback --name` for all four Workers. It needs no build, and the dry run reports the Worker and version. This is a deliberate provider change: Wiki no longer requires `dist/server/wrangler.json`. |
 | Envelope data. Today it is `data.app` plus fields; the operation ids are `wiki.deploy.check` and similar. | `each` commands return `data.targets.<name>`, and ids are the command paths. Run metadata changes the same way. The Response Store plan file keeps its persisted `app` field and `schemaVersion: 1`. |
-
-**Final layout.**
-- `apps/<app>/` holds `daoyuan.config.ts`. `apps/<app>/tooling/` holds only `build/`,
-  `testing/` and its registered domain libraries. There is no `ops/`, and adapter
-  tests move to the library they cover or to the CLI capability's tests, which use
-  fake provisions.
-- `packages/data/src/ops` and `tooling/response-store/src/ops` are deleted. The
-  Response Store logic becomes the package's `./cloudflare`, `./plan` and
-  `./retention` exports; the image logic becomes the `images` provision, which
-  `tooling/data-operations` declares over the data package's entries
-  (`src/catalog-images.ts`).
-- Each provision lives in the App library it wraps, as `tooling/<domain>/provision.ts`
-  or `tooling/build/provision.ts`.
-- In the CLI, `src/domains/<domain>/` holds `contract.ts`, `commands.ts` and the
-  implementations at their command paths, and `src/kernel/declarations.ts` the
-  loader. The App manifest is its own workspace, `tooling/app-manifest`.
-  `@daoyuan/workers-builds` gains a `module-boundaries.ts`, since the CLI now
-  imports it from production sources.
-
-**Deleted mechanisms.**
-- `src/domains/owners.ts` and `implementedBy`.
-- `selectorCommand`, `CommandDefinition.selector`, `selectOperation` and
-  `selectorValues`.
-- The owner prefix in operation ids.
-- The nine `./contracts/<domain>` exports. The CLI has no public entry; the former
-  `./app` entry is the App manifest workspace.
-- Every `tooling/ops` and `src/ops` directory.
-
-**Enforcement.** New tests fail when:
-- any `tooling/ops` or `src/ops` directory exists (`tooling-layout.test.ts`);
-- a contract has an `app` or `scope` input, a command binds more than one contract,
-  or a contract id is not its path (`domains/index.test.ts`);
-- an App's declaration is missing or fails its schema, or a declaration imports
-  anything but the App manifest, the Wrangler Worker-name reader and its own
-  tooling, or anything else imports a declaration;
-- a capability has more than one implementation. This covers:
-  - a module other than `src/domains/<path>.ts` exporting a registered operation;
-  - two declarations providing the same `provision` name;
-  - two declarations declaring the same Worker or ruleset name;
-  - an `each` flag's enum not matching the declared names.
-
-The module boundary registries and knip gain the declarations and the `./app` entry,
-and drop the ops roots.
-
-**Migration.** There are no aliases: an old flag fails as a usage error whose
-`debugCommand` is `daoyuan schema <command>`. Then:
-- `deploy check|rollback --app X` becomes `--worker X`, or no flag for `deploy check`
-  to check every Worker. Check IP now needs `--target production`.
-- `waf plan|apply --scope X` becomes `--ruleset X`, or no flag for every ruleset;
-  `waf emergency --scope artifact` becomes `--ruleset artifact`.
-- `verify env --app wiki` becomes `verify env`.
-- `storage cors sync --scope` becomes `--bucket`, and `storage response-store preview
-  --app` becomes `--worker`.
-
-These docs are updated: the `daoyuan-cli` and `daoyuan-preview-acceptance` skills,
-README, project structure, runbooks, the Wiki geo-redirect spec, the Workshop
-Postgres spec, the App AGENTS files, observability coverage and section 4 of this
-spec. A decision amendment records the change.
-
-No package script retires, so `package-scripts.test.ts` gains no entries. Its retired
-list still guards against the old scripts returning.
-
-**Open questions, as settled in implementation.**
-
-1. **tsx path scope.** The App's tsconfig paths do not disturb the CLI modules a
-   worker loads in that App's workspace. `deploy check --worker notifications`
-   and `waf plan` over the Wiki and Workshop rulesets ran end to end from those
-   workspaces.
-2. **`@daoyuan/data`.** The CLI's typecheck took the data sources, but exposing
-   the image tooling as package entries would have registered the package's
-   private image and build modules with the boundary checker. So the fallback
-   applies: `packages/data/daoyuan.config.ts` declares an `images` provision
-   with `react-server` conditions, and `assets images` run there. The kernel
-   discovers declarations in `apps/*` and `packages/*`; every App must have
-   one, and a package has one only when its library needs its own workspace.
-   Superseded on 2026-11-24 by the
-   [presentation and operator edges ADR](../../decisions/2026-11-24-presentation-and-operator-edges.md):
-   packages never depend on operator tooling, so `tooling/data-operations`
-   declares the data packages' provisions and the kernel discovers declarations
-   in `apps/*` and `tooling/*`.
-3. **Fan-out duration.** The skill names the Worker it changed. `deploy check`
-   without `--worker` remains available for a full pass.
-4. **Rollback provider change.** Approved: one `wrangler rollback --name` for
-   every Worker. Wrangler runs outside the App so no local config overrides the
-   declared name. Workers that declare `deploymentInput: 'cloudflare-env-file'`
-   still require that file before `--apply`, as the Wiki's rollback did.
-5. **Applause emergency stop.** Stays Planned; only the Workshop `artifact`
-   ruleset declares an `emergency` provision.
 
 ### 7.3 Development domains (In progress)
 
@@ -1579,8 +1103,6 @@ documents naming the retired scripts.
 | 6 | `validate boundaries`, `validate unused [--fix]`, `validate peers`, `validate change-surface` | `validate:module-boundaries`, `validate:unused`, `report:change-surface` once `check:affected` calls the commands | 3 |
 | 7 | `audit duplicates`, `audit production` | `audit:duplicates`, `audit:prod` once `verify:local` calls the command | 3 |
 
-`build:vercel`, `verify:vercel`, `verify:vercel:optional` and `dev:vercel`
-retire with the historical Vercel scripts (item 11), not in these phases.
 Phases 2–7 share one Turbo runner in `src/domains/` (task list, filters,
 first failing task, focused rerun), which phase 2 introduces.
 
@@ -1594,7 +1116,7 @@ exit. `dev start` runs the development launcher
 relays the stop signals to it with the same kernel rule the supervisor uses.
 The CLI imports no launcher code: the launcher stays the one owner of zone
 ports, origins and the zone-to-App map, and keeps its argument parsing because
-the CLI is its caller (decision 1); `dev:vercel` calls it too until item 11.
+the CLI is its caller (decision 1).
 The launcher runs Turbo's `dev:cloudflare` for every zone, or with one
 `--filter` per zone that `--zone` names. The CLI's zone list is checked at
 compile time against `DevelopmentZone` (`@daoyuan/config/development-ports`).

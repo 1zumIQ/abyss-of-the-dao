@@ -16,7 +16,7 @@ Workshop shipped on 2026-08-30. Production migrations, Registry/R2 artifacts, pu
 - Wiki alone exposes Auth issuer endpoints. Auth owns issuance/session/verification implementations; Workshop Governance owns profiles/RBAC/penalties, Registry owns download capability policy, and resource owners enforce their limits. Apps configure the deployed authorities without retaining the business implementations.
 - Configuration and graph validation enforce route, task, environment, runtime, and publication ownership.
 
-The [capability-package decision](../decisions/2026-10-24-capability-packages-and-domain-consolidation.md) replaces the former two-app admission requirement. The [capability-package specification](./capability-package-boundaries.md) owns the accepted target responsibilities and dependency constraints. The inventories below describe existing code. A listed package can still be partial; [directory ownership and completion](./capability-package-boundaries.md#directory-ownership-and-completion) defines the target and the conditions for completing an ownership change. New target workspace names are not claimed to exist here.
+The [capability-package decision](../decisions/2026-10-24-capability-packages-and-domain-consolidation.md) replaces the former two-app admission requirement. The [capability-package specification](./capability-package-boundaries.md) owns the accepted target responsibilities and dependency constraints. The inventories below describe existing code. A listed package can still be partial; [directory ownership and completion](./capability-package-boundaries.md#directory-ownership-and-completion) defines the conditions for completing an ownership change. New target workspace names are not claimed to exist here.
 
 ## 2. Behavioral contracts
 
@@ -25,22 +25,6 @@ Preserve page URLs, route parameters, metadata, static generation, cache semanti
 Internal workspace locations, import paths, module/chunk identities, build hashes, and tooling locations may change within their owning boundaries. Product interface language follows a saved preference or the browser's supported language preference (`en`/`zh`), with English as the fallback and source language. Domain content and frozen historical compatibility bytes retain their original identities.
 
 ## 3. Repository layout
-
-```text
-apps/        wiki, workshop, scripts, check-ip, notification-worker
-packages/    agent-runtime, applause, assets, auth, blob, cache, card-data,
-             character-creator, cloudflare-waf, config, content, crypto, data, database,
-             domain, editor, embed, http, i18n, ip-badge, modal, monitoring, notifications,
-             previewer, publication, publishing, redis, registry, release-presentation,
-             review, rule-engine, rules, schema, script-review, search, sharing,
-             tavern-runtime, term-popover, terms-widget, ui, validation, webmcp,
-             wiki-authoring, wiki-observability, workshop-administration, workshop-client,
-             workshop-governance, workshop-observability
-tooling/     app-manifest, build-analysis, cli, daoyuan-ops-cli, data-operations, dev, response-store, verification, workers-builds; codex contains non-workspace worktree setup scripts (Codex and Claude); turbo-cache holds the remote cache Worker's deployment overrides
-e2e/         non-deployed browser acceptance, android, auth, cross-zone, fixtures
-artifacts/   ignored local build artifacts
-assets/ docs/ patches/ third-party/
-```
 
 The root package schedules public commands and declares no internal workspace dependency. Browser acceptance and engineering tooling stay in their own workspaces so unrelated application tasks do not share a root dependency hash.
 
@@ -147,7 +131,7 @@ the configured image adapter (`platform/image/client`).
 
 Cloudflare main-site CN restrictions include Workshop paths at the same ingress. See [geo redirect](../compose/spec/wiki-main-site-geo-redirect.md), [modal routing](../decisions/2026-08-06-gallery-canonical-intercepted-modal-routes.md), and [Wiki runtime](./wiki-cloudflare-runtime.md).
 
-`src/app` contains framework routes and cohesive page-local implementation. Cross-route Wiki features live in `src/features`; platform bindings remain configuration and runtime integration. `DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel|cloudflare` strictly selects one build/runtime family; a missing or invalid selection fails the build. Vercel generates `.next`, Next/image, Vercel analytics and Multi-Zone rewrites. Cloudflare generates vinext `dist`, Cloudflare assets/cache/analytics and the Images binding. Both adapters must not enter one runtime bundle.
+`src/app` contains framework routes and cohesive page-local implementation. Cross-route Wiki features live in `src/features`; platform bindings remain configuration and runtime integration. `DAOYUAN_WIKI_PLATFORM_PROVIDER` accepts only `cloudflare`; a missing or invalid selection fails the build. Cloudflare generates vinext `dist`, Cloudflare assets/cache/analytics and the Images binding.
 
 Wiki keeps its default Worker entry uncached so access control and routing execute on every request. The generated `ResponseStoreBinding` and public immutable-image `WikiImageBinding` entries enable Workers Cache; the image entry reuses canonical URL validation and transformation. [Wiki runtime](./wiki-cloudflare-runtime.md#61-image-delivery) owns the image-cache contract and verification.
 
@@ -173,213 +157,8 @@ Consumer configuration preview is browser-owned and anonymous. Cards, LocalSnaps
 
 Private `.dymod` delivery belongs to Registry: current authority, capability Envelope, subject limiter, counts, private-object facts, and signer. The canonical first hop returns a short-lived capability with 200; the browser independently reads Blob without Cookie/Auth/DPoP headers. Exact method rules, `50/10s` edge cost limits, environment-isolated emergency controls, dry-run/sync/readback tooling belong to Workshop.
 
-Capability extraction status:
-
-- Previewer is complete. `@daoyuan/previewer` contains the preview models, view
-  model, Worker runtime/protocols, graph/inspector/diff UI and Rust/WASM at
-  `packages/previewer/solver` and `packages/previewer/generated/resolver`, and the
-  Workshop preview session, panel, Tavern client and Worker entry seam
-  (`/workshop/*`) with their behavior suites. Workshop keeps the
-  `WorkshopPreviewProvider` composition of browser auth, pinned Registry bytes,
-  exact-resource reads and Registry failure presentation, the Registry action-slot
-  bridge and the configured Worker snapshot acceptor. Previewer does not depend
-  on Registry implementations or React contexts. Workshop also keeps the browser
-  observability reporting suites and the compiled character-creator signed-artifact
-  and Tavern-projection integration test that composes Scripts' CLI. Native
-  controller install/restore/CAS browser acceptance belongs to Tavern Runtime. Domain owns TS solving semantics and shared semantic
-  vectors exercised by both the TS solver and Previewer's real adapter/WASM path.
-- Database is complete for the Workshop PostgreSQL lineage. `@daoyuan/database`
-  owns the schema and constraints (`/workshop/schema`), the immutable migration
-  history in `packages/database/migrations/workshop`, the contract and configuration
-  error, the operation-scoped executor, transaction and PostgreSQL error mechanisms
-  (`/workshop/contract`, `/workshop/server`), drizzle-kit generation and
-  `db:check`, the migration contract, safe runner, local PGlite/PG17 lineage
-  verification and the PGlite test harness. It also owns the shared cleanup
-  outbox (`/workshop/cleanup-outbox`): topic messages, in-transaction scheduling,
-  send-before-delete handoff (`/publisher`) and bounded reconciliation
-  (`/reconciliation`). The request-side publisher does not import reconciliation.
-  Workshop binds the database, Queue, request lifecycle and failure reporting in
-  `platform/cleanup`. Workshop keeps the selected
-  connection binding (`platform/database` over the Hyperdrive or Node session
-  factory) and the credentialed operator libraries in `tooling/database`, which
-  `daoyuan db migrate|preflight|verify-remote` call through the `database`
-  provision Workshop's `daoyuan.config.ts` declares.
-- `.dymod` artifact operations are complete outside the App: Domain's server
-  `/dymod/compiler`, `/dymod/archive` and `/dymod/signing` entries own compilation,
-  signed-output closure, the deterministic container and Ed25519 signing over
-  supplied keys; Rules' `/dymod-archive` owns closure, the hostile-input verified
-  read and the verified build, with their behavior tests. Workshop keeps only the
-  configured key binding in `platform/dymod-keys` (trust domain, public key registry,
-  signing keyring and key independence); the append-only published-key preflight
-  moves with Registry.
-- Workshop Client is complete. `@daoyuan/workshop-client` owns the scoped SWR
-  data plane (`/data`), the browser JSON response contract (`/server/browser-json`),
-  browser session history and timers, the typed public-page route builder
-  (`/navigation`), Workshop auth/embed coordination, the shell frame, header, mobile
-  shell, account/error/confirmation views, the route error screen's failure
-  reporting (`/shell/route-failure-reporting`, over Workshop Observability's
-  reporters), the mutation command state and client request IDs that feature
-  forms share, and Tavern controls (`/shell/*`), and the production access gate's
-  state views (`/access-gate`). The shell
-  renders an injected navigation model and search, notification and menu slots; the
-  App's `(site)/_components` composition derives the navigation from Workshop's
-  routes and binds Registry's directory search and the Notifications center. Feature
-  query keys and invalidations live with their features.
-- Governance is complete, in two workspaces. `@daoyuan/workshop-governance`
-  owns the policy the other capabilities authorize against: identity and
-  profiles, RBAC and request identity (`/identity/*`), the production access
-  policy (`/access/server`) and package and release moderation
-  (`/moderation/*`). It renders nothing and depends on no UI workspace.
-  `@daoyuan/workshop-administration` owns the administration console over that
-  policy: the management frame and views (`/ui/*`), their contracts and routes
-  (`/domain`, `/routes`), and the administration access policy, navigation,
-  card-manifest and cleanup administration (`/server/*`). Moderation writes
-  through its own Registry availability port and cleanup administration receives
-  the Assets private-image transition, the Publication failure decoder and
-  Script Review's report cleanup overdue and lock reads, so both stay below the
-  capabilities they manage. Cleanup's scheduled lane orchestration and
-  overdue-resource evidence belong to Administration; Workshop supplies Outbox
-  reconciliation and the Registry wakeup. Workshop composes those operations (`api/admin/**/_lib`), binds the
-  access flag provider and keeps the proxy route classification in
-  `platform/access`. Integration suites that exercise Registry, Assets or Publication together
-  remain in the App to verify their configured composition.
-- Assets is complete. `@daoyuan/assets/server/*` owns upload, attachment,
-  normalization, preview and maintenance operations with their repositories and
-  the private-image GC transition, and runs the image-normalizer resource check
-  (`verify:image-normalizer-resources`). `@daoyuan/blob` owns Workshop's object
-  storage layout and server-owned pathnames (Registry objects take theirs
-  from Domain's Registry contract), Blob ports, bounded and ETag-checked
-  reads, provider errors, the R2 presigner and R2 configuration validation.
-  Workshop keeps the R2 binding adapters, which use the Workers runtime types,
-  with its Cloudflare providers. Shared image input, signature, dimension and
-  compute-budget admission lives in Assets; Cloudflare Images and Sharp retain
-  separate execution adapters. Assets owns its maintenance repository suite over
-  Database fixtures. Tests of Authoring/Assets transactions and lock ordering
-  remain in the App without adding a reverse Assets-to-Editor dependency.
-- Validation is complete. `@daoyuan/validation` owns the run contracts and author
-  transport (`/domain`), snapshot admission, execution, recovery, run reads and
-  submission projection with their repositories (`/server/*`), trusted package
-  catalog acquisition (`/resolution/server`), the Workflow step operations
-  (`/workflow/*`). It reads Draft
-  content through an injected reader and names its catalog cache slot through the
-  database provider. Workshop starts the existing Workflow for a committed
-  run using its stable business ID. Integration suites that exercise Authoring
-  or Review together with Validation remain in the App.
-- Publication owns the approval-to-release lifecycle (`/domain/*`), the
-  publication and cleanup repositories, guarded asset and artifact writes,
-  administration reads, manual retry, terminal reconciliation and the Registry
-  business port (`/server/*`). Its Workflow builds and hands a committed
-  request to Registry: the orchestration (`/workflow/orchestration`) names each
-  step and the operation it runs, and `/workflow/operations` holds those
-  operations and the step retry policy. Workshop's `platform/publication` binds
-  the database, Blob, Images and signing keys, and `platform/providers/cloudflare`
-  binds the steps to the Workflow step, the loopback step entrypoint and the
-  Registry Queue; Registry Queue owns the pointer switch and finalization.
-  Integration suites that exercise Publication alongside other capabilities
-  remain in `platform/publication`.
-- Registry is complete. `@daoyuan/registry` owns its wire-adjacent contracts and
-  browsing/release presentation (`/domain/*`), the verified consumer client and session (`/client/*`), the
-  materialized reads, private-download policy, download rankings, history adoption,
-  snapshot publication, signing coordination, metadata reconciliation, the
-  Registry Queue consumer (`/server/publication/metadata-queue-consumer`) and the
-  governance producer (`/server/*`), and the directory, package, publisher and
-  release views (`/ui/*`, `/messages`, `/action-slots`). Its materialized runtime
-  receives the resolved trust root, content origin, fetch and current-pointer
-  store; its key-id reader receives the database executor. Workshop resolves the
-  configured origin and keys and holds the runtime singletons and request caches in
-  `platform/registry`, which also binds the metadata Queue, CDN purge, publication
-  runtime, preview access and the entry-preview, opening-directory and public-cache
-  HTTP adapters; `platform/providers/cloudflare` routes its environment's Registry
-  Queue to the consumer. Package views render images through the
-  `@daoyuan/ui/image/client` adapter context that the Workshop root layout binds.
-  Registry also owns its readiness verification (`/server/readiness`,
-  `/server/readiness/downloads`); `platform/monitoring` binds the configured
-  database, Blob, Redis, signer and trust inputs behind `api/readyz/*`.
-- Release Presentation is complete. `@daoyuan/release-presentation` owns the
-  release-content views Registry's release pages and Review's submission views
-  share: safe Markdown and README rendering, the image gallery and lightbox, the
-  package type badge and theme tags, script entry details, opening-preset values,
-  the inventory and source pagers and entry flag tones (`/ui/*`, `/ui/client/*`),
-  package-tag and opening-field labels and byte formatting (`/domain/*`), their
-  messages (`/messages`) and the release-content and Workshop modal stylesheets.
-  It sits below Registry, Review, Script Review and Editor, so a Registry change
-  does not rerun Review's or Script Review's tasks. Registry's message catalog
-  spreads its messages and Registry's stylesheet imports its release-content
-  sheet after the directory styles; Domain owns the README preview cut and its
-  limits (`@daoyuan/domain/readme-preview`).
-- Review is complete. `@daoyuan/review` owns the review contracts and feedback
-  (`/domain/*`), the queue and submission reads with the release-baseline read
-  of the review diff, asset previews, the atomic decision and publication
-  admission and reviewer publication reads (`/server/*`), and the queue,
-  submission, decision and publication views with
-  their route builders (`/ui/*`). The decision step receives the validation
-  catalog, the publication plan selection, an advisory analysis participant
-  (`/server/decision-participant`) and the committed Workflow starter, and the
-  submission view offers an analysis slot after its entries;
-  publication reads receive Publication's administration reads. Workshop composes
-  them in `platform/review` over its database cache namespace and Publication
-  bindings.
-- Script Review is in progress. `@daoyuan/script-review` owns the analysis
-  attempt and formal report contracts (`/domain/*`), the attempt repositories,
-  private report storage, attempt admission and terminal reconciliation
-  (`/server/*`), and the analysis Workflow core with its stage
-  interfaces, the JS-X-Ray and webcrack stages and their Sandbox runner
-  protocol, the classification stage and its Decisions contract, and the Agent
-  review stage with its safety frame, tool allow-list and answer schema
-  (`/workflow/*`); the Agent settings policy, the review SDK manifest and
-  contract and the report view model are in `/domain/*`, and the client
-  report panel is `/ui/ReportPanel`. The review page's analysis view
-  (`/domain/analysis-view`, `/server/analysis-read`), the decision's analysis
-  record (`/domain/decision-evidence`, `/server/decision-participant`), the
-  administrator retry (`/domain/transport`, `/server/retry`) and the client
-  analysis section with its data hook (`/ui/AnalysisSection`,
-  `/ui/data/hooks`) integrate it with Review. Report cleanup
-  (`/server/report-cleanup-participant`, `/server/report-cleanup`,
-  `/server/drizzle-report-cleanup-persistence`) receives the report descriptors
-  Editor's unpublished package deletion hands off through its neutral port
-  (`@daoyuan/editor/authoring/server/package-deletion-participant`) and deletes
-  those objects. Its private `src/sandbox` runner is the Node
-  program the Sandbox image runs, and `/testing/script-fixtures` and
-  `/testing/report-fixtures` are the script corpus and formal reports that unit
-  tests share. The attempt Agent (`/agent`, on Agent Runtime's attempt
-  Agent base), its AI Gateway classifier (`/agent/classifier`) and the analysis
-  wiring the Workflow calls (`/agent/analysis`) hold the Agent's tools, answer
-  checks, classifier calls and stage composition. Workshop binds admission
-  after each committed submission and the analysis's database and private
-  bucket in `platform/script-review`, and configures the attempt Agent's class
-  (bindings, model access, telemetry name, failure reporting), the analysis
-  Workflow, Sandbox Durable Object, Agent settings Durable Object, model
-  providers and the AI binding and gateway in `platform/providers/cloudflare`;
-  image tooling stages the tested runner
-  alongside the pinned Docker inputs from `apps/workshop/containers/script-review`, and
-  `apps/workshop/tooling/script-review` publishes the review SDK.
-  Workshop binds the decision participant in `platform/review`, the analysis
-  view, retry, package deletion participant and report cleanup runtime in
-  `platform/script-review`, serves the view and retry under
-  `api/review/submissions/[submissionId]/script-review`, mounts the section
-  through the review page's `ReviewSubmissionWithAnalysis` wrapper while the
-  `workshop-script-review` Flagship key is on (`platform/access/script-review`),
-  consumes the report cleanup Queue in `platform/providers/cloudflare`, and
-  `apps/workshop/tooling/storage` keeps the optional-artifact lifecycle rule.
-- Editor is complete. `@daoyuan/editor` owns, besides the draft change model and
-  reusable editor components, the authoring read models and contracts
-  (`/authoring/domain`), the authoring queries, commands, Submission admission
-  and repositories (`/authoring/server/*`, including the section command and
-  read tables Workshop's Draft routes bind, and the Draft diff with its own
-  release-baseline read), the Draft storage and slice repositories (`/drafts/*`)
-  and the dashboard, create and editor workbench views (`/authoring/ui/*`).
-  Editor and Review compute diffs through Domain's server
-  `/content-diff/computation`. Editor queries receive the validation catalog that
-  Workshop binds once in `platform/validation/catalog`; workbench images render
-  through the UI image adapter context.
-- Notification management is complete in `@daoyuan/notifications/administration/*`;
-  Workshop binds its route adapter and supplies the page host (administration
-  frame, sign-in, failure presentation, session and reporting). Its lists draw
-  the shared `c-admin-*` list and tab classes, whose stylesheets the host loads,
-  since the Wiki's closure reaches Notifications and must not reach Workshop
-  Administration; the Review desk uses the components themselves.
-- Workshop has no `modules/*` directory: every business capability lives in its
-  package, and `src/platform` holds only configured bindings.
+Workshop has no `modules/*` directory: every business capability lives in its
+package, and `src/platform` holds only configured bindings.
 
 Normal builds consume committed WASM and generated resolver-profile metadata without installing Rust. The Rust kernel is the profile authority; bindgen emits the pure metadata entry used by TypeScript schemas, and WASM parity tests cover the shared limits. Package migration
 preserves SQL fencing, atomic admission, public Registry authority, database lineage,
@@ -415,7 +194,7 @@ App layout assembly binds pathname/navigation/links and mounts feature views and
 
 Routes import concrete behavior owners directly. A leaf is an import boundary, not a required service/runtime/factory layer. Complete non-type static import closure determines compliance. Ordinary reads exclude unrelated execution/build, Registry mutation, native normalization, maintenance, Tavern control, editor, and Worker/WASM. Share primitives, not duplicate behavior implementations or narrow-named broad barrels. Register exact public entries at genuine strict or runtime boundaries in the owning workspace's `module-boundaries.ts`, then run full graph validation. Same-App features, shared modules and their tests may import concrete local leaves without public-entry barrels or per-feature edge registrations. This allowance does not cross an App boundary: package-to-App and cross-App imports, including type-only imports, remain forbidden. Package exports and strict runtime entries retain their entry policy; local feature cycles and complete client closures remain checked for server-only dependencies. See [workspace-owned boundary registries](../decisions/2026-10-25-workspace-owned-boundary-registries.md).
 
-Performance decisions distinguish warm transfer, cold/new deployment transfer, and refresh execution/hydration. Do not refactor shared root infrastructure merely to reduce cached navigation downloads. Establish graph and fresh-production-build gates for proven coupling. Vercel `.next` manifest checks reject artifacts older than source unless the caller has just built them.
+Performance decisions distinguish warm transfer, cold/new deployment transfer, and refresh execution/hydration. Do not refactor shared root infrastructure merely to reduce cached navigation downloads. Establish graph and fresh-production-build gates for proven coupling.
 
 ## 5. Zone routes and domains
 
@@ -434,58 +213,13 @@ Canonical/share/metadata/sitemap URLs use Wiki's user domain. Scripts has no can
 
 Cloudflare production ingress is active. `dev-cf` is the GitHub default branch and integration trunk; its connected Wiki/Workshop Workers Builds projects update Preview. Connected Production projects use `main-cf`; merging an explicitly authorized release PR from `dev-cf` to `main-cf` triggers matching Production builds. Existing Vercel deployments remain historical and receive no formal-domain traffic. These facts do not authorize push/deploy or mutate Vercel settings.
 
-CF Wiki's local loopback exception can compose explicitly enabled Workshop rewrites. Scripts remains Vercel-only; CF Wiki proxies anonymous GET/HEAD for `/scripts/**` and `/scripts-static/**` only to an enabled loopback Scripts origin in local development, otherwise 404. Deployed Wikis therefore serve no Scripts paths; published scripts load from the Scripts CDN. Neither zone enters Wiki readiness/runtime dependencies.
+CF Wiki's local loopback exception can compose explicitly enabled Workshop rewrites. Scripts has no deployed Worker; CF Wiki proxies anonymous GET/HEAD for `/scripts/**` and `/scripts-static/**` only to an enabled loopback Scripts origin in local development, otherwise 404. Deployed Wikis therefore serve no Scripts paths; published scripts load from the Scripts CDN. Neither zone enters Wiki readiness/runtime dependencies.
 
 ## 6. Shared packages
 
-Packages may serve a single app under the capability rule above. Each package's README records its implemented ownership and explicit entry examples; target boundaries are defined in the [capability-package specification](./capability-package-boundaries.md).
+Packages may serve a single app under the capability rule above. The root README's [repository structure](../../README.md#repository-structure) records each package's implemented ownership; target boundaries are defined in the [capability-package specification](./capability-package-boundaries.md).
 
-- [schema](../../packages/schema/README.md)
-- [config](../../packages/config/README.md)
-- [ui](../../packages/ui/README.md)
-- [modal](../../packages/modal/README.md)
-- [embed](../../packages/embed/README.md)
-- [term-popover](../../packages/term-popover/README.md)
-- [i18n](../../packages/i18n/README.md)
-- [agent-runtime](../../packages/agent-runtime/README.md)
-- [script-review](../../packages/script-review/README.md)
-- [search](../../packages/search/README.md)
-- [content](../../packages/content/README.md)
-- [wiki-authoring](../../packages/wiki-authoring/README.md)
-- [applause](../../packages/applause/README.md)
-- [sharing](../../packages/sharing/README.md)
-- [publishing](../../packages/publishing/README.md)
-- [redis](../../packages/redis/README.md)
-- [cache](../../packages/cache/README.md)
-- [domain](../../packages/domain/README.md)
-- [rules](../../packages/rules/README.md)
-- [data](../../packages/data/README.md)
-- [card-data](../../packages/card-data/README.md)
-- [editor](../../packages/editor/README.md)
-- [publication](../../packages/publication/README.md)
-- [registry](../../packages/registry/README.md)
-- [release-presentation](../../packages/release-presentation/README.md)
-- [review](../../packages/review/README.md)
-- [previewer](../../packages/previewer/README.md)
-- [tavern-runtime](../../packages/tavern-runtime/README.md)
-- [terms-widget](../../packages/terms-widget/README.md)
-- [character-creator](../../packages/character-creator/README.md)
-- [auth](../../packages/auth/README.md)
-- [monitoring](../../packages/monitoring/README.md)
-- [effect-kit](../../packages/effect-kit/README.md)
-- [notifications](../../packages/notifications/README.md)
-- [crypto](../../packages/crypto/README.md)
-- [http](../../packages/http/README.md)
-- [wiki-observability](../../packages/wiki-observability/README.md)
-- [webmcp](../../packages/webmcp/README.md)
-- [rule-engine](../../packages/rule-engine/README.md)
-- [cloudflare-waf](../../packages/cloudflare-waf/README.md)
-- [ip-badge](../../packages/ip-badge/README.md)
-- [workshop-observability](../../packages/workshop-observability/README.md)
-- [workshop-governance](../../packages/workshop-governance/README.md)
-- [workshop-administration](../../packages/workshop-administration/README.md)
-
-These READMEs record implemented exports, not a completion checklist. `packages/*/package.json` and boundary policy own the complete current export lists. No root barrel substitutes for those explicit entries.
+`packages/*/package.json` and boundary policy own the complete current export lists. No root barrel substitutes for those explicit entries.
 
 I18N resolves the request language at each app's Proxy: a validated explicit `daoyuan.locale` Cookie takes precedence over supported `Accept-Language` preferences, with English fallback. Public URLs remain unchanged. Wiki rewrites `/v54` to `/en/v54` or `/zh/v54`; Workshop keeps its zone prefix and rewrites `/workshop` to `/workshop/en` or `/workshop/zh`. HTML layouts live below `[locale]` and use that validated route parameter for `html.lang` and the client Provider's initial value. Static pages never read request APIs to choose a language. Existing API, Markdown, asset, authentication, and zone boundaries continue to use their public paths.
 
@@ -539,15 +273,17 @@ Game version definitions in Content alone own exact core identity/capability; so
 
 ## 10. Tasks and commands
 
-Use `pnpm dev` (`daoyuan dev start`) for all Cloudflare zones, `daoyuan dev start --zone <zone>` for focused zones, or `dev:vercel` for the historical Vercel composition of Wiki, Scripts, and Check IP (Workshop has no Vercel runtime). Reuse matching listeners first. `daoyuan dev start` and `dev:vercel` run a non-deployed launcher (`tooling/dev/run-development.ts`) that composes zone environment and forwards to Turbo; `DAOYUAN_DEV_PORT_OFFSET` shifts all zone/inspector ports and local origins so a second worktree can run concurrently. Cloudflare development wrappers invoke the Vite development CLI with `--host` at the same configured ports/environment; vinext supplies framework runtime through Vite rather than the retired vinext `--hostname` option. Zone topology is unchanged. The root `build` defaults to Cloudflare; `build:cloudflare` validates the active target and explicit `build:vercel` validates the Wiki, Scripts, and Check IP Vercel builds without Workshop.
+Use `pnpm dev` (`daoyuan dev start`) for all Cloudflare zones, or `daoyuan dev start --zone <zone>` for focused zones. Reuse matching listeners first. `daoyuan dev start` runs a non-deployed launcher (`tooling/dev/run-development.ts`) that composes zone environment and forwards to Turbo; `DAOYUAN_DEV_PORT_OFFSET` shifts all zone/inspector ports and local origins so a second worktree can run concurrently. Cloudflare development wrappers invoke the Vite development CLI with `--host` at the same configured ports/environment; vinext supplies framework runtime through Vite rather than the retired vinext `--hostname` option. Zone topology is unchanged. The root `build` defaults to Cloudflare; `build:cloudflare` validates the active target.
 
-`check` covers typecheck/lint/unit/runtime/graph checks, including Verification's repository suites (`test:repo-config`, `test:repo-tasks`, `test:repo-sources`; §12). `check:affected` runs the same two stages, with the same tasks, inputs and cache identities, on the workspaces changed since the newest trunk commit `HEAD` contains, uncommitted changes included, and their dependents. That commit is the merge base with the local `dev-cf` or with `origin/dev-cf`, whichever descends from the other; the gate fails when neither branch exists. It always includes Verification: full production graph validation, unused-code validation and the repository suites read every workspace and replay from cache while their inputs are unchanged. `tooling/verification/check-affected.ts` runs both stages unfiltered when a changed file is in every task's cache key (the root `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `turbo.json` or a file in Turbo's global hash), or when Turbo's dry run of the stages shows the file in the cache key of a task the filter skips, such as the shared lint runner every `lint` hashes or the App declarations the CLI suite imports. For deleted paths, the selector also checks the declared cross-workspace input globs and their exclusions. The pre-commit gate, `check:related`, runs the same static stage and narrows each selected Vitest suite to the test files that import a changed file; it runs a suite whole when its workspace changed in a file the import graph cannot follow or in its configuration, and leaves Verification's repository suites to the pre-push gate unless Verification changed. GitHub's Check workflow runs `pnpm check` on hosted runners: `check:ci plan` splits the tasks that miss the restored cache over as many jobs as they need ([decision](../decisions/2026-12-08-hosted-check-and-related-pre-commit.md)). Type-aware checks include tests through `tsconfig.test.json` where production configs exclude them. Root checks keep tooling/E2E in ordinary owned Turbo tasks. Capability behavior suites and dedicated browser fixtures live with their package under `e2e`; Workshop retains multi-capability composition and runtime fixtures, while root `e2e` retains App acceptance and cross-zone flows. `@daoyuan/config/testing/browser-fixture` owns the shared static React server and CSS compiler. Package browser fixtures may import their own private source without adding production exports; cross-workspace imports still use explicit exports.
+The README's [builds and validation](../../README.md#builds-and-validation) section owns the `check`, `check:affected`, `check:related` and `check:ci` mechanics. Type-aware checks include tests through `tsconfig.test.json` where production configs exclude them. Root checks keep tooling/E2E in ordinary owned Turbo tasks. Capability behavior suites and dedicated browser fixtures live with their package under `e2e`; Workshop retains multi-capability composition and runtime fixtures, while root `e2e` retains App acceptance and cross-zone flows. `@daoyuan/config/testing/browser-fixture` owns the shared static React server and CSS compiler. Package browser fixtures may import their own private source without adding production exports; cross-workspace imports still use explicit exports.
 
-Dev, release, publish, remote synchronization, migrations, and real-provider tests are never cached. Deterministic build/data/script/typecheck/lint/unit/validation can be cached. Ordinary builds use commit timestamp or `SOURCE_DATE_EPOCH`; only explicit release uses wall-clock identity. Source-only `build` nodes exclude tests, test runner configuration and boundary registrations, including scriptless nodes in the `^build` chain. Data retains its executed build-validation suite and testing infrastructure; Data and Card Data exclude unrelated upstream tests from their explicit source inputs. App builds (`build`, Scripts' `build:script`, `build:cloudflare:compile`) and the Workshop Cloudflare preview suites, which build its Worker, inherit the common build inputs before adding their App's local env files: `.env*`, which Next.js, Vinext and App build tooling load by build mode and target, except the checked-in `.env*.example` templates no build reads, plus `.dev.vars*` where the Cloudflare Vite plugin builds the Worker (Wiki and Workshop). Each App declares them in its own `turbo.json`, because the root `build` also defines every package's build node, none of which loads env files. Build and script-build inputs exclude test support and runner configuration; transit excludes dedicated browser suites and App fixture directories while retaining exported package test support used by dependent checks. Config excludes its three browser-only helpers from transit, and their actual browser and static consumers hash them explicitly. Transit also excludes stylesheets (`src/**/*.css`, CSS modules included): TypeScript types them through ambient wildcard declarations, no lint rule reads them, and Vitest replaces each with an empty module or a class-name proxy keyed by file name, so a stylesheet edit reruns typecheck, lint and unit tests only in its owner. A no-op `stylesheets` chain (`dependsOn: ["^stylesheets"]`) carries them instead; `build:cloudflare:compile` and every browser suite whose fixtures load stylesheets depend on it, and scriptless `^build` nodes hash them for App builds. Browser suites that load none, such as the Tavern transport suite (esbuild's empty CSS loader) and the cookie authentication flow, follow transit alone. Graph validation fails on an imported stylesheet that does not exist, because Vite and esbuild in dependent suites still resolve it. Production Tailwind sources also exclude test markup. Browser tasks explicitly hash the shared browser harness and any dynamically read App or package test fixtures. Independent root E2E tasks hash only their own specs, configuration and helpers plus the actual App source dependencies. The cached Wiki browser task in E2E starts its own local zones and catalog image origin. Its key includes their source, stylesheets and development configuration. The Wiki writes its fixture-specific modal manifest to an ignored file. Runs against an external URL use Playwright directly. Wiki's built-cache suite (`test:built-cache`, run by `pnpm test:e2e:wiki-built-cache` in the pre-push gate) depends on `build:cloudflare:compile`, the compilation Workers Builds runs: that task's hash carries the Worker's sources, stylesheets, environment files and `CLOUDFLARE_ENV`, and the suite hashes its runner, its Workshop Dataset fixture and the root Playwright spec and configuration it runs, so preview and default-target artifacts never share a cache entry.
+Dev, release, publish, remote synchronization, migrations, and real-provider tests are never cached. Deterministic build/data/script/typecheck/lint/unit/validation can be cached. Ordinary builds use commit timestamp or `SOURCE_DATE_EPOCH`; only explicit release uses wall-clock identity. Transit excludes stylesheets (`src/**/*.css`, CSS modules included): TypeScript types them through ambient wildcard declarations, no lint rule reads them, and Vitest replaces each with an empty module or a class-name proxy keyed by file name, so a stylesheet edit reruns typecheck, lint and unit tests only in its owner. A no-op `stylesheets` chain (`dependsOn: ["^stylesheets"]`) carries them instead; `build:cloudflare:compile` and every browser suite whose fixtures load stylesheets depend on it, and scriptless `^build` nodes hash them for App builds. Graph validation fails on an imported stylesheet that does not exist, because Vite and esbuild in dependent suites still resolve it. Wiki's built-cache suite (`test:built-cache`, run by `pnpm test:e2e:wiki-built-cache` in the pre-push gate) depends on `build:cloudflare:compile`, the compilation Workers Builds runs: that task's hash carries the Worker's sources, stylesheets, environment files and `CLOUDFLARE_ENV`, and the suite hashes its runner, its Workshop Dataset fixture and the root Playwright spec and configuration it runs, so preview and default-target artifacts never share a cache entry.
 
 The root `turbo.json` defines a task only when its definition applies to every workspace that runs it; every task is also a scriptless node in the other workspaces, so a root definition reaches each of them. A task that one workspace runs, such as Scripts' `build:script` or Wiki's `test:redis:provider`, is defined in that workspace's `turbo.json`, which extends `//`. Settings for one workspace's run of a shared task go in its `turbo.json` as well, with `$TURBO_EXTENDS$` to append to the root list, since a workspace list otherwise replaces the root list.
 
 Registry commits publication and metadata inputs before Queue wake-up. One environment-local Queue consumer owns the pointer switch and PostgreSQL finalization. The existing two-hour maintenance repairs missing wake-ups and requests descriptor renewal through the same Queue. Rebaseline alone initializes an empty Registry under persistent read-only fence, verifies Worker/Queue configuration, waits for a signed exact snapshot and probes before releasing. Standalone reset/rebuild commands are retired.
+
+Current Cloudflare maintenance uses separate asset expiry, asset GC, publication cleanup, Script Review report cleanup, and Registry metadata queues. Two-hour Cron repairs pending outbox/scheduled reconciliation; ten-minute Workflow reconciliation redrives committed pending starts and settles executions whose Workflow ended without a result, through each capability's own listing, settlement and start. Local config never proves remote Queue/hook/Registry availability.
 
 Environment files use dotenv-compatible parsing and explicit precedence, never shell source/eval. Workshop database maintenance selects its target explicitly, isolates parent credentials, and keeps secrets out of logs and artifacts. The [database maintenance environment contract](./workshop-postgres-supabase-migration-spec.md#a4-database-maintenance-environments) owns configuration sources, supported commands, and failure behavior. Build/dev/request/CI/local verification never invoke this maintenance runner.
 
@@ -555,36 +291,21 @@ Deployment dry-runs are `daoyuan deploy check --target <target> [--worker wiki|w
 
 ## 11. Historical Vercel control plane
 
-Status: pending retirement. Vercel deployments and the legacy `dev`/`main`
-branch workflow are no longer targets for routine development or acceptance.
-Retained configuration documents the old path; live branches and deployments
-must be checked separately when carrying out an explicitly requested retirement.
-The active Cloudflare branches remain `dev-cf` for integration/Preview and
-`main-cf` for Production releases.
-
-Wiki, Scripts, and Check IP roots remain independent Vercel project roots; Workshop no longer has a Vercel build or `vercel.json`. Each `vercel.json` denies unmatched branches (`"**": false`), permits only `dev` automatic Preview, and disables `main` Production; minimatch-aware tests cover nested branches. These settings retain legacy `dev` Preview builds while blocking automatic Production and unrelated branches; they do not stop existing runtime/Cron behavior. Restoring any project requires completed quality gates and explicit release authorization.
-
-Current Cloudflare maintenance uses separate asset expiry, asset GC, publication cleanup, Script Review report cleanup, and Registry metadata queues. Two-hour Cron repairs pending outbox/scheduled reconciliation; ten-minute Workflow reconciliation redrives committed pending starts and settles executions whose Workflow ended without a result, through each capability's own listing, settlement and start. Local config never proves remote Queue/hook/Registry availability.
+Only Scripts keeps Vercel configuration: `apps/scripts/vercel.json` denies unmatched branches, permits automatic Preview only for the legacy `dev` branch and disables `main` Production, and its local `dev:vercel` script runs `vercel dev`.
 
 ## 12. Verification and invariants
 
-Vitest tests colocate by workspace with explicit imports/cleanup and owned setup. Shared setup responsibility lives in `testing/setup/**`; normal helpers use dependency tracking. Workflow orchestration and operation tests drive the shared publication and validation code with fake steps and mock only the business step-service port; Cloudflare Worker suites exercise the real Workflow entrypoints. Previewer owns Resolver tests; current App unit suites still include some extracted capability behavior and must move that coverage to the owner while preserving App delivery integration tests; root tasks execute the real cached suites under a resource budget rather than duplicate aggregates. Root `check` runs static tasks (`check:static`) at full concurrency, then at most eight test tasks at once (`check:test`); the GitHub check runs the same sequential command. Typecheck, lint and test tasks depend on a no-op `transit` chain, which carries upstream sources other than stylesheets into their cache keys without waiting for upstream tasks; browser suites and the Cloudflare compile also follow the `stylesheets` chain (§10). Every Vitest configuration builds on `defineDaoyuanVitestConfig` from `@daoyuan/config/testing/vitest-config`, which owns the runner-wide defaults: `clearMocks`, 30-second test and hook timeouts, the shared DOM setup, the `server-only` marker and a guard that fails a test on unexpected console warnings or errors. A configuration adds its include patterns, environment and commented exceptions; every configuration runs under the console guard, and a test that exercises a failure captures and asserts the log line it expects. Configurations declared `heavy` use `@daoyuan/config/testing/vitest-budget`: a third of the cores locally, where several worktrees may check at once, and half under `CI=true`. Forks remain the default. Workspace configurations select isolated pools and environments; see [Vitest performance](../development/vitest-performance.md) for the selected configurations, compatibility limits and measurements. Testing Library uses a shared 4-second async query timeout; Wiki overrides it to 10 seconds. Verification groups its suites into four Vitest projects by the repository files they read, each run by the Turbo task of the same name: `test:unit` (its own modules and the E2E and development helpers it loads by path), `test:repo-config` (workspace manifests, boundary registries and TypeScript and ESLint configuration), `test:repo-tasks` (package scripts, hooks and the resolved Turbo task graph, which lists every workspace file) and `test:repo-sources` (non-test sources for the import graph, lint resolution and the codec, tooling-layout and auth-fixture scans). Each task's inputs name exactly what its suites read, including the hidden and generated source directories a scanner reads but not build output, and the Vitest configuration fails unless every suite belongs to exactly one project. Boundary verification includes the App tooling and Database tooling sources its scanner reads. Previewer ordinary TypeScript/transit tasks exclude Rust solver sources while retaining generated artifacts; its source-only build also excludes tests, fixtures and test configuration. Dedicated Rust build/test tasks retain solver inputs, and the resolver build captures both executable WASM and generated profile output.
+Vitest tests colocate by workspace with explicit imports/cleanup and owned setup. Shared setup responsibility lives in `testing/setup/**`; normal helpers use dependency tracking. Workflow orchestration and operation tests drive the shared publication and validation code with fake steps and mock only the business step-service port; Cloudflare Worker suites exercise the real Workflow entrypoints. Previewer owns Resolver tests; current App unit suites still include some extracted capability behavior and must move that coverage to the owner while preserving App delivery integration tests; root tasks execute the real cached suites under a resource budget rather than duplicate aggregates. Typecheck, lint and test tasks depend on a no-op `transit` chain, which carries upstream sources other than stylesheets into their cache keys without waiting for upstream tasks; browser suites and the Cloudflare compile also follow the `stylesheets` chain (§10). Every configuration runs under the shared console guard, and a test that exercises a failure captures and asserts the log line it expects.
 
 `verify:local` runs production audit, full checks, database/schema/current-lineage, Resolver drift, focused navigation, the capability browser suites, the Tavern transport regression, Cloudflare builds with emitted-graph constraints, the workerd probe of every wrapped Worker export, and Cloudflare HTTP/production browser flows. The HTTP and public browser regressions share a freshly built Cloudflare fixture and signed Registry data in isolated local storage. The native lint toolchain smoke runs last and serially through `test:smoke:native-lint`; unit checks and CI exclude it so its source fixtures do not overlap the other tests.
 
-Vercel verification is retained only for explicitly requested legacy work during retirement. Its build and fresh Next graph/trace assertions for Wiki, Scripts, and Check IP are appended only when `DAOYUAN_VERIFY_VERCEL` is exactly `true`. The optional runner reads this switch from the root `.env.local`, with the parent process taking precedence, and does not export other root-file values. The switch controls scheduling outside Turbo and does not change artifact cache identity.
+Cloudflare build plugins join route client-boundary reachability with emitted chunks and their static imports; dynamic imports remain deferred. Pre-push waits for final exit status. The GitHub `Check` workflow runs `pnpm check` for pull requests to `dev-cf` on hosted runners ([decision](../decisions/2026-12-08-hosted-check-and-related-pre-commit.md)); full local verification remains in pre-push. Workers Builds is an independent deployment control plane.
 
-Cloudflare build plugins join route client-boundary reachability with emitted chunks and their static imports; dynamic imports remain deferred. Next per-function trace checks stay in the optional Vercel stage. Explicit `build:vercel`, `verify:vercel`, and existing Vercel development/deployment commands always run regardless of this preference. Pre-push waits for final exit status. The GitHub `Check` workflow runs `pnpm check` for pull requests to `dev-cf` on the repository's self-hosted runner, with the Turbo cache, pnpm store, and Cargo registry kept on the runner's disk instead of `actions/cache` ([ADR](../decisions/2026-10-20-github-check-workflow.md)); full local verification remains in pre-push. Workers Builds is an independent deployment control plane.
+`pnpm report:change-surface` measures coupling as change surface: the production files a change touches, grouped by the boundary area that owns them, with tests, fixtures, tooling, configuration, registration files (each workspace's `module-boundaries.ts` and package entry maps) and lockfiles counted beside them. `--help` documents its modes and options. The command is report-only: the `Check` workflow appends a pull request's report to its job summary and never fails on it.
 
-`pnpm report:change-surface` measures coupling as change surface: the production files a change touches, grouped by the boundary area that owns them, with tests, fixtures, tooling, configuration, registration files (each workspace's `module-boundaries.ts` and package entry maps) and lockfiles counted beside them. It compares `HEAD` with its merge base with `dev-cf` by default, or takes `--base`/`--head` or `--range`. It also reports each commit's own surface and flags integration merges, which bring in commits from other branches, and commits that share no production area, which suggest a bundled change. `--hotspots` reports the files and areas changed by the largest share of commits in a window, the last 90 days of `dev-cf` by default, and the area pairs that change together. The change report's invalidation section lists the workspaces whose `transit` closure the change reaches in the head revision's workspace graph, raw and weighted by each workspace's test files (at least 1): the workspaces that own a changed file and, when the file is one of its owner's `transit` inputs as that revision's root and workspace `turbo.json` files define them, every workspace that depends on the owner through any `package.json` dependency kind. A file outside those inputs, such as a test, counts only for its owner. `--replay <since>` replays each pull request merged into `dev-cf` (or `--ref`) from that date to `--until` against the working tree's graph and `transit` inputs and reports the distribution of files, workspaces, areas, registration files and invalidation per pull request, with the invalidation cost of each workspace. `--graph-rev <rev>` replays against a revision's graph and `turbo.json` files as the baseline and `--edits <file>` applies created workspaces, added and removed dependencies and relocated historical paths to the working tree's graph; with either, the report shows before and after. A change to `transit` inputs is measured by editing `turbo.json` and replaying with `--graph-rev HEAD`. `--help` documents the edits format and how inputs are matched. The command is report-only: the `Check` workflow appends a pull request's report to its job summary and never fails on it.
+The `auditConfig` comments in [`pnpm-workspace.yaml`](../../pnpm-workspace.yaml) record the high advisory exceptions and their removal conditions. Other unreviewed high/critical advisories block push. The gate performs no remote mutation.
 
-The documented high advisory exceptions are `braces@3.0.3` (`GHSA-vfj7-8cjw-p6xm`), through trusted-source vinext/Vite and ESLint glob construction, with no product-request/untrusted-glob consumer; a compatible upstream fix or an untrusted consumer requires removing it. The zod exception (`GHSA-mrhx-c7xc-m3w5`) covers a vulnerability that is fixed locally: the exact catalog `zod@4.4.3` and the overridden transitive 4.1.11 resolve to one version, which carries the upstream size-bound fix as a [dependency patch](../../patches/README.md#zod-size-bounds-before-elements). The patched upstream releases also change string length checks from UTF-16 units to code points, which would alter shipped contracts. pnpm ignores advisories by ID, so the exception also hides the unpatched `zod@3.22.4` that only the development `vercel` CLI installs for retained legacy Vercel builds; zod 3 has no fixed release, and that CLI validates repository-owned build configuration rather than request input. Remove the patch, override and exception together when the repository adopts a patched zod release with an audited UTF-16 to code-point migration and the Vercel CLI no longer resolves zod 3. A production dependency on zod 3 requires removing the exception.
-
-The `picomatch` exception (`GHSA-fc5q-39xc-vjpf`) covers [local patches for both locked versions](../../patches/README.md#picomatch-repeated-extglobs). Remove it together with the patches once the two dependency paths use fixed releases.
-
-Other unreviewed high/critical advisories block push. The gate performs no remote mutation.
-
-Each workspace owns its strict/runtime entries, private areas, test-support entries and applicable relation policy in `module-boundaries.ts`; packages derive public entries from their exports map, while App source ownership is recognized across `apps/*/src` without forcing every local feature through a public entry ([ADR](../decisions/2026-10-25-workspace-owned-boundary-registries.md)). An App area marked `entriesFromImports`, such as Wiki's and Workshop's provider areas, takes its entries from the App's package.json `imports` map: every key whose target, under the Cloudflare conditions the import graph follows, lies in the area and in no more specific area. A pattern key such as `#workshop/provider/*` (onto `platform/providers/cloudflare/*.ts`) registers the pattern itself; graph validation expands it into the production sources of the area it matches, and those need no import from outside the area, since only removing the source removes them. Adding or renaming a provider under the pattern therefore edits neither file; exact keys remain for leaves a pattern cannot reach (Workshop's client leaves and its `cloudflare-development` and `workshop-node` selections, Wiki's Cloudflare/Vercel pairs). Graph validation composes every registry. Lint loads only the linted workspace and its direct workspace dependencies, and its Turbo task follows them through `^boundaries`; build, typecheck, unit and transit tasks do not hash registries.
+Each workspace owns its strict/runtime entries, private areas, test-support entries and applicable relation policy in `module-boundaries.ts`; packages derive public entries from their exports map, while App source ownership is recognized across `apps/*/src` without forcing every local feature through a public entry ([ADR](../decisions/2026-10-25-workspace-owned-boundary-registries.md)). An App area marked `entriesFromImports`, such as Wiki's and Workshop's provider areas, takes its entries from the App's package.json `imports` map: every key whose target, under the Cloudflare conditions the import graph follows, lies in the area and in no more specific area. A pattern key such as `#workshop/provider/*` (onto `platform/providers/cloudflare/*.ts`) registers the pattern itself; graph validation expands it into the production sources of the area it matches, and those need no import from outside the area, since only removing the source removes them. Adding or renaming a provider under the pattern therefore edits neither file; exact keys remain for leaves a pattern cannot reach (Workshop's client leaves and its `cloudflare-development` and `workshop-node` selections, Wiki's provider leaves). Graph validation composes every registry. Lint loads only the linted workspace and its direct workspace dependencies, and its Turbo task follows them through `^boundaries`; build, typecheck, unit and transit tasks do not hash registries.
 
 The unit suites of every Worker App (Wiki, Workshop, Notification Worker and Check IP) compare each Worker's `wrangler.jsonc` with its entry module through `@daoyuan/workers-builds/worker-classes`: every Durable Object, Workflow and container class and every declared export of each environment must be exported, counting exports the build appends, such as the self-contained Response Store adapter's, and every class the entry exports must be bound in every environment unless the Worker reaches it only through its own `ctx.exports`.
 

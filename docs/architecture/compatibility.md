@@ -67,7 +67,7 @@ HTTP Tavern host does not have. Code that can run in that frame uses
 | --- | --- |
 | [Workshop host][tavern-spec] | Declared SillyTavern range **≥1.17.0**; bootstrap checks Helper/native APIs. Metadata round trips and prompt isolation are required before writes. Incompatible parent-owned runtimes require a full Tavern-page reload. |
 | [Creator libraries and cards][creator-release] | Helper provides **Vue 3.x ≥3.5** and **Zod v4**. Exact cards: **5.2.0 / 5.3.0 / 5.4.0 / 5.4.2**, original starting world and supported initial single-character chat. |
-| [Creator persistence / HTTP][creator-release] | Opening recovery must commit in the Tavern owner's IndexedDB before host writes. Editable drafts use best-effort localStorage. LAN HTTP uses the shared [SHA-256][crypto-sha256] fallback; DPoP uses [its Ed25519 fallback][dpop-spec]. |
+| [Creator persistence / HTTP][creator-readme] | Opening recovery must commit in the Tavern owner's IndexedDB before host writes. Editable drafts use best-effort localStorage. LAN HTTP uses the shared [SHA-256][crypto-sha256] fallback; DPoP uses [its Ed25519 fallback][dpop-spec]. |
 | [Iframe login][auth-spec] | Requires appropriate iframe/CSP permissions and bound source/origin. Cookie usability is probed in the actual partition; Storage Access denial can select another permitted auth path. |
 | [DPoP][dpop-spec] | Registered applause/artifact-download consumers only, after an explicit Cookie miss. Uses [native P-256 WebCrypto][crypto-p256] where available, otherwise a JavaScript-managed [Ed25519 key][crypto-ed25519-keys] with weaker protection. Requires secure randomness and durable IndexedDB; no memory credential fallback or full Workshop session. |
 | [Tauri external auth][external-auth-host] | Requires ABI **≥1**, `invoke.safeInvoke` and a verified frame-bound bridge. No universal TauriTavern release-version minimum is established. |
@@ -79,7 +79,7 @@ HTTP Tavern host does not have. Code that can run in that frame uses
 **Verification scope:** Workshop preview-panel tablet/desktop target is **800×800+**;
 phone scope is unchanged. Existing suites cover selected Chromium/WebKit flows,
 not Firefox/version-floor acceptance or real Tauri/iOS device certification.
-See [browser configuration][cloudflare-browser-config] and [open device acceptance][native-auth-todo].
+See [browser configuration][cloudflare-browser-config] and [open device acceptance][native-auth-acceptance].
 
 ## Cryptography ownership
 
@@ -151,6 +151,7 @@ Runtime pins and exact historical-reader ranges remain with their owners:
 [tailwind-compat]: https://tailwindcss.com/docs/compatibility#browser-support
 [tavern-spec]: ./workshop-tavern-integration-v2.md
 [creator-release]: ../operations/character-creator-release.md
+[creator-readme]: ../../packages/character-creator/README.md
 [auth-spec]: ./discord-auth-spec.md
 [dpop-spec]: ./auth-dpop-v2.md
 [external-auth-host]: ../../packages/auth/src/external-auth-host/index.ts
@@ -158,7 +159,7 @@ Runtime pins and exact historical-reader ranges remain with their owners:
 [webmcp]: ../../packages/webmcp/src/index.ts
 [locale-browser]: ../../packages/i18n/src/browser.ts
 [cloudflare-browser-config]: ../../apps/workshop/tooling/testing/browser-fixtures/cloudflare-preview/playwright.config.ts
-[native-auth-todo]: ../todos/2026-07-21-tauri-external-embed-auth.md
+[native-auth-acceptance]: ./discord-auth-spec.md#routes-failure-privacy-and-verification
 [root-package]: ../../package.json
 [structure]: ./project-structure.md
 [schema]: ./schema-evolution.md

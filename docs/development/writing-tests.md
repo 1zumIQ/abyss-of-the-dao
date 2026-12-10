@@ -49,6 +49,9 @@ alike.
   test.
 - Don't pin a constant to its own literal. Pin it only when it's a shipped or
   persisted contract, and say which.
+- Workflow's own esbuild ignores Vite aliases, so Workflow tests keep the step
+  source snapshot their relative step imports resolve to; a symlink or an alias
+  does not replace it.
 
 ## Time
 
