@@ -104,11 +104,17 @@ Wiki's tasks.
 ## Local development
 
 Use the pnpm version in root `package.json`; `devEngines.runtime` pins the Node.js
-runtime. Install the declared dependencies from the repository root:
+runtime. Bootstrap the declared dependencies, resolver toolchain, browsers and
+public Tavern test fixtures from the repository root:
 
 ```bash
-pnpm install --frozen-lockfile
+pnpm bootstrap
 ```
+
+Run `pnpm bootstrap:cloud` instead in Claude Code Cloud or Codex Cloud. Both
+commands are idempotent; rerun the appropriate one after branch or dependency
+changes. See [cloud and remote development](./docs/operations/cloud-development.md)
+for setup fields, cache behavior and provider boundaries.
 
 `pnpm exec node --version` reports the Node.js version used by workspace scripts.
 CI uses `--no-runtime` after provisioning that version separately. If a local
@@ -133,10 +139,14 @@ Example files contain placeholders that must be filled with development/Preview
 values.
 
 ```bash
-pnpm dev                                    # All Cloudflare zones; ports 3000–3004
-pnpm -s daoyuan dev start --zone wiki       # Wiki only (repeat --zone for several)
-pnpm -s daoyuan dev start --zone workshop   # Workshop Cloudflare runtime
-pnpm -s daoyuan dev start --clean           # Free the ports and clear .next/dev first
+pnpm start                                  # Background: all zones plus readiness; ports 3000–3004
+pnpm start -- --zone=wiki                   # Background: Wiki only (repeat --zone for several)
+pnpm dev                                    # Foreground: all Cloudflare zones
+pnpm -s daoyuan dev start --zone workshop   # Foreground: Workshop Cloudflare runtime
+pnpm start -- --clean                       # Free the ports and clear .next/dev first
+pnpm services status                        # Launcher and zone readiness
+pnpm services logs                          # Tail the managed development log
+pnpm services stop                          # Stop only this checkout's managed launcher
 pnpm dev:vercel                             # Linked Wiki, Scripts and Check IP Vercel zones
 # Optional: DAOYUAN_DEV_PORT_OFFSET=1000 shifts all dev ports/origins (all Cloudflare zones)
 ```
@@ -387,8 +397,11 @@ The default gate runs full checks, database/schema verification, Cloudflare
 builds and artifact constraints, the capability browser suites, the Tavern
 transport regression, and Cloudflare HTTP and production browser
 regressions. Wait for final hook exit status; truncated output is not success.
-The gate is built to fail only on real faults. `check:test` caps each of its
-eight parallel Vitest runs at a third of the cores (`VITEST_MAX_WORKERS`, which
+The gate is built to fail only on real faults. `check:static` defaults to
+`DAOYUAN_CHECK_STATIC_CONCURRENCY=100%`; `test` and `check:test` default to
+`DAOYUAN_CHECK_TEST_CONCURRENCY=8`. Set these to smaller values on constrained
+VMs without changing the checks. `check:test` caps each of its
+parallel Vitest runs at a third of the cores (`VITEST_MAX_WORKERS`, which
 a caller may set), since one worker per core each oversubscribed the machine
 until 30 s tests timed out. The pre-push hook sets `DAOYUAN_BROWSER_RETRIES=1`,
 so a browser test retries once and Playwright reports it as flaky; other runs

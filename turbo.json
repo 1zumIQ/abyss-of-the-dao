@@ -353,7 +353,6 @@
       ],
       "env": [
         "CI",
-        "DAOYUAN_CLOUD_SKIP_WEBKIT",
         "NODE_ENV"
       ],
       "inputs": [
@@ -386,7 +385,6 @@
       ],
       "env": [
         "CI",
-        "DAOYUAN_CLOUD_SKIP_WEBKIT",
         "NODE_ENV"
       ],
       "inputs": [

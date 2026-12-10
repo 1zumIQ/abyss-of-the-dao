@@ -1,8 +1,5 @@
 import { expect, test } from '@playwright/test';
 import { startCookieAuthFixture } from '../fixtures/cookie-auth-server';
-import { skipUnavailableCloudWebkit } from '../fixtures/cloud-browser-coverage';
-
-skipUnavailableCloudWebkit('DPoP');
 
 const previewPath = '/workshop/api/registry/packages/dlc%3Adaoyuan.cloud_guest/releases/1.2.0/entries/entry_01890d57-02d8-7cc1-98a1-123456789abc/preview';
 for (const transport of ['cookie', 'dpop'] as const) {

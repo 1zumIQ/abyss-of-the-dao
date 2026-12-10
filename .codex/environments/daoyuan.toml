@@ -4,5 +4,25 @@ name = "Daoyuan"
 
 [setup]
 script = '''
-bash tooling/codex/setup-worktree.sh
+bash tooling/agent-environment/bootstrap.sh
 '''
+
+[[actions]]
+name = "Start"
+icon = "run"
+command = "pnpm start"
+
+[[actions]]
+name = "Check"
+icon = "tool"
+command = "pnpm check"
+
+[[actions]]
+name = "Unit Tests"
+icon = "test"
+command = "pnpm test"
+
+[[actions]]
+name = "Cloudflare Build"
+icon = "tool"
+command = "pnpm build:cloudflare"
