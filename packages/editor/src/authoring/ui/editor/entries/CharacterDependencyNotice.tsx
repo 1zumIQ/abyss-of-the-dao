@@ -45,6 +45,7 @@ export function CharacterDependencyNotice({ draftId }: Readonly<{ draftId: strin
         action={(
           <RefreshActionButton
             label={translateCopy("characterdependencynotice.reloadDependencies")}
+            // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- a failed retry lands in the read's SWR error state, which this view shows, and its request transport reports it
             onClick={() => read.mutate().catch(() => undefined)}
             pending={read.isValidating}
             pendingLabel={translateCopy("characterdependencynotice.loading")}

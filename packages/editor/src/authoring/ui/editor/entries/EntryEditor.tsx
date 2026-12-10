@@ -35,6 +35,7 @@ import {
   useDraftScriptEditingEnabled,
   useDraftSection,
 } from '../../state';
+import { settleDraftCommand } from '../../state/unanswered-failures';
 import { useDraftWebMcpSectionPort } from '../../webmcp/DraftWebMcpProvider';
 import { workshopDraftWebMcpValueSchemas } from '../../webmcp/draft-tool-contracts';
 import { useAuthoringFieldIssues } from '../AuthoringIssues';
@@ -286,10 +287,12 @@ const ResourceEntryEditor = memo(function ResourceEntryEditor({
         onConfirm={() => {
           if (deleting) return;
           setDeleting(true);
-          void removeEntry()
-            .then(() => setDeleteOpen(false))
-            .catch(() => undefined)
-            .finally(() => setDeleting(false));
+          settleDraftCommand(
+            removeEntry()
+              .then(() => setDeleteOpen(false))
+              .finally(() => setDeleting(false)),
+            'delete_draft_entry',
+          );
         }}
       />
     </article>
@@ -465,7 +468,11 @@ const InlineEntryEditor = memo(function InlineEntryEditor({
           <EntryTitle entryId={initial.entryId} label={entryLabel} type={entry.type} />
           <div className="c-entries-editor__actions">
             <FeedbackHint label={translateCopy("entryeditor.entrySave")} message={presentDraftSaveMessage(controller.snapshot.message, locale)} />
-            <Form.Action editable={editable} pending={pending} convert={convert} />
+            <Form.Action
+              editable={editable}
+              pending={pending}
+              convert={(targetType) => settleDraftCommand(convert(targetType), 'convert_draft_entry')}
+            />
             <Button
               ref={deleteButtonRef}
               type="button"
@@ -569,7 +576,7 @@ const InlineEntryEditor = memo(function InlineEntryEditor({
         onOpenChange={setDeleteOpen}
         busy={pending === 'delete'}
         returnFocusRef={deleteButtonRef}
-        onConfirm={() => void removeEntry().catch(() => undefined)}
+        onConfirm={() => settleDraftCommand(removeEntry(), 'delete_draft_entry')}
       /> : null}
     </article>
   );

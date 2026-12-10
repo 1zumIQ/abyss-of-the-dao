@@ -1,6 +1,6 @@
 import type { SQL } from 'drizzle-orm';
 import { PgDialect } from 'drizzle-orm/pg-core';
-import { afterEach, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import type { WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
 
@@ -38,29 +38,24 @@ function changedRunDatabase() {
   return { conditions, runDatabaseOperation };
 }
 
-function reconcilerOn(database: ReturnType<typeof changedRunDatabase>) {
+function reconcilerOn(database: ReturnType<typeof changedRunDatabase>, nowMs: number) {
   return createWorkshopValidationReconciler({
     runDatabaseOperation: database.runDatabaseOperation as unknown as WorkshopDatabaseExecutor,
+    now: () => nowMs,
   });
 }
 
-afterEach(() => {
-  vi.restoreAllMocks();
-});
-
 it('leaves a run before its deadline to its Workflow status', async () => {
-  vi.spyOn(Date, 'now').mockReturnValue(deadlineAt.getTime() - 1);
   const database = changedRunDatabase();
-  await expect(reconcilerOn(database).settleExpired(run)).resolves.toBe(false);
+  await expect(reconcilerOn(database, deadlineAt.getTime() - 1).settleExpired(run)).resolves.toBe(false);
   expect(database.runDatabaseOperation).not.toHaveBeenCalled();
 });
 
 it.each([0, 60_000])('settles a run %i ms past its deadline under the database deadline', async (late) => {
-  vi.spyOn(Date, 'now').mockReturnValue(deadlineAt.getTime() + late);
   const database = changedRunDatabase();
   // The deadline decides the run even when another settlement won, so its
   // Workflow status is not read.
-  await expect(reconcilerOn(database).settleExpired(run)).resolves.toBe(true);
+  await expect(reconcilerOn(database, deadlineAt.getTime() + late).settleExpired(run)).resolves.toBe(true);
   expect(database.runDatabaseOperation).toHaveBeenCalledOnce();
   expect(database.conditions).toEqual([
     expect.stringContaining('"workshop_validation_runs"."deadline_at" <= statement_timestamp()'),

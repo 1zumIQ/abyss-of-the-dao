@@ -41,9 +41,12 @@ export function isValidationWorkflowStartPending(
 export function createWorkshopValidationReconciler({
   runDatabaseOperation,
   environment = process.env,
+  now = Date.now,
 }: Readonly<{
   runDatabaseOperation: WorkshopDatabaseExecutor;
   environment?: Readonly<Record<string, string | undefined>>;
+  /** The wall clock in milliseconds that decides whether a run's deadline has passed. */
+  now?: () => number;
 }>) {
   const reconciler = Object.freeze({
     listUnsettled(): Promise<readonly UnsettledValidationRun[]> {
@@ -134,7 +137,7 @@ export function createWorkshopValidationReconciler({
      * run; the settlement itself still requires the database deadline.
      */
     async settleExpired(run: UnsettledValidationRun): Promise<boolean> {
-      if (run.deadlineAt.getTime() > Date.now()) return false;
+      if (run.deadlineAt.getTime() > now()) return false;
       await reconciler.settleTerminal(run, 'deadline');
       return true;
     },

@@ -72,9 +72,8 @@ function keepPresence(
     let lastSent: number | undefined;
 
     function leave(): void {
-      // keepalive lets the request outlive a closing page, which has nowhere left to report a
-      // failure. Losing it is safe: the server stops counting a viewer whose heartbeats stop
-      // within REVIEW_PRESENCE_WINDOW_SECONDS.
+      // keepalive lets the request outlive a closing page.
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- presence is advisory: the server stops counting a viewer whose heartbeats stop within REVIEW_PRESENCE_WINDOW_SECONDS, so a lost leave only keeps this viewer listed until then
       void fetch(pathname, { ...presenceRequest, method: 'DELETE', keepalive: true }).catch(() => undefined);
     }
     // The first finalizer runs last: the heartbeat has stopped and the listeners are gone.
