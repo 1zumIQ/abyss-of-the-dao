@@ -1,8 +1,4 @@
 {
-  "daoyuan-effect/no-patched-time": {
-    "src/embed/ApplauseEmbedClient.test.tsx": 12,
-    "src/widget/element/index.test.ts": 24
-  },
   "daoyuan-errors/no-silent-swallow": {
     "src/client/client-store.ts": 6,
     "src/server/ranking-cache.ts": 1,

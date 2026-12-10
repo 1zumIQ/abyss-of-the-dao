@@ -1,5 +1,6 @@
 'use client';
 
+import { systemTimers, type TimerHandle, type TimerPort } from '@daoyuan/effect-kit/timer-port';
 import { holdGridReflow } from '@daoyuan/ui/grid-reflow';
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 
@@ -23,16 +24,18 @@ const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLa
 /** Shared resize cadence and scroll guard. Layout and visible-item ownership
  * stay with each grid; neither observer nor animation interrupts input. */
 export function observeGridResize(grid: HTMLElement, {
-  measure, mediaQuery, onStart, onEnd,
+  measure, mediaQuery, onStart, onEnd, timers = systemTimers,
 }: {
   measure: (animate: boolean) => void;
   mediaQuery: string;
   onStart: () => void;
   onEnd: () => void;
+  /** The resize cadence's timers; tests pass virtual ones. */
+  timers?: TimerPort;
 }): () => void {
   let lastWidth = grid.getBoundingClientRect().width;
-  let measureTimer: number | undefined;
-  let settleTimer: number | undefined;
+  let measureTimer: TimerHandle | undefined;
+  let settleTimer: TimerHandle | undefined;
   let release: (() => void) | undefined;
   const end = () => {
     if (!release) return;
@@ -63,13 +66,13 @@ export function observeGridResize(grid: HTMLElement, {
       onStart();
     }
     if (measureTimer === undefined) {
-      measureTimer = window.setTimeout(() => {
+      measureTimer = timers.setTimeout(() => {
         measureTimer = undefined;
         measure(true);
       }, GRID_REFLOW_INTERVAL);
     }
-    window.clearTimeout(settleTimer);
-    settleTimer = window.setTimeout(end, GRID_REFLOW_INTERVAL + GRID_REFLOW_DURATION + 80);
+    if (settleTimer !== undefined) timers.clearTimeout(settleTimer);
+    settleTimer = timers.setTimeout(end, GRID_REFLOW_INTERVAL + GRID_REFLOW_DURATION + 80);
   };
   const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(resize);
   observer?.observe(grid);
@@ -78,10 +81,20 @@ export function observeGridResize(grid: HTMLElement, {
   return () => {
     observer?.disconnect();
     window.removeEventListener('resize', resize);
-    window.clearTimeout(measureTimer);
-    window.clearTimeout(settleTimer);
+    if (measureTimer !== undefined) timers.clearTimeout(measureTimer);
+    if (settleTimer !== undefined) timers.clearTimeout(settleTimer);
     release?.();
   };
+}
+
+/**
+ * The rejection handler for an animation's `finished`: it rejects with an
+ * `AbortError` when the animation is cancelled, which means a retarget or an
+ * unmount took over. Anything else is a failure and propagates.
+ */
+function ignoreCancelledAnimation(error: unknown): void {
+  if (error instanceof DOMException && error.name === 'AbortError') return;
+  throw error;
 }
 
 /** The baseline for the next reflow: a playing FLIP contributes its target frame
@@ -158,7 +171,7 @@ export function animateGridFrames(
       if (motions.get(element)?.animation !== animation) return;
       motions.delete(element);
       animation.cancel();
-    }).catch(() => undefined);
+    }, ignoreCancelledAnimation);
   }
   for (const [element, motion] of motions) {
     if (!element.isConnected) {

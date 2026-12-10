@@ -19,8 +19,9 @@ export class PendingApplauseGesture {
   private cancelled = false;
   private move?: Move;
 
-  constructor(private readonly start: Start) {
-    this.startedAt = performance.now() - start.elapsedMs;
+  /** `now` reads a monotonic clock in milliseconds; the widget passes its own timers' clock. */
+  constructor(private readonly start: Start, private readonly now: () => number = () => performance.now()) {
+    this.startedAt = now() - start.elapsedMs;
   }
 
   update(intent: ApplauseEmbedGestureIntent, document: Document): 'cancelled' | 'released' | undefined {
@@ -33,7 +34,7 @@ export class PendingApplauseGesture {
       if (intent.kind === 'pointer-cancel' || (intent.kind === 'pointer-move'
         && exceedsApplausePressSlop(intent.clientX - start.clientX, intent.clientY - start.clientY, document))) {
         this.cancelled = true;
-        this.endedAt = performance.now();
+        this.endedAt = this.now();
         return 'cancelled';
       }
       if (intent.kind === 'pointer-move') {
@@ -42,7 +43,7 @@ export class PendingApplauseGesture {
       }
       if (intent.kind !== 'pointer-end') return;
     }
-    this.endedAt = performance.now();
+    this.endedAt = this.now();
     return 'released';
   }
 
@@ -50,7 +51,7 @@ export class PendingApplauseGesture {
     if (this.cancelled) return [];
     const start = this.start;
     // A released press gets one short action even if the entire hold happened offline.
-    const elapsedMs = this.endedAt === undefined ? Math.max(0, performance.now() - this.startedAt) : 0;
+    const elapsedMs = this.endedAt === undefined ? Math.max(0, this.now() - this.startedAt) : 0;
     const intents: ApplauseEmbedGestureIntent[] = [{ ...start, elapsedMs }];
     if (this.move) intents.push(this.move);
     if (this.endedAt !== undefined) intents.push(start.kind === 'key-start'

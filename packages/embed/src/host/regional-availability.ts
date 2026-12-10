@@ -1,3 +1,5 @@
+import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
+
 import { findAccessibleParentWindow, isTavernChatWindow } from './parent-window';
 
 export const REGIONAL_AVAILABILITY_PATH = '/policy/region-availability.json';
@@ -17,7 +19,21 @@ type ProbeOptions = {
   forceRefresh?: boolean;
   fetchImpl?: typeof fetch;
   now?: () => number;
+  /**
+   * Timers for the probe's deadline. Defaults to the timers of the window
+   * that owns the shared probe (the Tavern page when one is reachable), so a
+   * deadline outlives the frame that started it.
+   */
+  timers?: TimerPort;
 };
+
+function windowTimers(owner: Window): TimerPort {
+  return {
+    now: () => owner.performance.now(),
+    setTimeout: (callback, delayMs) => owner.setTimeout(callback, delayMs),
+    clearTimeout: (handle) => { owner.clearTimeout(handle as number); },
+  };
+}
 
 function httpUrl(value: string): URL | null {
   try {
@@ -88,12 +104,12 @@ function snapshot(state: RegionalAvailabilityState, source: RegionalAvailability
 }
 
 export function recordRegionalAvailability(
-  sourceWindow: Window, appOrigin: string, state: 'available' | 'restricted',
+  sourceWindow: Window, appOrigin: string, state: 'available' | 'restricted', now = Date.now(),
 ): RegionalAvailabilitySnapshot {
   const store = storeFor(ownerOf(sourceWindow));
   const key = httpUrl(appOrigin)?.origin ?? appOrigin;
   const source = state === 'restricted' ? 'embed-denial' : 'probe';
-  const entry = snapshot(state, source, Date.now());
+  const entry = snapshot(state, source, now);
   invalidate(store, key);
   store.cached.set(key, entry);
   return entry;
@@ -138,7 +154,8 @@ function leaseProbe(store: Store, key: string, probe: Probe, signal?: AbortSigna
 async function fetchMarker(
   owner: Window, url: string, options: ProbeOptions, controller: AbortController,
 ): Promise<RegionalAvailabilityState> {
-  const timer = owner.setTimeout(() => controller.abort(), DEFAULT_REGIONAL_PROBE_TIMEOUT_MS);
+  const timers = options.timers ?? windowTimers(owner);
+  const timer = timers.setTimeout(() => { controller.abort(); }, DEFAULT_REGIONAL_PROBE_TIMEOUT_MS);
   try {
     const aborted = new Promise<'unknown'>((resolve) => {
       controller.signal.addEventListener('abort', () => resolve('unknown'), { once: true });
@@ -154,7 +171,7 @@ async function fetchMarker(
   } catch {
     return 'unknown';
   } finally {
-    owner.clearTimeout(timer);
+    timers.clearTimeout(timer);
   }
 }
 

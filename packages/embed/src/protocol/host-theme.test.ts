@@ -3,6 +3,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getHostThemeObserver, resolveHostTheme } from './host-theme';
 
+/**
+ * Resolves once the mutations made so far have reached their observers: a
+ * MutationObserver callback is a microtask queued by the mutation itself, so
+ * a microtask queued after it runs later.
+ */
+function mutationsDelivered(): Promise<void> {
+  return new Promise((resolve) => { queueMicrotask(resolve); });
+}
+
 describe('resolveHostTheme', () => {
   it('prefers an explicit data-theme attribute over the visual background', () => {
     document.documentElement.setAttribute('data-theme', 'light');
@@ -82,7 +91,7 @@ describe('getHostThemeObserver', () => {
     observer.getTheme();
     document.body.style.backgroundColor = 'rgb(17, 19, 14)';
 
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await mutationsDelivered();
     expect(listener).not.toHaveBeenCalled();
   });
 
@@ -94,7 +103,7 @@ describe('getHostThemeObserver', () => {
 
     document.documentElement.setAttribute('data-theme', 'light');
 
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await mutationsDelivered();
     expect(listener).not.toHaveBeenCalled();
   });
 });

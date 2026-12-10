@@ -1902,6 +1902,9 @@ importers:
       '@daoyuan/domain':
         specifier: workspace:*
         version: link:../domain
+      '@daoyuan/effect-kit':
+        specifier: workspace:*
+        version: link:../effect-kit
       '@daoyuan/embed':
         specifier: workspace:*
         version: link:../embed
@@ -2620,6 +2623,9 @@ importers:
 
   packages/embed:
     dependencies:
+      '@daoyuan/effect-kit':
+        specifier: workspace:*
+        version: link:../effect-kit
       '@daoyuan/schema':
         specifier: workspace:*
         version: link:../schema
@@ -2678,6 +2684,9 @@ importers:
 
   packages/i18n:
     dependencies:
+      '@daoyuan/effect-kit':
+        specifier: workspace:*
+        version: link:../effect-kit
       cookie:
         specifier: 'catalog:'
         version: 1.1.1
@@ -2779,6 +2788,9 @@ importers:
 
   packages/modal:
     dependencies:
+      '@daoyuan/effect-kit':
+        specifier: workspace:*
+        version: link:../effect-kit
       '@daoyuan/embed':
         specifier: workspace:*
         version: link:../embed
@@ -4242,6 +4254,9 @@ importers:
       '@daoyuan/content':
         specifier: workspace:*
         version: link:../content
+      '@daoyuan/effect-kit':
+        specifier: workspace:*
+        version: link:../effect-kit
       '@daoyuan/embed':
         specifier: workspace:*
         version: link:../embed
@@ -4327,6 +4342,9 @@ importers:
       '@daoyuan/domain':
         specifier: workspace:*
         version: link:../domain
+      '@daoyuan/effect-kit':
+        specifier: workspace:*
+        version: link:../effect-kit
       '@daoyuan/embed':
         specifier: workspace:*
         version: link:../embed
@@ -4397,6 +4415,9 @@ importers:
       '@codemirror/view':
         specifier: 'catalog:'
         version: 6.43.6
+      '@daoyuan/effect-kit':
+        specifier: workspace:*
+        version: link:../effect-kit
       '@daoyuan/i18n':
         specifier: workspace:*
         version: link:../i18n

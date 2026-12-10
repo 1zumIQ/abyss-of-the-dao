@@ -8,6 +8,7 @@ import {
 } from '@daoyuan/tavern-runtime/host-operations';
 import { findAccessibleParentWindow, isTavernChatWindow } from '@daoyuan/embed/host/parent-window';
 import { importWindowModule } from '@daoyuan/embed/host/window-module';
+import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
 import {
   DEFAULT_OWNER_KEY,
   clearInstalledTavernBridge,
@@ -15,6 +16,7 @@ import {
   type TavernBridge,
 } from '../adapters/silly-tavern/tavern-window-bridge';
 import type {
+  AutoInstallOptions,
   DaoYuanTermWidgetApi,
   WidgetInstance,
 } from './runtime';
@@ -97,10 +99,16 @@ type LoadTermWidgetOptions = {
   observer?: TermWidgetLoaderObserver;
   runtimeReadyTimeoutMs?: number;
   dependencies?: Partial<TermWidgetLoaderDependencies>;
+  /**
+   * Deadlines and polls of the load and of the install it starts; tests pass
+   * virtual timers. Defaults to the system's, and the runtime then keeps its
+   * own defaults.
+   */
+  timers?: TimerPort;
 };
 
 type FrameLoad = Required<Pick<LoadTermWidgetOptions, 'sourceWindow' | 'runtimeUrl' | 'runtimeReadyTimeoutMs'>>
-  & Pick<LoadTermWidgetOptions, 'observer'>;
+  & Pick<LoadTermWidgetOptions, 'observer' | 'timers'>;
 
 const defaultDependencies: TermWidgetLoaderDependencies = {
   findParentWindow: (sourceWindow) => findAccessibleParentWindow(sourceWindow, isTavernChatWindow),
@@ -132,12 +140,13 @@ export async function loadTermWidget({
   observer,
   runtimeReadyTimeoutMs = DEFAULT_RUNTIME_READY_TIMEOUT_MS,
   dependencies: dependencyOverrides,
+  timers,
 }: LoadTermWidgetOptions): Promise<TermWidgetLoaderResult> {
   const dependencies = {
     ...defaultDependencies,
     ...dependencyOverrides,
   };
-  const lifetime = createHostOperationScope({ operation: 'term widget loader', reporter: loaderFailureReporter });
+  const lifetime = createHostOperationScope({ operation: 'term widget loader', reporter: loaderFailureReporter, timers });
   const endWithFrame = (event: PageTransitionEvent): void => {
     lifetime.end('disposed');
     if (!event.persisted) return;
@@ -146,7 +155,7 @@ export async function loadTermWidget({
     const suspendedDocument = sourceWindow.document;
     sourceWindow.addEventListener('pageshow', (shown) => {
       if (!shown.persisted || sourceWindow.document !== suspendedDocument || frame?.isConnected === false) return;
-      void loadTermWidget({ sourceWindow, runtimeUrl, observer, runtimeReadyTimeoutMs, dependencies })
+      void loadTermWidget({ sourceWindow, runtimeUrl, observer, runtimeReadyTimeoutMs, dependencies, timers })
         .catch((error: unknown) => notify(observer, { type: 'install-failed', error }));
     }, { once: true });
   };
@@ -155,7 +164,7 @@ export async function loadTermWidget({
     sourceWindow.removeEventListener('pagehide', endWithFrame);
   });
   try {
-    return await loadInFrame(lifetime, dependencies, { sourceWindow, runtimeUrl, observer, runtimeReadyTimeoutMs });
+    return await loadInFrame(lifetime, dependencies, { sourceWindow, runtimeUrl, observer, runtimeReadyTimeoutMs, timers });
   } catch (error) {
     lifetime.fail(error);
     throw error;
@@ -170,6 +179,7 @@ async function loadInFrame(
     runtimeUrl,
     observer,
     runtimeReadyTimeoutMs,
+    timers,
   }: FrameLoad,
 ): Promise<TermWidgetLoaderResult> {
   const parent = dependencies.findParentWindow(sourceWindow);
@@ -240,12 +250,16 @@ async function loadInFrame(
   if (lease) lifetime.defer(lease.release);
   notify(observer, { type: 'install-started' });
   lifetime.throwIfEnded();
-  const options = observer ? {
-    onInstallFailure: (error: unknown) => {
-      if (!lifetime.ended) notify(observer, { type: 'install-failed', error });
-    },
-  } : undefined;
-  const installed = await (lease ?? runtimeApi).autoInstall(options);
+  const options: AutoInstallOptions = {
+    ...(observer ? {
+      onInstallFailure: (error: unknown) => {
+        if (!lifetime.ended) notify(observer, { type: 'install-failed', error });
+      },
+    } : {}),
+    // Only timers the caller chose cross into the runtime; by default it keeps its own.
+    ...(timers ? { timers } : {}),
+  };
+  const installed = await (lease ?? runtimeApi).autoInstall(Object.keys(options).length > 0 ? options : undefined);
   let instance: WidgetInstance | undefined;
   if (!lease) {
     instance = adopt(lifetime, installed);

@@ -7,6 +7,7 @@ import {
   type HostOperationScope,
 } from '@daoyuan/tavern-runtime/host-operations';
 import { findAccessibleParentWindow, isTavernChatWindow } from '@daoyuan/embed/host/parent-window';
+import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
 import {
   loadTermWidget,
   type TermWidgetLoaderEvent,
@@ -14,6 +15,7 @@ import {
 } from '../loader-core';
 import type { WidgetInstance } from '../runtime';
 import { isAdmissibleDeclaredOrigin } from '../embed-origin-policy';
+import { windowTimers } from '../window-timers';
 import {
   applyLoaderEvent,
   beginPreviewDiagnosticsRun,
@@ -36,6 +38,7 @@ type PreviewTermWidgetDiagnosticsOptions = {
   displayWindow: Window;
   indexUrl: string;
   onRetry(): Promise<void>;
+  timers: TimerPort | undefined;
 };
 
 type PreviewTermWidgetDiagnostics = {
@@ -52,10 +55,17 @@ export async function runPreviewTermWidgetLoader({
   sourceWindow,
   runtimeUrl,
   indexUrl,
+  timers,
 }: Readonly<{
   sourceWindow: Window;
   runtimeUrl: string;
   indexUrl: string;
+  /**
+   * Timers of the loader, the index probe and the panel's refreshes; tests
+   * pass virtual timers. By default each keeps the timers it used before:
+   * the system's for deadlines and the display window's for the panel.
+   */
+  timers?: TimerPort;
 }>): Promise<void> {
   const displayWindow = findAccessibleParentWindow(sourceWindow, isTavernChatWindow)
     ?? findAccessibleParentWindow(sourceWindow)
@@ -71,6 +81,7 @@ export async function runPreviewTermWidgetLoader({
           sourceWindow,
           runtimeUrl,
           observer: diagnostics?.observer,
+          timers,
         });
       } catch (error) {
         // A load that ended with its frame did not fail.
@@ -89,12 +100,12 @@ export async function runPreviewTermWidgetLoader({
     diagnostics = await createPreviewTermWidgetDiagnostics({
       displayWindow,
       indexUrl,
+      timers,
       onRetry: async () => {
         try {
           await run();
-        } catch {
-          // The panel already owns the error state; keep retry failures visible there.
-        }
+        // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- run() already recorded the failure in the panel, which is where a retry click shows it.
+        } catch {}
       },
     });
   } catch (error) {
@@ -108,11 +119,14 @@ async function createPreviewTermWidgetDiagnostics({
   displayWindow,
   indexUrl,
   onRetry,
+  timers,
 }: PreviewTermWidgetDiagnosticsOptions): Promise<PreviewTermWidgetDiagnostics> {
   const state = createPreviewDiagnosticsState();
   let instance: WidgetInstance | undefined;
+  // The panel lives in the display window, so its refreshes use that window's timers.
+  const displayTimers = timers ?? windowTimers(displayWindow);
   // The panel's lifetime; each run's index probe is a child the next run supersedes.
-  const lifetime = createHostOperationScope({ operation: 'term widget preview diagnostics' });
+  const lifetime = createHostOperationScope({ operation: 'term widget preview diagnostics', timers });
   let probe: HostOperationScope | undefined;
 
   const snapshot = (): PreviewDiagnosticsSnapshot => ({
@@ -132,7 +146,7 @@ async function createPreviewTermWidgetDiagnostics({
       }
       instance.refresh();
       render();
-      displayWindow.setTimeout(render, 300);
+      displayTimers.setTimeout(render, 300);
     } catch (error) {
       appendError(state, 'refresh-highlights', error);
       render();
@@ -143,6 +157,7 @@ async function createPreviewTermWidgetDiagnostics({
     targetWindow: displayWindow,
     onRetry,
     onRefresh: refreshHighlights,
+    timers,
   });
 
   const observer: TermWidgetLoaderObserver = (event: TermWidgetLoaderEvent): void => {
@@ -150,7 +165,7 @@ async function createPreviewTermWidgetDiagnostics({
     applyLoaderEvent(state, event);
     render();
     if (event.type === 'install-completed') {
-      displayWindow.setTimeout(render, 300);
+      displayTimers.setTimeout(render, 300);
     }
   };
 
@@ -172,9 +187,17 @@ async function createPreviewTermWidgetDiagnostics({
     appendError(state, stage, error);
     render();
   };
-  const refreshTimer = displayWindow.setInterval(render, REPORT_REFRESH_INTERVAL_MS);
+  // A repeating refresh: each tick schedules the next before rendering.
+  let refreshTimer: unknown;
+  const scheduleRefresh = (): void => {
+    refreshTimer = displayTimers.setTimeout(() => {
+      scheduleRefresh();
+      render();
+    }, REPORT_REFRESH_INTERVAL_MS);
+  };
+  scheduleRefresh();
   lifetime.defer(() => {
-    displayWindow.clearInterval(refreshTimer);
+    displayTimers.clearTimeout(refreshTimer);
   });
   lifetime.defer(() => {
     view.dispose();
