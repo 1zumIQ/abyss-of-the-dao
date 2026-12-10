@@ -31,40 +31,23 @@ host/extension versions when reporting a reproduction.
 
 ## Worktree initialization
 
-Run the shared bootstrap from the monorepo root:
-
-```bash
-pnpm bootstrap
-```
-
-The [Codex local environment](../../.codex/environments/daoyuan.toml) uses the
-same script for new worktrees. Claude's
-[`SessionStart` hook](../../tooling/agent-environment/claude-session-start.sh),
-configured in [`.claude/settings.json`](../../.claude/settings.json), runs it in
-linked local worktrees and skips the primary checkout. Cloud sessions use
-`pnpm bootstrap:cloud` as described in the
-[remote development runbook](../operations/cloud-development.md).
-
-Bootstrap clones only the public SillyTavern and JS-Slash-Runner test fixtures.
-To prepare every source-inspection checkout and attempt the optional private
-SDKs, run:
+The [standard bootstrap](../../README.md#local-development) clones the public
+SillyTavern and JS-Slash-Runner test fixtures. To prepare every source-inspection
+checkout and attempt the optional private SDKs, run:
 
 ```bash
 bash tooling/agent-environment/third-party.sh --all
 ```
 
-Cloning uses `git clone --single-branch --branch <branch>`. Setup reuses existing
-clones and linked Git worktrees without fetching, switching branches, resetting
-or overwriting local changes. It stops when an existing checkout path has
-missing or invalid Git metadata. Inspect or move that directory before retrying.
+The command clones missing entries on their configured branches. It reuses
+existing checkouts without fetching, switching branches, resetting or
+overwriting local changes. Fix an existing checkout's missing or invalid Git
+metadata before retrying. It does not install dependencies inside third-party
+repositories or start their hosts.
 
-The command also installs the locked monorepo dependencies, initializes Husky
-locally, ensures the configured Rust/WASM toolchain, and installs Playwright
-Chromium and WebKit. It does not install dependencies inside third-party
-repositories, start hosts, copy local environment files, link Vercel projects or
-pull provider environments. Platform worktree support may copy the explicit
-[`.worktreeinclude`](../../.worktreeinclude) entries; otherwise configure each
-checkout from the owning app's examples.
+Platform worktree support may copy the explicit
+[`.worktreeinclude`](../../.worktreeinclude) entries; bootstrap never copies
+local environment files or pulls provider environments.
 
 Cloning ST-Prompt-Template does not install or enable it in a Tavern host. Follow
 its [upstream installation instructions](https://github.com/zonde306/ST-Prompt-Template#installation)
@@ -125,8 +108,8 @@ evaluation bar and builtin reference files live in the private
 [`kyriwebblight/daoyuan-wiki-sdk`](https://github.com/kyriwebblight/daoyuan-wiki-sdk)
 repository, released by commit like the review SDK. Its
 [README](https://github.com/kyriwebblight/daoyuan-wiki-sdk#readme) covers its
-layout and its contract with Workshop. Setup clones it to
-`third-party/daoyuan-wiki-sdk` under the same access rule. It stays private
+layout and its contract with Workshop. The optional command attempts to clone
+it to `third-party/daoyuan-wiki-sdk` under the same access rule. It stays private
 because `references/builtin/` carries the game's own content.
 
 `daoyuan wiki export-references` regenerates the reference tree in that

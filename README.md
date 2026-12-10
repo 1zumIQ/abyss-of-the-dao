@@ -109,10 +109,9 @@ public Tavern test fixtures from the repository root:
 pnpm bootstrap
 ```
 
-Run `pnpm bootstrap:cloud` instead in Claude Code Cloud or Codex Cloud. Both
-commands are idempotent; rerun the appropriate one after branch or dependency
-changes. See [cloud and remote development](./docs/operations/cloud-development.md)
-for setup fields, cache behavior and provider boundaries.
+Rerun bootstrap after branch, dependency or toolchain changes. For cloud
+bootstrap, platform setup, caches and CI, follow the
+[cloud development runbook](./docs/operations/cloud-development.md).
 
 `pnpm exec node --version` reports the Node.js version used by workspace scripts.
 CI uses `--no-runtime` after provisioning that version separately. If a local
@@ -153,12 +152,9 @@ ownership. `dev start` streams the
 servers' output instead of writing a JSON envelope. A single zone still gets the
 local origins of all five, so its rewrites to zones that are not running fail.
 
-In a cloud container, run `pnpm bootstrap:cloud` and follow the
-[remote development runbook](./docs/operations/cloud-development.md) for setup,
-caches, Preview inputs and platform limits. Cloud setup installs both browser
-toolchains instead of skipping WebKit. Turbo passes the standard proxy variables
-(`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`, `SSL_CERT_FILE`) through
-`globalPassThroughEnv`; never commit proxy values or credentials.
+Turbo passes the standard proxy variables (`HTTP_PROXY`, `HTTPS_PROXY`,
+`ALL_PROXY`, `NO_PROXY`, `SSL_CERT_FILE`) through `globalPassThroughEnv`; never
+commit proxy values or credentials.
 
 Workshop and Scripts fail closed unless their flags are exactly `true`. Wiki
 also needs valid upstream origins to register local/historical rewrites. App
@@ -264,8 +260,9 @@ command hook). Each task's inputs name exactly those files, so an edit to a
 package's source or tests reruns only the tasks that read it. `pnpm check`,
 `pnpm test` and `pnpm check:affected` run all five.
 
-`pnpm test:smoke:native-lint` checks the installed lint and compiler tools.
-It runs serially at the end of `pnpm verify:local` in the pre-push hook, after
+`pnpm verify` is the complete local acceptance gate; pre-push invokes it as
+`pnpm verify:local`. `pnpm test:smoke:native-lint` checks the installed lint and
+compiler tools. It runs serially at the end of that gate, after
 the other checks and tests have finished. `pnpm check` and the CI unit suites
 exclude this smoke test so its temporary source fixtures cannot interfere with
 parallel tests.
