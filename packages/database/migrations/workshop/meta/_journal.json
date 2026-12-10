@@ -274,6 +274,20 @@
       "when": 1795745239896,
       "tag": "20261127020719_expand_wiki_generation_operations",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796869165635,
+      "tag": "20261210021925_expand_release_retained_entry_content",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796869253282,
+      "tag": "20261210022053_backfill_release_retained_private_quota",
+      "breakpoints": true
     }
   ]
 }
