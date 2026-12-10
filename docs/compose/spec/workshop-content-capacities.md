@@ -10,19 +10,14 @@ Lengths count UTF-16 code units, matching Zod string bounds.
 
 | Content | Capacity | Owner |
 | --- | ---: | --- |
-| Entry, Regex, card and active preset names (authored, installed, observed, projected) | 65,536 | `WORKSHOP_CONTENT_LIMITS.name` |
-| Worldbook content and Regex find/replace text (installed and observed) | 4,194,304 | `WORKSHOP_CONTENT_LIMITS.text` |
-| Worldbook keywords and Regex trim strings (installability, install, observation, runtime entry index) | 1,024 items × 16,384 | `WORKSHOP_CONTENT_LIMITS.keywords` / `keyword` |
-| Packages / logical entries in one installation closure (install plan, preview profile, runtime entry index) | 768 / 10,240 | `WORKSHOP_CONTENT_LIMITS.packages` / `entries` |
 | Worldbook `comment`, `outlet_name`, `group`, `automation_id`; Regex `scriptName`; authoring, release and preview entry titles/labels | 65,536 | `WORKSHOP_CONTENT_LIMITS.name` (`WORKSHOP_CONTENT_NAME_MAX_LENGTH`) |
-| Workshop description text | 16,384 | `WORKSHOP_DESCRIPTION_MAX_LENGTH` |
-| Entity, image theme and tag names | 256 | `IMAGE_NAME_MAX_LENGTH` |
-| Image comments | 4,096 | `IMAGE_COMMENT_MAX_LENGTH` |
-| Opening names / single-line fields / paragraphs / opening text | 256 / 2,048 / 32,768 / 65,536 | `OPENING_*_MAX_LENGTH` |
-| One opening preset | 256 KiB | `OPENING_PRESET_MAX_BYTES` |
-| Tavern Helper script code (`content`) and `info` | 4,194,304, inside the 3 MiB canonical authoring entry budget (1 MiB before the [writer step](#script-capacity-rollout)) | `WORKSHOP_CONTENT_LIMITS.text`; `WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES` |
-| Tavern Helper script code bracket nesting checked by the syntax rule | 256 levels | `WORKSHOP_SCRIPT_CODE_MAX_NESTING` (Rules `entry/script-code`) |
-| Tavern Helper script `data` structural depth | 32 | `WORKSHOP_SCRIPT_DATA_MAX_DEPTH` |
+| Tavern Helper script code (`content`) and `info` | 4,194,304, inside the 3 MiB canonical authoring entry budget | `WORKSHOP_CONTENT_LIMITS.text`; `WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES` |
+
+The other capacities are the constants in `packages/domain/src/dymod/content-text.ts`
+(`WORKSHOP_CONTENT_LIMITS`), `packages/domain/src/mod-content/primitives.ts`,
+`packages/content/src/images/limits.ts`, `packages/domain/src/opening/contracts.ts`,
+`packages/rules/src/entry/kinds/script-code.ts` and
+`packages/domain/src/entry-content/kind-content/index.ts`.
 
 Editor `maxLength`, Tavern JSON import, drafts, validation, publication, signed DYM verification, Registry/ReleaseDocument readers, the Character Creator and Tavern read/write contracts reuse these owners instead of repeating numbers.
 
@@ -45,7 +40,7 @@ lines. No capacity bounds that parse separately.
 
 ## One owner, no forks
 
-`workshop-content-text.ts` exports `WORKSHOP_CONTENT_LIMITS`, the only definition
+`packages/domain/src/dymod/content-text.ts` exports `WORKSHOP_CONTENT_LIMITS`, the only definition
 of per-field content constraints and installation closure counts. Tavern read
 limits, Tavern protocol (install/write) limits, the Scripts runtime entry index
 and the Workshop editor derive from it; no stage declares its own number. The
@@ -59,7 +54,7 @@ keyword lists because shipped publication did not run the installability gate;
 those historical bytes fail installation exactly as before. Drafts keep
 accepting unfinished input; validation reports the shared limit.
 
-`workshop-content-text.ts` also owns the common content text schemas.
+`packages/domain/src/dymod/content-text.ts` also owns the common content text schemas.
 Tavern observations, write names and display projections use the same bounded
 string schema. Authored entry text and labels add the existing Unicode, NFC, LF,
 nonempty and trimmed-label rules as appropriate, without defining another
@@ -93,18 +88,18 @@ publication or installation. One chain of budgets, each with a single owner, is
 therefore widened together. A stage never admits less than the stage before it
 releases.
 
-| Stage | Before | Now | Owner |
-| --- | ---: | ---: | --- |
-| Authoring: one canonical entry, writer step | 1 MiB | 3 MiB | `WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES` (Editor, from `WORKSHOP_ENTRY_SOURCE_MAX_BYTES` in Domain) |
-| Regex/script resource: authoring entry plus its 19-byte version tag | — | 3 MiB + 19 B | `WORKSHOP_ENTRY_CONTENT_MAX_BYTES` (Domain) |
-| Archive: one entry document, hard bound | 1 MiB | 8 MiB | `WORKSHOP_DYMOD_LIMITS.entryDocumentBytes` |
-| Archive `payload.files` total | 8 MiB | 16 MiB | `WORKSHOP_DYMOD_LIMITS.payloadBytes` |
-| Archive total uncompressed (payload + 2 MiB manifest) | 10 MiB | 18 MiB | `WORKSHOP_DYMOD_LIMITS.totalUncompressedBytes` |
-| Archive artifact (stored ZIP) | 16 MiB | 20 MiB | `WORKSHOP_DYMOD_LIMITS.artifactBytes` |
-| ReleaseDocument canonical bytes (restates the payload) | 12 MiB | 18 MiB | `RELEASE_DOCUMENT_MAX_CANONICAL_BYTES` |
-| Apply/preview artifact aggregate (declared and transferred) | 128 MiB | 160 MiB | `WORKSHOP_TAVERN_PROTOCOL_LIMITS.artifactAggregateBytes` |
-| Complete Tavern snapshot (canonical UTF-8, encode/transfer/decode) | 64 MiB | 160 MiB | `WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes` |
-| Accumulated verified ReleaseDocuments in Preview | 64 MiB | 160 MiB | `REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES` |
+| Stage | Now | Owner |
+| --- | ---: | --- |
+| Authoring: one canonical entry, writer step | 3 MiB | `WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES` (Editor, from `WORKSHOP_ENTRY_SOURCE_MAX_BYTES` in Domain) |
+| Regex/script resource: authoring entry plus its 19-byte version tag | 3 MiB + 19 B | `WORKSHOP_ENTRY_CONTENT_MAX_BYTES` (Domain) |
+| Archive: one entry document, hard bound | 8 MiB | `WORKSHOP_DYMOD_LIMITS.entryDocumentBytes` |
+| Archive `payload.files` total | 16 MiB | `WORKSHOP_DYMOD_LIMITS.payloadBytes` |
+| Archive total uncompressed (payload + 2 MiB manifest) | 18 MiB | `WORKSHOP_DYMOD_LIMITS.totalUncompressedBytes` |
+| Archive artifact (stored ZIP) | 20 MiB | `WORKSHOP_DYMOD_LIMITS.artifactBytes` |
+| ReleaseDocument canonical bytes (restates the payload) | 18 MiB | `RELEASE_DOCUMENT_MAX_CANONICAL_BYTES` |
+| Apply/preview artifact aggregate (declared and transferred) | 160 MiB | `WORKSHOP_TAVERN_PROTOCOL_LIMITS.artifactAggregateBytes` |
+| Complete Tavern snapshot (canonical UTF-8, encode/transfer/decode) | 160 MiB | `WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes` |
+| Accumulated verified ReleaseDocuments in Preview | 160 MiB | `REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES` |
 
 `WORKSHOP_DYMOD_LIMITS` (Domain) owns the archive rows, recorded as archive
 profile v2, for every reader (archive reader, closure, Scripts transport verifier,
@@ -207,35 +202,14 @@ added; the writer step changes two constants: the authoring entry budget (what
 authors can save) and `DYMOD_ARCHIVE_WRITER_PROFILE` (what the content compiler
 admits, the only package bound for DLC, and what new plans freeze).
 
-The two steps below describe the original isolated capacity rollout within the
-selected environment. The planned combined release contains both steps: Workshop
-must precede the new Scripts runtime because it first needs to read its host
-messages and snapshots. Hold
-all new release approvals and publication retries before deploying Workshop, and
-let in-flight publications settle; release and verify Scripts with the widened
-reader before resuming scriptless approvals and retries. A previously failed
-build can become publishable under the wider limits, so the hold also covers
-already-approved historical attempts. Keep script-bearing
-approvals held until their separate enablement. Follow the full
-[combined order](./workshop-package-scripts.md#deployment-order-and-rollback);
-it is planned, not evidence of a completed release.
-
 1. **Reader step.** Archive profile v2 limits, the ReleaseDocument bound and the
    apply aggregate widen in the existing schema versions. Release Scripts
    for the selected channel (`--channel preview` or `--channel prod`) and deploy
    Workshop in that environment.
-   The authoring entry budget is still 1 MiB and the compiler and new plans still
-   use profile v1, so no artifact above the shipped limits exists yet.
 2. **Writer step.** Raise the authoring entry budget to 3 MiB and move the
    writer profile to v2 (the second commit) only after the Scripts release that
    contains step 1 is live in that environment.
    Browsers loaded before still enforce 1 MiB in the editor until reloaded.
-
-Minimum Scripts reader for a package above the shipped limits: the Scripts
-release built from the reader-step commit or later (release identifiers are
-`<UTC timestamp>-<short SHA>`). Script support itself is not deployed yet, so
-the first Scripts release that adds it must be built from a commit that contains
-the reader step.
 
 Older Scripts runtimes fail closed: they
 reject an entry above 1 MiB, a payload above 8 MiB, an artifact above 16 MiB or a
@@ -268,15 +242,3 @@ Aggregate memory and archive protections other than the script, package and inst
 ## Derived values
 
 Tavern JSON import keeps a Worldbook memo verbatim in `comment`. The separate Workshop entity display name is derived from the trimmed memo; a memo longer than the entity name capacity contributes its leading whole code points, with a compatibility warning. Extension metadata markers are not special-cased.
-
-## Rollout
-
-Bounds are widened in the existing schema versions; no protocol version, migration or quota changes. Readers that predate this change fail closed on the longer values, as they did before. Widen the Scripts reader before publishing longer content; when Workshop deploys first in the combined release, apply the [approval hold](#script-capacity-rollout). Workshop pages that predate the change reject snapshots with longer names until reloaded.
-
-The producer is Workshop authoring (or an observed Tavern host); bytes can
-survive in signed DYM/ReleaseDocument artifacts, Registry history, Tavern state
-and cached browser/Worker clients. Current readers widen acceptance and retain
-all previously supported text. Deploy updated readers before enabling the
-wider writers; an older cached preview or release browser must reload to accept
-the expanded titles. Field normalization, signatures, identities and aggregate
-byte budgets retain their existing behavior.
