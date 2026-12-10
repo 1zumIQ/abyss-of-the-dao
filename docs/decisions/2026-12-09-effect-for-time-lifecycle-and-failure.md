@@ -148,36 +148,12 @@ boundaries follow rules 3–5.
 | Workshop server | `apps/workshop/src/app`, `packages/publication`, `packages/assets`, `packages/blob`, `packages/database`, `packages/wiki-authoring`, `packages/cache` |
 | Wiki | `apps/wiki/src/app`, `apps/wiki/src/features`, `apps/wiki/src/shared`, `packages/publishing`, `packages/search`, `packages/data`, `packages/card-data`, `packages/content` |
 
-## State after wave 2
-
-Both waves are merged. What the lint ratchets still count is what is left:
-
-- **Raw timers.** `daoyuan-effect/no-raw-timers` now covers the source of
-  every workspace. Nine files are exempt by name; three of them still hold a
-  raw deadline or timer type to move
-  ([the list](../development/native-linting.md#where-no-raw-timers-applies)).
-- **Patched time in tests.** Twelve test files still patch time. Six do it
-  because a third-party library reads the platform clock and takes none: Base
-  UI's toast expiry, node-postgres's connect and query timeouts, PGlite's
-  `clock_timestamp()`, the Upstash rate limiter's window arithmetic and
-  vinext's response store. A comment at each site names the library. The
-  other six pin `Date.now()` or `performance.now()` for our own code that
-  reads the wall clock directly (the editor upload client, the validation
-  workflow start, the two failure-phase timers, the Registry download-step
-  timer and the Wiki response-store transport); those reads move to `Clock`.
-  No test fakes timers for our own code, no unit test sleeps in real time,
-  and the `flushPendingUpdates` helper is gone.
-- **Swallowed failures.** `daoyuan-errors/no-silent-swallow` still accepts 144
-  sites in 89 files, most of them in `packages/tavern-runtime`,
-  `packages/editor`, `packages/auth` and `packages/applause`. Each one either
-  gains a report or a comment that says why losing the failure is correct.
-  This is the remaining work of rule 3.
-
 ## Wave 3
 
-Wave 3 clears what the state above lists. Each swallowed failure is decided
-one at a time: a failure someone would need in order to diagnose a production
-problem is reported with the operation it interrupted, through the
+Wave 3 clears what waves 1 and 2 left: the baselined swallowed failures, the
+tests that pin our own clock and the last raw deadlines. Each swallowed
+failure is decided one at a time: a failure someone would need in order to
+diagnose a production problem is reported with the operation it interrupted, through the
 workspace's existing reporter and with the fingerprints of existing issues
 unchanged; a failure that is an expected outcome keeps its handling and gains
 the directive that says why losing it is correct. A workstream is done when
@@ -190,3 +166,26 @@ own clock.
 | Browser clients | `packages/auth`, `packages/applause`, `packages/notifications` | The Applause timer handle type |
 | Authoring and review | `packages/editor`, `packages/script-review`, `packages/agent-runtime`, `packages/validation`, `packages/review`, `packages/workshop-administration`, `packages/domain`, `packages/rules`, `packages/rule-engine`, `packages/http` | The editor and validation wall-clock reads |
 | Reporting core and tooling | `packages/monitoring`, `packages/workshop-observability`, `packages/wiki-observability`, `packages/config`, `apps/wiki`, `apps/workshop`, `packages/registry` (download-step timer only), `tooling/*` | The failure-phase span as the active trace span, the two raw fetch deadlines, the ops CLI watch helper |
+
+## State after wave 3
+
+All three waves are merged. What the lint ratchets still count:
+
+- **Swallowed failures.** None. `daoyuan-errors/no-silent-swallow` has no
+  baseline left: every site either reports, lets the failure reach its
+  boundary, was narrowed to the one failure it expects, or carries a
+  directive that says why losing the failure is correct.
+- **Raw timers.** `daoyuan-effect/no-raw-timers` covers the source of every
+  workspace. Six files are exempt by name, each because its job is a platform
+  timer ([the list](../development/native-linting.md#where-no-raw-timers-applies)).
+- **Patched time in tests.** Seven test files, each because a third-party
+  library reads the platform clock and takes none: Base UI's toast expiry,
+  node-postgres's connect and query timeouts, PGlite's `clock_timestamp()`,
+  the Upstash rate limiter's window arithmetic, and vinext's response store.
+  A comment at each site names the library. No test patches time for our own
+  code, and no unit test sleeps in real time.
+
+One thing a local run cannot show: `withFailurePhase` makes its span the
+active trace span by running the work in the span's async context. The tests
+prove the nesting against a stand-in for `cloudflare:workers`; a sampled trace
+from a deployed Worker is what confirms it in the `otel` dataset.
