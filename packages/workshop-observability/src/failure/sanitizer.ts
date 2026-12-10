@@ -235,9 +235,8 @@ export function rememberWorkshopFailureId(error: unknown, failureId: string): vo
   if (typeof error !== 'object' || error === null) return;
   try {
     reportedFailureIds().set(error, failureId);
-  } catch {
-    // Correlation is best-effort.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Remembering the record ID only lets a later mapped response reuse it; when the WeakMap refuses the key, that response gets its own record instead.
+  } catch {}
 }
 
 /**

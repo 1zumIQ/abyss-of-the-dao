@@ -122,9 +122,8 @@ function classifyFailure(chain: readonly object[]): SafeFailureClassification {
       if (error instanceof ZodError) {
         return Object.freeze({ classification: 'schema_validation' });
       }
-    } catch {
-      // A hostile getter/proxy must not affect the application exception.
-    }
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A hostile getter or proxy in the cause chain makes instanceof throw; the failure is then classified unknown, and reporting the proxy would recurse into this classifier.
+    } catch {}
   }
   return Object.freeze({ classification: 'unknown' });
 }

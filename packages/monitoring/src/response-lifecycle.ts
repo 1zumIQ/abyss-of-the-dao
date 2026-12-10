@@ -90,9 +90,8 @@ function observeRenderBody(
       lifecycle.cancellation = { reason, afterMs: elapsed(lifecycle) };
       try {
         options.onDownstreamCancel?.(lifecycleFacts(lifecycle));
-      } catch {
-        // Diagnostics never replace the cancel they describe.
-      }
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- onDownstreamCancel is the caller's reporter for this cancel; its own failure has no channel left to report through and must not replace the cancel it describes.
+      } catch {}
       const previous = cancelingLifecycle;
       cancelingLifecycle = lifecycle;
       try {

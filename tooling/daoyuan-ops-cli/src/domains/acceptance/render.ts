@@ -64,7 +64,8 @@ export type AcceptanceReport = Readonly<{
 type Environment = Readonly<Record<string, string | undefined>>;
 
 export async function summarizeRun(repositoryRoot: string, environment: Environment, runId: string): Promise<RunSummary> {
-  const records = await readRunRecords(repositoryRoot, environment, runId).catch(() => null);
+  // A run directory that does not exist reads as null; an invalid ID or unreadable record is a failure to print.
+  const records = await readRunRecords(repositoryRoot, environment, runId);
   if (!records) return { runId, state: 'missing' };
   const parsed = runOutcomeSchema.safeParse(records.outcome);
   if (!parsed.success) return { runId, state: 'missing', logPath: relative(repositoryRoot, `${records.path}/output.log`) };

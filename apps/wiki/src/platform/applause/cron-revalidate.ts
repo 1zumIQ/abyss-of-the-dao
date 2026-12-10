@@ -127,6 +127,7 @@ export async function dispatchWeeklyCronRevalidation(
     throw error;
   }
   if (response.status !== 204 || response.redirected) {
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Discarding the rejected body is cleanup; the status failure reported and thrown below is the one to diagnose.
     await response.body?.cancel().catch(() => undefined);
     const error = new Error(`Weekly applause cron revalidation returned HTTP ${response.status}`);
     reportWeeklyCronFailure('response', options, error, response);

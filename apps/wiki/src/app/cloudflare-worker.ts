@@ -139,6 +139,7 @@ class WikiPageRefreshClass extends WorkerEntrypoint<CloudflareEnv> {
       redirect: 'manual',
     });
     const response = await serveCatalogRequest(request, () => handler.fetch(request, this.env, this.ctx));
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The purge outcome is the status alone; a body that refuses to cancel (already errored or closed) changes nothing the catalog pointer acts on.
     await response.body?.cancel().catch(() => undefined);
     if (response.status !== 204) {
       // Workers RPC keeps the tag, reason and status for the catalog pointer that logs it.
