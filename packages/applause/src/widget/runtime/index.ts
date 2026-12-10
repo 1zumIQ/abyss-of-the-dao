@@ -551,6 +551,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
   private hideSurface(): void {
     try {
       this.host?.hidePopover();
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- hidePopover throws for a host that is disconnected or no longer a popover, and such a host is already not showing.
     } catch {
       // A hidden manual popover is already in the requested state.
     }

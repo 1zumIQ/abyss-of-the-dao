@@ -94,6 +94,7 @@ export class ApplauseRankingSnapshotService implements ApplauseRankingSnapshots 
           warnRuntimeCacheFailure('write', error);
         }
       });
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- after() throws only outside a request scope (prerendering, tests), where skipping the cache write is the intended outcome.
     } catch {
       // Scheduling cache work must not change a successful Redis read into a
       // failed response. Scheduling fails only where no request can carry
