@@ -254,16 +254,11 @@ function dashboardRejection(
     detailsHash: row.decisionDetailsHash,
     decidedAt: row.decidedAt,
   });
-  if (!row.decidedAt) {
-    return authoringReadIntegrityFailure(
-      'Rejected Workshop package has no decision timestamp',
-    );
-  }
   return {
     reasonExcerpt: Array.from(rejection.reason)
       .slice(0, DASHBOARD_REJECTION_EXCERPT_MAX_CHARS)
       .join(''),
-    decidedAt: row.decidedAt.toISOString(),
+    decidedAt: rejection.decidedAt.toISOString(),
   };
 }
 
@@ -341,12 +336,18 @@ function decodeDashboardSubmissionAssets(
   }
 }
 
+// Frozen cards render the sealed Submission's assets; only editable cards read
+// the Draft assets section.
+function dashboardUsesDraftAssets(row: DashboardRow): boolean {
+  return row.frozenAt === null;
+}
+
 function dashboardThumbnailPreview(
   row: DashboardRow,
-  draftAssets: DashboardThumbnailAssets,
+  draftAssets: DashboardThumbnailAssets | undefined,
 ) {
   if (!row.draftId) return null;
-  const assets = row.frozenAt === null
+  const assets = dashboardUsesDraftAssets(row)
     ? draftAssets
     : decodeDashboardSubmissionAssets(row);
   if (!assets) return null;
@@ -378,7 +379,7 @@ function projectDashboardPackage(
     || row.basePayloadBytes === null
     || !row.draftUpdatedAt
     || !draft?.basic
-    || !draft.assets
+    || (dashboardUsesDraftAssets(row) && !draft.assets)
     || draft.revision !== row.revision
   ) {
     return authoringReadIntegrityFailure('Workshop package card lineage is incomplete');
@@ -668,15 +669,18 @@ export async function readAuthoringDashboardPage(
     return authoringReadIntegrityFailure('Workshop profile usage ledger is missing');
   }
   const typedRows = rows as readonly DashboardRow[];
-  const projected = await readAuthoringDraftProjections(
-    transaction,
-    typedRows.flatMap((row) => (
-      row.draftId ? [row.draftId] : []
-    )),
-    { fixed: ['basic', 'assets'] },
-  ).catch(() => authoringReadIntegrityFailure(
+  const draftIds = (selectAssets: boolean) => typedRows.flatMap((row) => (
+    row.draftId && dashboardUsesDraftAssets(row) === selectAssets ? [row.draftId] : []
+  ));
+  // Frozen cards never read their Draft assets, so an undecodable unused
+  // section cannot fail the page.
+  const [withAssets, basicOnly] = await Promise.all([
+    readAuthoringDraftProjections(transaction, draftIds(true), { fixed: ['basic', 'assets'] }),
+    readAuthoringDraftProjections(transaction, draftIds(false), { fixed: ['basic'] }),
+  ]).catch(() => authoringReadIntegrityFailure(
     'Workshop package card content projection is invalid',
   ));
+  const projected = new Map([...withAssets, ...basicOnly]);
   const packages = typedRows.map((row) => projectDashboardPackage(
     row,
     actor,
