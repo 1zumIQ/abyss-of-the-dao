@@ -478,6 +478,7 @@ function Poll({
     setPending(true);
     try {
       await onVote({ pollId: poll.id, selectedOptionIds: selected, contentRevision });
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- onVote has already reported the failure through the store and shown it with its diagnostics above the polls; the form only ends its pending state.
     } catch {
       // The notification surface displays the owning mutation error.
     } finally {
