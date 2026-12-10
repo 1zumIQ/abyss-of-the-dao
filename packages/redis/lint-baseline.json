@@ -1,8 +1,5 @@
 {
   "daoyuan-effect/no-patched-time": {
-    "src/server/upstash/site-rate-limit.test.ts": 10
-  },
-  "daoyuan-errors/no-silent-swallow": {
-    "src/server/upstash/command-echo.ts": 1
+    "src/server/upstash/site-rate-limit.test.ts": 4
   }
 }

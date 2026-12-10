@@ -94,6 +94,7 @@ type Route = { pattern: string; routeHandler: AppRouteHandlerModule; routeSegmen
 function fixture() {
   let now = initialTime;
   let snapshotAt = initialTime - 4_000;
+  // vinext's response store and the Applause handlers judge freshness by Date.now(), with no clock seam.
   vi.spyOn(Date, 'now').mockImplementation(() => now);
   const unused = async (): Promise<never> => { throw new Error('Unexpected operation'); };
   const services = {

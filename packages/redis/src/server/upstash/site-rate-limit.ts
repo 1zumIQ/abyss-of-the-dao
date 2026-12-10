@@ -2,6 +2,7 @@ import 'server-only';
 
 import { Ratelimit } from '@upstash/ratelimit';
 import { errors } from '@upstash/redis';
+import type { EffectRunner } from '@daoyuan/effect-kit/run';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import type { RedisRestConfig } from '@daoyuan/redis/config';
 import { createRedisOperationDeadline } from '../operation-deadline';
@@ -67,16 +68,23 @@ const runtimes = new Map<string, {
 
 /** Shares one counter per canonical subject across all site API callers. */
 export function createUpstashSiteRateLimiter(
-  config: RedisRestConfig & { environment: string },
+  config: RedisRestConfig & {
+    environment: string;
+    /** Runs the attempt deadlines; tests pass a runner with a virtual clock. */
+    runner?: EffectRunner;
+  },
 ): SiteRequestLimiter {
-  const { environment, url, token } = config;
+  const { environment, url, token, runner } = config;
   if (environment !== 'production' && environment !== 'preview' && environment !== 'development') {
     throw new TypeError('Invalid site rate-limit environment');
   }
   const existing = runtimes.get(environment);
   if (existing?.url === url && existing.token === token) return existing.admit;
 
-  const deadline = createRedisOperationDeadline(attemptDeadlineMs);
+  const deadline = createRedisOperationDeadline(attemptDeadlineMs, {
+    operation: 'site_rate_limit',
+    ...(runner === undefined ? {} : { runner }),
+  });
   const { redis } = createUpstashRedisRuntime({
     url, token,
     automaticDeserialization: false,

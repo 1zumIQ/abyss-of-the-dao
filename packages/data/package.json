@@ -44,10 +44,12 @@
   },
   "dependencies": {
     "@daoyuan/content": "workspace:*",
+    "@daoyuan/effect-kit": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@daoyuan/search": "workspace:*",
     "cli-progress": "catalog:",
+    "effect": "catalog:",
     "parse5": "catalog:",
     "picocolors": "catalog:",
     "pinyin-pro": "catalog:",
