@@ -106,8 +106,9 @@ function normalizeImageUpload(
   file: File,
   deadlineAt: string,
   onProgress: ((percentage: number) => void) | undefined,
+  now: () => number,
 ): Promise<NormalizedImageUploadV1> {
-  const remainingMs = new Date(deadlineAt).getTime() - Date.now();
+  const remainingMs = new Date(deadlineAt).getTime() - now();
   if (!Number.isFinite(remainingMs) || remainingMs <= 0) {
     return Promise.reject(new WorkshopAuthoringApiError(
       410,
@@ -178,6 +179,8 @@ export async function uploadAndAttachImage(input: Readonly<{
     | Readonly<{ kind: 'create'; label: string; path: string }>
     | Readonly<{ kind: 'replace'; assetId: string }>;
   onProgress?: (percentage: number) => void;
+  /** The wall clock in milliseconds that the upload deadline is measured against. */
+  now?: () => number;
 }>): Promise<Readonly<{
   normalized: NormalizedImageUploadV1['data'];
   attached: AttachedNormalizedImageV1['data'];
@@ -203,6 +206,7 @@ export async function uploadAndAttachImage(input: Readonly<{
       input.file,
       begun.data.uploadDeadlineAt,
       input.onProgress,
+      input.now ?? Date.now,
     ));
     const attached = await recordImageUploadFailureStep('attach_image_upload', () => requestEnvelope(
       `/workshop/api/assets/upload-intents/${encoded(begun.data.uploadIntentId)}/attach`,
@@ -218,8 +222,8 @@ export async function uploadAndAttachImage(input: Readonly<{
     ));
     return { normalized: normalized.data, attached: attached.data };
   } catch (error) {
-    // Cancelling frees the reservation early; one that fails leaves the
-    // intent to expire on the server, and the caller reports the upload failure.
+    // Cancelling frees the reservation early.
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- a failed cancellation leaves the intent to expire on the server, and the caller reports the upload failure rethrown below
     await cancelImageUploadBestEffort(begun.data.uploadIntentId).catch(() => undefined);
     throw error;
   }

@@ -483,7 +483,6 @@ describe('Workshop authoring image upload preflight', () => {
   }
 
   it('posts the exact file to normalization with the absolute deadline and progress', async () => {
-    vi.spyOn(Date, 'now').mockReturnValue(uploadStartedAt);
     const onProgress = vi.fn();
     installXhr((request) => {
       request.upload.dispatchEvent(progressEvent(2, 4));
@@ -524,6 +523,7 @@ describe('Workshop authoring image upload preflight', () => {
       file,
       operation: { kind: 'create', label: 'Source', path: 'assets/source.webp' },
       onProgress,
+      now: () => uploadStartedAt,
     })).resolves.toEqual({
       normalized: normalizedEnvelope.data,
       attached: attachedEnvelope.data,
@@ -546,7 +546,6 @@ describe('Workshop authoring image upload preflight', () => {
   });
 
   it('best-effort cancels an interrupted binary upload and preserves its error', async () => {
-    vi.spyOn(Date, 'now').mockReturnValue(uploadStartedAt);
     installXhr((request) => request.dispatchEvent(new Event('error')));
     const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const pathname = String(input);
@@ -567,6 +566,7 @@ describe('Workshop authoring image upload preflight', () => {
       expectedRevision: 7,
       file: validFile(),
       operation: { kind: 'create', label: 'Source', path: 'assets/source.webp' },
+      now: () => uploadStartedAt,
     })).rejects.toMatchObject({
       name: 'DraftMutationRequestError',
       uncertain: true,
@@ -581,7 +581,6 @@ describe('Workshop authoring image upload preflight', () => {
 
   // The shared header, then Workshop's original one that older Workers still send.
   it.each([FAILURE_ID_HEADER, WORKSHOP_FAILURE_ID_HEADER])('cancels a deterministic normalization failure without rewriting it (%s)', async (failureIdHeader) => {
-    vi.spyOn(Date, 'now').mockReturnValue(uploadStartedAt);
     installXhr((request) => {
       request.status = 422;
       request.responseHeaders.set(failureIdHeader, failureId);
@@ -618,6 +617,7 @@ describe('Workshop authoring image upload preflight', () => {
       expectedRevision: 7,
       file: validFile(),
       operation: { kind: 'create', label: 'Source', path: 'assets/source.webp' },
+      now: () => uploadStartedAt,
     })).rejects.toMatchObject({
       name: 'WorkshopAuthoringApiError',
       code: 'NORMALIZATION_FAILED',

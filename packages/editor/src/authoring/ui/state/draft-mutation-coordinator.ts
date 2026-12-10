@@ -406,6 +406,7 @@ export class DraftMutationCoordinator {
       if (this.#pendingFlushes.get(sectionId) === flushing) {
         this.#pendingFlushes.delete(sectionId);
       }
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- this chain only forgets the pending flush; its caller receives the same rejection through the returned promise
     }).catch(() => undefined);
     return flushing;
   }
@@ -736,6 +737,8 @@ export class DraftMutationCoordinator {
 
   #enqueue<Result>(operation: () => Promise<Result>): Promise<Result> {
     const result = this.#tail.then(operation, operation);
+    // The caller receives the outcome through `result`; the tail only orders the next operation.
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- the queue continues after a failed operation, whose rejection its own caller already holds
     this.#tail = result.then(() => undefined, () => undefined);
     return result;
   }
