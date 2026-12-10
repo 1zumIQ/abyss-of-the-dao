@@ -73,8 +73,10 @@ WorkshopImageMaintenancePersistence<WorkshopDatabaseTransaction> {
       if (!object) return { status: 'terminal' };
       const eligibility = classifyPrivateImageGc(object, intent, record);
       if (eligibility.status !== 'due') return eligibility;
+      // A release already took a retained object out of its owner's quota.
+      const chargedBytes = object.releaseRetainedAt === null ? object.byteLength : 0;
       const usage = ledgers.get(object.ownerProfileId);
-      if (!usage || usage.unpublishedPrivateBlobBytes < object.byteLength) {
+      if (!usage || usage.unpublishedPrivateBlobBytes < chargedBytes) {
         throw new Error('Workshop private image GC could not release its quota');
       }
 
@@ -97,10 +99,12 @@ WorkshopImageMaintenancePersistence<WorkshopDatabaseTransaction> {
         quotaReleasedAt: settledAt,
         updatedAt,
       }).where(target);
-      await transaction.update(workshopProfileUsage).set({
-        unpublishedPrivateBlobBytes: usage.unpublishedPrivateBlobBytes - object.byteLength,
-        updatedAt: settledAt,
-      }).where(eq(workshopProfileUsage.profileId, object.ownerProfileId));
+      if (chargedBytes > 0) {
+        await transaction.update(workshopProfileUsage).set({
+          unpublishedPrivateBlobBytes: usage.unpublishedPrivateBlobBytes - chargedBytes,
+          updatedAt: settledAt,
+        }).where(eq(workshopProfileUsage.profileId, object.ownerProfileId));
+      }
       return { status: 'completed' };
     },
   } satisfies WorkshopImageMaintenancePersistence<WorkshopDatabaseTransaction>);

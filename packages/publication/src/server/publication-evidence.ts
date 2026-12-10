@@ -1,11 +1,19 @@
 import 'server-only';
 
 import {
+  workshopPackageVersionWorkflows,
   workshopPublicationAttempts,
   workshopReleasePublications,
+  workshopSubmissions,
 } from '@daoyuan/database/workshop/schema';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import { inArray, sql, type SQLWrapper } from 'drizzle-orm';
+import {
+  and,
+  eq,
+  inArray,
+  sql,
+  type SQLWrapper,
+} from 'drizzle-orm';
 
 /**
  * Read-only relations other capabilities join to show a release publication
@@ -95,4 +103,41 @@ export function publicationEvidenceSelection(
     attemptFailureEnvelope: latestAttempt.failureEnvelope,
     attemptFailureHash: latestAttempt.failureHash,
   };
+}
+
+/**
+ * The release that published a revision of a rejected Submission, directly or
+ * through later revisions, or null while none has. Each rejected Submission
+ * has at most one revision. Its images whose private copies that release
+ * replaced resolve against it, verified against their frozen identity.
+ */
+export async function readRevisionReleaseId(
+  transaction: WorkshopDatabaseTransaction,
+  input: Readonly<{ packageRecordId: string; submissionId: string }>,
+): Promise<string | null> {
+  const visited = new Set([input.submissionId]);
+  let submissionId = input.submissionId;
+  for (;;) {
+    const [revision] = await transaction.select({
+      submissionId: workshopSubmissions.submissionId,
+      publicationStatus: workshopReleasePublications.status,
+      plannedReleaseId: workshopReleasePublications.plannedReleaseId,
+    }).from(workshopPackageVersionWorkflows).innerJoin(
+      workshopSubmissions,
+      and(
+        eq(workshopSubmissions.packageRecordId, workshopPackageVersionWorkflows.packageRecordId),
+        eq(workshopSubmissions.workItemId, workshopPackageVersionWorkflows.workItemId),
+      ),
+    ).leftJoin(
+      workshopReleasePublications,
+      eq(workshopReleasePublications.submissionId, workshopSubmissions.submissionId),
+    ).where(and(
+      eq(workshopPackageVersionWorkflows.packageRecordId, input.packageRecordId),
+      eq(workshopPackageVersionWorkflows.revisedFromSubmissionId, submissionId),
+    )).limit(1);
+    if (!revision || visited.has(revision.submissionId)) return null;
+    if (revision.publicationStatus === 'succeeded') return revision.plannedReleaseId;
+    visited.add(revision.submissionId);
+    submissionId = revision.submissionId;
+  }
 }
