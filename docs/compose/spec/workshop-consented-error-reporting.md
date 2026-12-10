@@ -1,6 +1,6 @@
 # Workshop consented error reporting
 
-Source ownership follows the [capability-package specification](../../architecture/capability-package-boundaries.md): Monitoring owns shared consent/reporting infrastructure, Tavern Runtime owns the complete host reporting lifecycle, and the target Workshop Client package owns Workshop-specific browser/shell/embed integration. App configuration binds the deployment flag, DSN and configured startup. Business failure classification stays with its owning capability and tests. This ownership update does not claim completed moves or authorize remote reporting.
+Source ownership follows the [capability-package specification](../../architecture/capability-package-boundaries.md).
 
 ## Consent and storage
 

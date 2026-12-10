@@ -305,9 +305,7 @@ duplicate inline-body store for rollback.
 - [x] Keep Drafts, snapshots and submission candidates reference-based throughout
   inheritance, validation, review and publication; materialize only at consumers
   that need native content.
-- [x] Add forward migrations and the maintenance-window data-backfill operation
-  (`daoyuan db entry-content-backfill|entry-content-verify`, see the
-  [runbook](../../operations/workshop-entry-content-backfill.md)), with
+- [x] Add forward migrations and the maintenance-window data-backfill operation, with
   historical canonical reconstruction. Target conversion evidence is recorded
   with acceptance.
 - [ ] Update the affected owning documentation and mark delivery only after the
