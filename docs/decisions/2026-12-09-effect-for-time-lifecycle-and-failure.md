@@ -124,66 +124,9 @@ enforced by lint as each workspace finishes.
 
 ## Migration
 
-Each workstream owns whole workspaces, so two never edit one file. A
-workstream is done when its workspaces have no fake timers and no real waits
-in unit tests, their timer and lifecycle code follows rule 2, and their
-boundaries follow rules 3–5.
-
-**Wave 1** exercises every part of the foundation on the hardest cases:
-
-| Workstream | Workspaces |
-| --- | --- |
-| Tavern runtime | `packages/tavern-runtime`, `apps/scripts` |
-| Browser clients | `packages/auth`, `packages/applause`, `packages/notifications`, `apps/notification-worker`, `packages/redis`, `packages/sharing` |
-| Authoring and review | `packages/editor`, `packages/review`, `packages/script-review`, `packages/validation`, `packages/agent-runtime`, `packages/workshop-administration`, `packages/workshop-governance`, `packages/release-presentation` |
-| Reporting core | `packages/monitoring`, `packages/workshop-observability`, `packages/wiki-observability`, `packages/ip-badge`, `apps/check-ip`, and the Worker entry and platform code of both apps (`src/platform`, `src/app/cloudflare-worker.ts`) |
-| Tooling and lint | `tooling/*`, `packages/config` |
-
-**Wave 2** starts from the merged result of wave 1:
-
-| Workstream | Workspaces |
-| --- | --- |
-| Workshop consumer client | `packages/previewer`, `packages/registry`, `packages/workshop-client` |
-| Widgets and shared UI | `packages/embed`, `packages/modal`, `packages/terms-widget`, `packages/character-creator`, `packages/term-popover`, `packages/ui`, `packages/webmcp`, `packages/i18n` |
-| Workshop server | `apps/workshop/src/app`, `packages/publication`, `packages/assets`, `packages/blob`, `packages/database`, `packages/wiki-authoring`, `packages/cache` |
-| Wiki | `apps/wiki/src/app`, `apps/wiki/src/features`, `apps/wiki/src/shared`, `packages/publishing`, `packages/search`, `packages/data`, `packages/card-data`, `packages/content` |
-
-## Wave 3
-
-Wave 3 clears what waves 1 and 2 left: the baselined swallowed failures, the
-tests that pin our own clock and the last raw deadlines. Each swallowed
-failure is decided one at a time: a failure someone would need in order to
-diagnose a production problem is reported with the operation it interrupted, through the
-workspace's existing reporter and with the fingerprints of existing issues
-unchanged; a failure that is an expected outcome keeps its handling and gains
-the directive that says why losing it is correct. A workstream is done when
-its workspaces have no `no-silent-swallow` baseline left and no test pins our
-own clock.
-
-| Workstream | Workspaces | Also |
-| --- | --- | --- |
-| Tavern runtime | `packages/tavern-runtime`, `apps/scripts` | The release-catalog test's 60 s budget |
-| Browser clients | `packages/auth`, `packages/applause`, `packages/notifications` | The Applause timer handle type |
-| Authoring and review | `packages/editor`, `packages/script-review`, `packages/agent-runtime`, `packages/validation`, `packages/review`, `packages/workshop-administration`, `packages/domain`, `packages/rules`, `packages/rule-engine`, `packages/http` | The editor and validation wall-clock reads |
-| Reporting core and tooling | `packages/monitoring`, `packages/workshop-observability`, `packages/wiki-observability`, `packages/config`, `apps/wiki`, `apps/workshop`, `packages/registry` (download-step timer only), `tooling/*` | The failure-phase span as the active trace span, the two raw fetch deadlines, the ops CLI watch helper |
-
-## State after wave 3
-
-All three waves are merged. What the lint ratchets still count:
-
-- **Swallowed failures.** None. `daoyuan-errors/no-silent-swallow` has no
-  baseline left: every site either reports, lets the failure reach its
-  boundary, was narrowed to the one failure it expects, or carries a
-  directive that says why losing the failure is correct.
-- **Raw timers.** `daoyuan-effect/no-raw-timers` covers the source of every
-  workspace. Six files are exempt by name, each because its job is a platform
-  timer ([the list](../development/native-linting.md#where-no-raw-timers-applies)).
-- **Patched time in tests.** Seven test files, each because a third-party
-  library reads the platform clock and takes none: Base UI's toast expiry,
-  node-postgres's connect and query timeouts, PGlite's `clock_timestamp()`,
-  the Upstash rate limiter's window arithmetic, and vinext's response store.
-  A comment at each site names the library. No test patches time for our own
-  code, and no unit test sleeps in real time.
+All three migration waves are merged. The lint ratchets and their remaining
+exemptions live in the [native linting guide](../development/native-linting.md#where-no-raw-timers-applies)
+and each workspace's `lint-baseline.json`.
 
 One thing a local run cannot show: `withFailurePhase` makes its span the
 active trace span by running the work in the span's async context. The tests

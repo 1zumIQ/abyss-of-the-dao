@@ -6,7 +6,7 @@
 >
 > Domain completion (2026-08-06): Preview/Production public origins are `https://preview.example.com` and `https://daoyuan.mayuworld.com`; intermediate `cf.` domains were removed.
 >
-> [Migration specification](../architecture/wiki-vinext-cloudflare-migration-spec.md) · [target runtime](../architecture/wiki-cloudflare-runtime.md).
+> [Target runtime](../architecture/wiki-cloudflare-runtime.md).
 
 ## Context
 
