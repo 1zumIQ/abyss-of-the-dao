@@ -25,7 +25,7 @@ Workshop reads Preview credentials from `.env.cloudflare.preview` and local
 origins from `.env.cloudflare.development`. Use the checked-in
 `.env.cloudflare.development.example` for the latter: both `DAOYUAN_AUTH_ORIGIN`
 and `PUBLIC_SITE_ORIGIN` must be `http://127.0.0.1:3000`. Restart Workshop after
-changing the file so its temporary `.dev.vars` is regenerated.
+changing either input so it loads a fresh set of runtime variables.
 
 The normal development configuration uses Preview Neon and remote resources
 such as R2. Notification Durable Objects run locally in `apps/notification-worker`,

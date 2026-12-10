@@ -289,15 +289,13 @@ export function cloudflareBrowserBuildConfigurationSha256(
     .buildConfigurationSha256;
 }
 
-export function materializeCloudflareDeploymentConfig(
+export function relocateCloudflareArtifactConfig(
   projectRoot: string,
   generatedConfig: GeneratedWranglerConfig,
-  input: CloudflareDeploymentInput,
-): Record<string, unknown> {
+): GeneratedWranglerConfig {
   const serverRoot = resolve(projectRoot, 'dist/server');
   return {
     ...generatedConfig,
-    account_id: input.accountId,
     main: resolve(serverRoot, generatedConfig.main),
     assets: {
       ...generatedConfig.assets,
@@ -316,6 +314,17 @@ export function materializeCloudflareDeploymentConfig(
         }),
       })),
     }),
+  };
+}
+
+export function materializeCloudflareDeploymentConfig(
+  projectRoot: string,
+  generatedConfig: GeneratedWranglerConfig,
+  input: CloudflareDeploymentInput,
+): Record<string, unknown> {
+  return {
+    ...relocateCloudflareArtifactConfig(projectRoot, generatedConfig),
+    account_id: input.accountId,
     vars: {
       ...generatedConfig.vars,
       ...input.runtimeVariables,
