@@ -2,13 +2,13 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 /** @vitest-environment jsdom */
 
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import type { ComponentProps, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
+import { installSynchronousAnimationFrame } from '@daoyuan/config/testing/install-synchronous-animation-frame';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { registryMessages } from '@daoyuan/registry/messages';
 
@@ -244,11 +244,15 @@ const emptyReleaseContent: ConsumerReleaseContentV1 = {
 };
 
 describe('consumer Registry pages bound to preview actions', () => {
-  afterEach(async () => {
+  afterEach(() => {
+    // Unmount before the frame stub goes, so no deferred measurement outlives it.
+    cleanup();
+    vi.restoreAllMocks();
     window.localStorage.clear();
-    await flushPendingUpdates();
   });
   beforeEach(() => {
+    // The directory grid measures itself in animation frames; run them inside the act that scheduled them.
+    installSynchronousAnimationFrame();
     mockedNavigation.pathname = '/workshop';
     mockedRegistry.query.mockReset();
     mockedPreview.setPackageIntent.mockReset();
@@ -290,8 +294,7 @@ describe('consumer Registry pages bound to preview actions', () => {
     expect(screen.getByRole('heading', { name: 'Installed item' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Pending item' })).not.toBeInTheDocument();
     fireEvent.click(within(scope).getByRole('radio', { name: t('all_works') }));
-    expect(screen.getByRole('heading', { name: 'Pending item' })).toBeInTheDocument();
-    await flushPendingUpdates();
+    expect(await screen.findByRole('heading', { name: 'Pending item' })).toBeInTheDocument();
   });
 
   it('favorites a card and filters the directory to favorites', async () => {
@@ -315,7 +318,6 @@ describe('consumer Registry pages bound to preview actions', () => {
 
     fireEvent.click(screen.getByRole('button', { name: t('remove_value_from_favorites', { value1: 'Kept item' }) }));
     expect(await screen.findByText(t('no_favorited_content_yet'))).toBeInTheDocument();
-    await flushPendingUpdates();
   });
 
   it('keeps candidate actions disabled for an unsupported imported card', async () => {

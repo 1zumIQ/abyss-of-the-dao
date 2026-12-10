@@ -147,3 +147,28 @@ boundaries follow rules 3–5.
 | Widgets and shared UI | `packages/embed`, `packages/modal`, `packages/terms-widget`, `packages/character-creator`, `packages/term-popover`, `packages/ui`, `packages/webmcp`, `packages/i18n` |
 | Workshop server | `apps/workshop/src/app`, `packages/publication`, `packages/assets`, `packages/blob`, `packages/database`, `packages/wiki-authoring`, `packages/cache` |
 | Wiki | `apps/wiki/src/app`, `apps/wiki/src/features`, `apps/wiki/src/shared`, `packages/publishing`, `packages/search`, `packages/data`, `packages/card-data`, `packages/content` |
+
+## State after wave 2
+
+Both waves are merged. What the lint ratchets still count is what is left:
+
+- **Raw timers.** `daoyuan-effect/no-raw-timers` now covers the source of
+  every workspace. Nine files are exempt by name; three of them still hold a
+  raw deadline or timer type to move
+  ([the list](../development/native-linting.md#where-no-raw-timers-applies)).
+- **Patched time in tests.** Twelve test files still patch time. Six do it
+  because a third-party library reads the platform clock and takes none: Base
+  UI's toast expiry, node-postgres's connect and query timeouts, PGlite's
+  `clock_timestamp()`, the Upstash rate limiter's window arithmetic and
+  vinext's response store. A comment at each site names the library. The
+  other six pin `Date.now()` or `performance.now()` for our own code that
+  reads the wall clock directly (the editor upload client, the validation
+  workflow start, the two failure-phase timers, the Registry download-step
+  timer and the Wiki response-store transport); those reads move to `Clock`.
+  No test fakes timers for our own code, no unit test sleeps in real time,
+  and the `flushPendingUpdates` helper is gone.
+- **Swallowed failures.** `daoyuan-errors/no-silent-swallow` still accepts 144
+  sites in 89 files, most of them in `packages/tavern-runtime`,
+  `packages/editor`, `packages/auth` and `packages/applause`. Each one either
+  gains a report or a comment that says why losing the failure is correct.
+  This is the remaining work of rule 3.

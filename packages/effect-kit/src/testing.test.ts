@@ -28,4 +28,15 @@ describe('test runner wake-ups', () => {
 
     expect({ delay, attempts }).toEqual({ delay: 3000, attempts: ['retry'] });
   });
+
+  it('counts a sleep while it waits and no longer once its fiber is interrupted', async () => {
+    const deadline = fork(Effect.sleep('30 seconds'), { runner: test.runner });
+    await test.nextWakeUp();
+    const waiting = test.pendingSleeps();
+
+    deadline.interruptUnsafe();
+    await test.advance(0);
+
+    expect({ waiting, left: test.pendingSleeps() }).toEqual({ waiting: 1, left: 0 });
+  });
 });

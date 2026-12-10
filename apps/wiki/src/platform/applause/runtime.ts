@@ -56,7 +56,10 @@ export function getApplauseRankingServices(): Pick<ApplauseRuntimeServices, 'con
   return getStorageRuntime(readApplauseRankingEnvironment());
 }
 
-export function getApplauseRuntimeServices(): ApplauseRuntimeServices {
+/** `now` is the wall clock DPoP tokens and proofs are checked against; tests pass a fixed one. */
+export function getApplauseRuntimeServices(
+  { now }: Readonly<{ now?: () => Date }> = {},
+): ApplauseRuntimeServices {
   const config = readConsumerSubjectRuntimeConfig();
   const { redisStore, ...storage } = getStorageRuntime(config.environment);
   return {
@@ -78,6 +81,7 @@ export function getApplauseRuntimeServices(): ApplauseRuntimeServices {
           request,
           authConfig,
           createRedisDpopReplayPort(redisStore, config.environment),
+          now?.(),
         );
         switch (authentication.kind) {
           case 'authenticated':

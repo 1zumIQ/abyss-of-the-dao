@@ -3,8 +3,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import * as Clock from 'effect/Clock';
 import type { ReactNode } from 'react';
-import * as Effect from 'effect/Effect';
-import * as TestClock from 'effect/testing/TestClock';
 import { SWRConfig, type Middleware } from 'swr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
@@ -42,11 +40,6 @@ const clock = installEffectTestClock();
 
 /** The wall clock the hooks measure freshness on. */
 const now = () => clock.runner().runSync(Clock.currentTimeMillis);
-
-/** Sleeps still waiting on the test clock, such as a scheduled retry. */
-function pendingSleeps(): number {
-  return clock.runner().runSync(TestClock.testClockWith((testClock) => Effect.sync(() => testClock.stateUnsafe().sleeps.length)));
-}
 
 /**
  * Reads SWR has finished, successful or not. SWR starts focus and reconnect
@@ -161,7 +154,7 @@ describe('package download count hooks', () => {
       await clock.advance(4_000);
       await waitFor(() => expect(endpoint.requests).toHaveLength(3));
       await readsSettled(before);
-      expect(pendingSleeps()).toBe(0);
+      expect(clock.pendingSleeps()).toBe(0);
       await clock.advance(10_000);
       expect(endpoint.requests).toHaveLength(3);
     });
@@ -172,7 +165,7 @@ describe('package download count hooks', () => {
 
       await waitFor(() => expect(view.result.current.failed).toBe(true));
       await readsSettled(0);
-      expect(pendingSleeps()).toBe(0);
+      expect(clock.pendingSleeps()).toBe(0);
       await clock.advance(10_000);
       expect(endpoint.requests).toHaveLength(1);
     });

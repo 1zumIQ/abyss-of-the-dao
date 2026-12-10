@@ -8,7 +8,6 @@
     "./postcss": "./postcss.mjs",
     "./testing/dom-feature-setup": "./testing/setup/dom-feature.ts",
     "./testing/fail-on-unexpected-console": "./testing/fail-on-unexpected-console.ts",
-    "./testing/flush-pending-updates": "./testing/flush-pending-updates.ts",
     "./testing/install-synchronous-animation-frame": "./testing/install-synchronous-animation-frame.ts",
     "./testing/intersection-observer": "./testing/setup/intersection-observer.ts",
     "./testing/next-navigation": "./testing/next-navigation.ts",

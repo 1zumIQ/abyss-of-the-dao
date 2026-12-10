@@ -4,8 +4,7 @@ import {
   readCachedRegionalAvailability,
 } from '@daoyuan/embed/host/regional-availability';
 import { getHostLocale } from '@daoyuan/i18n/browser';
-import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
-import { windowTimers } from './window-timers';
+import { windowTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
 import { termWidgetText } from '../messages';
 import {
   createHostOperationScope,

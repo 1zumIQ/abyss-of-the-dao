@@ -176,6 +176,9 @@ Effect. Today: the Term Widget loader and the Tavern host-operations kernel it
 loads, and the Sentry bridge client. They take a `TimerPort` from
 `@daoyuan/effect-kit/timer-port`, defaulting to `systemTimers`, and their
 `module-boundaries.ts` entry closure lists `effect` under `forbiddenPackages`.
+Code that arms a timer in another realm (a host page, a display window)
+defaults to `windowTimers(thatWindow)` from the same entry, so the timer lives
+and dies with the window it belongs to.
 Add an entry to this list only with a measured bundle size.
 
 ## Tests
@@ -194,6 +197,8 @@ Follow the [test-writing rules](./writing-tests.md). For time:
 - **A sleep that starts after a Promise** (a retry after a failed request):
   `advance` moves only sleeps that already started, so wait for the sleep
   first: `await test.advance(await test.nextWakeUp())`.
+- **Nothing left behind:** after the owner stops, `test.pendingSleeps()` is
+  `0` when it cancelled every deadline and retry it had started.
 - **An Effect-free entry:** `createVirtualTimers()` from
   `@daoyuan/effect-kit/testing/virtual-timers`; `timers.advance(ms)` is
   synchronous.
@@ -226,14 +231,13 @@ has the details):
 - `daoyuan-errors/explained-effect-discard`: `Effect.ignore`, or a `catch*`
   handler that only returns `Effect.void`, needs a comment directly above it
   saying why losing the failure is correct.
-- `daoyuan-effect/no-raw-timers`: no platform timers in a workspace that has
-  opted in.
+- `daoyuan-effect/no-raw-timers`: no platform timers in workspace source. The
+  few files that keep one are listed by name
+  ([where it applies](./native-linting.md#where-no-raw-timers-applies)).
 
 The fake-timer and swallow rules accept each workspace's existing violations,
 counted in its `lint-baseline.json`. When you remove violations, run
-`pnpm lint:baseline` to lower the counts; lint fails until you do. When a
-workspace has no raw timers left, add it to the `no-raw-timers` override in
-`.oxlintrc.json`.
+`pnpm lint:baseline` to lower the counts; lint fails until you do.
 
 ## Checks
 

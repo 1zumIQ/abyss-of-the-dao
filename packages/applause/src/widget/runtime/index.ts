@@ -1,4 +1,4 @@
-import type { TimerHandle, TimerPort } from '@daoyuan/effect-kit/timer-port';
+import { windowTimers, type TimerHandle, type TimerPort } from '@daoyuan/effect-kit/timer-port';
 import { applauseWidgetText } from '../messages';
 import type {
   ApplauseVersionKey as VersionKey,
@@ -211,7 +211,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     private readonly surfaceWindow: Window,
     timers?: TimerPort,
   ) {
-    this.timers = timers ?? surfaceWindowTimers(surfaceWindow);
+    this.timers = timers ?? windowTimers(surfaceWindow);
     this.probeTimers = timers;
     this.surfaceDocument = surfaceWindow.document;
   }
@@ -913,13 +913,4 @@ function describeApplauseMessageEnvelope(value: unknown): {
   return data
     ? { messageVersion: envelopeLabel(record.schemaVersion), messageType: envelopeLabel(data.type) }
     : { messageVersion: envelopeLabel(record.version), messageType: envelopeLabel(record.type) };
-}
-
-/** A TimerPort over a window's own timers and monotonic clock. */
-function surfaceWindowTimers(surfaceWindow: Window): TimerPort {
-  return {
-    now: () => (typeof surfaceWindow.performance === 'undefined' ? Date.now() : surfaceWindow.performance.now()),
-    setTimeout: (callback, delayMs) => surfaceWindow.setTimeout(callback, delayMs),
-    clearTimeout: (handle) => { surfaceWindow.clearTimeout(handle as number); },
-  };
 }

@@ -151,7 +151,7 @@ Creator Vue files, which do not use Effect.
 | `daoyuan-effect/no-patched-time`: Vitest's fake-timer API (`vi.useFakeTimers`, `vi.setSystemTime`, `vi.advanceTimersByTime*`, `vi.runAllTimers*`, `vi.getTimerCount`, …) through `vi`, `vitest` or a renamed import, destructured or called, and clock spies (`vi.spyOn(Date, 'now')`, `vi.spyOn(performance, 'now')`) | Every linted file | Per workspace |
 | `daoyuan-errors/no-silent-swallow`: a `catch` whose body is empty, a comment, `;` or `void error;`, and a rejection handler (`.catch`, `['catch']`, `.then(_, handler)`) that returns nothing (`() => undefined`, `() => null`, `() => {}`, `noop`) | Production code, the scope of the other cause rules | Per workspace |
 | `daoyuan-errors/explained-effect-discard`: `Effect.ignore`/`ignoreCause`, and an `Effect.catch*` handler that only returns `Effect.void` or `Effect.succeed(undefined)`, without a comment on the line directly above the call or its statement | Production code | None |
-| `daoyuan-effect/no-raw-timers`: `setTimeout`, `setInterval`, `clearTimeout`, `clearInterval` (bare, on `globalThis`/`window`/`self`/`global`, or destructured from them), `AbortSignal.timeout`, and any import of `timers` or `timers/promises` | Non-test files of opted-in workspaces | None |
+| `daoyuan-effect/no-raw-timers`: `setTimeout`, `setInterval`, `clearTimeout`, `clearInterval` (bare, on `globalThis`/`window`/`self`/`global`, or destructured from them), `AbortSignal.timeout`, and any import of `timers` or `timers/promises` | Non-test source of every workspace, except the files the override lists | None |
 
 The rules live in `tooling/verification/effect-rules/oxlint-plugin.mjs` and,
 for the swallow rule, beside the other cause rules in
@@ -207,26 +207,34 @@ A workspace's baseline is an input of its Turbo `lint` task only: every other
 task excludes `lint-baseline.json`, and Knip lists it with the other
 registration files.
 
-### Opting into no-raw-timers
+### Where no-raw-timers applies
 
-A workspace whose non-test code has no raw timers adds itself to the
-`daoyuan-effect/no-raw-timers` override in `.oxlintrc.json`, keeping the list
-sorted. Today the list holds `packages/effect-kit`, `tooling/daoyuan-ops-cli`
-and `tooling/dev`:
+The `daoyuan-effect/no-raw-timers` override in `.oxlintrc.json` covers the
+non-test source of every workspace: `apps/*/src`, `packages/*/src` and
+`tooling/*/src`, plus all of `packages/effect-kit`, `tooling/daoyuan-ops-cli`
+and `tooling/dev`. Test files and `src/**/testing` helpers are outside it, as
+are workspace `tooling` scripts and e2e fixtures, which run against real
+services in real time.
 
-```json
-"files": [
-  "packages/auth/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
-  "packages/effect-kit/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
-  …
-]
-```
+The next override turns the rule off file by file. Each file is there for one
+of two reasons:
 
-The next override turns the rule off file by file, for code whose job is a
-platform timer: `packages/effect-kit/src/timer-port.ts`, the `TimerPort` seam
-itself, and the ops CLI fixtures that hang on purpose
-(`src/kernel/testing/fixture-operation.ts`, `scripted-daoyuan.mjs`). Add a
-file there only for that reason. Then run `pnpm --filter <workspace> lint`.
+- Its job is a platform timer: `packages/effect-kit/src/timer-port.ts`, the
+  `TimerPort` seam itself; the ops CLI fixtures that hang on purpose
+  (`src/kernel/testing/fixture-operation.ts`, `scripted-daoyuan.mjs`); and
+  the task hops that need the platform's own timer task to order work
+  (`packages/auth/src/browser/default-adapters.ts`,
+  `packages/editor/src/authoring/ui/state/draft-editor-provider.tsx`,
+  `apps/wiki/src/platform/providers/cloudflare/wiki-datasets.ts`). A comment
+  at each call says why.
+- It still holds a raw deadline or timer type to move onto the kit:
+  `apps/workshop/src/platform/cloudflare-queue-api.ts` and
+  `tooling/response-store/src/cloudflare.ts` (`AbortSignal.timeout` on a
+  fetch), and `packages/applause/src/client/client-store-contract.ts` (a
+  timer handle type in its injected-timer options). Remove the file from the
+  list when you move it.
+
+Add a file only for the first reason. Then run `pnpm --filter <workspace> lint`.
 
 ## Diagnostic compatibility
 

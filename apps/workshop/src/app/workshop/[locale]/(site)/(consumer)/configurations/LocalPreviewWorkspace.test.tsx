@@ -1,5 +1,5 @@
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
-import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
+import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 
 /** @vitest-environment jsdom */
 
@@ -43,6 +43,7 @@ import {
 } from '@daoyuan/i18n/core';
 import { uiMessages } from '@daoyuan/ui/messages';
 import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
+import { localPreviewExplorerMessages } from '@daoyuan/previewer/ui/explorer-messages';
 import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
 import { localPreviewWorkspaceMessages } from '@daoyuan/previewer/ui/workspace-messages';
 
@@ -61,6 +62,7 @@ const ui = catalog(uiMessages);
 const workbench = catalog(configurationWorkbenchMessages);
 const panel = catalog(localPreviewMessages);
 const workspace = catalog(localPreviewWorkspaceMessages);
+const explorer = catalog(localPreviewExplorerMessages);
 const failure = (message: WorkshopPreviewUiMessage) => (
   presentWorkshopPreviewUiMessage(message, 'en', presentWorkshopRegistryFailure)
 );
@@ -105,7 +107,16 @@ const configurationNavigation = buildWorkshopSiteNavigation(
 
 import { ToastProvider } from '@daoyuan/ui/toast';
 
-const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, { wrapper: ToastProvider });
+const clock = installEffectTestClock();
+
+const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, {
+  wrapper: ({ children }) => <clock.Provider><ToastProvider>{children}</ToastProvider></clock.Provider>,
+});
+
+/** The selected item's detail settles: this UI fixture supplies none, so the detail says it is unavailable. */
+async function selectedDetailSettles(): Promise<void> {
+  expect(await screen.findAllByText(startsWith(explorer('details_temporarily_unavailable')))).not.toHaveLength(0);
+}
 
 const selectedPackageId = 'dlc:daoyuan.winter';
 const selectedVersion = '2.0.0';
@@ -404,7 +415,6 @@ describe('LocalPreviewWorkspace', () => {
     fireEvent.click(screen.getByRole('tab', { name: startsWith(workbench('inspector.adjustments')) }));
     expect(await screen.findByText(startsWith(`${workspace('not_installed')} → v2.0.0`))).toBeInTheDocument();
     expect(screen.queryByText(workspace('no_adjustments_yet'))).not.toBeInTheDocument();
-    await flushPendingUpdates();
   });
 
   it('undoes through the shared session', async () => {
@@ -417,7 +427,6 @@ describe('LocalPreviewWorkspace', () => {
       name: panel('undo_adjustment_value_undo_steps_available', { value1: cardState.undoDepth }),
     }));
     expect(preview.actions.undo).toHaveBeenCalledTimes(1);
-    await flushPendingUpdates();
   });
 
   it('disables file replacement and undo when the session becomes read-only', async () => {
@@ -438,7 +447,6 @@ describe('LocalPreviewWorkspace', () => {
     expect(screen.getByRole('button', {
       name: panel('undo_adjustment_value_undo_steps_available', { value1: cardState.undoDepth }),
     })).toBeDisabled();
-    await flushPendingUpdates();
   });
 
   it('hides manual JSON import inside a Tavern iframe so the bridge path stays the single source of truth', () => {
@@ -503,7 +511,6 @@ describe('LocalPreviewWorkspace', () => {
     // Feedback temporarily replaces the detail row without changing layout height.
     expect(await screen.findByText(panel('adjusted_automatically'))).toBeInTheDocument();
     expect(screen.queryByText(loadedDetail)).not.toBeInTheDocument();
-    await flushPendingUpdates();
   });
 
   it('shows and clears auto-resolve feedback when Tavern has no idle detail', async () => {
@@ -517,28 +524,18 @@ describe('LocalPreviewWorkspace', () => {
     });
     renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
 
-    // This case tests feedback timing only. @daoyuan/previewer's useRepairFeedback clears the
-    // feedback with window.setTimeout and takes no runner, so the timers are faked here.
-    // Finish lazy canvas loading before enabling fake timers so unrelated dynamic-import
-    // updates do not escape act.
+    // Finish lazy canvas loading first so its dynamic-import updates do not escape act.
     await screen.findByRole(
       'heading',
       { level: 2, name: workbench('map.dependencies') },
       { timeout: 15_000 },
     );
-    vi.useFakeTimers();
-    onTestFinished(() => {
-      vi.useRealTimers();
-    });
 
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: panel('resolve_automatically') }));
-    });
-    expect(screen.getByText(panel('adjusted_automatically'))).toHaveAttribute('role', 'status');
+    fireEvent.click(screen.getByRole('button', { name: panel('resolve_automatically') }));
+    expect(await screen.findByText(panel('adjusted_automatically'))).toHaveAttribute('role', 'status');
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5_000);
-    });
+    // The feedback clears on the virtual clock after its display interval.
+    await clock.advance('5 seconds');
     expect(screen.queryByText(panel('adjusted_automatically'))).not.toBeInTheDocument();
   });
 
@@ -587,7 +584,6 @@ describe('LocalPreviewWorkspace', () => {
 
     const mobileButton = screen.getByRole('button', { name: workspace('select_again_after_refreshing') });
     expect(mobileButton).toBeDisabled();
-    await flushPendingUpdates();
   });
 
   describe('desktop workbench', () => {
@@ -647,7 +643,7 @@ describe('LocalPreviewWorkspace', () => {
       const crumbs = screen.getByRole('heading', { level: 2, name: /冬日扩展/u });
       expect(within(crumbs).getByRole('button', { name: workbench('map.overview') })).toBeInTheDocument();
       expect(screen.getByRole('tab', { name: workbench('inspector.details') })).toHaveAttribute('aria-selected', 'true');
-      await flushPendingUpdates();
+      await selectedDetailSettles();
     });
 
     it('opens Checks from the verdict and returns the map to its dependencies', async () => {
@@ -663,7 +659,6 @@ describe('LocalPreviewWorkspace', () => {
       expect(screen.getByRole('tab', { name: startsWith(workbench('inspector.checks')) }))
         .toHaveAttribute('aria-selected', 'true');
       expect(screen.getByRole('heading', { level: 2, name: workbench('map.dependencies') })).toBeInTheDocument();
-      await flushPendingUpdates();
     });
 
     it('undoes from the Adjustments tab', async () => {
@@ -675,7 +670,6 @@ describe('LocalPreviewWorkspace', () => {
         name: workbench('adjustments.undo', { count: cardState.undoDepth }),
       }));
       expect(preview.actions.undo).toHaveBeenCalledTimes(1);
-      await flushPendingUpdates();
     });
   });
   describe('phone page', () => {
@@ -707,7 +701,6 @@ describe('LocalPreviewWorkspace', () => {
       expect(screen.getByRole('toolbar', { name: ui('pageActions') })).toContainElement(
         screen.getByRole('button', { name: workspace('replace_json_file') }),
       );
-      await flushPendingUpdates();
     });
 
     it('opens Checks and adjustments from the status line', async () => {
@@ -715,7 +708,6 @@ describe('LocalPreviewWorkspace', () => {
       renderPhone(preview.value);
       fireEvent.click(screen.getByRole('button', { name: startsWith(workbench('phone.status.open', { state: '' })) }));
       expect(screen.getByRole('dialog', { name: workbench('phone.sheet.checks') })).toBeInTheDocument();
-      await flushPendingUpdates();
     });
 
     it('reads the character from the dock in Tavern', () => {
