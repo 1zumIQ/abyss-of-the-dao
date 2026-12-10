@@ -1,21 +1,7 @@
 # Unified Wiki Datasets and Workshop Publishing
 
-> Status: Implemented and released. Preview and Production publish the builtin
-> and Workshop Datasets to their own KV namespaces, and both Wiki Workers read
-> them only through the Dataset reader; the catalog compiled into the
-> deployment and its source switch are gone. The catalog pointer lives in a
-> Wiki Durable Object that Workshop advances over a service binding, and each
-> advance purges the pages it changes. `WikiSummaryAgent` and the
-> independently published Wiki SDK run on Script Review's Agent runtime,
-> admitted per package by the `workshop-wiki-generation` flag. The
-> [runbook](../operations/wiki-datasets.md) covers publication, signals,
-> rebuild, retention and takedown; [acceptance evidence](#acceptance-evidence)
-> records what Preview and Production showed.
-> Date: 2026-12-08.
-> Scope: Dataset delivery, shared images, content identity, parallel summarization,
-> automatic publication and human revisions. This document authorizes no deployment
-> or data migration. [Project structure](./project-structure.md) and
-> [Wiki runtime](./wiki-cloudflare-runtime.md) describe the current implementation.
+> Status: current contract. [Runbook](../operations/wiki-datasets.md) for publication,
+> signals, rebuild, retention and takedown; [Wiki runtime](./wiki-cloudflare-runtime.md) for serving.
 
 ## Decision
 
@@ -49,48 +35,6 @@ only contracts between the two apps: Workshop's one runtime call to Wiki reads
 and advances the pointer, which the Wiki keeps in a Durable Object and follows
 with a refresh of the pages that changed. Workflows own execution and retry.
 Publication adds no queue, lease or SQL job lifecycle.
-
-## Current evidence
-
-- Wiki's [catalog source](../../apps/wiki/src/platform/catalog/index.ts) is
-  the [Dataset reader](../../packages/data/src/dataset-reader/reader.ts),
-  which also serves [search resources](../../apps/wiki/src/platform/catalog/dataset-search.ts)
-  and [Modal assets](../../apps/wiki/src/features/modal/assets/published.ts)
-  by URL-pinned revisions. Browser resources use
-  [immutable acquisition](../../apps/wiki/src/shared/catalog/use-wiki-catalog-data.ts).
-- Workshop [published entity images](../../packages/domain/src/entry-content/kind-content/index.ts)
-  already use the shared [Image v2 schema](../../packages/content/src/images/index.ts).
-  [ReleaseDocument projection](../../packages/registry/src/server/publication/release-document-projector.ts)
-  already supplies asset dimensions and LQIP; builtin
-  [image processing](../../packages/data/src/images/sync-r2-images.ts) also creates
-  OG images, in a Node CLI using `sharp`.
-- [Release authoring snapshots](../../packages/database/src/workshop/schema/publication.ts)
-  retain source submissions and content in PostgreSQL. A Wiki revision can
-  reference a release and entry without retaining another original-content snapshot.
-- [Version definitions](../../packages/content/src/versioning/definitions.ts) are
-  compiled, and applause membership statically imports the checked-in
-  [character registry](../../packages/content/src/character/registry/registry.ts).
-- Wiki binds each environment's Dataset namespace and has no database. It hosts
-  the catalog pointer, which Workshop's publication Workflow advances over a
-  service binding, and refreshes the pages each advance changes; the other
-  on-demand invalidation is the
-  [applause cron revalidation](../../apps/wiki/src/platform/applause/cron-revalidate.ts)
-  of two fixed paths. Public catalog routes, Gallery included, are stored for a
-  year; detail routes have no catalog-derived static parameters except the Lore
-  entry, whose parameters vinext reads from the request's catalog.
-- Unusable published bytes reach one
-  [Worker entry mapping](../../apps/wiki/src/platform/catalog/unavailable.ts) to
-  the uncached 503, and a
-  [version gate](../../apps/wiki/src/platform/catalog/published-versions.ts)
-  above every Suspense boundary reads the request's catalog and manifest first.
-  A read that fails later inside a Suspense boundary streams a 200 that is not
-  stored. Keeping such renders out of the response cache relies on vinext's
-  request-scoped `cacheLife()`; the
-  [Wiki runtime](./wiki-cloudflare-runtime.md) records the check an upgrade
-  repeats.
-- [Workshop](../../apps/workshop/wrangler.jsonc) already runs Workflows, the AI SDK,
-  the `IMAGES` binding and `pg` through Hyperdrive with interactive transactions.
-  Wrangler declares per-Workflow `concurrency.limit`.
 
 ## Dataset and content contracts
 
@@ -246,10 +190,8 @@ published Workshop entry ID its Dataset ID: a Workshop detail route carries no
 Dataset segment and finds its Dataset there. The catalog also names the
 [Workshop gallery resources](#workshop-gallery-resources) and the Workshop
 citation index beside them. The catalog schema requires the entry index with a
-Workshop Dataset and forbids every Workshop resource without one; it will also
-require the character and Lore indexes once every stored catalog names them,
-that is, once retention has removed the catalogs written before 2026-11-11
-(about 2026-11-18). Unchanged entries are referenced again, not recopied into every
+Workshop Dataset and forbids every Workshop resource without one; the character
+and Lore indexes stay optional while older catalogs are retained. Unchanged entries are referenced again, not recopied into every
 Dataset. Keep bodies separate from list projections. Split large resources at
 ordinary Dataset/scope boundaries before KV's value limit; no generic
 chunk-storage framework is needed. Dataset JSON lives in KV, not R2. Image
@@ -396,10 +338,8 @@ scroll is independent of search partitioning.
 
 ### One entry Modal
 
-Three implementations show an entry in a Modal today: the Wiki's builtin
-character and Lore Modal, the Wiki's Workshop entry Modal, and Workshop's own
-entry preview, which renders a release's raw entry from the Workshop modal
-asset. Once the Workshop gallery exists they converge on one:
+The Wiki's builtin and Workshop entries share one Modal, and Workshop's raw
+entry preview, rendered from the Workshop modal asset, is only the remainder:
 
 - **Inside the Wiki**, a Workshop entry and a builtin entry open in the same
   Modal shell, fed by the common entry view. What differs is data, not a
@@ -603,9 +543,7 @@ keys. See [KV consistency](https://developers.cloudflare.com/kv/concepts/how-kv-
 - A browser session whose pinned resource has passed the retention window
   resolves the current revisions again, once.
 - The object adopts the `wiki:current` copy when it is first created, with
-  nothing to refresh: its Worker version starts with an empty Response Store.
-  Remove the adoption once Preview's pointer lives in the object; Production has
-  no namespace and adopts nothing.
+  nothing to refresh, and with a full refresh when its stored state is unreadable.
 
 ### Page refresh
 
@@ -668,17 +606,8 @@ citations, before and after, so the new catalog's citation index lists them.
 A citer without a version purges its entry's pages and every edition response
 its summary in the new catalog lists; a citer with a version purges only that
 edition's response. A catalog that names no citation index plans a full
-refresh. Only catalogs written before the index existed lack it, and every
-publication writes one, so the fallback ends after one publication in each
-environment. The index is optional in the catalog schema while it rolls out,
-so the Workshop and Wiki Workers deploy in either order: an older Wiki ignores
-the field, and a newer Wiki refreshes everything on an older catalog. It
-becomes required with a Workshop Dataset only after an operator check shows
-that every stored catalog in every environment names it: the one in service
-and each superseded catalog that retention still keeps, not the current one
-alone. A required field fails the strict decode of an older catalog, which a
-pinned browser session still resolves and which retention and takedown must
-read before they delete anything.
+refresh; the index stays optional in the catalog schema, as the
+[Content README](../../packages/content/README.md) records.
 
 A stored page carries each locale's internal pathname (`/en/...`, `/zh/...`) as a
 cache tag and a route handler its own path, so the purge names both locales of
@@ -944,18 +873,15 @@ publication Workflow remains the existing sole writer, with no publisher DO.
 
 ### Reuse Script Review mechanisms
 
-Both Agents run on one implementation. Each mechanism below was extracted
-when its Wiki consumer was wired, and Script Review moved to it in the same
-change with its behavior kept.
-
-| Mechanism | Shared implementation | Shared behavior and task-specific input |
-| --- | --- | --- |
-| Agent/Workflow execution | [Attempt Agent](../../packages/agent-runtime/src/attempt-agent.ts), extended by the [Script Review Agent](../../packages/script-review/src/agent/agent.ts) and the [WikiSummaryAgent](../../packages/wiki-authoring/src/agent/summary-agent.ts), whose Workshop classes ([Script Review](../../apps/workshop/src/platform/providers/cloudflare/script-review-agent.ts), [Wiki](../../apps/workshop/src/platform/providers/cloudflare/wiki-summary-agent.ts)) supply bindings, model access, telemetry name and failure reporting | Attempt identity, `runWorkflow`, turn hooks, structured `step.prompt()`, recovery and delayed cleanup; each task supplies its preparation and tools |
-| Answer correction and turn restart | [`runAgentConversation`](../../packages/agent-runtime/src/conversation.ts) | One runner owns issue feedback, round names/idempotency, correction allowance and the restart of a turn Think could not continue; each task supplies its answer schema and gate |
-| Providers and streaming | [Agent model adapter](../../packages/agent-runtime/src/model.ts) | Provider/access selection, credential lookup, effort, request policy, stream-delta batching, Anthropic prompt-cache breakpoints and the attempt's [usage record](../../packages/agent-runtime/src/usage.ts); each task names its key secrets, gateways and telemetry identity |
-| Settings | [Settings policy](../../packages/agent-runtime/src/settings.ts) and [settings object](../../apps/workshop/src/platform/providers/cloudflare/agent-settings-object.ts) | Row shapes, parsing, storage and snapshotting; each task has its own object, limits, model and `sdk_revision` |
-| SDK publication and loading | [SDK definition](../../packages/agent-runtime/src/sdk.ts), [publication](../../packages/agent-runtime/src/sdk-publication.ts), [Wrangler publisher](../../apps/workshop/tooling/agent-sdk/wrangler-publication.ts) and [loader](../../packages/agent-runtime/src/published-sdk.ts) | Commit export, trusted-file delivery, manifest-last upload and compatibility checks; each task supplies its repository, object prefix and descriptor |
-| Workspace and reference files | [Workspace](../../packages/agent-runtime/src/workspace.ts) and [sandbox](../../packages/agent-runtime/src/sandbox.ts) contracts, run by the [sandbox adapter](../../apps/workshop/src/platform/providers/cloudflare/agent-sandbox.ts) | Wiki renews its checkout for the 120-minute maximum at each turn, restoring the pinned SDK if it stopped. Outbound events use `wiki.sandbox_outbound` with `laneId` set to `<runId>-<lane>`. |
+Both Agents run on one implementation: the
+[Attempt Agent](../../packages/agent-runtime/src/attempt-agent.ts), the
+[conversation runner](../../packages/agent-runtime/src/conversation.ts), the
+[model adapter](../../packages/agent-runtime/src/model.ts) and the settings,
+SDK, workspace and sandbox contracts beside them, each task supplying its own
+preparation, tools, answer schema, settings object and SDK repository. Wiki
+renews its sandbox checkout for the 120-minute maximum at each turn, restoring
+the pinned SDK if it stopped, and its outbound events use
+`wiki.sandbox_outbound` with `laneId` set to `<runId>-<lane>`.
 
 Wiki and Script Review select their model and SDK revision independently, and
 each has its own SDK repository, object prefix and tool/output contract. The
@@ -973,14 +899,10 @@ package metadata, the SDK instructions, the output contract and the builtin
 reference directory's index. The Agent searches and reads files as needed; the
 reference corpus is not placed in its prompt.
 
-| Tool | Responsibility |
-| --- | --- |
-| `read` | Read the supplied document path. Follow a non-null `nextOffset` with the same path and that byte offset, including inside a very long line. |
-| `ls`, `find`, `grep` | List workspace directories, find files by glob and search release entries or trusted guides by regex. |
-| `run_command` | Run Bash in the SDK sandbox, including `rg -n -C 2` on reference files under `/workspace/sdk`. |
-| `search_source_entries` | Find entries of the pinned release by title, keys and text. Results include the entry ID, path and excerpts. |
-| `search_sdk` | Search a directory of the pinned SDK, including builtin references. Open a returned path with `read`. |
-| `check_summary` | Run the same application-owned schema and evidence checks as final acceptance and return actionable problems to the Agent |
+The [source tools](../../packages/wiki-authoring/src/agent/source.ts) and the
+[document reader](../../packages/agent-runtime/src/documents.ts) define the
+Agent's tools; `check_summary` runs the same application-owned schema and
+evidence checks as final acceptance.
 
 Search results locate evidence. The Agent reads the complete primary entry, then
 opens related entries and references as needed. A writing turn receives only the
@@ -1161,14 +1083,6 @@ its usage only to the first reporter that asks (`claimUsageReport`), so a
 reconciled lane its Workflow already reported, or whose Agent it already
 released, logs nothing more. A failed usage read reports `usage: null` and a
 warning.
-
-Rolling back to a Worker that predates these bounds ignores the budget
-records, so its turns keep only their per-turn budgets. A lane that recorded a
-`queued` admission replays it on the older Worker, which reads it as a
-prepared Agent and fails at its first group: the lane fails its pending
-entries as `interrupted`, and its Workflow errors. After the rollback, retry
-the affected runs' failures from the run list. The older Worker shows the
-`budget_exhausted` and `admission_timeout` reasons as their codes.
 
 ### Independently published Wiki SDK
 
@@ -1367,40 +1281,8 @@ Source bodies stay in the existing snapshots rather than another content store.
 
 ## Ownership and delivery
 
-- `@daoyuan/content`: common Wiki/Dataset/identity and image contracts, including
-  the KV key layout, codecs and OG profile.
-- `@daoyuan/data`: builtin extraction, deterministic Dataset production and the
-  Dataset reader, beside today's catalog read entry.
-- `@daoyuan/wiki-authoring`: Wiki Agent behavior, source tool executors,
-  SDK reference/citation resolution, output gate, generation, revision operations,
-  projection and their focused tests. It consumes the shared Agent/SDK mechanisms with Script Review;
-  it does not own another provider, conversation runner or SDK publisher.
-- Independent Wiki SDK repository: versioned writing rules, templates, builtin
-  reference files, examples and evaluation fixtures; released by commit.
-- `@daoyuan/database`: schema/migrations; `@daoyuan/assets`: shared image work;
-  `@daoyuan/search`: index construction and query behavior.
-- Workshop binds authoring UI, both Wiki Workflows, the attempt-scoped
-  `WikiSummaryAgent`, KV and shared provider/SDK/settings adapters. Wiki binds
-  KV for reading, hosts the catalog pointer and owns its public routes and their
-  refresh. Workshop's one runtime call to Wiki is the pointer binding; there are
-  no cross-App source imports and no new standalone deployment units.
-
 Builtin CLI publishing uses the same publication Workflow. Builds/deployments do
 not publish datasets, migrate databases or release Scripts implicitly.
-
-The work was delivered in three stages: (1) versioned KV Dataset
-production/reading with the catalog pointer and page refresh, (2) shared
-complete images and identity/browser migration, (3) parallel generation,
-automatic selection and editor/history integration. Stage 1 included the
-publication Workflow, the KV namespaces and `workshop_wiki_builtin_datasets`
-in Workshop, because the projector is the sole pointer writer from the start.
-Existing builtin content was published in the new contract before readers
-switched; search, Modal and other resource discovery moved together, and the
-Wiki's compiled catalog loaders, their generated inputs and the temporary
-source switch were removed once Production had served from KV, with no
-dual-source fallback. Cloudflare is the only deployment target: the
-KV reader gets no Vercel counterpart and Wiki's Vercel provider is not
-preserved.
 
 Revision documents in PostgreSQL are historical bytes with their own lifetime.
 Apply [schema evolution](./schema-evolution.md): new lineages start at v1, readers
@@ -1410,90 +1292,20 @@ only while a deployed Wiki or the retention window can still reach old bytes. Th
 existing
 [current-only artifact policy](../compose/spec/catalog-generated-artifact-current-only.md)
 continues to describe deployment-local artifacts until migrated; its atomic
-deployment premise does not apply to the new KV lineage. Update owning runtime,
-schema, image, search and operations specifications during implementation.
+deployment premise does not apply to the new KV lineage.
 
 ## Acceptance criteria
 
-1. Workshop content, and builtin content of registered game versions, update
-   without Wiki redeployment. A new game version publishes its Dataset before the
-   deployment that registers it. Gallery, Lore, details, search, Modal and
-   Markdown resolve the selected Dataset revision.
-2. Concurrent entries survive publication; R2/R3 generation in either completion
-   order converges to R3, while human selections survive automatic runs. A burst
-   of selections is published without one full projection per selection. Retry
-   after SQL commit, failed Workflow start or interrupted pointer write preserves
-   selections. A publication waiting for retry rereads current selections after a
-   newer run completes; it cannot replay the older snapshot. Verify the
-   sole-writer configuration survives deployments.
-3. Real verification covers the page refresh after an advance (a changed entry's
-   page goes `HIT -> MISS -> HIT` while a page of another package keeps its
-   `HIT`), uncached retryable failure on missing referenced values and existing
-   ISR behavior. No fixed KV propagation SLA is inferred from local tests or a
-   single location.
-4. Both sources render identical image contracts with original themes and
-   correct dimensions/LQIP/OG, including old Workshop images prepared when used.
-5. Same-name entries and cross-Dataset numeric reuse (including ID 241) remain
-   distinct, including at the applause boundary. Workshop list and detail routes
-   resolve without colliding with `/{version}` or `/workshop*`. The Workshop
-   gallery lists every public Workshop character across packages and filters
-   them by the shared facets and by package; no per-package list exists. Character favorites retain
-   cross-version meaning; legacy applause IDs, clients and counts work unchanged.
-6. Real character/Lore samples summarize usefully, publish automatically, isolate
-   partial failures and retain exact provenance after source updates/withdrawal.
-   Human edits and restoration preserve lineage. Removal, withdrawal and explicit
-   unpublishing update every public projection after convergence. A yank
-   replaces Agent-authored content with a revision from the highest available
-   release that contains the entry when the yank fallback applies. A human
-   correction stays removed, and a result whose source is unavailable is never
-   selected. Hiding or republishing alone does not turn Agent content into a
-   human correction;
-   protected source/history reads remain available to editors. The Agent
-   reads bundled builtin files through the SDK tools, respects explicit
-   Workshop overrides and cites what it used. An invalid answer can be
-   corrected within the same conversation; an exhausted run selects nothing.
-   An SDK-only release changes new runs without a Workshop deployment. Script
-   Review and Wiki use the same runtime and publication mechanisms, and Script
-   Review behaves as before.
-7. Human saves and visibility changes work when the model provider is unavailable
-   and report conflicts in their response. A failed selection leaves permanent
-   history unchanged; publication never requires another model call.
-8. An emptied KV namespace is rebuilt from PostgreSQL and Git: the builtin CLI
-   uploads its resources again and one publication projects the rest. Keys the
-   current catalog does not reach are removed after the retention window, and
-   an unpublished entry's keys at once by a takedown, which leaves every other
-   retained catalog readable.
+Focused behavioral tests hold the publication, selection, refresh, image,
+identity, revision and rebuild boundaries, and a small real-content evaluation
+checks writing quality. Three invariants rest on operation rather than tests:
 
-Use focused behavioral tests for these boundaries and a small real-content
-evaluation for writing quality.
+1. A new game version publishes its Dataset before the deployment that
+   registers it.
+2. The publication Workflow's sole-writer configuration
+   (`concurrency.limit: 1`) survives deployments.
+3. No fixed KV propagation SLA is inferred from local tests or a single
+   location.
 
-## Acceptance evidence
-
-Focused tests hold each criterion's boundaries. This section records what only
-a deployed environment shows. Times are UTC, and every Preview observation is
-from one client location, so none of them states a KV propagation time.
-Production was read back on 2026-12-08 without writing anything: Workflow
-versions and instance counts from the Workflows API, seven days of Workers Logs
-records, and public requests from one location. The detailed Preview logs of
-2026-11-10 and 2026-11-11 are in the removed delivery roadmap:
+The detailed Preview acceptance logs are in
 `git show 206b4fa7a:docs/todos/wiki-datasets-delivery-roadmap.md`.
-
-| AC | Preview | Production |
-| --- | --- | --- |
-| 1 | Before the switch to `kv`, 7,686 recorded responses of every route and resource for v49-v55 equalled their `kv` answers (byte for byte for Markdown, sitemaps, APIs, Modal and search; Flight rows and tags for pages). A builtin correction appeared about 30 seconds after its 3-second run without a deployment; a hand-written Workshop correction in 241 to 275 seconds, inside the 360-second bound. Sitemaps follow within their one-hour CDN cache | Builtin version pages, Lore, Markdown and both Workshop lists answer 200 from KV. 130 publish runs in seven days: 120 found the catalog current, 10 published, among them a Registry source event with `lagMs` 110,757 |
-| 2 | `concurrency.limit: 1` read back after each of two deployments. Six saves in three seconds plus a restore started seven runs; two projected, five stopped at the fingerprint check, and no two steps overlapped | All 11 versions of `daoyuan-workshop-wiki-publication` deployed from 2026-11-17 to 2026-12-05 report `concurrency.limit: 1`; 231 instances complete, none errored. R2/R3 order and bursts not observed here; tests hold them |
-| 3 | A deleted, never-read entry document answered an uncached 503 with `Retry-After: 60` until `wiki publish --apply` restored the one key; a pointer change converged within the 60-second pointer cache plus 300 seconds (since replaced by the pointer object and page refresh) | No `wiki_dataset_unavailable` record in the seven days to 2026-12-08. On 2026-11-18 two landing requests answered 503 after 15.2 and 23.2 seconds when the pointer object's RPC failed with `Network connection lost`; catalog bytes were intact ([#551](https://github.com/1zumIQ/abyss-of-the-dao/issues/551)). The pointer read now retries a runtime-retryable failure once, and the record carries `elapsedMs`. `HIT -> MISS -> HIT` after an advance not observed here |
-| 4 | `wiki images` derived OG images for the two October releases that predated the OG profile (512 px wide, uncropped, immutable caching); reruns derived none | Not observed |
-| 5 | Lore 241 answers under `v51` only and character 241 (魏喑) under `v52` only; v1 favorites migrate to `["wiki:241","wiki:2"]`; the legacy registry and rankings answer their shipped Envelopes. Workshop list and detail routes answer without colliding with versions; unknown entries and packages answer 404 | `/v52/characters/魏喑` 200 and the same path under `v51` 404; `/characters/workshop`, `/lore/workshop` and `/applause-character-registry.json` 200; an unknown package 404 |
-| 6 | Hide, republish and restore kept human authorship and lineage; a withdrawal, a yank and their restorations removed and returned every route within the bound plus one replacing request, with history kept | 29 generation Workflow instances complete, none errored; 20 lanes completed in seven days. Writing quality, yank fallback and takedown not observed here |
-| 7 | Saves with the same operation ID answered the same revision; a stale base answered 409 and kept history; the editor kept typed text and offered the latest revision. No model call exists in the path | Not observed |
-| 8 | An emptied namespace was rebuilt twice from `wiki publish --apply` and one run, to the same catalog revision and manifests | 120 `retain` runs in seven days; two deleted unreachable keys on real KV (435 on 2026-12-02, 45 on 2026-12-04), none left remaining. Rebuild and takedown not exercised |
-
-Still to observe on Production, each a write that needs its own
-authorization: a page refresh after an advance, a builtin correction without a
-deployment, a burst of editor saves, a hand-written save and visibility change
-while the provider is unavailable, a yank fallback, a takedown and its run
-record, and an emptied-namespace rebuild. Costs measured on Preview: first
-renders on `kv` used CPU p50 3.5 ms and p99 226 ms (assets: 2.2 ms and
-142 ms); background regeneration p50 7.6 ms and p99 322 ms; the largest search
-resource (4.0 MB) took 3.1 seconds on a first read.
