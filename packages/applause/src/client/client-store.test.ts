@@ -33,6 +33,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   for (const clock of clocks.splice(0)) await clock.dispose();
+  vi.unstubAllGlobals();
 });
 
 /**
@@ -347,7 +348,7 @@ describe('ApplauseStore', () => {
       monoNow: () => 0,
       setTimeout: (_callback, delayMs) => {
         delays.push(delayMs);
-        return delays.length as unknown as ReturnType<typeof setTimeout>;
+        return delays.length;
       },
       clearTimeout: () => undefined,
     });
@@ -733,6 +734,36 @@ describe('ApplauseStore', () => {
       { messageKey: 'applauseFailed', message: 'Applause failed', writes: [{ characterId: character.characterId, sequence: 1 }] },
       { messageKey: 'applauseFailed', message: 'Applause failed', writes: [{ characterId: character.characterId, sequence: 2 }] },
     ]);
+  });
+
+  it('reports a throwing failure listener once and still tells the other listeners', async () => {
+    const reportError = vi.fn();
+    vi.stubGlobal('reportError', reportError);
+    const env = new FakeClientEnvironment();
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    env.fetchMock.mockImplementation(async (_input, init) => (
+      init?.method === 'POST' ? jsonResponse({ error: 'invalid' }, 400) : jsonResponse(weeklyBody())
+    ));
+    const store = authenticatedStore(env.value);
+    await store.ensureWeeklyRanking();
+    const listenerFailure = new TypeError('listener failed');
+    store.subscribeActionFailures(() => { throw listenerFailure; });
+    const failures = recordFailures(store);
+
+    store.applaud(character.characterId);
+    await env.advance(1000);
+    store.applaud(character.characterId);
+    await env.advance(1000);
+
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      message: 'Applause action failure listener threw',
+      cause: listenerFailure,
+    }));
+    expect(failures).toEqual([
+      { messageKey: 'applauseFailed', message: 'Applause failed', writes: [{ characterId: character.characterId, sequence: 1 }] },
+      { messageKey: 'applauseFailed', message: 'Applause failed', writes: [{ characterId: character.characterId, sequence: 2 }] },
+    ]);
+    expect(store.getGlobalSnapshot().notice?.messageKey).toBe('applauseFailed');
   });
 
   it('reports the whole rejected batch when one character has exhausted its quota', async () => {

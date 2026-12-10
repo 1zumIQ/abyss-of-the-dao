@@ -1,6 +1,7 @@
 'use client';
 
 import type { EffectRunner } from '@daoyuan/effect-kit/run';
+import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
 import type {
   ApplauseCounts,
   ApplausePeriodKey,
@@ -120,8 +121,6 @@ export type ApplauseLongPressUpdate = ApplauseLongPressSession & {
   accepted: number;
 };
 
-type Timer = ReturnType<typeof globalThis.setTimeout>;
-
 export type ApplauseSessionStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 export type ApplauseBroadcastChannel = Pick<
@@ -146,9 +145,9 @@ export type ApplauseClientEnvironment = {
    * and no `runner`, these timers still run the store's timers and request
    * deadlines, measured on `monoNow`.
    */
-  setTimeout?: (callback: () => void, delayMs: number) => Timer;
+  setTimeout?: TimerPort['setTimeout'];
   /** @deprecated See `setTimeout`. */
-  clearTimeout?: (timer: Timer) => void;
+  clearTimeout?: TimerPort['clearTimeout'];
   sessionStorage?: ApplauseSessionStorage;
   createBroadcastChannel?: (name: string) => ApplauseBroadcastChannel;
 };
